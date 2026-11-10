@@ -43,8 +43,13 @@ import {
   template: `
     @if (prov(); as p) {
       <div class="prov">
-        <span class="pill" [title]="p.title" tabindex="0" [attr.aria-label]="p.title"
-          >⚠ {{ p.label }}</span
+        <span
+          class="pill"
+          [class.info]="!p.flagged"
+          [title]="p.title"
+          tabindex="0"
+          [attr.aria-label]="p.title"
+          >{{ p.flagged ? '⚠' : 'ⓘ' }} {{ p.label }}</span
         >
         @if (pending() && p.requiresAck) {
           <label class="ack">
@@ -150,6 +155,11 @@ import {
         background: color-mix(in srgb, var(--warning) 10%, transparent);
         color: var(--warning);
         cursor: help;
+      }
+      .pill.info {
+        border-color: var(--border);
+        background: transparent;
+        color: var(--text-tertiary);
       }
       .ack {
         display: flex;

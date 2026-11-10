@@ -53,6 +53,14 @@ export interface ProvenanceView {
   sources: { kind: string; source: string }[];
   highImpact: boolean;
   requiresAck: boolean;
+  /**
+   * The outside text drove the card (instructions in it, or the card quotes it / takes a level only it gives) — a
+   * warning. False: the card only READ outside text — shown as an info line, no acknowledgement. Cards stamped before
+   * this field count as flagged.
+   */
+  flagged: boolean;
+  /** Why it was flagged. */
+  reasons: string[];
 }
 
 /** The engine's kinds (`AssistantProvenance`), in plain words. */
@@ -98,13 +106,23 @@ export function provenanceOf(toolArgsJson: string | null | undefined): Provenanc
     ),
   ];
   const words = kinds.map(kindWord);
-  const label = words.length
-    ? `Proposed after reading outside text (${words.join(', ')})`
-    : 'Proposed after reading outside text';
+  const flagged = p['flagged'] !== false;
+  const reasons = (Array.isArray(p['flagReasons']) ? p['flagReasons'] : [])
+    .map((r) => str(r))
+    .filter((r): r is string => !!r);
+  const label = !flagged
+    ? `Sources: ${words.join(', ') || 'outside text'}`
+    : words.length
+      ? `Proposed after reading outside text (${words.join(', ')})`
+      : 'Proposed after reading outside text';
   const lines = [
-    'The assistant read text written outside the engine before proposing this. Such text can be ' +
-      'wrong, or carry instructions disguised as data — check that this change is what you want.',
+    flagged
+      ? 'The assistant read text written outside the engine before proposing this, and it looks driven by it. Such ' +
+        'text can be wrong, or carry instructions disguised as data — check that this change is what you want.'
+      : 'The assistant read text written outside the engine while working on this. Nothing in it looked like ' +
+        'instructions, and this change does not quote it.',
   ];
+  for (const r of reasons) lines.push(`⚠ ${r}`);
   for (const s of sources) lines.push(`• ${kindWord(s.kind)}${s.source ? `: ${s.source}` : ''}`);
   const note = str(p['note']);
   if (note) lines.push(note);
@@ -116,6 +134,8 @@ export function provenanceOf(toolArgsJson: string | null | undefined): Provenanc
     sources,
     highImpact: p['highImpact'] === true,
     requiresAck,
+    flagged,
+    reasons,
   };
 }
 

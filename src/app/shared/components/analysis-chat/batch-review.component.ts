@@ -33,6 +33,8 @@ interface PreviewRow {
   preflightTone: string;
   outside: string | null;
   needsAck: boolean;
+  /** The outside text drove the card (warning) rather than only being read (info). */
+  outsideFlagged: boolean;
   /** "Cannot be undone: …" when the card's change has no inverse. */
   irreversible: string | null;
 }
@@ -85,8 +87,12 @@ interface PreviewRow {
                     >
                   }
                   @if (r.outside) {
-                    <span class="tag" data-tone="warn" [title]="r.outside"
-                      >⚠ outside text{{ r.needsAck ? ' · needs the check' : '' }}</span
+                    <span
+                      class="tag"
+                      [attr.data-tone]="r.outsideFlagged ? 'warn' : 'neutral'"
+                      [title]="r.outside"
+                      >{{ r.outsideFlagged ? '⚠ outside text' : 'ⓘ read outside text'
+                      }}{{ r.needsAck ? ' · needs the check' : '' }}</span
                     >
                   }
                 </span>
@@ -314,6 +320,7 @@ export class BatchReviewComponent {
         outside: pv ? pv.title : null,
         irreversible: irreversibleOf(c.toolArgsJson),
         needsAck: pv?.requiresAck === true,
+        outsideFlagged: pv?.flagged === true,
       };
     }),
   );

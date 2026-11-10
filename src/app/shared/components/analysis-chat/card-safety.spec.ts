@@ -300,3 +300,43 @@ describe('pasted and snapshot provenance kinds', () => {
     expect(p?.label).toContain('text you pasted');
   });
 });
+
+describe('recorded-only provenance', () => {
+  it('is an info line with no acknowledgement when the card is not driven by outside text', () => {
+    const p = provenanceOf(
+      JSON.stringify({
+        provenance: prov({
+          kinds: ['news'],
+          flagged: false,
+          flagReasons: [],
+          requiresAcknowledgement: false,
+        }),
+      }),
+    )!;
+    expect(p.flagged).toBe(false);
+    expect(p.label).toBe('Sources: news');
+    expect(p.requiresAck).toBe(false);
+    expect(
+      approveBlockedByAck(
+        JSON.stringify({ provenance: prov({ flagged: false, requiresAcknowledgement: false }) }),
+        false,
+      ),
+    ).toBe(false);
+  });
+  it('keeps the warning and lists why when the card is flagged', () => {
+    const p = provenanceOf(
+      JSON.stringify({
+        provenance: prov({
+          flagged: true,
+          flagReasons: ['instruction-shaped text in news (analysis_snapshot)'],
+        }),
+      }),
+    )!;
+    expect(p.flagged).toBe(true);
+    expect(p.title).toContain('instruction-shaped text');
+    expect(p.requiresAck).toBe(true);
+  });
+  it('treats a card stamped before the flag as flagged', () => {
+    expect(provenanceOf(JSON.stringify({ provenance: prov() }))!.flagged).toBe(true);
+  });
+});
