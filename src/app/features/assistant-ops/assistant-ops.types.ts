@@ -56,6 +56,10 @@ export interface AssistantToolStats {
   errorClasses: Record<string, number>;
   p50Ms: number;
   p95Ms: number;
+  /** Reads stopped at their time limit (engine `Llm:AssistantToolTimeouts:*`; absent on older engines). */
+  timeouts?: number;
+  /** Calls the tool's circuit breaker answered "paused" without running (not in the latency figures). */
+  circuitOpen?: number;
   truncatedRate: number;
   avgResultChars: number;
   parallelShare: number;
