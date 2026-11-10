@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  recUntrustedOf,
   recFormatPrice,
   recOutcomeView,
   recParseJson,
@@ -74,5 +75,27 @@ describe('recommendation display helpers', () => {
     expect(recParseJson('not json')).toBeNull();
     expect(recPrettyJson('{"a":1}')).toBe('{\n  "a": 1\n}');
     expect(recPrettyJson('plain text')).toBe('plain text');
+  });
+});
+
+describe('recUntrustedOf', () => {
+  it('marks a held card with its reasons, an only-read one as info, and nothing without provenance', () => {
+    const held = recUntrustedOf({
+      untrustedFlagged: true,
+      provenanceJson: JSON.stringify({
+        kinds: ['news'],
+        flagReasons: ['the card quotes outside text'],
+      }),
+    })!;
+    expect(held.kind).toBe('held');
+    expect(held.title).toContain('operator must review');
+    expect(held.title).toContain('quotes outside text');
+    const read = recUntrustedOf({
+      untrustedFlagged: false,
+      provenanceJson: JSON.stringify({ kinds: ['news', 'economic'] }),
+    })!;
+    expect(read.kind).toBe('read');
+    expect(read.label).toBe('Read: news, economic');
+    expect(recUntrustedOf({ untrustedFlagged: null, provenanceJson: null })).toBeNull();
   });
 });

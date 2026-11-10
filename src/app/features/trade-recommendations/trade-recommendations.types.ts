@@ -44,6 +44,10 @@ export interface TradeRecommendationCardDto {
   createdAtUtc: string;
   updatedAtUtc: string;
   rewardRisk: number | null;
+  /** Outside text its conversation read: `{sources, kinds, flagged, flagReasons}` (null when none). */
+  provenanceJson?: string | null;
+  /** True: the card looks driven by outside text — the Patient Trader / hunter never arm it; an operator must. */
+  untrustedFlagged?: boolean | null;
   analysisPurpose: string | null;
   analysisModel: string | null;
   siblingCount: number;
@@ -494,6 +498,43 @@ function describeTriggerNode(node: unknown, top: boolean): string {
 }
 
 /** "[GateCode] detail" → { code, detail }; anything else → detail only. */
+/**
+ * The card's outside-text badge: `held` when outside text drove it (never armed automatically — an operator must review
+ * it), `read` when its conversation only read outside text; null when it read none.
+ */
+export function recUntrustedOf(
+  c: Pick<TradeRecommendationCardDto, 'provenanceJson' | 'untrustedFlagged'>,
+): { kind: 'held' | 'read'; label: string; title: string } | null {
+  let p: Record<string, unknown> | null = null;
+  try {
+    const v: unknown = c.provenanceJson ? JSON.parse(c.provenanceJson) : null;
+    p = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    p = null;
+  }
+  if (!p && c.untrustedFlagged !== true) return null;
+  const list = (k: string) =>
+    (Array.isArray(p?.[k]) ? (p![k] as unknown[]) : []).filter(
+      (x): x is string => typeof x === 'string' && x.trim().length > 0,
+    );
+  const kinds = list('kinds');
+  const reasons = list('flagReasons');
+  const read = kinds.length ? `Its conversation read outside text: ${kinds.join(', ')}.` : '';
+  if (c.untrustedFlagged === true)
+    return {
+      kind: 'held',
+      label: 'Held: outside text',
+      title: [
+        'Not armed automatically — an operator must review it.',
+        ...reasons.map((r) => `• ${r}`),
+        read,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    };
+  return { kind: 'read', label: `Read: ${kinds.join(', ') || 'outside text'}`, title: read };
+}
+
 export function recSplitReason(reason: string | null | undefined): {
   code: string | null;
   detail: string;

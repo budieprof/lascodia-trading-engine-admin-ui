@@ -38,6 +38,38 @@ export interface AnalysisMonitorBoardCounters {
    * is only actually armed if the worker is alive to evaluate it.
    */
   workerLooksStalled: boolean;
+  /** Active Pine watches judged Degraded or Broken — they may silently never fire. */
+  unhealthyScriptWatches?: number;
+  /** Active Pine watches running on their plain price condition because their script broke. */
+  scriptWatchesOnFallback?: number;
+}
+
+/** One author's watches created in a window (`GET analysis-monitors/fire-rates`). */
+export interface WatchAuthorStatsRow {
+  /** operator | assistant | patient-trader | hunter | spot-watch */
+  origin: string;
+  /** ai | synthesized | operator | plain | unknown — or 'all' on a per-origin row. */
+  scriptAuthor: string;
+  created: number;
+  fired: number;
+  expired: number;
+  pruned: number;
+  invalidated: number;
+  cancelled: number;
+  live: number;
+  fireRate?: number | null;
+}
+
+export interface WatchAuthorStatsWindow {
+  days: number;
+  sinceUtc: string;
+  rows: WatchAuthorStatsRow[];
+  byOrigin: WatchAuthorStatsRow[];
+}
+
+export interface WatchAuthorStats {
+  asOfUtc: string;
+  windows: WatchAuthorStatsWindow[];
 }
 
 /** One row on a monitor's timeline / the fleet activity feed. */
