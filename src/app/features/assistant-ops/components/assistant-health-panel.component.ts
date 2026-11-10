@@ -218,6 +218,19 @@ const INFO = '#0071E3';
               [caption]="m.approvals.failed + ' approved cards failed to run'"
               [dotColor]="m.approvals.failed > 0 ? WARN : NEUTRAL"
             />
+            @if (repair(); as r) {
+              <app-metric-card
+                label="Repaired before a hold"
+                [displayValue]="pctOf(r.repairRate, r.attempted)"
+                [caption]="
+                  r.repaired +
+                  ' of ' +
+                  r.attempted +
+                  ' objections fixed by a re-read or rewrite, not held'
+                "
+                [dotColor]="r.attempted > 0 && r.repaired > 0 ? GOOD : NEUTRAL"
+              />
+            }
             <app-metric-card
               label="Stopped by pre-check"
               [value]="s.preflightBlocks"
@@ -574,6 +587,7 @@ export class AssistantHealthPanelComponent {
   protected readonly WARN = WARN;
   protected readonly BAD = BAD;
   protected readonly NEUTRAL = NEUTRAL;
+  protected readonly GOOD = GOOD;
 
   readonly hours = signal(168);
   readonly split = signal<Split>('operator');
@@ -618,6 +632,8 @@ export class AssistantHealthPanelComponent {
   });
 
   readonly quiet = computed(() => isQuiet(this.stats()));
+  /** Repair before hold for the picked split (harness round 4); null on an older engine. */
+  readonly repair = computed(() => this.metrics.value()?.repair?.[this.split()] ?? null);
 
   readonly decided = computed(() => {
     const a = this.metrics.value()?.approvals;

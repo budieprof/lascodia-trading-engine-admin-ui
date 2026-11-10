@@ -63,7 +63,7 @@ const action = (kind: string) => lessonActions('Candidate').find((a) => a.kind =
 describe('AssistantLessonsPanelComponent', () => {
   it('opens on the review queue', () => {
     const p = panel();
-    expect(api.lessons).toHaveBeenCalledWith('Candidate', null, 100, 0);
+    expect(api.lessons).toHaveBeenCalledWith('Candidate', null, 100, 0, false);
     expect(p.lessons()).toEqual([candidate]);
     expect(p.loading()).toBe(false);
   });
@@ -71,9 +71,9 @@ describe('AssistantLessonsPanelComponent', () => {
   it('"All" asks for every status, and a source filter is passed through', () => {
     const p = panel();
     p.setStatus('');
-    expect(api.lessons).toHaveBeenLastCalledWith(null, null, 100, 0);
+    expect(api.lessons).toHaveBeenLastCalledWith(null, null, 100, 0, false);
     p.setSource('correction');
-    expect(api.lessons).toHaveBeenLastCalledWith(null, 'correction', 100, 0);
+    expect(api.lessons).toHaveBeenLastCalledWith(null, 'correction', 100, 0, false);
   });
 
   it('reject will not send without a reason, then sends only the reason and reloads', () => {
@@ -144,7 +144,7 @@ describe('AssistantLessonsPanelComponent', () => {
     const p = panel();
     expect(p.hasMore()).toBe(true);
     p.loadMore();
-    expect(api.lessons).toHaveBeenLastCalledWith('Candidate', null, 100, 100);
+    expect(api.lessons).toHaveBeenLastCalledWith('Candidate', null, 100, 100, false);
     expect(p.lessons()).toHaveLength(130);
     expect(p.hasMore()).toBe(false);
   });
@@ -156,7 +156,7 @@ describe('AssistantLessonsPanelComponent', () => {
     const p = panel();
     p.loadMore();
     p.load();
-    expect(api.lessons).toHaveBeenLastCalledWith('Candidate', null, 200, 0);
+    expect(api.lessons).toHaveBeenLastCalledWith('Candidate', null, 200, 0, false);
   });
 
   it('an engine that ignores skip: says so instead of repeating the page', () => {
