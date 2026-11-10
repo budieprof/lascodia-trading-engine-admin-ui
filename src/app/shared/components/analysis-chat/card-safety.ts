@@ -10,6 +10,9 @@
  *   undoneAtUtc, undoneBy, undoReason, error}` or `{available:false, reason}`.
  *   `POST market-data/analyze/follow-up/{turnId}/undo {reason}` replays the inverse; -24 = not
  *   possible any more, -25 = it partly failed.
+ * - **Irreversible** — `args.irreversible = {reason}`, stamped on the card when it is PROPOSED: the
+ *   change has no inverse (a trade, a delete, a run that has started, …). The card and batch approve
+ *   say "Cannot be undone: <reason>" before the operator approves.
  */
 import type { SpotAnalysisFollowUpTurnDto } from '@core/api/api.types';
 
@@ -68,6 +71,9 @@ const KIND_WORDS: Record<string, string> = {
   page_context: 'page text',
   page_command: 'page text',
   sql: 'stored outside text',
+  pasted: 'text you pasted',
+  operator_message: 'text you pasted',
+  analysis_snapshot: "the analysis's news and calendar text",
   unknown: 'outside text',
   external: 'outside text',
 };
@@ -119,6 +125,23 @@ export function approveBlockedByAck(
   acknowledged: boolean,
 ): boolean {
   return !acknowledged && provenanceOf(toolArgsJson)?.requiresAck === true;
+}
+
+// ── Irreversible ─────────────────────────────────────────────────────────────
+
+/**
+ * Why this card's change cannot be undone, as the card shows it ("Cannot be undone: …"), or null
+ * when it can be (or the card predates the stamp). Shown whatever the card's status.
+ */
+export function irreversibleOf(toolArgsJson: string | null | undefined): string | null {
+  const i = obj(parse(toolArgsJson)?.['irreversible']);
+  const reason = str(i?.['reason']);
+  return reason ? `Cannot be undone: ${reason}` : null;
+}
+
+/** How many of these cards cannot be undone. */
+export function batchIrreversibleCount(cards: readonly SpotAnalysisFollowUpTurnDto[]): number {
+  return cards.filter((c) => irreversibleOf(c.toolArgsJson) !== null).length;
 }
 
 // ── Undo ─────────────────────────────────────────────────────────────────────

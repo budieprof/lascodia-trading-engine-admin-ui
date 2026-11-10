@@ -11,7 +11,10 @@ import {
   batchableCards,
   cardTitle,
   countdownText,
+  batchIrreversibleCount,
   errorEnvelope,
+  irreversibleOf,
+  kindWord,
   provenanceOf,
   undoFailureText,
   undoOf,
@@ -255,5 +258,45 @@ describe('errorEnvelope', () => {
   it('falls back to the error message', () => {
     expect(errorEnvelope({ message: 'down' })).toEqual({ code: null, message: 'down' });
     expect(errorEnvelope(null)).toEqual({ code: null, message: null });
+  });
+});
+
+describe('irreversibleOf', () => {
+  it('says why a change cannot be undone, before approve', () => {
+    const t = turn(5, {
+      method: 'POST',
+      path: '/order',
+      irreversible: { reason: 'It is a trading action.' },
+    });
+    expect(irreversibleOf(t.toolArgsJson)).toBe('Cannot be undone: It is a trading action.');
+  });
+  it('is null when the change can be undone, or the card predates the stamp', () => {
+    expect(irreversibleOf(turn(6, { method: 'POST', path: '/x' }).toolArgsJson)).toBeNull();
+    expect(irreversibleOf(null)).toBeNull();
+    expect(irreversibleOf('not json')).toBeNull();
+  });
+  it('counts the batch cards that cannot be undone', () => {
+    const cards = [
+      turn(7, { irreversible: { reason: 'A delete.' } }),
+      turn(8, { undo: { available: true } }),
+      turn(9, { irreversible: { reason: 'A run.' } }),
+    ];
+    expect(batchIrreversibleCount(cards)).toBe(2);
+  });
+});
+
+describe('pasted and snapshot provenance kinds', () => {
+  it('names them in plain words', () => {
+    expect(kindWord('pasted')).toBe('text you pasted');
+    expect(kindWord('url')).toBe('a web page');
+    const p = provenanceOf(
+      turn(10, {
+        provenance: prov({
+          kinds: ['pasted'],
+          sources: [{ kind: 'pasted', source: 'operator_message' }],
+        }),
+      }).toolArgsJson,
+    );
+    expect(p?.label).toContain('text you pasted');
   });
 });

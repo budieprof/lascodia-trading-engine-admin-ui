@@ -19,6 +19,7 @@ import {
   ACK_LABEL,
   countdownText,
   errorEnvelope,
+  irreversibleOf,
   provenanceOf,
   undoFailureText,
   undoOf,
@@ -56,6 +57,10 @@ import {
           </label>
         }
       </div>
+    }
+    <!-- Before approve: a change with no inverse says so, and why. -->
+    @if (pending() && irreversible(); as why) {
+      <p class="irreversible">⛔ {{ why }}</p>
     }
     @if (refusal(); as r) {
       <p class="bad refusal" role="alert">{{ r }}</p>
@@ -192,6 +197,13 @@ import {
         margin: 0 0 var(--space-2);
         font-size: var(--text-xs);
       }
+      .irreversible {
+        margin: 0 0 var(--space-2);
+        font-size: var(--text-xs);
+        color: var(--text-secondary);
+        border-left: 2px solid var(--loss);
+        padding-left: 6px;
+      }
       .spinner {
         display: inline-block;
         width: 9px;
@@ -250,6 +262,7 @@ export class CardSafetyComponent {
     () => (this.turn().actionStatus ?? 'Pending').toLowerCase() === 'pending',
   );
   protected readonly prov = computed(() => provenanceOf(this.turn().toolArgsJson));
+  protected readonly irreversible = computed(() => irreversibleOf(this.turn().toolArgsJson));
   protected readonly undo = computed(() => undoOf(this.turn(), this.now()));
   protected readonly dialogMessage = computed(() => {
     const u = this.undo();

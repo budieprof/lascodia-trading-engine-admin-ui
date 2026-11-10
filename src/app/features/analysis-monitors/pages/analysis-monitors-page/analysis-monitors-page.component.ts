@@ -29,6 +29,12 @@ import { PinePreviewComponent } from '@features/scripting/pine-preview/pine-prev
 import type { PineRunRequest } from '@shared/pine-chart/model/pine-outputs.types';
 import { MonitorBuilderComponent } from '@features/analysis-monitors/components/monitor-builder/monitor-builder.component';
 import { MonitorTemplatesComponent } from '@features/analysis-monitors/components/monitor-templates/monitor-templates.component';
+import { WatchAuthorStatsComponent } from '@features/analysis-monitors/components/watch-author-stats/watch-author-stats.component';
+import {
+  unhealthyBanner,
+  watchHealthOf,
+  type WatchHealthView,
+} from '@features/analysis-monitors/watch-health';
 
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { MetricCardComponent } from '@shared/components/metric-card/metric-card.component';
@@ -89,6 +95,7 @@ const STATUS_FILTERS = [
     ErrorStateComponent,
     MonitorBuilderComponent,
     MonitorTemplatesComponent,
+    WatchAuthorStatsComponent,
     ConfirmDialogComponent,
     RefreshButtonComponent,
     ModalA11yDirective,
@@ -127,6 +134,10 @@ const STATUS_FILTERS = [
             {{ c.workerOverdueCount === 1 ? 'is' : 'are' }} overdue for a check — it may be starved
             or stuck on a subset.
           </div>
+        }
+        <!-- A Pine watch whose script cannot be read never fires, and nothing else says so. -->
+        @if (unhealthyText(); as t) {
+          <div class="banner warn">{{ t }}</div>
         }
       }
 
@@ -170,6 +181,8 @@ const STATUS_FILTERS = [
         } @else {
           <p class="quiet-strip">Nothing armed, paused, fired in the last 24 hours, or errored.</p>
         }
+
+        <app-watch-author-stats />
 
         <div class="filter-row">
           <div class="chips">
@@ -286,6 +299,19 @@ const STATUS_FILTERS = [
                       @if (m.scriptSource) {
                         <span class="script-line" [title]="m.scriptLastReading || ''">
                           <span class="tag script">structure · step {{ m.scriptStep ?? 0 }}</span>
+                          @if (health(m); as h) {
+                            <span [class]="'tag health ' + h.tone" [title]="h.title">{{
+                              h.label
+                            }}</span>
+                            <span class="explain health-reason" [title]="h.title"
+                              >{{ h.reason }} · last script eval
+                              {{
+                                h.lastEvalAtUtc
+                                  ? (h.lastEvalAtUtc | date: 'MMM d HH:mm' : 'UTC') + 'Z'
+                                  : 'never'
+                              }}</span
+                            >
+                          }
                           @if (m.scriptReadyAtUtc) {
                             <span class="tag script-ready"
                               >ready {{ m.scriptReadyAtUtc | date: 'MMM d HH:mm' : 'UTC' }}Z</span
@@ -1061,6 +1087,21 @@ const STATUS_FILTERS = [
         color: #1d4ed8;
         border-color: transparent;
       }
+      .tag.health.warn {
+        background: rgba(234, 179, 8, 0.16);
+        color: var(--warning);
+        border-color: transparent;
+      }
+      .tag.health.bad {
+        background: rgba(220, 38, 38, 0.14);
+        color: var(--loss);
+        border-color: transparent;
+      }
+      .tag.health.info {
+        background: rgba(37, 99, 235, 0.14);
+        color: #1d4ed8;
+        border-color: transparent;
+      }
       .tag.script-ready {
         background: rgba(22, 163, 74, 0.16);
         color: #15803d;
@@ -1495,6 +1536,12 @@ export class AnalysisMonitorsPageComponent {
 
   protected readonly data = this.board.value;
   protected readonly counters = computed(() => this.data()?.counters ?? null);
+  protected readonly unhealthyText = computed(() => unhealthyBanner(this.counters()));
+
+  /** The Pine-watch health badge of a row, or null when healthy / not judged. */
+  protected health(m: AnalysisMonitorDto): WatchHealthView | null {
+    return watchHealthOf(m);
+  }
 
   /** How many activity rows show before the "Show all" toggle. */
   protected readonly activityPreview = 12;
