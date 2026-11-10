@@ -100,6 +100,8 @@ export interface AssistantMetrics {
   thresholds?: AssistantHealthThresholds | null;
   /** Loop efficiency (engine harness wave 2); undefined on an older engine. */
   efficiency?: AssistantLoopEfficiency;
+  /** Repair before hold (engine harness round 4); undefined on an older engine. */
+  repair?: AssistantRepairStats;
 }
 
 export interface AssistantHealthBreachDto {
@@ -158,6 +160,12 @@ export interface AssistantLesson {
   evalUnchanged?: number | null;
   /** Approved 30+ days, used, and its replay changed nothing. */
   noMeasurableEffect?: boolean;
+  /** Engine drafts (harness round 4; absent on older engines): evidence links, dedup key, auto-retirement. */
+  evidenceLinks?: AssistantEvidenceLink[];
+  draftKey?: string | null;
+  autoRetiredAtUtc?: string | null;
+  /** Written by the engine (weekly drafting pass, judge, gates), not by a person. */
+  engineDraft?: boolean;
 }
 
 /** The engine's `AssistantLessonReviewBody` (approve takes all four; reject / retire only `note`). */
@@ -405,4 +413,126 @@ export interface AssistantQuality {
   overall: number;
   trend: AssistantQualityPoint[];
   lowest: AssistantAnswerGrade[];
+}
+
+// ── Harness round 4 (quality): repair before hold, outcomes, drafts ─────────────────────────────
+
+/** Repair before hold over the metrics window, for one split. */
+export interface AssistantRepairSplit {
+  attempted: number;
+  repaired: number;
+  repairRate: number;
+  stillHeld: number;
+  stillUnverified: number;
+}
+
+export interface AssistantRepairStats {
+  all: AssistantRepairSplit;
+  operator: AssistantRepairSplit;
+  headless: AssistantRepairSplit;
+  byMethod: Record<string, number>;
+  repairedByMethod: Record<string, number>;
+}
+
+/** One evidence link on a draft: conversation / grade / outcome / turnMetric / signal. */
+export interface AssistantEvidenceLink {
+  kind: string;
+  id: number;
+  note?: string | null;
+}
+
+/** Hit rate and expectancy over one group of outcomes (`GET assistant/outcomes`). */
+export interface AssistantOutcomeGroup {
+  key: string;
+  total: number;
+  pending: number;
+  resolved: number;
+  unresolvable: number;
+  scored: number;
+  hits: number;
+  hitRate: number | null;
+  expectancyR: number | null;
+  sumR: number | null;
+  realisedPnl: number;
+  trades: number;
+  wins: number;
+  losses: number;
+  fired: number;
+  expired: number;
+  invalidated: number;
+  fireRate: number | null;
+  results: Record<string, number>;
+}
+
+export interface AssistantOutcomeRow {
+  id: number;
+  kind: string;
+  sourceId: number;
+  sourceRef: string | null;
+  conversationId: number | null;
+  symbol: string | null;
+  direction: string | null;
+  status: string;
+  result: string | null;
+  watchFate: string | null;
+  hit: boolean | null;
+  scoreR: number | null;
+  realisedR: number | null;
+  realisedPnl: number | null;
+  counterfactual: string | null;
+  tradeSignalId: number | null;
+  model: string | null;
+  route: string | null;
+  headless: boolean;
+  lessonActive: boolean;
+  note: string | null;
+  artifactAtUtc: string;
+  resolvedAtUtc: string | null;
+}
+
+export interface AssistantOutcomes {
+  fromUtc: string;
+  toUtc: string;
+  days: number;
+  all: AssistantOutcomeGroup;
+  byKind: AssistantOutcomeGroup[];
+  byModel: AssistantOutcomeGroup[];
+  byRoute: AssistantOutcomeGroup[];
+  bySession: AssistantOutcomeGroup[];
+  byLessonActive: AssistantOutcomeGroup[];
+  byLesson: AssistantOutcomeGroup[];
+  recent: AssistantOutcomeRow[];
+  truncated: boolean;
+  notes: string[];
+}
+
+/** A draft eval case the engine wrote from a failure (`GET assistant/lessons/drafts/eval-cases`). */
+export interface AssistantEvalCaseDraft {
+  id: number;
+  status: 'Draft' | 'Promoted' | 'Rejected' | string;
+  source: string;
+  conversationId: number;
+  questionTurnId: number | null;
+  caseId: string;
+  title: string;
+  caseKind: string;
+  guards: string[];
+  question: string | null;
+  evidence: string | null;
+  evidenceLinks: AssistantEvidenceLink[];
+  extractCommand: string | null;
+  caseJson: string | null;
+  lessonId: number | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+  reviewedBy: string | null;
+  reviewedAtUtc: string | null;
+  reviewNote: string | null;
+}
+
+export interface AssistantEvalCaseDraftExport {
+  exportedAtUtc: string;
+  count: number;
+  extractScript: string;
+  cases: AssistantEvalCaseDraft[];
 }

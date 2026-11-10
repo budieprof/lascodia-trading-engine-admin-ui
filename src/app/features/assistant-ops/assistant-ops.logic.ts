@@ -19,8 +19,13 @@ import type {
 
 // ── Lessons ─────────────────────────────────────────────────────────────────
 
+/** The Lessons tab's "Drafts" filter: engine-drafted candidates (`?drafts=true`), not a lesson status. */
+export const DRAFTS_FILTER = 'drafts';
+
 export const LESSON_STATUS_FILTERS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'Candidate', label: 'Waiting for review' },
+  // Engine-drafted candidates with their evidence, plus the draft eval cases (harness round 4).
+  { value: DRAFTS_FILTER, label: 'Drafts' },
   { value: 'Approved', label: 'In use' },
   { value: 'Rejected', label: 'Rejected' },
   { value: 'Retired', label: 'Retired' },
@@ -31,6 +36,9 @@ export const LESSON_SOURCES: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'card_rejection', label: 'Rejected approval card' },
   { value: 'correction', label: 'Operator correction' },
   { value: 'gate_exhausted', label: 'Answer posted unverified' },
+  { value: 'judge_low_score', label: 'Low score from the judge' },
+  { value: 'held_answer', label: 'Answers held repeatedly' },
+  { value: 'losing_outcome', label: 'A recommendation that lost' },
   { value: 'manual', label: 'Added by an operator' },
   { value: 'seed', label: 'Shipped with the engine' },
 ];
