@@ -4,6 +4,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
+import { ApiService } from '@core/api/api.service';
 import { CurrencyPairsService } from '@core/services/currency-pairs.service';
 import { FeatureStateComponent } from '@shared/components/feedback/feature-state.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
@@ -159,6 +160,8 @@ describe('PlaybookBoardPageComponent', () => {
       providers: [
         provideRouter([]),
         { provide: ScriptStrategyService, useValue: { runScreener } },
+        // the weekly alignment card under the board: no report yet
+        { provide: ApiService, useValue: { getEnvelope: () => of([]) } },
         {
           provide: WatchlistService,
           useValue: {

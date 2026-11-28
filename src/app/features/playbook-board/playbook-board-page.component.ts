@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { PlaybookAlignmentCardComponent } from './playbook-alignment-card.component';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
@@ -60,7 +61,13 @@ interface SourceOption {
   selector: 'app-playbook-board-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, PageHeaderComponent, FeatureStateComponent],
+  imports: [
+    DatePipe,
+    RouterLink,
+    PageHeaderComponent,
+    FeatureStateComponent,
+    PlaybookAlignmentCardComponent,
+  ],
   template: `
     <div class="page">
       <app-page-header
@@ -126,6 +133,8 @@ interface SourceOption {
       @if (error(); as err) {
         <p class="alert" role="alert" data-testid="error">{{ err }}</p>
       }
+
+      <app-playbook-alignment-card />
 
       @if (ready() && !symbols().length) {
         <app-feature-state
