@@ -52,10 +52,11 @@ export class ChartOverlaySettings {
   /** Fill markers of the symbol's closed trades (entry and exit; paper apart). Off by default. */
   readonly showClosedTrades = signal(false);
   /**
-   * Whether the trade lines widen the price scale's fit (CC-10). On by default: a stop below the
-   * visible low stays in view. Off: a distant take-profit no longer squashes the candles.
+   * Whether the trade lines widen the price scale's fit (CC-10). Off by default since 2026-11-29
+   * (operator choice): an open trade's stop or target far from the candles in view — panning back
+   * months — squashed them into a sliver. On: every position and order line stays in view.
    */
-  readonly fitTradeLines = signal(true);
+  readonly fitTradeLines = signal(false);
   /** Any of the three on — the assistant's single "trades" switch reads and drives all three. */
   readonly anyTradeOverlay = computed(
     () => this.showPositions() || this.showOrders() || this.showOverlays(),
@@ -140,7 +141,7 @@ export class ChartOverlaySettings {
       minEventImpact: this.minEventImpact(),
       showBlackout: this.showBlackout(),
       showClosedTrades: this.showClosedTrades(),
-      fitTradeLines: this.fitTradeLines(),
+      tradeLinesFit: this.fitTradeLines(),
       showWatches: this.showWatchMarks(),
       vpNakedPocs: this.profileExtras().nakedPocs,
       vpDeveloping: this.profileExtras().developing,
@@ -168,7 +169,9 @@ export class ChartOverlaySettings {
     this.minEventImpact.set(o.minEventImpact ?? 'Medium');
     this.showBlackout.set(o.showBlackout ?? true);
     this.showClosedTrades.set(o.showClosedTrades ?? false);
-    this.fitTradeLines.set(o.fitTradeLines ?? true);
+    // Saved under a new key since the default flipped to off (2026-11-29): every layout until then
+    // stored `fitTradeLines: true` only because it was the default, so the old key is not read.
+    this.fitTradeLines.set(o.tradeLinesFit ?? false);
     this.showWatchMarks.set(o.showWatches ?? true);
     this.profileExtras.set({
       nakedPocs: o.vpNakedPocs ?? false,

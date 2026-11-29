@@ -123,7 +123,7 @@ function changeAll(p: Page): void {
   p.minEventImpact.set('High');
   p.showBlackout.set(false);
   p.showClosedTrades.set(true);
-  p.fitTradeLines.set(false);
+  p.fitTradeLines.set(true);
   p.showWatchMarks.set(false);
   p.profileExtras.set({ nakedPocs: true, developing: true });
   p.layerGroups.set({

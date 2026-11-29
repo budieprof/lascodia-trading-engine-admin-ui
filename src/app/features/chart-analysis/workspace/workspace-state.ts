@@ -159,7 +159,9 @@ export interface ChartWorkspaceState {
     showBlackout?: boolean;
     /** Fill markers of closed trades (default off). */
     showClosedTrades?: boolean;
-    /** Whether the trade lines widen the price scale's fit (default on). */
+    /** Whether the trade lines widen the price scale's fit (default off since 2026-11-29). */
+    tradeLinesFit?: boolean;
+    /** Before 2026-11-29 (default on); no longer read — it held the old default, not a choice. */
     fitTradeLines?: boolean;
     /** Watch / monitor marks and lines (default on). */
     showWatches?: boolean;

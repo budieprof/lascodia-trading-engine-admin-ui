@@ -22,7 +22,7 @@ describe('ChartOverlaySettings', () => {
       minEventImpact: 'Medium',
       showBlackout: true,
       showClosedTrades: false,
-      fitTradeLines: true,
+      tradeLinesFit: false,
       showWatches: true,
       vpNakedPocs: false,
       vpDeveloping: false,
@@ -30,6 +30,18 @@ describe('ChartOverlaySettings', () => {
     });
     expect(o.layerGroups()).toBe(DEFAULT_LAYER_GROUPS);
     expect(o.anyTradeOverlay()).toBe(false);
+  });
+
+  it('trade lines stay out of the price fit unless chosen under the new key (2026-11-29)', () => {
+    const o = new ChartOverlaySettings();
+    // a layout saved before the flip stored the old default — not a choice
+    o.restore({ fitTradeLines: true }, undefined);
+    expect(o.fitTradeLines()).toBe(false);
+    o.restore({ tradeLinesFit: true }, undefined);
+    expect(o.fitTradeLines()).toBe(true);
+    expect(o.snapshot().tradeLinesFit).toBe(true);
+    o.restore({}, undefined);
+    expect(o.fitTradeLines()).toBe(false);
   });
 
   it('order-flow edits are clamped as before; a consolidated subset says which sources are in', () => {
