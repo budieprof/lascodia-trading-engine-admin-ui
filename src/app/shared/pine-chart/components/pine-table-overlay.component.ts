@@ -71,7 +71,7 @@ export type KeyedTable = TableLayout & { key?: string };
             #table
             class="pine-table"
             [attr.data-key]="t.key"
-            [class.faded]="faded().has(t.key)"
+            [class.faded]="faded().has(t.key) || hoverTable() === t.key"
             [style]="t.containerStyle"
             role="table"
             [attr.aria-label]="'Script table ' + t.id"
@@ -87,6 +87,8 @@ export type KeyedTable = TableLayout & { key?: string };
                 (mouseenter)="c.tooltip && showTip(t.key, c.key, c.tooltip, $event, false)"
                 (mousemove)="c.tooltip && moveTip($event)"
                 (mouseleave)="hideTip(false)"
+                (pointerenter)="c.tooltip && $event.pointerType === 'mouse' && hoverTable.set(t.key)"
+                (pointerleave)="hoverTable.set(null)"
                 (click)="c.tooltip && toggleTip(t.key, c.key, c.tooltip, $event)"
                 [attr.tabindex]="c.tooltip ? 0 : null"
                 (focus)="c.tooltip && focusTip(t.key, c.key, c.tooltip, $event)"
@@ -268,8 +270,14 @@ export class PineTableOverlayComponent {
     }));
   });
 
-  /** Keys of the tables the pointer is over. */
+  /** Keys of the tables the pointer is over (by the chart's crosshair, which sees through plain cells). */
   readonly faded = signal<ReadonlySet<string>>(new Set());
+  /**
+   * The table whose tooltip cell the MOUSE is on. Such a cell takes the pointer (its tooltip needs it), so the chart
+   * never sees the pointer there and `faded` alone missed it: a dashboard whose every cell has a tooltip — the LLM
+   * Playbook panel — never faded (fixed 2026-11-29). Mouse only: a tap on a tablet opens the tooltip, nothing more.
+   */
+  readonly hoverTable = signal<string | null>(null);
 
   /** The open cell tooltip: whose (table + cell key), its text and where (overlay px). */
   readonly tip = signal<CellTip | null>(null);

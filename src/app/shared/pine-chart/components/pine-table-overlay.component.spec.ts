@@ -107,6 +107,27 @@ describe('PineTableOverlayComponent (PC-I11)', () => {
     expect(host.querySelector('.pine-table')!.classList).toContain('faded');
   });
 
+  it('fades a table when the mouse is on one of its tooltip cells (the chart never sees the pointer there)', () => {
+    const t = table(1, 'top_right', 'k1');
+    t.cells[0] = { ...t.cells[0], tooltip: 'Tip' };
+    const { fixture, host } = render([t]);
+    const cell = host.querySelector('.cell.has-tip') as HTMLElement;
+    const ev = (type: string, pointerType: string) => {
+      const e = new MouseEvent(type) as MouseEvent & { pointerType: string };
+      Object.defineProperty(e, 'pointerType', { value: pointerType });
+      return e;
+    };
+    cell.dispatchEvent(ev('pointerenter', 'touch'));
+    fixture.detectChanges();
+    expect(host.querySelector('.pine-table')!.classList).not.toContain('faded');
+    cell.dispatchEvent(ev('pointerenter', 'mouse'));
+    fixture.detectChanges();
+    expect(host.querySelector('.pine-table')!.classList).toContain('faded');
+    cell.dispatchEvent(ev('pointerleave', 'mouse'));
+    fixture.detectChanges();
+    expect(host.querySelector('.pine-table')!.classList).not.toContain('faded');
+  });
+
   it('opens a cell tooltip on a tap and keeps it until the same cell is tapped again', () => {
     const t = table(1, 'top_right', 'k1');
     t.cells[0] = { ...t.cells[0], tooltip: 'Tip' };
