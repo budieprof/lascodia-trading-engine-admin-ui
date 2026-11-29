@@ -86,7 +86,7 @@ describe('PineTableOverlayComponent (PC-I11)', () => {
     expect(g.style.top).toBe('26px');
   });
 
-  it('shows a cell tooltip on hover, keeps its table from fading, and closes it on leave', () => {
+  it('shows a cell tooltip on hover with its table still faded but that cell solid, and closes it on leave', () => {
     const t = table(1, 'top_right', 'k1');
     t.cells[0] = { ...t.cells[0], tooltip: 'Line one\nLine two' };
     const { fixture, host, cmp } = render([t]);
@@ -98,7 +98,9 @@ describe('PineTableOverlayComponent (PC-I11)', () => {
     fixture.detectChanges();
     const tip = host.querySelector('.cell-tip') as HTMLElement;
     expect(tip.textContent?.trim()).toBe('Line one\nLine two');
-    expect(host.querySelector('.pine-table')!.classList).not.toContain('faded');
+    expect(host.querySelector('.pine-table')!.classList).toContain('faded');
+    expect(cell.classList).toContain('tip-open'); // stays solid under the fade
+    expect(tip.closest('.pine-table')).toBeNull(); // the tooltip is not inside the faded table
     cell.dispatchEvent(new MouseEvent('mouseleave'));
     fixture.detectChanges();
     expect(host.querySelector('.cell-tip')).toBeNull();

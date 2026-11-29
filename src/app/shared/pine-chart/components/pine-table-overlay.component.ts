@@ -48,8 +48,9 @@ export type KeyedTable = TableLayout & { key?: string };
  * (PC-I11).</p>
  *
  * <p>A cell with a `tooltip` shows it at once, styled like the chart's label tooltips, on hover or
- * on a tap (touch has no hover; a second tap closes it). The table under such a cell does not fade
- * while its tooltip is open — a dashboard that explains itself on hover has to stay readable.</p>
+ * on a tap (touch has no hover; a second tap closes it). The table still fades while a tooltip is
+ * open — a dashboard whose every cell explains itself never faded at all before 2026-11-29 — but the
+ * cell under the pointer stays solid, and the tooltip (outside the table) is never faded.</p>
  */
 @Component({
   selector: 'app-pine-table-overlay',
@@ -70,7 +71,7 @@ export type KeyedTable = TableLayout & { key?: string };
             #table
             class="pine-table"
             [attr.data-key]="t.key"
-            [class.faded]="faded().has(t.key) && tip()?.table !== t.key"
+            [class.faded]="faded().has(t.key)"
             [style]="t.containerStyle"
             role="table"
             [attr.aria-label]="'Script table ' + t.id"
@@ -160,8 +161,17 @@ export type KeyedTable = TableLayout & { key?: string };
         max-width: 100%;
         transition: opacity var(--dur-fast, 0.15s);
       }
+      /* Faded cell by cell (not the table's opacity) so the hovered cell can stay solid; the table's
+         own fill and frame (inline style) go see-through. */
       .pine-table.faded {
+        background: transparent !important;
+        border-color: transparent !important;
+      }
+      .pine-table.faded > .cell {
         opacity: 0.15;
+      }
+      .pine-table.faded > .cell.tip-open {
+        opacity: 1;
       }
       .cell {
         box-sizing: border-box;
@@ -172,6 +182,7 @@ export type KeyedTable = TableLayout & { key?: string };
         overflow: hidden;
         min-width: 0;
         min-height: 0;
+        transition: opacity var(--dur-fast, 0.15s);
       }
       .cell.has-tip {
         pointer-events: auto;
