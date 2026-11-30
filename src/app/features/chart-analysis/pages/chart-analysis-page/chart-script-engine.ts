@@ -34,7 +34,13 @@ import {
   type ScriptFailure,
 } from '../../scripts/script-run-state';
 import type { ScriptSettings } from '../../scripts/script-settings';
-import { WarmSessionBook, applyFrame, formingIndexOf } from '../../scripts/warm-sessions';
+import {
+  WarmSessionBook,
+  applyFrame,
+  drawingsOf,
+  formingIndexOf,
+  type SessionDrawings,
+} from '../../scripts/warm-sessions';
 import type { WorkspaceScript } from '../../workspace/workspace-state';
 import type { ChartScriptRun } from './chart-analysis-page.component';
 import { ChartReplayRuns } from './chart-replay-runs';
@@ -446,13 +452,15 @@ export class ChartScriptEngine {
       (before.until ?? null) === until &&
       before.item.pineSource === item.pineSource &&
       JSON.stringify(before.values) === JSON.stringify(values);
+    // SS-I5: the drawings as the engine sent them, before the forming bar's are marked — patch frames fold into these.
+    const sent = drawingsOf(result.run?.outputs);
     result = this.truthful(
       key,
       result,
       result.session?.lastBarForming ?? on.forming === true,
       comparable ? 'run' : null,
     );
-    this.attachWarm(key, result);
+    this.attachWarm(key, result, sent);
     // The overrides as they apply to the script that ran: one for an input its source no longer
     // declares, or declares with another type, range or options, is dropped — that input runs on
     // its default (the run fell back to that) and leaves the layout.
@@ -590,8 +598,8 @@ export class ChartScriptEngine {
    * session it replaces is let go. A session the hub cannot take is let go at once: the script is re-run per tick as
    * before.
    */
-  attachWarm(key: string, result: ChartScriptResult): void {
-    const replaced = this.warmSessions.attach(key, result.session, Date.now());
+  attachWarm(key: string, result: ChartScriptResult, sent: SessionDrawings | null = null): void {
+    const replaced = this.warmSessions.attach(key, result.session, Date.now(), sent);
     if (replaced) this.letGo(replaced.sessionId);
     const now = this.warmSessions.get(key);
     this.setWarmKey(key, now !== null);
@@ -651,13 +659,13 @@ export class ChartScriptEngine {
     const chart = { symbol: this.host.symbol(), resolution: this.host.resolution() };
     const run = this.host.scriptRuns().find((r) => r.item.key === key);
     if (!run || !sameSeries(run, chart)) return false;
-    const merged = applyFrame(run.result, frame);
-    if (!merged) return false;
-    const next = this.truthful(key, merged, frame.lastBarForming, 'frame');
+    const folded = applyFrame(run.result, frame, this.warmSessions.get(key)?.drawings ?? null);
+    if (!folded) return false;
+    const next = this.truthful(key, folded.result, frame.lastBarForming, 'frame');
     this.host.scriptRuns.update((runs) =>
       runs.map((r) => (r.item.key === key ? { ...r, result: next, landedAt: Date.now() } : r)),
     );
-    this.warmSessions.applied(key, frame, Date.now());
+    this.warmSessions.applied(key, frame, Date.now(), folded.drawings);
     return true;
   }
 

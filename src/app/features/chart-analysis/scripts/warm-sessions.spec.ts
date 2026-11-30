@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { ScriptSessionFrame } from '@core/api/scripting.types';
 import type { PineScriptOutputs } from '@shared/pine-chart/model/pine-outputs.types';
 import type { ChartScriptResult } from './chart-script.model';
-import { WarmSessionBook, applyFrame, formingIndexOf, mergeBars } from './warm-sessions';
+import { markUnconfirmed } from './realtime-truth';
+import { WarmSessionBook, applyFrame, drawingsOf, formingIndexOf, mergeBars } from './warm-sessions';
 
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 9, 9, 0);
@@ -148,7 +149,7 @@ describe('applyFrame', () => {
   it('replaces the run from the frame’s first bar: the forming bar confirmed and a new one forming', () => {
     const r = result([1, 2, 3]);
     // Bar 2 (forming) closed at 3.4; bar 3 forms at 3.6.
-    const next = applyFrame(r, frame(1, 2, [3.4, 3.6]))!;
+    const next = applyFrame(r, frame(1, 2, [3.4, 3.6]))!.result;
 
     expect(next.run!.bars.map((b) => b.c)).toEqual([1, 2, 3.4, 3.6]);
     expect(next.run!.outputs!.plots[0].values).toEqual([1, 2, 3.4, 3.6]);
@@ -167,8 +168,91 @@ describe('applyFrame', () => {
     const next = applyFrame(result([1, 2, 3]), {
       ...frame(1, 3, []),
       outputsDelta: rawOutputs(3, [], { labels: [] }) as never,
-    })!;
+    })!.result;
     expect(next.run!.outputs!.plots[0].values).toEqual([1, 2, 3]);
+  });
+});
+
+describe('applyFrame — SS-I5 patch frames', () => {
+  const label = (id: number, text: string, bar = 0) => ({
+    id,
+    x: { value: bar, barIndex: bar, time: T0 + bar * H },
+    y: 1,
+    text,
+    color: '#FF0000FF',
+    textColor: '#FFFFFFFF',
+    createdBar: bar,
+  });
+  const alert = (bar: number) => ({ source: 'alertcondition', message: `a${bar}`, barIndex: bar, isRealtime: true, isConfirmed: false });
+
+  /** A run of 3 bars holding labels 1-3 and two alerts, as the engine sent them. */
+  function labelled() {
+    const raw = rawOutputs(0, [1, 2, 3], {
+      labels: [label(1, 'one'), label(2, 'two'), label(3, 'forming', 2)],
+      alerts: [alert(0), alert(1)],
+    });
+    const full = frame(1, 2, [3], { outputsDelta: raw as never });
+    return applyFrame(result([1, 2, 3]), full)!;
+  }
+
+  it('folds changed drawings by id, drops the removed ones and appends the new alerts', () => {
+    const first = labelled();
+    const patch = frame(2, 2, [3.2], {
+      patch: true,
+      outputsDelta: rawOutputs(2, [3.2], { labels: [label(3, 'moved', 2), label(4, 'new', 2)], alerts: [alert(2)] }) as never,
+      removed: { labels: [2] },
+      alertsRetained: 3,
+    });
+    const next = applyFrame(first.result, patch, first.drawings)!;
+    const out = next.result.run!.outputs!;
+    expect(out.labels.map((l) => [l.id, l.text])).toEqual([
+      [1, 'one'],
+      [3, 'moved'],
+      [4, 'new'],
+    ]);
+    expect(out.alerts.map((a) => a.message)).toEqual(['a0', 'a1', 'a2']);
+    expect(out.plots[0].values).toEqual([1, 2, 3.2]);
+    expect(next.drawings.labels.map((l) => l.id)).toEqual([1, 3, 4]);
+  });
+
+  it('trims alerts to what the run keeps', () => {
+    const first = labelled();
+    const patch = frame(2, 2, [3], {
+      patch: true,
+      outputsDelta: rawOutputs(2, [3], { alerts: [alert(2)] }) as never,
+      alertsRetained: 2,
+    });
+    expect(applyFrame(first.result, patch, first.drawings)!.result.run!.outputs!.alerts.map((a) => a.message)).toEqual([
+      'a1',
+      'a2',
+    ]);
+  });
+
+  it('folds into the drawings as sent, not the faded copies on the chart', () => {
+    const first = labelled();
+    // The chart marks the forming bar's label unconfirmed (faded) — what scriptRuns holds.
+    const shown = {
+      ...first.result,
+      run: { ...first.result.run!, outputs: markUnconfirmed(first.result.run!.outputs!, 2) },
+    };
+    expect(shown.run.outputs.labels[2].color).not.toBe('#FF0000FF');
+    // The bar closes; the label is unchanged, so the patch does not resend it.
+    const patch = frame(2, 2, [3, 4], { patch: true, outputsDelta: rawOutputs(2, [3, 4]) as never, lastBarForming: true });
+    const next = applyFrame(shown, patch, first.drawings)!;
+    expect(next.result.run!.outputs!.labels[2].color).toBe('#FF0000FF');
+  });
+
+  it('a patch without the drawings it applies to is refused (resync instead)', () => {
+    const first = labelled();
+    expect(applyFrame(first.result, frame(2, 2, [3], { patch: true }), null)).toBeNull();
+  });
+
+  it('a full frame replaces the drawings whole', () => {
+    const first = labelled();
+    const full = frame(2, 2, [3], { outputsDelta: rawOutputs(2, [3], { labels: [label(9, 'only')] }) as never });
+    const next = applyFrame(first.result, full, first.drawings)!;
+    expect(next.result.run!.outputs!.labels.map((l) => l.id)).toEqual([9]);
+    expect(next.drawings).toEqual(drawingsOf(next.result.run!.outputs));
   });
 });
 

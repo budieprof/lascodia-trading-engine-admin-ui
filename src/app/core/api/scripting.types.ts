@@ -771,9 +771,28 @@ export interface ScriptSessionFrame {
   /** The session ended (idle, retired, a runtime error, or the engine reset it): run the script again. */
   reset: boolean;
   note?: string | null;
+  /**
+   * SS-I5 (subscribed with `SubscribeScriptSessionPatches`): a patch of the previous frame — `outputsDelta`'s labels,
+   * lines, boxes, polylines and linefills are only the drawings created or changed since it (`removed` lists the ids
+   * deleted), its alerts and logs only the events recorded since it. Absent/false: a full frame.
+   */
+  patch?: boolean;
+  removed?: ScriptFrameRemovals | null;
+  /** With `patch`: how many alert events / log entries the run keeps — trim to the newest that many. */
+  alertsRetained?: number | null;
+  logsRetained?: number | null;
 }
 
-/** `SubscribeScriptSession` on `/api/hubs/scripting`: where the session stands (null for an unknown one). */
+/** SS-I5: the drawings a patch frame deletes, by kind (ids). */
+export interface ScriptFrameRemovals {
+  labels?: number[];
+  lines?: number[];
+  boxes?: number[];
+  polylines?: number[];
+  linefills?: number[];
+}
+
+/** `SubscribeScriptSession` / `SubscribeScriptSessionPatches` on `/api/hubs/scripting`: where the session stands (null for an unknown one). */
 export interface ScriptSessionSubscription {
   sessionId: string;
   seq: number;
