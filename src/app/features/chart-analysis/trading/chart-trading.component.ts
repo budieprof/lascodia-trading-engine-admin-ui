@@ -156,48 +156,95 @@ type ChartAction =
     <dialog
       #actionDialog
       class="trade-action"
+      [class.danger]="actionDanger()"
       (close)="action.set(null)"
       data-testid="trade-action-dialog"
     >
       @if (action(); as a) {
         <form method="dialog" (submit)="$event.preventDefault()">
+          <header class="ta-head">
+            <span class="ta-icon" aria-hidden="true">
+              @if (actionDanger()) {
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                  <path d="M7 7l10 10M17 7L7 17" />
+                </svg>
+              } @else {
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 4v16M7 9l5-5 5 5M7 15l5 5 5-5" />
+                </svg>
+              }
+            </span>
+            <div class="ta-titles">
+              @switch (a.type) {
+                @case ('move') {
+                  <h3>Move the {{ a.kind === 'stop' ? 'stop loss' : 'take profit' }}</h3>
+                }
+                @case ('orderMove') {
+                  <h3>Move the working order's {{ a.kind === 'orderStop' ? 'stop loss' : 'take profit' }}</h3>
+                }
+                @case ('orderEntry') {
+                  <h3>Move the working order's entry</h3>
+                }
+                @case ('close') {
+                  <h3>Close the position</h3>
+                }
+                @case ('ocoCancel') {
+                  <h3>Cancel the OCO pair #{{ a.group.id }}</h3>
+                }
+                @case ('cancel') {
+                  <h3>Cancel the working order</h3>
+                }
+              }
+              <span class="ta-sub">{{ symbol() }}</span>
+            </div>
+            <button type="button" class="ta-x" (click)="closeAction()" aria-label="Close">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </header>
+
           @switch (a.type) {
             @case ('move') {
-              <h3>Move the {{ a.kind === 'stop' ? 'stop loss' : 'take profit' }}</h3>
-              <p>
-                {{ a.from | number: digits() }} →
-                <strong>{{ a.to | number: digits() }}</strong>
-              </p>
+              <div class="ta-change">
+                <span class="from">{{ a.from | number: digits() }}</span>
+                <span class="arrow" aria-hidden="true">→</span>
+                <strong class="to">{{ a.to | number: digits() }}</strong>
+              </div>
             }
             @case ('orderMove') {
-              <h3>
-                Move the working order's {{ a.kind === 'orderStop' ? 'stop loss' : 'take profit' }}
-              </h3>
-              <p>
+              <p class="ta-lead">
                 {{ a.order.orderType }} {{ a.order.quantity }} {{ a.order.symbol }} at
-                {{ a.order.price | number: digits() }}: {{ a.from | number: digits() }} →
-                <strong>{{ a.to | number: digits() }}</strong> ({{ orderDistanceText(a) }} from its
-                entry)
+                {{ a.order.price | number: digits() }}
               </p>
+              <div class="ta-change">
+                <span class="from">{{ a.from | number: digits() }}</span>
+                <span class="arrow" aria-hidden="true">→</span>
+                <strong class="to">{{ a.to | number: digits() }}</strong>
+                <span class="note">{{ orderDistanceText(a) }} from its entry</span>
+              </div>
               <p class="muted">
                 The engine checks the stop against the noise guard before it is sent.
               </p>
             }
             @case ('orderEntry') {
-              <h3>Move the working order's entry</h3>
-              <p>
+              <p class="ta-lead">
                 {{ a.order.executionType }} {{ a.order.orderType }} {{ a.order.quantity }}
-                {{ a.order.symbol }}: {{ a.from | number: digits() }} →
-                <strong>{{ a.to | number: digits() }}</strong>
+                {{ a.order.symbol }}
               </p>
-              <label class="row">
+              <div class="ta-change">
+                <span class="from">{{ a.from | number: digits() }}</span>
+                <span class="arrow" aria-hidden="true">→</span>
+                <strong class="to">{{ a.to | number: digits() }}</strong>
+              </div>
+              <label class="ta-check">
                 <input
                   type="checkbox"
                   [checked]="a.withBrackets"
                   (change)="setWithBrackets($any($event.target).checked)"
                   data-testid="entry-with-brackets"
                 />
-                Move the stop and target with it
+                <span>Move the stop and target with it</span>
               </label>
               @if (entryLevels(); as lv) {
                 <p class="muted">
@@ -207,9 +254,8 @@ type ChartAction =
               }
             }
             @case ('close') {
-              <h3>Close the position</h3>
-              <label class="row">
-                {{ qtyWordTitle() }} to close
+              <label class="ta-field">
+                <span class="ta-label">{{ qtyWordTitle() }} to close</span>
                 <input
                   type="number"
                   [step]="facts()?.quantityStep ?? 'any'"
@@ -221,17 +267,18 @@ type ChartAction =
               </label>
             }
             @case ('ocoCancel') {
-              <h3>Cancel the OCO pair #{{ a.group.id }}</h3>
-              <p>
+              <ul class="ta-legs">
                 @for (leg of a.group.legs; track leg.leg) {
-                  Leg {{ leg.leg }}: {{ leg.direction }} at {{ leg.entryPrice | number: digits() }} ({{ leg.phase }}).
+                  <li>
+                    Leg {{ leg.leg }}: {{ leg.direction }} at {{ leg.entryPrice | number: digits() }}
+                    <span class="pill">{{ leg.phase }}</span>
+                  </li>
                 }
-              </p>
+              </ul>
               <p class="muted">Both legs that have not filled are cancelled; a filled leg is a position and stays.</p>
             }
             @case ('cancel') {
-              <h3>Cancel the working order</h3>
-              <p>
+              <p class="ta-lead">
                 {{ a.order.executionType }} {{ a.order.orderType }} {{ a.order.quantity }}
                 {{ a.order.symbol }} at {{ a.order.price | number: digits() }}.
               </p>
@@ -239,108 +286,131 @@ type ChartAction =
           }
 
           @if (changePreview(); as p) {
-            <p class="account">
-              Account {{ p.accountName || p.accountId }} · {{ p.accountId }} · {{ p.accountType }}
+            <div class="ta-account" [class.is-real]="p.accountType === 'Real'">
+              <span class="acct-name">{{ p.accountName || p.accountId }}</span>
+              <span class="acct-meta">#{{ p.accountId }} · {{ p.accountType }}</span>
               @if (p.accountType === 'Real') {
                 <strong class="real">real money</strong>
               }
-            </p>
+            </div>
+            @if (p.closeLots !== null) {
+              <div class="ta-hero" [class.gain]="(p.closePnl ?? 0) > 0" [class.loss]="(p.closePnl ?? 0) < 0">
+                <span class="ta-label">Result ≈</span>
+                <span class="amount">{{ p.closePnl | number: '1.2-2' }} <small>{{ p.currency }}</small></span>
+                <span class="caption">Estimated at the live price — the broker's fill decides</span>
+              </div>
+            }
             <dl class="facts">
               @if (p.newStop !== null) {
-                <dt>Distance</dt>
-                <dd>
-                  {{ p.stopDistancePips | number: '1.1-1' }} {{ unitLabel() }} ·
-                  {{ p.stopDistanceAtr | number: '1.2-2' }} ATR from the
-                  {{ p.isLong ? 'bid' : 'ask' }}
-                </dd>
-                <dt>If stopped</dt>
-                <dd>
-                  {{ p.pnlAtNewStop | number: '1.2-2' }} {{ p.currency }}
-                  @if (p.rAtNewStop !== null) {
-                    ({{ p.rAtNewStop | number: '1.2-2' }}R)
-                  }
-                </dd>
+                <div>
+                  <dt>Distance</dt>
+                  <dd>
+                    {{ p.stopDistancePips | number: '1.1-1' }} {{ unitLabel() }} ·
+                    {{ p.stopDistanceAtr | number: '1.2-2' }} ATR from the
+                    {{ p.isLong ? 'bid' : 'ask' }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>If stopped</dt>
+                  <dd [class.neg]="(p.pnlAtNewStop ?? 0) < 0" [class.pos]="(p.pnlAtNewStop ?? 0) > 0">
+                    {{ p.pnlAtNewStop | number: '1.2-2' }} {{ p.currency }}
+                    @if (p.rAtNewStop !== null) {
+                      ({{ p.rAtNewStop | number: '1.2-2' }}R)
+                    }
+                  </dd>
+                </div>
               }
               @if (p.newTarget !== null) {
-                <dt>At the target</dt>
-                <dd>
-                  {{ p.pnlAtNewTarget | number: '1.2-2' }} {{ p.currency }}
-                  @if (p.rAtNewTarget !== null) {
-                    ({{ p.rAtNewTarget | number: '1.2-2' }}R)
-                  }
-                </dd>
+                <div>
+                  <dt>At the target</dt>
+                  <dd [class.neg]="(p.pnlAtNewTarget ?? 0) < 0" [class.pos]="(p.pnlAtNewTarget ?? 0) > 0">
+                    {{ p.pnlAtNewTarget | number: '1.2-2' }} {{ p.currency }}
+                    @if (p.rAtNewTarget !== null) {
+                      ({{ p.rAtNewTarget | number: '1.2-2' }}R)
+                    }
+                  </dd>
+                </div>
               }
               @if (p.closeLots !== null) {
-                <dt>Closes</dt>
-                <dd>{{ p.closeLots }} of {{ qtyText(p.openLots) }}</dd>
-                <dt>Result ≈</dt>
-                <dd>
-                  {{ p.closePnl | number: '1.2-2' }} {{ p.currency }} (the broker's fill decides)
-                </dd>
+                <div>
+                  <dt>Closes</dt>
+                  <dd>{{ p.closeLots }} of {{ qtyText(p.openLots) }}</dd>
+                </div>
               }
             </dl>
             <ul class="gates">
               @for (g of p.gates; track g.key) {
-                <li [class.fail]="!g.passed && g.blocking" [class.info]="!g.passed && !g.blocking">
-                  {{ g.passed ? '✓' : g.blocking ? '✕' : '!' }} {{ g.detail }}
+                <li [class.ok]="g.passed" [class.fail]="!g.passed && g.blocking" [class.info]="!g.passed && !g.blocking">
+                  <span class="gate-icon" aria-hidden="true">{{ g.passed ? '✓' : g.blocking ? '✕' : '!' }}</span>
+                  <span>{{ g.detail }}</span>
                 </li>
               }
             </ul>
           } @else if (entryPreview(); as e) {
-            <p class="account">
-              Account {{ e.accountName || e.accountId }} · {{ e.accountId }} · {{ e.accountType }}
+            <div class="ta-account" [class.is-real]="e.accountType === 'Real'">
+              <span class="acct-name">{{ e.accountName || e.accountId }}</span>
+              <span class="acct-meta">#{{ e.accountId }} · {{ e.accountType }}</span>
               @if (e.accountType === 'Real') {
                 <strong class="real">real money</strong>
               }
-            </p>
+            </div>
             <dl class="facts" data-testid="entry-move-facts">
               @if (e.distanceFromMarketPips !== null) {
-                <dt>From the market</dt>
-                <dd>
-                  {{ e.distanceFromMarketPips | number: '1.1-1' }} {{ unitLabel() }} from the
-                  {{ e.isBuy ? 'ask' : 'bid' }}
-                </dd>
+                <div>
+                  <dt>From the market</dt>
+                  <dd>
+                    {{ e.distanceFromMarketPips | number: '1.1-1' }} {{ unitLabel() }} from the
+                    {{ e.isBuy ? 'ask' : 'bid' }}
+                  </dd>
+                </div>
               }
               @if (e.stopDistancePips !== null) {
-                <dt>Stop</dt>
-                <dd>
-                  {{ e.stopDistancePips | number: '1.1-1' }} {{ unitLabel() }}
-                  @if (e.stopDistanceAtr !== null) {
-                    · {{ e.stopDistanceAtr | number: '1.2-2' }} ATR
-                  }
-                  from the new entry
-                </dd>
+                <div>
+                  <dt>Stop</dt>
+                  <dd>
+                    {{ e.stopDistancePips | number: '1.1-1' }} {{ unitLabel() }}
+                    @if (e.stopDistanceAtr !== null) {
+                      · {{ e.stopDistanceAtr | number: '1.2-2' }} ATR
+                    }
+                    from the new entry
+                  </dd>
+                </div>
               }
               @if (e.riskAtStop !== null) {
-                <dt>If stopped</dt>
-                <dd>−{{ e.riskAtStop | number: '1.2-2' }} {{ e.currency }}</dd>
+                <div>
+                  <dt>If stopped</dt>
+                  <dd class="neg">−{{ e.riskAtStop | number: '1.2-2' }} {{ e.currency }}</dd>
+                </div>
               }
               @if (e.rewardAtTarget !== null) {
-                <dt>At the target</dt>
-                <dd>
-                  +{{ e.rewardAtTarget | number: '1.2-2' }} {{ e.currency }}
-                  @if (e.targetR !== null) {
-                    ({{ e.targetR | number: '1.2-2' }}R)
-                  }
-                </dd>
+                <div>
+                  <dt>At the target</dt>
+                  <dd class="pos">
+                    +{{ e.rewardAtTarget | number: '1.2-2' }} {{ e.currency }}
+                    @if (e.targetR !== null) {
+                      ({{ e.targetR | number: '1.2-2' }}R)
+                    }
+                  </dd>
+                </div>
               }
             </dl>
             <ul class="gates">
               @for (g of e.gates; track g.key) {
-                <li [class.fail]="!g.passed && g.blocking" [class.info]="!g.passed && !g.blocking">
-                  {{ g.passed ? '✓' : g.blocking ? '✕' : '!' }} {{ g.detail }}
+                <li [class.ok]="g.passed" [class.fail]="!g.passed && g.blocking" [class.info]="!g.passed && !g.blocking">
+                  <span class="gate-icon" aria-hidden="true">{{ g.passed ? '✓' : g.blocking ? '✕' : '!' }}</span>
+                  <span>{{ g.detail }}</span>
                 </li>
               }
             </ul>
           } @else if (previewLoading()) {
-            <p class="muted">Checking with the engine…</p>
+            <p class="ta-loading"><span class="spinner" aria-hidden="true"></span>Checking with the engine…</p>
           }
           @if (actionError(); as e) {
             <p class="refused" data-testid="trade-action-error">{{ e }}</p>
           }
 
           <div class="actions">
-            <button type="button" (click)="closeAction()">Cancel</button>
+            <button type="button" class="ghost" (click)="closeAction()">Cancel</button>
             <button
               type="button"
               class="apply"
@@ -386,47 +456,372 @@ type ChartAction =
         color: inherit;
         cursor: pointer;
       }
+      /* ── Confirm dialog ─────────────────────────────────────────── */
       .trade-action {
-        max-width: 420px;
-        border: 1px solid var(--border-1, #363a45);
-        border-radius: 6px;
-        background: var(--surface-1, #1e222d);
-        color: var(--text-1, #d1d4dc);
-        font-size: 13px;
+        width: min(440px, calc(100vw - 32px));
+        max-width: none;
+        padding: 0;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        box-shadow: var(--shadow-lg);
+        font-size: var(--text-sm, 13px);
+        line-height: 1.45;
+        --ta-tone: var(--accent);
+      }
+      .trade-action.danger {
+        --ta-tone: var(--tone-red);
+      }
+      /* Dark: an elevated surface (not the page's pure black), its cards one step lighter. */
+      :host-context([data-theme='dark']) .trade-action {
+        background: var(--bg-secondary);
+      }
+      :host-context([data-theme='dark']) .trade-action .ta-change,
+      :host-context([data-theme='dark']) .trade-action .ta-hero,
+      :host-context([data-theme='dark']) .trade-action .ta-account:not(.is-real),
+      :host-context([data-theme='dark']) .trade-action .ghost,
+      :host-context([data-theme='dark']) .trade-action .pill {
+        background: var(--bg-tertiary);
+      }
+      :host-context([data-theme='dark']) .trade-action .ta-field input {
+        background: var(--bg-primary);
+      }
+      .trade-action[open] {
+        animation: ta-in var(--dur-base, 0.2s) var(--ease-press, ease-out);
+      }
+      .trade-action::backdrop {
+        background: var(--backdrop-scrim, rgba(0, 0, 0, 0.4));
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+      }
+      @keyframes ta-in {
+        from {
+          opacity: 0;
+          transform: translateY(8px) scale(0.98);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .trade-action form {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+        padding: var(--space-5);
+      }
+      .ta-head {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+      }
+      .ta-icon {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        border-radius: var(--radius-full);
+        color: var(--ta-tone);
+        background: color-mix(in srgb, var(--ta-tone) 14%, transparent);
+      }
+      .ta-titles {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
       }
       .trade-action h3 {
-        margin: 0 0 6px;
-        font-size: 14px;
+        margin: 0;
+        font-size: var(--text-lg, 17px);
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .ta-sub {
+        color: var(--text-secondary);
+        font-size: var(--text-xs, 11px);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .ta-x {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border: 0;
+        border-radius: var(--radius-full);
+        background: transparent;
+        color: var(--text-secondary);
+        cursor: pointer;
+        transition: background var(--dur-fast, 0.15s);
+      }
+      .ta-x:hover {
+        background: var(--bg-secondary);
+        color: var(--text-primary);
+      }
+      .ta-lead {
+        margin: 0;
+        color: var(--text-secondary);
+      }
+      .ta-change {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        padding: var(--space-3) var(--space-4);
+        border-radius: var(--radius-md);
+        background: var(--bg-secondary);
+        font-variant-numeric: tabular-nums;
+      }
+      .ta-change .from {
+        color: var(--text-secondary);
+        text-decoration: line-through;
+        text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+      }
+      .ta-change .arrow {
+        color: var(--text-tertiary);
+      }
+      .ta-change .to {
+        font-size: var(--text-lg, 17px);
+        color: var(--ta-tone);
+      }
+      .ta-change .note {
+        flex-basis: 100%;
+        color: var(--text-secondary);
+        font-size: var(--text-xs, 11px);
+      }
+      .ta-label {
+        color: var(--text-secondary);
+        font-size: var(--text-xs, 11px);
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .ta-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ta-field input {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 9px 12px;
+        border: 1px solid color-mix(in srgb, var(--text-primary) 14%, transparent);
+        border-radius: var(--radius-sm);
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font: inherit;
+        font-size: var(--text-base, 15px);
+        font-variant-numeric: tabular-nums;
+        transition: border-color var(--dur-fast, 0.15s), box-shadow var(--dur-fast, 0.15s);
+      }
+      .ta-field input:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+      }
+      .ta-check {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        cursor: pointer;
+      }
+      .ta-check input {
+        accent-color: var(--accent);
+        width: 16px;
+        height: 16px;
+      }
+      .ta-legs {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .pill {
+        margin-left: 6px;
+        padding: 1px 8px;
+        border-radius: var(--radius-full);
+        background: var(--bg-secondary);
+        color: var(--text-secondary);
+        font-size: var(--text-xs, 11px);
+      }
+      .ta-account {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-sm);
+        background: var(--bg-secondary);
+      }
+      .ta-account.is-real {
+        background: color-mix(in srgb, var(--tone-amber) 10%, transparent);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone-amber) 28%, transparent);
+      }
+      .acct-name {
+        font-weight: 600;
+      }
+      .acct-meta {
+        color: var(--text-secondary);
+        font-size: var(--text-xs, 11px);
+      }
+      .real {
+        margin-left: auto;
+        padding: 2px 8px;
+        border-radius: var(--radius-full);
+        background: var(--tone-amber);
+        color: #fff;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .ta-hero {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        padding: var(--space-4) var(--space-3);
+        border-radius: var(--radius-md);
+        background: var(--bg-secondary);
+        text-align: center;
+      }
+      .ta-hero .amount {
+        font-size: 28px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+      .ta-hero .amount small {
+        font-size: var(--text-sm, 13px);
+        font-weight: 500;
+        color: var(--text-secondary);
+      }
+      .ta-hero.gain .amount {
+        color: var(--tone-green);
+      }
+      .ta-hero.loss .amount {
+        color: var(--tone-red);
+      }
+      .ta-hero .caption {
+        color: var(--text-tertiary);
+        font-size: var(--text-xs, 11px);
       }
       .facts {
-        display: grid;
-        grid-template-columns: auto 1fr;
-        gap: 2px 8px;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        overflow: hidden;
+      }
+      .facts:empty {
+        display: none;
+      }
+      .facts > div {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: var(--space-4);
+        padding: 8px var(--space-3);
+      }
+      .facts > div + div {
+        border-top: 1px solid var(--border);
       }
       .facts dt {
-        opacity: 0.7;
+        color: var(--text-secondary);
+        white-space: nowrap;
       }
       .facts dd {
         margin: 0;
+        text-align: right;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+      .facts dd.neg {
+        color: var(--tone-red);
+      }
+      .facts dd.pos {
+        color: var(--tone-green);
       }
       .gates {
         list-style: none;
         padding: 0;
-        margin: 6px 0;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
       }
-      .gates li.fail,
-      .refused {
-        color: #ef5350;
+      .gates li {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-2);
+        color: var(--text-secondary);
+        font-size: 12.5px;
+      }
+      .gate-icon {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 18px;
+        height: 18px;
+        margin-top: 1px;
+        border-radius: var(--radius-full);
+        font-size: 10px;
+        font-weight: 700;
+        color: #fff;
+        background: var(--tone-grey);
+      }
+      .gates li.ok .gate-icon {
+        background: var(--tone-green);
+      }
+      .gates li.fail {
+        color: var(--tone-red);
+      }
+      .gates li.fail .gate-icon {
+        background: var(--tone-red);
       }
       .gates li.info {
-        color: #f9a825;
+        color: var(--tone-amber);
       }
-      .real {
-        color: #e65100;
-        margin-left: 4px;
+      .gates li.info .gate-icon {
+        background: var(--tone-amber);
+      }
+      .refused {
+        margin: 0;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-sm);
+        background: color-mix(in srgb, var(--tone-red) 10%, transparent);
+        color: var(--tone-red);
       }
       .muted {
-        opacity: 0.75;
+        margin: 0;
+        color: var(--text-secondary);
+        font-size: 12.5px;
+      }
+      .ta-loading {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        margin: 0;
+        color: var(--text-secondary);
+      }
+      .spinner {
+        width: 14px;
+        height: 14px;
+        border: 2px solid color-mix(in srgb, var(--text-secondary) 30%, transparent);
+        border-top-color: var(--accent);
+        border-radius: var(--radius-full);
+        animation: ta-spin 0.8s linear infinite;
+      }
+      @keyframes ta-spin {
+        to {
+          transform: rotate(360deg);
+        }
       }
       .row {
         display: flex;
@@ -436,18 +831,49 @@ type ChartAction =
       .actions {
         display: flex;
         justify-content: flex-end;
-        gap: 8px;
-        margin-top: 8px;
+        gap: var(--space-2);
+        margin-top: var(--space-1);
+      }
+      .actions button {
+        padding: 9px 16px;
+        border-radius: var(--radius-sm);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background var(--dur-fast, 0.15s),
+          transform var(--dur-fast, 0.15s),
+          opacity var(--dur-fast, 0.15s);
+      }
+      .actions button:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+      .ghost {
+        border: 0;
+        background: var(--bg-secondary);
+        color: var(--text-primary);
+      }
+      .ghost:hover {
+        background: var(--bg-tertiary);
       }
       .apply {
-        background: #2962ff;
-        color: #fff;
         border: 0;
-        border-radius: 4px;
-        padding: 5px 12px;
+        background: var(--ta-tone);
+        color: #fff;
+        box-shadow: 0 1px 2px color-mix(in srgb, var(--ta-tone) 40%, transparent);
+      }
+      .apply:hover:not(:disabled) {
+        filter: brightness(1.08);
       }
       .apply:disabled {
         opacity: 0.45;
+        cursor: not-allowed;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .trade-action[open],
+        .spinner {
+          animation: none;
+        }
       }
     `,
   ],
@@ -582,6 +1008,12 @@ export class ChartTradingComponent {
     return a?.type === 'orderEntry'
       ? movedOrderLevels(a.order, a.to, a.withBrackets, this.precision())
       : null;
+  });
+
+  /** Closing a position or cancelling an order is the destructive kind: red accent and confirm button. */
+  readonly actionDanger = computed(() => {
+    const t = this.action()?.type;
+    return t === 'close' || t === 'cancel' || t === 'ocoCancel';
   });
 
   readonly applyLabel = computed(() => {
