@@ -133,6 +133,7 @@ import { DrawingController } from '../drawings/drawing-controller';
 import type { MagnetMode } from '../drawings/drawing-ops';
 import type { Drawing, DrawingKind } from '../drawings/model';
 import { OverlayRenderer, type PriceOverlay } from '../overlays/overlay-renderer';
+import { TradeLinkRenderer, fractionIntoBar, type TradeLink } from '../overlays/trade-link-renderer';
 import { AnalysisOverlayRenderer } from '../overlays/analysis-overlay-renderer';
 import {
   periodProfiles,
@@ -744,6 +745,8 @@ export class ChartHostComponent implements OnDestroy {
   readonly fitTradeLines = input<boolean>(false);
   /** Bar markers for trade signals, fills and economic events. */
   readonly markers = input<ChartMarker[]>([]);
+  /** Closed trades' entry → exit segments (paper trades, 2026-12-03). */
+  readonly tradeLinks = input<TradeLink[]>([]);
   /** IANA zone for the time axis; bar data itself stays UTC. */
   readonly timezone = input<string>('UTC');
   /** Economic events on the time axis. Times are UTC; placed on the display clock between bars. */
@@ -1167,6 +1170,11 @@ export class ChartHostComponent implements OnDestroy {
     () => this.price,
     () => this.precision(),
   );
+  /** Entry → exit segments, each end at its instant's place inside its bar (pinned like the markers). */
+  private readonly tradeLinkRenderer = new TradeLinkRenderer(
+    () => this.price,
+    (utcMs) => this.xInsideBar(utcMs),
+  );
   private readonly analysisRenderer = new AnalysisOverlayRenderer(
     () => this.price,
     () => this.precision(),
@@ -1418,6 +1426,11 @@ export class ChartHostComponent implements OnDestroy {
       untracked(() => this.applyMarkers(markers));
     });
 
+    effect(() => {
+      const links = this.tradeLinks();
+      untracked(() => this.tradeLinkRenderer.setLinks(links));
+    });
+
     // Events are placed by their UTC instant between bars (eventX), so a zone change moves them with
     // the bars and needs nothing here.
     effect(() => {
@@ -1449,6 +1462,7 @@ export class ChartHostComponent implements OnDestroy {
         this.eventLaneRenderer.setOpacity(effectiveOpacity(groups, 'events'));
         this.syncEventLane();
         this.overlayRenderer.setOpacity(effectiveOpacity(groups, 'trades'));
+        this.tradeLinkRenderer.setOpacity(effectiveOpacity(groups, 'trades'));
         this.orderFlowLayers.setGroupOpacity(effectiveOpacity(groups, 'flow'));
       });
     });
@@ -2976,6 +2990,7 @@ export class ChartHostComponent implements OnDestroy {
       this.drawings.selectedIds(),
     );
     this.price.attachPrimitive(this.overlayRenderer);
+    this.price.attachPrimitive(this.tradeLinkRenderer);
     this.price.attachPrimitive(this.analysisRenderer);
     this.price.attachPrimitive(this.eventRenderer);
     this.price.attachPrimitive(this.patternRenderer);
@@ -3104,6 +3119,24 @@ export class ChartHostComponent implements OnDestroy {
    * grid it is a fixed width. Markers and events past it are outside the loaded range — in replay,
    * past the head.
    */
+  /**
+   * The x of a UTC instant: its bar (pinned as the markers are) plus how far into the bar it fell, in bar spacings —
+   * null outside the loaded bars.
+   */
+  private xInsideBar(utcMs: number): number | null {
+    const utc = this.plottedUtc;
+    const ts = this.chart?.timeScale();
+    if (!ts || utc.length === 0) return null;
+    const lastEnd = this.lastBarEnd();
+    const i = barContaining(utc, utcMs, lastEnd);
+    if (i < 0) return null;
+    const x = ts.timeToCoordinate(asTime(this.plotted[i].time));
+    if (x === null || x === undefined) return null;
+    const close = i + 1 < utc.length ? utc[i + 1].time : lastEnd;
+    const spacing = ts.options().barSpacing;
+    return Number(x) + (fractionIntoBar(utc[i].time, close, utcMs) - 0.5) * spacing;
+  }
+
   private lastBarEnd(): number {
     const raw = this.bars();
     const last = raw[raw.length - 1];
@@ -3159,13 +3192,29 @@ export class ChartHostComponent implements OnDestroy {
     for (const m of markers) {
       const i = barContaining(utc, m.time, lastEnd);
       if (i < 0) continue;
-      pinned.push({
-        time: asTime(plotted[i].time),
-        position: m.position,
-        color: m.color,
-        shape: m.shape,
-        text: m.text,
-      });
+      pinned.push(
+        m.price !== undefined && Number.isFinite(m.price)
+          ? {
+              time: asTime(plotted[i].time),
+              position:
+                m.position === 'aboveBar'
+                  ? 'atPriceTop'
+                  : m.position === 'belowBar'
+                    ? 'atPriceBottom'
+                    : 'atPriceMiddle',
+              price: m.price,
+              color: m.color,
+              shape: m.shape,
+              text: m.text,
+            }
+          : {
+              time: asTime(plotted[i].time),
+              position: m.position,
+              color: m.color,
+              shape: m.shape,
+              text: m.text,
+            },
+      );
     }
     pinned.sort((a, b) => (a.time as number) - (b.time as number));
     this.markerApi.setMarkers(pinned);
@@ -4763,4 +4812,9 @@ export interface ChartMarker {
   shape: 'circle' | 'square' | 'arrowUp' | 'arrowDown';
   color: string;
   text: string;
+  /**
+   * Pin the marker to this price instead of the bar's high / low (2026-12-03: a paper fill drawn at its fill price,
+   * not above or below the candle): aboveBar → just above the price, belowBar → just below, inBar → on it.
+   */
+  price?: number;
 }

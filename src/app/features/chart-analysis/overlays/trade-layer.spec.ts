@@ -7,6 +7,7 @@ import {
   concernsSymbol,
   orderLines,
   paperTradeLines,
+  paperTradeLinks,
   paperTradeMarkers,
   pnlText,
   positionLines,
@@ -228,6 +229,23 @@ describe('paper trades on the chart (2026-12-03)', () => {
     expect(entry.time).toBe(Date.parse(base.entryAt));
     expect(exit.text).toBe(`paper #1232 exit −6.2${shortDistanceLabel('pips')} (stop)`);
     expect(exit.color).toBe('#EF5350');
+    // Pinned to the prices, not the candle's high / low: the sell's arrow sits above its fill, the exit on its price.
+    expect([entry.position, entry.price]).toEqual(['aboveBar', 1.08263]);
+    expect([exit.position, exit.price]).toEqual(['belowBar', 1.08325]);
+  });
+
+  it('links a closed paper trade from its entry to its exit, red for a loss', () => {
+    expect(paperTradeLinks([base, { ...base, id: 2, status: 'Open', closedAt: null, exitPrice: null }], 'EURUSD')).toEqual([
+      {
+        fromTime: Date.parse(base.entryAt),
+        fromPrice: 1.08263,
+        toTime: Date.parse(base.closedAt!),
+        toPrice: 1.08325,
+        color: '#EF5350',
+      },
+    ]);
+    const win = { ...base, exitPrice: 1.0813 };
+    expect(paperTradeLinks([win], 'EURUSD')[0].color).toBe('#26A69A');
   });
 
   it('draws only open paper trades as lines, and never another symbol or a synthetic row', () => {

@@ -3,6 +3,7 @@ import type { PaperChartTradeDto } from '@core/services/paper-trading.service';
 import type { ChartMarker } from '../chart/chart-host.component';
 import { shortDistanceLabel } from '../datafeed/instrument-facts';
 import type { PriceOverlay } from './overlay-renderer';
+import type { TradeLink } from './trade-link-renderer';
 
 /**
  * The chart's trade layer (CC-09, CC-10, CC-I3) — the pure half: the lines a symbol's open
@@ -228,10 +229,12 @@ export function paperTradeMarkers(
     const long = isLong(t.direction);
     out.push({
       time: opened,
+      // At the fill price, not under / over the candle: a buy's arrow points up at it from below, a sell's down.
       position: long ? 'belowBar' : 'aboveBar',
       shape: long ? 'arrowUp' : 'arrowDown',
       color: PAPER,
       text: `paper #${t.strategyId} ${long ? 'Buy' : 'Sell'} ${t.entryPrice}`,
+      price: t.entryPrice,
     });
     const closed = Date.parse(t.closedAt ?? '');
     if (!Number.isFinite(closed)) continue;
@@ -241,13 +244,35 @@ export function paperTradeMarkers(
     const why = paperExitWord(t.exitReason);
     out.push({
       time: closed,
+      // On the exit price: a long's exit labelled above it, a short's below (away from its entry arrow).
       position: long ? 'aboveBar' : 'belowBar',
       shape: 'circle',
+      ...(t.exitPrice != null ? { price: t.exitPrice } : {}),
       color: (pips ?? t.netPnl ?? 0) >= 0 ? GREEN : RED,
       text:
         `paper #${t.strategyId} exit` +
         (pips !== null ? ` ${pips >= 0 ? '+' : '−'}${Math.abs(pips).toFixed(1)}${short}` : '') +
         (why ? ` (${why})` : ''),
+    });
+  }
+  return out;
+}
+
+/** Closed paper trades' entry → exit segments: green when the trade gained, red when it lost. */
+export function paperTradeLinks(rows: readonly PaperChartTradeDto[], symbol: string): TradeLink[] {
+  const out: TradeLink[] = [];
+  for (const t of rows) {
+    if ((t.symbol ?? '').toUpperCase() !== symbol.toUpperCase() || t.isSynthetic) continue;
+    const from = Date.parse(t.entryAt ?? '');
+    const to = Date.parse(t.closedAt ?? '');
+    if (!Number.isFinite(from) || !Number.isFinite(to) || t.exitPrice == null) continue;
+    const gain = (t.exitPrice - t.entryPrice) * (isLong(t.direction) ? 1 : -1);
+    out.push({
+      fromTime: from,
+      fromPrice: t.entryPrice,
+      toTime: to,
+      toPrice: t.exitPrice,
+      color: (gain !== 0 ? gain : (t.netPnl ?? 0)) >= 0 ? GREEN : RED,
     });
   }
   return out;

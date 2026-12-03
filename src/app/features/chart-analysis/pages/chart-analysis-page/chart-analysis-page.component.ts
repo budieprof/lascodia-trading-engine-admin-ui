@@ -207,6 +207,7 @@ import { TradeSignalsService } from '@core/services/trade-signals.service';
 import {
   closedTradeMarkers,
   paperTradeLines,
+  paperTradeLinks,
   paperTradeMarkers,
   concernsSymbol,
   orderLines,
@@ -1309,6 +1310,13 @@ export class ChartAnalysisPageComponent {
   private readonly paperMarkers = computed(() =>
     this.showClosedTrades() || this.showPositions()
       ? paperTradeMarkers(this.paperTrades(), this.symbol(), this.facts())
+      : [],
+  );
+
+  /** Closed paper trades' entry → exit segments (with the markers' toggles). */
+  readonly paperLinks = computed(() =>
+    this.showClosedTrades() || this.showPositions()
+      ? paperTradeLinks(this.paperTrades(), this.symbol())
       : [],
   );
 
