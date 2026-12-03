@@ -1,4 +1,5 @@
 import type { OrderDto, PositionDto } from '@core/api/api.types';
+import type { PaperChartTradeDto } from '@core/services/paper-trading.service';
 import type { ChartMarker } from '../chart/chart-host.component';
 import { shortDistanceLabel } from '../datafeed/instrument-facts';
 import type { PriceOverlay } from './overlay-renderer';
@@ -206,6 +207,97 @@ export function closedTradeMarkers(
     });
   }
   return out;
+}
+
+/**
+ * Strategies' paper trades on the chart (2026-12-03): the entry under (buy) / over (sell) the bar it filled on, labelled
+ * with the strategy (`paper #1232 Sell 1.08263`), and — once closed — the exit on the other side with its result in the
+ * instrument's unit and why it closed. Drawn in the paper colour: they never reached a broker.
+ */
+export function paperTradeMarkers(
+  rows: readonly PaperChartTradeDto[],
+  symbol: string,
+  units: Pick<TradeUnits, 'distanceUnit' | 'distanceLabel'>,
+): ChartMarker[] {
+  const short = shortDistanceLabel(units.distanceLabel);
+  const out: ChartMarker[] = [];
+  for (const t of rows) {
+    if ((t.symbol ?? '').toUpperCase() !== symbol.toUpperCase() || t.isSynthetic) continue;
+    const opened = Date.parse(t.entryAt ?? '');
+    if (!Number.isFinite(opened)) continue;
+    const long = isLong(t.direction);
+    out.push({
+      time: opened,
+      position: long ? 'belowBar' : 'aboveBar',
+      shape: long ? 'arrowUp' : 'arrowDown',
+      color: PAPER,
+      text: `paper #${t.strategyId} ${long ? 'Buy' : 'Sell'} ${t.entryPrice}`,
+    });
+    const closed = Date.parse(t.closedAt ?? '');
+    if (!Number.isFinite(closed)) continue;
+    const pip = units.distanceUnit > 0 ? units.distanceUnit : t.pipSize;
+    const pips =
+      t.exitPrice != null && pip > 0 ? ((t.exitPrice - t.entryPrice) * (long ? 1 : -1)) / pip : null;
+    const why = paperExitWord(t.exitReason);
+    out.push({
+      time: closed,
+      position: long ? 'aboveBar' : 'belowBar',
+      shape: 'circle',
+      color: (pips ?? t.netPnl ?? 0) >= 0 ? GREEN : RED,
+      text:
+        `paper #${t.strategyId} exit` +
+        (pips !== null ? ` ${pips >= 0 ? '+' : '−'}${Math.abs(pips).toFixed(1)}${short}` : '') +
+        (why ? ` (${why})` : ''),
+    });
+  }
+  return out;
+}
+
+/** The lines an OPEN paper trade draws: its entry, stop and target, labelled as paper and with the strategy. */
+export function paperTradeLines(
+  rows: readonly PaperChartTradeDto[],
+  symbol: string,
+  quantityDecimals: number,
+): PriceOverlay[] {
+  const qtyDp = Math.min(8, Math.max(0, quantityDecimals));
+  const out: PriceOverlay[] = [];
+  for (const t of rows) {
+    if (
+      (t.symbol ?? '').toUpperCase() !== symbol.toUpperCase() ||
+      t.isSynthetic ||
+      String(t.status) !== 'Open'
+    )
+      continue;
+    const long = isLong(t.direction);
+    out.push({
+      kind: 'entry',
+      price: t.entryPrice,
+      label: `PAPER #${t.strategyId} ${long ? 'LONG' : 'SHORT'} ${Number(t.lotSize).toFixed(qtyDp)}`,
+      color: PAPER,
+    });
+    if (t.stopLoss) out.push({ kind: 'stop', price: t.stopLoss, label: `#${t.strategyId} SL`, color: RED });
+    if (t.takeProfit)
+      out.push({ kind: 'target', price: t.takeProfit, label: `#${t.strategyId} TP`, color: GREEN });
+  }
+  return out;
+}
+
+function paperExitWord(reason: string | null | undefined): string | null {
+  switch (reason) {
+    case 'StopLoss':
+      return 'stop';
+    case 'TakeProfit':
+      return 'target';
+    case 'StrategyExit':
+    case 'StrategyReversal':
+      return 'strategy';
+    case null:
+    case undefined:
+    case '':
+      return null;
+    default:
+      return reason.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  }
 }
 
 /**

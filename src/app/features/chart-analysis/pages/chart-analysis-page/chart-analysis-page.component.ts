@@ -189,6 +189,7 @@ import { parseStudyInput, parseStudySource } from '../../indicators/study-settin
 import { ChartAlertsController } from './chart-alerts-controller';
 import { OrdersService } from '@core/services/orders.service';
 import { MartingaleService } from '@core/services/martingale.service';
+import { PaperTradingService } from '@core/services/paper-trading.service';
 import { NewsIntelService } from '@core/services/news-intel.service';
 import { NotificationService } from '@core/notifications/notification.service';
 import { PageContextService } from '@core/assistant/page-context.service';
@@ -205,6 +206,8 @@ import type { AlertableLevel } from '../../overlays/overlay-hits';
 import { TradeSignalsService } from '@core/services/trade-signals.service';
 import {
   closedTradeMarkers,
+  paperTradeLines,
+  paperTradeMarkers,
   concernsSymbol,
   orderLines,
   positionLines,
@@ -1253,6 +1256,7 @@ export class ChartAnalysisPageComponent {
     orders: inject(OrdersService),
     signals: this.signals,
     martingale: inject(MartingaleService),
+    paper: inject(PaperTradingService),
     destroyRef: this.destroyRef,
   });
   protected readonly openPositions = this.tradeLayers.openPositions;
@@ -1260,6 +1264,7 @@ export class ChartAnalysisPageComponent {
   private readonly closedPositions = this.tradeLayers.closedPositions;
   private readonly signalMarkers = this.tradeLayers.signalMarkers;
   private readonly rungMarkers = this.tradeLayers.rungMarkers;
+  private readonly paperTrades = this.tradeLayers.paperTrades;
   /** The chart symbol's live quote (bid and ask), for the open positions' P&L at the exit side. */
   protected readonly liveQuote = signal<LiveQuote | null>(null);
 
@@ -1290,11 +1295,28 @@ export class ChartAnalysisPageComponent {
       : [],
   );
 
-  readonly overlays = computed(() => [...this.positionOverlays(), ...this.orderOverlays()]);
+  /** Strategies' paper trades (2026-12-03): open ones as lines with the positions, all as markers with the closed trades. */
+  private readonly paperOverlays = computed(() =>
+    this.showPositions()
+      ? paperTradeLines(this.paperTrades(), this.symbol(), this.facts().quantityDecimals)
+      : [],
+  );
+  private readonly paperMarkers = computed(() =>
+    this.showClosedTrades() || this.showPositions()
+      ? paperTradeMarkers(this.paperTrades(), this.symbol(), this.facts())
+      : [],
+  );
+
+  readonly overlays = computed(() => [
+    ...this.positionOverlays(),
+    ...this.orderOverlays(),
+    ...this.paperOverlays(),
+  ]);
   readonly markers = computed(() => [
     ...this.signalMarkers(),
     ...this.rungMarkers(),
     ...this.closedTradeMarkers(),
+    ...this.paperMarkers(),
     ...this.tradeTimeline.markers(),
     ...this.analysisMarkers(),
     ...this.replay.markers(),
@@ -2694,6 +2716,8 @@ export class ChartAnalysisPageComponent {
     // waiting for a reload.
     // US06: on the page's scheduler — not while the tab is hidden; re-read at once when it shows again.
     this.scheduler.every('forming-resync', 60_000, () => void this.session.syncFormingBars());
+    // Paper fills raise no realtime trade event: the symbol's paper trades are re-read on the page's scheduler.
+    this.scheduler.every('paper-trades', 20_000, () => this.tradeLayers.loadPaper());
   }
 
   /** US02: the trade layers' loads ({@link TradeLayersLoader}). */

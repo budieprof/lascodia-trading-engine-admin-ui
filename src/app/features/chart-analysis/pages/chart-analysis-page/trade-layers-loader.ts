@@ -6,6 +6,7 @@ import type { PositionsService } from '@core/services/positions.service';
 import type { OrdersService } from '@core/services/orders.service';
 import type { TradeSignalsService } from '@core/services/trade-signals.service';
 import type { MartingaleService } from '@core/services/martingale.service';
+import type { PaperChartTradeDto, PaperTradingService } from '@core/services/paper-trading.service';
 import type { ChartMarker } from '../../chart/chart-host.component';
 import type { ChartPosition } from '../../overlays/trade-layer';
 import { OPEN_POSITION_STATUSES } from '@core/services/positions.service';
@@ -28,6 +29,8 @@ export interface TradeLayersDeps {
   orders: Pick<OrdersService, 'list'>;
   signals: Pick<TradeSignalsService, 'list'>;
   martingale: Pick<MartingaleService, 'getOverview'>;
+  /** Strategies' paper trades on the symbol (not account-scoped: paper trades belong to strategies). */
+  paper?: Pick<PaperTradingService, 'getChartTrades'>;
   destroyRef: DestroyRef;
 }
 
@@ -42,6 +45,8 @@ export class TradeLayersLoader {
   readonly closedPositions = signal<ChartPosition[]>([]);
   readonly signalMarkers = signal<ChartMarker[]>([]);
   readonly rungMarkers = signal<ChartMarker[]>([]);
+  /** The symbol's paper trades (open and recently closed), drawn when positions or closed trades are shown. */
+  readonly paperTrades = signal<PaperChartTradeDto[]>([]);
 
   constructor(private readonly deps: TradeLayersDeps) {}
 
@@ -50,7 +55,7 @@ export class TradeLayersLoader {
    * scope, a toggle since switched off — is dropped (CC-09: a slow EURUSD reply painted EURUSD's
    * stop and target on GBPUSD).
    */
-  private readonly loads = { positions: 0, orders: 0, closed: 0, rungs: 0, signals: 0 };
+  private readonly loads = { positions: 0, orders: 0, closed: 0, rungs: 0, signals: 0, paper: 0 };
 
   /**
    * Load this symbol's trade layers onto the chart: open positions, working orders, closed trades,
@@ -167,6 +172,8 @@ export class TradeLayersLoader {
         });
     }
 
+    this.loadPaper();
+
     if (!d.showOverlays()) {
       loads.rungs++;
       loads.signals++;
@@ -250,6 +257,35 @@ export class TradeLayersLoader {
           });
         }
         this.signalMarkers.set(marks);
+      });
+  }
+
+  /**
+   * The symbol's paper trades (2026-12-03): every strategy's paper executions on it — the open ones as lines, the
+   * filled and closed ones as markers. Not account-scoped. Loaded with the other layers and on the page's own timer
+   * (paper fills raise no realtime trade event).
+   */
+  loadPaper(): void {
+    const d = this.deps;
+    const loads = this.loads;
+    const symbol = d.symbol();
+    if (!d.paper || (!d.showPositions() && !d.showClosedTrades())) {
+      loads.paper++;
+      this.paperTrades.set([]);
+      return;
+    }
+    const seq = ++loads.paper;
+    d.paper
+      .getChartTrades(symbol, 30)
+      .pipe(takeUntilDestroyed(d.destroyRef))
+      .subscribe({
+        next: (res) => {
+          if (seq !== loads.paper || symbol !== d.symbol() || !res?.status || !res.data) return;
+          this.paperTrades.set(res.data);
+        },
+        error: () => {
+          /* keep the last drawn paper trades; the next refresh tries again */
+        },
       });
   }
 }

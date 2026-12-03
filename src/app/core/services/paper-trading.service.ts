@@ -3,6 +3,30 @@ import { Observable, map, tap } from 'rxjs';
 import { ApiService } from '@core/api/api.service';
 import { ResponseData, SetPaperTradingModeRequest } from '@core/api/api.types';
 
+/** Engine `PaperChartTradeDto` (GET paper-trading/executions/chart): one paper trade as the chart draws it. */
+export interface PaperChartTradeDto {
+  id: number;
+  strategyId: number;
+  strategyName?: string | null;
+  symbol: string;
+  /** Buy or Sell. */
+  direction: string;
+  /** Open, Closed, Expired or Failed. */
+  status: string;
+  lotSize: number;
+  entryPrice: number;
+  entryAt: string;
+  stopLoss?: number | null;
+  takeProfit?: number | null;
+  closedAt?: string | null;
+  exitPrice?: number | null;
+  exitReason?: string | null;
+  /** Net of the simulated costs, in the account currency. */
+  netPnl?: number | null;
+  pipSize: number;
+  isSynthetic: boolean;
+}
+
 export interface PaperTradingStatus {
   isPaperMode: boolean;
   reason?: string | null;
@@ -112,6 +136,17 @@ export class PaperTradingService {
     return this.api.get(`/paper-trading/executions/summary?days=${days}&recent=${recent}`, {
       silent: true,
     });
+  }
+
+  /**
+   * One symbol's paper trades for the chart: every strategy's paper executions on `symbol` filled in the last `days`
+   * days (open ones whatever their age), newest first. Paper trades belong to strategies, not accounts.
+   */
+  getChartTrades(symbol: string, days = 30): Observable<ResponseData<PaperChartTradeDto[]>> {
+    return this.api.get(
+      `/paper-trading/executions/chart?symbol=${encodeURIComponent(symbol)}&days=${days}`,
+      { silent: true },
+    );
   }
 
   backfill(strategyId: number): Observable<ResponseData<void>> {

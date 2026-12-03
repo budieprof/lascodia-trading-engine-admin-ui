@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { OrderDto } from '@core/api/api.types';
+import type { PaperChartTradeDto } from '@core/services/paper-trading.service';
+import { shortDistanceLabel } from '../datafeed/instrument-facts';
 import {
   closedTradeMarkers,
   concernsSymbol,
   orderLines,
+  paperTradeLines,
+  paperTradeMarkers,
   pnlText,
   positionLines,
   positionPnl,
@@ -194,3 +198,50 @@ describe('trade layer in the instrument\'s units (UI02)', () => {
   });
 });
 
+
+describe('paper trades on the chart (2026-12-03)', () => {
+  const fx = { distanceUnit: 0.0001, distanceLabel: 'pips' };
+  const base: PaperChartTradeDto = {
+    id: 136,
+    strategyId: 1232,
+    strategyName: 'Range scalp EURUSD',
+    symbol: 'EURUSD',
+    direction: 'Sell',
+    status: 'Closed',
+    lotSize: 0.86,
+    entryPrice: 1.08263,
+    entryAt: '2026-12-03T09:53:21Z',
+    stopLoss: 1.08323,
+    takeProfit: 1.0813,
+    closedAt: '2026-12-03T09:58:35Z',
+    exitPrice: 1.08325,
+    exitReason: 'StopLoss',
+    netPnl: -59.34,
+    pipSize: 0.0001,
+    isSynthetic: false,
+  };
+
+  it('marks a closed paper trade at its entry and exit, with the strategy, result and reason', () => {
+    const [entry, exit] = paperTradeMarkers([base], 'EURUSD', fx);
+    expect(entry.text).toBe('paper #1232 Sell 1.08263');
+    expect(entry.position).toBe('aboveBar');
+    expect(entry.time).toBe(Date.parse(base.entryAt));
+    expect(exit.text).toBe(`paper #1232 exit −6.2${shortDistanceLabel('pips')} (stop)`);
+    expect(exit.color).toBe('#EF5350');
+  });
+
+  it('draws only open paper trades as lines, and never another symbol or a synthetic row', () => {
+    const open = { ...base, id: 137, status: 'Open', closedAt: null, exitPrice: null, exitReason: null };
+    const lines = paperTradeLines(
+      [base, open, { ...open, id: 138, symbol: 'GBPUSD' }, { ...open, id: 139, isSynthetic: true }],
+      'EURUSD',
+      2,
+    );
+    expect(lines.map((l) => [l.kind, l.price, l.label])).toEqual([
+      ['entry', 1.08263, 'PAPER #1232 SHORT 0.86'],
+      ['stop', 1.08323, '#1232 SL'],
+      ['target', 1.0813, '#1232 TP'],
+    ]);
+    expect(paperTradeMarkers([{ ...open, isSynthetic: true }], 'EURUSD', fx)).toEqual([]);
+  });
+});
