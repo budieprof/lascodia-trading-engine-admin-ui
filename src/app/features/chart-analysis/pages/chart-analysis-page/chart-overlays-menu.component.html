@@ -66,6 +66,22 @@
       >
         <app-chart-icon name="trades" [size]="28" /> Closed trades
       </button>
+      @if (overlays.showClosedTrades() || overlays.showPositions()) {
+        <label
+          class="tb-menu-field"
+          title="Draw only these strategies' paper trades (ids, comma-separated); blank = every strategy's on this symbol"
+        >
+          Paper trades of strategy #
+          <input
+            type="text"
+            inputmode="numeric"
+            placeholder="all"
+            data-testid="paper-strategy-filter"
+            [value]="paperIdsText()"
+            (change)="setPaperIds($any($event.target).value)"
+          />
+        </label>
+      }
       <button
         type="button"
         class="tb-menu-item tb-check"

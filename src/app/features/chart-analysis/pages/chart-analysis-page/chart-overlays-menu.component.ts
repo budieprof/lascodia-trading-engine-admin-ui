@@ -5,7 +5,7 @@ import type { MdSource } from '@core/realtime/marketdata.types';
 import type { AutoAnalysisSettings } from '../../overlays/auto-analysis';
 import type { VolumeProfileMode } from '../../overlays/analysis-overlays';
 import type { OrderFlowFeed } from '../../orderflow/orderflow-feed';
-import { ChartOverlaySettings } from './chart-overlay-settings';
+import { ChartOverlaySettings, parsePaperStrategyIds } from './chart-overlay-settings';
 
 /** One auto-analysis layer as the menu lists it. */
 export interface AutoAnalysisLayer {
@@ -33,6 +33,15 @@ export interface AutoAnalysisLayer {
 })
 export class ChartOverlaysMenuComponent {
   protected readonly overlays = inject(ChartOverlaySettings);
+
+  /** The paper-trade strategy filter as the operator reads it ("1232" / "1232, 1171"; blank = all). */
+  protected paperIdsText(): string {
+    return this.overlays.paperStrategyIds().join(', ');
+  }
+
+  protected setPaperIds(raw: string): void {
+    this.overlays.paperStrategyIds.set(parsePaperStrategyIds(raw ?? ''));
+  }
 
   /** The menu is open (the page's toolbar menu is 'overlays'). */
   readonly open = input.required<boolean>();

@@ -159,6 +159,8 @@ export interface ChartWorkspaceState {
     showBlackout?: boolean;
     /** Fill markers of closed trades (default off). */
     showClosedTrades?: boolean;
+    /** Whose paper trades are drawn: strategy ids (default: every strategy's). */
+    paperStrategies?: number[];
     /** Whether the trade lines widen the price scale's fit (default off since 2026-11-29). */
     tradeLinesFit?: boolean;
     /** Before 2026-11-29 (default on); no longer read — it held the old default, not a choice. */

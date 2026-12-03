@@ -202,3 +202,27 @@
     padding: 0 3px;
   }
 }
+
+/* The paper-trade strategy filter (2026-12-03), styled as the page's menu fields. */
+.tb-menu-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+
+  input {
+    width: 110px;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--tv-line);
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+
+    &:focus {
+      outline: none;
+      border-color: var(--tv-blue);
+    }
+  }
+}

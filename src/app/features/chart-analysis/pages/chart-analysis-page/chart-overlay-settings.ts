@@ -52,6 +52,11 @@ export class ChartOverlaySettings {
   /** Fill markers of the symbol's closed trades (entry and exit; paper apart). Off by default. */
   readonly showClosedTrades = signal(false);
   /**
+   * Whose paper trades the chart draws (2026-12-03): strategy ids; empty = every strategy's on the symbol. Saved with
+   * the layout.
+   */
+  readonly paperStrategyIds = signal<readonly number[]>([]);
+  /**
    * Whether the trade lines widen the price scale's fit (CC-10). Off by default since 2026-11-29
    * (operator choice): an open trade's stop or target far from the candles in view — panning back
    * months — squashed them into a sliver. On: every position and order line stays in view.
@@ -146,6 +151,8 @@ export class ChartOverlaySettings {
       vpNakedPocs: this.profileExtras().nakedPocs,
       vpDeveloping: this.profileExtras().developing,
       orderFlow: { ...this.orderFlow() },
+      // Only when set, so a layout without a filter stays byte-identical (undo compares JSON).
+      ...(this.paperStrategyIds().length ? { paperStrategies: [...this.paperStrategyIds()] } : {}),
     };
   }
 
@@ -169,6 +176,7 @@ export class ChartOverlaySettings {
     this.minEventImpact.set(o.minEventImpact ?? 'Medium');
     this.showBlackout.set(o.showBlackout ?? true);
     this.showClosedTrades.set(o.showClosedTrades ?? false);
+    this.paperStrategyIds.set(parsePaperStrategyIds(o.paperStrategies ?? []));
     // Saved under a new key since the default flipped to off (2026-11-29): every layout until then
     // stored `fitTradeLines: true` only because it was the default, so the old key is not read.
     this.fitTradeLines.set(o.tradeLinesFit ?? false);
@@ -180,4 +188,18 @@ export class ChartOverlaySettings {
     this.layerGroups.set(restoreLayerGroups(layerGroups));
     this.orderFlow.set(restoredOrderFlow(o.orderFlow));
   }
+}
+
+/**
+ * Strategy ids from what the operator typed ("1232", "#1232, 1171") or a saved list: positive whole numbers, each once,
+ * in order. Anything else is dropped; nothing left means every strategy.
+ */
+export function parsePaperStrategyIds(raw: string | readonly unknown[]): number[] {
+  const parts = typeof raw === 'string' ? raw.split(/[\s,;]+/) : raw;
+  const out: number[] = [];
+  for (const p of parts) {
+    const n = Number(String(p).replace(/^#/, '').trim());
+    if (Number.isInteger(n) && n > 0 && !out.includes(n)) out.push(n);
+  }
+  return out;
 }

@@ -1264,7 +1264,12 @@ export class ChartAnalysisPageComponent {
   private readonly closedPositions = this.tradeLayers.closedPositions;
   private readonly signalMarkers = this.tradeLayers.signalMarkers;
   private readonly rungMarkers = this.tradeLayers.rungMarkers;
-  private readonly paperTrades = this.tradeLayers.paperTrades;
+  /** The symbol's paper trades, narrowed to the strategies picked in the overlays menu (none picked = all). */
+  private readonly paperTrades = computed(() => {
+    const ids = this.overlaySettings.paperStrategyIds();
+    const rows = this.tradeLayers.paperTrades();
+    return ids.length ? rows.filter((t) => ids.includes(t.strategyId)) : rows;
+  });
   /** The chart symbol's live quote (bid and ask), for the open positions' P&L at the exit side. */
   protected readonly liveQuote = signal<LiveQuote | null>(null);
 
