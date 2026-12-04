@@ -92,6 +92,9 @@ export const REALTIME_EVENTS = [
   //    ({ symbols, origin }, broadcast, no drawing and no operator in it). A chart showing one of
   //    them reloads its own drawings unless `origin` is its own tab. ──
   'chartDrawingsChanged',
+  // ── Chart scripts (2026-12-04): a saved chart script was saved or restored, or a script strategy's script was saved —
+  //    `{ chartScriptId | strategyId, revision }` to the organisation, no source. A chart showing it runs the new state. ──
+  'chartScriptChanged',
   // ── Live data for the chart's panes (EV-1, 2026-10-09). `economicEventActualRecorded`: a release's actual was stored
   //    — the row as the calendar pane lists it (forecast, actual, Beat/Miss), folded in place instead of polled.
   //    `newsArticleIngested`: an article is stored WITH its currency labels — `{ id, title, source, currencies,

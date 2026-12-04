@@ -5,7 +5,11 @@ import type { ChartHostComponent } from '../../chart/chart-host.component';
 import type { ComparePanel } from '../../compare/split-panels.controller';
 import type { TvResolution } from '../../datafeed/resolution';
 import { INDICATORS, indicatorById } from '../../indicators/registry';
-import type { ChartScriptCatalog, ChartScriptService } from '../../scripts/chart-script.service';
+import type {
+  ChartScriptCatalog,
+  ChartScriptItem,
+  ChartScriptService,
+} from '../../scripts/chart-script.service';
 import { isBusy } from '../../scripts/script-run-state';
 import { sameLayers, type ChartScriptLayer } from '../../scripts/script-layers';
 import {
@@ -198,6 +202,32 @@ export class ChartLinkedCharts {
         p.id === id ? { ...p, scripts: p.scripts.filter((s) => s.item.key !== key) } : p,
       ),
     );
+  }
+
+  /**
+   * A script changed on the engine (`chartScriptChanged`): every other chart showing it takes the item `next` gives
+   * (its new source; null keeps the item as it is — a strategy runs by id) and runs again. A chart whose copy is
+   * already current (`next` null for a saved script) is left alone.
+   */
+  rerunChangedScript(key: string, next: (item: ChartScriptItem) => ChartScriptItem | null, byId = false): void {
+    const d = this.deps;
+    const due: string[] = [];
+    d.comparePanels.update((list) =>
+      list.map((p) => {
+        let touched = false;
+        const scripts = p.scripts.map((s) => {
+          if (s.item.key !== key) return s;
+          const item = next(s.item);
+          if (!item && !byId) return s;
+          touched = true;
+          return item ? { ...s, item } : s;
+        });
+        if (!touched) return p;
+        due.push(p.id);
+        return { ...p, scripts };
+      }),
+    );
+    for (const id of due) this.runPanelScript(id, key);
   }
 
   /** Runs of the other charts' scripts in flight, by `panel|key`. */

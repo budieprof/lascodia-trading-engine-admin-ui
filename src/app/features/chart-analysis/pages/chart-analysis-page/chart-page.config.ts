@@ -189,3 +189,6 @@ export const CHART_HOTKEYS: Readonly<
   KeyP: 'percent',
   KeyS: 'snapshot',
 };
+
+/** How often the chart re-reads the symbol's paper trades (paper fills raise no realtime event). */
+export const PAPER_TRADES_REFRESH_MS = 5_000;

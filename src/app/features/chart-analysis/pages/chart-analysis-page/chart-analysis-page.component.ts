@@ -95,6 +95,12 @@ import {
 import { scriptRenderModel } from '../../scripts/script-model-cache';
 
 import { ScriptingRealtimeService } from '@core/realtime/scripting-realtime.service';
+import {
+  changedScriptKey,
+  refreshedItem,
+  savedIdOfKey,
+  type ChartScriptChanged,
+} from '../../scripts/script-changes';
 import { ScriptingService } from '@core/services/scripting.service';
 import type { ScriptSessionFrame } from '@core/api/scripting.types';
 import {
@@ -344,6 +350,7 @@ import {
   CHART_STYLES,
   PAGE_BARS,
   MAX_SCRIPT_BARS,
+  PAPER_TRADES_REFRESH_MS,
   WATCHLIST_OPEN_KEY,
   DOCK_WIDTH_KEY,
   loadDockWidth,
@@ -2693,6 +2700,22 @@ export class ChartAnalysisPageComponent {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((params) => this.followRoute(params));
 
+    // A script on the chart was saved, restored or published elsewhere (another tab, the assistant, the API): it runs
+    // its new state now, with the chart's own inputs — it used to change only when the page was reloaded.
+    this.realtime
+      .on<ChartScriptChanged>('chartScriptChanged')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((e) => this.onChartScriptChanged(e));
+    // A push missed while the connection was down: every saved script on the chart is checked once it is back.
+    let wasConnected = this.realtime.isConnected();
+    effect(() => {
+      const connected = this.realtime.isConnected();
+      untracked(() => {
+        if (connected && !wasConnected) this.recheckSavedScripts();
+        wasConnected = connected;
+      });
+    });
+
     // Live price → update the forming bar. The engine throttles these, so this
     // is a repaint of the last candle rather than a tick stream.
     this.realtime
@@ -2729,8 +2752,9 @@ export class ChartAnalysisPageComponent {
     // waiting for a reload.
     // US06: on the page's scheduler — not while the tab is hidden; re-read at once when it shows again.
     this.scheduler.every('forming-resync', 60_000, () => void this.session.syncFormingBars());
-    // Paper fills raise no realtime trade event: the symbol's paper trades are re-read on the page's scheduler.
-    this.scheduler.every('paper-trades', 20_000, () => this.tradeLayers.loadPaper());
+    // Paper fills raise no realtime trade event: the symbol's paper trades are re-read on the page's scheduler (held
+    // while the tab is hidden) — every few seconds, so a paper entry or exit shows while the operator watches.
+    this.scheduler.every('paper-trades', PAPER_TRADES_REFRESH_MS, () => this.tradeLayers.loadPaper());
   }
 
   /** US02: the trade layers' loads ({@link TradeLayersLoader}). */
@@ -3224,6 +3248,64 @@ export class ChartAnalysisPageComponent {
   }
 
   /** Run a Pine script/strategy over the loaded window and paint it ({@link ChartScriptEngine.runScript}). */
+  /**
+   * `chartScriptChanged`: the runs of that script — on this chart and the other charts of the layout — run its new state
+   * with their own inputs. A saved script's newest source is read first (the push carries none); one already current is
+   * left alone. A strategy runs by id, so it simply runs again. "My scripts" is re-read when the picker has it.
+   */
+  onChartScriptChanged(e: ChartScriptChanged): void {
+    const key = changedScriptKey(e);
+    if (!key) return;
+    if (this.scriptCatalog()) this.onEditorSaved();
+    const id = savedIdOfKey(key);
+    if (id === null) {
+      for (const r of this.scriptRuns()) if (r.item.key === key) this.runScript(r.item, r.values, true);
+      this.linked.rerunChangedScript(key, () => null, true);
+      return;
+    }
+    const onChart =
+      this.scriptRuns().some((r) => r.item.key === key) ||
+      this.comparePanels().some((p) => p.scripts.some((s) => s.item.key === key));
+    if (onChart) this.refreshSavedScript(id);
+  }
+
+  /** Every saved script on the chart, checked against the engine (after a reconnect: a push may have been missed). */
+  private recheckSavedScripts(): void {
+    const ids = new Set<number>();
+    for (const r of this.scriptRuns()) {
+      const id = savedIdOfKey(r.item.key);
+      if (id !== null) ids.add(id);
+    }
+    for (const p of this.comparePanels())
+      for (const sc of p.scripts) {
+        const id = savedIdOfKey(sc.item.key);
+        if (id !== null) ids.add(id);
+      }
+    for (const id of ids) this.refreshSavedScript(id);
+  }
+
+  /** Read saved script `id` as the engine has it now and run it wherever the chart shows an older source. */
+  private refreshSavedScript(id: number): void {
+    const key = `mine:${id}`;
+    this.scriptingApi
+      .getChartScript(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (dto) => {
+          if (!dto?.pineSource) return;
+          const latest = { name: dto.name, pineSource: dto.pineSource, kind: dto.kind };
+          for (const r of this.scriptRuns()) {
+            if (r.item.key !== key) continue;
+            const item = refreshedItem(r.item, latest);
+            if (item) this.runScript(item, r.values, true);
+          }
+          this.linked.rerunChangedScript(key, (item) => refreshedItem(item, latest));
+        },
+        // Unreadable now (deleted, unshared, the engine away): the chart keeps the state it runs.
+        error: () => undefined,
+      });
+  }
+
   runScript(
     item: ChartScriptItem,
     values: ScriptInputValues,
