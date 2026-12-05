@@ -37,6 +37,11 @@ export function liveTick(
  * A `priceUpdated` payload (SignalR `room:price:{SYMBOL}`). The EA (MT5) sends `bid` / `ask` (and `price` on old
  * builds); a venue (contract C3: crypto / exchange feeds through `md/ingest`) adds `last` and `sourceId`, and its
  * `bid` / `ask` / `mid` are null for a trades-only source. `timeUtc` is when the price happened.
+ *
+ * Since 2026-12-05 the engine's MT5 push (`LivePriceFanout`) adds `high` / `low` — the highest and lowest BID of every
+ * tick since that symbol's previous push, so a spike between two pushes reaches the forming bar's wick — and
+ * `serverUtc`, when the push left the engine (the feed-age label corrects the browser clock with it). Older engines,
+ * and the bus relay, send no range (`null`).
  */
 export interface PriceTick {
   symbol?: string | null;
@@ -47,6 +52,9 @@ export interface PriceTick {
   price?: number | null;
   sourceId?: string | null;
   timeUtc?: string | number | null;
+  high?: number | null;
+  low?: number | null;
+  serverUtc?: string | number | null;
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -75,6 +83,38 @@ export function tickPrice(tick: PriceTick | null | undefined): number | null {
     ask ??
     num(tick.price)
   );
+}
+
+/**
+ * The wick a tick brings (item 2 of chart live v2): the bid range of every tick since the previous push, widened to the
+ * tick's own price. Only for an MT5 tick — its range is of the bid, the price MT5 bars are built from; a venue's bars are
+ * of its last trade, which that range does not describe. Null when the tick carries no usable range.
+ */
+export function tickRange(
+  tick: PriceTick | null | undefined,
+  price: number,
+): { high: number; low: number } | null {
+  if (!tick || isVenueTick(tick) || !Number.isFinite(price)) return null;
+  const high = num(tick.high);
+  const low = num(tick.low);
+  if (high === null || low === null || high <= 0 || low <= 0 || low > high) return null;
+  return { high: Math.max(high, price), low: Math.min(low, price) };
+}
+
+/** Lay a wick over the newest bar: its high and low widen to `range` (open, close and time stay). Null: nothing to widen. */
+export function widenLastBar<T extends { high: number; low: number }>(
+  bars: readonly T[],
+  range: { high: number; low: number },
+): T[] | null {
+  const last = bars[bars.length - 1];
+  if (!last || (range.high <= last.high && range.low >= last.low)) return null;
+  const out = bars.slice();
+  out[out.length - 1] = {
+    ...last,
+    high: Math.max(last.high, range.high),
+    low: Math.min(last.low, range.low),
+  };
+  return out;
 }
 
 /** How far a tick's own time may sit from the engine's clock and still place it (else the clock is used). */

@@ -990,6 +990,8 @@
           (crosshairSync)="linked.onChartCrosshair('main', $event)"
           (rangeSync)="linked.onChartRange('main', $event)"
           [liveAt]="liveAt()"
+          [feedAge]="feedAge"
+          [marketClosed]="marketStatus() === 'closed'"
           [bars]="displayBars()"
           [dataKey]="dataKey()"
           [historyComplete]="historyComplete()"

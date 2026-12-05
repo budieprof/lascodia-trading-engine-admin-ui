@@ -83,4 +83,46 @@ describe('ChartSessionStore', () => {
     expect(store.historyComplete()).toBe(true);
     expect(host.historyLoaded).toHaveBeenCalled();
   });
+
+  // Chart live v2 (item 2): a push's wick widens the forming bar.
+  it('a price with a range widens the newest bar to the range, close at the price', () => {
+    const { store } = setup();
+    store.acceptBars('EURUSD', '60', [bar(1), bar(2)]);
+    store.applyPrice(1.105, 2 * H + 60_000, { high: 1.13, low: 1.09 });
+    expect(store.bars()[1]).toMatchObject({ open: 1.1, high: 1.13, low: 1.09, close: 1.105 });
+  });
+
+  it('a price that opens the next bar does not lend that bar the previous period’s range', () => {
+    const { store } = setup();
+    store.acceptBars('EURUSD', '60', [bar(1), bar(2)]);
+    store.applyPrice(1.105, 3 * H + 100, { high: 1.13, low: 1.09 });
+    expect(store.bars()).toHaveLength(3);
+    expect(store.bars()[2]).toMatchObject({ time: 3 * H, open: 1.105, high: 1.105, low: 1.105 });
+  });
+
+  // Chart live v2 (item 3): a catch-up reads the minutes a 1m chart missed; the minute resync does not.
+  it('on 1m a catch-up reads the minutes closed since the stored history', async () => {
+    const { store, feed } = setup();
+    const M = 60_000;
+    const min = (i: number, close: number): Bar => ({
+      time: i * M,
+      open: close,
+      high: close,
+      low: close,
+      close,
+      volume: 1,
+    });
+    store.resolution.set('1');
+    const loaded = [min(1, 1.1), min(2, 1.1)];
+    store.acceptBars('EURUSD', '1', loaded);
+    store.resetFormingState(loaded, '1');
+    feed.minuteBarsSince.mockImplementation(
+      () => Promise.resolve([min(3, 1.2), min(4, 1.3)]) as never,
+    );
+    await store.syncFormingBars();
+    expect(feed.minuteBarsSince).not.toHaveBeenCalled();
+    await store.syncFormingBars(true);
+    expect(feed.minuteBarsSince).toHaveBeenCalledTimes(1);
+    expect(store.bars().map((b) => b.close)).toEqual([1.1, 1.1, 1.2, 1.3]);
+  });
 });

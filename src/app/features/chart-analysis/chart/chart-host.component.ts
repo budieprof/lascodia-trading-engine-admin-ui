@@ -16,6 +16,13 @@ import {
 import { appearanceKey, applyAppearance, gridVisibility, type ChartAppearance } from './appearance';
 import { ServerClock } from '@core/time/server-clock';
 import { BarCountdownPrimitive, axisLabelHeight } from './bar-countdown-primitive';
+import { FeedAgePrimitive } from './feed-age-primitive';
+import {
+  FEED_AGE_REFRESH_MS,
+  feedAgeColors,
+  feedAgeLabel,
+  type FeedAgeClock,
+} from '../datafeed/feed-age';
 import { countdownText } from './bar-countdown';
 import { labelTextColor, lastValueLabelColor, opaqueOver } from './axis-label-color';
 import {
@@ -816,6 +823,14 @@ export class ChartHostComponent implements OnDestroy {
   readonly legendRight = input<number | null>(null);
   /** When the last live price arrived (client ms); null = no live feed. Stale ⇒ no countdown. */
   readonly liveAt = input<number | null>(null);
+  /**
+   * Chart live v2: the chart symbol's last price and the engine-clock skew, for the feed-age label under the last
+   * price. A plain object the page updates on every tick — read by a timer here, never a signal, so a tick runs no
+   * change detection. Null: no label.
+   */
+  readonly feedAge = input<FeedAgeClock | null>(null);
+  /** The market of the chart's symbol is closed: the feed-age label says so instead of turning red. */
+  readonly marketClosed = input<boolean>(false);
 
   /** Raised when the visible range reaches the oldest bar we hold. */
   /** Arrow-key nudge of the selected drawing (bars sideways, pixels vertically). */
@@ -1106,6 +1121,10 @@ export class ChartHostComponent implements OnDestroy {
   private readonly serverClock = inject(ServerClock);
   private readonly zone = inject(NgZone);
   private countdownTimer: ReturnType<typeof setInterval> | undefined;
+  private readonly feedAgeLabelView = new FeedAgePrimitive();
+  private feedAgeTimer: ReturnType<typeof setInterval> | undefined;
+  /** Whether the countdown label shows (the feed-age label then sits under it). */
+  private countdownShown = false;
 
   /**
    * One cheap tick: text + colour into the primitive, which repaints the axis label only. Runs
@@ -1139,6 +1158,30 @@ export class ChartHostComponent implements OnDestroy {
     const color = opaqueOver(lineLike ? p.line : (scripted ?? (up ? p.up : p.down)), p.background);
     const price = shown ? shown.close : null;
     this.countdown.set(text, price, color, labelTextColor(color), axisLabelHeight(12));
+    this.countdownShown = text !== null && price !== null;
+  }
+
+  /**
+   * Chart live v2: the feed-age label — text, tone and place — at most every {@link FEED_AGE_REFRESH_MS}, outside
+   * Angular, skipped in a hidden tab; an unchanged label repaints nothing ({@link FeedAgePrimitive.set}).
+   */
+  private tickFeedAge(): void {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const clock = this.feedAge();
+    const shown = this.plotted[this.plotted.length - 1];
+    const label =
+      clock && shown
+        ? feedAgeLabel(clock.ageMs(Date.now(), this.serverClock.skewMs()), this.marketClosed())
+        : null;
+    const colors = feedAgeColors(label?.tone ?? 'fresh', this.theme.theme() === 'dark');
+    const height = axisLabelHeight(12);
+    this.feedAgeLabelView.set(
+      label?.text ?? null,
+      shown ? shown.close : null,
+      colors.back,
+      colors.text,
+      height * (this.countdownShown ? 2 : 1),
+    );
   }
 
   /** The `priceLineColor` the price series was last given ('' = the library's own colouring). */
@@ -1227,6 +1270,7 @@ export class ChartHostComponent implements OnDestroy {
   constructor() {
     this.zone.runOutsideAngular(() => {
       this.countdownTimer = setInterval(() => this.tickCountdown(), 1000);
+      this.feedAgeTimer = setInterval(() => this.tickFeedAge(), FEED_AGE_REFRESH_MS);
     });
     // The data window's own sections go through the registry like any other provider's.
     this.registerValueProvider('bar', this.barValues);
@@ -1471,6 +1515,7 @@ export class ChartHostComponent implements OnDestroy {
   ngOnDestroy(): void {
     cancelAnimationFrame(this.rangeSyncFrame);
     clearInterval(this.countdownTimer);
+    clearInterval(this.feedAgeTimer);
     clearTimeout(this.marginTimer);
     if (this.tailStudiesTimer !== null) clearTimeout(this.tailStudiesTimer);
     this.cancelGlide();
@@ -2995,6 +3040,7 @@ export class ChartHostComponent implements OnDestroy {
     this.price.attachPrimitive(this.eventRenderer);
     this.price.attachPrimitive(this.patternRenderer);
     this.price.attachPrimitive(this.countdown);
+    this.price.attachPrimitive(this.feedAgeLabelView);
     this.price.attachPrimitive(this.sessionBreaksRenderer);
     for (const primitive of this.extraPricePrimitives) this.price.attachPrimitive(primitive);
     for (const r of this.profileRenderers.values()) this.price.attachPrimitive(r);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Bar } from './candle-feed.service';
-import { liveTick } from './live-tick';
+import { liveTick, tickRange, widenLastBar } from './live-tick';
 import { TradingCalendar } from './session-calendar';
 
 const H = 3_600_000;
@@ -41,5 +41,33 @@ describe('liveTick — a live price on a compare series or a split panel (CC-12,
   it('changes nothing for a price that does not count', () => {
     expect(liveTick([], 1, t0, '60', null)).toBeNull();
     expect(liveTick(hourly, Number.NaN, t0, '60', null)).toBeNull();
+  });
+});
+
+describe('tickRange / widenLastBar — the wick a push carries (chart live v2)', () => {
+  it('takes an MT5 push’s bid range, widened to its own price', () => {
+    expect(tickRange({ bid: 1.1, high: 1.12, low: 1.09 }, 1.1)).toEqual({ high: 1.12, low: 1.09 });
+    expect(tickRange({ bid: 1.13, high: 1.12, low: 1.09 }, 1.13)).toEqual({
+      high: 1.13,
+      low: 1.09,
+    });
+  });
+
+  it('has none for an older engine, a broken range, or a venue tick (its bars are not bid bars)', () => {
+    expect(tickRange({ bid: 1.1 }, 1.1)).toBeNull();
+    expect(tickRange({ bid: 1.1, high: null, low: null }, 1.1)).toBeNull();
+    expect(tickRange({ bid: 1.1, high: 1.0, low: 1.2 }, 1.1)).toBeNull();
+    expect(tickRange({ bid: 1.1, high: 1.2, low: 1.0, sourceId: 'binance' }, 1.1)).toBeNull();
+  });
+
+  it('widens only the newest bar, and only when the range reaches past it', () => {
+    const bars = [
+      { time: 0, open: 1, high: 1.2, low: 0.9, close: 1.1 },
+      { time: 1, open: 1.1, high: 1.15, low: 1.05, close: 1.12 },
+    ];
+    const out = widenLastBar(bars, { high: 1.18, low: 1.06 })!;
+    expect(out[1]).toEqual({ time: 1, open: 1.1, high: 1.18, low: 1.05, close: 1.12 });
+    expect(out[0]).toBe(bars[0]);
+    expect(widenLastBar(bars, { high: 1.14, low: 1.06 })).toBeNull();
   });
 });

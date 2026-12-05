@@ -16,6 +16,7 @@ import {
   type SessionSpec,
 } from '../../datafeed/session-calendar';
 import { sameSeries, type SeriesId } from '../../scripts/live-bar';
+import { widenLastBar } from '../../datafeed/live-tick';
 import { ChartHistoryPager, type ChartHistoryPagerDeps } from './chart-history-pager';
 
 /** What the main series reads of the candle feed. */
@@ -178,14 +179,22 @@ export class ChartSessionStore {
    * <p>On the session grid (2h … 1M) the engine builds the forming bar itself, on its own calendar:
    * this re-reads the newest bars from it instead ({@link syncSessionTail}).</p>
    */
-  async syncFormingBars(): Promise<void> {
+  async syncFormingBars(catchUp = false): Promise<void> {
     const resolution = this.resolution();
     const symbol = this.symbol();
     if (isSessionResolution(resolution)) return this.syncSessionTail();
     const stored = this.lastStored;
     // While a switch loads, the bars (and `lastStored`) are still the previous series'.
     const onScreen = () => sameSeries(this.barsFor(), { symbol, resolution });
-    if (resolution === '1' || stored === null || this.bars().length === 0 || !onScreen()) return;
+    // 1m: ticks build every bar, so the minute resync has nothing to fold — but after a reconnect or a hidden tab
+    // (`catchUp`, chart live v2) the minutes closed meanwhile are missing: they are read like any other timeframe's.
+    if (
+      (resolution === '1' && !catchUp) ||
+      stored === null ||
+      this.bars().length === 0 ||
+      !onScreen()
+    )
+      return;
 
     const feed = this.deps.feed;
     const minutes = await feed.minuteBarsSince(symbol, stored + 1);
@@ -244,7 +253,7 @@ export class ChartSessionStore {
    * A live price of the chart's symbol (already resolved to the price the bars are built from, at the
    * tick's own time on the engine's clock) onto the newest bar.
    */
-  applyPrice(price: number, at: number): void {
+  applyPrice(price: number, at: number, range: { high: number; low: number } | null = null): void {
     // Right after a switch the bars on screen are still the previous series': not this tick's.
     if (!sameSeries(this.barsFor(), { symbol: this.symbol(), resolution: this.resolution() }))
       return;
@@ -253,6 +262,7 @@ export class ChartSessionStore {
 
     if (isSessionResolution(this.resolution())) {
       this.applyTickOnSessionGrid(current, price, at);
+      this.widenWick(current, range);
       return;
     }
 
@@ -266,6 +276,21 @@ export class ChartSessionStore {
       this.resolution(),
       this.deps.feed.gridOf(this.symbol()),
     );
+    if (next) this.bars.set(next);
+    this.widenWick(current, range);
+  }
+
+  /**
+   * The tick's wick (the bid range of every tick since the previous push) onto the newest bar — only when that bar is
+   * the one the bars ended with before this tick: a tick that opened a new period may carry prices of the period that
+   * just closed (the range spans ~200 ms either side), and its new bar starts at the tick's own price, as before.
+   */
+  private widenWick(before: readonly Bar[], range: { high: number; low: number } | null): void {
+    if (!range) return;
+    const bars = this.bars();
+    const last = bars[bars.length - 1];
+    if (!last || last.time !== before[before.length - 1]?.time) return;
+    const next = widenLastBar(bars, range);
     if (next) this.bars.set(next);
   }
 

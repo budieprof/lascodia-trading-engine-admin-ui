@@ -42,7 +42,8 @@ import {
 } from '../../datafeed/resolution';
 import { currentDayBars } from '../../datafeed/session-bars';
 import { TradingCalendar, type SessionSpec } from '../../datafeed/session-calendar';
-import { tickPrice, tickTimeMs, type PriceTick } from '../../datafeed/live-tick';
+import { tickPrice, tickRange, tickTimeMs, type PriceTick } from '../../datafeed/live-tick';
+import { FeedAgeClock } from '../../datafeed/feed-age';
 import { ServerClock } from '@core/time/server-clock';
 import { tradingDateLabel } from '../../chart/trading-date';
 import { priceScaleFor } from '../../datafeed/symbol-info';
@@ -395,6 +396,7 @@ import {
 import { ChartAnnouncer } from './chart-announcer';
 import { TradeLayersLoader } from './trade-layers-loader';
 import { ChartScheduler, browserSchedulerEnv } from './chart-scheduler';
+import { ChartCatchUp, browserCatchUpEnv, type CatchUpReason } from './chart-catch-up';
 import {
   ASSET_CLASS_NAME,
   AssetClassDefaultsService,
@@ -1797,6 +1799,11 @@ export class ChartAnalysisPageComponent {
   readonly showCountdown = signal(true);
   /** When this chart's symbol last had a live price (client ms): a silent feed hides the countdown. */
   readonly liveAt = signal<number | null>(null);
+  /**
+   * Chart live v2: the chart symbol's last price for the feed-age label ("0.3 s ago"). Not a signal on purpose — every
+   * tick updates it and the chart host reads it from its own timer outside Angular, so ticks cause no change detection.
+   */
+  readonly feedAge = new FeedAgeClock();
   readonly objectTreeOpen = signal(false);
   readonly dashOptions: DashStyle[] = ['solid', 'dashed', 'dotted'];
 
@@ -2237,6 +2244,7 @@ export class ChartAnalysisPageComponent {
       untracked(() => {
         this.liveAt.set(null);
         this.liveQuote.set(null);
+        this.feedAge.reset();
       });
     });
     // Leaving the page (route change) saves what is pending.
@@ -2327,6 +2335,12 @@ export class ChartAnalysisPageComponent {
         if (sameSeries(r, chart) && !hidden && filter(r)) this.runScheduler.request(r.item.key);
       }
     };
+
+    // Chart live v2: a hub reconnect or the tab showing again catches the chart up at once — the forming bar (and, on
+    // 1m, the minutes closed meanwhile), every warm session's state, the scripts the hub does not keep current, the
+    // paper trades, and after a trading-hub reconnect the trade layers whose events may have been missed.
+    this.catchUp = new ChartCatchUp(browserCatchUpEnv(), (reasons) => this.runCatchUp(reasons, rerunScripts));
+    this.destroyRef.onDestroy(() => this.catchUp?.dispose());
 
     // Scroll-back paging prepends history; a run only covers the bars it asked for, so its plots
     // would stop where its window began. Re-run (debounced: one page = one run, not one per
@@ -2632,9 +2646,10 @@ export class ChartAnalysisPageComponent {
     this.scriptHub.frames$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((frame) => this.onScriptFrame(frame));
-    this.scriptHub.reconnected$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      for (const s of this.warmSessions.all()) this.resyncWarm(s.key);
-    });
+    // The catch-up resyncs every warm session (and re-reads the forming bar the frames sit on).
+    this.scriptHub.reconnected$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.catchUp?.reconnected('scripting'));
     this.destroyRef.onDestroy(() => {
       for (const s of this.warmSessions.all()) this.releaseWarm(s.key);
     });
@@ -2708,11 +2723,18 @@ export class ChartAnalysisPageComponent {
       .subscribe((e) => this.onChartScriptChanged(e));
     // A push missed while the connection was down: every saved script on the chart is checked once it is back.
     let wasConnected = this.realtime.isConnected();
+    let everConnected = wasConnected;
     effect(() => {
       const connected = this.realtime.isConnected();
       untracked(() => {
-        if (connected && !wasConnected) this.recheckSavedScripts();
+        if (connected && !wasConnected) {
+          this.recheckSavedScripts();
+          // Chart live v2: prices and trade events pushed while it was down are lost — catch up (not on the first
+          // connect: the page's own load is current).
+          if (everConnected) this.catchUp?.reconnected('trading');
+        }
         wasConnected = connected;
+        everConnected ||= connected;
       });
     });
 
@@ -2755,6 +2777,28 @@ export class ChartAnalysisPageComponent {
     // Paper fills raise no realtime trade event: the symbol's paper trades are re-read on the page's scheduler (held
     // while the tab is hidden) — every few seconds, so a paper entry or exit shows while the operator watches.
     this.scheduler.every('paper-trades', PAPER_TRADES_REFRESH_MS, () => this.tradeLayers.loadPaper());
+  }
+
+  /** Chart live v2: reconnect / tab-shown catch-up ({@link ChartCatchUp}). */
+  private catchUp: ChartCatchUp | null = null;
+
+  /** What a catch-up does ({@link ChartCatchUp}); `rerunScripts` is the constructor's quiet re-run of scripts. */
+  private runCatchUp(
+    reasons: ReadonlySet<CatchUpReason>,
+    rerunScripts: (filter: (r: ChartScriptRun) => boolean) => void,
+  ): void {
+    if (this.replayActive()) return;
+    // The forming bar, read now (the minute resync could be up to a minute away); on 1m the minutes closed meanwhile.
+    void this.session.syncFormingBars(true);
+    // Indicators: a warm session is asked for what changed (frames may have been missed); the others run again —
+    // through the run scheduler, one at a time per script.
+    for (const s of this.warmSessions.all()) this.resyncWarm(s.key);
+    rerunScripts((r) => r.result.kind !== 'strategy' && !this.warmCovered(r.item.key));
+    // Paper trades raise no realtime event: re-read them (one small request). Fills, positions and signals do: after
+    // the trading hub was down, those events may be lost too.
+    this.tradeLayers.loadPaper();
+    if (reasons.has('trading-reconnected') && (this.anyTradeOverlay() || this.showClosedTrades()))
+      this.loadTradingOverlays();
   }
 
   /** US02: the trade layers' loads ({@link TradeLayersLoader}). */
@@ -2976,12 +3020,14 @@ export class ChartAnalysisPageComponent {
     if (price === null) return;
     const at = tickTimeMs(tick, this.serverClock.now());
     this.liveAt.set(Date.now());
+    this.feedAge.record(tick, Date.now(), this.serverClock.skewMs());
     // The open positions' P&L reads both sides: a long exits at the bid, a short at the ask.
     const ask = typeof tick.ask === 'number' && Number.isFinite(tick.ask) ? tick.ask : null;
     const bid = typeof tick.bid === 'number' && Number.isFinite(tick.bid) ? tick.bid : price;
     this.liveQuote.set({ bid, ask });
 
-    this.session.applyPrice(price, at);
+    // Chart live v2: the push's wick (the bid range of every tick since the previous push) widens the forming bar.
+    this.session.applyPrice(price, at, tickRange(tick, price));
   }
 
   // ── Toolbar actions ──────────────────────────────────────────────────────
