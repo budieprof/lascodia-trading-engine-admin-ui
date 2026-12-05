@@ -1,0 +1,80 @@
+import type { FeedHealthStatus, FeedHealthSymbolRow } from './feed-health.types';
+
+/** Worst first: what needs attention leads the table. */
+const ORDER: Record<string, number> = { stale: 0, slow: 1, ok: 2, closed: 3, idle: 4 };
+
+export const STATUS_LABEL: Record<FeedHealthStatus, string> = {
+  ok: 'OK',
+  slow: 'Slow',
+  stale: 'Stale',
+  closed: 'Closed',
+  idle: 'Idle',
+};
+
+export function statusLabel(status: string): string {
+  return STATUS_LABEL[status as FeedHealthStatus] ?? status;
+}
+
+/** The `.dot` / `.chip` tone of a status. */
+export function statusTone(status: string): 'ok' | 'warn' | 'bad' | '' {
+  switch (status) {
+    case 'ok':
+      return 'ok';
+    case 'slow':
+      return 'warn';
+    case 'stale':
+      return 'bad';
+    default:
+      return '';
+  }
+}
+
+export function sortRows(rows: readonly FeedHealthSymbolRow[]): FeedHealthSymbolRow[] {
+  return [...rows].sort(
+    (a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || a.symbol.localeCompare(b.symbol),
+  );
+}
+
+/** "250 ms", "1.5 s", "42 s", "3.0 min", or "—" when there is no number. */
+export function fmtMs(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return '—';
+  const abs = Math.abs(ms);
+  if (abs < 1000) return `${Math.round(ms)} ms`;
+  if (abs < 10_000) return `${(ms / 1000).toFixed(1)} s`;
+  if (abs < 120_000) return `${Math.round(ms / 1000)} s`;
+  if (abs < 7_200_000) return `${(ms / 60_000).toFixed(1)} min`;
+  return `${(ms / 3_600_000).toFixed(1)} h`;
+}
+
+/** "just now", "12 s ago", "4 min ago", "2.5 h ago", "never". */
+export function fmtAgo(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return 'never';
+  if (seconds < 1) return 'just now';
+  if (seconds < 120) return `${Math.round(seconds)} s ago`;
+  if (seconds < 7200) return `${Math.round(seconds / 60)} min ago`;
+  return `${(seconds / 3600).toFixed(1)} h ago`;
+}
+
+/** Clock offset in words: "+40 ms", "−2.0 h (clock skew)". */
+export function fmtOffset(ms: number | null | undefined, skewed: boolean): string {
+  if (ms === null || ms === undefined) return '—';
+  const sign = ms > 0 ? '+' : ms < 0 ? '−' : '';
+  const text = `${sign}${fmtMs(Math.abs(ms))}`;
+  return skewed ? `${text} (clock skew)` : text;
+}
+
+/** The summary line under the card title. */
+export function summaryText(r: {
+  ok: number;
+  slow: number;
+  stale: number;
+  closed: number;
+  idle: number;
+}): string {
+  const parts = [`${r.ok} ok`];
+  if (r.slow) parts.push(`${r.slow} slow`);
+  if (r.stale) parts.push(`${r.stale} stale`);
+  if (r.closed) parts.push(`${r.closed} closed`);
+  if (r.idle) parts.push(`${r.idle} idle`);
+  return parts.join(' · ');
+}

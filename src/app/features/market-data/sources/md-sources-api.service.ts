@@ -9,6 +9,7 @@ import type {
   MarketDataStoreCoverage,
   UpdateMarketDataSourceBody,
 } from './md-sources.types';
+import type { FeedHealthReport } from './feed-health/feed-health.types';
 
 const SILENT = { silent: true } as const;
 
@@ -43,6 +44,13 @@ export class MarketDataSourcesApiService {
   coverage(): Observable<MarketDataStoreCoverage> {
     return settled(
       this.api.get<ResponseData<MarketDataStoreCoverage>>('/admin/md/sources/coverage', SILENT),
+    );
+  }
+
+  /** Price-feed cadence, ingest delay and status per symbol (last 5 minutes, the ingesting engine process). */
+  feedHealth(): Observable<FeedHealthReport> {
+    return settled(
+      this.api.get<ResponseData<FeedHealthReport>>('/admin/md/sources/feed-health', SILENT),
     );
   }
 

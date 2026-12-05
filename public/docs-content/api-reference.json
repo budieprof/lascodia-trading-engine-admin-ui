@@ -3,7 +3,7 @@
   "version": "1.0",
   "source": "Generated from the engine's OpenAPI document (Swashbuckle) joined with each action's authorization and rate-limit metadata by ApiReferenceDocumentTests. Do not edit by hand.",
   "basePath": "/api/v1/lascodia-trading-engine",
-  "endpointCount": 1163,
+  "endpointCount": 1217,
   "groups": [
     {
       "name": "Admin auth",
@@ -147,6 +147,52 @@
           "parameters": [],
           "body": "FleetSafetyStopCommand",
           "response": "ResponseData<AdminFleetCommandResult>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/admin/ea/canary",
+          "summary": "The EA canary probe (EA hardening program W4), read-only: settings, the canary instance, the last health check with every check's verdict, the last run of each drill (kill switch, config round trip, SetInputs reload), the drill in progress, recent runs and open canary alerts. Platform operations — the platform operator's only.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "recent",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<EaCanaryStatusDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/admin/ea/candle-shadow",
+          "summary": "EA hardening R7 — the candle SHADOW comparison: per market-data source, how many of the EA's closed M5…D1 bars the engine reproduced from the same source's M1, which server clock explains the H4/D1 opens, and whether the exit criteria for letting the EA stream M1 only are met (runbook candle-shadow-aggregation). Observation only.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "days",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "sourceId",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "symbol",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "response": "ResponseData<CandleShadowSummaryDto>"
         },
         {
           "method": "GET",
@@ -579,7 +625,7 @@
         {
           "method": "POST",
           "path": "/api/v1/lascodia-trading-engine/admin/ea/{instanceId}/config",
-          "summary": "Hot-reload the EA's safety config (10 knobs; omitted = keep current).",
+          "summary": "Hot-reload the EA's config (omitted / 0 = keep current; only the fields set are sent to the EA). Batch 8: `disableMaxDailyLossPerSymbol` switches the per-symbol daily-loss gate off; `mdGapFill` / `mdGapFillRemote` / `mdGapFillMaxAgeHours` override the tick-gap filler, `mdGapFillOverride: \"clear\"` returns it to the chart inputs.",
           "access": "permission",
           "permission": "access.operator",
           "rateLimit": "api",
@@ -1344,6 +1390,16 @@
           "rateLimit": "api",
           "parameters": [],
           "response": "ResponseData<MarketDataStoreCoverageDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/admin/md/sources/feed-health",
+          "summary": "Price-feed health over the last 5 minutes: per symbol the interval between tick batches (p50/p95), how old prices are on arrival (p95, clock-skew corrected), last receipt and status (ok|slow|stale|closed|idle); per EA instance its batch cadence and clock offset. Numbers of the ingesting process.",
+          "access": "permission",
+          "permission": "platform.data.manage",
+          "rateLimit": "api",
+          "parameters": [],
+          "response": "ResponseData<FeedHealthReport>"
         },
         {
           "method": "PUT",
@@ -2720,6 +2776,260 @@
       ]
     },
     {
+      "name": "Assistant ops",
+      "endpoints": [
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/assistant/evals/run",
+          "summary": "Queue an eval suite run on the real model now (refused while one is queued or running). It spends the shared model quota, within `Llm:AssistantEvalDailyTokenCeiling`.",
+          "access": "permission",
+          "permission": "llmbacktest.launch",
+          "rateLimit": "api",
+          "parameters": [],
+          "body": "StartAssistantEvalRunCommand",
+          "response": "ResponseData<AssistantEvalRunDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/assistant/evals/runs",
+          "summary": "The assistant's eval runs against the real model (nightly suite by default; `kind=lesson|judge|all`), newest first, with the live run and the eval settings + today's token spend.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "kind",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "days",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "take",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<AssistantEvalRunsDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/assistant/evals/runs/{id}",
+          "summary": "One eval run and its cases: pass/fail, score per check, rounds, tokens, cache reads, protocol, latency, failures.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<AssistantEvalRunDetailDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/assistant/lessons",
+          "summary": "The organisation's assistant lessons, newest first. `status=Candidate` is the review queue.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "status",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "take",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "skip",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<List<AssistantLessonDto>>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/assistant/lessons",
+          "summary": "Add a lesson by hand — typically after an incident, naming the conversation it came from. A candidate unless `approve` is true (the operator writing it is then its reviewer).",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [],
+          "body": "CreateAssistantLessonCommand",
+          "response": "ResponseData<AssistantLessonDto>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/assistant/lessons/{id}/approve",
+          "summary": "Approve a lesson — optionally with edited text and scope. Only approved lessons reach the assistant.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "body": "AssistantLessonReviewBody",
+          "response": "ResponseData<AssistantLessonDto>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/assistant/lessons/{id}/evaluate",
+          "summary": "Replay the eval cases a lesson applies to, with and without it, on the real model (queued; the outcome lands on the lesson: improved / worsened / unchanged). Approval queues this automatically.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<AssistantEvalRunDto>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/assistant/lessons/{id}/reject",
+          "summary": "Reject a candidate lesson.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "body": "AssistantLessonReviewBody",
+          "response": "ResponseData<AssistantLessonDto>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/assistant/lessons/{id}/retire",
+          "summary": "Retire an approved lesson: it stops reaching the assistant, and stays on record.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "body": "AssistantLessonReviewBody",
+          "response": "ResponseData<AssistantLessonDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/assistant/metrics",
+          "summary": "Windowed assistant health: gate hold / unverified / checkpoint rates, per-tool error rate and p50/p95 latency, per-question p50/p95, tokens, cache-hit ratio and cost, and approval outcomes — split operator vs headless.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "hours",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<AssistantMetricsDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/assistant/metrics/compare",
+          "summary": "Compare two windows (e.g. before / after a prompt change): both re-derived from the conversations the same way — so a window from before the telemetry tables (2026-11-10) compares like with like — plus the exact telemetry where a window has it. The response's `notes` say which figures are exact and which approximated.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "baselineFrom",
+              "in": "query",
+              "required": false,
+              "type": "datetime"
+            },
+            {
+              "name": "baselineTo",
+              "in": "query",
+              "required": false,
+              "type": "datetime"
+            },
+            {
+              "name": "from",
+              "in": "query",
+              "required": false,
+              "type": "datetime"
+            },
+            {
+              "name": "to",
+              "in": "query",
+              "required": false,
+              "type": "datetime"
+            }
+          ],
+          "response": "ResponseData<AssistantMetricsCompareDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/assistant/quality",
+          "summary": "Answer-quality spot checks: judge scores over time and the lowest-scored answers (with conversation links).",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "days",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "lowest",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<AssistantQualityDto>"
+        }
+      ]
+    },
+    {
       "name": "Audit events",
       "endpoints": [
         {
@@ -3156,6 +3466,35 @@
         },
         {
           "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/backtest/{id}/diff/{otherId}",
+          "summary": "C9: what differs between two runs — manifest (inputs), headline metrics and trade lists (matched by entry time and side; at most `maxTrades` differences listed, default 50).",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            },
+            {
+              "name": "otherId",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            },
+            {
+              "name": "maxTrades",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<BacktestRunDiffDto>"
+        },
+        {
+          "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/backtest/{id}/export",
           "summary": "Download a completed run as a TradingView-style report — performance summary (all / long / short) and list of trades. `format=csv` (default) or `format=xlsx`. A run that is missing or not completed returns the usual response envelope instead of a file.",
           "access": "permission",
@@ -3216,6 +3555,23 @@
             }
           ],
           "response": "ResponseData<RMonteCarloDto>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/backtest/{id}/rerun",
+          "summary": "C9: queue an exact re-run of a finished backtest — the same strategy snapshot (script revision), inputs, options snapshot (costs, evidence policy, calibration), window and balance. Returns the new run id; compare the two with `GET backtest/{id}/diff/{otherId}`.",
+          "access": "permission",
+          "permission": "access.analyst",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<long>"
         }
       ]
     },
@@ -3308,6 +3664,52 @@
           "access": "anonymous",
           "rateLimit": "api",
           "parameters": []
+        }
+      ]
+    },
+    {
+      "name": "Broker symbol spec",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/broker-symbol-spec/history",
+          "summary": "The recorded changes of a symbol's broker contract terms (append-on-change, newest first) of the trading accounts the caller may read: <c>[{ id, brokerKey: \"account:{id}\", tradingAccountId, brokerServer, symbol, validFromUtc, specHash, …every spec field }]</c>.",
+          "access": "permission",
+          "permission": "accounts.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "symbol",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "tradingAccountId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "fromUtc",
+              "in": "query",
+              "required": false,
+              "type": "datetime?"
+            },
+            {
+              "name": "toUtc",
+              "in": "query",
+              "required": false,
+              "type": "datetime?"
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<List<BrokerSymbolSpecHistoryDto>>"
         }
       ]
     },
@@ -6057,6 +6459,35 @@
           "response": "ResponseData<ExecutionHealthDto>"
         },
         {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/execution-console/route",
+          "summary": "Where an order for the symbol would actually route for a trading account (or one venue execution account): the venue, venue symbol, its minimum order value and TIF set — or why there is no route. Read only; changes no routing.",
+          "access": "permission",
+          "permission": "accounts.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "Symbol",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "TradingAccountId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "ExecutionAccountId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            }
+          ],
+          "response": "ResponseData<VenueRouteDto>"
+        },
+        {
           "method": "POST",
           "path": "/api/v1/lascodia-trading-engine/execution-console/ticket/preview",
           "summary": "Dry run of an exchange-traded ticket: grid / step checks, margin, liquidation, risk at the stop, fees. Writes nothing.",
@@ -6082,6 +6513,41 @@
           "parameters": [],
           "body": "RecordExecutionQualityCommand",
           "response": "ResponseData<long>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/execution-quality/calibration",
+          "summary": "Contract C7: the fitted execution-cost calibration profiles of a symbol — newest per (broker key, session bucket), or with `history=true` every fit of the last `historyDays` days, newest first. Platform-wide aggregates of fills.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "symbol",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "brokerKey",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "history",
+              "in": "query",
+              "required": false,
+              "type": "bool"
+            },
+            {
+              "name": "historyDays",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<List<ExecutionCostProfile>>"
         },
         {
           "method": "POST",
@@ -6622,6 +7088,16 @@
           "rateLimit": "ea",
           "parameters": [],
           "body": "ReceiveTradingSessionsCommand"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/ea/trailing-reports",
+          "summary": "Receive broker-confirmed trailing-stop moves from the EA (strategy program E12): time, old/new stop, the ATR the trail used. Idempotent; an EA build without it never calls it.",
+          "access": "permission",
+          "permission": "access.eaingest",
+          "rateLimit": "ea",
+          "parameters": [],
+          "body": "ReceiveTrailingReportsCommand"
         }
       ]
     },
@@ -8334,7 +8810,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/instruments",
-          "summary": "Instruments, filtered by asset class (Fx|Future|Crypto|Equity|Index|Commodity|Etf), symbol/description search, exchange, and `hasCandles` (only instruments with stored candles — the chart's symbol list).",
+          "summary": "Instruments, filtered by asset class (Fx|Future|Crypto|Equity|Index|Commodity|Etf), symbol/description search, exchange, and `hasCandles` (only instruments with stored candles — the chart's symbol list); paged by `skip` / `take` (max 1000) with the matching total in the envelope's `total`.",
           "access": "permission",
           "permission": "marketdata.read",
           "rateLimit": "api",
@@ -8374,9 +8850,15 @@
               "in": "query",
               "required": false,
               "type": "int"
+            },
+            {
+              "name": "skip",
+              "in": "query",
+              "required": false,
+              "type": "int"
             }
           ],
-          "response": "ResponseData<List<InstrumentDto>>"
+          "response": "InstrumentListResponse"
         },
         {
           "method": "GET",
@@ -9392,6 +9874,12 @@
               "type": "long?"
             },
             {
+              "name": "ocoGroupId",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
               "name": "activityLimit",
               "in": "query",
               "required": false,
@@ -9473,6 +9961,35 @@
         },
         {
           "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/market-data/analysis-monitors/insights",
+          "summary": "Monitor-fleet analytics over the last days UTC days: daily trend, fire rate, time to fire, per-symbol and per-kind breakdowns, a fire heatmap, terminal grades, and what the signals filed by fires returned. Read by the cockpit's analytics panel, not by its board poll.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "ea",
+          "parameters": [
+            {
+              "name": "days",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "symbol",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "origin",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "response": "ResponseData<AnalysisMonitorInsightsDto>"
+        },
+        {
+          "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/market-data/analysis-monitors/metrics",
           "summary": "List every metric that can be asked about a subject, with current readings, plus the action catalogue and its tiers.",
           "access": "permission",
@@ -9519,6 +10036,17 @@
         },
         {
           "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/market-data/analysis-monitors/oco/unlink",
+          "summary": "Takes monitors out of their one-cancels-other group (each keeps watching on its own). The inverse of `analysis-monitors/oco`; the assistant's undo of an approved link uses it.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "ea",
+          "parameters": [],
+          "body": "UnlinkMonitorOcoCommand",
+          "response": "ResponseData<MonitorOcoResult>"
+        },
+        {
+          "method": "POST",
           "path": "/api/v1/lascodia-trading-engine/market-data/analysis-monitors/preview",
           "summary": "Replay a candidate trigger over stored history and report what it would have done.",
           "access": "permission",
@@ -9527,6 +10055,17 @@
           "parameters": [],
           "body": "PreviewAnalysisMonitorCommand",
           "response": "ResponseData<MonitorPreviewResult>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/market-data/analysis-monitors/script-replay",
+          "summary": "Dry-run a watch script over a past window: every step, when it would have said ready or broken, the near misses (candles that traded the entry while it still waited) and the warnings arming it for a card would raise. Body: scriptSource (or monitorId), symbol, timeframe, armedAtUtc, toUtc?, recommendationId?, inputs? ({\"level\": 1.1177} aims a level-bound script at a PAST setup), includeBars?. Run it before arming any hand-written script.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "ea",
+          "parameters": [],
+          "body": "ReplayScriptWatchQuery",
+          "response": "ResponseData<ScriptWatchReplayResult>"
         },
         {
           "method": "GET",
@@ -9729,6 +10268,17 @@
           "response": "ResponseData<ForkConversationResultDto>"
         },
         {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/market-data/analyze/follow-up/resolve-batch",
+          "summary": "Approve or dismiss several of one conversation's pending approval cards at once (1–20). Every card goes through the single resolve above, in id order, so preflight, the untrusted-text acknowledgement (-23 → reported Refused), undo recording and the audit trail apply to each. All ids must be Pending approval cards of the SAME conversation, else -11 and nothing is done. With stopOnFailure (default true) the first Failed/Refused card stops the batch and the rest are reported Skipped. Returns each card's outcome and the refreshed thread; one `analysisConversationChanged` at the end. The assistant itself can never call this (deny-listed).",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "ea",
+          "parameters": [],
+          "body": "ResolveFollowUpActionsBatchBody",
+          "response": "ResponseData<ResolveFollowUpBatchResultDto>"
+        },
+        {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/market-data/analyze/follow-up/{followUpId}/attachment/{index}",
           "summary": "One file the operator attached to a chat message. Served on its own route for the same reason as the screenshot: a thread is re-fetched after every send, and inlining payloads would make a conversation with a few files a multi-megabyte response each time. Content-Disposition is INLINE with a quoted filename, and the type is taken from what was stored — an operator-supplied name must not be able to turn a text file into an executable download.",
@@ -9826,6 +10376,24 @@
           "response": "ResponseData<RetireTurnResultDto>"
         },
         {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/market-data/analyze/follow-up/{turnId}/undo",
+          "summary": "Undoes an approved assistant change within its window (`Assistant:Undo:WindowMinutes`, default 15) by replaying the inverse recorded on the card at confirm (`args.undo`). Refused (-24) when the change has no inverse, the window has passed or the target changed since; idempotent; audited. Returns the refreshed thread. The assistant itself can never call this (the `undo` segment is on its deny-list).",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "ea",
+          "parameters": [
+            {
+              "name": "turnId",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "body": "UndoFollowUpActionBody",
+          "response": "ResponseData<List<SpotAnalysisFollowUpTurnDto>>"
+        },
+        {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/market-data/analyze/latest",
           "summary": "Most recent COMPLETED spot analysis for a (symbol, timeframe), replayed from the stored `market_analysis.spot` LlmInvocation audit row — NO new LLM call, no spend. Lets the chart default its recommendation bubble to the last real analysis after a reload / pair switch. Returns -14 when the pair has never been analysed.",
@@ -9912,6 +10480,23 @@
           ],
           "body": "RecommendationOverrideBody",
           "response": "ResponseData<long>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/market-data/analyze/{llmInvocationId}/progress",
+          "summary": "Where a question on this conversation is right now — the latest `assistantProgress` snapshot (in memory, this process), so a page that (re)connects mid-question can show it. Null when idle or unknown, and for a conversation of another organisation.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "ea",
+          "parameters": [
+            {
+              "name": "llmInvocationId",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<AssistantProgressDto>"
         },
         {
           "method": "POST",
@@ -10250,6 +10835,42 @@
               "in": "query",
               "required": false,
               "type": "int"
+            },
+            {
+              "name": "ocoGroupId",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "offset",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "status",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "direction",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "rejectionCode",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "symbol",
+              "in": "query",
+              "required": false,
+              "type": "string"
             }
           ],
           "response": "ResponseData<PatientTraderBoardDto>"
@@ -10281,6 +10902,16 @@
           ],
           "body": "JsonElement",
           "response": "ResponseData<PatientTraderConfigDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/market-data/patient-trader/health",
+          "summary": "Whether the agent is working, per market: last look, next look, failed runs, closed market, blackout, spend, and the gate limits its cards are held to. Derived from the database (the worker runs in another role).",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "ea",
+          "parameters": [],
+          "response": "ResponseData<PatientTraderHealthDto>"
         },
         {
           "method": "GET",
@@ -10346,6 +10977,64 @@
             }
           ],
           "response": "ResponseData<StandardsReplayDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/market-data/patient-trader/results",
+          "summary": "How the agent has done over a window: real trades (overall and per direction, with a 95% interval), the same trades held as written, break-even scratches, refused cards replayed, view accuracy against a naive baseline, and the cumulative R series.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "ea",
+          "parameters": [
+            {
+              "name": "days",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "symbol",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "response": "ResponseData<PatientTraderResultsDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/market-data/patient-trader/views",
+          "summary": "Past views, newest first, each with how it was scored.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "ea",
+          "parameters": [
+            {
+              "name": "symbol",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "offset",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "lean",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "response": "ResponseData<PatientTraderViewHistoryDto>"
         },
         {
           "method": "POST",
@@ -10713,6 +11402,17 @@
       "endpoints": [
         {
           "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/md/crypto/feed-plan",
+          "summary": "The crypto feed sidecar's work plan (machine credential, ED01/ED02): the markets to stream (demand set, capped, one pinned source each) and the kline backfill still to do.",
+          "access": "permission",
+          "permission": "marketdata.ingest",
+          "rateLimit": "ea",
+          "parameters": [],
+          "body": "GetCryptoFeedPlanCommand",
+          "response": "ResponseData<CryptoFeedPlanDto>"
+        },
+        {
+          "method": "POST",
           "path": "/api/v1/lascodia-trading-engine/md/ingest",
           "summary": "C3 — ticks / book / trades of one symbol from an external source sidecar (machine credential).",
           "access": "permission",
@@ -10721,6 +11421,17 @@
           "parameters": [],
           "body": "IngestExternalMarketDataCommand",
           "response": "ResponseData<MdIngestResult>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/md/ingest/candles",
+          "summary": "C3k — a page of an exchange's public klines from the crypto feed sidecar (machine credential, multi-asset chart program ED01): written as candles of the symbol's pinned source behind its first trade, never over a trade-built bar.",
+          "access": "permission",
+          "permission": "marketdata.ingest",
+          "rateLimit": "ea",
+          "parameters": [],
+          "body": "IngestExternalCandlesCommand",
+          "response": "ResponseData<CryptoKlineWriteResult>"
         },
         {
           "method": "POST",
@@ -12743,6 +13454,35 @@
         },
         {
           "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/paper-trading/executions/chart",
+          "summary": "One symbol's paper trades for the chart: every strategy's `PaperExecution` rows on symbol filled in the last days days (open ones whatever their age), newest first, at most max, with entry, exit, stop and target. Paper trades belong to strategies, not accounts. Read-only.",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "symbol",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "days",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "max",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<List<PaperChartTradeDto>>"
+        },
+        {
+          "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/paper-trading/executions/summary",
           "summary": "The per-strategy paper track record (PaperExecution rows of Approved / PaperTrading strategies) over the last days days, grouped by strategy, plus the newest executions. Read-only.",
           "access": "permission",
@@ -14078,6 +14818,32 @@
       ]
     },
     {
+      "name": "Playbook alignment",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/research/playbook-alignment",
+          "summary": "The newest alignment report per symbol: the measures by window as markdown, and any alerts.",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [],
+          "response": "ResponseData<List<PlaybookAlignmentReportDto>>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/research/playbook-alignment",
+          "summary": "Records a symbol's weekly report (body `{ symbol, markdown, alerts?, metricsJson? }`); alerts raise the drift alert on the alert channels, none resolves it.",
+          "access": "permission",
+          "permission": "engine.config",
+          "rateLimit": "api",
+          "parameters": [],
+          "body": "RecordPlaybookAlignmentReportCommand",
+          "response": "ResponseData<PlaybookAlignmentReportDto>"
+        }
+      ]
+    },
+    {
       "name": "Portfolio backtest",
       "endpoints": [
         {
@@ -14180,6 +14946,79 @@
             }
           ],
           "response": "ResponseData<PortfolioCoverageDto>"
+        }
+      ]
+    },
+    {
+      "name": "Portfolio research",
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/portfolio-research",
+          "summary": "Portfolio research runs, newest first (of one strategy with `strategyId`).",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "strategyId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<List<PortfolioResearchRunSummaryDto>>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/portfolio-research",
+          "summary": "Queue a portfolio optimization or walk-forward of a strategy from its newest qualified portfolio evidence run. Returns the run id; -11 with the reason when it cannot be queued.",
+          "access": "permission",
+          "permission": "access.analyst",
+          "rateLimit": "api",
+          "parameters": [],
+          "body": "QueuePortfolioResearchCommand",
+          "response": "ResponseData<long>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/portfolio-research/{id}",
+          "summary": "One portfolio research run: layout, stitched out-of-sample metrics, folds, candidates.",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<PortfolioResearchRunDto>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/portfolio-research/{id}/cancel",
+          "summary": "Stop a portfolio research run: a queued one at once, a running one within half a minute.",
+          "access": "permission",
+          "permission": "access.analyst",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<bool>"
         }
       ]
     },
@@ -14533,6 +15372,29 @@
     {
       "name": "Position",
       "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/position/breakeven-counterfactual",
+          "summary": "What the trail-to-break-even rule did: every trade it moved, as it closed next to the same trade replayed from the move with its original stop and target (net effect in R, by source and planned reward-to-risk). Reporting only.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "days",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "tradingAccountId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            }
+          ],
+          "response": "ResponseData<BreakevenCounterfactualDto>"
+        },
         {
           "method": "POST",
           "path": "/api/v1/lascodia-trading-engine/position/by-broker-ticket/{brokerTicket}/wall-observed",
@@ -16429,7 +17291,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/strategy/{id}/script/live/outputs",
-          "summary": "The live session's OWN outputs (plots, markers, drawings, tables) over its chart bars, so a chart draws what the live strategy computed: from the running session (`source: session`), else its last bar-close snapshot (`snapshot`), else nothing (`none` + `note`). `sinceBar` = the previous response's `barIndex` returns only the bars from there on (that bar is re-sent: it may have been forming); without it, the newest 5000 bars. `-429` + `retryAfterMs` (and `Retry-After`) when a snapshot has to be read while the script engine is busy.",
+          "summary": "The live session's OWN outputs (plots, markers, drawings, tables) over its chart bars, so a chart draws what the live strategy computed: from the running session (`source: session`), else its last bar-close snapshot (`snapshot`), else nothing (`none` + `note`). `sinceBar` = the previous response's `barIndex` returns only the bars from there on (that bar is re-sent: it may have been forming); without it, the newest 5000 bars. `-429` + `retryAfterMs` (and `Retry-After`) when a snapshot has to be read while the script engine is busy. K2: a `//@lascodia-portfolio` strategy answers `portfolioMembers` (its listed symbols); `member` = one of them returns that member session's outputs, without it no outputs.",
           "access": "permission",
           "permission": "strategies.read",
           "rateLimit": "api",
@@ -16445,9 +17307,32 @@
               "in": "query",
               "required": false,
               "type": "int?"
+            },
+            {
+              "name": "member",
+              "in": "query",
+              "required": false,
+              "type": "string"
             }
           ],
           "response": "ResponseData<ScriptLiveOutputsDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/strategy/{id}/script/portfolio/readiness",
+          "summary": "b11-portfolio-hardening: a `//@lascodia-portfolio` strategy's readiness to leave Paper / be activated — member data feeds (an active EA with a fresh heartbeat per symbol), the members' bar grids (PS9401 when a shared account cannot run them live as backtested), its qualified portfolio evidence run, paper progress, `ScriptLive:Portfolio:Mode`, per-member capacity, the live session's divergence record (hold timeouts, late candles, out-of-order bars) and the operator drills. `-11` for an ordinary strategy.",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<PortfolioReadinessDto>"
         }
       ]
     },
@@ -17175,6 +18060,23 @@
           "response": "ResponseData<BacktestPreviewResult>"
         },
         {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/strategy/basket-evidence",
+          "summary": "Is the pre-declared basket of individually weak strategies an edge when traded together? Members: the declared `Promotion:Basket:Members` list, else every authored script strategy whose gates on its current evidence fail only the deflated Sharpe. Weights: HRP on Ledoit-Wolf covariance refitted quarterly on past days only. Returns the basket's daily-R statistics and a deflated Sharpe whose trial count covers the members' families plus the basket variants (bar `Promotion:MinDsrProbability`). Read-only research: computed on request, nothing is written, nothing trades on it. source: Evidence (members' evidence backtests) or WalkForward (their re-optimising walk-forwards' stitched out-of-sample trades).",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "source",
+              "in": "query",
+              "required": false,
+              "type": "BasketEvidenceSource"
+            }
+          ],
+          "response": "ResponseData<BasketEvidenceResult>"
+        },
+        {
           "method": "POST",
           "path": "/api/v1/lascodia-trading-engine/strategy/bulk-update",
           "summary": "Bulk-apply an action to multiple strategies in one round-trip. Actions: Activate / Pause / SetRiskProfile / ClearRiskProfile.",
@@ -17714,6 +18616,80 @@
         },
         {
           "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/strategy/{id}/holdout",
+          "summary": "The strategy lineage's final-test holdout: window, Locked/Spent, Record/Enforce, the single result.",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<StrategyHoldoutDto>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/strategy/{id}/holdout/evaluate",
+          "summary": "Evaluate the lineage holdout now for the strategy's current configuration. ONCE: a locked holdout is spent by this call (its result is immutable); a spent one is read back.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<StrategyHoldoutDto>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/strategy/{id}/holdout/recarve",
+          "summary": "Retire a SPENT lineage holdout and carve a fresh one over the latest months.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<StrategyHoldoutDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/strategy/{id}/lifecycle-history",
+          "summary": "Contract K1: the strategy's lifecycle history (stage and status changes), newest first — from/to, who decided (worker, Operator, Backfill), the reason, the operator and the configuration hash at the time.",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<List<StrategyLifecycleTransitionDto>>"
+        },
+        {
+          "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/strategy/{id}/lineage",
           "summary": "Walks a strategy's parent-child tree in both directions. Powers the lineage panel on the strategy detail page so operators can see how a strategy was generated and what it spawned.",
           "access": "permission",
@@ -17886,6 +18862,110 @@
           ],
           "body": "OptimizationSearchSpec",
           "response": "ResponseData<ScriptParameterSpaceDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/strategy/{id}/sequential-test",
+          "summary": "The sequential decay test (lower CUSUM of live per-signal R against the evidence backtest's baseline) of the strategy, read-only: <c>{ mode, k, h, currentStrategyConfigHash, states: [one per configuration version, newest first], decisions: [latest SequentialDecay decision-log rows] }</c>. States are empty until a version has a row.",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            },
+            {
+              "name": "decisionLimit",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<StrategySequentialTestDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/strategy/{id}/validation-pipeline",
+          "summary": "The strategy's newest validation pipeline (steps, runs, gate rows).",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<ValidationPipelineDto>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/strategy/{id}/validation-pipeline",
+          "summary": "Start the one-click validation pipeline: evidence backtest → walk-forward (re-optimised per fold, history before the lineage holdout) → promotion-gate dry run → optionally start paper trading. -409 with the active id when one runs.",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "body": "StartValidationPipelineCommand",
+          "response": "ResponseData<long>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/strategy/{id}/validation-pipeline/{pipelineId}",
+          "summary": "One validation pipeline of the strategy.",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            },
+            {
+              "name": "pipelineId",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<ValidationPipelineDto>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/strategy/{id}/validation-pipeline/{pipelineId}/cancel",
+          "summary": "Cancel a running validation pipeline (it stops before its next step).",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            },
+            {
+              "name": "pipelineId",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<bool>"
         },
         {
           "method": "GET",
@@ -18380,6 +19460,24 @@
             }
           ],
           "response": "ResponseData<StrategyTrialLedgerDto>"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/strategy-feedback/{strategyId}/trials/lab-import",
+          "summary": "Import trials from the operator's outside research lab into the lineage's trial ledger (strategy program V16): inputs (by id or TITLE), window, per-trade R, data hash, code hash. Every row counts toward the trial number at once; it counts as evidence only after the engine's own reproduction backtest agrees within tolerance (Verified).",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "strategyId",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "body": "ImportLabTrialsCommand",
+          "response": "ResponseData<ImportLabTrialsResultDto>"
         }
       ]
     },
@@ -19363,6 +20461,17 @@
           "response": "ResponseData<TradeRecommendationSummaryDto>"
         },
         {
+          "method": "POST",
+          "path": "/api/v1/lascodia-trading-engine/trade-recommendation/watch-preview",
+          "summary": "What a card's watch would be if armed now — every arming check on a draft card, nothing saved. Body: <c>{ \"symbol\": \"EURUSD\", \"timeframe\": \"H1\", \"direction\": \"Sell\", \"orderType\": \"Limit\", \"entry\": 1.1133, \"stopLoss\": 1.1169, \"takeProfit\": 1.107, \"invalidation\": 1.1155, \"watch\": { \"steps\": [...], \"cancelIf\": [...] } }</c>. Returns ok / refusal, the trigger, invalidation and script it would arm, and warnings (e.g. a guard so close to price that noise kills it before the setup begins).",
+          "access": "permission",
+          "permission": "access.operator",
+          "rateLimit": "api",
+          "parameters": [],
+          "body": "PreviewCardWatchQuery",
+          "response": "ResponseData<CardWatchPreviewDto>"
+        },
+        {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/trade-recommendation/{id}",
           "summary": "One recommendation, with the monitor watching it if any.",
@@ -19382,7 +20491,7 @@
         {
           "method": "POST",
           "path": "/api/v1/lascodia-trading-engine/trade-recommendation/{id}/arm-monitor",
-          "summary": "Arms a monitor that files the stored card when price comes near its entry (default 0.5 ATR short of it), so it rests at the broker before the touch. Body (optional): `{ \"mode\": \"direct\" | \"confirm\", \"expiresInHours\": 24, \"nearAtrFraction\": 0.5 }`.",
+          "summary": "Arms a monitor that files the stored card when price comes near its entry (default 0.5 ATR short of it), so it rests at the broker before the touch. Body (optional): `{ \"mode\": \"direct\" | \"confirm\", \"expiresInHours\": 24, \"nearAtrFraction\": 0.5 }`. Or give the card's watch as `recommend` takes it — <c>{ \"watch\": { \"steps\": [{ \"when\": {…}, \"within\": 6 }], \"cancelIf\": [{ \"when\": {…}, \"afterStep\": 1 }], \"enterOn\": \"touch\" } }</c> (or `\"trigger\"` / `\"script\"`): the engine writes the Pine watch from the steps; the card's stop guards from step 1. Preview first with `watch-preview`.",
           "access": "permission",
           "permission": "access.operator",
           "rateLimit": "api",
@@ -20348,6 +21457,23 @@
             }
           ],
           "response": "ResponseData<RMonteCarloDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/walk-forward/{id}/regime-conditional",
+          "summary": "Regime-conditional out-of-sample analysis of a completed walk-forward run (strategy program batch 7): each OOS trade by the regime it was entered in (point in time), and what a regime filter chosen on PRIOR folds only would have done on each later fold. Stored at completion (`WalkForward:RegimeConditional:Mode`, Observe); computed read-only for older runs. Research only — nothing trades on it. -11 while the run has not completed.",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<WalkForwardRegimeConditionalDto>"
         }
       ]
     },
