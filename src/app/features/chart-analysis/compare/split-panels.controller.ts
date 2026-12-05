@@ -4,7 +4,14 @@ import type { Bar } from '../datafeed/candle-feed.service';
 import type { TvResolution } from '../datafeed/resolution';
 import type { TradingCalendar } from '../datafeed/session-calendar';
 import type { BarGrid } from '../datafeed/aggregate';
-import { liveTick, tickPrice, tickTimeMs, type PriceTick } from '../datafeed/live-tick';
+import {
+  liveTick,
+  tickPrice,
+  tickRange,
+  tickTimeMs,
+  withWick,
+  type PriceTick,
+} from '../datafeed/live-tick';
 import type { LegendSnapshot } from '../chart/chart-host.component';
 import type { ExchangeSessions } from '../indicators/exchange-sessions';
 import type { PanelScript } from '../workspace/chart-panels';
@@ -223,16 +230,22 @@ export class SplitPanelsController {
     const panels = this.panels();
     if (!panels.some((p) => p.symbol.toUpperCase() === symbol && p.bars.length)) return;
     const now = tickTimeMs(tick, this.deps.now());
+    const range = tickRange(tick, price);
     this.panels.set(
       panels.map((p) => {
         if (p.symbol.toUpperCase() !== symbol || !p.bars.length) return p;
-        const next = liveTick(
+        // Chart live v2: the bid range since the previous push widens the bar the panel already had.
+        const next = withWick(
           p.bars,
-          price,
-          now,
-          p.resolution,
-          this.deps.calendarOf(symbol),
-          this.deps.feed.gridOf(symbol),
+          liveTick(
+            p.bars,
+            price,
+            now,
+            p.resolution,
+            this.deps.calendarOf(symbol),
+            this.deps.feed.gridOf(symbol),
+          ),
+          range,
         );
         return next ? { ...p, bars: next } : p;
       }),

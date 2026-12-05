@@ -24,6 +24,9 @@ import { TabsComponent, TabItem } from '@shared/components/ui/tabs/tabs.componen
 import { DataTableComponent } from '@shared/components/data-table/data-table.component';
 import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
 import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
+import { SignalLatencyPanelComponent } from '../../signal-latency/signal-latency-panel.component';
 
 /** Every roll-up on this page is computed over this many most-recent fills. */
 const SAMPLE_SIZE = 200;
@@ -86,6 +89,7 @@ function fmtMs(v: number | null | undefined): string {
     DataTableComponent,
     EmptyStateComponent,
     ErrorStateComponent,
+    SignalLatencyPanelComponent,
   ],
   template: `
     <div class="page">
@@ -450,6 +454,10 @@ function fmtMs(v: number | null | undefined): string {
             />
           }
         }
+
+        @if (activeTab() === 'latency') {
+          <app-signal-latency-panel />
+        }
       </ui-tabs>
     </div>
   `,
@@ -684,9 +692,15 @@ export class ExecutionQualityPageComponent {
   private readonly executionsTable =
     viewChild<DataTableComponent<ExecutionQualityLogDto>>('executionsTable');
 
+  private readonly auth = inject(AuthService);
+
+  /** Signal → fill latency reads orders (`orders.read`), a different key from the page's own. */
   readonly tabs: TabItem[] = [
     { label: 'Execution Log', value: 'log' },
     { label: 'Analytics', value: 'analytics' },
+    ...(this.auth.hasPermission(Permission.OrdersRead)
+      ? [{ label: 'Signal → fill', value: 'latency' }]
+      : []),
   ];
   readonly activeTab = signal('log');
 

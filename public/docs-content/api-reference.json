@@ -3,7 +3,7 @@
   "version": "1.0",
   "source": "Generated from the engine's OpenAPI document (Swashbuckle) joined with each action's authorization and rate-limit metadata by ApiReferenceDocumentTests. Do not edit by hand.",
   "basePath": "/api/v1/lascodia-trading-engine",
-  "endpointCount": 1217,
+  "endpointCount": 1218,
   "groups": [
     {
       "name": "Admin auth",
@@ -6559,6 +6559,29 @@
           "parameters": [],
           "body": "GetPagedExecutionQualityLogsQuery",
           "response": "ResponseData<PagedData<ExecutionQualityLogDto>>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/execution-quality/signal-latency",
+          "summary": "Signal → fill latency, end to end: per stage (approved → pushed → claimed → order created → sent → broker fill → fill recorded) p50 / p95 / max over 1 h / 24 h / 7 d — overall, per trading account and per claiming EA instance — and the slowest signals of the last 24 h. Live signal orders of the accounts the caller may read orders of.",
+          "access": "permission",
+          "permission": "orders.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "tradingAccountId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "slowest",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<SignalLatencyReportDto>"
         },
         {
           "method": "GET",

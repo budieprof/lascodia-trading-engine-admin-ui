@@ -23,24 +23,20 @@ $pane-gap: 4px;
   min-height: 0;
 }
 
+// Rules the TradingView chrome below restyles keep only what it does not set (the duplicate declarations it overrode
+// were dead weight in the component's style budget).
 .chart-page {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #e6e9ef);
-  border-radius: 10px;
   overflow: hidden;
 }
 
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
   flex: 0 0 auto;
-  flex-wrap: wrap;
 }
 
 .spacer {
@@ -52,10 +48,6 @@ $pane-gap: 4px;
   white-space: nowrap;
 }
 
-.muted {
-  color: var(--text-muted, #787b86);
-}
-
 // ── Symbol picker ──────────────────────────────────────────────────────────
 
 .symbol-picker {
@@ -65,38 +57,13 @@ $pane-gap: 4px;
 .symbol-button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
   border: 1px solid transparent;
-  border-radius: 6px;
   background: transparent;
   cursor: pointer;
-  color: inherit;
   font: inherit;
-
-  &:hover {
-    background: var(--surface-hover, rgba(0, 0, 0, 0.05));
-  }
-}
-
-.symbol-name {
-  font-weight: 650;
-  letter-spacing: 0.02em;
 }
 
 .menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 40;
-  min-width: 260px;
-  max-height: 340px;
-  display: flex;
-  flex-direction: column;
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #e6e9ef);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   overflow: hidden;
 }
 
@@ -117,17 +84,7 @@ $pane-gap: 4px;
   overflow-y: auto;
 
   button {
-    display: flex;
     justify-content: space-between;
-    gap: 12px;
-    width: 100%;
-    padding: 7px 12px;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
 
     &:hover {
       background: var(--surface-hover, rgba(0, 0, 0, 0.05));
@@ -223,42 +180,6 @@ $pane-gap: 4px;
 
 .layout-picker {
   position: relative;
-}
-
-.layout-menu {
-  min-width: 280px;
-  padding-bottom: 6px;
-}
-
-.menu-heading {
-  padding: 8px 12px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted, #787b86);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.menu-action {
-  display: block;
-  width: 100%;
-  padding: 7px 12px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    background: var(--surface-hover, rgba(0, 0, 0, 0.05));
-  }
-
-  &:disabled {
-    opacity: 0.45;
-    cursor: default;
-  }
 }
 
 .layout-menu .menu-list li {
@@ -639,7 +560,6 @@ $dock-w: min(var(--dock-width, 380px), 40%);
   bottom: 0;
   z-index: 20;
   width: $dock-w;
-  background: var(--surface, #fff);
 
   app-watchlist-panel {
     height: 100%;

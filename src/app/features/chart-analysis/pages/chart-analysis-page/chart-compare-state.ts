@@ -6,7 +6,14 @@ import type { Bar } from '../../datafeed/candle-feed.service';
 import type { TvResolution } from '../../datafeed/resolution';
 import type { TradingCalendar } from '../../datafeed/session-calendar';
 import type { BarGrid } from '../../datafeed/aggregate';
-import { liveTick, tickPrice, tickTimeMs, type PriceTick } from '../../datafeed/live-tick';
+import {
+  liveTick,
+  tickPrice,
+  tickRange,
+  tickTimeMs,
+  withWick,
+  type PriceTick,
+} from '../../datafeed/live-tick';
 import { GO_TO_DATE_PAGES, PAGE_BARS } from './chart-page.config';
 import { scaleAfterCompare } from './chart-page.helpers';
 
@@ -125,13 +132,18 @@ export class ChartCompareState {
     if (!symbol || price === null) return;
     const held = this.bars()[symbol];
     if (!held?.length) return;
-    const next = liveTick(
+    // Chart live v2: the bid range since the previous push widens the bar the series already had, as on the main chart.
+    const next = withWick(
       held,
-      price,
-      tickTimeMs(tick, this.deps.now()),
-      this.deps.resolution(),
-      this.deps.calendarOf(symbol),
-      this.deps.gridOf?.(symbol),
+      liveTick(
+        held,
+        price,
+        tickTimeMs(tick, this.deps.now()),
+        this.deps.resolution(),
+        this.deps.calendarOf(symbol),
+        this.deps.gridOf?.(symbol),
+      ),
+      tickRange(tick, price),
     );
     if (next) this.bars.update((all) => ({ ...all, [symbol]: next }));
   }

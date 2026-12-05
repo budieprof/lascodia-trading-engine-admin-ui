@@ -117,6 +117,25 @@ export function widenLastBar<T extends { high: number; low: number }>(
   return out;
 }
 
+/**
+ * A live tick's wick on a series that is not the chart's own (a compare symbol, a split panel), by the main chart's
+ * rule (`ChartSessionStore.widenWick`): `after` is what the tick made of `before` (null: it changed nothing), and the
+ * tick's range (`tickRange`) widens the newest bar only when that bar is the one the series already had — a tick that
+ * opened a new period may carry prices of the period that just closed, and the new bar starts at the tick's price.
+ * Returns the bars to keep (null: nothing changed).
+ */
+export function withWick(
+  before: readonly Bar[],
+  after: Bar[] | null,
+  range: { high: number; low: number } | null,
+): Bar[] | null {
+  if (!range) return after;
+  const bars = after ?? before;
+  const last = bars[bars.length - 1];
+  if (!last || last.time !== before[before.length - 1]?.time) return after;
+  return widenLastBar(bars, range) ?? after;
+}
+
 /** How far a tick's own time may sit from the engine's clock and still place it (else the clock is used). */
 const TICK_TIME_PAST_MS = 60_000;
 const TICK_TIME_FUTURE_MS = 2_000;
