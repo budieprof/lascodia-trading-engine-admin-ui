@@ -10,6 +10,7 @@ import { errorText, reportable, when } from '@features/iam/iam.logic';
 import { ago } from '@features/iam/shared/admin-context.logic';
 import { iamResource } from '@features/iam/shared/iam-resource';
 import { MarketDataSourcesApiService } from '../md-sources-api.service';
+import { MarketDataFeedHealthPanelComponent } from '../feed-health/feed-health-panel.component';
 import {
   badWriters,
   changes,
@@ -61,7 +62,13 @@ const TONE = {
   selector: 'app-md-sources-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, PageHeaderComponent, MetricCardComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    PageHeaderComponent,
+    MetricCardComponent,
+    MarketDataFeedHealthPanelComponent,
+  ],
   styleUrls: [
     '../../../iam/shared/iam-page.scss',
     '../../md-summary.scss',
@@ -483,6 +490,9 @@ const TONE = {
           </div>
         </section>
       }
+
+      <!-- Price-feed health: cadence, delay and stale/slow status per symbol (engine feed-health). -->
+      <app-md-feed-health />
 
       <section class="card" aria-label="How sources work">
         <header class="card-head"><h3>How sources work</h3></header>
