@@ -15,13 +15,15 @@ import { RevealDirective } from '../reveal.directive';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, RevealDirective],
   template: `
-    <section class="lp-section lp-section--alt" id="get-started" aria-labelledby="lp-ob-title">
+    <section class="lp-section" id="get-started" aria-labelledby="lp-ob-title">
       <div class="lp-container">
-        <header class="lp-head" lpReveal>
-          <p class="lp-eyebrow">Get started</p>
-          <h2 class="lp-h2" id="lp-ob-title">
-            From sign-up to a live chart in <span class="lp-grad-text">four steps</span>.
-          </h2>
+        <header class="lp-head lp-head--split" lpReveal>
+          <div>
+            <p class="lp-eyebrow"><b>08</b> Get started</p>
+            <h2 class="lp-h2" id="lp-ob-title">
+              From sign-up to a live chart in <span class="lp-grad-text">four steps</span>.
+            </h2>
+          </div>
           <p class="lp-lede">
             No installers to chase and no tickets to raise. The console walks you through every step
             and ticks each one off as you finish it.
@@ -95,12 +97,12 @@ import { RevealDirective } from '../reveal.directive';
         display: grid;
         grid-template-columns: 44px 1fr;
         gap: 18px;
-        padding: 20px;
-        border-radius: 20px;
+        padding: 16px 18px;
+        border-radius: 18px;
         transition: background-color 0.3s;
       }
       .ob__step:hover {
-        background: var(--lp-card);
+        background: var(--lp-bg-alt);
       }
       .ob__n {
         display: grid;
@@ -254,7 +256,13 @@ import { RevealDirective } from '../reveal.directive';
         flex-wrap: wrap;
         justify-content: center;
         gap: 12px;
-        margin-top: 56px;
+        margin-top: 40px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ob__done {
+          opacity: 1;
+          transition: none;
+        }
       }
       @media (max-width: 900px) {
         .ob {

@@ -103,6 +103,22 @@
       <span class="hero__beam hero__beam--b"></span>
       <span class="hero__beam hero__beam--c"></span>
       <span class="hero__horizon"></span>
+      <svg class="hero__line" viewBox="0 0 1440 260" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="lp-hero-line" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#3d8bff" />
+            <stop offset=".3" stop-color="#3d8bff" />
+            <stop offset=".7" stop-color="#4fe0ff" />
+            <stop offset="1" stop-color="#a58bff" />
+          </linearGradient>
+          <linearGradient id="lp-hero-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#3d8bff" stop-opacity=".16" />
+            <stop offset="1" stop-color="#3d8bff" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        <path class="hero__linefill" [attr.d]="heroLine.area" />
+        <path class="hero__linestroke" [attr.d]="heroLine.path" pathLength="1" />
+      </svg>
     </div>
 
     <div class="lp-container hero__inner">
@@ -174,41 +190,17 @@
     </div>
   </section>
 
-  <!-- ── Capability ticker ── -->
-  <section class="tick" aria-label="What is in the box">
-    @for (row of tickerRows; track $index; let odd = $odd) {
-      <div class="tick__row" [class.tick__row--rev]="odd">
-        <!-- Two copies so the loop is seamless; the second is hidden from screen readers. -->
-        @for (copy of [0, 1]; track copy) {
-          <ul class="tick__track" [attr.aria-hidden]="copy === 1 ? 'true' : null">
-            @for (t of row; track t) {
-              <li>{{ t }}</li>
-            }
-          </ul>
-        }
-      </div>
-    }
-  </section>
-
-  <!-- ── Proof strip ── -->
-  <section class="stats" aria-label="Lascodia in numbers">
-    <div class="lp-container">
-      <ul class="stats__list">
-        @for (s of stats; track s.label; let i = $index) {
-          <li class="lp-card stats__card" lpSpot [lpReveal]="i * 80">
-            <b class="lp-grad-text" [lpCountUp]="s.value"></b>
-            <span>{{ s.label }}</span>
-          </li>
-        }
-      </ul>
-    </div>
-  </section>
-
+  <lp-proof />
+  <lp-showcase />
   <lp-features />
+  <lp-lifecycle />
   <lp-trade-path />
   <lp-safety />
   <lp-audiences />
+  <lp-developers />
   <lp-onboarding [cta]="cta()" [demoAvailable]="demoAvailable()" />
+  <lp-security />
+  <lp-index />
   <lp-trust [cta]="cta()" [offers]="planOffers()" />
 
   <!-- ── Closing call to action ── -->
@@ -233,6 +225,11 @@
             <a class="lp-btn final__ghost" routerLink="/login">Sign in</a>
           }
         </div>
+        <ul class="final__proof">
+          <li><b>7</b> gates on every order</li>
+          <li><b>1 s</b> heartbeat, every terminal</li>
+          <li><b>0</b> client funds held — they stay with your broker</li>
+        </ul>
       </div>
     </div>
   </section>
@@ -247,14 +244,17 @@
           <span>Lascodia</span>
         </a>
         <p>The systematic trading platform with the safety built in.</p>
+        <a routerLink="/status" class="foot__pill"><i></i>System status</a>
       </div>
 
       <nav class="foot__col" aria-label="Product">
         <h3>Product</h3>
+        <a href="#chart" (click)="go($event, 'chart')">Chart & order flow</a>
         <a href="#product" (click)="go($event, 'product')">Platform</a>
+        <a href="#research" (click)="go($event, 'research')">Research</a>
         <a href="#how-it-works" (click)="go($event, 'how-it-works')">How it works</a>
         <a href="#safety" (click)="go($event, 'safety')">Safety</a>
-        <a href="#security" (click)="go($event, 'security')">Security</a>
+        <a href="#everything" (click)="go($event, 'everything')">Everything in the box</a>
       </nav>
       <nav class="foot__col" aria-label="Solutions">
         <h3>Solutions</h3>
@@ -262,6 +262,13 @@
         <a href="#solutions" (click)="go($event, 'solutions')">Prop firms</a>
         <a href="#solutions" (click)="go($event, 'solutions')">Brokers</a>
         <a href="#solutions" (click)="go($event, 'solutions')">Funds</a>
+      </nav>
+      <nav class="foot__col" aria-label="Trust">
+        <h3>Trust</h3>
+        <a href="#developers" (click)="go($event, 'developers')">Developers & API</a>
+        <a href="#security" (click)="go($event, 'security')">Security</a>
+        <a href="#plans" (click)="go($event, 'plans')">Plans</a>
+        <a href="#faq" (click)="go($event, 'faq')">FAQ</a>
       </nav>
       <nav class="foot__col" aria-label="Get started">
         <h3>Get started</h3>
@@ -288,7 +295,10 @@
 
     <div class="foot__bottom">
       <span>© {{ year }} Lascodia</span>
-      <a routerLink="/status" class="foot__status">System status</a>
+      <span
+        >Charts, figures and names in the illustrations on this page are examples, not live
+        data.</span
+      >
     </div>
   </div>
 </footer>

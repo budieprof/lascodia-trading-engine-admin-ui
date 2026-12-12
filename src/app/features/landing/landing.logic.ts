@@ -232,3 +232,180 @@ export function countUpFrame(target: string, t: number): string {
 export function formatPrice(p: number): string {
   return p.toFixed(5);
 }
+
+/** A seeded sparkline: `n` points of a gentle walk in a `w` × `h` box, as an SVG path. `up`: it ends above its start. */
+export function sparkline(
+  seed: number,
+  n = 20,
+  w = 64,
+  h = 20,
+): { path: string; area: string; up: boolean } {
+  const rnd = seededRandom(seed);
+  const vals: number[] = [];
+  let v = 0;
+  for (let i = 0; i < n; i++) vals.push((v += rnd() - 0.48));
+  const lo = Math.min(...vals);
+  const span = Math.max(...vals) - lo || 1;
+  const step = w / Math.max(1, n - 1);
+  const pts = vals.map(
+    (x, i) => `${(i * step).toFixed(1)},${(h - 1 - ((x - lo) / span) * (h - 2)).toFixed(1)}`,
+  );
+  const path = `M${pts.join(' L')}`;
+  return { path, area: `${path} L${w},${h} L0,${h} Z`, up: vals[n - 1] >= vals[0] };
+}
+
+export type GateState = 'pass' | 'fail' | 'skip';
+
+/**
+ * The safety simulator. Gates are checked in order and the first one an active fault reaches refuses the order:
+ * every gate before it passed, every gate after it is never reached. No faults: all pass.
+ */
+export function evaluateGates(
+  count: number,
+  faultGates: readonly number[],
+): { states: GateState[]; refusedAt: number | null } {
+  const hits = faultGates.filter((g) => g >= 0 && g < count);
+  const refusedAt = hits.length ? Math.min(...hits) : null;
+  const states: GateState[] = [];
+  for (let i = 0; i < count; i++)
+    states.push(refusedAt === null || i < refusedAt ? 'pass' : i === refusedAt ? 'fail' : 'skip');
+  return { states, refusedAt };
+}
+
+/**
+ * Liquidity heat for the order-flow showcase: `cols` × `rows` intensities in [0, 1], row-major from the top. A few
+ * bands of resting size drift slowly, and one wall is pulled part-way across — the story a heatmap tells.
+ */
+export function heatmapGrid(seed: number, cols: number, rows: number): number[] {
+  const rnd = seededRandom(seed);
+  const bands = [0.18, 0.42, 0.63, 0.86].map((b) => ({
+    at: b * rows,
+    width: 0.6 + rnd() * 1.2,
+    weight: 0.45 + rnd() * 0.5,
+    drift: (rnd() - 0.5) * 2.4,
+  }));
+  const pulledAt = Math.floor(cols * 0.62);
+  const out: number[] = [];
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      let v = rnd() * 0.12;
+      bands.forEach((b, i) => {
+        const centre = b.at + (b.drift * c) / cols;
+        const pulled = i === 1 && c > pulledAt ? 0.15 : 1;
+        v += b.weight * pulled * Math.exp(-((r - centre) ** 2) / (2 * b.width ** 2));
+      });
+      out.push(Math.min(1, v));
+    }
+  return out;
+}
+
+/** Cold → hot: deep blue through violet to amber, for heat intensities in [0, 1]. */
+export function heatColor(v: number): string {
+  // A gamma above 1 keeps the quiet book dark, so the bands of resting size stand out.
+  const t = Math.pow(Math.max(0, Math.min(1, v)), 1.7);
+  const stops: [number, number, number][] = [
+    [12, 18, 40],
+    [40, 72, 200],
+    [123, 92, 255],
+    [255, 140, 60],
+    [255, 214, 120],
+  ];
+  const x = t * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(x));
+  const f = x - i;
+  const [a, b] = [stops[i], stops[i + 1]];
+  const mix = (k: number) => Math.round(a[k] + (b[k] - a[k]) * f);
+  return `rgb(${mix(0)},${mix(1)},${mix(2)})`;
+}
+
+export interface FootprintLevel {
+  bid: number;
+  ask: number;
+}
+
+export interface FootprintBar {
+  /** Top level first. */
+  levels: FootprintLevel[];
+  /** Index of the busiest level (the bar's point of control). */
+  poc: number;
+  up: boolean;
+}
+
+/** Footprint candles: per level the size sold into the bid and bought from the ask, busiest near the middle. */
+export function footprintBars(seed: number, bars: number, levels: number): FootprintBar[] {
+  const rnd = seededRandom(seed);
+  const out: FootprintBar[] = [];
+  for (let b = 0; b < bars; b++) {
+    const up = rnd() > 0.4;
+    const mid = levels / 2 + (rnd() - 0.5) * 3;
+    const rows: FootprintLevel[] = [];
+    for (let l = 0; l < levels; l++) {
+      const body = Math.exp(-((l - mid) ** 2) / (2 * (levels / 4) ** 2));
+      const base = 4 + body * 90 * (0.6 + rnd() * 0.6);
+      const skew = (up ? 1.25 : 0.8) * (0.7 + rnd() * 0.6);
+      rows.push({ bid: Math.round(base), ask: Math.round(base * skew) });
+    }
+    let poc = 0;
+    rows.forEach((r, i) => {
+      if (r.bid + r.ask > rows[poc].bid + rows[poc].ask) poc = i;
+    });
+    out.push({ levels: rows, poc, up });
+  }
+  return out;
+}
+
+/** True when one side outweighs the other by `ratio` or more — the levels a footprint colours. */
+export function imbalance(l: FootprintLevel, ratio = 2.2): 'buy' | 'sell' | null {
+  if (l.ask >= l.bid * ratio) return 'buy';
+  if (l.bid >= l.ask * ratio) return 'sell';
+  return null;
+}
+
+/**
+ * A session's volume profile over `rows` price bins (top first): normalised sizes, the point of control and the
+ * value area — the bins around the POC, widened toward the bigger neighbour, until they hold 70% of the total.
+ */
+export function volumeProfile(
+  seed: number,
+  rows: number,
+): { bins: number[]; poc: number; vaLo: number; vaHi: number } {
+  const rnd = seededRandom(seed);
+  const raw: number[] = [];
+  for (let r = 0; r < rows; r++) {
+    const a = Math.exp(-((r - rows * 0.58) ** 2) / (2 * (rows * 0.14) ** 2));
+    const b = 0.55 * Math.exp(-((r - rows * 0.24) ** 2) / (2 * (rows * 0.08) ** 2));
+    raw.push(0.06 + a + b + rnd() * 0.12);
+  }
+  const max = Math.max(...raw);
+  const bins = raw.map((v) => v / max);
+  const poc = bins.indexOf(1);
+  const total = bins.reduce((s, v) => s + v, 0);
+  let lo = poc;
+  let hi = poc;
+  let sum = bins[poc];
+  while (sum < total * 0.7 && (lo > 0 || hi < rows - 1)) {
+    const up = lo > 0 ? bins[lo - 1] : -1;
+    const dn = hi < rows - 1 ? bins[hi + 1] : -1;
+    if (up >= dn) sum += bins[--lo];
+    else sum += bins[++hi];
+  }
+  return { bins, poc, vaLo: lo, vaHi: hi };
+}
+
+/** A running delta from candles: each bar adds its signed body, weighted by its range (the tick-rule picture). */
+export function cvdSeries(candles: readonly Candle[]): number[] {
+  let run = 0;
+  return candles.map((c) => {
+    const range = c.h - c.l || 1e-9;
+    run += ((c.c - c.o) / range) * (range * 1e5);
+    return run;
+  });
+}
+
+/** Maps values onto a `height`-tall box with `pad` px headroom, top = largest. */
+export function scaleY(values: readonly number[], height: number, pad = 8): number[] {
+  if (!values.length) return [];
+  const lo = Math.min(...values);
+  const span = Math.max(...values) - lo || 1;
+  return values.map((v) => pad + (1 - (v - lo) / span) * (height - pad * 2));
+}

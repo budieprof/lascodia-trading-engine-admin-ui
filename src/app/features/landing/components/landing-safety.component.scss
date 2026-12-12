@@ -1,0 +1,374 @@
+// The safety band: always dark. The gate panel ticks in order on first view, then re-checks live as faults toggle.
+.sf {
+  --lp-ink: #f5f5f7;
+  --lp-ink-2: #b4b4bd;
+  --lp-ink-3: #7c7c86;
+  --lp-blue: #4d97ff;
+  --lp-blue-ink: #6aa8ff;
+  --ok: #22c983;
+  --bad: #ff5468;
+  position: relative;
+  overflow: hidden;
+  padding: clamp(64px, 8vw, 112px) 0;
+  color: var(--lp-ink);
+  background: #05070c;
+}
+.sf__glow {
+  position: absolute;
+  inset: -30% -10% auto;
+  height: 120%;
+  background:
+    radial-gradient(40% 40% at 75% 40%, rgba(61, 139, 255, 0.22), transparent 70%),
+    radial-gradient(30% 30% at 20% 70%, rgba(123, 92, 255, 0.16), transparent 70%);
+  pointer-events: none;
+}
+.sf__grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: clamp(36px, 5vw, 72px);
+  align-items: center;
+}
+.sf__no {
+  background: linear-gradient(110deg, #ff7a6b, #ff4d8d);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.sf__lede {
+  margin: 18px 0 28px;
+  max-width: 540px;
+  font-size: clamp(16px, 1.4vw, 18px);
+  line-height: 1.6;
+  color: var(--lp-ink-2);
+}
+
+// The fault switches.
+.sf__try {
+  margin-bottom: 32px;
+  padding: 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  p {
+    margin: 0 0 12px;
+    font-size: 14px;
+    color: var(--lp-ink-2);
+  }
+  b {
+    color: var(--lp-ink);
+  }
+}
+.sf__faults {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sf__fault {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 14px 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--lp-ink-2);
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+  &:hover {
+    color: var(--lp-ink);
+    border-color: rgba(255, 255, 255, 0.26);
+  }
+  &:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--lp-blue) 55%, transparent);
+    outline-offset: 2px;
+  }
+  &[aria-pressed='true'] {
+    color: #fff;
+    border-color: rgba(255, 84, 104, 0.6);
+    background: rgba(255, 84, 104, 0.14);
+  }
+}
+.sf__sw {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background-color 0.2s;
+  i {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  [aria-pressed='true'] & {
+    background: var(--bad);
+    i {
+      transform: translateX(12px);
+    }
+  }
+}
+
+.sf__guards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px 28px;
+}
+.sf__guard {
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  h3 {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 650;
+  }
+  p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--lp-ink-2);
+  }
+}
+
+// The gate panel.
+.sf__panel {
+  padding: 22px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.08) inset,
+    0 40px 80px -30px rgba(0, 40, 140, 0.6);
+  backdrop-filter: blur(20px);
+  transition: box-shadow 0.4s;
+  &.is-refused {
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.08) inset,
+      0 40px 80px -30px rgba(160, 20, 50, 0.55);
+  }
+}
+.sf__panelhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 0 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lp-ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  em {
+    margin-left: 8px;
+    font-style: normal;
+    font-family: var(--lp-mono);
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--lp-ink-2);
+  }
+}
+.sf__ok,
+.sf__bad {
+  padding: 4px 10px;
+  border-radius: 999px;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.sf__ok {
+  color: var(--ok);
+  background: rgba(34, 201, 131, 0.12);
+  opacity: 0;
+  transition: opacity 0.5s 2.3s;
+}
+.sf__bad {
+  color: #ff9aa6;
+  background: rgba(255, 84, 104, 0.14);
+}
+.sf__panel.is-in .sf__ok,
+.sf__panel.is-live .sf__ok {
+  opacity: 1;
+}
+.sf__panel.is-live .sf__ok {
+  transition-delay: 0s;
+}
+
+.sf__gates {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  li {
+    display: grid;
+    grid-template-columns: 30px 1fr 26px;
+    gap: 14px;
+    align-items: center;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    transition:
+      background-color 0.4s,
+      border-color 0.4s,
+      opacity 0.4s;
+    transition-delay: calc(var(--i) * 280ms + 300ms);
+  }
+}
+.sf__num {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--lp-ink-2);
+  background: rgba(255, 255, 255, 0.06);
+}
+.sf__gate b {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.sf__gate small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--lp-ink-3);
+}
+.sf__tick {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: #04110b;
+  background: var(--ok);
+  transform: scale(0.4);
+  opacity: 0;
+  transition:
+    transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.3s,
+    background-color 0.3s;
+  transition-delay: calc(var(--i) * 280ms + 300ms);
+}
+.sf__panel.is-in .sf__tick {
+  transform: none;
+  opacity: 1;
+}
+.sf__panel.is-in li.is-pass {
+  background: rgba(34, 201, 131, 0.06);
+  border-color: rgba(34, 201, 131, 0.18);
+}
+li.is-fail {
+  background: rgba(255, 84, 104, 0.1) !important;
+  border-color: rgba(255, 84, 104, 0.45) !important;
+  .sf__tick {
+    color: #fff;
+    background: var(--bad);
+  }
+  .sf__num {
+    color: #fff;
+    background: var(--bad);
+  }
+}
+li.is-skip {
+  opacity: 0.45;
+  .sf__tick {
+    color: var(--lp-ink-2);
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+// Once the visitor is playing, every change re-checks at once, top to bottom.
+.sf__panel.is-live {
+  .sf__gates li,
+  .sf__tick {
+    transition-delay: calc(var(--i) * 45ms);
+  }
+}
+
+.sf__verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--lp-ink-2);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  b {
+    color: var(--lp-ink);
+  }
+}
+.sf__panel.is-refused .sf__verdict {
+  background: rgba(255, 84, 104, 0.08);
+  border-color: rgba(255, 84, 104, 0.3);
+}
+.sf__vic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 800;
+  color: #04110b;
+  background: var(--ok);
+}
+.sf__vic--bad {
+  color: #fff;
+  background: var(--bad);
+}
+
+.sf__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf__tick,
+  .sf__ok,
+  .sf__gates li,
+  .sf__sw i {
+    transition: none;
+  }
+}
+@media (max-width: 960px) {
+  .sf__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 520px) {
+  .sf__guards {
+    grid-template-columns: 1fr;
+  }
+  .sf__panel {
+    padding: 14px;
+  }
+  .sf__panelhead em {
+    display: none;
+  }
+}

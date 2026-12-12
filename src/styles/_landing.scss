@@ -8,10 +8,13 @@
   --lp-card-2: rgba(255, 255, 255, 0.7);
   --lp-ink: #0b0b10;
   --lp-ink-2: #4b4b55;
-  --lp-ink-3: #86868b;
+  --lp-ink-3: #6e6e73;
   --lp-line: rgba(10, 20, 40, 0.08);
   --lp-line-strong: rgba(10, 20, 40, 0.14);
   --lp-blue: #0a6cff;
+  // Text-safe variants of the accents (≥ 4.5:1 on the page and card backgrounds of each theme).
+  --lp-blue-ink: #0050c8;
+  --lp-green-ink: #0b7a47;
   --lp-cyan: #13c2e8;
   --lp-violet: #7b5cff;
   --lp-green: #1fbf75;
@@ -20,7 +23,9 @@
   --lp-shadow: 0 1px 2px rgba(10, 20, 40, 0.04), 0 12px 32px -12px rgba(10, 20, 40, 0.12);
   --lp-shadow-lg: 0 2px 6px rgba(10, 20, 40, 0.05), 0 40px 80px -24px rgba(10, 30, 80, 0.28);
   --lp-gutter: 24px;
-  --lp-max: 1180px;
+  --lp-max: 1240px;
+  --lp-amber: #ffb84d;
+  --lp-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
 
   display: block;
   min-height: 100vh;
@@ -46,6 +51,8 @@
   --lp-line: rgba(255, 255, 255, 0.08);
   --lp-line-strong: rgba(255, 255, 255, 0.14);
   --lp-blue: #3d8bff;
+  --lp-blue-ink: #6aa8ff;
+  --lp-green-ink: #3ee39a;
   --lp-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -12px rgba(0, 0, 0, 0.6);
   --lp-shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.4), 0 40px 90px -24px rgba(0, 40, 120, 0.45);
 }
@@ -68,7 +75,7 @@
 
 .lp-section {
   position: relative;
-  padding: clamp(80px, 11vw, 140px) 0;
+  padding: clamp(64px, 8vw, 112px) 0;
 }
 
 .lp-section--alt {
@@ -77,29 +84,73 @@
 
 .lp-head {
   max-width: 760px;
-  margin: 0 auto clamp(40px, 6vw, 72px);
+  margin: 0 auto clamp(36px, 5vw, 60px);
   text-align: center;
 }
 
+// Title left, lede right: the denser section head used by most sections.
+.lp-head--split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 16px clamp(32px, 5vw, 80px);
+  align-items: end;
+  max-width: none;
+  text-align: left;
+
+  .lp-lede {
+    margin: 0;
+    max-width: 520px;
+    font-size: clamp(16px, 1.35vw, 18px);
+  }
+  @media (max-width: 860px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+// Mono, numbered: "03 — Research". The number is the section's place on the page.
 .lp-eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin: 0 0 16px;
-  font-size: 13px;
+  font-family: var(--lp-mono);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--lp-blue);
+  color: var(--lp-blue-ink);
+
+  b {
+    display: inline-grid;
+    place-items: center;
+    min-width: 26px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-weight: 700;
+    letter-spacing: 0;
+    color: var(--lp-blue-ink);
+    background: color-mix(in srgb, var(--lp-blue) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--lp-blue) 22%, transparent);
+  }
 }
 
 .lp-h2 {
   margin: 0;
-  font-size: clamp(32px, 4.8vw, 56px);
-  line-height: 1.05;
-  font-weight: 700;
-  letter-spacing: -0.035em;
+  font-size: clamp(30px, 4.2vw, 52px);
+  line-height: 1.04;
+  font-weight: 720;
+  letter-spacing: -0.038em;
   text-wrap: balance;
+}
+
+// Small caption under an illustration that is not real data.
+.lp-note {
+  margin: 14px 0 0;
+  font-family: var(--lp-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  color: var(--lp-ink-3);
 }
 
 .lp-lede {
@@ -149,7 +200,8 @@
 }
 
 .lp-btn--primary {
-  background: var(--lp-blue);
+  // One blue in both themes: white on it passes AA, which the lighter dark-theme accent does not.
+  background: #0a6cff;
   color: #fff;
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.25) inset,
@@ -246,6 +298,8 @@
   --lp-line: rgba(255, 255, 255, 0.08);
   --lp-line-strong: rgba(255, 255, 255, 0.14);
   --lp-blue: #3d8bff;
+  --lp-blue-ink: #6aa8ff;
+  --lp-green-ink: #3ee39a;
   --lp-shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.4), 0 40px 90px -24px rgba(0, 40, 120, 0.45);
   color: var(--lp-ink);
 }

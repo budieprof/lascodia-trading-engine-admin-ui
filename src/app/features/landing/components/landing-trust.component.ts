@@ -2,45 +2,22 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { RouterLink } from '@angular/router';
 
 import type { PlanOffer } from '@features/billing/billing.types';
-import { FAQS, PLANS, SALES_EMAIL, SECURITY } from '../landing.content';
+import { FAQS, PLANS, SALES_EMAIL } from '../landing.content';
 import { mergePlanOffers, type PrimaryCta } from '../landing.logic';
 import { RevealDirective } from '../reveal.directive';
 import { SpotlightDirective } from '../spotlight.directive';
-import { LandingIconComponent } from './landing-icon.component';
 
-/** Security & governance, plans, and the FAQ — the sections a buyer reads last before deciding. */
+/** Plans and the FAQ — the sections a buyer reads last before deciding. */
 @Component({
   selector: 'lp-trust',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RevealDirective, SpotlightDirective, LandingIconComponent],
+  imports: [RouterLink, RevealDirective, SpotlightDirective],
   template: `
-    <section class="lp-section" id="security" aria-labelledby="lp-sec-title">
-      <div class="lp-container">
-        <header class="lp-head" lpReveal>
-          <p class="lp-eyebrow">Security & governance</p>
-          <h2 class="lp-h2" id="lp-sec-title">Controls your compliance team will actually like.</h2>
-          <p class="lp-lede">
-            Access, approvals and evidence are part of the platform, not an afterthought bolted onto
-            it.
-          </p>
-        </header>
-        <div class="sec">
-          @for (s of security; track s.title; let i = $index) {
-            <div class="lp-card sec__item" [lpReveal]="(i % 3) * 80" lpSpot>
-              <span class="lp-icon-tile"><lp-icon [name]="s.icon" /></span>
-              <h3>{{ s.title }}</h3>
-              <p>{{ s.body }}</p>
-            </div>
-          }
-        </div>
-      </div>
-    </section>
-
     <section class="lp-section lp-section--alt" id="plans" aria-labelledby="lp-plans-title">
       <div class="lp-container">
         <header class="lp-head" lpReveal>
-          <p class="lp-eyebrow">Plans</p>
+          <p class="lp-eyebrow"><b>11</b> Plans</p>
           <h2 class="lp-h2" id="lp-plans-title">Start free. Scale when you’re ready.</h2>
           @if (selfServe()) {
             <p class="lp-lede">
@@ -117,8 +94,14 @@ import { LandingIconComponent } from './landing-icon.component';
     <section class="lp-section" id="faq" aria-labelledby="lp-faq-title">
       <div class="lp-container faq">
         <header class="faq__head" lpReveal>
-          <p class="lp-eyebrow">Questions</p>
+          <p class="lp-eyebrow"><b>12</b> Questions</p>
           <h2 class="lp-h2" id="lp-faq-title">Good questions, straight answers.</h2>
+          @if (salesEmail) {
+            <p class="faq__ask">
+              Something we have not answered?
+              <a [href]="'mailto:' + salesEmail">Write to us</a> — a person replies.
+            </p>
+          }
         </header>
         <div class="faq__list" lpReveal="100">
           @for (f of faqs; track f.q) {
@@ -136,34 +119,6 @@ import { LandingIconComponent } from './landing-icon.component';
   `,
   styles: [
     `
-      .sec {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 20px;
-      }
-      .sec__item {
-        padding: 28px;
-        transition:
-          transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-          box-shadow 0.35s;
-      }
-      .sec__item:hover {
-        transform: translateY(-3px);
-        box-shadow: var(--lp-shadow-lg);
-      }
-      .sec__item h3 {
-        margin: 18px 0 8px;
-        font-size: 18px;
-        font-weight: 650;
-        letter-spacing: -0.015em;
-      }
-      .sec__item p {
-        margin: 0;
-        font-size: 15.5px;
-        line-height: 1.6;
-        color: var(--lp-ink-2);
-      }
-
       .pl {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -249,6 +204,17 @@ import { LandingIconComponent } from './landing-icon.component';
         position: sticky;
         top: 96px;
       }
+      .faq__ask {
+        margin: 20px 0 0;
+        max-width: 340px;
+        font-size: 15px;
+        line-height: 1.55;
+        color: var(--lp-ink-2);
+      }
+      .faq__ask a {
+        font-weight: 600;
+        color: var(--lp-blue-ink);
+      }
       .faq__list {
         border-top: 1px solid var(--lp-line-strong);
       }
@@ -260,8 +226,8 @@ import { LandingIconComponent } from './landing-icon.component';
         display: flex;
         justify-content: space-between;
         gap: 24px;
-        padding: 24px 0;
-        font-size: 18px;
+        padding: 20px 0;
+        font-size: 17px;
         font-weight: 600;
         letter-spacing: -0.01em;
         list-style: none;
@@ -311,7 +277,6 @@ import { LandingIconComponent } from './landing-icon.component';
       }
 
       @media (max-width: 960px) {
-        .sec,
         .pl {
           grid-template-columns: 1fr 1fr;
         }
@@ -326,7 +291,6 @@ import { LandingIconComponent } from './landing-icon.component';
         }
       }
       @media (max-width: 640px) {
-        .sec,
         .pl {
           grid-template-columns: 1fr;
         }
@@ -349,7 +313,6 @@ export class LandingTrustComponent {
   /** The engine's public offers (`GET billing/plans/public`); null = no answer, so the static cards stand. */
   readonly offers = input<readonly PlanOffer[] | null>(null);
 
-  protected readonly security = SECURITY;
   protected readonly plans = computed(() => mergePlanOffers(PLANS, this.offers()));
   /** A real paid plan can be bought by card. */
   protected readonly selfServe = computed(() => this.plans().some((p) => p.cta === 'upgrade'));
