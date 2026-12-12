@@ -93,6 +93,40 @@ import type { IconName } from '../landing.content';
           <path d="M12 3a9 9 0 1 0 9 9h-9z" />
           <path d="M15 3.5A9 9 0 0 1 20.5 9H15z" />
         }
+        @case ('stepup') {
+          <rect x="4.5" y="10.5" width="11" height="9.5" rx="2" />
+          <path d="M7 10.5V8a3 3 0 0 1 5.6-1.5M10 14.5v2M18 4v6M15.5 6.5 18 4l2.5 2.5" />
+        }
+        @case ('review') {
+          <rect x="5" y="4" width="14" height="17" rx="2" />
+          <path d="M9 4V3h6v1M8.5 12.5l2 2 4-4.5M8.5 17.5h7" />
+        }
+        @case ('bell') {
+          <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" />
+        }
+        @case ('replay') {
+          <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" />
+          <path d="m10.5 9 4.5 3-4.5 3z" />
+        }
+        @case ('layers') {
+          <path d="m12 3 9 5-9 5-9-5zM3 12.5l9 5 9-5M3 16.5l9 5 9-5" />
+        }
+        @case ('ticket') {
+          <path d="M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z" />
+          <path d="m9 12 2 2 4-4.5" />
+        }
+        @case ('layout') {
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d="M3 9h18M9 9v11" />
+        }
+        @case ('flow') {
+          <path d="M4 18h4l3-8 3 5 2-3h4" />
+          <path d="M4 6h16" stroke-dasharray="2 2.5" />
+        }
+        @case ('api') {
+          <path d="m8 8-4 4 4 4M16 8l4 4-4 4" />
+          <circle cx="12" cy="12" r="1.2" />
+        }
       }
     </svg>
   `,

@@ -13,9 +13,13 @@ import { LandingIconComponent } from './landing-icon.component';
   template: `
     <section class="lp-section" id="solutions" aria-labelledby="lp-aud-title">
       <div class="lp-container">
-        <header class="lp-head" lpReveal>
-          <p class="lp-eyebrow">Who it’s for</p>
-          <h2 class="lp-h2" id="lp-aud-title">One platform, shaped to how you trade.</h2>
+        <header class="lp-head lp-head--split" lpReveal>
+          <div>
+            <p class="lp-eyebrow"><b>06</b> Who it’s for</p>
+            <h2 class="lp-h2" id="lp-aud-title">
+              One platform, <span class="lp-grad-text">shaped to how you trade</span>.
+            </h2>
+          </div>
           <p class="lp-lede">
             Start as a single trader. Grow into a desk, a prop programme, a dealing desk or a fund —
             on the same engine, with modules switched on as you need them.
@@ -135,7 +139,7 @@ import { LandingIconComponent } from './landing-icon.component';
         gap: 6px;
         width: fit-content;
         max-width: 100%;
-        margin: 0 auto 28px;
+        margin: 0 0 18px;
         padding: 6px;
         border-radius: 999px;
         background: var(--lp-bg-alt);
@@ -180,7 +184,7 @@ import { LandingIconComponent } from './landing-icon.component';
         grid-template-columns: 1.2fr 1fr;
         gap: 40px;
         align-items: center;
-        padding: clamp(28px, 4vw, 56px);
+        padding: clamp(24px, 3.5vw, 44px);
         animation: au-in 0.45s cubic-bezier(0.16, 1, 0.3, 1);
       }
       .au__panel:focus-visible {

@@ -19,24 +19,29 @@ import type { PublicSignupAvailability } from '@features/onboarding/onboarding.t
 import { LogoComponent } from '@shared/components/logo/logo.component';
 import { HeroConsoleComponent } from './components/hero-console.component';
 import { LandingAudiencesComponent } from './components/landing-audiences.component';
+import { LandingDevelopersComponent } from './components/landing-developers.component';
 import { LandingFeaturesComponent } from './components/landing-features.component';
+import { LandingIndexComponent } from './components/landing-index.component';
+import { LandingLifecycleComponent } from './components/landing-lifecycle.component';
 import { LandingOnboardingComponent } from './components/landing-onboarding.component';
+import { LandingProofComponent } from './components/landing-proof.component';
 import { LandingSafetyComponent } from './components/landing-safety.component';
+import { LandingSecurityComponent } from './components/landing-security.component';
+import { LandingShowcaseComponent } from './components/landing-showcase.component';
 import { LandingTradePathComponent } from './components/landing-trade-path.component';
 import { LandingTrustComponent } from './components/landing-trust.component';
-import { SALES_EMAIL, STATS, TICKER } from './landing.content';
-import { CountUpDirective } from './count-up.directive';
-import { primaryCta } from './landing.logic';
+import { SALES_EMAIL } from './landing.content';
+import { primaryCta, sparkline } from './landing.logic';
 import { RevealDirective } from './reveal.directive';
 import { SpotlightDirective } from './spotlight.directive';
 
 const NAV = [
-  { id: 'product', label: 'Platform' },
+  { id: 'chart', label: 'Platform' },
   { id: 'how-it-works', label: 'How it works' },
   { id: 'safety', label: 'Safety' },
   { id: 'solutions', label: 'Solutions' },
+  { id: 'developers', label: 'Developers' },
   { id: 'plans', label: 'Plans' },
-  { id: 'faq', label: 'FAQ' },
 ];
 
 const PAGE_TITLE = 'Lascodia — Systematic trading, with the safety built in';
@@ -59,13 +64,18 @@ const PAGE_DESCRIPTION =
     LogoComponent,
     RevealDirective,
     SpotlightDirective,
-    CountUpDirective,
     HeroConsoleComponent,
-    LandingTradePathComponent,
+    LandingProofComponent,
+    LandingShowcaseComponent,
     LandingFeaturesComponent,
+    LandingLifecycleComponent,
+    LandingTradePathComponent,
     LandingSafetyComponent,
     LandingAudiencesComponent,
+    LandingDevelopersComponent,
     LandingOnboardingComponent,
+    LandingSecurityComponent,
+    LandingIndexComponent,
     LandingTrustComponent,
   ],
   templateUrl: './landing-page.component.html',
@@ -75,12 +85,13 @@ const PAGE_DESCRIPTION =
 export class LandingPageComponent {
   protected readonly theme = inject(ThemeService);
   protected readonly nav = NAV;
-  protected readonly stats = STATS;
-  protected readonly tickerRows = TICKER;
   /** The headline, word by word, so each word can rise in on its own beat. */
   protected readonly titleA = ['Systematic', 'trading,'];
-  protected readonly titleB = ['with', 'the', 'safety', 'built', 'in.'];
+  /** "built in." stays together, so a narrow screen never leaves "in." alone on its line. */
+  protected readonly titleB = ['with', 'the', 'safety', 'built\u00a0in.'];
   protected readonly year = new Date().getFullYear();
+  /** A faint market line drawn across the hero behind the headline — decoration, like the console. */
+  protected readonly heroLine = sparkline(20261212, 150, 1440, 200);
   protected readonly salesEmail = SALES_EMAIL;
 
   protected readonly signup = signal<PublicSignupAvailability | null>(null);

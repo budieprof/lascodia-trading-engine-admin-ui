@@ -1,0 +1,265 @@
+// The capability ticker and the proof strip under the hero.
+
+// ── Capability ticker ──
+.tick {
+  display: grid;
+  gap: 12px;
+  padding: clamp(40px, 5vw, 64px) 0 clamp(28px, 4vw, 44px);
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+}
+.tick__row {
+  display: flex;
+  width: max-content;
+  &:hover .tick__track {
+    animation-play-state: paused;
+  }
+}
+.tick__track {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0 12px 0 0;
+  list-style: none;
+  animation: tick 60s linear infinite;
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 550;
+    white-space: nowrap;
+    color: var(--lp-ink-2);
+    background: var(--lp-card);
+    border: 1px solid var(--lp-line);
+    box-shadow: var(--lp-shadow);
+  }
+  li::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--lp-grad);
+  }
+}
+.tick__row--rev .tick__track {
+  animation-direction: reverse;
+  animation-duration: 70s;
+}
+@keyframes tick {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+// ── Proof strip ──
+.stats {
+  padding: 0 0 clamp(56px, 7vw, 88px);
+}
+.stats__list {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  b {
+    display: block;
+    font-size: clamp(38px, 4vw, 54px);
+    font-weight: 760;
+    letter-spacing: -0.045em;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  > li > span {
+    display: block;
+    margin-top: 12px;
+    max-width: 240px;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--lp-ink-2);
+  }
+}
+.stats__card {
+  padding: 24px 22px 22px;
+  overflow: hidden;
+  transition:
+    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.35s;
+  &:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--lp-shadow-lg);
+  }
+}
+.stats__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+// The small drawing beside each number.
+.sv {
+  flex: none;
+  color: var(--lp-blue);
+}
+.sv--gates {
+  display: grid;
+  grid-template-columns: repeat(7, 9px);
+  gap: 4px;
+  i {
+    height: 26px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--lp-ink) 9%, transparent);
+    animation: sv-gate 3.5s calc(var(--i) * 140ms) ease-in-out infinite;
+  }
+}
+@keyframes sv-gate {
+  0%,
+  8% {
+    background: color-mix(in srgb, var(--lp-ink) 9%, transparent);
+  }
+  18%,
+  80% {
+    background: var(--lp-green);
+  }
+  100% {
+    background: color-mix(in srgb, var(--lp-ink) 9%, transparent);
+  }
+}
+.sv--beat {
+  width: 104px;
+  height: 36px;
+  path {
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .sv__base {
+    stroke: color-mix(in srgb, var(--lp-blue) 28%, transparent);
+  }
+  .sv__pulse {
+    stroke: var(--lp-blue);
+    stroke-dasharray: 0.3 0.7;
+    animation: sv-beat 2s linear infinite;
+  }
+}
+@keyframes sv-beat {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.sv--lat {
+  display: grid;
+  gap: 5px;
+  width: 104px;
+}
+.sv__track {
+  position: relative;
+  height: 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--lp-ink) 8%, transparent);
+  overflow: hidden;
+  &::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--lp-red);
+  }
+  i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 64%;
+    border-radius: 8px;
+    background: var(--lp-grad);
+    transform-origin: 0 50%;
+    animation: sv-lat 3s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  }
+}
+@keyframes sv-lat {
+  0% {
+    transform: scaleX(0);
+  }
+  55%,
+  85% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+.sv__ticks {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--lp-mono);
+  font-size: 9.5px;
+  color: var(--lp-ink-3);
+}
+.sv--model {
+  width: 80px;
+  height: 64px;
+  line {
+    stroke: color-mix(in srgb, var(--lp-blue) 45%, transparent);
+    stroke-width: 1.2;
+  }
+  .sv__spoke {
+    stroke: color-mix(in srgb, var(--lp-ink) 12%, transparent);
+    stroke-dasharray: 2 2;
+  }
+  circle {
+    fill: var(--lp-card);
+    stroke: var(--lp-blue);
+    stroke-width: 1.6;
+    animation: sv-node 2.5s calc(var(--i) * 500ms) ease-in-out infinite;
+  }
+  .sv__hub {
+    fill: var(--lp-blue);
+    stroke: none;
+    animation: none;
+  }
+}
+@keyframes sv-node {
+  0%,
+  30%,
+  100% {
+    fill: var(--lp-card);
+  }
+  10% {
+    fill: var(--lp-cyan);
+  }
+}
+
+@media (max-width: 1040px) {
+  .stats__list {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .stats__list {
+    grid-template-columns: 1fr;
+  }
+  .stats__card {
+    padding: 20px 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tick__track,
+  .sv i,
+  .sv path,
+  .sv circle {
+    animation: none;
+  }
+}

@@ -198,7 +198,7 @@
 .hero {
   position: relative;
   margin-top: -64px; // under the transparent nav
-  padding: calc(64px + clamp(56px, 9vw, 112px)) 0 0;
+  padding: calc(64px + clamp(48px, 7vw, 88px)) 0 0;
   background: #05060b;
   isolation: isolate;
   // The console straddles the dark/light edge: the hero ends partway down it and the page continues below.
@@ -343,6 +343,48 @@
     opacity: 0;
   }
 }
+// A faint market line across the hero, drawn once on load and kept off the headline by a mask.
+.hero__line {
+  position: absolute;
+  left: 0;
+  top: 300px;
+  width: 100%;
+  height: 220px;
+  opacity: 0.32;
+  mask-image: linear-gradient(
+    to right,
+    #000 0%,
+    #000 10%,
+    transparent 24%,
+    transparent 76%,
+    #000 90%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 0%,
+    #000 10%,
+    transparent 24%,
+    transparent 76%,
+    #000 90%
+  );
+}
+.hero__linefill {
+  fill: url(#lp-hero-fill);
+}
+.hero__linestroke {
+  fill: none;
+  stroke: url(#lp-hero-line);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: hero-draw 3.2s 0.4s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+@keyframes hero-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
 // A thin arc of light the console rises over.
 .hero__horizon {
   position: absolute;
@@ -413,8 +455,8 @@
 }
 .hero__title {
   margin: 0;
-  max-width: 1040px;
-  font-size: clamp(44px, 8vw, 104px);
+  max-width: 1180px;
+  font-size: clamp(40px, 6.6vw, 92px);
   line-height: 0.98;
   font-weight: 760;
   letter-spacing: -0.05em;
@@ -456,9 +498,9 @@
   }
 }
 .hero__lede {
-  margin: 30px 0 0;
-  max-width: 700px;
-  font-size: clamp(17px, 1.7vw, 21px);
+  margin: 26px 0 0;
+  max-width: 720px;
+  font-size: clamp(17px, 1.55vw, 20px);
   line-height: 1.55;
   color: var(--lp-ink-2);
   text-wrap: pretty;
@@ -468,7 +510,7 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 12px;
-  margin-top: 38px;
+  margin-top: 32px;
 }
 .hero__primary {
   position: relative;
@@ -536,8 +578,8 @@
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 1120px;
-  margin-top: clamp(56px, 7vw, 88px);
+  max-width: 1240px;
+  margin-top: clamp(48px, 6vw, 72px);
   margin-bottom: calc(-1 * var(--hero-overhang));
   perspective: 1800px;
   text-align: left;
@@ -569,102 +611,6 @@
     to {
       transform: none;
     }
-  }
-}
-
-// ── Capability ticker ──
-.tick {
-  display: grid;
-  gap: 12px;
-  padding: clamp(48px, 6vw, 80px) 0 clamp(40px, 5vw, 64px);
-  overflow: hidden;
-  mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
-}
-.tick__row {
-  display: flex;
-  width: max-content;
-  &:hover .tick__track {
-    animation-play-state: paused;
-  }
-}
-.tick__track {
-  display: flex;
-  gap: 12px;
-  margin: 0;
-  padding: 0 12px 0 0;
-  list-style: none;
-  animation: tick 60s linear infinite;
-  li {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 18px;
-    border-radius: 999px;
-    font-size: 14.5px;
-    font-weight: 550;
-    white-space: nowrap;
-    color: var(--lp-ink-2);
-    background: var(--lp-card);
-    border: 1px solid var(--lp-line);
-    box-shadow: var(--lp-shadow);
-  }
-  li::before {
-    content: '';
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--lp-grad);
-  }
-}
-.tick__row--rev .tick__track {
-  animation-direction: reverse;
-  animation-duration: 70s;
-}
-@keyframes tick {
-  to {
-    transform: translateX(-100%);
-  }
-}
-
-// ── Proof strip ──
-.stats {
-  padding: 0 0 clamp(56px, 7vw, 96px);
-}
-.stats__list {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  b {
-    display: block;
-    font-size: clamp(40px, 4.6vw, 60px);
-    font-weight: 760;
-    letter-spacing: -0.045em;
-    line-height: 1.05;
-    font-variant-numeric: tabular-nums;
-  }
-  span {
-    display: block;
-    margin-top: 10px;
-    max-width: 230px;
-    font-size: 14.5px;
-    line-height: 1.45;
-    color: var(--lp-ink-2);
-  }
-}
-.stats__card {
-  padding: 28px 26px 26px;
-  overflow: hidden;
-  transition:
-    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.35s;
-  &:hover {
-    transform: translateY(-3px);
-    box-shadow: var(--lp-shadow-lg);
   }
 }
 
@@ -763,6 +709,30 @@
   }
 }
 
+.final__proof {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 36px 0 0;
+  padding: 0;
+  list-style: none;
+  li {
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 13.5px;
+    color: rgba(255, 255, 255, 0.85);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  b {
+    margin-right: 4px;
+    font-family: var(--lp-mono);
+    color: #fff;
+  }
+}
+
 // ── Footer ──
 .foot {
   padding: 64px 0 40px;
@@ -771,8 +741,8 @@
 }
 .foot__top {
   display: grid;
-  grid-template-columns: 1.6fr repeat(3, 1fr);
-  gap: 40px;
+  grid-template-columns: 1.5fr repeat(4, 1fr);
+  gap: 32px;
 }
 .foot__brand p {
   margin: 14px 0 0;
@@ -820,9 +790,25 @@
   font-size: 13px;
   color: var(--lp-ink-3);
 }
-.foot__status {
+.foot__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--lp-ink-2);
   text-decoration: none;
+  border: 1px solid var(--lp-line-strong);
+  i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--lp-green);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--lp-green) 22%, transparent);
+  }
   &:hover {
     color: var(--lp-ink);
   }
@@ -847,9 +833,6 @@
   }
 }
 @media (max-width: 860px) {
-  .stats__list {
-    grid-template-columns: 1fr 1fr;
-  }
   .foot__top {
     grid-template-columns: 1fr 1fr;
   }
@@ -868,11 +851,9 @@
     width: 100%;
     max-width: 360px;
   }
-  .stats__card {
-    padding: 20px 18px;
-  }
   .hero__beam,
-  .hero__horizon {
+  .hero__horizon,
+  .hero__line {
     display: none;
   }
   .foot__bottom {
@@ -883,9 +864,12 @@
   .hero__blob,
   .hero__aurora,
   .final__aurora,
-  .hero__shine,
-  .tick__track {
+  .hero__shine {
     animation: none;
+  }
+  .hero__linestroke {
+    animation: none;
+    stroke-dashoffset: 0;
   }
   .hero__beam {
     display: none;
