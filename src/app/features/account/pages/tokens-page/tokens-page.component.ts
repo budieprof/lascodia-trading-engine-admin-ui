@@ -13,6 +13,8 @@ import { PageHeaderComponent } from '@shared/components/page-header/page-header.
 import { IamApiService } from '@features/iam/iam-api.service';
 import {
   MAX_TOKEN_DAYS,
+  RESEARCH_PROFILE,
+  RESEARCH_REQUIREMENTS,
   errorText,
   groupCatalog,
   reportable,
@@ -141,6 +143,20 @@ const LIFETIMES = [7, 30, 90, 180, MAX_TOKEN_DAYS];
               <legend class="label">
                 Permissions · {{ chosen().size }} selected (only ones you hold are offered)
               </legend>
+              @if (canIssueResearch()) {
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    [checked]="chosen().has(researchProfile)"
+                    (change)="toggle(researchProfile)"
+                  />
+                  <span>Strategy research connector</span>
+                </label>
+                <p class="muted small">
+                  Compile and read strategy research. Propose draft imports and runs for review.
+                  Cannot approve, activate or bind. Choosing this profile clears other permissions.
+                </p>
+              }
               @for (g of groups(); track g.category) {
                 <div>
                   <span class="matrix-cat">{{ g.category }}</span>
@@ -149,6 +165,7 @@ const LIFETIMES = [7, 30, 90, 180, MAX_TOKEN_DAYS];
                       <label class="check" [title]="p.description">
                         <input
                           type="checkbox"
+                          [disabled]="chosen().has(researchProfile)"
                           [checked]="chosen().has(p.key)"
                           (change)="toggle(p.key)"
                         />
@@ -314,6 +331,10 @@ export class TokensPageComponent {
 
   readonly name = signal('');
   readonly days = signal(90);
+  readonly researchProfile = RESEARCH_PROFILE;
+  readonly canIssueResearch = computed(() =>
+    RESEARCH_REQUIREMENTS.every((k) => this.held().has(k)),
+  );
   readonly chosen = signal<Set<string>>(new Set());
   readonly submitted = signal(false);
   readonly errors = computed(() =>
@@ -368,7 +389,11 @@ export class TokensPageComponent {
   }
 
   toggle(key: string): void {
-    this.chosen.update((s) => toggled(s, key));
+    if (key === RESEARCH_PROFILE) {
+      this.chosen.set(new Set(this.chosen().has(key) ? [] : [key]));
+    } else if (!this.chosen().has(RESEARCH_PROFILE)) {
+      this.chosen.update((s) => toggled(s, key));
+    }
   }
 
   create(): void {

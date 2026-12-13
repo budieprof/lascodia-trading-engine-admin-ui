@@ -435,6 +435,15 @@ export const MAX_TOKEN_DAYS = 365;
  * Problems with a token request. Its permissions must be a subset of what the session holds — the
  * engine checks too, but nobody should be offered what they cannot have.
  */
+export const RESEARCH_PROFILE = 'research.connector.v1';
+export const RESEARCH_REQUIREMENTS = [
+  'access.viewer',
+  'access.operator',
+  'access.analyst',
+  'strategies.read',
+  'platform.research.manage',
+] as const;
+
 export function tokenErrors(
   name: string,
   permissions: readonly string[],
@@ -444,7 +453,10 @@ export function tokenErrors(
   const errors: string[] = [];
   if (!name.trim()) errors.push('Name the token after what will use it.');
   if (permissions.length === 0) errors.push('Choose at least one permission.');
-  const extra = permissions.filter((p) => !held.has(p));
+  const research = permissions.includes(RESEARCH_PROFILE);
+  if (research && permissions.length !== 1)
+    errors.push('Choose the research connector on its own.');
+  const extra = (research ? RESEARCH_REQUIREMENTS : permissions).filter((p) => !held.has(p));
   if (extra.length) errors.push(`You do not hold: ${extra.join(', ')}.`);
   if (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > MAX_TOKEN_DAYS) {
     errors.push(`A token lasts 1–${MAX_TOKEN_DAYS} days.`);
