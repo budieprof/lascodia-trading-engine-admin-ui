@@ -71,7 +71,17 @@ const browserTimers: ReplayTimers = {
  * chart input the chart can extend in place. Requests never overlap: playing schedules the next
  * step only after the previous frame lands.
  */
+export interface ReplayBookmark {
+  version: 1;
+  start: number;
+  bar: number;
+  fingerprint: string;
+}
+
 export class ReplaySession {
+  private identity = '';
+  private resumed = false;
+
   readonly status = signal<ReplayStatus>('idle');
   readonly error = signal<string | null>(null);
   /** Accumulated chart input (null when no session). */
@@ -125,6 +135,7 @@ export class ReplaySession {
         return;
       }
       this.sessionId = res.sessionId;
+      this.identity = JSON.stringify([res.fingerprint, request, declaration]);
       const f = res.frame;
       this.data.set({
         bars: f.bars,
@@ -196,6 +207,95 @@ export class ReplaySession {
     this.speed.set(Math.max(0.1, barsPerSecond));
   }
 
+  describeBar(): string {
+    const bar = this.data()?.bars.at(-1);
+    if (!bar) return 'No replay bar available.';
+    const index = this.barIndex();
+    const details = [
+      'Bar ' + index,
+      'Open ' + bar.o,
+      'High ' + bar.h,
+      'Low ' + bar.l,
+      'Close ' + bar.c,
+      'Volume ' + bar.v,
+      'Position ' + (replayPositionText(this.position()) ?? 'unavailable'),
+    ];
+    for (const trade of this.data()?.report?.trades ?? []) {
+      const side = trade.direction + ' ' + trade.qty;
+      if (trade.entryBarIndex === index) details.push('Entry ' + side + ' at ' + trade.entryPrice);
+      if (!trade.isOpen && trade.exitBarIndex === index) {
+        details.push('Exit ' + side + ' at ' + (trade.exitPrice ?? 'unknown price'));
+        if (trade.exitLeg) details.push(trade.exitLeg);
+      }
+    }
+    return details.join(' · ');
+  }
+
+  async bookmark(): Promise<ReplayBookmark> {
+    const start = this.startBar();
+    const bar = this.barIndex();
+    const data = this.data();
+    if (!data || start === null || bar === null || this.busy || !this.identity)
+      throw new Error('Pause on a completed bar to copy a bookmark.');
+    if (!globalThis.crypto?.subtle)
+      throw new Error('Replay bookmarks require secure browser storage and hashing.');
+    // Export only the digest and offsets. Never persist the script, broker data or a session token.
+    const bytes = new TextEncoder().encode(
+      JSON.stringify([this.identity, start, bar, data.bars, data.outputs, this.position()]),
+    );
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    const fingerprint = Array.from(new Uint8Array(hash), (b) =>
+      b.toString(16).padStart(2, '0'),
+    ).join('');
+    return { version: 1, start, bar, fingerprint };
+  }
+
+  async resume(
+    mark: ReplayBookmark,
+    request: PineRunRequest,
+    decl: PineDeclaration | null,
+  ): Promise<void> {
+    if (this.resumed || this.busy) return;
+    this.resumed = true;
+    let gen = this.generation;
+    try {
+      if (
+        !mark ||
+        mark.version !== 1 ||
+        !Number.isSafeInteger(mark.start) ||
+        mark.start < 0 ||
+        !Number.isSafeInteger(mark.bar) ||
+        mark.bar < mark.start ||
+        mark.bar > 1_000_000 ||
+        !/^[a-f0-9]{64}$/.test(mark.fingerprint)
+      )
+        throw new Error('Invalid replay bookmark.');
+      const opening = this.start(request, mark.start, decl);
+      gen = this.generation;
+      await opening;
+      if (gen !== this.generation || this.error()) return;
+      // Preserve the historical/realtime split. Each step stays inside the ordinary 500-bar API limit.
+      while ((this.barIndex() ?? -1) < mark.bar) {
+        const index = this.barIndex() ?? -1;
+        if (!(await this.step(mark.bar - index)) || (this.barIndex() ?? -1) <= index) break;
+        if (gen !== this.generation) return;
+      }
+      if (gen !== this.generation || this.error()) return;
+      const actual = await this.bookmark();
+      if (mark.fingerprint !== actual.fingerprint)
+        throw new Error(
+          'Script, inputs, data or replay results changed. The bookmark no longer matches.',
+        );
+    } catch (err) {
+      if (gen !== this.generation) return;
+      this.stop();
+      this.error.set(err instanceof Error ? err.message : 'Cannot resume bookmark.');
+      this.status.set('error');
+    } finally {
+      this.resumed = false;
+    }
+  }
+
   /** Ends the session (DELETE) and clears the replayed data. */
   stop(): void {
     this.generation++;
@@ -203,6 +303,7 @@ export class ReplaySession {
     this.busy = false;
     const id = this.sessionId;
     this.sessionId = null;
+    this.identity = '';
     if (id) this.api.stopReplay(id).subscribe({ error: () => undefined });
     this.data.set(null);
     this.barIndex.set(null);

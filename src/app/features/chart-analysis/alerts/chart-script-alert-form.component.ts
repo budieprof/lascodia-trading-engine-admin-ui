@@ -138,6 +138,11 @@ const TIMEFRAMES = ['1', '5', '15', '30', '60', '120', '240', '1D', '1W'];
 
       <label class="saf-row">
         <span>Timeframe</span>
+        <small>
+          Chart script alerts require minute or higher bars. Choose an alert condition, an alert()
+          call with its own frequency, or a strategy fill. Scheduled screens run after bar close and
+          default to a minimum interval of 5 minutes. Missing bars can delay an evaluation.
+        </small>
         <select (change)="timeframe.set($any($event.target).value)" data-testid="saf-timeframe">
           @for (t of timeframes(); track t) {
             <option [value]="t" [selected]="t === timeframe()">{{ tfLabel(t) }}</option>
@@ -419,6 +424,8 @@ export class ChartScriptAlertFormComponent {
 
   /** Why it cannot be saved yet, in a sentence; null when it can. */
   readonly problem = computed<string | null>(() => {
+    if (/^\d*[ST]$/i.test(this.timeframe().trim()))
+      return 'Chart script alerts require minute or higher bars. Choose a supported timeframe.';
     if (!this.alertKey().trim())
       return this.target() && !this.keyOptions().length
         ? 'This script has nothing to alert on: no alertcondition(), no alert() call (and it is not a strategy).'

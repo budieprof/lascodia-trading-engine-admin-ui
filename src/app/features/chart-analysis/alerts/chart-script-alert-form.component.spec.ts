@@ -117,6 +117,12 @@ describe('ChartScriptAlertFormComponent (PC-I14, SS-I1)', () => {
 
   afterEach(() => http.verify());
 
+  it.each(['1T', '30S'])('A07 shows the cadence limits before arming %s', (timeframe) => {
+    render({ target: { ...TARGET, timeframe } });
+    expect(fixture.componentInstance.problem()).toContain('minute');
+    expect(el.textContent).toContain('5 minutes');
+  });
+
   it('offers every event first, then the script’s own alerts, and arms every event on the chart’s symbol and timeframe', () => {
     render({ target: TARGET });
     const options = [...q<HTMLSelectElement>('[data-testid="saf-key"]').options].map((o) =>
@@ -154,14 +160,12 @@ describe('ChartScriptAlertFormComponent (PC-I14, SS-I1)', () => {
   it('says in the engine’s words why an alert is refused', () => {
     render({ target: TARGET });
     q<HTMLFormElement>('form').dispatchEvent(new Event('submit'));
-    http
-      .expectOne(`${BASE}/scripting/alerts`)
-      .flush({
-        data: null,
-        status: false,
-        message: 'The engine has no market data for XAUXAG.',
-        responseCode: '-11',
-      });
+    http.expectOne(`${BASE}/scripting/alerts`).flush({
+      data: null,
+      status: false,
+      message: 'The engine has no market data for XAUXAG.',
+      responseCode: '-11',
+    });
     fixture.detectChanges();
     expect(q('[data-testid="saf-server-error"]').textContent).toContain(
       'no market data for XAUXAG',

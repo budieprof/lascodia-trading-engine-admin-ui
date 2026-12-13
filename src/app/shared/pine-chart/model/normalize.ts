@@ -154,7 +154,11 @@ export function normalizeReplayStart(raw: unknown): PineReplayStartResponse | nu
   if (!isObj(raw)) return null;
   const id = raw['sessionId'];
   if (typeof id !== 'string' && typeof id !== 'number') return null;
-  return { sessionId: String(id), frame: normalizeReplayFrame(raw['frame']) };
+  return {
+    sessionId: String(id),
+    fingerprint: typeof raw['fingerprint'] === 'string' ? raw['fingerprint'] : undefined,
+    frame: normalizeReplayFrame(raw['frame']),
+  };
 }
 
 export function normalizeBars(raw: unknown): PineBar[] {

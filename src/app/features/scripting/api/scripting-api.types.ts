@@ -206,6 +206,34 @@ export interface ScriptLiveStatus {
   divergences: ScriptDivergence[];
   /** Account positions a previous script version opened, left to the operator (engine D90). */
   orphanedPositions: ScriptOrphanedPosition[];
+  entryDecisions?: {
+    sequence: number | null;
+    recordedUtc: string;
+    outcome: string;
+    signalId: number | null;
+    units: number | null;
+    lots: number | null;
+    price: number | null;
+    stop: number | null;
+    target: number | null;
+    kind: string;
+  }[];
+  accountDecisions?: {
+    signalId: number | null;
+    orderId: number | null;
+    risk: string;
+    order: string;
+    policy: string;
+    brokerConfirmed: boolean;
+  }[];
+  corrections?: {
+    openMs: number | null;
+    outcome: string;
+    before: number | null;
+    after: number | null;
+  }[];
+  omittedEntryDecisions?: number;
+  omittedCorrections?: number;
   /**
    * b11-portfolio-hardening: a `//@lascodia-portfolio` strategy's live record — member bars the live session did not run as the
    * portfolio backtest did, over the last `windowDays`. Absent for every other strategy and on older engines.
@@ -333,6 +361,9 @@ export interface ScriptLiveClosedTrade {
  * closes or manages it — the operator decides (engine D90).
  */
 export interface ScriptOrphanedPosition {
+  protectionStatus?: string;
+  handoverStop?: number | null;
+  handoverTarget?: number | null;
   positionId: number | null;
   accountId: number | string | null;
   symbol: string;
@@ -654,7 +685,10 @@ export interface ParityTimelineFill {
   side: string;
   direction: string;
   timeUtc: string;
+  /** Missing on older engines. A bar timestamp is a placement anchor, not a fill instant. */
+  timeBasis?: 'observed' | 'bar' | 'simulation';
   barTimeUtc: string | null;
+  barEndUtc?: string | null;
   price: number;
   lots: number;
   tradeRef: string;
