@@ -820,6 +820,15 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'research.sessions.read',
+    category: 'Research',
+    description: 'Read algo-engineer session turns, subject to research session ownership.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'risk.loosen',
     category: 'Risk',
     description:
@@ -888,6 +897,16 @@ export const PERMISSION_CATALOG = [
     key: 'strategies.edit',
     category: 'Strategies',
     description: 'Edit strategy parameters and settings.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'strategies.import',
+    category: 'Strategies',
+    description:
+      'Compile and import Pine or import a bundle as an unbound, paused draft. Verify draft state without viewing accounts.',
     scopeable: false,
     stepUp: false,
     twoPerson: false,
@@ -1108,6 +1127,7 @@ export const Permission = {
   PropRead: 'prop.read',
   PropSelf: 'prop.self',
   ReleasesRead: 'releases.read',
+  ResearchSessionsRead: 'research.sessions.read',
   RiskLoosen: 'risk.loosen',
   RiskManage: 'risk.manage',
   RiskRead: 'risk.read',
@@ -1116,6 +1136,7 @@ export const Permission = {
   SignalsRead: 'signals.read',
   SignalsReject: 'signals.reject',
   StrategiesEdit: 'strategies.edit',
+  StrategiesImport: 'strategies.import',
   StrategiesLifecycle: 'strategies.lifecycle',
   StrategiesRead: 'strategies.read',
   SurveillanceReview: 'surveillance.review',

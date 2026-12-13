@@ -100,7 +100,7 @@ export const COMPILE_DEBOUNCE_MS = 700;
         >
           Outline
         </button>
-        @if (!readOnly()) {
+        @if (editorTools() && !readOnly()) {
           <button
             type="button"
             class="btn btn-ghost btn-sm"
@@ -111,7 +111,7 @@ export const COMPILE_DEBOUNCE_MS = 700;
             Format
           </button>
         }
-        @if (!readOnly() && convertible()) {
+        @if (editorTools() && !readOnly() && convertible()) {
           <button
             type="button"
             class="btn btn-ghost btn-sm"
@@ -122,7 +122,7 @@ export const COMPILE_DEBOUNCE_MS = 700;
             {{ converting() ? 'Converting…' : 'Convert to v6' }}
           </button>
         }
-        @if (!readOnly()) {
+        @if (editorTools() && !readOnly()) {
           <button
             type="button"
             class="btn btn-ghost btn-sm"
@@ -174,6 +174,7 @@ export const COMPILE_DEBOUNCE_MS = 700;
 
       <app-pine-editor
         [(value)]="source"
+        [loadCatalog]="editorTools()"
         [readOnly]="readOnly()"
         [diagnostics]="editorDiagnostics()"
         [height]="editorHeight()"
@@ -705,6 +706,8 @@ export class ScriptWorkbenchComponent {
   readonly fileName = input('script.pine');
   /** Compile in the background as the source changes. */
   readonly autoCompile = input(true);
+  readonly forImport = input(false);
+  readonly editorTools = input(true);
   readonly showValidate = input(true);
   /** Shown while the editor is empty. */
   readonly placeholder = input<string | null>(null);
@@ -853,12 +856,15 @@ export class ScriptWorkbenchComponent {
     this.compileState.set('compiling');
     try {
       const r = await firstValueFrom(
-        this.scripting.compile({
-          source,
-          symbol: this.symbol(),
-          timeframe: this.timeframe(),
-          semantic: true,
-        }),
+        this.scripting.compile(
+          {
+            source,
+            symbol: this.symbol(),
+            timeframe: this.timeframe(),
+            semantic: true,
+          },
+          this.forImport(),
+        ),
       );
       // Apply only the newest compile, and only while it still describes the text on screen.
       if (seq === this.seq && source === this.source()) {
@@ -940,7 +946,7 @@ export class ScriptWorkbenchComponent {
    * only when the text is still what was sent.
    */
   async format(): Promise<void> {
-    if (this.readOnly() || this.formatting()) return;
+    if (!this.editorTools() || this.readOnly() || this.formatting()) return;
     const before = this.currentSource();
     if (!before.trim()) return;
     this.formatting.set(true);
@@ -1112,7 +1118,7 @@ export class ScriptWorkbenchComponent {
 
   /** F2 in the editor: ask for the new name (a native modal). */
   openRename(at: { offset: number; name: string }): void {
-    if (this.readOnly()) return;
+    if (!this.editorTools() || this.readOnly()) return;
     this.renameTarget.set({ ...at, source: this.currentSource() });
     this.renameTo.set(at.name);
     this.renameError.set(null);

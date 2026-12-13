@@ -68,6 +68,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Configuration',
     items: [
       { label: 'Strategies', route: '/strategies', icon: navIcon.Target },
+      { label: 'Import Pine', route: '/strategy-import', icon: navIcon.FileUp },
       { label: 'Strategy Settings', route: '/strategies/settings', icon: navIcon.Settings2 },
       { label: 'Pine Libraries', route: '/strategies/libraries', icon: navIcon.Library },
       { label: 'Accounts', route: '/trading-accounts', icon: navIcon.Landmark },

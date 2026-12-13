@@ -13,6 +13,8 @@ const TIER_IMPLIES: Record<string, readonly string[]> = {
   [P.AccessTrader]: [P.OrdersCreate, P.OrdersModify, P.OrdersCancel, P.PositionsManage],
   [P.AccessAnalyst]: [P.PlatformResearchRun],
   [P.AccessOperator]: [
+    P.StrategiesImport,
+    P.ResearchSessionsRead,
     P.OrdersCancelBatch,
     P.PositionsFlatten,
     P.EngineKillswitch,

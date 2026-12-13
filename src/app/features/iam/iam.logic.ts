@@ -437,8 +437,8 @@ export const MAX_TOKEN_DAYS = 365;
  */
 export const RESEARCH_PROFILE = 'research.connector.v1';
 export const RESEARCH_REQUIREMENTS = [
-  'access.viewer',
-  'access.operator',
+  'strategies.import',
+  'research.sessions.read',
   'access.analyst',
   'strategies.read',
   'platform.research.manage',

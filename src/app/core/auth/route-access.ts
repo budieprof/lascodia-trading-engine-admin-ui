@@ -40,6 +40,7 @@ export const ROUTE_ACCESS = {
   'positions/deltas': rule(P.AccessOperator), // POST position/lifecycle/list
   'positions/event-exposure': rule(P.AccessOperator), // GET position/event-exposure
   strategies: rule(P.StrategiesRead),
+  'strategy-import': rule(P.StrategiesImport),
   'strategies/settings': rule(P.AccessOperator), // GET strategy/promotion-settings
   'strategies/llm-proposals': rule(P.AccessOperator), // GET strategy/llm-proposals
   'strategies/libraries': rule(P.AccessViewer), // GET scripting/libraries

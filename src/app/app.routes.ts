@@ -86,6 +86,15 @@ export const routes: Routes = [
           import('@features/positions/positions.routes').then((m) => m.POSITIONS_ROUTES),
       },
       {
+        path: 'strategy-import',
+        canActivate: [canAccessPath('strategy-import')],
+        data: { breadcrumb: 'Import Pine' },
+        loadComponent: () =>
+          import('@features/scripting/components/import-script-dialog/import-script-dialog.component').then(
+            (m) => m.DraftImportPageComponent,
+          ),
+      },
+      {
         path: 'strategies',
         canActivate: [canAccessPath('strategies')],
         data: { breadcrumb: 'Strategies' },

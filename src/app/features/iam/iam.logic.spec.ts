@@ -411,8 +411,8 @@ describe('rolesByUser', () => {
 
 describe('research connector profile', () => {
   const held = new Set([
-    'access.viewer',
-    'access.operator',
+    'strategies.import',
+    'research.sessions.read',
     'access.analyst',
     'platform.research.manage',
     'strategies.read',

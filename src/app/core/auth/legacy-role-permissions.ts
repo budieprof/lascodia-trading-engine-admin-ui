@@ -68,6 +68,8 @@ const OPERATOR: readonly PermissionKey[] = [
   ...TRADER,
   ...ANALYST,
   P.AccessOperator,
+  P.StrategiesImport,
+  P.ResearchSessionsRead,
   P.OrdersCancelBatch,
   P.MlRollback,
   P.EngineConfig,

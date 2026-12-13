@@ -128,6 +128,7 @@ export class PineEditorComponent implements AfterViewInit, OnDestroy {
   /** The source (two-way). */
   readonly value = model<string>('');
   readonly readOnly = input(false);
+  readonly loadCatalog = input(true);
   /** The engine's diagnostics for the current source, shown as lint markers. */
   readonly diagnostics = input<readonly ScriptDiagnostic[]>([]);
   readonly height = input('420px');
@@ -202,11 +203,11 @@ export class PineEditorComponent implements AfterViewInit, OnDestroy {
       untracked(() => this.handle?.setProfile(profile, source));
     });
     effect(() => {
-      const c = this.language.catalog();
+      const c = this.loadCatalog() ? this.language.catalog() : null;
       untracked(() => this.handle?.setCatalog(c));
     });
     effect(() => {
-      const libs = this.language.libraries();
+      const libs = this.loadCatalog() ? this.language.libraries() : [];
       untracked(() => this.handle?.setLibraries(libs));
     });
     effect(() => {
@@ -216,8 +217,10 @@ export class PineEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
-    this.language.ensureLoaded();
-    this.language.ensureLibraries();
+    if (this.loadCatalog()) {
+      this.language.ensureLoaded();
+      this.language.ensureLibraries();
+    }
     this.zone.runOutsideAngular(() => {
       this.loader()
         .then((mod) => {
@@ -226,8 +229,8 @@ export class PineEditorComponent implements AfterViewInit, OnDestroy {
             doc: this.value(),
             readOnly: this.readOnly(),
             dark: this.theme.theme() === 'dark',
-            catalog: this.language.catalog(),
-            libraries: this.language.libraries(),
+            catalog: this.loadCatalog() ? this.language.catalog() : null,
+            libraries: this.loadCatalog() ? this.language.libraries() : [],
             ariaLabel: this.ariaLabel(),
             ...(this.placeholder() ? { placeholder: this.placeholder()! } : {}),
             onChange: (doc) => this.zone.run(() => this.value.set(doc)),
