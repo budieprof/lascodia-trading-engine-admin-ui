@@ -51,20 +51,24 @@ interface EditableEntry extends LlmConfigEntryDto {
  *   - Google.ThinkingLevel                   → "high | medium | minimal"
  *   - DeepSeek.ReasoningEffort               → "high | medium | low" (placeholder)
  *   - ClaudeCode.DeepEffort / QuickEffort    → the CLI's --effort levels (ClaudeCodeLlmClient.EffortLevels)
+ *   - Codex.DeepEffort / QuickEffort         → Codex reasoning efforts (CodexLlmClient.EffortLevels)
  *
  * Anything not in this map renders as a free-text input.
  */
 const CLAUDE_CODE_EFFORT = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+const CODEX_EFFORT = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
 
 const OPTION_CATALOG: Record<string, readonly string[]> = {
-  'Llm:DeepProvider': ['anthropic', 'openai', 'google', 'deepseek', 'claudecode'],
-  'Llm:QuickProvider': ['anthropic', 'openai', 'google', 'deepseek', 'claudecode'],
+  'Llm:DeepProvider': ['anthropic', 'openai', 'google', 'deepseek', 'claudecode', 'codex'],
+  'Llm:QuickProvider': ['anthropic', 'openai', 'google', 'deepseek', 'claudecode', 'codex'],
   'Llm:Anthropic:Effort': ['high', 'medium', 'low', 'off'],
   'Llm:OpenAi:ReasoningEffort': ['high', 'medium', 'low'],
   'Llm:Google:ThinkingLevel': ['high', 'medium', 'minimal'],
   'Llm:DeepSeek:ReasoningEffort': ['high', 'medium', 'low'],
   'Llm:ClaudeCode:DeepEffort': CLAUDE_CODE_EFFORT,
   'Llm:ClaudeCode:QuickEffort': CLAUDE_CODE_EFFORT,
+  'Llm:Codex:DeepEffort': CODEX_EFFORT,
+  'Llm:Codex:QuickEffort': CODEX_EFFORT,
 };
 
 /**
@@ -1021,6 +1025,7 @@ export class LlmSettingsPageComponent implements OnInit {
       'Google',
       'DeepSeek',
       'Claude Code',
+      'Codex',
       'Strategy proposer',
       'Other',
     ];
@@ -1389,6 +1394,7 @@ function groupFor(key: string): string {
   if (key.startsWith('Llm:Google:')) return 'Google';
   if (key.startsWith('Llm:DeepSeek:')) return 'DeepSeek';
   if (key.startsWith('Llm:ClaudeCode:')) return 'Claude Code';
+  if (key.startsWith('Llm:Codex:')) return 'Codex';
   if (key.startsWith('Llm:')) return 'Llm (top-level)';
   return 'Other';
 }

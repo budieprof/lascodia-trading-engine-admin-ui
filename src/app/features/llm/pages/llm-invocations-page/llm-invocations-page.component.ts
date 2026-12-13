@@ -31,6 +31,9 @@ import { MetricCardComponent } from '@shared/components/metric-card/metric-card.
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import type { EChartsOption } from 'echarts';
 
+/** Providers billed by a subscription, not per token: the engine attributes $0 to their calls. */
+const SUBSCRIPTION_PROVIDERS: ReadonlySet<string> = new Set(['claudecode', 'codex']);
+
 @Component({
   selector: 'app-llm-invocations-page',
   standalone: true,
@@ -871,19 +874,19 @@ export class LlmInvocationsPageComponent implements OnInit {
   });
 
   /**
-   * Why a non-empty window can cost $0. The claudecode provider runs on the
-   * operator's Claude Code subscription, so the engine attributes $0 to every
-   * call it makes; any other provider at $0 means pricing is not configured.
+   * Why a non-empty window can cost $0. The subscription bridges — claudecode (the operator's Claude
+   * subscription) and codex (their ChatGPT subscription) — attribute $0 to every call they make; any other
+   * provider at $0 means pricing is not configured.
    */
   readonly zeroSpendReason = computed(() => {
     const s = this.summary();
     if (!s) return '';
     const providers = s.byProvider.map((b) => b.label.toLowerCase());
-    const allClaudeCode = providers.length > 0 && providers.every((p) => p === 'claudecode');
-    if (allClaudeCode) return 'claudecode is subscription-billed at $0';
-    if (providers.includes('claudecode')) {
-      return 'claudecode is subscription-billed at $0; other providers have no price configured';
-    }
+    const subscriptions = [...new Set(providers.filter((p) => SUBSCRIPTION_PROVIDERS.has(p)))];
+    const billed = `${subscriptions.join(' and ')} ${subscriptions.length > 1 ? 'are' : 'is'} subscription-billed at $0`;
+    if (providers.length > 0 && providers.every((p) => SUBSCRIPTION_PROVIDERS.has(p)))
+      return billed;
+    if (subscriptions.length > 0) return `${billed}; other providers have no price configured`;
     return 'no per-token price is configured for these providers';
   });
 
