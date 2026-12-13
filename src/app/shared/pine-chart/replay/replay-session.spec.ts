@@ -268,6 +268,9 @@ it('A09 describes a replay candle and position in text', async () => {
   });
   expect(session.describeBar()).toContain('Exit long 50 at 1.3');
   expect(session.describeBar()).toContain('TakeProfit');
+  expect(summary).toContain(new Date(now.bars.at(-1)!.t).toISOString());
+  expect(session.describeBar()).toContain('Trade #1');
+  expect(session.describeBar()).not.toContain('Trade #2');
   expect(session.describeBar()).not.toContain('Entry long');
   for (const label of ['Open', 'High', 'Low', 'Close', 'Volume']) expect(summary).toContain(label);
 });

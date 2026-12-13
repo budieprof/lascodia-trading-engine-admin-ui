@@ -219,6 +219,15 @@ export interface ScriptLiveStatus {
     kind: string;
   }[];
   accountDecisions?: {
+    accountId: number | null;
+    attemptedUtc: string | null;
+    paper: boolean | null;
+    execution: string;
+    quantityUnit: string;
+    ordered: number | null;
+    filled: number | null;
+    fillPrice: number | null;
+    reportedUtc: string | null;
     signalId: number | null;
     orderId: number | null;
     risk: string;

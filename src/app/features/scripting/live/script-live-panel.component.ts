@@ -63,6 +63,7 @@ import {
   humanize,
   liveModeInfo,
   liveStatusTone,
+  accountTrace,
   decisionTrace,
   liveFindingHint,
   liveFindingWhere,
@@ -187,7 +188,9 @@ const STALE_MINUTES = 240;
             </ul>
           </section>
         }
-        <p class="muted" aria-label="Execution trace">{{ decisionTrace(l) }}</p>
+        <p class="muted" role="status" aria-atomic="true" aria-label="Execution trace">
+          {{ decisionTrace(l) }}
+        </p>
         @if (l.entryDecisions?.length || l.accountDecisions?.length || l.corrections?.length) {
           <details>
             <summary>Entry decisions, visible account outcomes and corrections</summary>
@@ -197,7 +200,7 @@ const STALE_MINUTES = 240;
                 {{ l.omittedCorrections }} corrections.
               </p>
             }
-            <ul>
+            <ul aria-label="Entry and order history">
               @for (entry of l.entryDecisions; track $index) {
                 <li>
                   {{ utcText(entry.recordedUtc) }} · Event {{ entry.sequence }} · {{ entry.kind }} ·
@@ -211,11 +214,7 @@ const STALE_MINUTES = 240;
               }
               @for (item of l.accountDecisions; track $index) {
                 <li>
-                  Signal #{{ item.signalId }} · {{ item.policy }} · Risk {{ item.risk }} · Order
-                  {{ item.orderId ?? 'unreported' }} · {{ item.order }} ·
-                  {{
-                    item.brokerConfirmed ? 'Broker fill reported' : 'Terminal response unverified'
-                  }}
+                  {{ accountTrace(item) }}
                 </li>
               }
               @for (change of l.corrections; track $index) {
@@ -987,6 +986,7 @@ export class ScriptLivePanelComponent {
     return null;
   });
 
+  readonly accountTrace = accountTrace;
   readonly decisionTrace = decisionTrace;
   readonly tone = computed(() => liveStatusTone(this.live()?.status ?? ''));
 

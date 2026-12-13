@@ -390,6 +390,55 @@ describe('A08 script decision trace', () => {
     expect(result).not.toContain('SECRET');
   });
 
+  it('A08 distinguishes paper, reported partial fills, missing receipts and account risk blocks', async () => {
+    const { accountTrace } = await import('./live.model');
+    const fill = {
+      accountId: 42,
+      signalId: 9,
+      orderId: 31,
+      risk: 'Passed',
+      policy: 'Direct',
+      order: 'PartialFill',
+      execution: 'Limit',
+      quantityUnit: 'Lots',
+      ordered: 2,
+      filled: 1,
+      fillPrice: 1.23,
+      reportedUtc: '2026-12-13T00:00:00Z',
+      brokerConfirmed: true,
+      paper: false,
+    };
+    const rows = normalizeLiveStatus({
+      status: 'Running',
+      accountDecisions: [
+        fill,
+        { ...fill, paper: true },
+        { ...fill, reportedUtc: null },
+        { accountId: 42, risk: 'Blocked', orderId: null, detail: 'SECRET' },
+        {
+          ...fill,
+          execution: 'SECRET',
+          order: 'Rejected',
+          brokerConfirmed: false,
+          quantityUnit: 'SECRET',
+        },
+      ],
+    })!.accountDecisions!;
+    const [real, paper, unknown, blocked, rejected] = rows.map((r) => accountTrace(r));
+    expect(real).toContain('Account #42');
+    expect(real).toContain('PartialFill');
+    expect(real).toContain('Limit');
+    expect(real).toContain('1 of 2 Lots');
+    expect(real).toContain('1.23');
+    expect(real).toContain('2026-12-13');
+    expect(paper).toContain('Paper');
+    expect(rows[1].brokerConfirmed).toBe(false);
+    expect(unknown).toContain('unverified');
+    expect(blocked).toContain('No visible order');
+    expect(rejected).toContain('Rejected');
+    expect(JSON.stringify(rows)).not.toContain('SECRET');
+  });
+
   it('A08 uses only scoped outcomes and omits arbitrary response text', async () => {
     const model = await import('./live.model');
     const live = normalizeLiveStatus({

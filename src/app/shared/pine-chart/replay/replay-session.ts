@@ -213,6 +213,9 @@ export class ReplaySession {
     const index = this.barIndex();
     const details = [
       'Bar ' + index,
+      Number.isFinite(new Date(bar.t).getTime())
+        ? new Date(bar.t).toISOString()
+        : 'Time unavailable',
       'Open ' + bar.o,
       'High ' + bar.h,
       'Low ' + bar.l,
@@ -221,6 +224,8 @@ export class ReplaySession {
       'Position ' + (replayPositionText(this.position()) ?? 'unavailable'),
     ];
     for (const trade of this.data()?.report?.trades ?? []) {
+      if (trade.entryBarIndex === index || (!trade.isOpen && trade.exitBarIndex === index))
+        details.push('Trade #' + trade.number);
       const side = trade.direction + ' ' + trade.qty;
       if (trade.entryBarIndex === index) details.push('Entry ' + side + ' at ' + trade.entryPrice);
       if (!trade.isOpen && trade.exitBarIndex === index) {

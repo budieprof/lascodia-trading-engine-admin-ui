@@ -59,6 +59,16 @@ function known(value: unknown, allowed: string[]): string {
   return typeof value === 'string' && allowed.includes(value) ? value : 'Unknown';
 }
 
+function traceTime(v: unknown): string | null {
+  if (
+    typeof v !== 'string' ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?$/.test(v)
+  )
+    return null;
+  const utc = /(?:Z|[+-]\d\d:\d\d)$/.test(v) ? v : v + 'Z';
+  return Number.isFinite(Date.parse(utc)) ? new Date(utc).toISOString() : null;
+}
+
 function decisionPosition(value: unknown): number | null {
   return isObject(value) ? num(camelShallow(value)['position']) : null;
 }
@@ -192,12 +202,23 @@ export function normalizeLiveStatus(raw: unknown): ScriptLiveStatus | null {
       target: num(r['target']),
     })),
     accountDecisions: rows(o['accountDecisions']).map((r) => ({
+      accountId: num(r['accountId']),
+      attemptedUtc: traceTime(r['attemptedUtc']),
+      execution: known(r['execution'], ['Market', 'Limit', 'Stop', 'StopLimit']),
+      paper: typeof r['paper'] === 'boolean' ? r['paper'] : null,
+      quantityUnit: known(r['quantityUnit'], ['Lots', 'Contracts', 'Shares', 'Coins', 'Units']),
+      ordered: num(r['ordered']),
+      filled: num(r['filled']),
+      fillPrice: num(r['fillPrice']),
+      reportedUtc: traceTime(r['reportedUtc']),
       signalId: num(r['signalId']),
       orderId: num(r['orderId']),
       risk: known(r['risk'], ['Passed', 'Blocked']),
       order: known(r['order'], [
         'Filled',
         'PartiallyFilled',
+        'PartialFill',
+        'Cancelling',
         'Pending',
         'Rejected',
         'Cancelled',
@@ -206,7 +227,12 @@ export function normalizeLiveStatus(raw: unknown): ScriptLiveStatus | null {
         'Submitted',
       ]),
       policy: known(r['policy'], ['Direct', 'Standard']),
-      brokerConfirmed: r['brokerConfirmed'] === true,
+      brokerConfirmed:
+        r['brokerConfirmed'] === true &&
+        r['paper'] === false &&
+        num(r['orderId']) !== null &&
+        (num(r['filled']) ?? 0) > 0 &&
+        !!traceTime(r['reportedUtc']),
     })),
     corrections: rows(o['corrections']).map((r) => ({
       openMs: num(r['openMs']),
@@ -668,6 +694,32 @@ export function originCounts(trades: readonly ScriptLiveClosedTrade[]): Record<s
 }
 
 /** Summarise only facts in the caller's scoped response. An emulator event never proves a terminal fill. */
+export function accountTrace(
+  row: NonNullable<ScriptLiveStatus['accountDecisions']>[number],
+): string {
+  const facts = [
+    row.accountId === null ? 'Account unreported' : 'Account #' + row.accountId,
+    'Signal ' + (row.signalId === null ? 'unreported' : '#' + row.signalId),
+    row.policy + ' policy',
+    'Risk ' + row.risk + (row.attemptedUtc ? ' at ' + row.attemptedUtc : ''),
+  ];
+  if (row.orderId === null) return [...facts, 'No visible order'].join(' · ');
+  facts.push('Order #' + row.orderId, row.execution, row.order);
+  if (row.ordered !== null)
+    facts.push(
+      (row.filled ?? 'unreported') +
+        ' of ' +
+        row.ordered +
+        ' ' +
+        (row.quantityUnit === 'Unknown' ? '(unit unknown)' : row.quantityUnit),
+    );
+  if (row.fillPrice !== null) facts.push('Fill price ' + row.fillPrice);
+  if (row.paper) facts.push('Paper execution');
+  else if (row.brokerConfirmed) facts.push('Broker fill reported ' + row.reportedUtc);
+  else facts.push('Terminal response unverified');
+  return facts.join(' · ');
+}
+
 export function decisionTrace(live: ScriptLiveStatus): string {
   const facts: string[] = [];
   if (live.lastBarTimeMs === null)
@@ -690,7 +742,9 @@ export function decisionTrace(live: ScriptLiveStatus): string {
   const latest = live.accountDecisions?.[0];
   if (latest) {
     facts.push('Risk ' + latest.risk.toLowerCase() + '. Order ' + latest.order.toLowerCase() + '.');
-    if (!latest.brokerConfirmed) facts.push('Terminal response unverified.');
+    if (latest.paper) facts.push('Paper execution.');
+    else if (latest.risk === 'Blocked' && latest.orderId === null) facts.push('No visible order.');
+    else if (!latest.brokerConfirmed) facts.push('Terminal response unverified.');
   }
   switch (live.mode.toLowerCase()) {
     case 'alertsonly':

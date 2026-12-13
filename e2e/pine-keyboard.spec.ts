@@ -23,7 +23,28 @@ test('A09 keyboard-only settings survive 200 percent zoom on a local Pine draft'
           executionPolicy: 'Direct',
           status: 'Paused',
           strategyType: 'RuleBased',
-          scriptSource: '//@version=6\nstrategy("Local")\nplot(close)',
+          scriptSource: '//@version=6\nstrategy("Local")\nplot(typoo)',
+        },
+      },
+    }),
+  );
+  await page.route('http://localhost:5081/**/scripting/compile*', (route) =>
+    route.fulfill({
+      json: {
+        status: true,
+        data: {
+          success: false,
+          diagnostics: [
+            {
+              severity: 'error',
+              line: 3,
+              column: 6,
+              endLine: 3,
+              endColumn: 11,
+              code: 'PS0001',
+              message: 'Unknown series.',
+            },
+          ],
         },
       },
     }),
@@ -49,5 +70,18 @@ test('A09 keyboard-only settings survive 200 percent zoom on a local Pine draft'
   await expect(last).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(first).toBeFocused();
+  const problems = page.locator('app-script-authoring app-problems-panel');
+  await expect(problems.getByRole('status')).toContainText(/1 error.*line 3, column 6/i);
+  const problem = problems.getByRole('button', {
+    name: /error.*line 3, column 6.*unknown series/i,
+  });
+  await problems.getByRole('button', { name: /Problems/ }).focus();
+  await page.keyboard.press('Tab');
+  await expect(problem).toBeFocused();
+  await page.keyboard.press('Enter');
+  const editor = page.locator('app-script-authoring .cm-content');
+  await expect(editor).toBeFocused();
+  await page.keyboard.type('Z');
+  await expect(editor.locator('.cm-line').nth(2)).toHaveText('plot(Ztypoo)');
   expect(await tabs.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
