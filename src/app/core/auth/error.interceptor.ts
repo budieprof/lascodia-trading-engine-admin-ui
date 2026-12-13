@@ -5,7 +5,7 @@ import { AuthService, isStepUpError } from './auth.service';
 import { NotificationService } from '../notifications/notification.service';
 import { ResponseData } from '../api/api.types';
 import { SUPPRESS_ERROR_TOAST } from '../api/api.service';
-import { AuthResponseCode, CSRF_HEADER } from './bff.types';
+import { AuthResponseCode, type BffSession, CSRF_HEADER } from './bff.types';
 import { CSRF_RETRIED, SKIP_SESSION_HANDLING } from './http-context';
 import { StepUpService } from './step-up.service';
 import { SessionSyncService } from './session-sync.service';
@@ -35,6 +35,7 @@ function handleBffAuthError(
   retry: (r: HttpRequest<unknown>) => Observable<HttpEvent<unknown>>,
   error: HttpErrorResponse,
   auth: AuthService,
+  before: BffSession | null,
   notify: NotificationService,
   stepUp: StepUpService,
   onTenantChanged: () => void,
@@ -61,13 +62,30 @@ function handleBffAuthError(
     // The organisation this request was made for. Another tab may switch it between the refusal
     // and the refresh; the replay would then be stamped with — and land in — the new one while
     // this tab still shows the old one (review 2026-11-17). Never replay across that change.
-    const tenantBefore = auth.activeTenant()?.id ?? null;
+    const tenantBefore = before?.activeTenant?.id ?? null;
     return from(auth.refreshSession()).pipe(
       switchMap((session) => {
         if (!session?.csrfToken) return throwError(() => error);
         const tenantAfter = session.activeTenant?.id ?? null;
-        if (tenantBefore !== null && tenantAfter !== tenantBefore) {
+        if (tenantAfter !== tenantBefore) {
           onTenantChanged();
+          return throwError(() => error);
+        }
+        // A refreshed CSRF token only authorizes a retry in the original security
+        // context. The server still authorizes the request and its resource scope.
+        if (
+          !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+          (!before ||
+            before.user.id !== session.user.id ||
+            before.sessionId !== session.sessionId ||
+            before.impersonation?.actorUserId !== session.impersonation?.actorUserId ||
+            before.impersonation?.readOnly !== session.impersonation?.readOnly ||
+            before.isPlatformStaff !== session.isPlatformStaff ||
+            before.permissions.some((key) => !session.permissions.includes(key)))
+        ) {
+          notify.error(
+            'Your session or permissions changed. Review the action before trying again.',
+          );
           return throwError(() => error);
         }
         // Through the whole error handling again (a second refusal is explained, not retried).
@@ -115,6 +133,9 @@ export const errorInterceptor: HttpInterceptorFn = (original, next) => {
   const stepUp = authService.mode === 'bff' ? inject(StepUpService) : null;
   const sessionSync = authService.mode === 'bff' ? inject(SessionSyncService) : null;
 
+  // A parallel refresh can finish while the original write is still in flight.
+  // Compare retries with the identity and grants at dispatch, before any refusal.
+  const originalSession = stepUp ? authService.session() : null;
   const run = (req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> =>
     next(req).pipe(
       catchError((error: HttpErrorResponse) => {
@@ -127,6 +148,7 @@ export const errorInterceptor: HttpInterceptorFn = (original, next) => {
             run,
             error,
             authService,
+            originalSession,
             notificationService,
             stepUp,
             () => sessionSync?.tenantChangedElsewhere(),

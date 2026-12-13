@@ -91,6 +91,29 @@ test('confirm the account with a keyboard, dismiss and return focus', async ({ p
   expect(writes).toEqual([]);
 });
 
+test('order target and keyboard dismissal stay usable at 200% CSS zoom', async ({ page }) => {
+  const { writes } = await setup(page);
+  await page.setViewportSize({ width: 1440, height: 1080 });
+  await page.goto('/orders/901');
+  await expect(cancel(page)).toBeEnabled();
+  await page.evaluate(() => {
+    document.documentElement.style.zoom = '2';
+  });
+  const target = page.getByTestId('order-target');
+  await expect(target).toContainText('Desk 27 (#27)');
+  await expect(target).toBeVisible();
+  await cancel(page).focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Cancel Order' });
+  await expect(dialog).toContainText('House · Desk 27 (#27) · Demo · EURUSD · 4 lots');
+  await expect(dialog.getByRole('button', { name: 'Cancel Order' })).toBeInViewport();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(cancel(page)).toBeFocused();
+  expect(writes).toEqual([]);
+});
+
 test('a late cancellation cannot reload the previous order', async ({ page }) => {
   const { reads, writes, release } = await setup(page);
   await page.goto('/orders/901');
@@ -111,6 +134,28 @@ test('a late cancellation cannot reload the previous order', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Order #902' })).toBeVisible();
   expect(writes).toEqual(['/order/901/cancel']);
   expect(reads).toEqual([901, 902]);
+});
+
+test('losing order permission during refresh stops a stale cancellation', async ({ page }) => {
+  const denied: string[] = [];
+  await setup(page, denied);
+  let attempts = 0;
+  await page.route(base + '/order/901/cancel', async (route) => {
+    ++attempts;
+    denied.push('orders.cancel', 'orders.modify');
+    return route.fulfill({
+      status: 403,
+      json: { status: false, responseCode: '-403-csrf', message: 'Refresh required' },
+    });
+  });
+  await page.goto('/orders/901');
+  await cancel(page).click();
+  const dialog = page.getByRole('dialog', { name: 'Cancel Order' });
+  await dialog.getByRole('button', { name: 'Cancel Order' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(cancel(page)).toBeDisabled();
+  await expect(page.getByTestId('order-target')).toContainText('Desk 27 (#27)');
+  expect(attempts).toBe(1);
 });
 
 test('read-only session cannot write', async ({ page }) => {
@@ -380,5 +425,59 @@ test('measure readiness and acknowledgement across repeated 200-deal history loa
       expect(Number.isFinite(budget) && budget > 0).toBe(true);
       expect(value).toBeLessThanOrEqual(budget);
     }
+  }
+});
+
+test('measure stale order duration over repeated isolated hub outages', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const { reads, writes } = await setup(page);
+  let socket: WebSocketRoute | undefined;
+  let allowHandshake = Promise.resolve();
+  await page.route('http://localhost:5081/bff/ws-ticket', (r) =>
+    r.fulfill({ json: { ticket: 'test' } }),
+  );
+  await page.routeWebSocket(/\/api\/hubs\/trading/, (ws) => {
+    ws.onMessage(async (message) => {
+      if (!String(message).includes('"protocol"')) return;
+      await allowHandshake;
+      socket = ws;
+      ws.send('{}\x1e');
+    });
+  });
+  await page.goto('/orders/903');
+  const detail = page.locator('app-order-detail-page');
+  const stale = detail.getByText(/Order data may be stale/);
+  const rows = detail.getByRole('region', { name: 'MT5 entry deals' }).locator('.detail-value');
+  await expect(rows).toHaveCount(200);
+  await expect.poll(() => !!socket).toBe(true);
+  await expect(stale).toBeHidden();
+  const staleMs: number[] = [];
+  for (let cycle = 0; cycle < 20; ++cycle) {
+    let release!: () => void;
+    allowHandshake = new Promise<void>((resolve) => (release = resolve));
+    const previous = socket!;
+    const count = reads.length;
+    const start = performance.now();
+    await previous.close({ code: 1011, reason: 'isolated connection drop' });
+    await expect(stale).toBeVisible();
+    release();
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(stale).toBeHidden({ timeout: 10000 });
+    staleMs.push(performance.now() - start);
+    expect(socket).not.toBe(previous);
+    expect(reads.slice(count)).toContain(903);
+    await expect(rows).toHaveCount(200);
+    await expect(detail.getByRole('heading', { name: 'Order #903' })).toBeVisible();
+  }
+  expect(writes).toEqual([]);
+  const p95Ms = [...staleMs].sort((a, b) => a - b)[18];
+  await info.attach('stale-order-timings', {
+    body: JSON.stringify({ staleMs, p95Ms }),
+    contentType: 'application/json',
+  });
+  if (process.env.ORDER_STALE_P95_MS !== undefined) {
+    const budget = Number(process.env.ORDER_STALE_P95_MS);
+    expect(Number.isFinite(budget) && budget > 0).toBe(true);
+    expect(p95Ms).toBeLessThanOrEqual(budget);
   }
 });

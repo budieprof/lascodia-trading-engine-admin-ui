@@ -27,7 +27,11 @@ let configured = false;
 
 function setup(bffAuth: boolean, routerUrl = '/iam/grants') {
   configured = true;
-  const router = { url: routerUrl, navigate: vi.fn(() => Promise.resolve(true)), events: new Subject() };
+  const router = {
+    url: routerUrl,
+    navigate: vi.fn(() => Promise.resolve(true)),
+    events: new Subject(),
+  };
   const browser = { assign: vi.fn(), currentPath: () => routerUrl };
   const notify = { error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() };
   TestBed.configureTestingModule({
@@ -66,8 +70,11 @@ afterEach(() => {
   if (!configured) return;
   configured = false;
   TestBed.inject(IdleTimeoutService).stop();
-  TestBed.inject(HttpTestingController).verify();
-  TestBed.resetTestingModule();
+  try {
+    TestBed.inject(HttpTestingController).verify();
+  } finally {
+    TestBed.resetTestingModule();
+  }
 });
 
 describe('isEngineUrl', () => {
@@ -115,6 +122,53 @@ describe('CSRF interceptor', () => {
 });
 
 describe('error interceptor — BFF', () => {
+  it('checks the original write even when permissions change before the refusal arrives', async () => {
+    const t = setup(true);
+    await signIn(t, 'old');
+    const url = `${ENGINE}/order/901/cancel`;
+    let refusal = 0;
+    t.http.post(url, {}).subscribe({ error: (e) => (refusal = e.status) });
+    const pending = t.ctl.expectOne(url);
+    const restricted = bffSession({ csrfToken: 'new', permissions: [] });
+    const refresh = t.auth.refreshSession();
+    t.ctl.expectOne(`${API}/bff/session`).flush(restricted);
+    await refresh;
+
+    pending.flush(
+      { status: false, responseCode: '-403-csrf', message: 'stale' },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    t.ctl.expectOne(`${API}/bff/session`).flush(restricted);
+    await vi.waitFor(() => expect(refusal).toBe(403));
+    t.ctl.expectNone(url);
+  });
+
+  it.each(['revoked', 'new session', 'new user', 'impersonating'])(
+    'does not replay a write after a CSRF refresh with %s',
+    async (change) => {
+      const t = setup(true);
+      await signIn(t, 'old');
+      const url = `${ENGINE}/order/901/cancel`;
+      let refusal = 0;
+      t.http.post(url, {}).subscribe({ error: (e) => (refusal = e.status) });
+      t.ctl
+        .expectOne(url)
+        .flush(
+          { status: false, responseCode: '-403-csrf', message: 'stale' },
+          { status: 403, statusText: 'Forbidden' },
+        );
+      const next = bffSession({ csrfToken: 'new' });
+      if (change === 'revoked') next.permissions = [];
+      if (change === 'new session') next.sessionId = '78';
+      if (change === 'impersonating')
+        next.impersonation = { actorUserId: 5, actorName: 'test', readOnly: true };
+      if (change === 'new user') next.user = { ...next.user, id: 13 };
+      t.ctl.expectOne(`${API}/bff/session`).flush(next);
+      await vi.waitFor(() => expect(refusal).toBe(403));
+      t.ctl.expectNone(url);
+    },
+  );
+
   it('re-reads the session and retries ONCE when the CSRF token went stale', async () => {
     const t = setup(true);
     await signIn(t, 'old');
@@ -122,8 +176,13 @@ describe('error interceptor — BFF', () => {
 
     t.ctl
       .expectOne(`${ENGINE}/iam/teams`)
-      .flush({ status: false, responseCode: '-403-csrf', message: 'stale' }, { status: 403, statusText: 'Forbidden' });
-    await vi.waitFor(() => t.ctl.expectOne(`${API}/bff/session`).flush(bffSession({ csrfToken: 'new' })));
+      .flush(
+        { status: false, responseCode: '-403-csrf', message: 'stale' },
+        { status: 403, statusText: 'Forbidden' },
+      );
+    await vi.waitFor(() =>
+      t.ctl.expectOne(`${API}/bff/session`).flush(bffSession({ csrfToken: 'new' })),
+    );
     let retry!: ReturnType<HttpTestingController['expectOne']>;
     await vi.waitFor(() => (retry = t.ctl.expectOne(`${ENGINE}/iam/teams`)));
     expect(retry.request.headers.get('X-CSRF-Token')).toBe('new');
@@ -137,9 +196,13 @@ describe('error interceptor — BFF', () => {
     const done = firstValueFrom(t.http.post(`${ENGINE}/iam/teams`, {}));
     const refuse = { status: false, responseCode: '-403-csrf', message: 'stale' };
     t.ctl.expectOne(`${ENGINE}/iam/teams`).flush(refuse, { status: 403, statusText: 'Forbidden' });
-    await vi.waitFor(() => t.ctl.expectOne(`${API}/bff/session`).flush(bffSession({ csrfToken: 'new' })));
     await vi.waitFor(() =>
-      t.ctl.expectOne(`${ENGINE}/iam/teams`).flush(refuse, { status: 403, statusText: 'Forbidden' }),
+      t.ctl.expectOne(`${API}/bff/session`).flush(bffSession({ csrfToken: 'new' })),
+    );
+    await vi.waitFor(() =>
+      t.ctl
+        .expectOne(`${ENGINE}/iam/teams`)
+        .flush(refuse, { status: 403, statusText: 'Forbidden' }),
     );
     await expect(done).rejects.toMatchObject({ status: 403 });
     expect(t.notify.error).toHaveBeenCalledWith('stale');
@@ -149,14 +212,21 @@ describe('error interceptor — BFF', () => {
     const t = setup(true, '/iam/security');
     await signIn(t);
     const done = firstValueFrom(
-      t.http.put(`${ENGINE}/iam/security-policy`, { mfaRequired: true }, { headers: { 'X-Lascodia-Actor': 'console' } }),
+      t.http.put(
+        `${ENGINE}/iam/security-policy`,
+        { mfaRequired: true },
+        { headers: { 'X-Lascodia-Actor': 'console' } },
+      ),
     );
     t.ctl.expectOne(`${ENGINE}/iam/security-policy`).flush(
       { status: false, responseCode: '-401-stepup', message: 'Confirm with MFA' },
       {
         status: 401,
         statusText: 'Unauthorized',
-        headers: { 'WWW-Authenticate': 'Bearer error="insufficient_user_authentication", acr_values="mfa", max_age="300"' },
+        headers: {
+          'WWW-Authenticate':
+            'Bearer error="insufficient_user_authentication", acr_values="mfa", max_age="300"',
+        },
       },
     );
     await expect(done).rejects.toMatchObject({ status: 401 });
@@ -182,7 +252,9 @@ describe('error interceptor — BFF', () => {
     const t = setup(true, '/orders');
     await signIn(t);
     const done = firstValueFrom(t.http.get(`${ENGINE}/order/1`));
-    t.ctl.expectOne(`${ENGINE}/order/1`).flush({ status: false, responseCode: '-401' }, { status: 401, statusText: 'Unauthorized' });
+    t.ctl
+      .expectOne(`${ENGINE}/order/1`)
+      .flush({ status: false, responseCode: '-401' }, { status: 401, statusText: 'Unauthorized' });
     await expect(done).rejects.toMatchObject({ status: 401 });
     expect(t.auth.isAuthenticated()).toBe(false);
     expect(t.router.navigate).toHaveBeenCalledWith(['/login'], {
@@ -195,12 +267,20 @@ describe('error interceptor — BFF', () => {
     const t = setup(true);
     await signIn(t);
     const done = firstValueFrom(t.http.delete(`${ENGINE}/iam/teams/4`));
-    t.ctl.expectOne(`${ENGINE}/iam/teams/4`).flush(
-      { status: false, responseCode: '-403', message: 'You are viewing the console as another user, read-only.' },
-      { status: 403, statusText: 'Forbidden' },
-    );
+    t.ctl
+      .expectOne(`${ENGINE}/iam/teams/4`)
+      .flush(
+        {
+          status: false,
+          responseCode: '-403',
+          message: 'You are viewing the console as another user, read-only.',
+        },
+        { status: 403, statusText: 'Forbidden' },
+      );
     await expect(done).rejects.toMatchObject({ status: 403 });
-    expect(t.notify.error).toHaveBeenCalledWith('You are viewing the console as another user, read-only.');
+    expect(t.notify.error).toHaveBeenCalledWith(
+      'You are viewing the console as another user, read-only.',
+    );
   });
 });
 
@@ -209,11 +289,19 @@ describe('approval interceptor', () => {
     const t = setup(true);
     await signIn(t);
     const done = firstValueFrom(t.http.post(`${ENGINE}/admin/kill-switch/global`, {}));
-    t.ctl.expectOne(`${ENGINE}/admin/kill-switch/global`).flush(
-      { status: true, responseCode: '-202-approval', data: { approvalId: 41, expiresAtUtc: '2026-10-21T10:00:00Z' } },
-      { status: 202, statusText: 'Accepted' },
-    );
+    t.ctl
+      .expectOne(`${ENGINE}/admin/kill-switch/global`)
+      .flush(
+        {
+          status: true,
+          responseCode: '-202-approval',
+          data: { approvalId: 41, expiresAtUtc: '2026-10-21T10:00:00Z' },
+        },
+        { status: 202, statusText: 'Accepted' },
+      );
     await done;
-    expect(t.notify.info).toHaveBeenCalledWith(expect.stringContaining('Sent for approval (request #41)'));
+    expect(t.notify.info).toHaveBeenCalledWith(
+      expect.stringContaining('Sent for approval (request #41)'),
+    );
   });
 });

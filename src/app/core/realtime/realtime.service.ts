@@ -185,10 +185,14 @@ export class RealtimeService {
     if (typeof window !== 'undefined') {
       const wake = () => this.retryNow();
       window.addEventListener('online', wake);
-      document.addEventListener('visibilitychange', () => {
+      const visible = () => {
         if (document.visibilityState === 'visible') wake();
+      };
+      document.addEventListener('visibilitychange', visible);
+      this.destroyRef.onDestroy(() => {
+        window.removeEventListener('online', wake);
+        document.removeEventListener('visibilitychange', visible);
       });
-      this.destroyRef.onDestroy(() => window.removeEventListener('online', wake));
     }
   }
 
@@ -258,22 +262,29 @@ export class RealtimeService {
     }
     const connection = builder.configureLogging(LogLevel.Warning).build();
 
+    // SignalR can finish dispatching buffered callbacks after stop() or token revocation.
+    const current = () =>
+      this.connection === connection && !this.superseded(gen) && this.auth.isAuthenticated();
+
     // Register a handler per canonical event name. SignalR dispatches by
     // method name; anything the server sends outside this list never reaches
     // the UI stream.
     for (const name of REALTIME_EVENTS) {
       connection.on(name, (payload: unknown) => {
-        this.messages.next({ name, payload, receivedAt: Date.now() });
+        if (current()) this.messages.next({ name, payload, receivedAt: Date.now() });
       });
     }
 
-    connection.onreconnecting(() => this.state.set(HubConnectionState.Reconnecting));
+    connection.onreconnecting(() => {
+      if (current()) this.state.set(HubConnectionState.Reconnecting);
+    });
     connection.onreconnected(() => {
+      if (!current()) return;
       this.state.set(HubConnectionState.Connected);
       // The hub drops a connection's groups when it drops the connection, so a
       // reconnect starts in no rooms at all. Without this the page stays on
       // screen looking live and silently receives nothing ever again.
-      void this.replayStanding();
+      void this.replayStanding(connection);
     });
     // SignalR's own retry loop can still end — a close during the handshake, or a server that
     // refuses outright, closes without ever entering Reconnecting. This is the outer loop that
@@ -282,6 +293,7 @@ export class RealtimeService {
       // A connection this service no longer holds (replaced, or stopped by a sign-out) says
       // nothing about the current one.
       if (this.connection !== connection) return;
+      this.connection = null;
       this.state.set(HubConnectionState.Disconnected);
       this.scheduleRestart();
     });
@@ -289,7 +301,7 @@ export class RealtimeService {
     this.connection = connection;
     try {
       await connection.start();
-      if (this.superseded(gen) || this.connection !== connection) {
+      if (!current()) {
         // Signed out (or replaced) while the handshake was in flight: never keep a hub the
         // session no longer owns.
         if (this.connection === connection) this.connection = null;
@@ -298,7 +310,7 @@ export class RealtimeService {
       }
       this.state.set(connection.state);
       this.restartAttempt = 0;
-      await this.replayStanding();
+      await this.replayStanding(connection);
     } catch {
       if (this.superseded(gen) || this.connection !== connection) return;
       // A failed FIRST start never reaches withAutomaticReconnect — that only covers a
@@ -367,6 +379,10 @@ export class RealtimeService {
     this.restartAttempt = 0;
     const connection = this.connection;
     this.connection = null;
+    // Rooms belong to the signed-in user. A transient network reconnect retains them,
+    // but a subsequent login must explicitly subscribe to its own rooms.
+    this.standing.clear();
+    this.state.set(HubConnectionState.Disconnected);
     if (connection) {
       try {
         await connection.stop();
@@ -374,7 +390,6 @@ export class RealtimeService {
         /* best-effort */
       }
     }
-    this.state.set(HubConnectionState.Disconnected);
   }
 
   /**
@@ -409,9 +424,11 @@ export class RealtimeService {
   }
 
   /** Re-issue every standing join. Best-effort: one bad room must not cost the others. */
-  private async replayStanding(): Promise<void> {
-    for (const { method, args } of [...this.standing.values()]) {
-      await this.invoke(method, ...args);
+  private async replayStanding(connection: HubConnection): Promise<void> {
+    for (const [room, entry] of [...this.standing]) {
+      if (connection !== this.connection || !this.auth.isAuthenticated()) return;
+      if (this.standing.get(room) !== entry) continue;
+      await this.invoke(entry.method, ...entry.args);
     }
   }
 
@@ -440,11 +457,13 @@ export class RealtimeService {
     methodName: string,
     ...args: unknown[]
   ): Promise<TResult | undefined> {
-    if (!this.connection || this.connection.state !== HubConnectionState.Connected) {
+    const connection = this.connection;
+    if (connection?.state !== HubConnectionState.Connected || !this.auth.isAuthenticated()) {
       return undefined;
     }
     try {
-      return (await this.connection.invoke(methodName, ...args)) as TResult;
+      const result = await connection.invoke<TResult>(methodName, ...args);
+      return connection === this.connection && this.auth.isAuthenticated() ? result : undefined;
     } catch {
       // Swallow — presence failures must not crash the page. The caller
       // treats these as soft no-ops.
