@@ -129,19 +129,19 @@ import { formatResolution, type TvResolution } from '../../datafeed/resolution';
       gap: 4px;
       padding: 4px 10px 6px;
       border-bottom: 1px solid var(--border, #e6e9ef);
-      span {
-        margin-right: auto;
-        color: var(--text-muted, #787b86);
-      }
-      button {
-        border: 1px solid var(--border, #e6e9ef);
-        border-radius: 4px;
-        background: transparent;
-        color: inherit;
-        font: inherit;
-        padding: 1px 6px;
-        cursor: pointer;
-      }
+    }
+    .ot-bulk span {
+      margin-right: auto;
+      color: var(--text-muted, #787b86);
+    }
+    .ot-bulk button {
+      border: 1px solid var(--border, #e6e9ef);
+      border-radius: 4px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      padding: 1px 6px;
+      cursor: pointer;
     }
     ul {
       list-style: none;
@@ -152,16 +152,16 @@ import { formatResolution, type TvResolution } from '../../datafeed/resolution';
     li {
       display: flex;
       align-items: center;
-      &.selected {
-        background: var(--accent-soft, rgba(41, 98, 255, 0.12));
-      }
-      &.off .ot-label,
-      &.hidden .ot-label {
-        color: var(--text-muted, #787b86);
-      }
-      &.hidden .ot-label {
-        text-decoration: line-through;
-      }
+    }
+    li.selected {
+      background: var(--accent-soft, rgba(41, 98, 255, 0.12));
+    }
+    li.off .ot-label,
+    li.hidden .ot-label {
+      color: var(--text-muted, #787b86);
+    }
+    li.hidden .ot-label {
+      text-decoration: line-through;
     }
     .ot-row {
       display: flex;
@@ -201,13 +201,13 @@ import { formatResolution, type TvResolution } from '../../datafeed/resolution';
       color: var(--text-muted, #787b86);
       cursor: pointer;
       padding: 4px 5px;
-      &:hover,
-      &.on {
-        color: var(--text, #131722);
-      }
-      &.danger:hover {
-        color: #ef5350;
-      }
+    }
+    .ot-icon:hover,
+    .ot-icon.on {
+      color: var(--text, #131722);
+    }
+    .ot-icon.danger:hover {
+      color: #ef5350;
     }
     .danger {
       color: #ef5350;

@@ -35,11 +35,11 @@ import { ChartSessionStore } from './chart-session-store';
  * style budget. US02b: what it shows comes in as inputs (the calendar's filters as two-way models), what the operator
  * picks goes out as outputs, the main series from the page's {@link ChartSessionStore} and the open side panel from
  * the (root) ChartPanelsState — no page slice. The Details facts, the event relevance and the replay clip keep the
- * page's own (computed) types. Eager change detection as before: it is checked whenever the page is.
+ * page's own (computed) types.
  */
 @Component({
   selector: 'app-chart-side-pane',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ChartIconComponent,
     ChartPanelsDockComponent,

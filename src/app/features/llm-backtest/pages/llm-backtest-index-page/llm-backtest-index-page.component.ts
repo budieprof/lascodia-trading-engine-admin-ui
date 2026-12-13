@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -109,6 +110,7 @@ function normalizeStatus(s: BacktestStatus | string | null | undefined): Backtes
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     ModalA11yDirective,
     CommonModule,
     CurrencyPipe,
@@ -568,7 +570,7 @@ function normalizeStatus(s: BacktestStatus | string | null | undefined): Backtes
 
       <!-- Cancel confirm modal -->
       @if (cancelTarget()) {
-        <div class="modal-scrim" (click)="closeCancel()">
+        <div class="modal-scrim" (appBackdropClick)="closeCancel()">
           <div
             class="modal-card"
             role="dialog"
@@ -576,7 +578,6 @@ function normalizeStatus(s: BacktestStatus | string | null | undefined): Backtes
             aria-labelledby="bt-cancel-title"
             appModalA11y
             (dismiss)="closeCancel()"
-            (click)="$event.stopPropagation()"
           >
             <div class="modal-header"><h2 id="bt-cancel-title">Cancel run?</h2></div>
             <div class="modal-body">

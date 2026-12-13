@@ -90,6 +90,7 @@ export interface OrderQueryFilter {
   tradingAccountId?: number;
 }
 export interface PositionQueryFilter {
+  openOrderId?: number;
   symbol?: string;
   status?: string;
   isPaper?: boolean;
@@ -531,6 +532,17 @@ export type PromotionDecision = 'AutoPromoted' | 'FlaggedForReview' | 'Rejected'
 // ============================================================
 
 export interface OrderDto {
+  /** Ordered MT5 entry deals, only on detail responses. */
+  entryDeals?: ReadonlyArray<{
+    ticket: string;
+    lots: number;
+    price: number;
+    commission: number | null;
+    filledAtUtc: string;
+  }> | null;
+  entryDealsMatchOrder?: boolean | null;
+  dealReviewOpenedAtUtc?: string | null;
+  dealReviewReason?: string | null;
   id: number;
   tradeSignalId: number | null;
   /** Trading-account scope (engine added Phase-5b for per-account filtering). */
@@ -573,6 +585,7 @@ export interface OrderDto {
 }
 
 export interface PositionDto {
+  openOrderId?: number | null;
   id: number;
   /** Owning trading account (multi-account scope) — engine added so the
    *  dashboard can filter position-derived metrics per account. */

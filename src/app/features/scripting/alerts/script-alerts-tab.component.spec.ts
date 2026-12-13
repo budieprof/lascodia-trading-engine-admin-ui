@@ -95,11 +95,7 @@ describe('ScriptAlertsTabComponent', () => {
       .flush(ok({ key: 'ScriptAlerts:StormWindowMinutes', value: storm.windowMinutes }));
   }
 
-  function load(
-    saved: unknown[] = [],
-    compile: unknown = compiled('strategy'),
-    withContext = true,
-  ): void {
+  function load(saved: unknown[] = [], compile = compiled('strategy'), withContext = true): void {
     if (withContext) context();
     http.expectOne(ALERTS_URL).flush(ok(saved));
     const req = http.expectOne(COMPILE_URL);

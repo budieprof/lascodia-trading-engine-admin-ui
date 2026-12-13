@@ -41,7 +41,6 @@ function page(runs: ChartScriptRun[]): Page {
   const scriptRuns = signal(runs);
   // The dock (U13 fu-ui: ChartDockState): the editor starts closed, the tester has no strategy to show.
   const dockState = dockPageState(scriptRuns);
-  const editorOpen = dockState.editorOpen;
   const pendingScripts = signal(new Map());
   // The Pine Editor's link to the chart (U13 fu-ui: ChartEditorState), as the page derives it.
   const editorState = editorPageState(scriptRuns, pendingScripts, dockState.dock);
@@ -177,7 +176,10 @@ describe('chart page — removing a Pine script from the chart clears the editor
     expect(p.scriptRuns().map((r) => r.item.key)).toEqual(['mine:20', 'mine:5']);
     // The edit runs under a key of its own (PC-07), with the inputs, replacing mine:20 once it lands.
     expect(p['runScript']).toHaveBeenCalledWith(
-      expect.objectContaining({ key: expect.stringMatching(/^editor:/), pineSource: '// v2 edited' }),
+      expect.objectContaining({
+        key: expect.stringMatching(/^editor:/),
+        pineSource: '// v2 edited',
+      }),
       { 'Display::Colour candles': false },
       false,
       undefined,

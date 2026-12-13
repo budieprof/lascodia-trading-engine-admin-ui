@@ -77,24 +77,30 @@ type EditorMode = 'idle' | 'edit' | 'create';
           } @else {
             <ul class="role-list">
               @for (r of roles(); track r.id) {
-                <li
-                  class="role-row"
-                  [class.selected]="mode() === 'edit' && selectedId() === r.id"
-                  (click)="select(r)"
-                >
-                  <div class="role-main">
-                    <span class="role-name">{{ r.name }}</span>
-                    @if (r.isSystem) {
-                      <span class="chip system">system</span>
-                    }
-                  </div>
-                  <p class="role-desc muted small">{{ r.description || 'No description' }}</p>
-                  <div class="role-meta muted small">
-                    {{ r.permissionKeys.length }} permission{{
-                      r.permissionKeys.length === 1 ? '' : 's'
-                    }}
-                    · {{ r.userCount }} user{{ r.userCount === 1 ? '' : 's' }}
-                  </div>
+                <li>
+                  <button
+                    type="button"
+                    class="role-row"
+                    [class.selected]="mode() === 'edit' && selectedId() === r.id"
+                    [attr.aria-current]="mode() === 'edit' && selectedId() === r.id ? 'true' : null"
+                    (click)="select(r)"
+                  >
+                    <span class="role-main">
+                      <span class="role-name">{{ r.name }}</span>
+                      @if (r.isSystem) {
+                        <span class="chip system">system</span>
+                      }
+                    </span>
+                    <span class="role-desc muted small">{{
+                      r.description || 'No description'
+                    }}</span>
+                    <span class="role-meta muted small">
+                      {{ r.permissionKeys.length }} permission{{
+                        r.permissionKeys.length === 1 ? '' : 's'
+                      }}
+                      · {{ r.userCount }} user{{ r.userCount === 1 ? '' : 's' }}
+                    </span>
+                  </button>
                 </li>
               }
             </ul>
@@ -336,12 +342,19 @@ type EditorMode = 'idle' | 'edit' | 'create';
         padding: 0;
       }
       .role-row {
+        display: block;
+        width: 100%;
+        text-align: left;
+        color: inherit;
+        font: inherit;
+        border: 0;
+        background: transparent;
         padding: var(--space-2) var(--space-4);
         border-bottom: 1px solid var(--border);
         cursor: pointer;
         transition: background 0.12s ease;
       }
-      .role-row:last-child {
+      .role-list li:last-child .role-row {
         border-bottom: none;
       }
       .role-row:hover {
@@ -362,9 +375,11 @@ type EditorMode = 'idle' | 'edit' | 'create';
         color: var(--text-primary);
       }
       .role-desc {
+        display: block;
         margin: 2px 0;
       }
       .role-meta {
+        display: block;
         font-variant-numeric: tabular-nums;
       }
 

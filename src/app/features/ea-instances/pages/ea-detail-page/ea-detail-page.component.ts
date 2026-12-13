@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -75,6 +76,7 @@ type FleetRow = EAFleetItem & { id?: number | null };
   // One results tray + settled stream for every panel on this page.
   providers: [EaOpsService],
   imports: [
+    BackdropClickDirective,
     EaBreakevenEffectComponent,
     DatePipe,
     DecimalPipe,
@@ -1117,10 +1119,9 @@ type FleetRow = EAFleetItem & { id?: number | null };
       }
 
       @if (askingRefresh()) {
-        <div class="modal-overlay" (click)="cancelRefresh()">
+        <div class="modal-overlay" (appBackdropClick)="cancelRefresh()">
           <div
             class="modal"
-            (click)="$event.stopPropagation()"
             role="dialog"
             aria-modal="true"
             appModalA11y
@@ -1164,10 +1165,9 @@ type FleetRow = EAFleetItem & { id?: number | null };
       }
 
       @if (tradingActionOpen()) {
-        <div class="modal-overlay" (click)="cancelTradingAction()">
+        <div class="modal-overlay" (appBackdropClick)="cancelTradingAction()">
           <div
             class="modal"
-            (click)="$event.stopPropagation()"
             role="dialog"
             aria-modal="true"
             appModalA11y

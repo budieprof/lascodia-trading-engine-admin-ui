@@ -1,3 +1,4 @@
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
 import { consolidatedId, isConsolidatedId, type MdSource } from '@core/realtime/marketdata.types';
 import {
   ChangeDetectionStrategy,
@@ -113,7 +114,7 @@ import {
   ScriptSettingsDialogComponent,
   type InputPick,
 } from '../../scripts/script-settings-dialog.component';
-import { ChartBottomBarComponent, type BottomBarMenu } from './chart-bottom-bar.component';
+import { ChartBottomBarComponent } from './chart-bottom-bar.component';
 import type { ChartScriptResult, ChartTrade } from '../../scripts/chart-script.model';
 import { tradeWindow } from '../../scripts/trade-detail';
 import { chartPineAdapter } from '../../scripts/chart-pine-adapter';
@@ -158,7 +159,7 @@ import {
   ScriptEditorPanelComponent,
   type ScriptEditorSubmit,
 } from '../../scripts/script-editor-panel.component';
-import { INDICATORS, defaultParams, indicatorById } from '../../indicators/registry';
+import { INDICATORS, indicatorById } from '../../indicators/registry';
 import {
   ChartHostComponent,
   type ActiveIndicator,
@@ -372,7 +373,7 @@ import {
   type ScriptUpdate,
 } from './chart-script-engine';
 import { ChartCompareState } from './chart-compare-state';
-import { freshRuns, normaliseView, scaleAfterCompare, withAlpha } from './chart-page.helpers';
+import { freshRuns, normaliseView, withAlpha } from './chart-page.helpers';
 import { MarketSessionService } from '../../datafeed/market-session.service';
 import { volumeUnitTag, type VolumeKind } from '../../datafeed/chart-facts';
 import { FuturesRollsService } from '../../datafeed/futures-rolls.service';
@@ -429,6 +430,7 @@ export { normaliseView };
   selector: 'app-chart-analysis-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ClickBoundaryDirective,
     FormsModule,
     PanelStateComponent,
     InstrumentIconComponent,
@@ -2339,7 +2341,9 @@ export class ChartAnalysisPageComponent {
     // Chart live v2: a hub reconnect or the tab showing again catches the chart up at once — the forming bar (and, on
     // 1m, the minutes closed meanwhile), every warm session's state, the scripts the hub does not keep current, the
     // paper trades, and after a trading-hub reconnect the trade layers whose events may have been missed.
-    this.catchUp = new ChartCatchUp(browserCatchUpEnv(), (reasons) => this.runCatchUp(reasons, rerunScripts));
+    this.catchUp = new ChartCatchUp(browserCatchUpEnv(), (reasons) =>
+      this.runCatchUp(reasons, rerunScripts),
+    );
     this.destroyRef.onDestroy(() => this.catchUp?.dispose());
 
     // Scroll-back paging prepends history; a run only covers the bars it asked for, so its plots
@@ -2776,7 +2780,9 @@ export class ChartAnalysisPageComponent {
     this.scheduler.every('forming-resync', 60_000, () => void this.session.syncFormingBars());
     // Paper fills raise no realtime trade event: the symbol's paper trades are re-read on the page's scheduler (held
     // while the tab is hidden) — every few seconds, so a paper entry or exit shows while the operator watches.
-    this.scheduler.every('paper-trades', PAPER_TRADES_REFRESH_MS, () => this.tradeLayers.loadPaper());
+    this.scheduler.every('paper-trades', PAPER_TRADES_REFRESH_MS, () =>
+      this.tradeLayers.loadPaper(),
+    );
   }
 
   /** Chart live v2: reconnect / tab-shown catch-up ({@link ChartCatchUp}). */
@@ -3305,7 +3311,8 @@ export class ChartAnalysisPageComponent {
     if (this.scriptCatalog()) this.onEditorSaved();
     const id = savedIdOfKey(key);
     if (id === null) {
-      for (const r of this.scriptRuns()) if (r.item.key === key) this.runScript(r.item, r.values, true);
+      for (const r of this.scriptRuns())
+        if (r.item.key === key) this.runScript(r.item, r.values, true);
       this.linked.rerunChangedScript(key, () => null, true);
       return;
     }

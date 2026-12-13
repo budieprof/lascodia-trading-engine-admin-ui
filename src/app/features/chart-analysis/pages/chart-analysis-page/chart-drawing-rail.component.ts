@@ -1,3 +1,5 @@
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ChartIconComponent } from '../../icons/chart-icon.component';
 import { DrawingStore } from '../../drawings/drawing-store.service';
@@ -9,13 +11,12 @@ import { ChartDrawingTools } from './chart-drawing-tools';
  *
  * A section of the chart page's template, split out so each stylesheet stays within the component
  * style budget. US02b: it reads the page's {@link ChartDrawingTools} (the armed tool, magnet, flyouts), which the
- * page provides, and the drawings and favourite tools from their root services — no page slice. Eager change
- * detection as before: it is checked whenever the page is, as the inline markup was.
+ * page provides, and the drawings and favourite tools from their root services — no page slice.
  */
 @Component({
   selector: 'app-chart-drawing-rail',
-  changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [ChartIconComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ClickBoundaryDirective, ModalA11yDirective, ChartIconComponent],
   templateUrl: './chart-drawing-rail.component.html',
   styleUrl: './chart-drawing-rail.component.scss',
 })

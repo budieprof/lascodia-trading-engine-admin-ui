@@ -1,6 +1,5 @@
 import type { UpcomingEconomicEvent } from '@core/services/economic-calendar.service';
 import type { EconomicEventDto } from '@core/api/api.types';
-import type { ScheduledMarketEventRow } from '@features/news-intel/news-intel.types';
 
 /**
  * Economic events on the chart's time axis (CC-07, CC-I2, SP-08) — the pure half: what to fetch,

@@ -152,7 +152,14 @@ function page(runs: ChartScriptRun[] = [], saved: Partial<SavedChartScript>[] = 
       runOnChart,
       savedScripts: () => saved,
       itemForSource: (source: string, kind: 'indicator' | 'strategy', name: string, key: string) =>
-        ({ key, source: 'mine', name, description: '', kind, pineSource: source }) as ChartScriptItem,
+        ({
+          key,
+          source: 'mine',
+          name,
+          description: '',
+          kind,
+          pineSource: source,
+        }) as ChartScriptItem,
     },
     destroyRef: { destroyed: false, onDestroy: () => () => undefined },
     settings: { loadStoredInputs: vi.fn(), run: () => null, close: vi.fn() },
@@ -313,7 +320,9 @@ describe('chart page — failures are the script’s own (PC-05, PC-13, PC-I7)',
     const m = item('mine:5');
     const { p, answers } = page([onChart(m)]);
     const before = p.scriptRuns()[0].result;
-    answers.set('mine:5', [() => throwError(() => new ScriptingApiError('Input out of range', '-11'))]);
+    answers.set('mine:5', [
+      () => throwError(() => new ScriptingApiError('Input out of range', '-11')),
+    ]);
     p.runScript(m, { len: 0 }, true);
     expect(p.scriptRuns()[0].result).toBe(before);
     expect(p.scriptFailures().get('mine:5')).toMatchObject({ kind: 'error', where: null });
@@ -460,27 +469,39 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     const pine = (k: number) => ({ t: T0 + k * H, o: 1, h: 1, l: 1, c: 1, v: 1 });
     const outs = (first: number, n: number) =>
       normalizeOutputs({
-        bars: { firstIndex: first, times: Array.from({ length: n }, (_, k) => T0 + (first + k) * H) },
+        bars: {
+          firstIndex: first,
+          times: Array.from({ length: n }, (_, k) => T0 + (first + k) * H),
+        },
         plots: [{ id: 'p', values: Array.from({ length: n }, (_, k) => first + k) }],
       });
     const runBars = Array.from({ length: 10 }, (_, k) => pine(k));
     const atHead: ChartScriptRun = {
       ...onChart(m),
       until: T0 + 9 * H,
-      result: { ...ok(m), run: { bars: runBars, outputs: outs(0, 10) } } as unknown as ChartScriptResult,
+      result: {
+        ...ok(m),
+        run: { bars: runBars, outputs: outs(0, 10) },
+      } as unknown as ChartScriptResult,
     };
     const { p, runOnChart } = page([atHead]);
-    const bars = signal(hours(20).map((b) => ({ ...b, open: 1, high: 1, low: 1, close: 1, volume: 1 })));
+    const bars = signal(
+      hours(20).map((b) => ({ ...b, open: 1, high: 1, low: 1, close: 1, volume: 1 })),
+    );
     const replay = new ReplayController({
       bars,
       resolution: () => '60',
       digits: () => 5,
-      symbolFacts: () => ({ pipSize: 0.0001, contractSize: 100_000 }),
+      symbolFacts: () => ({ pipSize: 0.0001, unitLabel: 'pips', valuePerPrice: 100_000 }),
       fetchIntrabar: () => Promise.resolve([]),
     });
     const api = {
-      startReplay: vi.fn(() => of({ sessionId: 's', frame: { barIndex: 9, bars: runBars, outputsDelta: outs(0, 10) } })),
-      stepReplay: vi.fn(() => of({ barIndex: 11, bars: [pine(10), pine(11)], outputsDelta: outs(10, 2) })),
+      startReplay: vi.fn(() =>
+        of({ sessionId: 's', frame: { barIndex: 9, bars: runBars, outputsDelta: outs(0, 10) } }),
+      ),
+      stepReplay: vi.fn(() =>
+        of({ barIndex: 11, bars: [pine(10), pine(11)], outputsDelta: outs(10, 2) }),
+      ),
       stopReplay: vi.fn(() => of(true)),
     };
     Object.assign(p, {
@@ -495,11 +516,15 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     replay.start(12); // the head is bar 11
     p.rerunQuietly('mine:5', p.runScheduler.begin('mine:5'));
     await new Promise((r) => setTimeout(r, 0));
-    expect(api.startReplay).toHaveBeenCalledWith(expect.objectContaining({ startBar: 9, lastBars: 20 }));
+    expect(api.startReplay).toHaveBeenCalledWith(
+      expect.objectContaining({ startBar: 9, lastBars: 20 }),
+    );
     expect(api.stepReplay).toHaveBeenCalledWith('s', { bars: 2 });
     expect(runOnChart).not.toHaveBeenCalled();
     expect(p.scriptRuns()[0].until).toBe(T0 + 11 * H);
-    expect(p.scriptRuns()[0].result.run.outputs.plots[0].values).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(p.scriptRuns()[0].result.run.outputs.plots[0].values).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+    ]);
   });
 
   it('a run that lands after the head moved on asks for another, to where the head is now', () => {

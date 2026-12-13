@@ -138,6 +138,8 @@ const SEARCH_LIMIT = 20;
                     [class.active]="i === activeIndex()"
                     (mousedown)="$event.preventDefault()"
                     (click)="select(r)"
+                    (keydown.enter)="select(r)"
+                    (keydown.space)="$event.preventDefault(); select(r)"
                     (mouseenter)="activeIndex.set(i)"
                   >
                     <span class="r-id">#{{ r.id }}</span>

@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -35,6 +36,7 @@ import type { EChartsOption } from 'echarts';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     CommonModule,
     CurrencyPipe,
     DatePipe,
@@ -300,9 +302,9 @@ import type { EChartsOption } from 'echarts';
         class="detail-dialog"
         aria-labelledby="detail-title"
         (close)="onDetailDialogClose()"
-        (click)="onDetailBackdropClick($event)"
+        (appBackdropClick)="closeDetail()"
       >
-        <article class="detail-card" (click)="$event.stopPropagation()">
+        <article class="detail-card">
           @if (detailLoading()) {
             <header class="detail-head">
               <h3 id="detail-title">Loading invocation…</h3>
@@ -1039,13 +1041,6 @@ export class LlmInvocationsPageComponent implements OnInit {
     this.detail.set(null);
     this.detailError.set(null);
     this.detailLoading.set(false);
-  }
-
-  /** Native <dialog> backdrop click — target is the dialog itself. */
-  onDetailBackdropClick(event: MouseEvent): void {
-    if (event.target === this.detailDialog()?.nativeElement) {
-      this.closeDetail();
-    }
   }
 
   /** Escape key / programmatic close fires native (close); keep state in sync. */

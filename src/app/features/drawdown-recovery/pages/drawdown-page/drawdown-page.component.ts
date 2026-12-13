@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe, DecimalPipe, formatDate } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -171,6 +172,7 @@ function emptyChart(text: string): EChartsOption {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     FormsModule,
     PageHeaderComponent,
     MetricCardComponent,
@@ -907,7 +909,7 @@ function emptyChart(text: string): EChartsOption {
       @if (releaseTarget(); as t) {
         <!-- Release asks in-page: it was a window.prompt, which an automated session dismisses
              unseen and which cannot show what is being discarded. -->
-        <div class="annot-overlay" role="presentation" (click)="cancelRelease()">
+        <div class="annot-overlay" role="presentation" (appBackdropClick)="cancelRelease()">
           <div
             class="annot-dialog release-dialog"
             role="dialog"
@@ -915,7 +917,6 @@ function emptyChart(text: string): EChartsOption {
             aria-labelledby="dd-release-title"
             appModalA11y
             (dismiss)="cancelRelease()"
-            (click)="$event.stopPropagation()"
           >
             <h4 id="dd-release-title">
               Release {{ t.accountName }} #{{ t.tradingAccountId }} from {{ t.recoveryMode }}?

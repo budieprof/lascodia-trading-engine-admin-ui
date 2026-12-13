@@ -76,7 +76,7 @@ export interface TabItem {
 
       .tabs__tab--active {
         background: rgba(0, 113, 227, 0.1);
-        color: var(--accent);
+        color: var(--text-primary);
       }
 
       .tabs__tab:focus-visible {

@@ -196,7 +196,7 @@ import { TenantBrandingService } from '@core/branding/tenant-branding.service';
       }
     </aside>
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       .sidebar {

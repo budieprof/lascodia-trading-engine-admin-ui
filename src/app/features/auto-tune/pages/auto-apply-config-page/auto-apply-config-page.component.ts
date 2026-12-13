@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -35,8 +37,9 @@ interface EditForm {
   selector: 'app-auto-apply-config-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown.escape)': 'onEscape()' },
   imports: [
+    BackdropClickDirective,
+    ModalA11yDirective,
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -183,10 +186,19 @@ interface EditForm {
       }
 
       @if (editing()) {
-        <div class="modal-overlay" (click)="cancelEdit()">
-          <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+        <div class="modal-overlay" (appBackdropClick)="cancelEdit()">
+          <div
+            class="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auto-apply-edit-title"
+            appModalA11y
+            (dismiss)="cancelEdit()"
+          >
             <header class="modal-head">
-              <h2>{{ editingExisting() ? 'Edit auto-apply config' : 'New auto-apply config' }}</h2>
+              <h2 id="auto-apply-edit-title">
+                {{ editingExisting() ? 'Edit auto-apply config' : 'New auto-apply config' }}
+              </h2>
               <button type="button" class="close-btn" (click)="cancelEdit()" aria-label="Close">
                 ×
               </button>
@@ -250,7 +262,9 @@ interface EditForm {
               <p class="save-error" role="alert">{{ e }}</p>
             }
             <footer class="modal-foot">
-              <button type="button" class="btn btn-secondary" (click)="cancelEdit()">Cancel</button>
+              <button type="button" class="btn btn-secondary" (click)="cancelEdit()" data-autofocus>
+                Cancel
+              </button>
               <button
                 type="button"
                 class="btn btn-primary"
@@ -265,15 +279,17 @@ interface EditForm {
       }
 
       @if (deleting(); as d) {
-        <div class="modal-overlay" (click)="cancelDelete()">
+        <div class="modal-overlay" (appBackdropClick)="cancelDelete()">
           <div
             class="modal small"
-            (click)="$event.stopPropagation()"
             role="dialog"
             aria-modal="true"
+            aria-labelledby="auto-apply-delete-title"
+            appModalA11y
+            (dismiss)="cancelDelete()"
           >
             <header class="modal-head">
-              <h2>Delete auto-apply config</h2>
+              <h2 id="auto-apply-delete-title">Delete auto-apply config</h2>
               <button type="button" class="close-btn" (click)="cancelDelete()" aria-label="Close">
                 ×
               </button>
@@ -284,7 +300,12 @@ interface EditForm {
               disabled).
             </p>
             <footer class="modal-foot">
-              <button type="button" class="btn btn-secondary" (click)="cancelDelete()">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                (click)="cancelDelete()"
+                data-autofocus
+              >
                 Cancel
               </button>
               <button
@@ -636,12 +657,6 @@ export class AutoApplyConfigPageComponent {
   protected readonly submitting = signal(false);
   /** The engine's refusal of a save, shown in the still-open editor so the form is not lost. */
   protected readonly saveError = signal<string | null>(null);
-
-  /** Escape closes whichever modal is open (and never one mid-request). */
-  protected onEscape(): void {
-    if (this.deleting()) this.cancelDelete();
-    else if (this.editing()) this.cancelEdit();
-  }
 
   protected openEditor(c: AutoApplyConfigDto | null): void {
     if (!this.canManage()) return;

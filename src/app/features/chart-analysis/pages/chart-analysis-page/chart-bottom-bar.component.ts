@@ -1,3 +1,5 @@
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { ChartIconComponent } from '../../icons/chart-icon.component';
 
@@ -18,7 +20,7 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
 @Component({
   selector: 'app-chart-bottom-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ChartIconComponent],
+  imports: [ClickBoundaryDirective, ModalA11yDirective, ChartIconComponent],
   template: `
     <footer class="bottom-bar">
       <div class="bb-ranges" role="group" aria-label="Date range">
@@ -41,7 +43,14 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
           Range <app-chart-icon name="caret" [size]="16" />
         </button>
         @if (menu() === 'range') {
-          <div class="bb-menu" role="menu" (click)="$event.stopPropagation()">
+          <div
+            class="bb-menu"
+            role="menu"
+            appClickBoundary
+            appModalA11y
+            [appModalA11yTrap]="false"
+            (dismiss)="menuDismiss.emit()"
+          >
             @for (r of presets(); track r.id) {
               <button type="button" role="menuitem" class="bb-menu-item" (click)="range.emit(r.id)">
                 <b>{{ r.id }}</b
@@ -90,7 +99,14 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
           {{ clock() }} {{ zone() }}
         </button>
         @if (menu() === 'tz') {
-          <div class="bb-menu bb-menu-tz" role="menu" (click)="$event.stopPropagation()">
+          <div
+            class="bb-menu bb-menu-tz"
+            role="menu"
+            appClickBoundary
+            appModalA11y
+            [appModalA11yTrap]="false"
+            (dismiss)="menuDismiss.emit()"
+          >
             @for (tz of timezones(); track tz.id) {
               <button
                 type="button"
@@ -180,7 +196,7 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
       background: var(--tv-line);
     }
 
-    // Never squeezed: below their size the labels ran into each other. Narrow, items go instead.
+    /* Hide items on narrow bars rather than squeezing their labels together. */
     .bb-btn {
       display: inline-flex;
       align-items: center;
@@ -194,51 +210,48 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
       font: inherit;
       white-space: nowrap;
       cursor: pointer;
+    }
 
-      &:hover:not(:disabled),
-      &.open {
-        background: var(--tv-hover);
-      }
+    .bb-btn:hover:not(:disabled),
+    .bb-btn.open {
+      background: var(--tv-hover);
+    }
 
-      &.on,
-      &.active {
-        color: var(--tv-blue);
-      }
+    .bb-btn.on,
+    .bb-btn.active {
+      color: var(--tv-blue);
+    }
 
-      &:disabled {
-        opacity: 0.4;
-        cursor: default;
-      }
+    .bb-btn:disabled {
+      opacity: 0.4;
+      cursor: default;
     }
 
     .bb-tab.active {
       background: var(--tv-active-bg);
     }
 
-    // The calendar icon is an invisible date input laid over it. Chrome on Android gives date inputs
-    // a width of their own (10em), which beats \`inset: 0\`: the input ran ~130px right, over the
-    // separator and the Pine Editor tab, so tapping the tab opened the date picker. Size it to the
-    // icon AND clip it.
+    /* Chrome on Android gives date inputs a 10em width even with inset: 0. Size the invisible
+       input to the calendar icon and clip it so it can't intercept taps on the Pine Editor tab. */
     .bb-goto {
       position: relative;
-      // Clipping drops a flex item's content-sized minimum: without this a crowded bar squeezed the
-      // label to its padding and hid the icon.
+      /* Clipping removes the flex item's content minimum. Don't let the icon shrink away. */
       flex: none;
       padding: 0 4px;
       overflow: hidden;
+    }
 
-      input {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        min-width: 0;
-        margin: 0;
-        padding: 0;
-        border: 0;
-        opacity: 0;
-        cursor: pointer;
-      }
+    .bb-goto input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      opacity: 0;
+      cursor: pointer;
     }
 
     .bb-clock {
@@ -261,7 +274,7 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
       flex: none;
     }
 
-    // Menus open upwards, over the chart.
+    /* Menus open upwards, over the chart. */
     .bb-menu {
       position: absolute;
       bottom: calc(100% + 2px);
@@ -300,32 +313,31 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
       text-align: left;
       white-space: nowrap;
       cursor: pointer;
+    }
 
-      &:hover {
-        background: var(--tv-hover);
-      }
+    .bb-menu-item:hover {
+      background: var(--tv-hover);
+    }
 
-      &.selected {
-        background: var(--tv-ink);
-        color: var(--tv-bg);
-      }
+    .bb-menu-item.selected {
+      background: var(--tv-ink);
+      color: var(--tv-bg);
+    }
 
-      b {
-        min-width: 28px;
-        font-weight: 600;
-      }
+    .bb-menu-item b {
+      min-width: 28px;
+      font-weight: 600;
+    }
 
-      span {
-        color: var(--tv-muted);
-      }
+    .bb-menu-item span {
+      color: var(--tv-muted);
     }
 
     .bb-range-anchor {
       display: none;
     }
 
-    // The full bar needs ~770px (the host, the container, has no padding of its own); the
-    // thresholds leave room for a longer zone label.
+    /* The full bar needs ~770px. Leave room for a longer zone label. */
     @container bottom-bar (max-width: 799px) {
       .bb-status {
         display: none;
@@ -342,7 +354,7 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
       }
     }
 
-    // A finger needs ~40px; the buttons are 26px for a mouse. Desktop is unchanged.
+    /* A finger needs ~40px; keep the 26px buttons for a mouse. */
     @media (pointer: coarse) {
       .bottom-bar {
         height: 40px;
@@ -382,6 +394,7 @@ export class ChartBottomBarComponent {
   readonly goToDate = output<string>();
   readonly editor = output<void>();
   readonly tester = output<void>();
+  readonly menuDismiss = output<void>();
   /** Open or close one of the bar's menus (the click is the page's to stop). */
   readonly menuToggle = output<{ menu: BottomBarMenu; event: Event }>();
   readonly timezoneChange = output<string>();

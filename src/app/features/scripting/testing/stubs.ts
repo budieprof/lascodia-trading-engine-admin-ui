@@ -9,7 +9,7 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 @Component({
   selector: 'app-chart-card',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div class="chart-stub" [attr.data-title]="title ?? ''">
     {{ title }}
     @if (emptyMessage) {
@@ -31,7 +31,7 @@ export class ChartCardStubComponent {
 @Component({
   selector: 'ag-grid-angular',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div class="grid-stub" [attr.data-rows]="rowData?.length ?? 0">
     @for (row of rowData ?? []; track $index) {
       <div class="grid-stub-row">{{ describe(row) }}</div>

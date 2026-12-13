@@ -39,6 +39,9 @@ import type { StrategyHoldoutDto } from './research-cockpit.types';
             h.status
           }}</span>
           <span class="chip">{{ h.mode }}</span>
+          @if (h.exploratoryReason) {
+            <strong class="chip" data-tone="warn" role="status">Exploratory</strong>
+          }
         }
         <span class="spacer"></span>
         @if (canOperate() && view(); as v) {
@@ -73,6 +76,13 @@ import type { StrategyHoldoutDto } from './research-cockpit.types';
             <strong>{{ v.window }}</strong>
           </p>
           <p class="small" data-testid="ho-status">{{ v.statusLine }}</p>
+          @if (h.exploratoryReason) {
+            <p role="alert">
+              {{ h.exploratoryReason }} This result cannot establish an untouched final test.
+            </p>
+          } @else if (h.status === 'Spent' && h.hasFrozenCriteria === false) {
+            <p role="status">Historical result. Frozen selection criteria are unavailable.</p>
+          }
           <p class="muted small">{{ v.modeLine }}</p>
           @if (h.spentConfigHash) {
             <p class="muted small">

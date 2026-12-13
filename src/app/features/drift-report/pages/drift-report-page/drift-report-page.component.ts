@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -294,6 +295,7 @@ function severityStackedBars(
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     FormsModule,
     PageHeaderComponent,
     DataTableComponent,
@@ -624,10 +626,9 @@ function severityStackedBars(
       </section>
 
       @if (selected(); as alert) {
-        <div class="overlay" (click)="selected.set(null)" role="presentation">
+        <div class="overlay" (appBackdropClick)="selected.set(null)" role="presentation">
           <aside
             class="drawer"
-            (click)="$event.stopPropagation()"
             role="dialog"
             aria-modal="true"
             aria-labelledby="dr-drawer-title"

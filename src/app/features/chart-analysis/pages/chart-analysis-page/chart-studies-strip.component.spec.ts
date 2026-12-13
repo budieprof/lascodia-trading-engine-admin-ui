@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -59,7 +60,9 @@ describe('ChartStudiesStripComponent (US02b inputs/outputs)', () => {
     set('scriptError', 'Script failed');
     set('testerOpen', false);
     set('canPickOnChart', true);
-    set('studyNote', () => 'tick volume');
+    // The page passes a stable callback; the feed facts it reads can arrive later.
+    const note = signal<string | null>(null);
+    set('studyNote', () => note());
     const events: unknown[] = [];
     strip.paramChange.subscribe((e) => events.push(['param', e]));
     strip.indicatorToggle.subscribe((e) => events.push(['toggle', e]));
@@ -67,11 +70,14 @@ describe('ChartStudiesStripComponent (US02b inputs/outputs)', () => {
     strip.studySettings.subscribe((e) => events.push(['settings', e]));
     const errors: (string | null)[] = [];
     strip.scriptError.subscribe((e) => errors.push(e));
-    fixture.detectChanges();
+    fixture.autoDetectChanges();
     const el = fixture.nativeElement as HTMLElement;
 
     expect(el.querySelector('.script-error')!.textContent).toContain('Script failed');
     expect(el.querySelector('.study-label')!.textContent).toContain('RSI');
+    expect(el.querySelector('.study-note')).toBeNull();
+    note.set('tick volume');
+    await fixture.whenStable();
     expect(el.querySelector('.study-note')!.textContent).toBe('tick volume');
     const length = el.querySelector('.study-input input[type="number"]') as HTMLInputElement;
     length.value = '21';

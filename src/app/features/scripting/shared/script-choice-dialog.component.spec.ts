@@ -49,6 +49,21 @@ describe('ScriptDialogService — questions from anywhere', () => {
     expect(dialogEl()).toBeNull();
   });
 
+  it('ignores clicks inside the dialog and treats only its backdrop as cancellation', async () => {
+    const answer = service.ask({
+      title: 'Overwrite?',
+      message: 'A script exists.',
+      field: { label: 'Name', value: 'EMA' },
+      choices: [{ id: 'overwrite', label: 'Overwrite' }],
+    });
+    const dialog = dialogEl()!;
+    dialog.querySelector('input')!.click();
+    expect(service.isOpen).toBe(true);
+    dialog.click();
+    expect((await answer).choice).toBeNull();
+    expect(service.isOpen).toBe(false);
+  });
+
   it('Cancel and Escape answer null', async () => {
     const a = service.ask({ title: 't', message: 'm', choices: [{ id: 'x', label: 'X' }] });
     button('Cancel').click();

@@ -28,6 +28,7 @@ function setup(url: { tf?: string } = {}) {
     loadEvents: () => undefined,
     extendCompareBars: () => Promise.resolve(),
   });
+  const facts = signal({ resolving: false, assetClass: 'Fx' });
   const p = Object.create(ChartAnalysisPageComponent.prototype) as Page;
   Object.assign(p, {
     session,
@@ -52,8 +53,11 @@ function setup(url: { tf?: string } = {}) {
     drawings: { setScope: vi.fn() },
     // US07: per-asset-class defaults (none unless a spec sets one); every symbol here FX unless a spec says otherwise.
     classDefaults: { defaults: signal({}) },
-    facts: signal({ resolving: false, assetClass: 'Fx' }),
-    panelFacts: (s: string) => ({ resolving: false, assetClass: /-USD$/.test(s) ? 'Crypto' : 'Fx' }),
+    facts,
+    panelFacts: (s: string) => ({
+      resolving: false,
+      assetClass: /-USD$/.test(s) ? 'Crypto' : 'Fx',
+    }),
     layoutStore: {
       templates: signal([{ id: 't1', name: 'Crypto', indicators: [], savedAt: 1 }]),
       instantiate: vi.fn(() => [{ uid: 'rsi-x', defId: 'rsi', params: {}, visible: true }]),
@@ -67,19 +71,19 @@ function setup(url: { tf?: string } = {}) {
     p['followRoute'](convertToParamMap(params));
   /** The symbols the history requests were for, in order. */
   const loads = (): string[] => feed.getBars.mock.calls.map((c: unknown[]) => c[0] as string);
-  return { p, feed, router, follow, loads };
+  return { p, feed, router, follow, loads, facts };
 }
 
 describe('chart page — per-asset-class defaults (US07)', () => {
   it('a symbol of another class opens with its class default; another of the same class never does', () => {
-    const { p } = setup();
+    const { p, facts } = setup();
     p.classDefaults.defaults.set({ Crypto: { resolution: '240', templateId: 't1' } });
     p.selectSymbol('BTC-USD');
     expect(p.resolution()).toBe('240');
     expect(p.active().map((a: { defId: string }) => a.defId)).toEqual(['rsi']);
     p.resolution.set('60');
     p.active.set([]);
-    p.facts.set({ resolving: false, assetClass: 'Crypto' });
+    facts.set({ resolving: false, assetClass: 'Crypto' });
     p.selectSymbol('ETH-USD');
     expect(p.resolution()).toBe('60');
     expect(p.active()).toEqual([]);

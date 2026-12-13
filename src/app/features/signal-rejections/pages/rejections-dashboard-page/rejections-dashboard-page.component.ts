@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -59,6 +60,7 @@ const WINDOW_PRESETS = [1, 6, 24, 168] as const;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -332,7 +334,7 @@ const WINDOW_PRESETS = [1, 6, 24, 168] as const;
            into discrete rows — operators see projectedNotional / limit /
            equity etc. directly instead of having to read a JSON blob. -->
       @if (selectedRow(); as sel) {
-        <div class="drawer-backdrop" (click)="closeDrawer()"></div>
+        <div class="drawer-backdrop" (appBackdropClick)="closeDrawer()"></div>
         <!-- appModalA11y: focus moves into the drawer and back to the row on close; Escape
              dismisses only the topmost dialog (the old document listener had neither). -->
         <aside

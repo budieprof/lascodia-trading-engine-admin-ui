@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -44,12 +46,18 @@ function loadFavourites(): Set<string> {
  */
 @Component({
   selector: 'app-indicators-dialog',
-  imports: [ChartIconComponent],
+  imports: [BackdropClickDirective, ModalA11yDirective, ChartIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(keydown.escape)': 'closed.emit()' },
   template: `
-    <div class="backdrop" (click)="closed.emit()"></div>
-    <div class="dialog" role="dialog" aria-label="Indicators, metrics and strategies">
+    <div class="backdrop" (appBackdropClick)="closed.emit()"></div>
+    <div
+      class="dialog"
+      role="dialog"
+      aria-label="Indicators, metrics and strategies"
+      aria-modal="true"
+      appModalA11y
+      (dismiss)="closed.emit()"
+    >
       <header>
         <h2>Indicators, metrics and strategies</h2>
         <button type="button" class="close" (click)="closed.emit()" aria-label="Close">

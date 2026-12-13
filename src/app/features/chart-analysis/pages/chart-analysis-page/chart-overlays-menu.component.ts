@@ -1,3 +1,5 @@
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChangeDetectionStrategy, Component, inject, input, model, output } from '@angular/core';
 import { ChartIconComponent } from '../../icons/chart-icon.component';
 import { LayerGroupsMenuComponent } from '../../overlays/layer-groups-menu.component';
@@ -22,12 +24,16 @@ export interface AutoAnalysisLayer {
  * page derives (counts, the blackout title, the delta study, auto analysis, the order-flow sources) comes in as
  * inputs, volume / session breaks / the trade timeline as two-way models, and the actions with side effects of the
  * page's (events reload, studies, auto-analysis preference, the menu itself) go out as outputs — no page slice.
- * Eager change detection as before: it is checked whenever the page is.
  */
 @Component({
   selector: 'app-chart-overlays-menu',
-  changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [ChartIconComponent, LayerGroupsMenuComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    ClickBoundaryDirective,
+    ModalA11yDirective,
+    ChartIconComponent,
+    LayerGroupsMenuComponent,
+  ],
   templateUrl: './chart-overlays-menu.component.html',
   styleUrl: './chart-overlays-menu.component.scss',
 })
@@ -63,6 +69,7 @@ export class ChartOverlaysMenuComponent {
   /** Multibook: the sources the consolidated heatmap may combine. */
   readonly consolidatableSources = input.required<readonly MdSource[]>();
 
+  readonly menuDismiss = output<void>();
   readonly menuToggle = output<Event>();
   readonly eventsToggle = output<void>();
   readonly eventImpactCycle = output<void>();

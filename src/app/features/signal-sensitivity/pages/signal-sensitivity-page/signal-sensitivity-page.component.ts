@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -30,7 +31,6 @@ import { LlmService } from '@core/services/llm.service';
 import { ThemeService } from '@core/theme/theme.service';
 import {
   AnalyzeSignalSensitivityResultDto,
-  AnalyzeSignalSensitivityEquityPointDto,
   AnalyzeSignalSensitivitySignalDto,
   CandleDto,
   RiskProfileDto,
@@ -44,7 +44,8 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { MartingaleSimulatorComponent } from '@shared/components/martingale-simulator/martingale-simulator.component';
 import { ladderTradesFromSensitivity } from '../../martingale-sensitivity';
 
-type EngineSignalSource = components['schemas']['LascodiaTradingEngine_Domain_Enums_TradeSignalSource'];
+type EngineSignalSource =
+  components['schemas']['LascodiaTradingEngine_Domain_Enums_TradeSignalSource'];
 
 // Every TradeSignalSource the engine can write, keyed off the generated API
 // enum so a new engine source is a compile error here rather than a source the
@@ -114,6 +115,7 @@ const WINDOW_OPTIONS = [
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     CurrencyPipe,
     DatePipe,
     DecimalPipe,
@@ -536,7 +538,9 @@ const WINDOW_OPTIONS = [
           </div>
           <div class="kpi">
             <div class="kpi-label">Profit factor</div>
-            <div class="kpi-value" [title]="pfTitle(r.aggregate.profitFactor)">{{ pf(r.aggregate.profitFactor) }}</div>
+            <div class="kpi-value" [title]="pfTitle(r.aggregate.profitFactor)">
+              {{ pf(r.aggregate.profitFactor) }}
+            </div>
             <div class="kpi-sub">
               avg W {{ r.aggregate.avgWinPnL | currency: 'USD' }} / avg L
               {{ r.aggregate.avgLossPnL | currency: 'USD' }}
@@ -621,7 +625,9 @@ const WINDOW_OPTIONS = [
               </div>
               <div class="kpi kpi--optimal">
                 <div class="kpi-label">Profit factor</div>
-                <div class="kpi-value" [title]="pfTitle(opt.profitFactor)">{{ pf(opt.profitFactor) }}</div>
+                <div class="kpi-value" [title]="pfTitle(opt.profitFactor)">
+                  {{ pf(opt.profitFactor) }}
+                </div>
                 <div class="kpi-sub">
                   avg W {{ opt.avgWinPnL | currency: 'USD' }} / avg L
                   {{ opt.avgLossPnL | currency: 'USD' }}
@@ -767,7 +773,9 @@ const WINDOW_OPTIONS = [
                       >
                         {{ row.aggregate.unrealizedPnL | currency: 'USD' : 'symbol' : '1.0-0' }}
                       </td>
-                      <td class="num" [title]="pfTitle(row.aggregate.profitFactor)">{{ pf(row.aggregate.profitFactor) }}</td>
+                      <td class="num" [title]="pfTitle(row.aggregate.profitFactor)">
+                        {{ pf(row.aggregate.profitFactor) }}
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -817,7 +825,9 @@ const WINDOW_OPTIONS = [
                       >
                         {{ row.aggregate.unrealizedPnL | currency: 'USD' : 'symbol' : '1.0-0' }}
                       </td>
-                      <td class="num" [title]="pfTitle(row.aggregate.profitFactor)">{{ pf(row.aggregate.profitFactor) }}</td>
+                      <td class="num" [title]="pfTitle(row.aggregate.profitFactor)">
+                        {{ pf(row.aggregate.profitFactor) }}
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -867,7 +877,9 @@ const WINDOW_OPTIONS = [
                       >
                         {{ row.aggregate.unrealizedPnL | currency: 'USD' : 'symbol' : '1.0-0' }}
                       </td>
-                      <td class="num" [title]="pfTitle(row.aggregate.profitFactor)">{{ pf(row.aggregate.profitFactor) }}</td>
+                      <td class="num" [title]="pfTitle(row.aggregate.profitFactor)">
+                        {{ pf(row.aggregate.profitFactor) }}
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -1295,7 +1307,7 @@ const WINDOW_OPTIONS = [
 
       <!-- ── Per-symbol shrinkage auto-config dialog ────────────────────── -->
       @if (autoConfigPicks().length > 0) {
-        <div class="modal-scrim" (click)="cancelAutoConfig()">
+        <div class="modal-scrim" (appBackdropClick)="cancelAutoConfig()">
           <div
             class="modal-card autoconfig-card"
             role="dialog"
@@ -1303,7 +1315,6 @@ const WINDOW_OPTIONS = [
             aria-labelledby="ss-autoconfig-title"
             appModalA11y
             (dismiss)="cancelAutoConfig()"
-            (click)="$event.stopPropagation()"
           >
             <header class="modal-header">
               <div>
@@ -1364,7 +1375,9 @@ const WINDOW_OPTIONS = [
                         </td>
                         <td class="num">{{ p.winRatePct | number: '1.0-1' }}</td>
                         <td class="num">{{ p.walkable | number }}</td>
-                        <td class="num" [title]="pfTitle(p.profitFactor)">{{ pf(p.profitFactor) }}</td>
+                        <td class="num" [title]="pfTitle(p.profitFactor)">
+                          {{ pf(p.profitFactor) }}
+                        </td>
                       </tr>
                     }
                   </tbody>
@@ -1408,7 +1421,7 @@ const WINDOW_OPTIONS = [
 
       <!-- ── Signal-chart modal ─────────────────────────────────────────── -->
       @if (selectedSignal(); as s) {
-        <div class="modal-scrim" (click)="closeSignalChart()">
+        <div class="modal-scrim" (appBackdropClick)="closeSignalChart()">
           <div
             class="modal-card"
             role="dialog"
@@ -1416,7 +1429,6 @@ const WINDOW_OPTIONS = [
             [attr.aria-label]="'Signal #' + s.signalId + ' chart'"
             appModalA11y
             (dismiss)="closeSignalChart()"
-            (click)="$event.stopPropagation()"
           >
             <header class="modal-header">
               <div>
@@ -3567,12 +3579,9 @@ export class SignalSensitivityPageComponent implements OnInit {
     // sub-bar offset a time axis could express. That's an acceptable
     // tradeoff for the visual cleanup; tooltips still carry the exact
     // timestamps for precision.
-    const tfMin = this.timeframeMinutes(this.selectedTimeframe());
-    const tfMs = tfMin * 60_000;
     const signalMs = new Date(s.generatedAt).getTime();
     const exitMs = s.exitAt ? new Date(s.exitAt).getTime() : 0;
     const candleMs = candles.map((c) => new Date(c.timestamp).getTime());
-    const lastCandleMs = candleMs.length ? candleMs[candleMs.length - 1] : signalMs;
 
     // Map a wall-clock timestamp to the index of the candle that covers it
     // (i.e. the last candle whose timestamp is ≤ the query ms). Falls back

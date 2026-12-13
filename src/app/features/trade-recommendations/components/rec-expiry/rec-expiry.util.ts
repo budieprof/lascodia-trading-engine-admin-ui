@@ -16,6 +16,24 @@ export const DAY = 24 * HOUR;
 export class RecClock {
   private readonly tick = signal(Date.now());
   readonly now = this.tick.asReadonly();
+  private serverOffset?: number;
+
+  // A delayed refresh or a change to the browser wall clock must never reopen a closed card.
+  // Start the estimate at receipt. An older server sample cannot rewind a more recent one.
+
+  /** Keep the same server-time reference while the displayed payload is unchanged. */
+  serverNow(expiry?: RecExpiryDto | null): number {
+    this.now(); // Subscribe countdowns to the shared tick, sample again on a confirmation click.
+    const elapsed = performance.now();
+    const stamp = expiry?.evaluatedAtUtc;
+    if (stamp) {
+      const server = Date.parse(stamp);
+      if (Number.isFinite(server)) {
+        this.serverOffset = Math.max(this.serverOffset ?? -Infinity, server - elapsed);
+      }
+    }
+    return this.serverOffset == null ? Date.now() : this.serverOffset + elapsed;
+  }
 
   constructor() {
     inject(NgZone).runOutsideAngular(() => setInterval(() => this.tick.set(Date.now()), 1_000));
@@ -46,4 +64,25 @@ export function expiryTone(e: RecExpiryDto, now: number): RecExpiryTone {
   if (left <= 10 * MIN) return 'urgent';
   if (left <= HOUR || 100 - expiryElapsedPct(e, now) <= 25) return 'soon';
   return 'calm';
+}
+
+export function manualWindowOpen(expiry: RecExpiryDto | null | undefined, now: number): boolean {
+  if (!expiry) return true;
+  if (expiry.state === 'ended') return false;
+  if (!expiry.manualDeadlineUtc) return Date.parse(expiry.binding.atUtc) > now;
+  return (
+    now < Date.parse(expiry.manualDeadlineUtc) &&
+    [expiry.binding, ...expiry.others].every((d) => d.kind !== 'plan' || now < Date.parse(d.atUtc))
+  );
+}
+
+/** Advance independent clocks on screen between refreshes. A plan expiry ends every route. */
+export function currentExpiry(e: RecExpiryDto, now: number): RecExpiryDto {
+  if (!e.manualDeadlineUtc || e.state === 'ended' || Date.parse(e.binding.atUtc) > now) return e;
+  const deadlines = [e.binding, ...e.others];
+  const plan = deadlines.find((d) => d.kind === 'plan' && Date.parse(d.atUtc) <= now);
+  const future = deadlines.filter((d) => Date.parse(d.atUtc) > now);
+  if (plan || !future.length)
+    return { ...e, state: 'ended', binding: plan ?? deadlines[deadlines.length - 1], others: [] };
+  return { ...e, binding: future[0], others: future.slice(1) };
 }

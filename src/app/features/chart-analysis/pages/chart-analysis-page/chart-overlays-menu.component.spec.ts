@@ -90,7 +90,7 @@ describe('ChartOverlaysMenuComponent (US02b inputs/outputs)', () => {
     expect(toggled[0]).toBeInstanceOf(MouseEvent);
   });
 
-  it('open, a trade layer switches on the overlay settings themselves', async () => {
+  async function openMenu() {
     await resolveJitResources({ 'chart-overlays-menu.component.html': TEMPLATE });
     const overlays = new ChartOverlaySettings();
     TestBed.configureTestingModule({
@@ -112,8 +112,34 @@ describe('ChartOverlaysMenuComponent (US02b inputs/outputs)', () => {
     set('autoAnalysisLayers', []);
     set('footprintRowUnit', 'points');
     set('footprintRowChoices', []);
-    set('orderFlowFeed', { mdSources: signal(null), sourceNotEntitled: () => null });
+    const mdSources = signal<{ sourceId: string; displayName: string }[] | null>(null);
+    const refusal = signal<string | null>(null);
+    set('orderFlowFeed', { mdSources, sourceNotEntitled: () => refusal() });
     set('consolidatableSources', []);
+    return { fixture, overlays, mdSources, refusal };
+  }
+
+  it('updates sources and entitlements without replacing the page’s feed', async () => {
+    const { fixture, overlays, mdSources, refusal } = await openMenu();
+    overlays.toggleOrderFlow('heatmap');
+    fixture.autoDetectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const source = () =>
+      el.querySelector<HTMLOptionElement>('[data-testid="of-source"] option[value="broker"]');
+    expect(source()).toBeNull();
+
+    mdSources.set([{ sourceId: 'broker', displayName: 'Broker' }]);
+    await fixture.whenStable();
+    expect(source()?.disabled).toBe(false);
+
+    refusal.set('not entitled');
+    await fixture.whenStable();
+    expect(source()?.disabled).toBe(true);
+    expect(source()?.textContent).toContain('not entitled');
+  });
+
+  it('open, a trade layer switches on the overlay settings themselves', async () => {
+    const { fixture, overlays } = await openMenu();
     const events: string[] = [];
     fixture.componentInstance.eventsToggle.subscribe(() => events.push('events'));
     fixture.detectChanges();

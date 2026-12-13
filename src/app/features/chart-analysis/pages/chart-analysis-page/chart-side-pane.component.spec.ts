@@ -102,7 +102,19 @@ describe('ChartSidePaneComponent (US02b inputs/outputs)', () => {
     expect(el.querySelector('.tree-title')!.textContent).toContain('News · EUR / USD');
     const item = el.querySelector('.news-list li') as HTMLElement;
     expect(item.textContent).toContain('ECB holds');
-    item.click();
+    const analysis = item.querySelector('button')!;
+    expect(analysis.getAttribute('aria-label')).toBe('Analyse ECB holds');
+    expect(item.querySelector('a')).toBeNull();
+    analysis.click();
     expect(picked).toEqual([article]);
+
+    set('articles', [{ ...article, url: 'https://example.org/news' }]);
+    fixture.detectChanges();
+    const source = item.querySelector('a')!;
+    expect(source.textContent).toContain('Reuters');
+    expect(source.href).toBe('https://example.org/news');
+    source.addEventListener('click', (event) => event.preventDefault());
+    source.click();
+    expect(picked).toHaveLength(1);
   });
 });

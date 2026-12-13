@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -64,6 +66,8 @@ type DirectionChip = 'all' | TradeDirection;
   selector: 'app-signals-page',
   standalone: true,
   imports: [
+    BackdropClickDirective,
+    ModalA11yDirective,
     FormsModule,
     DatePipe,
     DecimalPipe,
@@ -404,13 +408,14 @@ type DirectionChip = 'all' | TradeDirection;
       <!-- Detail modal: header (what / when), optional outcome banner, then the chart beside a
            compact trade-plan panel; actions in a quiet footer. All times are UTC. -->
       @if (selectedDetail(); as s) {
-        <div class="sd-backdrop" (click)="selectedDetail.set(null)">
+        <div class="sd-backdrop" (appBackdropClick)="selectedDetail.set(null)">
           <aside
             class="sd"
-            (click)="$event.stopPropagation()"
             role="dialog"
             aria-modal="true"
             aria-labelledby="sd-title"
+            appModalA11y
+            (dismiss)="selectedDetail.set(null)"
           >
             <header class="sd-head">
               <div class="sd-titles">
@@ -1785,7 +1790,8 @@ export class SignalsPageComponent {
       if (failed) parts.push(`${failed} failed to reach the engine`);
       const msg = parts.join(' — ');
       if (ok === total) this.notifications.success(msg);
-      else if (ok === 0 && parked === 0) this.notifications.error(`Could not ${actionNoun}: ${msg}`);
+      else if (ok === 0 && parked === 0)
+        this.notifications.error(`Could not ${actionNoun}: ${msg}`);
       else this.notifications.warning(msg);
       this.dataTable()?.loadData();
       this.loadRecent();

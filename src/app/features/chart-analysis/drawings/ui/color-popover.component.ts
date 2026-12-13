@@ -1,3 +1,5 @@
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { TV_PALETTE, formatColor, parseColor } from './colors';
 
@@ -7,10 +9,18 @@ import { TV_PALETTE, formatColor, parseColor } from './colors';
  * can preview live.
  */
 @Component({
+  imports: [ClickBoundaryDirective, ModalA11yDirective],
   selector: 'app-color-popover',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="cp" (click)="$event.stopPropagation()" (pointerdown)="$event.stopPropagation()">
+    <div
+      class="cp"
+      appClickBoundary
+      appModalA11y
+      [appModalA11yTrap]="false"
+      (dismiss)="dismissed.emit()"
+      (pointerdown)="$event.stopPropagation()"
+    >
       @for (row of palette; track $index) {
         <div class="cp-row" [class.cp-gap]="$index === 2">
           @for (c of row; track c) {
@@ -57,37 +67,98 @@ import { TV_PALETTE, formatColor, parseColor } from './colors';
       background: var(--tv-bg, #fff);
       color: var(--tv-ink, #131722);
       border-radius: 6px;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2), 0 0 0 1px var(--tv-line, #e0e3eb);
+      box-shadow:
+        0 2px 4px rgba(0, 0, 0, 0.2),
+        0 0 0 1px var(--tv-line, #e0e3eb);
     }
-    .cp-row { display: flex; gap: 2px; margin-bottom: 2px; }
-    .cp-gap { margin-top: 8px; }
+    .cp-row {
+      display: flex;
+      gap: 2px;
+      margin-bottom: 2px;
+    }
+    .cp-gap {
+      margin-top: 8px;
+    }
     .cp-swatch {
-      width: 18px; height: 18px; padding: 0; border-radius: 2px;
-      border: 1px solid rgba(0, 0, 0, 0.08); cursor: pointer;
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      border-radius: 2px;
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      cursor: pointer;
     }
-    .cp-swatch:hover { transform: scale(1.15); }
-    .cp-swatch.on { outline: 2px solid var(--tv-blue, #2962ff); outline-offset: 1px; }
-    .cp-sep { height: 1px; background: var(--tv-line, #e0e3eb); margin: 10px 0; }
-    .cp-custom { display: flex; align-items: center; gap: 8px; }
+    .cp-swatch:hover {
+      transform: scale(1.15);
+    }
+    .cp-swatch.on {
+      outline: 2px solid var(--tv-blue, #2962ff);
+      outline-offset: 1px;
+    }
+    .cp-sep {
+      height: 1px;
+      background: var(--tv-line, #e0e3eb);
+      margin: 10px 0;
+    }
+    .cp-custom {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
     .cp-plus {
-      position: relative; width: 22px; height: 22px; border-radius: 4px;
-      border: 1px dashed var(--tv-muted, #787b86); display: inline-flex;
-      align-items: center; justify-content: center; cursor: pointer; color: var(--tv-muted, #787b86);
+      position: relative;
+      width: 22px;
+      height: 22px;
+      border-radius: 4px;
+      border: 1px dashed var(--tv-muted, #787b86);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--tv-muted, #787b86);
       /* the invisible colour input must not reach past the "+": mobile browsers size form inputs themselves */
       overflow: hidden;
     }
     .cp-plus input {
-      position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0;
-      margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      opacity: 0;
+      cursor: pointer;
     }
-    .cp-current { width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--tv-line, #e0e3eb); }
-    .cp-opacity { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; }
-    .cp-opacity input { flex: 1; accent-color: var(--cp-color); }
-    .cp-label, .cp-pct { color: var(--tv-muted, #787b86); }
-    .cp-pct { width: 34px; text-align: right; }
+    .cp-current {
+      width: 22px;
+      height: 22px;
+      border-radius: 4px;
+      border: 1px solid var(--tv-line, #e0e3eb);
+    }
+    .cp-opacity {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 12px;
+    }
+    .cp-opacity input {
+      flex: 1;
+      accent-color: var(--cp-color);
+    }
+    .cp-label,
+    .cp-pct {
+      color: var(--tv-muted, #787b86);
+    }
+    .cp-pct {
+      width: 34px;
+      text-align: right;
+    }
   `,
 })
 export class ColorPopoverComponent {
+  readonly dismissed = output<void>();
   readonly value = input<string | null>(null);
   readonly showOpacity = input(true);
   readonly changed = output<string>();

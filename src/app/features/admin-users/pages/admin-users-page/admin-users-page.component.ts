@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -29,6 +30,7 @@ type RolesState = { id: number; username: string; selected: Set<number> };
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     FormsModule,
     DatePipe,
     PageHeaderComponent,
@@ -303,7 +305,7 @@ type RolesState = { id: number; username: string; selected: Set<number> };
     <!-- Edit profile panel. Escape + focus come from appModalA11y; before it, an open panel
          ignored Escape and sat over the row's other buttons. -->
     @if (editState(); as ed) {
-      <div class="overlay" (click)="editState.set(null)">
+      <div class="overlay" (appBackdropClick)="editState.set(null)">
         <div
           class="panel"
           role="dialog"
@@ -311,7 +313,6 @@ type RolesState = { id: number; username: string; selected: Set<number> };
           aria-labelledby="admin-user-edit-title"
           appModalA11y
           (dismiss)="editState.set(null)"
-          (click)="$event.stopPropagation()"
         >
           <header class="panel-head">
             <h3 id="admin-user-edit-title">Edit profile</h3>
@@ -354,7 +355,7 @@ type RolesState = { id: number; username: string; selected: Set<number> };
 
     <!-- Manage roles panel -->
     @if (rolesState(); as rs) {
-      <div class="overlay" (click)="rolesState.set(null)">
+      <div class="overlay" (appBackdropClick)="rolesState.set(null)">
         <div
           class="panel"
           role="dialog"
@@ -362,7 +363,6 @@ type RolesState = { id: number; username: string; selected: Set<number> };
           aria-labelledby="admin-user-roles-title"
           appModalA11y
           (dismiss)="rolesState.set(null)"
-          (click)="$event.stopPropagation()"
         >
           <header class="panel-head">
             <h3 id="admin-user-roles-title">Manage roles · &#64;{{ rs.username }}</h3>

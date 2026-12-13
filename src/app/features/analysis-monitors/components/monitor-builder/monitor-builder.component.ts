@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -55,14 +56,13 @@ interface ConditionRow {
   selector: 'app-monitor-builder',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, ModalA11yDirective],
+  imports: [BackdropClickDirective, FormsModule, DatePipe, ModalA11yDirective],
   template: `
     <!-- appModalA11y: Escape closes it wherever focus is, focus starts on the first field and Tab
          stays inside; closing is held while the monitor is being armed. -->
-    <div class="backdrop" (click)="close()">
+    <div class="backdrop" (appBackdropClick)="close()">
       <div
         class="modal"
-        (click)="$event.stopPropagation()"
         role="dialog"
         aria-modal="true"
         [attr.aria-label]="seed() ? 'Duplicate monitor' : 'New monitor'"

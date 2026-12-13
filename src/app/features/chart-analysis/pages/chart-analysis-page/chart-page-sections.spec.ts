@@ -64,12 +64,16 @@ function events(opts: { replay?: boolean; shown?: Bar[] } = {}) {
 }
 
 describe('ChartEventsState', () => {
-  it('loads the pair\'s two currencies at the chart\'s importance and holds them for the symbol', async () => {
+  it("loads the pair's two currencies at the chart's importance and holds them for the symbol", async () => {
     const { state, eventsFeed, marks } = events();
     expect(state.pairCurrencies()).toEqual(['EUR', 'USD']);
     state.loadEvents();
     expect(eventsFeed.load).toHaveBeenCalledWith(
-      expect.objectContaining({ currencies: ['EUR', 'USD'], minImpact: 'Medium', symbol: 'EURUSD' }),
+      expect.objectContaining({
+        currencies: ['EUR', 'USD'],
+        minImpact: 'Medium',
+        symbol: 'EURUSD',
+      }),
     );
     await Promise.resolve();
     await Promise.resolve();
@@ -106,7 +110,9 @@ describe('ChartEventsState', () => {
   });
 
   it('the blackout chip says what it shades before the window is known', () => {
-    expect(events().state.blackoutTitle()).toBe('Shade the news blackout around high-impact events');
+    expect(events().state.blackoutTitle()).toBe(
+      'Shade the news blackout around high-impact events',
+    );
   });
 });
 
@@ -158,7 +164,7 @@ describe('ChartNewsPane', () => {
     expect(chartPanels.toggle).toHaveBeenCalledWith('notes');
   });
 
-  it('the calendar lists the pair\'s two currencies for FX', () => {
+  it("the calendar lists the pair's two currencies for FX", () => {
     expect(news().pane.calendarCurrencies()).toEqual(['EUR', 'USD']);
   });
 
@@ -183,7 +189,9 @@ describe('ChartNewsPane', () => {
 });
 
 function alerts(query = new BehaviorSubject<ParamMap>(convertToParamMap({}))) {
-  const contextMenu = signal<{ price?: number | null; level?: { price: number } | null } | null>(null);
+  const contextMenu = signal<{ price?: number | null; level?: { price: number } | null } | null>(
+    null,
+  );
   const openMenu = signal<string | null>(null);
   const notify = { success: vi.fn(), error: vi.fn(), warning: vi.fn() };
   const deps: ChartAlertsControllerDeps = {
@@ -223,7 +231,7 @@ describe('ChartAlertsController', () => {
     expect(contextMenu()).toBeNull();
   });
 
-  it('an alert at a derived level uses the level\'s exact price', () => {
+  it("an alert at a derived level uses the level's exact price", () => {
     const { c, contextMenu, openMenu } = alerts();
     contextMenu.set({ price: 1.2, level: { price: 1.08425 } });
     c.createAlertAtLevel();
@@ -243,7 +251,9 @@ describe('ChartAlertsController', () => {
     openMenu.set('alert');
     c.onAlertSaved();
     expect(openMenu()).toBeNull();
-    expect(notify.success).toHaveBeenCalledWith('Alert set — it fires when price crosses the level.');
+    expect(notify.success).toHaveBeenCalledWith(
+      'Alert set — it fires when price crosses the level.',
+    );
   });
 
   it('a bell link (?alert= / ?scriptAlert=) opens the manager on it; closing clears both', () => {
@@ -279,11 +289,19 @@ function layout(opts: { confirm?: boolean; name?: string | null; studies?: numbe
   };
   const dialogs = {
     ask: vi.fn(() =>
-      Promise.resolve(opts.name === null ? { choice: null, text: '' } : { choice: 'ok', text: opts.name ?? 'Mine' }),
+      Promise.resolve(
+        opts.name === null
+          ? { choice: null, text: '' }
+          : { choice: 'ok', text: opts.name ?? 'Mine' },
+      ),
     ),
     confirm: vi.fn(() => Promise.resolve(opts.confirm ?? false)),
   };
-  const layoutStore = { saveTemplate: vi.fn(), instantiate: vi.fn(() => []), removeTemplate: vi.fn() };
+  const layoutStore = {
+    saveTemplate: vi.fn(),
+    instantiate: vi.fn(() => []),
+    removeTemplate: vi.fn(),
+  };
   const notify = { success: vi.fn(), error: vi.fn() };
   const deps: ChartLayoutActionsDeps = {
     layoutMenuOpen,
@@ -298,7 +316,15 @@ function layout(opts: { confirm?: boolean; name?: string | null; studies?: numbe
     dialogs: dialogs as never,
     notify: notify as never,
   };
-  return { a: new ChartLayoutActions(deps), deps, workspace, dialogs, layoutStore, notify, layoutMenuOpen };
+  return {
+    a: new ChartLayoutActions(deps),
+    deps,
+    workspace,
+    dialogs,
+    layoutStore,
+    notify,
+    layoutMenuOpen,
+  };
 }
 
 describe('ChartLayoutActions', () => {
@@ -323,7 +349,9 @@ describe('ChartLayoutActions', () => {
     no.a.removeLayout(3, new Event('click'));
     await Promise.resolve();
     await Promise.resolve();
-    expect(no.dialogs.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Delete layout “Scalping”?' }));
+    expect(no.dialogs.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Delete layout “Scalping”?' }),
+    );
     expect(no.workspace.remove).not.toHaveBeenCalled();
     const yes = layout({ confirm: true });
     yes.a.removeLayout(3, new Event('click'));
@@ -360,7 +388,15 @@ describe('ChartFundamentalsLoader', () => {
       surpriseIndex: vi.fn(),
     };
     const l = new ChartFundamentalsLoader({
-      paneScope: () => ({ symbol: 'EURUSD', kind: 'fx', perpetual: false, sourceId: null, futureRoot: null, currencies: ['EUR', 'USD'] }) as never,
+      paneScope: () =>
+        ({
+          symbol: 'EURUSD',
+          kind: 'fx',
+          perpetual: false,
+          sourceId: null,
+          futureRoot: null,
+          currencies: ['EUR', 'USD'],
+        }) as never,
       bars: () => [],
       scriptError: () => scriptError,
       fundamentals: fundamentals as never,
@@ -380,17 +416,26 @@ describe('ChartFundamentalsLoader', () => {
 
   it('the FX rate differential is drawn as base − quote', () => {
     const { l, fundamentals } = loader();
-    l.load([{ uid: 'r1', defId: 'fund:rate-differential', params: {} } as unknown as ActiveIndicator], 'EURUSD');
+    l.load(
+      [{ uid: 'r1', defId: 'fund:rate-differential', params: {} } as unknown as ActiveIndicator],
+      'EURUSD',
+    );
     expect(fundamentals.rateDifferential).toHaveBeenCalledWith('EURUSD');
     expect(l.panes()).toEqual([
-      { uid: 'r1', lines: [{ title: 'EUR−USD rate %', color: '#2962FF', points: [{ time: 1, value: 0.5 }] }] },
+      {
+        uid: 'r1',
+        lines: [{ title: 'EUR−USD rate %', color: '#2962FF', points: [{ time: 1, value: 0.5 }] }],
+      },
     ]);
   });
 
   it('a pane that fails says so on the error line and stays empty', () => {
     const { l, fundamentals, scriptError } = loader();
     fundamentals.rateDifferential.mockReturnValue(throwError(() => new Error('down')) as never);
-    l.load([{ uid: 'r1', defId: 'fund:rate-differential', params: {} } as unknown as ActiveIndicator], 'EURUSD');
+    l.load(
+      [{ uid: 'r1', defId: 'fund:rate-differential', params: {} } as unknown as ActiveIndicator],
+      'EURUSD',
+    );
     expect(scriptError()).toMatch(/: down$/);
     expect(l.panes()).toEqual([{ uid: 'r1', lines: [] }]);
   });
@@ -450,7 +495,10 @@ describe('ChartSeriesAdjustments', () => {
     TestBed.tick();
     await Promise.resolve();
     expect(futuresRolls.rolls).toHaveBeenCalledWith('ES');
-    expect(a.seriesOptions()?.continuous).toEqual({ adjusted: true, rollsNote: 'no rolls recorded yet' });
+    expect(a.seriesOptions()?.continuous).toEqual({
+      adjusted: true,
+      rollsNote: 'no rolls recorded yet',
+    });
   });
 });
 
@@ -463,8 +511,18 @@ describe('ChartSymbolSearch', () => {
           open: () => true,
           query: () => query,
           symbols: () => [
-            { symbol: 'EURUSD', baseCurrency: 'EUR', quoteCurrency: 'USD', assetClass: 'Fx' } as never,
-            { symbol: 'GBPUSD', baseCurrency: 'GBP', quoteCurrency: 'USD', assetClass: 'Fx' } as never,
+            {
+              symbol: 'EURUSD',
+              baseCurrency: 'EUR',
+              quoteCurrency: 'USD',
+              assetClass: 'Fx',
+            } as never,
+            {
+              symbol: 'GBPUSD',
+              baseCurrency: 'GBP',
+              quoteCurrency: 'USD',
+              assetClass: 'Fx',
+            } as never,
           ],
           selectSymbol,
           instruments: {
@@ -481,7 +539,9 @@ describe('ChartSymbolSearch', () => {
 
   it('lists the pairs while the engine has no instrument master, with an FX description', () => {
     const { s } = search();
-    expect(s.filteredSymbols().map((r) => r.symbol)).toEqual(expect.arrayContaining(['EURUSD', 'GBPUSD']));
+    expect(s.filteredSymbols().map((r) => r.symbol)).toEqual(
+      expect.arrayContaining(['EURUSD', 'GBPUSD']),
+    );
     expect(s.symbolClasses()).toEqual([]);
     expect(s.symbolDescription('AUDCAD', 'AUDCAD')).toBe('AUD/CAD');
     expect(s.symbolDescription('AAPL', 'Apple Inc.')).toBe('Apple Inc.');
@@ -499,7 +559,7 @@ describe('ChartTimeNavigator', () => {
     const host = {
       fitContent: vi.fn(),
       setVisibleRange: vi.fn(() => true),
-      pickPoint: vi.fn(() => Promise.resolve({ time: 2 * H })),
+      pickPoint: vi.fn(() => Promise.resolve({ time: 2 * H, price: 1.1 })),
       cancelPick: vi.fn(),
     };
     const active = signal(false);
@@ -552,7 +612,7 @@ describe('ChartTimeNavigator', () => {
   it('go-to-date centres the day on the chart', async () => {
     const { n, host } = nav();
     await n.goToDate('2026-11-02');
-    const [from, to] = (host.setVisibleRange.mock.calls[0] as unknown as [number, number]);
+    const [from, to] = host.setVisibleRange.mock.calls[0] as unknown as [number, number];
     expect((from + to) / 2).toBe(Date.UTC(2026, 10, 2));
   });
 
@@ -577,7 +637,7 @@ describe('ChartTimeNavigator', () => {
     expect(stopReplayRuns).toHaveBeenCalled();
   });
 
-  it('the head label is the head bar\'s', () => {
+  it("the head label is the head bar's", () => {
     expect(nav().n.replayTime()).toBe(`bar@${5 * H}`);
   });
 });
@@ -609,7 +669,10 @@ describe('ChartTradeTimeline', () => {
   });
 
   it('a strategy trading another symbol is named, not drawn over this one', () => {
-    const { t } = timeline(7, { status: true, data: { symbol: 'GBPUSD', notes: [], events: [], trades: [] } });
+    const { t } = timeline(7, {
+      status: true,
+      data: { symbol: 'GBPUSD', notes: [], events: [], trades: [] },
+    });
     t.show.set(true);
     TestBed.tick();
     expect(t.info()).toBe('The strategy trades GBPUSD, not EURUSD.');

@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -26,8 +27,6 @@ import {
   BacktestStatus,
   BacktestStatusName,
   BacktestSweepCurve,
-  ConfidenceBucketCohort,
-  DirectionCohort,
   GUARD_KNOB_META,
   GridSampling,
   LlmBacktestPoint,
@@ -36,7 +35,6 @@ import {
   MultiSampleResult,
   MultiSampleStability,
   SweepCurvePoint,
-  TimeOfDayCohort,
 } from '@core/services/llm-backtest.service';
 import {
   AnalyzeSignalSensitivityResultDto,
@@ -85,6 +83,7 @@ const OUTCOME_FILTERS = [
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     ModalA11yDirective,
     CurrencyPipe,
     DatePipe,
@@ -764,7 +763,9 @@ const OUTCOME_FILTERS = [
                 </div>
                 <div class="kpi">
                   <span class="kpi-label">Profit factor</span>
-                  <span class="kpi-value" [title]="pfTitle(sr.aggregate.profitFactor)">{{ pf(sr.aggregate.profitFactor) }}</span>
+                  <span class="kpi-value" [title]="pfTitle(sr.aggregate.profitFactor)">{{
+                    pf(sr.aggregate.profitFactor)
+                  }}</span>
                   <span class="kpi-sub"
                     >payoff {{ sr.riskMetrics.payoffRatio | number: '1.2-2' }}</span
                   >
@@ -1090,7 +1091,7 @@ const OUTCOME_FILTERS = [
       />
 
       @if (confirmCancel()) {
-        <div class="modal-scrim" (click)="closeCancelConfirm()">
+        <div class="modal-scrim" (appBackdropClick)="closeCancelConfirm()">
           <div
             class="modal-card"
             role="dialog"
@@ -1098,7 +1099,6 @@ const OUTCOME_FILTERS = [
             aria-labelledby="bt-detail-cancel-title"
             appModalA11y
             (dismiss)="closeCancelConfirm()"
-            (click)="$event.stopPropagation()"
           >
             <div class="modal-header"><h2 id="bt-detail-cancel-title">Cancel this run?</h2></div>
             <div class="modal-body">

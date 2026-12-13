@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -49,8 +51,9 @@ const SUMMARY_WINDOW = 200;
   selector: 'app-auto-tune-proposals-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown.escape)': 'cancel()' },
   imports: [
+    BackdropClickDirective,
+    ModalA11yDirective,
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -251,10 +254,19 @@ const SUMMARY_WINDOW = 200;
       }
 
       @if (pending(); as p) {
-        <div class="modal-overlay" (click)="cancel()">
-          <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+        <div class="modal-overlay" (appBackdropClick)="cancel()">
+          <div
+            class="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="proposal-decision-title"
+            appModalA11y
+            (dismiss)="cancel()"
+          >
             <header class="modal-head">
-              <h2>{{ p.kind === 'apply' ? 'Apply proposal' : 'Reject proposal' }}</h2>
+              <h2 id="proposal-decision-title">
+                {{ p.kind === 'apply' ? 'Apply proposal' : 'Reject proposal' }}
+              </h2>
               <button type="button" class="close-btn" (click)="cancel()" aria-label="Close">
                 ×
               </button>
@@ -287,7 +299,9 @@ const SUMMARY_WINDOW = 200;
               </label>
             }
             <footer class="modal-foot">
-              <button type="button" class="btn btn-secondary" (click)="cancel()">Cancel</button>
+              <button type="button" class="btn btn-secondary" (click)="cancel()" data-autofocus>
+                Cancel
+              </button>
               <button
                 type="button"
                 class="btn btn-primary"

@@ -6,6 +6,7 @@ import { NotificationService } from '@core/notifications/notification.service';
 import { AnalysisMonitorsService } from '@core/services/analysis-monitors.service';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 
+import type { CreateMonitorRequest } from './analysis-monitors.types';
 import { MonitorBuilderComponent } from './components/monitor-builder/monitor-builder.component';
 import {
   INVALIDATION_ALREADY_TRUE_LEAD,
@@ -41,7 +42,7 @@ describe('monitor builder arms in two steps', () => {
   ) {
     const queue = [...answers];
     const monitors = {
-      create: vi.fn(() => of(queue.shift())),
+      create: vi.fn((_body: CreateMonitorRequest) => of(queue.shift())),
       metrics: vi.fn(() => of({ status: true, data: [] })),
     };
     TestBed.resetTestingModule();

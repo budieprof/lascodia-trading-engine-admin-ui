@@ -58,24 +58,39 @@ import type { DaemonCloneMt5Response, DaemonInstallDto } from '@core/api/api.typ
           [attr.data-active]="stage() === 1"
           [attr.data-done]="stage() > 1"
           [attr.data-reachable]="canJumpTo(1)"
-          (click)="jumpTo(1)"
         >
-          1 · Clone bundle
+          <button
+            type="button"
+            [disabled]="!canJumpTo(1)"
+            [attr.aria-current]="stage() === 1 ? 'step' : null"
+            (click)="jumpTo(1)"
+          >
+            1 · Clone bundle
+          </button>
         </li>
         <li
           [attr.data-active]="stage() === 2"
           [attr.data-done]="stage() > 2"
           [attr.data-reachable]="canJumpTo(2)"
-          (click)="jumpTo(2)"
         >
-          2 · Manual MT5 setup
+          <button
+            type="button"
+            [disabled]="!canJumpTo(2)"
+            [attr.aria-current]="stage() === 2 ? 'step' : null"
+            (click)="jumpTo(2)"
+          >
+            2 · Manual MT5 setup
+          </button>
         </li>
-        <li
-          [attr.data-active]="stage() === 3"
-          [attr.data-reachable]="canJumpTo(3)"
-          (click)="jumpTo(3)"
-        >
-          3 · Register install
+        <li [attr.data-active]="stage() === 3" [attr.data-reachable]="canJumpTo(3)">
+          <button
+            type="button"
+            [disabled]="!canJumpTo(3)"
+            [attr.aria-current]="stage() === 3 ? 'step' : null"
+            (click)="jumpTo(3)"
+          >
+            3 · Register install
+          </button>
         </li>
       </ol>
 
@@ -254,8 +269,15 @@ import type { DaemonCloneMt5Response, DaemonInstallDto } from '@core/api/api.typ
         font-size: 12px;
         color: var(--text-secondary);
       }
-      .steps li {
+      .steps button {
         padding: 4px 8px;
+        background: none;
+        border: 0;
+        font: inherit;
+        color: inherit;
+        cursor: inherit;
+      }
+      .steps li {
         border-radius: 4px;
         cursor: not-allowed; /* default: not reachable */
         user-select: none;

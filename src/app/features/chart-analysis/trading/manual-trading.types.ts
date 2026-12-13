@@ -7,7 +7,7 @@
 export type TicketMode = 'Paper' | 'Live';
 export type TicketDirection = 'Buy' | 'Sell';
 
-/** The body of both ticket endpoints. No lot field: lots come from the account's risk profile. */
+/** The preview fields; the service adds submissionId only for a manual POST. Lots come from the risk profile. */
 export interface ManualTradeRequest {
   tradingAccountId: number;
   symbol: string;
@@ -112,7 +112,8 @@ export interface ManualTradeResult {
   tradeSignalId: number | null;
   paperExecutionId: number | null;
   manualStrategyId: number;
-  preview: ManualTradePreview;
+  /** A replay returns the original ids without a stale dry run. */
+  preview: ManualTradePreview | null;
   message: string;
 }
 

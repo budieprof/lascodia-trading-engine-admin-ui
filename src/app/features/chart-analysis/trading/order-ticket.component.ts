@@ -15,13 +15,15 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { NotificationService } from '@core/notifications/notification.service';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { AccountScopeService } from '@core/scope/account-scope.service';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ALGORITHMS, ALGORITHM_HELP } from '@features/execution/execution.logic';
 import type { ExecutionAlgorithm } from '@features/execution/execution.types';
 
 import type { LiveQuote } from '../overlays/trade-layer';
-import { ManualTradingService } from './manual-trading.service';
+import { manualSubmissionWarning, ManualTradingService } from './manual-trading.service';
 import type {
   ManualTradePreview,
   ManualTradeResult,
@@ -76,7 +78,12 @@ const PREVIEW_REFRESH_MS = 10_000;
         <strong>{{ symbol() }}</strong>
         <span class="ticket-sub">manual order</span>
         <!-- UI05: which route this ticket is — always visible. -->
-        <span class="route-badge" data-testid="ticket-route" title="Sent as a manual signal to the MT5 EA">MT5 broker</span>
+        <span
+          class="route-badge"
+          data-testid="ticket-route"
+          title="Sent as a manual signal to the MT5 EA"
+          >MT5 broker</span
+        >
         <button
           type="button"
           class="ticket-x"
@@ -339,20 +346,22 @@ const PREVIEW_REFRESH_MS = 10_000;
       }
 
       <footer class="ticket-foot">
+        <small data-testid="ticket-context">{{ organisation() }} · {{ state().mode }} · MT5</small>
         @if (confirmLive(); as c) {
           <p class="ticket-live-warn" data-testid="ticket-live-confirm">
             Live {{ c.direction }} {{ c.lots }} lots {{ symbol() }} on {{ c.accountType }} account
             {{ c.account }}. {{ c.accountType === 'Real' ? 'Real money.' : '' }} The engine checks
             it again, then Tier 1 and the account risk check.
             @if ((state().algorithm ?? 'Direct') !== 'Direct') {
-              Executed through {{ state().algorithm }}: child orders, each checked again before the EA sends it.
+              Executed through {{ state().algorithm }}: child orders, each checked again before the
+              EA sends it.
             }
           </p>
           <button type="button" (click)="confirmLive.set(null)">Back</button>
           <button
             type="button"
             class="submit live"
-            [disabled]="submitting()"
+            [disabled]="!canSubmit()"
             (click)="submit()"
             data-testid="ticket-confirm"
           >
@@ -375,7 +384,7 @@ const PREVIEW_REFRESH_MS = 10_000;
             }
           </button>
           @if (submitBlockedReason(); as why) {
-            <p class="ticket-why" data-testid="ticket-why">{{ why }}</p>
+            <p class="ticket-why" role="status" data-testid="ticket-why">{{ why }}</p>
           }
         }
       </footer>
@@ -556,6 +565,18 @@ const PREVIEW_REFRESH_MS = 10_000;
 export class OrderTicketComponent {
   private readonly trading = inject(ManualTradingService);
   private readonly scope = inject(AccountScopeService);
+  private readonly auth = inject(AuthService);
+  readonly organisation = computed(() => this.auth.activeTenant()?.name ?? 'House');
+  private readonly originalTenant = this.auth.activeTenant()?.id;
+  readonly scopeProblem = computed(() => {
+    if (this.auth.activeTenant()?.id !== this.originalTenant)
+      return 'Organisation changed. Close this ticket and open a new one.';
+    if (!this.auth.hasPermission(Permission.AccessTrader)) return 'Trading permission is required.';
+    const id = this.state().accountId;
+    if (id !== null && !this.scope.accountIds().includes(id))
+      return 'This account is outside the current selection. Choose an account in scope.';
+    return null;
+  });
   private readonly notify = inject(NotificationService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -606,8 +627,8 @@ export class OrderTicketComponent {
 
   /** Accounts a ticket can be for: those with a live EA (paper tickets too — they are priced on that account). */
   readonly accounts = computed(() => {
-    const live = this.scope.liveAccounts();
-    return live.length > 0 ? live : this.scope.accounts();
+    const ids = this.scope.accountIds();
+    return this.scope.liveAccounts().filter((account) => ids.includes(account.id));
   });
 
   readonly digitsFormat = computed(() => `1.${this.precision()}-${this.precision()}`);
@@ -629,6 +650,7 @@ export class OrderTicketComponent {
   });
 
   readonly submitBlockedReason = computed(() => {
+    if (this.scopeProblem()) return this.scopeProblem();
     if (this.state().accountId === null) return 'Choose the account the ticket is for.';
     const entryProblem = ticketEntryProblem(this.state());
     if (entryProblem) return entryProblem;
@@ -665,7 +687,14 @@ export class OrderTicketComponent {
     effect((onCleanup) => {
       const request = ticketRequest(this.state(), this.symbol());
       this.confirmLive.set(null);
-      if (!request) return;
+      ++this.seq;
+      this.loading.set(false);
+      if (!request || this.scopeProblem()) {
+        this.preview.set(null);
+        this.previewKey.set(null);
+        this.previewChange.emit(null);
+        return;
+      }
       timer = setTimeout(() => this.runPreview(), PREVIEW_DEBOUNCE_MS);
       onCleanup(() => clearTimeout(timer));
     });
@@ -675,14 +704,13 @@ export class OrderTicketComponent {
     this.destroyRef.onDestroy(() => {
       clearInterval(refresh);
       clearTimeout(timer);
-      this.previewChange.emit(null);
     });
   }
 
   private seq = 0;
   private runPreview(): void {
     const request = ticketRequest(this.state(), this.symbol());
-    if (!request) return;
+    if (!request || this.scopeProblem()) return;
     const seq = ++this.seq;
     const key = JSON.stringify(request);
     this.loading.set(true);
@@ -693,10 +721,20 @@ export class OrderTicketComponent {
         next: (res) => {
           if (seq !== this.seq) return;
           this.loading.set(false);
-          if (!res?.status || !res.data) {
+          if (key !== this.ticketKey() || this.scopeProblem()) return;
+          if (
+            !res?.status ||
+            !res.data ||
+            res.data.account.id !== request.tradingAccountId ||
+            (res.data.canSubmit && res.data.mode !== request.mode)
+          ) {
             this.preview.set(null);
             this.previewKey.set(null);
-            this.previewError.set(res?.message || 'The engine could not check the ticket.');
+            this.previewError.set(
+              res?.status
+                ? 'The preview does not match this account or mode.'
+                : res?.message || 'The engine could not check the ticket.',
+            );
             this.previewChange.emit(null);
             return;
           }
@@ -709,6 +747,9 @@ export class OrderTicketComponent {
         error: () => {
           if (seq !== this.seq) return;
           this.loading.set(false);
+          this.previewKey.set(null);
+          this.preview.set(null);
+          this.previewChange.emit(null);
           this.previewError.set('The engine did not answer the ticket check.');
         },
       });
@@ -764,7 +805,10 @@ export class OrderTicketComponent {
 
   setAlgoNumber(field: 'algoMinutes' | 'algoSlices' | 'algoDisplayLots', raw: string): void {
     const v = Number(raw);
-    this.state.update((s) => ({ ...s, [field]: raw === '' || !Number.isFinite(v) || v <= 0 ? null : v }));
+    this.state.update((s) => ({
+      ...s,
+      [field]: raw === '' || !Number.isFinite(v) || v <= 0 ? null : v,
+    }));
   }
 
   setPrice(field: 'entry' | 'stop' | 'target', raw: string): void {
@@ -803,7 +847,7 @@ export class OrderTicketComponent {
     const key = JSON.stringify(request);
     // Only the exact ticket the engine just checked (and, live, the one the operator confirmed)
     // is sent: an edit after the confirm opened makes it stale, and it is asked again.
-    if (this.previewKey() !== key || !this.currentPreview()?.canSubmit) {
+    if (this.previewKey() !== key || !this.canSubmit()) {
       this.confirmLive.set(null);
       return;
     }
@@ -853,9 +897,10 @@ export class OrderTicketComponent {
           }
           this.notify.error(res?.message || 'The ticket was refused.');
         },
-        error: () => {
+        error: (error: unknown) => {
           this.submitting.set(false);
-          this.notify.error('The ticket was not sent — the engine did not answer.');
+          this.confirmLive.set(null);
+          this.notify.warning(manualSubmissionWarning(error));
         },
       });
   }

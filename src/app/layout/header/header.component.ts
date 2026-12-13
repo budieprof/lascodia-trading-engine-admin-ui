@@ -113,7 +113,7 @@ import { navIcon } from '../sidebar/nav-icons';
       </div>
     </header>
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       .header {

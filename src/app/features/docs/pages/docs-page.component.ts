@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -38,9 +40,16 @@ interface Zoomed {
   selector: 'app-docs-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, LucideDynamicIcon, DatePipe, DocMarkdownComponent],
+  imports: [
+    BackdropClickDirective,
+    ModalA11yDirective,
+    RouterLink,
+    LucideDynamicIcon,
+    DatePipe,
+    DocMarkdownComponent,
+  ],
   styleUrl: './docs.scss',
-  host: { '(window:scroll)': 'onScroll()', '(document:keydown.escape)': 'zoomed.set(null)' },
+  host: { '(window:scroll)': 'onScroll()' },
   template: `
     <div class="progress" aria-hidden="true"><span [style.width.%]="progress()"></span></div>
     <div class="page docs docs-guide">
@@ -167,7 +176,9 @@ interface Zoomed {
         role="dialog"
         aria-modal="true"
         [attr.aria-label]="z.alt"
-        (click)="zoomed.set(null)"
+        appModalA11y
+        (dismiss)="zoomed.set(null)"
+        (appBackdropClick)="zoomed.set(null)"
       >
         <figure>
           <img [src]="z.src" [alt]="z.alt" />
@@ -175,7 +186,9 @@ interface Zoomed {
             <figcaption>{{ z.caption }}</figcaption>
           }
         </figure>
-        <button type="button" class="lightbox-close" aria-label="Close">×</button>
+        <button type="button" class="lightbox-close" (click)="zoomed.set(null)" aria-label="Close">
+          ×
+        </button>
       </div>
     }
   `,

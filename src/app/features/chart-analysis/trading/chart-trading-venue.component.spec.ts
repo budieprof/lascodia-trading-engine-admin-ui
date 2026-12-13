@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Output } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -13,44 +13,12 @@ import {
 } from '@core/instruments/instrument-math';
 import type { InstrumentDto } from '@core/instruments/instrument.types';
 import { NotificationService } from '@core/notifications/notification.service';
-import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
-import { declareSignalIo } from '@shared/testing/jit-signal-io';
 
 import { instrumentFacts } from '../datafeed/instrument-facts';
 import { ChartTradingComponent } from './chart-trading.component';
 import { OrderTicketComponent } from './order-ticket.component';
 import { VenueOrderTicketComponent } from './venue-order-ticket.component';
 import { VenueTicketBus } from './venue-ticket-bus.service';
-
-declareSignalIo(ChartTradingComponent, {
-  inputs: [
-    'host',
-    'symbol',
-    'precision',
-    'facts',
-    'quote',
-    'positions',
-    'orders',
-    'accountIds',
-    'open',
-    'prefill',
-  ],
-  outputs: ['submitted', 'changed', 'openChange'],
-});
-declareSignalIo(OrderTicketComponent, {
-  inputs: ['symbol', 'precision', 'unitLabel', 'quote', 'state'],
-  outputs: ['closed', 'submitted', 'previewChange'],
-});
-// `state` is a model(): its change event is the model signal itself (the parent binds [(state)]).
-(Output as unknown as (alias?: string) => PropertyDecorator)('stateChange')(
-  OrderTicketComponent.prototype,
-  'state',
-);
-declareSignalIo(VenueOrderTicketComponent, {
-  inputs: ['instrument', 'quote', 'prefill'],
-  outputs: ['closed'],
-});
-declareSignalIo(ModalA11yDirective, { outputs: ['dismiss'] });
 
 /** The 26 live MT5 symbols (golden fixture, read-only SELECT 2026-10-24), as the engine's instruments endpoint serves them. */
 const LIVE =
@@ -119,7 +87,10 @@ describe('ChartTradingComponent — which ticket (multi-asset golden)', () => {
         provideHttpClientTesting(),
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
         { provide: NotificationService, useValue: notify },
-        { provide: AuthService, useValue: { hasPermission: () => false } },
+        {
+          provide: AuthService,
+          useValue: { activeTenant: () => null, hasPermission: () => false },
+        },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -149,6 +120,21 @@ describe('ChartTradingComponent — which ticket (multi-asset golden)', () => {
     expect(render(symbol)).toEqual({ fx: true, venue: false });
   });
 
+  it('discards the last broker preview when the ticket closes, including a toolbar close', () => {
+    render('EURUSD');
+    const chart = fixture.componentInstance;
+    const preview = { symbol: 'EURUSD', lots: 0.2 };
+    fixture.debugElement
+      .query(By.directive(OrderTicketComponent))
+      .triggerEventHandler('previewChange', preview);
+    expect(chart.ticketPreview()).toBe(preview);
+    fixture.componentRef.setInput('open', false);
+    fixture.detectChanges();
+    expect(chart.ticketPreview()).toBeNull();
+    expect(render('EURUSD').fx).toBe(true);
+    expect(chart.ticketPreview()).toBeNull();
+  });
+
   it('an exchange-traded contract gets the venue ticket', () => {
     expect(render('ESZ6')).toEqual({ fx: false, venue: true });
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
@@ -156,14 +142,16 @@ describe('ChartTradingComponent — which ticket (multi-asset golden)', () => {
     );
   });
 
-  it('UI05/FR01: every ticket wears its route — MT5 broker / the engine\'s route, never the catalogue exchange', () => {
+  it("UI05/FR01: every ticket wears its route — MT5 broker / the engine's route, never the catalogue exchange", () => {
     render('EURUSD');
     expect(
-      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="ticket-route"]')?.textContent,
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="ticket-route"]')
+        ?.textContent,
     ).toContain('MT5 broker');
     render('ESZ6');
     const badge =
-      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="ticket-route"]')?.textContent ?? '';
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="ticket-route"]')
+        ?.textContent ?? '';
     // No venue account is chosen in this fixture: the engine has not been asked, so no venue is named.
     expect(badge).not.toContain('CME');
     expect(badge).toMatch(/route/i);
@@ -195,14 +183,21 @@ describe('ChartTradingComponent — which ticket (multi-asset golden)', () => {
     expect(Number(price.value)).toBe(6001);
   });
 
-  it('FR07: the ladder\'s trading account rides the bus into the venue ticket', () => {
+  it("FR07: the ladder's trading account rides the bus into the venue ticket", () => {
     fixture.componentRef.setInput('symbol', 'ESZ6');
     fixture.detectChanges();
-    TestBed.inject(VenueTicketBus).open({ symbol: 'ESZ6', side: 'Buy', orderType: 'Limit', price: 6000, tradingAccountId: 42 });
+    TestBed.inject(VenueTicketBus).open({
+      symbol: 'ESZ6',
+      side: 'Buy',
+      orderType: 'Limit',
+      price: 6000,
+      tradingAccountId: 42,
+    });
     fixture.detectChanges();
     fixture.detectChanges();
-    const ticket = fixture.debugElement.query((d) => d.componentInstance instanceof VenueOrderTicketComponent)
-      ?.componentInstance as VenueOrderTicketComponent;
+    const ticket = fixture.debugElement.query(
+      (d) => d.componentInstance instanceof VenueOrderTicketComponent,
+    )?.componentInstance as VenueOrderTicketComponent;
     expect(ticket.prefill()?.tradingAccountId).toBe(42);
   });
 });

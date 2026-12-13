@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -67,10 +69,9 @@ import { ImportScriptButtonComponent } from '@features/scripting/components/impo
 @Component({
   selector: 'app-strategies-page',
   standalone: true,
-  // Escape closes the open overlay from anywhere: the overlays' own (keydown.escape) never fired
-  // because focus stays on the button that opened them and the dialog swallows keydown.
-  host: { '(document:keydown.escape)': 'onEscape()' },
   imports: [
+    BackdropClickDirective,
+    ModalA11yDirective,
     PageHeaderComponent,
     RefreshButtonComponent,
     DataTableComponent,
@@ -111,18 +112,15 @@ import { ImportScriptButtonComponent } from '@features/scripting/components/impo
             <div
               class="overlay"
               role="presentation"
-              tabindex="-1"
-              (click)="closeTemplatePanel()"
-              (keydown.escape)="closeTemplatePanel()"
+              (appBackdropClick)="!applyingTemplate() && closeTemplatePanel()"
             >
               <div
                 class="dialog"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="apply-template-title"
-                tabindex="-1"
-                (click)="$event.stopPropagation()"
-                (keydown)="$event.stopPropagation()"
+                appModalA11y
+                (dismiss)="!applyingTemplate() && closeTemplatePanel()"
               >
                 <header class="dialog-head">
                   <div>
@@ -205,6 +203,7 @@ import { ImportScriptButtonComponent } from '@features/scripting/components/impo
                     type="button"
                     class="btn btn-secondary"
                     (click)="closeTemplatePanel()"
+                    data-autofocus
                     [disabled]="applyingTemplate()"
                   >
                     Cancel
@@ -228,19 +227,14 @@ import { ImportScriptButtonComponent } from '@features/scripting/components/impo
 
           <!-- Risk-profile picker for bulk SetRiskProfile -->
           @if (showRiskPicker()) {
-            <div
-              class="overlay"
-              role="presentation"
-              (click)="closeRiskPicker()"
-              (keydown.escape)="closeRiskPicker()"
-              tabindex="-1"
-            >
+            <div class="overlay" role="presentation" (appBackdropClick)="closeRiskPicker()">
               <div
                 class="dialog"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="risk-picker-title"
-                (click)="$event.stopPropagation()"
+                appModalA11y
+                (dismiss)="closeRiskPicker()"
               >
                 <header class="dialog-head">
                   <div>
@@ -316,7 +310,12 @@ import { ImportScriptButtonComponent } from '@features/scripting/components/impo
                   }
                 </div>
                 <footer class="dialog-foot">
-                  <button type="button" class="btn btn-secondary" (click)="closeRiskPicker()">
+                  <button
+                    type="button"
+                    class="btn btn-secondary"
+                    (click)="closeRiskPicker()"
+                    data-autofocus
+                  >
                     Cancel
                   </button>
                 </footer>
@@ -716,7 +715,6 @@ import { ImportScriptButtonComponent } from '@features/scripting/components/impo
                 height="280px"
               />
             </div>
-
           } @else if (loadingPerformance()) {
             <div class="empty-monitor">
               <div class="spinner"></div>
@@ -737,91 +735,91 @@ import { ImportScriptButtonComponent } from '@features/scripting/components/impo
           <!-- Closed-trade charts: independent of the performance snapshot, so paper-stage strategies (no
                live snapshot yet) still get their paper/R equity curve. -->
           @if (selectedStrategyId() && !loadingPerformance()) {
-              <div class="monitor-curve-bar" role="group" aria-label="Closed-trade charts">
-                <span class="selector-label">Accounts</span>
-                <div class="seg">
-                  @for (k of monitorAccountKinds; track k) {
-                    <button
-                      type="button"
-                      class="seg-btn"
-                      [class.on]="monitorAccountKind() === k"
-                      [attr.aria-pressed]="monitorAccountKind() === k"
-                      (click)="setMonitorAccountKind(k)"
-                    >
-                      {{ k }}
-                    </button>
-                  }
-                </div>
-                <span class="selector-label">Unit</span>
-                <div class="seg">
-                  @for (u of monitorUnits; track u) {
-                    <button
-                      type="button"
-                      class="seg-btn"
-                      [class.on]="monitorUnit() === u"
-                      [attr.aria-pressed]="monitorUnit() === u"
-                      [title]="
-                        u === 'R'
-                          ? 'One point per trade decision at its mean R (decisions without a stop are left out)'
-                          : 'Realised P&L per closed position, account currency'
-                      "
-                      (click)="setMonitorUnit(u)"
-                    >
-                      {{ u }}
-                    </button>
-                  }
-                </div>
-                <span class="curve-scope">{{ monitorCurveScope() }}</span>
-                @if (monitorCurveMismatch(); as m) {
-                  <span class="curve-mismatch" role="status">{{ m }}</span>
+            <div class="monitor-curve-bar" role="group" aria-label="Closed-trade charts">
+              <span class="selector-label">Accounts</span>
+              <div class="seg">
+                @for (k of monitorAccountKinds; track k) {
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    [class.on]="monitorAccountKind() === k"
+                    [attr.aria-pressed]="monitorAccountKind() === k"
+                    (click)="setMonitorAccountKind(k)"
+                  >
+                    {{ k }}
+                  </button>
                 }
               </div>
-              <div class="chart-grid">
-                <app-chart-card
-                  title="Equity Curve"
-                  [subtitle]="
-                    (monitorCurveUnit() === 'R'
-                      ? 'Cumulative R of closed trades · '
-                      : 'Cumulative realised P&L of closed trades · ') + monitorCurveScope()
-                  "
-                  [options]="equityCurveOptions() ?? {}"
-                  [loading]="monitorTradesLoading()"
-                  [emptyMessage]="monitorChartEmpty(equityCurveOptions(), 'needs 2')"
-                  height="320px"
-                />
-                <app-chart-card
-                  title="Win Rate Over Time"
-                  [subtitle]="'Rolling ' + monitorWindow + '-trade win rate (P&L > 0)'"
-                  [options]="winRateOptions() ?? {}"
-                  [loading]="monitorTradesLoading()"
-                  [emptyMessage]="monitorChartEmpty(winRateOptions(), 'needs ' + (monitorWindow + 1))"
-                  height="320px"
-                />
-                <app-chart-card
-                  title="Profit Factor Trend"
-                  [subtitle]="
-                    'Rolling ' + monitorWindow + '-trade profit factor · gaps = no losing trade'
-                  "
-                  [options]="profitFactorOptions() ?? {}"
-                  [loading]="monitorTradesLoading()"
-                  [emptyMessage]="
-                    monitorChartEmpty(profitFactorOptions(), 'needs ' + (monitorWindow + 1))
-                  "
-                  height="320px"
-                />
-                <app-chart-card
-                  title="Monthly P&L"
-                  [subtitle]="
-                    monitorCurveUnit() === 'R'
-                      ? 'Sum of R per UTC month'
-                      : 'Realised P&L per UTC month (account currency)'
-                  "
-                  [options]="monthlyReturnsOptions() ?? {}"
-                  [loading]="monitorTradesLoading()"
-                  [emptyMessage]="monitorChartEmpty(monthlyReturnsOptions(), 'needs 1')"
-                  height="320px"
-                />
+              <span class="selector-label">Unit</span>
+              <div class="seg">
+                @for (u of monitorUnits; track u) {
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    [class.on]="monitorUnit() === u"
+                    [attr.aria-pressed]="monitorUnit() === u"
+                    [title]="
+                      u === 'R'
+                        ? 'One point per trade decision at its mean R (decisions without a stop are left out)'
+                        : 'Realised P&L per closed position, account currency'
+                    "
+                    (click)="setMonitorUnit(u)"
+                  >
+                    {{ u }}
+                  </button>
+                }
               </div>
+              <span class="curve-scope">{{ monitorCurveScope() }}</span>
+              @if (monitorCurveMismatch(); as m) {
+                <span class="curve-mismatch" role="status">{{ m }}</span>
+              }
+            </div>
+            <div class="chart-grid">
+              <app-chart-card
+                title="Equity Curve"
+                [subtitle]="
+                  (monitorCurveUnit() === 'R'
+                    ? 'Cumulative R of closed trades · '
+                    : 'Cumulative realised P&L of closed trades · ') + monitorCurveScope()
+                "
+                [options]="equityCurveOptions() ?? {}"
+                [loading]="monitorTradesLoading()"
+                [emptyMessage]="monitorChartEmpty(equityCurveOptions(), 'needs 2')"
+                height="320px"
+              />
+              <app-chart-card
+                title="Win Rate Over Time"
+                [subtitle]="'Rolling ' + monitorWindow + '-trade win rate (P&L > 0)'"
+                [options]="winRateOptions() ?? {}"
+                [loading]="monitorTradesLoading()"
+                [emptyMessage]="monitorChartEmpty(winRateOptions(), 'needs ' + (monitorWindow + 1))"
+                height="320px"
+              />
+              <app-chart-card
+                title="Profit Factor Trend"
+                [subtitle]="
+                  'Rolling ' + monitorWindow + '-trade profit factor · gaps = no losing trade'
+                "
+                [options]="profitFactorOptions() ?? {}"
+                [loading]="monitorTradesLoading()"
+                [emptyMessage]="
+                  monitorChartEmpty(profitFactorOptions(), 'needs ' + (monitorWindow + 1))
+                "
+                height="320px"
+              />
+              <app-chart-card
+                title="Monthly P&L"
+                [subtitle]="
+                  monitorCurveUnit() === 'R'
+                    ? 'Sum of R per UTC month'
+                    : 'Realised P&L per UTC month (account currency)'
+                "
+                [options]="monthlyReturnsOptions() ?? {}"
+                [loading]="monitorTradesLoading()"
+                [emptyMessage]="monitorChartEmpty(monthlyReturnsOptions(), 'needs 1')"
+                height="320px"
+              />
+            </div>
           }
         }
       </ui-tabs>
@@ -2099,11 +2097,6 @@ export class StrategiesPageComponent {
           this.notifications.error('Bulk update failed');
         },
       });
-  }
-
-  onEscape(): void {
-    if (this.showTemplatePanel() && !this.applyingTemplate()) this.closeTemplatePanel();
-    else if (this.showRiskPicker()) this.closeRiskPicker();
   }
 
   closeRiskPicker(): void {

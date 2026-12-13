@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -72,6 +74,8 @@ const EMPTY_SUMMARY: SpotAnalysisSummaryDto = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
+    ModalA11yDirective,
     CurrencyPipe,
     DatePipe,
     DecimalPipe,
@@ -391,8 +395,15 @@ const EMPTY_SUMMARY: SpotAnalysisSummaryDto = {
 
     <!-- Detail drawer — drill-down -->
     @if (selectedRow(); as r) {
-      <div class="drawer-backdrop" (click)="closeDetail()">
-        <aside class="drawer" (click)="$event.stopPropagation()" aria-label="Analysis detail">
+      <div class="drawer-backdrop" (appBackdropClick)="closeDetail()">
+        <aside
+          class="drawer"
+          aria-label="Analysis detail"
+          role="dialog"
+          aria-modal="true"
+          appModalA11y
+          (dismiss)="closeDetail()"
+        >
           <header class="drawer-head">
             <div>
               <h3>{{ r.symbol }} · {{ r.timeframe }}</h3>

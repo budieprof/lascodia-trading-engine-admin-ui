@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -49,6 +50,7 @@ interface DeltaRow {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     ModalA11yDirective,
     CurrencyPipe,
     DatePipe,
@@ -304,7 +306,7 @@ interface DeltaRow {
       }
 
       @if (showPromoteModal()) {
-        <div class="modal-backdrop" (click)="cancelPromote()">
+        <div class="modal-backdrop" (appBackdropClick)="cancelPromote()">
           <div
             class="modal"
             role="dialog"
@@ -312,7 +314,6 @@ interface DeltaRow {
             aria-labelledby="bt-promote-title"
             appModalA11y
             (dismiss)="cancelPromote()"
-            (click)="$event.stopPropagation()"
           >
             <h3 id="bt-promote-title">Confirm promotion</h3>
             <p>

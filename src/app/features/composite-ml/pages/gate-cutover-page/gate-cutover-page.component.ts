@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -37,6 +38,7 @@ function dotSegments(id: string): string[] {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     DatePipe,
     FormsModule,
     PageHeaderComponent,
@@ -160,11 +162,10 @@ function dotSegments(id: string): string[] {
       }
 
       @if (pendingFlip(); as p) {
-        <div class="modal-overlay" (click)="cancelFlip()">
+        <div class="modal-overlay" (appBackdropClick)="cancelFlip()">
           <!-- A consequential flip: focus starts on Cancel so Enter never confirms. -->
           <div
             class="modal"
-            (click)="$event.stopPropagation()"
             role="dialog"
             aria-modal="true"
             aria-labelledby="gate-cutover-title"

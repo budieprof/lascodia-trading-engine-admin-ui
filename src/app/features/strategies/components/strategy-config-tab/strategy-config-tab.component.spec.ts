@@ -28,14 +28,18 @@ declareSignalIo(StrategyConfigTabComponent, {
 declareSignalIo(StatusBadgeComponent, { inputs: ['status', 'type'] });
 
 @Component({ selector: 'app-strategy-script-card', standalone: true, template: '<i>script</i>' })
-class ScriptCardStub {
+class ScriptCardStubComponent {
   @Input() strategy: unknown;
   @Output() editRequested = new EventEmitter<void>();
   @Output() executionRequested = new EventEmitter<void>();
 }
 
-@Component({ selector: 'app-first-strategy-checklist', standalone: true, template: '<i>checklist</i>' })
-class ChecklistStub {
+@Component({
+  selector: 'app-first-strategy-checklist',
+  standalone: true,
+  template: '<i>checklist</i>',
+})
+class ChecklistStubComponent {
   @Input() strategy: unknown;
   @Input() backtests: unknown;
   @Input() canOperate: unknown;
@@ -61,7 +65,7 @@ function render(inputs: Record<string, unknown>) {
   TestBed.configureTestingModule({ imports: [StrategyConfigTabComponent] });
   TestBed.overrideComponent(StrategyConfigTabComponent, {
     remove: { imports: [StrategyScriptCardComponent, FirstStrategyChecklistComponent] },
-    add: { imports: [ScriptCardStub, ChecklistStub] },
+    add: { imports: [ScriptCardStubComponent, ChecklistStubComponent] },
   });
   const fixture = TestBed.createComponent(StrategyConfigTabComponent);
   for (const [k, v] of Object.entries(inputs)) fixture.componentRef.setInput(k, v);
@@ -115,10 +119,24 @@ describe('StrategyConfigTabComponent (U13 split, behaviour unchanged)', () => {
     const { el } = render({
       strategy: strategy({ parametersJson: null }),
       recentSignals: [
-        { id: 1, generatedAt: new Date().toISOString(), direction: 'Buy', entryPrice: 1.1, confidence: 0.81, status: 'Executed' },
+        {
+          id: 1,
+          generatedAt: new Date().toISOString(),
+          direction: 'Buy',
+          entryPrice: 1.1,
+          confidence: 0.81,
+          status: 'Executed',
+        },
       ],
       recentOrders: [
-        { id: 2, createdAt: new Date().toISOString(), orderType: 'Market', quantity: 0.1, price: 1.10005, status: 'Filled' },
+        {
+          id: 2,
+          createdAt: new Date().toISOString(),
+          orderType: 'Market',
+          quantity: 0.1,
+          price: 1.10005,
+          status: 'Filled',
+        },
       ],
     });
     const rows = el.querySelectorAll('.mini-table tbody tr');
@@ -141,10 +159,10 @@ describe('StrategyConfigTabComponent (U13 split, behaviour unchanged)', () => {
     cmp.editRequested.subscribe(() => events.push('edit'));
     cmp.executionRequested.subscribe(() => events.push('execution'));
     const stubs = fixture.debugElement;
-    const checklist = stubs.query((d) => d.componentInstance instanceof ChecklistStub)
-      .componentInstance as ChecklistStub;
-    const card = stubs.query((d) => d.componentInstance instanceof ScriptCardStub)
-      .componentInstance as ScriptCardStub;
+    const checklist = stubs.query((d) => d.componentInstance instanceof ChecklistStubComponent)
+      .componentInstance as ChecklistStubComponent;
+    const card = stubs.query((d) => d.componentInstance instanceof ScriptCardStubComponent)
+      .componentInstance as ScriptCardStubComponent;
     checklist.actionRequested.emit('backtest');
     card.editRequested.emit();
     card.executionRequested.emit();

@@ -26,7 +26,7 @@ declareSignalIo(ScriptLivePanelComponent, { inputs: ['strategyId', 'symbol', 'ti
 @Component({
   selector: 'app-strategy-report',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: '<div class="report-stub">{{ heading }}</div>',
 })
 class ReportStubComponent {
@@ -42,7 +42,7 @@ class ReportStubComponent {
 @Component({
   selector: 'app-ea-trade-chart-modal',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: '',
 })
 class TradeChartModalStubComponent {

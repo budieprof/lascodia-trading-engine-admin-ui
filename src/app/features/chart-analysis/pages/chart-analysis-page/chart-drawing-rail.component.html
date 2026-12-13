@@ -5,7 +5,8 @@
     class="rail-tool"
     [class.active]="tools.tool() === null"
     (click)="tools.selectTool(null)"
-    title="Cursor (Esc)" aria-label="Cursor (Esc)"
+    title="Cursor (Esc)"
+    aria-label="Cursor (Esc)"
   >
     <app-chart-icon name="arrow" [size]="24" />
   </button>
@@ -17,7 +18,8 @@
         class="rail-tool"
         [class.active]="tools.tool() === current.kind"
         (click)="tools.selectTool(current.kind)"
-        [title]="current.label" [attr.aria-label]="current.label"
+        [title]="current.label"
+        [attr.aria-label]="current.label"
       >
         <app-chart-icon [name]="current.kind" [size]="28" />
       </button>
@@ -27,7 +29,8 @@
           class="rail-caret"
           [class.active]="tools.railGroupActive(group)"
           (click)="tools.toggleRailFlyout(group.name, $event)"
-          [title]="group.title" [attr.aria-label]="group.title"
+          [title]="group.title"
+          [attr.aria-label]="group.title"
           [attr.aria-expanded]="tools.railFlyout() === group.name"
           aria-haspopup="menu"
         >
@@ -43,7 +46,8 @@
       class="rail-tool"
       [class.active]="tools.tool() === t.kind"
       (click)="tools.selectTool(t.kind)"
-      [title]="t.label" [attr.aria-label]="t.label"
+      [title]="t.label"
+      [attr.aria-label]="t.label"
     >
       <app-chart-icon [name]="t.kind" [size]="28" />
     </button>
@@ -58,7 +62,8 @@
       [title]="
         (tools.magnetStrength() === 'strong' ? 'Strong' : 'Weak') +
         ' magnet (M) — hold Ctrl/⌘ to invert while drawing'
-      " [attr.aria-label]="
+      "
+      [attr.aria-label]="
         (tools.magnetStrength() === 'strong' ? 'Strong' : 'Weak') +
         ' magnet (M) — hold Ctrl/⌘ to invert while drawing'
       "
@@ -70,7 +75,8 @@
       class="rail-caret"
       [class.active]="tools.magnet()"
       (click)="tools.toggleMagnetMenu($event)"
-      title="Magnet mode" aria-label="Magnet mode"
+      title="Magnet mode"
+      aria-label="Magnet mode"
       [attr.aria-expanded]="tools.magnetMenuOpen()"
       aria-haspopup="menu"
     >
@@ -82,7 +88,8 @@
     class="rail-tool"
     [class.active]="tools.stayInDrawing()"
     (click)="tools.toggleStayInDrawing()"
-    title="Stay in drawing mode" aria-label="Stay in drawing mode"
+    title="Stay in drawing mode"
+    aria-label="Stay in drawing mode"
     [attr.aria-pressed]="tools.stayInDrawing()"
   >
     <app-chart-icon name="draw-stay" [size]="28" />
@@ -93,7 +100,8 @@
     [class.active]="drawings.allLocked()"
     [disabled]="!drawings.visible().length"
     (click)="drawings.setLockAll(!drawings.allLocked())"
-    [title]="drawings.allLocked() ? 'Unlock all drawings' : 'Lock all drawings'" [attr.aria-label]="drawings.allLocked() ? 'Unlock all drawings' : 'Lock all drawings'"
+    [title]="drawings.allLocked() ? 'Unlock all drawings' : 'Lock all drawings'"
+    [attr.aria-label]="drawings.allLocked() ? 'Unlock all drawings' : 'Lock all drawings'"
   >
     <app-chart-icon [name]="drawings.allLocked() ? 'lock' : 'unlock'" [size]="28" />
   </button>
@@ -102,7 +110,8 @@
     class="rail-tool"
     [class.active]="drawings.hidden()"
     (click)="drawings.hidden.set(!drawings.hidden())"
-    [title]="drawings.hidden() ? 'Show all drawings' : 'Hide all drawings'" [attr.aria-label]="drawings.hidden() ? 'Show all drawings' : 'Hide all drawings'"
+    [title]="drawings.hidden() ? 'Show all drawings' : 'Hide all drawings'"
+    [attr.aria-label]="drawings.hidden() ? 'Show all drawings' : 'Hide all drawings'"
   >
     <app-chart-icon [name]="drawings.hidden() ? 'eye-off' : 'eye'" [size]="28" />
   </button>
@@ -112,7 +121,8 @@
     class="rail-tool"
     [disabled]="!drawings.visible().length"
     (click)="drawings.clearVisible()"
-    title="Remove all drawings on this chart" aria-label="Remove all drawings on this chart"
+    title="Remove all drawings on this chart"
+    aria-label="Remove all drawings on this chart"
   >
     <app-chart-icon name="trash" [size]="28" />
   </button>
@@ -123,7 +133,10 @@
     class="rail-flyout magnet-menu"
     [style.top.px]="tools.railFlyoutTop()"
     role="menu"
-    (click)="$event.stopPropagation()"
+    appClickBoundary
+    appModalA11y
+    [appModalA11yTrap]="false"
+    (dismiss)="tools.magnetMenuOpen.set(false)"
   >
     <button
       type="button"
@@ -151,7 +164,10 @@
     class="rail-flyout"
     role="menu"
     [style.top.px]="tools.railFlyoutTop()"
-    (click)="$event.stopPropagation()"
+    appClickBoundary
+    appModalA11y
+    [appModalA11yTrap]="false"
+    (dismiss)="tools.railFlyout.set(null)"
   >
     @for (sec of g.sections; track sec.title) {
       @if (!$first) {
@@ -174,12 +190,8 @@
             role="button"
             tabindex="-1"
             [class.on]="favorites.has(t.kind)"
-            [attr.aria-label]="
-              (favorites.has(t.kind) ? 'Remove from' : 'Add to') + ' favourites'
-            "
-            [title]="
-              favorites.has(t.kind) ? 'Remove from favourites' : 'Add to favourites'
-            "
+            [attr.aria-label]="(favorites.has(t.kind) ? 'Remove from' : 'Add to') + ' favourites'"
+            [title]="favorites.has(t.kind) ? 'Remove from favourites' : 'Add to favourites'"
             (click)="tools.toggleFavoriteTool(t.kind, $event)"
             >{{ favorites.has(t.kind) ? '★' : '☆' }}</span
           >

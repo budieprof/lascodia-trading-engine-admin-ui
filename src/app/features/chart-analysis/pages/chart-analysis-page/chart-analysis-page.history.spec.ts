@@ -23,7 +23,7 @@ function setup(older: Bar[]) {
     bars,
     resolution: () => '60',
     digits: () => 5,
-    symbolFacts: () => ({ pipSize: 0.0001, contractSize: 100_000 }),
+    symbolFacts: () => ({ pipSize: 0.0001, unitLabel: 'pips', valuePerPrice: 100_000 }),
     fetchIntrabar: () => Promise.resolve([]),
   });
   const historyStart = signal<string | null>(null);
@@ -49,7 +49,7 @@ function setup(older: Bar[]) {
     replayIndex: replay.index,
     historyStart,
     loadEvents,
-  } as Record<string, any>;
+  };
   return { p, feed, host };
 }
 

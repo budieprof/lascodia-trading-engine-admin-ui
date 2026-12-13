@@ -7,6 +7,8 @@ import {
   HOUR,
   MIN,
   RecClock,
+  currentExpiry,
+  manualWindowOpen,
   RecExpiryTone,
   expiryElapsedPct,
   expiryTone,
@@ -25,7 +27,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, DecimalPipe],
   template: `
-    @let e = expiry();
+    @let e = display();
     @let b = e.binding;
     <section class="xp" [class]="'xp xp--' + tone()" role="timer" [attr.aria-label]="ariaLabel()">
       <div class="ring" aria-hidden="true">
@@ -68,6 +70,18 @@ import {
           <span class="at">{{ b.atUtc | date: 'EEE MMM d, HH:mm' : 'UTC' }} UTC</span>
         </div>
         <p class="detail">{{ b.detail }}</p>
+        @if (e.manualDeadlineUtc && e.watchDeadlines?.length) {
+          <p class="detail">
+            Manual filing {{ manualOpen() ? 'closes' : 'closed' }}
+            {{ e.manualDeadlineUtc | date: 'MMM d, HH:mm' : 'UTC' }} UTC
+          </p>
+          @for (watch of e.watchDeadlines; track watch.refId) {
+            <p class="detail">
+              Watch #{{ watch.refId }} · {{ watch.atUtc | date: 'MMM d, HH:mm' : 'UTC' }} UTC ·
+              {{ watch.detail }}
+            </p>
+          }
+        }
       </div>
 
       @if (tone() !== 'ended') {
@@ -298,15 +312,18 @@ import {
 export class RecExpiryComponent {
   readonly expiry = input.required<RecExpiryDto>();
 
-  private readonly now = inject(RecClock).now;
+  private readonly clock = inject(RecClock);
+  readonly now = computed(() => this.clock.serverNow(this.expiry()));
+  readonly manualOpen = computed(() => manualWindowOpen(this.expiry(), this.now()));
+  readonly display = computed(() => currentExpiry(this.expiry(), this.now()));
 
-  private readonly at = computed(() => Date.parse(this.expiry().binding.atUtc));
-  private readonly from = computed(() => Date.parse(this.expiry().binding.fromUtc));
+  private readonly at = computed(() => Date.parse(this.display().binding.atUtc));
+  private readonly from = computed(() => Date.parse(this.display().binding.fromUtc));
   private readonly left = computed(() => this.at() - this.now());
 
-  readonly tone = computed<RecExpiryTone>(() => expiryTone(this.expiry(), this.now()));
+  readonly tone = computed<RecExpiryTone>(() => expiryTone(this.display(), this.now()));
 
-  readonly elapsedPct = computed(() => expiryElapsedPct(this.expiry(), this.now()));
+  readonly elapsedPct = computed(() => expiryElapsedPct(this.display(), this.now()));
 
   readonly remainingPct = computed(() => (this.tone() === 'ended' ? 0 : 100 - this.elapsedPct()));
 
@@ -344,7 +361,7 @@ export class RecExpiryComponent {
 
   /** Minute-grained, so a screen reader is not re-read every second. */
   readonly ariaLabel = computed(() => {
-    const b = this.expiry().binding;
+    const b = this.display().binding;
     return this.tone() === 'ended'
       ? `${b.title}, ${this.ago()} ago`
       : `${b.title} in ${shortSpan(this.left())}`;

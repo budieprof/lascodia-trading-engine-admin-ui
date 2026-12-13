@@ -636,14 +636,22 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
                   <div class="incident-list">
                     @for (g of incidentGroups(); track g.key) {
                       <article class="incident" [attr.data-sev]="g.severity">
-                        <header
-                          class="incident-head"
-                          (click)="toggleGroup(g.key)"
-                          [attr.aria-expanded]="isGroupOpen(g.key)"
-                        >
-                          <span class="incident-chev" [class.open]="isGroupOpen(g.key)"
-                            >&#9654;</span
+                        <header class="incident-head">
+                          <button
+                            class="incident-toggle"
+                            type="button"
+                            (click)="toggleGroup(g.key)"
+                            [attr.aria-label]="g.alertType + ' · ' + g.count + ' alerts'"
+                            [attr.aria-expanded]="isGroupOpen(g.key)"
                           >
+                            <span
+                              class="incident-chev"
+                              [class.open]="isGroupOpen(g.key)"
+                              aria-hidden="true"
+                            >
+                              &#9654;
+                            </span>
+                          </button>
                           <span class="sev-pill" [attr.data-sev]="g.severity">{{
                             g.severity
                           }}</span>
@@ -662,7 +670,7 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
                                 <button
                                   type="button"
                                   class="sym-chip"
-                                  (click)="filterBySymbol(s); $event.stopPropagation()"
+                                  (click)="filterBySymbol(s)"
                                   [title]="'Filter by ' + s"
                                 >
                                   {{ s }}
@@ -680,12 +688,7 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
                               trigger time not recorded
                             }
                           </span>
-                          <div
-                            class="incident-actions"
-                            (click)="$event.stopPropagation()"
-                            role="group"
-                            aria-label="Group actions"
-                          >
+                          <div class="incident-actions" role="group" aria-label="Group actions">
                             <button
                               type="button"
                               class="btn btn-ghost btn-xs"
@@ -1480,6 +1483,7 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
         background: var(--bg-secondary);
       }
       .incident-head {
+        position: relative;
         display: flex;
         align-items: center;
         gap: var(--space-2);
@@ -1504,6 +1508,27 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
       }
       .incident[data-sev='Info'] .incident-head {
         border-left-color: var(--border);
+      }
+      /* Stretch the native toggle over the header, behind its other actions. */
+      .incident-toggle {
+        display: flex;
+        background: none;
+        padding: 0;
+        border: 0;
+        cursor: pointer;
+      }
+      .incident-toggle::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+      }
+      .incident-toggle:focus-visible::after {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+      .incident-actions,
+      .incident-symbols button {
+        position: relative;
       }
       .incident-chev {
         font-size: 9px;

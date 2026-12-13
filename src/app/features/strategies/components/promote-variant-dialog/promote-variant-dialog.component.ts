@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
@@ -19,16 +21,17 @@ import { isApprovalPendingEnvelope } from '@core/auth/approval.interceptor';
 @Component({
   selector: 'app-promote-variant-dialog',
   standalone: true,
-  imports: [FormsModule],
+  imports: [BackdropClickDirective, ModalA11yDirective, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="modal-overlay" (click)="cancel()">
+    <div class="modal-overlay" (appBackdropClick)="cancel()">
       <div
         class="modal"
-        (click)="$event.stopPropagation()"
         role="dialog"
         aria-modal="true"
         aria-labelledby="promote-variant-title"
+        appModalA11y
+        (dismiss)="cancel()"
       >
         <header class="modal-head">
           <h2 id="promote-variant-title">Promote variant</h2>
@@ -52,7 +55,9 @@ import { isApprovalPendingEnvelope } from '@core/auth/approval.interceptor';
           ></textarea>
         </label>
         <footer class="modal-foot">
-          <button type="button" class="btn btn-secondary" (click)="cancel()">Cancel</button>
+          <button type="button" class="btn btn-secondary" (click)="cancel()" data-autofocus>
+            Cancel
+          </button>
           <button
             type="button"
             class="btn btn-primary"

@@ -30,14 +30,14 @@ const PERMISSIONS = [
   ).matchAll(/key: '([a-z0-9_.:-]+)'/g),
 ].map((m) => m[1]);
 
-function session(): Record<string, unknown> {
+function session(denied: readonly string[]): Record<string, unknown> {
   // A fixed clock keeps the session identical between runs (visual baselines).
   const signedInAt = '2026-01-01T00:00:00.000Z';
   return {
     user: { id: 1, username: 'e2e', displayName: 'E2E Operator', email: 'e2e@example.test' },
     activeTenant: { id: 1, slug: 'house', name: 'House', kind: 'House' },
     memberships: [{ tenantId: 1, slug: 'house', name: 'House', status: 'Active' }],
-    permissions: PERMISSIONS,
+    permissions: PERMISSIONS.filter((key) => !denied.includes(key)),
     isPlatformStaff: true,
     impersonation: null,
     csrfToken: 'e2e',
@@ -62,11 +62,11 @@ async function isolate(page: Page): Promise<void> {
   );
 }
 
-export async function signIn(page: Page): Promise<void> {
+export async function signIn(page: Page, denied: readonly string[] = []): Promise<void> {
   await isolate(page);
   await page.route(`${ENGINE_ORIGIN}/**`, async (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path === '/bff/session') return route.fulfill({ json: session() });
+    if (path === '/bff/session') return route.fulfill({ json: session(denied) });
     if (path.startsWith('/bff/')) return route.fulfill({ status: 204, body: '' });
     return route.fulfill({
       status: 404,

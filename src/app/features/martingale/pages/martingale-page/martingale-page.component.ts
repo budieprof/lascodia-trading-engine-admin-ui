@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -64,6 +65,7 @@ interface ModeChainSummary {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     FormsModule,
     RouterLink,
     DecimalPipe,
@@ -604,7 +606,7 @@ interface ModeChainSummary {
     }
 
     @if (ask(); as a) {
-      <div class="ask-backdrop" role="presentation" (click)="cancelAsk()">
+      <div class="ask-backdrop" role="presentation" (appBackdropClick)="cancelAsk()">
         <div
           class="ask"
           [class.danger]="a.danger"
@@ -613,7 +615,6 @@ interface ModeChainSummary {
           aria-labelledby="mtg-ask-title"
           appModalA11y
           (dismiss)="cancelAsk()"
-          (click)="$event.stopPropagation()"
         >
           <h3 id="mtg-ask-title">{{ a.title }}</h3>
           @for (line of a.lines; track $index) {

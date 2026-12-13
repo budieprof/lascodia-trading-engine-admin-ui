@@ -75,7 +75,7 @@ describe('chart events — what the chart draws on its time axis (CC-07, CC-I2, 
     const released = mark({ id: 1, actual: '254K', result: 'Beat' });
     const merged = mergeMarks([a, b], [released]);
     expect(merged.map((m) => m.id)).toEqual([2, 1]);
-    expect(merged[1].event.actual).toBe('254K');
+    expect(merged[1].event?.actual).toBe('254K');
   });
 
   it('shades the blackout around High events of the pair only, merging overlaps', () => {
@@ -120,8 +120,16 @@ describe('chart events — what the chart draws on its time axis (CC-07, CC-I2, 
   it('cards a shared flag with every event on it (PR-6)', () => {
     const nfp = mark();
     const rate = mark({ id: 2, title: 'Unemployment Rate' });
-    const cad = mark({ id: 3, title: 'Employment Change', currency: 'CAD', impact: 'Medium', scheduledAt: '2026-10-09T12:45:00Z' });
-    const card = groupCard([nfp, rate, cad], 'Fri 9 Oct 12:30 UTC', NOW + 5 * H, (m) => formatEventTime(m.time, 0));
+    const cad = mark({
+      id: 3,
+      title: 'Employment Change',
+      currency: 'CAD',
+      impact: 'Medium',
+      scheduledAt: '2026-10-09T12:45:00Z',
+    });
+    const card = groupCard([nfp, rate, cad], 'Fri 9 Oct 12:30 UTC', NOW + 5 * H, (m) =>
+      formatEventTime(m.time, 0),
+    );
     expect(card.title).toBe('Non-Farm Payrolls');
     expect(card.rows.slice(-2)).toEqual([
       { label: 'Also (1)', value: 'USD Unemployment Rate · High' },

@@ -1,4 +1,8 @@
 import {
+  BackdropClickDirective,
+  ClickBoundaryDirective,
+} from '@shared/directives/click-boundary.directive';
+import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
@@ -111,6 +115,8 @@ type PendingAction =
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
+    ClickBoundaryDirective,
     PinePreviewComponent,
     DatePipe,
     DecimalPipe,
@@ -141,9 +147,16 @@ type PendingAction =
         subtitle="Every market watch — what is armed, how close it is, what fired, and whether any of it works"
       >
         <a routerLink="/conversations" class="btn btn-secondary">Conversations</a>
-        <button type="button" class="btn btn-secondary" (click)="templatesOpen.set(true)">Templates</button>
-        <button type="button" class="btn btn-primary" (click)="openBuilder(null)">New monitor</button>
-        <app-refresh-button [refreshing]="board.refreshing() || insightsRes.refreshing()" (refresh)="refreshAll()" />
+        <button type="button" class="btn btn-secondary" (click)="templatesOpen.set(true)">
+          Templates
+        </button>
+        <button type="button" class="btn btn-primary" (click)="openBuilder(null)">
+          New monitor
+        </button>
+        <app-refresh-button
+          [refreshing]="board.refreshing() || insightsRes.refreshing()"
+          (refresh)="refreshAll()"
+        />
       </app-page-header>
 
       <!-- ── Worker health ribbon ─────────────────────────────────────────── -->
@@ -153,9 +166,12 @@ type PendingAction =
           @switch (health()) {
             @case ('stalled') {
               <span
-                ><b>The monitor worker is not evaluating.</b> {{ c.active }} monitor{{ c.active === 1 ? '' : 's' }}
+                ><b>The monitor worker is not evaluating.</b> {{ c.active }} monitor{{
+                  c.active === 1 ? '' : 's'
+                }}
                 read as Active, but {{ describeFreshestCheck(c) }}. Nothing will fire until the
-                <code>llm</code> role process is running with <code>Llm:SpotMonitorEnabled</code> on.</span
+                <code>llm</code> role process is running with
+                <code>Llm:SpotMonitorEnabled</code> on.</span
               >
             }
             @case ('behind') {
@@ -163,7 +179,8 @@ type PendingAction =
                 ><b>Worker behind.</b> {{ c.workerOverdueCount }} of {{ c.active }} armed monitor{{
                   c.active === 1 ? '' : 's'
                 }}
-                {{ c.workerOverdueCount === 1 ? 'is' : 'are' }} overdue for a check — starved or stuck on a subset.</span
+                {{ c.workerOverdueCount === 1 ? 'is' : 'are' }} overdue for a check — starved or
+                stuck on a subset.</span
               >
             }
             @case ('idle') {
@@ -174,19 +191,33 @@ type PendingAction =
             }
           }
           @if (has(c.workerLastCheckSeconds)) {
-            <span class="rib-fact">freshest check <b>{{ age(c.workerLastCheckSeconds) }}</b> ago</span>
+            <span class="rib-fact"
+              >freshest check <b>{{ age(c.workerLastCheckSeconds) }}</b> ago</span
+            >
           }
           @if (has(c.workerStalestCheckSeconds)) {
-            <span class="rib-fact">stalest <b>{{ age(c.workerStalestCheckSeconds) }}</b></span>
+            <span class="rib-fact"
+              >stalest <b>{{ age(c.workerStalestCheckSeconds) }}</b></span
+            >
           }
           @if (c.activeHunter > 0) {
-            <span class="rib-fact"><b>{{ c.activeHunter }}</b> hunter-armed</span>
+            <span class="rib-fact"
+              ><b>{{ c.activeHunter }}</b> hunter-armed</span
+            >
           }
           @for (k of c.watchKindsByOrigin ?? []; track k.origin) {
             <span
               class="rib-fact"
-              [title]="k.scriptAi + ' AI-written, ' + k.scriptSynthesized + ' engine-synthesised, ' + k.plain + ' plain — last 30 days'"
-              >{{ k.origin }}: <b>{{ k.scriptShare | percent: '1.0-0' }}</b> Pine of {{ k.total }}</span
+              [title]="
+                k.scriptAi +
+                ' AI-written, ' +
+                k.scriptSynthesized +
+                ' engine-synthesised, ' +
+                k.plain +
+                ' plain — last 30 days'
+              "
+              >{{ k.origin }}: <b>{{ k.scriptShare | percent: '1.0-0' }}</b> Pine of
+              {{ k.total }}</span
             >
           }
           <span class="rib-stamp">live · {{ data()?.asOfUtc | date: 'HH:mm:ss' : 'UTC' }} UTC</span>
@@ -209,17 +240,34 @@ type PendingAction =
         }
         <!-- ── KPI band ───────────────────────────────────────────────────── -->
         <div class="kpis">
-          <button type="button" class="kpi" (click)="setStatus('Active')" [class.on]="statusFilter() === 'Active'">
-            <span class="k-label"><span class="dot" [class.green]="d.counters.active > 0"></span>Armed</span>
+          <button
+            type="button"
+            class="kpi"
+            (click)="setStatus('Active')"
+            [class.on]="statusFilter() === 'Active'"
+          >
+            <span class="k-label"
+              ><span class="dot" [class.green]="d.counters.active > 0"></span>Armed</span
+            >
             <span class="k-value">{{ d.counters.active }}</span>
             <span class="k-cap">{{ armedMix() }}</span>
           </button>
-          <button type="button" class="kpi" (click)="setStatus('Paused')" [class.on]="statusFilter() === 'Paused'">
+          <button
+            type="button"
+            class="kpi"
+            (click)="setStatus('Paused')"
+            [class.on]="statusFilter() === 'Paused'"
+          >
             <span class="k-label">Paused</span>
             <span class="k-value">{{ d.counters.paused }}</span>
             <span class="k-cap">{{ d.counters.expiringWithin1h }} expiring &lt; 1h</span>
           </button>
-          <button type="button" class="kpi" (click)="setStatus('Triggered')" [class.on]="statusFilter() === 'Triggered'">
+          <button
+            type="button"
+            class="kpi"
+            (click)="setStatus('Triggered')"
+            [class.on]="statusFilter() === 'Triggered'"
+          >
             <span class="k-label">Fired · 24h</span>
             <span class="k-row">
               <span class="k-value">{{ d.counters.firedLast24h }}</span>
@@ -231,7 +279,11 @@ type PendingAction =
           </button>
           <div
             class="kpi static"
-            [title]="'Of the watches armed in the last ' + days() + ' days that have finished, the share that fired at least once'"
+            [title]="
+              'Of the watches armed in the last ' +
+              days() +
+              ' days that have finished, the share that fired at least once'
+            "
           >
             <span class="k-label">Fire rate · {{ days() }}d</span>
             <span class="k-value">{{ fireRateText() }}</span>
@@ -241,22 +293,39 @@ type PendingAction =
               }
             </span>
           </div>
-          <div class="kpi static" title="Median time from arming to first fire, for watches armed in the window">
+          <div
+            class="kpi static"
+            title="Median time from arming to first fire, for watches armed in the window"
+          >
             <span class="k-label">Time to fire</span>
             <span class="k-value">{{ hours(ins()?.totals?.medianHoursToFire) }}</span>
             <span class="k-cap"
-              >p75 {{ hours(ins()?.totals?.p75HoursToFire) }} · life {{ hours(ins()?.totals?.medianLifeHours) }}</span
+              >p75 {{ hours(ins()?.totals?.p75HoursToFire) }} · life
+              {{ hours(ins()?.totals?.medianLifeHours) }}</span
             >
           </div>
-          <button type="button" class="kpi" (click)="setStatus('Invalidated')" [class.on]="statusFilter() === 'Invalidated'">
+          <button
+            type="button"
+            class="kpi"
+            (click)="setStatus('Invalidated')"
+            [class.on]="statusFilter() === 'Invalidated'"
+          >
             <span class="k-label">Thesis broke · {{ days() }}d</span>
             <span class="k-row">
               <span class="k-value">{{ ins()?.totals?.invalidated ?? '—' }}</span>
               @if (spark('invalidated').length > 1) {
-                <app-sparkline [data]="spark('invalidated')" color="#eb6834" width="72px" height="26px" />
+                <app-sparkline
+                  [data]="spark('invalidated')"
+                  color="#eb6834"
+                  width="72px"
+                  height="26px"
+                />
               }
             </span>
-            <span class="k-cap">{{ ins()?.totals?.expired ?? 0 }} expired · {{ ins()?.totals?.cancelled ?? 0 }} cancelled</span>
+            <span class="k-cap"
+              >{{ ins()?.totals?.expired ?? 0 }} expired ·
+              {{ ins()?.totals?.cancelled ?? 0 }} cancelled</span
+            >
           </button>
           <button
             type="button"
@@ -266,15 +335,34 @@ type PendingAction =
             (click)="toggleAttention()"
             title="Live watches needing a look: awaiting ack, failing checks, overdue, expiring within the hour, acting on live trading, near their spend cap (a)"
           >
-            <span class="k-label"><span class="dot" [class.amber]="attentionCount() > 0"></span>Needs attention</span>
+            <span class="k-label"
+              ><span class="dot" [class.amber]="attentionCount() > 0"></span>Needs attention</span
+            >
             <span class="k-value">{{ attentionCount() }}</span>
-            <span class="k-cap">{{ d.counters.error }} errored · {{ d.counters.workerOverdueCount }} overdue</span>
+            <span class="k-cap"
+              >{{ d.counters.error }} errored · {{ d.counters.workerOverdueCount }} overdue</span
+            >
           </button>
-          <div class="kpi static" [title]="'Signals filed by fires in the last ' + days() + ' days, followed to their closed positions'">
+          <div
+            class="kpi static"
+            [title]="
+              'Signals filed by fires in the last ' +
+              days() +
+              ' days, followed to their closed positions'
+            "
+          >
             <span class="k-label">Fire trades · {{ days() }}d</span>
             @if (ins(); as i) {
-              <span class="k-value" [class.pos]="i.trades.netPnl > 0" [class.neg]="i.trades.netPnl < 0">{{ pnlText() }}</span>
-              <span class="k-cap">{{ i.trades.signalsFiled }} filed · {{ i.trades.wins }}W / {{ i.trades.losses }}L</span>
+              <span
+                class="k-value"
+                [class.pos]="i.trades.netPnl > 0"
+                [class.neg]="i.trades.netPnl < 0"
+                >{{ pnlText() }}</span
+              >
+              <span class="k-cap"
+                >{{ i.trades.signalsFiled }} filed · {{ i.trades.wins }}W /
+                {{ i.trades.losses }}L</span
+              >
             } @else {
               <span class="k-value">—</span>
               <span class="k-cap"></span>
@@ -285,17 +373,25 @@ type PendingAction =
         <!-- ── Analytics ──────────────────────────────────────────────────── -->
         <section class="panel">
           <header class="panel-head" [class.open]="prefs().analyticsOpen">
-            <button type="button" class="disclose" (click)="toggleAnalytics()" [attr.aria-expanded]="prefs().analyticsOpen">
+            <button
+              type="button"
+              class="disclose"
+              (click)="toggleAnalytics()"
+              [attr.aria-expanded]="prefs().analyticsOpen"
+            >
               <span class="chev" [class.open]="prefs().analyticsOpen">▸</span>
               <h2>Fleet analytics</h2>
             </button>
             <span class="muted small">
-              Watches armed in the last {{ days() }} days{{ symbol() ? ' on ' + symbol() : '' }}{{ origin() ? ' · ' + origin() : '' }}
+              Watches armed in the last {{ days() }} days{{ symbol() ? ' on ' + symbol() : ''
+              }}{{ origin() ? ' · ' + origin() : '' }}
             </span>
             <span class="grow"></span>
             <div class="seg" role="group" aria-label="Analytics window">
               @for (r of ranges; track r) {
-                <button type="button" [class.on]="days() === r" (click)="setDays(r)">{{ r }}d</button>
+                <button type="button" [class.on]="days() === r" (click)="setDays(r)">
+                  {{ r }}d
+                </button>
               }
             </div>
           </header>
@@ -305,10 +401,18 @@ type PendingAction =
             } @else if (!ins()) {
               <div class="panel-loading">
                 Analytics are unavailable —
-                {{ insightsRes.error() ? errorText(insightsRes.error()) : 'the engine did not answer.' }}
+                {{
+                  insightsRes.error()
+                    ? errorText(insightsRes.error())
+                    : 'the engine did not answer.'
+                }}
               </div>
             } @else {
-              <app-monitor-insights [insights]="ins()" [activeSymbol]="symbol()" (symbolPicked)="setSymbol($event)" />
+              <app-monitor-insights
+                [insights]="ins()"
+                [activeSymbol]="symbol()"
+                (symbolPicked)="setSymbol($event)"
+              />
             }
           }
         </section>
@@ -317,7 +421,12 @@ type PendingAction =
         <div class="toolbar">
           <div class="chips" aria-label="Status">
             @for (s of statusFilters; track s.key) {
-              <button type="button" class="chip" [class.on]="statusFilter() === s.key" (click)="setStatus(s.key)">
+              <button
+                type="button"
+                class="chip"
+                [class.on]="statusFilter() === s.key"
+                (click)="setStatus(s.key)"
+              >
                 {{ s.label }} <span class="c">{{ statusCount(s.key) }}</span>
               </button>
             }
@@ -331,18 +440,30 @@ type PendingAction =
               [ngModel]="searchDraft()"
               (ngModelChange)="onSearch($event)"
             />
-            <select [ngModel]="symbol()" (ngModelChange)="setSymbol($event)" aria-label="Instrument">
+            <select
+              [ngModel]="symbol()"
+              (ngModelChange)="setSymbol($event)"
+              aria-label="Instrument"
+            >
               <option value="">All instruments</option>
               @for (s of symbolOptions(); track s) {
                 <option [value]="s">{{ s }}</option>
               }
             </select>
-            <select [ngModel]="origin()" (ngModelChange)="origin.set($event); resetPage()" aria-label="Origin">
+            <select
+              [ngModel]="origin()"
+              (ngModelChange)="origin.set($event); resetPage()"
+              aria-label="Origin"
+            >
               <option value="">Any origin</option>
               <option value="operator">Operator</option>
               <option value="hunter">Hunter</option>
             </select>
-            <select [ngModel]="mode()" (ngModelChange)="mode.set($event); resetPage()" aria-label="Evaluation mode">
+            <select
+              [ngModel]="mode()"
+              (ngModelChange)="mode.set($event); resetPage()"
+              aria-label="Evaluation mode"
+            >
               <option value="">Any mode</option>
               <option value="Deterministic">Live check</option>
               <option value="LlmAssisted">LLM-judged</option>
@@ -357,12 +478,40 @@ type PendingAction =
               <option value="symbol">Instrument</option>
             </select>
             <div class="seg" role="group" aria-label="View">
-              <button type="button" [class.on]="prefs().view === 'table'" (click)="setPref('view', 'table')" title="Table (v)">▤ Table</button>
-              <button type="button" [class.on]="prefs().view === 'cards'" (click)="setPref('view', 'cards')" title="Cards by instrument (v)">▦ Cards</button>
+              <button
+                type="button"
+                [class.on]="prefs().view === 'table'"
+                (click)="setPref('view', 'table')"
+                title="Table (v)"
+              >
+                ▤ Table
+              </button>
+              <button
+                type="button"
+                [class.on]="prefs().view === 'cards'"
+                (click)="setPref('view', 'cards')"
+                title="Cards by instrument (v)"
+              >
+                ▦ Cards
+              </button>
             </div>
             <div class="seg" role="group" aria-label="Density">
-              <button type="button" [class.on]="prefs().density === 'comfortable'" (click)="setPref('density', 'comfortable')" title="Comfortable">Roomy</button>
-              <button type="button" [class.on]="prefs().density === 'compact'" (click)="setPref('density', 'compact')" title="Compact">Dense</button>
+              <button
+                type="button"
+                [class.on]="prefs().density === 'comfortable'"
+                (click)="setPref('density', 'comfortable')"
+                title="Comfortable"
+              >
+                Roomy
+              </button>
+              <button
+                type="button"
+                [class.on]="prefs().density === 'compact'"
+                (click)="setPref('density', 'compact')"
+                title="Compact"
+              >
+                Dense
+              </button>
             </div>
           </div>
         </div>
@@ -373,7 +522,11 @@ type PendingAction =
               <button type="button" class="af" (click)="clearFilter(f.key)">{{ f.label }} ✕</button>
             }
             <button type="button" class="link" (click)="clearAllFilters()">Clear all</button>
-            <span class="muted small">{{ rows().length }} shown of {{ d.totalCount }} match{{ d.totalCount === 1 ? '' : 'es' }}</span>
+            <span class="muted small"
+              >{{ rows().length }} shown of {{ d.totalCount }} match{{
+                d.totalCount === 1 ? '' : 'es'
+              }}</span
+            >
           </div>
         }
 
@@ -392,10 +545,38 @@ type PendingAction =
         @if (selected().size > 0) {
           <div class="bulk">
             <b>{{ selected().size }} selected</b>
-            <button type="button" class="btn btn-secondary sm" (click)="bulk('pause')" [disabled]="bulkBusy()">⏸ Pause</button>
-            <button type="button" class="btn btn-secondary sm" (click)="bulk('resume')" [disabled]="bulkBusy()">▶ Resume</button>
-            <button type="button" class="btn btn-secondary sm" (click)="bulk('extend')" [disabled]="bulkBusy()">⏱ +6h</button>
-            <button type="button" class="btn btn-secondary sm danger" (click)="bulkCancel()" [disabled]="bulkBusy()">✕ Cancel</button>
+            <button
+              type="button"
+              class="btn btn-secondary sm"
+              (click)="bulk('pause')"
+              [disabled]="bulkBusy()"
+            >
+              ⏸ Pause
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary sm"
+              (click)="bulk('resume')"
+              [disabled]="bulkBusy()"
+            >
+              ▶ Resume
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary sm"
+              (click)="bulk('extend')"
+              [disabled]="bulkBusy()"
+            >
+              ⏱ +6h
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary sm danger"
+              (click)="bulkCancel()"
+              [disabled]="bulkBusy()"
+            >
+              ✕ Cancel
+            </button>
             <span class="grow"></span>
             <button type="button" class="link" (click)="clearSelection()">Clear selection</button>
           </div>
@@ -404,7 +585,9 @@ type PendingAction =
         <!-- ── Board ──────────────────────────────────────────────────────── -->
         @if (rows().length === 0) {
           <div class="empty-card">
-            <p class="empty-title">{{ attentionOnly() ? 'Nothing needs attention' : 'No monitors match' }}</p>
+            <p class="empty-title">
+              {{ attentionOnly() ? 'Nothing needs attention' : 'No monitors match' }}
+            </p>
             <p class="muted small">
               {{
                 attentionOnly()
@@ -419,15 +602,45 @@ type PendingAction =
               <thead>
                 <tr>
                   <th class="sel">
-                    <input type="checkbox" [checked]="allSelected()" [indeterminate]="someSelected()" (change)="toggleAll()" aria-label="Select all" />
+                    <input
+                      type="checkbox"
+                      [checked]="allSelected()"
+                      [indeterminate]="someSelected()"
+                      (change)="toggleAll()"
+                      aria-label="Select all"
+                    />
                   </th>
                   <th>Monitor</th>
                   <th>Intent</th>
                   <th>Steps to fire</th>
-                  <th class="clickable" (click)="sortKey.set('distance')" [class.sorted]="sortKey() === 'distance'">Distance to level</th>
-                  <th class="clickable" (click)="sortKey.set('life')" [class.sorted]="sortKey() === 'life'">Life</th>
-                  <th class="num clickable" (click)="sortKey.set('fires')" [class.sorted]="sortKey() === 'fires'">Fires</th>
-                  <th class="num clickable" (click)="sortKey.set('check')" [class.sorted]="sortKey() === 'check'">Check</th>
+                  <th
+                    class="clickable"
+                    (click)="sortKey.set('distance')"
+                    [class.sorted]="sortKey() === 'distance'"
+                  >
+                    Distance to level
+                  </th>
+                  <th
+                    class="clickable"
+                    (click)="sortKey.set('life')"
+                    [class.sorted]="sortKey() === 'life'"
+                  >
+                    Life
+                  </th>
+                  <th
+                    class="num clickable"
+                    (click)="sortKey.set('fires')"
+                    [class.sorted]="sortKey() === 'fires'"
+                  >
+                    Fires
+                  </th>
+                  <th
+                    class="num clickable"
+                    (click)="sortKey.set('check')"
+                    [class.sorted]="sortKey() === 'check'"
+                  >
+                    Check
+                  </th>
                   <th>Status</th>
                   <th class="actions-col"></th>
                 </tr>
@@ -452,7 +665,12 @@ type PendingAction =
                     (keydown.enter)="openDetail(m.id, i)"
                   >
                     <td class="sel" (click)="$event.stopPropagation()">
-                      <input type="checkbox" [checked]="selected().has(m.id)" (change)="toggleSelect(m.id)" [attr.aria-label]="'Select monitor #' + m.id" />
+                      <input
+                        type="checkbox"
+                        [checked]="selected().has(m.id)"
+                        (change)="toggleSelect(m.id)"
+                        [attr.aria-label]="'Select monitor #' + m.id"
+                      />
                     </td>
                     <td class="mon">
                       <div class="mon-line">
@@ -466,12 +684,16 @@ type PendingAction =
                           <span class="tf">{{ m.timeframe }}</span>
                         }
                         @if (m.plannedDirection) {
-                          <span class="tag dir" [class.buy]="m.plannedDirection === 'Buy'">{{ m.plannedDirection }}</span>
+                          <span class="tag dir" [class.buy]="m.plannedDirection === 'Buy'">{{
+                            m.plannedDirection
+                          }}</span>
                         }
                       </div>
                       <div class="mon-sub">
                         <span class="mono muted">#{{ m.id }}</span>
-                        <span class="tag mode" [class.llm]="m.evaluationMode !== 'Deterministic'">{{ m.evaluationMode === 'Deterministic' ? 'live' : 'LLM' }}</span>
+                        <span class="tag mode" [class.llm]="m.evaluationMode !== 'Deterministic'">{{
+                          m.evaluationMode === 'Deterministic' ? 'live' : 'LLM'
+                        }}</span>
                         @if (m.origin === 'hunter') {
                           <span class="tag hunter">hunter</span>
                         }
@@ -498,13 +720,19 @@ type PendingAction =
                           >
                         }
                         @if (m.monitorGroupId) {
-                          <span class="tag" [title]="'Fan-out group ' + m.monitorGroupId">group</span>
+                          <span class="tag" [title]="'Fan-out group ' + m.monitorGroupId"
+                            >group</span
+                          >
                         }
                         @if ((m.maxActionTier ?? 0) >= 2) {
                           <span
                             class="tag tier2"
                             [class.dry]="m.dryRunActions"
-                            [title]="m.dryRunActions ? 'Authorised to change live state, currently dry-run' : 'AUTHORISED TO CHANGE LIVE TRADING STATE'"
+                            [title]="
+                              m.dryRunActions
+                                ? 'Authorised to change live state, currently dry-run'
+                                : 'AUTHORISED TO CHANGE LIVE TRADING STATE'
+                            "
                             >{{ m.dryRunActions ? 'T2 dry' : 'T2 LIVE' }}</span
                           >
                         }
@@ -522,63 +750,105 @@ type PendingAction =
                               <span class="tag script">step {{ m.scriptStep ?? 0 }}</span>
                             }
                             @if (m.scriptReadyAtUtc) {
-                              <span class="tag ready">ready {{ m.scriptReadyAtUtc | date: 'HH:mm' : 'UTC' }}Z</span>
+                              <span class="tag ready"
+                                >ready {{ m.scriptReadyAtUtc | date: 'HH:mm' : 'UTC' }}Z</span
+                              >
                             }
                             {{ m.scriptLastReading || 'waiting for the first candle close' }}
                           </span>
                         } @else if (m.triggerExplanation || m.lastEvalNote) {
-                          <span class="explain" [title]="humanize(m.triggerExplanation || m.lastEvalNote)">{{
-                            humanize(m.triggerExplanation || m.lastEvalNote)
-                          }}</span>
+                          <span
+                            class="explain"
+                            [title]="humanize(m.triggerExplanation || m.lastEvalNote)"
+                            >{{ humanize(m.triggerExplanation || m.lastEvalNote) }}</span
+                          >
                         }
                       }
                     </td>
                     <td>
                       @if (m.progress; as pg) {
-                        <app-watch-progress [progress]="pg" [showStep]="prefs().density === 'comfortable'" />
+                        <app-watch-progress
+                          [progress]="pg"
+                          [showStep]="prefs().density === 'comfortable'"
+                        />
                       } @else {
                         <span class="muted">—</span>
                       }
                     </td>
                     <td class="dist">
                       @if (prox) {
-                        <div class="prox" [title]="prox.level.label + ' at ' + prox.level.price + ' · last mid ' + m.lastObservedPrice">
+                        <div
+                          class="prox"
+                          [title]="
+                            prox.level.label +
+                            ' at ' +
+                            prox.level.price +
+                            ' · last mid ' +
+                            m.lastObservedPrice
+                          "
+                        >
                           <div class="prox-top">
                             <span class="mono strong">{{ prox.text }}</span>
                             <span class="mono muted">{{ prox.level.price | number: '1.2-5' }}</span>
                           </div>
                           <div class="prox-track">
-                            <div class="prox-fill" [style.width.%]="prox.closeness * 100" [class.hot]="prox.closeness > 0.85"></div>
+                            <div
+                              class="prox-fill"
+                              [style.width.%]="prox.closeness * 100"
+                              [class.hot]="prox.closeness > 0.85"
+                            ></div>
                           </div>
                           @if (prefs().density === 'comfortable') {
                             <span class="prox-label">{{ prox.level.label }}</span>
                           }
                         </div>
                       } @else if (has(m.lastObservedPrice)) {
-                        <span class="mono muted small">mid {{ m.lastObservedPrice | number: '1.2-5' }}</span>
+                        <span class="mono muted small"
+                          >mid {{ m.lastObservedPrice | number: '1.2-5' }}</span
+                        >
                       } @else {
                         <span class="muted">—</span>
                       }
                     </td>
                     <td class="lifecell">
                       @if (isOpen(m)) {
-                        <div class="life" [title]="'Expires ' + (m.expiresAtUtc | date: 'MMM d HH:mm' : 'UTC') + ' UTC'">
+                        <div
+                          class="life"
+                          [title]="
+                            'Expires ' + (m.expiresAtUtc | date: 'MMM d HH:mm' : 'UTC') + ' UTC'
+                          "
+                        >
                           <div class="life-track">
-                            <div class="life-fill" [style.width.%]="life(m) * 100" [class.late]="(m.secondsToExpiry ?? 0) < 3600"></div>
+                            <div
+                              class="life-fill"
+                              [style.width.%]="life(m) * 100"
+                              [class.late]="(m.secondsToExpiry ?? 0) < 3600"
+                            ></div>
                           </div>
-                          <span class="mono small" [class.imminent]="(m.secondsToExpiry ?? 0) < 3600">{{ countdown(m.secondsToExpiry ?? 0) }} left</span>
+                          <span
+                            class="mono small"
+                            [class.imminent]="(m.secondsToExpiry ?? 0) < 3600"
+                            >{{ countdown(m.secondsToExpiry ?? 0) }} left</span
+                          >
                         </div>
                       } @else {
                         <span class="muted small">{{
-                          m.lastTriggeredAtUtc ? 'fired ' + (m.lastTriggeredAtUtc | date: 'MMM d HH:mm' : 'UTC') : 'ended'
+                          m.lastTriggeredAtUtc
+                            ? 'fired ' + (m.lastTriggeredAtUtc | date: 'MMM d HH:mm' : 'UTC')
+                            : 'ended'
                         }}</span>
                       }
                     </td>
                     <td class="num">
-                      <span class="mono" [class.strong]="m.triggerCount > 0">{{ m.triggerCount }}/{{ m.maxTriggers }}</span>
+                      <span class="mono" [class.strong]="m.triggerCount > 0"
+                        >{{ m.triggerCount }}/{{ m.maxTriggers }}</span
+                      >
                       @if (prefs().density === 'comfortable') {
                         <span class="sub-num"
-                          >{{ m.recurring ? 'recurring' : 'one-shot' }}{{ (m.filedSignalCount ?? 0) > 0 ? ' · ' + m.filedSignalCount + ' sig' : '' }}</span
+                          >{{ m.recurring ? 'recurring' : 'one-shot'
+                          }}{{
+                            (m.filedSignalCount ?? 0) > 0 ? ' · ' + m.filedSignalCount + ' sig' : ''
+                          }}</span
                         >
                       }
                     </td>
@@ -587,17 +857,26 @@ type PendingAction =
                         <span
                           class="check"
                           [class.stale]="overdue(m)"
-                          [title]="overdue(m) ? 'Overdue — expects a check every ' + age(cadence(m)) : 'Checked ' + lastCheckLabel(m) + ' ago'"
-                          ><span class="cdot" [class.stale]="overdue(m)"></span>{{ lastCheckLabel(m) }}</span
+                          [title]="
+                            overdue(m)
+                              ? 'Overdue — expects a check every ' + age(cadence(m))
+                              : 'Checked ' + lastCheckLabel(m) + ' ago'
+                          "
+                          ><span class="cdot" [class.stale]="overdue(m)"></span
+                          >{{ lastCheckLabel(m) }}</span
                         >
                       } @else {
                         <span class="muted">—</span>
                       }
                     </td>
                     <td>
-                      <span class="status" [attr.data-status]="m.status">{{ statusLabel(m.status) }}</span>
+                      <span class="status" [attr.data-status]="m.status">{{
+                        statusLabel(m.status)
+                      }}</span>
                       @if ((m.consecutiveEvalErrors ?? 0) > 0) {
-                        <span class="tag err" title="Consecutive failed evaluations">⚠{{ m.consecutiveEvalErrors }}</span>
+                        <span class="tag err" title="Consecutive failed evaluations"
+                          >⚠{{ m.consecutiveEvalErrors }}</span
+                        >
                       }
                     </td>
                     <td class="actions-col" (click)="$event.stopPropagation()">
@@ -615,7 +894,9 @@ type PendingAction =
               <section class="group">
                 <header class="group-head">
                   <span class="sym mono">{{ g.symbol }}</span>
-                  <span class="muted small">{{ g.rows.length }} watch{{ g.rows.length === 1 ? '' : 'es' }}</span>
+                  <span class="muted small"
+                    >{{ g.rows.length }} watch{{ g.rows.length === 1 ? '' : 'es' }}</span
+                  >
                   @if (has(g.price)) {
                     <span class="mono small muted">mid {{ g.price | number: '1.2-5' }}</span>
                   }
@@ -636,7 +917,7 @@ type PendingAction =
                       (mouseleave)="m.ocoGroupId && hoveredOco.set(null)"
                       tabindex="0"
                       (click)="openDetail(m.id)"
-                      (keydown.enter)="openDetail(m.id)"
+                      (keydown.enter)="$event.target === $event.currentTarget && openDetail(m.id)"
                     >
                       <header class="mc-head">
                         <input
@@ -649,9 +930,13 @@ type PendingAction =
                         <span class="mono muted">#{{ m.id }}</span>
                         <span class="tf">{{ m.timeframe }}</span>
                         @if (m.plannedDirection) {
-                          <span class="tag dir" [class.buy]="m.plannedDirection === 'Buy'">{{ m.plannedDirection }}</span>
+                          <span class="tag dir" [class.buy]="m.plannedDirection === 'Buy'">{{
+                            m.plannedDirection
+                          }}</span>
                         }
-                        <span class="tag mode" [class.llm]="m.evaluationMode !== 'Deterministic'">{{ m.evaluationMode === 'Deterministic' ? 'live' : 'LLM' }}</span>
+                        <span class="tag mode" [class.llm]="m.evaluationMode !== 'Deterministic'">{{
+                          m.evaluationMode === 'Deterministic' ? 'live' : 'LLM'
+                        }}</span>
                         @if (m.scriptSource && !m.progress) {
                           <span class="tag script">step {{ m.scriptStep ?? 0 }}</span>
                         }
@@ -659,7 +944,9 @@ type PendingAction =
                         @if (reasons.length) {
                           <span class="att" [title]="reasons.join(' · ')">!</span>
                         }
-                        <span class="status" [attr.data-status]="m.status">{{ statusLabel(m.status) }}</span>
+                        <span class="status" [attr.data-status]="m.status">{{
+                          statusLabel(m.status)
+                        }}</span>
                       </header>
                       @if (m.ocoGroupId || (m.recommendationIds?.length ?? 0) > 0) {
                         <div class="mc-links">
@@ -688,33 +975,58 @@ type PendingAction =
                       @if (m.progress; as pg) {
                         <app-watch-progress [progress]="pg" [showStep]="true" />
                       }
-                      @if (prefs().density === 'comfortable' && (m.scriptLastReading || m.triggerExplanation || m.lastEvalNote)) {
-                        <p class="mc-explain">{{ humanize(m.scriptLastReading || m.triggerExplanation || m.lastEvalNote) }}</p>
+                      @if (
+                        prefs().density === 'comfortable' &&
+                        (m.scriptLastReading || m.triggerExplanation || m.lastEvalNote)
+                      ) {
+                        <p class="mc-explain">
+                          {{
+                            humanize(m.scriptLastReading || m.triggerExplanation || m.lastEvalNote)
+                          }}
+                        </p>
                       }
                       @if (prox) {
                         <div class="prox wide">
                           <div class="prox-top">
-                            <span class="prox-label">{{ prox.level.label }} · <span class="mono">{{ prox.level.price | number: '1.2-5' }}</span></span>
+                            <span class="prox-label"
+                              >{{ prox.level.label }} ·
+                              <span class="mono">{{
+                                prox.level.price | number: '1.2-5'
+                              }}</span></span
+                            >
                             <span class="mono strong">{{ prox.text }}</span>
                           </div>
                           <div class="prox-track">
-                            <div class="prox-fill" [style.width.%]="prox.closeness * 100" [class.hot]="prox.closeness > 0.85"></div>
+                            <div
+                              class="prox-fill"
+                              [style.width.%]="prox.closeness * 100"
+                              [class.hot]="prox.closeness > 0.85"
+                            ></div>
                           </div>
                         </div>
                       }
                       @if (isOpen(m)) {
                         <div class="life row-life">
                           <div class="life-track">
-                            <div class="life-fill" [style.width.%]="life(m) * 100" [class.late]="(m.secondsToExpiry ?? 0) < 3600"></div>
+                            <div
+                              class="life-fill"
+                              [style.width.%]="life(m) * 100"
+                              [class.late]="(m.secondsToExpiry ?? 0) < 3600"
+                            ></div>
                           </div>
-                          <span class="mono small" [class.imminent]="(m.secondsToExpiry ?? 0) < 3600">{{ countdown(m.secondsToExpiry ?? 0) }}</span>
+                          <span
+                            class="mono small"
+                            [class.imminent]="(m.secondsToExpiry ?? 0) < 3600"
+                            >{{ countdown(m.secondsToExpiry ?? 0) }}</span
+                          >
                         </div>
                       }
-                      <footer class="mc-foot" (click)="$event.stopPropagation()">
+                      <footer class="mc-foot" appClickBoundary>
                         <span class="small muted">
                           fires <b class="mono">{{ m.triggerCount }}/{{ m.maxTriggers }}</b>
                           @if (isOpen(m)) {
-                            · checked <span [class.stale]="overdue(m)">{{ lastCheckLabel(m) }}</span>
+                            · checked
+                            <span [class.stale]="overdue(m)">{{ lastCheckLabel(m) }}</span>
                           }
                         </span>
                         <span class="grow"></span>
@@ -730,9 +1042,19 @@ type PendingAction =
 
         @if (d.totalCount > d.pageSize) {
           <div class="pager">
-            <button class="btn btn-secondary" [disabled]="page() <= 1" (click)="prevPage()">← Previous</button>
-            <span class="muted small">Page {{ d.page }} of {{ Math.ceil(d.totalCount / d.pageSize) }}</span>
-            <button class="btn btn-secondary" [disabled]="d.page * d.pageSize >= d.totalCount" (click)="nextPage()">Next →</button>
+            <button class="btn btn-secondary" [disabled]="page() <= 1" (click)="prevPage()">
+              ← Previous
+            </button>
+            <span class="muted small"
+              >Page {{ d.page }} of {{ Math.ceil(d.totalCount / d.pageSize) }}</span
+            >
+            <button
+              class="btn btn-secondary"
+              [disabled]="d.page * d.pageSize >= d.totalCount"
+              (click)="nextPage()"
+            >
+              Next →
+            </button>
           </div>
         }
 
@@ -742,8 +1064,9 @@ type PendingAction =
         }
 
         <p class="keys muted small">
-          <kbd>/</kbd> search · <kbd>j</kbd> <kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>x</kbd> select ·
-          <kbd>a</kbd> needs attention · <kbd>v</kbd> view · <kbd>r</kbd> refresh · <kbd>Esc</kbd> close
+          <kbd>/</kbd> search · <kbd>j</kbd> <kbd>k</kbd> move · <kbd>Enter</kbd> open ·
+          <kbd>x</kbd> select · <kbd>a</kbd> needs attention · <kbd>v</kbd> view ·
+          <kbd>r</kbd> refresh · <kbd>Esc</kbd> close
         </p>
       }
     </div>
@@ -751,20 +1074,80 @@ type PendingAction =
     <ng-template #rowActions let-m>
       <span class="acts">
         @if (m.awaitingAckSinceUtc) {
-          <button type="button" class="act warn" title="Acknowledge the fire" [disabled]="busyId() === m.id" (click)="acknowledge(m.id)">✓</button>
+          <button
+            type="button"
+            class="act warn"
+            title="Acknowledge the fire"
+            [disabled]="busyId() === m.id"
+            (click)="acknowledge(m.id)"
+          >
+            ✓
+          </button>
         }
         @if (m.status === 'Active') {
-          <button type="button" class="act" title="Pause — stops evaluation, keeps the watch" [attr.aria-label]="'Pause monitor #' + m.id" [disabled]="busyId() === m.id" (click)="pause(m)">⏸</button>
-          <button type="button" class="act" title="Fire now — runs the action regardless of trigger" [attr.aria-label]="'Fire monitor #' + m.id + ' now'" [disabled]="busyId() === m.id" (click)="fire(m)">⚡</button>
+          <button
+            type="button"
+            class="act"
+            title="Pause — stops evaluation, keeps the watch"
+            [attr.aria-label]="'Pause monitor #' + m.id"
+            [disabled]="busyId() === m.id"
+            (click)="pause(m)"
+          >
+            ⏸
+          </button>
+          <button
+            type="button"
+            class="act"
+            title="Fire now — runs the action regardless of trigger"
+            [attr.aria-label]="'Fire monitor #' + m.id + ' now'"
+            [disabled]="busyId() === m.id"
+            (click)="fire(m)"
+          >
+            ⚡
+          </button>
         } @else if (m.status === 'Paused') {
-          <button type="button" class="act" title="Resume" [attr.aria-label]="'Resume monitor #' + m.id" [disabled]="busyId() === m.id" (click)="resume(m)">▶</button>
+          <button
+            type="button"
+            class="act"
+            title="Resume"
+            [attr.aria-label]="'Resume monitor #' + m.id"
+            [disabled]="busyId() === m.id"
+            (click)="resume(m)"
+          >
+            ▶
+          </button>
         }
         @if (m.status === 'Active' || m.status === 'Paused') {
-          <button type="button" class="act" title="Extend expiry by 6 hours" [attr.aria-label]="'Extend monitor #' + m.id + ' by 6 hours'" [disabled]="busyId() === m.id" (click)="extend(m, 6)">⏱</button>
-          <button type="button" class="act danger" title="Cancel this monitor" [attr.aria-label]="'Cancel monitor #' + m.id" [disabled]="busyId() === m.id" (click)="cancel(m)">✕</button>
+          <button
+            type="button"
+            class="act"
+            title="Extend expiry by 6 hours"
+            [attr.aria-label]="'Extend monitor #' + m.id + ' by 6 hours'"
+            [disabled]="busyId() === m.id"
+            (click)="extend(m, 6)"
+          >
+            ⏱
+          </button>
+          <button
+            type="button"
+            class="act danger"
+            title="Cancel this monitor"
+            [attr.aria-label]="'Cancel monitor #' + m.id"
+            [disabled]="busyId() === m.id"
+            (click)="cancel(m)"
+          >
+            ✕
+          </button>
         }
         @if (m.scriptSource) {
-          <button type="button" class="act" title="Show the Structure Watch on its chart" (click)="openScriptChart(m)">📈</button>
+          <button
+            type="button"
+            class="act"
+            title="Show the Structure Watch on its chart"
+            (click)="openScriptChart(m)"
+          >
+            📈
+          </button>
         }
         @if (m.anchorLlmInvocationId) {
           <a
@@ -793,18 +1176,24 @@ type PendingAction =
     }
 
     @if (builderOpen()) {
-      <app-monitor-builder [seed]="builderSeed()" (closed)="builderOpen.set(false)" (created)="onMonitorCreated()" />
+      <app-monitor-builder
+        [seed]="builderSeed()"
+        (closed)="builderOpen.set(false)"
+        (created)="onMonitorCreated()"
+      />
     }
 
     @if (templatesOpen()) {
-      <app-monitor-templates (closed)="templatesOpen.set(false)" (instantiated)="onMonitorCreated()" />
+      <app-monitor-templates
+        (closed)="templatesOpen.set(false)"
+        (instantiated)="onMonitorCreated()"
+      />
     }
 
     @if (scriptChart(); as sc) {
-      <div class="script-chart-backdrop" (click)="scriptChart.set(null)">
+      <div class="script-chart-backdrop" (appBackdropClick)="scriptChart.set(null)">
         <div
           class="script-chart-panel"
-          (click)="$event.stopPropagation()"
           role="dialog"
           aria-modal="true"
           aria-label="Structure Watch chart"
@@ -1854,7 +2243,9 @@ export class AnalysisMonitorsPageComponent {
   protected readonly builderSeed = signal<AnalysisMonitorDto | null>(null);
   protected readonly templatesOpen = signal(false);
 
-  readonly scriptChart = signal<{ title: string; start: string; request: PineRunRequest } | null>(null);
+  readonly scriptChart = signal<{ title: string; start: string; request: PineRunRequest } | null>(
+    null,
+  );
 
   // ── Preferences ───────────────────────────────────────────────────────────
   protected readonly prefs = signal<Prefs>(this.loadPrefs());
@@ -1892,7 +2283,12 @@ export class AnalysisMonitorsPageComponent {
         this.mode(),
         this.page(),
       ],
-      refreshOn: ['analysisMonitorFired', 'analysisMonitorInvalidated', 'analysisMonitorChanged', 'analysisMonitorEscalated'],
+      refreshOn: [
+        'analysisMonitorFired',
+        'analysisMonitorInvalidated',
+        'analysisMonitorChanged',
+        'analysisMonitorEscalated',
+      ],
     },
   );
 
@@ -1910,8 +2306,7 @@ export class AnalysisMonitorsPageComponent {
 
   protected readonly data = this.board.value;
   protected readonly boardErrorText = computed(
-    () =>
-      `${errorText(this.board.error())} Watches may be armed that are not shown here.`,
+    () => `${errorText(this.board.error())} Watches may be armed that are not shown here.`,
   );
   protected readonly errorText = errorText;
   protected readonly ins = this.insightsRes.value;
@@ -2006,7 +2401,8 @@ export class AnalysisMonitorsPageComponent {
     if (this.symbol()) f.push({ key: 'symbol', label: this.symbol() });
     if (this.search()) f.push({ key: 'search', label: `“${this.search()}”` });
     if (this.origin()) f.push({ key: 'origin', label: `origin: ${this.origin()}` });
-    if (this.mode()) f.push({ key: 'mode', label: this.mode() === 'Deterministic' ? 'live check' : 'LLM-judged' });
+    if (this.mode())
+      f.push({ key: 'mode', label: this.mode() === 'Deterministic' ? 'live check' : 'LLM-judged' });
     if (this.attentionOnly()) f.push({ key: 'attention', label: 'needs attention' });
     if (this.ocoGroup()) f.push({ key: 'oco', label: `OCO ${ocoShortCode(this.ocoGroup())}` });
     if (this.sortKey() !== 'default') f.push({ key: 'sort', label: `sorted: ${this.sortKey()}` });
@@ -2099,7 +2495,10 @@ export class AnalysisMonitorsPageComponent {
     // the api's notification dispatcher tickles this one instead. The direct subscriptions cost
     // nothing and start working the moment a backplane exists.
     this.realtime.connect();
-    this.realtime.on('notificationsChanged').pipe(takeUntilDestroyed()).subscribe(() => this.onPush());
+    this.realtime
+      .on('notificationsChanged')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.onPush());
     this.realtime
       .on<{ monitorId: number }>('analysisMonitorChanged')
       .pipe(takeUntilDestroyed())
@@ -2113,7 +2512,8 @@ export class AnalysisMonitorsPageComponent {
   private onPush(changedId?: number): void {
     this.board.refresh();
     const open = this.selectedId();
-    if (open != null && (changedId == null || changedId === open)) this.drawerRefresh.update((n) => n + 1);
+    if (open != null && (changedId == null || changedId === open))
+      this.drawerRefresh.update((n) => n + 1);
   }
 
   protected refreshAll(): void {
@@ -2177,7 +2577,9 @@ export class AnalysisMonitorsPageComponent {
       case 'Error':
         return c.error;
       default:
-        return c.active + c.paused + c.triggered + c.invalidated + c.expired + c.cancelled + c.error;
+        return (
+          c.active + c.paused + c.triggered + c.invalidated + c.expired + c.cancelled + c.error
+        );
     }
   }
 
@@ -2233,7 +2635,11 @@ export class AnalysisMonitorsPageComponent {
       case 'oco':
         this.ocoGroup.set('');
         if (this.route.snapshot.queryParamMap.has('oco')) {
-          this.router.navigate([], { relativeTo: this.route, queryParams: { oco: null }, queryParamsHandling: 'merge' });
+          this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams: { oco: null },
+            queryParamsHandling: 'merge',
+          });
         }
         break;
     }
@@ -2241,7 +2647,8 @@ export class AnalysisMonitorsPageComponent {
   }
 
   protected clearAllFilters(): void {
-    for (const k of ['symbol', 'search', 'origin', 'mode', 'attention', 'sort', 'oco']) this.clearFilter(k);
+    for (const k of ['symbol', 'search', 'origin', 'mode', 'attention', 'sort', 'oco'])
+      this.clearFilter(k);
   }
 
   /** Show one OCO group: every leg in any status, so a cancelled partner is not hidden. */
@@ -2260,7 +2667,9 @@ export class AnalysisMonitorsPageComponent {
   protected ocoPartnersOf(m: AnalysisMonitorDto): OcoChipPartner[] {
     return (m.ocoPartners ?? []).map((p) => ({
       id: p.id,
-      label: [p.plannedDirection, p.status].filter(Boolean).join(' · ') + (p.recommendationId ? ` → card #${p.recommendationId}` : ''),
+      label:
+        [p.plannedDirection, p.status].filter(Boolean).join(' · ') +
+        (p.recommendationId ? ` → card #${p.recommendationId}` : ''),
       ended: ocoLegEnded(p.status),
     }));
   }
@@ -2304,7 +2713,11 @@ export class AnalysisMonitorsPageComponent {
     this.selectedId.set(null);
     this.detail.set(null);
     if (this.route.snapshot.queryParamMap.has('focus')) {
-      this.router.navigate([], { relativeTo: this.route, queryParams: { focus: null }, queryParamsHandling: 'merge' });
+      this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { focus: null },
+        queryParamsHandling: 'merge',
+      });
     }
   }
 
@@ -2321,7 +2734,11 @@ export class AnalysisMonitorsPageComponent {
   protected focusMonitor(id: number): void {
     if (!(this.data()?.monitors ?? []).some((m) => m.id === id)) this.statusFilter.set('');
     this.selectedId.set(id);
-    this.router.navigate([], { relativeTo: this.route, queryParams: { focus: id }, queryParamsHandling: 'merge' });
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { focus: id },
+      queryParamsHandling: 'merge',
+    });
   }
 
   protected drawerAction(a: MonitorDrawerAction): void {
@@ -2355,13 +2772,19 @@ export class AnalysisMonitorsPageComponent {
   protected onKey(e: KeyboardEvent): void {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement | null;
-    const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    const typing =
+      !!t &&
+      (t.tagName === 'INPUT' ||
+        t.tagName === 'TEXTAREA' ||
+        t.tagName === 'SELECT' ||
+        t.isContentEditable);
     if (typing) {
       if (e.key === 'Escape' && t) t.blur();
       return;
     }
     // Overlays own the keyboard while they are open (the drawer handles its own Esc).
-    if (this.builderOpen() || this.templatesOpen() || this.scriptChart() || this.pendingAction()) return;
+    if (this.builderOpen() || this.templatesOpen() || this.scriptChart() || this.pendingAction())
+      return;
     const r = this.rows();
     switch (e.key) {
       case '/':
@@ -2378,7 +2801,8 @@ export class AnalysisMonitorsPageComponent {
         break;
       case 'Enter':
       case 'o':
-        if (this.cursor() >= 0 && r[this.cursor()]) this.openDetail(r[this.cursor()].id, this.cursor());
+        if (this.cursor() >= 0 && r[this.cursor()])
+          this.openDetail(r[this.cursor()].id, this.cursor());
         break;
       case 'x':
         if (this.cursor() >= 0 && r[this.cursor()]) this.toggleSelect(r[this.cursor()].id);
@@ -2420,7 +2844,10 @@ export class AnalysisMonitorsPageComponent {
     const startMs = Date.parse(startIso.endsWith('Z') ? startIso : startIso + 'Z');
     // The engine sets the script's armedAt input when it runs the watch; the chart does the same,
     // so it shows exactly the steps the watch saw.
-    const source = m.scriptSource.replace(/input\.time\(\s*[^,()]+,\s*"armedAt"/, `input.time(${startMs}, "armedAt"`);
+    const source = m.scriptSource.replace(
+      /input\.time\(\s*[^,()]+,\s*"armedAt"/,
+      `input.time(${startMs}, "armedAt"`,
+    );
     this.scriptChart.set({
       title: `#${m.id} ${m.symbol} ${m.timeframe} · structure watch`,
       start: new Date(startMs).toISOString().slice(0, 16).replace('T', ' '),
@@ -2485,7 +2912,9 @@ export class AnalysisMonitorsPageComponent {
         title: `Fire monitor #${m.id} now?`,
         message:
           `${m.symbol} ${m.timeframe}: its action runs now, whatever the trigger says.` +
-          (proposes ? ' Auto-propose is ON: any viable setup from the re-run is filed through the risk gates.' : ''),
+          (proposes
+            ? ' Auto-propose is ON: any viable setup from the re-run is filed through the risk gates.'
+            : ''),
         confirmLabel: 'Fire now',
       };
     }
@@ -2514,7 +2943,8 @@ export class AnalysisMonitorsPageComponent {
       return;
     }
     const id = a.monitor.id;
-    if (a.kind === 'fire') this.run(id, this.svc.forceFire(id), 'Fire queued — the worker will run it shortly.');
+    if (a.kind === 'fire')
+      this.run(id, this.svc.forceFire(id), 'Fire queued — the worker will run it shortly.');
     else this.run(id, this.svc.cancel(id, reason), 'Monitor cancelled.');
   }
 
@@ -2527,10 +2957,16 @@ export class AnalysisMonitorsPageComponent {
 
   protected bulk(kind: 'pause' | 'resume' | 'extend'): void {
     const eligible = this.selectedRows().filter((m) =>
-      kind === 'pause' ? m.status === 'Active' : kind === 'resume' ? m.status === 'Paused' : this.isOpen(m),
+      kind === 'pause'
+        ? m.status === 'Active'
+        : kind === 'resume'
+          ? m.status === 'Paused'
+          : this.isOpen(m),
     );
     if (eligible.length === 0) {
-      this.notify.error(`None of the selected monitors can be ${kind === 'extend' ? 'extended' : kind + 'd'}.`);
+      this.notify.error(
+        `None of the selected monitors can be ${kind === 'extend' ? 'extended' : kind + 'd'}.`,
+      );
       return;
     }
     const call =
@@ -2540,7 +2976,11 @@ export class AnalysisMonitorsPageComponent {
           ? (id: number) => this.svc.resume(id)
           : (id: number) => this.svc.extend(id, 6);
     const verb = kind === 'pause' ? 'paused' : kind === 'resume' ? 'resumed' : 'extended by 6h';
-    this.runBulk(eligible.map((m) => m.id), call, verb);
+    this.runBulk(
+      eligible.map((m) => m.id),
+      call,
+      verb,
+    );
   }
 
   protected bulkCancel(): void {
@@ -2555,7 +2995,11 @@ export class AnalysisMonitorsPageComponent {
     this.pendingAction.set({ kind: 'bulk-cancel', ids });
   }
 
-  private runBulk(ids: number[], call: (id: number) => ReturnType<AnalysisMonitorsService['pause']>, verb: string): void {
+  private runBulk(
+    ids: number[],
+    call: (id: number) => ReturnType<AnalysisMonitorsService['pause']>,
+    verb: string,
+  ): void {
     this.bulkBusy.set(true);
     forkJoin(
       ids.map((id) =>
@@ -2576,7 +3020,11 @@ export class AnalysisMonitorsPageComponent {
     });
   }
 
-  private run(id: number, call: ReturnType<AnalysisMonitorsService['pause']>, successMessage: string): void {
+  private run(
+    id: number,
+    call: ReturnType<AnalysisMonitorsService['pause']>,
+    successMessage: string,
+  ): void {
     this.busyId.set(id);
     call.subscribe({
       next: (res) => {
@@ -2591,7 +3039,9 @@ export class AnalysisMonitorsPageComponent {
       },
       error: (err) => {
         this.busyId.set(null);
-        this.notify.error(err?.error?.message ?? err?.message ?? 'The action failed — the engine did not answer.');
+        this.notify.error(
+          err?.error?.message ?? err?.message ?? 'The action failed — the engine did not answer.',
+        );
       },
     });
   }
@@ -2606,10 +3056,14 @@ export class AnalysisMonitorsPageComponent {
   // equality, and `=== null` alone would render a never-checked monitor as "0s ago".
   protected describeFreshestCheck(c: AnalysisMonitorBoardCounters): string {
     const f = c.workerLastCheckSeconds;
-    return f === null || f === undefined ? 'none of them has ever been checked' : `the freshest check is ${formatAge(f)} old`;
+    return f === null || f === undefined
+      ? 'none of them has ever been checked'
+      : `the freshest check is ${formatAge(f)} old`;
   }
   protected lastCheckLabel(m: AnalysisMonitorDto): string {
-    return m.secondsSinceLastCheck === null || m.secondsSinceLastCheck === undefined ? 'never' : formatAge(m.secondsSinceLastCheck);
+    return m.secondsSinceLastCheck === null || m.secondsSinceLastCheck === undefined
+      ? 'never'
+      : formatAge(m.secondsSinceLastCheck);
   }
 
   protected isOpen(m: AnalysisMonitorDto): boolean {
@@ -2651,7 +3105,10 @@ export class AnalysisMonitorsPageComponent {
 }
 
 /** `data` of a successful envelope; anything else throws so the polled resource records an error. */
-function envelopeData<T>(r: { status?: boolean; data?: T | null; message?: string | null } | null, refused: string): T {
+function envelopeData<T>(
+  r: { status?: boolean; data?: T | null; message?: string | null } | null,
+  refused: string,
+): T {
   if (r?.status && r.data) return r.data;
   throw new Error(r?.message || refused);
 }

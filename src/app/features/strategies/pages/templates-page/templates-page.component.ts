@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -97,6 +99,8 @@ const SUB_CONFIG_FIELDS: ReadonlyArray<{ key: SubConfigKey; label: string; place
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
+    ModalA11yDirective,
     DatePipe,
     FormsModule,
     RouterLink,
@@ -230,10 +234,17 @@ const SUB_CONFIG_FIELDS: ReadonlyArray<{ key: SubConfigKey; label: string; place
       }
 
       @if (pending(); as p) {
-        <div class="modal-overlay" (click)="cancel()">
-          <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+        <div class="modal-overlay" (appBackdropClick)="cancel()">
+          <div
+            class="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="apply-template-title"
+            appModalA11y
+            (dismiss)="cancel()"
+          >
             <header class="modal-head">
-              <h2>Apply template</h2>
+              <h2 id="apply-template-title">Apply template</h2>
               <button type="button" class="close-btn" (click)="cancel()" aria-label="Close">
                 ×
               </button>
@@ -291,7 +302,7 @@ const SUB_CONFIG_FIELDS: ReadonlyArray<{ key: SubConfigKey; label: string; place
             }
 
             <footer class="modal-foot">
-              <button type="button" class="btn btn-secondary" (click)="cancel()">
+              <button type="button" class="btn btn-secondary" (click)="cancel()" data-autofocus>
                 {{ lastResult() ? 'Close' : 'Cancel' }}
               </button>
               @if (!lastResult()) {

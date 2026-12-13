@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { signal } from '@angular/core';
 
+import type { ScaleMode } from '../../chart/chart-host.component';
+import type { CompareSeriesSpec } from '../../compare/compare-series';
 import { ChartCompareState } from './chart-compare-state';
 
 // Compare overlays (CC-I12) — U13: moved from the page into ChartCompareState, cases unchanged.
 
-function setup(mode = 'normal') {
-  const scaleMode = signal(mode as any);
+function setup(mode: ScaleMode = 'normal') {
+  const scaleMode = signal(mode);
   const notify = { info: vi.fn() };
   const state = new ChartCompareState({
     feed: { getBars: vi.fn() },
@@ -19,12 +21,12 @@ function setup(mode = 'normal') {
   });
   // The page's member names the cases were written against.
   return {
-    addCompare: (spec: any) => state.add(spec),
+    addCompare: (spec: CompareSeriesSpec) => state.add(spec),
     removeCompare: (id: string) => state.remove(id),
     compareSeries: state.series,
     scaleMode,
     notify,
-  } as Record<string, any>;
+  };
 }
 
 describe('chart page — compare overlays (CC-I12)', () => {
@@ -64,7 +66,7 @@ describe('ChartCompareState — other symbols’ bars (CC-13, moved with the sta
       oldestBarTime: () => 100 * H,
       now: () => 200 * H,
       calendarOf: () => null,
-      scaleMode: () => signal('normal' as any),
+      scaleMode: () => signal<ScaleMode>('normal'),
       notify: vi.fn(),
     });
     await state.loadBars(['GBPUSD'], '60');

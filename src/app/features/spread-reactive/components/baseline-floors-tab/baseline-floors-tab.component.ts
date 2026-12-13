@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -42,7 +43,7 @@ interface OverrideDraft {
 @Component({
   selector: 'app-baseline-floors-tab',
   standalone: true,
-  imports: [DecimalPipe, FormsModule, RefreshButtonComponent],
+  imports: [BackdropClickDirective, DecimalPipe, FormsModule, RefreshButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card">
@@ -205,10 +206,10 @@ interface OverrideDraft {
       class="dialog"
       aria-labelledby="modal-title"
       (close)="closeOverride()"
-      (click)="onDialogBackdropClick($event, 'override')"
+      (appBackdropClick)="closeOverride()"
     >
       @if (overrideDraft(); as d) {
-        <div class="dialog-inner" role="document" (click)="$event.stopPropagation()">
+        <div class="dialog-inner" role="document">
           <header class="modal-head">
             <h3 id="modal-title">
               {{ d.mode === 'create' ? 'New floor override' : 'Override floor' }}
@@ -284,10 +285,10 @@ interface OverrideDraft {
       class="dialog small"
       aria-labelledby="reset-title"
       (close)="cancelReset()"
-      (click)="onDialogBackdropClick($event, 'reset')"
+      (appBackdropClick)="cancelReset()"
     >
       @if (resetTarget(); as t) {
-        <div class="dialog-inner" role="document" (click)="$event.stopPropagation()">
+        <div class="dialog-inner" role="document">
           <header class="modal-head">
             <h3 id="reset-title">Reset floor for {{ t.symbol }} / {{ t.tradingAccountId }}?</h3>
             <button type="button" class="modal-close" (click)="cancelReset()" aria-label="Close">
@@ -604,13 +605,6 @@ export class BaselineFloorsTabComponent {
         el.close();
       }
     });
-  }
-
-  /** A click on the <dialog> itself (outside .dialog-inner) is a backdrop click. */
-  protected onDialogBackdropClick(ev: MouseEvent, which: 'override' | 'reset'): void {
-    if (ev.target !== ev.currentTarget) return;
-    if (which === 'override') this.closeOverride();
-    else this.cancelReset();
   }
 
   protected filterAccountId: number | null = null;

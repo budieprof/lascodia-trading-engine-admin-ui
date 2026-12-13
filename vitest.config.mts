@@ -4,17 +4,15 @@ import path from 'node:path';
 
 /**
  * Vitest config for pure-TS unit tests (services, helpers, validators).
- * Angular component tests (TestBed) are not wired here — the `@analogjs/vite-plugin-angular`
- * integration is unstable on Angular 19.2 (it mis-resolves `@angular/core/testing` imports).
- * Migrate component tests once we upgrade to Angular 20+ or the plugin stabilizes.
+ * Component tests use the Angular JIT transform and TestBed in vitest.components.config.mts.
  */
 export default defineConfig({
   resolve: {
     alias: {
-      '@core': path.resolve(__dirname, 'src/app/core'),
-      '@shared': path.resolve(__dirname, 'src/app/shared'),
-      '@features': path.resolve(__dirname, 'src/app/features'),
-      '@env': path.resolve(__dirname, 'src/environments'),
+      '@core': path.resolve(import.meta.dirname, 'src/app/core'),
+      '@shared': path.resolve(import.meta.dirname, 'src/app/shared'),
+      '@features': path.resolve(import.meta.dirname, 'src/app/features'),
+      '@env': path.resolve(import.meta.dirname, 'src/environments'),
     },
   },
   test: {

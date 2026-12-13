@@ -14,11 +14,11 @@ export type StripSidePane = 'details' | 'news' | 'calendar' | 'datawindow';
  * A section of the chart page's template, split out so each stylesheet stays within the component
  * style budget. US02b: it takes the page's open/closed state as inputs (the watchlist and the object tree as two-way
  * models) and asks the page to open a pane or panel through outputs; the panel, drawing and alert counts come
- * from their own (root) services. Eager change detection as before: it is checked whenever the page is.
+ * from their own (root) services.
  */
 @Component({
   selector: 'app-chart-panel-strip',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartIconComponent],
   templateUrl: './chart-panel-strip.component.html',
   styleUrl: './chart-panel-strip.component.scss',

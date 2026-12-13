@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -24,6 +25,7 @@ import { CompositeMlEvidenceFloorsComponent } from '../../components/evidence-fl
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -156,10 +158,9 @@ import { CompositeMlEvidenceFloorsComponent } from '../../components/evidence-fl
       }
 
       @if (overrideTarget(); as target) {
-        <div class="modal-overlay" (click)="closeOverride()">
+        <div class="modal-overlay" (appBackdropClick)="closeOverride()">
           <div
             class="modal"
-            (click)="$event.stopPropagation()"
             role="dialog"
             aria-modal="true"
             aria-labelledby="layer-skill-override-title"

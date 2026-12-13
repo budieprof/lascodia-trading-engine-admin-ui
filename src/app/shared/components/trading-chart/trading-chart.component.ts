@@ -1,4 +1,8 @@
 import {
+  BackdropClickDirective,
+  ClickBoundaryDirective,
+} from '@shared/directives/click-boundary.directive';
+import {
   Component,
   ChangeDetectionStrategy,
   signal,
@@ -333,6 +337,8 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
+    ClickBoundaryDirective,
     NgxEchartsDirective,
     FormsModule,
     DatePipe,
@@ -457,7 +463,7 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
                 appModalA11y
                 [appModalA11yTrap]="false"
                 (dismiss)="analyzeMenuOpen.set(false)"
-                (click)="$event.stopPropagation()"
+                appClickBoundary
               >
                 <button class="picker-item" [disabled]="analyzing()" (click)="pickAnalysis('spot')">
                   🔍 Spot analysis
@@ -561,14 +567,16 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
           <div class="chart-toggles">
             @for (cfg of indicators(); track cfg.id) {
               <div class="indicator-chip" [class.editing]="editingIndicatorId() === cfg.id">
-                <span
-                  class="chip-dot"
-                  [style.background]="cfg.color"
+                <button
+                  type="button"
+                  class="chip-edit"
+                  [attr.aria-label]="'Edit ' + chipSummary(cfg)"
+                  [attr.aria-expanded]="editingIndicatorId() === cfg.id"
                   (click)="toggleEdit(cfg.id)"
-                ></span>
-                <span class="chip-label" (click)="toggleEdit(cfg.id)">
-                  {{ chipSummary(cfg) }}
-                </span>
+                >
+                  <span class="chip-dot" [style.background]="cfg.color"></span>
+                  <span class="chip-label">{{ chipSummary(cfg) }}</span>
+                </button>
                 <button
                   class="chip-remove"
                   (click)="removeIndicator(cfg.id)"
@@ -578,7 +586,13 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
                   ×
                 </button>
                 @if (editingIndicatorId() === cfg.id) {
-                  <div class="chip-editor" (click)="$event.stopPropagation()">
+                  <div
+                    class="chip-editor"
+                    appClickBoundary
+                    appModalA11y
+                    [appModalA11yTrap]="false"
+                    (dismiss)="editingIndicatorId.set(null)"
+                  >
                     <div class="editor-head">
                       <strong>{{ labelFor(cfg.type) }}</strong>
                       <button class="editor-close" (click)="toggleEdit(cfg.id)">×</button>
@@ -644,7 +658,7 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
                   appModalA11y
                   [appModalA11yTrap]="false"
                   (dismiss)="pickerOpen.set(false)"
-                  (click)="$event.stopPropagation()"
+                  appClickBoundary
                 >
                   <div class="picker-section">
                     <span class="picker-section-title">Overlays</span>
@@ -781,9 +795,9 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
         [class.error]="!analysisResult() && analysisError()"
         aria-labelledby="analysis-title"
         (close)="onAnalysisDialogClose()"
-        (click)="onAnalysisBackdropClick($event)"
+        (appBackdropClick)="closeAnalysis()"
       >
-        <article class="analysis-card" (click)="$event.stopPropagation()">
+        <article class="analysis-card">
           @if (analysisResult(); as ar) {
             <header class="analysis-head">
               <div class="analysis-title-wrap">
@@ -1030,9 +1044,9 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
         [class.error]="!macroAnalysisResult() && macroAnalysisError()"
         aria-labelledby="macro-analysis-title"
         (close)="onMacroAnalysisDialogClose()"
-        (click)="onMacroAnalysisBackdropClick($event)"
+        (appBackdropClick)="closeMacroAnalysis()"
       >
-        <article class="analysis-card" (click)="$event.stopPropagation()">
+        <article class="analysis-card">
           @if (macroAnalysisResult(); as mr) {
             <header class="analysis-head">
               <div class="analysis-title-wrap">
@@ -1794,6 +1808,17 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
       .indicator-chip.editing {
         border-color: var(--accent);
         background: rgba(0, 113, 227, 0.08);
+      }
+      .chip-edit {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 0;
+        background: none;
+        padding: 0;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
       }
       .chip-dot {
         width: 8px;
@@ -3283,14 +3308,6 @@ export class TradingChartComponent implements OnInit, OnDestroy {
     return `${(reward / risk).toFixed(2)} : 1`;
   }
 
-  /** Native <dialog> backdrop clicks land on the dialog element itself
-   *  (not on the inner card, which stops propagation). Treat that as dismiss. */
-  onAnalysisBackdropClick(event: MouseEvent): void {
-    if (event.target === this.analysisDialog()?.nativeElement) {
-      this.closeAnalysis();
-    }
-  }
-
   /**
    * Run the longer-horizon macro analysis for the selected pair. Deliberately
    * NOT silent, NOT live-fired, and NOT cached per-pair: it's a costly,
@@ -3334,13 +3351,6 @@ export class TradingChartComponent implements OnInit, OnDestroy {
   onMacroAnalysisDialogClose(): void {
     this.macroAnalysisResult.set(null);
     this.macroAnalysisError.set(null);
-  }
-
-  /** Macro backdrop click (outside the inner card) → dismiss. */
-  onMacroAnalysisBackdropClick(event: MouseEvent): void {
-    if (event.target === this.macroAnalysisDialog()?.nativeElement) {
-      this.closeMacroAnalysis();
-    }
   }
 
   /**

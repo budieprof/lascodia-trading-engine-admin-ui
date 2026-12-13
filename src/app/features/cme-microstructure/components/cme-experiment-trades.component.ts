@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { NgxEchartsDirective } from 'ngx-echarts';
@@ -30,7 +32,7 @@ import type {
   selector: 'app-cme-experiment-trades',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, NgxEchartsDirective],
+  imports: [BackdropClickDirective, ModalA11yDirective, DatePipe, DecimalPipe, NgxEchartsDirective],
   template: `
     <section class="trades" aria-labelledby="trades-h">
       <header class="trades-head">
@@ -265,11 +267,18 @@ import type {
 
       <!-- ── Single-trade chart modal ──────────────────────────────────────── -->
       @if (selected(); as sel) {
-        <div class="modal-scrim" role="dialog" aria-modal="true" (click)="closeTrade()">
-          <div class="modal-card" (click)="$event.stopPropagation()">
+        <div class="modal-scrim" (appBackdropClick)="closeTrade()">
+          <div
+            class="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="trade-detail-title"
+            appModalA11y
+            (dismiss)="closeTrade()"
+          >
             <header class="modal-head">
               <div>
-                <h4>
+                <h4 id="trade-detail-title">
                   <span class="swatch" [style.background]="armColour(sel.arm)"></span>
                   {{ sel.arm }} · trade #{{ sel.sequence }} · {{ sel.direction }}
                   <span class="chip" [class.chip--loss]="sel.netPnl < 0">

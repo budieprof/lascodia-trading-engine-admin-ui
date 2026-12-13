@@ -82,7 +82,7 @@
 
 .news-list {
   list-style: none;
-  // Long-press opens the AI analysis: no text selection or iOS callout under the finger.
+  // Long-press opens the source article: no text selection or iOS callout under the finger.
   user-select: none;
   -webkit-touch-callout: none;
   margin: 0;
@@ -97,6 +97,18 @@
     }
   }
 
+  .news-analysis {
+    display: block;
+    width: 100%;
+    background: none;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .news-analysis,
   a {
     color: inherit;
     text-decoration: none;

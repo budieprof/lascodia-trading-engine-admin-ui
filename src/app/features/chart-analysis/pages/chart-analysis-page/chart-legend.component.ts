@@ -20,12 +20,11 @@ import { formatResolution } from '../../datafeed/resolution';
  *
  * A section of the chart page's template, split out so each stylesheet stays within the component
  * style budget. US02b: it takes what it shows as inputs and reports what the operator does as outputs (it used to
- * read a slice of the page); the symbol and interval come from the page's {@link ChartSessionStore}. Eager change
- * detection as before: it is checked whenever the page is, as the inline markup was.
+ * read a slice of the page); the symbol and interval come from the page's {@link ChartSessionStore}.
  */
 @Component({
   selector: 'app-chart-legend',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ScriptStatusLineComponent,
     MeasuredBottomDirective,

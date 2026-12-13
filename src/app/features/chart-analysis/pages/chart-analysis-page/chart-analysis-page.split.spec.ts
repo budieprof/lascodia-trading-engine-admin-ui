@@ -28,10 +28,17 @@ const hours = (from: number, n: number) =>
 function setup(getBars = vi.fn(() => Promise.resolve({ bars: hours(5, 6), noData: false }))) {
   const p = Object.create(ChartAnalysisPageComponent.prototype) as Page;
   const comparePanels = signal<ComparePanel[]>([]);
+  const symbols = signal([{ symbol: 'EURUSD' }, { symbol: 'GBPUSD' }, { symbol: 'USDJPY' }]);
+  const feed = {
+    getBars,
+    sessionOf: () => null,
+    gridOf: () => ({ kind: 'epoch' as const }),
+    learnSession: () => Promise.resolve(null),
+  };
   Object.assign(p, {
     symbol: signal('EURUSD'),
     resolution: signal('60'),
-    symbols: signal([{ symbol: 'EURUSD' }, { symbol: 'GBPUSD' }, { symbol: 'USDJPY' }]),
+    symbols,
     splitLayout: signal('1'),
     comparePanels,
     splitLayouts: [
@@ -39,27 +46,27 @@ function setup(getBars = vi.fn(() => Promise.resolve({ bars: hours(5, 6), noData
       { id: '2h', label: '', panels: 1 },
       { id: '4', label: '', panels: 3 },
     ],
-    feed: {
-      getBars,
-      sessionOf: () => null,
-      gridOf: () => ({ kind: 'epoch' }),
-      learnSession: () => Promise.resolve(null),
-    },
+    feed,
     instruments: { all: () => [], lookupState: () => 'missing', get: () => null },
     resolutionLabel: (r: string) => r,
     serverClock: { now: () => NOW },
     panelHosts: () => [],
     calendars: new Map(),
-    chartScripts: { savedScripts: () => [], runOnChart: vi.fn(() => of({ title: 'run', error: null })) },
+    chartScripts: {
+      savedScripts: () => [],
+      runOnChart: vi.fn(() => of({ title: 'run', error: null })),
+    },
     destroyRef: { destroyed: false, onDestroy: () => () => undefined },
   });
   // US02: the split view lives in its controller; the page's split members are its signals.
   const split = new SplitPanelsController({
-    feed: p.feed,
+    feed,
     isSessionResolution: () => false,
     noDataMessage: (symbol: string, r: string) => noDataMessage(symbol, r, null),
-    candidates: (taken: string[]) =>
-      p.symbols().map((x: { symbol: string }) => x.symbol).filter((x: string) => !taken.includes(x)),
+    candidates: (taken) =>
+      symbols()
+        .map((x) => x.symbol)
+        .filter((s) => !taken.includes(s)),
     mainSymbol: () => p.symbol(),
     mainResolution: () => p.resolution(),
     hostAt: (i: number) => p['panelHosts']()[i],
@@ -96,14 +103,18 @@ describe('chart page — split panels (CC-12)', () => {
   it('restores the layout’s arrangement and each chart’s series, studies and link, and loads them', async () => {
     const { p, getBars } = setup();
     const rsi = { uid: 'r', defId: 'rsi', params: { length: 14 }, visible: true };
-    p['restoreSplit']({ layout: '2h' }, [{ symbol: 'usdjpy', resolution: '240', indicators: [rsi], link: 2 }]);
+    p['restoreSplit']({ layout: '2h' }, [
+      { symbol: 'usdjpy', resolution: '240', indicators: [rsi], link: 2 },
+    ]);
     expect(p.splitLayout()).toBe('2h');
     expect(p.comparePanels().map((x: ComparePanel) => [x.symbol, x.resolution])).toEqual([
       ['USDJPY', '240'],
     ]);
     await Promise.resolve();
     expect(getBars).toHaveBeenCalledWith('USDJPY', '240', 0, expect.any(Number), 1500);
-    expect(p['panelStates']()).toEqual([{ symbol: 'USDJPY', resolution: '240', indicators: [rsi], link: 2 }]);
+    expect(p['panelStates']()).toEqual([
+      { symbol: 'USDJPY', resolution: '240', indicators: [rsi], link: 2 },
+    ]);
   });
 
   it('fills an arrangement the layout saved short with new panels on other symbols', () => {
@@ -117,8 +128,24 @@ describe('chart page — split panels (CC-12)', () => {
   it('a live price moves the panels that show its symbol', () => {
     const { p } = setup();
     p.comparePanels.set([
-      { id: 'a', symbol: 'GBPUSD', resolution: '60', bars: hours(2, 3), indicators: [], link: 0, scripts: [] },
-      { id: 'b', symbol: 'USDJPY', resolution: '60', bars: hours(2, 3), indicators: [], link: 0, scripts: [] },
+      {
+        id: 'a',
+        symbol: 'GBPUSD',
+        resolution: '60',
+        bars: hours(2, 3),
+        indicators: [],
+        link: 0,
+        scripts: [],
+      },
+      {
+        id: 'b',
+        symbol: 'USDJPY',
+        resolution: '60',
+        bars: hours(2, 3),
+        indicators: [],
+        link: 0,
+        scripts: [],
+      },
     ]);
     p['applyPanelTick']({ symbol: 'gbpusd', bid: 1.3 });
     const [a, b] = p.comparePanels();
@@ -130,7 +157,15 @@ describe('chart page — split panels (CC-12)', () => {
     const older = vi.fn(() => Promise.resolve({ bars: hours(10, 5), noData: false }));
     const { p } = setup(older);
     p.comparePanels.set([
-      { id: 'a', symbol: 'GBPUSD', resolution: '60', bars: hours(4, 5), indicators: [], link: 0, scripts: [] },
+      {
+        id: 'a',
+        symbol: 'GBPUSD',
+        resolution: '60',
+        bars: hours(4, 5),
+        indicators: [],
+        link: 0,
+        scripts: [],
+      },
     ]);
     await p.loadPanelOlder('a');
     expect(p.comparePanels()[0].bars).toHaveLength(10);
@@ -164,7 +199,8 @@ describe('chart page — split panel states (US03)', () => {
       message: 'Could not load candles: engine unreachable',
     });
 
-    getBars.mockImplementation((() => Promise.resolve({ bars: hours(2, 3), noData: false })) as never);
+    getBars.mockImplementation((() =>
+      Promise.resolve({ bars: hours(2, 3), noData: false })) as never);
     p.retryPanel('a');
     await vi.waitFor(() => expect(p.comparePanels()[0].load).toEqual({ kind: 'ready' }));
     expect(p.comparePanels()[0].bars).toHaveLength(3);
@@ -174,14 +210,17 @@ describe('chart page — split panel states (US03)', () => {
     const { p } = setup(vi.fn(() => Promise.resolve({ bars: [], noData: true })));
     p.comparePanels.set([panel()]);
     await p['loadPanel']('a');
-    const load = p.comparePanels()[0].load;
-    expect(load.kind).toBe('empty');
-    expect(load.message).toContain('BTC-USD');
+    expect(p.comparePanels()[0].load).toMatchObject({
+      kind: 'empty',
+      message: expect.stringContaining('BTC-USD'),
+    });
   });
 
   it('an answer for a series the panel has left is dropped', async () => {
     let resolve!: (v: { bars: Bar[]; noData: boolean }) => void;
-    const { p } = setup(vi.fn(() => new Promise<{ bars: Bar[]; noData: boolean }>((r) => (resolve = r))));
+    const { p } = setup(
+      vi.fn(() => new Promise<{ bars: Bar[]; noData: boolean }>((r) => (resolve = r))),
+    );
     p.comparePanels.set([panel()]);
     const loading = p['loadPanel']('a');
     p.comparePanels.update((l: ComparePanel[]) => l.map((x) => ({ ...x, symbol: 'ETH-USD' })));
@@ -190,11 +229,11 @@ describe('chart page — split panel states (US03)', () => {
     expect(p.comparePanels()[0].bars).toEqual([]);
   });
 
-  it('keeps a panel\'s own style / scale / volume in the layout and restores it', () => {
+  it("keeps a panel's own style / scale / volume in the layout and restores it", () => {
     const { p } = setup();
-    p['restoreSplit']({ layout: '2h' }, [
-      { symbol: 'BTC-USD', resolution: '60', view: { style: 'line', showVolume: true, scaleMode: 'bogus' } },
-    ]);
+    // A persisted layout can contain a scale that the current editor would never produce.
+    const view = JSON.parse('{"style":"line","showVolume":true,"scaleMode":"bogus"}');
+    p['restoreSplit']({ layout: '2h' }, [{ symbol: 'BTC-USD', resolution: '60', view }]);
     expect(p.comparePanels()[0].view).toEqual({ style: 'line', showVolume: true });
   });
 });

@@ -35,7 +35,7 @@ for (const [prop, type] of [
 @Component({
   selector: 'app-account-bindings-editor',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: '',
   providers: [{ provide: AccountBindingsEditorComponent, useExisting: BindingsStubComponent }],
 })
@@ -52,7 +52,7 @@ class BindingsStubComponent {
 @Component({
   selector: 'app-execution-policy-card',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: '',
 })
 class PolicyStubComponent {

@@ -25,7 +25,7 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChartPanelsService } from '../panels/side/chart-panels.service';
 import type { AccountStrip } from '../panels/side/chart-panels.types';
 import { formatUnits } from '../panels/side/depth';
-import { ManualTradingService } from '../trading/manual-trading.service';
+import { manualSubmissionWarning, ManualTradingService } from '../trading/manual-trading.service';
 import type {
   ManualTradePreview,
   ManualTradeRequest,
@@ -35,11 +35,7 @@ import type {
 } from '../trading/manual-trading.types';
 import { DEFAULT_STOP_ATR, DEFAULT_TARGET_R, firstRefusal } from '../trading/ticket-model';
 import { newCorrelationId } from '../trading/position-lines';
-import {
-  ARM_IDLE_CHOICES,
-  LadderArmingService,
-  armingStaleReason,
-} from './ladder-arming.service';
+import { ARM_IDLE_CHOICES, LadderArmingService, armingStaleReason } from './ladder-arming.service';
 import { VenueTicketBus } from '../trading/venue-ticket-bus.service';
 import { unitWord, venueInstrumentFor } from '@features/venues/venues.logic';
 import { MarketDataApiService } from '@core/realtime/marketdata-api.service';
@@ -55,7 +51,7 @@ import type { MdSource } from '@core/realtime/marketdata.types';
 import { ladderQuantityText, ladderQuantityTitle, ladderSourceLabel } from './ladder-source';
 
 const RESOLVING_HINT =
-  'Resolving the instrument: nothing is placed until the engine says whether this is an MT5 broker symbol or a venue\'s.';
+  "Resolving the instrument: nothing is placed until the engine says whether this is an MT5 broker symbol or a venue's.";
 import {
   addTicks,
   buildLadder,
@@ -159,8 +155,9 @@ type LadderAction =
         <!-- Multi-asset WS7 7.6: an exchange-traded instrument — rows on its tick, sizes in its unit, and a click opens
              the venue ticket at that price (the MT5 manual-signal path below does not apply to it). -->
         <p class="lp-note" data-testid="ladder-venue">
-          Exchange-traded · tick {{ v.tickSize }} · sizes in {{ venueUnit() }}. A click opens the order
-          ticket at that price (bid column: buy, ask column: sell; Shift: stop). One-click and OCO are off here.
+          Exchange-traded · tick {{ v.tickSize }} · sizes in {{ venueUnit() }}. A click opens the
+          order ticket at that price (bid column: buy, ask column: sell; Shift: stop). One-click and
+          OCO are off here.
         </p>
       }
       <div class="lp-controls">
@@ -933,7 +930,9 @@ export class LadderPanelComponent {
   readonly venueUnit = computed(() => unitWord(this.venue()?.quantityUnit));
   readonly rowSize = computed(() => {
     const v = this.venue();
-    return v && v.tickSize > 0 ? v.tickSize * this.rowTicks() : pointSize(this.digits()) * this.rowTicks();
+    return v && v.tickSize > 0
+      ? v.tickSize * this.rowTicks()
+      : pointSize(this.digits()) * this.rowTicks();
   });
   /**
    * The ladder's market: the shared hub's freshest book (every change) while the hub delivers one, else the shared
@@ -1201,7 +1200,9 @@ export class LadderPanelComponent {
     });
     effect((onCleanup) => {
       if (!this.armedHere()) return;
-      const timer = this.zone.runOutsideAngular(() => setInterval(() => this.checkArmedHealth(), 2_000));
+      const timer = this.zone.runOutsideAngular(() =>
+        setInterval(() => this.checkArmedHealth(), 2_000),
+      );
       onCleanup(() => clearInterval(timer));
     });
 
@@ -1361,7 +1362,9 @@ export class LadderPanelComponent {
       return;
     }
     if (this.venue()) {
-      this.hint.set('OCO pairs are for MT5 symbols; use the order ticket on an exchange-traded instrument.');
+      this.hint.set(
+        'OCO pairs are for MT5 symbols; use the order ticket on an exchange-traded instrument.',
+      );
       return;
     }
     this.ocoMode.update((v) => !v);
@@ -1387,7 +1390,10 @@ export class LadderPanelComponent {
       ? `manual signal ${o.id} (${o.status}, not placed yet)`
       : `order ${o.id} ${o.kind} ${o.status}`;
     const oco = o.ocoGroupId !== null ? ` · OCO pair #${o.ocoGroupId}` : '';
-    const size = this.facts() && !this.facts()!.resolving && this.facts()!.origin !== 'pair' ? ` · ${this.qtyTitle(o.lots)}` : '';
+    const size =
+      this.facts() && !this.facts()!.resolving && this.facts()!.origin !== 'pair'
+        ? ` · ${this.qtyTitle(o.lots)}`
+        : '';
     return `${o.direction} ${what} at ${o.price}${size}${oco}. ${o.isSignal ? '' : 'Drag to move · '}× to cancel.`;
   }
 
@@ -1495,7 +1501,9 @@ export class LadderPanelComponent {
       price: intent.price,
       tradingAccountId: this.accountId(), // FR07: the ticket opens on the ladder's account
     });
-    this.hint.set(`Opened the order ticket: ${intent.direction} ${intent.kind} at ${intent.price}.`);
+    this.hint.set(
+      `Opened the order ticket: ${intent.direction} ${intent.kind} at ${intent.price}.`,
+    );
   }
 
   async market(direction: 'Buy' | 'Sell'): Promise<void> {
@@ -1764,8 +1772,10 @@ export class LadderPanelComponent {
         this.closeActionNow();
         this.refreshOrders();
       } else this.fail(res?.message || 'The engine refused the order.');
-    } catch {
-      this.fail('The order was not sent — the engine did not answer.');
+    } catch (error) {
+      this.arming.disarm();
+      this.closeActionNow();
+      this.notify.warning(manualSubmissionWarning(error));
     } finally {
       this.busy.set(false);
     }

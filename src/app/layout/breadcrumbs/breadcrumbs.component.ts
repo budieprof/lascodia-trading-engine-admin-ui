@@ -4,11 +4,6 @@ import { filter, map, startWith } from 'rxjs';
 import { buildBreadcrumbTrail } from '@core/routing/breadcrumb-trail';
 import { toSignal } from '@angular/core/rxjs-interop';
 
-interface Breadcrumb {
-  label: string;
-  route: string;
-}
-
 @Component({
   selector: 'app-breadcrumbs',
   standalone: true,
@@ -31,7 +26,7 @@ interface Breadcrumb {
       </nav>
     }
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       .breadcrumbs {

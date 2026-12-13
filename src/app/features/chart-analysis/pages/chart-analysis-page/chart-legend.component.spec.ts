@@ -77,7 +77,7 @@ describe('ChartLegendComponent (US02b inputs)', () => {
     set('precision', 5);
     set('compareSeries', []);
     set('scriptRows', []);
-    fixture.detectChanges();
+    fixture.autoDetectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.legend-title strong')!.textContent).toBe('EURUSD');
     expect(el.querySelector('.legend-title .muted')!.textContent).toBe('1h');
@@ -85,5 +85,11 @@ describe('ChartLegendComponent (US02b inputs)', () => {
     expect(el.querySelector('.legend-ohlc')!.textContent).toContain('1.15000');
     expect(el.querySelector('[data-testid="legend-change"]')!.textContent).toBe('+0.0500 (+4.55%)');
     expect(el.querySelector('.legend-time')!.textContent).toBe('2026-11-08 10:00 UTC');
+
+    session.symbol.set('USDJPY');
+    session.resolution.set('15');
+    await fixture.whenStable();
+    expect(el.querySelector('.legend-title strong')!.textContent).toBe('USDJPY');
+    expect(el.querySelector('.legend-title .muted')!.textContent).toBe('15m');
   });
 });

@@ -93,7 +93,7 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
       <app-assistant-dock />
     </div>
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       .skip-link {

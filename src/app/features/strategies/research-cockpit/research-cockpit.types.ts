@@ -111,6 +111,8 @@ export interface StrategyHoldoutDto {
   spentTrigger?: string | null;
   result?: StrategyHoldoutResultDto | null;
   spentOnCurrentConfiguration?: boolean | null;
+  exploratoryReason?: string | null;
+  hasFrozenCriteria?: boolean;
 }
 
 // ── V16 ──────────────────────────────────────────────────────────────────

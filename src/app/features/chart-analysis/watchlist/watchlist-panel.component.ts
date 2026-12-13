@@ -1,3 +1,5 @@
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { PairIconComponent, pairFlags, pairName } from './pair-icon.component';
 import { InstrumentIconComponent } from './instrument-icon.component';
 import { resolveInstrument } from '@core/instruments/instrument-math';
@@ -147,6 +149,8 @@ function lastUpdateLabel(utc: string): string | null {
   selector: 'app-watchlist-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ClickBoundaryDirective,
+    ModalA11yDirective,
     DecimalPipe,
     PairIconComponent,
     InstrumentIconComponent,
@@ -168,7 +172,7 @@ function lastUpdateLabel(utc: string): string | null {
 export class WatchlistPanelComponent {
   readonly store = inject(WatchlistService);
   private readonly prefs = inject(ChartPrefsService);
-  private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly host: HTMLElement = inject(ElementRef<HTMLElement>).nativeElement;
   private readonly calendar = inject(EconomicCalendarService);
   private readonly newsIntel = inject(NewsIntelService);
   private readonly positions = inject(PositionsService);
@@ -890,10 +894,18 @@ export class WatchlistPanelComponent {
     setTimeout(() => this.addInput()?.nativeElement.focus());
   }
 
+  activateRow(symbol: string, event: Event): void {
+    // Flag and remove are separate buttons. Their Enter/Space must not also select the row.
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.pick(symbol);
+  }
+
   openRowMenu(row: WatchRow, ev: MouseEvent): void {
     ev.preventDefault();
     ev.stopPropagation();
-    const box = (this.host.nativeElement as HTMLElement).getBoundingClientRect();
+    const box = this.host.getBoundingClientRect();
     this.rowMenu.set({ symbol: row.symbol, x: ev.clientX - box.left, y: ev.clientY - box.top });
   }
 
@@ -959,24 +971,25 @@ export class WatchlistPanelComponent {
       this.undoRemove();
       return;
     }
+    // Tab can focus a different row from the one currently charted. Keep shortcuts on that row.
+    const row = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.wl-row');
+    if (row && row !== ev.target) return;
+    const cur = row?.dataset['symbol'] ?? this.current().toUpperCase();
     if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-      const next = neighbour(
-        this.order(),
-        this.current().toUpperCase(),
-        ev.key === 'ArrowDown' ? 1 : -1,
-      );
+      const next = neighbour(this.order(), cur, ev.key === 'ArrowDown' ? 1 : -1);
       if (next) {
         ev.preventDefault();
         ev.stopPropagation();
         this.selected.emit(next);
-        queueMicrotask(() =>
-          (this.host.nativeElement as HTMLElement)
-            .querySelector(`[data-symbol="${next}"]`)
-            ?.scrollIntoView({ block: 'nearest' }),
-        );
+        queueMicrotask(() => {
+          const target = this.host.querySelector<HTMLElement>(
+            `[data-symbol="${CSS.escape(next)}"]`,
+          );
+          if (row) target?.focus({ preventScroll: true });
+          target?.scrollIntoView({ block: 'nearest' });
+        });
       }
     } else if ((ev.key === 'Delete' || ev.key === 'Backspace') && this.editable()) {
-      const cur = this.current().toUpperCase();
       if (listSymbols(this.list()).includes(cur)) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -991,8 +1004,7 @@ export class WatchlistPanelComponent {
   // ── list/details split ──
   startResize(ev: PointerEvent): void {
     ev.preventDefault();
-    const el = this.host.nativeElement as HTMLElement;
-    const box = el.getBoundingClientRect();
+    const box = this.host.getBoundingClientRect();
     const move = (e: PointerEvent) => {
       const f = Math.min(0.85, Math.max(0.2, (e.clientY - box.top) / box.height));
       this.listFraction.set(f);

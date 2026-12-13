@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -39,14 +40,13 @@ type ShownInstantiation = MonitorInstantiationResult & { groupIds?: string[] };
   selector: 'app-monitor-templates',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ModalA11yDirective],
+  imports: [BackdropClickDirective, FormsModule, ModalA11yDirective],
   template: `
     <!-- appModalA11y: Escape closes it wherever focus is, focus moves in and Tab stays inside;
          closing is held while monitors are being armed. -->
-    <div class="backdrop" (click)="close()">
+    <div class="backdrop" (appBackdropClick)="close()">
       <div
         class="modal"
-        (click)="$event.stopPropagation()"
         role="dialog"
         aria-modal="true"
         aria-label="Monitor templates"

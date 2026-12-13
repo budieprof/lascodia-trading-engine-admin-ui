@@ -13,7 +13,7 @@ import { ScriptLiveOutputsComponent } from './script-live-outputs.component';
 @Component({
   selector: 'app-pine-chart',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: '',
 })
 class PineChartStubComponent {

@@ -1,6 +1,5 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { map } from 'rxjs/operators';
 import { ApiService } from '@core/api/api.service';
 import { PositionSlChangeLog, SlAuditQuery } from '@features/sl-audit/sl-audit.types';
 

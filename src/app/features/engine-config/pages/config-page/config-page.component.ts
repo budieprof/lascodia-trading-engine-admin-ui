@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -88,6 +89,7 @@ const COUNT_FORMAT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }
   selector: 'app-config-page',
   standalone: true,
   imports: [
+    BackdropClickDirective,
     PageHeaderComponent,
     PresenceBadgeComponent,
     ChartCardComponent,
@@ -434,29 +436,29 @@ const COUNT_FORMAT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }
                         </td>
                         <td class="col-actions">
                           @if (canEdit()) {
-                          @if (config.dirty) {
+                            @if (config.dirty) {
+                              <button
+                                type="button"
+                                class="reset-btn"
+                                (click)="resetConfig(config)"
+                                title="Discard (Esc)"
+                              >
+                                ↺
+                              </button>
+                            }
                             <button
                               type="button"
-                              class="reset-btn"
-                              (click)="resetConfig(config)"
-                              title="Discard (Esc)"
+                              class="save-btn small"
+                              [disabled]="!config.dirty || config.saving"
+                              (click)="saveConfig(config)"
+                              [title]="config.dirty ? 'Save (Enter)' : 'No changes'"
                             >
-                              ↺
+                              @if (config.saving) {
+                                <span class="spinner"></span>
+                              } @else {
+                                Save
+                              }
                             </button>
-                          }
-                          <button
-                            type="button"
-                            class="save-btn small"
-                            [disabled]="!config.dirty || config.saving"
-                            (click)="saveConfig(config)"
-                            [title]="config.dirty ? 'Save (Enter)' : 'No changes'"
-                          >
-                            @if (config.saving) {
-                              <span class="spinner"></span>
-                            } @else {
-                              Save
-                            }
-                          </button>
                           }
                         </td>
                       </tr>
@@ -483,7 +485,7 @@ const COUNT_FORMAT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }
         <!-- Every save is reviewed first. Enter / Save / ⌘S used to write straight to the engine
              with no reason, so a risk-loosening key could not be changed at all (the engine
              demands a reason) and a cooling-off queueing was reported as "updated". -->
-        <div class="review-backdrop" role="presentation" (click)="cancelReview()">
+        <div class="review-backdrop" role="presentation" (appBackdropClick)="cancelReview()">
           <div
             class="review"
             role="dialog"
@@ -491,7 +493,6 @@ const COUNT_FORMAT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }
             aria-labelledby="cfg-review-title"
             appModalA11y
             (dismiss)="cancelReview()"
-            (click)="$event.stopPropagation()"
           >
             <h3 id="cfg-review-title">
               Save {{ rv.length | number }} change{{ rv.length === 1 ? '' : 's' }}?
@@ -552,7 +553,9 @@ export class ConfigPageComponent implements OnInit {
    * (`GET config/*` is access.viewer), so without the key the page is read-only — no edit
    * controls, and every write path below refuses.
    */
-  protected readonly canEdit = computed(() => this.auth.hasPermission(Permission.PlatformEngineManage));
+  protected readonly canEdit = computed(() =>
+    this.auth.hasPermission(Permission.PlatformEngineManage),
+  );
   private readonly notifications = inject(NotificationService);
   private readonly route = inject(ActivatedRoute);
 

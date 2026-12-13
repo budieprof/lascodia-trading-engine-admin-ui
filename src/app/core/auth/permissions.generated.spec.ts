@@ -26,10 +26,8 @@ const valid = {
 
 describe('permissions.generated.ts', () => {
   it('matches the checked-in catalog copy exactly (regenerate after refreshing the JSON)', () => {
-    const fromJson = [...(catalogJson as typeof PERMISSION_CATALOG)]
-      .map((p) => ({ ...p }))
-      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-    expect(PERMISSION_CATALOG.map((p) => ({ ...p }))).toEqual(fromJson);
+    const fromJson = [...catalogJson].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    expect(PERMISSION_CATALOG).toEqual(fromJson);
   });
 
   it('names every key once', () => {
@@ -54,23 +52,35 @@ describe('generate-permissions', () => {
   });
 
   it('sorts entries by key whatever order the engine wrote them in', () => {
-    const out = validateCatalog([{ ...valid, key: 'z.b' }, { ...valid, key: 'a.b' }]);
-    expect(out.map((e: { key: string }) => e.key)).toEqual(['a.b', 'z.b']);
+    const out = validateCatalog([
+      { ...valid, key: 'z.b' },
+      { ...valid, key: 'a.b' },
+    ]);
+    expect(out.map((e) => e.key)).toEqual(['a.b', 'z.b']);
   });
 
   it('refuses a malformed catalog and names every problem', () => {
     expect(() => validateCatalog({})).toThrow(/JSON array/);
     expect(() => validateCatalog([])).toThrow(/empty/);
     expect(() => validateCatalog([{ ...valid, key: 'Orders Read' }])).toThrow(/bad key/);
-    expect(() => validateCatalog([{ ...valid, stepUp: 'yes' }])).toThrow(/stepUp must be a boolean/);
-    expect(() => validateCatalog([valid, valid])).toThrow(/duplicate key/);
-    expect(() => validateCatalog([{ ...valid, category: '' }, { ...valid, key: 'x' }])).toThrow(
-      /bad category[\s\S]*bad key/,
+    expect(() => validateCatalog([{ ...valid, stepUp: 'yes' }])).toThrow(
+      /stepUp must be a boolean/,
     );
+    expect(() => validateCatalog([valid, valid])).toThrow(/duplicate key/);
+    expect(() =>
+      validateCatalog([
+        { ...valid, category: '' },
+        { ...valid, key: 'x' },
+      ]),
+    ).toThrow(/bad category[\s\S]*bad key/);
   });
 
   it('refuses two keys that would share one identifier', () => {
-    const entries = validateCatalog([valid, { ...valid, key: 'orders_read.x' }, { ...valid, key: 'orders.read_x' }]);
+    const entries = validateCatalog([
+      valid,
+      { ...valid, key: 'orders_read.x' },
+      { ...valid, key: 'orders.read_x' },
+    ]);
     expect(() => renderModule(entries)).toThrow(/both map to/);
   });
 

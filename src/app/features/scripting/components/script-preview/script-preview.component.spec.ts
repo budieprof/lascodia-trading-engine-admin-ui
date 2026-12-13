@@ -26,7 +26,7 @@ import { wasPreviewed } from '../../onboarding/previewed-scripts';
 @Component({
   selector: 'app-pine-preview',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: '',
 })
 class PinePreviewStubComponent {
@@ -42,7 +42,7 @@ class PinePreviewStubComponent {
 @Component({
   selector: 'app-strategy-report',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: '',
 })
 class StrategyReportStubComponent {
@@ -55,7 +55,7 @@ class StrategyReportStubComponent {
 @Component({
   selector: 'app-ea-trade-chart-modal',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: '',
 })
 class TradeChartModalStubComponent {

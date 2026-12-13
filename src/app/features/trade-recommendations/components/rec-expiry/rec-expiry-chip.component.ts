@@ -1,7 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
 import type { RecExpiryDto } from '../../trade-recommendations.types';
-import { HOUR, MIN, RecClock, expiryElapsedPct, expiryTone, shortSpan } from './rec-expiry.util';
+import {
+  HOUR,
+  MIN,
+  RecClock,
+  currentExpiry,
+  expiryElapsedPct,
+  expiryTone,
+  shortSpan,
+} from './rec-expiry.util';
 
 /**
  * The list-card form of `app-rec-expiry`: one line — "Expires in 5h 42m · Watch #12 stops" — over a thin bar that
@@ -13,7 +21,7 @@ import { HOUR, MIN, RecClock, expiryElapsedPct, expiryTone, shortSpan } from './
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @let e = expiry();
+    @let e = display();
     <div class="xc" [class]="'xc xc--' + tone()" [title]="e.binding.detail">
       <div class="line">
         <span class="ico" aria-hidden="true">{{ tone() === 'ended' ? '⌛' : '⏱' }}</span>
@@ -122,11 +130,13 @@ import { HOUR, MIN, RecClock, expiryElapsedPct, expiryTone, shortSpan } from './
 export class RecExpiryChipComponent {
   readonly expiry = input.required<RecExpiryDto>();
 
-  private readonly now = inject(RecClock).now;
-  private readonly leftMs = computed(() => Date.parse(this.expiry().binding.atUtc) - this.now());
+  private readonly clock = inject(RecClock);
+  readonly now = computed(() => this.clock.serverNow(this.expiry()));
+  readonly display = computed(() => currentExpiry(this.expiry(), this.now()));
+  private readonly leftMs = computed(() => Date.parse(this.display().binding.atUtc) - this.now());
 
-  readonly tone = computed(() => expiryTone(this.expiry(), this.now()));
-  readonly remainingPct = computed(() => 100 - expiryElapsedPct(this.expiry(), this.now()));
+  readonly tone = computed(() => expiryTone(this.display(), this.now()));
+  readonly remainingPct = computed(() => 100 - expiryElapsedPct(this.display(), this.now()));
 
   /** "1d 4h", "5h 42m", then "12m 08s" in the last hour. */
   readonly left = computed(() => {

@@ -290,7 +290,7 @@ export const PREVIEW_DEBOUNCE_MS = 400;
           }
           @if (summary().length > 0) {
             <ul class="summary" data-testid="pse-summary">
-              @for (line of summary(); track line) {
+              @for (line of summary(); track $index) {
                 <li>{{ line }}</li>
               }
             </ul>

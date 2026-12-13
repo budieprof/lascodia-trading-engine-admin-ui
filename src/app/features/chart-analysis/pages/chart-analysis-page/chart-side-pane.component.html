@@ -135,14 +135,23 @@
     } @else {
       <ul class="news-list">
         @for (a of articles(); track a.id) {
-          <li
-            (appLongPress)="openArticle(a)"
-            (click)="$event.preventDefault(); articleAnalysis.emit(a)"
-            title="Click for the AI analysis · long-press to open the article"
-          >
-            <a [href]="a.url" target="_blank" rel="noopener noreferrer">{{ a.title }}</a>
+          <li (appLongPress)="openArticle(a)">
+            <button
+              type="button"
+              class="news-analysis"
+              (click)="articleAnalysis.emit(a)"
+              [attr.aria-label]="'Analyse ' + a.title"
+              title="Click for the AI analysis · long-press to open the article"
+            >
+              {{ a.title }}
+            </button>
             <div class="muted news-meta">
-              {{ a.sourceName }} ·
+              @if (a.url) {
+                <a [href]="a.url" target="_blank" rel="noopener noreferrer">{{ a.sourceName }}</a>
+              } @else {
+                {{ a.sourceName }}
+              }
+              ·
               {{ a.publishedAtUtc | zonedDate: timezone() : 'dateTime' }}
               @for (f of a | articleFlags: calendarCurrencies(); track f.currency) {
                 <span

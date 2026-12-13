@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { distanceUnitOf } from '@core/instruments/instrument-math';
 import {
   Component,
@@ -44,6 +46,8 @@ interface OrdersViewState {
   selector: 'app-orders-page',
   standalone: true,
   imports: [
+    BackdropClickDirective,
+    ModalA11yDirective,
     FormsModule,
     DatePipe,
     DecimalPipe,
@@ -496,8 +500,15 @@ interface OrdersViewState {
       </ui-tabs>
 
       @if (selectedDetail(); as o) {
-        <div class="drawer-backdrop" (click)="selectedDetail.set(null)">
-          <aside class="drawer" (click)="$event.stopPropagation()" aria-label="Order details">
+        <div class="drawer-backdrop" (appBackdropClick)="selectedDetail.set(null)">
+          <aside
+            class="drawer"
+            aria-label="Order details"
+            role="dialog"
+            aria-modal="true"
+            appModalA11y
+            (dismiss)="selectedDetail.set(null)"
+          >
             <header class="drawer-head">
               <div>
                 <h3>Order #{{ o.id }}</h3>

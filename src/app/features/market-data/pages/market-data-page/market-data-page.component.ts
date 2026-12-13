@@ -20,7 +20,6 @@ import {
   map,
   concatMap,
   first,
-  switchMap,
   finalize,
   mergeMap,
   toArray,

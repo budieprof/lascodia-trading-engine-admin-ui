@@ -1,8 +1,8 @@
 import { DestroyRef, Injector, runInInjectionContext } from '@angular/core';
-import { Subject, of, throwError } from 'rxjs';
+import { type Observable, Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createPolledResource } from './polled-resource';
+import { createPolledResource, type PollOptions } from './polled-resource';
 import { RealtimeService, type RealtimeEventName } from '@core/realtime/realtime.service';
 
 /** Stand-in hub: `emit` pushes an event to whatever `on()` handed out. */
@@ -48,7 +48,7 @@ describe('createPolledResource', () => {
     vi.useFakeTimers();
   });
 
-  const make = <T>(fetchFn: () => ReturnType<typeof of<T>>, opts = {}) =>
+  const make = <T>(fetchFn: () => Observable<T>, opts: Partial<PollOptions<T>> = {}) =>
     runInInjectionContext(injector, () =>
       createPolledResource<T>(fetchFn, { intervalMs: 1000, ...opts }),
     );
@@ -108,7 +108,7 @@ describe('createPolledResource', () => {
         calls++;
         return of([calls]);
       },
-      { intervalMs: 0, refreshOn: ['positionOpened'] as RealtimeEventName[] },
+      { intervalMs: 0, refreshOn: ['positionOpened'] },
     );
     expect(calls).toBe(1);
 
@@ -125,7 +125,7 @@ describe('createPolledResource', () => {
         calls++;
         return of([calls]);
       },
-      { intervalMs: 0, refreshOn: ['orderFilled'] as RealtimeEventName[] },
+      { intervalMs: 0, refreshOn: ['orderFilled'] },
     );
     expect(calls).toBe(1);
 
@@ -192,7 +192,7 @@ describe('createPolledResource', () => {
         calls++;
         return of([calls]);
       },
-      { refreshOn: ['positionOpened'] as RealtimeEventName[] },
+      { refreshOn: ['positionOpened'] },
     );
     expect(calls).toBe(1);
     r.stop();

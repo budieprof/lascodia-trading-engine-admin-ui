@@ -1,15 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
-import { ChangeDetectorRef, computed, signal, type WritableSignal } from '@angular/core';
 
-import type { ScriptInputDto, ScriptInputValues } from '@core/api/scripting.types';
-import { PineColorPickerComponent } from '@shared/pine-chart/components/pine-color-picker.component';
+import type { ScriptInputDto } from '@core/api/scripting.types';
 import { InputsFormComponent } from './inputs-form.component';
-
-// Signal inputs cannot be set under the JIT harness before the first render, so the specs swap
-// the component's input/model signals for writable ones before detectChanges (the same approach
-// the strategy-form specs use).
 
 const INPUTS: ScriptInputDto[] = [
   {
@@ -86,7 +79,6 @@ const INPUTS: ScriptInputDto[] = [
 describe('InputsFormComponent', () => {
   let fixture: ComponentFixture<InputsFormComponent>;
   let cmp: InputsFormComponent;
-  let overrides: WritableSignal<ScriptInputValues>;
   let host: HTMLElement;
 
   const field = (id: string) => host.querySelector(`[data-input-id="${id}"]`) as HTMLElement;
@@ -106,10 +98,8 @@ describe('InputsFormComponent', () => {
     TestBed.configureTestingModule({ imports: [InputsFormComponent] });
     fixture = TestBed.createComponent(InputsFormComponent);
     cmp = fixture.componentInstance;
-    overrides = signal<ScriptInputValues>({});
-    (cmp as any).inputs = signal(INPUTS);
-    (cmp as any).overrides = overrides;
-    (cmp as any).symbols = signal(['EURUSD', 'GBPUSD']);
+    fixture.componentRef.setInput('inputs', INPUTS);
+    fixture.componentRef.setInput('symbols', ['EURUSD', 'GBPUSD']);
     fixture.detectChanges();
     host = fixture.nativeElement;
   });
@@ -154,7 +144,7 @@ describe('InputsFormComponent', () => {
   it('starts every widget at the default and stores nothing', () => {
     expect(control<HTMLInputElement>('len', 'input').value).toBe('14');
     expect(control<HTMLInputElement>('show', 'input').checked).toBe(true);
-    expect(overrides()).toEqual({});
+    expect(cmp.overrides()).toEqual({});
   });
 
   it('round-trips a value for every kind into §9 wire overrides', () => {
@@ -165,13 +155,7 @@ describe('InputsFormComponent', () => {
     show.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     change(control('mode', 'select'), 'B');
-    // The palette (PC-I12) opens on its swatch; its custom colour keeps the opacity the colour
-    // has. JIT binds no signal input or output of a child: wired here as the template does.
-    const picker = fixture.debugElement.query(By.directive(PineColorPickerComponent))
-      .componentInstance as PineColorPickerComponent;
-    const col = INPUTS.find((i) => i.id === 'col')!;
-    (picker as any).value = computed(() => cmp.text(col));
-    picker.valueChange.subscribe((v) => cmp.set(col, v));
+    // Exercise the palette's real valueChange binding, including opacity.
     control<HTMLButtonElement>('col', '[data-testid="color-swatch"]').click();
     fixture.detectChanges();
     change(control('col', '.cp-pop input[type=color]'), '#ff0000', 'input');
@@ -188,7 +172,7 @@ describe('InputsFormComponent', () => {
     change(control('level', 'input'), '1.2345');
     change(control('dir', 'select'), 'short');
 
-    expect(overrides()).toEqual({
+    expect(cmp.overrides()).toEqual({
       len: 200, // clamped to maxval
       mult: 2.25,
       show: false,
@@ -219,7 +203,7 @@ describe('InputsFormComponent', () => {
   });
 
   it('shows saved overrides and resets to the defaults', () => {
-    overrides.set({ len: 30, col: '#00000000' });
+    fixture.componentRef.setInput('overrides', { len: 30, col: '#00000000' });
     fixture.detectChanges();
     expect(control<HTMLInputElement>('len', 'input').value).toBe('30');
     expect(control<HTMLInputElement>('col', 'input[type=range]').value).toBe('0');
@@ -229,18 +213,16 @@ describe('InputsFormComponent', () => {
     expect(reset.disabled).toBe(false);
     reset.click();
     fixture.detectChanges();
-    expect(overrides()).toEqual({});
+    expect(cmp.overrides()).toEqual({});
     expect(control<HTMLInputElement>('len', 'input').value).toBe('14');
   });
 
   it('is read-only when disabled', () => {
-    (cmp as any).disabled = signal(true);
-    // Swapping a signal does not mark the OnPush view; do it by hand.
-    fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.componentRef.setInput('disabled', true);
     fixture.detectChanges();
     expect(control<HTMLInputElement>('len', 'input').disabled).toBe(true);
     cmp.set(INPUTS[0], 50);
-    expect(overrides()).toEqual({});
+    expect(cmp.overrides()).toEqual({});
     expect([...host.querySelectorAll('button')].some((b) => b.textContent?.includes('Reset'))).toBe(
       false,
     );

@@ -86,6 +86,7 @@ type Level = { value: number; color: string; visible: boolean };
                     ></button>
                     @if (colorOpen() === 'line') {
                       <app-color-popover
+                        (dismissed)="colorOpen.set(null)"
                         class="sd-pop"
                         [value]="d.style.color"
                         (changed)="style({ color: $event })"
@@ -136,6 +137,7 @@ type Level = { value: number; color: string; visible: boolean };
                       ></button>
                       @if (colorOpen() === 'fill') {
                         <app-color-popover
+                          (dismissed)="colorOpen.set(null)"
                           class="sd-pop"
                           [value]="d.style.fill"
                           (changed)="style({ fill: $event })"
@@ -276,6 +278,7 @@ type Level = { value: number; color: string; visible: boolean };
                   ></button>
                   @if (colorOpen() === 'text') {
                     <app-color-popover
+                      (dismissed)="colorOpen.set(null)"
                       class="sd-pop"
                       [value]="d.style.textColor ?? d.style.color"
                       (changed)="style({ textColor: $event })"
@@ -450,6 +453,7 @@ type Level = { value: number; color: string; visible: boolean };
             </button>
             @if (colorOpen() === 'template') {
               <app-template-menu
+                (dismissed)="colorOpen.set(null)"
                 class="sd-pop sd-up"
                 [drawing]="d"
                 (apply)="applyTemplate($event)"
@@ -901,7 +905,8 @@ export class DrawingSettingsDialogComponent implements OnInit {
   }
 
   onEnter(ev: Event): void {
-    if ((ev.target as HTMLElement).tagName === 'TEXTAREA') return;
+    // Enter activates the focused button or nested template form, not the whole dialog.
+    if ((ev.target as HTMLElement).closest('button, textarea, select, form, .sd-pop')) return;
     ev.preventDefault();
     this.ok();
   }

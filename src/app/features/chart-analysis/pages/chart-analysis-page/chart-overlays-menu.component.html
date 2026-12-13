@@ -14,7 +14,14 @@
     }
   </button>
   @if (open()) {
-    <div class="tb-menu tb-overlays-menu" role="menu" (click)="$event.stopPropagation()">
+    <div
+      class="tb-menu tb-overlays-menu"
+      role="menu"
+      appClickBoundary
+      appModalA11y
+      [appModalA11yTrap]="false"
+      (dismiss)="menuDismiss.emit()"
+    >
       <!-- PR-5: layer groups — show/hide and opacity per group, saved with the layout. -->
       <app-layer-groups-menu
         [groups]="overlays.layerGroups()"

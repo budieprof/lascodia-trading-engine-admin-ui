@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -142,6 +143,7 @@ export function renderExpression(json: string): string | null {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -429,12 +431,11 @@ export function renderExpression(json: string): string | null {
       }
 
       @if (pending(); as p) {
-        <div class="modal-overlay" (click)="cancel()">
+        <div class="modal-overlay" (appBackdropClick)="cancel()">
           <!-- Promote/retire changes what the V8 pipeline loads: focus starts on
                Cancel so Enter never confirms. -->
           <div
             class="modal"
-            (click)="$event.stopPropagation()"
             role="dialog"
             aria-modal="true"
             aria-labelledby="symbolic-action-title"

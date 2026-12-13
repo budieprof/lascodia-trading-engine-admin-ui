@@ -34,12 +34,11 @@ export type DrawingMenuAction =
  * A section of the chart page's template, split out so each stylesheet stays within the component
  * style budget. US02b: the menus' state comes in as inputs (the scale options, the countdown and the open drawing
  * settings as two-way models) and every command goes out as an output the page binds to its existing handler — no
- * page slice; drawings are read from the (root) DrawingStore. Eager change detection as before: it is checked
- * whenever the page is, as the inline markup was.
+ * page slice; drawings are read from the (root) DrawingStore.
  */
 @Component({
   selector: 'app-chart-context-menus',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartIconComponent, DrawingSettingsDialogComponent, DecimalPipe],
   templateUrl: './chart-context-menus.component.html',
   styleUrl: './chart-context-menus.component.scss',

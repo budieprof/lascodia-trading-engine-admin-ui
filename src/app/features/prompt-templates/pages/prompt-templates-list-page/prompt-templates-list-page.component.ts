@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -54,6 +55,7 @@ const DEFAULT_PAGE_SIZE = 25;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     CommonModule,
     DatePipe,
     FormsModule,
@@ -334,7 +336,7 @@ const DEFAULT_PAGE_SIZE = 25;
 
       <!-- Fork modal ------------------------------------------------------- -->
       @if (forkTarget(); as src) {
-        <div class="modal-scrim" (click)="closeForkModal()">
+        <div class="modal-scrim" (appBackdropClick)="closeForkModal()">
           <div
             class="modal-card"
             role="dialog"
@@ -342,7 +344,6 @@ const DEFAULT_PAGE_SIZE = 25;
             aria-labelledby="fork-title"
             appModalA11y
             (dismiss)="closeForkModal()"
-            (click)="$event.stopPropagation()"
           >
             <div class="modal-header">
               <h2 id="fork-title">
@@ -399,7 +400,7 @@ const DEFAULT_PAGE_SIZE = 25;
 
       <!-- Promote modal --------------------------------------------------- -->
       @if (promoteTarget(); as p) {
-        <div class="modal-scrim" (click)="closePromoteModal()">
+        <div class="modal-scrim" (appBackdropClick)="closePromoteModal()">
           <div
             class="modal-card"
             role="dialog"
@@ -407,7 +408,6 @@ const DEFAULT_PAGE_SIZE = 25;
             aria-labelledby="promote-title"
             appModalA11y
             (dismiss)="closePromoteModal()"
-            (click)="$event.stopPropagation()"
           >
             <div class="modal-header"><h2 id="promote-title">Promote to active?</h2></div>
             <div class="modal-body">
@@ -449,7 +449,7 @@ const DEFAULT_PAGE_SIZE = 25;
 
       <!-- Archive modal --------------------------------------------------- -->
       @if (archiveTarget(); as a) {
-        <div class="modal-scrim" (click)="closeArchiveModal()">
+        <div class="modal-scrim" (appBackdropClick)="closeArchiveModal()">
           <div
             class="modal-card"
             role="dialog"
@@ -457,7 +457,6 @@ const DEFAULT_PAGE_SIZE = 25;
             aria-labelledby="archive-title"
             appModalA11y
             (dismiss)="closeArchiveModal()"
-            (click)="$event.stopPropagation()"
           >
             <div class="modal-header"><h2 id="archive-title">Archive draft?</h2></div>
             <div class="modal-body">

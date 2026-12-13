@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -324,6 +325,7 @@ export const CHANNEL_DEFS: ChannelDef[] = [
   selector: 'app-alerts-page',
   standalone: true,
   imports: [
+    BackdropClickDirective,
     ReactiveFormsModule,
     FormsModule,
     PageHeaderComponent,
@@ -1053,7 +1055,7 @@ export const CHANNEL_DEFS: ChannelDef[] = [
       <!-- ── Rule editor modal ──────────────────────────────────────── -->
       <!-- Escape + focus come from appModalA11y; the modal used to ignore Escape entirely. -->
       @if (editingRule(); as draft) {
-        <div class="modal-backdrop" (click)="cancelRule()">
+        <div class="modal-backdrop" (appBackdropClick)="cancelRule()">
           <div
             class="modal"
             role="dialog"
@@ -1061,7 +1063,6 @@ export const CHANNEL_DEFS: ChannelDef[] = [
             aria-labelledby="alert-rule-modal-title"
             appModalA11y
             (dismiss)="cancelRule()"
-            (click)="$event.stopPropagation()"
           >
             <header class="modal-head">
               <h3 id="alert-rule-modal-title">

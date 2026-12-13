@@ -140,14 +140,17 @@ import { DrawingController } from '../drawings/drawing-controller';
 import type { MagnetMode } from '../drawings/drawing-ops';
 import type { Drawing, DrawingKind } from '../drawings/model';
 import { OverlayRenderer, type PriceOverlay } from '../overlays/overlay-renderer';
-import { TradeLinkRenderer, fractionIntoBar, type TradeLink } from '../overlays/trade-link-renderer';
+import {
+  TradeLinkRenderer,
+  fractionIntoBar,
+  type TradeLink,
+} from '../overlays/trade-link-renderer';
 import { AnalysisOverlayRenderer } from '../overlays/analysis-overlay-renderer';
 import {
   periodProfiles,
   profileWithValueArea,
   type VolumeProfileMode,
   supportResistance,
-  type SrLevel,
 } from '../overlays/analysis-overlays';
 import { marketStructure } from '../overlays/market-structure';
 import {

@@ -26,7 +26,7 @@
           appModalA11y
           [appModalA11yTrap]="false"
           (dismiss)="symbolMenuOpen.set(false)"
-          (click)="$event.stopPropagation()"
+          appClickBoundary
         >
           <input
             type="text"
@@ -146,7 +146,14 @@
         {{ resolutionLabel(resolution()) }}
       </button>
       @if (openMenu() === 'interval') {
-        <div class="tb-menu" role="menu" (click)="$event.stopPropagation()">
+        <div
+          class="tb-menu"
+          role="menu"
+          appClickBoundary
+          appModalA11y
+          [appModalA11yTrap]="false"
+          (dismiss)="openMenu.set(null)"
+        >
           <!-- TradingView's "change interval": any interval the engine can lay out (45, 3h, 2D…). -->
           <label class="tb-menu-field">
             <input
@@ -158,7 +165,6 @@
               [value]="intervalDraft()"
               (input)="intervalDraft.set($any($event.target).value); intervalError.set(null)"
               (keydown.enter)="submitInterval()"
-              (keydown.escape)="openMenu.set(null); $event.preventDefault()"
             />
           </label>
           @if (intervalError(); as err) {
@@ -224,7 +230,14 @@
         <app-chart-icon [name]="style()" [size]="28" />
       </button>
       @if (openMenu() === 'style') {
-        <div class="tb-menu tb-style-menu" role="menu" (click)="$event.stopPropagation()">
+        <div
+          class="tb-menu tb-style-menu"
+          role="menu"
+          appClickBoundary
+          appModalA11y
+          [appModalA11yTrap]="false"
+          (dismiss)="openMenu.set(null)"
+        >
           @for (g of chartStyleGroups; track $index) {
             @if ($index > 0) {
               <div class="tb-menu-sep"></div>
@@ -387,7 +400,14 @@
         <app-chart-icon name="templates" [size]="28" />
       </button>
       @if (openMenu() === 'templates') {
-        <div class="tb-menu" role="menu" (click)="$event.stopPropagation()">
+        <div
+          class="tb-menu"
+          role="menu"
+          appClickBoundary
+          appModalA11y
+          [appModalA11yTrap]="false"
+          (dismiss)="openMenu.set(null)"
+        >
           <button
             type="button"
             class="tb-menu-item"
@@ -473,6 +493,7 @@
       [orderFlowFeed]="orderFlowFeed"
       [consolidatableSources]="consolidatableSources()"
       (menuToggle)="toggleMenu('overlays', $event)"
+      (menuDismiss)="openMenu.set(null)"
       (eventsToggle)="toggleEvents()"
       (eventImpactCycle)="cycleEventImpact()"
       (deltaToggle)="toggleDelta()"
@@ -500,7 +521,10 @@
         <!-- Alerts v2 (SP-02/SP-03): the full alert form — direction, side, frequency, channels, expiry, message. -->
         <div
           class="tb-menu tb-alert-menu"
-          (click)="$event.stopPropagation()"
+          appClickBoundary
+          appModalA11y
+          [appModalA11yTrap]="false"
+          (dismiss)="openMenu.set(null)"
           data-testid="chart-alert-popover"
         >
           <app-chart-alert-form
@@ -649,7 +673,14 @@
         <app-chart-icon [name]="'layout-' + splitLayout()" [size]="28" />
       </button>
       @if (openMenu() === 'split') {
-        <div class="tb-menu tb-split-menu tb-right" role="menu" (click)="$event.stopPropagation()">
+        <div
+          class="tb-menu tb-split-menu tb-right"
+          role="menu"
+          appClickBoundary
+          appModalA11y
+          [appModalA11yTrap]="false"
+          (dismiss)="openMenu.set(null)"
+        >
           @for (l of splitLayouts; track l.id) {
             <button
               type="button"
@@ -835,7 +866,14 @@
         <app-chart-icon name="more" [size]="28" />
       </button>
       @if (openMenu() === 'more') {
-        <div class="tb-menu tb-right" role="menu" (click)="$event.stopPropagation()">
+        <div
+          class="tb-menu tb-right"
+          role="menu"
+          appClickBoundary
+          appModalA11y
+          [appModalA11yTrap]="false"
+          (dismiss)="openMenu.set(null)"
+        >
           <button
             type="button"
             role="menuitem"
@@ -1465,6 +1503,7 @@
     (editor)="toggleEditor()"
     (tester)="toggleTester()"
     (menuToggle)="toggleMenu($event.menu, $event.event)"
+    (menuDismiss)="openMenu.set(null)"
     (timezoneChange)="timezone.set($event); openMenu.set(null)"
     (scaleModeChange)="scaleMode.set($event)"
     (autoScale)="autoScale()"

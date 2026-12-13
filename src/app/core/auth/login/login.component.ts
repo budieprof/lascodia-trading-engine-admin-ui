@@ -197,7 +197,7 @@ import { SignInShellComponent } from '@shared/components/sign-in-shell/sign-in-s
       }
     </app-sign-in-shell>
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       /* Reserve the height of the tallest legacy form (Operator: three fields) so the page does not

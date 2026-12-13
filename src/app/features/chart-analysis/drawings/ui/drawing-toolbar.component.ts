@@ -63,7 +63,12 @@ const POS_KEY = 'lascodia.chart.drawing-toolbar.pos.v1';
           <app-chart-icon name="templates" [size]="24" />
         </button>
         @if (pop() === 'templates') {
-          <app-template-menu class="dt-pop" [drawing]="d" (apply)="applyTemplate($event)" />
+          <app-template-menu
+            (dismissed)="pop.set(null)"
+            class="dt-pop"
+            [drawing]="d"
+            (apply)="applyTemplate($event)"
+          />
         }
       </span>
 
@@ -84,6 +89,7 @@ const POS_KEY = 'lascodia.chart.drawing-toolbar.pos.v1';
         </button>
         @if (pop() === 'line') {
           <app-color-popover
+            (dismissed)="pop.set(null)"
             class="dt-pop"
             [value]="d.style.color"
             (changed)="style({ color: $event })"
@@ -111,6 +117,7 @@ const POS_KEY = 'lascodia.chart.drawing-toolbar.pos.v1';
           </button>
           @if (pop() === 'fill') {
             <app-color-popover
+              (dismissed)="pop.set(null)"
               class="dt-pop"
               [value]="d.style.fill ?? fillSeed()"
               (changed)="style({ fill: $event })"
@@ -135,6 +142,7 @@ const POS_KEY = 'lascodia.chart.drawing-toolbar.pos.v1';
           </button>
           @if (pop() === 'text') {
             <app-color-popover
+              (dismissed)="pop.set(null)"
               class="dt-pop"
               [value]="d.style.textColor ?? d.style.color"
               (changed)="style({ textColor: $event })"

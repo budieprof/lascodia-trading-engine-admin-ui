@@ -52,7 +52,7 @@ describe('symbolChips (UD07: where the bars come from, what they are)', () => {
       exchange: 'BINANCE',
       description: 'BTC/USD (Binance)',
       baseCurrency: 'BTC',
-      crypto: { kind: 'Spot' },
+      crypto: { kind: 'Spot', settleAsset: null, fundingIntervalHours: null },
     });
     const chips = symbolChips(
       {
@@ -65,8 +65,15 @@ describe('symbolChips (UD07: where the bars come from, what they are)', () => {
       btc,
       NOW,
     );
-    expect(chips.map((c) => c.text)).toEqual(['Crypto spot', 'Coinbase Advanced Trade', 'ref: Binance', 'volume (BTC)']);
-    expect(chips.find((c) => c.id === 'exchange')!.title).toContain('the bars come from Coinbase Advanced Trade');
+    expect(chips.map((c) => c.text)).toEqual([
+      'Crypto spot',
+      'Coinbase Advanced Trade',
+      'ref: Binance',
+      'volume (BTC)',
+    ]);
+    expect(chips.find((c) => c.id === 'exchange')!.title).toContain(
+      'the bars come from Coinbase Advanced Trade',
+    );
     expect(instrumentDescription(btc)).toBe('BTC/USD');
     // A description naming something else keeps it.
     expect(instrumentDescription({ ...btc, description: 'Bitcoin (spot)' })).toBe('Bitcoin (spot)');

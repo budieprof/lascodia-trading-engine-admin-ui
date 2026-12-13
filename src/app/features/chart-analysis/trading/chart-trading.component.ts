@@ -123,9 +123,11 @@ type ChartAction =
              symbol must never get the MT5 ticket for a moment. -->
         <div class="ticket-dock">
           <section class="resolving" role="status" data-testid="ticket-resolving">
-            <strong>{{ symbol() }}</strong> · Resolving instrument… The ticket opens once the engine says whether
-            this is an MT5 broker symbol or a venue's.
-            <button type="button" class="ticket-x" (click)="open.set(false)" aria-label="Close">×</button>
+            <strong>{{ symbol() }}</strong> · Resolving instrument… The ticket opens once the engine
+            says whether this is an MT5 broker symbol or a venue's.
+            <button type="button" class="ticket-x" (click)="open.set(false)" aria-label="Close">
+              ×
+            </button>
           </section>
         </div>
       } @else if (venueInstrument(); as vi) {
@@ -165,11 +167,28 @@ type ChartAction =
           <header class="ta-head">
             <span class="ta-icon" aria-hidden="true">
               @if (actionDanger()) {
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                >
                   <path d="M7 7l10 10M17 7L7 17" />
                 </svg>
               } @else {
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
                   <path d="M12 4v16M7 9l5-5 5 5M7 15l5 5 5-5" />
                 </svg>
               }
@@ -180,7 +199,10 @@ type ChartAction =
                   <h3>Move the {{ a.kind === 'stop' ? 'stop loss' : 'take profit' }}</h3>
                 }
                 @case ('orderMove') {
-                  <h3>Move the working order's {{ a.kind === 'orderStop' ? 'stop loss' : 'take profit' }}</h3>
+                  <h3>
+                    Move the working order's
+                    {{ a.kind === 'orderStop' ? 'stop loss' : 'take profit' }}
+                  </h3>
                 }
                 @case ('orderEntry') {
                   <h3>Move the working order's entry</h3>
@@ -198,7 +220,15 @@ type ChartAction =
               <span class="ta-sub">{{ symbol() }}</span>
             </div>
             <button type="button" class="ta-x" (click)="closeAction()" aria-label="Close">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <svg
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              >
                 <path d="M6 6l12 12M18 6L6 18" />
               </svg>
             </button>
@@ -270,12 +300,15 @@ type ChartAction =
               <ul class="ta-legs">
                 @for (leg of a.group.legs; track leg.leg) {
                   <li>
-                    Leg {{ leg.leg }}: {{ leg.direction }} at {{ leg.entryPrice | number: digits() }}
+                    Leg {{ leg.leg }}: {{ leg.direction }} at
+                    {{ leg.entryPrice | number: digits() }}
                     <span class="pill">{{ leg.phase }}</span>
                   </li>
                 }
               </ul>
-              <p class="muted">Both legs that have not filled are cancelled; a filled leg is a position and stays.</p>
+              <p class="muted">
+                Both legs that have not filled are cancelled; a filled leg is a position and stays.
+              </p>
             }
             @case ('cancel') {
               <p class="ta-lead">
@@ -294,9 +327,15 @@ type ChartAction =
               }
             </div>
             @if (p.closeLots !== null) {
-              <div class="ta-hero" [class.gain]="(p.closePnl ?? 0) > 0" [class.loss]="(p.closePnl ?? 0) < 0">
+              <div
+                class="ta-hero"
+                [class.gain]="(p.closePnl ?? 0) > 0"
+                [class.loss]="(p.closePnl ?? 0) < 0"
+              >
                 <span class="ta-label">Result ≈</span>
-                <span class="amount">{{ p.closePnl | number: '1.2-2' }} <small>{{ p.currency }}</small></span>
+                <span class="amount"
+                  >{{ p.closePnl | number: '1.2-2' }} <small>{{ p.currency }}</small></span
+                >
                 <span class="caption">Estimated at the live price — the broker's fill decides</span>
               </div>
             }
@@ -312,7 +351,10 @@ type ChartAction =
                 </div>
                 <div>
                   <dt>If stopped</dt>
-                  <dd [class.neg]="(p.pnlAtNewStop ?? 0) < 0" [class.pos]="(p.pnlAtNewStop ?? 0) > 0">
+                  <dd
+                    [class.neg]="(p.pnlAtNewStop ?? 0) < 0"
+                    [class.pos]="(p.pnlAtNewStop ?? 0) > 0"
+                  >
                     {{ p.pnlAtNewStop | number: '1.2-2' }} {{ p.currency }}
                     @if (p.rAtNewStop !== null) {
                       ({{ p.rAtNewStop | number: '1.2-2' }}R)
@@ -323,7 +365,10 @@ type ChartAction =
               @if (p.newTarget !== null) {
                 <div>
                   <dt>At the target</dt>
-                  <dd [class.neg]="(p.pnlAtNewTarget ?? 0) < 0" [class.pos]="(p.pnlAtNewTarget ?? 0) > 0">
+                  <dd
+                    [class.neg]="(p.pnlAtNewTarget ?? 0) < 0"
+                    [class.pos]="(p.pnlAtNewTarget ?? 0) > 0"
+                  >
                     {{ p.pnlAtNewTarget | number: '1.2-2' }} {{ p.currency }}
                     @if (p.rAtNewTarget !== null) {
                       ({{ p.rAtNewTarget | number: '1.2-2' }}R)
@@ -340,8 +385,14 @@ type ChartAction =
             </dl>
             <ul class="gates">
               @for (g of p.gates; track g.key) {
-                <li [class.ok]="g.passed" [class.fail]="!g.passed && g.blocking" [class.info]="!g.passed && !g.blocking">
-                  <span class="gate-icon" aria-hidden="true">{{ g.passed ? '✓' : g.blocking ? '✕' : '!' }}</span>
+                <li
+                  [class.ok]="g.passed"
+                  [class.fail]="!g.passed && g.blocking"
+                  [class.info]="!g.passed && !g.blocking"
+                >
+                  <span class="gate-icon" aria-hidden="true">{{
+                    g.passed ? '✓' : g.blocking ? '✕' : '!'
+                  }}</span>
                   <span>{{ g.detail }}</span>
                 </li>
               }
@@ -396,14 +447,22 @@ type ChartAction =
             </dl>
             <ul class="gates">
               @for (g of e.gates; track g.key) {
-                <li [class.ok]="g.passed" [class.fail]="!g.passed && g.blocking" [class.info]="!g.passed && !g.blocking">
-                  <span class="gate-icon" aria-hidden="true">{{ g.passed ? '✓' : g.blocking ? '✕' : '!' }}</span>
+                <li
+                  [class.ok]="g.passed"
+                  [class.fail]="!g.passed && g.blocking"
+                  [class.info]="!g.passed && !g.blocking"
+                >
+                  <span class="gate-icon" aria-hidden="true">{{
+                    g.passed ? '✓' : g.blocking ? '✕' : '!'
+                  }}</span>
                   <span>{{ g.detail }}</span>
                 </li>
               }
             </ul>
           } @else if (previewLoading()) {
-            <p class="ta-loading"><span class="spinner" aria-hidden="true"></span>Checking with the engine…</p>
+            <p class="ta-loading">
+              <span class="spinner" aria-hidden="true"></span>Checking with the engine…
+            </p>
           }
           @if (actionError(); as e) {
             <p class="refused" data-testid="trade-action-error">{{ e }}</p>
@@ -615,7 +674,9 @@ type ChartAction =
         font: inherit;
         font-size: var(--text-base, 15px);
         font-variant-numeric: tabular-nums;
-        transition: border-color var(--dur-fast, 0.15s), box-shadow var(--dur-fast, 0.15s);
+        transition:
+          border-color var(--dur-fast, 0.15s),
+          box-shadow var(--dur-fast, 0.15s);
       }
       .ta-field input:focus {
         outline: none;
@@ -957,9 +1018,13 @@ export class ChartTradingComponent {
     return f ? formatFactsQuantity(f, qty) : `${qty ?? '—'}`;
   }
 
+  private readonly manualTicketVisible = computed(
+    () => this.open() && !this.resolving() && !this.venueInstrument(),
+  );
+
   /** The ticket's brackets as chart lines while it is open. */
   private readonly ticketBrackets = computed(() =>
-    this.open()
+    this.manualTicketVisible()
       ? ticketLines(
           this.ticket(),
           ticketEntry(this.ticket(), this.quote()),
@@ -1043,6 +1108,11 @@ export class ChartTradingComponent {
       onCleanup(host.attachPricePrimitive(this.lines));
     });
     effect(() => this.lines.setLines(this.allLines()));
+
+    // The parent owns the preview. A removed ticket can no longer emit through its output.
+    effect(() => {
+      if (!this.manualTicketVisible()) this.ticketPreview.set(null);
+    });
 
     // A ladder click on an exchange-traded symbol opens the venue ticket (never on an MT5 symbol: no venue instrument).
     let consumed = this.venueBus.request()?.seq ?? 0;
@@ -1383,16 +1453,13 @@ export class ChartTradingComponent {
           if (qty === null) this.actionError.set(this.closeStepProblem(a.lots));
           return;
         }
-        this.send(
-          this.trading.closePosition(a.positionId, p.triggerPrice, qty, cid),
-          {
-            correlationId: cid,
-            kind: 'close',
-            refId: a.positionId,
-            price: p.entry,
-            label: `Closing ${a.lots}`,
-          },
-        );
+        this.send(this.trading.closePosition(a.positionId, p.triggerPrice, qty, cid), {
+          correlationId: cid,
+          kind: 'close',
+          refId: a.positionId,
+          price: p.entry,
+          label: `Closing ${a.lots}`,
+        });
         return;
       }
       case 'ocoCancel':

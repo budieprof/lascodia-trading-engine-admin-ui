@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -84,6 +85,7 @@ const LEVEL_STYLE: Record<
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     DatePipe,
     DecimalPipe,
     RouterLink,
@@ -93,7 +95,7 @@ const LEVEL_STYLE: Record<
     WatchChecklistComponent,
   ],
   template: `
-    <div class="scrim" (click)="closed.emit()"></div>
+    <div class="scrim" (appBackdropClick)="closed.emit()"></div>
     <aside
       class="drawer"
       role="dialog"

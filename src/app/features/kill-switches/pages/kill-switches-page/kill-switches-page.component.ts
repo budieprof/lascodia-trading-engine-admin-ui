@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import { RouterLink } from '@angular/router';
 import {
   ChangeDetectionStrategy,
@@ -51,6 +52,7 @@ const PAGE_SIZE = 25;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     PageHeaderComponent,
     PresenceBadgeComponent,
     CardSkeletonComponent,
@@ -337,7 +339,7 @@ const PAGE_SIZE = 25;
         <!-- Escape + focus come from appModalA11y: focus used to stay on the row's Engage button
              (the old microtask focus ran before the modal rendered), so Escape never reached the
              modal's own key handler. Focus starts on Cancel — Enter must not engage by default. -->
-        <div class="modal-backdrop" role="presentation" (click)="cancelDialog()">
+        <div class="modal-backdrop" role="presentation" (appBackdropClick)="cancelDialog()">
           <div
             class="modal-panel"
             role="dialog"
@@ -346,7 +348,6 @@ const PAGE_SIZE = 25;
             [attr.data-variant]="dialogVariant()"
             appModalA11y
             (dismiss)="cancelDialog()"
-            (click)="$event.stopPropagation()"
           >
             <header class="modal-head">
               <h3 [id]="dialogTitleId">{{ dialogTitle() }}</h3>

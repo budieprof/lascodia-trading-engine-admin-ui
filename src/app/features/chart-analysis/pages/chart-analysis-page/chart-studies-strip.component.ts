@@ -20,11 +20,10 @@ export interface StudyParamChange {
  * style budget. US02b: it takes the studies and script chips as inputs (the script error and the tester as two-way
  * models) and reports every action as an output the page binds to its existing handlers — no page slice. A study's
  * label, inputs, sources and time label are pure functions of the study; its note is the page's (`studyNote`).
- * Eager change detection as before: it is checked whenever the page is, as the inline markup was.
  */
 @Component({
   selector: 'app-chart-studies-strip',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ChartIconComponent, ScriptChipComponent],
   templateUrl: './chart-studies-strip.component.html',
   styleUrl: './chart-studies-strip.component.scss',

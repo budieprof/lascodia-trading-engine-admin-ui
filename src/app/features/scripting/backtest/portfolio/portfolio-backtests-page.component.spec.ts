@@ -14,12 +14,15 @@ import { declareSignalIo } from '@shared/testing/jit-signal-io';
 import { InputOverridesEditorComponent } from '../../shared/input-overrides-editor.component';
 import { ScriptDialogService } from '../../shared/script-dialog.service';
 import { PortfolioBacktestFormComponent } from './portfolio-backtest-form.component';
-import { PORTFOLIO_POLL_MS, PortfolioBacktestsPageComponent } from './portfolio-backtests-page.component';
+import {
+  PORTFOLIO_POLL_MS,
+  PortfolioBacktestsPageComponent,
+} from './portfolio-backtests-page.component';
 import { PortfolioBacktestContextComponent } from './portfolio-backtest-context.component';
 
 /** The context panel has its own reads; these tests are about the run list. */
 @Component({ selector: 'app-portfolio-backtest-context', standalone: true, template: '' })
-class ContextStub {
+class ContextStubComponent {
   @Input() runCount: number | null = null;
   @Input() canQueue = false;
   @Output() start = new EventEmitter<void>();
@@ -89,7 +92,7 @@ describe('PortfolioBacktestsPageComponent (BT-I12)', () => {
     });
     TestBed.overrideComponent(PortfolioBacktestsPageComponent, {
       remove: { imports: [PortfolioBacktestContextComponent] },
-      add: { imports: [ContextStub] },
+      add: { imports: [ContextStubComponent] },
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(PortfolioBacktestsPageComponent);
@@ -100,7 +103,8 @@ describe('PortfolioBacktestsPageComponent (BT-I12)', () => {
   const list = () => http.expectOne(`${BASE}/portfolio-backtest?limit=50`);
   /** The form's pickers (strategies, symbols, accounts, profiles): answered empty. */
   const answerPickers = () => {
-    for (const r of http.match((req) => !req.url.includes('/portfolio-backtest'))) r.flush(ok({ data: [], pager: {} }));
+    for (const r of http.match((req) => !req.url.includes('/portfolio-backtest')))
+      r.flush(ok({ data: [], pager: {} }));
   };
 
   beforeEach(() => {
@@ -116,7 +120,12 @@ describe('PortfolioBacktestsPageComponent (BT-I12)', () => {
 
   it('lists the runs with their figures and re-reads while one is going', async () => {
     create();
-    list().flush(ok([summary(2, { status: 'Running', stage: 'Bar 1,200 of 8,000', netProfit: null }), summary(1)]));
+    list().flush(
+      ok([
+        summary(2, { status: 'Running', stage: 'Bar 1,200 of 8,000', netProfit: null }),
+        summary(1),
+      ]),
+    );
     await settle();
     fixture.detectChanges();
     const rows = el.querySelectorAll('tr[data-run]');
@@ -162,7 +171,10 @@ describe('PortfolioBacktestsPageComponent (BT-I12)', () => {
       toDate: '2026-06-01T00:00:00Z',
       leverage: 30,
       maxSameDirectionCurrencyLegs: 1,
-      members: [{ strategyId: 7 }, { pineSource: 'strategy("Mine")', symbol: 'GBPUSD', timeframe: 'H1' }],
+      members: [
+        { strategyId: 7 },
+        { pineSource: 'strategy("Mine")', symbol: 'GBPUSD', timeframe: 'H1' },
+      ],
     });
     req.flush({
       data: 0,
@@ -239,7 +251,12 @@ describe('PortfolioBacktestsPageComponent (BT-I12)', () => {
     await settle();
     const del = http.expectOne(`${BASE}/portfolio-backtest/1`);
     expect(del.request.method).toBe('DELETE');
-    del.flush({ data: false, status: false, message: 'Cancel the portfolio backtest before deleting it.', responseCode: '-11' });
+    del.flush({
+      data: false,
+      status: false,
+      message: 'Cancel the portfolio backtest before deleting it.',
+      responseCode: '-11',
+    });
     await settle();
     fixture.detectChanges();
     expect(el.textContent).toContain('Cancel the portfolio backtest before deleting it.');

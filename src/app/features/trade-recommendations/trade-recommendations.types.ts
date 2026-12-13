@@ -367,6 +367,9 @@ export interface RecDeadlineDto {
 
 /** `counting`: binding is the first clock to run out, others the later ones. `ended`: binding is the one that ended it. */
 export interface RecExpiryDto {
+  manualDeadlineUtc?: string | null;
+  evaluatedAtUtc?: string | null;
+  watchDeadlines?: RecDeadlineDto[];
   state: 'counting' | 'ended';
   binding: RecDeadlineDto;
   others: RecDeadlineDto[];
