@@ -215,6 +215,19 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
+// Visually hidden, still read by screen readers (a label or "Signed in as" beside a visible name).
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 // ── Router view transitions ─────────────────────────────────────────────────
 // Wired up via `withViewTransitions()` in app.config.ts. The browser
 // snapshots the outgoing page and crossfades into the incoming one;

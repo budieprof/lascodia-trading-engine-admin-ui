@@ -439,9 +439,13 @@ import { TenantBrandingService } from '@core/branding/tenant-branding.service';
         }
       }
 
+      /* Off-canvas under 768px. Hidden, not just moved: a translated-away drawer kept its links in the Tab
+         order, so after the skip link the next stops were invisible nav items (A09 pre-screen K1). The
+         layout's open drawer sets visibility back (layout.component.ts). */
       @media (max-width: 768px) {
         .sidebar {
           transform: translateX(-100%);
+          visibility: hidden;
         }
       }
     `,

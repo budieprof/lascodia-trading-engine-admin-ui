@@ -1,6 +1,15 @@
-import { Component, inject, output, signal, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { Location } from '@angular/common';
 import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { CommandPaletteService } from '@shared/components/command-palette/command-palette.service';
@@ -28,6 +37,7 @@ import { navIcon } from '../sidebar/nav-icons';
           type="button"
           class="menu-btn"
           aria-label="Open navigation menu"
+          [attr.aria-expanded]="mobileNavOpen()"
           (click)="openMobileNav.emit()"
         >
           <span aria-hidden="true">☰</span>
@@ -71,14 +81,14 @@ import { navIcon } from '../sidebar/nav-icons';
       <div class="header-right">
         <app-org-switcher />
         <app-account-scope-pill />
-        <app-notification-bell />
+        <!-- The feed (GET admin/notifications/feed) needs access.operator: without it the bell only polled refusals. -->
+        @if (canSeeNotifications()) {
+          <app-notification-bell />
+        }
         @if (auth.user(); as user) {
-          <div
-            class="user-pill"
-            [attr.aria-label]="
-              'Signed in as ' + (user.firstName || '') + ' ' + (user.lastName || '')
-            "
-          >
+          <!-- No aria-label: a plain div has no role that may carry one (axe aria-prohibited-attr), so a
+               reader could skip it. The visible name follows a visually hidden "Signed in as". -->
+          <div class="user-pill">
             <!--
               Optional-chained: a session restored from an older token shape, or a user record
               without a last name, threw "charAt of undefined" from the header on EVERY change
@@ -88,6 +98,7 @@ import { navIcon } from '../sidebar/nav-icons';
               {{ (user.firstName || user.email || '?').charAt(0)
               }}{{ (user.lastName || '').charAt(0) }}
             </div>
+            <span class="sr-only">Signed in as </span>
             <span class="user-name">{{ user.firstName || user.email }}</span>
           </div>
         }
@@ -418,6 +429,11 @@ export class HeaderComponent {
       : 'Ctrl';
 
   openMobileNav = output<void>();
+  protected readonly canSeeNotifications = computed(() =>
+    this.auth.hasPermission(Permission.AccessOperator),
+  );
+  /** Whether the narrow-screen navigation drawer is open (the menu button's `aria-expanded`). */
+  readonly mobileNavOpen = input(false);
 
   /**
    * True once there's at least one prior in-app page to return to. Disabling
