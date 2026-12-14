@@ -418,3 +418,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+// A link inside a sentence is underlined: its colour alone was 1.07:1 against the text around it
+// (WCAG 1.4.1, axe link-in-text-block; A09 pre-screen).
+p > a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

@@ -515,12 +515,14 @@ export const CHANNEL_DEFS: ChannelDef[] = [
             <input
               type="search"
               class="input rules-search"
+              aria-label="Search rules by symbol or dedup key"
               placeholder="Search symbol or dedup key…"
               [ngModel]="search()"
               (ngModelChange)="search.set($event)"
             />
             <select
               class="input"
+              aria-label="Filter by status"
               [ngModel]="statusFilter()"
               (ngModelChange)="statusFilter.set($event)"
             >
@@ -531,6 +533,7 @@ export const CHANNEL_DEFS: ChannelDef[] = [
             </select>
             <select
               class="input"
+              aria-label="Filter by severity"
               [ngModel]="severityFilter()"
               (ngModelChange)="severityFilter.set($event)"
             >

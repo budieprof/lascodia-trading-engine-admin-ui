@@ -124,3 +124,37 @@ describe('Draft-only strategy import', () => {
     expect(urls).toEqual([]);
   });
 });
+
+describe('Import dialog keyboard (UI5 / A09 K2–K5, K7)', () => {
+  it('moves focus in, closes on Escape from a field and returns focus to the trigger', async () => {
+    const { fixture, trigger } = render('strategies.import');
+    document.body.appendChild(fixture.nativeElement);
+    trigger!.focus();
+    trigger!.click();
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    const dialog = fixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    const field = dialog.querySelector('input') as HTMLInputElement;
+    field.focus();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    fixture.nativeElement.remove();
+  });
+
+  it('marks the symbol required and gives the blocked Import its reason as text', () => {
+    const { fixture, trigger } = render('strategies.import');
+    trigger!.click();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const symbol = el.querySelector('input[list="import-pine-symbols"]') as HTMLInputElement;
+    expect(symbol.getAttribute('aria-required')).toBe('true');
+    const importBtn = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Import')!;
+    const describedBy = importBtn.getAttribute('aria-describedby');
+    expect(describedBy).toBe('import-pine-blocked');
+    expect(el.querySelector('#import-pine-blocked')?.textContent?.trim()).toBeTruthy();
+  });
+});

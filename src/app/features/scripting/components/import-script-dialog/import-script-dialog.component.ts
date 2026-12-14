@@ -11,6 +11,7 @@ import { NotificationService } from '@core/notifications/notification.service';
 import { ScriptingService, toScriptingError } from '@core/services/scripting.service';
 import { ScriptWorkbenchComponent } from '../script-workbench/script-workbench.component';
 import { SCRIPTING_UI_STYLES } from '../scripting-ui.styles';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 
 const TIMEFRAMES = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'] as const;
 
@@ -25,7 +26,7 @@ const TIMEFRAMES = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'] as const;
   selector: 'app-import-script-button',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScriptWorkbenchComponent],
+  imports: [ScriptWorkbenchComponent, ModalA11yDirective],
   template: `
     @if (allowed()) {
       <button
@@ -38,18 +39,22 @@ const TIMEFRAMES = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'] as const;
       </button>
     }
     @if (open() && allowed()) {
-      <div class="overlay" role="presentation" (click)="close()" (keydown.escape)="close()">
+      <!-- appModalA11y: focus moves in on open, Tab stays inside, Escape closes, focus returns to the
+           trigger. The overlay's (keydown.escape) never fired: the dialog stops keydowns (A09 K2–K5). -->
+      <div class="overlay" role="presentation" (click)="close()">
         <div
           class="dialog"
           role="dialog"
           aria-modal="true"
           aria-labelledby="import-pine-title"
           tabindex="-1"
+          appModalA11y
+          (dismiss)="close()"
           (click)="$event.stopPropagation()"
           (keydown)="$event.stopPropagation()"
         >
           <header class="dialog-head">
-            <h3 id="import-pine-title">Import a Pine script</h3>
+            <h2 id="import-pine-title">Import a Pine script</h2>
             <button type="button" class="close" (click)="close()" aria-label="Close">×</button>
           </header>
           <div class="dialog-body">
@@ -72,10 +77,12 @@ const TIMEFRAMES = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'] as const;
                   />
                 </label>
                 <label class="field">
-                  <span>Symbol <span class="required">*</span></span>
+                  <span>Symbol <span class="required" aria-hidden="true">*</span></span>
                   <input
                     class="field-input"
                     type="text"
+                    required
+                    aria-required="true"
                     list="import-pine-symbols"
                     placeholder="EURUSD"
                     [value]="symbol()"
@@ -126,6 +133,10 @@ const TIMEFRAMES = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'] as const;
             }
           </div>
           <footer class="dialog-foot">
+            @if (blockedReason(); as reason) {
+              <!-- Why Import is unavailable, as text (a title alone is mouse-only). -->
+              <p class="blocked-reason muted small" id="import-pine-blocked">{{ reason }}</p>
+            }
             <button type="button" class="btn" (click)="close()" [disabled]="importing()">
               Cancel
             </button>
@@ -135,6 +146,7 @@ const TIMEFRAMES = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'] as const;
               (click)="submit()"
               [disabled]="!canImport() || importing()"
               [title]="blockedReason() ?? ''"
+              [attr.aria-describedby]="blockedReason() ? 'import-pine-blocked' : null"
             >
               @if (importing()) {
                 <span class="spinner"></span>
@@ -197,7 +209,7 @@ const TIMEFRAMES = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'] as const;
         padding: 14px 20px;
         border-bottom: 1px solid var(--border);
       }
-      .dialog-head h3 {
+      .dialog-head h2 {
         margin: 0;
         font-size: var(--text-lg, 17px);
         font-weight: 600;
@@ -249,6 +261,10 @@ const TIMEFRAMES = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'] as const;
         padding: 12px 20px;
         border-top: 1px solid var(--border);
         background: var(--bg-secondary);
+      }
+      .blocked-reason {
+        margin: 0 auto 0 0;
+        align-self: center;
       }
     `,
   ],
