@@ -215,6 +215,13 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
+// A select's own focus cue is often only a 1px border tint (components set `outline: none`), which the keyboard
+// user barely sees: keep a real ring on every select.
+select:focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px;
+}
+
 // Visually hidden, still read by screen readers (a label or "Signed in as" beside a visible name).
 .sr-only {
   position: absolute;

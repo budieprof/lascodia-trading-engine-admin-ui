@@ -2,6 +2,8 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
+  afterNextRender,
   HostListener,
   effect,
   inject,
@@ -234,6 +236,7 @@ export class LayoutComponent {
   sidebarCollapsed = signal(false);
   mobileNavOpen = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   readonly wallMode = inject(WallModeService);
   private readonly assistantDock = inject(AssistantDockService);
   // Inject eagerly so the global keydown listener starts on layout init.
@@ -314,10 +317,12 @@ export class LayoutComponent {
   openMobileNav(): void {
     this.mobileNavOpen.set(true);
     // After the class lands: the drawer is visibility:hidden until then, and hidden elements take no focus.
-    setTimeout(() =>
-      this.host.nativeElement
-        .querySelector<HTMLElement>('app-sidebar .sidebar a[href], app-sidebar .sidebar button')
-        ?.focus(),
+    afterNextRender(
+      () =>
+        this.host.nativeElement
+          .querySelector<HTMLElement>('app-sidebar .sidebar a[href], app-sidebar .sidebar button')
+          ?.focus(),
+      { injector: this.injector },
     );
   }
 

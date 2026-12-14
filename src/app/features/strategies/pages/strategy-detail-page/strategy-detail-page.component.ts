@@ -736,12 +736,13 @@ import {
         background: var(--accent-hover);
       }
 
+      /* --profit, not the bright #34c759: white on that was 2.2:1 (A09 pre-screen, Activate). */
       .btn-success {
-        background: #34c759;
+        background: var(--profit);
         color: white;
       }
       .btn-success:hover:not(:disabled) {
-        background: #2db84e;
+        filter: brightness(0.92);
       }
 
       .btn-warning {

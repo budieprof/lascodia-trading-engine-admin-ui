@@ -214,19 +214,18 @@ const PAGE_SIZE = 25;
               <thead>
                 <tr>
                   @for (col of visibleColumns(); track col.key) {
-                    <th [class.sorted]="sortKey() === col.key">
-                      <button
-                        type="button"
-                        class="sort-btn"
-                        (click)="toggleSort(col.key)"
-                        [attr.aria-sort]="
-                          sortKey() === col.key
-                            ? sortDir() === 'asc'
-                              ? 'ascending'
-                              : 'descending'
-                            : 'none'
-                        "
-                      >
+                    <!-- aria-sort belongs on the column header, not its button (axe aria-allowed-attr). -->
+                    <th
+                      [class.sorted]="sortKey() === col.key"
+                      [attr.aria-sort]="
+                        sortKey() === col.key
+                          ? sortDir() === 'asc'
+                            ? 'ascending'
+                            : 'descending'
+                          : 'none'
+                      "
+                    >
+                      <button type="button" class="sort-btn" (click)="toggleSort(col.key)">
                         {{ col.label }}
                         @if (sortKey() === col.key) {
                           <span aria-hidden="true">{{ sortDir() === 'asc' ? '▲' : '▼' }}</span>

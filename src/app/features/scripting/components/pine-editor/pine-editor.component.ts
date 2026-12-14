@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  HostListener,
   InjectionToken,
   NgZone,
   OnDestroy,
@@ -65,7 +66,8 @@ export const PINE_EDITOR_LOADER = new InjectionToken<() => Promise<PineEditorMod
       <div #host class="pine-editor-host" [hidden]="state() === 'failed'"></div>
       @if (!readOnly() && state() !== 'failed') {
         <!-- Tab indents in the editor (CodeMirror indentWithTab), so say how to leave it. CodeMirror's own
-             escape hatch: Esc, then Tab / Shift+Tab moves focus on. Shown while the editor has focus. -->
+             escape hatch: Esc, then Tab / Shift+Tab moves focus on. Shown while the editor has focus.
+             That Esc stops at the host (stopEscape): it must not also close a dialog the editor sits in. -->
         <p class="pine-editor-keys" [id]="keysHintId">
           Tab indents. Press Esc, then Tab, to leave the editor.
         </p>
@@ -171,6 +173,12 @@ export class PineEditorComponent implements AfterViewInit, OnDestroy {
    */
   readonly profile = input<readonly PineProfileLine[]>([]);
   readonly profileSource = input<string | null>(null);
+
+  /** Esc in the editor is CodeMirror's "let Tab leave" key; it must not also close the dialog around it. */
+  @HostListener('keydown.escape', ['$event'])
+  protected stopEscape(event: Event): void {
+    event.stopPropagation();
+  }
 
   private static nextId = 0;
   /** Id of the hint that says how to leave the editor (Tab indents). */

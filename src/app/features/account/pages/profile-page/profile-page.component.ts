@@ -389,7 +389,8 @@ export class ProfilePageComponent {
       label: 'Signed-in sessions',
       value: this.sessions.loaded() ? String(this.sessions.value().length) : '…',
       caption: 'console sessions as you',
-      route: '/account/sessions',
+      // A tile links only to a page the person may open (no dead link for a role without it).
+      ...(this.canSee('/account/sessions') ? { route: '/account/sessions' } : {}),
     },
     {
       label: 'Access tokens',
@@ -397,7 +398,7 @@ export class ProfilePageComponent {
         ? String(this.tokens.value().filter((t) => (t.status ?? 'Active') === 'Active').length)
         : '…',
       caption: 'active tokens for scripts',
-      route: '/account/tokens',
+      ...(this.canSee('/account/tokens') ? { route: '/account/tokens' } : {}),
     },
     {
       label: 'Second factor',
