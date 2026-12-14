@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { PaperTradingService } from '@core/services/paper-trading.service';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { LucideFlaskConical } from '@lucide/angular';
 
 @Component({
@@ -40,7 +42,11 @@ import { LucideFlaskConical } from '@lucide/angular';
 export class PaperModeBannerComponent implements OnInit {
   protected readonly service = inject(PaperTradingService);
 
+  private readonly auth = inject(AuthService);
+
   ngOnInit(): void {
+    // GET paper-trading/status needs access.viewer; without it the call is only a refusal on every page (A08 F2).
+    if (!this.auth.hasPermission(Permission.AccessViewer)) return;
     this.service.getStatus().subscribe({
       error: () => {
         /* status banner silent on error */

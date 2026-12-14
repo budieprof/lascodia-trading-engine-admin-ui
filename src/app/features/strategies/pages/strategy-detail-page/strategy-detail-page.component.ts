@@ -149,7 +149,9 @@ import {
                eight buttons pushed the page to 1,608px at a 1,440px window and squeezed the title
                and description into a 160px column. They wrap here instead. -->
           <div class="detail-actions">
-            @if (canSubmitForApproval()) {
+            <!-- Every write here (submit, paper trading, activate / pause, edit, clone, delete) is access.operator
+                 on the engine: without it they are not offered at all (UI5 / A09 pre-screen), not left to fail. -->
+            @if (canOperate() && canSubmitForApproval()) {
               <button
                 type="button"
                 class="btn btn-primary"
@@ -159,7 +161,7 @@ import {
                 Submit for approval
               </button>
             }
-            @if (canStartPaperTrading()) {
+            @if (canOperate() && canStartPaperTrading()) {
               <button
                 type="button"
                 class="btn btn-secondary"
@@ -171,7 +173,7 @@ import {
                 Start paper trading
               </button>
             }
-            @if (isPaperOnlyStage()) {
+            @if (canOperate() && isPaperOnlyStage()) {
               <button
                 type="button"
                 class="btn btn-secondary"
@@ -183,33 +185,30 @@ import {
                 Stop paper trading
               </button>
             }
-            @if (strategy()!.status === 'Paused' || strategy()!.status === 'Stopped') {
+            @if (canOperate() && (strategy()!.status === 'Paused' || strategy()!.status === 'Stopped')) {
               <button class="btn btn-success" (click)="confirmActivate()" [disabled]="actionLoading()">
                 Activate
               </button>
             }
-            @if (strategy()!.status === 'Active') {
+            @if (canOperate() && strategy()!.status === 'Active') {
               <button class="btn btn-warning" (click)="confirmPause()" [disabled]="actionLoading()">
                 Pause
               </button>
             }
             <!-- PE-I13: the engine refuses edits without operator access. -->
-            <button
-              class="btn btn-secondary"
-              (click)="openEdit()"
-              [disabled]="!canOperate()"
-              [title]="canOperate() ? 'Edit this strategy' : 'Editing needs operator access'"
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              class="btn btn-secondary"
-              (click)="cloneTarget.set(strategy())"
-              title="Copy this strategy onto another symbol or timeframe as a Paused draft"
-            >
-              Clone…
-            </button>
+            @if (canOperate()) {
+              <button class="btn btn-secondary" (click)="openEdit()" title="Edit this strategy">
+                Edit
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                (click)="cloneTarget.set(strategy())"
+                title="Copy this strategy onto another symbol or timeframe as a Paused draft"
+              >
+                Clone…
+              </button>
+            }
             <button class="btn btn-secondary" (click)="openAnalytics()">Open analytics →</button>
             <button
               type="button"
@@ -219,13 +218,15 @@ import {
             >
               Why no signals?
             </button>
-            <button
-              class="btn btn-secondary btn-danger-text"
-              (click)="showDeleteConfirm.set(true)"
-              title="Delete this strategy"
-            >
-              Delete
-            </button>
+            @if (canOperate()) {
+              <button
+                class="btn btn-secondary btn-danger-text"
+                (click)="showDeleteConfirm.set(true)"
+                title="Delete this strategy"
+              >
+                Delete
+              </button>
+            }
             <button class="btn btn-ghost" (click)="goBack()">← Back</button>
           </div>
         </app-page-header>
@@ -241,7 +242,7 @@ import {
         @if (activationHint(); as hint) {
           <div class="activation-hint" role="alert">
             <span>{{ hint }}</span>
-            @if (canSubmitForApproval()) {
+            @if (canOperate() && canSubmitForApproval()) {
               <button type="button" class="btn btn-primary" (click)="openApproval()">
                 Submit for approval
               </button>
