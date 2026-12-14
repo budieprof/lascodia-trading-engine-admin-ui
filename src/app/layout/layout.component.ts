@@ -317,13 +317,17 @@ export class LayoutComponent {
   openMobileNav(): void {
     this.mobileNavOpen.set(true);
     // After the class lands: the drawer is visibility:hidden until then, and hidden elements take no focus.
-    afterNextRender(
-      () =>
-        this.host.nativeElement
-          .querySelector<HTMLElement>('app-sidebar .sidebar a[href], app-sidebar .sidebar button')
-          ?.focus(),
-      { injector: this.injector },
-    );
+    // Retried for a few frames: the style that makes it visible can land a frame after the render.
+    const focusFirst = (framesLeft: number): void => {
+      const first = this.host.nativeElement.querySelector<HTMLElement>(
+        'app-sidebar .sidebar a[href], app-sidebar .sidebar button',
+      );
+      first?.focus();
+      if (first && document.activeElement !== first && framesLeft > 0 && this.mobileNavOpen()) {
+        requestAnimationFrame(() => focusFirst(framesLeft - 1));
+      }
+    };
+    afterNextRender(() => focusFirst(10), { injector: this.injector });
   }
 
   /** Closes the drawer; focus goes back to the menu button that opened it (WCAG 2.4.3). */
