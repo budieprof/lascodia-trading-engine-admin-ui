@@ -101,7 +101,8 @@ const RANGE_MS: Record<Range, number> = { '1d': 86_400_000, '7d': 7 * 86_400_000
 
     <section class="card" aria-labelledby="acc-title">
       <header class="card-head"><h3 id="acc-title">Accounts</h3></header>
-      <div class="table-wrap">
+      <!-- Focusable so a keyboard can scroll it when it is wider than the screen (axe scrollable-region-focusable). -->
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="acc-title">
         <table class="grid">
           <thead><tr><th>Account</th><th class="num">Equity</th><th class="num">VaR 95 %</th><th class="num">% equity</th><th class="num">Limit</th><th class="num">Stressed VaR</th><th class="num">Stop-out σ</th><th class="num">Open</th><th>Snapshot</th></tr></thead>
           <tbody>
