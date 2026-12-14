@@ -179,6 +179,40 @@ export function resampleCount(trades: number): number {
             }
           </tbody>
         </table>
+        @if (charges(); as c) {
+          <div class="small" data-testid="r-cost-breakdown">
+            <p>
+              Initial capital {{ money(report().meta.initialCapital) }}
+              @if (c.priceBasis) {
+                · {{ c.priceBasis }} prices
+              }
+              · Spread and slippage are already included in the fills.
+            </p>
+            @if (sources().length) {
+              <p>Financing included in swap</p>
+              <ul>
+                @for (source of sources(); track source.label) {
+                  <li>{{ source.label }} {{ money(source.total) }}</li>
+                }
+              </ul>
+            }
+            @if (revisions().length) {
+              <p>Observed swap by broker terms</p>
+              <ul>
+                @for (entry of revisions(); track entry[0]) {
+                  <li>{{ entry[0] }} {{ money(entry[1]) }}</li>
+                }
+              </ul>
+            }
+            @if (c.swap !== null && c.swapCostPerAnnualPoint !== null) {
+              <p>
+                Swap if both scheduled annual rates change, holding fills and FX fixed · +1 pp
+                {{ money(c.swap + c.swapCostPerAnnualPoint) }} · −1 pp
+                {{ money(c.swap - c.swapCostPerAnnualPoint) }}
+              </p>
+            }
+          </div>
+        }
         @if (costNote(); as note) {
           <p class="muted small">{{ note }}</p>
         }
@@ -435,9 +469,24 @@ export class ReportRAnalysisComponent {
         .join(', ')}`,
   );
 
+  readonly charges = computed(
+    () => this.report().costs ?? this.engine()?.provenance?.executionCharges,
+  );
+  readonly revisions = computed(() => Object.entries(this.charges()?.swapByVersion ?? {}));
+  readonly sources = computed<CostRow[]>(() => {
+    const c = this.charges();
+    if (!c) return [];
+    return [
+      { label: 'Observed', total: c.observedSwap },
+      { label: 'Modeled', total: c.modeledSwap },
+      { label: 'Fallback', total: c.fallbackSwap },
+      { label: 'Static', total: c.staticSwap },
+    ].filter((row) => row.total != null);
+  });
+
   /** Cost totals: the report's (C6) when it carries them, else the engine result's. */
   readonly costRows = computed<CostRow[]>(() => {
-    const c = this.report().costs;
+    const c = this.charges();
     if (c) {
       const rows: CostRow[] = [
         { label: 'Commission', total: c.commission },
@@ -458,7 +507,7 @@ export class ReportRAnalysisComponent {
   });
   readonly costNote = computed(() => {
     const parts: string[] = [];
-    const model = this.report().costs?.model || this.engine()?.costs?.model;
+    const model = this.charges()?.model || this.engine()?.costs?.model;
     if (model) parts.push(`Cost model: ${model}.`);
     const be = this.engine()?.costs?.breakevenPipsPerTrade;
     if (be !== null && be !== undefined) {

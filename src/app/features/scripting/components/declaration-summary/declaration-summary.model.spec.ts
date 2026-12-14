@@ -100,6 +100,7 @@ describe('declarationRows', () => {
       'Margin long / short',
       'Orders on close',
       'Every tick',
+      'Historical ticks',
       'On order fills',
       'Close entries rule',
       'Bar magnifier',
@@ -129,4 +130,10 @@ describe('declarationRows', () => {
     ).toEqual(['Overlay']);
     expect(declarationRows(null)).toEqual([]);
   });
+});
+
+it('shows historical executions separately from the live setting', () => {
+  const d = strategy({ calcOnEveryHistoryTick: true, calcOnEveryTick: false });
+  expect(row(d, 'Historical ticks')).toMatchObject({ set: true, value: 'Yes' });
+  expect(row(d, 'Every tick')?.set).toBe(false);
 });

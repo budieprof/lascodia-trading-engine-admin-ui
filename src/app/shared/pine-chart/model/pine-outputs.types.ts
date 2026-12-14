@@ -661,6 +661,7 @@ export interface PineReplayFrame {
 }
 
 export interface PineReplayStartResponse {
+  fingerprint?: string;
   sessionId: string;
   frame: PineReplayFrame;
 }
@@ -677,6 +678,10 @@ export interface PineDebugRequest {
   maxHits?: number;
   /** The bar whose variables come back; null: the first hit's. */
   stateAtBar?: number | null;
+  statementLine?: number;
+  occurrence?: number;
+  collectionOffset?: number;
+  collectionPageSize?: number;
 }
 
 export interface PineDebugHit {

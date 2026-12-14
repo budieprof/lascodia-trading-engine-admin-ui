@@ -401,6 +401,36 @@ describe('StrategyReportComponent', () => {
       );
     });
 
+    it('B04 B05 reports cost amounts once and labels the financing scenarios', () => {
+      const costs = {
+        model: 'Engine',
+        priceBasis: 'Bid',
+        spread: 2,
+        slippage: 3,
+        commission: 4,
+        swap: 5,
+        observedSwap: 5,
+        swapByVersion: { 'FX-NY': 5 },
+        swapCostPerAnnualPoint: -1,
+      };
+      render({ ...strategyReportFixture(), costs });
+      openTab('R analysis');
+      const breakdown = el.querySelector('[data-testid="r-cost-breakdown"]')!.textContent!;
+      for (const text of [
+        'Bid',
+        'Initial capital',
+        'FX-NY',
+        '5.00 USD',
+        '+1 pp',
+        '4.00 USD',
+        '−1 pp',
+        '6.00 USD',
+      ]) {
+        expect(breakdown).toContain(text);
+      }
+      expect(el.querySelectorAll('[data-testid="r-costs"] tbody tr')).toHaveLength(4);
+    });
+
     it('reads a stored run: its provenance, the engine trades’ R, its costs and the ledger’s test count', async () => {
       const source = '//@version=6\nstrategy("Breakout")\n';
       const resultJson = JSON.stringify({

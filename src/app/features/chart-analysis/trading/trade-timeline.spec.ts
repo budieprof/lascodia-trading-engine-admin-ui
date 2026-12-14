@@ -100,6 +100,22 @@ const timeline = (over: Partial<ScriptParityTimeline> = {}): ScriptParityTimelin
 });
 
 describe('trade timeline on the chart (BX-1)', () => {
+  it('E06 distinguishes a bar interval from an observed instant without discarding slippage', () => {
+    const bar = {
+      ...fill({ id: 'emu:8812' }),
+      timeBasis: 'bar' as const,
+      barTimeUtc: '2026-10-08T10:00:00Z',
+      barEndUtc: '2026-10-08T11:00:00Z',
+    };
+    const point = { ...bar, timeBasis: 'observed' as const };
+    const [approximate] = timelineMarkers(timeline({ fills: [bar] }), 'EURUSD');
+    expect(approximate.text).toContain('bar only');
+    expect(approximate.text).toContain('±0.0p');
+    expect(timelineMarkers(timeline({ fills: [point] }), 'EURUSD')[0].text).not.toContain(
+      'bar only',
+    );
+  });
+
   it('marks slippage worse with + and better with −, nothing when unknown', () => {
     expect(slippageText({ slippage: 0.0002, slippagePips: 2 })).toBe('+2.0p');
     expect(slippageText({ slippage: -0.00004, slippagePips: -0.4 })).toBe('−0.4p');

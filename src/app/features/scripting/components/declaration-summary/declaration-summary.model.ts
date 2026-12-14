@@ -123,6 +123,11 @@ export function declarationRows(d: ScriptDeclaration | null | undefined): PropRo
         set: !!p.processOrdersOnClose,
       },
       { label: 'Every tick', value: yesNo(p.calcOnEveryTick), set: !!p.calcOnEveryTick },
+      {
+        label: 'Historical ticks',
+        value: yesNo(p.calcOnEveryHistoryTick),
+        set: !!p.calcOnEveryHistoryTick,
+      },
       { label: 'On order fills', value: yesNo(p.calcOnOrderFills), set: !!p.calcOnOrderFills },
       { label: 'Close entries rule', value: p.closeEntriesRule ?? 'FIFO' },
       { label: 'Bar magnifier', value: yesNo(p.useBarMagnifier), set: !!p.useBarMagnifier },

@@ -6,6 +6,8 @@
  * The result is PascalCase except its `script` section (camelCase); both spellings are read.
  */
 
+import { normalizeCharges, type ReportCosts } from './strategy-report.model';
+
 type Json = Record<string, unknown>;
 
 const isObject = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -28,6 +30,7 @@ const strings = (v: unknown): string[] =>
 
 /** How a script backtest was made (engine `ScriptBacktestInfo`). */
 export interface RunProvenance {
+  executionCharges: ReportCosts | null;
   /** SHA-256 of the script source the run executed, first 16 hex digits. */
   sourceHash: string;
   languageVersion: number | null;
@@ -96,6 +99,7 @@ export function parseProvenance(script: unknown): RunProvenance | null {
   if (!isObject(script)) return null;
   const inputs = prop(script, 'inputs');
   return {
+    executionCharges: normalizeCharges(prop(script, 'executionCharges')),
     sourceHash: str(prop(script, 'sourceHash')).toLowerCase(),
     languageVersion: num(prop(script, 'languageVersion')),
     inputs: isObject(inputs) ? { ...inputs } : {},

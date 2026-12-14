@@ -136,6 +136,9 @@ describe('normalizeLiveStatus', () => {
       {
         positionId: 5012,
         accountId: 27,
+        handoverStop: null,
+        handoverTarget: null,
+        protectionStatus: 'Unknown',
         symbol: 'EURUSD',
         direction: 'short',
         lots: 0.5,
@@ -347,7 +350,132 @@ describe('normalizeLiveStatus — portfolio record (b11-portfolio-hardening)', (
       status: 'running',
       Portfolio: { WindowDays: 30, HoldTimeouts: 1, BarRevised: 2, OutOfOrderBars: 3 },
     });
-    expect(portfolio?.portfolio).toEqual({ windowDays: 30, holdTimeouts: 1, barRevised: 2, outOfOrderBars: 3 });
+    expect(portfolio?.portfolio).toEqual({
+      windowDays: 30,
+      holdTimeouts: 1,
+      barRevised: 2,
+      outOfOrderBars: 3,
+    });
     expect(normalizeLiveStatus({ status: 'running' })?.portfolio).toBeNull();
+  });
+});
+
+describe('A08 script decision trace', () => {
+  it('E05 shows lost protection even if a replacement has yet to evaluate a bar', async () => {
+    const model = await import('./live.model');
+    const live = normalizeLiveStatus({
+      status: 'Running',
+      orphanedPositions: [
+        { accountId: 'SECRET', protectionStatus: 'StopRemoved', handoverStop: 1.05 },
+      ],
+    })!;
+    const result = model.decisionTrace(live);
+    expect(result).toContain('Stop removed');
+    expect(result).not.toContain('SECRET');
+  });
+
+  it('E02 D07 keeps the receipt and correction distinct from a terminal confirmation', async () => {
+    const model = await import('./live.model');
+    const live = normalizeLiveStatus({
+      status: 'Running',
+      lastBarTimeMs: 1,
+      entryDecisions: [{ outcome: 'Unconfirmed', signalId: 'SECRET', units: 2000, lots: 0.02 }],
+      corrections: [{ outcome: 'Replayed' }],
+    })!;
+    const result = model.decisionTrace(live);
+    expect(result).toContain('2000 units');
+    expect(result).toContain('0.02 lots');
+    expect(result).toContain('Never resend');
+    expect(result).toContain('replayed');
+    expect(result).not.toContain('SECRET');
+  });
+
+  it('A08 distinguishes paper, reported partial fills, missing receipts and account risk blocks', async () => {
+    const { accountTrace } = await import('./live.model');
+    const fill = {
+      accountId: 42,
+      signalId: 9,
+      orderId: 31,
+      risk: 'Passed',
+      policy: 'Direct',
+      order: 'PartialFill',
+      execution: 'Limit',
+      quantityUnit: 'Lots',
+      ordered: 2,
+      filled: 1,
+      fillPrice: 1.23,
+      reportedUtc: '2026-12-13T00:00:00Z',
+      brokerConfirmed: true,
+      paper: false,
+    };
+    const rows = normalizeLiveStatus({
+      status: 'Running',
+      accountDecisions: [
+        fill,
+        { ...fill, paper: true },
+        { ...fill, reportedUtc: null },
+        { accountId: 42, risk: 'Blocked', orderId: null, detail: 'SECRET' },
+        {
+          ...fill,
+          execution: 'SECRET',
+          order: 'Rejected',
+          brokerConfirmed: false,
+          quantityUnit: 'SECRET',
+        },
+      ],
+    })!.accountDecisions!;
+    const [real, paper, unknown, blocked, rejected] = rows.map((r) => accountTrace(r));
+    expect(real).toContain('Account #42');
+    expect(real).toContain('PartialFill');
+    expect(real).toContain('Limit');
+    expect(real).toContain('1 of 2 Lots');
+    expect(real).toContain('1.23');
+    expect(real).toContain('2026-12-13');
+    expect(paper).toContain('Paper');
+    expect(rows[1].brokerConfirmed).toBe(false);
+    expect(unknown).toContain('unverified');
+    expect(blocked).toContain('No visible order');
+    expect(rejected).toContain('Rejected');
+    expect(JSON.stringify(rows)).not.toContain('SECRET');
+  });
+
+  it('A08 uses only scoped outcomes and omits arbitrary response text', async () => {
+    const model = await import('./live.model');
+    const live = normalizeLiveStatus({
+      status: 'Running',
+      lastBarTimeMs: 1,
+      mode: 'live',
+      accountDecisions: [
+        { risk: 'Passed', order: 'Filled', brokerConfirmed: false, detail: 'SECRET' },
+      ],
+    })!;
+    const result = model.decisionTrace(live);
+    expect(result).toContain('Risk passed');
+    expect(result).toContain('Order filled');
+    expect(result).toContain('unverified');
+    expect(result).not.toContain('SECRET');
+  });
+
+  it.each([
+    [{ lastBarTimeMs: null }, 'evaluated bar'],
+    [{ lastBarTimeMs: 1, mode: 'alertsOnly' }, 'Alerts only'],
+    [{ lastBarTimeMs: 1, mode: 'paper' }, 'Paper'],
+    [{ lastBarTimeMs: 1, mode: 'live' }, 'No terminal outcome'],
+    [{ lastBarTimeMs: 1, mode: 'live', pendingOrders: [{ id: 'L' }] }, 'pending'],
+    [
+      {
+        lastBarTimeMs: 1,
+        mode: 'live',
+        divergences: [
+          { kind: 'EntryRejected', accountId: 'SECRET', detail: 'SECRET', timeUtc: '2026-01-01' },
+        ],
+      },
+      'Entry rejected',
+    ],
+  ] as const)('explains the available states for %j', async (sample, expected) => {
+    const model = await import('./live.model');
+    const result = model.decisionTrace(normalizeLiveStatus({ status: 'Running', ...sample })!);
+    expect(result).toContain(expected);
+    expect(result).not.toContain('SECRET');
   });
 });

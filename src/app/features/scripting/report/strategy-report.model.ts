@@ -101,6 +101,12 @@ export interface ReportCosts {
   slippage: Num;
   /** Swap at rollovers, positive = paid (overlay only). */
   swap: Num;
+  observedSwap: Num;
+  modeledSwap: Num;
+  fallbackSwap: Num;
+  staticSwap: Num;
+  swapCostPerAnnualPoint: Num;
+  swapByVersion: Record<string, Num> | null;
   shockFills: Num;
   shockSlippage: Num;
   limitFillsAsMarket: Num;
@@ -349,6 +355,9 @@ function isUpper(c: string): boolean {
 function camelizeReportJson(value: unknown, key: string | null = null): unknown {
   if (Array.isArray(value)) return value.map((v) => camelizeReportJson(v, key));
   if (value !== null && typeof value === 'object') {
+    // Broker revision IDs are opaque, case-sensitive identifiers, not DTO fields.
+    if (key === 'swapByVersion')
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, num(v)]));
     const out: Json = {};
     for (const [k, v] of Object.entries(value as Json)) {
       const ck = toCamelCase(k);
@@ -520,6 +529,11 @@ const COST_KEYS = [
   'spread',
   'slippage',
   'swap',
+  'observedSwap',
+  'modeledSwap',
+  'fallbackSwap',
+  'staticSwap',
+  'swapCostPerAnnualPoint',
   'shockFills',
   'shockSlippage',
   'limitFillsAsMarket',
@@ -546,6 +560,20 @@ const EQUITY_POINT_KEYS = [
 
 function normalizeSplit(v: unknown): ReportSplit {
   return numbers(isObject(v) ? v : {}, SPLIT_KEYS);
+}
+
+export function normalizeCharges(raw: unknown): ReportCosts | null {
+  if (!isObject(raw)) return null;
+  const costs = camelizeReportJson(raw) as Json;
+  const revisions = costs['swapByVersion'];
+  return {
+    ...numbers(costs, COST_KEYS),
+    model: str(costs['model']),
+    priceBasis: str(costs['priceBasis']),
+    swapByVersion: isObject(revisions)
+      ? Object.fromEntries(Object.entries(revisions).map(([id, value]) => [id, num(value)]))
+      : null,
+  };
 }
 
 function normalizeProperties(v: unknown): ReportStrategyProperties | null {
@@ -669,13 +697,7 @@ export function normalizeStrategyReport(raw: unknown): StrategyReport | null {
     warnings: Array.isArray(o['warnings'])
       ? o['warnings'].filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
       : [],
-    costs: isObject(o['costs'])
-      ? {
-          ...numbers(o['costs'], COST_KEYS),
-          model: str(o['costs']['model']),
-          priceBasis: str(o['costs']['priceBasis']),
-        }
-      : null,
+    costs: normalizeCharges(o['costs']),
   };
 }
 

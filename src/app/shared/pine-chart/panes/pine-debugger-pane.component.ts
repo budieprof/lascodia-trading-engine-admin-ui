@@ -92,6 +92,31 @@ import {
             (input)="patch({ toBar: $any($event.target).value })"
           />
         </label>
+        <label>
+          <span>Statement line</span>
+          <input
+            class="num"
+            type="text"
+            inputmode="numeric"
+            placeholder="optional"
+            [value]="line()"
+            (input)="line.set($any($event.target).value)"
+            data-testid="dbg-line"
+          />
+        </label>
+        <label>
+          <span>Visit on bar</span>
+          <input
+            class="num"
+            type="text"
+            inputmode="numeric"
+            placeholder="1"
+            [disabled]="!line().trim()"
+            [value]="visit()"
+            (input)="visit.set($any($event.target).value)"
+            data-testid="dbg-visit"
+          />
+        </label>
         <button
           type="submit"
           class="run"
@@ -166,7 +191,7 @@ import {
           <section class="state" aria-label="Variables">
             <div class="state-head">
               <span data-testid="dbg-state-title"
-                >Variables after bar {{ r.stateBar
+                >Variables {{ inspection() }}bar {{ r.stateBar
                 }}{{ r.stateTime !== null ? ' (' + time(r.stateTime) + ')' : '' }}</span
               >
               <input
@@ -177,6 +202,29 @@ import {
                 aria-label="Filter variables"
               />
             </div>
+            @if (hasCollections()) {
+              <div class="state-head" aria-label="Collection pages">
+                <button
+                  type="button"
+                  data-testid="dbg-prev"
+                  [disabled]="running() || !offset()"
+                  (click)="page(-10)"
+                >
+                  Previous
+                </button>
+                <span aria-live="polite"
+                  >Collections from item {{ offset() + 1 }} · up to 10 items</span
+                >
+                <button
+                  type="button"
+                  data-testid="dbg-next"
+                  [disabled]="running() || !moreItems() || offset() >= 99990"
+                  (click)="page(10)"
+                >
+                  Next
+                </button>
+              </div>
+            }
             @for (g of groups(); track g.scope) {
               <div class="scope">{{ g.scope }}</div>
               @for (v of g.variables; track $index) {
@@ -187,16 +235,24 @@ import {
                   }
                   <span class="type">{{ v.type }}</span>
                   <span class="mono value" [title]="v.value">{{ v.value }}</span>
-                  <button
-                    type="button"
-                    class="link watch-var"
-                    (click)="watchVariable(v)"
-                    [attr.aria-label]="'Watch ' + watchExpression(v)"
-                    [title]="'Watch ' + watchExpression(v)"
-                    data-testid="dbg-watch-var"
-                  >
-                    Watch
-                  </button>
+                  @if (g.scope.startsWith('request ')) {
+                    <span
+                      data-testid="dbg-request-value"
+                      title="Confirmed request state at chart bar close"
+                      >Request</span
+                    >
+                  } @else if (g.scope !== 'debug') {
+                    <button
+                      type="button"
+                      class="link watch-var"
+                      (click)="watchVariable(v)"
+                      [attr.aria-label]="'Watch ' + watchExpression(v)"
+                      [title]="'Watch ' + watchExpression(v)"
+                      data-testid="dbg-watch-var"
+                    >
+                      Watch
+                    </button>
+                  }
                 </div>
               }
             } @empty {
@@ -416,9 +472,49 @@ export class PineDebuggerPaneComponent {
   readonly touched = signal(false);
   readonly filter = signal('');
   /** The request of the last run: a hit row reads the variables with exactly these watches. */
-  private readonly lastRequest = signal<PineDebugRequest | null>(null);
+  readonly offset = signal(0);
+  readonly hasCollections = computed(() =>
+    this.result()?.state.some((v) => /^(array|map)</.test(v.type)),
+  );
+  readonly moreItems = computed(() =>
+    this.result()?.state.some((v) => /^(array|map)</.test(v.type) && v.value.includes('…')),
+  );
 
-  readonly problems = computed(() => debugProblems(this.draft()));
+  page(delta: number): void {
+    const last = this.lastRequest();
+    const bar = this.result()?.stateBar;
+    if (!last || bar == null || this.running()) return;
+    this.offset.update((n) => Math.min(99990, Math.max(0, n + delta)));
+    this.run.emit({
+      ...last,
+      stateAtBar: bar,
+      collectionOffset: this.offset(),
+      collectionPageSize: 10,
+    });
+  }
+
+  private readonly lastRequest = signal<PineDebugRequest | null>(null);
+  readonly inspection = computed(() => {
+    const request = this.lastRequest();
+    return request?.statementLine
+      ? 'after line ' + request.statementLine + ', visit ' + request.occurrence + ' on '
+      : 'after ';
+  });
+
+  readonly line = signal('');
+  readonly visit = signal('1');
+  readonly problems = computed(() => {
+    const problems = debugProblems(this.draft());
+    if (this.line().trim()) {
+      for (const n of [this.line().trim(), this.visit().trim() || '1']) {
+        if (!/^\d+$/.test(n) || Number(n) < 1 || Number(n) > 100000) {
+          problems.push('Line and visit must each be between 1 and 100000.');
+          break;
+        }
+      }
+    }
+    return problems;
+  });
   readonly columns = computed(() => {
     const n = this.result()?.watches.length ?? 0;
     return `60px 130px ${'minmax(80px, 1fr) '.repeat(n)}50px`;
@@ -465,6 +561,11 @@ export class PineDebuggerPaneComponent {
     this.touched.set(true);
     if (!this.canRun() || this.running() || this.problems().length > 0) return;
     const request = debugRequest(this.draft());
+    if (this.line().trim()) {
+      request.statementLine = Number(this.line());
+      request.occurrence = Number(this.visit().trim() || '1');
+    }
+    this.offset.set(0);
     this.lastRequest.set(request);
     this.run.emit(request);
   }
@@ -474,6 +575,7 @@ export class PineDebuggerPaneComponent {
     this.barJump.emit(bar);
     const last = this.lastRequest();
     if (!last || this.result()?.stateBar === bar || this.running()) return;
+    this.offset.set(0);
     this.run.emit({ ...last, stateAtBar: bar });
   }
 

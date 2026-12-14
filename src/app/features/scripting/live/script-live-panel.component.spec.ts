@@ -235,6 +235,36 @@ describe('ScriptLivePanelComponent', () => {
     fixture?.destroy();
   });
 
+  it('A09 makes the current decision and the order trail available to keyboard and live-region users', () => {
+    load({
+      ...liveSession(),
+      accountDecisions: [
+        {
+          accountId: 27,
+          signalId: 9,
+          orderId: 31,
+          risk: 'Passed',
+          order: 'PartialFill',
+          execution: 'Limit',
+          ordered: 2,
+          filled: 1,
+          quantityUnit: 'Lots',
+          paper: true,
+        },
+      ],
+    });
+    const status = el.querySelector('[role="status"][aria-label="Execution trace"]');
+    expect(status?.getAttribute('aria-atomic')).toBe('true');
+    expect(status?.textContent).toContain('Paper execution');
+    const summary = el.querySelector<HTMLElement>('details summary')!;
+    summary.focus();
+    expect(document.activeElement).toBe(summary);
+    summary.click();
+    const trail = el.querySelector('details[open] [aria-label="Entry and order history"]');
+    expect(trail?.textContent).toContain('Account #27');
+    expect(trail?.textContent).toContain('1 of 2 Lots');
+  });
+
   it('shows the session, position, open trades, pending orders and equity', () => {
     render();
     http.expectOne(LIVE_URL).flush(ok(liveSession()));

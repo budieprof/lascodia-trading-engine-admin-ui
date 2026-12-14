@@ -84,13 +84,14 @@ export function timelineMarkers(
             ? TIMELINE_COLORS.emulator
             : TIMELINE_COLORS.backtest;
     const tag = SOURCE_TAG[source] ?? source;
+    const timing = f.timeBasis === 'bar' ? ' · bar only' : '';
     out.push({
       time,
       position: entry === isLong ? 'belowBar' : 'aboveBar',
       shape:
         source === 'backtest' ? 'square' : entry ? (isLong ? 'arrowUp' : 'arrowDown') : 'circle',
       color,
-      text: `${tag} ${entry ? (isLong ? 'buy' : 'sell') : 'exit'}${slip.length ? ` ${slip.join(' ')}` : ''}`,
+      text: `${tag} ${entry ? (isLong ? 'buy' : 'sell') : 'exit'}${slip.length ? ` ${slip.join(' ')}` : ''}${timing}`,
     });
   }
   return out.sort((a, b) => a.time - b.time);

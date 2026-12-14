@@ -26,6 +26,19 @@ import { REPLAY_SPEEDS, ReplaySession, replayPositionText, type ReplayApi } from
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <label class="start">
+      Bookmark
+      <input
+        type="text"
+        placeholder="Paste bookmark"
+        [value]="mark()"
+        (input)="mark.set($any($event.target).value)"
+        (focus)="$any($event.target).select()"
+      />
+    </label>
+    <button type="button" (click)="capture()" [disabled]="!canStep()">Get bookmark</button>
+    <button type="button" (click)="restore()" [disabled]="!mark() || !request()">Resume</button>
+    <span role="status">{{ notice() }}</span>
     @switch (mode()) {
       @case ('off') {
         <button
@@ -56,6 +69,7 @@ import { REPLAY_SPEEDS, ReplaySession, replayPositionText, type ReplayApi } from
         <button type="button" (click)="disarm()">Cancel</button>
       }
       @default {
+        <span class="hint" role="status" aria-live="polite">{{ session.describeBar() }}</span>
         @if (session.status() === 'playing') {
           <button type="button" class="primary" (click)="session.pause()" title="Pause">
             ❚❚ Pause
@@ -187,6 +201,29 @@ export class PineReplayComponent implements OnDestroy {
   protected readonly stepSizes = [1, 5, 20] as const;
   protected readonly speeds = REPLAY_SPEEDS;
   readonly session: ReplaySession;
+  readonly mark = signal('');
+  readonly notice = signal('');
+
+  async capture(): Promise<void> {
+    this.session.pause();
+    try {
+      this.mark.set(JSON.stringify(await this.session.bookmark()));
+      this.notice.set('Copy the bookmark text to keep your place.');
+    } catch (error) {
+      this.notice.set(String(error));
+    }
+  }
+
+  async restore(): Promise<void> {
+    const req = this.request();
+    if (!req) return;
+    this.notice.set('');
+    try {
+      await this.session.resume(JSON.parse(this.mark()), req, this.declaration());
+    } catch {
+      this.notice.set('Invalid replay bookmark.');
+    }
+  }
   readonly armed = signal(false);
   readonly typedStart = signal<number | null>(null);
 

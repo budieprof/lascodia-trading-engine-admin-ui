@@ -13,6 +13,29 @@ import {
 } from './strategy-report.model';
 import { strategyReportFixture, toPascalCaseKeys } from '../testing/strategy-report.fixture';
 
+it('B05 keeps dated broker term identifiers verbatim and reports scheduled sensitivity', () => {
+  const costs = {
+    ObservedSwap: 3,
+    ModeledSwap: 2,
+    FallbackSwap: -1,
+    StaticSwap: 4,
+    Swap: 8,
+    SwapCostPerAnnualPoint: -0.5,
+    SwapByVersion: { 'NY-v1': 1, 'ny-v1': 2 },
+  };
+  const result = extractStrategyReport({ Report: { Meta: {}, Trades: [], Costs: costs } })!;
+  expect(result.costs).toMatchObject({
+    observedSwap: 3,
+    modeledSwap: 2,
+    fallbackSwap: -1,
+    staticSwap: 4,
+    swap: 8,
+    swapCostPerAnnualPoint: -0.5,
+    swapByVersion: costs.SwapByVersion,
+  });
+  expect(normalizeStrategyReport(result)!.costs).toEqual(result.costs);
+});
+
 describe('toCamelCase (System.Text.Json policy)', () => {
   it.each([
     ['OpenPnL', 'openPnL'],
@@ -182,4 +205,10 @@ describe('derived views', () => {
     expect(maxDrawdownWindow(rising)).toBeNull();
     expect(maxRunupWindow(rising)?.amount).toBe(2);
   });
+});
+
+it('reads historical executions from stored report properties', () => {
+  const report = strategyReportFixture();
+  Object.assign(report['meta'].properties, { calcOnEveryHistoryTick: true });
+  expect(normalizeStrategyReport(report)!.meta.properties?.calcOnEveryHistoryTick).toBe(true);
 });

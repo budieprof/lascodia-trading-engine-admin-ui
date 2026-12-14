@@ -63,6 +63,8 @@ import {
   humanize,
   liveModeInfo,
   liveStatusTone,
+  accountTrace,
+  decisionTrace,
   liveFindingHint,
   liveFindingWhere,
   normalizeLiveStatus,
@@ -186,6 +188,44 @@ const STALE_MINUTES = 240;
             </ul>
           </section>
         }
+        <p class="muted" role="status" aria-atomic="true" aria-label="Execution trace">
+          {{ decisionTrace(l) }}
+        </p>
+        @if (l.entryDecisions?.length || l.accountDecisions?.length || l.corrections?.length) {
+          <details>
+            <summary>Entry decisions, visible account outcomes and corrections</summary>
+            @if (l.omittedEntryDecisions || l.omittedCorrections) {
+              <p>
+                Older records omitted — {{ l.omittedEntryDecisions }} entries and
+                {{ l.omittedCorrections }} corrections.
+              </p>
+            }
+            <ul aria-label="Entry and order history">
+              @for (entry of l.entryDecisions; track $index) {
+                <li>
+                  {{ utcText(entry.recordedUtc) }} · Event {{ entry.sequence }} · {{ entry.kind }} ·
+                  {{ entry.units }} units → {{ entry.lots }} lots before account limits · Price
+                  {{ priceText(entry.price) }} · Stop {{ priceText(entry.stop) }} · Target
+                  {{ priceText(entry.target) }} · {{ entry.outcome }}
+                  @if (entry.signalId) {
+                    · Signal #{{ entry.signalId }}
+                  }
+                </li>
+              }
+              @for (item of l.accountDecisions; track $index) {
+                <li>
+                  {{ accountTrace(item) }}
+                </li>
+              }
+              @for (change of l.corrections; track $index) {
+                <li>
+                  Bar {{ change.openMs }} UTC ms · {{ change.outcome }} · Position
+                  {{ change.before ?? 'unknown' }} → {{ change.after ?? 'unverified' }} units
+                </li>
+              }
+            </ul>
+          </details>
+        }
         <section class="facts" aria-label="Session">
           <div class="fact">
             <span class="fact-label">Last bar</span>
@@ -297,7 +337,11 @@ const STALE_MINUTES = 240;
                       <td class="nowrap">{{ lotsText(p.lots) }}</td>
                       <td>{{ priceText(p.stopLoss) }}</td>
                       <td>{{ priceText(p.takeProfit) }}</td>
-                      <td>{{ p.status || '—' }}</td>
+                      <td>
+                        {{ p.status || '—' }} · Operator · {{ p.protectionStatus }}<br />
+                        Handover stop {{ priceText(p.handoverStop ?? null) }} · target
+                        {{ priceText(p.handoverTarget ?? null) }}
+                      </td>
                       <td class="nowrap">{{ utcText(p.orphanedAtUtc) }}</td>
                     </tr>
                   }
@@ -942,6 +986,8 @@ export class ScriptLivePanelComponent {
     return null;
   });
 
+  readonly accountTrace = accountTrace;
+  readonly decisionTrace = decisionTrace;
   readonly tone = computed(() => liveStatusTone(this.live()?.status ?? ''));
 
   private readonly report = computed(() => normalizeStrategyReport(this.live()?.report ?? null));

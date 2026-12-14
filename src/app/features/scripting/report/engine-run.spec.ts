@@ -2,6 +2,28 @@ import { describe, expect, it } from 'vitest';
 
 import { inputDifferences, parseEngineRun } from './engine-run';
 
+it('B04 keeps exact queued charges separate from legacy combined costs', () => {
+  const executionCharges = {
+    Spread: 2,
+    Slippage: 3,
+    Commission: 4,
+    Swap: -1,
+    Model: 'Overlay',
+    PriceBasis: 'Bid',
+  };
+  const run = parseEngineRun({ TotalSlippage: 5, Script: { ExecutionCharges: executionCharges } })!;
+  expect(run.provenance?.executionCharges).toMatchObject({
+    spread: 2,
+    slippage: 3,
+    commission: 4,
+    swap: -1,
+    model: 'Overlay',
+    priceBasis: 'Bid',
+  });
+  expect(run.costs?.slippage).toEqual(5);
+  expect(parseEngineRun({ Script: {} })?.provenance?.executionCharges).toBeNull();
+});
+
 const RESULT = {
   TotalCommission: 12.5,
   TotalSwap: -3.25,
