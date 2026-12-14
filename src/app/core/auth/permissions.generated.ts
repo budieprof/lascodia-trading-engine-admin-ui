@@ -931,6 +931,36 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'studio.edit',
+    category: 'Research Studio',
+    description:
+      'Create, edit, fork, freeze and archive Research Studio studies (Pine feature programs and study documents), and preview features and targets on bounded development data.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'studio.read',
+    category: 'Research Studio',
+    description:
+      "Open the organisation's Research Studio studies: their drafts, frozen revisions, run history, trial ledger, out-of-sample predictions and reports.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'studio.run',
+    category: 'Research Studio',
+    description:
+      "Queue and cancel private Research Studio runs (model fits on development data under the study's trial budget) and replay decision thresholds over stored predictions. Runs never change platform models, live scoring, settings or orders.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'surveillance.review',
     category: 'Surveillance and regulatory reporting',
     description:
@@ -1139,6 +1169,9 @@ export const Permission = {
   StrategiesImport: 'strategies.import',
   StrategiesLifecycle: 'strategies.lifecycle',
   StrategiesRead: 'strategies.read',
+  StudioEdit: 'studio.edit',
+  StudioRead: 'studio.read',
+  StudioRun: 'studio.run',
   SurveillanceReview: 'surveillance.review',
   SurveillanceView: 'surveillance.view',
   TenantBillingManage: 'tenant.billing.manage',

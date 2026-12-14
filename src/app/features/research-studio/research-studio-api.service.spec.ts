@@ -1,0 +1,65 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { of } from 'rxjs';
+
+import { ApiService } from '@core/api/api.service';
+
+import { ResearchStudioApiService } from './research-studio-api.service';
+
+function make() {
+  const api = {
+    get: vi.fn(() => of({ data: null, status: true, message: null, responseCode: '00' })),
+    post: vi.fn(() => of({ data: null, status: true, message: null, responseCode: '00' })),
+    put: vi.fn(() => of({ data: null, status: true, message: null, responseCode: '00' })),
+  };
+  const injector = Injector.create({
+    providers: [
+      { provide: ApiService, useValue: api },
+      { provide: ResearchStudioApiService, useClass: ResearchStudioApiService },
+    ],
+  });
+  const svc = runInInjectionContext(injector, () => injector.get(ResearchStudioApiService));
+  return { svc, api };
+}
+
+describe('ResearchStudioApiService', () => {
+  it('calls the engine routes silently with the documented bodies', () => {
+    const { svc, api } = make();
+    svc.list({ currentPage: 1, itemCountPerPage: 20, filter: { search: 'x' }, sortBy: 'UpdatedAtUtc', sortDirection: 'desc' });
+    expect(api.post).toHaveBeenLastCalledWith(
+      '/research-studio/studies/list',
+      expect.objectContaining({ filter: { search: 'x' } }),
+      { silent: true },
+    );
+
+    svc.saveDraft(7, { draftVersion: 3, studyJson: '{}', featureSource: 's' });
+    expect(api.put).toHaveBeenLastCalledWith(
+      '/research-studio/studies/7/draft',
+      { draftVersion: 3, studyJson: '{}', featureSource: 's' },
+      { silent: true },
+    );
+
+    svc.validate(7, '{}', 's', 12);
+    expect(api.post).toHaveBeenLastCalledWith(
+      '/research-studio/studies/7/validate',
+      { studyJson: '{}', featureSource: 's', compareToRevisionId: 12 },
+      { silent: true },
+    );
+
+    svc.submitRun(7, 12, 'key-1');
+    expect(api.post).toHaveBeenLastCalledWith(
+      '/research-studio/studies/7/runs',
+      { revisionId: 12, idempotencyKey: 'key-1' },
+      { silent: true },
+    );
+
+    svc.replay(99, 0.65);
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/trials/99/replay', { threshold: 0.65 }, { silent: true });
+
+    svc.predictions(99, 2);
+    expect(api.get).toHaveBeenLastCalledWith('/research-studio/trials/99/predictions?fold=2', { silent: true });
+
+    svc.cancelRun(5);
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/runs/5/cancel', {}, { silent: true });
+  });
+});

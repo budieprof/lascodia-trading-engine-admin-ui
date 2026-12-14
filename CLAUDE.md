@@ -375,6 +375,14 @@ localhost rather than a blank page.
   browser; every non-GET except two read-POSTs is aborted); the Send path: `node tools/visual-review/venue-ticket-send-check.js`
   (the Send click is asserted from the intercepted, ABORTED `POST trade-signal/venue-ticket` — exits 1 unless it passes).
 
+- **Research Studio (engine `docs/claude/research-studio.md`).** `features/research-studio/` (`/research-studio`,
+  `studio.read`; edits `studio.edit`, runs `studio.run`): studies list, and per study a Pine feature editor (diagnostics
+  from `POST research-studio/studies/{id}/validate`, debounced), the study document (JSON, schema v1) with the fold plan
+  and what an edit invalidates, a bounded preview chart of features + target outcomes, Freeze & run (draft edit token —
+  a stale save is refused, never overwritten), live run progress (polled), paired comparisons, calibration, and a
+  threshold replay over stored predictions (zero fits). Decisions in `research-studio.logic.ts` (spec). Research only:
+  nothing here touches a model, live score or account.
+
 ## Verifying in a browser
 
 A green `ng build` only proves it typechecks. `.claude/skills/browser-verify` drives the app with
