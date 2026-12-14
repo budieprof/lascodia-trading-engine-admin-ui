@@ -10,6 +10,7 @@ import { NgxEchartsDirective } from 'ngx-echarts';
 import type { EChartsOption } from 'echarts';
 
 import { ThemeService } from '@core/theme/theme.service';
+import { describeChartValues } from './chart-summary';
 
 @Component({
   selector: 'app-chart-card',
@@ -53,7 +54,12 @@ import { ThemeService } from '@core/theme/theme.service';
             class="chart-instance"
             role="img"
             [attr.aria-label]="accessibleLabel()"
+            [attr.aria-describedby]="valuesText() ? valuesId : null"
           ></div>
+          <!-- The plotted values as text (WCAG 1.1.1): the canvas itself says nothing to a screen reader. -->
+          @if (valuesText(); as text) {
+            <p class="sr-only" [id]="valuesId">{{ text }}</p>
+          }
         }
       </div>
     </section>
@@ -187,6 +193,7 @@ export class ChartCardComponent {
 
   readonly titleId = `chart-card-title-${ChartCardComponent.nextId++}`;
   readonly subtitleId = `chart-card-subtitle-${ChartCardComponent.nextId++}`;
+  readonly valuesId = `chart-card-values-${ChartCardComponent.nextId++}`;
 
   title = input<string>();
   subtitle = input<string>();
@@ -213,6 +220,9 @@ export class ChartCardComponent {
   readonly echartsTheme = computed(() =>
     this.themeService.theme() === 'dark' ? 'lascodia-dark' : 'lascodia-light',
   );
+
+  /** The text equivalent of the plotted values ({@link describeChartValues}). */
+  readonly valuesText = computed(() => describeChartValues(this.options()));
 
   readonly accessibleLabel = computed(() => {
     const explicit = this.alt();

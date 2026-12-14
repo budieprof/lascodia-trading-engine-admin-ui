@@ -5,25 +5,28 @@
   --bg-tertiary: #e8e8ed;
   --bg-glass: rgba(255, 255, 255, 0.72);
 
-  // Text
+  // Text. Secondary and tertiary meet WCAG AA (4.5:1) for small text on every light surface down to
+  // --bg-tertiary (UI5 / A09 pre-screen: #86868b on #f5f5f7 was 3.3:1 on ~190 labels, #6e6e73 on #e8e8ed 4.15:1).
   --text-primary: #1d1d1f;
-  --text-secondary: #6e6e73;
-  --text-tertiary: #86868b;
+  --text-secondary: #5e5e63;
+  --text-tertiary: #636366;
 
-  // Accent
-  --accent: #0071e3;
-  --accent-hover: #0077ed;
+  // Accent: 4.5:1 as text on light surfaces and tints, and for white text on it (was #0071e3: 3.8-4.3:1 on tints).
+  --accent: #0062c4;
+  --accent-hover: #0058b0;
 
-  // Semantic
-  --profit: #34c759;
-  --loss: #ff3b30;
-  --warning: #ff9500;
+  // Semantic. Used as TEXT (P&L, errors, warnings) and as button fills under white text, so the light values are
+  // the darker, AA-passing shades (was #34c759 / #ff3b30 / #ff9500: 2.0-3.5:1, white on Activate 2.2:1).
+  // The dark theme keeps the bright ones (below).
+  --profit: #187030;
+  --loss: #c00013;
+  --warning: #b52a00;
 
   // Status text tones — readable ON a 12% tint of the same hue. The light values were hard-coded
   // in status-badge and read at ~2.2-3:1 on the dark theme; dark overrides below.
-  --tone-green: #248a3d;
-  --tone-amber: #c93400;
-  --tone-red: #d70015;
+  --tone-green: #187030;
+  --tone-amber: #b52a00;
+  --tone-red: #c00013;
   --tone-blue: #0040dd;
   --tone-grey: #636366;
   --tone-purple: #8e44ad;
@@ -106,7 +109,12 @@
   // Text
   --text-primary: #f5f5f7;
   --text-secondary: #a1a1a6;
-  --text-tertiary: #636366;
+  --text-tertiary: #8e8e93; // was #636366: 2.8:1 on --bg-secondary
+
+  // Semantic (bright on dark surfaces)
+  --profit: #30d158;
+  --loss: #ff453a;
+  --warning: #ff9f0a;
 
   // Accent
   --accent: #0a84ff;

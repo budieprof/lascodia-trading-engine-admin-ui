@@ -5,6 +5,7 @@ import { of, throwError } from 'rxjs';
 
 import { ScriptingApiError } from '@core/services/scripting.service';
 import { ScriptDialogService } from '@features/scripting/shared/script-dialog.service';
+import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 import { ChartScriptService, type SavedChartScript } from './chart-script.service';
 import { ScriptEditorPanelComponent } from './script-editor-panel.component';
 
@@ -84,6 +85,7 @@ describe('ScriptEditorPanelComponent', () => {
       providers: [
         { provide: ChartScriptService, useValue: scripts },
         { provide: ScriptDialogService, useValue: dialogs },
+        provideAuthWithPermissions('access.operator'),
       ],
     });
     TestBed.overrideComponent(ScriptEditorPanelComponent, {

@@ -4,6 +4,8 @@ import { catchError, map, of } from 'rxjs';
 
 import { ReleaseWatchService } from '@core/services/release-watch.service';
 import { HealthService } from '@core/services/health.service';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import type { HealthStatusDto } from '@core/api/api.types';
 import { createPolledResource } from '@core/polling/polled-resource';
@@ -236,6 +238,8 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 })
 export class FooterVersionPillComponent {
   private readonly health = inject(HealthService);
+  /** `GET health/status` needs access.viewer: without it the poll only collects refusals (A08 F2). */
+  private readonly auth = inject(AuthService);
   protected readonly releases = inject(ReleaseWatchService);
 
   constructor() {
@@ -274,7 +278,9 @@ export class FooterVersionPillComponent {
 
   protected readonly healthResource = createPolledResource(
     () =>
-      this.health.getStatus().pipe(
+      !this.auth.hasPermission(Permission.AccessViewer)
+        ? of<HealthStatusDto | null>(null)
+        : this.health.getStatus().pipe(
         map((res) => (res.status ? (res.data ?? null) : null)),
         catchError(() => of<HealthStatusDto | null>(null)),
       ),

@@ -994,7 +994,7 @@ type DirectionChip = 'all' | TradeDirection;
       }
       .btn-success {
         background: rgba(52, 199, 89, 0.15);
-        color: #248a3d;
+        color: var(--tone-green);
       }
       .btn-success:hover:not(:disabled) {
         background: rgba(52, 199, 89, 0.25);

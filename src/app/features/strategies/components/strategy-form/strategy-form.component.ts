@@ -44,6 +44,8 @@ import {
 import { warnBeforeUnload } from '@features/scripting/shared/unsaved-changes';
 import { StrategiesService } from '@core/services/strategies.service';
 import { RiskProfilesService } from '@core/services/risk-profiles.service';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { CurrencyPairsService } from '@core/services/currency-pairs.service';
 import { NotificationService } from '@core/notifications/notification.service';
 import { CloneStrategyDialogComponent } from '../clone-strategy-dialog/clone-strategy-dialog.component';
@@ -305,8 +307,8 @@ const TIMEFRAME_LABELS: Record<string, string> = {
                 }
 
                 <div class="form-group">
-                  <label class="form-label">Risk Profile</label>
-                  <select formControlName="riskProfileId" class="form-input">
+                  <label class="form-label" for="strategy-risk-profile">Risk Profile</label>
+                  <select id="strategy-risk-profile" formControlName="riskProfileId" class="form-input">
                     <option [ngValue]="null">— None —</option>
                     @for (p of riskProfiles(); track p.id) {
                       <option [ngValue]="p.id">
@@ -507,6 +509,7 @@ const TIMEFRAME_LABELS: Record<string, string> = {
                   <input
                     class="form-input change-reason"
                     type="text"
+                    aria-label="Reason for this change (optional)"
                     maxlength="200"
                     placeholder="Reason for this change (optional)"
                     title="Recorded on the version captured before this edit"
@@ -983,6 +986,7 @@ const TIMEFRAME_LABELS: Record<string, string> = {
 export class StrategyFormComponent implements OnInit, OnChanges {
   private readonly fb = inject(FormBuilder);
   private readonly strategiesService = inject(StrategiesService);
+  private readonly auth = inject(AuthService);
   private readonly riskProfilesService = inject(RiskProfilesService);
   private readonly currencyPairsService = inject(CurrencyPairsService);
   private readonly notifications = inject(NotificationService);
@@ -1151,16 +1155,22 @@ export class StrategyFormComponent implements OnInit, OnChanges {
     // Lazy-load risk profiles + currency pairs for the Inputs-tab pickers.
     // 200-row caps are plenty for the catalogue sizes operators see in
     // practice; if either list grows past that we'd switch to a search box.
-    this.riskProfilesService.list({ currentPage: 1, itemCountPerPage: 200 }).subscribe({
-      next: (res) => this.riskProfiles.set(res?.data?.data ?? []),
-      error: () => this.riskProfiles.set([]),
-    });
-    this.currencyPairsService
-      .list({ currentPage: 1, itemCountPerPage: 200, filter: { isActive: true } })
-      .subscribe({
-        next: (res) => this.currencyPairs.set(res?.data?.data ?? []),
-        error: () => this.currencyPairs.set([]),
+    // Each only with its read key (risk.read / marketdata.read): without it the engine refuses, and the
+    // refusal raised an "Access denied" toast and an audit row for an empty picker (A08 F2).
+    if (this.auth.hasPermission(Permission.RiskRead)) {
+      this.riskProfilesService.list({ currentPage: 1, itemCountPerPage: 200 }).subscribe({
+        next: (res) => this.riskProfiles.set(res?.data?.data ?? []),
+        error: () => this.riskProfiles.set([]),
       });
+    }
+    if (this.auth.hasPermission(Permission.MarketdataRead)) {
+      this.currencyPairsService
+        .list({ currentPage: 1, itemCountPerPage: 200, filter: { isActive: true } })
+        .subscribe({
+          next: (res) => this.currencyPairs.set(res?.data?.data ?? []),
+          error: () => this.currencyPairs.set([]),
+        });
+    }
 
     this.form.get('parametersJson')?.valueChanges.subscribe((raw: string) => {
       this.paramsJson.set(raw ?? '');

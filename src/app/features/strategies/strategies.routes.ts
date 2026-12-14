@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
-import { canAccessPath } from '@core/auth/can-access.guard';
+import { canAccess, canAccessPath } from '@core/auth/can-access.guard';
+import { Permission } from '@core/auth/permissions.generated';
 import { StrategiesPageComponent } from './pages/strategies-page/strategies-page.component';
 import { StrategyDetailPageComponent } from './pages/strategy-detail-page/strategy-detail-page.component';
 import { StrategyAnalyticsPageComponent } from './pages/strategy-analytics-page/strategy-analytics-page.component';
@@ -74,6 +75,9 @@ export const STRATEGIES_ROUTES: Routes = [
   },
   {
     path: ':id/edit',
+    // Saving is access.operator on the engine (PUT strategy/{id}, /script); without it the page only offered
+    // controls that would be refused (A09 pre-screen: the route had no guard).
+    canActivate: [canAccess(Permission.AccessOperator)],
     data: { breadcrumb: 'Edit' },
     // PE-06: leaving with an unsaved script or settings edit asks first.
     canDeactivate: [unsavedChangesGuard],

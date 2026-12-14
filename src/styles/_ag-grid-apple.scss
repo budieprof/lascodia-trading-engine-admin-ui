@@ -16,6 +16,14 @@
   border-radius: var(--radius-md);
   overflow: hidden;
 
+  // Keyboard focus on a cell or header: Alpine's own ring is a faint pseudo-element (A09 pre-screen K8).
+  .ag-cell:focus-visible,
+  .ag-cell.ag-cell-focus:focus,
+  .ag-header-cell:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
   // Header styles
   .ag-header {
     background-color: var(--bg-tertiary);

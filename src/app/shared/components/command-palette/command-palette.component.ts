@@ -584,7 +584,12 @@ export class CommandPaletteComponent implements OnInit {
     }
   }
 
+  /** What had focus when the palette opened (normally the header's search button or the page). */
+  private returnTo: HTMLElement | null = null;
+
   openPalette(): void {
+    const active = document.activeElement;
+    this.returnTo = active instanceof HTMLElement && active !== document.body ? active : null;
     this.query.set('');
     this.activeIndex.set(0);
     this.remoteResults.set([]);
@@ -597,6 +602,16 @@ export class CommandPaletteComponent implements OnInit {
 
   close(): void {
     this.open.set(false);
+    // Focus goes back to where it was (WCAG 2.4.3) once the panel has left the DOM — unless the
+    // person has since put it somewhere else.
+    const back = this.returnTo;
+    this.returnTo = null;
+    if (back) {
+      setTimeout(() => {
+        const now = document.activeElement;
+        if (back.isConnected && (!now || now === document.body)) back.focus();
+      });
+    }
   }
 
   onQuery(value: string): void {

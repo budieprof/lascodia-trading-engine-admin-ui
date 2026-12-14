@@ -65,6 +65,8 @@ export interface PineEditorOptions {
   catalog: PineCatalog | null;
   libraries: readonly ScriptLibraryDto[];
   ariaLabel?: string;
+  /** Id of the element that explains the editor's keys (Tab indents; Esc, then Tab, leaves). */
+  describedBy?: string;
   /** Shown while the document is empty. */
   placeholder?: string;
   onChange(doc: string): void;
@@ -221,7 +223,10 @@ export function createPineEditor(parent: HTMLElement, opts: PineEditorOptions): 
     pineTooltips(),
     pineSemantic(opts.semantic ?? {}),
     pineColorSwatches,
-    EditorView.contentAttributes.of({ 'aria-label': opts.ariaLabel ?? 'Pine Script editor' }),
+    EditorView.contentAttributes.of({
+      'aria-label': opts.ariaLabel ?? 'Pine Script editor',
+      ...(opts.describedBy ? { 'aria-describedby': opts.describedBy } : {}),
+    }),
     // A little air below the cursor when typing on the last visible lines.
     EditorView.scrollMargins.of(() => ({ bottom: 24 })),
     ...(opts.placeholder ? [placeholder(opts.placeholder)] : []),

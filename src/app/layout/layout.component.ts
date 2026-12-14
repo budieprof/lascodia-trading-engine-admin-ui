@@ -1,6 +1,9 @@
 import {
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
   HostListener,
   effect,
   inject,
@@ -24,6 +27,7 @@ import { AssistantDockService } from '@core/assistant/assistant-dock.service';
 import { AssistantDockComponent } from '@shared/components/assistant-dock/assistant-dock.component';
 import { FooterVersionPillComponent } from './footer-version-pill/footer-version-pill.component';
 import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { StepUpBannerComponent } from '@core/auth/step-up-banner.component';
 import { ImpersonationBannerComponent } from './impersonation-banner.component';
 import { ShowcaseBannerComponent } from '@features/demo/showcase-banner.component';
@@ -52,7 +56,9 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
     ShowcaseBannerComponent,
   ],
   template: `
-    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <!-- Handled in code: with <base href="/"> a bare "#main-content" resolves to "/#main-content", so following
+         the link left the page for the console's root instead of moving focus to the content. -->
+    <a class="skip-link" href="#main-content" (click)="skipToMain($event)">Skip to main content</a>
     <div
       class="layout"
       [class.sidebar-collapsed]="sidebarCollapsed()"
@@ -64,7 +70,7 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
           type="button"
           class="mobile-scrim"
           aria-label="Close navigation"
-          (click)="mobileNavOpen.set(false)"
+          (click)="closeMobileNav()"
         ></button>
       }
       <app-sidebar
@@ -81,7 +87,7 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
           <app-step-up-banner />
         }
         <app-paper-mode-banner />
-        <app-header (openMobileNav)="mobileNavOpen.set(true)" />
+        <app-header [mobileNavOpen]="mobileNavOpen()" (openMobileNav)="openMobileNav()" />
         <main id="main-content" class="content" tabindex="-1">
           <app-breadcrumbs />
           <router-outlet />
@@ -203,6 +209,7 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
 
         :host ::ng-deep .mobile-nav-open app-sidebar .sidebar {
           transform: translateX(0);
+          visibility: visible;
           width: min(280px, 90vw);
           box-shadow: var(--shadow-lg);
           z-index: 100;
@@ -228,6 +235,8 @@ import { OnboardingLandingService } from '@features/onboarding/onboarding-landin
 export class LayoutComponent {
   sidebarCollapsed = signal(false);
   mobileNavOpen = signal(false);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   readonly wallMode = inject(WallModeService);
   private readonly assistantDock = inject(AssistantDockService);
   // Inject eagerly so the global keydown listener starts on layout init.
@@ -251,7 +260,11 @@ export class LayoutComponent {
     void inject(OnboardingLandingService).maybeLand();
     // The instrument catalogue (multi-asset WS7): every pip / price / quantity helper resolves through it. Silent; in
     // front of an engine without `instruments` it is derived from the currency pairs (FX values unchanged).
-    void inject(InstrumentsService).load();
+    // Only with marketdata.read (GET instruments / POST currency-pair/list): without it every page raised two refusals
+    // ("Access denied" toasts and audit rows) for a catalogue the person's pages never use (A08 F2).
+    if (inject(AuthService).hasPermission(Permission.MarketdataRead)) {
+      void inject(InstrumentsService).load();
+    }
 
     // Close the mobile drawer on any navigation.
     this.router.events
@@ -287,6 +300,40 @@ export class LayoutComponent {
     // child), so without this guard one Esc both closed the drawer AND dropped the screen
     // out of wall mode.
     if (this.assistantDock.open()) return;
+    if (this.mobileNavOpen()) {
+      this.closeMobileNav();
+      return;
+    }
     if (this.wallMode.enabled()) this.wallMode.disable();
+  }
+
+  /** The skip link: focus the page content without navigating (see the template). */
+  skipToMain(event: Event): void {
+    event.preventDefault();
+    this.host.nativeElement.querySelector<HTMLElement>('#main-content')?.focus();
+  }
+
+  /** Opens the narrow-screen navigation drawer and moves focus into it (its first link). */
+  openMobileNav(): void {
+    this.mobileNavOpen.set(true);
+    // After the class lands: the drawer is visibility:hidden until then, and hidden elements take no focus.
+    // Retried for a few frames: the style that makes it visible can land a frame after the render.
+    const focusFirst = (framesLeft: number): void => {
+      const first = this.host.nativeElement.querySelector<HTMLElement>(
+        'app-sidebar .sidebar a[href], app-sidebar .sidebar button',
+      );
+      first?.focus();
+      if (first && document.activeElement !== first && framesLeft > 0 && this.mobileNavOpen()) {
+        requestAnimationFrame(() => focusFirst(framesLeft - 1));
+      }
+    };
+    afterNextRender(() => focusFirst(10), { injector: this.injector });
+  }
+
+  /** Closes the drawer; focus goes back to the menu button that opened it (WCAG 2.4.3). */
+  closeMobileNav(): void {
+    if (!this.mobileNavOpen()) return;
+    this.mobileNavOpen.set(false);
+    this.host.nativeElement.querySelector<HTMLElement>('app-header .menu-btn')?.focus();
   }
 }

@@ -10,6 +10,8 @@ import {
   ViewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { Router } from '@angular/router';
 import { catchError, finalize, forkJoin, map, merge, of, switchMap, throttleTime } from 'rxjs';
 import type { ColDef } from 'ag-grid-community';
@@ -94,17 +96,19 @@ import { ImportScriptButtonComponent } from '@features/scripting/components/impo
           <app-page-header title="Strategies" subtitle="Manage trading strategies">
             <!-- Create a strategy from a Pine v6 file (POST strategy/import). -->
             <app-import-script-button />
-            <button
-              class="btn btn-secondary"
-              (click)="openTemplatePanel()"
-              title="Apply a saved template across multiple symbols at once"
-              style="margin-right: 8px;"
-            >
-              From Template
-            </button>
-            <button class="btn btn-primary" (click)="showCreateForm.set(true)">
-              + Create Strategy
-            </button>
+            @if (canOperate()) {
+              <button
+                class="btn btn-secondary"
+                (click)="openTemplatePanel()"
+                title="Apply a saved template across multiple symbols at once"
+                style="margin-right: 8px;"
+              >
+                From Template
+              </button>
+              <button class="btn btn-primary" (click)="showCreateForm.set(true)">
+                + Create Strategy
+              </button>
+            }
           </app-page-header>
 
           <!-- Bulk-apply template panel — TradingView "apply to portfolio" analogue -->
@@ -370,7 +374,7 @@ import { ImportScriptButtonComponent } from '@features/scripting/components/impo
           <app-data-table
             [columnDefs]="columns"
             [fetchData]="fetchStrategies"
-            [selectable]="true"
+            [selectable]="canOperate()"
             (rowClick)="onRowClick($event)"
           >
             <!-- Status quick-filter for the table, beside its search box. -->
@@ -838,6 +842,12 @@ import { ImportScriptButtonComponent } from '@features/scripting/components/impo
   styleUrl: './strategies-page.component.scss',
 })
 export class StrategiesPageComponent {
+  private readonly auth = inject(AuthService);
+  /**
+   * Every strategy write on this page (create, apply template, clone, bulk activate / pause / risk profile /
+   * optimisation) is access.operator on the engine. Without it they are not offered at all (A09 pre-screen).
+   */
+  protected readonly canOperate = computed(() => this.auth.hasPermission(Permission.AccessOperator));
   private readonly strategiesService = inject(StrategiesService);
   private readonly feedbackService = inject(StrategyFeedbackService);
   private readonly riskProfilesService = inject(RiskProfilesService);
@@ -1685,7 +1695,9 @@ export class StrategiesPageComponent {
       // fresh draft). The table ignores row clicks that land on a button, so
       // this does not also open the detail page.
       colId: 'actions',
-      headerName: '',
+      headerName: 'Actions',
+      // Clone is access.operator: a person without it is not offered the column at all.
+      hide: !this.auth.hasPermission(Permission.AccessOperator),
       // A quiet ghost button (styled in the component SCSS) instead of a bordered button on every row.
       width: 84,
       minWidth: 84,
