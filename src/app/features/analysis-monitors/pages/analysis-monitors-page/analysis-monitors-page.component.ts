@@ -53,6 +53,12 @@ import {
   lifeProgress,
   nearestLevel,
 } from '@features/analysis-monitors/monitor-format';
+import { WatchAuthorStatsComponent } from '@features/analysis-monitors/components/watch-author-stats/watch-author-stats.component';
+import {
+  unhealthyBanner,
+  watchHealthOf,
+  type WatchHealthView,
+} from '@features/analysis-monitors/watch-health';
 
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { CardSkeletonComponent } from '@shared/components/feedback/card-skeleton.component';
@@ -132,6 +138,7 @@ type PendingAction =
     MonitorInsightsComponent,
     MonitorActivityFeedComponent,
     MonitorDetailDrawerComponent,
+    WatchAuthorStatsComponent,
     ConfirmDialogComponent,
     RefreshButtonComponent,
     SparklineComponent,
@@ -222,6 +229,10 @@ type PendingAction =
           }
           <span class="rib-stamp">live · {{ data()?.asOfUtc | date: 'HH:mm:ss' : 'UTC' }} UTC</span>
         </div>
+        <!-- A Pine watch whose script cannot be read never fires, and nothing else says so. -->
+        @if (unhealthyText(); as t) {
+          <div class="ribbon warn">{{ t }}</div>
+        }
       }
 
       @if (board.loading() && !data()) {
@@ -416,6 +427,8 @@ type PendingAction =
             }
           }
         </section>
+
+        <app-watch-author-stats />
 
         <!-- ── Toolbar ────────────────────────────────────────────────────── -->
         <div class="toolbar">
@@ -743,6 +756,20 @@ type PendingAction =
                     </td>
                     <td class="intent">
                       <span class="intent-text" [title]="m.intentText">{{ m.intentText }}</span>
+                      <!-- Pine-watch health at either density: the banner points operators at these rows. -->
+                      @if (m.scriptSource ? watchHealth(m) : null; as h) {
+                        <span class="explain health-reason" [title]="h.title">
+                          <span [class]="'tag health ' + h.tone">{{ h.label }}</span>
+                          @if (prefs().density === 'comfortable') {
+                            {{ h.reason }} · last script eval
+                            {{
+                              h.lastEvalAtUtc
+                                ? (h.lastEvalAtUtc | date: 'MMM d HH:mm' : 'UTC') + 'Z'
+                                : 'never'
+                            }}
+                          }
+                        </span>
+                      }
                       @if (prefs().density === 'comfortable') {
                         @if (m.scriptSource) {
                           <span class="explain" [title]="m.scriptLastReading || ''">
@@ -939,6 +966,11 @@ type PendingAction =
                         }}</span>
                         @if (m.scriptSource && !m.progress) {
                           <span class="tag script">step {{ m.scriptStep ?? 0 }}</span>
+                        }
+                        @if (m.scriptSource ? watchHealth(m) : null; as h) {
+                          <span [class]="'tag health ' + h.tone" [title]="h.title">{{
+                            h.label
+                          }}</span>
                         }
                         <span class="grow"></span>
                         @if (reasons.length) {
@@ -1332,7 +1364,8 @@ type PendingAction =
       .ribbon[data-health='stalled'] b {
         color: var(--tone-red);
       }
-      .ribbon[data-health='behind'] {
+      .ribbon[data-health='behind'],
+      .ribbon.warn {
         background: color-mix(in srgb, var(--tone-amber) 10%, var(--bg-secondary));
         border-color: color-mix(in srgb, var(--tone-amber) 35%, transparent);
       }
@@ -1872,11 +1905,13 @@ type PendingAction =
         background: color-mix(in srgb, var(--tone-purple) 14%, transparent);
       }
       .tag.subject,
-      .tag.script {
+      .tag.script,
+      .tag.health.info {
         color: var(--tone-blue);
         background: color-mix(in srgb, var(--tone-blue) 14%, transparent);
       }
-      .tag.tier2 {
+      .tag.tier2,
+      .tag.health.bad {
         color: var(--tone-red);
         background: color-mix(in srgb, var(--tone-red) 16%, transparent);
         font-weight: 600;
@@ -1886,7 +1921,8 @@ type PendingAction =
         background: color-mix(in srgb, var(--tone-amber) 14%, transparent);
         font-weight: 500;
       }
-      .tag.ack {
+      .tag.ack,
+      .tag.health.warn {
         color: var(--tone-amber);
         background: color-mix(in srgb, var(--tone-amber) 16%, transparent);
         font-weight: 600;
@@ -2311,6 +2347,15 @@ export class AnalysisMonitorsPageComponent {
   protected readonly errorText = errorText;
   protected readonly ins = this.insightsRes.value;
   protected readonly counters = computed(() => this.data()?.counters ?? null);
+  protected readonly unhealthyText = computed(() => unhealthyBanner(this.counters()));
+
+  /**
+   * The Pine-watch health badge of a row, or null when healthy / not judged. (Not `health` — that is the worker
+   * ribbon's state.)
+   */
+  protected watchHealth(m: AnalysisMonitorDto): WatchHealthView | null {
+    return watchHealthOf(m);
+  }
 
   protected readonly health = computed<'ok' | 'behind' | 'stalled' | 'idle'>(() => {
     const c = this.counters();

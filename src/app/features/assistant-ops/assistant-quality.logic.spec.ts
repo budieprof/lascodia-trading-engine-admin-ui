@@ -263,3 +263,24 @@ describe('scoreTone', () => {
     expect(scoreTone(0)).toBe('neutral');
   });
 });
+
+describe('round 4 labels', () => {
+  it('names post-deploy runs and drafting passes, and keeps post-deploy runs out of the nightly trend', async () => {
+    const { evalTriggerLabel, evalKindLabel, evalTrend } =
+      await import('./assistant-quality.logic');
+    expect(evalTriggerLabel('post_deploy')).toBe('after a new engine build');
+    expect(evalKindLabel('drafts')).toBe('Drafting pass');
+    const base = {
+      kind: 'suite',
+      status: 'Completed',
+      passRate: 1,
+      meanScore: 1,
+      queuedAtUtc: '2026-11-10T00:00:00Z',
+    };
+    const trend = evalTrend([
+      { ...base, id: 1, trigger: 'nightly' },
+      { ...base, id: 2, trigger: 'post_deploy' },
+    ] as never);
+    expect(trend.map((t) => t.runId)).toEqual([1]);
+  });
+});

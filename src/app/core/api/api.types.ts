@@ -4409,6 +4409,21 @@ export interface AnalysisMonitorDto {
   scriptReadyAtUtc?: string | null;
   /** The newest script reading in words: step history, ready/broken, script stop. */
   scriptLastReading?: string | null;
+  /** Pine-watch health (ScriptWatchHealthWorker): 'Healthy' | 'Degraded' | 'Broken'; null when not judged. */
+  scriptHealth?: string | null;
+  /** Why the watch is not healthy, in words. */
+  scriptHealthReason?: string | null;
+  /** When the current health state began. */
+  scriptHealthSinceUtc?: string | null;
+  /** The last fresh, error-free script reading on a live evaluation. */
+  scriptLastEvalAtUtc?: string | null;
+  /** Set while the watch runs on its plain price condition because its script broke. */
+  scriptFallbackSinceUtc?: string | null;
+  /** The plain trigger it runs on while on fallback. */
+  scriptFallbackTriggerJson?: string | null;
+  /** When the weekly prune expired it, and why. */
+  prunedAtUtc?: string | null;
+  pruneReason?: string | null;
   /** 'operator' (chat-created) or 'hunter' (armed by the SpotSweep patient hunter). */
   origin?: string;
   /** Sweep run that armed this monitor, when origin is 'hunter'. */

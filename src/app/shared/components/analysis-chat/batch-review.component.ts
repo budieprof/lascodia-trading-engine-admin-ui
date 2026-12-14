@@ -20,6 +20,8 @@ import {
   cardTitle,
   errorEnvelope,
   provenanceOf,
+  irreversibleOf,
+  batchIrreversibleCount,
   type BatchResultRow,
 } from './card-safety';
 import { preflightBadgeOf, replayLineOf } from './preflight-badge';
@@ -31,6 +33,10 @@ interface PreviewRow {
   preflightTone: string;
   outside: string | null;
   needsAck: boolean;
+  /** The outside text drove the card (warning) rather than only being read (info). */
+  outsideFlagged: boolean;
+  /** "Cannot be undone: …" when the card's change has no inverse. */
+  irreversible: string | null;
 }
 
 /**
@@ -75,9 +81,18 @@ interface PreviewRow {
                   @if (r.preflight) {
                     <span class="tag" [attr.data-tone]="r.preflightTone">{{ r.preflight }}</span>
                   }
+                  @if (r.irreversible) {
+                    <span class="tag" data-tone="fail" [title]="r.irreversible"
+                      >⛔ cannot be undone</span
+                    >
+                  }
                   @if (r.outside) {
-                    <span class="tag" data-tone="warn" [title]="r.outside"
-                      >⚠ outside text{{ r.needsAck ? ' · needs the check' : '' }}</span
+                    <span
+                      class="tag"
+                      [attr.data-tone]="r.outsideFlagged ? 'warn' : 'neutral'"
+                      [title]="r.outside"
+                      >{{ r.outsideFlagged ? '⚠ outside text' : 'ⓘ read outside text'
+                      }}{{ r.needsAck ? ' · needs the check' : '' }}</span
                     >
                   }
                 </span>
@@ -93,6 +108,15 @@ interface PreviewRow {
               />
               <span>{{ ackLabel }} (for every card above)</span>
             </label>
+          }
+          @if (irreversibleCount() > 0) {
+            <ul class="irreversible">
+              @for (r of preview(); track r.id) {
+                @if (r.irreversible) {
+                  <li>{{ r.title }} — {{ r.irreversible }}</li>
+                }
+              }
+            </ul>
           }
           <p class="muted">Approved in the order shown; if one fails, the rest are not run.</p>
           <div class="actions">
@@ -189,6 +213,12 @@ interface PreviewRow {
       .tag[data-tone='fail'] {
         color: var(--loss);
       }
+      ul.irreversible {
+        margin: var(--space-2) 0 0;
+        padding-left: 1.1rem;
+        font-size: var(--text-xs);
+        color: var(--text-secondary);
+      }
       .ack {
         display: flex;
         gap: 6px;
@@ -269,6 +299,7 @@ export class BatchReviewComponent {
 
   protected readonly cards = computed(() => batchableCards(this.turns()));
   protected readonly needsAck = computed(() => batchNeedsAck(this.cards()));
+  protected readonly irreversibleCount = computed(() => batchIrreversibleCount(this.cards()));
   protected readonly summary = computed(() => batchSummary(this.results()));
 
   protected readonly preview = computed<PreviewRow[]>(() =>
@@ -287,7 +318,9 @@ export class BatchReviewComponent {
           : null,
         preflightTone: pf?.tone ?? 'neutral',
         outside: pv ? pv.title : null,
+        irreversible: irreversibleOf(c.toolArgsJson),
         needsAck: pv?.requiresAck === true,
+        outsideFlagged: pv?.flagged === true,
       };
     }),
   );

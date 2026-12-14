@@ -15,6 +15,7 @@ import {
   MonitorTemplate,
   MonitorInsights,
   UpdateAnalysisMonitorRequest,
+  WatchAuthorStats,
 } from '@features/analysis-monitors/analysis-monitors.types';
 
 /**
@@ -66,6 +67,14 @@ export class AnalysisMonitorsService {
     if (symbol) p.set('symbol', symbol.trim().toUpperCase());
     if (origin) p.set('origin', origin);
     return this.api.get(`/market-data/analysis-monitors/insights?${p.toString()}`);
+  }
+
+  /**
+   * GET /market-data/analysis-monitors/fire-rates — per origin and script author, of the watches created in the last
+   * 30 and 90 days: how many fired, expired, were pruned, invalidated, cancelled, and are still live.
+   */
+  getAuthorStats(days: number[] = [30, 90]): Observable<ResponseData<WatchAuthorStats>> {
+    return this.api.get(`/market-data/analysis-monitors/fire-rates?days=${days.join(',')}`);
   }
 
   /**

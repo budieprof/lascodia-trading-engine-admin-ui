@@ -13,6 +13,7 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 import { AssistantOpsApiService } from '../assistant-ops-api.service';
 import { AssistantCompareSectionComponent } from './assistant-compare-section.component';
 import { AssistantEfficiencySectionComponent } from './assistant-efficiency-section.component';
+import { AssistantUsageMeterComponent } from '@shared/components/assistant-usage/assistant-usage-meter.component';
 import {
   SPLITS,
   WINDOWS,
@@ -60,6 +61,7 @@ const INFO = '#0071E3';
     RelativeTimePipe,
     AssistantEfficiencySectionComponent,
     AssistantCompareSectionComponent,
+    AssistantUsageMeterComponent,
   ],
   template: `
     <div class="panel">
@@ -94,6 +96,9 @@ const INFO = '#0071E3';
         }
         <app-refresh-button [refreshing]="metrics.refreshing()" (refresh)="refresh()" />
       </div>
+
+      <!-- This organisation's AI allowance: today and this month, warning at 80%. -->
+      <app-assistant-usage-meter variant="full" />
 
       @if (breachesUnknown()) {
         <section class="breaches" role="alert" aria-label="Assistant health alerts unknown">
@@ -226,6 +231,19 @@ const INFO = '#0071E3';
               [caption]="m.approvals.failed + ' approved cards failed to run'"
               [dotColor]="m.approvals.failed > 0 ? WARN : NEUTRAL"
             />
+            @if (repair(); as r) {
+              <app-metric-card
+                label="Repaired before a hold"
+                [displayValue]="pctOf(r.repairRate, r.attempted)"
+                [caption]="
+                  r.repaired +
+                  ' of ' +
+                  r.attempted +
+                  ' objections fixed by a re-read or rewrite, not held'
+                "
+                [dotColor]="r.attempted > 0 && r.repaired > 0 ? GOOD : NEUTRAL"
+              />
+            }
             <app-metric-card
               label="Stopped by pre-check"
               [value]="s.preflightBlocks"
@@ -329,6 +347,8 @@ const INFO = '#0071E3';
                     <th>Most common errors</th>
                     <th class="num">Typical</th>
                     <th class="num">Slowest 5%</th>
+                    <th class="num" title="Reads stopped at their time limit">Timed out</th>
+                    <th class="num" title="Calls refused while the tool's circuit breaker was open">Paused</th>
                     <th class="num">Cut short</th>
                     <th class="num">In parallel</th>
                     <th class="num">Operator / engine</th>
@@ -351,6 +371,8 @@ const INFO = '#0071E3';
                       <td class="wrap">{{ counts(t.errorClasses) }}</td>
                       <td class="num">{{ msOf(t.p50Ms) }}</td>
                       <td class="num">{{ msOf(t.p95Ms) }}</td>
+                      <td class="num" [class.bad]="(t.timeouts ?? 0) > 0">{{ t.timeouts ?? '—' }}</td>
+                      <td class="num" [class.bad]="(t.circuitOpen ?? 0) > 0">{{ t.circuitOpen ?? '—' }}</td>
                       <td class="num">{{ t.calls > 0 ? pctOf(t.truncatedRate) : '—' }}</td>
                       <td class="num">{{ t.calls > 0 ? pctOf(t.parallelShare) : '—' }}</td>
                       <td class="num">{{ t.operatorCalls }} / {{ t.headlessCalls }}</td>
@@ -582,6 +604,7 @@ export class AssistantHealthPanelComponent {
   protected readonly WARN = WARN;
   protected readonly BAD = BAD;
   protected readonly NEUTRAL = NEUTRAL;
+  protected readonly GOOD = GOOD;
 
   readonly hours = signal(168);
   readonly split = signal<Split>('operator');
@@ -631,6 +654,8 @@ export class AssistantHealthPanelComponent {
   });
 
   readonly quiet = computed(() => isQuiet(this.stats()));
+  /** Repair before hold for the picked split (harness round 4); null on an older engine. */
+  readonly repair = computed(() => this.metrics.value()?.repair?.[this.split()] ?? null);
 
   readonly decided = computed(() => {
     const a = this.metrics.value()?.approvals;

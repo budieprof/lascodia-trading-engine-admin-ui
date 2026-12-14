@@ -14,6 +14,7 @@ import {
   recOutcomeView,
   recPips,
   recSplitReason,
+  recUntrustedOf,
 } from '../../trade-recommendations.types';
 
 /**
@@ -123,8 +124,17 @@ import {
         <p class="rationale">{{ c.rationale }}</p>
       }
 
+      @if (untrusted(); as u) {
+        <p class="untrusted" [class.untrusted--held]="u.kind === 'held'" [title]="u.title">
+          {{ u.kind === 'held' ? '⚠' : 'ⓘ' }} {{ u.label }}
+        </p>
+      }
+
       @if (reason(); as r) {
-        <p class="reason" [class.reason--bad]="c.status === 'Rejected'">
+        <p
+          class="reason"
+          [class.reason--bad]="c.status === 'Rejected' || r.code === 'UntrustedText'"
+        >
           @if (r.code) {
             <span class="code mono">{{ r.code }}</span>
           }
@@ -395,6 +405,16 @@ import {
       .reason--bad {
         border-left-color: rgba(255, 59, 48, 0.45);
       }
+      .untrusted {
+        margin: 0;
+        font-size: 11.5px;
+        color: var(--text-tertiary);
+        cursor: help;
+      }
+      .untrusted--held {
+        color: var(--warning);
+        font-weight: 600;
+      }
       .code {
         font-size: 10.5px;
         padding: 0 5px;
@@ -496,6 +516,7 @@ export class RecommendationCardComponent {
     const recent = Date.now() - Date.parse(x.binding.atUtc) < 24 * 3_600_000;
     return alive || recent ? x : null;
   });
+  readonly untrusted = computed(() => recUntrustedOf(this.card()));
   readonly reason = computed(() => {
     const c = this.card();
     if (!c.statusReason) return null;

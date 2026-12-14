@@ -70,6 +70,9 @@ export const REALTIME_EVENTS = [
   // ── Live progress of a long assistant question ({ llmInvocationId, questionTurnId, phase,
   //    round, tools, message, model, escalated, atUtc }) — the chat's status line while it works. ──
   'assistantProgress',
+  // ── The final answer as it is written ({ llmInvocationId, questionTurnId, round, seq, text, reset,
+  //    final }) — appended live in the chat; the saved answer replaces it. ──
+  'assistantAnswerDelta',
   // ── Analysis-monitor lifecycle (AnalysisMonitorWorker). `Fired` carries the
   //    verdict + any generated signal ids and is what the chat strip renders as a
   //    turn; `Changed` is the broader tickle covering EVERY transition — expiry,

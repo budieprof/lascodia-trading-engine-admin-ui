@@ -16,6 +16,9 @@ import type {
   AssistantLessonReviewAction,
   AssistantLessonReviewBody,
   AssistantMetrics,
+  AssistantOutcomes,
+  AssistantEvalCaseDraft,
+  AssistantEvalCaseDraftExport,
 } from './assistant-ops.types';
 
 /**
@@ -41,12 +44,15 @@ export class AssistantOpsApiService {
     source: string | null,
     take = 100,
     skip = 0,
+    drafts = false,
   ): Observable<AssistantLesson[]> {
     const q = new URLSearchParams();
     if (status) q.set('status', status);
     if (source) q.set('source', source);
     q.set('take', String(take));
     if (skip > 0) q.set('skip', String(skip));
+    // Engine-drafted candidates only (harness round 4); an older engine ignores it and lists every lesson.
+    if (drafts) q.set('drafts', 'true');
     return this.api
       .getEnvelope<AssistantLesson[]>(`/assistant/lessons?${q.toString()}`)
       .pipe(map((rows) => (Array.isArray(rows) ? rows : [])));
@@ -135,6 +141,46 @@ export class AssistantOpsApiService {
       {
         silent: true,
       },
+    );
+  }
+
+  // ── Harness round 4 (quality) ─────────────────────────────────────────────────────────────
+
+  /** `GET assistant/outcomes?days=&kind=` — what became of the assistant's recommendations. */
+  outcomes(days: number, kind: string | null): Observable<AssistantOutcomes> {
+    const q = new URLSearchParams({ days: String(Math.round(days)), recent: '50' });
+    if (kind) q.set('kind', kind);
+    return this.api.getEnvelope<AssistantOutcomes>(`/assistant/outcomes?${q.toString()}`);
+  }
+
+  /** `GET assistant/lessons/drafts/eval-cases?status=` — draft eval cases written from failures. */
+  evalCaseDrafts(status: string | null): Observable<AssistantEvalCaseDraft[]> {
+    const q = status ? `?status=${encodeURIComponent(status)}` : '';
+    return this.api
+      .getEnvelope<
+        AssistantEvalCaseDraft[]
+      >(`/assistant/lessons/drafts/eval-cases${q}`, { silent: true })
+      .pipe(map((rows) => (Array.isArray(rows) ? rows : [])));
+  }
+
+  /** `POST assistant/lessons/drafts/eval-cases/{id}/promote|reject`. */
+  reviewEvalCaseDraft(
+    id: number,
+    action: 'promote' | 'reject',
+    note?: string,
+  ): Observable<AssistantEvalCaseDraft> {
+    return this.api.postEnvelope<AssistantEvalCaseDraft>(
+      `/assistant/lessons/drafts/eval-cases/${id}/${action}`,
+      note ? { note } : {},
+      { silent: true },
+    );
+  }
+
+  /** `GET assistant/lessons/drafts/eval-cases/export` — the promoted drafts and an extraction script. */
+  exportEvalCaseDrafts(): Observable<AssistantEvalCaseDraftExport> {
+    return this.api.getEnvelope<AssistantEvalCaseDraftExport>(
+      '/assistant/lessons/drafts/eval-cases/export',
+      { silent: true },
     );
   }
 

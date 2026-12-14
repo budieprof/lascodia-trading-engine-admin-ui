@@ -11,7 +11,10 @@ import {
   batchableCards,
   cardTitle,
   countdownText,
+  batchIrreversibleCount,
   errorEnvelope,
+  irreversibleOf,
+  kindWord,
   provenanceOf,
   undoFailureText,
   undoOf,
@@ -255,5 +258,85 @@ describe('errorEnvelope', () => {
   it('falls back to the error message', () => {
     expect(errorEnvelope({ message: 'down' })).toEqual({ code: null, message: 'down' });
     expect(errorEnvelope(null)).toEqual({ code: null, message: null });
+  });
+});
+
+describe('irreversibleOf', () => {
+  it('says why a change cannot be undone, before approve', () => {
+    const t = turn(5, {
+      method: 'POST',
+      path: '/order',
+      irreversible: { reason: 'It is a trading action.' },
+    });
+    expect(irreversibleOf(t.toolArgsJson)).toBe('Cannot be undone: It is a trading action.');
+  });
+  it('is null when the change can be undone, or the card predates the stamp', () => {
+    expect(irreversibleOf(turn(6, { method: 'POST', path: '/x' }).toolArgsJson)).toBeNull();
+    expect(irreversibleOf(null)).toBeNull();
+    expect(irreversibleOf('not json')).toBeNull();
+  });
+  it('counts the batch cards that cannot be undone', () => {
+    const cards = [
+      turn(7, { irreversible: { reason: 'A delete.' } }),
+      turn(8, { undo: { available: true } }),
+      turn(9, { irreversible: { reason: 'A run.' } }),
+    ];
+    expect(batchIrreversibleCount(cards)).toBe(2);
+  });
+});
+
+describe('pasted and snapshot provenance kinds', () => {
+  it('names them in plain words', () => {
+    expect(kindWord('pasted')).toBe('text you pasted');
+    expect(kindWord('url')).toBe('a web page');
+    const p = provenanceOf(
+      turn(10, {
+        provenance: prov({
+          kinds: ['pasted'],
+          sources: [{ kind: 'pasted', source: 'operator_message' }],
+        }),
+      }).toolArgsJson,
+    );
+    expect(p?.label).toContain('text you pasted');
+  });
+});
+
+describe('recorded-only provenance', () => {
+  it('is an info line with no acknowledgement when the card is not driven by outside text', () => {
+    const p = provenanceOf(
+      JSON.stringify({
+        provenance: prov({
+          kinds: ['news'],
+          flagged: false,
+          flagReasons: [],
+          requiresAcknowledgement: false,
+        }),
+      }),
+    )!;
+    expect(p.flagged).toBe(false);
+    expect(p.label).toBe('Sources: news');
+    expect(p.requiresAck).toBe(false);
+    expect(
+      approveBlockedByAck(
+        JSON.stringify({ provenance: prov({ flagged: false, requiresAcknowledgement: false }) }),
+        false,
+      ),
+    ).toBe(false);
+  });
+  it('keeps the warning and lists why when the card is flagged', () => {
+    const p = provenanceOf(
+      JSON.stringify({
+        provenance: prov({
+          flagged: true,
+          flagReasons: ['instruction-shaped text in news (analysis_snapshot)'],
+        }),
+      }),
+    )!;
+    expect(p.flagged).toBe(true);
+    expect(p.title).toContain('instruction-shaped text');
+    expect(p.requiresAck).toBe(true);
+  });
+  it('treats a card stamped before the flag as flagged', () => {
+    expect(provenanceOf(JSON.stringify({ provenance: prov() }))!.flagged).toBe(true);
   });
 });

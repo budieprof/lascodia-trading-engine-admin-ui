@@ -16,7 +16,10 @@ import { errorText } from '@features/iam/iam.logic';
 
 import { AssistantOpsApiService } from '../assistant-ops-api.service';
 import { LessonEvalStatusComponent } from './lesson-eval-status.component';
+import { AssistantCaseDraftsComponent } from './assistant-case-drafts.component';
+import { evidenceLinkTarget, evidenceLinkText } from '../assistant-outcomes.logic';
 import {
+  DRAFTS_FILTER,
   LESSON_SCOPES,
   LESSON_SOURCES,
   LESSON_STATUS_FILTERS,
@@ -41,7 +44,7 @@ import {
   type LessonActionKind,
   type ReviewForm,
 } from '../assistant-ops.logic';
-import type { AssistantLesson } from '../assistant-ops.types';
+import type { AssistantEvidenceLink, AssistantLesson } from '../assistant-ops.types';
 
 /** The review in progress: which lesson, which decision, and the dialog's fields. */
 interface Review {
@@ -70,6 +73,7 @@ interface Review {
     RefreshButtonComponent,
     RelativeTimePipe,
     LessonEvalStatusComponent,
+    AssistantCaseDraftsComponent,
   ],
   template: `
     <div class="panel">
@@ -103,6 +107,12 @@ interface Review {
         The assistant proposes a lesson when an operator rejects one of its approval cards, corrects
         it, or when an answer goes out that its own checks could not verify. A lesson reaches the
         assistant only once someone approves it here.
+        @if (status() === draftsFilter) {
+          <br />
+          <strong>Drafts</strong> are what the engine wrote this week from failures — low judge
+          scores, answers held again and again, recommendations that lost — each with the evidence
+          it came from, and the matching draft test case below.
+        }
       </p>
 
       @if (loading()) {
@@ -159,6 +169,19 @@ interface Review {
                   <summary>What it was learned from</summary>
                   <pre>{{ l.evidence }}</pre>
                 </details>
+              }
+
+              @if (l.evidenceLinks?.length) {
+                <div class="evidence-links">
+                  <span class="muted">Evidence:</span>
+                  @for (e of l.evidenceLinks; track e.kind + e.id) {
+                    @if (linkTarget(e); as t) {
+                      <a [routerLink]="t.route" [queryParams]="t.queryParams">{{ t.label }}</a>
+                    } @else {
+                      <span class="muted">{{ linkText(e) }}</span>
+                    }
+                  }
+                </div>
               }
 
               <dl class="meta">
@@ -230,6 +253,10 @@ interface Review {
         @if (moreNote(); as note) {
           <p class="muted small more-note" role="status">{{ note }}</p>
         }
+      }
+
+      @if (status() === draftsFilter) {
+        <app-assistant-case-drafts />
       }
 
       <app-confirm-dialog
@@ -464,6 +491,15 @@ interface Review {
         max-height: 240px;
         overflow: auto;
       }
+      .evidence-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+        font-size: var(--text-xs);
+      }
+      .evidence-links a {
+        color: var(--accent);
+      }
       .meta {
         display: grid;
         grid-template-columns: auto 1fr;
@@ -594,11 +630,13 @@ export class AssistantLessonsPanelComponent {
   });
 
   readonly emptyTitle = computed(() =>
-    this.status() === 'Candidate'
-      ? 'Nothing waiting for review'
-      : this.status() === ''
-        ? 'The assistant has no lessons yet'
-        : `No ${statusLabel(this.status()).toLowerCase()} lessons`,
+    this.status() === DRAFTS_FILTER
+      ? 'No engine drafts waiting'
+      : this.status() === 'Candidate'
+        ? 'Nothing waiting for review'
+        : this.status() === ''
+          ? 'The assistant has no lessons yet'
+          : `No ${statusLabel(this.status()).toLowerCase()} lessons`,
   );
   readonly emptySummary = computed(() =>
     this.status() === 'Candidate'
@@ -621,7 +659,7 @@ export class AssistantLessonsPanelComponent {
       Math.max(this.pageSize, this.lessons().length),
     );
     this.inflight = this.api
-      .lessons(this.status() || null, this.source() || null, take, 0)
+      .lessons(this.statusParam(), this.source() || null, take, 0, this.status() === DRAFTS_FILTER)
       .subscribe({
         next: (rows) => {
           this.lessons.set(rows);
@@ -647,7 +685,13 @@ export class AssistantLessonsPanelComponent {
     const shown = this.lessons();
     const filters = `${this.status()}|${this.source()}`;
     this.api
-      .lessons(this.status() || null, this.source() || null, this.pageSize, shown.length)
+      .lessons(
+        this.statusParam(),
+        this.source() || null,
+        this.pageSize,
+        shown.length,
+        this.status() === DRAFTS_FILTER,
+      )
       .subscribe({
         next: (rows) => {
           this.loadingMore.set(false);
@@ -731,6 +775,21 @@ export class AssistantLessonsPanelComponent {
           );
         },
       });
+  }
+
+  protected readonly draftsFilter = DRAFTS_FILTER;
+
+  /** The `status` query value: Drafts is not a status (it is `drafts=true`, candidates only). */
+  private statusParam(): string | null {
+    const s = this.status();
+    return s === DRAFTS_FILTER ? null : s || null;
+  }
+
+  protected linkTarget(e: AssistantEvidenceLink) {
+    return evidenceLinkTarget(e);
+  }
+  protected linkText(e: AssistantEvidenceLink): string {
+    return evidenceLinkText(e);
   }
 
   protected actionsFor(l: AssistantLesson): LessonAction[] {

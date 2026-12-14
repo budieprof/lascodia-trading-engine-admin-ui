@@ -9,9 +9,10 @@ import { AssistantHealthPanelComponent } from '../components/assistant-health-pa
 import { AssistantLessonsPanelComponent } from '../components/assistant-lessons-panel.component';
 import { AssistantEvalsPanelComponent } from '../components/assistant-evals-panel.component';
 import { AssistantQualityPanelComponent } from '../components/assistant-quality-panel.component';
+import { AssistantOutcomesPanelComponent } from '../components/assistant-outcomes-panel.component';
 
-type Tab = 'health' | 'evals' | 'quality' | 'lessons';
-const TABS: readonly Tab[] = ['health', 'evals', 'quality', 'lessons'];
+type Tab = 'health' | 'evals' | 'quality' | 'outcomes' | 'lessons';
+const TABS: readonly Tab[] = ['health', 'evals', 'quality', 'outcomes', 'lessons'];
 
 function tabOf(v: string | null): Tab {
   return (TABS as readonly string[]).includes(v ?? '') ? (v as Tab) : 'health';
@@ -32,6 +33,7 @@ function tabOf(v: string | null): Tab {
     AssistantLessonsPanelComponent,
     AssistantEvalsPanelComponent,
     AssistantQualityPanelComponent,
+    AssistantOutcomesPanelComponent,
   ],
   template: `
     <div class="page">
@@ -49,6 +51,9 @@ function tabOf(v: string | null): Tab {
           }
           @case ('quality') {
             <app-assistant-quality-panel />
+          }
+          @case ('outcomes') {
+            <app-assistant-outcomes-panel />
           }
           @default {
             <app-assistant-health-panel />
@@ -76,6 +81,7 @@ export class AssistantOpsPageComponent {
     { label: 'Health', value: 'health' },
     { label: 'Evals', value: 'evals' },
     { label: 'Quality', value: 'quality' },
+    { label: 'Outcomes', value: 'outcomes' },
     { label: 'Lessons', value: 'lessons' },
   ];
 

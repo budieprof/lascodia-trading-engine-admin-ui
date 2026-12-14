@@ -19,6 +19,7 @@ import {
   ACK_LABEL,
   countdownText,
   errorEnvelope,
+  irreversibleOf,
   provenanceOf,
   undoFailureText,
   undoOf,
@@ -42,8 +43,13 @@ import {
   template: `
     @if (prov(); as p) {
       <div class="prov">
-        <span class="pill" [title]="p.title" tabindex="0" [attr.aria-label]="p.title"
-          >⚠ {{ p.label }}</span
+        <span
+          class="pill"
+          [class.info]="!p.flagged"
+          [title]="p.title"
+          tabindex="0"
+          [attr.aria-label]="p.title"
+          >{{ p.flagged ? '⚠' : 'ⓘ' }} {{ p.label }}</span
         >
         @if (pending() && p.requiresAck) {
           <label class="ack">
@@ -56,6 +62,10 @@ import {
           </label>
         }
       </div>
+    }
+    <!-- Before approve: a change with no inverse says so, and why. -->
+    @if (pending() && irreversible(); as why) {
+      <p class="irreversible">⛔ {{ why }}</p>
     }
     @if (refusal(); as r) {
       <p class="bad refusal" role="alert">{{ r }}</p>
@@ -146,6 +156,11 @@ import {
         color: var(--warning);
         cursor: help;
       }
+      .pill.info {
+        border-color: var(--border);
+        background: transparent;
+        color: var(--text-tertiary);
+      }
       .ack {
         display: flex;
         gap: 6px;
@@ -191,6 +206,13 @@ import {
       .refusal {
         margin: 0 0 var(--space-2);
         font-size: var(--text-xs);
+      }
+      .irreversible {
+        margin: 0 0 var(--space-2);
+        font-size: var(--text-xs);
+        color: var(--text-secondary);
+        border-left: 2px solid var(--loss);
+        padding-left: 6px;
       }
       .spinner {
         display: inline-block;
@@ -250,6 +272,7 @@ export class CardSafetyComponent {
     () => (this.turn().actionStatus ?? 'Pending').toLowerCase() === 'pending',
   );
   protected readonly prov = computed(() => provenanceOf(this.turn().toolArgsJson));
+  protected readonly irreversible = computed(() => irreversibleOf(this.turn().toolArgsJson));
   protected readonly undo = computed(() => undoOf(this.turn(), this.now()));
   protected readonly dialogMessage = computed(() => {
     const u = this.undo();

@@ -40,6 +40,10 @@ export interface AnalysisMonitorBoardCounters {
   workerLooksStalled: boolean;
   /** Script-vs-plain share of watches created in the last 30 days, by origin. */
   watchKindsByOrigin?: WatchKindShare[];
+  /** Active Pine watches judged Degraded or Broken — they may silently never fire. */
+  unhealthyScriptWatches?: number;
+  /** Active Pine watches running on their plain price condition because their script broke. */
+  scriptWatchesOnFallback?: number;
 }
 
 export interface WatchKindShare {
@@ -51,6 +55,34 @@ export interface WatchKindShare {
   plain: number;
   /** 0..1 */
   scriptShare: number;
+}
+
+/** One author's watches created in a window (`GET analysis-monitors/fire-rates`). */
+export interface WatchAuthorStatsRow {
+  /** operator | assistant | patient-trader | hunter | spot-watch */
+  origin: string;
+  /** ai | synthesized | operator | plain | unknown — or 'all' on a per-origin row. */
+  scriptAuthor: string;
+  created: number;
+  fired: number;
+  expired: number;
+  pruned: number;
+  invalidated: number;
+  cancelled: number;
+  live: number;
+  fireRate?: number | null;
+}
+
+export interface WatchAuthorStatsWindow {
+  days: number;
+  sinceUtc: string;
+  rows: WatchAuthorStatsRow[];
+  byOrigin: WatchAuthorStatsRow[];
+}
+
+export interface WatchAuthorStats {
+  asOfUtc: string;
+  windows: WatchAuthorStatsWindow[];
 }
 
 /** One row on a monitor's timeline / the fleet activity feed. */

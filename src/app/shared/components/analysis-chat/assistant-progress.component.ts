@@ -14,6 +14,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { RealtimeService } from '@core/realtime/realtime.service';
 import { MarketDataService } from '@core/services/market-data.service';
+import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
+
+import {
+  draftVisible,
+  reduceAnswerDraft,
+  type AnswerDeltaEvent,
+  type AnswerDraft,
+} from './answer-stream';
 
 import {
   elapsedText,
@@ -36,7 +44,12 @@ import {
   selector: 'app-assistant-progress',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [MarkdownPipe],
   template: `
+    <!-- The answer as it is written (assistantAnswerDelta); the saved answer replaces it. -->
+    @if (draftShown(); as d) {
+      <div class="draft md" aria-live="off" [innerHTML]="d.text | markdown"></div>
+    }
     @if (line(); as l) {
       <div class="prog" role="status" aria-live="polite">
         @if (!waiting()) {
@@ -85,6 +98,17 @@ import {
       .text {
         color: var(--text-primary);
       }
+      .draft {
+        display: block;
+        margin-bottom: 6px;
+        padding: 10px 14px;
+        border-radius: var(--radius-lg, 12px);
+        background: var(--bg-secondary);
+        color: var(--text-primary);
+        font-size: var(--text-sm);
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
       .chip {
         font-size: var(--text-xs);
         padding: 0 7px;
@@ -127,6 +151,12 @@ export class AssistantProgressComponent {
   readonly shown = output<boolean>();
 
   private readonly state = signal<ProgressState | null>(null);
+  /** The final answer streamed so far; dropped when the host stops working or the question is done. */
+  private readonly draft = signal<AnswerDraft | null>(null);
+  protected readonly draftShown = computed(() => {
+    const d = this.draft();
+    return draftVisible(d) ? d : null;
+  });
   private readonly now = signal(Date.now());
   private seq = 0;
 
@@ -149,29 +179,42 @@ export class AssistantProgressComponent {
     this.realtime
       .on<AssistantProgressEvent>('assistantProgress')
       .pipe(takeUntilDestroyed())
-      .subscribe((ev) =>
-        this.state.update((s) => reduceProgress(s, ev, this.llmInvocationId(), Date.now())),
-      );
+      .subscribe((ev) => {
+        this.state.update((s) => reduceProgress(s, ev, this.llmInvocationId(), Date.now()));
+        // Watching a question this page did not send (another tab, a reopened thread): nothing
+        // will flip `live`, so the draft goes when the engine says the question is done.
+        if (ev?.phase === 'done' && ev.llmInvocationId === this.llmInvocationId() && !this.live())
+          this.draft.set(null);
+      });
+
+    this.realtime
+      .on<AnswerDeltaEvent>('assistantAnswerDelta')
+      .pipe(takeUntilDestroyed())
+      .subscribe((ev) => this.draft.update((d) => reduceAnswerDraft(d, ev, this.llmInvocationId())));
 
     // A new conversation: drop the old line and ask whether a question is still running there.
     effect(() => {
       const id = this.llmInvocationId();
       untracked(() => {
         this.state.set(null);
+        this.draft.set(null);
         if (id) this.fetchSnapshot(id);
       });
     });
 
     // The host finished its own request: re-read once, so a line the "done" event missed clears.
+    // The streamed draft goes too — the thread now shows the saved answer (or the notice that
+    // replaced it).
     effect(() => {
       const live = this.live();
       const id = untracked(() => this.llmInvocationId());
+      if (!live) untracked(() => this.draft.set(null));
       if (!live && id && untracked(() => this.state()) !== null)
         untracked(() => this.fetchSnapshot(id));
     });
 
     effect(() => {
-      const on = this.line() !== null;
+      const on = this.line() !== null || this.draftShown() !== null;
       untracked(() => this.shown.emit(on));
     });
 

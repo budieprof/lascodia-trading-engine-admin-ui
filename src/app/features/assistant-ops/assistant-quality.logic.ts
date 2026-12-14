@@ -63,6 +63,8 @@ export function evalKindLabel(kind: string): string {
       return 'Lesson replay';
     case 'judge':
       return 'Answer spot check';
+    case 'drafts':
+      return 'Drafting pass';
     default:
       return kind;
   }
@@ -78,6 +80,8 @@ export function evalTriggerLabel(trigger: string): string {
       return 'after a lesson was approved';
     case 'scheduled':
       return 'scheduled';
+    case 'post_deploy':
+      return 'after a new engine build';
     default:
       return trigger;
   }
@@ -113,6 +117,8 @@ export function evalTrend(runs: readonly AssistantEvalRun[]): TrendPoint[] {
     .filter(
       (r) =>
         r.kind === 'suite' &&
+        // A post-deploy run is a few of the nightly's cases: its pass rate is not comparable.
+        r.trigger !== 'post_deploy' &&
         (r.status === 'Completed' || r.status === 'BudgetStopped') &&
         r.passRate != null,
     )

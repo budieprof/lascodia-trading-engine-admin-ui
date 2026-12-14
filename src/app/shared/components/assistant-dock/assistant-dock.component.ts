@@ -20,6 +20,7 @@ import { fromEvent } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { AnalysisChatComponent } from '@shared/components/analysis-chat/analysis-chat.component';
+import { AssistantUsageMeterComponent } from '@shared/components/assistant-usage/assistant-usage-meter.component';
 import { AssistantDockService } from '@core/assistant/assistant-dock.service';
 import { AssistantService } from '@core/assistant/assistant.service';
 import { PageContextService } from '@core/assistant/page-context.service';
@@ -58,7 +59,7 @@ import { NotificationService } from '@core/notifications/notification.service';
   selector: 'app-assistant-dock',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AnalysisChatComponent, AssistantTaskBarComponent],
+  imports: [AnalysisChatComponent, AssistantTaskBarComponent, AssistantUsageMeterComponent],
   template: `
     @if (!dock.open()) {
       <button
@@ -188,6 +189,7 @@ import { NotificationService } from '@core/notifications/notification.service';
             </div>
           } @else if (dock.conversationId(); as id) {
             <app-assistant-task-bar [sessionId]="id" />
+            <app-assistant-usage-meter variant="compact" />
             <app-analysis-chat
               class="dock-chat"
               [llmInvocationId]="id"
