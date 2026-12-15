@@ -36,6 +36,7 @@ import {
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 
 import { formatSurprise, parseSurprise } from './economic-events-format';
+import { pagedOrThrow } from '@core/api/load-error';
 
 /**
  * 'upcoming' is the default view (from now on). It used to be labelled "All time" while silently
@@ -1041,7 +1042,7 @@ export class EconomicEventsPageComponent {
         sortDirection,
         filter: Object.keys(merged).length > 0 ? merged : null,
       })
-      .pipe(map((r) => r.data ?? { pager: emptyPager(), data: [] }));
+      .pipe(map((r) => pagedOrThrow(r)));
   };
 
   openCreate(): void {
@@ -1229,17 +1230,6 @@ export class EconomicEventsPageComponent {
       error: () => this.busy.set(false),
     });
   }
-}
-
-function emptyPager() {
-  return {
-    totalItemCount: 0,
-    filter: null,
-    currentPage: 1,
-    itemCountPerPage: 25,
-    pageNo: 1,
-    pageSize: 25,
-  };
 }
 
 // Day buckets are UTC because every timestamp on the page is shown in UTC;

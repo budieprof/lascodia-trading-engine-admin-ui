@@ -35,6 +35,7 @@ import {
   FormFieldComponent,
   FormFieldControlDirective,
 } from '@shared/components/form-field/form-field.component';
+import { pagedOrThrow } from '@core/api/load-error';
 
 @Component({
   selector: 'app-currency-pairs-page',
@@ -761,7 +762,7 @@ export class CurrencyPairsPageComponent implements OnInit {
   }
 
   readonly fetchData = (params: PagerRequest): Observable<PagedData<CurrencyPairDto>> =>
-    this.service.list(params).pipe(map((r) => r.data ?? { pager: emptyPager(), data: [] }));
+    this.service.list(params).pipe(map((r) => pagedOrThrow(r)));
 
   openCreate(): void {
     if (!this.canManage()) return;
@@ -880,15 +881,4 @@ function formatCount(v: number | null | undefined): string {
 }
 function formatLots(v: number | null | undefined): string {
   return v == null || !Number.isFinite(v) ? '—' : LOTS_FMT.format(v);
-}
-
-function emptyPager() {
-  return {
-    totalItemCount: 0,
-    filter: null,
-    currentPage: 1,
-    itemCountPerPage: 25,
-    pageNo: 1,
-    pageSize: 25,
-  };
 }

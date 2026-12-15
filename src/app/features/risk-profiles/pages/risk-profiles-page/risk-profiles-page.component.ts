@@ -51,6 +51,7 @@ import {
 } from '@shared/components/form-field/form-field.component';
 import { MfaHintComponent } from '@features/iam/shared/mfa-hint.component';
 import { ConfigHistoryCardComponent } from '@features/strategies/components/config-history-card/config-history-card.component';
+import { pagedOrThrow } from '@core/api/load-error';
 
 @Component({
   selector: 'app-risk-profiles-page',
@@ -2648,7 +2649,7 @@ export class RiskProfilesPageComponent implements OnInit {
   ];
 
   readonly fetchData = (params: PagerRequest): Observable<PagedData<RiskProfileDto>> =>
-    this.service.list(params).pipe(map((r) => r.data ?? { pager: emptyPager(), data: [] }));
+    this.service.list(params).pipe(map((r) => pagedOrThrow(r)));
 
   openCreate(): void {
     this.form.reset({
@@ -2847,15 +2848,4 @@ function rpEsc(s: string): string {
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
   );
-}
-
-function emptyPager() {
-  return {
-    totalItemCount: 0,
-    filter: null,
-    currentPage: 1,
-    itemCountPerPage: 25,
-    pageNo: 1,
-    pageSize: 25,
-  };
 }

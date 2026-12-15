@@ -13,6 +13,7 @@ import { RunComparisonComponent } from '@features/scripting/backtest/run-compari
 import { configHashColumn } from '../../util/config-hash-column';
 import { StatusPillCellComponent } from '@shared/components/data-table/cell-renderers/status-pill-cell.component';
 import { evidenceInvalidation } from '@features/backtests/run-provenance';
+import { pagedOrThrow } from '@core/api/load-error';
 
 /** A backtest row that closed at least one trade; without one its ratios are not measured. */
 function runHasTrades(row: { totalTrades?: number | null } | null | undefined): boolean {
@@ -71,7 +72,7 @@ export class StrategyBacktestsTabComponent {
   readonly fetchBacktests = (params: PagerRequest) =>
     this.backtestsService
       .list({ ...params, filter: { ...(params.filter ?? {}), strategyId: this.strategy().id } })
-      .pipe(map((res) => res.data!));
+      .pipe(map((res) => pagedOrThrow(res)));
 
   // Minimums sized to each header and widest value at 12px cell padding (.bt-runs): they sum to
   // ~1,100px, inside the tab's card, so sizeColumnsToFit never squeezes one past its content.

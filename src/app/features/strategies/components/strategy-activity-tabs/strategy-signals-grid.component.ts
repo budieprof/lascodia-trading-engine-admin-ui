@@ -7,6 +7,7 @@ import { TradeSignalsService } from '@core/services/trade-signals.service';
 import { DataTableComponent } from '@shared/components/data-table/data-table.component';
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 import { configHashColumn } from '../../util/config-hash-column';
+import { pagedOrThrow } from '@core/api/load-error';
 
 /**
  * Strategy detail → Signals grid (U13: split out of the strategy detail page, behaviour unchanged): the strategy's
@@ -83,7 +84,7 @@ export class StrategySignalsGridComponent {
   readonly fetchSignals = (params: PagerRequest) =>
     this.signalsService
       .list({ ...params, filter: { ...(params.filter ?? {}), strategyId: this.strategyId() } })
-      .pipe(map((res) => res.data!));
+      .pipe(map((res) => pagedOrThrow(res)));
 
   private getSignalStatusVariant(status: string): { bg: string; color: string } {
     const m: Record<string, { bg: string; color: string }> = {

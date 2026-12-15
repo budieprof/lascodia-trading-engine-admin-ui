@@ -30,6 +30,7 @@ import {
 } from '@core/api/api.types';
 import { analyticsSampleSize, newestRowsRequest } from '../../analytics-sample';
 import { invalidatedBadgeHtml } from '../../run-provenance';
+import { pagedOrThrow } from '@core/api/load-error';
 
 type SampleState = 'loading' | 'ready' | 'error';
 
@@ -2116,39 +2117,13 @@ export class BacktestsPageComponent implements OnInit {
 
   fetchBacktests = (params: PagerRequest): Observable<PagedData<BacktestRunDto>> => {
     return this.backtestsService.list(params).pipe(
-      map(
-        (res: ResponseData<PagedData<BacktestRunDto>>) =>
-          res.data ?? {
-            pager: {
-              totalItemCount: 0,
-              currentPage: 1,
-              itemCountPerPage: 25,
-              pageNo: 0,
-              pageSize: 25,
-              filter: null,
-            },
-            data: [],
-          },
-      ),
+      map((res: ResponseData<PagedData<BacktestRunDto>>) => pagedOrThrow(res)),
     );
   };
 
   fetchWalkForward = (params: PagerRequest): Observable<PagedData<WalkForwardRunDto>> => {
     return this.walkForwardService.list(params).pipe(
-      map(
-        (res: ResponseData<PagedData<WalkForwardRunDto>>) =>
-          res.data ?? {
-            pager: {
-              totalItemCount: 0,
-              currentPage: 1,
-              itemCountPerPage: 25,
-              pageNo: 0,
-              pageSize: 25,
-              filter: null,
-            },
-            data: [],
-          },
-      ),
+      map((res: ResponseData<PagedData<WalkForwardRunDto>>) => pagedOrThrow(res)),
     );
   };
 

@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Observable, catchError, map, of, switchMap, timeout } from 'rxjs';
+import { Observable, catchError, map, of, switchMap, throwError, timeout } from 'rxjs';
 import type { ColDef } from 'ag-grid-community';
 
 import { CalibrationService } from '@core/services/calibration.service';
@@ -29,6 +29,7 @@ import { CardSkeletonComponent } from '@shared/components/feedback/card-skeleton
 import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
 import { DataTableComponent } from '@shared/components/data-table/data-table.component';
 import { TabsComponent, TabItem } from '@shared/components/ui/tabs/tabs.component';
+import { pagedOrThrow } from '@core/api/load-error';
 
 /**
  * Calibration / Tuning operator console — four tabs, all populated from
@@ -458,13 +459,6 @@ import { TabsComponent, TabItem } from '@shared/components/ui/tabs/tabs.componen
                 (<code>strategy_inactive</code>).
               </span>
             </header>
-            @if (rejectionsError(); as err) {
-              <div class="compact-empty">
-                <strong>Could not load signal rejections.</strong>
-                <span class="muted">{{ err }}</span>
-                <button type="button" class="retry-btn" (click)="retryRejections()">Retry</button>
-              </div>
-            }
             <app-data-table
               #rejectionsTable
               [columnDefs]="rejectionColumns"
@@ -1323,9 +1317,6 @@ export class CalibrationPageComponent {
     },
   ];
 
-  /** Why the last rejections fetch failed, or null. Drives the inline retry panel. */
-  readonly rejectionsError = signal<string | null>(null);
-
   /**
    * The shared table sends `filter: { search }`, but the engine's
    * `SignalRejectionQueryFilter` has no `search` member — it only knows
@@ -1348,30 +1339,21 @@ export class CalibrationPageComponent {
       else if (/^[A-Za-z]{6}$/.test(raw)) filter = { symbol: raw.toUpperCase() };
       else filter = { reason: raw };
     }
-    this.rejectionsError.set(null);
     return this.service.listSignalRejections({ ...params, filter }).pipe(
       timeout({ first: 45_000 }),
-      map((r) => {
-        if (!r.status) throw new Error(r.message || 'Engine rejected the query.');
-        return r.data ?? emptyPaged<SignalRejectionEntryDto>();
-      }),
-      catchError((err: unknown) => {
-        const msg =
+      map((r) => pagedOrThrow(r, 'Engine rejected the query.')),
+      // The table shows the failure with a retry (it used to show a panel over an empty table).
+      catchError((err: unknown) =>
+        throwError(() =>
           err instanceof Error && err.name === 'TimeoutError'
-            ? 'The engine did not answer within 45 s — the audit table is large; narrow the search or retry.'
-            : err instanceof Error
-              ? err.message
-              : 'Network error.';
-        this.rejectionsError.set(msg);
-        return of(emptyPaged<SignalRejectionEntryDto>());
-      }),
+            ? new Error(
+                'The engine did not answer within 45 s — the audit table is large; narrow the search or retry.',
+              )
+            : err,
+        ),
+      ),
     );
   };
-
-  retryRejections(): void {
-    this.rejectionsError.set(null);
-    this.rejectionsTable?.loadData();
-  }
 
   constructor() {
     this.service
@@ -1747,18 +1729,4 @@ const rejectedAtPipe = new DatePipe('en-US');
 function fmtRejectedAt(iso: string | null): string {
   if (!iso) return '—';
   return rejectedAtPipe.transform(iso, 'MMM d, y HH:mm:ss', 'UTC') ?? '—';
-}
-
-function emptyPaged<T>(): PagedData<T> {
-  return {
-    pager: {
-      totalItemCount: 0,
-      filter: null,
-      currentPage: 1,
-      itemCountPerPage: 25,
-      pageNo: 1,
-      pageSize: 25,
-    },
-    data: [] as T[],
-  };
 }
