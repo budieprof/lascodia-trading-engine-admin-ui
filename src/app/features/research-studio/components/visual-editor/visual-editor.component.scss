@@ -1,0 +1,251 @@
+:host {
+  display: block;
+  font-size: 0.85rem;
+}
+
+.sec {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px 10px;
+  margin: 0 0 10px;
+  min-width: 0;
+}
+.sec legend {
+  font-weight: 600;
+  padding: 0 4px;
+  font-size: 0.92rem;
+}
+.flag {
+  color: var(--warning, #ff9500);
+  margin-left: 4px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 8px 12px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.field > label {
+  font-weight: 500;
+  font-size: 0.82rem;
+}
+.field--na {
+  opacity: 0.6;
+}
+.field--locked .input {
+  color: var(--text-tertiary);
+}
+
+.input {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: transparent;
+  color: inherit;
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+}
+.input:focus-visible {
+  outline: 2px solid var(--accent, #0071e3);
+  outline-offset: 1px;
+}
+.input[aria-invalid='true'] {
+  border-color: var(--loss);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  font-size: 0.74rem;
+  color: var(--text-tertiary);
+}
+.help {
+  flex-basis: 100%;
+}
+.badge {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 6px;
+  font-size: 0.7rem;
+}
+.badge--explicit {
+  color: var(--accent, #0071e3);
+  border-color: var(--accent, #0071e3);
+}
+
+.item {
+  border-top: 1px dashed var(--border);
+  padding: 8px 0 4px;
+  display: grid;
+  gap: 6px;
+}
+.item:first-of-type {
+  border-top: none;
+}
+.row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.row.add {
+  margin-top: 6px;
+}
+.inline {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8rem;
+}
+.inline.chk {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.tools {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin-left: auto;
+}
+.outs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.out {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.search {
+  margin-top: 4px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
+
+.btn {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.btn.sm {
+  padding: 2px 8px;
+  min-width: 30px;
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.link {
+  background: none;
+  border: none;
+  color: var(--accent, #0071e3);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+  font-size: 0.78rem;
+}
+.link.danger {
+  color: var(--loss);
+}
+.btn:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--accent, #0071e3);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--text-tertiary);
+}
+.small {
+  font-size: 0.76rem;
+}
+.err {
+  color: var(--loss);
+  font-size: 0.78rem;
+  margin: 0;
+}
+.warn {
+  color: var(--warning, #ff9500);
+}
+.so {
+  color: var(--warning, #ff9500);
+  font-size: 0.78rem;
+  margin: 0;
+}
+.diags {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+}
+.diag {
+  font-size: 0.78rem;
+  margin: 0;
+}
+.diag--Error {
+  color: var(--loss);
+}
+.diag--Warning {
+  color: var(--warning, #ff9500);
+}
+.diag--Info {
+  color: var(--text-tertiary);
+}
+
+.unavail {
+  border: 1px solid var(--warning, #ff9500);
+  border-radius: 10px;
+  padding: 12px;
+}
+.unavail h4 {
+  margin: 0 0 6px;
+}
+.so-list h4 {
+  margin: 0 0 4px;
+  font-size: 0.9rem;
+}
+.plain {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.74rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 6px;
+  margin: 2px 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 160px;
+  overflow: auto;
+}
+.preview-slot {
+  margin-top: 10px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

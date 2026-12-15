@@ -641,6 +641,16 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'platform.notebooks.launch',
+    category: 'Research Studio',
+    description:
+      "Platform machinery: the notebook launcher claims requested notebook sessions of every organisation, reports them started or ended and stops expired ones. Held only by the launcher's service user; honoured only for platform staff or in House.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'platform.plans.manage',
     category: 'Platform staff',
     description:
@@ -931,6 +941,76 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'studio.edit',
+    category: 'Research Studio',
+    description:
+      'Create, edit, fork, freeze and archive Research Studio studies (Pine feature programs and study documents), and preview features and targets on bounded development data.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'studio.evaluate',
+    category: 'Research Studio',
+    description:
+      "Spend a Research Studio study's reserved holdout: declare one candidate and run its single final evaluation on the reserved dates. The window is spent for the whole study family (forks included), even if the evaluation fails.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'studio.export',
+    category: 'Research Studio',
+    description:
+      'Download a Research Studio run as a bundle: the frozen study document and feature program, summary, trial metrics, dated predictions and fitted models.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'studio.notebook',
+    category: 'Research Studio',
+    description:
+      'Start and stop your own managed Research Studio notebook: an isolated Python kernel with no network route except the Research Studio API, whose only credential is a token of yours limited to studio.read and studio.run that expires with the session.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'studio.read',
+    category: 'Research Studio',
+    description:
+      "Open the organisation's Research Studio studies: their drafts, frozen revisions, run history, trial ledger, out-of-sample predictions and reports.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'studio.release',
+    category: 'Research Studio',
+    description:
+      "Freeze a Research Studio trial into a versioned model release and move it through shadow, paper and release, withdraw it or roll it back. A paper strategy session reads a release's scores from paper on, a live session only once it is released; each step has evidence gates (shadow decisions, paper days, score coverage).",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'studio.run',
+    category: 'Research Studio',
+    description:
+      "Queue and cancel private Research Studio runs (model fits on development data under the study's trial budget) and replay decision thresholds over stored predictions. Runs never change platform models, live scoring, settings or orders.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'surveillance.review',
     category: 'Surveillance and regulatory reporting',
     description:
@@ -1109,6 +1189,7 @@ export const Permission = {
   PlatformFleetRead: 'platform.fleet.read',
   PlatformImpersonate: 'platform.impersonate',
   PlatformInfrastructureManage: 'platform.infrastructure.manage',
+  PlatformNotebooksLaunch: 'platform.notebooks.launch',
   PlatformPlansManage: 'platform.plans.manage',
   PlatformReleasesManage: 'platform.releases.manage',
   PlatformResearchManage: 'platform.research.manage',
@@ -1139,6 +1220,13 @@ export const Permission = {
   StrategiesImport: 'strategies.import',
   StrategiesLifecycle: 'strategies.lifecycle',
   StrategiesRead: 'strategies.read',
+  StudioEdit: 'studio.edit',
+  StudioEvaluate: 'studio.evaluate',
+  StudioExport: 'studio.export',
+  StudioNotebook: 'studio.notebook',
+  StudioRead: 'studio.read',
+  StudioRelease: 'studio.release',
+  StudioRun: 'studio.run',
   SurveillanceReview: 'surveillance.review',
   SurveillanceView: 'surveillance.view',
   TenantBillingManage: 'tenant.billing.manage',

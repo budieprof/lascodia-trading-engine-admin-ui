@@ -105,6 +105,10 @@ export const REALTIME_EVENTS = [
   //    `scriptFrame` is NOT here: it comes on the scripting hub (`ScriptingRealtimeService`, `/api/hubs/scripting`). ──
   'economicEventActualRecorded',
   'newsArticleIngested',
+  // ── Research Studio (engine W2, `ResearchStudioRealtimeRelay`): `{ tenantId, studyId, eventId, kind, subjectType,
+  //    subjectId, summary, atUtc }` to the work's organisation after an append-only history row commits. A tickle: the
+  //    studio reads the rows by cursor (`studies/{id}/events?after=`), so a missed push only delays the view. ──
+  'researchStudioActivity',
 ] as const;
 export type RealtimeEventName = (typeof REALTIME_EVENTS)[number];
 

@@ -96,6 +96,7 @@ export const ROUTE_ACCESS = {
   'llm-backtest': rule(P.LlmbacktestView),
   'prompt-templates': rule(P.PrompttemplateView),
   'ml-models': rule(P.MlRead),
+  'research-studio': rule(P.StudioRead),
   'composite-ml': rule(P.MlRead),
   llm: rule(P.AccessOperator, P.StrategiesRead), // each child decides
   'llm/invocations': rule(P.AccessOperator),

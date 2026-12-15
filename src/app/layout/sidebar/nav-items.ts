@@ -92,6 +92,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'ML & Optimization',
     items: [
       { label: 'ML Models', route: '/ml-models', icon: navIcon.Brain },
+      { label: 'Research Studio', route: '/research-studio', icon: navIcon.FlaskConical },
       { label: 'Training Queue', route: '/ml-models/training-queue', icon: navIcon.Hourglass },
       { label: 'CompositeML', route: '/composite-ml', icon: navIcon.Puzzle },
       { label: 'Drift Report', route: '/drift-report', icon: navIcon.ChartSpline },

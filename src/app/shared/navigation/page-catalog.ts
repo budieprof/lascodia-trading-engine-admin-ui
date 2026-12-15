@@ -217,6 +217,12 @@ export const PAGE_CATALOG: readonly PageCommand[] = [
   },
   {
     group: 'ML & Optimization',
+    label: 'Research Studio',
+    route: '/research-studio',
+    keywords: 'study studies feature engineering pine features target barrier folds walk-forward purge embargo holdout brier calibration compare models hypothesis research',
+  },
+  {
+    group: 'ML & Optimization',
     label: 'ML — Training Queue',
     route: '/ml-models/training-queue',
     keywords: 'training queue queued running pending pipeline backlog worker stuck',

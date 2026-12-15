@@ -375,6 +375,32 @@ localhost rather than a blank page.
   browser; every non-GET except two read-POSTs is aborted); the Send path: `node tools/visual-review/venue-ticket-send-check.js`
   (the Send click is asserted from the intercepted, ABORTED `POST trade-signal/venue-ticket` — exits 1 unless it passes).
 
+- **Research Studio (engine `docs/claude/research-studio.md`).** `features/research-studio/` (`/research-studio`,
+  `studio.read`; edits `studio.edit`, runs `studio.run`): studies list, and per study a Pine feature editor (diagnostics
+  from `POST research-studio/studies/{id}/validate`, debounced), the study document (JSON, schema v1) with the fold plan
+  and what an edit invalidates, a bounded preview chart of features + target outcomes, Freeze & run (draft edit token —
+  a stale save is refused, never overwritten), live run progress (polled), paired comparisons, calibration, and a
+  threshold replay over stored predictions (zero fits). Decisions in `research-studio.logic.ts` (spec). Research only:
+  nothing here touches a model, live score or account.
+  **Console W7 (`model/`, `components/`, `services/`).** ONE study representation: the document TEXT is the truth;
+  `model/json-source.ts` parses it losslessly (comments, trailing commas, spans) and every visual edit is a
+  byte-preserving span edit (`model/study-edits.ts`), so comments, spelling and any node the forms cannot show
+  survive — those are SOURCE-ONLY nodes (`model/study-model.ts`, stable node ids via `IdRegistry`; normalized plan =
+  defaults resolved, keys sorted; T02 round trips in `study-model.spec.ts`). Never re-serialise the whole document from
+  the visual editor. Undo/redo is one history for visual/source/Pine (`editor-history.ts`; CodeMirror keeps its own
+  inside the Pine editor); local recovery `lascodia.researchStudio.draft.<id>` via `appStorage` (content only, never
+  previews); a stale save (`-11`, data = current version) opens the conflict panel: both sides kept as copies, a
+  three-way line merge when clean, the choice saved against the version just compared; other tabs via
+  `BroadcastChannel` (`tab-sync.ts`). Previews send `draftVersion` + `sequence` and the previous request is aborted
+  (`preview-sequencer.ts`). Bar inspector (`bar-inspector.ts`) mirrors `BarrierTargetBuilder` and
+  `FoldPlanner.Assign` on the preview bars — the engine outcome is authoritative, a disagreeing reconstruction is
+  flagged, a boundary outside the preview is "indeterminate", never guessed. Metric populations recompute from the
+  FULL prediction set only. Freeze & run = note → `POST …/revisions/{rev}/preflight` → submit with `planDigest`.
+  History: `researchStudioActivity` (REALTIME_EVENTS) only tickles a cursor read of `studies/{id}/events`; polling when
+  the hub is down, catch-up on reconnect. Entry links (`components/entry-link`, `research-studio.entry.ts`) from ML
+  Models, Training Queue and Symbolic Features open a PREFILLED "New study" (nothing is created until Create).
+  E2E: `e2e/research-studio.spec.ts` (mocked engine).
+
 ## Verifying in a browser
 
 A green `ng build` only proves it typechecks. `.claude/skills/browser-verify` drives the app with

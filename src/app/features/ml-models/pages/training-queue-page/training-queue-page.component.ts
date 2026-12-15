@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { StudioEntryLinkComponent } from '@features/research-studio/components/entry-link/studio-entry-link.component';
 import { catchError, map, of } from 'rxjs';
 
 import { MLModelsService } from '@core/services/ml-models.service';
@@ -45,6 +46,7 @@ import { RefreshButtonComponent } from '@shared/components/refresh-button/refres
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    StudioEntryLinkComponent,
     DatePipe,
     RouterLink,
     PageHeaderComponent,
@@ -61,6 +63,7 @@ import { RefreshButtonComponent } from '@shared/components/refresh-button/refres
         subtitle="Live snapshot of every Queued or Running training run"
       >
         <a routerLink="/ml-models" class="btn btn-secondary">← ML Models</a>
+        <app-rs-entry-link [entry]="{ source: 'training-queue' }" label="Study privately in Research Studio" />
         <app-refresh-button [refreshing]="resource.refreshing()" (refresh)="resource.refresh()" />
       </app-page-header>
 
@@ -251,6 +254,11 @@ import { RefreshButtonComponent } from '@shared/components/refresh-button/refres
                       }
                     </td>
                     <td class="actions">
+                      <app-rs-entry-link
+                        variant="link"
+                        label="Study"
+                        [entry]="{ source: 'training-queue', symbol: r.symbol, timeframe: r.timeframe, trainingRunId: r.id, architecture: r.learnerArchitecture }"
+                      />
                       <button
                         type="button"
                         class="btn btn-xs btn-secondary"

@@ -1,0 +1,394 @@
+@let m = model();
+@if (!m.visualAvailable) {
+  <section class="unavail" role="alert">
+    <h4>The visual editor cannot open this document</h4>
+    @if (m.error; as e) {
+      <p>{{ e.message }} (line {{ e.line }}, column {{ e.column }}).</p>
+      <button type="button" class="btn" (click)="revealSource.emit(e.line)">Show it in the source</button>
+    }
+    <p class="muted small">Your text is kept exactly as written (and recoverable as a draft). Fix it in the source editor to come back here.</p>
+  </section>
+} @else {
+  @if (diagsFor('__doc').length) {
+    <ul class="diags" aria-label="Document checks">
+      @for (d of diagsFor('__doc'); track $index) {
+        <li [class]="'diag diag--' + d.severity"><code>{{ d.path }}</code> {{ d.message }}</li>
+      }
+    </ul>
+  }
+
+  <!-- ── Scalar sections (study, dataset, target, validation, evaluation) ── -->
+  @for (s of sections; track s.id) {
+    <fieldset class="sec" [attr.aria-describedby]="'rs-sec-' + s.id + '-d'">
+      <legend>
+        {{ s.label }}
+        @if (sectionHasProblems(s)) { <span class="flag" aria-label="has problems">⚠</span> }
+      </legend>
+      <p class="sr-only" [id]="'rs-sec-' + s.id + '-d'">Each value shows whether it is written in the document (explicit) or comes from the engine default (inherited).</p>
+      <div class="grid">
+        @for (spec of s.fields; track spec.path.join('.')) {
+          @let f = field(spec);
+          @if (f) {
+            @let fid = fieldId(spec);
+            @let fieldApplies = applies(spec);
+            @let diags = diagsFor(f.id);
+            @let err = formErrors()[spec.path.join('.')];
+            <div class="field" [class.field--na]="!fieldApplies" [class.field--locked]="spec.locked">
+              <label [for]="fid">{{ spec.label }}</label>
+              @if (!f.representable) {
+                <p class="so">Written in a form the editor cannot show — <button type="button" class="link" (click)="revealSource.emit(sourceLine(f.path))">edit it in the source</button>.</p>
+              } @else if (spec.locked) {
+                <input class="input" [id]="fid" [value]="f.effective" readonly [attr.aria-describedby]="fid + '-h'" />
+              } @else if (spec.kind === 'enum') {
+                <select class="input" [id]="fid" [disabled]="readOnly() || !fieldApplies" [attr.aria-describedby]="fid + '-h'"
+                        [attr.aria-invalid]="!!err || diags.length > 0" (change)="commitField(spec, $any($event.target).value)">
+                  @if (!spec.required) {
+                    <option value="" [selected]="!f.present || f.value === null">{{ spec.nullable && spec.default === undefined ? '(none)' : '(default: ' + inheritedText(spec) + ')' }}</option>
+                  }
+                  @for (o of options(spec); track o) { <option [value]="o" [selected]="f.present && f.value === o">{{ o }}</option> }
+                  @if (f.present && f.value && !options(spec).includes($any(f.value))) { <option [value]="f.value" selected>{{ f.value }} (not supported)</option> }
+                </select>
+              } @else {
+                <input
+                  class="input"
+                  [id]="fid"
+                  [type]="spec.kind === 'integer' || spec.kind === 'number' ? 'number' : spec.kind === 'date' ? 'datetime-local' : 'text'"
+                  [attr.step]="spec.kind === 'integer' ? 1 : (spec.step ?? 'any')"
+                  [attr.min]="spec.min ?? null"
+                  [attr.max]="spec.max ?? null"
+                  [value]="inputValue(f)"
+                  [placeholder]="f.present ? '' : (inheritedText(spec) ? 'inherits ' + inheritedText(spec) : '')"
+                  [readOnly]="readOnly()"
+                  [disabled]="!fieldApplies"
+                  [attr.aria-describedby]="fid + '-h'"
+                  [attr.aria-invalid]="!!err || diags.length > 0"
+                  (change)="commitField(spec, $any($event.target).value)"
+                />
+              }
+              <div class="meta" [id]="fid + '-h'">
+                @if (f.present) {
+                  <span class="badge badge--explicit">explicit</span>
+                  @if (!spec.required && !spec.locked && !readOnly() && (spec.default !== undefined || spec.nullable)) {
+                    <button type="button" class="link" (click)="resetField(spec)" [attr.aria-label]="'Reset ' + spec.label + ' to the default'">reset to default</button>
+                  }
+                } @else if (inheritedText(spec)) {
+                  <span class="badge">inherited: {{ inheritedText(spec) }}</span>
+                }
+                @if (spec.kind === 'date') { <span class="muted">UTC</span> }
+                <span class="help">{{ spec.help }}@if (!fieldApplies) { (does not apply to this target) }</span>
+              </div>
+              @if (err) { <p class="err" role="alert">{{ err }}</p> }
+              @for (d of diags; track $index) { <p [class]="'diag diag--' + d.severity">{{ d.message }}</p> }
+              @if (f.problem && !err && !diags.length) { <p class="err">{{ f.problem }}</p> }
+            </div>
+          }
+        }
+      </div>
+
+      @if (s.id === 'target') {
+        <div class="preview-slot">
+          <ng-content select="[rsTargetPreview]" />
+        </div>
+      }
+      @if (s.id === 'validation') {
+        <p class="muted small">
+          Effective purge: {{ effectivePurge() ?? '—' }} bars (the larger of purge and the target horizon; labels are also checked by their actual resolution time).
+        </p>
+        <app-rs-fold-timeline
+          [fromUtc]="datasetRange().from"
+          [toUtc]="datasetRange().to"
+          [folds]="validationFolds()"
+          [holdoutFromUtc]="datasetRange().holdout"
+        />
+      }
+      @if (s.id === 'evaluation') {
+        <p class="muted small" role="status">
+          Experiment budget: {{ candidateCount().sets }} feature set(s) × {{ candidateCount().configs }} learner configuration(s) =
+          <strong>{{ candidateCount().total }}</strong> candidate(s); maxTrials is {{ fieldsByPath()['evaluation.maxTrials']?.effective }}.
+        </p>
+      }
+    </fieldset>
+
+    <!-- Feature sets go right after the dataset; learners after the target. -->
+    @if (s.id === 'dataset') {
+      <fieldset class="sec">
+        <legend>Feature sets @if (diagsFor('field:features.sets').length) { <span class="flag" aria-label="has problems">⚠</span> }</legend>
+        <p class="muted small">Sets are compared on identical rows; each lists titled plots of the feature program. Up to {{ limits.featureSets }} sets of {{ limits.featuresPerSet }} outputs.</p>
+        @if (!m.featureSetsRepresentable) {
+          <p class="so">features.sets is written in a form the editor cannot show — edit it in the source.</p>
+        } @else {
+          @for (set of m.featureSets; track set.id) {
+            <div class="item" role="group" [attr.aria-label]="'Feature set ' + set.name">
+              <div class="row">
+                <label class="inline">
+                  Name
+                  <input class="input" [value]="set.name" [readOnly]="readOnly()" (change)="renameSet(set, $any($event.target).value)" />
+                </label>
+                @if (!readOnly()) { <button type="button" class="link danger" (click)="removeSet(set)">Remove set</button> }
+              </div>
+              @if (!set.representable) {
+                <p class="so">This set is written in a form the editor cannot show (kept as written).</p>
+              } @else {
+                <div class="outs" role="group" [attr.aria-label]="'Outputs of ' + set.name">
+                  @for (o of allOutputs(); track o) {
+                    @let inProgram = featureOutputs().includes(o);
+                    <span class="out">
+                      <label>
+                        <input type="checkbox" [checked]="set.outputs?.includes(o)" [disabled]="readOnly()" (change)="toggleOutput(set, o, $any($event.target).checked)" />
+                        <code>{{ o }}</code>
+                      </label>
+                      @if (!inProgram) { <span class="warn small">not in the program</span> }
+                      <button type="button" class="link small" (click)="openFeature.emit(o)" [attr.aria-label]="'Open the definition of ' + o">definition</button>
+                    </span>
+                  } @empty {
+                    <span class="muted small">The feature program has no titled plot yet.</span>
+                  }
+                </div>
+              }
+              @if (formErrors()[set.id]) { <p class="err" role="alert">{{ formErrors()[set.id] }}</p> }
+              @for (d of diagsFor(set.id); track $index) { <p [class]="'diag diag--' + d.severity">{{ d.message }}</p> }
+            </div>
+          }
+          @if (!readOnly()) {
+            <div class="row add">
+              <label class="inline">New set <input class="input" placeholder="candidate" [value]="newSetName()" (input)="newSetName.set($any($event.target).value)" /></label>
+              <button type="button" class="btn" (click)="addSet()" [disabled]="m.featureSets.length >= limits.featureSets">Add feature set</button>
+            </div>
+            @if (formErrors()['features.new']) { <p class="err" role="alert">{{ formErrors()['features.new'] }}</p> }
+          }
+        }
+      </fieldset>
+    }
+
+    @if (s.id === 'target') {
+      <fieldset class="sec">
+        <legend>Learners @if (diagsFor('field:learners').length) { <span class="flag">⚠</span> }</legend>
+        <p class="muted small">Only the parameters a learner type takes are offered; a blank value inherits the learner default. 1–{{ limits.learners }} learners.</p>
+        @if (!m.learnersRepresentable) {
+          <p class="so">learners is written in a form the editor cannot show — edit it in the source.</p>
+        } @else {
+          @for (l of m.learners; track l.id; let first = $first; let last = $last) {
+            @let ls = spec(l.type);
+            <div class="item" role="group" [attr.aria-label]="'Learner ' + (l.learnerId || l.index + 1)">
+              <div class="row">
+                <label class="inline">Id <input class="input" [value]="l.learnerId" [readOnly]="readOnly() || !l.representable" (change)="renameLearnerTo(l, $any($event.target).value)" /></label>
+                <label class="inline">
+                  Type
+                  <select class="input" [disabled]="readOnly() || !l.representable" (change)="changeType(l, $any($event.target).value)">
+                    @if (!ls) { <option [value]="l.type" selected>{{ l.type || '(missing)' }} — unknown</option> }
+                    @for (sp of specs(); track sp.type) { <option [value]="sp.type" [selected]="sp.type === l.type">{{ sp.type }}</option> }
+                  </select>
+                </label>
+                @if (!readOnly()) {
+                  <span class="tools">
+                    <button type="button" class="btn sm" [disabled]="first" (click)="move(l, -1)" [attr.aria-label]="'Move ' + l.learnerId + ' up'">↑</button>
+                    <button type="button" class="btn sm" [disabled]="last" (click)="move(l, 1)" [attr.aria-label]="'Move ' + l.learnerId + ' down'">↓</button>
+                    <button type="button" class="link danger" (click)="removeLearnerAt(l)">Remove</button>
+                  </span>
+                }
+              </div>
+              @if (ls) {
+                <p class="muted small">{{ ls.description }}</p>
+                <div class="grid">
+                  @for (p of ls.parameters; track p.name) {
+                    @let pid = l.id + '-' + p.name;
+                    @let explicit = paramValue(l, p.name) !== '';
+                    <div class="field">
+                      <label [for]="pid">{{ p.name }}</label>
+                      <input class="input" type="number" [id]="pid" [attr.step]="p.type === 'integer' ? 1 : 'any'" [attr.min]="p.min" [attr.max]="p.max"
+                             [value]="paramValue(l, p.name)" [placeholder]="'inherits ' + p.default" [readOnly]="readOnly()"
+                             [attr.aria-describedby]="pid + '-h'" (change)="commitParam(l, p, $any($event.target).value)" />
+                      <div class="meta" [id]="pid + '-h'">
+                        @if (explicit) {
+                          <span class="badge badge--explicit">explicit</span>
+                          @if (!readOnly()) { <button type="button" class="link" (click)="commitParam(l, p, '')">reset to default</button> }
+                        } @else { <span class="badge">inherited: {{ p.default }}</span> }
+                        <span class="help">{{ p.description }} ({{ p.min }}–{{ p.max }})</span>
+                      </div>
+                      @if (formErrors()[l.id + '.' + p.name]) { <p class="err" role="alert">{{ formErrors()[l.id + '.' + p.name] }}</p> }
+                    </div>
+                  }
+                </div>
+                @for (bad of l.incompatible; track bad) {
+                  <p class="warn small">
+                    {{ bad }} = {{ paramValue(l, bad) }} is not a {{ l.type }} parameter (the engine refuses it).
+                    @if (!readOnly()) { <button type="button" class="link" (click)="removeIncompatible(l, bad)">Remove it</button> }
+                  </p>
+                }
+                <!-- Bounded search -->
+                @if (l.searchSourceOnly) {
+                  <p class="so">This learner's search is written in a form the editor cannot show (kept as written).</p>
+                } @else {
+                  <label class="inline chk">
+                    <input type="checkbox" [checked]="!!l.search" [disabled]="readOnly()" (change)="toggleSearch(l, $any($event.target).checked)" />
+                    Search over parameters (variants {{ l.learnerId }}.1, .2 … scored on the same folds — exploratory)
+                  </label>
+                  @if (l.search; as sr) {
+                    <div class="grid search">
+                      <div class="field">
+                        <label [for]="l.id + '-mode'">Mode</label>
+                        <select class="input" [id]="l.id + '-mode'" [disabled]="readOnly()" (change)="commitSearchMode(l, $any($event.target).value)">
+                          <option value="grid" [selected]="sr.mode === 'grid'">grid (every combination)</option>
+                          <option value="random" [selected]="sr.mode === 'random'">random (seeded sample)</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label [for]="l.id + '-budget'">Budget (variants)</label>
+                        <input class="input" type="number" step="1" min="1" [attr.max]="limits.searchBudget" [id]="l.id + '-budget'"
+                               [value]="sr.budget ?? ''" [placeholder]="sr.mode === 'grid' ? 'cap ' + limits.searchBudget : 'required'"
+                               [readOnly]="readOnly()" (change)="commitSearchBudget(l, $any($event.target).value)" />
+                        @if (formErrors()[l.id + '.search.budget']) { <p class="err" role="alert">{{ formErrors()[l.id + '.search.budget'] }}</p> }
+                      </div>
+                      @for (p of ls.parameters; track p.name) {
+                        <div class="field">
+                          <label [for]="l.id + '-s-' + p.name">{{ p.name }} values</label>
+                          <input class="input" [id]="l.id + '-s-' + p.name" [value]="searchValues(l, p.name)" placeholder="e.g. 2, 3, 4"
+                                 [readOnly]="readOnly()" (change)="commitSearchValues(l, p, $any($event.target).value)" />
+                          @if (formErrors()[l.id + '.search.' + p.name]) { <p class="err" role="alert">{{ formErrors()[l.id + '.search.' + p.name] }}</p> }
+                        </div>
+                      }
+                    </div>
+                  }
+                }
+              } @else {
+                <p class="warn small">Unknown learner type “{{ l.type }}”: choose one of {{ specTypes() }}.</p>
+              }
+              @if (formErrors()[l.id]) { <p class="err" role="alert">{{ formErrors()[l.id] }}</p> }
+              @for (d of diagsFor(l.id); track $index) { <p [class]="'diag diag--' + d.severity"><code>{{ d.path }}</code> {{ d.message }}</p> }
+            </div>
+          }
+          @if (!readOnly()) {
+            <div class="row add">
+              <label class="inline">
+                New learner
+                <select class="input" (change)="newLearnerType.set($any($event.target).value)">
+                  @for (sp of specs(); track sp.type) { <option [value]="sp.type" [selected]="sp.type === newLearnerType()">{{ sp.type }}</option> }
+                </select>
+              </label>
+              <button type="button" class="btn" (click)="addLearnerOfType()" [disabled]="m.learners.length >= limits.learners">Add learner</button>
+            </div>
+            @if (formErrors()['learners.new']) { <p class="err" role="alert">{{ formErrors()['learners.new'] }}</p> }
+          }
+        }
+      </fieldset>
+    }
+
+    @if (s.id === 'evaluation') {
+      <fieldset class="sec">
+        <legend>Ensembles (fixed-weight blends)</legend>
+        <p class="muted small">Blends calibrated scores of one feature set's candidates; no fitting, so a blend never sees a test label.</p>
+        @if (!m.ensemblesRepresentable) {
+          <p class="so">ensembles is written in a form the editor cannot show — edit it in the source.</p>
+        } @else {
+          @for (e of m.ensembles; track e.id) {
+            <div class="item" role="group" [attr.aria-label]="'Ensemble ' + e.ensembleId">
+              @if (!e.representable) {
+                <p class="so">Written in a form the editor cannot show (kept as written).</p>
+              } @else {
+                <div class="row">
+                  <label class="inline">Id <input class="input" [value]="e.ensembleId" [readOnly]="readOnly()" (change)="commitEnsemble(e, 'id', $any($event.target).value)" /></label>
+                  <label class="inline">
+                    Feature set
+                    <select class="input" [disabled]="readOnly()" (change)="commitEnsemble(e, 'featureSet', $any($event.target).value)">
+                      @for (n of setNames(); track n) { <option [value]="n" [selected]="n === e.featureSet">{{ n }}</option> }
+                      @if (!setNames().includes(e.featureSet)) { <option [value]="e.featureSet" selected>{{ e.featureSet }} (unknown)</option> }
+                    </select>
+                  </label>
+                  @if (!readOnly()) { <button type="button" class="link danger" (click)="removeEnsembleAt(e)">Remove</button> }
+                </div>
+                <div class="outs" role="group" [attr.aria-label]="'Members of ' + e.ensembleId">
+                  @for (c of ensembleCandidates(); track c) {
+                    <label class="out"><input type="checkbox" [checked]="e.members.includes(c)" [disabled]="readOnly()" (change)="toggleMember(e, c, $any($event.target).checked)" /> <code>{{ c }}</code></label>
+                  }
+                </div>
+                <label class="inline">
+                  Weights (member order; blank = equal)
+                  <input class="input" [value]="e.weights?.join(', ') ?? ''" placeholder="e.g. 0.7, 0.3" [readOnly]="readOnly()" (change)="commitWeights(e, $any($event.target).value)" />
+                </label>
+                @if (formErrors()[e.id + '.weights']) { <p class="err" role="alert">{{ formErrors()[e.id + '.weights'] }}</p> }
+              }
+              @if (formErrors()[e.id]) { <p class="err" role="alert">{{ formErrors()[e.id] }}</p> }
+              @for (d of diagsFor(e.id); track $index) { <p [class]="'diag diag--' + d.severity">{{ d.message }}</p> }
+            </div>
+          }
+          @if (!readOnly()) {
+            <button type="button" class="btn" (click)="addEnsembleNow()" [disabled]="m.ensembles.length >= limits.ensembles">Add ensemble</button>
+            @if (formErrors()['ensembles.new']) { <p class="err" role="alert">{{ formErrors()['ensembles.new'] }}</p> }
+          }
+        }
+      </fieldset>
+
+      <fieldset class="sec">
+        <legend>Event studies (exploratory)</legend>
+        <p class="muted small">What happens after bars a feature-program output marks (non-zero), against every other decision bar; development data only.</p>
+        @if (!m.eventStudiesRepresentable) {
+          <p class="so">eventStudies is written in a form the editor cannot show — edit it in the source.</p>
+        } @else {
+          @for (e of m.eventStudies; track e.id) {
+            <div class="item" role="group" [attr.aria-label]="'Event study ' + e.eventStudyId">
+              @if (!e.representable) {
+                <p class="so">Written in a form the editor cannot show (kept as written).</p>
+              } @else {
+                <div class="row">
+                  <label class="inline">Id <input class="input" [value]="e.eventStudyId" [readOnly]="readOnly()" (change)="commitEvent(e, 'id', $any($event.target).value)" /></label>
+                  <label class="inline">
+                    Event output
+                    <select class="input" [disabled]="readOnly()" (change)="commitEvent(e, 'event', $any($event.target).value)">
+                      @for (o of featureOutputs(); track o) { <option [value]="o" [selected]="o === e.event">{{ o }}</option> }
+                      @if (!featureOutputs().includes(e.event)) { <option [value]="e.event" selected>{{ e.event }} (not in the program)</option> }
+                    </select>
+                  </label>
+                  <label class="inline">
+                    Side
+                    <select class="input" [disabled]="readOnly()" (change)="commitEvent(e, 'side', $any($event.target).value)">
+                      <option value="long" [selected]="e.side === 'long'">long</option>
+                      <option value="short" [selected]="e.side === 'short'">short</option>
+                    </select>
+                  </label>
+                  <label class="inline">
+                    Horizons (bars)
+                    <input class="input" [value]="e.horizons.join(', ')" [readOnly]="readOnly()" (change)="commitHorizons(e, $any($event.target).value)" />
+                  </label>
+                  <label class="inline">
+                    Counting
+                    <select class="input" [disabled]="readOnly()" (change)="commitOnset(e, $any($event.target).value)">
+                      <option value="default" [selected]="e.onset === null">(default: onset only)</option>
+                      <option value="true" [selected]="e.onset === true">onset only</option>
+                      <option value="false" [selected]="e.onset === false">every marked bar</option>
+                    </select>
+                  </label>
+                  @if (!readOnly()) { <button type="button" class="link danger" (click)="removeEventStudyAt(e)">Remove</button> }
+                </div>
+                @if (formErrors()[e.id + '.horizons']) { <p class="err" role="alert">{{ formErrors()[e.id + '.horizons'] }}</p> }
+              }
+              @for (d of diagsFor(e.id); track $index) { <p [class]="'diag diag--' + d.severity">{{ d.message }}</p> }
+            </div>
+          }
+          @if (!readOnly()) {
+            <button type="button" class="btn" (click)="addEventStudyNow()" [disabled]="m.eventStudies.length >= limits.eventStudies">Add event study</button>
+            @if (formErrors()['events.new']) { <p class="err" role="alert">{{ formErrors()['events.new'] }}</p> }
+          }
+        }
+      </fieldset>
+    }
+  }
+
+  <!-- ── Source-only nodes ── -->
+  <section class="sec so-list" aria-labelledby="rs-so-title">
+    <h4 id="rs-so-title">Source-only nodes ({{ m.sourceOnly.length }})</h4>
+    @if (m.sourceOnly.length) {
+      <p class="muted small">These parts of the document cannot be edited in the forms. They are kept byte for byte by every visual edit.</p>
+      <ul class="plain">
+        @for (n of m.sourceOnly; track n.id) {
+          <li>
+            <div><code>{{ n.enginePath }}</code> — {{ n.reason }}</div>
+            <pre class="code">{{ n.text }}</pre>
+            <button type="button" class="link" (click)="revealSource.emit(n.line)">Show in the source (line {{ n.line }})</button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="muted small">None: every node of the document is editable here.</p>
+    }
+  </section>
+}

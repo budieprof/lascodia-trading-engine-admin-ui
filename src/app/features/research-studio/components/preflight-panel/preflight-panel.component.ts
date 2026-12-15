@@ -1,0 +1,437 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import type { Subscription } from 'rxjs';
+
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
+import { errorText } from '@features/iam/iam.logic';
+
+import { ResearchStudioApiService } from '../../research-studio-api.service';
+import type { ResearchPreflight } from '../../research-studio.types';
+import { newIdempotencyKey } from '../../research-studio.logic';
+import { FoldTimelineComponent } from '../fold-timeline/fold-timeline.component';
+
+/**
+ * The run preflight (plan §9 `POST /preflight`, "preflight panel before submitting"): freeze the draft as a revision
+ * (with an optional note that names the version), resolve its plan — folds, candidates, fits, the data per symbol up
+ * to the development cutoff, holdout state, an estimate, the organisation's active runs and every refusal — and only
+ * then submit, carrying the plan digest so the engine runs exactly what was shown (a changed plan or expired digest is
+ * refused and the panel checks again).
+ */
+@Component({
+  selector: 'app-rs-preflight-panel',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DatePipe, FormsModule, ModalA11yDirective, FoldTimelineComponent],
+  template: `
+    <div class="backdrop" aria-hidden="true"></div>
+    <div
+      class="dlg"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rs-pf-title"
+      appModalA11y
+      (dismiss)="close()"
+    >
+      <header class="head">
+        <h3 id="rs-pf-title">Freeze and run</h3>
+        <button type="button" class="btn" (click)="close()" aria-label="Close">×</button>
+      </header>
+
+      @if (revisionId() === null) {
+        <p>
+          The draft is frozen as an immutable revision first. A queued run always executes that
+          revision, whatever happens to the draft afterwards.
+        </p>
+        <label class="col">
+          Revision note (optional — names this version, e.g. “horizon 48, compression v2”)
+          <input
+            class="input"
+            data-autofocus
+            maxlength="1000"
+            [ngModel]="note()"
+            (ngModelChange)="note.set($event)"
+            (keydown.enter)="freezeRequested.emit(note().trim() || null)"
+          />
+        </label>
+        @if (freezeError()) {
+          <p class="err" role="alert">{{ freezeError() }}</p>
+        }
+        <div class="actions">
+          <button type="button" class="btn" (click)="close()">Cancel</button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="freezing()"
+            (click)="freezeRequested.emit(note().trim() || null)"
+          >
+            {{ freezing() ? 'Freezing…' : 'Freeze and check the plan' }}
+          </button>
+        </div>
+      } @else {
+        @if (loading()) {
+          <p role="status">Resolving the plan…</p>
+        }
+        @if (error()) {
+          <p class="err" role="alert">{{ error() }}</p>
+        }
+        @if (preflight(); as p) {
+          <p class="muted small">
+            Revision {{ p.revisionNumber }} · plan digest <code>{{ digestShort() }}</code> valid
+            until {{ p.expiresAtUtc | date: 'HH:mm:ss' }}
+            @if (expired()) {
+              — <strong class="warn">expired</strong>
+            }
+          </p>
+          <section aria-labelledby="rs-pf-plan">
+            <h4 id="rs-pf-plan">Plan</h4>
+            <p>
+              {{ p.plan.candidates }} candidate configuration(s) × {{ p.plan.folds.length }} fold(s)
+              = <strong>{{ p.plan.outerFits }} fits</strong>, plus
+              {{ p.plan.baselineFits }} baseline and {{ p.plan.calibrationFits }} calibration fits.
+              Development data ends {{ p.plan.developmentCutoffUtc | date: 'd MMM y' : 'UTC' }};
+              loading from {{ p.plan.loadFromUtc | date: 'd MMM y' : 'UTC' }}.
+            </p>
+            <app-rs-fold-timeline
+              [fromUtc]="p.plan.folds[0]?.fitStartUtc ?? null"
+              [toUtc]="p.plan.developmentCutoffUtc"
+              [folds]="p.plan.folds"
+            />
+          </section>
+          <section aria-labelledby="rs-pf-data">
+            <h4 id="rs-pf-data">Data per symbol (closed bars before the cutoff)</h4>
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th scope="col">Symbol</th>
+                  <th scope="col">Bars</th>
+                  <th scope="col">First</th>
+                  <th scope="col">Last</th>
+                  <th scope="col">Enough?</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (d of p.data; track d.symbol) {
+                  <tr>
+                    <th scope="row">{{ d.symbol }} {{ d.timeframe }}</th>
+                    <td>{{ d.barsAvailable }}</td>
+                    <td>{{ d.firstBarUtc ? (d.firstBarUtc | date: 'd MMM y' : 'UTC') : '—' }}</td>
+                    <td>
+                      {{ d.lastBarUtc ? (d.lastBarUtc | date: 'd MMM y, HH:mm' : 'UTC') : '—' }}
+                    </td>
+                    <td [class]="d.enough ? 'ok' : 'err'">
+                      {{ d.enough ? 'yes' : 'no — missing data' }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </section>
+          <section aria-labelledby="rs-pf-res">
+            <h4 id="rs-pf-res">Resources and holdout</h4>
+            <ul class="plain">
+              <li>Estimate: {{ estimateText(p) }}</li>
+              <li>
+                Active runs in the organisation: {{ p.activeRunsInOrganisation }} of
+                {{ p.maxActiveRuns }}
+              </li>
+              <li>
+                Holdout:
+                {{
+                  p.holdoutSpent
+                    ? 'spent for this study family (final evaluation used)'
+                    : p.holdoutReserved
+                      ? 'reserved'
+                      : 'not yet spent'
+                }}
+                — development runs never read it.
+              </li>
+            </ul>
+          </section>
+          @if (p.refusals.length) {
+            <section class="refuse" role="alert" aria-labelledby="rs-pf-ref">
+              <h4 id="rs-pf-ref">Not runnable as it stands</h4>
+              <ul>
+                @for (r of p.refusals; track $index) {
+                  <li>{{ r }}</li>
+                }
+              </ul>
+            </section>
+          }
+        }
+        @if (submitMessage()) {
+          <p class="err" role="alert">{{ submitMessage() }}</p>
+        }
+        <div class="actions">
+          <button type="button" class="btn" (click)="close()">Close (keep the revision)</button>
+          <button type="button" class="btn" [disabled]="loading()" (click)="load()">
+            Check again
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            data-autofocus
+            [disabled]="!canSubmit()"
+            (click)="submit()"
+            [title]="!canRun() ? 'Running needs studio.run' : ''"
+          >
+            {{ submitting() ? 'Queuing…' : 'Run revision ' + (preflight()?.revisionNumber ?? '') }}
+          </button>
+        </div>
+      }
+    </div>
+  `,
+  styles: [
+    `
+      .backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.35);
+        z-index: 1000;
+      }
+      .dlg {
+        position: fixed;
+        z-index: 1001;
+        top: 5vh;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(760px, 95vw);
+        max-height: 90vh;
+        overflow: auto;
+        background: var(--bg-primary, var(--bg-secondary, #fff));
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px 16px;
+        font-size: 0.86rem;
+        box-shadow: var(--shadow-lg, 0 10px 30px rgba(0, 0, 0, 0.25));
+      }
+      .head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      h3 {
+        margin: 0;
+        font-size: 1.05rem;
+      }
+      h4 {
+        margin: 12px 0 4px;
+        font-size: 0.88rem;
+      }
+      .col {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 8px 0;
+      }
+      .input {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 8px;
+        background: transparent;
+        color: inherit;
+      }
+      .btn {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 10px;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+      }
+      .btn-primary {
+        background: var(--accent, #0071e3);
+        color: var(--accent-contrast, #fff);
+        border-color: transparent;
+      }
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        margin-top: 12px;
+      }
+      .muted {
+        color: var(--text-tertiary);
+      }
+      .small {
+        font-size: 0.78rem;
+      }
+      .ok {
+        color: var(--profit);
+      }
+      .err {
+        color: var(--loss);
+      }
+      .warn {
+        color: var(--warning, #ff9500);
+      }
+      .refuse {
+        border: 1px solid var(--loss);
+        border-radius: 8px;
+        padding: 6px 10px;
+        margin-top: 8px;
+      }
+      .plain {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 3px;
+      }
+      .tbl {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.8rem;
+      }
+      .tbl th,
+      .tbl td {
+        text-align: left;
+        padding: 3px 6px;
+        border-bottom: 1px solid var(--border);
+      }
+    `,
+  ],
+})
+export class PreflightPanelComponent {
+  private readonly api = inject(ResearchStudioApiService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  readonly studyId = input.required<number>();
+  /** Null until the parent has frozen the draft. */
+  readonly revisionId = input<number | null>(null);
+  readonly freezing = input(false);
+  readonly freezeError = input<string | null>(null);
+  readonly canRun = input(true);
+
+  readonly freezeRequested = output<string | null>();
+  readonly submitted = output<{ runId: number; message: string }>();
+  readonly closed = output<void>();
+
+  readonly note = signal('');
+  readonly preflight = signal<ResearchPreflight | null>(null);
+  readonly loading = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly submitting = signal(false);
+  readonly submitMessage = signal<string | null>(null);
+  private readonly now = signal(Date.now());
+  /** One key per deliberate submission of one revision: a retry of the same click is the same run. */
+  private idempotency: { revisionId: number; key: string } | null = null;
+  private sub: Subscription | null = null;
+  private readonly clock = setInterval(() => this.now.set(Date.now()), 1000);
+
+  readonly expired = computed(() => {
+    const p = this.preflight();
+    return !!p && Date.parse(p.expiresAtUtc) <= this.now();
+  });
+  readonly digestShort = computed(() => {
+    const d = this.preflight()?.planDigest ?? '';
+    const hash = d.split('.')[1] ?? d;
+    return hash.slice(0, 12);
+  });
+  readonly canSubmit = computed(() => {
+    const p = this.preflight();
+    return (
+      !!p &&
+      this.canRun() &&
+      !this.submitting() &&
+      !this.loading() &&
+      !this.expired() &&
+      p.refusals.length === 0
+    );
+  });
+
+  constructor() {
+    effect(() => {
+      const rev = this.revisionId();
+      untracked(() => {
+        if (rev != null) this.load();
+      });
+    });
+    this.destroyRef.onDestroy(() => {
+      clearInterval(this.clock);
+      this.sub?.unsubscribe();
+    });
+  }
+
+  estimateText(p: ResearchPreflight): string {
+    if (p.estimatedSeconds == null)
+      return 'no estimate yet (this study has no completed run with fits)';
+    const s = p.estimatedSeconds;
+    const t =
+      s < 90
+        ? `${Math.round(s)} s`
+        : s < 5400
+          ? `${Math.round(s / 60)} min`
+          : `${(s / 3600).toFixed(1)} h`;
+    return `about ${t} (${p.estimatedSecondsPerFit?.toFixed(1)} s per fit, from this study's recent runs; reused fits are faster)`;
+  }
+
+  load(): void {
+    const rev = this.revisionId();
+    if (rev == null) return;
+    this.sub?.unsubscribe();
+    this.loading.set(true);
+    this.error.set(null);
+    this.sub = this.api.preflight(this.studyId(), rev).subscribe({
+      next: (r) => {
+        this.loading.set(false);
+        if (r.data) this.preflight.set(r.data);
+        else this.error.set(r.message ?? 'The plan could not be resolved.');
+      },
+      error: (e: unknown) => {
+        this.loading.set(false);
+        this.error.set(errorText(e, 'The plan could not be resolved.'));
+      },
+    });
+  }
+
+  submit(): void {
+    const p = this.preflight();
+    const rev = this.revisionId();
+    if (!p || rev == null || !this.canSubmit()) return;
+    if (!this.idempotency || this.idempotency.revisionId !== rev)
+      this.idempotency = { revisionId: rev, key: newIdempotencyKey() };
+    this.submitting.set(true);
+    this.submitMessage.set(null);
+    this.api.submitRun(this.studyId(), rev, this.idempotency.key, p.planDigest).subscribe({
+      next: (r) => {
+        this.submitting.set(false);
+        if (r.status && r.data) {
+          this.submitted.emit({ runId: r.data, message: r.message ?? 'Run queued.' });
+          return;
+        }
+        const msg = r.message ?? 'The run was not queued.';
+        this.submitMessage.set(msg);
+        // A changed plan or an expired digest: show the new plan before anything runs.
+        if (/preflight|plan|expired/i.test(msg)) {
+          this.idempotency = null;
+          this.load();
+        }
+      },
+      error: (e: unknown) => {
+        this.submitting.set(false);
+        this.submitMessage.set(errorText(e, 'The run was not queued.'));
+      },
+    });
+  }
+
+  close(): void {
+    this.closed.emit();
+  }
+}

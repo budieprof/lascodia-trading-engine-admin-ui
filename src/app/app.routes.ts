@@ -351,6 +351,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'research-studio',
+        canActivate: [canAccessPath('research-studio')],
+        data: { breadcrumb: 'Research Studio' },
+        loadChildren: () =>
+          import('@features/research-studio/research-studio.routes').then((m) => m.RESEARCH_STUDIO_ROUTES),
+      },
+      {
         path: 'ml-models',
         canActivate: [canAccessPath('ml-models')],
         data: { breadcrumb: 'ML Models' },

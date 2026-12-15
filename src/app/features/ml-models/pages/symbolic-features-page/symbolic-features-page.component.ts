@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { StudioEntryLinkComponent } from '@features/research-studio/components/entry-link/studio-entry-link.component';
 import { catchError, finalize, forkJoin, map, of } from 'rxjs';
 
 import { MLModelsService } from '@core/services/ml-models.service';
@@ -144,6 +145,7 @@ export function renderExpression(json: string): string | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     BackdropClickDirective,
+    StudioEntryLinkComponent,
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -164,6 +166,7 @@ export function renderExpression(json: string): string | null {
         subtitle="Genetic-programming mined feature expressions; promote drives V8 pipeline pickup"
       >
         <a routerLink="/ml-models" class="btn btn-secondary">← ML Models</a>
+        <app-rs-entry-link [entry]="{ source: 'symbolic-features' }" label="Research Studio" />
         <app-refresh-button
           [refreshing]="resource.refreshing() || census.refreshing()"
           (refresh)="resource.refresh(); census.refresh()"
@@ -332,6 +335,11 @@ export function renderExpression(json: string): string | null {
                         <button type="button" class="link" (click)="toggleExpand(f.id)">
                           {{ expandedId() === f.id ? 'Hide' : 'Inspect' }}
                         </button>
+                        <app-rs-entry-link
+                          variant="link"
+                          label="Study in Research Studio"
+                          [entry]="{ source: 'symbolic-features', symbol: f.symbol, timeframe: f.timeframe, featureId: f.id, formula: formula(f) ?? f.name }"
+                        />
                         @if (f.status === 'Candidate') {
                           <button type="button" class="action ok" (click)="ask('promote', f)">
                             Promote
