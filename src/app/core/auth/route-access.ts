@@ -62,6 +62,12 @@ export const ROUTE_ACCESS = {
   'market-data/entitlements': { anyOf: [P.PlatformDataManage], staffOnly: true }, // GET admin/md/entitlements
   'market-data/usage': { anyOf: [P.PlatformUsageRead], staffOnly: true }, // GET admin/md/usage
   'market-data/sources': { anyOf: [P.PlatformDataManage], staffOnly: true }, // GET admin/md/sources
+  // Market-data integrity (2026-12-14): live-price fallback + stream reconciliation. Platform keys the engine honours only
+  // for platform staff and in House (it strips them elsewhere), so the key alone gates — a House Operator holds it without
+  // being "platform staff". Every change is platform.marketdata.integrity.manage, gated on the page.
+  'market-data/integrity': rule(P.PlatformMarketdataIntegrityRead), // GET admin/md/live-price-fallback/state
+  // Accepted data gaps (2026-12-14): one key for list, add and remove (GET/POST/DELETE admin/md/accepted-gaps).
+  'market-data/accepted-gaps': rule(P.PlatformDataGapsManage),
   // Subscriber declarations (multi-asset WS8 8.2): a person's own (marketdata.read) and staff review.
   'market-data/declarations': rule(P.MarketdataRead), // GET md/declarations/me
   // Multi-asset WS7 7.10: the non-FX candle builder's state.

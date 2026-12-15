@@ -92,6 +92,11 @@ const OPERATOR: readonly PermissionKey[] = [
   P.PlatformResearchManage,
   P.PlatformDataManage,
   P.PlatformInfrastructureManage,
+  // 2026-12-14: accepting verified broker data holes (narrow; held wherever platform.data.manage is).
+  P.PlatformDataGapsManage,
+  // 2026-12-14: market-data integrity — the live-price fallback and the stream reconciliation.
+  P.PlatformMarketdataIntegrityRead,
+  P.PlatformMarketdataIntegrityManage,
   // Multi-tenancy Phase 7: the organisation's plan and usage.
   P.TenantUsageRead,
   // Billing (enterprise program billing-metering): metered usage, estimate and invoices.

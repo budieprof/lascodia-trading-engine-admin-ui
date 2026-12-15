@@ -274,6 +274,14 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Data entitlements', route: '/market-data/entitlements', icon: navIcon.KeyRound },
       { label: 'Data usage', route: '/market-data/usage', icon: navIcon.ChartColumnStacked },
       { label: 'Data sources', route: '/market-data/sources', icon: navIcon.RadioTower },
+      // Live-price fallback + stream reconciliation (2026-12-14).
+      { label: 'Data integrity', route: '/market-data/integrity', icon: navIcon.ShieldCheck },
+      // Verified broker holes validation treats as known closures (2026-12-14).
+      {
+        label: 'Accepted data gaps',
+        route: '/market-data/accepted-gaps',
+        icon: navIcon.SearchCheck,
+      },
       // Subscriber declarations review (multi-asset WS8 8.2).
       {
         label: 'Data declarations',

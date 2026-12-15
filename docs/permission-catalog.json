@@ -558,6 +558,15 @@
     "deprecated": false
   },
   {
+    "key": "platform.data.gaps.manage",
+    "category": "Platform staff",
+    "description": "Platform staff: list, accept and remove verified, unrecoverable broker data holes (symbol, timeframe or all, UTC range, reason) that backtest and walk-forward candle validation then treat as known closures. Every change is audited. Grants nothing else.",
+    "scopeable": false,
+    "stepUp": false,
+    "twoPerson": false,
+    "deprecated": false
+  },
+  {
     "key": "platform.data.manage",
     "category": "Platform staff",
     "description": "Platform staff: change platform market and reference data — currency pairs, economic events, the candle source and candle repairs, regime, microstructure, sentiment and news-intelligence backfills.",
@@ -642,6 +651,24 @@
     "key": "platform.infrastructure.manage",
     "category": "Platform staff",
     "description": "Platform staff: operate platform machinery — MT5 hosts and terminals, supervisor daemons, the event-bus dead-letter queue.",
+    "scopeable": false,
+    "stepUp": false,
+    "twoPerson": false,
+    "deprecated": false
+  },
+  {
+    "key": "platform.marketdata.integrity.manage",
+    "category": "Platform staff",
+    "description": "Platform staff: change the live-price fallback and stream-reconciliation settings, pause the fallback or pin a secondary source for a bounded time, run a reconciliation now, and acknowledge or resolve integrity violations. Every change needs a reason and is audited.",
+    "scopeable": false,
+    "stepUp": false,
+    "twoPerson": false,
+    "deprecated": false
+  },
+  {
+    "key": "platform.marketdata.integrity.read",
+    "category": "Platform staff",
+    "description": "Platform staff: see the live-price fallback (which symbols are served a secondary source's quote, the candidates and their divergence, the episode ledger, the settings) and the market-data stream reconciliation (runs, per-symbol checks, integrity violations).",
     "scopeable": false,
     "stepUp": false,
     "twoPerson": false,
