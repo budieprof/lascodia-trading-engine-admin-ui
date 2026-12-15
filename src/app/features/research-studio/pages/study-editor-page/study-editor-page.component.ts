@@ -20,15 +20,21 @@ import { PageHeaderComponent } from '@shared/components/page-header/page-header.
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import { TabsComponent, type TabItem } from '@shared/components/ui/tabs/tabs.component';
 import { PineEditorComponent } from '@features/scripting/components/pine-editor/pine-editor.component';
+import { errorText } from '@features/iam/iam.logic';
 
 import { ResearchStudioApiService } from '../../research-studio-api.service';
+import { NotebookTokenComponent } from '../../components/notebook-token/notebook-token.component';
 import {
   calibrationChartOptions,
   comparisonVerdict,
   coverageText,
   documentDiagnostics,
   errorCount,
+  eventHorizonRow,
+  eventStudyHeading,
   fmt,
+  isNotebooksDisabled,
+  isPooledStudy,
   isEnsembleTrial,
   isNegativeControl,
   isReleasableTrial,
@@ -42,9 +48,11 @@ import {
   releaseActions,
   replaySentences,
   signed,
+  studySymbols,
   type ReleaseAction,
 } from '../../research-studio.logic';
 import type {
+  RequestedNotebook,
   ReplayResult,
   ResearchHoldout,
   ResearchModelScore,
@@ -77,7 +85,17 @@ function prettyJson(json: string): string {
   selector: 'app-study-editor-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, KeyValuePipe, PageHeaderComponent, ChartCardComponent, TabsComponent, PineEditorComponent, LscCanDirective],
+  imports: [
+    FormsModule,
+    DatePipe,
+    KeyValuePipe,
+    PageHeaderComponent,
+    ChartCardComponent,
+    TabsComponent,
+    PineEditorComponent,
+    LscCanDirective,
+    NotebookTokenComponent,
+  ],
   templateUrl: './study-editor-page.component.html',
   styleUrl: './study-editor-page.component.scss',
 })
@@ -100,6 +118,8 @@ export class StudyEditorPageComponent implements OnInit {
   readonly isEnsembleTrial = isEnsembleTrial;
   readonly isNegativeControl = isNegativeControl;
   readonly isReleasableTrial = isReleasableTrial;
+  readonly eventHorizonRow = eventHorizonRow;
+  readonly eventStudyHeading = eventStudyHeading;
   readonly paramText = (p: { name: string; default: number; min: number; max: number }) =>
     `${p.name} ${p.default} [${p.min}–${p.max}]`;
 
@@ -365,6 +385,7 @@ export class StudyEditorPageComponent implements OnInit {
     this.api.run(runId).subscribe((r) => {
       if (!r.data) return;
       this.selectedRun.set(r.data);
+      this.loadRunSymbols(r.data.researchStudyRevisionId);
       const first = r.data.trials[0];
       if (first && !r.data.trials.some((t) => t.id === this.selectedTrialId())) this.selectTrial(first);
     });
@@ -545,11 +566,50 @@ export class StudyEditorPageComponent implements OnInit {
     });
   }
 
-  /** Freezes a development trial into a release (it starts Building) and opens the Releases tab. */
-  createRelease(t: ResearchStudyTrial, event?: Event): void {
+  /**
+   * The symbols of the selected run's frozen revision, primary first (falls back to the draft until the revision
+   * loads). A release of a pooled study scores ONE of them, so the release action asks which.
+   */
+  private readonly revisionSymbols = signal<{ revisionId: number; symbols: string[] } | null>(null);
+  readonly runSymbols = computed(() => {
+    const run = this.selectedRun();
+    const loaded = this.revisionSymbols();
+    if (run && loaded?.revisionId === run.researchStudyRevisionId) return loaded.symbols;
+    return studySymbols(this.studyJson());
+  });
+  readonly runIsPooled = computed(() => isPooledStudy(this.runSymbols()));
+  /** The trial whose release is waiting for a symbol choice (pooled studies only). */
+  readonly releasePick = signal<{ trialId: number; symbol: string } | null>(null);
+
+  private loadRunSymbols(revisionId: number): void {
+    if (this.revisionSymbols()?.revisionId === revisionId) return;
+    this.api.revision(revisionId).subscribe((r) => {
+      if (r.data) this.revisionSymbols.set({ revisionId, symbols: studySymbols(r.data.studyJson) });
+    });
+  }
+
+  /** "Release this trial": a pooled study first asks which symbol the release scores. */
+  startRelease(t: ResearchStudyTrial, event?: Event): void {
     event?.stopPropagation();
     if (!this.canRelease() || !isReleasableTrial(t)) return;
-    this.api.createRelease(t.id).subscribe({
+    if (this.runIsPooled()) {
+      this.releasePick.set({ trialId: t.id, symbol: this.runSymbols()[0] });
+      return;
+    }
+    this.createRelease(t);
+  }
+
+  setReleaseSymbol(symbol: string): void {
+    const p = this.releasePick();
+    if (p) this.releasePick.set({ ...p, symbol });
+  }
+
+  /** Freezes a development trial into a release (it starts Building) and opens the Releases tab. */
+  createRelease(t: ResearchStudyTrial, symbol: string | null = null, event?: Event): void {
+    event?.stopPropagation();
+    if (!this.canRelease() || !isReleasableTrial(t)) return;
+    this.releasePick.set(null);
+    this.api.createRelease(t.id, symbol).subscribe({
       next: (r) => {
         this.banner.set({ kind: r.status ? 'info' : 'error', text: r.message ?? (r.status ? 'Release queued.' : 'The release was not created.') });
         if (r.status && r.data) {
@@ -648,6 +708,36 @@ export class StudyEditorPageComponent implements OnInit {
   private stopReleasePolling(): void {
     if (this.releasePollTimer) clearInterval(this.releasePollTimer);
     this.releasePollTimer = null;
+  }
+
+  // ── Notebook (S9) ────────────────────────────────────────────────────────
+
+  readonly canNotebook = computed(() => this.auth.hasPermission(Permission.StudioNotebook));
+  readonly notebookBusy = signal(false);
+  /** The one-time answer of "Open in notebook" (its access token is never shown again). */
+  readonly issuedNotebook = signal<RequestedNotebook | null>(null);
+
+  /** Starts a managed notebook session bound to this study; notebooks switched off on the server is information, not an error. */
+  openInNotebook(): void {
+    if (!this.canNotebook() || this.notebookBusy()) return;
+    this.notebookBusy.set(true);
+    this.api.requestNotebook({ studyId: this.id() }).subscribe({
+      next: (r) => {
+        this.notebookBusy.set(false);
+        if (r.status && r.data) {
+          this.issuedNotebook.set(r.data);
+          this.banner.set({ kind: 'info', text: r.message ?? 'Notebook requested.' });
+        } else {
+          const msg = r.message ?? 'The notebook was not started.';
+          this.banner.set({ kind: isNotebooksDisabled(msg) ? 'info' : 'error', text: msg });
+        }
+      },
+      error: (e: unknown) => {
+        this.notebookBusy.set(false);
+        const msg = errorText(e, 'The notebook was not started.');
+        this.banner.set({ kind: isNotebooksDisabled(msg) ? 'info' : 'error', text: msg });
+      },
+    });
   }
 
   useTemplate(): void {

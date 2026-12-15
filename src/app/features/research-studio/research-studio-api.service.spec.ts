@@ -97,4 +97,29 @@ describe('ResearchStudioApiService', () => {
     svc.census();
     expect(api.get).toHaveBeenLastCalledWith('/research-studio/census', { silent: true });
   });
+
+  it('adds ?symbol= to a release only when a symbol is given', () => {
+    const { svc, api } = make();
+    svc.createRelease(41, 'GBPUSD');
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/trials/41/releases?symbol=GBPUSD', {}, { silent: true });
+    svc.createRelease(41, null);
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/trials/41/releases', {}, { silent: true });
+    svc.createRelease(41, '');
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/trials/41/releases', {}, { silent: true });
+  });
+
+  it('calls the notebook routes silently', () => {
+    const { svc, api } = make();
+    svc.requestNotebook({ studyId: 7, minutes: 60 });
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/notebooks', { studyId: 7, minutes: 60 }, { silent: true });
+
+    svc.requestNotebook();
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/notebooks', {}, { silent: true });
+
+    svc.myNotebooks();
+    expect(api.get).toHaveBeenLastCalledWith('/research-studio/notebooks', { silent: true });
+
+    svc.stopNotebook(12);
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/notebooks/12/stop', {}, { silent: true });
+  });
 });

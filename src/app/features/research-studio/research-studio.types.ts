@@ -305,6 +305,38 @@ export interface StudyRunSummary {
   warnings: string[];
   /** Bounded-search families (S8): size and best/worst skill of each searched learner, with a selection-bias note. */
   searches?: SearchFamilyResult[] | null;
+  /** Event studies (exploratory, development data): the move after marked bars against every other decision bar. */
+  eventStudies?: EventStudyResult[] | null;
+  /** Further symbols of a pooled (multi-asset) study, each with its own dataset summary; `dataset` is the primary. */
+  pooledDatasets?: DatasetSummary[] | null;
+}
+
+/** One horizon of an event study (engine `Core/EventStudy.cs`); moves are net R in ATRs. */
+export interface EventHorizonResult {
+  horizon: number;
+  events: number;
+  clusters: number;
+  eventMeanR: number | null;
+  eventHitRate: number | null;
+  others: number;
+  otherMeanR: number | null;
+  otherHitRate: number | null;
+  /** Event mean − other mean. */
+  delta: number | null;
+  /** Cluster-bootstrap 95% interval of the delta (null below 5 clusters). */
+  ciLow: number | null;
+  ciHigh: number | null;
+}
+
+export interface EventStudyResult {
+  id: string;
+  /** The feature-program output that marks events. */
+  event: string;
+  side: 'long' | 'short' | string;
+  /** Only the first bar of a run of non-zero values counts. */
+  onset: boolean;
+  horizons: EventHorizonResult[];
+  note: string;
 }
 
 /** One searched learner's family of variants (engine `Core/StudyAdvanced.cs`). */
@@ -356,6 +388,8 @@ export interface PredictionRow {
   netR: number;
   resolveIndex: number;
   outcome: string;
+  /** The row's symbol in a pooled study (absent for a single-instrument study). */
+  symbol?: string | null;
 }
 
 export interface TrialPredictions {
@@ -577,4 +611,40 @@ export interface ResearchTrialCensus {
   families: number;
   ledgers: ResearchLedger[];
   note: string;
+}
+
+// ── Managed notebooks (S9; engine `ResearchStudio/ResearchStudioNotebooks.cs`) ──
+
+export type NotebookStatus = 'Requested' | 'Starting' | 'Running' | 'Stopping' | 'Stopped' | 'Expired' | 'Failed';
+
+export interface NotebookSession {
+  id: number;
+  researchStudyId: number | null;
+  status: NotebookStatus | string;
+  requestedBy: string;
+  image: string;
+  cpuLimit: number;
+  memoryMb: number;
+  requestedAtUtc: string;
+  expiresAtUtc: string;
+  startedAtUtc: string | null;
+  endedAtUtc: string | null;
+  stopReason: string | null;
+  /** Gateway URL WITHOUT the access token (the token was shown once, at the request). */
+  url: string | null;
+}
+
+/** `POST notebooks` answer: the access token is shown once and never again. */
+export interface RequestedNotebook {
+  id: number;
+  accessToken: string;
+  expiresAtUtc: string;
+  /** The full URL (token included) once the kernel runs; null when the server has no gateway URL. */
+  urlWhenRunning: string | null;
+}
+
+export interface RequestNotebookBody {
+  studyId?: number | null;
+  /** Lifetime in minutes (the engine clamps to 10…its maximum; omitted = the maximum). */
+  minutes?: number | null;
 }

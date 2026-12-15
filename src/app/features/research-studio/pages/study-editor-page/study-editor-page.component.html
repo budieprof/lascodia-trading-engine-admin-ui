@@ -13,6 +13,12 @@
         <button type="button" class="btn" [disabled]="errors() > 0 || saving()" (click)="freezeAndRun(false)"
                 title="Validate and freeze the draft as an immutable revision">Freeze revision</button>
       }
+      @if (canNotebook()) {
+        <button type="button" class="btn" [disabled]="notebookBusy()" (click)="openInNotebook()"
+                title="Start a managed notebook session bound to this study">
+          {{ notebookBusy() ? 'Starting…' : 'Open in notebook' }}
+        </button>
+      }
       @if (canEdit() && canRun()) {
         <button type="button" class="btn btn-primary" [disabled]="errors() > 0 || saving() || !!activeRun()"
                 [title]="activeRun() ? 'A run of this study is already in progress' : 'Freeze the draft and run it privately'"
@@ -29,6 +35,9 @@
       {{ b.text }}
       <button type="button" class="link" (click)="banner.set(null)" aria-label="Dismiss">×</button>
     </p>
+  }
+  @if (issuedNotebook(); as n) {
+    <app-notebook-token [notebook]="n" (dismissed)="issuedNotebook.set(null)" />
   }
 
   <ui-tabs [tabs]="tabs" [activeTab]="tab()" (tabChange)="onTab($any($event))">
@@ -254,6 +263,34 @@
                   {{ run.fitsExecuted }} fits executed, {{ run.fitsReused }} reused ·
                   event rate {{ pct(sum.labels.eventRate) }} · data hash {{ sum.dataset.contentHash.slice(0, 12) }}
                 </p>
+                @if (sum.pooledDatasets?.length) {
+                  <section class="pooled mt" aria-label="Pooled symbols">
+                    <h4>Pooled symbols</h4>
+                    <p class="muted small">One model is fitted on the pooled rows; folds share the same calendar windows and
+                      purge/embargo apply within each symbol.</p>
+                    <table class="tbl">
+                      <thead><tr><th>Symbol</th><th>Decision bars</th><th>First bar</th><th>Last bar</th><th>Gaps</th></tr></thead>
+                      <tbody>
+                        <tr>
+                          <td>{{ sum.dataset.symbol }} <span class="muted small">(primary)</span></td>
+                          <td>{{ sum.dataset.decisionBars }}</td>
+                          <td>{{ sum.dataset.firstBarUtc | date: 'd MMM y, HH:mm' : 'UTC' }}</td>
+                          <td>{{ sum.dataset.lastBarUtc | date: 'd MMM y, HH:mm' : 'UTC' }}</td>
+                          <td>{{ sum.dataset.gaps }}</td>
+                        </tr>
+                        @for (d of sum.pooledDatasets; track d.symbol) {
+                          <tr>
+                            <td>{{ d.symbol }}</td>
+                            <td>{{ d.decisionBars }}</td>
+                            <td>{{ d.firstBarUtc | date: 'd MMM y, HH:mm' : 'UTC' }}</td>
+                            <td>{{ d.lastBarUtc | date: 'd MMM y, HH:mm' : 'UTC' }}</td>
+                            <td>{{ d.gaps }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </section>
+                }
                 @for (w of sum.warnings; track $index) { <p class="banner">{{ w }}</p> }
 
                 @if (sum.comparisons.length) {
@@ -276,6 +313,36 @@
                   </table>
                   <p class="muted small">Negative Δ = the candidate's probabilities are closer to outcomes. The interval is a
                     block bootstrap with blocks of the label horizon, so overlapping labels are not counted as independent.</p>
+                }
+
+                @for (es of sum.eventStudies ?? []; track es.id) {
+                  <section class="eventbox mt" [attr.aria-label]="'Event study ' + es.id">
+                    <h4>Event study: {{ eventStudyHeading(es) }}</h4>
+                    <table class="tbl">
+                      <thead>
+                        <tr>
+                          <th>Horizon (bars)</th><th>Events vs others</th><th>Clusters</th><th>Event mean R</th>
+                          <th>Other mean R</th><th>Δ R</th><th>95% CI</th><th>Hit rate (event / other)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (h of es.horizons; track h.horizon) {
+                          @let row = eventHorizonRow(h);
+                          <tr>
+                            <td>{{ row.horizon }}</td>
+                            <td>{{ row.events }}</td>
+                            <td>{{ row.clusters }}</td>
+                            <td>{{ row.eventMeanR }}</td>
+                            <td>{{ row.otherMeanR }}</td>
+                            <td [class]="'ev ev--' + row.verdict">{{ row.delta }}</td>
+                            <td>{{ row.ci }}</td>
+                            <td>{{ row.eventHitRate }} / {{ row.otherHitRate }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                    <p class="warnnote">Exploratory. {{ es.note }}</p>
+                  </section>
                 }
 
                 @if (sum.searches?.length) {
@@ -324,10 +391,26 @@
                         <td class="row-actions">
                           <button type="button" class="link" (click)="selectTrial(t)">Inspect</button>
                           @if (canRelease() && run.kind === 'Development' && run.status === 'Completed' && isReleasableTrial(t)) {
-                            <button type="button" class="link" (click)="createRelease(t, $event)"
-                                    title="Freeze this candidate into a release: a refit at the training cutoff with parity checks">
-                              Release this trial
-                            </button>
+                            @let pick = releasePick();
+                            @if (pick && pick.trialId === t.id) {
+                              <span class="relpick" role="group" aria-label="Choose the symbol this release scores">
+                                <label>
+                                  Score
+                                  <select class="input" [ngModel]="pick.symbol" (ngModelChange)="setReleaseSymbol($event)">
+                                    @for (sym of runSymbols(); track sym) { <option [value]="sym">{{ sym }}</option> }
+                                  </select>
+                                </label>
+                                <button type="button" class="link" (click)="createRelease(t, pick.symbol, $event)">Release</button>
+                                <button type="button" class="link" data-autofocus (click)="releasePick.set(null); $event.stopPropagation()">Cancel</button>
+                              </span>
+                            } @else {
+                              <button type="button" class="link" (click)="startRelease(t, $event)"
+                                      [title]="runIsPooled()
+                                        ? 'Pooled study: choose the symbol the release scores, then freeze this candidate into a release'
+                                        : 'Freeze this candidate into a release: a refit at the training cutoff with parity checks'">
+                                Release this trial{{ runIsPooled() ? '…' : '' }}
+                              </button>
+                            }
                           }
                         </td>
                       </tr>

@@ -641,6 +641,16 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'platform.notebooks.launch',
+    category: 'Research Studio',
+    description:
+      "Platform machinery: the notebook launcher claims requested notebook sessions of every organisation, reports them started or ended and stops expired ones. Held only by the launcher's service user; honoured only for platform staff or in House.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'platform.plans.manage',
     category: 'Platform staff',
     description:
@@ -961,6 +971,16 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'studio.notebook',
+    category: 'Research Studio',
+    description:
+      'Start and stop your own managed Research Studio notebook: an isolated Python kernel with no network route except the Research Studio API, whose only credential is a token of yours limited to studio.read and studio.run that expires with the session.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'studio.read',
     category: 'Research Studio',
     description:
@@ -1169,6 +1189,7 @@ export const Permission = {
   PlatformFleetRead: 'platform.fleet.read',
   PlatformImpersonate: 'platform.impersonate',
   PlatformInfrastructureManage: 'platform.infrastructure.manage',
+  PlatformNotebooksLaunch: 'platform.notebooks.launch',
   PlatformPlansManage: 'platform.plans.manage',
   PlatformReleasesManage: 'platform.releases.manage',
   PlatformResearchManage: 'platform.research.manage',
@@ -1202,6 +1223,7 @@ export const Permission = {
   StudioEdit: 'studio.edit',
   StudioEvaluate: 'studio.evaluate',
   StudioExport: 'studio.export',
+  StudioNotebook: 'studio.notebook',
   StudioRead: 'studio.read',
   StudioRelease: 'studio.release',
   StudioRun: 'studio.run',

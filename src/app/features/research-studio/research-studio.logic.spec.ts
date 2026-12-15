@@ -1,4 +1,14 @@
 import {
+  canOpenNotebook,
+  canStopNotebook,
+  eventHorizonRow,
+  eventStudyHeading,
+  isNotebookSettling,
+  isNotebooksDisabled,
+  isPooledStudy,
+  notebookTone,
+  parseNotebookMinutes,
+  studySymbols,
   comparisonVerdict,
   coverageText,
   isNegativeControl,
@@ -134,5 +144,81 @@ describe('research-studio logic', () => {
     expect(coverageText({ ...stats, decisions: 0 })).toBe('no decisions yet');
     expect(phaseText(stats.byPhase)).toBe('Shadow 160 · Paper 40');
     expect(phaseText({})).toBe('—');
+  });
+
+  it('reads every symbol of a study document, primary first', () => {
+    const doc = (dataset: unknown) => JSON.stringify({ schemaVersion: 1, dataset });
+    expect(studySymbols(doc({ symbol: 'EURUSD', timeframe: 'H1' }))).toEqual(['EURUSD']);
+    expect(studySymbols(doc({ symbol: 'EURUSD', pooledSymbols: ['GBPUSD', ' AUDUSD ', 'eurusd', '', 3] }))).toEqual([
+      'EURUSD',
+      'GBPUSD',
+      'AUDUSD',
+    ]);
+    expect(studySymbols(doc({ symbol: 'EURUSD', pooledSymbols: null }))).toEqual(['EURUSD']);
+    expect(studySymbols('{not json')).toEqual([]);
+    expect(studySymbols(null)).toEqual([]);
+    expect(studySymbols(JSON.stringify({}))).toEqual([]);
+    expect(isPooledStudy(['EURUSD'])).toBe(false);
+    expect(isPooledStudy(['EURUSD', 'GBPUSD'])).toBe(true);
+  });
+
+  it('formats event-study horizons and reads a direction only from the whole interval', () => {
+    const h = {
+      horizon: 6, events: 40, clusters: 31, eventMeanR: 0.12, eventHitRate: 0.55, others: 900,
+      otherMeanR: -0.02, otherHitRate: 0.48, delta: 0.14, ciLow: 0.03, ciHigh: 0.25,
+    };
+    expect(eventHorizonRow(h)).toEqual({
+      horizon: 6,
+      events: '40 vs 900',
+      clusters: 31,
+      eventMeanR: '+0.120',
+      otherMeanR: '-0.020',
+      delta: '+0.140',
+      ci: '[+0.030, +0.250]',
+      eventHitRate: '55.0%',
+      otherHitRate: '48.0%',
+      verdict: 'higher',
+    });
+    expect(eventHorizonRow({ ...h, delta: -0.1, ciLow: -0.2, ciHigh: -0.01 }).verdict).toBe('lower');
+    expect(eventHorizonRow({ ...h, ciLow: -0.05 }).verdict).toBe('inconclusive');
+    const few = eventHorizonRow({ ...h, clusters: 3, ciLow: null, ciHigh: null });
+    expect(few.ci).toBe('too few clusters');
+    expect(few.verdict).toBe('inconclusive');
+    const none = eventHorizonRow({ ...h, events: 0, eventMeanR: null, eventHitRate: null, delta: null, ciLow: null, ciHigh: null });
+    expect(none).toMatchObject({ ci: '—', verdict: 'unavailable', eventMeanR: '—', eventHitRate: '—' });
+    expect(eventStudyHeading({ id: 'squeeze', event: 'squeezeOn', side: 'long', onset: true })).toBe(
+      'squeeze — squeezeOn, long, onset only',
+    );
+    expect(eventStudyHeading({ id: 'x', event: 'e', side: 'short', onset: false })).toBe('x — e, short, every marked bar');
+  });
+
+  it('offers notebook actions by status and polls while a session settles', () => {
+    for (const s of ['Requested', 'Starting', 'Running']) expect(canStopNotebook(s)).toBe(true);
+    for (const s of ['Stopping', 'Stopped', 'Expired', 'Failed']) expect(canStopNotebook(s)).toBe(false);
+    for (const s of ['Requested', 'Starting', 'Stopping']) expect(isNotebookSettling(s)).toBe(true);
+    for (const s of ['Running', 'Stopped', 'Expired', 'Failed']) expect(isNotebookSettling(s)).toBe(false);
+    expect(canOpenNotebook({ status: 'Running', url: 'https://nb/x' })).toBe(true);
+    expect(canOpenNotebook({ status: 'Running', url: null })).toBe(false);
+    expect(canOpenNotebook({ status: 'Starting', url: 'https://nb/x' })).toBe(false);
+    expect(notebookTone('Running')).toBe('ok');
+    expect(notebookTone('Starting')).toBe('pending');
+    expect(notebookTone('Failed')).toBe('bad');
+    expect(notebookTone('Expired')).toBe('ended');
+  });
+
+  it('recognises the notebooks-disabled refusal and parses the optional lifetime', () => {
+    expect(
+      isNotebooksDisabled(
+        'Managed notebooks are not enabled on this server (they need the isolated notebook launcher). The Python client works from your own environment.',
+      ),
+    ).toBe(true);
+    expect(isNotebooksDisabled('The organisation already has 2 notebook(s) running or starting (limit 2).')).toBe(false);
+    expect(isNotebooksDisabled(null)).toBe(false);
+    expect(parseNotebookMinutes('')).toEqual({ ok: true, minutes: null });
+    expect(parseNotebookMinutes(null)).toEqual({ ok: true, minutes: null });
+    expect(parseNotebookMinutes('90')).toEqual({ ok: true, minutes: 90 });
+    expect(parseNotebookMinutes(45)).toEqual({ ok: true, minutes: 45 });
+    expect(parseNotebookMinutes('1.5')).toEqual({ ok: false, minutes: null });
+    expect(parseNotebookMinutes('0')).toEqual({ ok: false, minutes: null });
   });
 });

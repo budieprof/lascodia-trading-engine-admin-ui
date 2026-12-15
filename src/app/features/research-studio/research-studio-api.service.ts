@@ -6,6 +6,9 @@ import type { PagedData, PagerRequest, ResponseData } from '@core/api/api.types'
 
 import type {
   ImportLedgerRequest,
+  NotebookSession,
+  RequestNotebookBody,
+  RequestedNotebook,
   ReleaseTarget,
   ReplayResult,
   ResearchModelScore,
@@ -154,9 +157,13 @@ export class ResearchStudioApiService {
 
   // ── Releases (S7) ───────────────────────────────────────────────────────
 
-  /** Freezes a development trial into a release (`data` = release id; it starts Building). */
-  createRelease(trialId: number): Observable<ResponseData<number>> {
-    return this.api.post(`${BASE}/trials/${trialId}/releases`, {}, { silent: true });
+  /**
+   * Freezes a development trial into a release (`data` = release id; it starts Building). A pooled study's
+   * release scores ONE symbol: pass it (omitted = the study's primary symbol).
+   */
+  createRelease(trialId: number, symbol?: string | null): Observable<ResponseData<number>> {
+    const q = symbol ? `?symbol=${encodeURIComponent(symbol)}` : '';
+    return this.api.post(`${BASE}/trials/${trialId}/releases${q}`, {}, { silent: true });
   }
 
   releases(studyId: number): Observable<ResponseData<ResearchRelease[]>> {
@@ -194,5 +201,21 @@ export class ResearchStudioApiService {
 
   census(): Observable<ResponseData<ResearchTrialCensus>> {
     return this.api.get(`${BASE}/census`, { silent: true });
+  }
+
+  // ── Managed notebooks (S9) ──────────────────────────────────────────────
+
+  /** Requests an isolated notebook kernel; the answer's access token is shown once. */
+  requestNotebook(body: RequestNotebookBody = {}): Observable<ResponseData<RequestedNotebook>> {
+    return this.api.post(`${BASE}/notebooks`, body, { silent: true });
+  }
+
+  /** The signed-in person's notebook sessions (newest first). */
+  myNotebooks(): Observable<ResponseData<NotebookSession[]>> {
+    return this.api.get(`${BASE}/notebooks`, { silent: true });
+  }
+
+  stopNotebook(id: number): Observable<ResponseData<boolean>> {
+    return this.api.post(`${BASE}/notebooks/${id}/stop`, {}, { silent: true });
   }
 }

@@ -10,6 +10,8 @@ import { LscCanDirective } from '@core/auth/can.directive';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { DataTableComponent } from '@shared/components/data-table/data-table.component';
 
+import { NotebooksCardComponent } from '../../components/notebooks-card/notebooks-card.component';
+
 import { ResearchStudioApiService } from '../../research-studio-api.service';
 import { MAX_LEDGER_BYTES, fmt } from '../../research-studio.logic';
 import type { ResearchStudySummary, ResearchTrialCensus } from '../../research-studio.types';
@@ -27,7 +29,7 @@ function emptyPager(): Pager {
   selector: 'app-research-studies-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe, PageHeaderComponent, DataTableComponent, LscCanDirective],
+  imports: [FormsModule, DatePipe, PageHeaderComponent, DataTableComponent, LscCanDirective, NotebooksCardComponent],
   template: `
     <app-page-header
       title="Research Studio"
@@ -141,6 +143,8 @@ function emptyPager(): Pager {
         </div>
       }
     </section>
+
+    <app-notebooks-card *lscCan="'studio.notebook'" />
 
     <app-data-table
       [columnDefs]="columnDefs"

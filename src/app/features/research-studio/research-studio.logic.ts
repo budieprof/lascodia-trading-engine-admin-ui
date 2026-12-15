@@ -5,6 +5,9 @@ import type { ScriptDiagnostic } from '@core/api/scripting.types';
 import type {
   CalibrationBin,
   ComparisonResult,
+  EventHorizonResult,
+  EventStudyResult,
+  NotebookStatus,
   ReleaseScoreStats,
   ReleaseStatus,
   ReleaseTarget,
@@ -231,3 +234,129 @@ export function phaseText(byPhase: Record<string, number> | null | undefined): s
 
 /** Client-side ledger size limit (the engine's `TrialLedgerCsv.MaxBytes`). */
 export const MAX_LEDGER_BYTES = 8 * 1024 * 1024;
+
+// ── Pooled (multi-asset) studies ───────────────────────────────────────────
+
+/**
+ * Every symbol of a study document, primary first (engine `StudyDataset.AllSymbols`): `dataset.symbol` then
+ * `dataset.pooledSymbols`, trimmed, without case-insensitive duplicates. An unparsable document gives [].
+ */
+export function studySymbols(studyJson: string | null | undefined): string[] {
+  if (!studyJson) return [];
+  let doc: unknown;
+  try {
+    doc = JSON.parse(studyJson);
+  } catch {
+    return [];
+  }
+  const dataset = (doc as { dataset?: { symbol?: unknown; pooledSymbols?: unknown } } | null)?.dataset;
+  if (!dataset || typeof dataset !== 'object') return [];
+  const raw = [dataset.symbol, ...(Array.isArray(dataset.pooledSymbols) ? dataset.pooledSymbols : [])];
+  const out: string[] = [];
+  for (const v of raw) {
+    if (typeof v !== 'string') continue;
+    const sym = v.trim();
+    if (sym && !out.some((x) => x.toUpperCase() === sym.toUpperCase())) out.push(sym);
+  }
+  return out;
+}
+
+/** A study is pooled when its document names more than one symbol: a release must then pick the one it scores. */
+export function isPooledStudy(symbols: readonly string[]): boolean {
+  return symbols.length > 1;
+}
+
+// ── Event studies ─────────────────────────────────────────────────────────
+
+/** "id — event output, long, onset only". */
+export function eventStudyHeading(e: Pick<EventStudyResult, 'id' | 'event' | 'side' | 'onset'>): string {
+  return `${e.id} — ${e.event}, ${e.side}, ${e.onset ? 'onset only' : 'every marked bar'}`;
+}
+
+export interface EventHorizonRow {
+  horizon: number;
+  events: string;
+  clusters: number;
+  eventMeanR: string;
+  otherMeanR: string;
+  delta: string;
+  ci: string;
+  eventHitRate: string;
+  otherHitRate: string;
+  /** Like a comparison: a direction only when the whole interval is on one side of zero. */
+  verdict: 'higher' | 'lower' | 'inconclusive' | 'unavailable';
+}
+
+/** One horizon of an event study, formatted for its table (moves in R = ATRs, net of the study's costs). */
+export function eventHorizonRow(h: EventHorizonResult): EventHorizonRow {
+  const hasInterval = h.ciLow != null && h.ciHigh != null;
+  const verdict: EventHorizonRow['verdict'] =
+    h.delta == null
+      ? 'unavailable'
+      : !hasInterval
+        ? 'inconclusive'
+        : (h.ciLow as number) > 0
+          ? 'higher'
+          : (h.ciHigh as number) < 0
+            ? 'lower'
+            : 'inconclusive';
+  return {
+    horizon: h.horizon,
+    events: `${h.events} vs ${h.others}`,
+    clusters: h.clusters,
+    eventMeanR: signed(h.eventMeanR, 3),
+    otherMeanR: signed(h.otherMeanR, 3),
+    delta: signed(h.delta, 3),
+    ci: hasInterval
+      ? `[${signed(h.ciLow, 3)}, ${signed(h.ciHigh, 3)}]`
+      : h.delta == null
+        ? '—'
+        : 'too few clusters',
+    eventHitRate: pct(h.eventHitRate),
+    otherHitRate: pct(h.otherHitRate),
+    verdict,
+  };
+}
+
+// ── Managed notebooks (S9) ─────────────────────────────────────────────────
+
+const NOTEBOOK_STOPPABLE: readonly string[] = ['Requested', 'Starting', 'Running'] satisfies NotebookStatus[];
+const NOTEBOOK_SETTLING: readonly string[] = ['Requested', 'Starting', 'Stopping'] satisfies NotebookStatus[];
+
+/** The owner may stop a session that has not ended (the engine answers "already …" for the rest). */
+export function canStopNotebook(status: NotebookStatus | string): boolean {
+  return NOTEBOOK_STOPPABLE.includes(status);
+}
+
+/** A session on its way somewhere: the list is polled while any session is in one of these states. */
+export function isNotebookSettling(status: NotebookStatus | string): boolean {
+  return NOTEBOOK_SETTLING.includes(status);
+}
+
+/** Only a running session is worth opening. */
+export function canOpenNotebook(s: { status: NotebookStatus | string; url: string | null }): boolean {
+  return s.status === 'Running' && !!s.url;
+}
+
+/** Status chip tone. */
+export function notebookTone(status: NotebookStatus | string): 'ok' | 'pending' | 'ended' | 'bad' {
+  if (status === 'Running') return 'ok';
+  if (status === 'Failed') return 'bad';
+  if (NOTEBOOK_SETTLING.includes(status)) return 'pending';
+  return 'ended';
+}
+
+/**
+ * The engine refuses a notebook request with a sentence when managed notebooks are switched off on the server —
+ * a state to explain, not an error.
+ */
+export function isNotebooksDisabled(message: string | null | undefined): boolean {
+  return !!message && /notebooks are not enabled/i.test(message);
+}
+
+/** Optional lifetime field: blank → omitted (the engine's maximum); otherwise a whole number of minutes ≥ 1, else null. */
+export function parseNotebookMinutes(input: string | number | null | undefined): { ok: boolean; minutes: number | null } {
+  if (input == null || String(input).trim() === '') return { ok: true, minutes: null };
+  const n = Number(input);
+  return Number.isInteger(n) && n >= 1 ? { ok: true, minutes: n } : { ok: false, minutes: null };
+}

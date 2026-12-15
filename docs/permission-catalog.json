@@ -801,6 +801,15 @@
     "deprecated": false
   },
   {
+    "key": "platform.notebooks.launch",
+    "category": "Research Studio",
+    "description": "Platform machinery: the notebook launcher claims requested notebook sessions of every organisation, reports them started or ended and stops expired ones. Held only by the launcher's service user; honoured only for platform staff or in House.",
+    "scopeable": false,
+    "stepUp": false,
+    "twoPerson": false,
+    "deprecated": false
+  },
+  {
     "key": "studio.edit",
     "category": "Research Studio",
     "description": "Create, edit, fork, freeze and archive Research Studio studies (Pine feature programs and study documents), and preview features and targets on bounded development data.",
@@ -822,6 +831,15 @@
     "key": "studio.export",
     "category": "Research Studio",
     "description": "Download a Research Studio run as a bundle: the frozen study document and feature program, summary, trial metrics, dated predictions and fitted models.",
+    "scopeable": false,
+    "stepUp": false,
+    "twoPerson": false,
+    "deprecated": false
+  },
+  {
+    "key": "studio.notebook",
+    "category": "Research Studio",
+    "description": "Start and stop your own managed Research Studio notebook: an isolated Python kernel with no network route except the Research Studio API, whose only credential is a token of yours limited to studio.read and studio.run that expires with the session.",
     "scopeable": false,
     "stepUp": false,
     "twoPerson": false,
