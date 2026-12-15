@@ -2,7 +2,7 @@ import { BackdropClickDirective } from '@shared/directives/click-boundary.direct
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe, DecimalPipe, formatDate } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { catchError, map, of, switchMap } from 'rxjs';
+import { catchError, map, of, switchMap, throwError } from 'rxjs';
 import type { EChartsOption, LineSeriesOption, SeriesOption } from 'echarts';
 import type { ColDef } from 'ag-grid-community';
 
@@ -37,6 +37,7 @@ import {
   plural,
   type Elapsed,
 } from './drawdown-format';
+import { assertEnvelopeOk } from '@core/api/load-error';
 
 const MODES: RecoveryMode[] = ['Normal', 'Reduced', 'Halted'];
 
@@ -1980,7 +1981,8 @@ export class DrawdownPageComponent {
             },
             data: [] as DrawdownSnapshotDto[],
           };
-          const page = res.data ?? empty;
+          // A refusal is not an empty history: it throws into the table's error state.
+          const page = assertEnvelopeOk(res, 'The engine refused the history request.').data ?? empty;
           // Chart wants oldest-first; engine returns newest-first.
           this.historySeries.set([...(page.data as SnapshotRow[])].reverse());
           this.historyLoading.set(false);
@@ -1989,20 +1991,10 @@ export class DrawdownPageComponent {
           this.loadAnnotationsForSeries(page.data);
           return page;
         }),
-        catchError(() => {
+        catchError((err: unknown) => {
           this.historySeries.set([]);
           this.historyLoading.set(false);
-          return of({
-            pager: {
-              totalItemCount: 0,
-              filter: null,
-              currentPage: 1,
-              itemCountPerPage: 25,
-              pageNo: 1,
-              pageSize: 25,
-            },
-            data: [] as DrawdownSnapshotDto[],
-          });
+          return throwError(() => err);
         }),
       );
   };

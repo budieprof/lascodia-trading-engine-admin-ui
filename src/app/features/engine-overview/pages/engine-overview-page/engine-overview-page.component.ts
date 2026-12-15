@@ -29,6 +29,7 @@ import { PageHeaderComponent } from '@shared/components/page-header/page-header.
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { CardSkeletonComponent } from '@shared/components/feedback/card-skeleton.component';
 import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
+import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 import { RouterLink } from '@angular/router';
@@ -38,6 +39,7 @@ import type { RoleBuildSkew } from '@features/security/security.types';
 import { ago } from '@features/iam/shared/admin-context.logic';
 import type { EAInstanceDto } from '@core/api/api.types';
 import { attentionItems, eventTypeLabel } from './engine-overview.logic';
+import { loadErrorMessage } from '@core/api/load-error';
 
 /**
  * One-screen engine health summary. Two presentation modes:
@@ -61,6 +63,7 @@ import { attentionItems, eventTypeLabel } from './engine-overview.logic';
     PageHeaderComponent,
     CardSkeletonComponent,
     EmptyStateComponent,
+    ErrorStateComponent,
     ChartCardComponent,
     ConfirmDialogComponent,
     RelativeTimePipe,
@@ -262,7 +265,9 @@ import { attentionItems, eventTypeLabel } from './engine-overview.logic';
                     <h3>Dead letters by type</h3>
                     <span class="head-hint">unresolved</span>
                   </header>
-                  @if (dlqTypeEntries().length === 0) {
+                  @if (dlqUnreadable()) {
+                    <p class="muted small" role="alert">The queue could not be read.</p>
+                  } @else if (dlqTypeEntries().length === 0) {
                     <p class="muted small">No unresolved dead-letters.</p>
                   } @else {
                     <ul class="stat-list">
@@ -292,7 +297,9 @@ import { attentionItems, eventTypeLabel } from './engine-overview.logic';
                     <h3>Retry attempts</h3>
                     <span class="head-hint">unresolved rows</span>
                   </header>
-                  @if (dlqAttemptEntries().length === 0) {
+                  @if (dlqUnreadable()) {
+                    <p class="muted small" role="alert">The queue could not be read.</p>
+                  } @else if (dlqAttemptEntries().length === 0) {
                     <p class="muted small">No unresolved dead-letters.</p>
                   } @else {
                     <ul class="stat-list no-swatch">
@@ -363,6 +370,8 @@ import { attentionItems, eventTypeLabel } from './engine-overview.logic';
                   </li>
                 }
               </ul>
+            } @else if (workersError() && workerSnapshots().length === 0) {
+              <p class="muted small" role="alert">Worker health could not be read: {{ workersError() }}</p>
             } @else {
               <p class="muted small">All workers reporting healthy.</p>
             }
@@ -378,7 +387,14 @@ import { attentionItems, eventTypeLabel } from './engine-overview.logic';
                 <h3>Dead-letter queue</h3>
                 <button type="button" class="link" (click)="goDeadLetters()">View all →</button>
               </header>
-              @if (deadLetters().length === 0) {
+              @if (dlqUnreadable()) {
+                <app-error-state
+                  title="Dead-letter queue could not be read"
+                  [message]="dlqError()"
+                  retryLabel="Retry"
+                  (retry)="retryNow()"
+                />
+              } @else if (deadLetters().length === 0) {
                 <app-empty-state
                   title="Queue clean"
                   description="No unresolved dead-letter rows in the last 25 events."
@@ -536,6 +552,14 @@ export class EngineOverviewPageComponent {
   readonly deadLetters = signal<DeadLetterDto[]>([]);
   /** Unresolved rows in the whole queue (pager total) — `deadLetters` holds only the newest 25. */
   readonly dlqTotal = signal(0);
+  /** Why the last dead-letter read failed; null once one succeeds. */
+  readonly dlqError = signal<string | null>(null);
+  /** True once any dead-letter read has succeeded — until then a failure is "unknown", not "clean". */
+  private readonly dlqEverLoaded = signal(false);
+  /** The queue's state is unknown: the read failed and no earlier answer is on screen. */
+  readonly dlqUnreadable = computed(() => this.dlqError() !== null && !this.dlqEverLoaded());
+  /** Why the last worker read failed; null once one succeeds. */
+  readonly workersError = signal<string | null>(null);
   /** When the last SUCCESSFUL engine status read landed — never advanced by a failed refresh. */
   readonly lastRefreshAt = signal<string | null>(null);
   /** The last status read failed: the page shows an unreachable / stale headline (review O3). */
@@ -734,7 +758,10 @@ export class EngineOverviewPageComponent {
       failed: c.Failed,
       degraded: c.Degraded,
       idle: c.Idle,
-      dlqTotal: this.canSeeDeadLetters() ? this.dlqTotal() : null,
+      dlqTotal: this.canSeeDeadLetters() && !this.dlqUnreadable() ? this.dlqTotal() : null,
+      workersUnreadable:
+        this.canSeeWorkers() && this.workersError() !== null && this.workerSnapshots().length === 0,
+      dlqUnreadable: this.canSeeDeadLetters() && this.dlqUnreadable(),
       unreachableSince: this.statusUnreachable() ? (this.lastRefreshAt() ?? '') : null,
     });
   });
@@ -898,11 +925,21 @@ export class EngineOverviewPageComponent {
     }
   }
 
+  /** Retry from an error panel: read everything again now. */
+  protected retryNow(): void {
+    this.refresh();
+  }
+
   private refresh(): void {
     forkJoin({
       status: this.health.getStatus().pipe(catchError(() => of(null))),
       workers: this.canSeeWorkers()
-        ? this.workers.list({ silent: true }).pipe(catchError(() => of(null)))
+        ? this.workers.list({ silent: true }).pipe(
+            catchError((err: unknown) => {
+              this.workersError.set(loadErrorMessage(err, 'The worker read failed.'));
+              return of(null);
+            }),
+          )
         : of(null),
       deadLetters: this.canSeeDeadLetters()
         ? this.deadLetterSvc
@@ -912,19 +949,32 @@ export class EngineOverviewPageComponent {
               filter: { isResolved: false },
               sortBy: 'deadLetteredAt',
               sortDirection: 'desc',
-            })
-            .pipe(catchError(() => of(null)))
+              // Silent: the panel shows a failure itself (it used to read as "Queue clean"), so a
+              // refused read is not also toasted on every 10 s poll.
+            }, { silent: true })
+            .pipe(
+              catchError((err: unknown) => {
+                this.dlqError.set(loadErrorMessage(err, 'The dead-letter read failed.'));
+                return of(null);
+              }),
+            )
         : of(null),
     }).subscribe(({ status, workers, deadLetters }) => {
       const statusData = status && status.status !== false ? (status.data ?? null) : null;
       const statusOk = statusData !== null;
       if (statusData) this.status.set(statusData);
       // /health/workers returns a raw array, not a ResponseData envelope.
-      if (workers) this.workerSnapshots.set(workers);
-      if (deadLetters?.data) {
-        const rows = deadLetters.data.data ?? [];
+      if (workers) {
+        this.workerSnapshots.set(workers);
+        this.workersError.set(null);
+      }
+      if (deadLetters) {
+        // DeadLetterService.list throws on a refusal, so a value here is a real answer.
+        const rows = deadLetters.data?.data ?? [];
         this.deadLetters.set(rows);
-        this.dlqTotal.set(deadLetters.data.pager?.totalItemCount ?? rows.length);
+        this.dlqTotal.set(deadLetters.data?.pager?.totalItemCount ?? rows.length);
+        this.dlqError.set(null);
+        this.dlqEverLoaded.set(true);
       }
       // Only a successful status read is a refresh: when every call failed, "updated just now"
       // was a lie told over stale figures.

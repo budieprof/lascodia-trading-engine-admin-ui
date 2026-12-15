@@ -35,6 +35,7 @@ import {
   FormFieldComponent,
   FormFieldControlDirective,
 } from '@shared/components/form-field/form-field.component';
+import { pagedOrThrow } from '@core/api/load-error';
 
 /** Status colours shared by the mix panel, the boards and the runs table. */
 const STATUS_COLOR: Record<string, string> = {
@@ -1907,7 +1908,7 @@ export class OptimizationsPageComponent implements OnInit {
   readonly fetchData = (params: PagerRequest): Observable<PagedData<OptimizationRunDto>> =>
     this.service
       .listOptimizationRuns(params)
-      .pipe(map((r) => r.data ?? { pager: emptyPager(), data: [] }));
+      .pipe(map((r) => pagedOrThrow(r)));
 
   constructor() {
     this.strategiesService.list({ currentPage: 1, itemCountPerPage: 200 }).subscribe((res) => {
@@ -2051,15 +2052,4 @@ export function approvalOutcome(res: { message?: string | null; data?: string | 
   const message = res.message?.trim();
   if (message && !/^successful\.?$/i.test(message)) return message;
   return res.data?.trim() || 'approved';
-}
-
-function emptyPager() {
-  return {
-    totalItemCount: 0,
-    filter: null,
-    currentPage: 1,
-    itemCountPerPage: 25,
-    pageNo: 1,
-    pageSize: 25,
-  };
 }

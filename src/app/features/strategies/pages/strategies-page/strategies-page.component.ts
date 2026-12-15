@@ -67,6 +67,7 @@ import { failureMessage } from '../../util/api-failure';
 import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
 import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
 import { ImportScriptButtonComponent } from '@features/scripting/components/import-script-dialog/import-script-dialog.component';
+import { pagedOrThrow } from '@core/api/load-error';
 
 @Component({
   selector: 'app-strategies-page',
@@ -1730,7 +1731,8 @@ export class StrategiesPageComponent {
         : params.filter;
     return this.strategiesService.list({ ...params, filter }).pipe(
       switchMap((res) => {
-        const page = res.data;
+        // A refusal throws into the table's error state; it used to hand the table a null page.
+        const page = pagedOrThrow(res);
         if (page?.data) this.strategiesList.set(page.data);
 
         const ids = page?.data?.map((s) => s.id).filter((id): id is number => id != null) ?? [];

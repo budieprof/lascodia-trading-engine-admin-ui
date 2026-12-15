@@ -1,9 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { AgGridAngular } from 'ag-grid-angular';
-import { of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Observable, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PagedData, PagerRequest } from '@core/api/api.types';
+import { ApiError, type PagedData, type PagerRequest } from '@core/api/api.types';
 import { DataTableComponent } from './data-table.component';
 import { TableStateService } from './table-state.service';
 
@@ -115,5 +116,77 @@ describe('DataTableComponent', () => {
     expect(fetchData).toHaveBeenCalledTimes(2);
     expect(fetchData).toHaveBeenLastCalledWith(expect.objectContaining({ currentPage: 2 }));
     expect(root.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('2');
+  });
+  describe('failure is not empty', () => {
+    const emptyPage = (): PagedData<typeof row> => ({
+      data: [],
+      pager: { currentPage: 1, itemCountPerPage: 25, filter: null, pageSize: 25, pageNo: 0, totalItemCount: 0 },
+    });
+
+    async function renderWith(fetchData: (p: PagerRequest) => Observable<PagedData<typeof row>>, error: string | null = null) {
+      const fixture = TestBed.createComponent(DataTableComponent<typeof row>);
+      fixture.componentRef.setInput('columnDefs', [{ field: 'symbol', headerName: 'Instrument' }]);
+      fixture.componentRef.setInput('fetchData', fetchData);
+      fixture.componentRef.setInput('stateKey', key);
+      fixture.componentRef.setInput('emptyTitle', 'No open positions');
+      if (error !== null) fixture.componentRef.setInput('error', error);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return { fixture, root: fixture.nativeElement as HTMLElement };
+    }
+
+    it('shows the empty state only for a successful empty answer', async () => {
+      const { root } = await renderWith(() => of(emptyPage()));
+      expect(root.querySelector('.empty-state')?.textContent).toContain('No open positions');
+      expect(root.querySelector('app-error-state')).toBeNull();
+    });
+
+    it("shows the engine's refusal with a retry instead of the empty state", async () => {
+      const fetchData = vi.fn(() =>
+        throwError(() => new ApiError('-11', 'Account is deactivated', { data: null, status: false, message: 'Account is deactivated', responseCode: '-11' })),
+      );
+      const { fixture, root } = await renderWith(fetchData);
+      expect(root.querySelector('.empty-state')).toBeNull();
+      const state = root.querySelector('app-error-state');
+      expect(state?.textContent).toContain('Could not load');
+      expect(state?.textContent).toContain('Account is deactivated');
+
+      const retried = vi.fn();
+      fixture.componentInstance.retry.subscribe(retried);
+      fetchData.mockImplementation(() => of({ ...emptyPage(), data: [row], pager: { ...emptyPage().pager, totalItemCount: 1, pageNo: 1 } }) as never);
+      state!.querySelector<HTMLButtonElement>('button')!.click();
+      fixture.detectChanges();
+      expect(retried).toHaveBeenCalledOnce();
+      expect(fetchData).toHaveBeenCalledTimes(2);
+      expect(root.querySelector('app-error-state')).toBeNull();
+      expect(fixture.componentInstance.loadError()).toBeNull();
+    });
+
+    it('says the engine could not be reached on a transport failure', async () => {
+      const { root } = await renderWith(() => throwError(() => new HttpErrorResponse({ status: 0 })));
+      expect(root.querySelector('app-error-state')?.textContent).toContain('The engine could not be reached.');
+    });
+
+    it('keeps the last rows on a failed refresh and marks them stale', async () => {
+      let fail = false;
+      const { fixture, root } = await renderWith(() =>
+        fail
+          ? throwError(() => new HttpErrorResponse({ status: 502 }))
+          : of({ data: [row], pager: { currentPage: 1, itemCountPerPage: 25, filter: null, pageSize: 25, pageNo: 1, totalItemCount: 1 } }),
+      );
+      fail = true;
+      fixture.componentInstance.loadData();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.rowData()).toEqual([row]);
+      expect(root.querySelector('.table-error-banner')?.textContent).toContain('Could not refresh');
+      expect(root.querySelector('app-error-state')).toBeNull();
+    });
+
+    it("shows a page-supplied error over an empty result", async () => {
+      const { root } = await renderWith(() => of(emptyPage()), 'The closed-position window could not be read.');
+      expect(root.querySelector('.empty-state')).toBeNull();
+      expect(root.querySelector('app-error-state')?.textContent).toContain('closed-position window');
+    });
   });
 });

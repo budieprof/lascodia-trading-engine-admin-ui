@@ -27,6 +27,7 @@ import { ErrorStateComponent } from '@shared/components/feedback/error-state.com
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { SignalLatencyPanelComponent } from '../../signal-latency/signal-latency-panel.component';
+import { pagedOrThrow } from '@core/api/load-error';
 
 /** Every roll-up on this page is computed over this many most-recent fills. */
 const SAMPLE_SIZE = 200;
@@ -836,7 +837,7 @@ export class ExecutionQualityPageComponent {
   readonly fetchExecutions = (
     params: PagerRequest,
   ): Observable<PagedData<ExecutionQualityLogDto>> =>
-    this.service.list(params).pipe(map((r) => r.data ?? { pager: emptyPager(), data: [] }));
+    this.service.list(params).pipe(map((r) => pagedOrThrow(r)));
 
   /** Total rows the server holds, read off the table so the sample can be sized against it. */
   readonly logTotal = computed<number | null>(() => {
@@ -1250,17 +1251,6 @@ function percentile(values: number[], pct: number): number {
   const sorted = [...values].sort((a, b) => a - b);
   const idx = Math.min(sorted.length - 1, Math.floor((pct / 100) * sorted.length));
   return sorted[idx];
-}
-
-function emptyPager() {
-  return {
-    totalItemCount: 0,
-    filter: null,
-    currentPage: 1,
-    itemCountPerPage: 25,
-    pageNo: 1,
-    pageSize: 25,
-  };
 }
 
 function emptyChart(text: string): EChartsOption {

@@ -58,6 +58,7 @@ import { ParkedRecsCockpitComponent } from '@features/pending-signal-recs/compon
 import { EARejectionsPanelComponent } from '@features/ea-instances/components/ea-rejections-panel/ea-rejections-panel.component';
 import { SignalPickupsPanelComponent } from '../../components/signal-pickups-panel/signal-pickups-panel.component';
 import { SignalExposurePanelComponent } from '../../components/signal-exposure-panel/signal-exposure-panel.component';
+import { assertEnvelopeOk } from '@core/api/load-error';
 
 type StatusChip = 'all' | TradeSignalStatus;
 type DirectionChip = 'all' | TradeDirection;
@@ -1685,6 +1686,8 @@ export class SignalsPageComponent {
     };
     return this.signalsService.list(merged).pipe(
       map((response) => {
+        // status:false is a refusal, not "no signals": the table shows it with a retry.
+        assertEnvelopeOk(response, 'The engine refused the signal list request.');
         if (response.data) {
           // Pin Pending to the top within the page so the operator's eye lands
           // on the actionable rows.

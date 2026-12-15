@@ -49,6 +49,7 @@ import {
   type TradeChartSelection,
 } from '@features/ea-instances/components/ea-trade-chart-modal/ea-trade-chart-modal.component';
 import { isApprovalPendingEnvelope } from '@core/auth/approval.interceptor';
+import { pagedOrThrow } from '@core/api/load-error';
 
 @Component({
   selector: 'app-positions-page',
@@ -376,6 +377,8 @@ import { isApprovalPendingEnvelope } from '@core/auth/approval.interceptor';
               [columnDefs]="closedColumnDefs"
               [fetchData]="fetchClosedPositions"
               [searchable]="true"
+              [error]="closedError()"
+              (retry)="retrySummary()"
               (rowClick)="onRowClick($event)"
             />
 
@@ -1214,6 +1217,8 @@ export class PositionsPageComponent implements OnInit, OnDestroy {
   /** The summary window failed to refresh; the last good open/closed sets stay on screen. */
   readonly summaryError = signal<string | null>(null);
   readonly summaryEverLoaded = signal(false);
+  /** The closed half of the window failed — the closed table says so instead of "no rows". */
+  readonly closedError = signal<string | null>(null);
 
   // ── Tabs ──
   readonly tabs: TabItem[] = [
@@ -2520,7 +2525,8 @@ export class PositionsPageComponent implements OnInit, OnDestroy {
   readonly fetchOpenPositions = (params: PagerRequest): Observable<PagedData<PositionDto>> => {
     return this.positionsService.list(this.scoped(params, 'Open')).pipe(
       map((response) => {
-        const pagedData = response.data!;
+        // A refusal throws into the table's error state; `response.data!` used to make it a TypeError.
+        const pagedData = pagedOrThrow(response);
         // Defensive re-filter for older builds where the status filter no-ops.
         const openOnly = pagedData.data.filter(
           (p) => p.status === 'Open' || p.status === 'Closing',
@@ -2829,9 +2835,12 @@ export class PositionsPageComponent implements OnInit, OnDestroy {
         if (r?.status === false) throw new Error(r.message || 'the engine refused the request');
         return r?.data?.data ?? [];
       });
+    let closedFailure: string | null = null;
     const recover = (label: string): OperatorFunction<PositionDto[], PositionDto[] | null> =>
       catchError((e: { error?: { message?: string }; message?: string }) => {
-        failures.push(`${label}: ${e?.error?.message ?? e?.message ?? 'request failed'}`);
+        const why = e?.error?.message ?? e?.message ?? 'request failed';
+        failures.push(`${label}: ${why}`);
+        if (label === 'closed') closedFailure = why;
         return of(null);
       });
 
@@ -2863,6 +2872,7 @@ export class PositionsPageComponent implements OnInit, OnDestroy {
         if (closed) this.closedPositions.set(closed.filter((p) => p.status === 'Closed'));
         if (open && closed) this.summaryEverLoaded.set(true);
         this.summaryError.set(failures.length ? failures.join('; ') : null);
+        this.closedError.set(closedFailure);
         this.analyticsLoading.set(false);
       });
   }

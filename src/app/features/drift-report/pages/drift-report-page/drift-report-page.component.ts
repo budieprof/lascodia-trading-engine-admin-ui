@@ -13,7 +13,7 @@ import { FormsModule } from '@angular/forms';
 import type { ColDef } from 'ag-grid-community';
 import type { EChartsOption } from 'echarts';
 import { formatDistanceToNow, parseISO } from 'date-fns';
-import { catchError, map, of, tap, throwError } from 'rxjs';
+import { catchError, map, of } from 'rxjs';
 
 import { MLModelsService } from '@core/services/ml-models.service';
 import type {
@@ -608,12 +608,6 @@ function severityStackedBars(
           }
         </section>
 
-        @if (tableError(); as te) {
-          <div class="dr-error" role="alert">
-            The alert list could not be read — {{ te }} The rows shown (if any) are from the last
-            successful read.
-          </div>
-        }
         <app-data-table
           #table
           [columnDefs]="columns()"
@@ -1533,7 +1527,6 @@ export class DriftReportPageComponent {
   /** The analytics sample read failed: the tiles/charts are unknown, not zero. */
   readonly sampleError = signal<string | null>(null);
   /** The table's last page read failed (it keeps the rows it had). */
-  readonly tableError = signal<string | null>(null);
   readonly sampleCapped = computed(() => this.sampleTotal() > SAMPLE_CAP);
 
   /** The Detector filter's choices: the engine's DetectorType names, any other seen, and the current pick. */
@@ -1895,20 +1888,11 @@ export class DriftReportPageComponent {
       .pipe(
         map((res): PagedData<DriftAlertDto> => {
           // A refusal is not "no alerts": throw so the table keeps what it showed and the
-          // page says the read failed, instead of rendering an empty, reassuring page.
+          // table shows the failure, instead of rendering an empty, reassuring page.
           if (!res?.status || !res.data) {
             throw new Error(res?.message || 'The engine refused the drift report read.');
           }
           return res.data;
-        }),
-        tap(() => this.tableError.set(null)),
-        catchError((err: unknown) => {
-          this.tableError.set(
-            err instanceof Error && err.message
-              ? err.message
-              : 'The drift report could not be read.',
-          );
-          return throwError(() => err);
         }),
       );
   };

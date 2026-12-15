@@ -22,9 +22,9 @@ import { NotificationService } from '@core/notifications/notification.service';
 import { RealtimeService } from '@core/realtime/realtime.service';
 import { AccountScopeService } from '@core/scope/account-scope.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, forkJoin, merge, of, throttleTime, throwError } from 'rxjs';
+import { catchError, forkJoin, merge, of, throttleTime } from 'rxjs';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import type { OrderDto, PagedData, PagerRequest } from '@core/api/api.types';
+import type { OrderDto, PagerRequest } from '@core/api/api.types';
 
 import { DataTableComponent } from '@shared/components/data-table/data-table.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
@@ -35,6 +35,7 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
 import { SavedViewsService, SavedView } from '@core/views/saved-views.service';
 import { CreateSignalDialogComponent } from '@features/trade-signals/components/create-signal-dialog/create-signal-dialog.component';
 import { describeBatchCancel } from '../../utils/cancel-outcome';
+import { pagedOrThrow } from '@core/api/load-error';
 
 interface OrdersViewState {
   status: string;
@@ -286,11 +287,6 @@ interface OrdersViewState {
             </div>
 
             <!-- Data Table -->
-            @if (tableError(); as te) {
-              <p class="load-error" role="alert">
-                Could not load orders ({{ te }}) — the table shows the last rows it received.
-              </p>
-            }
             <app-data-table
               #ordersTable
               [columnDefs]="columns"
@@ -1266,8 +1262,6 @@ export class OrdersPageComponent {
   /** The recent-orders window (KPIs + charts) failed; the last good window stays. */
   readonly recentError = signal<string | null>(null);
   readonly recentEverLoaded = signal(false);
-  /** The paged table's last fetch failed (transport or status:false). */
-  readonly tableError = signal<string | null>(null);
 
   statusCount(s: string): number | null {
     return this.statusTotals()[s] ?? null;
@@ -1567,31 +1561,11 @@ export class OrdersPageComponent {
 
     return this.ordersService.list(requestParams).pipe(
       map((response) => {
-        // status:false is a refusal, not "no orders": throw so the table keeps its last rows
-        // (its error path) and the banner says the read failed, instead of an empty pager.
-        if (response?.status === false) {
-          throw new Error(response.message || 'the engine refused the request');
-        }
-        this.tableError.set(null);
-        if (response?.data) {
-          this.ordersList.set(response.data.data);
-          return response.data;
-        }
-        return {
-          data: [],
-          pager: {
-            totalItemCount: 0,
-            filter: null,
-            currentPage: 1,
-            itemCountPerPage: 25,
-            pageNo: 0,
-            pageSize: 25,
-          },
-        } as PagedData<OrderDto>;
-      }),
-      catchError((e: { error?: { message?: string }; message?: string }) => {
-        this.tableError.set(e?.error?.message ?? e?.message ?? 'request failed');
-        return throwError(() => e);
+        // status:false is a refusal, not "no orders": it throws, and the table shows the failure
+        // (keeping any rows it already had, marked stale) instead of an empty pager.
+        const page = pagedOrThrow(response);
+        if (response?.data) this.ordersList.set(page.data);
+        return page;
       }),
     );
   };

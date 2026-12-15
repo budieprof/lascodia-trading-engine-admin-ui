@@ -39,6 +39,7 @@ import {
   FormFieldControlDirective,
 } from '@shared/components/form-field/form-field.component';
 import { analyticsSampleSize, newestRowsRequest } from '@features/backtests/analytics-sample';
+import { pagedOrThrow } from '@core/api/load-error';
 
 /** Status colours shared by the mix panel and the runs table. */
 const STATUS_COLOR: Record<string, string> = {
@@ -1517,7 +1518,7 @@ export class WalkForwardPageComponent implements OnInit {
   ];
 
   readonly fetch = (params: PagerRequest): Observable<PagedData<WalkForwardRunDto>> =>
-    this.service.list(params).pipe(map((res) => res.data ?? { pager: emptyPager(), data: [] }));
+    this.service.list(params).pipe(map((res) => pagedOrThrow(res)));
 
   constructor() {
     this.strategiesService.list({ currentPage: 1, itemCountPerPage: 200 }).subscribe((res) => {
@@ -1651,15 +1652,4 @@ function hasUsableScore(r: WalkForwardRunDto): boolean {
     Number.isFinite(r.averageOutOfSampleScore) &&
     !isWipedOut(r)
   );
-}
-
-function emptyPager() {
-  return {
-    totalItemCount: 0,
-    filter: null,
-    currentPage: 1,
-    itemCountPerPage: 25,
-    pageNo: 1,
-    pageSize: 25,
-  };
 }
