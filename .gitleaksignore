@@ -29,3 +29,5 @@ ebb1bda0b37b7730dbca0108c912994b896d6980:src/app/features/analyser-comparison/pa
 # placeholder bearer token in a documentation curl example ('lsc_pat_...')
 1b2b20bb8055a52565d63d6b1dfecd632b68ed40:public/docs-content/api-overview.md:curl-auth-header:53
 1b2b20bb8055a52565d63d6b1dfecd632b68ed40:public/docs-content/integrations.md:curl-auth-header:171
+# 2026-12-15 reviewed: keyboard-shortcut descriptor `keys: 'Mod+Shift+Enter'` (research-studio shortcuts table), not a credential.
+dfc1a2c5a54ebce4d03ac2c52ef52db765b2dd7c:src/app/features/research-studio/model/shortcuts.ts:generic-api-key:54
