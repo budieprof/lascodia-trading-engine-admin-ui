@@ -20,12 +20,14 @@ import { errorText, reportable } from '@features/iam/iam.logic';
 import { iamResource } from '@features/iam/shared/iam-resource';
 import { MarketDataIntegrityApiService } from '../md-integrity-api.service';
 import {
+  capAfter,
   envelopeOf,
   outcomeLabel,
   overrideDrafts,
   planOverrides,
   planSettings,
   rangeLabel,
+  saveInterruption,
   shortKey,
   type SymbolOverrideDraft,
   type TriState,
@@ -53,6 +55,12 @@ const GROUPS = [
  * per-symbol overrides. A save sends only what changed, with a mandatory reason; the console checks the same type,
  * range and cross-field rules the engine does before sending, and shows the engine's own refusal and the outcome of
  * each key (Applied, Unchanged, Queued for cooling-off). Read-only without `platform.marketdata.integrity.manage`.
+ *
+ * Risk-sensitive guard keys (engine `riskSensitive` + `tightness`, and every per-symbol bound) follow the engine's risk
+ * flow: a LOOSENING needs `risk.loosen` (step-up / a second person where configured) and waits out the cooling-off
+ * unless sent with `immediate` (break-glass). The editor marks them, warns before sending, refuses to send a loosening
+ * without `risk.loosen`, sends loosening changes last, and words the engine's refusal (403), step-up (401) or two-person
+ * parking (202 — accepted, not failed) — each of which stops the engine's key-by-key write where it happened.
  */
 @Component({
   selector: 'app-md-settings-panel',
@@ -89,6 +97,26 @@ const GROUPS = [
       }
       @if (!canManage()) {
         <p class="lead">Read-only: changes need platform.marketdata.integrity.manage.</p>
+      }
+      <p class="lead" data-testid="mdi-set-risk-note">
+        <span class="chip warn">risk guard</span> Loosening one of these (a wider bound, fewer
+        aligned pairs, more digits tolerance, an older secondary or reference, the spec requirement
+        off, clearing a per-symbol bound) needs risk.loosen — with a fresh MFA sign-in or a second
+        person where configured — and is held for the cooling-off (24 h) unless applied immediately
+        (break-glass). Tightening applies at once.
+      </p>
+      @if (interruption(); as x) {
+        <div
+          class="note notice"
+          [class.warn]="x.tone !== 'info'"
+          [attr.role]="x.tone === 'info' ? 'status' : 'alert'"
+          data-testid="mdi-set-interrupted"
+        >
+          <strong>{{ x.title }}</strong> {{ x.text }}
+          <button type="button" class="btn btn-sm btn-ghost" (click)="interruption.set(null)">
+            Dismiss
+          </button>
+        </div>
       }
 
       @if (settings.error() && !settings.value()) {
@@ -127,6 +155,17 @@ const GROUPS = [
                   <tr [class.is-editing]="isChanged(s)">
                     <td>
                       <span class="ident">{{ short(s.key) }}</span>
+                      @if (s.riskSensitive) {
+                        <span
+                          class="chip warn"
+                          [title]="'Risk guard: ' + tightnessText(s.tightness)"
+                          data-testid="mdi-risk-guard"
+                          >risk guard</span
+                        >
+                      }
+                      @if (loosens(s)) {
+                        <span class="chip bad" data-testid="mdi-loosens">loosens</span>
+                      }
                       <span class="sub">{{ s.description }}</span>
                     </td>
                     <td class="mono">{{ s.effective || '(none)' }}</td>
@@ -186,7 +225,9 @@ const GROUPS = [
         </h4>
         <p class="lead">
           Enabled switches the fallback for one symbol; a fixed divergence bound replaces the
-          computed max(k × median spread, floor), capped. Blank / inherit = the global settings.
+          computed max(k × median spread, floor) and may not exceed DivergenceCapPips ({{ cap() }}
+          pips after this save). The bound is a risk guard: raising or clearing one loosens it.
+          Blank / inherit = the global settings.
         </p>
         <div class="table-wrap">
           <table class="grid" data-testid="mdi-set-symbols">
@@ -197,7 +238,7 @@ const GROUPS = [
               <tr>
                 <th scope="col">Symbol</th>
                 <th scope="col">Fallback</th>
-                <th scope="col">Fixed bound (pips)</th>
+                <th scope="col">Fixed bound (pips) <span class="chip warn">risk guard</span></th>
                 @if (canManage()) {
                   <th scope="col">Clear both</th>
                 }
@@ -244,7 +285,7 @@ const GROUPS = [
                         type="number"
                         step="any"
                         min="0.1"
-                        max="10000"
+                        [attr.max]="cap()"
                         placeholder="computed"
                         [attr.aria-label]="'Fixed bound for ' + (d.symbol || 'the new symbol')"
                         [disabled]="d.clear"
@@ -392,6 +433,27 @@ const GROUPS = [
       (confirmed)="save($event)"
       (cancelled)="reviewing.set(false)"
     >
+      @if (loosening().length) {
+        <div class="note warn" data-testid="mdi-set-loosening">
+          <p class="small">
+            <strong>Loosens risk guards:</strong> {{ loosening().join(', ') }}. The engine asks for
+            risk.loosen (a fresh MFA sign-in or a second person where configured) and holds these
+            for the cooling-off (24 h) — unless you apply them immediately below. They are sent
+            last: if the engine refuses or parks one, the changes before it are applied and the rest
+            are not.
+          </p>
+          <label class="check small">
+            <input
+              type="checkbox"
+              [ngModel]="immediate()"
+              (ngModelChange)="immediate.set($event)"
+              [disabled]="!canLoosen()"
+              data-testid="mdi-set-immediate"
+            />
+            Apply immediately (break-glass): skip the cooling-off; the audit row is flagged
+          </label>
+        </div>
+      }
       <ul class="small" data-testid="mdi-set-review">
         @for (c of plan().changes; track c.key) {
           <li>
@@ -467,9 +529,25 @@ export class MdSettingsPanelComponent {
   readonly plan = computed(() =>
     planSettings(this.settings.value()?.settings ?? [], this.drafts()),
   );
+  /** The divergence cap after this save: a per-symbol bound may not exceed it. */
+  readonly cap = computed(() => capAfter(this.plan().after));
   readonly ovPlan = computed(() =>
-    planOverrides(this.settings.value()?.symbolOverrides ?? [], this.ovDrafts()),
+    planOverrides(this.settings.value()?.symbolOverrides ?? [], this.ovDrafts(), this.cap()),
   );
+  readonly canLoosen = computed(() => this.auth.hasPermission(Permission.RiskLoosen));
+  /** What the save loosens: setting names, then symbols ("EURUSD bound"). */
+  readonly loosening = computed(() => [
+    ...this.plan().loosening.map(shortKey),
+    ...this.ovPlan().loosening.map((s) => `${s} bound`),
+  ]);
+  /** Break-glass for the loosening changes of this save. */
+  readonly immediate = signal(false);
+  /** How the last save was stopped by an access decision (refusal, step-up, approval). */
+  readonly interruption = signal<{
+    tone: 'bad' | 'warn' | 'info';
+    title: string;
+    text: string;
+  } | null>(null);
   readonly changeCount = computed(() => this.plan().changes.length + this.ovPlan().changes.length);
   readonly anyDraft = computed(
     () => Object.keys(this.drafts()).length > 0 || this.ovDrafts().some((d) => d.isNew || d.clear),
@@ -478,6 +556,11 @@ export class MdSettingsPanelComponent {
     ...Object.values(this.plan().fieldProblems),
     ...this.plan().crossProblems,
     ...this.ovPlan().problems,
+    ...(this.loosening().length && !this.canLoosen()
+      ? [
+          `This save loosens risk guards (${this.loosening().join(', ')}): that needs risk.loosen, which you do not hold. Tighten instead, or ask someone who holds it.`,
+        ]
+      : []),
   ]);
   readonly outcomeSummary = computed(() => {
     const out = this.outcomes() ?? [];
@@ -531,6 +614,26 @@ export class MdSettingsPanelComponent {
     return this.plan().changes.some((c) => c.key === s.key) || !!this.plan().fieldProblems[s.key];
   }
 
+  /** The draft of `s` loosens a risk guard. */
+  loosens(s: IntegritySetting): boolean {
+    return this.plan().loosening.includes(s.key);
+  }
+
+  tightnessText(t: string | undefined): string {
+    switch (t) {
+      case 'LowerIsTighter':
+        return 'raising it loosens';
+      case 'HigherIsTighter':
+        return 'lowering it loosens';
+      case 'TrueIsTighter':
+        return 'turning it off loosens';
+      case 'FalseIsTighter':
+        return 'turning it on loosens';
+      default:
+        return 'loosening it needs risk.loosen';
+    }
+  }
+
   fieldProblem(s: IntegritySetting): string | null {
     return this.plan().fieldProblems[s.key] ?? null;
   }
@@ -570,6 +673,7 @@ export class MdSettingsPanelComponent {
   review(): void {
     if (this.changeCount() === 0 || this.problems().length) return;
     this.saveError.set(null);
+    this.immediate.set(false);
     this.reviewing.set(true);
   }
 
@@ -577,9 +681,12 @@ export class MdSettingsPanelComponent {
     if (this.busy() || this.changeCount() === 0 || this.problems().length) return;
     this.busy.set(true);
     this.saveError.set(null);
+    this.interruption.set(null);
+    const loosening = this.loosening();
     this.api
       .saveSettings({
         reason,
+        ...(loosening.length && this.immediate() ? { immediate: true } : {}),
         changes: this.plan().changes,
         symbolOverrides: this.ovPlan().changes,
       })
@@ -598,6 +705,11 @@ export class MdSettingsPanelComponent {
         },
         error: (e) => {
           this.busy.set(false);
+          const stop = saveInterruption(e);
+          if (stop) {
+            this.stopped(stop, loosening);
+            return;
+          }
           if (!reportable(e)) return;
           const env = envelopeOf<IntegritySettingOutcome[]>(e);
           const rows = env?.data;
@@ -612,5 +724,39 @@ export class MdSettingsPanelComponent {
           this.saveError.set(errorText(e, 'The engine refused the settings.'));
         },
       });
+  }
+
+  /**
+   * An access decision stopped the engine's key-by-key write: keys before the decided one are written, the rest are
+   * not. Say which kind, in the engine's words, and reload so the table shows what the engine now holds.
+   */
+  private stopped(
+    stop: { kind: 'refused' | 'step-up' | 'approval'; message: string | null },
+    loosening: readonly string[],
+  ): void {
+    this.reviewing.set(false);
+    const partial =
+      'The engine writes key by key: the changes before it were applied, the ones after it were not — the table now shows what the engine holds.';
+    const what = loosening.length ? `loosening ${loosening.join(', ')}` : 'a change in this save';
+    if (stop.kind === 'approval') {
+      this.interruption.set({
+        tone: 'info',
+        title: 'Sent for approval.',
+        text: `${stop.message ?? `A second person must approve ${what}.`} ${partial} Save the rest again once it is approved.`,
+      });
+    } else if (stop.kind === 'step-up') {
+      this.interruption.set({
+        tone: 'warn',
+        title: 'A fresh MFA sign-in is needed.',
+        text: `${stop.message ?? `The engine asks for it before ${what}.`} The console has asked you to sign in again and offers to finish the save afterwards. ${partial}`,
+      });
+    } else {
+      this.interruption.set({
+        tone: 'bad',
+        title: loosening.length ? 'Refused by the risk-loosening rule.' : 'Refused.',
+        text: `${stop.message ?? `The engine refused ${what}.`} ${partial}`,
+      });
+    }
+    this.settings.reload();
   }
 }

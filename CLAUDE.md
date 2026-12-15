@@ -278,7 +278,11 @@ localhost rather than a blank page.
   valid, the engine's refusal shown in place). `md-integrity.logic.ts` MIRRORS the engine's validators
   (`MarketDataIntegritySettingsCatalog` ranges + cross-field rules) — keep it in step. A settings save that is partly
   applied answers HTTP 400 WITH per-key outcomes in `data` (`envelopeOf`); `QueuedForCoolingOff` comes with
-  `applied: true` — show it as queued. `/market-data/accepted-gaps` (`platform.data.gaps.manage`, which also gates the
+  `applied: true` — show it as queued. Guard keys (`riskSensitive` + `tightness` from the GET, and every per-symbol
+  bound — capped by `DivergenceCapPips` ≤ 25) follow the engine's risk flow: a loosening needs `risk.loosen` (the editor
+  refuses to send one without it), waits out the cooling-off unless `immediate` (break-glass checkbox in the review), and
+  is sent LAST — the engine writes key by key and a 403 / `-401-stepup` / `-202-approval` on one stops the batch there
+  (`saveInterruption`: worded in place, approval shown as pending, settings reloaded). `/market-data/accepted-gaps` (`platform.data.gaps.manage`, which also gates the
   list): verified broker holes validation treats as known closures; the per-timeframe limits
   (`Backtest|WalkForward:MaxGapMultiplier:{TF}`, `WalkForward:MaxCandlesPerRun:{TF}`) are seeded rows on Engine Config
   (deep links `?search=`). Feed health marks `onFallback` symbols.

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  capAfter,
   crossFieldProblems,
   differsFromEffective,
   durationText,
   effectiveValue,
   envelopeOf,
+  loosensGuard,
   maxOverrideMinutes,
   outcomeLabel,
   parseUtc,
@@ -16,6 +18,7 @@ import {
   planSettings,
   reasonProblem,
   runNowProblems,
+  saveInterruption,
   settingValueProblem,
   sortStates,
   symbolStatus,
@@ -342,8 +345,9 @@ describe('per-symbol overrides', () => {
     expect(plan.problems).toEqual([]);
     expect(plan.changes).toEqual([
       { symbol: 'EURUSD', enabled: true },
-      { symbol: 'GBPUSD', clear: true },
       { symbol: 'USDJPY', enabled: false },
+      // Clearing a bound loosens it: sent last.
+      { symbol: 'GBPUSD', clear: true },
     ]);
   });
 
@@ -388,5 +392,134 @@ describe('errors and outcomes', () => {
     expect(outcomeLabel({ applied: true, outcome: 'Applied' }).label).toBe('Applied');
     expect(outcomeLabel({ applied: false, outcome: 'Unchanged' }).label).toBe('Unchanged');
     expect(outcomeLabel({ applied: false, outcome: null }).label).toBe('Refused');
+  });
+});
+
+describe('risk-sensitive guard keys (engine fix round: riskSensitive + tightness)', () => {
+  const cap = setting({
+    key: `${F}DivergenceCapPips`,
+    type: 'decimal',
+    value: '10',
+    layer: 'platform',
+    effective: '10',
+    default: '10',
+    min: 0.1,
+    max: 25,
+    riskSensitive: true,
+    tightness: 'LowerIsTighter',
+  });
+  const pairs = setting({
+    key: `${F}MinAlignedPairs`,
+    effective: '3',
+    default: '3',
+    min: 1,
+    max: 50,
+    riskSensitive: true,
+    tightness: 'HigherIsTighter',
+  });
+  const spec = setting({
+    key: `${F}RequireSymbolSpec`,
+    type: 'bool',
+    effective: 'true',
+    default: 'true',
+    min: null,
+    max: null,
+    riskSensitive: true,
+    tightness: 'TrueIsTighter',
+  });
+
+  it('judges loosening in the key’s direction against the stored value (else the default)', () => {
+    expect(loosensGuard(cap, '12')).toBe(true);
+    expect(loosensGuard(cap, '8')).toBe(false);
+    expect(loosensGuard(cap, '10.0')).toBe(false);
+    expect(loosensGuard({ ...cap, value: '20' }, '12')).toBe(false); // tighter than the stored 20
+    expect(loosensGuard(pairs, '2')).toBe(true);
+    expect(loosensGuard(pairs, '5')).toBe(false);
+    expect(loosensGuard(spec, 'false')).toBe(true);
+    expect(loosensGuard(spec, 'true')).toBe(false);
+    expect(loosensGuard({ ...cap, riskSensitive: false }, '20')).toBe(false);
+    expect(loosensGuard({ ...cap, riskSensitive: undefined }, '20')).toBe(false); // an older engine
+  });
+
+  it('sends loosening changes last and lists them', () => {
+    const plan = planSettings(
+      [cap, pairs, ...CATALOG.filter((s) => !s.key.endsWith('DivergenceCapPips'))],
+      {
+        [`${F}DivergenceCapPips`]: '12',
+        [`${F}MinAlignedPairs`]: '5',
+        [`${F}EnterAfterSeconds`]: '25',
+      },
+    );
+    expect(plan.changes.map((c) => c.key)).toEqual([
+      `${F}MinAlignedPairs`,
+      `${F}EnterAfterSeconds`,
+      `${F}DivergenceCapPips`,
+    ]);
+    expect(plan.loosening).toEqual([`${F}DivergenceCapPips`]);
+    expect(capAfter(plan.after)).toBe(12);
+  });
+
+  it('keeps a per-symbol bound within the cap and treats raising or clearing it as loosening', () => {
+    const original = [
+      { symbol: 'XAUUSD', enabled: null, maxDivergencePips: 5 },
+      { symbol: 'GBPUSD', enabled: null, maxDivergencePips: 3 },
+    ];
+    const d = (symbol: string, max: string, extra = {}) => ({
+      symbol,
+      enabled: 'inherit' as const,
+      maxDivergence: max,
+      clear: false,
+      isNew: false,
+      ...extra,
+    });
+    const plan = planOverrides(
+      original,
+      [d('XAUUSD', '8'), d('GBPUSD', '', { clear: true }), d('EURUSD', '4', { isNew: true })],
+      10,
+    );
+    expect(plan.problems).toEqual([]);
+    expect(plan.changes).toEqual([
+      { symbol: 'EURUSD', maxDivergencePips: 4 }, // a new bound below the 25-pip baseline tightens
+      { symbol: 'XAUUSD', maxDivergencePips: 8 },
+      { symbol: 'GBPUSD', clear: true },
+    ]);
+    expect(plan.loosening).toEqual(['XAUUSD', 'GBPUSD']);
+    expect(planOverrides(original, [d('XAUUSD', '11')], 10).problems[0]).toContain(
+      '0.1 to 10 pips',
+    );
+    // An untouched bound above a lowered cap is not this save's problem (the engine caps it).
+    expect(planOverrides(original, [d('XAUUSD', '5')], 4)).toEqual({
+      changes: [],
+      problems: [],
+      loosening: [],
+    });
+    expect(capAfter({})).toBe(25);
+  });
+
+  it('reads how an access decision stopped a save', () => {
+    expect(
+      saveInterruption({
+        code: '-202-approval',
+        response: { status: false, responseCode: '-202-approval', message: 'Waiting', data: {} },
+      }),
+    ).toEqual({ kind: 'approval', message: 'Waiting' });
+    expect(
+      saveInterruption({
+        status: 401,
+        error: { status: false, responseCode: '-401-stepup', message: 'Sign in again' },
+      })?.kind,
+    ).toBe('step-up');
+    expect(
+      saveInterruption({
+        status: 403,
+        error: { status: false, responseCode: '-403', message: 'risk.loosen needed' },
+      }),
+    ).toEqual({ kind: 'refused', message: 'risk.loosen needed' });
+    expect(
+      saveInterruption({
+        status: 400,
+        error: { status: false, responseCode: '-11', message: 'x' },
+      }),
+    ).toBeNull();
   });
 });

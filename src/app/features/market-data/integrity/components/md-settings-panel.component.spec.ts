@@ -216,4 +216,155 @@ describe('MdSettingsPanelComponent', () => {
     expect(cmp.outcomes()![0].message).toBe('refused');
     http.expectOne((r) => r.method === 'GET').flush(ok(SETTINGS));
   });
+
+  describe('risk-sensitive guard keys', () => {
+    const GUARDED: MarketDataIntegritySettings = {
+      ...SETTINGS,
+      settings: [
+        ...SETTINGS.settings,
+        s(`${F}DivergenceFloorPips`, '2', { type: 'decimal', min: 0.1, max: 25 }),
+        s(`${F}DivergenceCapPips`, '10', {
+          type: 'decimal',
+          value: '10',
+          layer: 'platform',
+          min: 0.1,
+          max: 25,
+          riskSensitive: true,
+          tightness: 'LowerIsTighter',
+        }),
+      ],
+    };
+    const CAP = GUARDED.settings[GUARDED.settings.length - 1];
+
+    async function load(...permissions: string[]): Promise<MdSettingsPanelComponent> {
+      await resolveJitResources();
+      TestBed.configureTestingModule({
+        imports: [MdSettingsPanelComponent],
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideAuthWithPermissions(...permissions),
+          { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+          { provide: RealtimeService, useValue: { on: () => EMPTY } },
+        ],
+      });
+      http = TestBed.inject(HttpTestingController);
+      fixture = TestBed.createComponent(MdSettingsPanelComponent);
+      el = fixture.nativeElement as HTMLElement;
+      fixture.detectChanges();
+      http.expectOne(URL).flush(ok(GUARDED));
+      await settle();
+      fixture.detectChanges();
+      return fixture.componentInstance;
+    }
+
+    it('marks guard keys and refuses to send a loosening without risk.loosen', async () => {
+      const cmp = await load(READ, MANAGE);
+      expect(el.querySelectorAll('[data-testid="mdi-risk-guard"]').length).toBe(1);
+      cmp.setDraft(CAP, '12');
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="mdi-loosens"]')).not.toBeNull();
+      expect(el.querySelector('[data-testid="mdi-set-problems"]')!.textContent).toContain(
+        'needs risk.loosen, which you do not hold',
+      );
+      expect(el.querySelector<HTMLButtonElement>('[data-testid="mdi-set-save"]')!.disabled).toBe(
+        true,
+      );
+      // Tightening needs nothing more.
+      cmp.setDraft(CAP, '8');
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="mdi-loosens"]')).toBeNull();
+      expect(el.querySelector<HTMLButtonElement>('[data-testid="mdi-set-save"]')!.disabled).toBe(
+        false,
+      );
+    });
+
+    it('warns in the review, sends loosening last and break-glass only when chosen', async () => {
+      const cmp = await load(READ, MANAGE, 'risk.loosen');
+      cmp.setDraft(CAP, '12');
+      cmp.setDraft(SETTINGS.settings[1], '25');
+      cmp.review();
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="mdi-set-loosening"]')!.textContent).toContain(
+        'DivergenceCapPips',
+      );
+      cmp.immediate.set(true);
+      cmp.save('wider bound during the outage');
+      const req = http.expectOne((r) => r.method === 'PUT');
+      expect(req.request.body).toEqual({
+        reason: 'wider bound during the outage',
+        immediate: true,
+        changes: [
+          { key: `${F}EnterAfterSeconds`, value: '25' },
+          { key: `${F}DivergenceCapPips`, value: '12' },
+        ],
+        symbolOverrides: [],
+      });
+      req.flush(ok([]));
+      await settle();
+      http.expectOne((r) => r.method === 'GET').flush(ok(GUARDED));
+    });
+
+    it('shows the engine’s risk-loosening refusal in its own words and reloads', async () => {
+      const cmp = await load(READ, MANAGE, 'risk.loosen');
+      cmp.setDraft(CAP, '12');
+      cmp.review();
+      cmp.save('wider bound during the outage');
+      http
+        .expectOne((r) => r.method === 'PUT')
+        .flush(
+          {
+            data: null,
+            status: false,
+            message:
+              "Permission 'risk.loosen' is required to loosen 'MarketData:LivePriceFallback:DivergenceCapPips'.",
+            responseCode: '-403',
+          },
+          { status: 403, statusText: 'Forbidden' },
+        );
+      await settle();
+      fixture.detectChanges();
+      expect(cmp.reviewing()).toBe(false);
+      const note = el.querySelector('[data-testid="mdi-set-interrupted"]')!;
+      expect(note.getAttribute('role')).toBe('alert');
+      expect(note.textContent).toContain('Refused by the risk-loosening rule.');
+      expect(note.textContent).toContain("Permission 'risk.loosen' is required");
+      expect(note.textContent).toContain('the changes before it were applied');
+      http.expectOne((r) => r.method === 'GET').flush(ok(GUARDED));
+    });
+
+    it('reports a change parked for a second person as sent for approval, not failed', async () => {
+      const cmp = await load(READ, MANAGE, 'risk.loosen');
+      cmp.setDraft(CAP, '12');
+      cmp.review();
+      cmp.save('wider bound during the outage');
+      http
+        .expectOne((r) => r.method === 'PUT')
+        .flush(
+          {
+            data: { approvalId: 31, expiresAtUtc: '2026-12-16T10:00:00Z' },
+            status: false,
+            message: 'Waiting for a second approver.',
+            responseCode: '-202-approval',
+          },
+          { status: 202, statusText: 'Accepted' },
+        );
+      await settle();
+      fixture.detectChanges();
+      const note = el.querySelector('[data-testid="mdi-set-interrupted"]')!;
+      expect(note.getAttribute('role')).toBe('status');
+      expect(note.textContent).toContain('Sent for approval.');
+      expect(cmp.saveError()).toBeNull();
+      http.expectOne((r) => r.method === 'GET').flush(ok(GUARDED));
+    });
+
+    it('keeps a per-symbol bound within the cap', async () => {
+      const cmp = await load(READ, MANAGE, 'risk.loosen');
+      cmp.patchOv(0, { maxDivergence: '12' }); // XAUUSD; cap 10
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="mdi-set-problems"]')!.textContent).toContain(
+        '0.1 to 10 pips',
+      );
+    });
+  });
 });

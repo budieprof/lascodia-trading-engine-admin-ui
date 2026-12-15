@@ -29,6 +29,14 @@ export interface IntegritySetting {
   min: number | null;
   max: number | null;
   description: string;
+  /**
+   * A guard key (engine fix round, 2026-12-15): loosening it — in the `tightness` direction — needs `risk.loosen`
+   * (step-up / second person where configured) and waits out the cooling-off (`QueuedForCoolingOff`) unless the save is
+   * sent with `immediate: true` (break-glass). Absent on older engines.
+   */
+  riskSensitive?: boolean;
+  /** `None` | `LowerIsTighter` | `HigherIsTighter` | `TrueIsTighter` | `FalseIsTighter` | … (engine `ConfigTightness`). */
+  tightness?: string;
 }
 
 /** A symbol's per-symbol overrides; null = inherits the global setting. */
@@ -60,6 +68,8 @@ export interface FallbackSymbolOverrideChange {
 
 export interface UpdateIntegritySettingsBody {
   reason: string;
+  /** Break-glass: apply a loosening of a guard key now instead of after the cooling-off (still needs risk.loosen). */
+  immediate?: boolean;
   changes: IntegritySettingChange[];
   symbolOverrides: FallbackSymbolOverrideChange[];
 }

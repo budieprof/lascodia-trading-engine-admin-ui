@@ -1,3 +1,4 @@
+import { AuthResponseCode } from '@core/auth/bff.types';
 import type {
   FallbackCandidate,
   FallbackSymbolOverride,
@@ -24,6 +25,8 @@ export const SYMBOL_PATTERN = /^[A-Z0-9]{1,10}$/;
 export const SOURCE_ID_PATTERN = /^[a-z0-9][a-z0-9:._-]{0,63}$/;
 /** Pause / pin minutes: the validator's 1-1440, then `MaxOverrideMinutes` (5-1440) in the handler. */
 export const OVERRIDE_MINUTES_MAX = 1440;
+/** `LivePriceFallbackSettings.MaxBoundPips`: no divergence bound (floor, cap, per-symbol) may exceed it. */
+export const MAX_BOUND_PIPS = 25;
 /** A manual reconciliation run covers at most 24 hours. */
 export const RUN_WINDOW_MAX_MS = 24 * 3_600_000;
 
@@ -534,19 +537,70 @@ export function rangeLabel(s: IntegritySetting): string {
 }
 
 export interface SettingsPlan {
+  /** Changes to send: everything that does not loosen a guard first, loosening ones last (see `planSettings`). */
   changes: IntegritySettingChange[];
   /** Per key: why the draft is not acceptable. */
   fieldProblems: Record<string, string>;
   /** Cross-field rules broken by the settings as they would be after the save. */
   crossProblems: string[];
+  /** Keys of `changes` that loosen a risk-sensitive guard (risk.loosen, cooling-off unless break-glass). */
+  loosening: string[];
+  /** Every setting's effective value after the save (keyed by full key). */
+  after: Record<string, string>;
 }
 
-/** The changes a save would send, with the problems the engine would refuse them for. */
+/**
+ * Whether setting `next` loosens a risk-sensitive guard (engine `ConfigOverrideWriter.IsLoosening`: compared with the
+ * stored row, else the default; a value that cannot be compared counts as loosening). False for keys the engine does
+ * not mark `riskSensitive`.
+ */
+export function loosensGuard(s: IntegritySetting, next: string): boolean {
+  if (!s.riskSensitive) return false;
+  const before = (s.value ?? s.default).trim();
+  const after = next.trim();
+  if (before.toLowerCase() === after.toLowerCase()) return false;
+  return tighterOrder(s.tightness, before, after) !== 'tighter';
+}
+
+/** `tighter` / `looser` / `unknown` for a move from `before` to `after` in the key's tightness direction. */
+function tighterOrder(
+  tightness: string | undefined,
+  before: string,
+  after: string,
+): 'tighter' | 'looser' | 'unknown' {
+  switch (tightness) {
+    case 'LowerIsTighter':
+    case 'HigherIsTighter': {
+      const b = parseNumber(before, false);
+      const a = parseNumber(after, false);
+      if (a === null || b === null) return 'unknown';
+      const looser = tightness === 'LowerIsTighter' ? a > b : a < b;
+      return looser ? 'looser' : 'tighter';
+    }
+    case 'TrueIsTighter':
+    case 'FalseIsTighter': {
+      const b = parseBool(before);
+      const a = parseBool(after);
+      if (a === null || b === null) return 'unknown';
+      const tight = tightness === 'TrueIsTighter';
+      return a === tight ? 'tighter' : 'looser';
+    }
+    default:
+      return 'unknown';
+  }
+}
+
+/**
+ * The changes a save would send, with the problems the engine would refuse them for. Loosening changes go LAST: the
+ * engine writes key by key and an access decision on one (403 without risk.loosen, a step-up, a second person) stops
+ * the batch there, so whatever does not need that decision is written first.
+ */
 export function planSettings(
   settings: readonly IntegritySetting[],
   drafts: Readonly<Record<string, string>>,
 ): SettingsPlan {
-  const changes: IntegritySettingChange[] = [];
+  const plain: IntegritySettingChange[] = [];
+  const loose: IntegritySettingChange[] = [];
   const fieldProblems: Record<string, string> = {};
   const after: Record<string, string> = {};
   for (const s of settings) {
@@ -558,10 +612,22 @@ export function planSettings(
       fieldProblems[s.key] = problem;
       continue;
     }
-    changes.push({ key: s.key, value: d.trim() });
+    (loosensGuard(s, d) ? loose : plain).push({ key: s.key, value: d.trim() });
     after[s.key] = effectiveValue(s, d);
   }
-  return { changes, fieldProblems, crossProblems: crossFieldProblems(after) };
+  return {
+    changes: [...plain, ...loose],
+    fieldProblems,
+    crossProblems: crossFieldProblems(after),
+    loosening: loose.map((c) => c.key),
+    after,
+  };
+}
+
+/** The divergence cap in force after a save (`DivergenceCapPips`, at most {@link MAX_BOUND_PIPS}). */
+export function capAfter(after: Readonly<Record<string, string>>): number {
+  const n = Number(after[K.divergenceCap]);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, MAX_BOUND_PIPS) : MAX_BOUND_PIPS;
 }
 
 /** The effective MaxOverrideMinutes (the default 240 until the settings are read). */
@@ -606,17 +672,24 @@ export function overrideDrafts(rows: readonly FallbackSymbolOverride[]): SymbolO
 export interface OverridePlan {
   changes: FallbackSymbolOverrideChange[];
   problems: string[];
+  /** Symbols whose change loosens their bound (a wider bound, or clearing one) — risk.loosen + cooling-off. */
+  loosening: string[];
 }
 
 /**
  * The per-symbol changes a save would send. The engine sets a field or leaves it (null = leave), and `clear`
  * removes BOTH: so one field cannot go back to "inherit" while the other stays set in the same save — say so.
+ * A bound must lie in 0.1-`capPips` (the effective DivergenceCapPips after the save; the engine refuses above it).
+ * The per-symbol bound is a risk-sensitive guard (lower is tighter, no row = the 25-pip hard cap): raising one or
+ * clearing one loosens it. Loosening changes go last, as in `planSettings`.
  */
 export function planOverrides(
   original: readonly FallbackSymbolOverride[],
   drafts: readonly SymbolOverrideDraft[],
+  capPips = MAX_BOUND_PIPS,
 ): OverridePlan {
-  const changes: FallbackSymbolOverrideChange[] = [];
+  const plain: FallbackSymbolOverrideChange[] = [];
+  const loose: FallbackSymbolOverrideChange[] = [];
   const problems: string[] = [];
   const bySymbol = new Map(original.map((o) => [o.symbol, o]));
   const seen = new Set<string>();
@@ -633,28 +706,30 @@ export function planOverrides(
     }
     seen.add(symbol);
     const before = d.isNew ? undefined : bySymbol.get(symbol);
+    const prevEnabled = before?.enabled ?? null;
+    const prevMax = before?.maxDivergencePips ?? null;
     if (d.clear) {
-      if (before) changes.push({ symbol, clear: true });
+      if (before) (prevMax !== null ? loose : plain).push({ symbol, clear: true });
       continue;
     }
     const maxText = d.maxDivergence.trim();
     let max: number | null = null;
     if (maxText) {
       max = parseNumber(maxText, false);
-      if (max === null || max < 0.1 || max > 10_000) {
+      // Only a bound being SENT is checked against the cap (as the engine does): an untouched row above a lowered cap
+      // is the engine's to cap, and must not block the rest of the save.
+      if (max === null || (max !== prevMax && (max < 0.1 || max > capPips))) {
         problems.push(
-          `${symbol}: the divergence bound must be a number from 0.1 to 10000 pips (blank = computed).`,
+          `${symbol}: the divergence bound must be a number from 0.1 to ${capPips} pips — DivergenceCapPips (blank = computed).`,
         );
         continue;
       }
     }
     const enabled = d.enabled === 'inherit' ? null : d.enabled === 'on';
-    const prevEnabled = before?.enabled ?? null;
-    const prevMax = before?.maxDivergencePips ?? null;
     if (enabled === prevEnabled && max === prevMax) continue;
     if (enabled === null && max === null) {
       // Both back to inherit: that is a clear (nothing to clear for a row the engine does not have).
-      if (before) changes.push({ symbol, clear: true });
+      if (before) (prevMax !== null ? loose : plain).push({ symbol, clear: true });
       continue;
     }
     if ((enabled === null && prevEnabled !== null) || (max === null && prevMax !== null)) {
@@ -666,9 +741,12 @@ export function planOverrides(
     const change: FallbackSymbolOverrideChange = { symbol };
     if (enabled !== null && enabled !== prevEnabled) change.enabled = enabled;
     if (max !== null && max !== prevMax) change.maxDivergencePips = max;
-    changes.push(change);
+    const widens =
+      change.maxDivergencePips !== undefined &&
+      change.maxDivergencePips > (prevMax ?? MAX_BOUND_PIPS);
+    (widens ? loose : plain).push(change);
   }
-  return { changes, problems };
+  return { changes: [...plain, ...loose], problems, loosening: loose.map((c) => c.symbol) };
 }
 
 // ── Errors ──────────────────────────────────────────────────────────────────────────────────
@@ -688,6 +766,26 @@ export function envelopeOf<T = unknown>(
     message: candidate.message ?? null,
     responseCode: candidate.responseCode ?? null,
   };
+}
+
+/**
+ * How an access decision interrupted a settings save (engine `AccessDecisionResponses`): `refused` (403 `-403`, e.g.
+ * loosening a guard without risk.loosen), `step-up` (401 `-401-stepup`: a fresh MFA sign-in, which the console's
+ * interceptor already started) or `approval` (202 `-202-approval`: parked for a second person — accepted, NOT a
+ * failure). Null for anything else. The engine writes the keys one by one and the decision stops the batch where it
+ * happened: keys before it are written, keys after it are not.
+ */
+export function saveInterruption(
+  err: unknown,
+): { kind: 'refused' | 'step-up' | 'approval'; message: string | null } | null {
+  const e = err as { status?: unknown; code?: unknown } | null;
+  const env = envelopeOf(err);
+  const code = env?.responseCode ?? (typeof e?.code === 'string' ? e.code : null);
+  const message = env?.message ?? null;
+  if (code === AuthResponseCode.ApprovalPending) return { kind: 'approval', message };
+  if (code === AuthResponseCode.StepUp) return { kind: 'step-up', message };
+  if (e?.status === 403 || code === '-403') return { kind: 'refused', message };
+  return null;
 }
 
 /** "Applied", "Unchanged", "Queued for cooling-off", "Refused". */
