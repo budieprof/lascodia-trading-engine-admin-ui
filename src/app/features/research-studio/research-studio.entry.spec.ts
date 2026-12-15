@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+
+import { entryDraft, entryQueryParams, parseEntry } from './research-studio.entry';
+
+const TEMPLATE =
+  '{\n  "name": "x",\n  "dataset": {\n    "symbol": "EURUSD",\n    "timeframe": "H1"\n  }\n}';
+
+describe('studio entry points', () => {
+  it('round-trips through query parameters', () => {
+    const q = entryQueryParams({
+      source: 'symbolic-features',
+      symbol: 'GBPUSD',
+      timeframe: 'H4',
+      featureId: 12,
+      formula: 'SMA(10) − Close',
+    });
+    expect(q).toEqual({
+      new: '1',
+      from: 'symbolic-features',
+      symbol: 'GBPUSD',
+      timeframe: 'H4',
+      feature: '12',
+      formula: 'SMA(10) − Close',
+    });
+    expect(parseEntry((k) => q[k] ?? null)).toMatchObject({
+      source: 'symbolic-features',
+      symbol: 'GBPUSD',
+      timeframe: 'H4',
+      featureId: 12,
+    });
+  });
+
+  it('drops anything malformed', () => {
+    const bad: Record<string, string> = {
+      new: '1',
+      from: 'training-queue',
+      symbol: 'EUR USD; drop',
+      timeframe: 'H7',
+      run: '-3',
+    };
+    expect(parseEntry((k) => bad[k] ?? null)).toMatchObject({
+      symbol: null,
+      timeframe: null,
+      trainingRunId: null,
+    });
+    expect(parseEntry((k) => ({ new: '1', from: 'elsewhere' })[k] ?? null)).toBeNull();
+    expect(parseEntry(() => null)).toBeNull();
+  });
+
+  it('writes the market into the template, byte-preserving the rest', () => {
+    const d = entryDraft(
+      {
+        source: 'symbolic-features',
+        symbol: 'GBPUSD',
+        timeframe: 'H4',
+        featureId: 12,
+        formula: 'SMA(10) − Close',
+      },
+      TEMPLATE,
+      'plot(close, "c")',
+    );
+    expect(d.studyJson).toBe(TEMPLATE.replace('EURUSD', 'GBPUSD').replace('"H1"', '"H4"'));
+    expect(d.name).toBe('Mined feature #12 — GBPUSD H4');
+    expect(d.description).toContain('SMA(10) − Close');
+    expect(d.featureSource!.split('\n')[0]).toBe(
+      '// Mined feature #12 (GBPUSD H4): SMA(10) − Close',
+    );
+    const t = entryDraft(
+      {
+        source: 'training-queue',
+        symbol: 'USDJPY',
+        timeframe: 'M15',
+        trainingRunId: 5,
+        architecture: 'TCN',
+      },
+      TEMPLATE,
+      'p',
+    );
+    expect(t.name).toBe('USDJPY M15 — private study');
+    expect(t.description).toContain('#5 (TCN)');
+    expect(t.featureSource).toBe('p');
+    expect(entryDraft({ source: 'ml-models' }, null, null)).toMatchObject({
+      studyJson: null,
+      featureSource: null,
+    });
+  });
+});

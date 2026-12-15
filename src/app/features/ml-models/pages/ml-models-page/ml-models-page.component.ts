@@ -1,3 +1,4 @@
+import { StudioEntryLinkComponent } from '@features/research-studio/components/entry-link/studio-entry-link.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -161,6 +162,7 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    StudioEntryLinkComponent,
     FormsModule,
     ReactiveFormsModule,
     DataTableComponent,
@@ -186,7 +188,9 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
       <app-page-header
         title="ML Models"
         subtitle="Model registry, monitoring, training, and shadow evaluation"
-      />
+      >
+        <app-rs-entry-link [entry]="{ source: 'ml-models' }" label="Research Studio" />
+      </app-page-header>
 
       <ui-tabs [tabs]="tabs" [(activeTab)]="activeTab">
         <!-- ========== MODEL REGISTRY TAB ========== -->

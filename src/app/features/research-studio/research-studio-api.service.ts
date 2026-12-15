@@ -23,7 +23,11 @@ import type {
   StudioCapabilities,
   StudyDraftRequest,
   StudyPreview,
+  StudyPreviewRequest,
   StudyValidation,
+  ResearchPreflight,
+  ResearchStudyEventPage,
+  TrialComparison,
   TrialPredictions,
 } from './research-studio.types';
 
@@ -90,25 +94,56 @@ export class ResearchStudioApiService {
     );
   }
 
-  preview(
-    id: number,
-    studyJson: string,
-    featureSource: string,
-    maxBars?: number,
-  ): Observable<ResponseData<StudyPreview>> {
-    return this.api.post(
-      `${BASE}/studies/${id}/preview`,
-      { studyJson, featureSource, maxBars },
-      { silent: true },
-    );
+  /**
+   * Runs features and the target over a bounded development window (no fitting). Send `draftVersion` + `sequence`: the
+   * engine echoes both, so the caller can drop a late answer. Unsubscribing aborts the HTTP request (obsolete previews).
+   */
+  preview(id: number, body: StudyPreviewRequest): Observable<ResponseData<StudyPreview>> {
+    const payload: Record<string, unknown> = { studyJson: body.studyJson, featureSource: body.featureSource };
+    if (body.maxBars != null) payload['maxBars'] = body.maxBars;
+    if (body.fromUtc) payload['fromUtc'] = body.fromUtc;
+    if (body.draftVersion != null) payload['draftVersion'] = body.draftVersion;
+    if (body.sequence != null) payload['sequence'] = body.sequence;
+    return this.api.post(`${BASE}/studies/${id}/preview`, payload, { silent: true });
   }
 
   revision(revisionId: number): Observable<ResponseData<ResearchStudyRevision>> {
     return this.api.get(`${BASE}/revisions/${revisionId}`, { silent: true });
   }
 
-  submitRun(id: number, revisionId: number, idempotencyKey: string): Observable<ResponseData<number>> {
-    return this.api.post(`${BASE}/studies/${id}/runs`, { revisionId, idempotencyKey }, { silent: true });
+  /**
+   * Queues a run of a frozen revision (idempotent per key). With the `planDigest` of a preflight the engine refuses the
+   * run if the plan or the data it reads changed since, or the digest expired.
+   */
+  submitRun(
+    id: number,
+    revisionId: number,
+    idempotencyKey: string,
+    planDigest?: string | null,
+  ): Observable<ResponseData<number>> {
+    const body: Record<string, unknown> = { revisionId, idempotencyKey };
+    if (planDigest) body['planDigest'] = planDigest;
+    return this.api.post(`${BASE}/studies/${id}/runs`, body, { silent: true });
+  }
+
+  /** The resolved plan of a revision before it runs: folds, fits, data per symbol, estimate, refusals, plan digest. */
+  preflight(id: number, revisionId: number): Observable<ResponseData<ResearchPreflight>> {
+    return this.api.post(`${BASE}/studies/${id}/revisions/${revisionId}/preflight`, {}, { silent: true });
+  }
+
+  /** Paired comparison of any two trials on their common decisions (refused across different targets). */
+  compare(controlTrialId: number, candidateTrialId: number): Observable<ResponseData<TrialComparison>> {
+    return this.api.post(`${BASE}/compare`, { controlTrialId, candidateTrialId }, { silent: true });
+  }
+
+  /** The study's append-only history from `after` (exclusive), in order. */
+  studyEvents(id: number, after = 0, take = 200): Observable<ResponseData<ResearchStudyEventPage>> {
+    return this.api.get(`${BASE}/studies/${id}/events?after=${after}&take=${take}`, { silent: true });
+  }
+
+  /** One run's events (queued, started, attempts, completed/failed/cancelled), resumable after a reconnect. */
+  runEvents(runId: number, after = 0, take = 200): Observable<ResponseData<ResearchStudyEventPage>> {
+    return this.api.get(`${BASE}/runs/${runId}/events?after=${after}&take=${take}`, { silent: true });
   }
 
   runs(id: number): Observable<ResponseData<ResearchStudyRun[]>> {
@@ -127,9 +162,17 @@ export class ResearchStudioApiService {
     return this.api.post(`${BASE}/runs/${runId}/cancel`, {}, { silent: true });
   }
 
-  predictions(trialId: number, fold?: number | null): Observable<ResponseData<TrialPredictions>> {
-    const q = fold == null ? '' : `?fold=${fold}`;
-    return this.api.get(`${BASE}/trials/${trialId}/predictions${q}`, { silent: true });
+  /** Dated out-of-sample predictions of one trial (optionally one fold), paged (`skip`/`take`, engine default 5000). */
+  predictions(
+    trialId: number,
+    fold?: number | null,
+    page?: { skip?: number; take?: number },
+  ): Observable<ResponseData<TrialPredictions>> {
+    const q: string[] = [];
+    if (fold != null) q.push(`fold=${fold}`);
+    if (page?.skip) q.push(`skip=${page.skip}`);
+    if (page?.take) q.push(`take=${page.take}`);
+    return this.api.get(`${BASE}/trials/${trialId}/predictions${q.length ? `?${q.join('&')}` : ''}`, { silent: true });
   }
 
   /** Every holdout the study family reserved or spent. */

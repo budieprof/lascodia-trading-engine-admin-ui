@@ -1,0 +1,287 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { NgxEchartsDirective } from 'ngx-echarts';
+import type { ECharts } from 'echarts';
+
+import { ThemeService } from '@core/theme/theme.service';
+
+import type { StudyPreview } from '../../research-studio.types';
+import type { BarInspection } from '../../model/bar-inspector';
+import { OUTCOME_SYMBOLS, sampleIndexes, targetChartOptions } from '../../model/studio-charts';
+import { fmt, signed } from '../../research-studio.logic';
+
+/**
+ * The interactive target chart (plan §1 "interactive target chart"): BID candles with every bar's outcome, the
+ * selected bar's entry, barriers, window and resolution, and the chosen features below. A click (or ← → Home End
+ * PageUp PageDown on the focused chart) selects a bar for the inspector; clicking a feature line opens its
+ * definition. The same data is available as a table.
+ */
+@Component({
+  selector: 'app-rs-target-chart',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [NgxEchartsDirective, DatePipe],
+  template: `
+    <div
+      class="chart"
+      tabindex="0"
+      role="group"
+      aria-roledescription="chart"
+      [attr.aria-label]="ariaLabel()"
+      [attr.aria-describedby]="helpId"
+      [style.height]="height()"
+      (keydown)="onKey($event)"
+    >
+      <div
+        echarts
+        class="inst"
+        [options]="options()"
+        [theme]="theme()"
+        [autoResize]="true"
+        (chartInit)="onInit($event)"
+        (chartClick)="onSeriesClick($event)"
+        aria-hidden="true"
+      ></div>
+    </div>
+    <p [id]="helpId" class="help">
+      Click a bar, or focus the chart and use ← → (one bar), Page Up / Page Down (20 bars), Home /
+      End, to inspect it. Click a feature line to open its definition. Outcome markers:
+      @for (o of outcomeKeys; track o) {
+        {{ o }} ({{ symbolOf(o) }}){{ $last ? '.' : ', ' }}
+      }
+    </p>
+    <p class="sr-only" aria-live="polite">{{ announcement() }}</p>
+
+    <details class="tab">
+      <summary>
+        Bars as a table ({{ rows().length }} of {{ preview().times.length
+        }}{{ rows().length < preview().times.length ? ', sampled' : '' }})
+      </summary>
+      <div class="scroll" tabindex="0" aria-label="Preview bars table">
+        <table class="tbl">
+          <caption class="sr-only">
+            Preview bars: prices, target outcome and features
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Bar (UTC open)</th>
+              <th scope="col">Open</th>
+              <th scope="col">High</th>
+              <th scope="col">Low</th>
+              <th scope="col">Close</th>
+              <th scope="col">Outcome</th>
+              <th scope="col">Net R</th>
+              @for (f of features(); track f) {
+                <th scope="col">{{ f }}</th>
+              }
+              <th scope="col"><span class="sr-only">Inspect</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (i of rows(); track i) {
+              <tr [class.sel]="i === selected()">
+                <th scope="row">{{ preview().times[i] | date: 'd MMM y, HH:mm' : 'UTC' }}</th>
+                <td>{{ fmt(preview().open[i], 5) }}</td>
+                <td>{{ fmt(preview().high[i], 5) }}</td>
+                <td>{{ fmt(preview().low[i], 5) }}</td>
+                <td>{{ fmt(preview().close[i], 5) }}</td>
+                <td>{{ preview().outcomes[i] ?? '—' }}</td>
+                <td>{{ signed(preview().netR[i], 2) }}</td>
+                @for (f of features(); track f) {
+                  <td>{{ fmt(preview().features[f]?.[i] ?? null, 5) }}</td>
+                }
+                <td>
+                  <button
+                    type="button"
+                    class="link"
+                    (click)="select(i)"
+                    [attr.aria-pressed]="i === selected()"
+                  >
+                    Inspect
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </details>
+  `,
+  styles: [
+    `
+      :host {
+        display: block;
+      }
+      .chart {
+        position: relative;
+        border-radius: 8px;
+      }
+      .chart:focus-visible {
+        outline: 2px solid var(--accent, #0071e3);
+        outline-offset: 2px;
+      }
+      .inst {
+        width: 100%;
+        height: 100%;
+      }
+      .help {
+        font-size: 0.75rem;
+        color: var(--text-tertiary);
+        margin: 4px 0;
+      }
+      .tab summary {
+        cursor: pointer;
+        font-size: 0.8rem;
+      }
+      .scroll {
+        max-height: 320px;
+        overflow: auto;
+      }
+      .tbl {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.76rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .tbl th,
+      .tbl td {
+        text-align: left;
+        padding: 2px 6px;
+        border-bottom: 1px solid var(--border);
+        white-space: nowrap;
+      }
+      .tbl tr.sel {
+        background: color-mix(in srgb, var(--accent, #0071e3) 12%, transparent);
+      }
+      .link {
+        background: none;
+        border: none;
+        color: var(--accent, #0071e3);
+        cursor: pointer;
+        padding: 0;
+        font-size: 0.78rem;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+    `,
+  ],
+})
+export class TargetChartComponent {
+  private static seq = 0;
+  private readonly themeService = inject(ThemeService);
+  readonly helpId = `rs-target-help-${++TargetChartComponent.seq}`;
+  readonly fmt = fmt;
+  readonly signed = signed;
+  readonly outcomeKeys = Object.keys(OUTCOME_SYMBOLS);
+
+  readonly preview = input.required<StudyPreview>();
+  readonly features = input<readonly string[]>([]);
+  readonly selected = input<number | null>(null);
+  readonly inspection = input<BarInspection | null>(null);
+  readonly height = input('420px');
+  readonly ariaLabel = input('Target chart: price, outcomes and features');
+
+  readonly barSelected = output<number>();
+  readonly featureClicked = output<string>();
+
+  private chart: ECharts | null = null;
+  readonly announcement = signal('');
+
+  readonly theme = computed(() =>
+    this.themeService.theme() === 'dark' ? 'lascodia-dark' : 'lascodia-light',
+  );
+  readonly options = computed(() =>
+    targetChartOptions(this.preview(), {
+      features: this.features(),
+      selected: this.selected(),
+      inspection: this.inspection(),
+    }),
+  );
+  readonly rows = computed(() =>
+    sampleIndexes(
+      this.preview().times.length,
+      300,
+      this.selected() != null ? [this.selected() as number] : [],
+    ),
+  );
+
+  symbolOf(o: string): string {
+    return OUTCOME_SYMBOLS[o];
+  }
+
+  onInit(chart: ECharts): void {
+    this.chart = chart;
+    // A click anywhere over the price grid selects the bar under it (not only on a marker).
+    chart.getZr().on('click', (e: { offsetX: number; offsetY: number; target?: unknown }) => {
+      if (e.target) return; // a series element: handled by chartClick
+      const pt = [e.offsetX, e.offsetY];
+      for (const gridIndex of [0, 1]) {
+        if (chart.containPixel({ gridIndex }, pt)) {
+          const x = chart.convertFromPixel({ xAxisIndex: gridIndex }, pt);
+          const idx = Array.isArray(x) ? Math.round(x[0]) : Math.round(x as number);
+          if (Number.isFinite(idx)) this.select(idx);
+          return;
+        }
+      }
+    });
+  }
+
+  onSeriesClick(e: {
+    seriesName?: string;
+    seriesType?: string;
+    dataIndex?: number;
+    value?: unknown;
+  }): void {
+    const name = e.seriesName ?? '';
+    if (e.seriesType === 'line' && name && this.features().includes(name)) {
+      this.featureClicked.emit(name);
+      if (e.dataIndex != null) this.select(e.dataIndex);
+      return;
+    }
+    const v = e.value;
+    if (Array.isArray(v) && typeof v[0] === 'number' && e.seriesType === 'scatter')
+      this.select(v[0] as number);
+    else if (e.dataIndex != null) this.select(e.dataIndex);
+  }
+
+  onKey(e: KeyboardEvent): void {
+    const n = this.preview().times.length;
+    if (!n) return;
+    const cur = this.selected() ?? -1;
+    let next: number | null = null;
+    if (e.key === 'ArrowRight') next = Math.min(n - 1, cur + 1);
+    else if (e.key === 'ArrowLeft') next = Math.max(0, cur < 0 ? n - 1 : cur - 1);
+    else if (e.key === 'PageDown') next = Math.min(n - 1, Math.max(0, cur) + 20);
+    else if (e.key === 'PageUp') next = Math.max(0, (cur < 0 ? n - 1 : cur) - 20);
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = n - 1;
+    if (next == null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.select(next);
+  }
+
+  select(i: number): void {
+    const p = this.preview();
+    if (i < 0 || i >= p.times.length) return;
+    this.announcement.set(
+      `Bar ${i + 1} of ${p.times.length}, ${p.times[i].slice(0, 16).replace('T', ' ')} UTC, close ${fmt(p.close[i], 5)}, outcome ${p.outcomes[i] ?? 'unknown'}.`,
+    );
+    this.barSelected.emit(i);
+    this.chart?.dispatchAction({ type: 'showTip', seriesIndex: 0, dataIndex: i });
+  }
+}

@@ -150,6 +150,10 @@ export interface LabelSummary {
 }
 
 export interface StudyPreview {
+  /** Echo of the request's draft version (engine W2): a late answer for an older draft is dropped. */
+  draftVersion?: number | null;
+  /** Echo of the request's sequence number: only the newest request's answer is shown. */
+  sequence?: number | null;
   valid: boolean;
   diagnostics: StudyDiagnostic[];
   dataset: DatasetSummary | null;
@@ -647,4 +651,124 @@ export interface RequestNotebookBody {
   studyId?: number | null;
   /** Lifetime in minutes (the engine clamps to 10…its maximum; omitted = the maximum). */
   minutes?: number | null;
+}
+
+// ── Preview request (engine `PreviewResearchStudyQuery`) ──
+
+export interface StudyPreviewRequest {
+  studyJson: string;
+  featureSource: string;
+  /** Window start (clamped by the engine into the development range); omitted = the dataset start. */
+  fromUtc?: string | null;
+  maxBars?: number | null;
+  /** The editor's draft version and request sequence, echoed back so a late answer never overwrites a newer one. */
+  draftVersion?: number | null;
+  sequence?: number | null;
+}
+
+// ── Audit history (engine `ResearchStudioAudit.cs`, W2) ──
+
+/** Stable kinds of the append-only history (`ResearchStudyEventKinds`). Unknown kinds are shown verbatim. */
+export type ResearchStudyEventKind =
+  | 'study.created'
+  | 'study.draftSaved'
+  | 'revision.frozen'
+  | 'study.forked'
+  | 'study.archived'
+  | 'study.restored'
+  | 'run.queued'
+  | 'run.started'
+  | 'run.completed'
+  | 'run.failed'
+  | 'run.cancelRequested'
+  | 'run.cancelled'
+  | 'holdout.reserved'
+  | 'holdout.read'
+  | 'holdout.completed'
+  | 'holdout.failed'
+  | 'data.exported'
+  | 'release.created'
+  | 'release.built'
+  | 'release.transitioned'
+  | 'release.rolledBack'
+  | 'ledger.imported'
+  | 'notebook.requested'
+  | 'notebook.started'
+  | 'notebook.stopRequested'
+  | 'notebook.ended';
+
+export interface ResearchStudyEvent {
+  id: number;
+  studyId: number | null;
+  kind: ResearchStudyEventKind | string;
+  subjectType: string;
+  subjectId: number | null;
+  actor: string;
+  atUtc: string;
+  summary: string;
+  details: Record<string, unknown> | null;
+}
+
+/** A page of history in order; continue with `after = nextAfter` while `more`. */
+export interface ResearchStudyEventPage {
+  events: ResearchStudyEvent[];
+  nextAfter: number | null;
+  more: boolean;
+}
+
+/** SignalR `researchStudioActivity` (engine `ResearchStudioActivityIntegrationEvent`): a tickle, the row is durable. */
+export interface ResearchStudioActivity {
+  tenantId: number;
+  studyId: number | null;
+  eventId: number;
+  kind: string;
+  subjectType: string;
+  subjectId: number | null;
+  summary: string;
+  atUtc: string;
+}
+
+// ── Preflight (engine `ResearchStudioPreflight.cs`, W2) ──
+
+export interface PreflightData {
+  symbol: string;
+  timeframe: string;
+  barsAvailable: number;
+  firstBarUtc: string | null;
+  lastBarUtc: string | null;
+  /** At least warm-up + 100 closed bars before the development cutoff. */
+  enough: boolean;
+}
+
+export interface ResearchPreflight {
+  revisionId: number;
+  revisionNumber: number;
+  plan: StudyPlan;
+  data: PreflightData[];
+  holdoutReserved: boolean;
+  holdoutSpent: boolean;
+  activeRunsInOrganisation: number;
+  maxActiveRuns: number;
+  estimatedSecondsPerFit: number | null;
+  estimatedSeconds: number | null;
+  refusals: string[];
+  /** Pass on submit: the run is refused if the plan or its data changed, or the digest expired (15 min). */
+  planDigest: string;
+  expiresAtUtc: string;
+}
+
+// ── Compare any two trials (engine `CompareResearchTrialsQuery`, W2) ──
+
+export interface TrialComparison {
+  controlTrialId: number;
+  controlKey: string;
+  candidateTrialId: number;
+  candidateKey: string;
+  commonRows: number;
+  controlOnlyRows: number;
+  candidateOnlyRows: number;
+  control: ProbabilityMetrics;
+  candidate: ProbabilityMetrics;
+  brierDelta: PairedDelta;
+  note: string;
 }

@@ -122,4 +122,33 @@ describe('ResearchStudioApiService', () => {
     svc.stopNotebook(12);
     expect(api.post).toHaveBeenLastCalledWith('/research-studio/notebooks/12/stop', {}, { silent: true });
   });
+
+  it('calls the W2 routes: preview echo, preflight, digest on submit, compare, event cursors, paged predictions', () => {
+    const { svc, api } = make();
+    svc.preview(7, { studyJson: '{}', featureSource: 's', maxBars: 2000, fromUtc: '2020-01-01T00:00:00Z', draftVersion: 4, sequence: 9 });
+    expect(api.post).toHaveBeenLastCalledWith(
+      '/research-studio/studies/7/preview',
+      { studyJson: '{}', featureSource: 's', maxBars: 2000, fromUtc: '2020-01-01T00:00:00Z', draftVersion: 4, sequence: 9 },
+      { silent: true },
+    );
+    svc.preview(7, { studyJson: '{}', featureSource: 's' });
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/studies/7/preview', { studyJson: '{}', featureSource: 's' }, { silent: true });
+
+    svc.preflight(7, 12);
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/studies/7/revisions/12/preflight', {}, { silent: true });
+
+    svc.submitRun(7, 12, 'k', '638700.abc');
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/studies/7/runs', { revisionId: 12, idempotencyKey: 'k', planDigest: '638700.abc' }, { silent: true });
+
+    svc.compare(1, 2);
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/compare', { controlTrialId: 1, candidateTrialId: 2 }, { silent: true });
+
+    svc.studyEvents(7, 40, 500);
+    expect(api.get).toHaveBeenLastCalledWith('/research-studio/studies/7/events?after=40&take=500', { silent: true });
+    svc.runEvents(9);
+    expect(api.get).toHaveBeenLastCalledWith('/research-studio/runs/9/events?after=0&take=200', { silent: true });
+
+    svc.predictions(99, null, { skip: 5000, take: 5000 });
+    expect(api.get).toHaveBeenLastCalledWith('/research-studio/trials/99/predictions?skip=5000&take=5000', { silent: true });
+  });
 });
