@@ -304,6 +304,11 @@
                 <div class="grid2 mt">
                   <section>
                     <h4>{{ t.key }} — calibration (out-of-sample)</h4>
+                    <p class="muted small">
+                      Plot these dated out-of-sample scores on a {{ run.summary?.dataset?.symbol }} {{ run.summary?.dataset?.timeframe }} chart
+                      (indicator, chart previews only):
+                      <code>plot(lascodia.ml.predict("trial:{{ t.id }}"))</code>
+                    </p>
                     @if (calibrationOptions(); as co) {
                       <app-chart-card title="Reliability" [options]="co" height="280px" [flush]="true" />
                     }
