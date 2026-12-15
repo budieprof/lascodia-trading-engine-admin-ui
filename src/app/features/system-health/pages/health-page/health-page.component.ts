@@ -27,9 +27,11 @@ import { ChartCardComponent } from '@shared/components/chart-card/chart-card.com
 import { TabsComponent, TabItem } from '@shared/components/ui/tabs/tabs.component';
 import { CardSkeletonComponent } from '@shared/components/feedback/card-skeleton.component';
 import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
+import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 
 import { formatMs, humanizeEventType, idleReasonOf, type IdleReason } from './health-page.helpers';
+import { assertEnvelopeOk, loadErrorMessage } from '@core/api/load-error';
 
 @Component({
   selector: 'app-health-page',
@@ -42,6 +44,7 @@ import { formatMs, humanizeEventType, idleReasonOf, type IdleReason } from './he
     TabsComponent,
     CardSkeletonComponent,
     EmptyStateComponent,
+    ErrorStateComponent,
     DatePipe,
     RelativeTimePipe,
     RouterLink,
@@ -336,7 +339,12 @@ import { formatMs, humanizeEventType, idleReasonOf, type IdleReason } from './he
                       <span class="muted">Event types in the last 25 unresolved rows</span>
                       <a routerLink="/dead-letter" class="head-link">Dead-letter queue →</a>
                     </header>
-                    @if (dlqEventTypeRows().length === 0) {
+                    @if (dlqError() && dlqTotal() === null) {
+                      <p class="hp-board-empty" role="alert">
+                        <strong>The dead-letter queue could not be read.</strong>
+                        {{ dlqError() }} Retrying every 15 s.
+                      </p>
+                    } @else if (dlqEventTypeRows().length === 0) {
                       <p class="hp-board-empty good">
                         <strong>No unresolved dead-letter events.</strong>
                         Every integration event has reached its consumers.
@@ -397,6 +405,13 @@ import { formatMs, humanizeEventType, idleReasonOf, type IdleReason } from './he
                 </a>
               </section>
             }
+          } @else if (statusError(); as err) {
+            <app-error-state
+              title="Unable to read engine status"
+              [message]="err"
+              retryLabel="Retry"
+              (retry)="retryStatus()"
+            />
           } @else {
             <app-empty-state
               title="Unable to reach engine"
@@ -619,7 +634,12 @@ import { formatMs, humanizeEventType, idleReasonOf, type IdleReason } from './he
             </section>
 
             <!-- DLQ events list -->
-            @if (deadLetters().length > 0) {
+            @if (dlqError() && dlqTotal() === null) {
+              <p class="hp-board-empty" role="alert">
+                <strong>The dead-letter queue could not be read.</strong>
+                {{ dlqError() }} Retrying every 15 s.
+              </p>
+            } @else if (deadLetters().length > 0) {
               <section class="hp-board">
                 <header class="hp-board-head">
                   <h3>Unresolved DLQ events</h3>
@@ -747,9 +767,10 @@ export class HealthPageComponent {
 
   private readonly resource = createPolledResource(
     () =>
+      // No catchError: a refusal or an outage reaches `.error()` and the page says the engine could
+      // not be read (with the engine's words), instead of a bare "not responding".
       this.healthService.getStatus().pipe(
-        map((r) => r.data),
-        catchError(() => of(null as EngineStatusDto | null)),
+        map((r) => assertEnvelopeOk(r, 'The engine refused the status read.').data as EngineStatusDto | null),
       ),
     { intervalMs: 15_000 },
   );
@@ -788,11 +809,25 @@ export class HealthPageComponent {
   );
 
   readonly status = computed(() => this.resource.value());
+  /** Why the status read failed (the engine's words); null while it succeeds. */
+  readonly statusError = computed(() =>
+    this.resource.error() ? loadErrorMessage(this.resource.error(), 'The status read failed.') : null,
+  );
+  /** Why the dead-letter read failed; null while it succeeds (never shown as "queue clean"). */
+  readonly dlqError = computed(() =>
+    this.dlqResource.error()
+      ? loadErrorMessage(this.dlqResource.error(), 'The dead-letter read failed.')
+      : null,
+  );
   readonly loading = computed(() => this.resource.loading() && this.resource.value() === null);
   readonly workerSnapshots = computed(() => this.workersResource.value() ?? []);
   readonly deadLetters = computed<DeadLetterDto[]>(() => this.dlqResource.value()?.rows ?? []);
   /** Unresolved rows in the whole queue; null until the first read lands (rendered "—"). */
   readonly dlqTotal = computed<number | null>(() => this.dlqResource.value()?.total ?? null);
+
+  retryStatus(): void {
+    this.resource.refresh();
+  }
 
   /** Bars per category chart. Beyond this the axis labels overlap and ECharts
    *  starts hiding every other one, which reads as bars being mislabelled. */
@@ -891,6 +926,8 @@ export class HealthPageComponent {
     type Chip = { text: string; tone: 'ok' | 'warn' | 'bad'; link: string | null };
     const out: Chip[] = [];
     const s = this.status();
+    if (s && this.statusError())
+      out.push({ text: 'Engine status is stale — the last read failed', tone: 'bad', link: null });
     if (s && !s.isRunning) out.push({ text: 'Engine is not running', tone: 'bad', link: null });
     const c = this.workerCounts();
     const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -915,6 +952,8 @@ export class HealthPageComponent {
       });
     if (this.workersResource.error() && this.workerSnapshots().length === 0)
       out.push({ text: 'Worker snapshots could not be loaded', tone: 'warn', link: null });
+    if (this.dlqError() && dlq === null)
+      out.push({ text: 'Dead-letter queue could not be read', tone: 'warn', link: '/dead-letter' });
     if (out.length === 0) out.push({ text: 'Nothing needs attention', tone: 'ok', link: null });
     return out;
   });
