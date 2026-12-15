@@ -70,6 +70,8 @@ import { StrategySignalsGridComponent } from '../../components/strategy-activity
 import { StrategyOrdersGridComponent } from '../../components/strategy-activity-tabs/strategy-orders-grid.component';
 import { StrategyBacktestsTabComponent } from '../../components/strategy-backtests-tab/strategy-backtests-tab.component';
 import { StrategyLineageTabComponent } from '../../components/strategy-lineage-tab/strategy-lineage-tab.component';
+import { StrategyTraceTabComponent } from '../../components/strategy-trace-tab/strategy-trace-tab.component';
+import { readId } from '../../components/strategy-trace-tab/strategy-trace.logic';
 import { StrategyConfigTabComponent } from '../../components/strategy-config-tab/strategy-config-tab.component';
 import type { ChecklistAction } from '@features/scripting/onboarding/first-strategy-checklist';
 import { AuthService } from '@core/auth/auth.service';
@@ -116,6 +118,7 @@ import {
     WalkForwardWorkbenchComponent,
     ResearchCockpitComponent,
     StrategyLineageTabComponent,
+    StrategyTraceTabComponent,
     StrategySignalsGridComponent,
     StrategyOrdersGridComponent,
     StrategyBacktestsTabComponent,
@@ -184,7 +187,11 @@ import {
               </button>
             }
             @if (strategy()!.status === 'Paused' || strategy()!.status === 'Stopped') {
-              <button class="btn btn-success" (click)="confirmActivate()" [disabled]="actionLoading()">
+              <button
+                class="btn btn-success"
+                (click)="confirmActivate()"
+                [disabled]="actionLoading()"
+              >
                 Activate
               </button>
             }
@@ -518,6 +525,16 @@ import {
                 (openTab)="onContextTab($event)"
               />
             }
+          }
+
+          <!-- Trace Tab (UI4) — last evaluation → checks → orders → deals → position, without SQL.
+               ?signalId= / ?orderId= narrow it to one chain (the order page links here). -->
+          @if (activeTab() === 'trace') {
+            <app-strategy-trace-tab
+              [strategyId]="strategyId"
+              [signalId]="traceSignalId()"
+              [orderId]="traceOrderId()"
+            />
           }
 
           <!-- Lineage Tab — parent/child tree centred on this strategy. -->
@@ -1018,6 +1035,9 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
   strategy = signal<StrategyDto | null>(null);
   loadError = signal(false);
   activeTab = signal('config');
+  /** UI4 Trace tab focus from `?signalId=` / `?orderId=` (null = the newest signals). */
+  readonly traceSignalId = signal<number | null>(null);
+  readonly traceOrderId = signal<number | null>(null);
   actionLoading = signal(false);
   showDeleteConfirm = signal(false);
   deleteLoading = signal(false);
@@ -1084,6 +1104,7 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
     { label: 'Promotion', value: 'promotion' },
     { label: 'Signals', value: 'signals' },
     { label: 'Orders', value: 'orders' },
+    { label: 'Trace', value: 'trace' },
     { label: 'Execution', value: 'execution' },
     { label: 'Live', value: 'live' },
     { label: 'Alerts', value: 'alerts' },
@@ -1105,7 +1126,9 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
   /** `portfolioWalkForwardRunId` as the engine sent it: undefined when this build does not send the field. */
   readonly portfolioWalkForwardRunId = computed<number | null | undefined>(() => {
     const s = this.strategy();
-    return s && 'portfolioWalkForwardRunId' in s ? (s.portfolioWalkForwardRunId ?? null) : undefined;
+    return s && 'portfolioWalkForwardRunId' in s
+      ? (s.portfolioWalkForwardRunId ?? null)
+      : undefined;
   });
   /** A script strategy holding the audited news-blackout exemption: badged in the header. */
   readonly newsBlackoutExempt = computed(() => isNewsBlackoutExempt(this.strategy()));
@@ -1337,6 +1360,10 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
     const known = this.detailTabs.map((t) => t.value);
     const tab = readTabParam(this.route.snapshot?.queryParamMap?.get('tab'), known);
     if (tab) this.activeTab.set(tab);
+    this.route.queryParamMap?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((q) => {
+      this.traceSignalId.set(readId(q.get('signalId')));
+      this.traceOrderId.set(readId(q.get('orderId')));
+    });
     this.route.queryParamMap
       ?.pipe(
         map((q) => readTabParam(q.get('tab'), known) ?? 'config'),
@@ -1468,7 +1495,6 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
       .filter((v): v is string => !!v && v.trim().length > 0)
       .join(' · ');
   });
-
 
   /** The strategy's name for a confirm ("#42 · EURUSD MeanRev"). */
   private strategyLabel(): string {

@@ -102,6 +102,17 @@ import {
             </button>
           }
         }
+        @if (signal(); as s) {
+          <!-- UI4: this signal's chain on its strategy's Trace tab. -->
+          <a
+            class="btn btn-secondary"
+            data-testid="signal-trace-link"
+            [routerLink]="['/strategies', s.strategyId]"
+            [queryParams]="{ tab: 'trace', signalId: s.id }"
+            title="Follow this signal from its strategy's evaluation to orders, deals and position"
+            >Trace →</a
+          >
+        }
         <a class="btn btn-secondary" routerLink="/trade-signals">← All signals</a>
       </app-page-header>
 
