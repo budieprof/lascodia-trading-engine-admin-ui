@@ -547,6 +547,8 @@ export interface OrderDto {
   tradeSignalId: number | null;
   /** Trading-account scope (engine added Phase-5b for per-account filtering). */
   tradingAccountId?: number;
+  /** The strategy that produced the order (engine UI4; absent on older engines). */
+  strategyId?: number;
   symbol: string | null;
   orderType: OrderType;
   executionType: ExecutionType;

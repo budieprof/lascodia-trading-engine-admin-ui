@@ -1,6 +1,11 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiCallOptions, ApiService } from '@core/api/api.service';
+import type {
+  StrategyTrace,
+  StrategyTraceFocus,
+} from '@features/strategies/components/strategy-trace-tab/strategy-trace.types';
+import { traceQuery } from '@features/strategies/components/strategy-trace-tab/strategy-trace.logic';
 import {
   CloneStrategyRequest,
   ResponseData,
@@ -412,6 +417,18 @@ export class StrategiesService {
    */
   rollbackVersion(strategyId: number, versionId: number): Observable<ResponseData<number>> {
     return this.api.post(`/strategy/${strategyId}/versions/${versionId}/rollback`, {});
+  }
+
+  /**
+   * UI4 operator trace: last evaluation, missing inputs, the checks that held a signal back, Tier-1 / Tier-2
+   * decisions, orders, EA commands, broker deals and the position. Name a signal or an order to trace one chain.
+   */
+  getTrace(
+    id: number,
+    focus?: StrategyTraceFocus | null,
+    limit?: number,
+  ): Observable<ResponseData<StrategyTrace>> {
+    return this.api.get(`/strategy/${id}/trace${traceQuery(focus, limit)}`);
   }
 
   /** Parent/child tree centred on a strategy (depths -5..+5). */

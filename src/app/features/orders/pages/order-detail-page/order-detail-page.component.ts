@@ -145,6 +145,17 @@ import { cancelWasHandedToEa, CANCEL_SENT_TO_EA_MESSAGE } from '../../utils/canc
                 Modify SL/TP
               </button>
             }
+            <!-- UI4: the order's whole chain (evaluation → checks → deals → position) on its strategy's Trace tab. -->
+            @if (order()!.strategyId && order()!.tradeSignalId) {
+              <a
+                class="btn btn-secondary"
+                data-testid="order-trace-link"
+                [routerLink]="['/strategies', order()!.strategyId]"
+                [queryParams]="{ tab: 'trace', orderId: order()!.id }"
+                title="Follow this order from its strategy's evaluation to its deals and position"
+                >Trace →</a
+              >
+            }
           </div>
         </div>
 
