@@ -266,6 +266,22 @@ localhost rather than a blank page.
   (`marketdata.read`, self-service questionnaire + typed-name signature, yearly renewal) and staff review
   `/market-data/declarations-review` (`platform.data.manage`). Usage report "Per exchange and subscriber type" + CSV
   `detail=exchanges`; price books carry `exchangeFees` (billing form "Exchange fees per subscriber").
+- **Market-data integrity (engine 2026-12-14; runbook `docs/runbooks/live-price-fallback-and-stream-reconciliation.md`,
+  "Console contract").** `/market-data/integrity` (`features/market-data/integrity/`, sidebar Platform → "Data
+  integrity"; page `platform.marketdata.integrity.read`, every change `.manage` — platform keys the engine honours only in
+  House, so the route gates on the key, not `staffOnly`). Tabs (`?tab=`): Live fallback (the leader's
+  `live-price-fallback/state` polled 5 s + `liveFallbackChanged`; `isLeader: false` is a notice, not an error; pause one
+  symbol / all, pin an `mt5-*` source, clear — bounded by `MaxOverrideMinutes`), Episodes, Reconciliation (overview,
+  "run now" ≤ 24 h → `{jobId}` polled on `GET reconciliation/runs/{id}` until Completed/Failed, history, run checks),
+  Violations (acknowledge / resolve), Settings (every `MarketData:LivePriceFallback:*` / `MarketData:Reconciliation:*`
+  key + per-symbol overrides). Every change goes through `MdReasonDialogComponent` (reason 5-500, confirm disabled until
+  valid, the engine's refusal shown in place). `md-integrity.logic.ts` MIRRORS the engine's validators
+  (`MarketDataIntegritySettingsCatalog` ranges + cross-field rules) — keep it in step. A settings save that is partly
+  applied answers HTTP 400 WITH per-key outcomes in `data` (`envelopeOf`); `QueuedForCoolingOff` comes with
+  `applied: true` — show it as queued. `/market-data/accepted-gaps` (`platform.data.gaps.manage`, which also gates the
+  list): verified broker holes validation treats as known closures; the per-timeframe limits
+  (`Backtest|WalkForward:MaxGapMultiplier:{TF}`, `WalkForward:MaxCandlesPerRun:{TF}`) are seeded rows on Engine Config
+  (deep links `?search=`). Feed health marks `onFallback` symbols.
 - **Multibook (engine market-data program, multibook).** The hub's computed source `consolidated` (or
   `consolidated:a,b`) is the engine's consolidated book of every source the organisation may see: spot prices, sizes in
   BASE-CURRENCY units, each level's per-source shares in the frame's `consolidated` view. `MarketDataStreamCore` never

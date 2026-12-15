@@ -105,6 +105,14 @@ export const REALTIME_EVENTS = [
   //    `scriptFrame` is NOT here: it comes on the scripting hub (`ScriptingRealtimeService`, `/api/hubs/scripting`). ──
   'economicEventActualRecorded',
   'newsArticleIngested',
+  // ── Market-data integrity (2026-12-14, platform audience only — House's group, never broadcast).
+  //    `liveFallbackChanged`: a symbol entered / left the live-price fallback, its serving source changed, an unsafe
+  //    secondary was refused, or an operator changed an override or the settings. `marketDataIntegrityViolation`: a
+  //    reconciliation violation was opened, seen again, acknowledged or resolved. `marketDataReconciliationCompleted`:
+  //    a run (scheduled or "run now") finished. Drive `/market-data/integrity`. ──
+  'liveFallbackChanged',
+  'marketDataIntegrityViolation',
+  'marketDataReconciliationCompleted',
 ] as const;
 export type RealtimeEventName = (typeof REALTIME_EVENTS)[number];
 

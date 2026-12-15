@@ -70,11 +70,44 @@ export function summaryText(r: {
   stale: number;
   closed: number;
   idle: number;
+  onFallback?: number;
 }): string {
   const parts = [`${r.ok} ok`];
   if (r.slow) parts.push(`${r.slow} slow`);
   if (r.stale) parts.push(`${r.stale} stale`);
   if (r.closed) parts.push(`${r.closed} closed`);
   if (r.idle) parts.push(`${r.idle} idle`);
+  if (r.onFallback) parts.push(`${r.onFallback} on fallback`);
   return parts.join(' · ');
+}
+
+/**
+ * The live-price fallback marker of a row: null when the symbol is not on a fallback episode; else whether a secondary
+ * serves it (`serving`) and the words to show ("live prices from mt5-x since 14:03:10 UTC" or "no secondary passes the
+ * guards: live price stale").
+ */
+export function fallbackMarker(row: {
+  onFallback?: boolean;
+  fallbackSourceId?: string | null;
+  fallbackSinceUtc?: string | null;
+}): { serving: boolean; label: string; detail: string } | null {
+  if (!row.onFallback) return null;
+  const since = row.fallbackSinceUtc ? utcClock(row.fallbackSinceUtc) : null;
+  if (row.fallbackSourceId)
+    return {
+      serving: true,
+      label: 'On fallback',
+      detail: `live prices from ${row.fallbackSourceId}${since ? ` since ${since} UTC` : ''}`,
+    };
+  return {
+    serving: false,
+    label: 'Fallback: none eligible',
+    detail: `no secondary passes the guards: live price stale${since ? ` (since ${since} UTC)` : ''}`,
+  };
+}
+
+/** "14:03:10" of a UTC ISO time (a value without a zone is read as UTC). */
+function utcClock(iso: string): string | null {
+  const ms = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString().slice(11, 19);
 }

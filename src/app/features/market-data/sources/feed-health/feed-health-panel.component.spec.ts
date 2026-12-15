@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+import { EMPTY } from 'rxjs';
 
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+import { RealtimeService } from '@core/realtime/realtime.service';
+import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 import { MarketDataFeedHealthPanelComponent } from './feed-health-panel.component';
 import type { FeedHealthReport, FeedHealthSymbolRow } from './feed-health.types';
@@ -69,7 +73,7 @@ describe('MarketDataFeedHealthPanelComponent', () => {
   let http: HttpTestingController;
   let el: HTMLElement;
 
-  async function setup(): Promise<void> {
+  async function setup(...permissions: string[]): Promise<void> {
     // JIT leaves styleUrls unresolved; stylesheets resolve to nothing (specs never assert CSS).
     await resolveJitResources();
     TestBed.configureTestingModule({
@@ -77,7 +81,10 @@ describe('MarketDataFeedHealthPanelComponent', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideRouter([]),
+        provideAuthWithPermissions(...permissions),
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+        { provide: RealtimeService, useValue: { on: () => EMPTY } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -130,5 +137,43 @@ describe('MarketDataFeedHealthPanelComponent', () => {
     await settle();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="fh-empty"]')).not.toBeNull();
+  });
+
+  it('marks symbols on a live-price fallback and links to the integrity page', async () => {
+    await setup('platform.marketdata.integrity.read');
+    const r = report([
+      sym({
+        symbol: 'EURUSD',
+        status: 'stale',
+        reason: 'no live prices for 45 s',
+        onFallback: true,
+        fallbackSourceId: 'mt5-exness-mt5real9',
+        fallbackSinceUtc: '2026-12-14T18:05:10Z',
+      }),
+      sym({ symbol: 'GBPUSD', status: 'stale', onFallback: true, fallbackSourceId: null }),
+      sym({ symbol: 'USDJPY' }),
+    ]);
+    http.expectOne(URL).flush(ok({ ...r, onFallback: 2 }));
+    await settle();
+    fixture.detectChanges();
+
+    const marks = [...el.querySelectorAll('[data-testid="fh-fallback"]')];
+    expect(marks.map((m) => m.textContent!.trim())).toEqual([
+      'On fallback',
+      'Fallback: none eligible',
+    ]);
+    expect(el.textContent).toContain('live prices from mt5-exness-mt5real9 since 18:05:10 UTC');
+    expect(el.textContent).toContain('no secondary passes the guards');
+    expect(el.querySelector('[data-testid="fh-summary"]')!.textContent).toContain('2 on fallback');
+    expect(el.querySelector('a[href="/market-data/integrity"]')).not.toBeNull();
+  });
+
+  it('shows no integrity link without the read permission', async () => {
+    await setup();
+    http.expectOne(URL).flush(ok(report([sym({})])));
+    await settle();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="fh-fallback"]')).toBeNull();
+    expect(el.querySelector('a[href="/market-data/integrity"]')).toBeNull();
   });
 });

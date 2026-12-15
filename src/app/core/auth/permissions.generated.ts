@@ -541,6 +541,16 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'platform.data.gaps.manage',
+    category: 'Platform staff',
+    description:
+      'Platform staff: list, accept and remove verified, unrecoverable broker data holes (symbol, timeframe or all, UTC range, reason) that backtest and walk-forward candle validation then treat as known closures. Every change is audited. Grants nothing else.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'platform.data.manage',
     category: 'Platform staff',
     description:
@@ -635,6 +645,26 @@ export const PERMISSION_CATALOG = [
     category: 'Platform staff',
     description:
       'Platform staff: operate platform machinery — MT5 hosts and terminals, supervisor daemons, the event-bus dead-letter queue.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'platform.marketdata.integrity.manage',
+    category: 'Platform staff',
+    description:
+      'Platform staff: change the live-price fallback and stream-reconciliation settings, pause the fallback or pin a secondary source for a bounded time, run a reconciliation now, and acknowledge or resolve integrity violations. Every change needs a reason and is audited.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'platform.marketdata.integrity.read',
+    category: 'Platform staff',
+    description:
+      "Platform staff: see the live-price fallback (which symbols are served a secondary source's quote, the candidates and their divergence, the episode ledger, the settings) and the market-data stream reconciliation (runs, per-symbol checks, integrity violations).",
     scopeable: false,
     stepUp: false,
     twoPerson: false,
@@ -1099,6 +1129,7 @@ export const Permission = {
   OrdersModify: 'orders.modify',
   OrdersRead: 'orders.read',
   PlatformBillingManage: 'platform.billing.manage',
+  PlatformDataGapsManage: 'platform.data.gaps.manage',
   PlatformDataManage: 'platform.data.manage',
   PlatformDeploy: 'platform.deploy',
   PlatformEaReleasesManage: 'platform.ea.releases.manage',
@@ -1109,6 +1140,8 @@ export const Permission = {
   PlatformFleetRead: 'platform.fleet.read',
   PlatformImpersonate: 'platform.impersonate',
   PlatformInfrastructureManage: 'platform.infrastructure.manage',
+  PlatformMarketdataIntegrityManage: 'platform.marketdata.integrity.manage',
+  PlatformMarketdataIntegrityRead: 'platform.marketdata.integrity.read',
   PlatformPlansManage: 'platform.plans.manage',
   PlatformReleasesManage: 'platform.releases.manage',
   PlatformResearchManage: 'platform.research.manage',

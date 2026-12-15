@@ -16,6 +16,14 @@ export interface FeedHealthSymbolRow {
   /** Normally streams (or configured as expected): silence during market hours is alerted. */
   expected: boolean;
   excluded: boolean;
+  /**
+   * Live-price fallback (engine 2026-12-14): the symbol's live consumers (risk, validation, signal pricing) are on a
+   * fallback episode while its designated source is late. `fallbackSourceId` serves them; null = no secondary passes
+   * the guards right now, so the live price is stale. History stays on the designated source. Absent on older engines.
+   */
+  onFallback?: boolean;
+  fallbackSourceId?: string | null;
+  fallbackSinceUtc?: string | null;
   lastReceivedUtc: string | null;
   secondsSinceLast: number | null;
   /** The EA instance that delivered it last. */
@@ -57,6 +65,8 @@ export interface FeedHealthReport {
   stale: number;
   closed: number;
   idle: number;
+  /** Symbols on a live-price fallback episode (engine 2026-12-14; absent on older engines). */
+  onFallback?: number;
   symbols: FeedHealthSymbolRow[];
   instances: FeedHealthInstanceRow[];
 }

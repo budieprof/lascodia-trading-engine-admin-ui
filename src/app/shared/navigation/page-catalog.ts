@@ -1013,6 +1013,20 @@ export const PAGE_CATALOG: readonly PageCommand[] = [
   },
   {
     group: 'Platform',
+    label: 'Market-data integrity',
+    route: '/market-data/integrity',
+    keywords:
+      'live price fallback secondary source designated late stale feed pause pin override divergence bound episodes stream reconciliation run now violations mixing acknowledge resolve integrity settings',
+  },
+  {
+    group: 'Platform',
+    label: 'Accepted data gaps',
+    route: '/market-data/accepted-gaps',
+    keywords:
+      'accepted data gaps broker holes missing candles known closure backtest walk-forward gap limit max gap multiplier candle validation',
+  },
+  {
+    group: 'Platform',
     label: 'Subscriber declarations — review',
     route: '/market-data/declarations-review',
     keywords:
