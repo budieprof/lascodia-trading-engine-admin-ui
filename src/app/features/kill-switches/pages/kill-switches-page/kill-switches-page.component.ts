@@ -1041,7 +1041,8 @@ export class KillSwitchesPageComponent implements OnInit {
     const status = this.statusFilter();
     const xs = this.rows().filter((r) => {
       if (status === 'engaged' && !r.status?.enabled) return false;
-      if (status === 'off' && r.status?.enabled) return false;
+      // An unread switch (status null) is Unknown, not "off".
+      if (status === 'off' && (r.status === null || r.status.enabled)) return false;
       if (!term) return true;
       const idStr = String(r.strategy.id);
       const name = (r.strategy.name ?? '').toLowerCase();
@@ -1114,7 +1115,7 @@ export class KillSwitchesPageComponent implements OnInit {
     const xs = this.rows();
     if (value === 'all') return xs.length;
     if (value === 'engaged') return xs.filter((r) => r.status?.enabled).length;
-    return xs.filter((r) => !r.status?.enabled).length;
+    return xs.filter((r) => r.status !== null && !r.status.enabled).length;
   }
 
   readonly dialogOpen = signal(false);
