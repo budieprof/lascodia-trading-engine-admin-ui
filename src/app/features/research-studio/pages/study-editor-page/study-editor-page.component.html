@@ -277,6 +277,30 @@
                   <p class="muted small">Negative Δ = the candidate's probabilities are closer to outcomes. The interval is a
                     block bootstrap with blocks of the label horizon, so overlapping labels are not counted as independent.</p>
                 }
+
+                @if (sum.searches?.length) {
+                  <section class="searchbox mt" aria-label="Search families">
+                    <h4>Search families</h4>
+                    <table class="tbl">
+                      <thead><tr><th>Feature set</th><th>Learner</th><th>Variants</th><th>Best</th><th>Best skill</th><th>Worst skill</th></tr></thead>
+                      <tbody>
+                        @for (f of sum.searches; track f.featureSet + f.learnerId) {
+                          <tr>
+                            <td>{{ f.featureSet }}</td>
+                            <td>{{ f.learnerId }}</td>
+                            <td>{{ f.variants }}</td>
+                            <td>{{ f.bestKey ?? '—' }}</td>
+                            <td>{{ pct(f.bestBrierSkill, 2) }}</td>
+                            <td>{{ pct(f.worstBrierSkill, 2) }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                    @for (f of sum.searches; track f.featureSet + f.learnerId) {
+                      <p class="warnnote">{{ f.featureSet }}/{{ f.learnerId }}: {{ f.note }}</p>
+                    }
+                  </section>
+                }
               }
 
               @if (run.trials.length) {
@@ -286,14 +310,26 @@
                   <tbody>
                     @for (t of run.trials; track t.id) {
                       <tr [class.sel]="selectedTrialId() === t.id" (click)="selectTrial(t)" class="clickable">
-                        <td>{{ t.key }} @if (t.reused) { <span class="muted small">(reused)</span> }</td>
+                        <td>
+                          {{ t.key }} @if (t.reused) { <span class="muted small">(reused)</span> }
+                          @if (isEnsembleTrial(t)) { <span class="tag">blend</span> }
+                          @if (isNegativeControl(t)) { <span class="tag tag--control">negative control — should show no skill</span> }
+                        </td>
                         <td>{{ t.learnerType }}</td>
                         <td>{{ t.testRows }}</td>
                         <td>{{ fmt(t.metrics?.pooled?.brier ?? null, 5) }}</td>
                         <td>{{ fmt(t.metrics?.pooled?.baselineBrier ?? null, 5) }}</td>
                         <td>{{ pct(t.metrics?.pooled?.brierSkill ?? null, 2) }}</td>
                         <td>{{ fmt(t.metrics?.pooled?.auc ?? null, 3) }}</td>
-                        <td><button type="button" class="link" (click)="selectTrial(t)">Inspect</button></td>
+                        <td class="row-actions">
+                          <button type="button" class="link" (click)="selectTrial(t)">Inspect</button>
+                          @if (canRelease() && run.kind === 'Development' && run.status === 'Completed' && isReleasableTrial(t)) {
+                            <button type="button" class="link" (click)="createRelease(t, $event)"
+                                    title="Freeze this candidate into a release: a refit at the training cutoff with parity checks">
+                              Release this trial
+                            </button>
+                          }
+                        </td>
                       </tr>
                     }
                   </tbody>
@@ -454,6 +490,200 @@
               </article>
             } @empty {
               <p class="muted">No holdout has been spent by this study family.</p>
+            }
+          </section>
+        </div>
+      }
+
+      <!-- ── Releases ─────────────────────────────────────────────────── -->
+      @case ('releases') {
+        <div class="grid2">
+          <section class="panel">
+            <header class="panel__head">
+              <h3>Releases</h3>
+              <button type="button" class="btn" (click)="loadReleases()">Refresh</button>
+            </header>
+            <p class="muted small">
+              A release is a frozen refit of one candidate with parity checks. It moves Validated → Shadow → Paper →
+              Released, each step behind evidence gates. A release never activates a strategy.
+              Create one from a trial in “Runs &amp; results”.
+            </p>
+            <table class="tbl">
+              <thead><tr><th>#</th><th>Candidate</th><th>Status</th><th>Cutoff</th><th>Parity</th><th>Coverage</th></tr></thead>
+              <tbody>
+                @for (r of releases(); track r.id) {
+                  <tr [class.sel]="selectedReleaseId() === r.id" class="clickable" (click)="selectRelease(r.id)">
+                    <td>#{{ r.id }}</td>
+                    <td>{{ r.candidateKey }} <span class="muted small">rev {{ r.revisionNumber }}</span></td>
+                    <td><span [class]="'badge rel rel--' + r.status">{{ r.status }}</span></td>
+                    <td>{{ r.trainingCutoffUtc | date: 'd MMM y, HH:mm' : 'UTC' }}</td>
+                    <td>
+                      @if (r.parity; as p) {
+                        <span [class]="p.passed ? 'ok' : 'bad'">{{ p.passed ? 'passed' : 'failed' }}</span>
+                      } @else { <span class="muted">—</span> }
+                    </td>
+                    <td>{{ coverageText(r.scores) }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="6" class="muted">{{ releasesLoaded() ? 'No release of this study yet.' : 'Loading…' }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </section>
+
+          <section class="panel">
+            @if (selectedRelease(); as r) {
+              <header class="panel__head">
+                <h3>Release #{{ r.id }} — {{ r.candidateKey }}</h3>
+                <span [class]="'badge rel rel--' + r.status">{{ r.status }}</span>
+              </header>
+              <p class="muted small">
+                {{ r.symbol }} {{ r.timeframe }} · trial #{{ r.trialId }} · revision {{ r.revisionNumber }} ·
+                created by {{ r.createdBy }} on {{ r.createdAtUtc | date: 'd MMM y, HH:mm' }}
+                @if (r.bundleHash) { · bundle <code>{{ r.bundleHash.slice(0, 12) }}</code> }
+                @if (r.predecessorReleaseId) { · supersedes #{{ r.predecessorReleaseId }} }
+              </p>
+              @if (r.statusReason) { <p class="muted">{{ r.statusReason }}</p> }
+              <p>Training cutoff {{ r.trainingCutoffUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC</p>
+
+              @if (r.parity; as p) {
+                <h4>Parity <span [class]="p.passed ? 'ok' : 'bad'">{{ p.passed ? 'passed' : 'failed' }}</span></h4>
+                <p class="muted small">
+                  Reload: {{ p.reloadVectors }} vectors, max |Δ| {{ fmt(p.reloadMaxAbsDiff, 8) }} ·
+                  trailing window ({{ p.liveWindowBars }} bars): {{ p.windowMismatches }} of {{ p.windowChecks }} mismatched,
+                  max |Δ| {{ fmt(p.windowMaxAbsDiff, 6) }}
+                </p>
+                @if (p.problems.length) {
+                  <ul class="diags">@for (pr of p.problems; track $index) { <li class="diag diag--Error">{{ pr }}</li> }</ul>
+                }
+              }
+
+              <h4>Forward evidence</h4>
+              @if (r.scores; as sc) {
+                <ul class="plain">
+                  <li>Decisions: {{ sc.decisions }} ({{ sc.abstained }} abstained) · coverage {{ pct(sc.coverage) }}</li>
+                  <li>Resolved: {{ sc.resolved }} · live Brier {{ fmt(sc.brier, 5) }} · base rate {{ pct(sc.baseRate) }} · mean score {{ pct(sc.meanCalibrated) }}</li>
+                  <li>Phases: {{ phaseText(sc.byPhase) }}</li>
+                  @if (sc.firstDecisionUtc) {
+                    <li class="muted small">{{ sc.firstDecisionUtc | date: 'd MMM y, HH:mm' }} – {{ sc.lastDecisionUtc | date: 'd MMM y, HH:mm' }}</li>
+                  }
+                </ul>
+              } @else {
+                <p class="muted">No decisions recorded yet (scoring starts at Shadow).</p>
+              }
+
+              @if (r.nextStepRequirements.length) {
+                <h4>Next step</h4>
+                <ul class="plain">@for (n of r.nextStepRequirements; track $index) { <li>{{ n }}</li> }</ul>
+              }
+
+              <h4>Use in a strategy</h4>
+              <div class="flex gap items-end">
+                <code class="usage">{{ r.pineUsage }}</code>
+                <button type="button" class="btn" (click)="copyPineUsage(r)">{{ copiedReleaseId() === r.id ? 'Copied' : 'Copy' }}</button>
+              </div>
+              <p class="muted small">Paper sessions read a Paper or Released bundle; live sessions only a Released one.</p>
+
+              @if (canRelease() && releaseActions(r.status).length) {
+                <h4>Actions</h4>
+                @let pending = confirmAction();
+                @if (pending?.releaseId !== r.id) {
+                  <div class="flex gap">
+                    @for (a of releaseActions(r.status); track a) {
+                      <button type="button" [class]="a === 'Withdrawn' || a === 'Rollback' ? 'btn' : 'btn btn-primary'"
+                              [disabled]="releaseBusy()" (click)="startReleaseAction(r, a)">
+                        @switch (a) {
+                          @case ('Shadow') { Start shadow }
+                          @case ('Paper') { Move to paper }
+                          @case ('Released') { Release… }
+                          @case ('Withdrawn') { Withdraw… }
+                          @case ('Rollback') { Roll back… }
+                        }
+                      </button>
+                    }
+                  </div>
+                } @else {
+                  <div class="confirm" role="group" [attr.aria-label]="'Confirm ' + pending?.action">
+                    @switch (pending?.action) {
+                      @case ('Released') {
+                        <p>
+                          Releasing #{{ r.id }} makes it the bundle that <strong>paper and live sessions</strong> of every strategy
+                          calling <code>{{ r.pineUsage }}</code> read. Any release of this trial already Released is superseded
+                          (and becomes the rollback target).
+                        </p>
+                        <p>The strategy itself still needs its own approval and activation — a release never activates a strategy.</p>
+                        <label class="flex gap">
+                          <input type="checkbox" [ngModel]="releaseAck()" (ngModelChange)="releaseAck.set($event)" />
+                          I understand live sessions of strategies calling this alias will read this release.
+                        </label>
+                      }
+                      @case ('Withdrawn') {
+                        <p>Withdrawing #{{ r.id }} ends it for good: no session reads it afterwards and it records no more scores.</p>
+                      }
+                      @case ('Rollback') {
+                        <p>
+                          Rolling back #{{ r.id }} restores its predecessor
+                          @if (r.predecessorReleaseId) { (#{{ r.predecessorReleaseId }}) } @else { — it has none, so the trial is left
+                          with no released bundle and required bindings abstain }.
+                        </p>
+                      }
+                    }
+                    <label class="flex-col mt">
+                      Reason {{ pending?.action === 'Rollback' ? '(required)' : '(optional)' }}
+                      <input class="input" maxlength="1000" [ngModel]="releaseReason()" (ngModelChange)="releaseReason.set($event)" />
+                    </label>
+                    <div class="flex gap mt">
+                      <button type="button" class="btn" data-autofocus (click)="cancelReleaseAction()">Cancel</button>
+                      <button type="button" class="btn btn-primary" (click)="confirmReleaseAction(r)"
+                              [disabled]="releaseBusy()
+                                || (pending?.action === 'Released' && !releaseAck())
+                                || (pending?.action === 'Rollback' && !releaseReason().trim())">
+                        @switch (pending?.action) {
+                          @case ('Released') { Release #{{ r.id }} }
+                          @case ('Withdrawn') { Withdraw #{{ r.id }} }
+                          @case ('Rollback') { Roll back #{{ r.id }} }
+                        }
+                      </button>
+                    </div>
+                  </div>
+                }
+              }
+
+              <h4>History</h4>
+              <ol class="timeline">
+                @for (h of r.history; track $index) {
+                  <li>
+                    <strong>{{ h.from || 'created' }} → {{ h.to }}</strong>
+                    <span class="muted small">{{ h.atUtc | date: 'd MMM y, HH:mm' }} · {{ h.by }}</span>
+                    @if (h.reason) { <div class="muted small">{{ h.reason }}</div> }
+                  </li>
+                }
+              </ol>
+
+              <h4>Recent scores</h4>
+              <table class="tbl">
+                <thead><tr><th>Decision</th><th>Phase</th><th>Raw</th><th>Calibrated</th><th>Label</th><th>Net R</th><th>Source</th></tr></thead>
+                <tbody>
+                  @for (sc of releaseScores(); track sc.decisionTimeUtc) {
+                    <tr>
+                      <td>{{ sc.decisionTimeUtc | date: 'd MMM, HH:mm' }}</td>
+                      <td>{{ sc.phase }}</td>
+                      <td>{{ fmt(sc.raw, 4) }}</td>
+                      <td>
+                        @if (sc.abstainReason) { <span class="muted" [title]="sc.abstainReason">abstained</span> }
+                        @else { {{ fmt(sc.calibrated, 4) }} }
+                      </td>
+                      <td>{{ sc.label ?? '—' }}</td>
+                      <td>{{ signed(sc.netR, 2) }}</td>
+                      <td class="muted small">{{ sc.source }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="7" class="muted">No scores recorded.</td></tr>
+                  }
+                </tbody>
+              </table>
+            } @else {
+              <p class="muted">Select a release.</p>
             }
           </section>
         </div>

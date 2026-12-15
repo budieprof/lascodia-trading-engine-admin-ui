@@ -1,5 +1,11 @@
 import {
   comparisonVerdict,
+  coverageText,
+  isNegativeControl,
+  isReleasableTrial,
+  isReleaseTerminal,
+  phaseText,
+  releaseActions,
   documentDiagnostics,
   errorCount,
   isTerminal,
@@ -95,5 +101,38 @@ describe('research-studio logic', () => {
   it('makes distinct idempotency keys', () => {
     const now = new Date(0);
     expect(newIdempotencyKey(now, () => 0.1)).not.toBe(newIdempotencyKey(now, () => 0.2));
+  });
+
+  it('offers release actions the engine allows for each status', () => {
+    expect(releaseActions('Building')).toEqual(['Withdrawn']);
+    expect(releaseActions('Validated')).toEqual(['Shadow', 'Withdrawn']);
+    expect(releaseActions('Shadow')).toEqual(['Paper', 'Withdrawn']);
+    expect(releaseActions('Paper')).toEqual(['Released', 'Withdrawn']);
+    expect(releaseActions('Released')).toEqual(['Rollback', 'Withdrawn']);
+    for (const s of ['Superseded', 'RolledBack', 'Withdrawn', 'Rejected']) {
+      expect(releaseActions(s)).toEqual([]);
+      expect(isReleaseTerminal(s)).toBe(true);
+    }
+    expect(isReleaseTerminal('Shadow')).toBe(false);
+  });
+
+  it('releases only fitted candidates, never blends or negative controls', () => {
+    expect(isReleasableTrial({ learnerType: 'Logistic', learnerId: 'linear' })).toBe(true);
+    expect(isReleasableTrial({ learnerType: 'Logistic', learnerId: 'linear.3' })).toBe(true);
+    expect(isReleasableTrial({ learnerType: 'Ensemble', learnerId: 'ens:blend' })).toBe(false);
+    expect(isReleasableTrial({ learnerType: 'Logistic', learnerId: 'linear~shuffled' })).toBe(false);
+    expect(isNegativeControl({ learnerId: 'linear~shuffled' })).toBe(true);
+  });
+
+  it('formats release coverage and phase counts', () => {
+    expect(coverageText(null)).toBe('no decisions yet');
+    const stats = {
+      decisions: 200, scored: 190, abstained: 10, coverage: 0.95, resolved: 150, baseRate: 0.4, brier: 0.23,
+      meanCalibrated: 0.41, firstDecisionUtc: null, lastDecisionUtc: null, byPhase: { Paper: 40, Shadow: 160 },
+    };
+    expect(coverageText(stats)).toBe('190 of 200 scored (95.0%)');
+    expect(coverageText({ ...stats, decisions: 0 })).toBe('no decisions yet');
+    expect(phaseText(stats.byPhase)).toBe('Shadow 160 · Paper 40');
+    expect(phaseText({})).toBe('—');
   });
 });

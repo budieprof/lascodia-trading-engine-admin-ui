@@ -62,4 +62,39 @@ describe('ResearchStudioApiService', () => {
     svc.cancelRun(5);
     expect(api.post).toHaveBeenLastCalledWith('/research-studio/runs/5/cancel', {}, { silent: true });
   });
+
+  it('calls the release and census routes silently', () => {
+    const { svc, api } = make();
+    svc.createRelease(41);
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/trials/41/releases', {}, { silent: true });
+
+    svc.releases(7);
+    expect(api.get).toHaveBeenLastCalledWith('/research-studio/studies/7/releases', { silent: true });
+
+    svc.release(3);
+    expect(api.get).toHaveBeenLastCalledWith('/research-studio/releases/3', { silent: true });
+
+    svc.releaseScores(3, 50, 100);
+    expect(api.get).toHaveBeenLastCalledWith('/research-studio/releases/3/scores?skip=50&take=100', { silent: true });
+
+    svc.transitionRelease(3, { target: 'Paper', expectedVersion: 4, reason: null });
+    expect(api.post).toHaveBeenLastCalledWith(
+      '/research-studio/releases/3/transition',
+      { target: 'Paper', expectedVersion: 4, reason: null },
+      { silent: true },
+    );
+
+    svc.rollbackRelease(3, { reason: 'drift' });
+    expect(api.post).toHaveBeenLastCalledWith('/research-studio/releases/3/rollback', { reason: 'drift' }, { silent: true });
+
+    svc.importLedger({ name: 'L', description: null, csv: 'trial_id,family\n1,a' });
+    expect(api.post).toHaveBeenLastCalledWith(
+      '/research-studio/ledgers',
+      { name: 'L', description: null, csv: 'trial_id,family\n1,a' },
+      { silent: true },
+    );
+
+    svc.census();
+    expect(api.get).toHaveBeenLastCalledWith('/research-studio/census', { silent: true });
+  });
 });

@@ -14,6 +14,7 @@ import { Subject, Subscription, debounceTime } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 
 import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { LscCanDirective } from '@core/auth/can.directive';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
@@ -24,21 +25,30 @@ import { ResearchStudioApiService } from '../../research-studio-api.service';
 import {
   calibrationChartOptions,
   comparisonVerdict,
+  coverageText,
   documentDiagnostics,
   errorCount,
   fmt,
+  isEnsembleTrial,
+  isNegativeControl,
+  isReleasableTrial,
   isTerminal,
   newIdempotencyKey,
   outcomeRows,
   pct,
+  phaseText,
   pineDiagnostics,
   previewChartOptions,
+  releaseActions,
   replaySentences,
   signed,
+  type ReleaseAction,
 } from '../../research-studio.logic';
 import type {
   ReplayResult,
   ResearchHoldout,
+  ResearchModelScore,
+  ResearchRelease,
   ResearchStudyDetail,
   ResearchStudyRun,
   ResearchStudyTrial,
@@ -47,7 +57,7 @@ import type {
   StudyValidation,
 } from '../../research-studio.types';
 
-type Tab = 'features' | 'study' | 'results' | 'final' | 'history';
+type Tab = 'features' | 'study' | 'results' | 'final' | 'releases' | 'history';
 
 function prettyJson(json: string): string {
   try {
@@ -84,6 +94,12 @@ export class StudyEditorPageComponent implements OnInit {
   readonly outcomeRows = outcomeRows;
   readonly comparisonVerdict = comparisonVerdict;
   readonly replaySentences = replaySentences;
+  readonly coverageText = coverageText;
+  readonly phaseText = phaseText;
+  readonly releaseActions = releaseActions;
+  readonly isEnsembleTrial = isEnsembleTrial;
+  readonly isNegativeControl = isNegativeControl;
+  readonly isReleasableTrial = isReleasableTrial;
   readonly paramText = (p: { name: string; default: number; min: number; max: number }) =>
     `${p.name} ${p.default} [${p.min}–${p.max}]`;
 
@@ -132,12 +148,14 @@ export class StudyEditorPageComponent implements OnInit {
       this.loadSourceRunTrials();
       this.api.holdouts(this.id()).subscribe((r) => this.holdouts.set(r.data ?? []));
     }
+    if (t === 'releases') this.loadReleases();
   }
   readonly tabs: TabItem[] = [
     { label: 'Features', value: 'features' },
     { label: 'Study', value: 'study' },
     { label: 'Runs & results', value: 'results' },
     { label: 'Final evaluation', value: 'final' },
+    { label: 'Releases', value: 'releases' },
     { label: 'History', value: 'history' },
   ];
 
@@ -174,6 +192,7 @@ export class StudyEditorPageComponent implements OnInit {
     this.edits.pipe(debounceTime(600)).subscribe(() => this.validate());
     this.destroyRef.onDestroy(() => {
       this.stopPolling();
+      this.stopReleasePolling();
       this.edits.complete();
       this.validateSub?.unsubscribe();
     });
@@ -489,6 +508,146 @@ export class StudyEditorPageComponent implements OnInit {
       this.tab.set('study');
       this.banner.set({ kind: 'info', text: `Revision ${r.data.revisionNumber} loaded into the draft. Save to keep it.` });
     });
+  }
+
+  // ── Releases (S7) ────────────────────────────────────────────────────────
+
+  readonly canRelease = computed(() => this.auth.hasPermission(Permission.StudioRelease));
+  readonly releases = signal<ResearchRelease[]>([]);
+  readonly releasesLoaded = signal(false);
+  readonly selectedReleaseId = signal<number | null>(null);
+  readonly selectedRelease = computed(() => this.releases().find((r) => r.id === this.selectedReleaseId()) ?? null);
+  readonly releaseScores = signal<ResearchModelScore[]>([]);
+  readonly releaseBusy = signal(false);
+  /** The release action awaiting confirmation (Released, Withdrawn and Rollback are confirmed first). */
+  readonly confirmAction = signal<{ releaseId: number; action: ReleaseAction } | null>(null);
+  readonly releaseAck = signal(false);
+  readonly releaseReason = signal('');
+  readonly copiedReleaseId = signal<number | null>(null);
+  private releasePollTimer: ReturnType<typeof setInterval> | null = null;
+
+  loadReleases(): void {
+    this.api.releases(this.id()).subscribe((r) => {
+      const list = r.data ?? [];
+      this.releases.set(list);
+      this.releasesLoaded.set(true);
+      if (!list.some((x) => x.id === this.selectedReleaseId()) && list.length) this.selectRelease(list[0].id);
+      if (list.some((x) => x.status === 'Building')) this.startReleasePolling();
+      else this.stopReleasePolling();
+    });
+  }
+
+  selectRelease(id: number): void {
+    this.selectedReleaseId.set(id);
+    this.releaseScores.set([]);
+    this.api.releaseScores(id, 0, 200).subscribe((r) => {
+      if (this.selectedReleaseId() === id) this.releaseScores.set(r.data ?? []);
+    });
+  }
+
+  /** Freezes a development trial into a release (it starts Building) and opens the Releases tab. */
+  createRelease(t: ResearchStudyTrial, event?: Event): void {
+    event?.stopPropagation();
+    if (!this.canRelease() || !isReleasableTrial(t)) return;
+    this.api.createRelease(t.id).subscribe({
+      next: (r) => {
+        this.banner.set({ kind: r.status ? 'info' : 'error', text: r.message ?? (r.status ? 'Release queued.' : 'The release was not created.') });
+        if (r.status && r.data) {
+          this.selectedReleaseId.set(r.data);
+          this.tab.set('releases');
+          this.loadReleases();
+        }
+      },
+      error: (e: unknown) =>
+        this.banner.set({ kind: 'error', text: e instanceof Error ? e.message : 'The release was not created.' }),
+    });
+  }
+
+  /** Shadow and Paper run at once; Released, Withdrawn and Rollback ask first. */
+  startReleaseAction(r: ResearchRelease, action: ReleaseAction): void {
+    if (!this.canRelease()) return;
+    if (action === 'Shadow' || action === 'Paper') {
+      this.transition(r, action);
+      return;
+    }
+    this.releaseAck.set(false);
+    this.releaseReason.set('');
+    this.confirmAction.set({ releaseId: r.id, action });
+  }
+
+  cancelReleaseAction(): void {
+    this.confirmAction.set(null);
+    this.releaseAck.set(false);
+    this.releaseReason.set('');
+  }
+
+  /** Second step of a confirmed action. */
+  confirmReleaseAction(r: ResearchRelease): void {
+    const c = this.confirmAction();
+    if (!c || c.releaseId !== r.id) return;
+    const reason = this.releaseReason().trim();
+    if (c.action === 'Rollback') {
+      if (!reason) return;
+      this.rollback(r, reason);
+    } else if (c.action === 'Released') {
+      if (!this.releaseAck()) return;
+      this.transition(r, 'Released', reason || null);
+    } else if (c.action === 'Withdrawn') {
+      this.transition(r, 'Withdrawn', reason || null);
+    }
+  }
+
+  private transition(r: ResearchRelease, target: 'Shadow' | 'Paper' | 'Released' | 'Withdrawn', reason: string | null = null): void {
+    this.releaseBusy.set(true);
+    this.api.transitionRelease(r.id, { target, expectedVersion: r.version, reason }).subscribe({
+      next: (res) => this.afterReleaseWrite(res.status, res.message, `Release #${r.id} is now ${target}.`, r.id),
+      error: (e: unknown) => this.afterReleaseWrite(false, e instanceof Error ? e.message : null, '', r.id),
+    });
+  }
+
+  private rollback(r: ResearchRelease, reason: string): void {
+    this.releaseBusy.set(true);
+    this.api.rollbackRelease(r.id, { reason }).subscribe({
+      next: (res) => this.afterReleaseWrite(res.status, res.message, `Release #${r.id} rolled back.`, r.id),
+      error: (e: unknown) => this.afterReleaseWrite(false, e instanceof Error ? e.message : null, '', r.id),
+    });
+  }
+
+  /** A refusal (`-11`: stale version or an unmet evidence gate) shows the engine's own sentence; the list is reloaded either way. */
+  private afterReleaseWrite(ok: boolean, message: string | null | undefined, fallback: string, releaseId: number): void {
+    this.releaseBusy.set(false);
+    if (ok) this.cancelReleaseAction();
+    this.banner.set({
+      kind: ok ? 'info' : 'error',
+      text: message || (ok ? fallback : `Release #${releaseId} was not changed.`),
+    });
+    this.loadReleases();
+    if (this.selectedReleaseId() === releaseId) this.selectRelease(releaseId);
+  }
+
+  copyPineUsage(r: ResearchRelease): void {
+    void navigator.clipboard?.writeText(r.pineUsage).then(
+      () => {
+        this.copiedReleaseId.set(r.id);
+        setTimeout(() => {
+          if (this.copiedReleaseId() === r.id) this.copiedReleaseId.set(null);
+        }, 1500);
+      },
+      () => undefined,
+    );
+  }
+
+  private startReleasePolling(): void {
+    if (this.releasePollTimer) return;
+    this.releasePollTimer = setInterval(() => {
+      if (document.hidden) return;
+      this.loadReleases();
+    }, 3000);
+  }
+
+  private stopReleasePolling(): void {
+    if (this.releasePollTimer) clearInterval(this.releasePollTimer);
+    this.releasePollTimer = null;
   }
 
   useTemplate(): void {

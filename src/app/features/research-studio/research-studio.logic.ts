@@ -5,7 +5,11 @@ import type { ScriptDiagnostic } from '@core/api/scripting.types';
 import type {
   CalibrationBin,
   ComparisonResult,
+  ReleaseScoreStats,
+  ReleaseStatus,
+  ReleaseTarget,
   ReplayResult,
+  ResearchStudyTrial,
   StudyDiagnostic,
   StudyPreview,
 } from './research-studio.types';
@@ -167,3 +171,63 @@ export function outcomeRows(outcomes: Record<string, number> | null | undefined)
 export function isTerminal(status: string | null | undefined): boolean {
   return status === 'Completed' || status === 'Failed' || status === 'Cancelled';
 }
+
+// ── Releases (S7) ──────────────────────────────────────────────────────────
+
+/** A release action the console offers: a transition target, or the rollback. */
+export type ReleaseAction = ReleaseTarget | 'Rollback';
+
+const WITHDRAWABLE: readonly ReleaseStatus[] = ['Building', 'Validated', 'Shadow', 'Paper', 'Released'];
+
+/**
+ * The actions a release in `status` may take — mirrors the engine's transition table
+ * (`TransitionResearchReleaseCommandHandler`): Validated → Shadow → Paper → Released; Withdrawn from
+ * Building/Validated/Shadow/Paper/Released; rollback only from Released. Evidence gates are the engine's.
+ */
+export function releaseActions(status: ReleaseStatus | string): ReleaseAction[] {
+  const out: ReleaseAction[] = [];
+  if (status === 'Validated') out.push('Shadow');
+  if (status === 'Shadow') out.push('Paper');
+  if (status === 'Paper') out.push('Released');
+  if (status === 'Released') out.push('Rollback');
+  if ((WITHDRAWABLE as readonly string[]).includes(status)) out.push('Withdrawn');
+  return out;
+}
+
+/** Terminal release states: nothing more can happen to them. */
+export function isReleaseTerminal(status: ReleaseStatus | string): boolean {
+  return releaseActions(status).length === 0;
+}
+
+/** A blend of other trials (ensembles are not releasable yet). */
+export function isEnsembleTrial(t: Pick<ResearchStudyTrial, 'learnerType'>): boolean {
+  return t.learnerType === 'Ensemble';
+}
+
+/** A shuffled-labels negative control — not a model. */
+export function isNegativeControl(t: Pick<ResearchStudyTrial, 'learnerId'>): boolean {
+  return t.learnerId.endsWith('~shuffled');
+}
+
+/** Only real fitted candidates can become releases (the engine refuses blends and negative controls). */
+export function isReleasableTrial(t: Pick<ResearchStudyTrial, 'learnerType' | 'learnerId'>): boolean {
+  return !isEnsembleTrial(t) && !isNegativeControl(t);
+}
+
+/** "scored of decisions (coverage%)", or "no decisions yet". */
+export function coverageText(s: ReleaseScoreStats | null | undefined): string {
+  if (!s || s.decisions === 0) return 'no decisions yet';
+  return `${s.scored} of ${s.decisions} scored (${pct(s.coverage, 1)})`;
+}
+
+/** Phase counts in a stable order ("Shadow 120 · Paper 40"). */
+export function phaseText(byPhase: Record<string, number> | null | undefined): string {
+  const order = ['Shadow', 'Paper', 'Released'];
+  const entries = Object.entries(byPhase ?? {}).sort(
+    ([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b),
+  );
+  return entries.length ? entries.map(([k, v]) => `${k} ${v}`).join(' · ') : '—';
+}
+
+/** Client-side ledger size limit (the engine's `TrialLedgerCsv.MaxBytes`). */
+export const MAX_LEDGER_BYTES = 8 * 1024 * 1024;

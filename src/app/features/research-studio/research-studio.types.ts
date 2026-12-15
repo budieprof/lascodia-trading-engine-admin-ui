@@ -303,6 +303,19 @@ export interface StudyRunSummary {
   fitsExecuted: number;
   fitsReused: number;
   warnings: string[];
+  /** Bounded-search families (S8): size and best/worst skill of each searched learner, with a selection-bias note. */
+  searches?: SearchFamilyResult[] | null;
+}
+
+/** One searched learner's family of variants (engine `Core/StudyAdvanced.cs`). */
+export interface SearchFamilyResult {
+  featureSet: string;
+  learnerId: string;
+  variants: number;
+  bestKey: string | null;
+  bestBrierSkill: number | null;
+  worstBrierSkill: number | null;
+  note: string;
 }
 
 export type RunStatus = 'Queued' | 'Running' | 'Completed' | 'Failed' | 'Cancelled';
@@ -422,4 +435,146 @@ export interface ResearchHoldout {
   errorMessage: string | null;
   runId: number | null;
   result: HoldoutVerdict | null;
+}
+
+// ── Releases (S7; engine `ResearchStudio/ResearchStudioReleases.cs`, `Core/ResearchRelease.cs`) ──
+
+export type ReleaseStatus =
+  | 'Building'
+  | 'Validated'
+  | 'Shadow'
+  | 'Paper'
+  | 'Released'
+  | 'Superseded'
+  | 'RolledBack'
+  | 'Withdrawn'
+  | 'Rejected';
+
+/** Targets `POST releases/{id}/transition` accepts. */
+export type ReleaseTarget = 'Shadow' | 'Paper' | 'Released' | 'Withdrawn';
+
+export interface ReleaseTransition {
+  from: string;
+  to: string;
+  atUtc: string;
+  by: string;
+  reason: string | null;
+}
+
+/** Forward evidence: recorded decisions, coverage and (once resolved) live probability quality. */
+export interface ReleaseScoreStats {
+  decisions: number;
+  scored: number;
+  abstained: number;
+  coverage: number | null;
+  resolved: number;
+  baseRate: number | null;
+  brier: number | null;
+  meanCalibrated: number | null;
+  firstDecisionUtc: string | null;
+  lastDecisionUtc: string | null;
+  byPhase: Record<string, number>;
+}
+
+export interface ParityReport {
+  passed: boolean;
+  reloadVectors: number;
+  reloadMaxAbsDiff: number;
+  windowChecks: number;
+  windowMismatches: number;
+  windowMaxAbsDiff: number;
+  liveWindowBars: number;
+  problems: string[];
+}
+
+export interface ReleaseProtocol {
+  fitStartUtc: string;
+  calibrationStartUtc: string;
+  trainingCutoffUtc: string;
+  fitRows: number;
+  calibrationRows: number;
+  seed: number;
+  cutoffRule: string;
+  trialKey: string;
+  revisionContentHash: string;
+}
+
+export interface ResearchRelease {
+  id: number;
+  researchStudyId: number;
+  trialId: number;
+  revisionNumber: number;
+  candidateKey: string;
+  symbol: string;
+  timeframe: string;
+  status: ReleaseStatus;
+  statusReason: string | null;
+  trainingCutoffUtc: string;
+  bundleHash: string | null;
+  parity: ParityReport | null;
+  protocol: ReleaseProtocol | null;
+  predecessorReleaseId: number | null;
+  history: ReleaseTransition[];
+  createdBy: string;
+  createdAtUtc: string;
+  shadowStartedAtUtc: string | null;
+  paperStartedAtUtc: string | null;
+  releasedAtUtc: string | null;
+  endedAtUtc: string | null;
+  /** Edit token: send as `expectedVersion`; a stale one is refused (`-11`). */
+  version: number;
+  scores: ReleaseScoreStats | null;
+  /** The Pine call a strategy uses to read this release. */
+  pineUsage: string;
+  nextStepRequirements: string[];
+}
+
+export interface ResearchModelScore {
+  decisionTimeUtc: string;
+  computedAtUtc: string;
+  raw: number | null;
+  calibrated: number | null;
+  abstainReason: string | null;
+  source: string;
+  phase: string;
+  label: number | null;
+  netR: number | null;
+  resolvedAtUtc: string | null;
+}
+
+// ── Trial census and imported ledgers (engine `ResearchStudio/ResearchStudioLedgers.cs`) ──
+
+export interface ImportLedgerRequest {
+  name: string;
+  description?: string | null;
+  csv: string;
+}
+
+export interface ResearchLedgerFamily {
+  family: string;
+  trials: number;
+  bestTrades: number | null;
+  bestTStat: number | null;
+}
+
+export interface ResearchLedger {
+  id: number;
+  name: string;
+  description: string | null;
+  format: string;
+  rowCount: number;
+  contentHash: string;
+  importedBy: string;
+  importedAtUtc: string;
+  families: ResearchLedgerFamily[];
+}
+
+/** The organisation's trial census: the minimum N behind any multiple-testing claim. */
+export interface ResearchTrialCensus {
+  studioTrials: number;
+  studioSearchVariants: number;
+  importedTrials: number;
+  families: number;
+  ledgers: ResearchLedger[];
+  note: string;
 }

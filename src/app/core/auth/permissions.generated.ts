@@ -971,6 +971,16 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'studio.release',
+    category: 'Research Studio',
+    description:
+      "Freeze a Research Studio trial into a versioned model release and move it through shadow, paper and release, withdraw it or roll it back. A paper strategy session reads a release's scores from paper on, a live session only once it is released; each step has evidence gates (shadow decisions, paper days, score coverage).",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'studio.run',
     category: 'Research Studio',
     description:
@@ -1193,6 +1203,7 @@ export const Permission = {
   StudioEvaluate: 'studio.evaluate',
   StudioExport: 'studio.export',
   StudioRead: 'studio.read',
+  StudioRelease: 'studio.release',
   StudioRun: 'studio.run',
   SurveillanceReview: 'surveillance.review',
   SurveillanceView: 'surveillance.view',

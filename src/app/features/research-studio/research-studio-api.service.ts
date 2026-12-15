@@ -5,7 +5,12 @@ import { ApiService } from '@core/api/api.service';
 import type { PagedData, PagerRequest, ResponseData } from '@core/api/api.types';
 
 import type {
+  ImportLedgerRequest,
+  ReleaseTarget,
   ReplayResult,
+  ResearchModelScore,
+  ResearchRelease,
+  ResearchTrialCensus,
   ResearchHoldout,
   ResearchStudyDetail,
   ResearchStudyRevision,
@@ -145,5 +150,49 @@ export class ResearchStudioApiService {
   /** Replays a threshold over stored predictions — zero fits. */
   replay(trialId: number, threshold: number): Observable<ResponseData<ReplayResult>> {
     return this.api.post(`${BASE}/trials/${trialId}/replay`, { threshold }, { silent: true });
+  }
+
+  // ── Releases (S7) ───────────────────────────────────────────────────────
+
+  /** Freezes a development trial into a release (`data` = release id; it starts Building). */
+  createRelease(trialId: number): Observable<ResponseData<number>> {
+    return this.api.post(`${BASE}/trials/${trialId}/releases`, {}, { silent: true });
+  }
+
+  releases(studyId: number): Observable<ResponseData<ResearchRelease[]>> {
+    return this.api.get(`${BASE}/studies/${studyId}/releases`, { silent: true });
+  }
+
+  release(id: number): Observable<ResponseData<ResearchRelease>> {
+    return this.api.get(`${BASE}/releases/${id}`, { silent: true });
+  }
+
+  /** Recorded decision scores, newest first. */
+  releaseScores(id: number, skip = 0, take = 500): Observable<ResponseData<ResearchModelScore[]>> {
+    return this.api.get(`${BASE}/releases/${id}/scores?skip=${skip}&take=${take}`, { silent: true });
+  }
+
+  /** One promotion step (`data` = the new version); a stale `expectedVersion` or an unmet gate is refused (`-11`). */
+  transitionRelease(
+    id: number,
+    body: { target: ReleaseTarget; expectedVersion: number; reason?: string | null },
+  ): Observable<ResponseData<number>> {
+    return this.api.post(`${BASE}/releases/${id}/transition`, body, { silent: true });
+  }
+
+  /** Rolls a Released bundle back (`data` = the restored predecessor's id, or null). */
+  rollbackRelease(id: number, body: { reason: string }): Observable<ResponseData<number | null>> {
+    return this.api.post(`${BASE}/releases/${id}/rollback`, body, { silent: true });
+  }
+
+  // ── Trial census ────────────────────────────────────────────────────────
+
+  /** Imports a TRIALS.csv-style ledger into the organisation's trial census (`data` = import id). */
+  importLedger(body: ImportLedgerRequest): Observable<ResponseData<number>> {
+    return this.api.post(`${BASE}/ledgers`, body, { silent: true });
+  }
+
+  census(): Observable<ResponseData<ResearchTrialCensus>> {
+    return this.api.get(`${BASE}/census`, { silent: true });
   }
 }
