@@ -1,8 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
+import { LscCanDirective } from '@core/auth/can.directive';
 import { createPolledResource } from '@core/polling/polled-resource';
 import { MarketDataSourcesApiService } from '../md-sources-api.service';
 import {
+  fallbackMarker,
   fmtAgo,
   fmtMs,
   fmtOffset,
@@ -16,12 +19,15 @@ import {
  * Price-feed health (engine `GET admin/md/sources/feed-health`, `platform.data.manage`): per symbol how
  * often new prices arrive (cadence p50/p95), how old they are on arrival (delay p95), when the last one
  * came and the status the stale/slow alert uses; per EA instance its batch rhythm and clock offset.
- * Polled every 15 s (the numbers are in-memory windows, there is no push event for them).
+ * Polled every 15 s (the numbers are in-memory windows, there is no push event for them) and on `liveFallbackChanged`:
+ * a symbol whose live consumers read a secondary while its designated source is late is marked "On fallback" (engine
+ * 2026-12-14; details and controls on /market-data/integrity).
  */
 @Component({
   selector: 'app-md-feed-health',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, LscCanDirective],
   styleUrls: ['../../../iam/shared/iam-page.scss', '../pages/md-sources-page.scss'],
   styles: [
     `
@@ -43,6 +49,13 @@ import {
       .dot.bad::before {
         background: var(--loss, #ff3b30);
         opacity: 1;
+      }
+      .fb {
+        margin-left: 6px;
+      }
+      .head-link {
+        font-size: var(--text-xs);
+        color: var(--accent);
       }
       .sub-head {
         margin: 0;
@@ -68,6 +81,12 @@ import {
           >
         }
         <span class="spacer"></span>
+        <a
+          *lscCan="'platform.marketdata.integrity.read'"
+          class="head-link"
+          routerLink="/market-data/integrity"
+          >Live-price fallback →</a
+        >
         <button
           type="button"
           class="btn btn-sm btn-ghost"
@@ -86,6 +105,9 @@ import {
         is open; <strong>slow</strong> = prices come rarely <em>and</em> late;
         <strong>closed</strong> = its market is shut, so silence is expected;
         <strong>idle</strong> = it does not stream steadily, so silence is not alerted.
+        <strong>On fallback</strong> = while the designated source is late, the symbol's live
+        consumers (risk, order validation, signal pricing) read a trusted secondary's quote; history
+        stays on the designated source.
       </p>
 
       @if (feed.error() && !report()) {
@@ -132,6 +154,17 @@ import {
                       [attr.data-status]="s.status"
                       >{{ label(s.status) }}</span
                     >
+                    @if (fallback(s); as fb) {
+                      <span
+                        class="chip fb"
+                        [class.warn]="fb.serving"
+                        [class.bad]="!fb.serving"
+                        [title]="fb.detail"
+                        data-testid="fh-fallback"
+                        >{{ fb.label }}</span
+                      >
+                      <span class="sub">{{ fb.detail }}</span>
+                    }
                     @if (s.reason && s.status !== 'ok') {
                       <span class="sub">{{ s.reason }}</span>
                     }
@@ -198,7 +231,10 @@ import {
 export class MarketDataFeedHealthPanelComponent {
   private readonly api = inject(MarketDataSourcesApiService);
 
-  readonly feed = createPolledResource(() => this.api.feedHealth(), { intervalMs: 15_000 });
+  readonly feed = createPolledResource(() => this.api.feedHealth(), {
+    intervalMs: 15_000,
+    refreshOn: ['liveFallbackChanged'],
+  });
   readonly report = computed(() => this.feed.value());
   readonly rows = computed(() => sortRows(this.report()?.symbols ?? []));
   readonly instances = computed(() => this.report()?.instances ?? []);
@@ -209,7 +245,7 @@ export class MarketDataFeedHealthPanelComponent {
   readonly headTone = computed(() => {
     const r = this.report();
     if (!r) return '';
-    return r.stale || r.slow ? 'warn' : r.ok ? 'ok' : '';
+    return r.stale || r.slow || r.onFallback ? 'warn' : r.ok ? 'ok' : '';
   });
 
   protected readonly label = statusLabel;
@@ -217,4 +253,5 @@ export class MarketDataFeedHealthPanelComponent {
   protected readonly ms = fmtMs;
   protected readonly ago = fmtAgo;
   protected readonly offset = fmtOffset;
+  protected readonly fallback = fallbackMarker;
 }

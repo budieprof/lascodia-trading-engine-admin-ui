@@ -61,6 +61,10 @@ const ADDED_AFTER_CATALOG_V2: readonly string[] = [
   'market-data/declarations-review',
   // Operations → Platform (engine gaps program, zero-downtime): GET ops/platform needs platform.infrastructure.manage.
   'operations/platform',
+  // Market-data integrity (2026-12-14): GET admin/md/live-price-fallback/state needs platform.marketdata.integrity.read.
+  'market-data/integrity',
+  // Accepted data gaps (2026-12-14): GET admin/md/accepted-gaps needs platform.data.gaps.manage.
+  'market-data/accepted-gaps',
 ];
 const TABLE_NOW: RouteTable = Object.fromEntries(
   Object.entries(ROUTE_ACCESS).filter(([path]) => !ADDED_AFTER_CATALOG_V2.includes(path)),
@@ -181,6 +185,26 @@ describe('route table after catalog v2', () => {
     expect(canSee('/kill-switches', customerOperator)).toBe(true);
     // Its read stayed on access.operator; only the writes moved to platform.engine.manage.
     expect(canSee('/engine-config', customerOperator)).toBe(true);
+  });
+
+  it('opens the market-data integrity and accepted-gaps pages to House holders of their keys only', () => {
+    const table = ROUTE_ACCESS as RouteTable;
+    expect(table['market-data/integrity'].anyOf).toEqual([P.PlatformMarketdataIntegrityRead]);
+    expect(table['market-data/accepted-gaps'].anyOf).toEqual([P.PlatformDataGapsManage]);
+    // House Operator (legacy or BFF, staff or not): the engine honours these platform keys in House.
+    for (const bff of [false, true]) {
+      const houseOperator = subject(permissionsForLegacyRoles(['Operator']), bff, false);
+      expect(canSee('/market-data/integrity', houseOperator)).toBe(true);
+      expect(canSee('/market-data/accepted-gaps', houseOperator)).toBe(true);
+    }
+    // Another organisation's Operator holds no platform key, so neither page.
+    const customerOperator = subject(permissionsForLegacyRoles(['Operator'], 7), true, false);
+    expect(canSee('/market-data/integrity', customerOperator)).toBe(false);
+    expect(canSee('/market-data/accepted-gaps', customerOperator)).toBe(false);
+    // The read key alone is not enough: the market-data parent needs marketdata.read too.
+    expect(
+      canSee('/market-data/integrity', subject([P.PlatformMarketdataIntegrityRead], true, true)),
+    ).toBe(false);
   });
 
   it('opens elevated access only to staff who may request it, signed in through the BFF', () => {

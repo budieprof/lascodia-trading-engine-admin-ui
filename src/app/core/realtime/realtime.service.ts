@@ -109,6 +109,14 @@ export const REALTIME_EVENTS = [
   //    subjectId, summary, atUtc }` to the work's organisation after an append-only history row commits. A tickle: the
   //    studio reads the rows by cursor (`studies/{id}/events?after=`), so a missed push only delays the view. ──
   'researchStudioActivity',
+  // ── Market-data integrity (2026-12-14, platform audience only — House's group, never broadcast).
+  //    `liveFallbackChanged`: a symbol entered / left the live-price fallback, its serving source changed, an unsafe
+  //    secondary was refused, or an operator changed an override or the settings. `marketDataIntegrityViolation`: a
+  //    reconciliation violation was opened, seen again, acknowledged or resolved. `marketDataReconciliationCompleted`:
+  //    a run (scheduled or "run now") finished. Drive `/market-data/integrity`. ──
+  'liveFallbackChanged',
+  'marketDataIntegrityViolation',
+  'marketDataReconciliationCompleted',
 ] as const;
 export type RealtimeEventName = (typeof REALTIME_EVENTS)[number];
 

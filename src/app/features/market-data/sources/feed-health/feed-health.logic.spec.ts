@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  fallbackMarker,
   fmtAgo,
   fmtMs,
   fmtOffset,
@@ -82,6 +83,26 @@ describe('feed health logic', () => {
   it('summarises only the statuses present', () => {
     expect(summaryText({ ok: 25, slow: 0, stale: 2, closed: 0, idle: 1 })).toBe(
       '25 ok · 2 stale · 1 idle',
+    );
+  });
+
+  it('words the live-price fallback marker (engine 2026-12-14)', () => {
+    expect(fallbackMarker({})).toBeNull();
+    expect(fallbackMarker({ onFallback: false, fallbackSourceId: 'mt5-x' })).toBeNull();
+    expect(
+      fallbackMarker({
+        onFallback: true,
+        fallbackSourceId: 'mt5-x',
+        fallbackSinceUtc: '2026-12-14T18:05:10',
+      }),
+    ).toEqual({
+      serving: true,
+      label: 'On fallback',
+      detail: 'live prices from mt5-x since 18:05:10 UTC',
+    });
+    expect(fallbackMarker({ onFallback: true, fallbackSourceId: null })?.serving).toBe(false);
+    expect(summaryText({ ok: 3, slow: 0, stale: 1, closed: 0, idle: 0, onFallback: 1 })).toBe(
+      '3 ok · 1 stale · 1 on fallback',
     );
   });
 });
