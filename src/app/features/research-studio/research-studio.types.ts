@@ -312,6 +312,8 @@ export interface ResearchStudyRun {
   researchStudyId: number;
   researchStudyRevisionId: number;
   revisionNumber: number;
+  kind: 'Development' | 'FinalEvaluation';
+  researchHoldoutEvaluationId: number | null;
   status: RunStatus;
   stage: string;
   progressDone: number;
@@ -385,4 +387,39 @@ export interface StudyDraftRequest {
   description?: string | null;
   studyJson: string;
   featureSource: string;
+}
+
+export interface HoldoutVerdict {
+  window: FoldWindow;
+  candidateKey: string;
+  controlKey: string | null;
+  candidate: ProbabilityMetrics | null;
+  control: ProbabilityMetrics | null;
+  comparison: ComparisonResult | null;
+  candidateReplay: ReplayResult | null;
+  testRows: number;
+  warnings: string[];
+}
+
+export type HoldoutStatus = 'Reserved' | 'Running' | 'Completed' | 'Failed';
+
+export interface ResearchHoldout {
+  id: number;
+  researchStudyId: number;
+  lineageRootId: number;
+  revisionNumber: number;
+  symbol: string;
+  timeframe: string;
+  holdoutFromUtc: string;
+  holdoutToExclusiveUtc: string;
+  candidateKey: string;
+  controlKey: string | null;
+  protocolHash: string;
+  status: HoldoutStatus;
+  reservedBy: string;
+  reservedAtUtc: string;
+  consumedAtUtc: string | null;
+  errorMessage: string | null;
+  runId: number | null;
+  result: HoldoutVerdict | null;
 }

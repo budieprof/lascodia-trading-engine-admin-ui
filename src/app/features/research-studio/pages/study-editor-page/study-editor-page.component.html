@@ -31,7 +31,7 @@
     </p>
   }
 
-  <ui-tabs [tabs]="tabs" [activeTab]="tab()" (tabChange)="tab.set($any($event))">
+  <ui-tabs [tabs]="tabs" [activeTab]="tab()" (tabChange)="onTab($any($event))">
     @switch (tab()) {
       <!-- ── Features ─────────────────────────────────────────────────── -->
       @case ('features') {
@@ -237,7 +237,12 @@
 
           <section class="panel grow">
             @if (selectedRun(); as run) {
-              <h3>Run #{{ run.id }} — revision {{ run.revisionNumber }}</h3>
+              <div class="panel__head">
+                <h3>Run #{{ run.id }} — revision {{ run.revisionNumber }}@if (run.kind === 'FinalEvaluation') { · final evaluation }</h3>
+                @if (run.status === 'Completed' && canExport()) {
+                  <button type="button" class="btn" (click)="exportRun(run.id)">Export bundle</button>
+                }
+              </div>
               @if (run.status === 'Failed') {
                 <p class="banner banner--error">{{ run.errorCode }}: {{ run.errorMessage }}</p>
               }
@@ -352,6 +357,98 @@
               }
             } @else {
               <p class="muted">Select a run.</p>
+            }
+          </section>
+        </div>
+      }
+
+      <!-- ── Final evaluation ─────────────────────────────────────────── -->
+      @case ('final') {
+        <div class="grid2">
+          <section class="panel">
+            <h3>Spend the holdout once</h3>
+            <p class="muted">
+              Choose the candidate from the development results first. The final evaluation fits it (and its control) on
+              the windows just before the holdout and scores it once on the reserved dates. The window is then spent for
+              this study and every fork of it — even if the evaluation fails or disappoints. Changing the decision rule
+              afterwards is a new exploratory trial, not a new confirmation.
+            </p>
+            @if (sourceRun(); as run) {
+              <p>From development run #{{ run.id }} (revision {{ run.revisionNumber }}).</p>
+              @if (!candidateKeys().length) {
+                <button type="button" class="btn" (click)="loadSourceRunTrials()">Load candidates</button>
+              } @else {
+                <label class="flex-col">
+                  Candidate
+                  <select class="input" [ngModel]="finalCandidate()" (ngModelChange)="finalCandidate.set($event)">
+                    @for (k of candidateKeys(); track k) { <option [value]="k">{{ k }}</option> }
+                  </select>
+                </label>
+                @if (canEvaluate()) {
+                  @if (!confirmingSpend()) {
+                    <button type="button" class="btn btn-primary mt" [disabled]="!finalCandidate()" (click)="confirmingSpend.set(true)">
+                      Evaluate on the holdout…
+                    </button>
+                  } @else {
+                    <div class="confirm mt" role="group" aria-label="Confirm spending the holdout">
+                      <label class="flex gap">
+                        <input type="checkbox" [ngModel]="spendAcknowledged()" (ngModelChange)="spendAcknowledged.set($event)" />
+                        I understand this spends the reserved dates for the whole study family and cannot be repeated.
+                      </label>
+                      <div class="flex gap mt">
+                        <button type="button" class="btn" data-autofocus (click)="confirmingSpend.set(false); spendAcknowledged.set(false)">Cancel</button>
+                        <button type="button" class="btn btn-primary" [disabled]="!spendAcknowledged()" (click)="spendHoldout()">
+                          Spend holdout and evaluate {{ finalCandidate() }}
+                        </button>
+                      </div>
+                    </div>
+                  }
+                } @else {
+                  <p class="muted">Spending a holdout needs studio.evaluate.</p>
+                }
+              }
+            } @else {
+              <p class="muted">No completed development run yet. Run the study on its development folds first.</p>
+            }
+          </section>
+
+          <section class="panel">
+            <h3>Holdouts of this study family</h3>
+            @for (h of holdouts(); track h.id) {
+              <article class="holdout">
+                <header class="flex gap items-end">
+                  <strong>{{ h.symbol }} {{ h.timeframe }} {{ h.holdoutFromUtc | date: 'd MMM y' }} – {{ h.holdoutToExclusiveUtc | date: 'd MMM y' }}</strong>
+                  <span [class]="'badge badge--' + (h.status === 'Completed' ? 'Completed' : h.status === 'Failed' ? 'Failed' : 'Running')">{{ h.status }}</span>
+                </header>
+                <p class="muted small">
+                  {{ h.candidateKey }}@if (h.controlKey) { vs {{ h.controlKey }} } · study #{{ h.researchStudyId }} rev {{ h.revisionNumber }} ·
+                  spent by {{ h.reservedBy }} on {{ h.reservedAtUtc | date: 'd MMM y, HH:mm' }}
+                </p>
+                @if (h.errorMessage) { <p class="banner banner--error">{{ h.errorMessage }}</p> }
+                @if (h.result; as v) {
+                  <table class="tbl">
+                    <thead><tr><th></th><th>Rows</th><th>Brier</th><th>Baseline</th><th>Skill</th><th>AUC</th></tr></thead>
+                    <tbody>
+                      @if (v.candidate; as c) {
+                        <tr><td>{{ v.candidateKey }}</td><td>{{ c.n }}</td><td>{{ fmt(c.brier, 5) }}</td><td>{{ fmt(c.baselineBrier, 5) }}</td><td>{{ pct(c.brierSkill, 2) }}</td><td>{{ fmt(c.auc, 3) }}</td></tr>
+                      }
+                      @if (v.control; as c) {
+                        <tr><td>{{ v.controlKey }}</td><td>{{ c.n }}</td><td>{{ fmt(c.brier, 5) }}</td><td>{{ fmt(c.baselineBrier, 5) }}</td><td>{{ pct(c.brierSkill, 2) }}</td><td>{{ fmt(c.auc, 3) }}</td></tr>
+                      }
+                    </tbody>
+                  </table>
+                  @if (v.comparison; as cmp) {
+                    @let verdict = comparisonVerdict(cmp);
+                    <p [class]="'verdict verdict--' + verdict.verdict">{{ verdict.text }}</p>
+                  }
+                  @if (v.candidateReplay; as r) {
+                    <ul class="plain">@for (line of replaySentences(r); track $index) { <li>{{ line }}</li> }</ul>
+                  }
+                }
+                @if (h.runId) { <button type="button" class="link" (click)="tab.set('results'); selectRun(h.runId)">Open run #{{ h.runId }}</button> }
+              </article>
+            } @empty {
+              <p class="muted">No holdout has been spent by this study family.</p>
             }
           </section>
         </div>

@@ -941,6 +941,26 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'studio.evaluate',
+    category: 'Research Studio',
+    description:
+      "Spend a Research Studio study's reserved holdout: declare one candidate and run its single final evaluation on the reserved dates. The window is spent for the whole study family (forks included), even if the evaluation fails.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'studio.export',
+    category: 'Research Studio',
+    description:
+      'Download a Research Studio run as a bundle: the frozen study document and feature program, summary, trial metrics, dated predictions and fitted models.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'studio.read',
     category: 'Research Studio',
     description:
@@ -1170,6 +1190,8 @@ export const Permission = {
   StrategiesLifecycle: 'strategies.lifecycle',
   StrategiesRead: 'strategies.read',
   StudioEdit: 'studio.edit',
+  StudioEvaluate: 'studio.evaluate',
+  StudioExport: 'studio.export',
   StudioRead: 'studio.read',
   StudioRun: 'studio.run',
   SurveillanceReview: 'surveillance.review',

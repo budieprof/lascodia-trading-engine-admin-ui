@@ -6,6 +6,7 @@ import type { PagedData, PagerRequest, ResponseData } from '@core/api/api.types'
 
 import type {
   ReplayResult,
+  ResearchHoldout,
   ResearchStudyDetail,
   ResearchStudyRevision,
   ResearchStudyRun,
@@ -121,6 +122,24 @@ export class ResearchStudioApiService {
   predictions(trialId: number, fold?: number | null): Observable<ResponseData<TrialPredictions>> {
     const q = fold == null ? '' : `?fold=${fold}`;
     return this.api.get(`${BASE}/trials/${trialId}/predictions${q}`, { silent: true });
+  }
+
+  /** Every holdout the study family reserved or spent. */
+  holdouts(id: number): Observable<ResponseData<ResearchHoldout[]>> {
+    return this.api.get(`${BASE}/studies/${id}/holdouts`, { silent: true });
+  }
+
+  /** Spends the revision's holdout for the study family and queues its one final evaluation (`data` = run id). */
+  reserveHoldout(
+    id: number,
+    body: { revisionId: number; featureSet: string; learnerId: string; confirmSpend: true },
+  ): Observable<ResponseData<number>> {
+    return this.api.post(`${BASE}/studies/${id}/holdouts`, body, { silent: true });
+  }
+
+  /** A completed run as one reproducible JSON bundle. */
+  exportRun(runId: number): Observable<ResponseData<unknown>> {
+    return this.api.get(`${BASE}/runs/${runId}/export`, { silent: true });
   }
 
   /** Replays a threshold over stored predictions — zero fits. */

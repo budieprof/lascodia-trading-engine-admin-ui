@@ -38,6 +38,7 @@ import {
 } from '../../research-studio.logic';
 import type {
   ReplayResult,
+  ResearchHoldout,
   ResearchStudyDetail,
   ResearchStudyRun,
   ResearchStudyTrial,
@@ -46,7 +47,7 @@ import type {
   StudyValidation,
 } from '../../research-studio.types';
 
-type Tab = 'features' | 'study' | 'results' | 'history';
+type Tab = 'features' | 'study' | 'results' | 'final' | 'history';
 
 function prettyJson(json: string): string {
   try {
@@ -112,12 +113,31 @@ export class StudyEditorPageComponent implements OnInit {
   readonly replay = signal<ReplayResult | null>(null);
   readonly replaying = signal(false);
   readonly ledger = signal<ResearchStudyTrial[]>([]);
+  readonly holdouts = signal<ResearchHoldout[]>([]);
+  /** The completed development run the final candidate is chosen from (latest one). */
+  readonly sourceRun = computed(
+    () => this.runs().find((r) => r.kind === 'Development' && r.status === 'Completed') ?? null,
+  );
+  readonly finalCandidate = signal<string>('');
+  readonly confirmingSpend = signal(false);
+  readonly spendAcknowledged = signal(false);
+  readonly canEvaluate = computed(() => this.auth.hasPermission('studio.evaluate') && !this.study()?.isArchived);
+  readonly canExport = computed(() => this.auth.hasPermission('studio.export'));
 
   readonly tab = signal<Tab>('features');
+
+  onTab(t: Tab): void {
+    this.tab.set(t);
+    if (t === 'final') {
+      this.loadSourceRunTrials();
+      this.api.holdouts(this.id()).subscribe((r) => this.holdouts.set(r.data ?? []));
+    }
+  }
   readonly tabs: TabItem[] = [
     { label: 'Features', value: 'features' },
     { label: 'Study', value: 'study' },
     { label: 'Runs & results', value: 'results' },
+    { label: 'Final evaluation', value: 'final' },
     { label: 'History', value: 'history' },
   ];
 
@@ -189,6 +209,7 @@ export class StudyEditorPageComponent implements OnInit {
       if (runs.some((x) => !isTerminal(x.status))) this.startPolling();
     });
     this.api.trials(this.id()).subscribe((r) => this.ledger.set(r.data ?? []));
+    this.api.holdouts(this.id()).subscribe((r) => this.holdouts.set(r.data ?? []));
   }
 
   // ── Editing ──────────────────────────────────────────────────────────────
@@ -378,6 +399,65 @@ export class StudyEditorPageComponent implements OnInit {
   private stopPolling(): void {
     if (this.pollTimer) clearInterval(this.pollTimer);
     this.pollTimer = null;
+  }
+
+  // ── Final evaluation ─────────────────────────────────────────────────────
+
+  /** Candidate keys of the source run (featureSet/learnerId). */
+  readonly sourceTrials = signal<{ runId: number; keys: string[] } | null>(null);
+  readonly candidateKeys = computed(() => {
+    const run = this.sourceRun();
+    const loaded = this.sourceTrials();
+    return run && loaded?.runId === run.id ? loaded.keys : [];
+  });
+
+  /** Loads the source run's trials (the run list carries none). */
+  loadSourceRunTrials(): void {
+    const run = this.sourceRun();
+    if (!run) return;
+    this.api.run(run.id).subscribe((r) => {
+      if (!r.data) return;
+      const keys = r.data.trials.map((t) => t.key);
+      this.sourceTrials.set({ runId: r.data.id, keys });
+      if (!keys.includes(this.finalCandidate())) this.finalCandidate.set(keys[0] ?? '');
+    });
+  }
+
+  /** Second step of a two-step, irreversible action: spends the holdout for the study family. */
+  spendHoldout(): void {
+    const run = this.sourceRun();
+    const key = this.finalCandidate();
+    if (!run || !key || !this.spendAcknowledged()) return;
+    const [featureSet, learnerId] = key.split('/');
+    this.api
+      .reserveHoldout(this.id(), { revisionId: run.researchStudyRevisionId, featureSet, learnerId, confirmSpend: true })
+      .subscribe({
+        next: (r) => {
+          this.confirmingSpend.set(false);
+          this.spendAcknowledged.set(false);
+          this.banner.set({ kind: r.status ? 'info' : 'error', text: r.message ?? '' });
+          if (r.status) this.loadRuns(true);
+        },
+        error: (e: unknown) =>
+          this.banner.set({ kind: 'error', text: e instanceof Error ? e.message : 'The holdout was not reserved.' }),
+      });
+  }
+
+  /** Downloads a completed run as a JSON bundle. */
+  exportRun(runId: number): void {
+    this.api.exportRun(runId).subscribe((r) => {
+      if (!r.status || !r.data) {
+        this.banner.set({ kind: 'error', text: r.message ?? 'The export failed.' });
+        return;
+      }
+      const blob = new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `research-study-${this.id()}-run-${runId}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
   }
 
   // ── History ──────────────────────────────────────────────────────────────

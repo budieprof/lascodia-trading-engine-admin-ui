@@ -74,3 +74,6 @@ h4 { font-size: 0.9rem; font-weight: 600; margin: 14px 0 6px; }
 .verdict--inconclusive, .verdict--unavailable { color: var(--text-tertiary); }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.confirm { border: 1px solid var(--warning, #ff9500); border-radius: 8px; padding: 10px; font-size: 0.85rem; }
+.holdout { border-bottom: 1px solid var(--border); padding: 8px 0; }
