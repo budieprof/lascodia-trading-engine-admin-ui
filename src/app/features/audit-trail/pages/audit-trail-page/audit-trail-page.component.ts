@@ -36,6 +36,7 @@ import {
   outcomeTone,
   type OutcomeTone,
 } from './audit-trail.util';
+import { assertEnvelopeOk } from '@core/api/load-error';
 
 type DateRange = 'all' | '24h' | '7d' | '30d';
 type QuickFilter = 'all' | '24h' | 'critical' | 'kill' | 'ml';
@@ -836,6 +837,8 @@ export class AuditTrailPageComponent {
       .list({ ...params, filter: Object.keys(merged).length > 0 ? merged : null })
       .pipe(
         map((response) => {
+          // status:false is a refusal, not "no decisions": the table shows it with a retry.
+          assertEnvelopeOk(response, 'The engine refused the decision-log request.');
           if (response.data) return response.data;
           return {
             data: [],

@@ -23,6 +23,7 @@ import { MetricCardComponent } from '@shared/components/metric-card/metric-card.
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import { CardSkeletonComponent } from '@shared/components/feedback/card-skeleton.component';
 import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
+import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
 
 import { FleetActionsBarComponent } from '../../components/fleet-actions-bar/fleet-actions-bar.component';
 import { EATradingWindowPanelComponent } from '../../components/ea-trading-window-panel/ea-trading-window-panel.component';
@@ -36,6 +37,7 @@ import {
   type FleetStatus,
 } from '../../current-fleet';
 import { verdictTone, wantsHealth } from '../../selfheal/selfheal.logic';
+import { assertEnvelopeOk, loadErrorMessage } from '@core/api/load-error';
 
 /**
  * 'current' (the default) = every live instance (Active, or ShuttingDown inside the liveness
@@ -68,6 +70,7 @@ const STATUS_RANK: Record<FleetStatus, number> = {
     ChartCardComponent,
     CardSkeletonComponent,
     EmptyStateComponent,
+    ErrorStateComponent,
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -90,7 +93,20 @@ const STATUS_RANK: Record<FleetStatus, number> = {
 
       @if (loading()) {
         <app-card-skeleton [lines]="6" />
+      } @else if (fleetError() && instances().length === 0) {
+        <app-error-state
+          title="Could not load the EA fleet"
+          [message]="fleetError()"
+          retryLabel="Retry"
+          (retry)="retryFleet()"
+        />
       } @else if (instances().length > 0) {
+        @if (fleetError(); as err) {
+          <p class="note" role="alert">
+            Could not refresh the fleet: {{ err }} Showing the last successful read; retrying every
+            30 s.
+          </p>
+        }
         <!-- Fleet status as stat tiles.  With a handful of instances the
              status split is usually one-sided (a single-slice donut says
              nothing), so the counts are the chart.  Dots only colour a
@@ -1035,9 +1051,10 @@ export class EAInstancesPageComponent {
    */
   private readonly resource = createPolledResource(
     () =>
+      // No catchError: a failed read reaches `.error()` — it used to become [] and read as
+      // "No EA instances registered" (the whole fleet gone) during an engine outage.
       this.admin.listFleet().pipe(
-        map((r) => r.data ?? []),
-        catchError(() => of([] as EAFleetItem[])),
+        map((r) => assertEnvelopeOk(r, 'The engine refused the fleet list request.').data ?? []),
       ),
     {
       // Push-driven: the interval is only a fallback for a missed
@@ -1189,6 +1206,14 @@ export class EAInstancesPageComponent {
   /** Instances with a live EA behind them — what symbol ownership and coverage are about. */
   readonly liveInstances = computed(() => this.instances().filter((i) => i.status === 'Active'));
   readonly loading = computed(() => this.resource.loading() && this.resource.value() === null);
+  /** Why the last fleet read failed (the engine's words); null while reads succeed. */
+  readonly fleetError = computed(() =>
+    this.resource.error() ? loadErrorMessage(this.resource.error(), 'The fleet read failed.') : null,
+  );
+
+  retryFleet(): void {
+    this.resource.refresh();
+  }
 
   readonly search = signal('');
   readonly statusFilter = signal<StatusFilter>('current');

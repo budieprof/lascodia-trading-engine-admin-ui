@@ -6,6 +6,7 @@ import type { PagerRequest } from '@core/api/api.types';
 import { OrdersService } from '@core/services/orders.service';
 import { DataTableComponent } from '@shared/components/data-table/data-table.component';
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
+import { pagedOrThrow } from '@core/api/load-error';
 
 /**
  * Strategy detail → Orders grid (U13: split out of the strategy detail page, behaviour unchanged): the strategy's
@@ -69,7 +70,7 @@ export class StrategyOrdersGridComponent {
   readonly fetchOrders = (params: PagerRequest) =>
     this.ordersService
       .list({ ...params, filter: { ...(params.filter ?? {}), strategyId: this.strategyId() } })
-      .pipe(map((res) => res.data!));
+      .pipe(map((res) => pagedOrThrow(res)));
 
   private getOrderStatusVariant(status: string): { bg: string; color: string } {
     const m: Record<string, { bg: string; color: string }> = {

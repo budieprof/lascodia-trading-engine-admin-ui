@@ -50,6 +50,15 @@ describe('attentionItems / overallTone', () => {
     expect(overallTone(attentionItems({ ...base, dlqTotal: 3 }))).toBe('warn');
   });
 
+  it('never reports an unreadable worker list or queue as all clear', () => {
+    const items = attentionItems({ ...base, dlqTotal: null, workersUnreadable: true, dlqUnreadable: true });
+    expect(items.map((x) => x.text)).toEqual([
+      'Worker health could not be read',
+      'Dead-letter queue could not be read',
+    ]);
+    expect(overallTone(items)).toBe('warn');
+  });
+
   it('flags a stopped engine and skips the queue when it is hidden', () => {
     const items = attentionItems({ ...base, running: false, dlqTotal: null });
     expect(items).toEqual([{ text: 'Engine is not running', tone: 'bad', target: null }]);

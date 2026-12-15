@@ -25,6 +25,7 @@ import { ErrorStateComponent } from '@shared/components/feedback/error-state.com
 import { MetricCardComponent } from '@shared/components/metric-card/metric-card.component';
 import { CurrencyFormatPipe } from '@shared/pipes/currency-format.pipe';
 import { isApprovalPendingEnvelope } from '@core/auth/approval.interceptor';
+import { assertEnvelopeOk } from '@core/api/load-error';
 
 /**
  * Where an account's money actually lives. `isPaper` alone is not enough:
@@ -799,6 +800,8 @@ export class AccountsPageComponent implements OnInit {
   fetchData = (params: PagerRequest) => {
     return this.accountsService.list(params).pipe(
       map((response) => {
+        // status:false is a refusal, not "no accounts": the table shows it with a retry.
+        assertEnvelopeOk(response, 'The engine refused the account list request.');
         if (response.data) {
           // Keep the analytics signal in sync if we happen to be looking at
           // page 1 — nice for cases where the list got mutated externally

@@ -20,6 +20,7 @@ import { MetricCardComponent } from '@shared/components/metric-card/metric-card.
 import { DataTableComponent } from '@shared/components/data-table/data-table.component';
 import { MarketDataService } from '@core/services/market-data.service';
 import type { CandleDto, PagedData, PagerRequest, ResponseData } from '@core/api/api.types';
+import { pagedOrThrow } from '@core/api/load-error';
 
 /** The timeframes the engine stores (its `Timeframe` enum) — anything else is refused with -11. */
 const STORED_TIMEFRAMES = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'] as const;
@@ -492,27 +493,14 @@ export class CandleHistoryComponent {
    * and has no free-text search, so the table offers neither sorting nor a search box.
    */
   readonly fetchCandles = (params: PagerRequest): Observable<PagedData<CandleDto>> => {
-    const empty: PagedData<CandleDto> = {
-      pager: {
-        totalItemCount: 0,
-        currentPage: params.currentPage ?? 1,
-        itemCountPerPage: params.itemCountPerPage ?? 25,
-        pageNo: 0,
-        pageSize: params.itemCountPerPage ?? 25,
-        filter: null,
-      },
-      data: [],
-    };
     return this.marketData
       .listCandles(
         { ...params, filter: { symbol: this.symbol(), timeframe: this.timeframe() } },
         { silent: true },
       )
       .pipe(
-        map((res: ResponseData<PagedData<CandleDto>>) =>
-          res.status && res.data ? res.data : empty,
-        ),
-        catchError(() => of(empty)),
+        // A refusal or an outage reaches the table's error state; it used to read as "no bars".
+        map((res: ResponseData<PagedData<CandleDto>>) => pagedOrThrow(res)),
       );
   };
 

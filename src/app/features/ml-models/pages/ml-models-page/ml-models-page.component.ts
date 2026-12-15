@@ -41,7 +41,6 @@ import type {
   MLTrainingRunDiagnosticsDto,
   ShadowEvaluationDto,
   MLSignalAbTestResultDto,
-  PagedData,
   PagerRequest,
   RunStatus,
   TriggerMLTrainingRequest,
@@ -73,6 +72,7 @@ import {
 } from './training-lab.logic';
 import { MlAbTestDetailComponent } from './ml-ab-test-detail.component';
 import { MlArchLeaderboardComponent } from './ml-arch-leaderboard.component';
+import { pagedOrThrow } from '@core/api/load-error';
 
 /** Analytics samples are capped so a 30k-run fleet does not land in the browser. */
 const ANALYTICS_SAMPLE_CAP = 5000;
@@ -5338,7 +5338,7 @@ export class MlModelsPageComponent implements OnInit {
       ...params,
       filter: Object.keys(filter).length > 0 ? filter : null,
     };
-    return this.mlModelsService.list(request).pipe(map((res) => res.data as PagedData<MLModelDto>));
+    return this.mlModelsService.list(request).pipe(map((res) => pagedOrThrow(res)));
   };
 
   fetchTrainingRuns = (params: PagerRequest) => {
@@ -5354,13 +5354,13 @@ export class MlModelsPageComponent implements OnInit {
         sortBy: params.sortBy ?? 'startedAt',
         sortDirection: params.sortBy ? params.sortDirection : 'desc',
       })
-      .pipe(map((res) => res.data as PagedData<MLTrainingRunDto>));
+      .pipe(map((res) => pagedOrThrow(res)));
   };
 
   fetchShadowEvals = (params: PagerRequest) => {
     return this.mlEvaluationService
       .listShadow(params)
-      .pipe(map((res) => res.data as PagedData<ShadowEvaluationDto>));
+      .pipe(map((res) => pagedOrThrow(res)));
   };
 
   // ══════════════════════════════════════════════════════════════
@@ -5967,7 +5967,7 @@ export class MlModelsPageComponent implements OnInit {
   readonly fetchAbTests = (params: PagerRequest) =>
     this.mlModelsService
       .listSignalAbTests(params)
-      .pipe(map((res) => res.data as PagedData<MLSignalAbTestResultDto>));
+      .pipe(map((res) => pagedOrThrow(res)));
 
   onAbSelect(row: MLSignalAbTestResultDto): void {
     this.selectedAb.set(row);

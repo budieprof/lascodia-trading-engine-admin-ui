@@ -91,7 +91,13 @@ interface ActivityEntry {
       <app-page-header title="Dashboard" subtitle="Live engine overview">
         <span class="head-pill" [attr.data-state]="healthStatus() ? 'up' : 'down'">
           <span class="dot"></span>
-          {{ healthStatus() ? 'Engine running' : 'Engine stopped' }}
+          {{
+            healthStatus() === null
+              ? 'Engine status unknown'
+              : healthStatus()
+                ? 'Engine running'
+                : 'Engine stopped'
+          }}
         </span>
         <span class="head-pill" [attr.data-state]="realtimeOnline() ? 'up' : 'down'">
           <span class="dot"></span>
@@ -610,7 +616,9 @@ interface ActivityEntry {
             [attr.data-status]="healthStatus() ? 'Healthy' : 'Failed'"
           ></span>
           <span class="stat-label">Engine</span>
-          <span class="strong">{{ healthStatus() ? 'Running' : 'Stopped' }}</span>
+          <span class="strong">{{
+            healthStatus() === null ? 'Unknown' : healthStatus() ? 'Running' : 'Stopped'
+          }}</span>
           @if (engineStatus(); as s) {
             <!-- paperMode is the raw EngineConfig string ("true" / "false"), not a mode name. -->
             <span class="muted">
@@ -1657,7 +1665,8 @@ export class DashboardPageComponent implements OnInit {
         drawdownPct: this.drawdownPct(),
         openPositions: this.openPositionCount(),
         activeStrategies: this.activeStrategyCount(),
-        engineRunning: this.healthStatus() ? 'running' : 'not running',
+        engineRunning:
+          this.healthStatus() === null ? 'unknown' : this.healthStatus() ? 'running' : 'not running',
       },
     }));
 
@@ -1731,7 +1740,8 @@ export class DashboardPageComponent implements OnInit {
   readonly pendingSignalCount = signal<number | null>(null);
   readonly pendingSignals = signal<TradeSignalDto[]>([]);
   readonly allSignals = signal<TradeSignalDto[]>([]);
-  readonly healthStatus = signal(false);
+  /** null = the status read failed or has not landed: unknown, not "stopped". */
+  readonly healthStatus = signal<boolean | null>(null);
   readonly engineStatus = signal<EngineStatusDto | null>(null);
   // Drawdown snapshot fetched per scope from the engine.  The
   // /drawdown-recovery/latest endpoint accepts an accountIds query
@@ -2663,9 +2673,10 @@ export class DashboardPageComponent implements OnInit {
           ),
           catchError(() => of(null)),
         ),
+      // null = the read failed: the previous rows stay (a failure is not "no signals").
       signals: this.signalsService.list({ currentPage: 1, itemCountPerPage: 100 }).pipe(
-        map((r) => r.data?.data ?? []),
-        catchError(() => of([] as TradeSignalDto[])),
+        map((r) => (r?.status === false ? null : (r.data?.data ?? []))),
+        catchError(() => of(null as TradeSignalDto[] | null)),
       ),
       // Counted by the engine: filtering the 100 newest signals for Pending
       // capped the tile at whatever that page happened to hold.
@@ -2685,11 +2696,11 @@ export class DashboardPageComponent implements OnInit {
       orders: this.ordersService
         .list(this.scopedRequest({ currentPage: 1, itemCountPerPage: 50 }))
         .pipe(
-          map((r) => r.data?.data ?? []),
-          catchError(() => of([] as OrderDto[])),
+          map((r) => (r?.status === false ? null : (r.data?.data ?? []))),
+          catchError(() => of(null as OrderDto[] | null)),
         ),
       status: this.healthService.getStatus().pipe(
-        map((r) => r.data ?? null),
+        map((r) => (r?.status === false ? null : (r.data ?? null))),
         catchError(() => of(null as EngineStatusDto | null)),
       ),
       // Scoped like every other account-aware query on this page. Fetching
@@ -2795,7 +2806,7 @@ export class DashboardPageComponent implements OnInit {
           this.rawClosedPositions.set(closedPositions.filter((p) => p.status === 'Closed'));
         }
         this.closedPositionsKnown.set(closedPositions !== null && scoped);
-        this.rawRecentOrders.set(orders);
+        if (orders) this.rawRecentOrders.set(orders);
 
         this.activeStrategies.set(strategies?.rows ?? null);
         this.activeStrategyTotal.set(strategies?.total ?? null);
@@ -2804,9 +2815,9 @@ export class DashboardPageComponent implements OnInit {
         // so the Pending Signals tile stays fleet-wide.
         this.pendingSignalCount.set(pending?.total ?? null);
         this.pendingSignals.set(pending?.rows ?? []);
-        this.allSignals.set(signals);
+        if (signals) this.allSignals.set(signals);
 
-        this.healthStatus.set(status?.isRunning ?? false);
+        this.healthStatus.set(status ? status.isRunning : null);
         this.engineStatus.set(status);
 
         this.drawdown.set(drawdown);

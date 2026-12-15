@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, filter, map, of, throttleTime } from 'rxjs';
+import { filter, map, throttleTime } from 'rxjs';
 import type { ColDef } from 'ag-grid-community';
 import type { EChartsOption } from 'echarts';
 
@@ -21,7 +21,6 @@ import { NotificationService } from '@core/notifications/notification.service';
 import type {
   BacktestRunDto,
   OptimizationRunDto,
-  PagedData,
   PagerRequest,
   StrategyDto,
   StrategyPerformanceSnapshotDto,
@@ -40,6 +39,7 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 import { StrategyActivityContextComponent } from '../../components/strategy-activity-context/strategy-activity-context.component';
 import { StrategyCapacityCardComponent } from '../../components/strategy-capacity-card/strategy-capacity-card.component';
 import { PromoteVariantDialogComponent } from '../../components/promote-variant-dialog/promote-variant-dialog.component';
+import { pagedOrThrow } from '@core/api/load-error';
 
 /**
  * Strategy analytics deep-dive — the seven-tab page sketched in the dashboard
@@ -709,8 +709,7 @@ export class StrategyAnalyticsPageComponent {
     this.backtestsService
       .list({ ...params, filter: { strategyId: this.strategyId } as unknown as string })
       .pipe(
-        map((res) => res?.data ?? this.emptyPage<BacktestRunDto>()),
-        catchError(() => of(this.emptyPage<BacktestRunDto>())),
+        map((res) => pagedOrThrow(res)),
       );
 
   // ── Optimizations tab ───────────────────────────────────────────────────
@@ -760,8 +759,7 @@ export class StrategyAnalyticsPageComponent {
         filter: { strategyId: this.strategyId } as unknown as string,
       })
       .pipe(
-        map((res) => res?.data ?? this.emptyPage<OptimizationRunDto>()),
-        catchError(() => of(this.emptyPage<OptimizationRunDto>())),
+        map((res) => pagedOrThrow(res)),
       );
 
   constructor() {
@@ -898,19 +896,5 @@ export class StrategyAnalyticsPageComponent {
           this.perfLoading.set(false);
         },
       });
-  }
-
-  private emptyPage<T>(): PagedData<T> {
-    return {
-      data: [],
-      pager: {
-        totalItemCount: 0,
-        filter: null,
-        currentPage: 1,
-        itemCountPerPage: 25,
-        pageNo: 0,
-        pageSize: 25,
-      },
-    } as PagedData<T>;
   }
 }

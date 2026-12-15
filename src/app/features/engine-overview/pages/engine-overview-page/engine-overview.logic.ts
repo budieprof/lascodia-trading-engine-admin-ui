@@ -48,6 +48,10 @@ export interface AttentionInput {
    * one); null while status reads succeed. Every figure on the page is then stale (review O3).
    */
   unreachableSince?: string | null;
+  /** The worker read failed and there are no snapshots to show: unknown, never "all healthy". */
+  workersUnreadable?: boolean;
+  /** The dead-letter read failed and there is no earlier answer: unknown, never "queue clean". */
+  dlqUnreadable?: boolean;
 }
 
 /**
@@ -68,6 +72,10 @@ export function attentionItems(i: AttentionInput): AttentionItem[] {
   } else if (i.running === false) {
     out.push({ text: 'Engine is not running', tone: 'bad', target: null });
   }
+  if (i.workersUnreadable)
+    out.push({ text: 'Worker health could not be read', tone: 'warn', target: 'workers' });
+  if (i.dlqUnreadable)
+    out.push({ text: 'Dead-letter queue could not be read', tone: 'warn', target: 'dlq' });
   if (i.failed > 0)
     out.push({
       text: plural(i.failed, 'failed worker', 'failed workers'),

@@ -7,6 +7,7 @@ import { ChartCardComponent } from '@shared/components/chart-card/chart-card.com
 import { RiskApiService } from '../risk-api.service';
 import { forecastLabel, forecastTone, formatMoney, formatNumber, varHistoryOption } from '../risk.logic';
 import type { MarginForecastResponse, PortfolioRiskOverview, PortfolioRiskSeries, PortfolioRiskSnapshot } from '../risk.types';
+import { loadErrorMessage } from '@core/api/load-error';
 
 type Range = '1d' | '7d' | '30d' | '90d';
 const RANGE_MS: Record<Range, number> = { '1d': 86_400_000, '7d': 7 * 86_400_000, '30d': 30 * 86_400_000, '90d': 90 * 86_400_000 };
@@ -55,7 +56,7 @@ const RANGE_MS: Record<Range, number> = { '1d': 86_400_000, '7d': 7 * 86_400_000
           height="300px"
           [loading]="seriesLoading()"
           [options]="chart()"
-          [emptyMessage]="(series()?.points?.length ?? 0) === 0 ? 'No history in this range yet.' : null"
+          [emptyMessage]="seriesError() ?? ((series()?.points?.length ?? 0) === 0 ? 'No history in this range yet.' : null)"
         />
       </div>
 
@@ -139,6 +140,8 @@ export class RiskOverviewComponent {
   readonly range = signal<Range>('7d');
   readonly series = signal<PortfolioRiskSeries | null>(null);
   readonly seriesLoading = signal(false);
+  /** The history read failed: the chart says so instead of "No history in this range yet." */
+  readonly seriesError = signal<string | null>(null);
   readonly forecast = signal<MarginForecastResponse | null>(null);
   readonly forecastError = signal<string | null>(null);
 
@@ -172,8 +175,14 @@ export class RiskOverviewComponent {
     const from = new Date(Date.now() - RANGE_MS[r]).toISOString();
     const sub = this.api
       .series(id, from)
-      .pipe(catchError(() => of(null)))
+      .pipe(
+        catchError((err: unknown) => {
+          this.seriesError.set(`VaR history could not be read: ${loadErrorMessage(err)}`);
+          return of(null);
+        }),
+      )
       .subscribe((s) => {
+        if (s) this.seriesError.set(null);
         this.series.set(s);
         this.seriesLoading.set(false);
       });
