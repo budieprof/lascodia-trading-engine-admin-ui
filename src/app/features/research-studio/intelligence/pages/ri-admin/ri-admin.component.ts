@@ -12,7 +12,6 @@ import type { Observable } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
 import { AuthResponseCode } from '@core/auth/bff.types';
-import { Permission } from '@core/auth/permissions.generated';
 import type { ResponseData } from '@core/api/api.types';
 import { HOUSE_TENANT_ID } from '@core/storage/app-storage';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
