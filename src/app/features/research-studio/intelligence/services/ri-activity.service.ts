@@ -7,7 +7,6 @@ import {
   type Subscription,
   filter,
   map,
-  merge,
   pairwise,
   startWith,
 } from 'rxjs';
@@ -133,7 +132,7 @@ export class RiActivityService {
 
   /** The freshness pushes themselves (the heatmap names the changed buckets). */
   freshnessPushes(): Observable<FreshnessChangedEvent> {
-    return merge(this.tickles).pipe(
+    return this.tickles.pipe(
       filter((t) => t.cause === 'push' && !!t.event && 'changes' in (t.event as object)),
       map((t) => t.event as FreshnessChangedEvent),
     );

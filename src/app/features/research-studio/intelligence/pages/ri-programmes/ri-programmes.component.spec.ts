@@ -1,0 +1,234 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+
+import { resolveJitResources } from '@shared/testing/jit-resources';
+
+import { RiProgrammesPageComponent } from './ri-programmes.component';
+import {
+  RI_URL,
+  ok,
+  paged,
+  refused,
+  riAutonomyChange,
+  riIdentity,
+  riMandate,
+  riPolicy,
+  riProgramme,
+  riStatus,
+  typeInto,
+} from '../../testing/ri-fixtures';
+import { bootAt, type Harnessed } from '../../testing/ri-fixtures-f2';
+
+const ROUTES = [{ path: 'ri/programmes', component: RiProgrammesPageComponent }];
+const path = (url: string) => url.replace(RI_URL, '').split('?')[0];
+
+describe('RiProgrammesPageComponent', () => {
+  beforeAll(async () => resolveJitResources());
+  let h: Harnessed;
+
+  afterEach(() => {
+    h?.http.verify();
+    TestBed.resetTestingModule();
+  });
+
+  function flushReads(missingDefinitions = false): void {
+    for (const r of h.http.match(() => true)) {
+      const p = path(r.request.url);
+      if (p === '/policy') r.flush(ok(riPolicy()));
+      else if (p === '/agent-identities') r.flush(ok([riIdentity()]));
+      else if (p === '/autonomy/changes') r.flush(ok([riAutonomyChange()]));
+      else if (p === '/programmes/list') r.flush(ok(paged([riProgramme()])));
+      else if (p === '/programme-definitions') {
+        if (missingDefinitions) r.flush(null, { status: 404, statusText: 'Not Found' });
+        else
+          r.flush(
+            ok([
+              {
+                key: 'eurusd-h1',
+                name: 'EURUSD H1 edge',
+                question: 'Is there an edge?',
+                description: 'Built-in',
+                autoInstallForHouse: true,
+                watches: null,
+                installedProgrammeId: null,
+              },
+            ]),
+          );
+      } else if (p === '/mandates/list') r.flush(ok(paged([riMandate()])));
+      else if (p === '/admin/status') r.flush(ok(riStatus()));
+      else throw new Error(`unexpected ${r.request.url}`);
+    }
+  }
+
+  it('shows autonomy, the policy (stored vs effective), programmes and mandates; read-only without intel.mandate', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes', ['intel.read']);
+    expect(h.q('rs-panel-loading')).not.toBeNull();
+    flushReads();
+    await h.render();
+    expect(h.q('ri-programmes-maxlevel')!.textContent).toContain('L3');
+    expect(h.q('ri-programmes-identities')!.textContent).toContain('ri-agent-researcher');
+    expect(h.q('ri-programmes-autonomy-rows')!.textContent).toContain('L1 → L2');
+    expect(h.q('ri-programmes-policy-values')!.textContent).toContain('Mandate max trials');
+    expect(h.q('ri-programmes-policy')!.textContent).toContain('defaults apply until a person');
+    expect(h.q('ri-programmes-list')!.textContent).toContain('EURUSD H1 edge programme');
+    expect(h.q('ri-programmes-mandate-12')!.textContent).toContain('Compute 88 % used');
+    expect(h.q('ri-programmes-policy-readonly')).not.toBeNull();
+    expect(h.q('ri-programmes-policy-edit')).toBeNull();
+    expect(h.q('ri-programmes-issue-open')).toBeNull();
+    expect(h.q('ri-programmes-create-open')).toBeNull();
+  });
+
+  it('failures are their own states; missing definitions route is "not available"', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes', ['intel.read']);
+    for (const r of h.http.match(() => true)) {
+      const p = path(r.request.url);
+      if (p === '/programme-definitions') r.flush(null, { status: 404, statusText: 'Not Found' });
+      else if (p === '/policy') r.flush(refused('boom', '-500'));
+      else r.flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });
+    }
+    await h.render();
+    expect(h.q('rs-panel-error')!.textContent).toContain('boom');
+    expect(h.q('rs-panel-forbidden')).not.toBeNull();
+    expect(h.q('ri-pending')).not.toBeNull();
+    expect(h.q('rs-panel-empty')).toBeNull();
+  });
+
+  it('a policy change sends only the changed fields after a reason and CHANGE POLICY', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    h.q('ri-programmes-policy-edit')!.click();
+    await h.render();
+    typeInto(h.q('ri-programmes-policy-mandateMaxTrials'), '999999999');
+    await h.render();
+    expect(h.q('ri-programmes-policy-problems')!.textContent).toContain('between 0 and 1000000');
+    expect((h.q('ri-programmes-policy-review') as HTMLButtonElement).disabled).toBe(true);
+    typeInto(h.q('ri-programmes-policy-mandateMaxTrials'), '150');
+    await h.render();
+    expect(h.q('ri-programmes-policy-diff')!.textContent).toContain('200 → 150');
+    h.q('ri-programmes-policy-review')!.click();
+    await h.render();
+    typeInto(h.q('rs-reason'), 'Tighter trial ceiling this quarter');
+    await h.render();
+    const confirm = h.q('rs-reason-confirm') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    typeInto(h.q('ri-typed-confirm'), 'CHANGE POLICY');
+    await h.render();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    await h.render();
+    const put = h.http.expectOne(`${RI_URL}/policy`);
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({
+      mandateMaxTrials: 150,
+      expectedVersion: 5,
+      reason: 'Tighter trial ceiling this quarter',
+    });
+    put.flush(ok(riPolicy({ mandateMaxTrials: 150, version: 6 }), 'Policy updated.'));
+    await h.render();
+    expect(h.q('ri-programmes-notice')!.textContent).toContain('Policy updated.');
+    expect(h.q('ri-programmes-policy-form')).toBeNull();
+  });
+
+  it('a stale policy write reloads and says so', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    h.q('ri-programmes-policy-edit')!.click();
+    await h.render();
+    typeInto(h.q('ri-programmes-policy-maxStepsPerRun'), '40');
+    await h.render();
+    h.q('ri-programmes-policy-review')!.click();
+    await h.render();
+    typeInto(h.q('rs-reason'), 'Shorter runs please');
+    typeInto(h.q('ri-typed-confirm'), 'CHANGE POLICY');
+    await h.render();
+    (h.q('rs-reason-confirm') as HTMLButtonElement).click();
+    await h.render();
+    h.http
+      .expectOne(`${RI_URL}/policy`)
+      .flush(refused('The policy changed since it was read (version conflict).', '-409'));
+    await h.render();
+    h.http.expectOne(`${RI_URL}/policy`).flush(ok(riPolicy({ version: 7 })));
+    await h.render();
+    expect(h.q('ri-programmes-notice')!.textContent).toContain('changed since this page loaded');
+  });
+
+  it('issuing a mandate: policy problems block it, ISSUE gates it, the spec is sent', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    h.q('ri-programmes-issue-open')!.click();
+    await h.render();
+    expect(h.q('ri-programmes-issue-problems')!.textContent).toContain('Give the mandate a title.');
+    typeInto(h.q('ri-programmes-issue-form-title'), 'Retest T19 on 2025 data');
+    typeInto(h.q('ri-programmes-issue-form-trials'), '500');
+    await h.render();
+    expect(h.q('ri-programmes-issue-problems')!.textContent).toContain(
+      'above the policy ceiling 200',
+    );
+    typeInto(h.q('ri-programmes-issue-form-trials'), '30');
+    typeInto(h.q('ri-typed-confirm'), 'ISSUE');
+    await h.render();
+    expect(h.q('ri-programmes-issue-problems')).toBeNull();
+    const send = h.q('ri-programmes-issue-send') as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    send.click();
+    await h.render();
+    h.button('Issue')!.click();
+    await h.render();
+    const post = h.http.expectOne(`${RI_URL}/mandates`);
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body.spec).toMatchObject({
+      title: 'Retest T19 on 2025 data',
+      budgetTrials: 30,
+      level: 'L1',
+    });
+    post.flush(ok(riMandate({ id: 13 })));
+    await h.render();
+    h.http
+      .expectOne((r) => path(r.url) === '/mandates/list')
+      .flush(ok(paged([riMandate({ id: 13 })])));
+    await h.render();
+    expect(h.q('ri-programmes-notice')!.textContent).toContain('Mandate #13 issued.');
+  });
+
+  it('creates a programme and installs a built-in one through confirm steps', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    h.q('ri-programmes-create-open')!.click();
+    await h.render();
+    expect((h.q('ri-programmes-create-send') as HTMLButtonElement).disabled).toBe(true);
+    typeInto(h.q('ri-programmes-create-name'), 'GBPUSD momentum');
+    typeInto(h.q('ri-programmes-create-question'), 'Does momentum survive costs on GBPUSD?');
+    await h.render();
+    h.q('ri-programmes-create-send')!.click();
+    await h.render();
+    h.button('Create')!.click();
+    await h.render();
+    const post = h.http.expectOne(`${RI_URL}/programmes`);
+    expect(post.request.body).toEqual({
+      name: 'GBPUSD momentum',
+      question: 'Does momentum survive costs on GBPUSD?',
+      mandateId: null,
+    });
+    post.flush(ok(riProgramme({ id: 4 })));
+    await h.render();
+    h.http.expectOne((r) => path(r.url) === '/programmes/list').flush(ok(paged([riProgramme()])));
+    await h.render();
+    expect(h.q('ri-programmes-notice')!.textContent).toContain('Programme #4 created.');
+
+    h.q('ri-programmes-install-eurusd-h1')!.click();
+    await h.render();
+    h.button('Install')!.click();
+    await h.render();
+    h.http
+      .expectOne(`${RI_URL}/programme-definitions/eurusd-h1/install`)
+      .flush(ok(riProgramme({ id: 5 })));
+    await h.render();
+    flushReads();
+    await h.render();
+    expect(h.q('ri-programmes-notice')!.textContent).toContain('Installed as programme #5.');
+  });
+});

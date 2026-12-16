@@ -42,6 +42,7 @@ import { ScriptRunChartComponent } from '@features/scripting/backtest/script-run
 import { MonteCarloPanelComponent } from '@features/scripting/research/monte-carlo-panel.component';
 import { fileStamp, saveBlob } from '@features/scripting/shared/download';
 import { RunManifestCardComponent } from '../../components/run-manifest-card/run-manifest-card.component';
+import { RiEntryComponent } from '@features/research-studio/intelligence/components/ri-entry/ri-entry.component';
 import { EvidenceInvalidatedComponent } from '../../components/evidence-invalidated/evidence-invalidated.component';
 import { queueSourceHint, queueSourceLabel } from '../../run-provenance';
 import {
@@ -154,6 +155,7 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RiEntryComponent,
     StudioEntryLinkComponent,
     PageHeaderComponent,
     MetricCardComponent,
@@ -847,6 +849,14 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
 
         <!-- ── U11/U12: run manifest (C9), intrabar evidence (C3), exact re-run and diff — any run. ── -->
         <app-run-manifest-card [run]="bt" />
+
+        <!-- Research Intelligence: what the research memory records about this run (intel.read only). -->
+        <app-ri-entry
+          [key]="'backtest:' + bt.id"
+          title="Research about this backtest"
+          linkKind="Backtest"
+          [linkId]="bt.id"
+        />
 
         <!-- ── Run config ──────────────────────────────────────────────── -->
         <div class="info-card">

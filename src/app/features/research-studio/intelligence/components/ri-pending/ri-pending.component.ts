@@ -8,7 +8,23 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   selector: 'app-ri-pending',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
+  // Inline (no styleUrls): embedded in other features' pages too, whose specs do not resolve resources.
+  styles: [
+    `
+      .notice {
+        border: 1px solid var(--warning, #9a5b00);
+        border-radius: 6px;
+        padding: 6px 10px;
+        margin: 6px 0;
+      }
+      .muted {
+        color: var(--text-secondary);
+      }
+      .small {
+        font-size: 0.78rem;
+      }
+    `,
+  ],
   template: `
     <div class="notice notice--warn" role="status" data-testid="ri-pending">
       <span>

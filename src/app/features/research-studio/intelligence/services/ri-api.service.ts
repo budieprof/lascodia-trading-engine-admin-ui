@@ -274,6 +274,11 @@ export class RiMemoryApiService {
     return this.api.get(`${RI_BASE}/questions/${id}`, { silent: true });
   }
 
+  /** Optional human close (intel.review). Body is `CloseResearchQuestionCommand` ({ id, reason }; the route sets the id). */
+  closeQuestion(id: number, reason: string): Observable<ResponseData<boolean>> {
+    return this.api.post(`${RI_BASE}/questions/${id}/close`, { id, reason }, { silent: true });
+  }
+
   findings(q: FindingsQuery = {}): Observable<ResponseData<PagedData<ResearchFindingSummary>>> {
     return this.api.get(
       `${RI_BASE}/findings/list${riQuery({ questionId: q.questionId, evidenceState: q.evidenceState, currentOnly: q.currentOnly ?? true, flagged: q.flagged, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
