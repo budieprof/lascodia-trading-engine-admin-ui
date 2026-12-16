@@ -211,7 +211,7 @@ import {
               "
             >
               @for (m of financingModes; track m) {
-                <option [value]="m">{{ modeText(m) }}</option>
+                <option [value]="m" [selected]="f.mode === m">{{ modeText(m) }}</option>
               }
             </select>
           </label>
@@ -274,7 +274,7 @@ import {
             >
               <option value="">engine calendar</option>
               @for (d of weekdays; track d) {
-                <option [value]="d">{{ d }}</option>
+                <option [value]="d" [selected]="f.tripleDay === d">{{ d }}</option>
               }
             </select>
           </label>

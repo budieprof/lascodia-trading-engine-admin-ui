@@ -84,7 +84,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
           >
             <option value="">not asserted</option>
             @for (b of priceBases; track b) {
-              <option [value]="b">{{ b }}</option>
+              <option [selected]="(src().priceBasis ?? '') === b" [value]="b">{{ b }}</option>
             }
           </select>
         </label>
@@ -98,7 +98,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
           >
             <option value="">not asserted</option>
             @for (a of assetClasses; track a) {
-              <option [value]="a">{{ a }}</option>
+              <option [selected]="(src().assetClass ?? '') === a" [value]="a">{{ a }}</option>
             }
           </select>
         </label>
@@ -197,7 +197,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
                 "
               >
                 @for (t of timeframes; track t) {
-                  <option [value]="t">{{ t }}</option>
+                  <option [selected]="c.timeframe === t" [value]="t">{{ t }}</option>
                 }
               </select>
             </label>
@@ -340,7 +340,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
                 (change)="setKind(i, $any($event.target).value)"
               >
                 @for (k of kinds(); track k) {
-                  <option [value]="k">{{ k }}</option>
+                  <option [selected]="s.kind === k" [value]="k">{{ k }}</option>
                 }
               </select>
             </label>
@@ -356,7 +356,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
               >
                 <option value="">— choose —</option>
                 @for (f of fieldsFor(s.kind); track f) {
-                  <option [value]="f">{{ f }}</option>
+                  <option [selected]="(s.field ?? '') === f" [value]="f">{{ f }}</option>
                 }
                 @if (s.field && !fieldsFor(s.kind).includes(s.field)) {
                   <option [value]="s.field">{{ s.field }} (not in the catalogue)</option>
@@ -382,7 +382,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
                 >
                   <option value="">any</option>
                   @for (c of countries(); track c) {
-                    <option [value]="c">{{ c }}</option>
+                    <option [selected]="(s.country ?? '') === c" [value]="c">{{ c }}</option>
                   }
                 </select>
               </label>
@@ -403,7 +403,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
                   "
                 >
                   @for (v of economicValues; track v) {
-                    <option [value]="v">{{ v }}</option>
+                    <option [selected]="(s.value ?? 'actual') === v" [value]="v">{{ v }}</option>
                   }
                 </select>
               </label>
@@ -457,7 +457,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
                 >
                   <option value="">engine default</option>
                   @for (a of availabilityRules; track a) {
-                    <option [value]="a">{{ a }}</option>
+                    <option [selected]="(s.availability ?? '') === a" [value]="a">{{ a }}</option>
                   }
                 </select>
               </label>
