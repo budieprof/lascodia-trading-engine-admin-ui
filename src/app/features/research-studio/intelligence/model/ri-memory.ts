@@ -1,9 +1,9 @@
 /**
  * Research memory view decisions, pure (specs drive them directly): links grouped by relation and laid out as a small
  * radial node-link graph around the record being read, search hits ordered with contradictions first (they are always
- * shown, never merged), and the Studio proposals source filter. Nothing here talks to the engine.
+ * shown, never merged). Nothing here talks to the engine.
  */
-import { isAgentProposal, linkTarget, type LinkTarget } from './ri-logic';
+import { linkTarget, type LinkTarget } from './ri-logic';
 import { LINK_RELATIONS, type ResearchLink, type ResearchSearchHit } from '../types/ri.types';
 
 export interface RelatedRecord {
@@ -151,23 +151,4 @@ export function orderHits(hits: readonly ResearchSearchHit[]): ResearchSearchHit
   const p = (m: string) =>
     m === 'contradicts' ? 0 : m === 'identity' ? 1 : m === 'linked' ? 2 : 3;
   return [...hits].sort((a, b) => p(a.match) - p(b.match) || b.rank - a.rank || a.id - b.id);
-}
-
-export type ProposalSource = 'all' | 'agent' | 'other';
-
-/** The Studio proposals source filter: agent (`agent:ri-agent-*`) vs person / assistant / schedule. */
-export function filterBySource<T extends { initiatedBy?: string | null; origin?: string | null }>(
-  rows: readonly T[],
-  source: ProposalSource,
-): T[] {
-  if (source === 'all') return [...rows];
-  return rows.filter((r) => (source === 'agent' ? isAgentProposal(r) : !isAgentProposal(r)));
-}
-
-/** A field of an untyped row (the RI proposals route is not typed until the engine publishes it). */
-export function field(row: unknown, key: string): string | null {
-  if (!row || typeof row !== 'object') return null;
-  const v = (row as Record<string, unknown>)[key];
-  if (v === null || v === undefined) return null;
-  return typeof v === 'object' ? JSON.stringify(v) : String(v);
 }

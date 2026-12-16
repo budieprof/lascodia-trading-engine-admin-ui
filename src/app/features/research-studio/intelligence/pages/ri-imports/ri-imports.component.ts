@@ -27,7 +27,6 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiPendingComponent } from '../../components/ri-pending/ri-pending.component';
 import { RiTranscriptComponent } from '../../components/ri-transcript/ri-transcript.component';
 import {
   IMPORT_NOTE_MAX,
@@ -38,7 +37,7 @@ import {
   extractionProblems,
   importChecks,
 } from '../../model/ri-agents';
-import { isRouteMissing, prettyJson } from '../../model/ri-logic';
+import { prettyJson } from '../../model/ri-logic';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiMemoryApiService } from '../../services/ri-api.service';
 import {
@@ -104,7 +103,6 @@ function extractedText(p: ImportExtraction): string {
     RefreshButtonComponent,
     PanelStateComponent,
     ReasonDialogComponent,
-    RiPendingComponent,
     RiTranscriptComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
@@ -141,368 +139,361 @@ function extractedText(p: ImportExtraction): string {
       </p>
     }
 
-    @if (pending()) {
-      <app-ri-pending
-        detail="the engine does not publish the import queue yet."
-        waitsOn="feat/ri-a2"
-      />
-    } @else {
-      <div class="filters">
-        <label>
-          Status
-          <select
-            [ngModel]="status()"
-            (ngModelChange)="setStatus($event)"
-            data-testid="ri-imports-status"
-          >
-            <option value="">Any</option>
-            @for (s of statuses; track s) {
-              <option [value]="s">{{ s }}</option>
-            }
-          </select>
-        </label>
-      </div>
-      <app-rs-panel-state
-        [state]="state()"
-        emptyText="No import candidates match."
-        (retry)="load()"
-      />
+    <div class="filters">
+      <label>
+        Status
+        <select
+          [ngModel]="status()"
+          (ngModelChange)="setStatus($event)"
+          data-testid="ri-imports-status"
+        >
+          <option value="">Any</option>
+          @for (s of statuses; track s) {
+            <option [value]="s">{{ s }}</option>
+          }
+        </select>
+      </label>
+    </div>
+    <app-rs-panel-state
+      [state]="state()"
+      emptyText="No import candidates match."
+      (retry)="load()"
+    />
 
-      @if (state().data; as page) {
-        @for (c of page.data; track c.id) {
-          <article
-            class="panel"
-            [attr.aria-labelledby]="'ri-import-h-' + c.id"
-            [attr.data-testid]="'ri-imports-item-' + c.id"
-          >
-            <div class="panel__head">
-              <h3 [id]="'ri-import-h-' + c.id">
-                #{{ c.id }} <code>{{ c.sourcePath }}</code>
-                <span class="muted">{{ c.sourceAnchor }}</span>
-              </h3>
-              <span [class]="'pill tone-' + statusTone(c.status)">{{ c.status }}</span>
-            </div>
-            @if (c.injectionSuspected) {
-              <p
-                class="notice notice--bad"
-                role="alert"
-                [attr.data-testid]="'ri-imports-injection-' + c.id"
+    @if (state().data; as page) {
+      @for (c of page.data; track c.id) {
+        <article
+          class="panel"
+          [attr.aria-labelledby]="'ri-import-h-' + c.id"
+          [attr.data-testid]="'ri-imports-item-' + c.id"
+        >
+          <div class="panel__head">
+            <h3 [id]="'ri-import-h-' + c.id">
+              #{{ c.id }} <code>{{ c.sourcePath }}</code>
+              <span class="muted">{{ c.sourceAnchor }}</span>
+            </h3>
+            <span [class]="'pill tone-' + statusTone(c.status)">{{ c.status }}</span>
+          </div>
+          @if (c.injectionSuspected) {
+            <p
+              class="notice notice--bad"
+              role="alert"
+              [attr.data-testid]="'ri-imports-injection-' + c.id"
+            >
+              <span
+                ><strong>Injection suspected</strong> in the source section: its instructions were
+                ignored; the record is untrusted text.</span
               >
-                <span
-                  ><strong>Injection suspected</strong> in the source section: its instructions were
-                  ignored; the record is untrusted text.</span
-                >
-              </p>
+            </p>
+          }
+          <dl class="kv small">
+            <dt>Record kind</dt>
+            <dd>{{ c.recordKind }}</dd>
+            @if (c.statusReason) {
+              <dt>Why</dt>
+              <dd>{{ c.statusReason }}</dd>
             }
-            <dl class="kv small">
-              <dt>Record kind</dt>
-              <dd>{{ c.recordKind }}</dd>
-              @if (c.statusReason) {
-                <dt>Why</dt>
-                <dd>{{ c.statusReason }}</dd>
+            <dt>Attempts</dt>
+            <dd>
+              {{ c.attempts }}
+              @if (c.nextAttemptAtUtc) {
+                · next {{ c.nextAttemptAtUtc | date: 'd MMM, HH:mm' : 'UTC' }} UTC
               }
-              <dt>Attempts</dt>
+            </dd>
+            <dt>Extractions</dt>
+            <dd>A: {{ c.modelA ?? '—' }} · B: {{ c.modelB ?? '—' }}</dd>
+            @if (c.questionId || c.findingId || c.ledgerImportId || c.verifierReportId) {
+              <dt>Produced</dt>
               <dd>
-                {{ c.attempts }}
-                @if (c.nextAttemptAtUtc) {
-                  · next {{ c.nextAttemptAtUtc | date: 'd MMM, HH:mm' : 'UTC' }} UTC
+                @if (c.questionId) {
+                  <a [routerLink]="['..', 'questions', c.questionId]"
+                    >question #{{ c.questionId }}</a
+                  >
+                }
+                @if (c.findingId) {
+                  ·
+                  <a [routerLink]="['..', 'findings', c.findingId]">finding #{{ c.findingId }}</a>
+                }
+                @if (c.ledgerImportId) {
+                  · ledger import #{{ c.ledgerImportId }}
+                }
+                @if (c.verifierReportId) {
+                  · verifier report #{{ c.verifierReportId }}
                 }
               </dd>
-              <dt>Extractions</dt>
-              <dd>A: {{ c.modelA ?? '—' }} · B: {{ c.modelB ?? '—' }}</dd>
-              @if (c.questionId || c.findingId || c.ledgerImportId || c.verifierReportId) {
-                <dt>Produced</dt>
-                <dd>
-                  @if (c.questionId) {
-                    <a [routerLink]="['..', 'questions', c.questionId]"
-                      >question #{{ c.questionId }}</a
-                    >
-                  }
-                  @if (c.findingId) {
-                    ·
-                    <a [routerLink]="['..', 'findings', c.findingId]">finding #{{ c.findingId }}</a>
-                  }
-                  @if (c.ledgerImportId) {
-                    · ledger import #{{ c.ledgerImportId }}
-                  }
-                  @if (c.verifierReportId) {
-                    · verifier report #{{ c.verifierReportId }}
-                  }
-                </dd>
-              }
-              @if (c.reviewedBy) {
-                <dt>Reviewed</dt>
-                <dd>
-                  by {{ c.reviewedBy }}
-                  @if (c.reviewedAtUtc) {
-                    on {{ c.reviewedAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC
-                  }
-                  @if (c.reviewNote) {
-                    — “{{ c.reviewNote }}”
-                  }
-                </dd>
-              }
-            </dl>
+            }
+            @if (c.reviewedBy) {
+              <dt>Reviewed</dt>
+              <dd>
+                by {{ c.reviewedBy }}
+                @if (c.reviewedAtUtc) {
+                  on {{ c.reviewedAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC
+                }
+                @if (c.reviewNote) {
+                  — “{{ c.reviewNote }}”
+                }
+              </dd>
+            }
+          </dl>
 
-            @if (c.proposed; as p) {
-              <app-ri-transcript
-                [text]="extracted(p)"
-                [allUntrusted]="true"
-                untrustedLabel="Extracted from repository text — untrusted"
-              />
+          @if (c.proposed; as p) {
+            <app-ri-transcript
+              [text]="extracted(p)"
+              [allUntrusted]="true"
+              untrustedLabel="Extracted from repository text — untrusted"
+            />
+          } @else {
+            <p class="muted small">No record proposed.</p>
+          }
+
+          @if (c.check) {
+            <h4>Checks that kept it out of evidence</h4>
+            @if (checks(c); as rows) {
+              <ul class="small" [attr.data-testid]="'ri-imports-checks-' + c.id">
+                @for (r of rows; track $index) {
+                  <li>
+                    <strong>{{ r.kind }}</strong> · <code>{{ r.field }}</code> — {{ r.detail }}
+                  </li>
+                }
+              </ul>
             } @else {
-              <p class="muted small">No record proposed.</p>
+              <pre class="pre">{{ pretty(c.check) }}</pre>
             }
+          }
 
-            @if (c.check) {
-              <h4>Checks that kept it out of evidence</h4>
-              @if (checks(c); as rows) {
-                <ul class="small" [attr.data-testid]="'ri-imports-checks-' + c.id">
-                  @for (r of rows; track $index) {
-                    <li>
-                      <strong>{{ r.kind }}</strong> · <code>{{ r.field }}</code> — {{ r.detail }}
-                    </li>
-                  }
-                </ul>
-              } @else {
-                <pre class="pre">{{ pretty(c.check) }}</pre>
-              }
-            }
-
-            @if (canReview()) {
-              <div class="row">
-                <span class="small muted">Optional override:</span>
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  [attr.data-testid]="'ri-imports-accept-' + c.id"
-                  (click)="ask(c, 'accept')"
-                >
-                  Accept…
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  [attr.data-testid]="'ri-imports-edit-' + c.id"
-                  (click)="startEdit(c)"
-                >
-                  Edit…
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-danger"
-                  [attr.data-testid]="'ri-imports-reject-' + c.id"
-                  (click)="ask(c, 'reject')"
-                >
-                  Reject…
-                </button>
-              </div>
-            }
-
-            @if (editing()?.id === c.id && draft(); as d) {
-              <form
-                class="panel edit"
-                (submit)="$event.preventDefault()"
-                [attr.data-testid]="'ri-imports-form-' + c.id"
-                aria-label="Corrected record"
+          @if (canReview()) {
+            <div class="row">
+              <span class="small muted">Optional override:</span>
+              <button
+                type="button"
+                class="btn btn-sm"
+                [attr.data-testid]="'ri-imports-accept-' + c.id"
+                (click)="ask(c, 'accept')"
               >
-                <h4>Corrected record</h4>
-                <div class="grid2">
-                  <label class="col"
-                    >Title
-                    <input
-                      class="input"
-                      name="title"
-                      [ngModel]="d.title"
-                      (ngModelChange)="patch({ title: $event })"
-                      data-testid="ri-imports-f-title"
-                  /></label>
-                  <label class="col"
-                    >Hypothesis
-                    <input
-                      class="input"
-                      name="hypothesis"
-                      [ngModel]="d.hypothesis ?? ''"
-                      (ngModelChange)="patch({ hypothesis: $event })"
-                  /></label>
-                  <label class="col"
-                    >Outcome
-                    <input
-                      class="input"
-                      name="outcome"
-                      [ngModel]="d.outcome"
-                      (ngModelChange)="patch({ outcome: $event })"
-                      data-testid="ri-imports-f-outcome"
-                  /></label>
-                  <label class="col"
-                    >Outcome quote
-                    <input
-                      class="input"
-                      name="outcomeQuote"
-                      [ngModel]="d.outcomeQuote"
-                      (ngModelChange)="patch({ outcomeQuote: $event })"
-                  /></label>
-                </div>
-                <label class="col">
-                  Statement (required, ≤ {{ statementMax }})
-                  <textarea
-                    rows="3"
-                    name="statement"
-                    [attr.maxlength]="statementMax"
-                    [ngModel]="d.statement"
-                    (ngModelChange)="patch({ statement: $event })"
-                    data-testid="ri-imports-f-statement"
-                  ></textarea>
-                </label>
-                <label class="col">
-                  Statement quote
-                  <textarea
-                    rows="2"
-                    name="statementQuote"
-                    [ngModel]="d.statementQuote"
-                    (ngModelChange)="patch({ statementQuote: $event })"
-                  ></textarea>
-                </label>
-                <label class="row small">
-                  <input
-                    type="checkbox"
-                    name="rule"
-                    [ngModel]="d.ruleDeclaredBeforeResults"
-                    (ngModelChange)="patch({ ruleDeclaredBeforeResults: $event })"
-                  />
-                  The decision rule was declared before results
-                </label>
-                <fieldset class="nums">
-                  <legend>Numbers ({{ d.numbers.length }} / {{ numbersMax }})</legend>
-                  @for (n of d.numbers; track $index; let i = $index) {
-                    <div class="row" [attr.data-testid]="'ri-imports-f-number-' + i">
-                      <label class="col"
-                        >Label
-                        <input
-                          class="input"
-                          [name]="'nl' + i"
-                          [ngModel]="n.label"
-                          (ngModelChange)="patchNumber(i, { label: $event })"
-                      /></label>
-                      <label class="col"
-                        >Value
-                        <input
-                          class="input"
-                          type="number"
-                          step="any"
-                          [name]="'nv' + i"
-                          [ngModel]="n.value"
-                          (ngModelChange)="
-                            patchNumber(i, {
-                              value: $event === null || $event === '' ? NaN : +$event,
-                            })
-                          "
-                      /></label>
-                      <label class="col"
-                        >Unit
-                        <input
-                          class="input"
-                          [name]="'nu' + i"
-                          [ngModel]="n.unit ?? ''"
-                          (ngModelChange)="patchNumber(i, { unit: $event })"
-                      /></label>
-                      <label class="col"
-                        >Population
-                        <input
-                          class="input"
-                          [name]="'np' + i"
-                          [ngModel]="n.population ?? ''"
-                          (ngModelChange)="patchNumber(i, { population: $event })"
-                      /></label>
-                      <label class="col"
-                        >Quote
-                        <input
-                          class="input"
-                          [name]="'nq' + i"
-                          [ngModel]="n.quote"
-                          (ngModelChange)="patchNumber(i, { quote: $event })"
-                      /></label>
-                      <button
-                        type="button"
-                        class="btn btn-sm"
-                        [attr.aria-label]="'Remove number ' + (i + 1)"
-                        (click)="removeNumber(i)"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  }
-                  <button
-                    type="button"
-                    class="btn btn-sm"
-                    [disabled]="d.numbers.length >= numbersMax"
-                    data-testid="ri-imports-f-add-number"
-                    (click)="addNumber()"
-                  >
-                    Add a number
-                  </button>
-                </fieldset>
-                <label class="col">
-                  References (comma-separated)
+                Accept…
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                [attr.data-testid]="'ri-imports-edit-' + c.id"
+                (click)="startEdit(c)"
+              >
+                Edit…
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-danger"
+                [attr.data-testid]="'ri-imports-reject-' + c.id"
+                (click)="ask(c, 'reject')"
+              >
+                Reject…
+              </button>
+            </div>
+          }
+
+          @if (editing()?.id === c.id && draft(); as d) {
+            <form
+              class="panel edit"
+              (submit)="$event.preventDefault()"
+              [attr.data-testid]="'ri-imports-form-' + c.id"
+              aria-label="Corrected record"
+            >
+              <h4>Corrected record</h4>
+              <div class="grid2">
+                <label class="col"
+                  >Title
                   <input
                     class="input"
-                    name="references"
-                    [ngModel]="d.references.join(', ')"
-                    (ngModelChange)="patch({ references: splitRefs($event) })"
-                  />
-                </label>
-                <label class="col">
-                  Limits
-                  <textarea
-                    rows="2"
-                    name="limits"
-                    [ngModel]="d.limits ?? ''"
-                    (ngModelChange)="patch({ limits: $event })"
-                  ></textarea>
-                </label>
-                @for (p of draftProblems(); track p) {
-                  <p class="small tone-bad">{{ p }}</p>
+                    name="title"
+                    [ngModel]="d.title"
+                    (ngModelChange)="patch({ title: $event })"
+                    data-testid="ri-imports-f-title"
+                /></label>
+                <label class="col"
+                  >Hypothesis
+                  <input
+                    class="input"
+                    name="hypothesis"
+                    [ngModel]="d.hypothesis ?? ''"
+                    (ngModelChange)="patch({ hypothesis: $event })"
+                /></label>
+                <label class="col"
+                  >Outcome
+                  <input
+                    class="input"
+                    name="outcome"
+                    [ngModel]="d.outcome"
+                    (ngModelChange)="patch({ outcome: $event })"
+                    data-testid="ri-imports-f-outcome"
+                /></label>
+                <label class="col"
+                  >Outcome quote
+                  <input
+                    class="input"
+                    name="outcomeQuote"
+                    [ngModel]="d.outcomeQuote"
+                    (ngModelChange)="patch({ outcomeQuote: $event })"
+                /></label>
+              </div>
+              <label class="col">
+                Statement (required, ≤ {{ statementMax }})
+                <textarea
+                  rows="3"
+                  name="statement"
+                  [attr.maxlength]="statementMax"
+                  [ngModel]="d.statement"
+                  (ngModelChange)="patch({ statement: $event })"
+                  data-testid="ri-imports-f-statement"
+                ></textarea>
+              </label>
+              <label class="col">
+                Statement quote
+                <textarea
+                  rows="2"
+                  name="statementQuote"
+                  [ngModel]="d.statementQuote"
+                  (ngModelChange)="patch({ statementQuote: $event })"
+                ></textarea>
+              </label>
+              <label class="row small">
+                <input
+                  type="checkbox"
+                  name="rule"
+                  [ngModel]="d.ruleDeclaredBeforeResults"
+                  (ngModelChange)="patch({ ruleDeclaredBeforeResults: $event })"
+                />
+                The decision rule was declared before results
+              </label>
+              <fieldset class="nums">
+                <legend>Numbers ({{ d.numbers.length }} / {{ numbersMax }})</legend>
+                @for (n of d.numbers; track $index; let i = $index) {
+                  <div class="row" [attr.data-testid]="'ri-imports-f-number-' + i">
+                    <label class="col"
+                      >Label
+                      <input
+                        class="input"
+                        [name]="'nl' + i"
+                        [ngModel]="n.label"
+                        (ngModelChange)="patchNumber(i, { label: $event })"
+                    /></label>
+                    <label class="col"
+                      >Value
+                      <input
+                        class="input"
+                        type="number"
+                        step="any"
+                        [name]="'nv' + i"
+                        [ngModel]="n.value"
+                        (ngModelChange)="
+                          patchNumber(i, {
+                            value: $event === null || $event === '' ? NaN : +$event,
+                          })
+                        "
+                    /></label>
+                    <label class="col"
+                      >Unit
+                      <input
+                        class="input"
+                        [name]="'nu' + i"
+                        [ngModel]="n.unit ?? ''"
+                        (ngModelChange)="patchNumber(i, { unit: $event })"
+                    /></label>
+                    <label class="col"
+                      >Population
+                      <input
+                        class="input"
+                        [name]="'np' + i"
+                        [ngModel]="n.population ?? ''"
+                        (ngModelChange)="patchNumber(i, { population: $event })"
+                    /></label>
+                    <label class="col"
+                      >Quote
+                      <input
+                        class="input"
+                        [name]="'nq' + i"
+                        [ngModel]="n.quote"
+                        (ngModelChange)="patchNumber(i, { quote: $event })"
+                    /></label>
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      [attr.aria-label]="'Remove number ' + (i + 1)"
+                      (click)="removeNumber(i)"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 }
-                <div class="row">
-                  <button type="button" class="btn" (click)="cancelEdit()">Cancel</button>
-                  <button
-                    type="button"
-                    class="btn btn-primary"
-                    [disabled]="draftProblems().length > 0"
-                    data-testid="ri-imports-f-save"
-                    (click)="ask(c, 'edit')"
-                  >
-                    Save the correction…
-                  </button>
-                </div>
-              </form>
-            }
-          </article>
-        }
-        @if (page.data.length) {
-          <div class="pager">
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="page_() <= 1"
-              (click)="go(page_() - 1)"
-            >
-              Previous
-            </button>
-            <span class="small"
-              >Page {{ page_() }} of {{ pages(page.pager.totalItemCount) }} ·
-              {{ page.pager.totalItemCount }} candidates</span
-            >
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="page_() >= pages(page.pager.totalItemCount)"
-              (click)="go(page_() + 1)"
-            >
-              Next
-            </button>
-          </div>
-        }
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [disabled]="d.numbers.length >= numbersMax"
+                  data-testid="ri-imports-f-add-number"
+                  (click)="addNumber()"
+                >
+                  Add a number
+                </button>
+              </fieldset>
+              <label class="col">
+                References (comma-separated)
+                <input
+                  class="input"
+                  name="references"
+                  [ngModel]="d.references.join(', ')"
+                  (ngModelChange)="patch({ references: splitRefs($event) })"
+                />
+              </label>
+              <label class="col">
+                Limits
+                <textarea
+                  rows="2"
+                  name="limits"
+                  [ngModel]="d.limits ?? ''"
+                  (ngModelChange)="patch({ limits: $event })"
+                ></textarea>
+              </label>
+              @for (p of draftProblems(); track p) {
+                <p class="small tone-bad">{{ p }}</p>
+              }
+              <div class="row">
+                <button type="button" class="btn" (click)="cancelEdit()">Cancel</button>
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="draftProblems().length > 0"
+                  data-testid="ri-imports-f-save"
+                  (click)="ask(c, 'edit')"
+                >
+                  Save the correction…
+                </button>
+              </div>
+            </form>
+          }
+        </article>
+      }
+      @if (page.data.length) {
+        <div class="pager">
+          <button
+            type="button"
+            class="btn btn-sm"
+            [disabled]="page_() <= 1"
+            (click)="go(page_() - 1)"
+          >
+            Previous
+          </button>
+          <span class="small"
+            >Page {{ page_() }} of {{ pages(page.pager.totalItemCount) }} ·
+            {{ page.pager.totalItemCount }} candidates</span
+          >
+          <button
+            type="button"
+            class="btn btn-sm"
+            [disabled]="page_() >= pages(page.pager.totalItemCount)"
+            (click)="go(page_() + 1)"
+          >
+            Next
+          </button>
+        </div>
       }
     }
 
@@ -553,7 +544,6 @@ export class RiImportsPageComponent implements OnInit {
   readonly status = signal('');
   readonly page_ = signal(1);
   readonly state = signal<PanelState<PagedData<ResearchImportCandidate>>>(IDLE);
-  readonly pending = signal(false);
   readonly canReview = computed(() => this.auth.hasPermission(Permission.IntelReview));
 
   readonly editing = signal<ResearchImportCandidate | null>(null);
@@ -637,7 +627,6 @@ export class RiImportsPageComponent implements OnInit {
       .imports({ status: this.status() || null, currentPage: this.page_(), itemCountPerPage: PAGE })
       .subscribe({
         next: (r) => {
-          this.pending.set(false);
           const s = envelopeState<PagedData<ResearchImportCandidate>>(
             r,
             'The import queue could not be read.',
@@ -647,11 +636,6 @@ export class RiImportsPageComponent implements OnInit {
           this.state.set(s);
         },
         error: (e: unknown) => {
-          if (isRouteMissing(e)) {
-            this.pending.set(true);
-            this.state.set(IDLE);
-            return;
-          }
           if (quiet && had) return;
           this.state.set(failureState(e, 'The import queue could not be read.'));
         },

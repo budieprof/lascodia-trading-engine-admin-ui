@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { HttpErrorResponse } from '@angular/common/http';
 
 import {
   FENCED_USER,
   riBucket,
-  riFinding,
   riFreshness,
   riLimits,
   riMandate,
@@ -27,12 +25,10 @@ import {
   formatSeconds,
   freshnessLabel,
   freshnessTone,
-  groupBySource,
   heatmapRows,
   isActivityEvent,
   isAgentProposal,
   isRefusal,
-  isRouteMissing,
   isRunLive,
   isVersionConflict,
   latestPerSubject,
@@ -79,21 +75,6 @@ describe('shared helpers', () => {
     expect(prettyJson({ b: 2 })).toContain('"b": 2');
     expect(prettyJson('not json')).toBe('not json');
     expect(prettyJson(null)).toBe('');
-  });
-
-  it('a missing ROUTE is a bare 404; a -14 envelope is a missing row', () => {
-    expect(isRouteMissing(new HttpErrorResponse({ status: 404, error: '' }))).toBe(true);
-    expect(isRouteMissing(new HttpErrorResponse({ status: 404, error: null }))).toBe(true);
-    expect(
-      isRouteMissing(
-        new HttpErrorResponse({
-          status: 404,
-          error: { responseCode: '-14', message: 'Not found' },
-        }),
-      ),
-    ).toBe(false);
-    expect(isRouteMissing(new HttpErrorResponse({ status: 500, error: '' }))).toBe(false);
-    expect(isRouteMissing(new Error('x'))).toBe(false);
   });
 
   it('version conflicts by code or by the engine’s words', () => {
@@ -564,42 +545,57 @@ describe('policy (mirror of UpdateResearchPolicyCommandValidator)', () => {
     expect(policyDiff(p, d).problems.join()).toContain('10 000');
   });
 
+  it('briefing schedule, confirmation threshold and research-origin risk caps (B1 / RI-7 fields)', () => {
+    const p = riPolicy();
+    const d = draftFromPolicy(p);
+    expect(d.briefingTimeZoneId).toBe('Europe/London');
+    expect(d.researchDrawdownAutoPause).toBe(true);
+    expect(d.numbers.briefingLocalHour).toBe(7);
+    d.briefingTimeZoneId = ' America/New_York ';
+    d.numbers.briefingLocalHour = 6;
+    d.numbers.confirmationMinDeflatedSignificance = 0.97;
+    d.numbers.researchRiskSharePct = 5;
+    d.numbers.researchInitialLotCap = 0.02;
+    d.numbers.researchInitialLotCapDays = 30;
+    d.researchDrawdownAutoPause = false;
+    const r = policyDiff(p, d);
+    expect(r.problems).toEqual([]);
+    expect(r.body).toEqual({
+      briefingTimeZoneId: 'America/New_York',
+      briefingLocalHour: 6,
+      confirmationMinDeflatedSignificance: 0.97,
+      researchRiskSharePct: 5,
+      researchInitialLotCap: 0.02,
+      researchInitialLotCapDays: 30,
+      researchDrawdownAutoPause: false,
+    });
+    expect(r.changes.find((c) => c.label.includes('drawdown auto-pause'))).toMatchObject({
+      before: 'on',
+      after: 'off',
+    });
+  });
+
+  it('the validator ranges of the new fields', () => {
+    const p = riPolicy();
+    const d = draftFromPolicy(p);
+    d.briefingTimeZoneId = '  ';
+    d.numbers.briefingLocalHour = 24;
+    d.numbers.confirmationMinDeflatedSignificance = 0.4;
+    d.numbers.researchRiskSharePct = 101;
+    d.numbers.researchInitialLotCap = -1;
+    d.numbers.researchInitialLotCapDays = 4000;
+    const text = policyDiff(p, d).problems.join('\n');
+    expect(text).toContain('Briefing time zone');
+    expect(text).toContain('Briefing hour (local) must be between 0 and 23');
+    expect(text).toContain('minimum deflated significance must be between 0.5 and 0.9999');
+    expect(text).toContain('share of account risk must be between 0 and 100');
+    expect(text).toContain('initial lot cap must be between 0 and 100');
+    expect(text).toContain('first live days must be between 0 and 3650');
+    expect(policyDiff(p, d).body.briefingTimeZoneId).toBeUndefined();
+  });
+
   it('an unknown stored level falls back to L0 in the draft', () => {
     expect(draftFromPolicy(riPolicy({ maxLevel: 'L9' })).maxLevel).toBe('L0');
-  });
-});
-
-describe('dependencies', () => {
-  it('open flags grouped by what raised them; cleared flags ignored; a finding once per group', () => {
-    const flag = (id: number, kind: string, key: string, cleared: string | null = null) => ({
-      id,
-      sourceKind: kind,
-      sourceKey: key,
-      path: 'finding → run → dataset',
-      reason: 'corrected feed',
-      raisedAtUtc: '2026-12-16T08:00:00Z',
-      clearedAtUtc: cleared,
-      clearedReason: null,
-    });
-    const groups = groupBySource([
-      riFinding({
-        id: 1,
-        flags: [flag(1, 'DataCorrection', 'EURUSD/H1'), flag(2, 'DataCorrection', 'EURUSD/H1')],
-      }),
-      riFinding({
-        id: 2,
-        flags: [
-          flag(3, 'DataCorrection', 'EURUSD/H1'),
-          flag(4, 'Quarantine', 'snapshot:9', '2026-12-16T09:00:00Z'),
-        ],
-      }),
-      riFinding({ id: 3, flags: [flag(5, 'FindingInvalidated', 'finding:7')] }),
-    ]);
-    expect(groups.map((g) => g.key)).toEqual([
-      'DataCorrection|EURUSD/H1',
-      'FindingInvalidated|finding:7',
-    ]);
-    expect(groups[0].findings.map((f) => f.id)).toEqual([1, 2]);
   });
 });
 

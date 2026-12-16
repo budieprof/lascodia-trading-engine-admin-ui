@@ -17,6 +17,9 @@ import type {
   QuestionsQuery,
   ResearchAdminStatus,
   ResearchAgentAction,
+  ResearchAgentProposal,
+  ResearchDependents,
+  ResearchForecastRecord,
   ResearchAgentRun,
   ResearchAgentStep,
   ResearchAutonomyChange,
@@ -300,6 +303,23 @@ export class RiMemoryApiService {
     return this.api.post(`${RI_BASE}/findings/${id}/supersede`, body, { silent: true });
   }
 
+  /**
+   * Everything that depends on a record (feed, dataset, indicator, model, run, study, backtest, strategy, finding, …),
+   * transitively through DependsOn / DerivedFrom links up to `maxDepth` (1–25), access-filtered, paged.
+   */
+  dependents(q: {
+    kind: string;
+    id: number;
+    maxDepth?: number;
+    currentPage?: number;
+    itemCountPerPage?: number;
+  }): Observable<ResponseData<ResearchDependents>> {
+    return this.api.get(
+      `${RI_BASE}/dependents${riQuery({ kind: q.kind, id: q.id, maxDepth: q.maxDepth ?? 10, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 50 })}`,
+      { silent: true },
+    );
+  }
+
   links(kind: string, id: number): Observable<ResponseData<ResearchLink[]>> {
     return this.api.get(`${RI_BASE}/links${riQuery({ kind, id })}`, { silent: true });
   }
@@ -447,6 +467,37 @@ export class RiAgentsApiService {
     );
   }
 
+  /** Studio proposals an RI agent made (`source=agent`, the only source this route lists), newest first. */
+  agentProposals(
+    q: {
+      status?: string | null;
+      studyId?: number | null;
+      currentPage?: number;
+      itemCountPerPage?: number;
+    } = {},
+  ): Observable<ResponseData<PagedData<ResearchAgentProposal>>> {
+    return this.api.get(
+      `${RI_BASE}/proposals/list${riQuery({ source: 'agent', status: q.status, studyId: q.studyId, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
+      { silent: true },
+    );
+  }
+
+  /** The Director's per-step forecast history (FR-32): selection, step, closure and later-evidence records. */
+  forecastHistory(
+    q: {
+      investigationId?: number | null;
+      phase?: string | null;
+      awaitingEvidence?: boolean | null;
+      currentPage?: number;
+      itemCountPerPage?: number;
+    } = {},
+  ): Observable<ResponseData<PagedData<ResearchForecastRecord>>> {
+    return this.api.get(
+      `${RI_BASE}/director/forecast-history${riQuery({ investigationId: q.investigationId, phase: q.phase, awaitingEvidence: q.awaitingEvidence, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 50 })}`,
+      { silent: true },
+    );
+  }
+
   roles(): Observable<ResponseData<ResearchRole[]>> {
     return this.api.get(`${RI_BASE}/agent-roles`, { silent: true });
   }
@@ -459,26 +510,6 @@ export class RiAgentsApiService {
     return this.api.post(
       `${RI_BASE}/programme-definitions/${encodeURIComponent(key)}/install`,
       {},
-      { silent: true },
-    );
-  }
-}
-
-/**
- * Routes the plan names that no engine branch publishes yet. The console asks; a plain 404 (route absent) is shown as
- * "not available yet", never as an error or as empty. Waits on: `proposals/list?source=agent` (plan §8 "Proposals").
- * Wave C (feat/ri-c: confirmations, handoffs, risk caps, accountability) has no published route names yet, so nothing
- * here guesses them.
- */
-@Injectable({ providedIn: 'root' })
-export class RiPendingApiService {
-  private readonly api = inject(ApiService);
-
-  agentProposals(
-    q: { currentPage?: number; itemCountPerPage?: number } = {},
-  ): Observable<ResponseData<PagedData<unknown>>> {
-    return this.api.get(
-      `${RI_BASE}/proposals/list${riQuery({ source: 'agent', currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
     );
   }

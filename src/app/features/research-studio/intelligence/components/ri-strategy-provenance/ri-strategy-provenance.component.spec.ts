@@ -9,7 +9,7 @@ import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
-import { RI_URL, ok, paged, riSearch, settle } from '../../testing/ri-fixtures';
+import { RI_URL, ok, refused, riSearch, settle } from '../../testing/ri-fixtures';
 import { riAccountability, riHandoff } from '../../testing/ri-fixtures-c';
 import {
   RiStrategyProvenanceComponent,
@@ -78,47 +78,66 @@ describe('RiStrategyProvenanceComponent', () => {
     }
   });
 
-  function flushEntry(): void {
+  const HANDOFF = `${RI_URL}/handoffs?strategyId=901`;
+  function flushEntries(): void {
+    http.expectOne(`${RI_URL}/search?q=strategy%3A901&take=10`).flush(ok(riSearch({ hits: [] })));
+    http.expectOne(`${RI_URL}/links?kind=Strategy&id=901`).flush(ok([]));
     http.expectOne(`${RI_URL}/search?q=backtest%3A812&take=10`).flush(ok(riSearch({ hits: [] })));
     http.expectOne(`${RI_URL}/links?kind=Backtest&id=812`).flush(ok([]));
   }
 
-  it('an RI strategy shows its handoff provenance, latest accountability verdict and evidence research', async () => {
+  it('reads the handoff by strategy (one call, no scan): provenance, accountability, research about it', async () => {
     setup(['intel.read']);
-    http
-      .expectOne(`${RI_URL}/handoffs/list?currentPage=1&itemCountPerPage=200`)
-      .flush(ok(paged([riHandoff({ id: 6, strategyId: 5 }), riHandoff()])));
-    http
-      .expectOne(`${RI_URL}/handoffs/7`)
-      .flush(ok(riHandoff({ accountability: [riAccountability()] })));
+    http.expectOne(HANDOFF).flush(
+      ok(
+        riHandoff({
+          accountability: [
+            riAccountability({
+              id: 1,
+              verdict: 'Within',
+              action: 'None',
+              atUtc: '2026-12-10T00:00:00Z',
+            }),
+            riAccountability({ id: 2 }),
+          ],
+        }),
+      ),
+    );
     await settle();
     fixture.detectChanges();
     const h = q('ri-provenance-handoff')!;
     expect(h.textContent).toContain('a1b2c3d4e5f60718293a');
     expect(h.textContent).toContain('finding #101');
-    expect(h.textContent).toContain('Diverged');
-    flushEntry();
+    expect(h.textContent).toContain('binding #4 (ri-eurusd-h1)');
+    const acc = q('ri-provenance-accountability')!;
+    const rows = acc.querySelectorAll('tbody tr');
+    expect(rows.length).toBe(2);
+    // Newest first, divergence marked.
+    expect(rows[0].textContent).toContain('Diverged');
+    expect(rows[0].querySelector('.bad')).not.toBeNull();
+    http.expectNone(`${RI_URL}/handoffs/list?currentPage=1&itemCountPerPage=200`);
+    flushEntries();
   });
 
-  it('no handoff for this strategy, and a route the engine lacks, each say so', async () => {
+  it('-14 says research did not create it (neutral); a refusal is an error; nothing is pending', async () => {
     setup(['intel.read']);
     http
-      .expectOne(`${RI_URL}/handoffs/list?currentPage=1&itemCountPerPage=200`)
-      .flush(ok(paged([riHandoff({ strategyId: 5 })])));
+      .expectOne(HANDOFF)
+      .flush(refused('No Research Intelligence handoff created this strategy', '-14'));
     await settle();
     fixture.detectChanges();
-    expect(q('ri-provenance-none')).not.toBeNull();
-    flushEntry();
+    expect(q('ri-provenance-none')!.textContent).toContain('No Research Intelligence handoff');
+    expect(q('ri-provenance-error')).toBeNull();
+    expect(q('ri-pending')).toBeNull();
+    flushEntries();
     fixture.destroy();
     TestBed.resetTestingModule();
-    setup(['intel.read']);
-    http
-      .expectOne(`${RI_URL}/handoffs/list?currentPage=1&itemCountPerPage=200`)
-      .flush(null, { status: 404, statusText: 'Not Found' });
+    setup(['intel.read'], 10);
+    http.expectOne(HANDOFF).flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });
     await settle();
     fixture.detectChanges();
-    expect(q('ri-pending')!.textContent).toContain('feat/ri-c');
-    flushEntry();
+    expect(q('ri-provenance-error')).not.toBeNull();
+    flushEntries();
   });
 
   it('renders nothing for other strategies or without intel.read', async () => {

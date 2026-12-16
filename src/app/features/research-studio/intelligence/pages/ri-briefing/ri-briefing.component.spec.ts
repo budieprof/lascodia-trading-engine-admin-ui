@@ -104,13 +104,15 @@ describe('RiBriefingPageComponent', () => {
     expect(q('rs-panel-error')).toBeNull();
   });
 
-  it('a route the engine does not publish yet says what it waits on', async () => {
+  it('a plain 404 is an ordinary failure state, never "not available yet"', async () => {
     setup();
     http.expectOne(LATEST).flush(null, { status: 404, statusText: 'Not Found' });
     http.expectOne(STATUS).flush(null, { status: 404, statusText: 'Not Found' });
     http.expectOne(LIST).flush(null, { status: 404, statusText: 'Not Found' });
     await render();
-    expect(q('ri-pending')!.textContent).toContain('feat/ri-b1');
+    expect(q('ri-pending')).toBeNull();
+    // The loop and the list are ordinary not-found states (the latest briefing's 404 reads as "none yet").
+    expect(el.querySelectorAll('[data-testid="rs-panel-notFound"]').length).toBe(2);
   });
 
   it('nothing material changed has its own wording', async () => {

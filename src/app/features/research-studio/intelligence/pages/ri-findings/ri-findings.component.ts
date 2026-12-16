@@ -26,8 +26,7 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiPendingComponent } from '../../components/ri-pending/ri-pending.component';
-import { evidenceLabel, evidenceTone, isRouteMissing, linkTarget } from '../../model/ri-logic';
+import { evidenceLabel, evidenceTone, linkTarget } from '../../model/ri-logic';
 import { orderHits } from '../../model/ri-memory';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService, RiMemoryApiService } from '../../services/ri-api.service';
@@ -59,7 +58,6 @@ const PAGE = 20;
     ConfirmDialogComponent,
     RefreshButtonComponent,
     PanelStateComponent,
-    RiPendingComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
@@ -110,18 +108,11 @@ const PAGE = 20;
           Search
         </button>
       </form>
-      @if (searchPending()) {
-        <app-ri-pending
-          detail="the memory search route is not published yet."
-          waitsOn="feat/ri-a2"
-        />
-      } @else {
-        <app-rs-panel-state
-          [state]="searchState()"
-          emptyText="Nothing in memory matches."
-          (retry)="search()"
-        />
-      }
+      <app-rs-panel-state
+        [state]="searchState()"
+        emptyText="Nothing in memory matches."
+        (retry)="search()"
+      />
       @if (searchState().data; as r) {
         <div data-testid="ri-findings-results">
           <p class="small">
@@ -222,15 +213,11 @@ const PAGE = 20;
           Current versions only
         </label>
       </div>
-      @if (findingsPending()) {
-        <app-ri-pending detail="the findings route is not published yet." waitsOn="feat/ri-a2" />
-      } @else {
-        <app-rs-panel-state
-          [state]="findingsState()"
-          emptyText="No findings match."
-          (retry)="loadFindings()"
-        />
-      }
+      <app-rs-panel-state
+        [state]="findingsState()"
+        emptyText="No findings match."
+        (retry)="loadFindings()"
+      />
       @if (findingsState().data; as p) {
         @if (p.data.length) {
           <div class="tbl-wrap">
@@ -339,15 +326,11 @@ const PAGE = 20;
         </label>
         <button type="submit" class="btn btn-sm">Filter</button>
       </form>
-      @if (questionsPending()) {
-        <app-ri-pending detail="the questions route is not published yet." waitsOn="feat/ri-a2" />
-      } @else {
-        <app-rs-panel-state
-          [state]="questionsState()"
-          emptyText="No questions match."
-          (retry)="loadQuestions()"
-        />
-      }
+      <app-rs-panel-state
+        [state]="questionsState()"
+        emptyText="No questions match."
+        (retry)="loadQuestions()"
+      />
       @if (questionsState().data; as p) {
         @if (p.data.length) {
           <div class="tbl-wrap">
@@ -411,9 +394,6 @@ const PAGE = 20;
         Research never waits for this: the loop frames its own questions. A question asked here
         becomes a trigger the Director ranks like any other.
       </p>
-      @if (askPending()) {
-        <app-ri-pending detail="asking questions is not published yet." waitsOn="feat/ri-b1" />
-      }
       @if (canReview()) {
         <div class="col">
           <label class="col">
@@ -513,7 +493,6 @@ export class RiFindingsPageComponent implements OnInit {
   // Search
   readonly query = signal('');
   readonly searchState = signal<PanelState<ResearchSearchResult>>(IDLE);
-  readonly searchPending = signal(false);
   readonly hits = computed(() => orderHits(this.searchState().data?.hits ?? []));
 
   // Findings
@@ -523,7 +502,6 @@ export class RiFindingsPageComponent implements OnInit {
   readonly findingsPage = signal(1);
   readonly findingsState = signal<PanelState<PagedData<ResearchFindingSummary>>>(IDLE);
   readonly findingsLoading = signal(false);
-  readonly findingsPending = signal(false);
 
   // Questions
   readonly questionStatus = signal('');
@@ -531,7 +509,6 @@ export class RiFindingsPageComponent implements OnInit {
   readonly questionsPage = signal(1);
   readonly questionsState = signal<PanelState<PagedData<ResearchQuestionSummary>>>(IDLE);
   readonly questionsLoading = signal(false);
-  readonly questionsPending = signal(false);
 
   // Ask
   readonly askQuestion = signal('');
@@ -539,7 +516,6 @@ export class RiFindingsPageComponent implements OnInit {
   readonly askProgramme = signal<number | null>(null);
   readonly askOpen = signal(false);
   readonly askBusy = signal(false);
-  readonly askPending = signal(false);
   readonly asked = signal<ResearchTrigger | null>(null);
   readonly askValid = computed(() => {
     const q = this.askQuestion().trim();
@@ -576,15 +552,9 @@ export class RiFindingsPageComponent implements OnInit {
     const q = this.query().trim();
     if (!q) return;
     this.searchState.set(LOADING);
-    this.searchPending.set(false);
     this.memory.search(q, 50).subscribe({
       next: (r) => this.searchState.set(envelopeState(r, 'The search was refused.', () => false)),
       error: (e: unknown) => {
-        if (isRouteMissing(e)) {
-          this.searchPending.set(true);
-          this.searchState.set(IDLE);
-          return;
-        }
         this.searchState.set(failureState(e, 'The search failed.'));
       },
     });
@@ -611,11 +581,6 @@ export class RiFindingsPageComponent implements OnInit {
         },
         error: (e: unknown) => {
           this.findingsLoading.set(false);
-          if (isRouteMissing(e)) {
-            this.findingsPending.set(true);
-            this.findingsState.set(IDLE);
-            return;
-          }
           if (quiet && this.findingsState().data) return;
           this.findingsState.set(failureState(e, 'The findings could not be read.'));
         },
@@ -641,11 +606,6 @@ export class RiFindingsPageComponent implements OnInit {
         },
         error: (e: unknown) => {
           this.questionsLoading.set(false);
-          if (isRouteMissing(e)) {
-            this.questionsPending.set(true);
-            this.questionsState.set(IDLE);
-            return;
-          }
           if (quiet && this.questionsState().data) return;
           this.questionsState.set(failureState(e, 'The questions could not be read.'));
         },
@@ -684,10 +644,6 @@ export class RiFindingsPageComponent implements OnInit {
         error: (e: unknown) => {
           this.askBusy.set(false);
           this.askOpen.set(false);
-          if (isRouteMissing(e)) {
-            this.askPending.set(true);
-            return;
-          }
           this.notice.set({
             tone: 'bad',
             text: writeFailure(e, 'The question was refused.').message,

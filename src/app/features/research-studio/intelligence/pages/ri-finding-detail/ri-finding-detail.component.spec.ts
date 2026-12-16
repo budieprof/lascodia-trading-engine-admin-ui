@@ -14,7 +14,9 @@ import {
   riLink,
   typeInto,
 } from '../../testing/ri-fixtures';
-import { ROUTE_MISSING, routedPage, type RoutedPage } from '../../testing/ri-fixtures-f4';
+import { routedPage, type RoutedPage } from '../../testing/ri-fixtures-f4';
+
+const NOT_FOUND = { status: 404, statusText: 'Not Found' } as const;
 
 const FINDING = `${RI_URL}/findings/101`;
 const LINKS = `${RI_URL}/links?kind=Finding&id=101`;
@@ -113,7 +115,7 @@ describe('RiFindingDetailPageComponent', () => {
     expect(list.textContent).toContain('StudyRun #41');
   });
 
-  it('read failures are their own states; an unpublished route is pending', async () => {
+  it('read failures are their own states; a plain 404 is not-found, never pending', async () => {
     await open();
     p.http
       .expectOne(FINDING)
@@ -123,11 +125,13 @@ describe('RiFindingDetailPageComponent', () => {
     expect(p.q('rs-panel-notFound')!.textContent).toContain('Finding not found');
     TestBed.resetTestingModule();
     await open();
-    p.http.expectOne(FINDING).flush('', ROUTE_MISSING);
-    p.http.expectOne(LINKS).flush('', ROUTE_MISSING);
+    // A plain 404 (no envelope) is the same not-found state — never "not available yet".
+    p.http.expectOne(FINDING).flush('', NOT_FOUND);
+    p.http.expectOne(LINKS).flush('', NOT_FOUND);
     await p.render();
-    expect(p.q('ri-pending')!.textContent).toContain('feat/ri-a2');
-    expect(p.q('rs-panel-error')).toBeNull();
+    expect(p.q('ri-pending')).toBeNull();
+    // (The links panel sits inside the finding, so only the finding's state shows.)
+    expect(p.q('rs-panel-notFound')).not.toBeNull();
   });
 
   it('review actions are not offered without intel.review', async () => {

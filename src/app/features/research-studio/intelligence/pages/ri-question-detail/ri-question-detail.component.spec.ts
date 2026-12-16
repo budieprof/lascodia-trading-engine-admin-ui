@@ -15,7 +15,7 @@ import {
   riQuestion,
   typeInto,
 } from '../../testing/ri-fixtures';
-import { ROUTE_MISSING, routedPage, type RoutedPage } from '../../testing/ri-fixtures-f4';
+import { routedPage, type RoutedPage } from '../../testing/ri-fixtures-f4';
 
 const QUESTION = `${RI_URL}/questions/41`;
 const FINDINGS = `${RI_URL}/findings/list?questionId=41&currentOnly=true&currentPage=1&itemCountPerPage=50`;
@@ -74,24 +74,25 @@ describe('RiQuestionDetailPageComponent', () => {
     expect(key.getAttribute('href')).toContain('q=study:7');
   });
 
-  it('a not-found question and unpublished investigations are their own states', async () => {
+  it('a not-found question is its own state', async () => {
     await open();
     p.http.expectOne(QUESTION).flush(refused('Question not found', '-14'));
     p.http.expectOne(FINDINGS).flush(ok(paged([])));
-    p.http.expectOne(INVESTIGATIONS).flush('', ROUTE_MISSING);
+    p.http.expectOne(INVESTIGATIONS).flush(ok(paged([])));
     p.http.expectOne(LINKS).flush(ok([]));
     await p.render();
     expect(p.q('rs-panel-notFound')!.textContent).toContain('Question not found');
   });
 
-  it('unpublished investigations show pending (B1)', async () => {
+  it('a plain 404 on the investigations is not-found, never "not available yet"', async () => {
     await open();
     p.http.expectOne(QUESTION).flush(ok(riQuestion()));
     p.http.expectOne(FINDINGS).flush(ok(paged([])));
-    p.http.expectOne(INVESTIGATIONS).flush('', ROUTE_MISSING);
+    p.http.expectOne(INVESTIGATIONS).flush('', { status: 404, statusText: 'Not Found' });
     p.http.expectOne(LINKS).flush(ok([]));
     await p.render();
-    expect(p.q('ri-pending')!.textContent).toContain('feat/ri-b1');
+    expect(p.q('ri-pending')).toBeNull();
+    expect(p.q('rs-panel-notFound')).not.toBeNull();
     expect(p.el().textContent).toContain('No findings yet.');
   });
 

@@ -45,6 +45,12 @@ describe('RiDeployApiService (wave C routes)', () => {
     },
     { name: 'handoff', call: () => api.handoff(7), method: 'GET', url: '/handoffs/7' },
     {
+      name: 'handoffOfStrategy',
+      call: () => api.handoffOfStrategy(901),
+      method: 'GET',
+      url: '/handoffs?strategyId=901',
+    },
+    {
       name: 'accountability',
       call: () => api.accountability({ handoffId: 7, verdict: 'Diverged' }),
       method: 'GET',

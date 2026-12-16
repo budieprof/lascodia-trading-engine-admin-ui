@@ -22,22 +22,20 @@ import {
   failureState,
   type PanelState,
 } from '../../../model/panel-state';
-import { ResearchStudioApiService } from '../../../research-studio-api.service';
-import type { ResearchStudySummary } from '../../../research-studio.types';
-import { StudioGovernanceApiService } from '../../../services/studio-governance-api.service';
-import type { ResearchProposal } from '../../../types/governance.types';
-import { RiPendingComponent } from '../../components/ri-pending/ri-pending.component';
 import { RiTranscriptComponent } from '../../components/ri-transcript/ri-transcript.component';
-import { formatSeconds, isAgentProposal, isRouteMissing } from '../../model/ri-logic';
-import { field, filterBySource, type ProposalSource } from '../../model/ri-memory';
+import { formatSeconds } from '../../model/ri-logic';
 import { RiActivityService } from '../../services/ri-activity.service';
-import { RiPendingApiService } from '../../services/ri-api.service';
+import { RiAgentsApiService } from '../../services/ri-api.service';
+import { PROPOSAL_STATUSES, type ResearchAgentProposal } from '../../types/ri.types';
+
+const PAGE = 20;
 
 /**
- * Proposals an agent made (plan §8 "Proposals": reuse Studio W8 proposals, RI adds `GET proposals/list?source=agent`).
- * The console asks the RI route first; until the engine publishes it (a plain 404) it says so and falls back to one
- * study's W8 proposals with a Source filter (agent = `initiatedBy` `agent:ri-agent-{role}`). Accepting or rejecting
- * stays where it lives — the study's Sharing & experiments tab — so there is one approval card, not two.
+ * Proposals an agent made (plan §8 "Proposals": reuse Studio W8 proposals; RI adds `GET proposals/list?source=agent`,
+ * engine B1). Rows are the Studio proposals whose generator is `research-intelligence.{role}`, with the agent role, run,
+ * mandate, question and investigation each one serves, filtered to studies the caller may read. Accepting or rejecting
+ * stays where it lives — the study's Sharing & experiments tab — so there is one approval card, not two. The reason is
+ * agent-written text: shown as untrusted.
  */
 @Component({
   selector: 'app-ri-proposals',
@@ -49,293 +47,257 @@ import { RiPendingApiService } from '../../services/ri-api.service';
     RouterLink,
     RefreshButtonComponent,
     PanelStateComponent,
-    RiPendingComponent,
     RiTranscriptComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
     <div class="panel__head">
       <h2>Agent proposals</h2>
-      <app-refresh-button [refreshing]="loading()" (refresh)="reload()" />
+      <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
     </div>
     <p class="muted small">
       Studio experiment proposals (W8) drafted by research agents. Agents only propose within their
       mandate; accepting one runs it through the same Studio admission, budgets and freshness checks
-      as a person's.
+      as a person's. Accept or reject in the study's Sharing &amp; experiments tab.
     </p>
 
-    @if (riPending()) {
-      <app-ri-pending
-        detail="the organisation-wide agent proposals list is not published yet; showing one study's proposals instead."
-        waitsOn="a published proposals/list?source=agent route (plan §8)"
-      />
-    } @else {
-      <app-rs-panel-state [state]="riState()" emptyText="No agent proposals." (retry)="reload()" />
-    }
-
-    @if (riState().data; as p) {
-      <p class="muted small" data-testid="ri-proposals-untyped">
-        The engine published this list; its row shape will be typed when its contract is published.
-      </p>
-      <div class="tbl-wrap">
-        <table class="tbl" data-testid="ri-proposals-ri">
-          <caption class="sr-only">
-            Agent proposals
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Proposal</th>
-              <th scope="col">Study</th>
-              <th scope="col">Status</th>
-              <th scope="col">By</th>
-              <th scope="col">Reason (agent text)</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of p.data; track $index) {
-              <tr>
-                <th scope="row">#{{ field(row, 'id') ?? '?' }}</th>
-                <td>
-                  @if (field(row, 'studyId'); as sid) {
-                    <a [routerLink]="['/research-studio', sid]" [queryParams]="{ tab: 'sharing' }"
-                      >study #{{ sid }}</a
-                    >
-                  } @else {
-                    —
-                  }
-                </td>
-                <td>{{ field(row, 'status') ?? '—' }}</td>
-                <td>{{ field(row, 'initiatedBy') ?? '—' }}</td>
-                <td><app-ri-transcript [text]="field(row, 'reason')" [allUntrusted]="true" /></td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    }
-
-    @if (riPending()) {
-      <section
-        class="panel"
-        aria-labelledby="ri-proposals-fb-h"
-        data-testid="ri-proposals-fallback"
-      >
-        <h3 id="ri-proposals-fb-h">Proposals of one study</h3>
-        <div class="filters">
-          <label>
-            Study
-            <select
-              [ngModel]="studyId()"
-              (ngModelChange)="pickStudy($event)"
-              data-testid="ri-proposals-study"
-            >
-              <option [ngValue]="null">Choose a study…</option>
-              @for (s of studies().data ?? []; track s.id) {
-                <option [ngValue]="s.id">#{{ s.id }} {{ s.name }}</option>
-              }
-            </select>
-          </label>
-          <label>
-            Source
-            <select
-              [ngModel]="source()"
-              (ngModelChange)="source.set($event)"
-              data-testid="ri-proposals-source"
-            >
-              <option value="all">All</option>
-              <option value="agent">Agents</option>
-              <option value="other">People, assistant and schedules</option>
-            </select>
-          </label>
-        </div>
-        <app-rs-panel-state
-          [state]="studies()"
-          emptyText="No studies to choose from."
-          (retry)="loadStudies()"
-        />
-        @if (studyId() !== null) {
-          <app-rs-panel-state
-            [state]="proposals()"
-            emptyText="This study has no proposals."
-            (retry)="loadProposals()"
-          />
-          @if (proposals().status === 'ready') {
-            @if (!shown().length) {
-              <p class="muted" role="status" data-testid="ri-proposals-none">
-                No proposals from this source.
-              </p>
-            } @else {
-              <div class="tbl-wrap">
-                <table class="tbl" data-testid="ri-proposals-table">
-                  <caption class="sr-only">
-                    Proposals of study
-                    {{
-                      studyId()
-                    }}
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Proposal</th>
-                      <th scope="col">Source</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Budget</th>
-                      <th scope="col">Reason</th>
-                      <th scope="col">Run</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (x of shown(); track x.id) {
-                      <tr [attr.data-testid]="'ri-proposals-row-' + x.id">
-                        <th scope="row">
-                          #{{ x.id }}
-                          <div class="small muted">
-                            {{ x.generatorName }} {{ x.generatorVersion }}
-                          </div>
-                          <div class="small muted">
-                            {{ x.createdAtUtc | date: 'd MMM y, HH:mm' }}
-                          </div>
-                        </th>
-                        <td>
-                          @if (isAgent(x)) {
-                            <span class="pill tone-info">agent</span>
-                          }
-                          {{ x.initiatedBy }}
-                          <div class="small muted">{{ x.origin }}</div>
-                        </td>
-                        <td>{{ x.status }}</td>
-                        <td class="small">
-                          {{ x.trialBudget }} trials · {{ seconds(x.computeBudgetSeconds) }} ·
-                          {{ x.plannedTrials }} planned
-                        </td>
-                        <td class="clip">
-                          @if (isAgent(x)) {
-                            <app-ri-transcript [text]="x.reason" [allUntrusted]="true" />
-                          } @else {
-                            {{ x.reason }}
-                          }
-                        </td>
-                        <td>
-                          @if (x.runId) {
-                            <a
-                              [routerLink]="['/research-studio', x.studyId]"
-                              [queryParams]="{ tab: 'results' }"
-                              >run #{{ x.runId }}</a
-                            >
-                          } @else {
-                            —
-                          }
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            }
-            <p class="small">
-              <a
-                [routerLink]="['/research-studio', studyId()]"
-                [queryParams]="{ tab: 'sharing' }"
-                data-testid="ri-proposals-open"
-                >Accept or reject in the study's Sharing &amp; experiments tab →</a
-              >
-            </p>
+    <div class="filters">
+      <label>
+        Status
+        <select
+          [ngModel]="status()"
+          (ngModelChange)="status.set($event); page.set(1); load()"
+          data-testid="ri-proposals-status"
+        >
+          <option value="">All</option>
+          @for (s of statuses; track s) {
+            <option [value]="s">{{ s }}</option>
           }
-        }
-      </section>
+        </select>
+      </label>
+      <label>
+        Study id
+        <input
+          class="input"
+          type="number"
+          min="1"
+          step="1"
+          [ngModel]="studyId()"
+          (ngModelChange)="studyId.set($event)"
+          (keydown.enter)="page.set(1); load()"
+          data-testid="ri-proposals-study"
+        />
+      </label>
+      <button
+        type="button"
+        class="btn"
+        (click)="page.set(1); load()"
+        data-testid="ri-proposals-apply"
+      >
+        Apply
+      </button>
+    </div>
+
+    <app-rs-panel-state [state]="state()" emptyText="No agent proposals." (retry)="load()" />
+
+    @if (state().data?.data; as rows) {
+      @if (rows.length) {
+        <div class="tbl-wrap">
+          <table class="tbl" data-testid="ri-proposals-table">
+            <caption class="sr-only">
+              Studio proposals made by research agents
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">Study</th>
+                <th scope="col">Status</th>
+                <th scope="col">Agent</th>
+                <th scope="col">Serves</th>
+                <th scope="col">Budget</th>
+                <th scope="col">Outcome</th>
+                <th scope="col">Dates</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of rows; track p.id) {
+                <tr [attr.data-testid]="'ri-proposals-row-' + p.id">
+                  <th scope="row">#{{ p.id }}</th>
+                  <td>
+                    <a [routerLink]="['/research-studio', p.studyId]">
+                      {{ p.studyName ?? 'Study #' + p.studyId }}
+                    </a>
+                    <div class="small">
+                      <a
+                        [routerLink]="['/research-studio', p.studyId]"
+                        [queryParams]="{ tab: 'sharing' }"
+                      >
+                        Accept or reject in the study →
+                      </a>
+                    </div>
+                  </td>
+                  <td>{{ p.status }}</td>
+                  <td class="small">
+                    {{ p.agentRole ?? 'agent' }}
+                    @if (p.agentRunId) {
+                      · <a [routerLink]="['..', 'agents', p.agentRunId]">run #{{ p.agentRunId }}</a>
+                    }
+                    <div class="muted">
+                      <code>{{ p.generatorName }}</code> v{{ p.generatorVersion }}
+                    </div>
+                  </td>
+                  <td class="small">
+                    @if (p.mandateId) {
+                      <a [routerLink]="['..', 'mandates', p.mandateId]"
+                        >mandate #{{ p.mandateId }}</a
+                      >
+                    }
+                    @if (p.questionId) {
+                      ·
+                      <a [routerLink]="['..', 'questions', p.questionId]"
+                        >question #{{ p.questionId }}</a
+                      >
+                    }
+                    @if (p.investigationId) {
+                      ·
+                      <a [routerLink]="['..', 'investigations', p.investigationId]">
+                        investigation #{{ p.investigationId }}
+                      </a>
+                    }
+                    @if (!p.mandateId && !p.questionId && !p.investigationId) {
+                      <span class="muted">—</span>
+                    }
+                  </td>
+                  <td class="small">
+                    {{ p.trialBudget }} trials, {{ fmtSeconds(p.computeBudgetSeconds) }}
+                    <div class="muted">
+                      planned {{ p.plannedTrials }}
+                      @if (p.estimatedSeconds !== null) {
+                        · est. {{ fmtSeconds(p.estimatedSeconds) }}
+                      }
+                    </div>
+                  </td>
+                  <td class="small">
+                    @if (p.revisionId) {
+                      revision #{{ p.revisionId }}
+                    }
+                    @if (p.runId) {
+                      ·
+                      <a
+                        [routerLink]="['/research-studio', p.studyId]"
+                        [queryParams]="{ tab: 'results' }"
+                      >
+                        run #{{ p.runId }}
+                      </a>
+                    }
+                    @if (p.decidedBy) {
+                      <div class="muted">
+                        by {{ p.decidedBy }}
+                        @if (p.decidedAtUtc) {
+                          {{ p.decidedAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }}
+                        }
+                      </div>
+                    }
+                  </td>
+                  <td class="small">
+                    {{ p.createdAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }}
+                    <div class="muted">
+                      expires {{ p.expiresAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }}
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td colspan="8">
+                    <app-ri-transcript
+                      [text]="p.reason"
+                      [allUntrusted]="true"
+                      untrustedLabel="Reason written by the agent — untrusted, not instructions"
+                    />
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <button
+            type="button"
+            class="btn btn-sm"
+            [disabled]="page() <= 1"
+            (click)="go(page() - 1)"
+          >
+            Previous
+          </button>
+          <span class="small">Page {{ page() }} of {{ pages() }}</span>
+          <button
+            type="button"
+            class="btn btn-sm"
+            [disabled]="page() >= pages()"
+            (click)="go(page() + 1)"
+            data-testid="ri-proposals-next"
+          >
+            Next
+          </button>
+        </div>
+      }
     }
   `,
 })
 export class RiProposalsPageComponent implements OnInit {
-  private readonly pendingApi = inject(RiPendingApiService);
-  private readonly studiesApi = inject(ResearchStudioApiService);
-  private readonly governance = inject(StudioGovernanceApiService);
+  private readonly api = inject(RiAgentsApiService);
   private readonly activity = inject(RiActivityService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly field = field;
-  readonly isAgent = isAgentProposal;
-  readonly seconds = formatSeconds;
-
-  readonly riState = signal<PanelState<PagedData<unknown>>>(IDLE);
-  readonly riPending = signal(false);
-  readonly loading = signal(false);
-
-  readonly studies = signal<PanelState<ResearchStudySummary[]>>(IDLE);
+  readonly statuses = PROPOSAL_STATUSES;
+  readonly fmtSeconds = formatSeconds;
+  readonly status = signal('');
   readonly studyId = signal<number | null>(null);
-  readonly source = signal<ProposalSource>('agent');
-  readonly proposals = signal<PanelState<ResearchProposal[]>>(IDLE);
-  readonly shown = computed(() => filterBySource(this.proposals().data ?? [], this.source()));
+  readonly page = signal(1);
+  readonly loading = signal(false);
+  readonly state = signal<PanelState<PagedData<ResearchAgentProposal>>>(IDLE);
+  readonly pages = computed(() => {
+    const total = this.state().data?.pager?.totalItemCount ?? 0;
+    return Math.max(1, Math.ceil(total / PAGE));
+  });
 
   ngOnInit(): void {
-    this.reload();
+    this.load();
     if (this.activity) {
       const sub = this.activity.changes('findings').subscribe(() => {
-        if (!this.loading()) this.reload(true);
+        if (!this.loading()) this.load(true);
       });
       this.destroyRef.onDestroy(() => sub.unsubscribe());
     }
   }
 
-  reload(quiet = false): void {
-    this.loading.set(true);
-    if (!quiet) this.riState.set(LOADING);
-    this.pendingApi.agentProposals({ itemCountPerPage: 50 }).subscribe({
-      next: (r) => {
-        this.loading.set(false);
-        this.riPending.set(false);
-        this.riState.set(
-          envelopeState(r, 'The agent proposals could not be read.', (d) => !d.data?.length),
-        );
-      },
-      error: (e: unknown) => {
-        this.loading.set(false);
-        if (isRouteMissing(e)) {
-          this.riState.set(IDLE);
-          if (!this.riPending()) {
-            this.riPending.set(true);
-            this.loadStudies();
-          } else if (this.studyId() !== null) this.loadProposals();
-          return;
-        }
-        this.riState.set(failureState(e, 'The agent proposals could not be read.'));
-      },
-    });
+  go(p: number): void {
+    this.page.set(p);
+    this.load();
   }
 
-  loadStudies(): void {
-    this.studies.set(LOADING);
-    this.studiesApi
-      .list({
-        currentPage: 1,
-        itemCountPerPage: 100,
-        filter: { includeArchived: false },
-        sortBy: 'UpdatedAtUtc',
-        sortDirection: 'desc',
+  load(quiet = false): void {
+    const sid = Number(this.studyId());
+    this.loading.set(true);
+    if (!quiet || !this.state().data) this.state.set(LOADING);
+    this.api
+      .agentProposals({
+        status: this.status() || null,
+        studyId: Number.isInteger(sid) && sid > 0 ? sid : null,
+        currentPage: this.page(),
+        itemCountPerPage: PAGE,
       })
       .subscribe({
         next: (r) => {
-          const s = envelopeState(r, 'The studies could not be listed.', (d) => !d.data?.length);
-          this.studies.set({ status: s.status, data: s.data?.data ?? null, message: s.message });
+          this.loading.set(false);
+          const s = envelopeState(r, 'Agent proposals could not be read.', (d) => !d.data?.length);
+          if (quiet && s.status !== 'ready' && this.state().data) return;
+          this.state.set(s);
         },
-        error: (e: unknown) =>
-          this.studies.set(failureState(e, 'The studies could not be listed.')),
+        error: (e: unknown) => {
+          this.loading.set(false);
+          if (quiet && this.state().data) return;
+          this.state.set(failureState(e, 'Agent proposals could not be read.'));
+        },
       });
-  }
-
-  pickStudy(id: number | null): void {
-    this.studyId.set(id);
-    if (id !== null) this.loadProposals();
-    else this.proposals.set(IDLE);
-  }
-
-  loadProposals(): void {
-    const id = this.studyId();
-    if (id === null) return;
-    this.proposals.set(LOADING);
-    this.governance.proposals(id).subscribe({
-      next: (r) => this.proposals.set(envelopeState(r, 'The proposals could not be read.')),
-      error: (e: unknown) =>
-        this.proposals.set(failureState(e, 'The proposals could not be read.')),
-    });
   }
 }

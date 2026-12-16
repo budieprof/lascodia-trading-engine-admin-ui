@@ -835,8 +835,12 @@ export class RiFreshnessPageComponent implements OnInit {
     const rows = this.rows();
     if (!rows.length) return;
     const cols = this.months().length;
-    let r = this.focusRow();
-    let c = this.focusCol();
+    // Move from the cell that actually has focus (a click or a re-render may have moved it), else the stored position.
+    const at = (ev.target as HTMLElement | null)?.closest?.(
+      'button[data-row][data-col]',
+    ) as HTMLElement | null;
+    let r = at ? Number(at.dataset['row']) : this.focusRow();
+    let c = at ? Number(at.dataset['col']) : this.focusCol();
     switch (ev.key) {
       case 'ArrowRight':
         c = Math.min(cols - 1, c + 1);

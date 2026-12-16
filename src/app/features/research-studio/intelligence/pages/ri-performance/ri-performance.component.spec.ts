@@ -9,6 +9,7 @@ import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
 import { RiPerformancePageComponent } from './ri-performance.component';
+import { riForecastRecord } from '../../testing/ri-fixtures-final';
 import {
   RI_URL,
   ok,
@@ -24,6 +25,7 @@ const PERF = `${RI_URL}/performance?window=30`;
 const FORECASTS = `${RI_URL}/director/forecasts?currentPage=1&itemCountPerPage=20`;
 const ROLES = `${RI_URL}/agent-roles`;
 const CHANGES = `${RI_URL}/autonomy/changes?take=100`;
+const HISTORY = `${RI_URL}/director/forecast-history?currentPage=1&itemCountPerPage=50`;
 const ROLE = {
   role: 'Researcher',
   templateId: 'ri-researcher-v1',
@@ -89,6 +91,7 @@ describe('RiPerformancePageComponent', () => {
       ]),
     );
     http.expectOne(FORECASTS).flush(ok(paged([])));
+    http.expectOne(HISTORY).flush(ok(paged([])));
     http.expectOne(ROLES).flush(ok([ROLE]));
     http.expectOne(CHANGES).flush(ok([riAutonomyChange()]));
     await render();
@@ -109,6 +112,7 @@ describe('RiPerformancePageComponent', () => {
     setup();
     http.expectOne(PERF).flush(ok([]));
     http.expectOne(FORECASTS).flush(ok(paged([])));
+    http.expectOne(HISTORY).flush(ok(paged([])));
     http.expectOne(ROLES).flush(ok([]));
     http.expectOne(CHANGES).flush(ok([]));
     await render();
@@ -122,12 +126,72 @@ describe('RiPerformancePageComponent', () => {
   it('errors, forbidden and missing routes keep their own states', async () => {
     setup();
     http.expectOne(PERF).flush(refused('boom', '-500'));
-    http.expectOne(FORECASTS).flush(null, { status: 404, statusText: 'Not Found' });
+    http.expectOne(FORECASTS).flush(ok(paged([])));
+    http.expectOne(HISTORY).flush(refused('Unknown phase.', '-11'));
     http.expectOne(ROLES).flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });
     http.expectOne(CHANGES).flush(ok([]));
     await render();
-    expect(q('rs-panel-error')!.textContent).toContain('boom');
-    expect(q('ri-pending')!.textContent).toContain('feat/ri-b1');
+    expect(el.querySelectorAll('[data-testid="rs-panel-error"]').length).toBe(2);
+    expect(el.textContent).toContain('Unknown phase.');
     expect(q('rs-panel-forbidden')).not.toBeNull();
+    expect(q('ri-pending')).toBeNull();
+  });
+
+  it('the Director forecast history: predicted vs actual, durability, phase and awaiting filters, paging', async () => {
+    setup();
+    http.expectOne(PERF).flush(ok([]));
+    http.expectOne(FORECASTS).flush(ok(paged([])));
+    http.expectOne(HISTORY).flush(
+      ok(
+        paged(
+          [
+            riForecastRecord(),
+            riForecastRecord({
+              id: 302,
+              phase: 'LaterEvidence',
+              actualComputeSeconds: 5400,
+              priorDecisionRetained: false,
+              durability: 'Overturned',
+            }),
+          ],
+          120,
+          1,
+          50,
+        ),
+      ),
+    );
+    http.expectOne(ROLES).flush(ok([]));
+    http.expectOne(CHANGES).flush(ok([]));
+    await render();
+    const first = q('ri-performance-hist-301')!;
+    expect(first.textContent).toContain('35 %');
+    expect(first.textContent).toContain('selected');
+    expect(first.querySelector('a')!.getAttribute('href')).toBe('/investigations/21');
+    const later = q('ri-performance-hist-302')!;
+    expect(later.textContent).toContain('Overturned');
+    expect(later.querySelector('.tone-bad')).not.toBeNull();
+    typeInto(q('ri-performance-phase'), 'Closure');
+    await render();
+    http
+      .expectOne(
+        `${RI_URL}/director/forecast-history?phase=Closure&currentPage=1&itemCountPerPage=50`,
+      )
+      .flush(ok(paged([riForecastRecord({ phase: 'Closure' })], 120, 1, 50)));
+    await render();
+    (q('ri-performance-awaiting') as HTMLInputElement).click();
+    await render();
+    http
+      .expectOne(
+        `${RI_URL}/director/forecast-history?phase=Closure&awaitingEvidence=true&currentPage=1&itemCountPerPage=50`,
+      )
+      .flush(ok(paged([riForecastRecord({ phase: 'Closure' })], 120, 1, 50)));
+    await render();
+    q('ri-performance-history-next')!.click();
+    http
+      .expectOne(
+        `${RI_URL}/director/forecast-history?phase=Closure&awaitingEvidence=true&currentPage=2&itemCountPerPage=50`,
+      )
+      .flush(ok(paged([], 120, 2, 50)));
+    await render();
   });
 });

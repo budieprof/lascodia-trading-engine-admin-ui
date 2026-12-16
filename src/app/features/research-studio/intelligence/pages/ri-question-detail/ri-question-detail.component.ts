@@ -27,8 +27,7 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiPendingComponent } from '../../components/ri-pending/ri-pending.component';
-import { evidenceLabel, evidenceTone, isRouteMissing } from '../../model/ri-logic';
+import { evidenceLabel, evidenceTone } from '../../model/ri-logic';
 import { relationGroups } from '../../model/ri-memory';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService, RiMemoryApiService } from '../../services/ri-api.service';
@@ -54,7 +53,6 @@ import type {
     RefreshButtonComponent,
     PanelStateComponent,
     ReasonDialogComponent,
-    RiPendingComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
@@ -81,11 +79,7 @@ import type {
       </p>
     }
 
-    @if (pendingRoute()) {
-      <app-ri-pending detail="questions are not published yet." waitsOn="feat/ri-a2" />
-    } @else {
-      <app-rs-panel-state [state]="state()" (retry)="load()" />
-    }
+    <app-rs-panel-state [state]="state()" (retry)="load()" />
 
     @if (question(); as x) {
       <section class="panel" aria-labelledby="ri-question-h" data-testid="ri-question-main">
@@ -243,15 +237,11 @@ import type {
 
       <section class="panel" aria-labelledby="ri-question-f-h">
         <h3 id="ri-question-f-h">Findings ({{ x.findingCount }})</h3>
-        @if (findingsPending()) {
-          <app-ri-pending detail="findings are not published yet." waitsOn="feat/ri-a2" />
-        } @else {
-          <app-rs-panel-state
-            [state]="findings()"
-            emptyText="No findings yet."
-            (retry)="loadFindings()"
-          />
-        }
+        <app-rs-panel-state
+          [state]="findings()"
+          emptyText="No findings yet."
+          (retry)="loadFindings()"
+        />
         @if (findings().data?.data?.length) {
           <ul class="plain" data-testid="ri-question-findings">
             @for (f of findings().data!.data; track f.id) {
@@ -269,15 +259,11 @@ import type {
 
       <section class="panel" aria-labelledby="ri-question-i-h">
         <h3 id="ri-question-i-h">Investigations</h3>
-        @if (investigationsPending()) {
-          <app-ri-pending detail="investigations are not published yet." waitsOn="feat/ri-b1" />
-        } @else {
-          <app-rs-panel-state
-            [state]="investigations()"
-            emptyText="No investigation yet."
-            (retry)="loadInvestigations()"
-          />
-        }
+        <app-rs-panel-state
+          [state]="investigations()"
+          emptyText="No investigation yet."
+          (retry)="loadInvestigations()"
+        />
         @if (investigations().data?.data?.length) {
           <ul class="plain" data-testid="ri-question-investigations">
             @for (i of investigations().data!.data; track i.id) {
@@ -294,15 +280,11 @@ import type {
 
       <section class="panel" aria-labelledby="ri-question-l-h">
         <h3 id="ri-question-l-h">Links</h3>
-        @if (linksPending()) {
-          <app-ri-pending detail="links are not published yet." waitsOn="feat/ri-a2" />
-        } @else {
-          <app-rs-panel-state
-            [state]="links()"
-            emptyText="No links recorded."
-            (retry)="loadLinks()"
-          />
-        }
+        <app-rs-panel-state
+          [state]="links()"
+          emptyText="No links recorded."
+          (retry)="loadLinks()"
+        />
         @for (g of groups(); track g.relation) {
           <h4 [class.tone-bad]="g.contradicts">{{ g.relation }} ({{ g.items.length }})</h4>
           <ul class="plain">
@@ -365,16 +347,12 @@ export class RiQuestionDetailPageComponent implements OnInit {
   readonly state = signal<PanelState<ResearchQuestion>>(IDLE);
   readonly question = computed(() => this.state().data);
   readonly loading = signal(false);
-  readonly pendingRoute = signal(false);
   readonly canReview = computed(() => this.auth.hasPermission('intel.review'));
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
 
   readonly findings = signal<PanelState<PagedData<ResearchFindingSummary>>>(IDLE);
-  readonly findingsPending = signal(false);
   readonly investigations = signal<PanelState<PagedData<ResearchInvestigation>>>(IDLE);
-  readonly investigationsPending = signal(false);
   readonly links = signal<PanelState<ResearchLink[]>>(IDLE);
-  readonly linksPending = signal(false);
   readonly groups = computed(() => relationGroups(this.links().data ?? [], 'Question', this.id()));
 
   readonly closing = signal(false);
@@ -425,11 +403,6 @@ export class RiQuestionDetailPageComponent implements OnInit {
       },
       error: (e: unknown) => {
         this.loading.set(false);
-        if (isRouteMissing(e)) {
-          this.pendingRoute.set(true);
-          this.state.set(IDLE);
-          return;
-        }
         if (quiet && this.question()) return;
         this.state.set(failureState(e, 'The question could not be read.'));
       },
@@ -441,7 +414,6 @@ export class RiQuestionDetailPageComponent implements OnInit {
     this.read(
       this.memory.findings({ questionId: this.id(), currentOnly: true, itemCountPerPage: 50 }),
       this.findings,
-      this.findingsPending,
       'The findings could not be read.',
     );
   }
@@ -451,25 +423,18 @@ export class RiQuestionDetailPageComponent implements OnInit {
     this.read(
       this.agents.investigations({ questionId: this.id(), itemCountPerPage: 50 }),
       this.investigations,
-      this.investigationsPending,
       'The investigations could not be read.',
     );
   }
 
   loadLinks(): void {
     if (!this.valid()) return;
-    this.read(
-      this.memory.links('Question', this.id()),
-      this.links,
-      this.linksPending,
-      'The links could not be read.',
-    );
+    this.read(this.memory.links('Question', this.id()), this.links, 'The links could not be read.');
   }
 
   private read<T>(
     call: Observable<ResponseData<T>>,
     target: WritableSignal<PanelState<T>>,
-    pending: WritableSignal<boolean>,
     fallback: string,
   ): void {
     target.set(LOADING);
@@ -481,11 +446,6 @@ export class RiQuestionDetailPageComponent implements OnInit {
           ),
         ),
       error: (e: unknown) => {
-        if (isRouteMissing(e)) {
-          pending.set(true);
-          target.set(IDLE);
-          return;
-        }
         target.set(failureState(e, fallback));
       },
     });

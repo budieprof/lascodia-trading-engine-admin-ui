@@ -26,15 +26,8 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiPendingComponent } from '../../components/ri-pending/ri-pending.component';
 import { RiTypedConfirmComponent } from '../../components/ri-typed-confirm/ri-typed-confirm.component';
-import {
-  isRouteMissing,
-  isVersionConflict,
-  prettyJson,
-  typedMatches,
-  type Tone,
-} from '../../model/ri-logic';
+import { isVersionConflict, prettyJson, typedMatches, type Tone } from '../../model/ri-logic';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiDeployApiService } from '../../services/ri-deploy-api.service';
 import {
@@ -47,10 +40,7 @@ import {
   type ResearchHandoff,
 } from '../../types/ri-deploy.types';
 
-const WAITS = 'feat/ri-c (wave C merge)';
-
-/** A wave C read: a route the deployed engine does not serve yet is `pending`, never an error. */
-type Read<T> = PanelState<T> | { status: 'pending'; data: null; message: null };
+type Read<T> = PanelState<T>;
 
 type Pending =
   | { kind: 'halt'; handoff: ResearchHandoff }
@@ -105,7 +95,6 @@ export function confirmationTone(s: string): Tone {
     RouterLink,
     PanelStateComponent,
     ReasonDialogComponent,
-    RiPendingComponent,
     RiTypedConfirmComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
@@ -153,14 +142,7 @@ export function confirmationTone(s: string): Tone {
           Show
         </button>
       </div>
-      @if (status().status === 'pending') {
-        <app-ri-pending
-          detail="the deployment status is not served by this engine yet."
-          [waitsOn]="waits"
-        />
-      } @else {
-        <app-rs-panel-state [state]="$any(status())" (retry)="loadStatus()" />
-      }
+      <app-rs-panel-state [state]="status()" (retry)="loadStatus()" />
       @if (statusData(); as s) {
         <dl class="kv" data-testid="ri-deploy-status">
           <dt>Research deployment</dt>
@@ -310,18 +292,11 @@ export function confirmationTone(s: string): Tone {
           </select>
         </label>
       </div>
-      @if (confirmations().status === 'pending') {
-        <app-ri-pending
-          detail="holdout-protocol confirmations are not served by this engine yet."
-          [waitsOn]="waits"
-        />
-      } @else {
-        <app-rs-panel-state
-          [state]="$any(confirmations())"
-          emptyText="No confirmation has run yet."
-          (retry)="loadConfirmations()"
-        />
-      }
+      <app-rs-panel-state
+        [state]="confirmations()"
+        emptyText="No confirmation has run yet."
+        (retry)="loadConfirmations()"
+      />
       @if (confirmations().data?.data; as rows) {
         @if (rows.length) {
           <div class="tbl-wrap">
@@ -439,18 +414,11 @@ export function confirmationTone(s: string): Tone {
         </label>
         <a routerLink="/strategies" data-testid="ri-deployment-strategies-link">All strategies →</a>
       </div>
-      @if (handoffs().status === 'pending') {
-        <app-ri-pending
-          detail="candidate handoffs are not served by this engine yet."
-          [waitsOn]="waits"
-        />
-      } @else {
-        <app-rs-panel-state
-          [state]="$any(handoffs())"
-          emptyText="No candidate has been handed off yet."
-          (retry)="loadHandoffs()"
-        />
-      }
+      <app-rs-panel-state
+        [state]="handoffs()"
+        emptyText="No candidate has been handed off yet."
+        (retry)="loadHandoffs()"
+      />
       @if (handoffs().data?.data; as rows) {
         @for (h of rows; track h.id) {
           <article
@@ -565,18 +533,11 @@ export function confirmationTone(s: string): Tone {
               {{ openAcc() === h.id ? 'Hide' : 'Show' }} accountability records
             </button>
             @if (openAcc() === h.id) {
-              @if (accountability().status === 'pending') {
-                <app-ri-pending
-                  detail="accountability records are not served by this engine yet."
-                  [waitsOn]="waits"
-                />
-              } @else {
-                <app-rs-panel-state
-                  [state]="$any(accountability())"
-                  emptyText="No accountability record yet (too few trades, or not live)."
-                  (retry)="toggleAccountability(h, true)"
-                />
-              }
+              <app-rs-panel-state
+                [state]="accountability()"
+                emptyText="No accountability record yet (too few trades, or not live)."
+                (retry)="toggleAccountability(h, true)"
+              />
               @if (accountability().data?.data; as acc) {
                 @if (acc.length) {
                   <div class="tbl-wrap">
@@ -664,7 +625,6 @@ export class RiDeployWaveCComponent implements OnInit {
   private readonly activity = inject(RiActivityService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly waits = WAITS;
   readonly reasonMin = DEPLOY_REASON_MIN;
   readonly reasonMax = DEPLOY_REASON_MAX;
   readonly confirmationStatuses = CONFIRMATION_STATUSES;
@@ -780,7 +740,6 @@ export class RiDeployWaveCComponent implements OnInit {
         target.set(s);
       },
       error: (e: unknown) => {
-        if (isRouteMissing(e)) return target.set({ status: 'pending', data: null, message: null });
         if (quiet && target().data) return;
         target.set(failureState<T>(e, fallback));
       },

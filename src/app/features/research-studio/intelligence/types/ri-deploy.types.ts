@@ -1,6 +1,6 @@
 /**
  * Research Intelligence wave C — RI-7 autonomous confirmation and deployment (plan §7.3, FR-20..FR-23). Copied field for
- * field from engine `feat/ri-c` (checked against its commit 28eb1d076, a pre-migration checkpoint):
+ * field from engine `feat/ri` 404f9067b (final for this release):
  * `API/Controllers/v1/ResearchIntelligenceDeploymentController.cs`, `Application/ResearchIntelligence/Deployment/
  * ResearchDeploymentApi.cs` (DTOs + validators), `Domain/Enums/ResearchIntelligenceDeploymentEnums.cs`. Enum values travel
  * as their C# names; every property is camelCase. `StrategyGenerationSource.ResearchIntelligence = 10` on that branch.

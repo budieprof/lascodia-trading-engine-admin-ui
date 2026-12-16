@@ -89,22 +89,20 @@ describe('RiDeployWaveCComponent (engine wave C)', () => {
     typeInto(q('ri-deploy-account'), '27');
     await render();
     q('ri-deploy-account-apply')!.click();
-    http
-      .expectOne(`${STATUS}?tradingAccountId=27`)
-      .flush(
-        ok(
-          riDeployStatus({
-            tradingAccountId: 27,
-            accountCaps: {
-              riskSharePct: 5,
-              initialLotCap: 0.01,
-              initialLotCapDays: 20,
-              drawdownAutoPause: true,
-              source: 'policy+config',
-            },
-          }),
-        ),
-      );
+    http.expectOne(`${STATUS}?tradingAccountId=27`).flush(
+      ok(
+        riDeployStatus({
+          tradingAccountId: 27,
+          accountCaps: {
+            riskSharePct: 5,
+            initialLotCap: 0.01,
+            initialLotCapDays: 20,
+            drawdownAutoPause: true,
+            source: 'policy+config',
+          },
+        }),
+      ),
+    );
     await render();
     expect(q('ri-deploy-account-caps')!.textContent).toContain('policy+config');
   });
@@ -113,16 +111,14 @@ describe('RiDeployWaveCComponent (engine wave C)', () => {
     setup();
     await flushAll();
     (q('ri-deploy-conf-5')!.querySelector('button') as HTMLButtonElement).click();
-    http
-      .expectOne(`${RI_URL}/confirmations/5`)
-      .flush(
-        ok(
-          riConfirmation({
-            preconditions: { criticClear: true },
-            result: { brierSkillDiff: 0.014 },
-          }),
-        ),
-      );
+    http.expectOne(`${RI_URL}/confirmations/5`).flush(
+      ok(
+        riConfirmation({
+          preconditions: { criticClear: true },
+          result: { brierSkillDiff: 0.014 },
+        }),
+      ),
+    );
     await render();
     expect(q('ri-deploy-conf-detail')!.textContent).toContain('criticClear');
     q('ri-deploy-acc-toggle-7')!.click();
@@ -135,14 +131,16 @@ describe('RiDeployWaveCComponent (engine wave C)', () => {
     expect(acc.querySelector('.tone-bad')).not.toBeNull();
   });
 
-  it('a route the running engine does not serve is "not available yet", per section', async () => {
+  it('every section keeps its own failure state (a 404 is not-found, never "not available yet")', async () => {
     setup();
     http.expectOne(STATUS).flush(null, { status: 404, statusText: 'Not Found' });
     http.expectOne(CONFS).flush(refused('boom', '-500'));
-    http.expectOne(HANDS).flush(null, { status: 404, statusText: 'Not Found' });
+    http.expectOne(HANDS).flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });
     await render();
-    expect(el.querySelectorAll('[data-testid="ri-pending"]').length).toBe(2);
+    expect(q('rs-panel-notFound')).not.toBeNull();
     expect(q('rs-panel-error')!.textContent).toContain('boom');
+    expect(q('rs-panel-forbidden')).not.toBeNull();
+    expect(el.textContent).not.toMatch(/not available yet|feat\/ri/);
   });
 
   it('halting one strategy needs intel.mandate, a 10+ character reason and HALT', async () => {

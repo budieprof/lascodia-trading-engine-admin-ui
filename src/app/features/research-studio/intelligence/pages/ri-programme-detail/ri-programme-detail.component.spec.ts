@@ -29,8 +29,8 @@ describe('RiProgrammeDetailPageComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  /** Answers every pending read; `missingB1` answers the B1 routes with a plain 404 (route absent). */
-  function flushReads(programme: object = ok(riProgramme()), missingB1 = false): void {
+  /** Answers every outstanding read; `failB1` answers the B1 routes with a plain 404 (an ordinary error now). */
+  function flushReads(programme: object = ok(riProgramme()), failB1 = false): void {
     for (let round = 0; round < 3; round++)
       for (const r of h.http.match(() => true)) {
         const p = path(r.request.url);
@@ -38,7 +38,7 @@ describe('RiProgrammeDetailPageComponent', () => {
         else if (p === '/mandates/12') r.flush(ok(riMandate()));
         else if (p === '/mandates/list') r.flush(ok(paged([riMandate()])));
         else if (p === '/triggers/list' || p === '/investigations/list') {
-          if (missingB1) r.flush(null, { status: 404, statusText: 'Not Found' });
+          if (failB1) r.flush(null, { status: 404, statusText: 'Not Found' });
           else if (p === '/triggers/list') r.flush(ok(paged([])));
           else r.flush(ok(paged([riInvestigation()])));
         } else if (p === '/autonomy/changes')
@@ -53,7 +53,10 @@ describe('RiProgrammeDetailPageComponent', () => {
     flushReads();
     await h.render();
     expect(h.q('ri-programme-detail')!.textContent).toContain('EURUSD H1 edge programme');
+    expect(h.q('ri-programme-watches')!.textContent).toContain('EURUSD · every 24 h');
     expect(h.q('ri-programme-triggers-json')!.textContent).toContain('"cadenceHours": 24');
+    expect(h.q('ri-programme-state')!.textContent).toContain('Last triggered 2026-12-16 06:00 UTC');
+    expect(h.q('ri-programme-detail')!.textContent).toContain('eurusd-h1');
     expect(h.q('ri-budget')).not.toBeNull();
     expect(h.q('ri-programme-mandates')!.textContent).toContain('#12');
     expect(h.q('ri-programme-investigations')!.textContent).toContain('Compression vs momentum');
@@ -63,12 +66,38 @@ describe('RiProgrammeDetailPageComponent', () => {
     expect(h.q('ri-programme-pause')).toBeNull();
   });
 
-  it('B1 routes that do not exist yet are "not available", not errors', async () => {
+  it('triggers and investigations are served: a 404 there is an ordinary failure state', async () => {
     h = await bootAt(ROUTES, '/ri/programmes/3', ['intel.read']);
     flushReads(ok(riProgramme()), true);
     await h.render();
-    expect(h.el().querySelectorAll('[data-testid="ri-pending"]').length).toBe(2);
-    expect(h.q('rs-panel-error')).toBeNull();
+    expect(h.q('ri-pending')).toBeNull();
+    expect(
+      h.el().querySelectorAll('[data-testid="rs-panel-notFound"], [data-testid="rs-panel-error"]')
+        .length,
+    ).toBe(2);
+  });
+
+  it("a person's pause is shown apart from idle dormancy; no watches is said in words", async () => {
+    h = await bootAt(ROUTES, '/ri/programmes/3', ['intel.read']);
+    flushReads(
+      ok(
+        riProgramme({
+          status: 'Dormant',
+          pausedAtUtc: '2026-12-16T09:00:00Z',
+          pausedBy: 'owner@house',
+          dormantSinceUtc: '2026-12-16T09:00:00Z',
+          recoveredAtUtc: '2026-12-16T01:00:00Z',
+          watchesJson: '[]',
+          definitionKey: null,
+        }),
+      ),
+    );
+    await h.render();
+    const state = h.q('ri-programme-state')!.textContent!;
+    expect(state).toContain('Paused by owner@house at 2026-12-16 09:00 UTC');
+    expect(state).not.toContain('Dormant (idle)');
+    expect(state).toContain('Recovered after a restart');
+    expect(h.q('ri-programme-no-watches')).not.toBeNull();
   });
 
   it('a missing programme is "not found"', async () => {
@@ -119,10 +148,52 @@ describe('RiProgrammeDetailPageComponent', () => {
     const put = h.http.expectOne(`${RI_URL}/programmes/3`);
     expect(put.request.method).toBe('PUT');
     expect(put.request.body).toMatchObject({ expectedVersion: 2, name: 'Renamed', mandateId: 12 });
+    // Watches untouched: null = the engine keeps them.
+    expect(put.request.body.watches).toBeNull();
     put.flush(refused('The programme changed since it was read (version conflict).', '-409'));
     await h.render();
     flushReads();
     await h.render();
     expect(h.q('ri-programme-notice')!.textContent).toContain('changed since this page loaded');
+  });
+
+  it('an edited watch is sent; an unchanged one is not', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes/3', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    h.q('ri-programme-edit-open')!.click();
+    await h.render();
+    expect((h.q('ri-programme-edit-watches-symbols-0') as HTMLInputElement).value).toBe('EURUSD');
+    typeInto(h.q('ri-programme-edit-watches-hours-0'), '0');
+    await h.render();
+    expect(h.q('ri-programme-edit-watches-problems')!.textContent).toContain('every 1–8760 hours');
+    expect((h.q('ri-programme-edit-send') as HTMLButtonElement).disabled).toBe(true);
+    typeInto(h.q('ri-programme-edit-watches-hours-0'), '12');
+    h.q('ri-programme-edit-watches-add')!.click();
+    await h.render();
+    h.q('ri-programme-edit-watches-remove-1')!.click();
+    await h.render();
+    h.q('ri-programme-edit-send')!.click();
+    await h.render();
+    h.button('Save')!.click();
+    await h.render();
+    const put = h.http.expectOne(`${RI_URL}/programmes/3`);
+    expect(put.request.body.watches).toEqual([
+      {
+        kind: 'Periodic',
+        symbols: ['EURUSD'],
+        timeframe: null,
+        family: null,
+        studyIds: [],
+        strategyIds: [],
+        sources: [],
+        everyHours: 12,
+        note: null,
+      },
+    ]);
+    put.flush(ok(riProgramme({ version: 3 }), 'Programme saved.'));
+    await h.render();
+    flushReads();
+    await h.render();
   });
 });

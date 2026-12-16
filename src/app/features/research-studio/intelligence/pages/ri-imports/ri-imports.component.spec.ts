@@ -64,12 +64,12 @@ describe('RiImportsPageComponent (import review queue)', () => {
     expect(el.textContent).toContain('intel.review');
   });
 
-  it('pending on a missing route, empty, error, not-found', async () => {
+  it('a plain 404 is not-found (never "not available yet"), empty, error, not-found', async () => {
     setup('intel.read');
     http.expectOne(isList).flush(null, { status: 404, statusText: 'Not Found' });
     await render();
-    expect(q('ri-pending')!.textContent).toContain('feat/ri-a2');
-    expect(q('rs-panel-error')).toBeNull();
+    expect(q('ri-pending')).toBeNull();
+    expect(q('rs-panel-notFound')).not.toBeNull();
     fixture.destroy();
     TestBed.resetTestingModule();
     setup('intel.read');

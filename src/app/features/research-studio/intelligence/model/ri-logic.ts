@@ -4,8 +4,6 @@
  * checks that MIRROR the engine's validators (`ResearchMandateLifecycle`, `UpdateResearchPolicyCommandValidator`), the
  * dependency grouping and which views a realtime activity concerns. Nothing here talks to the engine.
  */
-import { HttpErrorResponse } from '@angular/common/http';
-
 import {
   AUTONOMY_LEVELS,
   PERFORMANCE_METRICS,
@@ -16,7 +14,6 @@ import {
   type MandateSpec,
   type ResearchActivityEvent,
   type ResearchBudget,
-  type ResearchFinding,
   type ResearchMandate,
   type ResearchPerformanceRecord,
   type ResearchPolicy,
@@ -45,16 +42,6 @@ export function prettyJson(value: unknown): string {
     return parsed === null ? value : JSON.stringify(parsed, null, 2);
   }
   return JSON.stringify(value, null, 2);
-}
-
-/**
- * A ROUTE the engine does not publish yet: HTTP 404 WITHOUT an engine envelope. A `-14` envelope is "not found, or not
- * visible" (the row), which is a different answer and keeps its own state.
- */
-export function isRouteMissing(err: unknown): boolean {
-  if (!(err instanceof HttpErrorResponse) || err.status !== 404) return false;
-  const body = err.error as { responseCode?: unknown } | null;
-  return !(body && typeof body === 'object' && typeof body.responseCode === 'string');
 }
 
 /** The engine's version-conflict answer (`-409`, or a `-11` that says the row changed since it was read). */
@@ -555,6 +542,11 @@ export function linkTarget(kind: string, id: number | string): LinkTarget {
       return { text, route: ['/strategies', id] };
     case 'binding':
       return { text, route: ['/research-studio/bindings'] };
+    case 'proposal':
+      return { text, route: [INTEL, 'proposals'] };
+    case 'handoff':
+    case 'confirmation':
+      return { text, route: [INTEL, 'deployment'] };
     case 'registration':
       return { text, route: [INTEL, 'freshness'] };
     default:
@@ -900,6 +892,39 @@ export const POLICY_FIELDS: readonly PolicyField[] = [
     max: 3650,
     unit: 'days',
   },
+  // B1: the daily briefing's local hour (rendered as a 0–23 select).
+  { key: 'briefingLocalHour', label: 'Briefing hour (local)', min: 0, max: 23, unit: 'h' },
+  // RI-7 (wave C): holdout.confirm's threshold and the research-origin risk caps.
+  {
+    key: 'confirmationMinDeflatedSignificance',
+    label: 'Confirmation: minimum deflated significance',
+    min: 0.5,
+    max: 0.9999,
+    step: 0.0001,
+  },
+  {
+    key: 'researchRiskSharePct',
+    label: 'Research strategies: share of account risk',
+    min: 0,
+    max: 100,
+    step: 0.5,
+    unit: '%',
+  },
+  {
+    key: 'researchInitialLotCap',
+    label: 'Research strategies: initial lot cap',
+    min: 0,
+    max: 100,
+    step: 0.01,
+    unit: 'lot',
+  },
+  {
+    key: 'researchInitialLotCapDays',
+    label: 'Initial lot cap for the first live days',
+    min: 0,
+    max: 3650,
+    unit: 'days',
+  },
 ];
 
 export interface PolicyDraft {
@@ -909,6 +934,9 @@ export interface PolicyDraft {
   allowedInstruments: string;
   allowedFamilies: string;
   promotionCriteriaJson: string;
+  /** IANA zone of the daily briefing (the engine refuses an unknown one; the console checks it is not empty). */
+  briefingTimeZoneId: string;
+  researchDrawdownAutoPause: boolean;
 }
 
 export function draftFromPolicy(p: ResearchPolicy): PolicyDraft {
@@ -923,6 +951,8 @@ export function draftFromPolicy(p: ResearchPolicy): PolicyDraft {
     allowedInstruments: (p.allowedInstruments ?? []).join(', '),
     allowedFamilies: (p.allowedFamilies ?? []).join(', '),
     promotionCriteriaJson: p.promotionCriteriaJson ?? '',
+    briefingTimeZoneId: p.briefingTimeZoneId ?? 'UTC',
+    researchDrawdownAutoPause: !!p.researchDrawdownAutoPause,
   };
 }
 
@@ -1004,52 +1034,22 @@ export function policyDiff(
       after: crit ? 'custom' : 'defaults',
     });
   }
+  const tz = (d.briefingTimeZoneId ?? '').trim();
+  if (!tz) problems.push('Briefing time zone: give an IANA zone (e.g. Europe/London) or UTC.');
+  else if (tz.length > 64) problems.push('Briefing time zone is longer than 64 characters.');
+  if (tz && tz !== (p.briefingTimeZoneId ?? 'UTC')) {
+    body.briefingTimeZoneId = tz;
+    changes.push({ label: 'Briefing time zone', before: p.briefingTimeZoneId ?? 'UTC', after: tz });
+  }
+  if (d.researchDrawdownAutoPause !== !!p.researchDrawdownAutoPause) {
+    body.researchDrawdownAutoPause = d.researchDrawdownAutoPause;
+    changes.push({
+      label: 'Research strategies: drawdown auto-pause',
+      before: p.researchDrawdownAutoPause ? 'on' : 'off',
+      after: d.researchDrawdownAutoPause ? 'on' : 'off',
+    });
+  }
   return { body, changes, problems };
-}
-
-// ─────────────────────────────── dependencies ───────────────────────────────
-
-export interface DependencySourceGroup {
-  key: string;
-  sourceKind: string;
-  sourceKey: string;
-  findings: {
-    id: number;
-    statement: string;
-    evidenceState: string;
-    path: string;
-    reason: string;
-    raisedAtUtc: string;
-  }[];
-}
-
-/** Open dependency flags grouped by what raised them (a corrected feed / quarantine / invalidated finding …). */
-export function groupBySource(findings: readonly ResearchFinding[]): DependencySourceGroup[] {
-  const groups = new Map<string, DependencySourceGroup>();
-  for (const f of findings)
-    for (const fl of f.flags ?? []) {
-      if (fl.clearedAtUtc) continue;
-      const key = `${fl.sourceKind}|${fl.sourceKey}`;
-      const g = groups.get(key) ?? {
-        key,
-        sourceKind: String(fl.sourceKind),
-        sourceKey: fl.sourceKey,
-        findings: [],
-      };
-      if (!g.findings.some((x) => x.id === f.id))
-        g.findings.push({
-          id: f.id,
-          statement: f.statement,
-          evidenceState: String(f.evidenceState),
-          path: fl.path,
-          reason: fl.reason,
-          raisedAtUtc: fl.raisedAtUtc,
-        });
-      groups.set(key, g);
-    }
-  return [...groups.values()].sort(
-    (a, b) => b.findings.length - a.findings.length || a.key.localeCompare(b.key),
-  );
 }
 
 // ─────────────────────────────── realtime ───────────────────────────────
@@ -1092,6 +1092,10 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
     case 'question':
     case 'memory':
       return ['findings', 'briefing'];
+    case 'investigation':
+    case 'critique':
+    case 'director':
+      return ['briefing', 'performance', 'findings'];
     case 'import':
       return ['imports'];
     case 'briefing':

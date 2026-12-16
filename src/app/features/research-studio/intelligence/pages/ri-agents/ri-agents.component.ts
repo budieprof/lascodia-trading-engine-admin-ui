@@ -24,7 +24,6 @@ import {
   failureState,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiPendingComponent } from '../../components/ri-pending/ri-pending.component';
 import {
   actionCost,
   compactNumber,
@@ -32,7 +31,6 @@ import {
   decisionTone,
   formatSeconds,
   isRefusal,
-  isRouteMissing,
   levelLabel,
   runTone,
 } from '../../model/ri-logic';
@@ -73,7 +71,6 @@ function positiveInt(v: string | null): number | null {
     RouterLink,
     RefreshButtonComponent,
     PanelStateComponent,
-    RiPendingComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
@@ -383,56 +380,47 @@ function positiveInt(v: string | null): number | null {
 
       <section class="panel" aria-labelledby="ri-agents-roles-h" data-testid="ri-agents-roles">
         <h3 id="ri-agents-roles-h">Agent roles</h3>
-        @if (rolesPending()) {
-          <app-ri-pending
-            detail="the engine does not publish the role catalogue yet."
-            waitsOn="feat/ri-b1"
-          />
-        } @else {
-          <app-rs-panel-state
-            [state]="roleCatalog()"
-            emptyText="No roles defined."
-            (retry)="loadRoles()"
-          />
-          @if (roleCatalog().data; as rs) {
-            <div class="tbl-wrap">
-              <table class="tbl">
-                <caption class="sr-only">
-                  Agent roles
-                </caption>
-                <thead>
+        <app-rs-panel-state
+          [state]="roleCatalog()"
+          emptyText="No roles defined."
+          (retry)="loadRoles()"
+        />
+        @if (roleCatalog().data; as rs) {
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <caption class="sr-only">
+                Agent roles
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Role</th>
+                  <th scope="col">Prompt</th>
+                  <th scope="col">Model tier</th>
+                  <th scope="col">Tools</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of rs; track r.role) {
                   <tr>
-                    <th scope="col">Role</th>
-                    <th scope="col">Prompt</th>
-                    <th scope="col">Model tier</th>
-                    <th scope="col">Tools</th>
+                    <th scope="row">
+                      {{ r.role }}
+                      @if (r.identityLevel) {
+                        <span class="muted small">({{ r.identityLevel }})</span>
+                      }
+                    </th>
+                    <td class="small">
+                      <code>{{ r.templateId }}</code> {{ r.promptVersion }}
+                    </td>
+                    <td class="small">{{ r.deepTier ? 'deep' : 'quick' }} · {{ r.llmPurpose }}</td>
+                    <td class="small">
+                      {{ r.allowedTools.length }} allowed ·
+                      {{ r.deliverableTools.join(', ') || '—' }}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  @for (r of rs; track r.role) {
-                    <tr>
-                      <th scope="row">
-                        {{ r.role }}
-                        @if (r.identityLevel) {
-                          <span class="muted small">({{ r.identityLevel }})</span>
-                        }
-                      </th>
-                      <td class="small">
-                        <code>{{ r.templateId }}</code> {{ r.promptVersion }}
-                      </td>
-                      <td class="small">
-                        {{ r.deepTier ? 'deep' : 'quick' }} · {{ r.llmPurpose }}
-                      </td>
-                      <td class="small">
-                        {{ r.allowedTools.length }} allowed ·
-                        {{ r.deliverableTools.join(', ') || '—' }}
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          }
+                }
+              </tbody>
+            </table>
+          </div>
         }
       </section>
     </div>
@@ -489,7 +477,6 @@ export class RiAgentsPageComponent implements OnInit {
   readonly actions = signal<PanelState<PagedData<ResearchAgentAction>>>(IDLE);
   readonly identities = signal<PanelState<ResearchIdentity[]>>(IDLE);
   readonly roleCatalog = signal<PanelState<ResearchRole[]>>(IDLE);
-  readonly rolesPending = signal(false);
   readonly refreshing = computed(
     () =>
       this.runs().status === 'loading' ||
@@ -597,15 +584,9 @@ export class RiAgentsPageComponent implements OnInit {
 
   loadRoles(): void {
     this.roleCatalog.set(LOADING);
-    this.rolesPending.set(false);
     this.agentsApi.roles().subscribe({
       next: (r) => this.roleCatalog.set(envelopeState(r, 'The roles could not be read.')),
       error: (e: unknown) => {
-        if (isRouteMissing(e)) {
-          this.rolesPending.set(true);
-          this.roleCatalog.set(IDLE);
-          return;
-        }
         this.roleCatalog.set(failureState(e, 'The roles could not be read.'));
       },
     });

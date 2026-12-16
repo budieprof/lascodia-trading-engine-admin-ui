@@ -37,6 +37,11 @@ import {
   riDeployStatus,
   riHandoff,
 } from '../src/app/features/research-studio/intelligence/testing/ri-fixtures-c';
+import {
+  riAgentProposal,
+  riDependents,
+  riForecastRecord,
+} from '../src/app/features/research-studio/intelligence/testing/ri-fixtures-final';
 
 /**
  * Research Intelligence console (engine module RI) end to end, against a mocked engine: every
@@ -287,8 +292,11 @@ function defaults(c: Call): { status?: number; json: unknown } | undefined {
       return { json: ok(riHandoff({ id: Number(m[1]), accountability: [riAccountability()] })) };
     m = /^\/briefings\/(\d+)$/.exec(path);
     if (m) return { json: ok(riBriefing({ id: Number(m[1]) })) };
-    // `proposals/list?source=agent` is not published by any engine branch yet: a plain 404 (no envelope).
-    if (path === '/proposals/list') return { status: 404, json: '' };
+    if (path === '/proposals/list') return { json: ok(paged([riAgentProposal()])) };
+    if (path === '/dependents') return { json: ok(riDependents()) };
+    if (path === '/director/forecast-history')
+      return { json: ok(paged([riForecastRecord()], 1, 1, 50)) };
+    if (path === '/handoffs' && query.get('strategyId')) return { json: ok(riHandoff()) };
   }
   return undefined;
 }
@@ -516,11 +524,22 @@ test('freshness: heatmap by keyboard, a month drills to its exposure rows; regis
   const grid = page.getByTestId('ri-freshness-heatmap');
   await expect(grid).toBeVisible();
   await expect(grid).toContainText('S');
-  const first = grid.locator('[tabindex="0"]').first();
-  await first.focus();
+  // The page applied its 24-month default on load; wait for THIS window (3 months) before using the keyboard.
+  await expect(grid.locator('thead th')).toHaveCount(4);
+  await expect(
+    page.getByTestId('ri-freshness-cell-EURUSD|H1|direction:intraday-2024-02'),
+  ).toBeVisible();
+  const cell = (month: string) =>
+    page.getByTestId(`ri-freshness-cell-EURUSD|H1|direction:intraday-${month}`);
+  await cell('2024-01').focus();
+  await expect(cell('2024-01')).toBeFocused();
   await page.keyboard.press('ArrowRight');
+  // Roving focus: the arrow moves to the next month; Enter drills the cell that now has focus.
+  await expect(cell('2024-02')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('ri-freshness-exposure')).toContainText('studio-run:41');
+  await expect(page.getByTestId('ri-freshness-exposure')).toContainText('studio-run:41', {
+    timeout: 15_000,
+  });
   const drill = engine.calls.filter((c) => c.path === '/exposure/list').at(-1)!;
   expect(drill.query.get('symbol')).toBe('EURUSD');
   expect(drill.query.get('family')).toBe('direction:intraday');
@@ -530,24 +549,33 @@ test('freshness: heatmap by keyboard, a month drills to its exposure rows; regis
   await expect(page.getByTestId('ri-freshness-reg')).toContainText('Compression adds Brier skill');
 });
 
-test('dependencies: what a corrected feed affects, grouped by its source', async ({ page }) => {
-  await mockEngine(page);
-  await open(page, '/dependencies');
-  await expect(page.locator('[data-testid^="ri-deps-group-"]').first()).toContainText(
-    'dataset:eurusd/h1',
-  );
-  await page.getByTestId('ri-deps-key').fill('dataset:eurusd/h1');
-  await page.getByTestId('ri-deps-check').click();
-  await expect(page.getByTestId('ri-deps-search')).toContainText('Compression');
-});
-
-test('proposals: the agent route is not published yet — said so — and the per-study fallback filters agent proposals', async ({
+test('dependencies: what depends on a corrected feed, transitively, from the engine route', async ({
   page,
 }) => {
-  await mockEngine(page);
+  const engine = await mockEngine(page);
+  await open(page, '/dependencies?kind=Feed&id=3');
+  await expect(page.getByTestId('ri-deps-table')).toContainText('Compression adds no Brier skill');
+  await expect(page.getByTestId('ri-deps-table')).toContainText('owns finding #101');
+  const call = engine.calls.find((c) => c.path === '/dependents')!;
+  expect(call.query.get('kind')).toBe('Feed');
+  expect(call.query.get('id')).toBe('3');
+  await page.getByTestId('ri-deps-kind').selectOption('Strategy');
+  await page.getByTestId('ri-deps-id').fill('901');
+  await page.getByTestId('ri-deps-check').click();
+  await expect
+    .poll(() => engine.calls.some((c) => c.path === '/dependents' && c.query.get('id') === '901'))
+    .toBe(true);
+});
+
+test('proposals: the agent-made Studio proposals with the run, mandate and question each serves', async ({
+  page,
+}) => {
+  const engine = await mockEngine(page);
   await open(page, '/proposals');
-  await expect(page.getByTestId('ri-pending').first()).toContainText(/not available yet/i);
-  await expect(page.getByTestId('ri-proposals-fallback')).toBeVisible();
+  await expect(page.getByTestId('ri-proposals-table')).toBeVisible();
+  await expect(page.locator('[data-testid^="ri-proposals-row-"]').first()).toBeVisible();
+  expect(engine.calls.find((c) => c.path === '/proposals/list')!.query.get('source')).toBe('agent');
+  await expect(page.getByTestId('ri-untrusted').first()).toBeVisible();
 });
 
 test('research performance; autonomous deployment: caps, confirmations, handoffs with accountability, an optional halt', async ({
@@ -569,6 +597,7 @@ test('research performance; autonomous deployment: caps, confirmations, handoffs
     /critic/i,
   );
   await expect(page.getByTestId('ri-performance-changes')).toContainText('L1');
+  await expect(page.getByTestId('ri-performance-history')).toBeVisible();
   await page.goto(`${AREA}/deployment`);
   await settled(page);
   await expect(page.getByTestId('ri-deployment-requests')).toContainText(
@@ -589,20 +618,6 @@ test('research performance; autonomous deployment: caps, confirmations, handoffs
     reason: 'Diverging from its prediction',
   });
   await expect(page.getByTestId('ri-deploy-notice')).toContainText('Halt requested.');
-});
-
-test('autonomous deployment against an engine without wave C: each section says it is not available yet', async ({
-  page,
-}) => {
-  await mockEngine(page, {
-    extra: (c) =>
-      ['/deployment/status', '/confirmations/list', '/handoffs/list'].includes(c.path)
-        ? { status: 404, json: '' }
-        : undefined,
-  });
-  await open(page, '/deployment');
-  await expect(page.getByTestId('ri-pending')).toHaveCount(3);
-  await expect(page.getByTestId('ri-pending').first()).toContainText(/feat\/ri-c/);
 });
 
 test('imports: an ambiguous record is marked untrusted; accepting it is an optional, noted override', async ({
@@ -655,12 +670,17 @@ test('without intel.admin there is no Admin tab and the admin route is refused; 
 }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await signIn(page, ['intel.admin']);
-  await mockEngine(page);
+  const engine = await mockEngine(page);
   await open(page, '');
   await expect(page.getByTestId('ri-tab-briefing')).toBeVisible();
   await expect(page.getByTestId('ri-tab-admin')).toHaveCount(0);
   await page.goto(`${AREA}/admin`);
-  await expect(page).not.toHaveURL(/\/intelligence\/admin$/);
+  // The console refuses in place (the access page names the missing key); the admin view never renders.
+  await expect(
+    page.getByRole('heading', { name: 'You do not have access to this page' }),
+  ).toBeVisible();
+  await expect(page.getByTestId('ri-admin-state')).toHaveCount(0);
+  expect(sent(engine, 'GET', '/admin/status')).toHaveLength(0);
 
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await signIn(page, ['intel.read']);
@@ -671,7 +691,10 @@ test('without intel.admin there is no Admin tab and the admin route is refused; 
     page.locator('nav').getByRole('link', { name: 'Research Intelligence' }),
   ).toHaveCount(0);
   await page.goto(AREA);
-  await expect(page).not.toHaveURL(/\/intelligence$/);
+  await expect(
+    page.getByRole('heading', { name: 'You do not have access to this page' }),
+  ).toBeVisible();
+  await expect(page.getByTestId('ri-tab-briefing')).toHaveCount(0);
 });
 
 const VIEWS = [

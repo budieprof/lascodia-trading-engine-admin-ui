@@ -10,7 +10,6 @@ import {
   RiExposureApiService,
   RiGovernanceApiService,
   RiMemoryApiService,
-  RiPendingApiService,
   riQuery,
 } from './ri-api.service';
 
@@ -45,7 +44,6 @@ describe('Research Intelligence API services (routes, verbs, bodies)', () => {
       { provide: RiExposureApiService, useClass: RiExposureApiService },
       { provide: RiMemoryApiService, useClass: RiMemoryApiService },
       { provide: RiAgentsApiService, useClass: RiAgentsApiService },
-      { provide: RiPendingApiService, useClass: RiPendingApiService },
     ],
   });
   const get = <T>(t: new (...a: never[]) => T): T =>
@@ -54,7 +52,6 @@ describe('Research Intelligence API services (routes, verbs, bodies)', () => {
   const exp = get(RiExposureApiService);
   const mem = get(RiMemoryApiService);
   const ag = get(RiAgentsApiService);
-  const pend = get(RiPendingApiService);
 
   const spec = {
     title: 'T',
@@ -270,6 +267,25 @@ describe('Research Intelligence API services (routes, verbs, bodies)', () => {
       body: { statement: 's', numbers: [], reason: 'r' },
     },
     {
+      name: 'dependents',
+      call: () => mem.dependents({ kind: 'Feed', id: 3 }),
+      method: 'GET',
+      url: '/dependents?kind=Feed&id=3&maxDepth=10&currentPage=1&itemCountPerPage=50',
+    },
+    {
+      name: 'dependents deeper, page 2',
+      call: () =>
+        mem.dependents({
+          kind: 'Strategy',
+          id: 901,
+          maxDepth: 25,
+          currentPage: 2,
+          itemCountPerPage: 20,
+        }),
+      method: 'GET',
+      url: '/dependents?kind=Strategy&id=901&maxDepth=25&currentPage=2&itemCountPerPage=20',
+    },
+    {
       name: 'links',
       call: () => mem.links('Study', 7),
       method: 'GET',
@@ -404,12 +420,30 @@ describe('Research Intelligence API services (routes, verbs, bodies)', () => {
       url: '/programme-definitions/eurusd%20h1/install',
       body: {},
     },
-    // ── pending ──
     {
       name: 'agentProposals',
-      call: () => pend.agentProposals(),
+      call: () => ag.agentProposals(),
       method: 'GET',
       url: '/proposals/list?source=agent&currentPage=1&itemCountPerPage=20',
+    },
+    {
+      name: 'agentProposals filtered',
+      call: () => ag.agentProposals({ status: 'Accepted', studyId: 7, currentPage: 2 }),
+      method: 'GET',
+      url: '/proposals/list?source=agent&status=Accepted&studyId=7&currentPage=2&itemCountPerPage=20',
+    },
+    {
+      name: 'forecastHistory',
+      call: () => ag.forecastHistory(),
+      method: 'GET',
+      url: '/director/forecast-history?currentPage=1&itemCountPerPage=50',
+    },
+    {
+      name: 'forecastHistory filtered',
+      call: () =>
+        ag.forecastHistory({ investigationId: 21, phase: 'Closure', awaitingEvidence: true }),
+      method: 'GET',
+      url: '/director/forecast-history?investigationId=21&phase=Closure&awaitingEvidence=true&currentPage=1&itemCountPerPage=50',
     },
   ];
 

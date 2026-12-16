@@ -14,7 +14,9 @@ import {
   riSearch,
   typeInto,
 } from '../../testing/ri-fixtures';
-import { ROUTE_MISSING, routedPage, type RoutedPage } from '../../testing/ri-fixtures-f4';
+import { routedPage, type RoutedPage } from '../../testing/ri-fixtures-f4';
+
+const NOT_FOUND = { status: 404, statusText: 'Not Found' } as const;
 
 const FINDINGS = `${RI_URL}/findings/list?currentOnly=true&currentPage=1&itemCountPerPage=20`;
 const QUESTIONS = `${RI_URL}/questions/list?currentPage=1&itemCountPerPage=20`;
@@ -75,14 +77,13 @@ describe('RiFindingsPageComponent (research memory)', () => {
     expect(p.el().textContent).toContain('No findings match');
   });
 
-  it('a missing route is "not available yet", never an error', async () => {
+  it('a plain 404 is the ordinary not-found state, never "not available yet"', async () => {
     await open();
-    p.http.expectOne(FINDINGS).flush('', ROUTE_MISSING);
-    p.http.expectOne(QUESTIONS).flush('', ROUTE_MISSING);
+    p.http.expectOne(FINDINGS).flush('', NOT_FOUND);
+    p.http.expectOne(QUESTIONS).flush('', NOT_FOUND);
     await p.render();
-    expect(p.el().querySelectorAll('[data-testid="ri-pending"]').length).toBe(2);
-    expect(p.q('rs-panel-error')).toBeNull();
-    expect(p.el().textContent).toContain('feat/ri-a2');
+    expect(p.q('ri-pending')).toBeNull();
+    expect(p.el().querySelectorAll('[data-testid="rs-panel-notFound"]').length).toBe(2);
   });
 
   it('deep-links a search; contradictions are always shown and marked first', async () => {
@@ -148,7 +149,7 @@ describe('RiFindingsPageComponent (research memory)', () => {
     expect(p.el().textContent).toContain('Asking needs');
   });
 
-  it('an unpublished ask route is pending (B1)', async () => {
+  it('a failed ask is reported in place, never as "not available yet"', async () => {
     await open('/ri/findings', ['intel.read', 'intel.review']);
     p.http.expectOne(FINDINGS).flush(ok(paged([])));
     p.http.expectOne(QUESTIONS).flush(ok(paged([])));
@@ -159,8 +160,9 @@ describe('RiFindingsPageComponent (research memory)', () => {
     await p.render();
     [...p.el().querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Ask')!.click();
     await p.render();
-    p.http.expectOne(`${RI_URL}/investigations/ask`).flush('', ROUTE_MISSING);
+    p.http.expectOne(`${RI_URL}/investigations/ask`).flush('', NOT_FOUND);
     await p.render();
-    expect(p.el().textContent).toContain('feat/ri-b1');
+    expect(p.q('ri-pending')).toBeNull();
+    expect(p.q('ri-findings-notice')).not.toBeNull();
   });
 });

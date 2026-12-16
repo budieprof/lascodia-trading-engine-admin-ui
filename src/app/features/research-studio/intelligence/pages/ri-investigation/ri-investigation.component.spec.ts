@@ -104,11 +104,12 @@ describe('RiInvestigationPageComponent', () => {
     expect(q('rs-panel-notFound')).not.toBeNull();
   });
 
-  it('a missing route says what it waits on', async () => {
+  it('a plain 404 is the ordinary not-found state, never "not available yet"', async () => {
     setup();
     http.expectOne(URL).flush(null, { status: 404, statusText: 'Not Found' });
     await render();
-    expect(q('ri-pending')!.textContent).toContain('feat/ri-b1');
+    expect(q('rs-panel-notFound')).not.toBeNull();
+    expect(q('ri-pending')).toBeNull();
   });
 
   it('forbidden is its own state', async () => {

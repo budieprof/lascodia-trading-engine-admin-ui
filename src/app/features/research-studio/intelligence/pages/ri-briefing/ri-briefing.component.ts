@@ -23,10 +23,9 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiPendingComponent } from '../../components/ri-pending/ri-pending.component';
 import { RiTranscriptComponent } from '../../components/ri-transcript/ri-transcript.component';
 import { briefingHeadline, humanize, pageCount, stageEntries } from '../../model/ri-briefing';
-import { isRouteMissing, parseReference } from '../../model/ri-logic';
+import { parseReference } from '../../model/ri-logic';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService } from '../../services/ri-api.service';
 import type { ResearchBriefing, ResearchLoopStatus } from '../../types/ri.types';
@@ -49,7 +48,6 @@ const PAGE = 20;
     RouterLink,
     RefreshButtonComponent,
     PanelStateComponent,
-    RiPendingComponent,
     RiTranscriptComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
@@ -93,274 +91,255 @@ const PAGE = 20;
       </p>
     }
 
-    @if (pending()) {
-      <app-ri-pending
-        detail="the engine does not publish briefings yet."
-        waitsOn="feat/ri-b1 (agents, briefings, programmes)"
-      />
-    } @else {
-      <app-rs-panel-state
-        [state]="state()"
-        emptyText="No briefing yet — the first daily briefing is built after research has run for a day (or ask for one now)."
-        (retry)="loadLatest()"
-      />
+    <app-rs-panel-state
+      [state]="state()"
+      emptyText="No briefing yet — the first daily briefing is built after research has run for a day (or ask for one now)."
+      (retry)="loadLatest()"
+    />
 
-      @if (shown(); as b) {
-        <section
-          class="panel"
-          aria-labelledby="ri-briefing-title"
-          data-testid="ri-briefing-current"
-        >
-          <div class="panel__head">
-            <h3 id="ri-briefing-title">
-              {{ b.kind === 'OnDemand' ? 'On-demand briefing' : 'Daily briefing' }} ·
-              {{ b.localDate }}
-              <span class="muted small">({{ b.timeZoneId }})</span>
-            </h3>
-            @if (!isLatest()) {
-              <button
-                type="button"
-                class="btn btn-sm"
-                data-testid="ri-briefing-back"
-                (click)="backToLatest()"
-              >
-                Back to the latest
-              </button>
-            }
-          </div>
-          <p class="small muted">
-            {{ b.periodStartUtc | date: 'd MMM y, HH:mm' : 'UTC' }} –
-            {{ b.periodEndUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC
-            @if (b.deliveredVia) {
-              · delivered via {{ b.deliveredVia }}
-            }
+    @if (shown(); as b) {
+      <section class="panel" aria-labelledby="ri-briefing-title" data-testid="ri-briefing-current">
+        <div class="panel__head">
+          <h3 id="ri-briefing-title">
+            {{ b.kind === 'OnDemand' ? 'On-demand briefing' : 'Daily briefing' }} ·
+            {{ b.localDate }}
+            <span class="muted small">({{ b.timeZoneId }})</span>
+          </h3>
+          @if (!isLatest()) {
+            <button
+              type="button"
+              class="btn btn-sm"
+              data-testid="ri-briefing-back"
+              (click)="backToLatest()"
+            >
+              Back to the latest
+            </button>
+          }
+        </div>
+        <p class="small muted">
+          {{ b.periodStartUtc | date: 'd MMM y, HH:mm' : 'UTC' }} –
+          {{ b.periodEndUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC
+          @if (b.deliveredVia) {
+            · delivered via {{ b.deliveredVia }}
+          }
+        </p>
+        <p [class]="'tone-' + headline().tone" data-testid="ri-briefing-headline">
+          <strong>{{ headline().text }}</strong>
+        </p>
+        @if (b.summary) {
+          <p data-testid="ri-briefing-summary">{{ b.summary }}</p>
+        }
+
+        @if (b.nothingMaterial) {
+          <p class="notice notice--ok" role="status" data-testid="ri-briefing-nothing">
+            <span>Nothing material changed. No finding, mandate, run or switch needs a look.</span>
           </p>
-          <p [class]="'tone-' + headline().tone" data-testid="ri-briefing-headline">
-            <strong>{{ headline().text }}</strong>
-          </p>
-          @if (b.summary) {
-            <p data-testid="ri-briefing-summary">{{ b.summary }}</p>
-          }
-
-          @if (b.nothingMaterial) {
-            <p class="notice notice--ok" role="status" data-testid="ri-briefing-nothing">
-              <span
-                >Nothing material changed. No finding, mandate, run or switch needs a look.</span
-              >
-            </p>
-          } @else {
-            @for (s of b.sections ?? []; track s.title) {
-              <section class="section" [attr.aria-label]="s.title">
-                <h4>{{ s.title }}</h4>
-                <ul data-testid="ri-briefing-items">
-                  @for (item of s.items; track item.key) {
-                    <li>
-                      {{ item.text }}
-                      @for (l of item.links; track l) {
-                        @let t = ref(l);
-                        @if (t.route) {
-                          <a class="small" [routerLink]="t.route">{{ t.text }}</a>
-                        } @else {
-                          <span class="small muted">{{ t.text }}</span>
-                        }
-                        {{ ' ' }}
-                      }
-                    </li>
-                  }
-                </ul>
-              </section>
-            }
-          }
-
-          @if (b.narrative) {
-            <h4>Narrative</h4>
-            <app-ri-transcript
-              [text]="b.narrative"
-              [allUntrusted]="true"
-              untrustedLabel="Narrative written by the Briefing agent — untrusted"
-            />
-          }
-
-          <div class="row" data-testid="ri-briefing-ack">
-            @if (b.acknowledgedAtUtc) {
-              <span class="tone-ok small">
-                Acknowledged {{ b.acknowledgedAtUtc | date: 'd MMM y, HH:mm' }}
-                @if (b.acknowledgedBy) {
-                  by {{ b.acknowledgedBy }}
-                }
-              </span>
-            } @else if (b.status === 'Delivered') {
-              <button
-                type="button"
-                class="btn btn-sm"
-                [disabled]="acking()"
-                data-testid="ri-briefing-acknowledge"
-                (click)="acknowledge(b)"
-              >
-                {{ acking() ? 'Acknowledging…' : 'Acknowledge' }}
-              </button>
-              <span class="muted small">Optional — nothing waits for it.</span>
-            }
-          </div>
-        </section>
-      }
-
-      <section class="panel" aria-labelledby="ri-briefing-loop" data-testid="ri-briefing-loop">
-        <h3 id="ri-briefing-loop">Research loop</h3>
-        @if (loopPending()) {
-          <app-ri-pending detail="the loop status is not published yet." waitsOn="feat/ri-b1" />
         } @else {
-          <app-rs-panel-state
-            [state]="loop()"
-            emptyText="The loop has not started."
-            (retry)="loadLoop()"
-          />
-          @if (loop().data; as l) {
-            <dl class="kv">
-              <dt>Open blocking objections</dt>
-              <dd [class.bad]="l.openBlockingObjections > 0" data-testid="ri-briefing-blocking">
-                {{ l.openBlockingObjections }}
-              </dd>
-              <dt>Pending triggers</dt>
-              <dd>{{ l.pendingTriggers }}</dd>
-              <dt>Open confirmation requests</dt>
-              <dd>{{ l.openConfirmationRequests }}</dd>
-              @if (l.latestRankingAtUtc) {
-                <dt>Director's latest ranking</dt>
-                <dd>{{ l.latestRankingAtUtc | date: 'd MMM y, HH:mm' }}</dd>
-              }
-            </dl>
-            @if (stages().length) {
-              <ul
-                class="plain small row"
-                aria-label="Investigations by stage"
-                data-testid="ri-briefing-stages"
-              >
-                @for (s of stages(); track s.stage) {
-                  <li class="pill">{{ humanize(s.stage) }}: {{ s.count }}</li>
+          @for (s of b.sections ?? []; track s.title) {
+            <section class="section" [attr.aria-label]="s.title">
+              <h4>{{ s.title }}</h4>
+              <ul data-testid="ri-briefing-items">
+                @for (item of s.items; track item.key) {
+                  <li>
+                    {{ item.text }}
+                    @for (l of item.links; track l) {
+                      @let t = ref(l);
+                      @if (t.route) {
+                        <a class="small" [routerLink]="t.route">{{ t.text }}</a>
+                      } @else {
+                        <span class="small muted">{{ t.text }}</span>
+                      }
+                      {{ ' ' }}
+                    }
+                  </li>
                 }
               </ul>
-            }
-            @if (l.queue.length) {
-              <div class="tbl-wrap">
-                <table class="tbl">
-                  <caption>
-                    Queue
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Investigation</th>
-                      <th scope="col">Stage</th>
-                      <th scope="col">Priority</th>
-                      <th scope="col">Decision value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (i of l.queue; track i.id) {
-                      <tr>
-                        <th scope="row">
-                          <a [routerLink]="['../investigations', i.id]"
-                            >#{{ i.id }} {{ i.title }}</a
-                          >
-                          @if (i.exploration) {
-                            <span class="pill tone-info">exploration</span>
-                          }
-                        </th>
-                        <td>{{ humanize(i.stage) }}</td>
-                        <td>{{ i.priority.toFixed(2) }}</td>
-                        <td>{{ i.decisionValue.toFixed(2) }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            }
+            </section>
           }
         }
-      </section>
 
-      <section class="panel" aria-labelledby="ri-briefing-list-h">
-        <h3 id="ri-briefing-list-h">Earlier briefings</h3>
-        <div class="filters">
-          <label>
-            Kind
-            <select
-              [ngModel]="kind()"
-              (ngModelChange)="kind.set($event); page.set(1); loadList()"
-              data-testid="ri-briefing-kind"
+        @if (b.narrative) {
+          <h4>Narrative</h4>
+          <app-ri-transcript
+            [text]="b.narrative"
+            [allUntrusted]="true"
+            untrustedLabel="Narrative written by the Briefing agent — untrusted"
+          />
+        }
+
+        <div class="row" data-testid="ri-briefing-ack">
+          @if (b.acknowledgedAtUtc) {
+            <span class="tone-ok small">
+              Acknowledged {{ b.acknowledgedAtUtc | date: 'd MMM y, HH:mm' }}
+              @if (b.acknowledgedBy) {
+                by {{ b.acknowledgedBy }}
+              }
+            </span>
+          } @else if (b.status === 'Delivered') {
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="acking()"
+              data-testid="ri-briefing-acknowledge"
+              (click)="acknowledge(b)"
             >
-              <option value="">All</option>
-              <option value="Daily">Daily</option>
-              <option value="OnDemand">On demand</option>
-            </select>
-          </label>
-          <label class="row">
-            <input
-              type="checkbox"
-              [ngModel]="unacknowledged()"
-              (ngModelChange)="unacknowledged.set($event); page.set(1); loadList()"
-              data-testid="ri-briefing-unack"
-            />
-            Not acknowledged only
-          </label>
+              {{ acking() ? 'Acknowledging…' : 'Acknowledge' }}
+            </button>
+            <span class="muted small">Optional — nothing waits for it.</span>
+          }
         </div>
-        <app-rs-panel-state [state]="list()" emptyText="No briefings match." (retry)="loadList()" />
-        @if (list().data; as pg) {
+      </section>
+    }
+
+    <section class="panel" aria-labelledby="ri-briefing-loop" data-testid="ri-briefing-loop">
+      <h3 id="ri-briefing-loop">Research loop</h3>
+      <app-rs-panel-state
+        [state]="loop()"
+        emptyText="The loop has not started."
+        (retry)="loadLoop()"
+      />
+      @if (loop().data; as l) {
+        <dl class="kv">
+          <dt>Open blocking objections</dt>
+          <dd [class.bad]="l.openBlockingObjections > 0" data-testid="ri-briefing-blocking">
+            {{ l.openBlockingObjections }}
+          </dd>
+          <dt>Pending triggers</dt>
+          <dd>{{ l.pendingTriggers }}</dd>
+          <dt>Open confirmation requests</dt>
+          <dd>{{ l.openConfirmationRequests }}</dd>
+          @if (l.latestRankingAtUtc) {
+            <dt>Director's latest ranking</dt>
+            <dd>{{ l.latestRankingAtUtc | date: 'd MMM y, HH:mm' }}</dd>
+          }
+        </dl>
+        @if (stages().length) {
+          <ul
+            class="plain small row"
+            aria-label="Investigations by stage"
+            data-testid="ri-briefing-stages"
+          >
+            @for (s of stages(); track s.stage) {
+              <li class="pill">{{ humanize(s.stage) }}: {{ s.count }}</li>
+            }
+          </ul>
+        }
+        @if (l.queue.length) {
           <div class="tbl-wrap">
-            <table class="tbl" data-testid="ri-briefing-list">
-              <caption class="sr-only">
-                Earlier briefings
+            <table class="tbl">
+              <caption>
+                Queue
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Date</th>
-                  <th scope="col">Kind</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Summary</th>
-                  <th scope="col">Read</th>
+                  <th scope="col">Investigation</th>
+                  <th scope="col">Stage</th>
+                  <th scope="col">Priority</th>
+                  <th scope="col">Decision value</th>
                 </tr>
               </thead>
               <tbody>
-                @for (r of pg.data; track r.id) {
-                  <tr [attr.data-testid]="'ri-briefing-row-' + r.id">
+                @for (i of l.queue; track i.id) {
+                  <tr>
                     <th scope="row">
-                      <button type="button" class="link-btn" (click)="open(r.id)">
-                        {{ r.localDate }}
-                      </button>
+                      <a [routerLink]="['../investigations', i.id]">#{{ i.id }} {{ i.title }}</a>
+                      @if (i.exploration) {
+                        <span class="pill tone-info">exploration</span>
+                      }
                     </th>
-                    <td>{{ r.kind === 'OnDemand' ? 'On demand' : r.kind }}</td>
-                    <td>{{ r.status }}</td>
-                    <td class="clip">
-                      {{ r.nothingMaterial ? 'Nothing material changed' : r.summary }}
-                    </td>
-                    <td>{{ r.acknowledgedAtUtc ? 'Yes' : '—' }}</td>
+                    <td>{{ humanize(i.stage) }}</td>
+                    <td>{{ i.priority.toFixed(2) }}</td>
+                    <td>{{ i.decisionValue.toFixed(2) }}</td>
                   </tr>
                 }
               </tbody>
             </table>
           </div>
-          <div class="pager">
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="page() <= 1"
-              (click)="go(page() - 1)"
-            >
-              Previous
-            </button>
-            <span class="small">Page {{ page() }} of {{ pages() }}</span>
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="page() >= pages()"
-              (click)="go(page() + 1)"
-            >
-              Next
-            </button>
-          </div>
         }
-      </section>
-    }
+      }
+    </section>
+
+    <section class="panel" aria-labelledby="ri-briefing-list-h">
+      <h3 id="ri-briefing-list-h">Earlier briefings</h3>
+      <div class="filters">
+        <label>
+          Kind
+          <select
+            [ngModel]="kind()"
+            (ngModelChange)="kind.set($event); page.set(1); loadList()"
+            data-testid="ri-briefing-kind"
+          >
+            <option value="">All</option>
+            <option value="Daily">Daily</option>
+            <option value="OnDemand">On demand</option>
+          </select>
+        </label>
+        <label class="row">
+          <input
+            type="checkbox"
+            [ngModel]="unacknowledged()"
+            (ngModelChange)="unacknowledged.set($event); page.set(1); loadList()"
+            data-testid="ri-briefing-unack"
+          />
+          Not acknowledged only
+        </label>
+      </div>
+      <app-rs-panel-state [state]="list()" emptyText="No briefings match." (retry)="loadList()" />
+      @if (list().data; as pg) {
+        <div class="tbl-wrap">
+          <table class="tbl" data-testid="ri-briefing-list">
+            <caption class="sr-only">
+              Earlier briefings
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Kind</th>
+                <th scope="col">Status</th>
+                <th scope="col">Summary</th>
+                <th scope="col">Read</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of pg.data; track r.id) {
+                <tr [attr.data-testid]="'ri-briefing-row-' + r.id">
+                  <th scope="row">
+                    <button type="button" class="link-btn" (click)="open(r.id)">
+                      {{ r.localDate }}
+                    </button>
+                  </th>
+                  <td>{{ r.kind === 'OnDemand' ? 'On demand' : r.kind }}</td>
+                  <td>{{ r.status }}</td>
+                  <td class="clip">
+                    {{ r.nothingMaterial ? 'Nothing material changed' : r.summary }}
+                  </td>
+                  <td>{{ r.acknowledgedAtUtc ? 'Yes' : '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <button
+            type="button"
+            class="btn btn-sm"
+            [disabled]="page() <= 1"
+            (click)="go(page() - 1)"
+          >
+            Previous
+          </button>
+          <span class="small">Page {{ page() }} of {{ pages() }}</span>
+          <button
+            type="button"
+            class="btn btn-sm"
+            [disabled]="page() >= pages()"
+            (click)="go(page() + 1)"
+          >
+            Next
+          </button>
+        </div>
+      }
+    </section>
   `,
 })
 export class RiBriefingPageComponent implements OnInit {
@@ -379,14 +358,12 @@ export class RiBriefingPageComponent implements OnInit {
     const b = this.shown();
     return b ? briefingHeadline(b) : { tone: 'muted' as const, text: '' };
   });
-  readonly pending = signal(false);
   readonly loading = signal(false);
   readonly requesting = signal(false);
   readonly acking = signal(false);
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
 
   readonly loop = signal<PanelState<ResearchLoopStatus>>(IDLE);
-  readonly loopPending = signal(false);
   readonly stages = computed(() => stageEntries(this.loop().data?.byStage));
 
   readonly list = signal<PanelState<PagedData<ResearchBriefing>>>(IDLE);
@@ -425,10 +402,6 @@ export class RiBriefingPageComponent implements OnInit {
       },
       error: (e: unknown) => {
         this.loading.set(false);
-        if (isRouteMissing(e)) {
-          this.pending.set(true);
-          return;
-        }
         const s = failureState<ResearchBriefing>(e, 'The briefing could not be read.');
         if (quiet && this.latest()) return;
         // `-14` "No briefing yet" (HTTP 404 with the envelope) is a successful read with nothing in it.
@@ -461,10 +434,6 @@ export class RiBriefingPageComponent implements OnInit {
         this.loop.set(s);
       },
       error: (e: unknown) => {
-        if (isRouteMissing(e)) {
-          this.loopPending.set(true);
-          return;
-        }
         if (quiet && this.loop().data) return;
         this.loop.set(failureState(e, 'The loop status could not be read.'));
       },
@@ -487,10 +456,6 @@ export class RiBriefingPageComponent implements OnInit {
           this.list.set(s);
         },
         error: (e: unknown) => {
-          if (isRouteMissing(e)) {
-            this.pending.set(true);
-            return;
-          }
           if (quiet && this.list().data) return;
           this.list.set(failureState(e, 'The briefings could not be read.'));
         },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { field, filterBySource, linkGraph, orderHits, relationGroups } from './ri-memory';
+import { linkGraph, orderHits, relationGroups } from './ri-memory';
 import { riLink, riSearch } from '../testing/ri-fixtures';
 
 describe('ri-memory', () => {
@@ -51,23 +51,5 @@ describe('ri-memory', () => {
       { ...base[0], id: 3, match: 'identity', rank: 1 },
     ];
     expect(orderHits(hits).map((h) => h.id)).toEqual([2, 3, 1]);
-  });
-
-  it('filters proposals by source', () => {
-    const rows = [
-      { initiatedBy: 'agent:ri-agent-designer' },
-      { initiatedBy: 'person:7' },
-      { initiatedBy: null },
-    ];
-    expect(filterBySource(rows, 'all')).toHaveLength(3);
-    expect(filterBySource(rows, 'agent')).toEqual([rows[0]]);
-    expect(filterBySource(rows, 'other')).toEqual([rows[1], rows[2]]);
-  });
-
-  it('reads untyped row fields', () => {
-    expect(field({ id: 3, x: { a: 1 } }, 'id')).toBe('3');
-    expect(field({ x: { a: 1 } }, 'x')).toBe('{"a":1}');
-    expect(field(null, 'id')).toBeNull();
-    expect(field({}, 'id')).toBeNull();
   });
 });

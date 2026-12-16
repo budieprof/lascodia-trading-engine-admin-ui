@@ -22,7 +22,7 @@ import {
   failureState,
   type PanelState,
 } from '../../../model/panel-state';
-import { evidenceLabel, evidenceTone, isRouteMissing, linkTarget } from '../../model/ri-logic';
+import { evidenceLabel, evidenceTone, linkTarget } from '../../model/ri-logic';
 import { RiMemoryApiService } from '../../services/ri-api.service';
 import type { LinkKind, ResearchLink, ResearchSearchHit } from '../../types/ri.types';
 
@@ -126,55 +126,50 @@ import type { LinkKind, ResearchLink, ResearchSearchHit } from '../../types/ri.t
             >All in Research Intelligence →</a
           >
         </div>
-        @if (pending()) {
-          <p class="muted small" role="status" data-testid="ri-entry-pending">
-            Research memory search is not available on this engine yet (waits on engine feat/ri-a2).
-          </p>
-        } @else {
-          <app-rs-panel-state
-            [state]="state()"
-            emptyText="No research recorded about this yet."
-            loadingText="Looking up research…"
-            (retry)="load()"
-          />
-          @if (hits().length) {
-            <ul class="hits" data-testid="ri-entry-hits">
-              @for (h of hits(); track h.kind + h.id) {
-                <li [attr.data-testid]="'ri-entry-hit-' + h.kind + '-' + h.id">
-                  @if (route(h); as r) {
-                    <a [routerLink]="r">{{ kindLabel(h.kind) }} #{{ h.id }}</a>
-                  } @else {
-                    <span>{{ kindLabel(h.kind) }} #{{ h.id }}</span>
-                  }
-                  — {{ h.title }}
-                  @if (h.evidenceState) {
-                    <span class="pill" [class]="'pill tone-' + evidenceTone(h.evidenceState)">{{
-                      evidenceLabel(h.evidenceState)
-                    }}</span>
-                  }
-                  @if (h.match === 'contradicts') {
-                    <span class="pill tone-bad">contradicts</span>
-                  }
-                </li>
-              }
-            </ul>
-          }
-          @if (links().length) {
-            <p class="small muted" data-testid="ri-entry-links">
-              Linked:
-              @for (l of links(); track l.id) {
-                @let t = otherEnd(l);
-                @if (t.route) {
-                  <a [routerLink]="t.route">{{ t.text }}</a> ({{ l.relation }})
+
+        <app-rs-panel-state
+          [state]="state()"
+          emptyText="No research recorded about this yet."
+          loadingText="Looking up research…"
+          (retry)="load()"
+        />
+        @if (hits().length) {
+          <ul class="hits" data-testid="ri-entry-hits">
+            @for (h of hits(); track h.kind + h.id) {
+              <li [attr.data-testid]="'ri-entry-hit-' + h.kind + '-' + h.id">
+                @if (route(h); as r) {
+                  <a [routerLink]="r">{{ kindLabel(h.kind) }} #{{ h.id }}</a>
                 } @else {
-                  {{ t.text }} ({{ l.relation }})
+                  <span>{{ kindLabel(h.kind) }} #{{ h.id }}</span>
                 }
-                @if (!$last) {
-                  ,
+                — {{ h.title }}
+                @if (h.evidenceState) {
+                  <span class="pill" [class]="'pill tone-' + evidenceTone(h.evidenceState)">{{
+                    evidenceLabel(h.evidenceState)
+                  }}</span>
                 }
+                @if (h.match === 'contradicts') {
+                  <span class="pill tone-bad">contradicts</span>
+                }
+              </li>
+            }
+          </ul>
+        }
+        @if (links().length) {
+          <p class="small muted" data-testid="ri-entry-links">
+            Linked:
+            @for (l of links(); track l.id) {
+              @let t = otherEnd(l);
+              @if (t.route) {
+                <a [routerLink]="t.route">{{ t.text }}</a> ({{ l.relation }})
+              } @else {
+                {{ t.text }} ({{ l.relation }})
               }
-            </p>
-          }
+              @if (!$last) {
+                ,
+              }
+            }
+          </p>
         }
       </section>
     }
@@ -197,7 +192,6 @@ export class RiEntryComponent {
     this.state().status === 'ready' ? (this.state().data ?? []) : [],
   );
   readonly links = signal<ResearchLink[]>([]);
-  readonly pending = signal(false);
 
   readonly evidenceLabel = evidenceLabel;
   readonly evidenceTone = evidenceTone;
@@ -217,7 +211,6 @@ export class RiEntryComponent {
 
   load(): void {
     this.cancel();
-    this.pending.set(false);
     this.state.set(LOADING);
     this.links.set([]);
     this.subs.push(
@@ -235,11 +228,6 @@ export class RiEntryComponent {
           );
         },
         error: (e: unknown) => {
-          if (isRouteMissing(e)) {
-            this.pending.set(true);
-            this.state.set(IDLE);
-            return;
-          }
           this.state.set(
             failureState<ResearchSearchHit[]>(e, 'The research memory could not be searched.'),
           );

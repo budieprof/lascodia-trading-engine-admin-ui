@@ -19,6 +19,7 @@ import {
   settle,
   typeInto,
 } from '../../testing/ri-fixtures';
+import { riDeployStatus } from '../../testing/ri-fixtures-c';
 
 const REQUESTS = `${RI_URL}/confirmation-requests/list?currentPage=1&itemCountPerPage=20`;
 const CHANGES = `${RI_URL}/autonomy/changes?take=200`;
@@ -54,9 +55,10 @@ describe('RiDeploymentPageComponent', () => {
     await settle();
     fixture.detectChanges();
   }
-  /** The embedded wave C section: answered as a running engine without the feat/ri-c routes (plain 404). */
+  /** The embedded wave C section (its own spec covers it): answered empty here. */
   function waveCMissing(): void {
-    for (const url of WAVE_C) http.expectOne(url).flush(null, { status: 404, statusText: 'Not Found' });
+    http.expectOne(WAVE_C[0]).flush(ok(riDeployStatus({ activeHandoffs: [] })));
+    for (const url of WAVE_C.slice(1)) http.expectOne(url).flush(ok(paged([])));
   }
   const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 
@@ -66,7 +68,7 @@ describe('RiDeploymentPageComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('shows confirmation requests, L4/demotion changes; wave C sections say what the running engine lacks', async () => {
+  it('shows confirmation requests, L4/demotion changes and the wave C sections', async () => {
     setup();
     expect(q('rs-panel-loading')).not.toBeNull();
     http.expectOne(REQUESTS).flush(ok(paged([riConfirmationRequest()])));
@@ -92,10 +94,9 @@ describe('RiDeploymentPageComponent', () => {
     const changes = q('ri-deployment-changes')!;
     expect(changes.textContent).toContain('Candidate diverged.');
     expect(changes.textContent).not.toContain('L1 → L2');
-    const pending = el.querySelectorAll('[data-testid="ri-pending"]');
-    expect(pending.length).toBe(3);
-    expect([...pending].every((p) => p.textContent!.includes('feat/ri-c'))).toBe(true);
-    // No override is offered while the engine cannot answer it.
+    expect(q('ri-deploy-status')).not.toBeNull();
+    expect(el.textContent).not.toMatch(/not available yet/);
+    // No override without intel.mandate.
     expect(
       [...el.querySelectorAll('button')].some((b) => /halt|retire/i.test(b.textContent ?? '')),
     ).toBe(false);
@@ -126,7 +127,8 @@ describe('RiDeploymentPageComponent', () => {
     http.expectOne(CHANGES).flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });
     waveCMissing();
     await render();
-    expect(el.textContent).toContain('feat/ri-b1');
+    expect(q('rs-panel-notFound')).not.toBeNull();
     expect(q('rs-panel-forbidden')).not.toBeNull();
+    expect(el.textContent).not.toMatch(/feat\/ri-b1|not available yet/);
   });
 });

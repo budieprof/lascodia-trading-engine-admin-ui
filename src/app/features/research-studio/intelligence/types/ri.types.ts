@@ -8,11 +8,15 @@
  *    `ResearchPolicyService.cs`, `ResearchIntelligenceOutbox.cs`; enums `ResearchIntelligenceRuntimeEnums.cs`.
  *  - A2 memory / findings / import / search — `feat/ri-a2` `ResearchIntelligence/Memory/ResearchMemoryContracts.cs`,
  *    `ResearchMemoryRequests.cs`, `Import/*`, `Memory/EvidenceRules.cs`.
- *  - B1 agents / briefings / investigations / critic / performance — `feat/ri-b1`
+ *  - B1 agents / briefings / investigations / critic / performance / agent proposals / forecast history — `feat/ri-b1`
  *    `ResearchIntelligence/Api/ResearchAgentsApi.cs`, `Briefings/ResearchBriefingBuilder.cs`,
- *    `Governance/ResearchAutonomy.cs` (`ResearchPerformanceMetrics`).
+ *    `Governance/ResearchAutonomy.cs` (`ResearchPerformanceMetrics`), `Programmes/ResearchProgrammes.cs` (watches).
+ *  FINAL for this release: every block re-checked against `feat/ri` 404f9067b (A1, A2, A3, B1 and C merged) and its
+ *  `docs/api/api-reference.json`.
  *  - C autonomous confirmation / handoff / risk caps / accountability — `feat/ri-c` (28eb1d076): `ri-deploy.types.ts`.
  */
+
+import type { PagedData } from '@core/api/api.types';
 
 /** ISO-8601 UTC timestamp as the engine writes it. */
 export type UtcString = string;
@@ -182,14 +186,47 @@ export interface ResearchProgramme {
   version: number;
   createdAtUtc: UtcString;
   updatedAtUtc: UtcString;
+  /** B1 (FR-13): the built-in definition it was installed from, its event watches (JSON text of `ProgrammeWatch[]`),
+   * a person's pause (distinct from idle dormancy), the last trigger, dormancy and restart recovery. */
+  definitionKey: string | null;
+  watchesJson: string;
+  pausedAtUtc: UtcString | null;
+  pausedBy: string | null;
+  lastTriggeredAtUtc: UtcString | null;
+  dormantSinceUtc: UtcString | null;
+  recoveredAtUtc: UtcString | null;
 }
 
-/** `POST programmes` / `PUT programmes/{id}` body (`SaveResearchProgrammeCommand`). */
+export const TRIGGER_KINDS = [
+  'Periodic',
+  'DataCorrection',
+  'StrategyFailure',
+  'NewEvidence',
+  'FreshnessChange',
+  'RightsWithdrawal',
+] as const;
+export type TriggerKind = (typeof TRIGGER_KINDS)[number];
+
+/** `ResearchProgrammeWatch`: one event trigger a programme watches. `sources`: studyRun | backtest | externalTrial. */
+export interface ProgrammeWatch {
+  kind: TriggerKind | string;
+  symbols: string[];
+  timeframe?: string | null;
+  family?: string | null;
+  studyIds: number[];
+  strategyIds: number[];
+  sources: string[];
+  everyHours: number;
+  note?: string | null;
+}
+
+/** `POST programmes` / `PUT programmes/{id}` body (`SaveResearchProgrammeCommand`). `watches` null = unchanged on update. */
 export interface SaveProgrammeRequest {
   expectedVersion?: number | null;
   name: string;
   question: string;
   mandateId?: number | null;
+  watches?: ProgrammeWatch[] | null;
 }
 
 /** `ResearchAgentRunDto`. */
@@ -329,6 +366,16 @@ export interface ResearchPolicy {
   updatedAtUtc: UtcString;
   version: number;
   effective: EffectiveResearchLimits;
+  /** B1: the daily briefing's IANA time zone and local hour. */
+  briefingTimeZoneId: string;
+  briefingLocalHour: number;
+  /** C (RI-7): holdout.confirm's deflated-significance threshold and the research-origin risk caps. */
+  confirmationMinDeflatedSignificance: number;
+  researchRiskSharePct: number;
+  researchInitialLotCap: number;
+  researchInitialLotCapDays: number;
+  researchDrawdownAutoPause: boolean;
+  deploymentHalted: boolean;
 }
 
 /** `PUT policy` body (`UpdateResearchPolicyCommand`): every field optional except the version and the reason. */
@@ -357,6 +404,19 @@ export interface UpdatePolicyRequest {
   allowedFamilies?: string[];
   promotionCriteriaJson?: string;
   transcriptRetentionDays?: number;
+  /** IANA zone (the engine refuses an unknown one). */
+  briefingTimeZoneId?: string;
+  /** 0–23. */
+  briefingLocalHour?: number;
+  /** 0.5–0.9999. */
+  confirmationMinDeflatedSignificance?: number;
+  /** 0–100. */
+  researchRiskSharePct?: number;
+  /** 0–100 lots. */
+  researchInitialLotCap?: number;
+  /** 0–3650. */
+  researchInitialLotCapDays?: number;
+  researchDrawdownAutoPause?: boolean;
 }
 
 /** `ResearchToolCatalogDto` (record). */
@@ -664,6 +724,10 @@ export const LINK_KINDS = [
   'ImportCandidate',
   'Quarantine',
   'Computation',
+  'Feed',
+  'Indicator',
+  'Model',
+  'Strategy',
 ] as const;
 export type LinkKind = (typeof LINK_KINDS)[number];
 
@@ -1309,3 +1373,104 @@ export const PERFORMANCE_METRICS: Readonly<
   criticBlockingObjections: { label: 'Critic blocking objections', unit: 'count' },
   evalCasesRun: { label: 'Eval cases run', unit: 'count' },
 };
+
+// ═══════════════════════════════ A2 dependents (feat/ri 404f9067b) ═══════════════════════════════
+
+/** `ResearchDependentDto` (record): one record depending on the subject. `kind`: finding | question | study. */
+export interface ResearchDependent {
+  kind: 'finding' | 'question' | 'study' | string;
+  id: number;
+  title: string;
+  /** Link hops from the subject. */
+  depth: number;
+  /** The relation (DependsOn / DerivedFrom) or `owns finding #n`. */
+  via: string;
+  /** The chain from the subject, e.g. `feed:3 ← finding:12 → question:4`. */
+  path: string;
+  evidenceState: string | null;
+  dependencyStatus: string | null;
+}
+
+/** `ResearchDependentsDto` (record) — `GET dependents?kind&id&maxDepth&currentPage&itemCountPerPage`. */
+export interface ResearchDependents {
+  kind: string;
+  id: number;
+  maxDepth: number;
+  truncated: boolean;
+  dependents: PagedData<ResearchDependent>;
+}
+
+// ═══════════════════════════════ B1 agent proposals and forecast history (feat/ri 404f9067b) ═══════════════════════════════
+
+/** `ResearchAgentProposalDto` (record) — `GET proposals/list?source=agent&status&studyId`: Studio proposals an RI agent made. */
+export interface ResearchAgentProposal {
+  id: number;
+  studyId: number;
+  studyName: string | null;
+  baseRevisionId: number | null;
+  /** Studio `ResearchProposalStatus`: Proposed | Accepted | Rejected | Expired | Completed | BudgetExceeded | Quarantined | Failed. */
+  status: string;
+  /** Written by the agent: untrusted text. */
+  reason: string;
+  trialBudget: number;
+  computeBudgetSeconds: number;
+  plannedTrials: number;
+  estimatedSeconds: number | null;
+  generatorName: string;
+  generatorVersion: string;
+  agentRole: string | null;
+  agentRunId: number | null;
+  mandateId: number | null;
+  questionId: number | null;
+  investigationId: number | null;
+  revisionId: number | null;
+  runId: number | null;
+  decidedBy: string | null;
+  decidedAtUtc: UtcString | null;
+  createdAtUtc: UtcString;
+  expiresAtUtc: UtcString;
+}
+
+export const PROPOSAL_STATUSES = [
+  'Proposed',
+  'Accepted',
+  'Rejected',
+  'Expired',
+  'Completed',
+  'BudgetExceeded',
+  'Quarantined',
+  'Failed',
+] as const;
+
+export const FORECAST_PHASES = ['Selection', 'Step', 'Closure', 'LaterEvidence'] as const;
+
+/** `ResearchForecastRecordDto` (record) — `GET director/forecast-history` (FR-32), newest first. */
+export interface ResearchForecastRecord {
+  id: number;
+  investigationId: number | null;
+  forecastId: number | null;
+  phase: (typeof FORECAST_PHASES)[number] | string;
+  cycleKey: string | null;
+  sequence: number;
+  questionType: string | null;
+  difficulty: number | null;
+  currentDecision: string | null;
+  forecastHorizonDays: number | null;
+  predictedChangeProbability: number | null;
+  predictedResolutionProbability: number | null;
+  expectedComputeSeconds: number | null;
+  expectedLlmTokens: number | null;
+  remainingExposureBuckets: number | null;
+  rank: number | null;
+  selected: boolean | null;
+  method: string | null;
+  actualComputeSeconds: number | null;
+  actualLlmTokens: number | null;
+  actualExposureBuckets: number | null;
+  priorDecisionRetained: boolean | null;
+  durability: string | null;
+  evidenceRef: string | null;
+  payload: unknown;
+  modelVersion: string | null;
+  recordedAtUtc: UtcString;
+}

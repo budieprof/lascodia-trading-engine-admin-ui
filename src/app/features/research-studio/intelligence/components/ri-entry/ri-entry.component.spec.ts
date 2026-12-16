@@ -125,14 +125,13 @@ describe('RiEntryComponent (entry into Research Intelligence)', () => {
     expect(q('rs-panel-forbidden')).not.toBeNull();
   });
 
-  it('a route the engine does not publish yet is a pending note, not an error', async () => {
+  it('a plain 404 is an engine failure now that the route is published (never a pending note)', async () => {
     setup('intel.read');
     await render();
     http.expectOne(SEARCH).flush('', { status: 404, statusText: 'Not Found' });
     http.expectOne(LINKS).flush('', { status: 404, statusText: 'Not Found' });
     await render();
-    expect(q('ri-entry-pending')!.textContent).toContain('feat/ri-a2');
-    expect(q('rs-panel-error')).toBeNull();
-    expect(q('rs-panel-notFound')).toBeNull();
+    expect(q('ri-entry-pending')).toBeNull();
+    expect(q('rs-panel-notFound')).not.toBeNull();
   });
 });

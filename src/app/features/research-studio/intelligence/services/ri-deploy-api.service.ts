@@ -13,7 +13,7 @@ import type {
 import { RI_BASE, riQuery } from './ri-api.service';
 
 /**
- * Autonomous confirmation and deployment (engine wave C, `ResearchIntelligenceDeploymentController`, feat/ri-c 28eb1d076):
+ * Autonomous confirmation and deployment (engine wave C, `ResearchIntelligenceDeploymentController`, feat/ri 404f9067b):
  * holdout-protocol confirmations, candidate handoffs into the autonomous strategy pipeline, FR-23 accountability, the
  * research-origin risk caps in effect, and the OPTIONAL human overrides (`intel.mandate`, people only): halt / retire one
  * research strategy, halt / resume all research deployment. Reads `intel.read`. Overrides take a reason of 10–1000.
@@ -47,6 +47,11 @@ export class RiDeployApiService {
       `${RI_BASE}/handoffs/list${riQuery({ status: q.status, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
     );
+  }
+
+  /** A strategy's research provenance: the handoff that created it (`-14` for a strategy research did not create). */
+  handoffOfStrategy(strategyId: number): Observable<ResponseData<ResearchHandoff>> {
+    return this.api.get(`${RI_BASE}/handoffs${riQuery({ strategyId })}`, { silent: true });
   }
 
   handoff(id: number): Observable<ResponseData<ResearchHandoff>> {

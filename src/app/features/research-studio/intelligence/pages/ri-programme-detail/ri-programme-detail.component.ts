@@ -28,10 +28,8 @@ import {
   type PanelState,
 } from '../../../model/panel-state';
 import { RiBudgetComponent } from '../../components/ri-budget/ri-budget.component';
-import { RiPendingComponent } from '../../components/ri-pending/ri-pending.component';
 import { RiTypedConfirmComponent } from '../../components/ri-typed-confirm/ri-typed-confirm.component';
 import {
-  isRouteMissing,
   isVersionConflict,
   levelLabel,
   mandateTone,
@@ -40,6 +38,17 @@ import {
   typedMatches,
 } from '../../model/ri-logic';
 import { budgetSummary, programmeActions, type MandateAction } from '../../model/ri-mandates';
+import {
+  describeWatch,
+  parseWatches,
+  programmeState,
+  rowOf,
+  watchProblems,
+  watchesChanged,
+  watchesOf,
+  type WatchRow,
+} from '../../model/ri-programme-watch';
+import { RiWatchesEditorComponent } from './ri-watches-editor.component';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService, RiGovernanceApiService } from '../../services/ri-api.service';
 import type {
@@ -51,7 +60,6 @@ import type {
 } from '../../types/ri.types';
 
 const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
-type Section<T> = PanelState<T> & { pending?: boolean };
 
 /**
  * One research programme (plan FR-13, L3): the persistent question, its owner, triggers (as stored and as detected), its
@@ -72,7 +80,7 @@ type Section<T> = PanelState<T> & { pending?: boolean };
     PanelStateComponent,
     ReasonDialogComponent,
     RiBudgetComponent,
-    RiPendingComponent,
+    RiWatchesEditorComponent,
     RiTypedConfirmComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
@@ -122,6 +130,18 @@ type Section<T> = PanelState<T> & { pending?: boolean };
         <dl class="kv">
           <dt>Owner</dt>
           <dd>{{ p.owner }}</dd>
+          @if (p.definitionKey) {
+            <dt>Built-in definition</dt>
+            <dd>
+              <code>{{ p.definitionKey }}</code>
+            </dd>
+          }
+          <dt>State</dt>
+          <dd data-testid="ri-programme-state">
+            @for (line of stateLines(); track line) {
+              <div>{{ line }}</div>
+            }
+          </dd>
           <dt>Level</dt>
           <dd>{{ levelLabel(p.level) }}</dd>
           <dt>Mandate</dt>
@@ -140,8 +160,42 @@ type Section<T> = PanelState<T> & { pending?: boolean };
             {{ p.updatedAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC
           </dd>
         </dl>
-        <h3>Triggers (as configured)</h3>
-        <pre class="pre" data-testid="ri-programme-triggers-json">{{ triggersText() }}</pre>
+        <h3>Watches</h3>
+        @if (watches().length) {
+          <div class="tbl-wrap">
+            <table class="tbl" data-testid="ri-programme-watches">
+              <caption class="sr-only">
+                Event watches of this programme
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Trigger</th>
+                  <th scope="col">Watches</th>
+                  <th scope="col">Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (w of watches(); track $index) {
+                  <tr>
+                    <th scope="row">{{ w.kind }}</th>
+                    <td>{{ describe(w) }}</td>
+                    <td class="small">{{ w.note ?? '' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="muted small" role="status" data-testid="ri-programme-no-watches">
+            No event watches: it runs only when its mandate's work is scheduled.
+          </p>
+        }
+        @if (triggersText() !== '[]') {
+          <details>
+            <summary>Schedule triggers (as stored)</summary>
+            <pre class="pre" data-testid="ri-programme-triggers-json">{{ triggersText() }}</pre>
+          </details>
+        }
       </section>
 
       <section class="panel" aria-labelledby="ri-programme-controls">
@@ -208,6 +262,8 @@ type Section<T> = PanelState<T> & { pending?: boolean };
                   (ngModelChange)="editMandate.set($event)"
                 />
               </label>
+              <h4>Watches</h4>
+              <app-ri-watches-editor [(rows)]="editWatches" testId="ri-programme-edit-watches" />
               @if (editProblems().length) {
                 <ul class="small tone-bad" role="alert">
                   @for (x of editProblems(); track x) {
@@ -288,107 +344,91 @@ type Section<T> = PanelState<T> & { pending?: boolean };
 
       <section class="panel" aria-labelledby="ri-programme-triggers">
         <h3 id="ri-programme-triggers">Detected triggers</h3>
-        @if (triggersState().pending) {
-          <app-ri-pending
-            detail="the engine does not publish programme triggers yet."
-            waitsOn="feat/ri-b1"
-          />
-        } @else {
-          <app-rs-panel-state
-            [state]="triggersState()"
-            emptyText="No triggers detected yet."
-            (retry)="loadTriggers()"
-          />
-          @if (triggersState().data?.data?.length) {
-            <div class="tbl-wrap">
-              <table class="tbl" data-testid="ri-programme-trigger-rows">
-                <caption class="sr-only">
-                  Triggers detected for this programme
-                </caption>
-                <thead>
+        <app-rs-panel-state
+          [state]="triggersState()"
+          emptyText="No triggers detected yet."
+          (retry)="loadTriggers()"
+        />
+        @if (triggersState().data?.data?.length) {
+          <div class="tbl-wrap">
+            <table class="tbl" data-testid="ri-programme-trigger-rows">
+              <caption class="sr-only">
+                Triggers detected for this programme
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Detected</th>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Summary</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Investigation</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (t of triggersState().data!.data; track t.id) {
                   <tr>
-                    <th scope="col">Detected</th>
-                    <th scope="col">Kind</th>
-                    <th scope="col">Summary</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Investigation</th>
+                    <td>{{ t.detectedAtUtc | date: 'd MMM, HH:mm' : 'UTC' }}</td>
+                    <th scope="row">{{ t.kind }}</th>
+                    <td class="clip">
+                      {{ t.summary }} <span class="muted small">{{ t.subjectRef }}</span>
+                    </td>
+                    <td>{{ t.status }}{{ t.statusReason ? ' — ' + t.statusReason : '' }}</td>
+                    <td>
+                      @if (t.investigationId) {
+                        <a [routerLink]="['../../investigations', t.investigationId]"
+                          >#{{ t.investigationId }}</a
+                        >
+                      } @else {
+                        —
+                      }
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  @for (t of triggersState().data!.data; track t.id) {
-                    <tr>
-                      <td>{{ t.detectedAtUtc | date: 'd MMM, HH:mm' : 'UTC' }}</td>
-                      <th scope="row">{{ t.kind }}</th>
-                      <td class="clip">
-                        {{ t.summary }} <span class="muted small">{{ t.subjectRef }}</span>
-                      </td>
-                      <td>{{ t.status }}{{ t.statusReason ? ' — ' + t.statusReason : '' }}</td>
-                      <td>
-                        @if (t.investigationId) {
-                          <a [routerLink]="['../../investigations', t.investigationId]"
-                            >#{{ t.investigationId }}</a
-                          >
-                        } @else {
-                          —
-                        }
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          }
+                }
+              </tbody>
+            </table>
+          </div>
         }
       </section>
 
       <section class="panel" aria-labelledby="ri-programme-inv">
         <h3 id="ri-programme-inv">Investigations</h3>
-        @if (investigationsState().pending) {
-          <app-ri-pending
-            detail="the engine does not publish investigations yet."
-            waitsOn="feat/ri-b1"
-          />
-        } @else {
-          <app-rs-panel-state
-            [state]="investigationsState()"
-            emptyText="No investigations under this programme yet."
-            (retry)="loadInvestigations()"
-          />
-          @if (investigationsState().data?.data?.length) {
-            <div class="tbl-wrap">
-              <table class="tbl" data-testid="ri-programme-investigations">
-                <caption class="sr-only">
-                  Investigations of this programme
-                </caption>
-                <thead>
+        <app-rs-panel-state
+          [state]="investigationsState()"
+          emptyText="No investigations under this programme yet."
+          (retry)="loadInvestigations()"
+        />
+        @if (investigationsState().data?.data?.length) {
+          <div class="tbl-wrap">
+            <table class="tbl" data-testid="ri-programme-investigations">
+              <caption class="sr-only">
+                Investigations of this programme
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Investigation</th>
+                  <th scope="col">Stage</th>
+                  <th scope="col">Outcome</th>
+                  <th scope="col">Decision value</th>
+                  <th scope="col">Updated</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (i of investigationsState().data!.data; track i.id) {
                   <tr>
-                    <th scope="col">Investigation</th>
-                    <th scope="col">Stage</th>
-                    <th scope="col">Outcome</th>
-                    <th scope="col">Decision value</th>
-                    <th scope="col">Updated</th>
+                    <th scope="row">
+                      <a [routerLink]="['../../investigations', i.id]">#{{ i.id }} {{ i.title }}</a>
+                    </th>
+                    <td>{{ i.stage }}</td>
+                    <td>{{ i.outcome }}</td>
+                    <td>
+                      {{ i.decisionValue.toFixed(2) }}{{ i.exploration ? ' (exploration)' : '' }}
+                    </td>
+                    <td>{{ i.updatedAtUtc | date: 'd MMM, HH:mm' : 'UTC' }}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  @for (i of investigationsState().data!.data; track i.id) {
-                    <tr>
-                      <th scope="row">
-                        <a [routerLink]="['../../investigations', i.id]"
-                          >#{{ i.id }} {{ i.title }}</a
-                        >
-                      </th>
-                      <td>{{ i.stage }}</td>
-                      <td>{{ i.outcome }}</td>
-                      <td>
-                        {{ i.decisionValue.toFixed(2) }}{{ i.exploration ? ' (exploration)' : '' }}
-                      </td>
-                      <td>{{ i.updatedAtUtc | date: 'd MMM, HH:mm' : 'UTC' }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          }
+                }
+              </tbody>
+            </table>
+          </div>
         }
       </section>
 
@@ -467,8 +507,8 @@ export class RiProgrammeDetailPageComponent implements OnInit {
   readonly loading = signal(false);
   readonly mandateState = signal<PanelState<ResearchMandate>>(IDLE);
   readonly mandatesState = signal<PanelState<PagedData<ResearchMandate>>>(IDLE);
-  readonly triggersState = signal<Section<PagedData<ResearchTrigger>>>(IDLE);
-  readonly investigationsState = signal<Section<PagedData<ResearchInvestigation>>>(IDLE);
+  readonly triggersState = signal<PanelState<PagedData<ResearchTrigger>>>(IDLE);
+  readonly investigationsState = signal<PanelState<PagedData<ResearchInvestigation>>>(IDLE);
   readonly autonomyState = signal<PanelState<ResearchAutonomyChange[]>>(IDLE);
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
 
@@ -504,8 +544,15 @@ export class RiProgrammeDetailPageComponent implements OnInit {
     const raw = this.editMandate();
     if (raw !== null && raw !== '' && this.editMandateId() === null)
       p.push('The mandate id must be a positive whole number.');
-    return p;
+    return [...p, ...watchProblems(this.editWatches())];
   });
+  readonly editWatches = signal<WatchRow[]>([]);
+  readonly watches = computed(() => parseWatches(this.programme()?.watchesJson));
+  readonly stateLines = computed(() => {
+    const p = this.programme();
+    return p ? programmeState(p) : [];
+  });
+  describe = describeWatch;
 
   // lifecycle
   readonly pending = signal<MandateAction | null>(null);
@@ -608,11 +655,7 @@ export class RiProgrammeDetailPageComponent implements OnInit {
       next: (r) =>
         this.triggersState.set(envelopeState(r, 'The triggers could not be read.', pagedEmpty)),
       error: (e: unknown) =>
-        this.triggersState.set(
-          isRouteMissing(e)
-            ? { ...IDLE, pending: true }
-            : failureState(e, 'The triggers could not be read.'),
-        ),
+        this.triggersState.set(failureState(e, 'The triggers could not be read.')),
     });
   }
 
@@ -624,11 +667,7 @@ export class RiProgrammeDetailPageComponent implements OnInit {
           envelopeState(r, 'The investigations could not be read.', pagedEmpty),
         ),
       error: (e: unknown) =>
-        this.investigationsState.set(
-          isRouteMissing(e)
-            ? { ...IDLE, pending: true }
-            : failureState(e, 'The investigations could not be read.'),
-        ),
+        this.investigationsState.set(failureState(e, 'The investigations could not be read.')),
     });
   }
 
@@ -650,6 +689,7 @@ export class RiProgrammeDetailPageComponent implements OnInit {
     this.editName.set(p.name);
     this.editQuestion.set(p.question);
     this.editMandate.set(p.mandateId);
+    this.editWatches.set(parseWatches(p.watchesJson).map(rowOf));
     this.editing.set(true);
   }
 
@@ -663,6 +703,10 @@ export class RiProgrammeDetailPageComponent implements OnInit {
         name: this.editName().trim(),
         question: this.editQuestion().trim(),
         mandateId: this.editMandateId(),
+        // null = unchanged (the engine keeps the stored watches); sent only when the rows differ.
+        watches: watchesChanged(parseWatches(p.watchesJson), this.editWatches())
+          ? watchesOf(this.editWatches())
+          : null,
       })
       .subscribe({
         next: (r) => {

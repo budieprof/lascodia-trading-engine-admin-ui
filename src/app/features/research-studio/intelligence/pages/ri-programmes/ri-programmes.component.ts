@@ -27,14 +27,12 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiPendingComponent } from '../../components/ri-pending/ri-pending.component';
 import { RiTypedConfirmComponent } from '../../components/ri-typed-confirm/ri-typed-confirm.component';
 import {
   POLICY_FIELDS,
   compactNumber,
   defaultSpec,
   draftFromPolicy,
-  isRouteMissing,
   isVersionConflict,
   levelLabel,
   mandateTone,
@@ -60,10 +58,16 @@ import {
   type ResearchProgrammeDefinition,
 } from '../../types/ri.types';
 import { RiMandateFormComponent } from '../ri-mandate-detail/ri-mandate-form.component';
+import { RiWatchesEditorComponent } from '../ri-programme-detail/ri-watches-editor.component';
+import {
+  programmeState,
+  watchProblems,
+  watchesOf,
+  type WatchRow,
+} from '../../model/ri-programme-watch';
 
 const PAGE = 20;
 const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
-type Section<T> = PanelState<T> & { pending?: boolean };
 
 /**
  * Programmes & mandates (plan §7 "zero-touch": the standing research policy, programmes, mandates; FR-11/13/22). The
@@ -84,7 +88,7 @@ type Section<T> = PanelState<T> & { pending?: boolean };
     RefreshButtonComponent,
     PanelStateComponent,
     ReasonDialogComponent,
-    RiPendingComponent,
+    RiWatchesEditorComponent,
     RiTypedConfirmComponent,
     RiMandateFormComponent,
   ],
@@ -238,6 +242,23 @@ type Section<T> = PanelState<T> & { pending?: boolean };
           <dd>
             {{ p.effective.disabledTools.length ? p.effective.disabledTools.join(', ') : 'none' }}
           </dd>
+          <dt>Daily briefing</dt>
+          <dd data-testid="ri-programmes-policy-briefing">
+            at {{ hour(p.briefingLocalHour) }} in {{ p.briefingTimeZoneId }}
+          </dd>
+          <dt>Confirmation threshold</dt>
+          <dd>deflated significance ≥ {{ p.confirmationMinDeflatedSignificance }}</dd>
+          <dt>Research-origin risk caps</dt>
+          <dd data-testid="ri-programmes-policy-caps">
+            all research strategies ≤ {{ p.researchRiskSharePct }} % of account risk;
+            {{ p.researchInitialLotCap }} lot cap for the first
+            {{ p.researchInitialLotCapDays }} live days; drawdown auto-pause
+            {{ p.researchDrawdownAutoPause ? 'on' : 'off' }}
+          </dd>
+          <dt>Research deployment</dt>
+          <dd [class.bad]="p.deploymentHalted" data-testid="ri-programmes-policy-deployment">
+            {{ p.deploymentHalted ? 'HALTED (Autonomous deployment page)' : 'Running' }}
+          </dd>
           <dt>Version</dt>
           <dd>
             policy v{{ p.policyVersion }} · updated by {{ p.updatedBy }}
@@ -311,20 +332,54 @@ type Section<T> = PanelState<T> & { pending?: boolean };
                 </select>
               </label>
               @for (f of fields; track f.key) {
-                <label class="col">
-                  {{ f.label }}{{ f.unit ? ' (' + f.unit + ')' : '' }}
-                  <input
-                    class="input"
-                    type="number"
-                    [min]="f.min"
-                    [max]="f.max"
-                    [step]="f.step ?? 1"
-                    [ngModel]="draft()!.numbers[f.key]"
-                    (ngModelChange)="patchNumber(f.key, $event)"
-                    [attr.data-testid]="'ri-programmes-policy-' + f.key"
-                  />
-                </label>
+                @if (f.key === 'briefingLocalHour') {
+                  <label class="col">
+                    {{ f.label }}
+                    <select
+                      [ngModel]="draft()!.numbers[f.key]"
+                      (ngModelChange)="patchNumber(f.key, $event)"
+                      data-testid="ri-programmes-policy-briefingLocalHour"
+                    >
+                      @for (h of hours; track h) {
+                        <option [ngValue]="h">{{ hour(h) }}</option>
+                      }
+                    </select>
+                  </label>
+                } @else {
+                  <label class="col">
+                    {{ f.label }}{{ f.unit ? ' (' + f.unit + ')' : '' }}
+                    <input
+                      class="input"
+                      type="number"
+                      [min]="f.min"
+                      [max]="f.max"
+                      [step]="f.step ?? 1"
+                      [ngModel]="draft()!.numbers[f.key]"
+                      (ngModelChange)="patchNumber(f.key, $event)"
+                      [attr.data-testid]="'ri-programmes-policy-' + f.key"
+                    />
+                  </label>
+                }
               }
+              <label class="col">
+                Briefing time zone (IANA, e.g. Europe/London)
+                <input
+                  class="input"
+                  maxlength="64"
+                  [ngModel]="draft()!.briefingTimeZoneId"
+                  (ngModelChange)="patchDraft({ briefingTimeZoneId: $event })"
+                  data-testid="ri-programmes-policy-tz"
+                />
+              </label>
+              <label class="row small">
+                <input
+                  type="checkbox"
+                  [ngModel]="draft()!.researchDrawdownAutoPause"
+                  (ngModelChange)="patchDraft({ researchDrawdownAutoPause: $event })"
+                  data-testid="ri-programmes-policy-ddpause"
+                />
+                Pause a research strategy automatically on a drawdown beyond its predicted interval
+              </label>
               <label class="col">
                 Allowed instruments (empty = any)
                 <input
@@ -422,7 +477,7 @@ type Section<T> = PanelState<T> & { pending?: boolean };
                 <th scope="col">Level</th>
                 <th scope="col">Owner</th>
                 <th scope="col">Mandate</th>
-                <th scope="col">Updated</th>
+                <th scope="col">State</th>
               </tr>
             </thead>
             <tbody>
@@ -430,6 +485,14 @@ type Section<T> = PanelState<T> & { pending?: boolean };
                 <tr>
                   <th scope="row">
                     <a [routerLink]="[p.id]">#{{ p.id }} {{ p.name }}</a>
+                    @if (p.definitionKey) {
+                      <span
+                        class="pill small"
+                        [attr.title]="'Installed from the built-in definition ' + p.definitionKey"
+                      >
+                        built-in <code>{{ p.definitionKey }}</code>
+                      </span>
+                    }
                     <div class="small muted clip">{{ p.question }}</div>
                   </th>
                   <td [class]="'tone-' + pTone(p.status)">{{ p.status }}</td>
@@ -442,7 +505,11 @@ type Section<T> = PanelState<T> & { pending?: boolean };
                       —
                     }
                   </td>
-                  <td>{{ p.updatedAtUtc | date: 'd MMM, HH:mm' : 'UTC' }}</td>
+                  <td class="small" [attr.data-testid]="'ri-programmes-state-' + p.id">
+                    @for (line of stateLines(p); track line) {
+                      <div>{{ line }}</div>
+                    }
+                  </td>
                 </tr>
               }
             </tbody>
@@ -516,6 +583,8 @@ type Section<T> = PanelState<T> & { pending?: boolean };
                 (ngModelChange)="newMandate.set($event)"
               />
             </label>
+            <h4>Watches</h4>
+            <app-ri-watches-editor [(rows)]="newWatches" testId="ri-programmes-create-watches" />
             @if (createProblems().length) {
               <ul class="small tone-bad" role="alert">
                 @for (x of createProblems(); track x) {
@@ -540,42 +609,35 @@ type Section<T> = PanelState<T> & { pending?: boolean };
       }
 
       <h3>Built-in programmes</h3>
-      @if (definitionsState().pending) {
-        <app-ri-pending
-          detail="the engine does not publish built-in programme definitions yet."
-          waitsOn="feat/ri-b1"
-        />
-      } @else {
-        <app-rs-panel-state
-          [state]="definitionsState()"
-          emptyText="No built-in programmes."
-          (retry)="loadDefinitions()"
-        />
-        @if (definitionsState().data?.length) {
-          <ul class="plain" data-testid="ri-programmes-definitions">
-            @for (d of definitionsState().data!; track d.key) {
-              <li class="panel">
-                <strong>{{ d.name }}</strong> <code class="small">{{ d.key }}</code>
-                <p class="small">{{ d.question }}</p>
-                <p class="small muted">{{ d.description }}</p>
-                @if (d.installedProgrammeId) {
-                  <a [routerLink]="[d.installedProgrammeId]"
-                    >Installed as programme #{{ d.installedProgrammeId }}</a
-                  >
-                } @else if (canMandate()) {
-                  <button
-                    type="button"
-                    class="btn btn-sm"
-                    [attr.data-testid]="'ri-programmes-install-' + d.key"
-                    (click)="installing.set(d)"
-                  >
-                    Install…
-                  </button>
-                }
-              </li>
-            }
-          </ul>
-        }
+      <app-rs-panel-state
+        [state]="definitionsState()"
+        emptyText="No built-in programmes."
+        (retry)="loadDefinitions()"
+      />
+      @if (definitionsState().data?.length) {
+        <ul class="plain" data-testid="ri-programmes-definitions">
+          @for (d of definitionsState().data!; track d.key) {
+            <li class="panel">
+              <strong>{{ d.name }}</strong> <code class="small">{{ d.key }}</code>
+              <p class="small">{{ d.question }}</p>
+              <p class="small muted">{{ d.description }}</p>
+              @if (d.installedProgrammeId) {
+                <a [routerLink]="[d.installedProgrammeId]"
+                  >Installed as programme #{{ d.installedProgrammeId }}</a
+                >
+              } @else if (canMandate()) {
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [attr.data-testid]="'ri-programmes-install-' + d.key"
+                  (click)="installing.set(d)"
+                >
+                  Install…
+                </button>
+              }
+            </li>
+          }
+        </ul>
       }
     </section>
 
@@ -824,6 +886,8 @@ export class RiProgrammesPageComponent implements OnInit {
   readonly newQuestion = signal('');
   readonly newMandate = signal<number | string | null>(null);
   readonly createConfirm = signal(false);
+  readonly newWatches = signal<WatchRow[]>([]);
+  readonly hours = Array.from({ length: 24 }, (_, h) => h);
   readonly newMandateId = computed(() => {
     const v = Number(this.newMandate());
     return Number.isInteger(v) && v > 0 ? v : null;
@@ -839,9 +903,9 @@ export class RiProgrammesPageComponent implements OnInit {
     const raw = this.newMandate();
     if (raw !== null && raw !== '' && this.newMandateId() === null)
       p.push('The mandate id must be a positive whole number.');
-    return p;
+    return [...p, ...watchProblems(this.newWatches())];
   });
-  readonly definitionsState = signal<Section<ResearchProgrammeDefinition[]>>(IDLE);
+  readonly definitionsState = signal<PanelState<ResearchProgrammeDefinition[]>>(IDLE);
   readonly installing = signal<ResearchProgrammeDefinition | null>(null);
 
   // mandates
@@ -970,11 +1034,7 @@ export class RiProgrammesPageComponent implements OnInit {
       next: (r) =>
         this.definitionsState.set(envelopeState(r, 'The built-in programmes could not be read.')),
       error: (e: unknown) =>
-        this.definitionsState.set(
-          isRouteMissing(e)
-            ? { ...IDLE, pending: true }
-            : failureState(e, 'The built-in programmes could not be read.'),
-        ),
+        this.definitionsState.set(failureState(e, 'The built-in programmes could not be read.')),
     });
   }
 
@@ -1080,6 +1140,7 @@ export class RiProgrammesPageComponent implements OnInit {
         name: this.newName().trim(),
         question: this.newQuestion().trim(),
         mandateId: this.newMandateId(),
+        watches: watchesOf(this.newWatches()),
       })
       .subscribe({
         next: (r) => {
@@ -1090,6 +1151,7 @@ export class RiProgrammesPageComponent implements OnInit {
             this.newName.set('');
             this.newQuestion.set('');
             this.newMandate.set(null);
+            this.newWatches.set([]);
             this.loadProgrammes();
           }
         },
@@ -1173,9 +1235,18 @@ export class RiProgrammesPageComponent implements OnInit {
     const v = (p as unknown as Record<string, unknown>)[key];
     return typeof v === 'number' ? v : null;
   }
+  /** The platform-bounded value; settings the platform does not bound (briefing, RI-7 caps) are effective as stored. */
   effective(p: ResearchPolicy, key: string): number | null {
-    const v = (p.effective as unknown as Record<string, unknown>)[key];
+    const e = p.effective as unknown as Record<string, unknown>;
+    if (!(key in e)) return this.stored(p, key);
+    const v = e[key];
     return typeof v === 'number' ? v : null;
+  }
+  hour(h: number | null | undefined): string {
+    return h === null || h === undefined ? '—' : `${String(h).padStart(2, '0')}:00`;
+  }
+  stateLines(p: ResearchProgramme): string[] {
+    return programmeState(p);
   }
   fmt(v: number | null): string {
     return v === null ? '—' : v < 1 && v > 0 ? String(v) : compactNumber(v);

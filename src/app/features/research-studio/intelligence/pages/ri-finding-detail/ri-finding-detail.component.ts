@@ -26,15 +26,8 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiPendingComponent } from '../../components/ri-pending/ri-pending.component';
 import { RiTypedConfirmComponent } from '../../components/ri-typed-confirm/ri-typed-confirm.component';
-import {
-  evidenceLabel,
-  evidenceTone,
-  isRouteMissing,
-  prettyJson,
-  typedMatches,
-} from '../../model/ri-logic';
+import { evidenceLabel, evidenceTone, prettyJson, typedMatches } from '../../model/ri-logic';
 import { linkGraph, relationGroups } from '../../model/ri-memory';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiMemoryApiService } from '../../services/ri-api.service';
@@ -109,7 +102,6 @@ const DISPOSE_TEXT: Record<DisposeAction, { title: string; message: string; conf
     RefreshButtonComponent,
     PanelStateComponent,
     ReasonDialogComponent,
-    RiPendingComponent,
     RiTypedConfirmComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
@@ -177,11 +169,7 @@ const DISPOSE_TEXT: Record<DisposeAction, { title: string; message: string; conf
       </p>
     }
 
-    @if (pendingRoute()) {
-      <app-ri-pending detail="findings are not published yet." waitsOn="feat/ri-a2" />
-    } @else {
-      <app-rs-panel-state [state]="state()" (retry)="load()" />
-    }
+    <app-rs-panel-state [state]="state()" (retry)="load()" />
 
     @if (finding(); as f) {
       <section class="panel" aria-labelledby="ri-finding-h" data-testid="ri-finding-main">
@@ -492,15 +480,11 @@ const DISPOSE_TEXT: Record<DisposeAction, { title: string; message: string; conf
 
       <section class="panel" aria-labelledby="ri-finding-links-h">
         <h3 id="ri-finding-links-h">Links</h3>
-        @if (linksPending()) {
-          <app-ri-pending detail="links are not published yet." waitsOn="feat/ri-a2" />
-        } @else {
-          <app-rs-panel-state
-            [state]="links()"
-            emptyText="No links recorded."
-            (retry)="loadLinks()"
-          />
-        }
+        <app-rs-panel-state
+          [state]="links()"
+          emptyText="No links recorded."
+          (retry)="loadLinks()"
+        />
         @if (groups().length) {
           <div class="grid2">
             <svg
@@ -790,7 +774,6 @@ export class RiFindingDetailPageComponent implements OnInit {
   readonly state = signal<PanelState<ResearchFinding>>(IDLE);
   readonly finding = computed(() => this.state().data);
   readonly loading = signal(false);
-  readonly pendingRoute = signal(false);
   readonly canReview = computed(() => this.auth.hasPermission('intel.review'));
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
 
@@ -807,7 +790,6 @@ export class RiFindingDetailPageComponent implements OnInit {
   readonly verifier = signal<PanelState<ResearchVerifierReport>>(IDLE);
 
   readonly links = signal<PanelState<ResearchLink[]>>(IDLE);
-  readonly linksPending = signal(false);
   readonly groups = computed(() => relationGroups(this.links().data ?? [], 'Finding', this.id()));
   readonly graph = computed(() => linkGraph(this.groups(), `Finding #${this.id()}`));
 
@@ -904,11 +886,6 @@ export class RiFindingDetailPageComponent implements OnInit {
       },
       error: (e: unknown) => {
         this.loading.set(false);
-        if (isRouteMissing(e)) {
-          this.pendingRoute.set(true);
-          this.state.set(IDLE);
-          return;
-        }
         if (quiet && this.finding()) return;
         this.state.set(failureState(e, 'The finding could not be read.'));
       },
@@ -922,11 +899,6 @@ export class RiFindingDetailPageComponent implements OnInit {
     this.api.links('Finding', id).subscribe({
       next: (r) => this.links.set(envelopeState(r, 'The links could not be read.')),
       error: (e: unknown) => {
-        if (isRouteMissing(e)) {
-          this.linksPending.set(true);
-          this.links.set(IDLE);
-          return;
-        }
         this.links.set(failureState(e, 'The links could not be read.'));
       },
     });

@@ -31,7 +31,7 @@ describe('RiProgrammesPageComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  function flushReads(missingDefinitions = false): void {
+  function flushReads(): void {
     for (const r of h.http.match(() => true)) {
       const p = path(r.request.url);
       if (p === '/policy') r.flush(ok(riPolicy()));
@@ -39,21 +39,19 @@ describe('RiProgrammesPageComponent', () => {
       else if (p === '/autonomy/changes') r.flush(ok([riAutonomyChange()]));
       else if (p === '/programmes/list') r.flush(ok(paged([riProgramme()])));
       else if (p === '/programme-definitions') {
-        if (missingDefinitions) r.flush(null, { status: 404, statusText: 'Not Found' });
-        else
-          r.flush(
-            ok([
-              {
-                key: 'eurusd-h1',
-                name: 'EURUSD H1 edge',
-                question: 'Is there an edge?',
-                description: 'Built-in',
-                autoInstallForHouse: true,
-                watches: null,
-                installedProgrammeId: null,
-              },
-            ]),
-          );
+        r.flush(
+          ok([
+            {
+              key: 'eurusd-h1',
+              name: 'EURUSD H1 edge',
+              question: 'Is there an edge?',
+              description: 'Built-in',
+              autoInstallForHouse: true,
+              watches: null,
+              installedProgrammeId: null,
+            },
+          ]),
+        );
       } else if (p === '/mandates/list') r.flush(ok(paged([riMandate()])));
       else if (p === '/admin/status') r.flush(ok(riStatus()));
       else throw new Error(`unexpected ${r.request.url}`);
@@ -76,9 +74,20 @@ describe('RiProgrammesPageComponent', () => {
     expect(h.q('ri-programmes-policy-edit')).toBeNull();
     expect(h.q('ri-programmes-issue-open')).toBeNull();
     expect(h.q('ri-programmes-create-open')).toBeNull();
+    // B1 / RI-7 policy fields and the programme's life-cycle state.
+    expect(h.q('ri-programmes-policy-briefing')!.textContent).toContain('07:00 in Europe/London');
+    expect(h.q('ri-programmes-policy-caps')!.textContent).toContain('10 % of account risk');
+    expect(h.q('ri-programmes-policy-caps')!.textContent).toContain(
+      '0.01 lot cap for the first 20',
+    );
+    expect(h.q('ri-programmes-policy-deployment')!.textContent).toContain('Running');
+    expect(h.q('ri-programmes-list')!.textContent).toContain('eurusd-h1');
+    expect(h.q('ri-programmes-state-3')!.textContent).toContain(
+      'Last triggered 2026-12-16 06:00 UTC',
+    );
   });
 
-  it('failures are their own states; missing definitions route is "not available"', async () => {
+  it('failures are their own states — a 404 is an error now that every route is served', async () => {
     h = await bootAt(ROUTES, '/ri/programmes', ['intel.read']);
     for (const r of h.http.match(() => true)) {
       const p = path(r.request.url);
@@ -89,8 +98,49 @@ describe('RiProgrammesPageComponent', () => {
     await h.render();
     expect(h.q('rs-panel-error')!.textContent).toContain('boom');
     expect(h.q('rs-panel-forbidden')).not.toBeNull();
-    expect(h.q('ri-pending')).not.toBeNull();
+    expect(
+      h.el().querySelectorAll('[data-testid="rs-panel-notFound"], [data-testid="rs-panel-error"]')
+        .length,
+    ).toBeGreaterThan(1);
+    expect(h.q('ri-pending')).toBeNull();
     expect(h.q('rs-panel-empty')).toBeNull();
+  });
+
+  it('the briefing schedule, confirmation threshold and risk caps are part of the optional policy edit', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    h.q('ri-programmes-policy-edit')!.click();
+    await h.render();
+    typeInto(h.q('ri-programmes-policy-tz'), '');
+    await h.render();
+    expect(h.q('ri-programmes-policy-problems')!.textContent).toContain('Briefing time zone');
+    typeInto(h.q('ri-programmes-policy-tz'), 'America/New_York');
+    const hour = h.q('ri-programmes-policy-briefingLocalHour') as HTMLSelectElement;
+    hour.value = hour.options[6].value;
+    hour.dispatchEvent(new Event('change'));
+    typeInto(h.q('ri-programmes-policy-researchRiskSharePct'), '5');
+    (h.q('ri-programmes-policy-ddpause') as HTMLInputElement).click();
+    await h.render();
+    expect(h.q('ri-programmes-policy-problems')).toBeNull();
+    h.q('ri-programmes-policy-review')!.click();
+    await h.render();
+    typeInto(h.q('rs-reason'), 'Briefing for the New York desk');
+    typeInto(h.q('ri-typed-confirm'), 'CHANGE POLICY');
+    await h.render();
+    (h.q('rs-reason-confirm') as HTMLButtonElement).click();
+    await h.render();
+    const put = h.http.expectOne(`${RI_URL}/policy`);
+    expect(put.request.body).toEqual({
+      briefingLocalHour: 6,
+      researchRiskSharePct: 5,
+      briefingTimeZoneId: 'America/New_York',
+      researchDrawdownAutoPause: false,
+      expectedVersion: 5,
+      reason: 'Briefing for the New York desk',
+    });
+    put.flush(ok(riPolicy({ version: 6 }), 'Policy updated.'));
+    await h.render();
   });
 
   it('a policy change sends only the changed fields after a reason and CHANGE POLICY', async () => {
@@ -212,6 +262,7 @@ describe('RiProgrammesPageComponent', () => {
       name: 'GBPUSD momentum',
       question: 'Does momentum survive costs on GBPUSD?',
       mandateId: null,
+      watches: [],
     });
     post.flush(ok(riProgramme({ id: 4 })));
     await h.render();
@@ -230,5 +281,50 @@ describe('RiProgrammesPageComponent', () => {
     flushReads();
     await h.render();
     expect(h.q('ri-programmes-notice')!.textContent).toContain('Installed as programme #5.');
+  });
+
+  it('a new programme can watch for events; the watches are validated and sent', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    h.q('ri-programmes-create-open')!.click();
+    await h.render();
+    typeInto(h.q('ri-programmes-create-name'), 'Data corrections');
+    typeInto(h.q('ri-programmes-create-question'), 'What does a corrected feed change?');
+    h.q('ri-programmes-create-watches-add')!.click();
+    await h.render();
+    const kind = h.q('ri-programmes-create-watches-kind-0') as HTMLSelectElement;
+    kind.value = 'NewEvidence';
+    kind.dispatchEvent(new Event('change'));
+    await h.render();
+    expect(h.q('ri-programmes-create-watches-problems')!.textContent).toContain(
+      'choose at least one evidence source',
+    );
+    expect((h.q('ri-programmes-create-send') as HTMLButtonElement).disabled).toBe(true);
+    (h.q('ri-programmes-create-watches-source-0-backtest') as HTMLInputElement).click();
+    typeInto(h.q('ri-programmes-create-watches-symbols-0'), 'eurusd');
+    await h.render();
+    h.q('ri-programmes-create-send')!.click();
+    await h.render();
+    h.button('Create')!.click();
+    await h.render();
+    const post = h.http.expectOne(`${RI_URL}/programmes`);
+    expect(post.request.body.watches).toEqual([
+      {
+        kind: 'NewEvidence',
+        symbols: ['EURUSD'],
+        timeframe: null,
+        family: null,
+        studyIds: [],
+        strategyIds: [],
+        sources: ['backtest'],
+        everyHours: 0,
+        note: null,
+      },
+    ]);
+    post.flush(ok(riProgramme({ id: 6 })));
+    await h.render();
+    h.http.expectOne((r) => path(r.url) === '/programmes/list').flush(ok(paged([riProgramme()])));
+    await h.render();
   });
 });

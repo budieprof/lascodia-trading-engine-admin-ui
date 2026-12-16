@@ -145,6 +145,14 @@ export function riPolicy(over: Partial<ResearchPolicy> = {}): ResearchPolicy {
     updatedAtUtc: T0,
     version: 5,
     effective: riLimits(),
+    briefingTimeZoneId: 'Europe/London',
+    briefingLocalHour: 7,
+    confirmationMinDeflatedSignificance: 0.95,
+    researchRiskSharePct: 10,
+    researchInitialLotCap: 0.01,
+    researchInitialLotCapDays: 20,
+    researchDrawdownAutoPause: true,
+    deploymentHalted: false,
     ...over,
   };
 }
@@ -198,6 +206,14 @@ export function riProgramme(over: Partial<ResearchProgramme> = {}): ResearchProg
     version: 2,
     createdAtUtc: T0,
     updatedAtUtc: T0,
+    definitionKey: 'eurusd-h1',
+    watchesJson:
+      '[{"kind":"Periodic","symbols":["EURUSD"],"studyIds":[],"strategyIds":[],"sources":[],"everyHours":24}]',
+    pausedAtUtc: null,
+    pausedBy: null,
+    lastTriggeredAtUtc: '2026-12-16T06:00:00Z',
+    dormantSinceUtc: null,
+    recoveredAtUtc: null,
     ...over,
   };
 }

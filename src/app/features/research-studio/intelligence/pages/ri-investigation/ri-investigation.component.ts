@@ -20,13 +20,11 @@ import {
   failureState,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiPendingComponent } from '../../components/ri-pending/ri-pending.component';
 import { RiTranscriptComponent } from '../../components/ri-transcript/ri-transcript.component';
 import { forecastRow, humanize, jsonLines } from '../../model/ri-briefing';
 import {
   evidenceLabel,
   evidenceTone,
-  isRouteMissing,
   linkTarget,
   prettyJson,
   type LinkTarget,
@@ -50,7 +48,6 @@ import type { ResearchInvestigationDetail } from '../../types/ri.types';
     RouterLink,
     RefreshButtonComponent,
     PanelStateComponent,
-    RiPendingComponent,
     RiTranscriptComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
@@ -60,15 +57,11 @@ import type { ResearchInvestigationDetail } from '../../types/ri.types';
       <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
     </div>
 
-    @if (pending()) {
-      <app-ri-pending detail="investigations are not published yet." waitsOn="feat/ri-b1" />
-    } @else {
-      <app-rs-panel-state
-        [state]="state()"
-        emptyText="The engine returned nothing for this investigation."
-        (retry)="load()"
-      />
-    }
+    <app-rs-panel-state
+      [state]="state()"
+      emptyText="The engine returned nothing for this investigation."
+      (retry)="load()"
+    />
 
     @if (state().data; as d) {
       @let i = d.investigation;
@@ -332,7 +325,6 @@ export class RiInvestigationPageComponent implements OnInit {
   readonly id = signal(0);
   readonly state = signal<PanelState<ResearchInvestigationDetail>>(IDLE);
   readonly loading = signal(false);
-  readonly pending = signal(false);
   readonly forecasts = computed(() => (this.state().data?.forecasts ?? []).map(forecastRow));
   readonly links = computed(() => {
     const i = this.state().data?.investigation;
@@ -399,11 +391,6 @@ export class RiInvestigationPageComponent implements OnInit {
       },
       error: (e: unknown) => {
         this.loading.set(false);
-        if (isRouteMissing(e)) {
-          this.pending.set(true);
-          this.state.set(IDLE);
-          return;
-        }
         if (quiet && this.state().data) return;
         this.state.set(failureState(e, 'The investigation could not be read.'));
       },

@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -10,10 +11,11 @@ import {
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import type { Subscription } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
 
-import { isRouteMissing } from '../../model/ri-logic';
+import { failureState } from '../../../model/panel-state';
 import { RiDeployApiService } from '../../services/ri-deploy-api.service';
 import {
   RESEARCH_GENERATION_SOURCE,
@@ -21,9 +23,8 @@ import {
   type ResearchHandoff,
 } from '../../types/ri-deploy.types';
 import { RiEntryComponent } from '../ri-entry/ri-entry.component';
-import { RiPendingComponent } from '../ri-pending/ri-pending.component';
 
-/** The generation source a Research Intelligence handoff stamps (FR-21): `ResearchIntelligence` (= 10 on feat/ri-c). */
+/** The generation source a Research Intelligence handoff stamps (FR-21): `ResearchIntelligence` (= 10). */
 export const RI_GENERATION_SOURCE = RESEARCH_GENERATION_SOURCE;
 
 export function isResearchIntelligenceSource(source: string | number | null | undefined): boolean {
@@ -33,29 +34,25 @@ export function isResearchIntelligenceSource(source: string | number | null | un
   );
 }
 
-/** Handoff rows scanned to find this strategy's (the engine has no handoff-by-strategy route). */
-const SCAN = 200;
-
 type Lookup =
   | { status: 'loading' }
   | { status: 'found'; handoff: ResearchHandoff }
-  | { status: 'none' }
-  | { status: 'pending' }
+  | { status: 'none'; message: string }
   | { status: 'error'; message: string };
 
 /**
  * Research provenance on a strategy's creation record, for strategies the RI candidate handoff created (engine wave C,
  * `GenerationSource = ResearchIntelligence`). Nothing renders for any other strategy or for a person without
- * `intel.read`. The handoff row carries the provenance: confirmation, registration hash, holdout evaluation, question and
- * findings, status and the latest FR-23 accountability verdict; while the running engine does not serve the handoff route
- * the panel says so. The evidence backtest is also looked up in the research memory (`backtest:{id}`). Inline styles: it
- * sits on the strategy page, whose specs do not resolve `styleUrls`.
+ * `intel.read`. `GET handoffs?strategyId=` answers the handoff that created it — confirmation, registration hash,
+ * holdout evaluation, question and findings, status, and its FR-23 accountability history — or `-14` when research did
+ * not create it (said plainly, not as an error). The research memory is also searched for `strategy:{id}` and the
+ * evidence backtest. Inline styles: it sits on the strategy page, whose specs do not resolve `styleUrls`.
  */
 @Component({
   selector: 'app-ri-strategy-provenance',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, RiEntryComponent, RiPendingComponent],
+  imports: [DatePipe, RouterLink, RiEntryComponent],
   styles: [
     `
       .kv {
@@ -75,9 +72,34 @@ type Lookup =
       .bad {
         color: var(--loss, #c62828);
       }
+      .ok {
+        color: var(--profit, #1a7f37);
+      }
       code {
         font-family: var(--font-mono, ui-monospace, monospace);
         overflow-wrap: anywhere;
+      }
+      .tbl-wrap {
+        overflow-x: auto;
+        max-width: 100%;
+      }
+      table {
+        border-collapse: collapse;
+        font-size: 0.78rem;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 2px 6px;
+        border-bottom: 1px solid var(--border);
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
       }
     `,
   ],
@@ -89,20 +111,11 @@ type Lookup =
           @case ('loading') {
             <p role="status" class="muted">Reading the research handoff…</p>
           }
-          @case ('pending') {
-            <app-ri-pending
-              title="Provenance not served yet"
-              detail="this engine does not serve research handoffs yet."
-              waitsOn="feat/ri-c (wave C merge)"
-            />
-          }
           @case ('none') {
-            <p role="status" data-testid="ri-provenance-none">
-              No handoff record names this strategy among the latest {{ scan }} handoffs.
-            </p>
+            <p role="status" data-testid="ri-provenance-none">{{ $any(lookup()).message }}</p>
           }
           @case ('error') {
-            <p role="alert">{{ $any(lookup()).message }}</p>
+            <p role="alert" data-testid="ri-provenance-error">{{ $any(lookup()).message }}</p>
           }
           @case ('found') {
             @let h = $any(lookup()).handoff;
@@ -142,14 +155,63 @@ type Lookup =
                 >
                 on {{ h.createdAtUtc | date: 'd MMM y' : 'UTC' }}
               </dd>
-              @if (latestVerdict(); as v) {
-                <dt>Accountability</dt>
-                <dd [class.bad]="v.verdict === 'Diverged' || v.verdict === 'DrawdownBreach'">
-                  {{ v.verdict }} ({{ v.action }})
+              @if (h.releaseId || h.bindingId) {
+                <dt>Model</dt>
+                <dd>
+                  @if (h.releaseId) {
+                    release #{{ h.releaseId }}
+                  }
+                  @if (h.bindingId) {
+                    · binding #{{ h.bindingId }} ({{ h.bindingAlias }})
+                  }
                 </dd>
               }
             </dl>
+            @if (accountability().length) {
+              <div class="tbl-wrap">
+                <table data-testid="ri-provenance-accountability">
+                  <caption class="sr-only">
+                    Accountability: observed results against the registered prediction
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">At</th>
+                      <th scope="col">Trades (paper / live)</th>
+                      <th scope="col">Observed net R / trade</th>
+                      <th scope="col">Predicted interval</th>
+                      <th scope="col">Verdict</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (a of accountability(); track a.id) {
+                      <tr>
+                        <th scope="row">{{ a.atUtc | date: 'd MMM y' : 'UTC' }}</th>
+                        <td>{{ a.paperTrades }} / {{ a.liveTrades }}</td>
+                        <td>{{ a.observedNetRPerTrade ?? '—' }}</td>
+                        <td>[{{ a.predictionLow }}, {{ a.predictionHigh }}]</td>
+                        <td
+                          [class.bad]="a.verdict === 'Diverged' || a.verdict === 'DrawdownBreach'"
+                          [class.ok]="a.verdict === 'Within'"
+                        >
+                          {{ a.verdict }} ({{ a.action }})
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <p class="muted" role="status">No accountability record yet.</p>
+            }
           }
+        }
+        @if (strategyId(); as s) {
+          <app-ri-entry
+            [key]="'strategy:' + s"
+            title="Research about this strategy"
+            linkKind="Strategy"
+            [linkId]="s"
+          />
         }
         @if (backtestId(); as b) {
           <app-ri-entry
@@ -169,19 +231,20 @@ export class RiStrategyProvenanceComponent {
   readonly generationSource = input<string | number | null>(null);
   readonly strategyId = input<number | null>(null);
   readonly backtestId = input<number | null>(null);
-  readonly scan = SCAN;
   readonly show = computed(
     () =>
       isResearchIntelligenceSource(this.generationSource()) &&
       this.auth.hasPermission('intel.read'),
   );
   readonly lookup = signal<Lookup>({ status: 'loading' });
-  readonly latestVerdict = computed(() => {
+  /** Newest first. */
+  readonly accountability = computed(() => {
     const l = this.lookup();
-    if (l.status !== 'found') return null;
-    const a = [...(l.handoff.accountability ?? [])].sort((x, y) => y.atUtc.localeCompare(x.atUtc));
-    return a[0] ?? null;
+    return l.status === 'found'
+      ? [...(l.handoff.accountability ?? [])].sort((x, y) => y.atUtc.localeCompare(x.atUtc))
+      : [];
   });
+  private sub: Subscription | null = null;
 
   constructor() {
     effect(() => {
@@ -191,34 +254,33 @@ export class RiStrategyProvenanceComponent {
         if (show && id) this.find(id);
       });
     });
+    inject(DestroyRef).onDestroy(() => this.sub?.unsubscribe());
   }
 
   private find(strategyId: number): void {
+    this.sub?.unsubscribe();
     this.lookup.set({ status: 'loading' });
-    this.api.handoffs({ itemCountPerPage: SCAN }).subscribe({
+    this.sub = this.api.handoffOfStrategy(strategyId).subscribe({
       next: (r) => {
-        if (!r.status)
+        if (r.status && r.data) return this.lookup.set({ status: 'found', handoff: r.data });
+        if (r.responseCode === '-14')
           return this.lookup.set({
-            status: 'error',
-            message: r.message ?? 'The handoffs could not be read.',
+            status: 'none',
+            message: r.message || 'No Research Intelligence handoff created this strategy.',
           });
-        const row = (r.data?.data ?? []).find((h) => h.strategyId === strategyId);
-        if (!row) return this.lookup.set({ status: 'none' });
-        this.lookup.set({ status: 'found', handoff: row });
-        // The list row has no accountability records; the detail does.
-        this.api.handoff(row.id).subscribe({
-          next: (d) => {
-            if (d.status && d.data) this.lookup.set({ status: 'found', handoff: d.data });
-          },
-          error: () => undefined,
+        this.lookup.set({
+          status: 'error',
+          message: r.message ?? 'The handoff could not be read.',
         });
       },
-      error: (e: unknown) =>
+      error: (e: unknown) => {
+        const s = failureState(e, 'The handoff could not be read.');
         this.lookup.set(
-          isRouteMissing(e)
-            ? { status: 'pending' }
-            : { status: 'error', message: 'The handoffs could not be read.' },
-        ),
+          s.status === 'notFound'
+            ? { status: 'none', message: 'No Research Intelligence handoff created this strategy.' }
+            : { status: 'error', message: s.message ?? 'The handoff could not be read.' },
+        );
+      },
     });
   }
 }

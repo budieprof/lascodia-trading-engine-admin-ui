@@ -132,12 +132,12 @@ describe('RiAgentsPageComponent (runs, action audit, identities)', () => {
     expect(q('ri-agents-action-3001')!.textContent).toContain('compute');
   });
 
-  it('roles on an engine without the route show "not available yet", not an error', async () => {
+  it('a plain 404 on the roles is the ordinary not-found state, never "not available yet"', async () => {
     setup();
     flushAll({ roles: 'missing' });
     await render();
-    expect(within('ri-agents-roles', 'ri-pending')!.textContent).toContain('feat/ri-b1');
-    expect(within('ri-agents-roles', 'rs-panel-error')).toBeNull();
+    expect(within('ri-agents-roles', 'ri-pending')).toBeNull();
+    expect(within('ri-agents-roles', 'rs-panel-notFound')).not.toBeNull();
   });
 
   it('errors and forbidden are their own states; empty is empty', async () => {
