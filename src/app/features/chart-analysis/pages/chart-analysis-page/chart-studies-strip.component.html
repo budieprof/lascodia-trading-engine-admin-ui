@@ -1,0 +1,146 @@
+<!-- Active studies: rename-free, TradingView-style list with inline inputs. -->
+@if (active().length || scriptChips().length || scriptError()) {
+  <aside class="studies">
+    <!-- Pine scripts: each with its own run state (PC-05/PC-13/PC-I7). -->
+    @for (c of scriptChips(); track c.key) {
+      <app-script-chip
+        [chip]="c"
+        (visibility)="scriptVisibility.emit(c.key)"
+        (settings)="scriptSettings.emit(c.key)"
+        (source)="scriptSource.emit(c.key)"
+        (tester)="testerOpen.set(!testerOpen())"
+        (logs)="scriptLogs.emit(c.key)"
+        (alert)="scriptAlert.emit(c.key)"
+        (removed)="scriptRemove.emit(c.key)"
+        (openAt)="scriptOpenAt.emit({ key: c.key, where: $event })"
+      />
+    }
+    @if (scriptError()) {
+      <div class="study script-error" role="alert">
+        {{ scriptError() }}
+        <button type="button" class="study-remove" (click)="scriptError.set(null)">
+          <app-chart-icon name="close" [size]="14" />
+        </button>
+      </div>
+    }
+    @for (item of active(); track item.uid) {
+      <div class="study" [class.hidden-study]="!item.visible">
+        <button
+          type="button"
+          class="study-toggle"
+          (click)="indicatorToggle.emit(item.uid)"
+          [attr.aria-pressed]="item.visible"
+          [title]="item.visible ? 'Hide' : 'Show'"
+          [attr.aria-label]="item.visible ? 'Hide' : 'Show'"
+        >
+          <app-chart-icon [name]="item.visible ? 'eye' : 'eye-off'" [size]="16" />
+        </button>
+        <span class="study-label">{{ labelFor(item) }}</span>
+        @if (studyNote()(item); as note) {
+          <span class="study-note" [title]="note">{{ note }}</span>
+        }
+        @for (input of inputsFor(item); track input.key) {
+          <label class="study-input">
+            {{ input.label }}
+            @switch (input.type) {
+              @case ('select') {
+                <select (change)="setParam(item.uid, input.key, $any($event.target).value)">
+                  @for (opt of input.options ?? []; track opt) {
+                    <option [value]="opt" [selected]="item.params[input.key] === opt">
+                      {{ opt }}
+                    </option>
+                  }
+                </select>
+              }
+              @case ('source') {
+                <!-- DR-16 / DR-I5: a price, or another study's plot. -->
+                <select
+                  class="source-input"
+                  (change)="setParam(item.uid, input.key, $any($event.target).value)"
+                >
+                  @for (g of sourceGroupsFor(item); track g.label) {
+                    <optgroup [label]="g.label">
+                      @for (c of g.choices; track c.value) {
+                        <option [value]="c.value" [selected]="item.params[input.key] === c.value">
+                          {{ c.label }}
+                        </option>
+                      }
+                    </optgroup>
+                  }
+                </select>
+              }
+              @case ('symbol') {
+                <input
+                  type="text"
+                  class="symbol-input"
+                  [value]="item.params[input.key]"
+                  (change)="setParam(item.uid, input.key, $any($event.target).value)"
+                />
+              }
+              @case ('session') {
+                <input
+                  type="text"
+                  class="session-input"
+                  placeholder="0800-1700"
+                  [value]="item.params[input.key]"
+                  (change)="setParam(item.uid, input.key, $any($event.target).value)"
+                />
+              }
+              @case ('time') {
+                <!-- DR-22: picked on the chart, never typed as milliseconds. -->
+                <button
+                  type="button"
+                  class="pick-input"
+                  [disabled]="!canPickOnChart()"
+                  (click)="timePick.emit({ uid: item.uid, key: input.key })"
+                >
+                  {{ studyTimeLabel(item.params[input.key]) }}
+                </button>
+              }
+              @default {
+                <input
+                  type="number"
+                  [value]="item.params[input.key]"
+                  [min]="input.min ?? 0"
+                  [max]="input.max ?? 100000"
+                  step="any"
+                  (change)="setParam(item.uid, input.key, $any($event.target).value)"
+                />
+              }
+            }
+          </label>
+        }
+        @if (isPatternStudy(item)) {
+          <!-- DR-I8: the scorecard of the patterns this study marks. -->
+          <button
+            type="button"
+            class="study-settings"
+            (click)="scorecard.emit()"
+            title="Pattern scorecard"
+            aria-label="Pattern scorecard"
+          >
+            <app-chart-icon name="structure" [size]="14" />
+          </button>
+        }
+        <button
+          type="button"
+          class="study-settings"
+          (click)="studySettings.emit(item.uid)"
+          title="Settings"
+          aria-label="Settings"
+        >
+          <app-chart-icon name="settings" [size]="14" />
+        </button>
+        <button
+          type="button"
+          class="study-remove"
+          (click)="indicatorRemove.emit(item.uid)"
+          title="Remove"
+          aria-label="Remove"
+        >
+          <app-chart-icon name="close" [size]="14" />
+        </button>
+      </div>
+    }
+  </aside>
+}

@@ -6,8 +6,10 @@ import { ApiError, type ResponseData } from '@core/api/api.types';
 import type {
   CreateVenueSourceBody,
   MarketDataSourceAdmin,
+  MarketDataStoreCoverage,
   UpdateMarketDataSourceBody,
 } from './md-sources.types';
+import type { FeedHealthReport } from './feed-health/feed-health.types';
 
 const SILENT = { silent: true } as const;
 
@@ -36,6 +38,20 @@ export class MarketDataSourcesApiService {
     return settled(
       this.api.get<ResponseData<MarketDataSourceAdmin[]>>('/admin/md/sources', SILENT),
     ).pipe(map((rows) => rows ?? []));
+  }
+
+  /** What the store holds per source (engine pages program; a 404 = older engine, the caller absorbs it). */
+  coverage(): Observable<MarketDataStoreCoverage> {
+    return settled(
+      this.api.get<ResponseData<MarketDataStoreCoverage>>('/admin/md/sources/coverage', SILENT),
+    );
+  }
+
+  /** Price-feed cadence, ingest delay and status per symbol (last 5 minutes, the ingesting engine process). */
+  feedHealth(): Observable<FeedHealthReport> {
+    return settled(
+      this.api.get<ResponseData<FeedHealthReport>>('/admin/md/sources/feed-health', SILENT),
+    );
   }
 
   update(sourceId: string, body: UpdateMarketDataSourceBody): Observable<MarketDataSourceAdmin> {

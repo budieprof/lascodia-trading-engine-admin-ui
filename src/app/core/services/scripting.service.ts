@@ -226,8 +226,9 @@ export class ScriptingService {
    * with `success: false` and the diagnostics — even when the engine wraps it in a refused
    * envelope. Only transport failures and refusals without a compile result reject.
    */
-  compile(req: ScriptCompileRequest): Observable<ScriptCompileResult> {
-    return this.api.post<ResponseData<ScriptCompileResult>>('/scripting/compile', req, SILENT).pipe(
+  compile(req: ScriptCompileRequest, forImport = false): Observable<ScriptCompileResult> {
+    const url = forImport ? '/strategy/import/compile' : '/scripting/compile';
+    return this.api.post<ResponseData<ScriptCompileResult>>(url, req, SILENT).pipe(
       map((res) => {
         const compiled = compileResultOf(res?.data);
         if (compiled) return normaliseCompile(compiled);
@@ -685,6 +686,13 @@ export class ScriptingService {
       map((res) => envelopeData(res, 'The engine did not export the strategy.')),
       catchError((err) => throwError(() => toScriptingError(err, 'Exporting failed.'))),
     );
+  }
+
+  /** The receipt contains only the verified draft id, never an account list. */
+  verifyImport(id: number): Observable<number> {
+    return this.api
+      .get<ResponseData<number>>(`/strategy/${id}/draft-verification`, SILENT)
+      .pipe(map((res) => envelopeData(res, 'The draft could not be verified.')));
   }
 
   /** `POST strategy/import` — creates a strategy from a `.pine` file; resolves to its id. */

@@ -59,8 +59,16 @@ export class ModalA11yDirective implements AfterViewInit, OnDestroy {
       e.preventDefault();
       e.stopPropagation();
       this.dismiss.emit();
-    } else if (e.key === 'Tab' && this.trap()) {
-      this.cycleFocus(e);
+    } else if (e.key === 'Tab' && !e.defaultPrevented) {
+      // A non-modal menu inside a dialog lets Tab leave the menu, not the dialog.
+      const stack = ModalA11yDirective.stack;
+      for (let i = stack.length - 1; i >= 0; i--) {
+        const item = stack[i];
+        if (item.trap() && item.host.contains(this.host)) {
+          item.cycleFocus(e);
+          break;
+        }
+      }
     }
   };
 

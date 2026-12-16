@@ -29,6 +29,10 @@ import {
 import { OrganisationApiService } from '../organisation-api.service';
 import { failureMessage } from '../organisation.logic';
 import type { AlertChannelName, AlertChannelSettings } from '../organisation.types';
+import { StatTilesComponent, type StatTile } from '@features/iam/shared/stat-tiles.component';
+import { AuditTrailComponent } from '@features/iam/shared/audit-trail.component';
+import { catchError, defer, of } from 'rxjs';
+import { ApiService } from '@core/api/api.service';
 
 /**
  * Alert channels (multi-tenancy Phase 7, T7.5; engine `/alerts/channels`, docs/api/alert-webhooks.md).
@@ -48,6 +52,8 @@ import type { AlertChannelName, AlertChannelSettings } from '../organisation.typ
     ConfirmDialogComponent,
     MfaHintComponent,
     SecretOnceComponent,
+    StatTilesComponent,
+    AuditTrailComponent,
   ],
   styleUrl: '../../iam/shared/iam-page.scss',
   styles: [
@@ -88,6 +94,21 @@ import type { AlertChannelName, AlertChannelSettings } from '../organisation.typ
           {{ channels.loading() ? 'Loading…' : 'Refresh' }}
         </button>
       </app-page-header>
+
+      <app-stat-tiles [tiles]="tiles()" label="Alert delivery today" />
+      <p class="note">
+        Above: how alerts are delivered right now, channel by channel (the platform's channels
+        unless the organisation sets up its own below). In-app alerts always reach the console's
+        bell.
+      </p>
+      <p class="note">
+        What gets sent (platform settings, the same for every organisation): an alert whose
+        condition stays active is repeated only as a reminder — after 1 hour, 2, 4, 8, 16, then
+        once a day — not every time it is re-checked, and a condition that keeps clearing and
+        coming back is announced once. By default e-mail sends only Critical alerts straight away
+        (at most 6 an hour) and collects Medium and High ones into one digest e-mail an hour.
+        Every alert is still listed on the Alerts page.
+      </p>
 
       @if (channels.error(); as err) {
         <section class="card">
@@ -188,10 +209,12 @@ import type { AlertChannelName, AlertChannelSettings } from '../organisation.typ
                   @case ('Webhook') {
                     <label class="field">
                       <span class="label">
-                        URL (https, a public host){{
+                        {{
                           ownWebhookUrl()
-                            ? ' — stored: ' + ownWebhookUrl() + ' (leave empty to keep it)'
-                            : ''
+                            ? 'URL (https, a public host) — stored: ' +
+                              ownWebhookUrl() +
+                              ' (leave empty to keep it)'
+                            : 'Add the URL that should receive alerts here (https, a public host) — nothing is sent until one is set'
                         }}
                       </span>
                       <input
@@ -340,6 +363,12 @@ import type { AlertChannelName, AlertChannelSettings } from '../organisation.typ
         (confirm)="rotate()"
         (cancelled)="rotating.set(false)"
       />
+
+      <app-audit-trail
+        heading="Channel changes"
+        [actions]="['config.alert_channel.']"
+        empty="No alert channel has been set up, changed or removed for this organisation, and no signing secret rotated. Each change is recorded here."
+      />
     </div>
   `,
 })
@@ -405,7 +434,43 @@ export class AlertsPageComponent {
       : `The organisation's alerts are no longer sent on this channel. Its stored settings and secrets are deleted.`;
   });
 
+  private readonly rawApi = inject(ApiService);
+  readonly delivery = iamResource<
+    {
+      channel: string;
+      isConfigured: boolean;
+      isEnabled: boolean;
+      destinationPreview: string | null;
+    }[]
+  >(
+    () =>
+      defer(() =>
+        this.auth.hasPermission(Permission.AccessOperator)
+          ? this.rawApi
+              .getEnvelope<
+                {
+                  channel: string;
+                  isConfigured: boolean;
+                  isEnabled: boolean;
+                  destinationPreview: string | null;
+                }[]
+              >('/alert/channel/status', { silent: true })
+              .pipe(catchError(() => of([])))
+          : of([]),
+      ).pipe(catchError(() => of([]))),
+    [],
+  );
+  readonly tiles = computed<StatTile[]>(() =>
+    this.delivery.value().map((c) => ({
+      label: c.channel === 'InApp' ? 'In the console' : c.channel,
+      value: !c.isConfigured ? 'Not set up' : c.isEnabled ? 'Delivering' : 'Off',
+      caption: c.destinationPreview ?? (c.isConfigured ? null : 'no destination configured'),
+      tone: !c.isConfigured ? null : c.isEnabled ? ('good' as const) : ('warn' as const),
+    })),
+  );
+
   constructor() {
+    this.delivery.reload();
     this.channels.reload();
   }
 

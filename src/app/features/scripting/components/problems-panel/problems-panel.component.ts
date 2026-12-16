@@ -31,6 +31,7 @@ export interface ProblemAsk {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <span class="announcement" role="status" aria-atomic="true">{{ announcement() }}</span>
     <section class="problems" [class.is-collapsed]="collapsed()">
       <button
         type="button"
@@ -66,6 +67,8 @@ export interface ProblemAsk {
                 class="problem"
                 [attr.data-severity]="d.severity"
                 [class.in-library]="isLibrary(d)"
+                [attr.aria-label]="problemLabel(d)"
+                [attr.aria-disabled]="isLibrary(d) ? 'true' : null"
                 (click)="select(d)"
                 [title]="
                   isLibrary(d)
@@ -141,6 +144,19 @@ export interface ProblemAsk {
     `
       :host {
         display: block;
+      }
+      .announcement {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .problem:focus-visible,
+      .problems-head:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
       }
       .problems {
         border: 1px solid var(--border);
@@ -303,6 +319,39 @@ export class ProblemsPanelComponent {
 
   icon(severity: string): string {
     return severity === 'warning' ? '▲' : severity === 'info' ? 'ℹ' : '●';
+  }
+
+  readonly announcement = computed(() => {
+    if (!this.compiled()) return '';
+    const first = this.sorted()[0];
+    if (!first) return this.emptyLabel();
+    const { errors, warnings, infos } = this.counts();
+    const counts = [
+      errors && errors + (errors === 1 ? ' error' : ' errors'),
+      warnings && warnings + (warnings === 1 ? ' warning' : ' warnings'),
+      infos && infos + ' info',
+    ]
+      .filter(Boolean)
+      .join(', ');
+    return counts + '. ' + this.problemLabel(first);
+  });
+
+  problemLabel(d: ScriptDiagnostic): string {
+    const unit = this.isLibrary(d) ? this.libraryOf(d) + ', ' : '';
+    return (
+      d.severity +
+      ', ' +
+      unit +
+      'line ' +
+      d.line +
+      ', column ' +
+      d.column +
+      '. ' +
+      d.message +
+      ' ' +
+      d.code +
+      (d.hint ? '. ' + d.hint : '')
+    );
   }
 
   isLibrary(d: ScriptDiagnostic): boolean {

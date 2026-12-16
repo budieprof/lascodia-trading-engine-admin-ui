@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,6 +14,8 @@ import { RouterLink } from '@angular/router';
 import { finalize, map } from 'rxjs';
 
 import { AutoTuneService } from '@core/services/auto-tune.service';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { AuditTrailService } from '@core/services/audit-trail.service';
 import { NotificationService } from '@core/notifications/notification.service';
 import type { AutoTuneProposalDto, AutoTuneProposalStatus } from '@core/api/api.types';
@@ -24,6 +28,7 @@ import { CardSkeletonComponent } from '@shared/components/feedback/card-skeleton
 import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
 import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
+import { AutoTuneStatusPanelComponent } from '../../components/auto-tune-status-panel.component';
 
 type ActionKind = 'apply' | 'reject';
 interface PendingAction {
@@ -46,8 +51,9 @@ const SUMMARY_WINDOW = 200;
   selector: 'app-auto-tune-proposals-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown.escape)': 'cancel()' },
   imports: [
+    BackdropClickDirective,
+    ModalA11yDirective,
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -59,6 +65,7 @@ const SUMMARY_WINDOW = 200;
     ErrorStateComponent,
     EmptyStateComponent,
     RelativeTimePipe,
+    AutoTuneStatusPanelComponent,
   ],
   template: `
     <div class="page">
@@ -125,6 +132,9 @@ const SUMMARY_WINDOW = 200;
       </section>
       <p class="kpi-caption">Counts cover the newest {{ SUMMARY_WINDOW }} proposals.</p>
 
+      <!-- Why the queue holds what it holds (tuner switches, evidence vs floor, last cycle). -->
+      <app-auto-tune-status-panel mode="proposals" [showCard]="queueEmpty()" />
+
       @if (loading()) {
         <app-card-skeleton [lines]="6" />
       } @else if (listFailed()) {
@@ -144,9 +154,11 @@ const SUMMARY_WINDOW = 200;
         }
 
         @if (proposals().length === 0) {
-          <section class="card">
-            <app-empty-state [title]="emptyTitle()" [description]="emptyDescription()" />
-          </section>
+          @if (!queueEmpty()) {
+            <section class="card">
+              <app-empty-state [title]="emptyTitle()" [description]="emptyDescription()" />
+            </section>
+          }
         } @else {
           <section class="card">
             <table class="proposals-table">
@@ -196,7 +208,7 @@ const SUMMARY_WINDOW = 200;
                       <button type="button" class="link" (click)="toggleExpand(p.id)">
                         {{ expandedId() === p.id ? 'Hide' : 'Inspect' }}
                       </button>
-                      @if (p.status === 'Pending') {
+                      @if (p.status === 'Pending' && canManage()) {
                         <button
                           type="button"
                           class="action ok"
@@ -242,10 +254,19 @@ const SUMMARY_WINDOW = 200;
       }
 
       @if (pending(); as p) {
-        <div class="modal-overlay" (click)="cancel()">
-          <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+        <div class="modal-overlay" (appBackdropClick)="cancel()">
+          <div
+            class="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="proposal-decision-title"
+            appModalA11y
+            (dismiss)="cancel()"
+          >
             <header class="modal-head">
-              <h2>{{ p.kind === 'apply' ? 'Apply proposal' : 'Reject proposal' }}</h2>
+              <h2 id="proposal-decision-title">
+                {{ p.kind === 'apply' ? 'Apply proposal' : 'Reject proposal' }}
+              </h2>
               <button type="button" class="close-btn" (click)="cancel()" aria-label="Close">
                 ×
               </button>
@@ -278,7 +299,9 @@ const SUMMARY_WINDOW = 200;
               </label>
             }
             <footer class="modal-foot">
-              <button type="button" class="btn btn-secondary" (click)="cancel()">Cancel</button>
+              <button type="button" class="btn btn-secondary" (click)="cancel()" data-autofocus>
+                Cancel
+              </button>
               <button
                 type="button"
                 class="btn btn-primary"
@@ -309,6 +332,7 @@ const SUMMARY_WINDOW = 200;
       }
       .control-group {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--space-2);
       }
@@ -644,6 +668,9 @@ const SUMMARY_WINDOW = 200;
 })
 export class AutoTuneProposalsPageComponent {
   private readonly autoTune = inject(AutoTuneService);
+  private readonly auth = inject(AuthService);
+  /** Apply/reject need platform.engine.manage on the engine; without it proposals are read-only. */
+  readonly canManage = computed(() => this.auth.hasPermission(Permission.PlatformEngineManage));
   private readonly auditTrail = inject(AuditTrailService);
   private readonly notifications = inject(NotificationService);
 
@@ -724,6 +751,16 @@ export class AutoTuneProposalsPageComponent {
     if (xs === null) return null;
     return xs.filter((p) => p.status === status).length;
   }
+
+  /** Nothing to review and no filter narrowing it: the status panel explains why. */
+  protected readonly queueEmpty = computed(
+    () =>
+      !this.loading() &&
+      !this.listFailed() &&
+      this.proposals().length === 0 &&
+      !this.keyFilter().trim() &&
+      (this.statusFilter() === 'Pending' || this.statusFilter() === 'All'),
+  );
 
   protected readonly emptyTitle = computed(() => {
     if (this.keyFilter().trim()) return 'No proposals match';

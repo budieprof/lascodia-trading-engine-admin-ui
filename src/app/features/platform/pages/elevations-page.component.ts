@@ -19,6 +19,9 @@ import { MAX_ELEVATION_MINUTES } from '@features/iam/iam.types';
 import { iamResource } from '@features/iam/shared/iam-resource';
 import { MfaHintComponent } from '@features/iam/shared/mfa-hint.component';
 import { elevationActions, elevationErrors } from '../platform.logic';
+import { ago, countBy, plural } from '@features/iam/shared/admin-context.logic';
+import { AuditTrailComponent } from '@features/iam/shared/audit-trail.component';
+import type { StatTile } from '@features/iam/shared/stat-tiles.component';
 
 type Pending = { kind: 'approve' | 'end'; elevation: AccessElevation };
 
@@ -32,8 +35,14 @@ type Pending = { kind: 'approve' | 'end'; elevation: AccessElevation };
   selector: 'app-platform-elevations-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, PageHeaderComponent, ConfirmDialogComponent, MfaHintComponent],
-  styleUrl: '../../iam/shared/iam-page.scss',
+  imports: [
+    FormsModule,
+    PageHeaderComponent,
+    ConfirmDialogComponent,
+    MfaHintComponent,
+    AuditTrailComponent,
+  ],
+  styleUrls: ['../../iam/shared/iam-page.scss', './fleet-access-page.scss'],
   template: `
     <div class="page">
       <app-page-header
@@ -50,100 +59,44 @@ type Pending = { kind: 'approve' | 'end'; elevation: AccessElevation };
         </button>
       </app-page-header>
 
-      <section class="card">
-        <header class="card-head"><h3>Request access</h3></header>
-        <form class="card-body" (ngSubmit)="request()">
-          <div class="form-grid">
-            <label class="field">
-              <span class="label">Organisation</span>
-              @if (tenants.value().length) {
-                <select
-                  class="select"
-                  name="tenant"
-                  [ngModel]="tenantId()"
-                  (ngModelChange)="tenantId.set($event)"
-                >
-                  <option [ngValue]="null">Choose…</option>
-                  @for (t of tenants.value(); track t.id) {
-                    <option [ngValue]="t.id">{{ t.name }} ({{ t.slug }})</option>
-                  }
-                </select>
-              } @else {
-                <input
-                  class="input"
-                  type="number"
-                  min="1"
-                  name="tenant"
-                  placeholder="Organisation id"
-                  [ngModel]="tenantId()"
-                  (ngModelChange)="tenantId.set(+$event || null)"
-                />
-              }
-            </label>
-            <label class="field">
-              <span class="label">For how long (minutes, at most {{ maxMinutes }})</span>
-              <input
-                class="input"
-                type="number"
-                min="1"
-                [max]="maxMinutes"
-                name="minutes"
-                [ngModel]="minutes()"
-                (ngModelChange)="minutes.set(+$event)"
-              />
-            </label>
-          </div>
-          <label class="field">
-            <span class="label">Why (goes into the organisation's audit log)</span>
-            <input
-              class="input"
-              name="reason"
-              [ngModel]="reason()"
-              (ngModelChange)="reason.set($event)"
-              placeholder="e.g. Support ticket 4411: positions not reconciling"
-            />
-          </label>
-          <fieldset class="matrix">
-            <legend class="label">Permissions needed · {{ chosen().size }} selected</legend>
-            @for (g of groups(); track g.category) {
-              <div>
-                <span class="matrix-cat">{{ g.category }}</span>
-                <div class="matrix-checks">
-                  @for (p of g.permissions; track p.key) {
-                    <label class="check" [title]="p.description">
-                      <input
-                        type="checkbox"
-                        [checked]="chosen().has(p.key)"
-                        (change)="toggle(p.key)"
-                      />
-                      <span>{{ p.key }}</span>
-                    </label>
-                  }
-                </div>
-              </div>
+      <ul class="kpis" aria-label="Elevated access summary">
+        @for (t of tiles(); track t.label) {
+          <li
+            class="kpi"
+            [class.tone-good]="t.tone === 'good'"
+            [class.tone-warn]="t.tone === 'warn'"
+            [class.tone-bad]="t.tone === 'bad'"
+            [attr.title]="t.title ?? null"
+          >
+            <span class="kpi-label">{{ t.label }}</span>
+            <span class="kpi-value">{{ t.value }}</span>
+            @if (t.caption) {
+              <span class="kpi-hint" [title]="t.caption">{{ t.caption }}</span>
             }
-          </fieldset>
-          @if (submitted() && errors().length) {
-            <ul class="errors" role="alert">
-              @for (e of errors(); track e) {
-                <li>{{ e }}</li>
-              }
-            </ul>
-          }
-          <div class="actions-row">
-            <button type="submit" class="btn btn-primary" [disabled]="busy()">
-              {{ busy() ? 'Sending…' : 'Request access' }}
-            </button>
-          </div>
-        </form>
-      </section>
+          </li>
+        }
+      </ul>
 
       <section class="card">
-        <header class="card-head"><h3>Requests</h3></header>
+        <header class="card-head">
+          <h3>Requests</h3>
+          @if (elevations.loaded()) {
+            <span class="count">{{ elevations.value().length }}</span>
+          }
+          <span class="spacer"></span>
+          <span class="hint"
+            >Approve, open or end from here · newest decisions are in the history</span
+          >
+        </header>
         @if (elevations.error(); as err) {
           <p class="pad" role="alert"><span class="chip bad">Could not load</span> {{ err }}</p>
         } @else if (elevations.loaded() && elevations.value().length === 0) {
-          <p class="pad muted">No elevated access requested.</p>
+          <p class="empty">
+            <strong>No elevated access has been requested</strong>
+            Platform staff ask for it here when they must act inside a customer organisation (at
+            most 240 minutes, only the permissions ticked); another staff member approves, and it
+            ends by itself. Viewing as someone, read-only, needs none — see Impersonation.
+          </p>
         } @else if (elevations.value().length > 0) {
           <div class="table-wrap">
             <table class="grid">
@@ -151,7 +104,7 @@ type Pending = { kind: 'approve' | 'end'; elevation: AccessElevation };
                 <tr>
                   <th>Who</th>
                   <th>Organisation</th>
-                  <th>Why</th>
+                  <th>Why · permissions</th>
                   <th>Window</th>
                   <th>Status</th>
                   <th><span class="sr-only">Actions</span></th>
@@ -160,24 +113,42 @@ type Pending = { kind: 'approve' | 'end'; elevation: AccessElevation };
               <tbody>
                 @for (e of elevations.value(); track e.id) {
                   @let can = actions(e);
-                  <tr>
-                    <td>{{ e.staffName || '#' + e.staffUserId }}</td>
+                  <tr [class.is-past]="isPast(e)">
+                    <td>
+                      <span class="strong">{{ e.staffName || '#' + e.staffUserId }}</span>
+                      @if (e.requestedAtUtc) {
+                        <span class="when-sub" [title]="when(e.requestedAtUtc)"
+                          >asked {{ rel(e.requestedAtUtc) }}</span
+                        >
+                      }
+                    </td>
                     <td>{{ e.tenantName || '#' + e.tenantId }}</td>
                     <td>
-                      {{ e.reason }}<span class="sub">{{ e.permissions.join(', ') }}</span>
+                      {{ e.reason }}
+                      <span class="tags" [attr.aria-label]="e.permissions.join(', ')">
+                        @for (p of e.permissions; track p) {
+                          <span class="tag">{{ p }}</span>
+                        }
+                      </span>
                     </td>
-                    <td class="small">
+                    <td class="small nowrap">
                       @if (e.startsAtUtc) {
-                        {{ when(e.startsAtUtc) }} – {{ when(e.endsAtUtc) }}
+                        <span [title]="when(e.startsAtUtc) + ' – ' + when(e.endsAtUtc)"
+                          >{{ when(e.startsAtUtc) }} – {{ when(e.endsAtUtc) }}</span
+                        >
+                        @if (e.status === 'Active' && e.endsAtUtc) {
+                          <span class="when-sub">ends {{ rel(e.endsAtUtc) }}</span>
+                        }
                       } @else {
                         {{ e.minutes ?? '—' }} minutes, from approval
                       }
                     </td>
                     <td>
                       <span
-                        class="chip"
+                        class="dot"
                         [class.warn]="e.status === 'Pending'"
                         [class.ok]="e.status === 'Active'"
+                        [class.bad]="e.status === 'Rejected'"
                         >{{ e.status }}</span
                       >
                       @if (e.approvedBy) {
@@ -214,8 +185,142 @@ type Pending = { kind: 'approve' | 'end'; elevation: AccessElevation };
               </tbody>
             </table>
           </div>
+        } @else {
+          <p class="empty">Loading requests…</p>
         }
       </section>
+
+      <div class="split">
+        <section class="card">
+          <header class="card-head">
+            <h3>Request access</h3>
+            <span class="spacer"></span>
+            <span class="hint">Another staff member must approve it</span>
+          </header>
+          <form class="card-body" (ngSubmit)="request()">
+            <div class="form-grid">
+              <label class="field">
+                <span class="label">Organisation</span>
+                @if (tenants.value().length) {
+                  <select
+                    class="select"
+                    name="tenant"
+                    [ngModel]="tenantId()"
+                    (ngModelChange)="tenantId.set($event)"
+                  >
+                    <option [ngValue]="null">Choose…</option>
+                    @for (t of tenants.value(); track t.id) {
+                      <option [ngValue]="t.id">{{ t.name }} ({{ t.slug }})</option>
+                    }
+                  </select>
+                } @else {
+                  <input
+                    class="input"
+                    type="number"
+                    min="1"
+                    name="tenant"
+                    placeholder="Organisation id"
+                    [ngModel]="tenantId()"
+                    (ngModelChange)="tenantId.set(+$event || null)"
+                  />
+                }
+              </label>
+              <label class="field">
+                <span class="label">For how long (minutes, at most {{ maxMinutes }})</span>
+                <input
+                  class="input"
+                  type="number"
+                  min="1"
+                  [max]="maxMinutes"
+                  name="minutes"
+                  [ngModel]="minutes()"
+                  (ngModelChange)="minutes.set(+$event)"
+                />
+              </label>
+            </div>
+            <label class="field">
+              <span class="label">Why (goes into the organisation's audit log)</span>
+              <input
+                class="input"
+                name="reason"
+                [ngModel]="reason()"
+                (ngModelChange)="reason.set($event)"
+                placeholder="e.g. Support ticket 4411: positions not reconciling"
+              />
+            </label>
+            <fieldset class="matrix">
+              <legend class="label">Permissions needed · {{ chosen().size }} selected</legend>
+              @for (g of groups(); track g.category) {
+                <div>
+                  <span class="matrix-cat">{{ g.category }}</span>
+                  <div class="matrix-checks">
+                    @for (p of g.permissions; track p.key) {
+                      <label class="check" [title]="p.description">
+                        <input
+                          type="checkbox"
+                          [checked]="chosen().has(p.key)"
+                          (change)="toggle(p.key)"
+                        />
+                        <span>{{ p.key }}</span>
+                      </label>
+                    }
+                  </div>
+                </div>
+              }
+            </fieldset>
+            @if (submitted() && errors().length) {
+              <ul class="errors" role="alert">
+                @for (e of errors(); track e) {
+                  <li>{{ e }}</li>
+                }
+              </ul>
+            }
+            <div class="form-foot">
+              <span class="small muted"
+                >{{ chosen().size }} permission{{ chosen().size === 1 ? '' : 's' }} for
+                {{ minutes() || 0 }} min · recorded in that organisation's audit log</span
+              >
+              <button type="submit" class="btn btn-primary" [disabled]="busy()">
+                {{ busy() ? 'Sending…' : 'Request access' }}
+              </button>
+            </div>
+          </form>
+        </section>
+        <aside class="side">
+          <section class="card">
+            <header class="card-head"><h3>Each field</h3></header>
+            <div class="card-body small">
+              <ul class="help">
+                <li>
+                  <strong>Organisation</strong> — the customer organisation you must act in. House
+                  needs none.
+                </li>
+                <li>
+                  <strong>For how long</strong> — minutes, at most 240; it ends by itself, or when
+                  you end it.
+                </li>
+                <li>
+                  <strong>Why</strong> — written to that organisation's own audit log, so its people
+                  can see it.
+                </li>
+                <li>
+                  <strong>Permissions</strong> — only what the task needs; you hold them in that
+                  organisation while it lasts.
+                </li>
+                <li>
+                  Another staff member with <code>platform.elevation.approve</code> must approve it;
+                  you cannot approve your own.
+                </li>
+              </ul>
+            </div>
+          </section>
+          <app-audit-trail
+            heading="Elevation history"
+            [actions]="['platform.elevation.']"
+            empty="No elevation has been requested, approved, rejected or ended yet. Each step is recorded here and in the organisation's own audit log."
+          />
+        </aside>
+      </div>
 
       <app-confirm-dialog
         [open]="pending() !== null"
@@ -241,6 +346,7 @@ export class ElevationsPageComponent {
 
   protected readonly P = Permission;
   protected readonly when = when;
+  protected readonly rel = ago;
   protected readonly maxMinutes = MAX_ELEVATION_MINUTES;
 
   readonly elevations = iamResource(
@@ -290,9 +396,50 @@ export class ElevationsPageComponent {
     return Number.isInteger(id) && id > 0 ? id : null;
   });
 
+  readonly tiles = computed<StatTile[]>(() => {
+    const list = this.elevations.value();
+    const c = countBy(list, (e) => String(e.status));
+    const last =
+      list
+        .map((e) => e.requestedAtUtc ?? '')
+        .sort()
+        .at(-1) || null;
+    return [
+      {
+        label: 'Active now',
+        value: this.elevations.loaded() ? String(c['Active'] ?? 0) : '…',
+        caption: c['Active']
+          ? 'staff can act inside an organisation'
+          : 'no staff access inside organisations',
+        tone: c['Active'] ? 'warn' : 'good',
+      },
+      {
+        label: 'Waiting for approval',
+        value: this.elevations.loaded() ? String(c['Pending'] ?? 0) : '…',
+        caption: 'another staff member approves',
+        tone: c['Pending'] ? 'warn' : null,
+      },
+      {
+        label: 'Requests so far',
+        value: this.elevations.loaded() ? String(list.length) : '…',
+        caption: last ? `latest ${ago(last)}` : 'none ever made',
+      },
+      {
+        label: 'Longest allowed',
+        value: '240 min',
+        caption: `${plural((c['Ended'] ?? 0) + (c['Expired'] ?? 0), 'elevation')} ended or expired`,
+      },
+    ];
+  });
+
   constructor() {
     this.elevations.reload();
     this.tenants.reload();
+  }
+
+  /** Finished requests read quieter than pending and active ones. */
+  isPast(e: AccessElevation): boolean {
+    return e.status === 'Ended' || e.status === 'Expired' || e.status === 'Rejected';
   }
 
   actions(e: AccessElevation) {

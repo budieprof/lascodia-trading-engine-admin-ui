@@ -4,12 +4,21 @@ import {
   inject,
   signal,
   computed,
+  effect,
   OnInit,
+  DestroyRef,
 } from '@angular/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { HubConnectionState } from '@microsoft/signalr';
+import { auditTime, filter, merge, pairwise, tap } from 'rxjs';
+import { RealtimeService } from '@core/realtime/realtime.service';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ReactiveFormsModule, FormBuilder } from '@angular/forms';
 import { DatePipe, DecimalPipe, formatDate } from '@angular/common';
 
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
+import { AccountScopeService } from '@core/scope/account-scope.service';
 import { OrdersService } from '@core/services/orders.service';
 import { PositionsService } from '@core/services/positions.service';
 import { NotificationService } from '@core/notifications/notification.service';
@@ -38,11 +47,15 @@ import {
   CreateSignalDialogComponent,
   type SignalPrefill,
 } from '@features/trade-signals/components/create-signal-dialog/create-signal-dialog.component';
+import { OrderSignalContextComponent } from '../../components/order-signal-context.component';
+import { isApprovalPendingEnvelope } from '@core/auth/approval.interceptor';
+import { cancelWasHandedToEa, CANCEL_SENT_TO_EA_MESSAGE } from '../../utils/cancel-outcome';
 
 @Component({
   selector: 'app-order-detail-page',
   standalone: true,
   imports: [
+    OrderSignalContextComponent,
     ConfirmDialogComponent,
     CreateSignalDialogComponent,
     TabsComponent,
@@ -73,7 +86,7 @@ import {
         <!-- Header -->
         <div class="page-title-row">
           <div class="title-left">
-            <button class="btn-back" (click)="goBack()">
+            <button class="btn-back" aria-label="Back to orders" (click)="goBack()">
               <span class="back-arrow">&larr;</span>
             </button>
             <h1 class="page-title">Order #{{ order()!.id }}</h1>
@@ -89,22 +102,22 @@ import {
             @if (order()!.status === 'Pending' || statusNumeric() === 0) {
               <button
                 class="btn btn-secondary"
-                (click)="openModifyPanel()"
-                [disabled]="actionLoading()"
+                (click)="openAction('modify')"
+                [disabled]="actionLoading() || !canModify()"
               >
                 Modify SL/TP
               </button>
               <button
                 class="btn btn-warning"
-                (click)="showCancelDialog.set(true)"
-                [disabled]="actionLoading()"
+                (click)="openAction('cancel')"
+                [disabled]="actionLoading() || !canCancel()"
               >
                 Cancel
               </button>
               <button
                 class="btn btn-destructive"
-                (click)="showDeleteDialog.set(true)"
-                [disabled]="actionLoading()"
+                (click)="openAction('delete')"
+                [disabled]="actionLoading() || !canDelete()"
               >
                 Delete
               </button>
@@ -112,8 +125,8 @@ import {
             @if (order()!.status === 'Submitted' || statusNumeric() === 1) {
               <button
                 class="btn btn-warning"
-                (click)="showCancelDialog.set(true)"
-                [disabled]="actionLoading()"
+                (click)="openAction('cancel')"
+                [disabled]="actionLoading() || !canCancel()"
               >
                 Cancel
               </button>
@@ -126,13 +139,31 @@ import {
             ) {
               <button
                 class="btn btn-secondary"
-                (click)="openModifyPanel()"
-                [disabled]="actionLoading()"
+                (click)="openAction('modify')"
+                [disabled]="actionLoading() || !canModify()"
               >
                 Modify SL/TP
               </button>
             }
+            <!-- UI4: the order's whole chain (evaluation → checks → deals → position) on its strategy's Trace tab. -->
+            @if (order()!.strategyId && order()!.tradeSignalId) {
+              <a
+                class="btn btn-secondary"
+                data-testid="order-trace-link"
+                [routerLink]="['/strategies', order()!.strategyId]"
+                [queryParams]="{ tab: 'trace', orderId: order()!.id }"
+                title="Follow this order from its strategy's evaluation to its deals and position"
+                >Trace →</a
+              >
+            }
           </div>
+        </div>
+
+        <div class="exec-note" role="status" data-testid="order-target">
+          {{ actionTarget() }}
+          @if (!inScope()) {
+            · Read only. Check account scope and refresh the order.
+          }
         </div>
 
         <!-- SP-12: nothing here sends an order to the broker — the EA places trade signals. Say what will happen. -->
@@ -144,7 +175,12 @@ import {
                 EA will place it. The EA trades approved signals only. Cancel or delete it, and
                 create a manual signal instead.
               </span>
-              <button type="button" class="btn btn-primary" (click)="manualSignalOpen.set(true)">
+              <button
+                type="button"
+                class="btn btn-primary"
+                (click)="openAction('signal')"
+                [disabled]="!canCreateSignal() || actionLoading()"
+              >
                 New manual signal from this order
               </button>
             </div>
@@ -170,7 +206,7 @@ import {
         @if (showModifyPanel()) {
           <div class="modify-panel">
             <div class="modify-panel-header">
-              <h3 class="modify-panel-title">Modify Stop Loss / Take Profit</h3>
+              <h2 class="modify-panel-title">Modify Stop Loss / Take Profit</h2>
               <button
                 type="button"
                 class="close-btn"
@@ -183,25 +219,34 @@ import {
             <form [formGroup]="modifyForm" (ngSubmit)="onModify()" class="modify-panel-body">
               <div class="modify-form-grid">
                 <div class="form-field">
-                  <label class="form-label">Stop Loss</label>
+                  <label for="order-stopLoss" class="form-label">Stop Loss</label>
                   <input
                     class="form-input"
                     type="number"
+                    id="order-stopLoss"
                     formControlName="stopLoss"
                     step="0.00001"
                     placeholder="Stop Loss price"
                   />
                 </div>
                 <div class="form-field">
-                  <label class="form-label">Take Profit</label>
+                  <label for="order-takeProfit" class="form-label">Take Profit</label>
                   <input
                     class="form-input"
                     type="number"
+                    id="order-takeProfit"
                     formControlName="takeProfit"
                     step="0.00001"
                     placeholder="Take Profit price"
                   />
                 </div>
+                <p class="form-hint">
+                  Removing a stop loss or take profit is not supported here — an empty field would
+                  leave the current level in place, so a field that has a level must keep a price.
+                </p>
+                @if (modifyProblem(); as mp) {
+                  <p class="form-hint form-hint-error" role="alert">{{ mp }}</p>
+                }
                 <div class="modify-actions">
                   <button
                     type="button"
@@ -211,7 +256,11 @@ import {
                   >
                     Cancel
                   </button>
-                  <button type="submit" class="btn btn-primary" [disabled]="actionLoading()">
+                  <button
+                    type="submit"
+                    class="btn btn-primary"
+                    [disabled]="actionLoading() || modifyProblem() !== null"
+                  >
                     @if (actionLoading()) {
                       <span class="spinner"></span>
                     } @else {
@@ -231,7 +280,7 @@ import {
               <!-- Order Info Card -->
               <div class="detail-card">
                 <div class="card-header">
-                  <h3 class="card-title">Order Information</h3>
+                  <h2 class="card-title">Order Information</h2>
                 </div>
                 <div class="detail-grid-3">
                   <div class="detail-item">
@@ -299,14 +348,14 @@ import {
                     </span>
                   </div>
                   <div class="detail-item">
-                    <span class="detail-label">Paper Trade</span>
+                    <span class="detail-label">Environment</span>
                     <span class="detail-value">
                       <span
                         class="paper-badge"
-                        [class.paper]="order()!.isPaper"
-                        [class.live]="!order()!.isPaper"
+                        [class.paper]="environment() === 'Paper'"
+                        [class.live]="environment() === 'Real (live)'"
                       >
-                        {{ order()!.isPaper ? 'Paper' : 'Live' }}
+                        {{ environment() }}
                       </span>
                     </span>
                   </div>
@@ -314,6 +363,50 @@ import {
                     <span class="detail-label">Broker Order ID</span>
                     <span class="detail-value mono">{{ order()!.brokerOrderId ?? '—' }}</span>
                   </div>
+                  @if (disconnected() || refreshPending() || refreshFailed()) {
+                    <p role="status">
+                      Order data may be stale.
+                      {{
+                        refreshFailed()
+                          ? 'Refresh failed.'
+                          : disconnected()
+                            ? 'Realtime disconnected.'
+                            : 'Refreshing broker data.'
+                      }}
+                    </p>
+                  }
+                  @if (order()!.dealReviewOpenedAtUtc; as opened) {
+                    <div class="detail-item detail-item-full" role="alert">
+                      <strong>Broker reconciliation pending</strong>
+                      <span
+                        >{{ order()!.dealReviewReason }} ·
+                        {{ opened | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }} UTC</span
+                      >
+                      <span
+                        >Check the account’s broker history before adding exposure. Existing fills
+                        are preserved.</span
+                      >
+                    </div>
+                  }
+                  @if (order()!.entryDeals?.length) {
+                    <section class="detail-item detail-item-full" aria-label="MT5 entry deals">
+                      <span class="detail-label">MT5 entry deals</span>
+                      @if (order()!.entryDealsMatchOrder === false) {
+                        <strong role="alert"
+                          >Deal totals differ from the order. Reconcile with the broker.</strong
+                        >
+                      }
+                      @for (deal of order()!.entryDeals; track deal.ticket) {
+                        <div class="detail-value mono">
+                          #{{ deal.ticket }} · {{ deal.lots }} lots at {{ deal.price }} ·
+                          {{ deal.filledAtUtc | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }} UTC
+                          @if (deal.commission !== null) {
+                            · Commission {{ deal.commission }}
+                          }
+                        </div>
+                      }
+                    </section>
+                  }
                   <div class="detail-item">
                     <span class="detail-label">Trade Signal ID</span>
                     <span class="detail-value">
@@ -326,6 +419,17 @@ import {
                       }
                     </span>
                   </div>
+                  @if ($any(order())?.algoOrderId; as parentId) {
+                    <!-- Gaps program (execution): a child of an execution algorithm. -->
+                    <div class="detail-item">
+                      <span class="detail-label">Algorithmic parent</span>
+                      <span class="detail-value">
+                        <a class="link" [routerLink]="['/execution/algo-orders', parentId]"
+                          >#{{ parentId }} · slice {{ $any(order())?.algoSliceIndex }}</a
+                        >
+                      </span>
+                    </div>
+                  }
                   <div class="detail-item">
                     <span class="detail-label">Created At</span>
                     <span class="detail-value">{{
@@ -429,7 +533,7 @@ import {
               @if (order()!.filledPrice !== null && order()!.price) {
                 <div class="detail-card pnl-card">
                   <div class="card-header">
-                    <h3 class="card-title">Execution Summary</h3>
+                    <h2 class="card-title">Execution Summary</h2>
                   </div>
                   <div class="detail-grid-3">
                     <div class="detail-item">
@@ -460,7 +564,7 @@ import {
             @case ('timeline') {
               <div class="timeline-card">
                 <div class="card-header">
-                  <h3 class="card-title">Order Lifecycle</h3>
+                  <h2 class="card-title">Order Lifecycle</h2>
                 </div>
                 <div class="timeline">
                   @for (step of timelineSteps(); track step.label) {
@@ -503,12 +607,16 @@ import {
                   }
                 </div>
               </div>
+              <app-order-signal-context
+                [tradeSignalId]="order()!.tradeSignalId"
+                [orderId]="order()!.id"
+              />
             }
 
             @case ('related') {
               <div class="related-card">
                 <div class="card-header">
-                  <h3 class="card-title">Related Entities</h3>
+                  <h2 class="card-title">Related Entities</h2>
                 </div>
                 <div class="related-list">
                   <div class="related-item">
@@ -547,8 +655,33 @@ import {
                           </a>
                         </span>
                       }
+                    } @else if (
+                      statusLabel() === 'Cancelled' ||
+                      statusLabel() === 'Rejected' ||
+                      statusLabel() === 'Expired'
+                    ) {
+                      <span class="related-empty">
+                        None — the order was {{ statusLabel()!.toLowerCase() }} before it filled, so
+                        no position was opened
+                      </span>
                     } @else {
-                      <span class="related-empty">No position created yet</span>
+                      <span class="related-empty"
+                        >No position yet — one opens when the order fills</span
+                      >
+                    }
+                  </div>
+                  <div class="related-item">
+                    <span class="related-label">Trading account</span>
+                    @if (order()!.tradingAccountId) {
+                      <a
+                        class="related-link"
+                        [routerLink]="['/trading-accounts', order()!.tradingAccountId]"
+                      >
+                        Account #{{ order()!.tradingAccountId }}
+                        <span class="link-arrow">&rarr;</span>
+                      </a>
+                    } @else {
+                      <span class="related-empty">Not reported</span>
                     }
                   </div>
                   <div class="related-item">
@@ -561,6 +694,10 @@ import {
                   </div>
                 </div>
               </div>
+              <app-order-signal-context
+                [tradeSignalId]="order()!.tradeSignalId"
+                [orderId]="order()!.id"
+              />
             }
           }
         </ui-tabs>
@@ -570,9 +707,11 @@ import {
           [open]="showCancelDialog()"
           title="Cancel Order"
           [message]="
-            'Are you sure you want to cancel order #' +
+            'Cancel order #' +
             order()!.id +
-            '? This action cannot be undone.'
+            '? ' +
+            actionTarget() +
+            '. This action cannot be undone.'
           "
           confirmLabel="Cancel Order"
           confirmVariant="destructive"
@@ -586,9 +725,11 @@ import {
           [open]="showDeleteDialog()"
           title="Delete Order"
           [message]="
-            'Are you sure you want to permanently delete order #' +
+            'Delete order #' +
             order()!.id +
-            '? This action cannot be undone.'
+            '? ' +
+            actionTarget() +
+            '. This action cannot be undone.'
           "
           confirmLabel="Delete"
           confirmVariant="destructive"
@@ -615,18 +756,137 @@ export class OrderDetailPageComponent implements OnInit {
   private readonly positionsService = inject(PositionsService);
   private readonly notifications = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
+  private readonly destroyRef = inject(DestroyRef);
+  /** Bumped on every route change: a reply for an order no longer shown is dropped. */
+  private loadSeq = 0;
+  private actionSeq = 0;
+  private readonly auth = inject(AuthService);
+  private readonly scope = inject(AccountScopeService);
+  private readonly loadedTenant = signal<number | null>(null);
+  private readonly account = computed(() =>
+    this.scope.accounts().find((a) => a.id === this.order()?.tradingAccountId),
+  );
+  readonly environment = computed(() => {
+    const a = this.account();
+    if (this.order()?.isPaper || a?.isPaper) return 'Paper';
+    if (a?.accountType === 'Real') return 'Real (live)';
+    return a?.accountType === 'Demo' || a?.accountType === 'Contest'
+      ? a.accountType
+      : 'Unknown environment';
+  });
+  readonly actionTarget = computed(() => {
+    const o = this.order();
+    const a = this.account();
+    const tenant = this.auth.activeTenant();
+    return [
+      tenant?.name ?? 'Unknown organisation',
+      (a?.accountName ?? 'Account') + ' (#' + (o?.tradingAccountId ?? 'unassigned') + ')',
+      this.environment(),
+      o?.symbol,
+      o?.quantity + ' lots',
+    ].join(' · ');
+  });
+  readonly inScope = computed(() => {
+    const a = this.account();
+    return (
+      !!a &&
+      this.scope.accountIds().includes(a.id) &&
+      this.loadedTenant() != null &&
+      this.loadedTenant() === this.auth.activeTenant()?.id &&
+      (typeof this.scope.selected() !== 'number' || this.scope.selected() === a.id) &&
+      !this.refreshFailed() &&
+      !this.loading()
+    );
+  });
+  readonly canCancel = computed(
+    () =>
+      this.inScope() &&
+      this.auth.hasPermission(Permission.OrdersCancel) &&
+      ['Pending', 'Submitted'].includes(this.statusLabel()),
+  );
+  readonly canDelete = computed(() => this.canCancel() && this.statusLabel() === 'Pending');
+  readonly canModify = computed(
+    () =>
+      this.inScope() &&
+      this.auth.hasPermission(Permission.OrdersModify) &&
+      ['Pending', 'Filled', 'PartialFill'].includes(this.statusLabel()),
+  );
+  readonly canCreateSignal = computed(
+    () => this.inScope() && this.auth.hasPermission(Permission.AccessTrader),
+  );
+
+  // An open confirmation is valid only for the facts the operator saw.
+  private readonly targetKey = computed(() => {
+    const o = this.order();
+    return JSON.stringify([
+      this.auth.activeTenant()?.id,
+      this.scope.selected(),
+      this.actionTarget(),
+      o?.id,
+      o?.status,
+      o?.brokerOrderId,
+      o?.stopLoss,
+      o?.takeProfit,
+      o?.filledQuantity,
+      o?.filledPrice,
+      this.canModify(),
+      this.canCancel(),
+      this.canCreateSignal(),
+    ]);
+  });
+  private readonly pendingKey = signal<string | null>(null);
+
+  constructor() {
+    effect(() => {
+      if (this.loadedTenant() != null && this.loadedTenant() !== this.auth.activeTenant()?.id) {
+        this.resetForOrder();
+        this.loading.set(false);
+        return;
+      }
+      if (this.pendingKey() !== null && this.pendingKey() !== this.targetKey()) {
+        this.dismissActions();
+      }
+    });
+  }
+
+  openAction(kind: 'cancel' | 'delete' | 'modify' | 'signal'): void {
+    const o = this.order();
+    if (!o || this.actionLoading()) return;
+    const allowed = {
+      cancel: this.canCancel(),
+      delete: this.canDelete(),
+      modify: this.canModify(),
+      signal: this.canCreateSignal(),
+    };
+    if (!allowed[kind]) return;
+    this.pendingKey.set(this.targetKey());
+    if (kind === 'modify') {
+      this.modifyForm.patchValue({ stopLoss: o.stopLoss, takeProfit: o.takeProfit });
+      this.showModifyPanel.set(true);
+    } else if (kind === 'cancel') this.showCancelDialog.set(true);
+    else if (kind === 'delete') this.showDeleteDialog.set(true);
+    else this.manualSignalOpen.set(true);
+  }
+
+  private validAction(open: boolean, allowed: boolean): boolean {
+    return open && allowed && !this.actionLoading() && this.pendingKey() === this.targetKey();
+  }
+
+  private stillCurrent(seq: number): boolean {
+    return seq === this.actionSeq && this.pendingKey() === this.targetKey();
+  }
+  private readonly realtime = inject(RealtimeService);
+  private readonly connection = toObservable(this.realtime.state);
+  readonly disconnected = computed(() => this.realtime.state() !== HubConnectionState.Connected);
+  readonly refreshFailed = signal(false);
+  readonly refreshPending = signal(false);
+  private noticeVersion = 0;
 
   order = signal<OrderDto | null>(null);
   loading = signal(true);
   actionLoading = signal(false);
 
-  /**
-   * The position this fill opened. OrderDto carries no position id (the link
-   * is Position.OpenOrderId, server-side only), so it is resolved here:
-   * MT5 assigns a position the ticket of its opening order, so
-   * brokerPositionId === brokerOrderId is an exact match; otherwise the
-   * same symbol + account opened within ten minutes of the fill.
-   */
+  /** Only link a position the engine associates with this exact opening order. */
   relatedPosition = signal<PositionDto | null>(null);
   relatedPositionLoading = signal(false);
 
@@ -700,13 +960,13 @@ export class OrderDetailPageComponent implements OnInit {
   statusStyle = computed(() => {
     const label = this.statusLabel();
     const map: Record<string, { bg: string; color: string }> = {
-      Pending: { bg: 'rgba(255,149,0,0.12)', color: '#C93400' },
-      Submitted: { bg: 'rgba(0,113,227,0.12)', color: '#0040DD' },
-      PartialFill: { bg: 'rgba(0,113,227,0.12)', color: '#0040DD' },
-      Filled: { bg: 'rgba(52,199,89,0.12)', color: '#248A3D' },
-      Cancelled: { bg: 'rgba(142,142,147,0.12)', color: '#636366' },
-      Rejected: { bg: 'rgba(255,59,48,0.12)', color: '#D70015' },
-      Expired: { bg: 'rgba(142,142,147,0.12)', color: '#636366' },
+      Pending: { bg: 'rgba(255,149,0,0.12)', color: 'var(--text-primary)' },
+      Submitted: { bg: 'rgba(0,113,227,0.12)', color: 'var(--text-primary)' },
+      PartialFill: { bg: 'rgba(0,113,227,0.12)', color: 'var(--text-primary)' },
+      Filled: { bg: 'rgba(52,199,89,0.12)', color: 'var(--text-primary)' },
+      Cancelled: { bg: 'rgba(142,142,147,0.12)', color: 'var(--text-primary)' },
+      Rejected: { bg: 'rgba(255,59,48,0.12)', color: 'var(--text-primary)' },
+      Expired: { bg: 'rgba(142,142,147,0.12)', color: 'var(--text-primary)' },
     };
     return map[label] ?? map['Expired'];
   });
@@ -801,68 +1061,142 @@ export class OrderDetailPageComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    const id = Number(this.route.snapshot.paramMap.get('id'));
-    if (!id) {
-      this.loading.set(false);
-      return;
-    }
-    this.loadOrder(id);
+    // A notification is a reason to read authoritative data. Never patch fill totals from a late event.
+    merge(
+      this.connection.pipe(
+        pairwise(),
+        filter(([, state]) => state === HubConnectionState.Connected),
+      ),
+      this.realtime
+        .on<{ orderId: number; tradingAccountId?: number }>('orderFilled')
+        .pipe(
+          filter(
+            (evt) =>
+              evt.orderId === this.order()?.id &&
+              (evt.tradingAccountId == null ||
+                evt.tradingAccountId === this.order()?.tradingAccountId),
+          ),
+        ),
+    )
+      .pipe(
+        tap(() => {
+          // The socket can be healthy while the displayed fill is still pre-disconnect.
+          if (this.order()) {
+            this.noticeVersion++;
+            this.refreshPending.set(true);
+          }
+        }),
+        auditTime(200),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        const current = this.order();
+        if (current) this.loadOrder(current.id, true);
+      });
+    // Follow the route, not a snapshot: the signal-context panel links to sibling orders on this
+    // same route, Angular reuses the component, and a snapshot read kept showing — and acting on —
+    // the first order while the URL named another (review 2026-11-17).
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const id = Number(params.get('id'));
+      this.resetForOrder();
+      this.loadedTenant.set(this.auth.activeTenant()?.id ?? null);
+      if (!id) {
+        this.loading.set(false);
+        return;
+      }
+      this.loadOrder(id);
+    });
   }
 
-  private loadOrder(id: number): void {
-    this.loading.set(true);
-    this.ordersService.getById(id).subscribe({
-      next: (response) => {
-        this.order.set(response.data);
-        this.loading.set(false);
-        if (response.data) this.resolvePosition(response.data);
-      },
-      error: () => {
-        this.loading.set(false);
-        this.notifications.error('Failed to load order');
-      },
-    });
+  /** Clears everything that belonged to the previously shown order. */
+  private resetForOrder(): void {
+    this.loadSeq++;
+    this.noticeVersion++;
+    this.refreshPending.set(false);
+    this.refreshFailed.set(false);
+    this.loadedTenant.set(null);
+    this.order.set(null);
+    this.relatedPosition.set(null);
+    this.relatedPositionLoading.set(false);
+    this.dismissActions();
+  }
+
+  private dismissActions(): void {
+    this.actionSeq++;
+    this.pendingKey.set(null);
+    this.showCancelDialog.set(false);
+    this.showDeleteDialog.set(false);
+    this.showModifyPanel.set(false);
+    this.manualSignalOpen.set(false);
+    this.actionLoading.set(false);
+  }
+
+  private loadOrder(id: number, background = false): void {
+    const seq = ++this.loadSeq;
+    const notice = this.noticeVersion;
+    if (!background) this.loading.set(true);
+    this.ordersService
+      .getById(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (response) => {
+          if (seq !== this.loadSeq || notice !== this.noticeVersion) return;
+          this.refreshPending.set(false);
+          if (
+            response.status === false ||
+            response.data?.id !== id ||
+            this.loadedTenant() !== this.auth.activeTenant()?.id
+          ) {
+            this.loading.set(false);
+            this.refreshFailed.set(true);
+            return;
+          }
+          this.refreshFailed.set(false);
+          this.relatedPosition.set(null);
+          this.relatedPositionLoading.set(false);
+          this.order.set(response.data);
+          this.loading.set(false);
+          if (response.data) this.resolvePosition(response.data);
+        },
+        error: () => {
+          if (seq !== this.loadSeq || notice !== this.noticeVersion) return;
+          this.refreshPending.set(false);
+          this.loading.set(false);
+          this.refreshFailed.set(true);
+          this.notifications.error('Failed to load order');
+        },
+      });
   }
 
   private resolvePosition(o: OrderDto): void {
     const status = this.statusLabel();
     if (status !== 'Filled' && status !== 'PartialFill') return;
     this.relatedPositionLoading.set(true);
+    const seq = this.loadSeq;
     this.positionsService
       .list({
         currentPage: 1,
-        itemCountPerPage: 200,
-        filter: { symbol: o.symbol ?? undefined, isPaper: o.isPaper },
+        itemCountPerPage: 2,
+        filter: { openOrderId: o.id, symbol: o.symbol ?? undefined, isPaper: o.isPaper },
         sortBy: 'openedAt',
         sortDirection: 'desc',
       })
       .subscribe({
         next: (res) => {
+          if (seq !== this.loadSeq) return;
           this.relatedPositionLoading.set(false);
           const rows = res.data?.data ?? [];
-          const sameScope = rows.filter(
+          const matches = rows.filter(
             (p) =>
-              (o.tradingAccountId === undefined || p.tradingAccountId === o.tradingAccountId) &&
-              (o.symbol === null || p.symbol === o.symbol),
+              p.openOrderId === o.id &&
+              p.tradingAccountId === o.tradingAccountId &&
+              p.symbol === o.symbol &&
+              p.isPaper === o.isPaper,
           );
-          const byTicket = o.brokerOrderId
-            ? sameScope.find((p) => p.brokerPositionId === o.brokerOrderId)
-            : undefined;
-          if (byTicket) {
-            this.relatedPosition.set(byTicket);
-            return;
-          }
-          const filledMs = o.filledAt ? new Date(o.filledAt).getTime() : NaN;
-          const TEN_MIN = 10 * 60_000;
-          const byTime = Number.isFinite(filledMs)
-            ? sameScope
-                .map((p) => ({ p, gap: Math.abs(new Date(p.openedAt).getTime() - filledMs) }))
-                .filter((x) => x.gap <= TEN_MIN)
-                .sort((a, b) => a.gap - b.gap)[0]?.p
-            : undefined;
-          this.relatedPosition.set(byTime ?? null);
+          this.relatedPosition.set(matches.length === 1 ? matches[0] : null);
         },
         error: () => {
+          if (seq !== this.loadSeq) return;
           this.relatedPositionLoading.set(false);
           this.relatedPosition.set(null);
         },
@@ -937,86 +1271,131 @@ export class OrderDetailPageComponent implements OnInit {
 
   onCancel(): void {
     const o = this.order();
-    if (!o) return;
+    if (!o || !this.validAction(this.showCancelDialog(), this.canCancel())) return;
+    const seq = ++this.actionSeq;
     this.actionLoading.set(true);
-    this.ordersService.cancel(o.id).subscribe({
-      next: (response) => {
-        this.actionLoading.set(false);
-        this.showCancelDialog.set(false);
-        if (response.status) {
-          this.notifications.success('Order cancelled successfully');
-          this.loadOrder(o.id);
-        } else {
-          this.notifications.error(response.message ?? 'Failed to cancel order');
-        }
-      },
-      error: () => {
-        this.actionLoading.set(false);
-        this.showCancelDialog.set(false);
-        this.notifications.error('Failed to cancel order');
-      },
-    });
+    this.ordersService
+      .cancel(o.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (response) => {
+          if (!this.stillCurrent(seq)) return;
+          this.actionLoading.set(false);
+          this.showCancelDialog.set(false);
+          if (response.status) {
+            if (cancelWasHandedToEa(response.data, o.brokerOrderId)) {
+              this.notifications.warning(CANCEL_SENT_TO_EA_MESSAGE);
+            } else {
+              this.notifications.success('Order cancelled');
+            }
+            this.loadOrder(o.id);
+          } else if (isApprovalPendingEnvelope(response)) {
+            // Parked for a second approver; the approval interceptor already said so.
+            this.loadOrder(o.id);
+          } else {
+            this.notifications.error(response.message ?? 'Failed to cancel order');
+          }
+        },
+        error: () => {
+          if (!this.stillCurrent(seq)) return;
+          this.actionLoading.set(false);
+          this.showCancelDialog.set(false);
+          this.notifications.error('Failed to cancel order');
+        },
+      });
   }
 
   onDelete(): void {
     const o = this.order();
-    if (!o) return;
+    if (!o || !this.validAction(this.showDeleteDialog(), this.canDelete())) return;
+    const seq = ++this.actionSeq;
     this.actionLoading.set(true);
-    this.ordersService.delete(o.id).subscribe({
-      next: (response) => {
-        this.actionLoading.set(false);
-        this.showDeleteDialog.set(false);
-        if (response.status) {
-          this.notifications.success('Order deleted successfully');
-          this.router.navigate(['/orders']);
-        } else {
-          this.notifications.error(response.message ?? 'Failed to delete order');
-        }
-      },
-      error: () => {
-        this.actionLoading.set(false);
-        this.showDeleteDialog.set(false);
-        this.notifications.error('Failed to delete order');
-      },
-    });
+    this.ordersService
+      .delete(o.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (response) => {
+          if (!this.stillCurrent(seq)) return;
+          this.actionLoading.set(false);
+          this.showDeleteDialog.set(false);
+          if (response.status) {
+            this.notifications.success('Order deleted successfully');
+            this.router.navigate(['/orders']);
+          } else if (isApprovalPendingEnvelope(response)) {
+            // Parked for a second approver; the approval interceptor already said so.
+          } else {
+            this.notifications.error(response.message ?? 'Failed to delete order');
+          }
+        },
+        error: () => {
+          if (!this.stillCurrent(seq)) return;
+          this.actionLoading.set(false);
+          this.showDeleteDialog.set(false);
+          this.notifications.error('Failed to delete order');
+        },
+      });
   }
 
-  openModifyPanel(): void {
+  /**
+   * Why the modify form cannot be sent, or null. The engine's ModifyOrder treats a null level
+   * as "keep the current one" (`request.StopLoss ?? order.StopLoss`), so clearing a field that
+   * has a level would toast success and change nothing — block it instead.
+   */
+  modifyProblem(): string | null {
     const o = this.order();
-    if (!o) return;
-    this.modifyForm.patchValue({
-      stopLoss: o.stopLoss,
-      takeProfit: o.takeProfit,
-    });
-    this.showModifyPanel.set(true);
+    if (!o) return 'Order not loaded.';
+    const v = this.modifyForm.getRawValue();
+    const bad = (x: number | null) => x !== null && (!Number.isFinite(x) || x <= 0);
+    if (bad(v.stopLoss)) return 'Stop loss must be a positive price.';
+    if (bad(v.takeProfit)) return 'Take profit must be a positive price.';
+    if (v.stopLoss === null && o.stopLoss !== null)
+      return 'Enter a stop-loss price — the stop cannot be removed from here.';
+    if (v.takeProfit === null && o.takeProfit !== null)
+      return 'Enter a take-profit price — the target cannot be removed from here.';
+    if (v.stopLoss === o.stopLoss && v.takeProfit === o.takeProfit) return 'Nothing changed.';
+    return null;
   }
 
   onModify(): void {
     const o = this.order();
-    if (!o) return;
+    if (!o || !this.validAction(this.showModifyPanel(), this.canModify())) return;
+    const problem = this.modifyProblem();
+    if (problem) {
+      this.notifications.error(problem);
+      return;
+    }
     const v = this.modifyForm.getRawValue();
     const request: ModifyOrderRequest = {
       stopLoss: v.stopLoss,
       takeProfit: v.takeProfit,
     };
+    const seq = ++this.actionSeq;
     this.actionLoading.set(true);
-    this.ordersService.modify(o.id, request).subscribe({
-      next: (response) => {
-        this.actionLoading.set(false);
-        this.showModifyPanel.set(false);
-        if (response.status) {
-          this.notifications.success('Order modified successfully');
-          this.loadOrder(o.id);
-        } else {
-          this.notifications.error(response.message ?? 'Failed to modify order');
-        }
-      },
-      error: () => {
-        this.actionLoading.set(false);
-        this.showModifyPanel.set(false);
-        this.notifications.error('Failed to modify order');
-      },
-    });
+    this.ordersService
+      .modify(o.id, request)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (response) => {
+          if (!this.stillCurrent(seq)) return;
+          this.actionLoading.set(false);
+          this.showModifyPanel.set(false);
+          if (response.status) {
+            this.notifications.success('Order modified successfully');
+            this.loadOrder(o.id);
+          } else if (isApprovalPendingEnvelope(response)) {
+            // Parked for a second approver; the approval interceptor already said so.
+            this.loadOrder(o.id);
+          } else {
+            this.notifications.error(response.message ?? 'Failed to modify order');
+          }
+        },
+        error: () => {
+          if (!this.stillCurrent(seq)) return;
+          this.actionLoading.set(false);
+          this.showModifyPanel.set(false);
+          this.notifications.error('Failed to modify order');
+        },
+      });
   }
 
   goBack(): void {

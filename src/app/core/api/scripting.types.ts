@@ -403,6 +403,11 @@ export interface ChartBarsRequest {
    * M1). Engine default: true when `to` is null.
    */
   includeForming?: boolean | null;
+  /**
+   * Contract C1: corporate-action adjustment for equities / ETFs — `none`, `splits` (the engine's default there) or
+   * `all` (splits and cash dividends). Ignored for other asset classes.
+   */
+  adjustment?: 'none' | 'splits' | 'all' | null;
 }
 
 export interface ChartBarDto {
@@ -428,6 +433,21 @@ export interface ChartBarsResult {
   timeZone: string;
   /** Ascending by `t`. */
   bars: ChartBarDto[];
+  // ── Contract C1 (multi-asset chart program): what the bars ARE. Optional: an engine before C1 sends none. ──
+  /** Fx | Future | Crypto | Equity | Index | Commodity | Etf; null when unknown. */
+  assetClass?: string | null;
+  /** The instrument's trading calendar (`fx-24x5`, `nyse`, `cme-globex`, `crypto-24x7`, …). */
+  calendarCode?: string | null;
+  /** What `v` counts: MT5 tick volume, the crypto base asset, contracts, shares; null = unknown. */
+  volumeKind?: 'tick' | 'base' | 'contracts' | 'shares' | null;
+  /** The candle source the bars were read from. */
+  source?: { id: string; kind: 'mt5' | 'venue' | string; label: string } | null;
+  /** Holidays, early closes and (intraday timeframes) daily breaks inside the returned window. */
+  closures?: { fromMs: number; toMs: number; kind: string; label: string }[] | null;
+  /** Unix ms of the oldest stored bar of this symbol/timeframe; null when none. */
+  firstBarMs?: number | null;
+  /** The corporate-action adjustment applied: `none`, `splits` or `all`. */
+  adjustment?: string | null;
 }
 
 // ── §7 Libraries — scripting/libraries ────────────────────────────────────
@@ -751,9 +771,28 @@ export interface ScriptSessionFrame {
   /** The session ended (idle, retired, a runtime error, or the engine reset it): run the script again. */
   reset: boolean;
   note?: string | null;
+  /**
+   * SS-I5 (subscribed with `SubscribeScriptSessionPatches`): a patch of the previous frame — `outputsDelta`'s labels,
+   * lines, boxes, polylines and linefills are only the drawings created or changed since it (`removed` lists the ids
+   * deleted), its alerts and logs only the events recorded since it. Absent/false: a full frame.
+   */
+  patch?: boolean;
+  removed?: ScriptFrameRemovals | null;
+  /** With `patch`: how many alert events / log entries the run keeps — trim to the newest that many. */
+  alertsRetained?: number | null;
+  logsRetained?: number | null;
 }
 
-/** `SubscribeScriptSession` on `/api/hubs/scripting`: where the session stands (null for an unknown one). */
+/** SS-I5: the drawings a patch frame deletes, by kind (ids). */
+export interface ScriptFrameRemovals {
+  labels?: number[];
+  lines?: number[];
+  boxes?: number[];
+  polylines?: number[];
+  linefills?: number[];
+}
+
+/** `SubscribeScriptSession` / `SubscribeScriptSessionPatches` on `/api/hubs/scripting`: where the session stands (null for an unknown one). */
 export interface ScriptSessionSubscription {
   sessionId: string;
   seq: number;

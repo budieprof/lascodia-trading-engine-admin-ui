@@ -1,7 +1,7 @@
-import type { ScriptRunSession, ScriptSessionFrame } from '@core/api/scripting.types';
+import type { ScriptFrameRemovals, ScriptRunSession, ScriptSessionFrame } from '@core/api/scripting.types';
 import { mergeOutputs } from '@shared/pine-chart/model/merge-outputs';
 import { normalizeBars, normalizeOutputs, normalizeRuntimeError } from '@shared/pine-chart/model/normalize';
-import type { PineBar } from '@shared/pine-chart/model/pine-outputs.types';
+import type { PineBar, PineScriptOutputs } from '@shared/pine-chart/model/pine-outputs.types';
 import type { ChartScriptResult } from './chart-script.model';
 
 /**
@@ -23,6 +23,22 @@ export interface WarmSession {
   lastBarForming: boolean;
   /** When the last frame (or the run) landed, client ms. */
   lastFrameAt: number;
+  /**
+   * SS-I5: the drawings as the engine sent them — before the chart marks the forming bar's unconfirmed (PC-I9 fades
+   * them). A patch frame is folded into these, never into the marked ones on the chart: a drawing the patch does not
+   * resend would keep its fade after its bar closed, and fade again with every frame.
+   */
+  drawings: SessionDrawings | null;
+}
+
+/** The drawing lists a patch frame updates by id. */
+export type SessionDrawings = Pick<PineScriptOutputs, 'labels' | 'lines' | 'boxes' | 'polylines' | 'linefills'>;
+
+/** The drawing lists of `outputs` (as the engine sent them), or null. */
+export function drawingsOf(outputs: PineScriptOutputs | null | undefined): SessionDrawings | null {
+  if (!outputs) return null;
+  const { labels, lines, boxes, polylines, linefills } = outputs;
+  return { labels, lines, boxes, polylines, linefills };
 }
 
 /** What to do with a frame. */
@@ -45,7 +61,12 @@ export class WarmSessionBook {
   private readonly keyBySession = new Map<string, string>();
 
   /** A run landed with a warm session: frames of it are this script's from here on. Returns the session it replaced. */
-  attach(key: string, session: ScriptRunSession | null | undefined, nowMs: number): WarmSession | null {
+  attach(
+    key: string,
+    session: ScriptRunSession | null | undefined,
+    nowMs: number,
+    drawings: SessionDrawings | null = null,
+  ): WarmSession | null {
     const previous = this.byKey.get(key) ?? null;
     if (!session?.warm || !session.id) {
       if (previous) this.detach(key);
@@ -59,6 +80,7 @@ export class WarmSessionBook {
       barIndex: session.barIndex,
       lastBarForming: session.lastBarForming,
       lastFrameAt: nowMs,
+      drawings,
     };
     this.byKey.set(key, next);
     this.keyBySession.set(session.id, key);
@@ -110,9 +132,15 @@ export class WarmSessionBook {
   }
 
   /** A frame of `key` was folded in (or a resync covering up to its `seq`). */
-  applied(key: string, frame: Pick<ScriptSessionFrame, 'seq' | 'barIndex' | 'lastBarForming'>, nowMs: number): void {
+  applied(
+    key: string,
+    frame: Pick<ScriptSessionFrame, 'seq' | 'barIndex' | 'lastBarForming'>,
+    nowMs: number,
+    drawings?: SessionDrawings | null,
+  ): void {
     const s = this.byKey.get(key);
     if (!s) return;
+    if (drawings !== undefined) s.drawings = drawings;
     s.seq = Math.max(s.seq, frame.seq);
     s.barIndex = frame.barIndex;
     s.lastBarForming = frame.lastBarForming;
@@ -139,7 +167,11 @@ export class WarmSessionBook {
  * `mergeOutputs`). Null when the frame cannot be folded (no run held, or it does not reach the run's bars) — the
  * caller then resyncs or runs again.
  */
-export function applyFrame(result: ChartScriptResult, frame: ScriptSessionFrame): ChartScriptResult | null {
+export function applyFrame(
+  result: ChartScriptResult,
+  frame: ScriptSessionFrame,
+  held: SessionDrawings | null = null,
+): { result: ChartScriptResult; drawings: SessionDrawings } | null {
   const run = result.run;
   if (!run?.outputs) return null;
   const bars = normalizeBars(frame.bars);
@@ -149,12 +181,59 @@ export function applyFrame(result: ChartScriptResult, frame: ScriptSessionFrame)
   const baseEnd = base.bars.firstIndex + base.bars.times.length;
   // A frame that starts past the run's end (a frame was skipped) cannot be spliced without a hole.
   if (delta.bars.times.length > 0 && delta.bars.firstIndex > baseEnd) return null;
-  const outputs = mergeOutputs(base, delta);
+  // SS-I5: a patch is folded into the drawings as the engine sent them; without them it cannot be (the caller resyncs).
+  if (frame.patch && !held) return null;
+  const merged = mergeOutputs(base, delta);
+  if (!merged) return null;
+  let outputs = merged;
+  let drawings: SessionDrawings;
+  if (frame.patch && held) {
+    drawings = patchDrawings(held, delta, frame.removed ?? null);
+    outputs = {
+      ...merged,
+      ...drawings,
+      alerts: newest([...base.alerts, ...delta.alerts], frame.alertsRetained),
+      logs: newest([...base.logs, ...delta.logs], frame.logsRetained),
+    };
+  } else {
+    drawings = drawingsOf(delta)!;
+  }
   const runtimeError = frame.runtimeError ? normalizeRuntimeError(frame.runtimeError) : run.runtimeError;
   return {
-    ...result,
-    run: { ...run, bars: mergeBars(run.bars, bars), outputs, runtimeError },
+    result: { ...result, run: { ...run, bars: mergeBars(run.bars, bars), outputs, runtimeError } },
+    drawings,
   };
+}
+
+/**
+ * SS-I5: `held` with a patch folded in — the patch's drawings replace those with their id (or join, a new one), the ids
+ * it removes leave; each list in id order, the engine's creation order.
+ */
+export function patchDrawings(
+  held: SessionDrawings,
+  delta: SessionDrawings,
+  removed: ScriptFrameRemovals | null,
+): SessionDrawings {
+  const fold = <T extends { id: number }>(base: readonly T[], changed: readonly T[], gone?: readonly number[]): T[] => {
+    if (!changed.length && !gone?.length) return base as T[];
+    const byId = new Map<number, T>();
+    for (const d of base) byId.set(d.id, d);
+    for (const id of gone ?? []) byId.delete(id);
+    for (const d of changed) byId.set(d.id, d);
+    return [...byId.values()].sort((a, b) => a.id - b.id);
+  };
+  return {
+    labels: fold(held.labels, delta.labels, removed?.labels),
+    lines: fold(held.lines, delta.lines, removed?.lines),
+    boxes: fold(held.boxes, delta.boxes, removed?.boxes),
+    polylines: fold(held.polylines, delta.polylines, removed?.polylines),
+    linefills: fold(held.linefills, delta.linefills, removed?.linefills),
+  };
+}
+
+/** The newest `keep` of `items` (all of them when `keep` is absent). */
+function newest<T>(items: T[], keep: number | null | undefined): T[] {
+  return keep == null || items.length <= keep ? items : items.slice(items.length - Math.max(0, keep));
 }
 
 /** Bars by open time: `base`'s before `delta`'s first, then `delta`'s (a re-sent forming bar replaces the old one). */

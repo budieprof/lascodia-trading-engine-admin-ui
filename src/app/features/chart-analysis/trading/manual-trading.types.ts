@@ -7,7 +7,7 @@
 export type TicketMode = 'Paper' | 'Live';
 export type TicketDirection = 'Buy' | 'Sell';
 
-/** The body of both ticket endpoints. No lot field: lots come from the account's risk profile. */
+/** The preview fields; the service adds submissionId only for a manual POST. Lots come from the risk profile. */
 export interface ManualTradeRequest {
   tradingAccountId: number;
   symbol: string;
@@ -17,6 +17,11 @@ export interface ManualTradeRequest {
   stopLoss: number | null;
   takeProfit: number | null;
   mode: TicketMode;
+  /** Gaps program (execution): a LIVE ticket's execution algorithm (absent = Direct, one order). */
+  executionAlgorithm?: 'Direct' | 'TWAP' | 'VWAP' | 'Iceberg' | 'Adaptive';
+  algoDurationSeconds?: number | null;
+  algoSlices?: number | null;
+  algoDisplayQuantity?: number | null;
 }
 
 /** One check of a manual action. `blocking: false` = shown for information. */
@@ -107,7 +112,8 @@ export interface ManualTradeResult {
   tradeSignalId: number | null;
   paperExecutionId: number | null;
   manualStrategyId: number;
-  preview: ManualTradePreview;
+  /** A replay returns the original ids without a stale dry run. */
+  preview: ManualTradePreview | null;
   message: string;
 }
 

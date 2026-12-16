@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { conversationsOverview } from './conversations-overview.logic';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -272,8 +273,15 @@ const AGENT_MODES: ReadonlySet<AnalysisMode> = new Set<AnalysisMode>(['engineer'
                 }
               </button>
             } @empty {
-              <div class="conv-empty">
-                {{ loading() ? 'Loading…' : 'No conversations yet — run a new analysis.' }}
+              @if (!listError()) {
+                <div class="conv-empty">
+                  {{ loading() ? 'Loading…' : 'No conversations yet — run a new analysis.' }}
+                </div>
+              }
+            }
+            @if (listError(); as le) {
+              <div class="conv-empty conv-error" role="alert">
+                Could not load conversations — {{ le }}
               </div>
             }
 
@@ -444,14 +452,75 @@ const AGENT_MODES: ReadonlySet<AnalysisMode> = new Set<AnalysisMode>(['engineer'
             </div>
           } @else {
             <div class="conv-placeholder">
-              <div class="placeholder-inner">
-                <div class="placeholder-emoji">💬</div>
-                <p>Select a conversation to resume it, or run a new analysis.</p>
-                <p class="muted">
-                  Every LLM analysis is a conversation — ask follow-ups, pull live data, or set up
-                  monitors, and pick it back up any time.
-                </p>
-              </div>
+              @let ov = overview();
+              @if (ov.sample > 0) {
+                <div class="ov">
+                  <h3 class="ov-title">Your recent conversations</h3>
+                  <p class="muted ov-sub">
+                    Pick one on the left to resume it, or start a new analysis. Figures below cover
+                    the {{ ov.sample }} most recent{{ kindFilter() ? ' of this kind' : '' }} of
+                    {{ totalItems() | number }}.
+                  </p>
+                  <div class="ov-tiles">
+                    <div class="ov-tile">
+                      <span class="ov-num">{{ totalItems() | number }}</span
+                      ><span class="ov-lbl">conversations</span>
+                    </div>
+                    <div class="ov-tile">
+                      <span class="ov-num">{{ ov.followUps | number }}</span
+                      ><span class="ov-lbl">follow-up turns</span>
+                    </div>
+                    <div class="ov-tile">
+                      <span class="ov-num">{{ ov.activeMonitors }}</span
+                      ><span class="ov-lbl">live monitors on {{ ov.withMonitors }} thread(s)</span>
+                    </div>
+                    <div class="ov-tile">
+                      <span class="ov-num">{{ ov.symbols }}</span
+                      ><span class="ov-lbl">symbols</span>
+                    </div>
+                  </div>
+                  <div class="ov-kinds" aria-label="Conversations by kind">
+                    @for (k of ov.byKind; track k.kind) {
+                      <div class="ov-kind">
+                        <span class="ov-kind-name">{{ k.kind }}</span>
+                        <span class="ov-bar"><span [style.width.%]="k.pct"></span></span>
+                        <span class="ov-kind-n">{{ k.count }}</span>
+                      </div>
+                    }
+                  </div>
+                  <h4 class="ov-h">Resume</h4>
+                  <ul class="ov-resume">
+                    @for (c of ov.resume; track c.llmInvocationId) {
+                      <li>
+                        <button type="button" (click)="select(c)">
+                          <span class="ov-r-head"
+                            ><strong>{{
+                              c.symbol !== '—' ? c.symbol + ' ' + c.timeframe : c.kind
+                            }}</strong>
+                            <span class="muted"
+                              >#{{ c.llmInvocationId }} ·
+                              {{ c.lastActivityAtUtc | date: 'MMM d, HH:mm' }}</span
+                            ></span
+                          >
+                          <span class="ov-r-body muted">{{ c.preview || c.kind }}</span>
+                          @if (c.activeMonitorCount > 0) {
+                            <span class="ov-r-mon">{{ c.activeMonitorCount }} live monitor(s)</span>
+                          }
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                </div>
+              } @else {
+                <div class="placeholder-inner">
+                  <div class="placeholder-emoji">💬</div>
+                  <p>Select a conversation to resume it, or run a new analysis.</p>
+                  <p class="muted">
+                    Every LLM analysis is a conversation — ask follow-ups, pull live data, or set up
+                    monitors, and pick it back up any time.
+                  </p>
+                </div>
+              }
             </div>
           }
         </main>
@@ -784,6 +853,9 @@ const AGENT_MODES: ReadonlySet<AnalysisMode> = new Set<AnalysisMode>(['engineer'
         font-size: var(--text-xs);
         color: var(--text-tertiary);
       }
+      .conv-error {
+        color: var(--loss);
+      }
       .load-more {
         border: none;
         background: transparent;
@@ -1067,6 +1139,116 @@ const AGENT_MODES: ReadonlySet<AnalysisMode> = new Set<AnalysisMode>(['engineer'
       .placeholder-inner {
         max-width: 420px;
       }
+      .ov {
+        width: 100%;
+        max-width: 640px;
+        text-align: left;
+        align-self: flex-start;
+      }
+      .ov-title {
+        margin: 0 0 4px;
+        font-size: var(--text-lg);
+      }
+      .ov-sub {
+        margin: 0 0 var(--space-4);
+        font-size: var(--text-sm);
+      }
+      .ov-tiles {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: var(--space-2);
+        margin-bottom: var(--space-4);
+      }
+      .ov-tile {
+        display: flex;
+        flex-direction: column;
+        padding: var(--space-3);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+      }
+      .ov-num {
+        font-size: var(--text-xl);
+        font-weight: var(--font-semibold);
+      }
+      .ov-lbl,
+      .ov-kind-n {
+        font-size: var(--text-xs);
+        color: var(--text-secondary);
+      }
+      .ov-kinds {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: var(--space-4);
+      }
+      .ov-kind {
+        display: grid;
+        grid-template-columns: 110px minmax(0, 1fr) 40px;
+        align-items: center;
+        gap: var(--space-2);
+        font-size: var(--text-sm);
+      }
+      .ov-bar {
+        height: 6px;
+        border-radius: 3px;
+        background: var(--bg-tertiary);
+        overflow: hidden;
+      }
+      .ov-bar span {
+        display: block;
+        height: 100%;
+        background: var(--accent);
+      }
+      .ov-h {
+        margin: 0 0 var(--space-2);
+        font-size: var(--text-sm);
+      }
+      .ov-resume {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+      .ov-resume button {
+        width: 100%;
+        text-align: left;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--bg-secondary);
+        color: var(--text-primary);
+        font: inherit;
+        cursor: pointer;
+      }
+      .ov-resume button:hover {
+        border-color: var(--accent);
+      }
+      .ov-r-head {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--space-2);
+        font-size: var(--text-sm);
+      }
+      .ov-r-body {
+        font-size: var(--text-xs);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ov-r-mon {
+        font-size: 11px;
+        color: var(--profit);
+      }
+      @media (max-width: 900px) {
+        .ov-tiles {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
       .placeholder-emoji {
         font-size: 40px;
         margin-bottom: var(--space-3);
@@ -1239,6 +1421,9 @@ export class ConversationsPageComponent {
     { value: 'engineer', label: 'Engineer' },
     { value: 'wire', label: 'Wire' },
   ];
+
+  /** Overview shown in the right pane until a conversation is picked. */
+  protected readonly overview = computed(() => conversationsOverview(this.conversations()));
 
   protected readonly hasMore = computed(() => this.conversations().length < this.totalItems());
   protected readonly openerText = computed(() => this.detail()?.analysis ?? null);
@@ -1634,20 +1819,49 @@ export class ConversationsPageComponent {
     this.load(true);
   }
 
+  /** Bumped by every list load; a response from a superseded load is dropped. */
+  private loadSeq = 0;
+  /** The list read was refused or failed (shown in the rail, not as "no conversations"). */
+  protected readonly listError = signal<string | null>(null);
+
+  /**
+   * Load a page of the rail. Only the LATEST load's answer is applied: a live-refresh reset that
+   * lands after a "Load more" (or vice versa) used to replace or append out of order, dropping a
+   * page or appending page 2 onto a fresh page 1 and duplicating rows. Appends are de-duplicated
+   * by id as well, since the list can shift between pages while a load is in flight.
+   */
   private load(reset: boolean): void {
     if (reset) this.page = 1;
+    const seq = ++this.loadSeq;
+    const page = this.page;
     this.loading.set(true);
     const filter = { ...this.parseSearch(this.search()), kind: this.kindFilter() || null };
-    this.marketData.listAnalysisConversations(filter, this.page, this.pageSize).subscribe({
+    this.marketData.listAnalysisConversations(filter, page, this.pageSize).subscribe({
       next: (res) => {
+        if (seq !== this.loadSeq) return;
         this.loading.set(false);
-        if (!res?.status || !res.data) return;
+        if (!res?.status || !res.data) {
+          this.listError.set(res?.message || 'the engine refused the request.');
+          if (!reset) this.page = Math.max(1, page - 1); // the page was not loaded; let Load more retry it
+          return;
+        }
+        this.listError.set(null);
         this.totalItems.set(res.data.totalItems);
-        this.conversations.update((list) =>
-          reset ? res.data!.items : [...list, ...res.data!.items],
-        );
+        const items = res.data.items;
+        this.conversations.update((list) => {
+          if (reset) return items;
+          const seen = new Set(list.map((c) => c.llmInvocationId));
+          return [...list, ...items.filter((c) => !seen.has(c.llmInvocationId))];
+        });
       },
-      error: () => this.loading.set(false),
+      error: (err: unknown) => {
+        if (seq !== this.loadSeq) return;
+        this.loading.set(false);
+        this.listError.set(
+          err instanceof Error && err.message ? err.message : 'the request failed.',
+        );
+        if (!reset) this.page = Math.max(1, page - 1);
+      },
     });
   }
 
@@ -1677,17 +1891,8 @@ export class ConversationsPageComponent {
 
   protected select(c: AnalysisConversationSummaryDto): void {
     if (this.selectedId() === c.llmInvocationId) return;
-    this.selectedId.set(c.llmInvocationId);
     this.detail.set(null);
-    this.detailLoading.set(true);
-    this.marketData.getAnalysisConversation(c.llmInvocationId).subscribe({
-      next: (res) => {
-        this.detailLoading.set(false);
-        if (this.selectedId() !== c.llmInvocationId) return;
-        if (res?.status && res.data) this.detail.set(res.data);
-      },
-      error: () => this.detailLoading.set(false),
-    });
+    this.openConversation(c.llmInvocationId);
   }
 
   protected closeNew(): void {
@@ -1835,14 +2040,25 @@ export class ConversationsPageComponent {
 
   /** Select + load a conversation by its anchor invocation id. */
   protected openConversation(llmInvocationId: number): void {
+    if (this.selectedId() !== llmInvocationId) {
+      // A recommendation editor (and its last error) belongs to the conversation it was opened
+      // on; carried over, it would file against the next conversation's recommendation index.
+      this.editingIndex.set(null);
+      this.createError.set(null);
+    }
     this.selectedId.set(llmInvocationId);
     this.detailLoading.set(true);
     this.marketData.getAnalysisConversation(llmInvocationId).subscribe({
       next: (d) => {
+        // A late answer for a conversation the operator has already left must not overwrite
+        // the one now open.
+        if (this.selectedId() !== llmInvocationId) return;
         this.detailLoading.set(false);
         if (d?.status && d.data) this.detail.set(d.data);
       },
-      error: () => this.detailLoading.set(false),
+      error: () => {
+        if (this.selectedId() === llmInvocationId) this.detailLoading.set(false);
+      },
     });
   }
 }

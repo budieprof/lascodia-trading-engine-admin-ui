@@ -1,8 +1,8 @@
 import { DestroyRef, Injector, runInInjectionContext } from '@angular/core';
-import { Subject, of, throwError } from 'rxjs';
+import { type Observable, Subject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createPolledResource } from './polled-resource';
+import { createPolledResource, type PollOptions } from './polled-resource';
 import { RealtimeService, type RealtimeEventName } from '@core/realtime/realtime.service';
 
 /** Stand-in hub: `emit` pushes an event to whatever `on()` handed out. */
@@ -48,7 +48,7 @@ describe('createPolledResource', () => {
     vi.useFakeTimers();
   });
 
-  const make = <T>(fetchFn: () => ReturnType<typeof of<T>>, opts = {}) =>
+  const make = <T>(fetchFn: () => Observable<T>, opts: Partial<PollOptions<T>> = {}) =>
     runInInjectionContext(injector, () =>
       createPolledResource<T>(fetchFn, { intervalMs: 1000, ...opts }),
     );
@@ -108,7 +108,7 @@ describe('createPolledResource', () => {
         calls++;
         return of([calls]);
       },
-      { intervalMs: 0, refreshOn: ['positionOpened'] as RealtimeEventName[] },
+      { intervalMs: 0, refreshOn: ['positionOpened'] },
     );
     expect(calls).toBe(1);
 
@@ -125,7 +125,7 @@ describe('createPolledResource', () => {
         calls++;
         return of([calls]);
       },
-      { intervalMs: 0, refreshOn: ['orderFilled'] as RealtimeEventName[] },
+      { intervalMs: 0, refreshOn: ['orderFilled'] },
     );
     expect(calls).toBe(1);
 
@@ -146,5 +146,76 @@ describe('createPolledResource', () => {
     expect(calls).toBe(1);
     vi.advanceTimersByTime(60_000);
     expect(calls).toBe(1);
+  });
+
+  // ── Review A12 (2026-11-16) ──
+
+  it('drops the previous scope’s value when the key changes and the new fetch fails', () => {
+    let scope = 1;
+    let fail = false;
+    const r = make(() => (fail ? throwError(() => new Error('x')) : of([`acct-${scope}`])), {
+      key: () => scope,
+    });
+    expect(r.value()).toEqual(['acct-1']);
+
+    scope = 2;
+    fail = true;
+    r.refresh();
+    // Never another scope's numbers as if they were this one's.
+    expect(r.value()).toBeNull();
+    expect(r.error()).toBeTruthy();
+    expect(r.loading()).toBe(false);
+  });
+
+  it('keeps the value across a failed refresh while the key is unchanged', () => {
+    let fail = false;
+    const r = make(() => (fail ? throwError(() => new Error('x')) : of([1])), {
+      key: () => ({ a: [1] }),
+    });
+    fail = true;
+    r.refresh();
+    expect(r.value()).toEqual([1]);
+  });
+
+  it('shows the new scope’s value once it arrives', () => {
+    let scope = 1;
+    const r = make(() => of([scope]), { key: () => scope });
+    scope = 2;
+    r.refresh();
+    expect(r.value()).toEqual([2]);
+  });
+
+  it('stays stopped when the tab becomes visible again, and on realtime events', () => {
+    let calls = 0;
+    const r = make(
+      () => {
+        calls++;
+        return of([calls]);
+      },
+      { refreshOn: ['positionOpened'] },
+    );
+    expect(calls).toBe(1);
+    r.stop();
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(5_000);
+    realtime.emit('positionOpened');
+    vi.advanceTimersByTime(5_000);
+    expect(calls).toBe(1);
+
+    // An explicit refresh still fetches once, and restarts nothing.
+    r.refresh();
+    expect(calls).toBe(2);
+    vi.advanceTimersByTime(5_000);
+    expect(calls).toBe(2);
+  });
+
+  it('a stop during the first fetch still lets it settle (no endless spinner)', () => {
+    const reply = new Subject<number[]>();
+    const r = make(() => reply);
+    expect(r.loading()).toBe(true);
+    r.stop();
+    reply.next([7]);
+    expect(r.loading()).toBe(false);
+    expect(r.value()).toEqual([7]);
   });
 });

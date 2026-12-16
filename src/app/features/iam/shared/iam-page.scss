@@ -73,6 +73,9 @@
 // ── Tables ──
 .table-wrap {
   overflow-x: auto;
+  // Anchor absolutely-positioned children (the visually-hidden "Actions" header label) to the
+  // scroller. Without it they escape it and widen the whole page on narrow screens.
+  position: relative;
 }
 table.grid {
   width: 100%;
@@ -112,7 +115,7 @@ table.grid {
 // ── Forms ──
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: var(--space-3);
 }
 .field {
@@ -192,7 +195,7 @@ table.grid {
 }
 .matrix-checks {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
   gap: var(--space-1) var(--space-3);
 
   .check {

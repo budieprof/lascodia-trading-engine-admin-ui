@@ -39,6 +39,8 @@ export class ScriptingRealtimeService {
   private restartAttempt = 0;
   /** Until when warm sessions are not worth asking for: the hub could not be reached (client ms). */
   private unusableUntil = 0;
+  /** SS-I5: the engine takes `SubscribeScriptSessionPatches` (false once it said it does not). */
+  private patches = true;
 
   /** How long a hub that could not be reached is left alone before warm sessions are asked for again. */
   static readonly RETRY_AFTER_MS = 5 * 60_000;
@@ -76,6 +78,26 @@ export class ScriptingRealtimeService {
   async subscribe(sessionId: string): Promise<ScriptSessionSubscription | null> {
     this.standing.add(sessionId);
     await this.ensureConnected();
+    return this.join(sessionId);
+  }
+
+  /**
+   * SS-I5: joins asking for patch frames (only what changed); an engine without `SubscribeScriptSessionPatches` refuses
+   * the call, and the plain join (full frames) is used from then on.
+   */
+  private async join(sessionId: string): Promise<ScriptSessionSubscription | null> {
+    const c = this.connection;
+    if (!c || c.state !== HubConnectionState.Connected) return null;
+    if (this.patches) {
+      try {
+        return ((await c.invoke('SubscribeScriptSessionPatches', sessionId)) as ScriptSessionSubscription | null) ?? null;
+      } catch (err) {
+        // An engine from before SS-I5 answers "Method does not exist": full frames from then on. Anything else (a
+        // dropped connection) is a failed join, as for the plain one.
+        if (!/does not exist/i.test(String((err as Error)?.message ?? err))) return null;
+        this.patches = false;
+      }
+    }
     return this.invoke<ScriptSessionSubscription | null>('SubscribeScriptSession', sessionId);
   }
 
@@ -151,7 +173,7 @@ export class ScriptingRealtimeService {
   }
 
   private async rejoin(): Promise<void> {
-    for (const id of [...this.standing]) await this.invoke('SubscribeScriptSession', id);
+    for (const id of [...this.standing]) await this.join(id);
   }
 
   private async stop(): Promise<void> {

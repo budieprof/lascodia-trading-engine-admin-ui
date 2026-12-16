@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -17,6 +18,7 @@ import { EmptyStateComponent } from '@shared/components/feedback/empty-state.com
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { CompositeMlNavComponent } from '../../components/composite-ml-nav/composite-ml-nav.component';
+import { CompositeMlPipelineStateComponent } from '../../components/pipeline-state/pipeline-state.component';
 
 interface PendingFlip {
   row: GateCutoverStatusRowDto;
@@ -36,10 +38,12 @@ function dotSegments(id: string): string[] {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     DatePipe,
     FormsModule,
     PageHeaderComponent,
     CompositeMlNavComponent,
+    CompositeMlPipelineStateComponent,
     CardSkeletonComponent,
     ErrorStateComponent,
     EmptyStateComponent,
@@ -57,6 +61,8 @@ function dotSegments(id: string): string[] {
         [refreshing]="resource.refreshing()"
         (refresh)="resource.refresh()"
       />
+
+      <app-composite-ml-pipeline-state variant="compact" [focus]="['generationAudits']" />
 
       @if (loading()) {
         <app-card-skeleton [lines]="6" />
@@ -156,11 +162,10 @@ function dotSegments(id: string): string[] {
       }
 
       @if (pendingFlip(); as p) {
-        <div class="modal-overlay" (click)="cancelFlip()">
+        <div class="modal-overlay" (appBackdropClick)="cancelFlip()">
           <!-- A consequential flip: focus starts on Cancel so Enter never confirms. -->
           <div
             class="modal"
-            (click)="$event.stopPropagation()"
             role="dialog"
             aria-modal="true"
             aria-labelledby="gate-cutover-title"

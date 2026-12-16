@@ -6,20 +6,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { NotificationService } from '@core/notifications/notification.service';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { AccountScopeService } from '@core/scope/account-scope.service';
-import { declareSignalIo } from '@shared/testing/jit-signal-io';
-import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 
+import { appStorage, setStorageIdentity } from '@core/storage/app-storage';
 import { OrderTicketComponent } from './order-ticket.component';
-import type { ManualTradePreview, TradeGate } from './manual-trading.types';
+import { ManualTradingService } from './manual-trading.service';
+import type { ManualTradePreview, ManualTradeRequest, TradeGate } from './manual-trading.types';
 import { DEFAULT_TICKET, type TicketState } from './ticket-model';
-
-declareSignalIo(OrderTicketComponent, {
-  inputs: ['symbol', 'precision', 'pipSize', 'quote', 'state'],
-  outputs: ['closed', 'submitted', 'previewChange', 'stateChange'],
-});
-// The ticket's Escape arrives through the directive's `(dismiss)`, which JIT only wires once declared.
-declareSignalIo(ModalA11yDirective, { outputs: ['dismiss'] });
 
 const BASE = 'http://test/api/v1/lascodia-trading-engine';
 const ok = <T>(data: T) => ({ data, status: true, message: 'Successful', responseCode: '00' });
@@ -104,7 +99,7 @@ describe('OrderTicketComponent (SP-I4)', () => {
     fixture = TestBed.createComponent(OrderTicketComponent);
     fixture.componentRef.setInput('symbol', 'EURUSD');
     fixture.componentRef.setInput('precision', 5);
-    fixture.componentRef.setInput('pipSize', 0.0001);
+    fixture.componentRef.setInput('unitLabel', 'pips');
     fixture.componentRef.setInput('quote', { bid: 1.1, ask: 1.1001 });
     fixture.componentRef.setInput('state', { ...DEFAULT_TICKET, ...state });
     fixture.detectChanges();
@@ -124,7 +119,16 @@ describe('OrderTicketComponent (SP-I4)', () => {
     return sent;
   }
 
+  const scopeIds = signal([17]);
+  const permitted = signal(true);
+  const tenant = signal({ id: 71, name: 'Desk A' });
+  const identity = { userKey: 'u8', tenantId: 71 };
+
   beforeEach(() => {
+    scopeIds.set([17]);
+    permitted.set(true);
+    tenant.set({ id: 71, name: 'Desk A' });
+    setStorageIdentity(identity);
     vi.useFakeTimers();
     Object.values(notify).forEach((f) => f.mockReset());
     TestBed.configureTestingModule({
@@ -135,8 +139,16 @@ describe('OrderTicketComponent (SP-I4)', () => {
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
         { provide: NotificationService, useValue: notify },
         {
+          provide: AuthService,
+          useValue: {
+            activeTenant: tenant,
+            hasPermission: (key: string) => key === Permission.AccessTrader && permitted(),
+          },
+        },
+        {
           provide: AccountScopeService,
           useValue: {
+            accountIds: scopeIds,
             liveAccounts: signal([ACCOUNT]),
             accounts: signal([ACCOUNT]),
             effectiveSelectedId: signal(17),
@@ -149,6 +161,7 @@ describe('OrderTicketComponent (SP-I4)', () => {
 
   afterEach(() => {
     fixture?.destroy();
+    setStorageIdentity(null);
     http.verify();
     vi.useRealTimers();
   });
@@ -218,6 +231,42 @@ describe('OrderTicketComponent (SP-I4)', () => {
     expect(notify.success).toHaveBeenCalledWith('Paper trade 77 opened');
   });
 
+  it.each(['account', 'permission', 'organisation'])(
+    'blocks a stale confirmation after a %s change',
+    (change) => {
+      render({ accountId: 17, stop: 1.0971, target: 1.1061, mode: 'Live' });
+      answerPreview(preview({ mode: 'Live' }));
+      expect(byId('ticket-context').textContent).toContain('Desk A · Live');
+      byId<HTMLButtonElement>('ticket-submit').click();
+      fixture.detectChanges();
+      if (change === 'account') scopeIds.set([22]);
+      if (change === 'permission') permitted.set(false);
+      if (change === 'organisation') tenant.set({ id: 72, name: 'Desk B' });
+      // Click before the next change detection pass.
+      fixture.componentInstance.submit();
+      fixture.detectChanges();
+      expect(byId<HTMLButtonElement>('ticket-submit').disabled).toBe(true);
+      http.expectNone(`${BASE}/trade-signal/manual`);
+    },
+  );
+
+  it('rejects an otherwise eligible preview for another account', () => {
+    render({ accountId: 17, stop: 1.0971, target: 1.1061 });
+    answerPreview(preview({ account: { ...preview().account, id: 22 } }));
+    expect(byId<HTMLButtonElement>('ticket-submit').disabled).toBe(true);
+    fixture.componentInstance.submit();
+    http.expectNone(`${BASE}/trade-signal/manual`);
+  });
+
+  it('sends one request for a double click', () => {
+    render({ accountId: 17, stop: 1.0971, target: 1.1061 });
+    answerPreview(preview());
+    const button = byId<HTMLButtonElement>('ticket-submit');
+    button.click();
+    button.click();
+    http.expectOne(`${BASE}/trade-signal/manual`).flush(ok({ mode: 'Paper', paperExecutionId: 1 }));
+  });
+
   it('asks once more before a live order, naming the account and the size', () => {
     render({ accountId: 17, stop: 1.0971, target: 1.1061, mode: 'Live' });
     answerPreview(preview({ mode: 'Live' }));
@@ -239,12 +288,174 @@ describe('OrderTicketComponent (SP-I4)', () => {
     expect(notify.error).toHaveBeenCalledWith('Near-duplicate');
   });
 
+  it('warns on a lost live answer and reuses its UUID only after explicit reconfirmation', () => {
+    const state = { accountId: 17, stop: 1.0971, target: 1.1061, mode: 'Live' } as const;
+    const confirm = () => {
+      byId<HTMLButtonElement>('ticket-submit').click();
+      fixture.detectChanges();
+      http.expectNone(`${BASE}/trade-signal/manual`);
+      byId<HTMLButtonElement>('ticket-confirm').click();
+      return http.expectOne(`${BASE}/trade-signal/manual`);
+    };
+    render(state);
+    answerPreview(preview({ mode: 'Live' }));
+    const first = confirm();
+    const id = first.request.body.submissionId;
+    expect(id).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i);
+    first.error(new ProgressEvent('timeout'));
+    fixture.detectChanges();
+    expect(notify.warning).toHaveBeenCalledWith(
+      expect.stringMatching(/outcome unknown.*signals and orders/i),
+    );
+    expect(notify.error).not.toHaveBeenCalled();
+    expect(byId('ticket-live-confirm')).toBeNull();
+    fixture.componentInstance.submit(); // a stale Send click is not a new confirmation
+    http.expectNone(`${BASE}/trade-signal/manual`);
+    fixture.destroy();
+    render(state);
+    answerPreview(preview({ mode: 'Live' }));
+    const busy = confirm();
+    expect(busy.request.body.submissionId).toBe(id);
+    busy.flush({
+      data: null,
+      status: false,
+      message: 'In flight',
+      responseCode: '-409-submission',
+    });
+    fixture.detectChanges();
+    expect(notify.warning).toHaveBeenCalledTimes(2);
+    const replay = confirm();
+    expect(replay.request.body.submissionId).toBe(id);
+    replay.flush(
+      ok({ mode: 'Live', tradeSignalId: 55, preview: null, message: 'Existing signal 55' }),
+    );
+    expect(notify.success).toHaveBeenCalledWith('Existing signal 55');
+    fixture.detectChanges();
+    const next = confirm();
+    expect(next.request.body.submissionId).not.toBe(id);
+    next.flush({ data: null, status: false, responseCode: '-11', message: 'Refused' });
+  });
+
+  it('keeps ambiguous and cancelled tickets distinct by payload, and retires only the resolved ID', () => {
+    const service = TestBed.inject(ManualTradingService);
+    const ticket: ManualTradeRequest = {
+      tradingAccountId: 17,
+      symbol: 'EURUSD',
+      direction: 'Sell',
+      mode: 'Live',
+      entryPrice: null,
+      stopLoss: 1.11,
+      takeProfit: null,
+      executionAlgorithm: 'TWAP',
+      algoSlices: 3,
+    };
+    const error = vi.fn();
+    const post = (algoSlices: number) => {
+      const sub = service.submit({ ...ticket, algoSlices }).subscribe({ error });
+      const req = http.expectOne(`${BASE}/trade-signal/manual`);
+      return { req, sub, id: req.request.body.submissionId };
+    };
+    const first = post(3);
+    first.sub.unsubscribe();
+    const changed = post(4);
+    expect(changed.id).not.toBe(first.id);
+    changed.req.flush({ data: null, status: false, responseCode: '-11', message: 'Invalid' });
+    const replacement = post(4);
+    expect(replacement.id).not.toBe(changed.id);
+    replacement.req.flush(ok({ tradeSignalId: 91 }));
+    const retry = post(3);
+    expect(retry.id).toBe(first.id);
+    retry.req.flush(ok({})); // no signal ID: malformed response, not a success
+    expect(error).toHaveBeenCalledOnce();
+    const retryAfterMalformed = post(3);
+    expect(retryAfterMalformed.id).toBe(first.id);
+    retryAfterMalformed.req.flush({
+      data: null,
+      status: false,
+      responseCode: '-409-ticket',
+      message: 'Check the original submission',
+    });
+    expect(error).toHaveBeenCalledTimes(2);
+    const held = post(3);
+    expect(held.id).toBe(first.id);
+    held.req.flush({ data: { approvalId: 73 }, status: false, responseCode: '-202-approval' });
+    const another = post(3);
+    expect(another.id).not.toBe(first.id);
+    another.req.flush(ok({ tradeSignalId: 11 }));
+  });
+
+  it('scopes pending IDs to the operator and tenant, even for simultaneous confirmations', async () => {
+    const service = TestBed.inject(ManualTradingService);
+    const ticket: ManualTradeRequest = {
+      tradingAccountId: 17,
+      symbol: 'EURUSD',
+      direction: 'Buy',
+      mode: 'Live',
+      entryPrice: 1.1002,
+      stopLoss: 1.097,
+      takeProfit: null,
+    };
+    const post = async () => {
+      service.submit(ticket).subscribe();
+      await Promise.resolve();
+      return http.expectOne(`${BASE}/trade-signal/manual`);
+    };
+    const request = vi.fn(async (_key: string, action: () => unknown) => action());
+    vi.stubGlobal('navigator', { locks: { request } });
+    try {
+      const first = await post();
+      const simultaneous = await post();
+      const originalId = first.request.body.submissionId;
+      expect(simultaneous.request.body.submissionId).toBe(originalId);
+      setStorageIdentity({ ...identity, tenantId: 72 });
+      const otherTenant = await post();
+      expect(otherTenant.request.body.submissionId).not.toBe(originalId);
+      otherTenant.flush(ok({ tradeSignalId: 43 }));
+      setStorageIdentity({ ...identity, userKey: 'u9' });
+      const otherOperator = await post();
+      expect(otherOperator.request.body.submissionId).not.toBe(originalId);
+      otherOperator.flush(ok({ tradeSignalId: 44 }));
+      setStorageIdentity(identity);
+      first.flush(ok({ tradeSignalId: 45 }));
+      const next = await post();
+      expect(next.request.body.submissionId).not.toBe(originalId);
+      simultaneous.flush(ok({ tradeSignalId: 45 })); // delayed replay must not clear the new ID
+      const retry = await post();
+      expect(retry.request.body.submissionId).toBe(next.request.body.submissionId);
+      next.flush(ok({ tradeSignalId: 46 }));
+      retry.flush(ok({ tradeSignalId: 46 }));
+      await Promise.resolve();
+      expect(request).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('blocks submission if the browser cannot retain a retry ID', () => {
+    render({ accountId: 17, stop: 1.096, target: 1.108 });
+    answerPreview(preview({ stopLoss: 1.096, takeProfit: 1.108 }));
+    const blocked = vi.spyOn(appStorage, 'setItem').mockImplementationOnce(() => {
+      throw new Error('storage unavailable');
+    });
+    try {
+      byId<HTMLButtonElement>('ticket-submit').click();
+      http.expectNone(`${BASE}/trade-signal/manual`);
+      expect(notify.warning).toHaveBeenCalledWith(expect.stringContaining('blocked'));
+    } finally {
+      blocked.mockRestore();
+    }
+  });
+
   it('Escape closes it without sending anything; focus starts on Close, never on Submit', () => {
     render({ accountId: 17, stop: 1.0971, target: 1.1061 });
     answerPreview(preview()); // also runs the directive's initial-focus timer
     const active = document.activeElement as HTMLElement;
     expect(active.getAttribute('aria-label')).toBe('Close the ticket');
     expect(active).not.toBe(byId('ticket-submit'));
+    // The dock is not a modal: the aliased appModalA11yTrap input must leave Tab alone.
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    active.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
     const closed = vi.fn();
     fixture.componentInstance.closed.subscribe(closed);
     active.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -264,6 +475,74 @@ describe('OrderTicketComponent (SP-I4)', () => {
     req.flush(ok({ mode: 'Paper', paperExecutionId: 1, preview: preview(), message: 'ok' }));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('never confirms or sends from a stale preview: an edit waits for the engine to check it', () => {
+    render({ accountId: 17, stop: 1.0971, target: 1.1061, mode: 'Live' });
+    answerPreview(preview({ mode: 'Live' }));
+    expect(byId<HTMLButtonElement>('ticket-submit').disabled).toBe(false);
+    // Edit inside the 350 ms debounce: the old preview is still on screen but answers another ticket.
+    fixture.componentInstance.setPrice('target', '1.107');
+    fixture.detectChanges();
+    expect(byId<HTMLButtonElement>('ticket-submit').disabled).toBe(true);
+    fixture.componentInstance.askSubmit();
+    fixture.detectChanges();
+    expect(byId('ticket-live-confirm')).toBeNull();
+    // The engine's answer for the edited ticket re-opens the way.
+    const sent = answerPreview(preview({ mode: 'Live', takeProfit: 1.107 }));
+    expect(sent['takeProfit']).toBe(1.107);
+    expect(byId<HTMLButtonElement>('ticket-submit').disabled).toBe(false);
+  });
+
+  it('a live confirm is void once the ticket changes: Send does nothing until re-checked', () => {
+    render({ accountId: 17, stop: 1.0971, target: 1.1061, mode: 'Live' });
+    answerPreview(preview({ mode: 'Live' }));
+    byId<HTMLButtonElement>('ticket-submit').click();
+    fixture.detectChanges();
+    expect(byId('ticket-live-confirm')).not.toBeNull();
+    // Change the ticket without letting change detection close the confirm first, then send.
+    fixture.componentInstance.setPrice('stop', '1.0961');
+    fixture.componentInstance.submit();
+    http.expectNone(`${BASE}/trade-signal/manual`);
+    fixture.detectChanges();
+    expect(byId('ticket-live-confirm')).toBeNull();
+    answerPreview(preview({ mode: 'Live', stopLoss: 1.0961 }));
+  });
+
+  it('an "at price" ticket without an entry is never asked about or sent (it would be a market order)', () => {
+    render({ accountId: 17, atMarket: false, entry: null, stop: 1.0971, target: 1.1061 });
+    vi.advanceTimersByTime(400);
+    http.expectNone(`${BASE}/trade-signal/preview`);
+    fixture.detectChanges();
+    expect(byId('ticket-why').textContent).toContain('Set the entry price');
+    expect(byId<HTMLButtonElement>('ticket-submit').disabled).toBe(true);
+    fixture.componentInstance.submit();
+    http.expectNone(`${BASE}/trade-signal/manual`);
+  });
+
+  it('a four-eyes hold (-202-approval) is not a refusal: no error, and the ticket resets', () => {
+    render({ accountId: 17, stop: 1.0971, target: 1.1061 });
+    answerPreview(preview());
+    byId<HTMLButtonElement>('ticket-submit').click();
+    const req = http.expectOne(`${BASE}/trade-signal/manual`);
+    req.flush(
+      {
+        data: { approvalId: 41, expiresAtUtc: '2026-11-17T10:00:00Z' },
+        status: false,
+        message: 'Awaiting approval',
+        responseCode: '-202-approval',
+      },
+      { status: 202, statusText: 'Accepted' },
+    );
+    fixture.detectChanges();
+    expect(notify.error).not.toHaveBeenCalled();
+    const st = fixture.componentInstance.state();
+    expect(st.stop).toBeNull();
+    expect(st.target).toBeNull();
+    expect(st.accountId).toBe(17);
+    // The reset ticket is checked afresh.
+    answerPreview(preview({ stopLoss: null, takeProfit: null }));
+    answerPreview(preview());
   });
 
   it('mirrors the brackets when the side flips', () => {

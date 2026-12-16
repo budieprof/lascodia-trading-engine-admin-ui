@@ -13,7 +13,9 @@ import {
   MonitorPreviewRequest,
   MonitorPreviewResult,
   MonitorTemplate,
+  MonitorInsights,
   UpdateAnalysisMonitorRequest,
+  WatchAuthorStats,
 } from '@features/analysis-monitors/analysis-monitors.types';
 
 /**
@@ -43,10 +45,36 @@ export class AnalysisMonitorsService {
     if (filter?.search) p.set('search', filter.search.trim());
     if (filter?.anchorLlmInvocationId != null)
       p.set('anchorLlmInvocationId', String(filter.anchorLlmInvocationId));
+    if (filter?.ocoGroupId) p.set('ocoGroupId', filter.ocoGroupId.trim());
     p.set('activityLimit', String(filter?.activityLimit ?? 40));
     p.set('page', String(filter?.page ?? 1));
     p.set('pageSize', String(filter?.pageSize ?? 50));
     return this.api.get(`/market-data/analysis-monitors/board?${p.toString()}`);
+  }
+
+  /**
+   * GET /market-data/analysis-monitors/insights — fleet analytics over the last `days` UTC days:
+   * daily trend, fire rate, time to fire, per-symbol + per-kind breakdowns, fire heatmap, terminal
+   * grades and what the signals filed by fires returned. Separate from the board so the board's
+   * push-driven refresh stays cheap.
+   */
+  getInsights(
+    days = 14,
+    symbol?: string | null,
+    origin?: string | null,
+  ): Observable<ResponseData<MonitorInsights>> {
+    const p = new URLSearchParams({ days: String(days) });
+    if (symbol) p.set('symbol', symbol.trim().toUpperCase());
+    if (origin) p.set('origin', origin);
+    return this.api.get(`/market-data/analysis-monitors/insights?${p.toString()}`);
+  }
+
+  /**
+   * GET /market-data/analysis-monitors/fire-rates — per origin and script author, of the watches created in the last
+   * 30 and 90 days: how many fired, expired, were pruned, invalidated, cancelled, and are still live.
+   */
+  getAuthorStats(days: number[] = [30, 90]): Observable<ResponseData<WatchAuthorStats>> {
+    return this.api.get(`/market-data/analysis-monitors/fire-rates?days=${days.join(',')}`);
   }
 
   /**

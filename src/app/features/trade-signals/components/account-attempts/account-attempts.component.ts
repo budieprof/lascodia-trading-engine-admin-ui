@@ -124,19 +124,27 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
         @if (rows().length > 0) {
           <ul class="attempt-list" role="list">
             @for (row of rows(); track row.id) {
-              <li class="attempt-row" (click)="toggle(row.id)" role="button">
-                <div class="head">
-                  <span class="acct">acct&nbsp;{{ row.tradingAccountId }}</span>
-                  <span class="instance" [title]="row.eaInstanceId">
-                    {{ shortInstance(row.eaInstanceId) }}
+              <li class="attempt-row">
+                <button
+                  type="button"
+                  class="attempt-toggle"
+                  [disabled]="!row.metadataJson"
+                  [attr.aria-expanded]="row.metadataJson ? expanded() === row.id : null"
+                  (click)="toggle(row.id)"
+                >
+                  <span class="head">
+                    <span class="acct">acct&nbsp;{{ row.tradingAccountId }}</span>
+                    <span class="instance" [title]="row.eaInstanceId">
+                      {{ shortInstance(row.eaInstanceId) }}
+                    </span>
+                    <span class="stage" [attr.data-stage]="row.stage">{{ row.stage }}</span>
+                    <span class="substage" [title]="row.subStage">{{ row.subStage }}</span>
+                    <span class="time" [title]="row.createdAt | date: 'medium'">
+                      {{ row.createdAt | relativeTime }}
+                    </span>
                   </span>
-                  <span class="stage" [attr.data-stage]="row.stage">{{ row.stage }}</span>
-                  <span class="substage" [title]="row.subStage">{{ row.subStage }}</span>
-                  <span class="time" [title]="row.createdAt | date: 'medium'">
-                    {{ row.createdAt | relativeTime }}
-                  </span>
-                </div>
-                <div class="reason">{{ row.reason }}</div>
+                  <span class="reason">{{ row.reason }}</span>
+                </button>
                 @if (expanded() === row.id && row.metadataJson) {
                   <pre class="metadata">{{ formatMetadata(row.metadataJson) }}</pre>
                 }
@@ -282,9 +290,19 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
       }
       .attempt-row {
         border-bottom: 1px solid var(--border);
-        padding: var(--space-2) var(--space-1);
-        cursor: pointer;
         border-radius: var(--radius-sm);
+      }
+      .attempt-toggle {
+        width: 100%;
+        padding: var(--space-2) var(--space-1);
+        text-align: left;
+        background: none;
+        border: 0;
+        font: inherit;
+        color: inherit;
+      }
+      .attempt-toggle:enabled {
+        cursor: pointer;
       }
       .attempt-row:hover {
         background: var(--bg-tertiary);
@@ -357,6 +375,7 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
         font-variant-numeric: tabular-nums;
       }
       .reason {
+        display: block;
         font-size: var(--text-sm);
         color: var(--text-primary);
         padding-left: var(--space-2);

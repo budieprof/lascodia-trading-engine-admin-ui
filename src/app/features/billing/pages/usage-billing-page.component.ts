@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { NotificationService } from '@core/notifications/notification.service';
@@ -18,42 +18,70 @@ import {
 import type { BillingUsageMonth, Invoice } from '../billing.types';
 import { InvoiceDetailComponent } from '../components/invoice-detail.component';
 import { UsageMonthViewComponent } from '../components/usage-month-view.component';
+import { YourPlanComponent } from '../components/your-plan.component';
+import { AddOnsComponent } from '../components/add-ons.component';
 
 /**
- * The organisation's "Usage & billing" (engine billing-metering, `tenant.billing.read`): what was
- * metered each day, the month's estimate on the price books in force, and its finalised invoices.
+ * The organisation's "Usage & billing" (engine billing-metering, `tenant.billing.read`): its plan (self-serve
+ * upgrades through Stripe Checkout or Paystack — `components/your-plan`), what was metered each day, the month's estimate
+ * on the price books in force, and its finalised invoices.
  */
 @Component({
   selector: 'app-usage-billing-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, PageHeaderComponent, UsageMonthViewComponent, InvoiceDetailComponent],
+  imports: [
+    FormsModule,
+    PageHeaderComponent,
+    YourPlanComponent,
+    AddOnsComponent,
+    UsageMonthViewComponent,
+    InvoiceDetailComponent,
+  ],
   styleUrl: '../../iam/shared/iam-page.scss',
+  styles: [
+    `
+      /* Month and Refresh are one control group: they wrap together, never one under the other. */
+      .header-tools {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+      }
+      .header-tools .select {
+        min-width: 11rem;
+      }
+    `,
+  ],
   template: `
     <div class="page">
       <app-page-header
         title="Usage & billing"
-        subtitle="Metered usage per UTC day, this month's estimate and your invoices."
+        subtitle="Your plan, usage and add-ons, metered usage per UTC day, this month's estimate and your invoices."
       >
-        <select
-          class="select"
-          aria-label="Month"
-          [ngModel]="month()"
-          (ngModelChange)="month.set($event); usage.reload()"
-        >
-          @for (m of months; track m) {
-            <option [ngValue]="m">{{ monthLabel(m) }}</option>
-          }
-        </select>
-        <button
-          type="button"
-          class="btn btn-secondary"
-          (click)="refresh()"
-          [disabled]="usage.loading()"
-        >
-          {{ usage.loading() ? 'Loading…' : 'Refresh' }}
-        </button>
+        <div class="header-tools">
+          <select
+            class="select"
+            aria-label="Month"
+            [ngModel]="month()"
+            (ngModelChange)="month.set($event); usage.reload()"
+          >
+            @for (m of months; track m) {
+              <option [ngValue]="m">{{ monthLabel(m) }}</option>
+            }
+          </select>
+          <button
+            type="button"
+            class="btn btn-secondary"
+            (click)="refresh()"
+            [disabled]="usage.loading()"
+          >
+            {{ usage.loading() ? 'Loading…' : 'Refresh' }}
+          </button>
+        </div>
       </app-page-header>
+
+      <app-billing-your-plan />
+      <app-billing-add-ons />
 
       @if (usage.error(); as err) {
         <section class="card">
@@ -146,6 +174,8 @@ export class UsageBillingPageComponent {
 
   readonly month = signal(this.months[0]);
   readonly selected = signal<Invoice | null>(null);
+  private readonly plan = viewChild(YourPlanComponent);
+  private readonly addOns = viewChild(AddOnsComponent);
 
   readonly usage = iamResource<BillingUsageMonth | null>(
     () => this.api.myUsage(this.month()),
@@ -164,6 +194,8 @@ export class UsageBillingPageComponent {
   }
 
   refresh(): void {
+    this.plan()?.reload();
+    this.addOns()?.reload();
     this.usage.reload();
     this.invoices.reload();
   }

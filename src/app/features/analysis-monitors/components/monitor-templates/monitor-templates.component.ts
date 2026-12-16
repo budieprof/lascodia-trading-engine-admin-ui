@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -11,6 +12,7 @@ import { catchError, of } from 'rxjs';
 
 import { AnalysisMonitorsService } from '@core/services/analysis-monitors.service';
 import { NotificationService } from '@core/notifications/notification.service';
+import { warnedSubjects } from '../../monitor-arm-warnings';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import type {
   MonitorInstantiationResult,
@@ -31,18 +33,20 @@ import type {
  * silently reverted; duplicating is the supported way to tune one, and the UI says so
  * rather than letting the operator discover it after a restart.</p>
  */
+/** What the panel shows: a warned-subject retry arms its own group, so a merged result lists every group. */
+type ShownInstantiation = MonitorInstantiationResult & { groupIds?: string[] };
+
 @Component({
   selector: 'app-monitor-templates',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ModalA11yDirective],
+  imports: [BackdropClickDirective, FormsModule, ModalA11yDirective],
   template: `
     <!-- appModalA11y: Escape closes it wherever focus is, focus moves in and Tab stays inside;
          closing is held while monitors are being armed. -->
-    <div class="backdrop" (click)="close()">
+    <div class="backdrop" (appBackdropClick)="close()">
       <div
         class="modal"
-        (click)="$event.stopPropagation()"
         role="dialog"
         aria-modal="true"
         aria-label="Monitor templates"
@@ -148,12 +152,36 @@ import type {
               @if (result(); as r) {
                 <div class="result" [class.partial]="r.failures.length > 0">
                   <p>
-                    <strong>{{ r.created.length }}</strong> monitor(s) armed as group
-                    <code>{{ r.monitorGroupId }}</code
-                    >.
+                    <strong>{{ r.created.length }}</strong> monitor(s) armed as
+                    @if (r.groupIds && r.groupIds.length > 1) {
+                      groups
+                      @for (g of r.groupIds; track g; let last = $last) {
+                        <code>{{ g }}</code
+                        >{{ last ? '' : ', ' }}
+                      }
+                    } @else {
+                      group <code>{{ r.monitorGroupId }}</code>
+                    }
+                    .
                   </p>
                   @for (f of r.failures; track f) {
                     <p class="err">{{ f }}</p>
+                  }
+                  @if (warned().length > 0) {
+                    <p class="muted">
+                      {{ warned().length }} subject(s) were refused over warnings you may accept ({{
+                        warned().join(', ')
+                      }}). Check them above before arming anyway.
+                    </p>
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      data-testid="arm-warned-anyway"
+                      (click)="armWarnedAnyway()"
+                      [disabled]="working()"
+                    >
+                      Arm {{ warned().length }} anyway
+                    </button>
                   }
                 </div>
               }
@@ -380,12 +408,13 @@ export class MonitorTemplatesComponent {
   protected readonly templates = signal<MonitorTemplate[]>([]);
   protected readonly loading = signal(true);
   protected readonly selected = signal<MonitorTemplate | null>(null);
-  protected readonly paramValues = signal<Record<string, string>>({});
+  /** Typed values by parameter name; a parameter the operator has not touched has no entry. */
+  protected readonly paramValues = signal<Partial<Record<string, string>>>({});
   protected readonly subjectsText = signal('');
   protected readonly timeframe = signal('H1');
   protected readonly expiresInHours = signal(24);
   protected readonly working = signal(false);
-  protected readonly result = signal<MonitorInstantiationResult | null>(null);
+  protected readonly result = signal<ShownInstantiation | null>(null);
 
   constructor() {
     this.monitors
@@ -445,6 +474,9 @@ export class MonitorTemplatesComponent {
     return !['Portfolio', 'Sweep', 'Fleet', 'Engine'].includes(kind);
   });
 
+  /** Subjects the last fan-out refused over warnings the operator may accept. */
+  protected readonly warned = computed(() => warnedSubjects(this.result()?.failures ?? []));
+
   protected instantiate(): void {
     const t = this.selected();
     if (!t) return;
@@ -460,26 +492,72 @@ export class MonitorTemplatesComponent {
       this.notify.error('Name at least one subject to create this template for.');
       return;
     }
+    // First attempt never accepts warnings: the engine refuses a subject whose trigger looks
+    // wrong, the refusal is shown, and only the operator's "Arm anyway" resends with them accepted.
+    this.run(t.id, subjectRefs, false, null);
+  }
 
+  /** Re-arm only the subjects refused over acceptable warnings, now accepting them. */
+  protected armWarnedAnyway(): void {
+    const t = this.selected();
+    const prev = this.result();
+    const warned = this.warned();
+    if (!t || !prev || warned.length === 0) return;
+    // A subject-less template's failure is labelled with its kind; its request subject is ''.
+    const subjectRefs = this.needsSubjects() ? warned : [''];
+    this.run(t.id, subjectRefs, true, prev);
+  }
+
+  private run(
+    templateId: number,
+    subjectRefs: string[],
+    acceptWarnings: boolean,
+    previous: ShownInstantiation | null,
+  ): void {
+    const t = this.selected();
+    if (!t) return;
     this.working.set(true);
     this.monitors
-      .instantiateTemplate(t.id, {
+      .instantiateTemplate(templateId, {
         subjectRefs,
-        parameters: this.paramValues(),
+        parameters: Object.fromEntries(
+          Object.entries(this.paramValues()).filter(
+            (e): e is [string, string] => e[1] !== undefined,
+          ),
+        ),
         timeframe: t.subjectKind === 'Symbol' ? this.timeframe() : null,
         expiresInHours: Number(this.expiresInHours()),
-        // Templates are lint-validated at authoring time with their example
-        // values, so a warning here is about this instance's parameters and the
-        // operator has already chosen them deliberately.
-        acceptWarnings: true,
+        acceptWarnings,
       })
       .pipe(catchError(() => of(null)))
       .subscribe((res) => {
         this.working.set(false);
         if (res?.data) {
-          this.result.set(res.data);
+          // A retry of the warned subjects keeps the first run's armed watches and its other
+          // (non-overridable) failures on screen.
+          // The engine arms a retry as a NEW group (it cannot join an existing one), so both
+          // group ids are shown — never just the last (review 2026-11-17).
+          const merged: ShownInstantiation = previous
+            ? {
+                monitorGroupId: res.data.monitorGroupId,
+                groupIds: [
+                  ...new Set([
+                    ...(previous.groupIds ?? [previous.monitorGroupId]),
+                    res.data.monitorGroupId,
+                  ]),
+                ],
+                created: [...previous.created, ...res.data.created],
+                failures: [
+                  ...previous.failures.filter((f) => warnedSubjects([f]).length === 0),
+                  ...res.data.failures,
+                ],
+              }
+            : res.data;
+          this.result.set(merged);
           this.instantiated.emit(res.data);
           if (res.data.created.length > 0) this.notify.success(res.message || 'Monitors armed.');
+          else if (!acceptWarnings && warnedSubjects(res.data.failures).length > 0)
+            this.notify.error('The engine has warnings about these watches — review them below.');
           else this.notify.error(res.message || 'No monitors could be armed.');
         } else {
           this.notify.error(res?.message ?? 'Could not instantiate this template.');

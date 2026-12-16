@@ -1,4 +1,8 @@
 import {
+  BackdropClickDirective,
+  ClickBoundaryDirective,
+} from '@shared/directives/click-boundary.directive';
+import {
   Component,
   ChangeDetectionStrategy,
   signal,
@@ -13,6 +17,7 @@ import {
   OnDestroy,
   HostListener,
 } from '@angular/core';
+import { distanceUnitOf, resolveInstrument } from '@core/instruments/instrument-math';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -44,6 +49,10 @@ import {
 } from '@core/api/api.types';
 import { applyTickToCandles, preserveFormingBar } from '@shared/utils/live-candle';
 import { TIMEFRAME_PILLS, chartAnalysisTarget } from './chart-analysis-link';
+import { ChartQuoteStripComponent } from './chart-quote-strip.component';
+import { AnalysisAutogenWarningComponent } from './analysis-autogen-warning.component';
+import { AnalysisRejectedRecsComponent } from './analysis-rejected-recs.component';
+import { AnalysisExitInstructionsComponent } from './analysis-exit-instructions.component';
 import { appStorage } from '@core/storage/app-storage';
 
 /**
@@ -328,6 +337,8 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
+    ClickBoundaryDirective,
     NgxEchartsDirective,
     FormsModule,
     DatePipe,
@@ -338,6 +349,10 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
     MarkdownCopyDirective,
     ConfirmDialogComponent,
     ModalA11yDirective,
+    ChartQuoteStripComponent,
+    AnalysisAutogenWarningComponent,
+    AnalysisRejectedRecsComponent,
+    AnalysisExitInstructionsComponent,
   ],
   template: `
     <div class="trading-chart">
@@ -410,48 +425,15 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
           </a>
         </div>
         <div class="toolbar-right">
-          @if (livePrice()) {
-            <div class="live-price-display">
-              <span class="live-label">Live</span>
-              <span class="live-dot"></span>
-              <span
-                class="live-bid"
-                [class.up]="priceDirection() === 'up'"
-                [class.down]="priceDirection() === 'down'"
-              >
-                {{ livePrice()!.bid.toFixed(pricePrecision()) }}
-              </span>
-              <span class="live-separator">/</span>
-              <span class="live-ask">{{ livePrice()!.ask.toFixed(pricePrecision()) }}</span>
-              <span class="live-spread">{{ livePrice()!.spread.toFixed(1) }} sp</span>
-            </div>
-          }
-          <div
-            class="candle-countdown"
-            [class.imminent]="candleCountdown().startsWith('00:0')"
-            [title]="
-              'Time remaining until the current ' + selectedTimeframe() + ' candle closes (mm:ss)'
-            "
-          >
-            <span class="countdown-label">{{ selectedTimeframe() }} closes in</span>
-            <span class="countdown-value">{{ candleCountdown() }}</span>
-          </div>
-          @if (openPositionsPnL(); as pnl) {
-            <div
-              class="open-pnl"
-              [class.gain]="pnl.sign > 0"
-              [class.loss]="pnl.sign < 0"
-              [title]="
-                'Live unrealised P&L summed across ' +
-                pnl.count +
-                ' open position(s) on ' +
-                selectedSymbol()
-              "
-            >
-              <span class="countdown-label">Open P&L · {{ pnl.count }} pos</span>
-              <span class="countdown-value">{{ pnl.display }}</span>
-            </div>
-          }
+          <app-chart-quote-strip
+            [livePrice]="livePrice()"
+            [priceDirection]="priceDirection()"
+            [pricePrecision]="pricePrecision()"
+            [candleCountdown]="candleCountdown()"
+            [timeframe]="selectedTimeframe()"
+            [symbol]="selectedSymbol()"
+            [openPnl]="openPositionsPnL()"
+          />
           <!--
             LLM analysis menu — collapses the six analysis actions (spot,
             macro, directed limit/stop proposals) into a single dropdown to
@@ -481,7 +463,7 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
                 appModalA11y
                 [appModalA11yTrap]="false"
                 (dismiss)="analyzeMenuOpen.set(false)"
-                (click)="$event.stopPropagation()"
+                appClickBoundary
               >
                 <button class="picker-item" [disabled]="analyzing()" (click)="pickAnalysis('spot')">
                   🔍 Spot analysis
@@ -585,14 +567,16 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
           <div class="chart-toggles">
             @for (cfg of indicators(); track cfg.id) {
               <div class="indicator-chip" [class.editing]="editingIndicatorId() === cfg.id">
-                <span
-                  class="chip-dot"
-                  [style.background]="cfg.color"
+                <button
+                  type="button"
+                  class="chip-edit"
+                  [attr.aria-label]="'Edit ' + chipSummary(cfg)"
+                  [attr.aria-expanded]="editingIndicatorId() === cfg.id"
                   (click)="toggleEdit(cfg.id)"
-                ></span>
-                <span class="chip-label" (click)="toggleEdit(cfg.id)">
-                  {{ chipSummary(cfg) }}
-                </span>
+                >
+                  <span class="chip-dot" [style.background]="cfg.color"></span>
+                  <span class="chip-label">{{ chipSummary(cfg) }}</span>
+                </button>
                 <button
                   class="chip-remove"
                   (click)="removeIndicator(cfg.id)"
@@ -602,7 +586,13 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
                   ×
                 </button>
                 @if (editingIndicatorId() === cfg.id) {
-                  <div class="chip-editor" (click)="$event.stopPropagation()">
+                  <div
+                    class="chip-editor"
+                    appClickBoundary
+                    appModalA11y
+                    [appModalA11yTrap]="false"
+                    (dismiss)="editingIndicatorId.set(null)"
+                  >
                     <div class="editor-head">
                       <strong>{{ labelFor(cfg.type) }}</strong>
                       <button class="editor-close" (click)="toggleEdit(cfg.id)">×</button>
@@ -668,7 +658,7 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
                   appModalA11y
                   [appModalA11yTrap]="false"
                   (dismiss)="pickerOpen.set(false)"
-                  (click)="$event.stopPropagation()"
+                  appClickBoundary
                 >
                   <div class="picker-section">
                     <span class="picker-section-title">Overlays</span>
@@ -713,6 +703,9 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
             (chartInit)="onChartReady($event)"
             class="echart-instance"
           ></div>
+          @if (noCandlesMessage(); as msg) {
+            <div class="chart-empty" role="status">{{ msg }}</div>
+          }
         }
 
         <!-- ── Live recommendation bubble ─────────────────────────────
@@ -802,9 +795,9 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
         [class.error]="!analysisResult() && analysisError()"
         aria-labelledby="analysis-title"
         (close)="onAnalysisDialogClose()"
-        (click)="onAnalysisBackdropClick($event)"
+        (appBackdropClick)="closeAnalysis()"
       >
-        <article class="analysis-card" (click)="$event.stopPropagation()">
+        <article class="analysis-card">
           @if (analysisResult(); as ar) {
             <header class="analysis-head">
               <div class="analysis-title-wrap">
@@ -851,20 +844,7 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
                  generatedSignalIds is server-truth, signalAutoGenEnabled() is
                  the toolbar's current state. -->
             @if (showAutoGenWarning(ar)) {
-              <section class="rec-autogen-warn" role="status">
-                <span class="warn-icon" aria-hidden="true">⚠</span>
-                <div class="warn-body">
-                  <strong>Auto-gen was off — no signal was created.</strong>
-                  <span class="warn-muted">
-                    Toggle <em>Auto-gen signals</em> on the toolbar to have the engine persist
-                    viable setups automatically next time, or use <em>Create Signal</em> below to
-                    file this one manually.
-                  </span>
-                </div>
-                <button type="button" class="warn-action" (click)="toggleSignalAutoGen()">
-                  Turn on
-                </button>
-              </section>
+              <app-analysis-autogen-warning (turnOn)="toggleSignalAutoGen()" />
             }
             @if (ar.recommendation; as rec) {
               <section
@@ -1025,36 +1005,7 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
                  reason the engine couldn't file it (TradeSpec geometry,
                  directed-side mismatch, viability gate). -->
             @if (ar.rejectedRecommendations && ar.rejectedRecommendations.length > 0) {
-              <section class="rejected-card">
-                <div class="rejected-head">
-                  Proposed but not tradeable ({{ ar.rejectedRecommendations.length }}) — surfaced so
-                  nothing is silently dropped:
-                </div>
-                @for (rej of ar.rejectedRecommendations; track $index) {
-                  <div class="rej" [attr.data-action]="rej.recommendation.action">
-                    <div class="rej-top">
-                      <span class="rec-action">{{ rej.recommendation.action }}</span>
-                      <span class="rej-conf mono"
-                        >{{ (rej.recommendation.confidence * 100).toFixed(0) }}%</span
-                      >
-                      <span class="rej-code mono" [title]="rej.reasonCode">{{
-                        rej.reasonCode
-                      }}</span>
-                    </div>
-                    @if (
-                      rej.recommendation.action !== 'Hold' &&
-                      rej.recommendation.entryPrice !== null &&
-                      rej.recommendation.entryPrice !== undefined
-                    ) {
-                      <div class="rej-levels mono">
-                        Entry {{ rej.recommendation.entryPrice }} · SL
-                        {{ rej.recommendation.stopLoss }} · TP {{ rej.recommendation.takeProfit }}
-                      </div>
-                    }
-                    <p class="rej-reason">{{ rej.reasonDetail }}</p>
-                  </div>
-                }
-              </section>
+              <app-analysis-rejected-recs [rejected]="ar.rejectedRecommendations" />
             }
             <!-- Position management — LLM exit instructions, including
                  server-rejected ones so the operator sees the model's full
@@ -1062,52 +1013,7 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
                  amber = rate-limited / below-confidence, grey = position
                  already closed, red = dispatch failure). -->
             @if ((ar.exitInstructions?.length ?? 0) > 0) {
-              <section class="exit-card">
-                <header class="exit-head">
-                  <span class="exit-title">Position management</span>
-                  <span class="exit-meta">
-                    {{ ar.exitInstructions!.length }} instruction(s) ·
-                    {{ exitExecutedCount(ar) }} executed
-                  </span>
-                </header>
-                <ul class="exit-list">
-                  @for (e of ar.exitInstructions!; track e.positionId + '|' + e.action) {
-                    <li class="exit-row" [class.exit-row-rejected]="e.outcome !== 'Executed'">
-                      <span
-                        class="exit-outcome"
-                        [class.exit-outcome-ok]="e.outcome === 'Executed'"
-                        [class.exit-outcome-warn]="
-                          e.outcome === 'RateLimited' || e.outcome === 'BelowConfidence'
-                        "
-                        [class.exit-outcome-muted]="e.outcome === 'PositionClosed'"
-                        [class.exit-outcome-bad]="e.outcome === 'Failed'"
-                      >
-                        {{ exitOutcomeLabel(e.outcome) }}
-                      </span>
-                      <span class="exit-action">
-                        @if (e.action === 'close') {
-                          Close
-                          {{
-                            e.executedCloseLots !== null
-                              ? e.executedCloseLots + ' lots'
-                              : e.closeFractionPct + '%'
-                          }}
-                          of #{{ e.positionId }}
-                        } @else {
-                          Move stop on #{{ e.positionId }} to {{ e.newStopLoss }}
-                        }
-                      </span>
-                      <span class="exit-confidence">
-                        {{ (e.confidence * 100).toFixed(0) }}% confidence
-                      </span>
-                      <p class="exit-reason">{{ e.reason }}</p>
-                      @if (e.failureMessage; as fm) {
-                        <p class="exit-failure">{{ fm }}</p>
-                      }
-                    </li>
-                  }
-                </ul>
-              </section>
+              <app-analysis-exit-instructions [instructions]="ar.exitInstructions!" />
             }
             <div
               class="analysis-body md"
@@ -1138,9 +1044,9 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
         [class.error]="!macroAnalysisResult() && macroAnalysisError()"
         aria-labelledby="macro-analysis-title"
         (close)="onMacroAnalysisDialogClose()"
-        (click)="onMacroAnalysisBackdropClick($event)"
+        (appBackdropClick)="closeMacroAnalysis()"
       >
-        <article class="analysis-card" (click)="$event.stopPropagation()">
+        <article class="analysis-card">
           @if (macroAnalysisResult(); as mr) {
             <header class="analysis-head">
               <div class="analysis-title-wrap">
@@ -1322,23 +1228,6 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
         border-color: var(--text-secondary);
       }
 
-      .live-price-display {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        padding: 4px var(--space-3);
-        background: var(--bg-primary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-sm);
-        font-variant-numeric: tabular-nums;
-      }
-      .live-label {
-        font-size: 9px;
-        font-weight: var(--font-semibold);
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--text-tertiary);
-      }
       .live-dot {
         width: 6px;
         height: 6px;
@@ -1354,105 +1243,6 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
         50% {
           opacity: 0.4;
         }
-      }
-      .live-bid {
-        font-size: var(--text-sm);
-        font-weight: var(--font-semibold);
-        color: var(--text-primary);
-        transition: color 0.3s ease;
-      }
-      .live-bid.up {
-        color: var(--profit);
-      }
-      .live-bid.down {
-        color: var(--loss);
-      }
-      .live-separator {
-        color: var(--text-tertiary);
-        font-size: 11px;
-      }
-      .live-ask {
-        font-size: var(--text-sm);
-        color: var(--text-secondary);
-      }
-      .live-spread {
-        font-size: 10px;
-        color: var(--text-tertiary);
-        padding: 1px 6px;
-        background: var(--bg-tertiary);
-        border-radius: 4px;
-      }
-
-      /* Candle-close countdown badge — pinned next to the live-price box
-         so the operator can read both the current bid/ask and how long
-         until the next bar without taking their eyes off the chrome. */
-      .candle-countdown {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 4px 10px;
-        border-radius: var(--radius-sm);
-        background: var(--bg-tertiary);
-        border: 1px solid var(--border);
-        font-size: 11px;
-        line-height: 1;
-        white-space: nowrap;
-        transition:
-          background 0.2s,
-          color 0.2s,
-          border-color 0.2s;
-      }
-      .countdown-label {
-        color: var(--text-tertiary);
-        font-weight: var(--font-medium);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-      .countdown-value {
-        color: var(--text-primary);
-        font-family: 'SF Mono', 'Fira Code', monospace;
-        font-weight: var(--font-semibold);
-        font-variant-numeric: tabular-nums;
-      }
-      /* Under 10 seconds, flag the imminent close in orange so operators
-         can defer manual entries past the bar boundary. */
-      .candle-countdown.imminent {
-        background: rgba(255, 149, 0, 0.12);
-        border-color: rgba(255, 149, 0, 0.4);
-      }
-      .candle-countdown.imminent .countdown-value {
-        color: #ff9500;
-      }
-
-      /* Open positions cumulative P&L badge — same shell as the candle
-         countdown so the two read as a paired row. Sign tints the
-         background and the value so the operator can pick up gain/loss
-         from peripheral vision without parsing the digits. */
-      .open-pnl {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 4px 10px;
-        border-radius: var(--radius-sm);
-        background: var(--bg-tertiary);
-        border: 1px solid var(--border);
-        font-size: 11px;
-        line-height: 1;
-        white-space: nowrap;
-      }
-      .open-pnl.gain {
-        background: rgba(52, 199, 89, 0.1);
-        border-color: rgba(52, 199, 89, 0.35);
-      }
-      .open-pnl.gain .countdown-value {
-        color: #34c759;
-      }
-      .open-pnl.loss {
-        background: rgba(255, 59, 48, 0.1);
-        border-color: rgba(255, 59, 48, 0.35);
-      }
-      .open-pnl.loss .countdown-value {
-        color: #ff3b30;
       }
 
       /* Spot-analysis trigger — primary-styled so it stands out in the
@@ -1824,64 +1614,6 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
         color: #ff3b30;
       }
 
-      /* Auto-gen-off warning ribbon. Slots between the header and the
-         recommendation card. Amber accent so it reads as guidance, not
-         failure — the analysis itself succeeded; only the persistence step
-         was skipped by operator-controlled state. */
-      .rec-autogen-warn {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--space-3);
-        margin: var(--space-3) var(--space-5) 0;
-        padding: var(--space-3) var(--space-4);
-        border: 1px solid #f59e0b;
-        border-left-width: 4px;
-        border-radius: var(--radius-sm);
-        background: rgba(245, 158, 11, 0.08);
-        color: var(--text-primary);
-      }
-      .rec-autogen-warn .warn-icon {
-        font-size: var(--text-base);
-        line-height: 1.4;
-        color: #f59e0b;
-      }
-      .rec-autogen-warn .warn-body {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        flex: 1 1 auto;
-        font-size: var(--text-xs);
-        line-height: 1.5;
-      }
-      .rec-autogen-warn .warn-body strong {
-        font-size: var(--text-sm);
-        font-weight: var(--font-semibold);
-      }
-      .rec-autogen-warn .warn-muted {
-        color: var(--text-tertiary);
-      }
-      .rec-autogen-warn .warn-muted em {
-        font-style: normal;
-        color: var(--text-primary);
-        font-weight: var(--font-medium);
-      }
-      .rec-autogen-warn .warn-action {
-        flex: 0 0 auto;
-        align-self: center;
-        padding: 4px var(--space-3);
-        border: 1px solid #f59e0b;
-        border-radius: var(--radius-sm);
-        background: transparent;
-        color: #f59e0b;
-        font-size: var(--text-xs);
-        font-weight: var(--font-semibold);
-        cursor: pointer;
-        white-space: nowrap;
-      }
-      .rec-autogen-warn .warn-action:hover {
-        background: rgba(245, 158, 11, 0.12);
-      }
-
       /* Trade recommendation card — renders between the head and the prose
          body. Action colour-codes the left border so the operator can
          eyeball Buy / Sell / Hold instantly. */
@@ -1976,59 +1708,6 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
         color: var(--text-secondary);
         font-style: italic;
       }
-      .rejected-card {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-        margin-top: var(--space-3);
-      }
-      .rejected-head {
-        font-size: var(--text-xs);
-        font-weight: var(--font-semibold);
-        color: var(--text-secondary);
-      }
-      .rejected-card .rej {
-        border: 1px dashed var(--border);
-        border-left: 3px solid var(--text-tertiary);
-        border-radius: var(--radius-sm);
-        padding: var(--space-2) var(--space-3);
-        background: var(--bg-primary);
-      }
-      .rejected-card .rej[data-action='Buy'] {
-        border-left-color: #1d8a3e;
-      }
-      .rejected-card .rej[data-action='Sell'] {
-        border-left-color: #c93631;
-      }
-      .rejected-card .rej-top {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        margin-bottom: 4px;
-      }
-      .rejected-card .rej-conf {
-        font-size: var(--text-xs);
-        color: var(--text-secondary);
-      }
-      .rejected-card .rej-code {
-        margin-left: auto;
-        font-size: 10px;
-        color: var(--loss);
-        background: color-mix(in srgb, var(--loss) 10%, transparent);
-        padding: 1px 6px;
-        border-radius: var(--radius-full);
-      }
-      .rejected-card .rej-levels {
-        font-size: var(--text-xs);
-        color: var(--text-secondary);
-        margin-bottom: 4px;
-      }
-      .rejected-card .rej-reason {
-        margin: 0;
-        font-size: var(--text-xs);
-        line-height: 1.5;
-        color: var(--text-primary);
-      }
 
       /* Promote-to-signal action row at the bottom of the recommendation card.
          Three states share the row: the CTA button (default), an "already
@@ -2082,116 +1761,6 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
         text-decoration: underline;
       }
 
-      /* Exit-instructions card — sits between the recommendation and the
-         prose body. One row per instruction; the outcome chip on the left
-         colour-codes whether the engine acted on it or rejected it. */
-      .exit-card {
-        margin: var(--space-3) var(--space-5) 0;
-        padding: var(--space-3) var(--space-4);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-sm);
-        background: var(--bg-tertiary);
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-      }
-      .exit-head {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: var(--space-3);
-      }
-      .exit-title {
-        font-size: var(--text-sm);
-        font-weight: var(--font-semibold);
-        color: var(--text-primary);
-      }
-      .exit-meta {
-        font-size: var(--text-xs);
-        color: var(--text-tertiary);
-      }
-      .exit-list {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-      }
-      .exit-row {
-        display: grid;
-        grid-template-columns: auto 1fr auto;
-        gap: var(--space-2) var(--space-3);
-        padding: var(--space-2) var(--space-3);
-        border-radius: var(--radius-sm);
-        background: var(--bg-primary);
-        border: 1px solid var(--border);
-      }
-      .exit-row-rejected {
-        opacity: 0.85;
-      }
-      .exit-outcome {
-        grid-column: 1;
-        align-self: center;
-        font-size: 10px;
-        font-weight: var(--font-semibold);
-        letter-spacing: 0.05em;
-        padding: 2px 6px;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--border);
-        color: var(--text-tertiary);
-        white-space: nowrap;
-      }
-      .exit-outcome-ok {
-        background: rgba(22, 163, 74, 0.12);
-        border-color: #16a34a;
-        color: #16a34a;
-      }
-      .exit-outcome-warn {
-        background: rgba(245, 158, 11, 0.1);
-        border-color: #f59e0b;
-        color: #f59e0b;
-      }
-      .exit-outcome-muted {
-        background: var(--bg-tertiary);
-        color: var(--text-tertiary);
-      }
-      .exit-outcome-bad {
-        background: rgba(220, 38, 38, 0.1);
-        border-color: #dc2626;
-        color: #dc2626;
-      }
-      .exit-action {
-        grid-column: 2;
-        align-self: center;
-        font-size: var(--text-sm);
-        color: var(--text-primary);
-        font-variant-numeric: tabular-nums;
-      }
-      .exit-confidence {
-        grid-column: 3;
-        align-self: center;
-        font-size: var(--text-xs);
-        color: var(--text-tertiary);
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-      }
-      .exit-reason {
-        grid-column: 1 / -1;
-        margin: 0;
-        font-size: var(--text-xs);
-        line-height: 1.5;
-        color: var(--text-secondary);
-        font-style: italic;
-      }
-      .exit-failure {
-        grid-column: 1 / -1;
-        margin: 0;
-        font-size: var(--text-xs);
-        line-height: 1.5;
-        color: #dc2626;
-      }
-
       .chart-toggles {
         display: flex;
         gap: 4px;
@@ -2239,6 +1808,17 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
       .indicator-chip.editing {
         border-color: var(--accent);
         background: rgba(0, 113, 227, 0.08);
+      }
+      .chip-edit {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 0;
+        background: none;
+        padding: 0;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
       }
       .chip-dot {
         width: 8px;
@@ -2405,6 +1985,16 @@ const DEEP_LINK_STORAGE_KEY = 'tradingChart.deepLink.v1';
         height: 100%;
       }
 
+      .chart-empty {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-tertiary);
+        font-size: var(--text-sm);
+        pointer-events: none;
+      }
       .chart-skeleton {
         width: 100%;
         height: 100%;
@@ -2575,6 +2165,8 @@ export class TradingChartComponent implements OnInit, OnDestroy {
   candles = signal<CandleDto[]>([]);
   livePrice = signal<LivePriceDto | null>(null);
   previousBid = signal<number>(0);
+  /** Shown over the plot when the selected series has no candles (or failed to load). */
+  readonly noCandlesMessage = signal<string | null>(null);
   showVolume = signal(true);
 
   /** Show open-position overlay lines (entry + SL + TP) on the chart. Default
@@ -2801,7 +2393,10 @@ export class TradingChartComponent implements OnInit, OnDestroy {
     return 'none';
   });
 
-  pricePrecision = computed(() => (this.selectedSymbol().includes('JPY') ? 3 : 5));
+  /** Quote decimals from the instrument catalogue — 5 / 3 (JPY) for FX as before, 2 for BTCUSD or a stock CFD. */
+  pricePrecision = computed(
+    () => resolveInstrument(this.selectedSymbol().replace(/\//g, '')).priceDecimals,
+  );
 
   latestCandle = computed(() => {
     const c = this.candles();
@@ -3172,7 +2767,8 @@ export class TradingChartComponent implements OnInit, OnDestroy {
           .filter((p) => p.isActive && !!p.symbol)
           .map((p) => {
             const s = p.symbol!.toUpperCase();
-            return s.length === 6 ? `${s.slice(0, 3)}/${s.slice(3)}` : s;
+            // Only a 6-LETTER code is a pair (EURUSD, BTCUSD); NAS100 / AUS200 are not.
+            return /^[A-Z]{6}$/.test(s) ? `${s.slice(0, 3)}/${s.slice(3)}` : s;
           })
           .sort();
         if (formatted.length > 0) this.symbols.set(formatted);
@@ -3200,6 +2796,7 @@ export class TradingChartComponent implements OnInit, OnDestroy {
 
   onSymbolChange(symbol: string) {
     this.selectedSymbol.set(symbol);
+    this.resetSeriesState();
     this.loading.set(true);
     this.loadChartConfig();
     this.loadCandles();
@@ -3207,9 +2804,24 @@ export class TradingChartComponent implements OnInit, OnDestroy {
 
   onTimeframeChange(tf: string) {
     this.selectedTimeframe.set(tf);
+    this.resetSeriesState();
     this.loading.set(true);
     this.loadChartConfig();
     this.loadCandles();
+  }
+
+  /**
+   * Forget everything that belongs to the series being replaced. The forming
+   * bar and the last live tick are per (symbol, timeframe): carried into the
+   * next series they grafted the old symbol's price onto the new one — a
+   * switch from EUR/USD to US500 drew a bar from 1.12 to 7,628 and squashed
+   * the real chart into a line at the top (and AAPL, with no tick while its
+   * market is closed, showed EUR/USD's 1.12 as its live price).
+   */
+  private resetSeriesState(): void {
+    this.candles.set([]);
+    this.livePrice.set(null);
+    this.previousBid.set(0);
   }
 
   toggleVolume() {
@@ -3464,32 +3076,6 @@ export class TradingChartComponent implements OnInit, OnDestroy {
     return generated.length === 0;
   }
 
-  /** Count of exit instructions on a result that actually executed (vs.
-   *  rate-limited / below-confidence / failed). Surfaced in the section
-   *  header so the operator sees the executed-to-emitted ratio at a glance. */
-  exitExecutedCount(ar: MarketAnalysisResultDto): number {
-    return (ar.exitInstructions ?? []).filter((e) => e.outcome === 'Executed').length;
-  }
-
-  /** Friendly label for an exit-instruction outcome — the wire codes are
-   *  PascalCase compact identifiers; the UI shows a hyphenated form. */
-  exitOutcomeLabel(outcome: string): string {
-    switch (outcome) {
-      case 'Executed':
-        return 'EXECUTED';
-      case 'RateLimited':
-        return 'RATE-LIMITED';
-      case 'BelowConfidence':
-        return 'LOW CONFIDENCE';
-      case 'PositionClosed':
-        return 'POSITION CLOSED';
-      case 'Failed':
-        return 'FAILED';
-      default:
-        return outcome.toUpperCase();
-    }
-  }
-
   /** Bubble click → open the last completed analysis in the modal. */
   openLastAnalysis(): void {
     const last = this.lastAnalysis();
@@ -3722,14 +3308,6 @@ export class TradingChartComponent implements OnInit, OnDestroy {
     return `${(reward / risk).toFixed(2)} : 1`;
   }
 
-  /** Native <dialog> backdrop clicks land on the dialog element itself
-   *  (not on the inner card, which stops propagation). Treat that as dismiss. */
-  onAnalysisBackdropClick(event: MouseEvent): void {
-    if (event.target === this.analysisDialog()?.nativeElement) {
-      this.closeAnalysis();
-    }
-  }
-
   /**
    * Run the longer-horizon macro analysis for the selected pair. Deliberately
    * NOT silent, NOT live-fired, and NOT cached per-pair: it's a costly,
@@ -3773,13 +3351,6 @@ export class TradingChartComponent implements OnInit, OnDestroy {
   onMacroAnalysisDialogClose(): void {
     this.macroAnalysisResult.set(null);
     this.macroAnalysisError.set(null);
-  }
-
-  /** Macro backdrop click (outside the inner card) → dismiss. */
-  onMacroAnalysisBackdropClick(event: MouseEvent): void {
-    if (event.target === this.macroAnalysisDialog()?.nativeElement) {
-      this.closeMacroAnalysis();
-    }
   }
 
   /**
@@ -3949,7 +3520,7 @@ export class TradingChartComponent implements OnInit, OnDestroy {
       const sym = typeof parsed.symbol === 'string' ? parsed.symbol.toUpperCase() : '';
       const tf = typeof parsed.timeframe === 'string' ? parsed.timeframe : '';
       if (sym.length > 0) {
-        const display = sym.length === 6 ? `${sym.slice(0, 3)}/${sym.slice(3)}` : sym;
+        const display = /^[A-Z]{6}$/.test(sym) ? `${sym.slice(0, 3)}/${sym.slice(3)}` : sym;
         this.selectedSymbol.set(display);
       }
       if (tf.length > 0) {
@@ -4148,7 +3719,8 @@ export class TradingChartComponent implements OnInit, OnDestroy {
   }
 
   private loadCandles() {
-    const sym = this.selectedSymbol().replace(/\//g, '');
+    const shown = this.selectedSymbol();
+    const sym = shown.replace(/\//g, '');
     const tf = this.selectedTimeframe();
 
     this.marketData
@@ -4162,12 +3734,21 @@ export class TradingChartComponent implements OnInit, OnDestroy {
         takeUntil(this.destroy$),
       )
       .subscribe((res: any) => {
+        // A reply for the series shown before a symbol/timeframe switch.
+        if (this.selectedSymbol() !== shown || this.selectedTimeframe() !== tf) return;
         let data: CandleDto[] = res?.data?.data ?? [];
 
-        // If backend returns no candles, generate sample data
-        if (data.length === 0) {
-          data = this.generateSampleCandles();
-        }
+        // No candles is shown as no candles. This used to draw 200 random
+        // bars around 1.085 (EUR/USD-like) instead, so a symbol without
+        // history - or a failed request - showed a made-up chart under a real
+        // name (an AAPL or US500 chart priced at 1.08).
+        this.noCandlesMessage.set(
+          data.length > 0
+            ? null
+            : res
+              ? `No ${shown} ${tf} candles yet`
+              : `Could not load ${shown} candles - retrying in a minute`,
+        );
 
         // Backend returns candles in DESCENDING timestamp order (newest first
         // so the paged endpoint can serve "give me the latest N" cheaply).
@@ -4183,10 +3764,11 @@ export class TradingChartComponent implements OnInit, OnDestroy {
         // inside that window are either filler (engine-generated when no
         // ticks arrived) or stale-feed echoes; either way they shouldn't
         // appear on the chart because they distort indicators and visually
-        // imply price activity that didn't happen. Crypto pairs (24/7) skip
-        // the filter — see `LooksLikeForexSymbol` in the engine for the same
-        // 6-alpha-char heuristic used by the worker-side weekend guards.
-        if (this.looksLikeForexSymbol(this.selectedSymbol())) {
+        // imply price activity that didn't happen. Only FX is filtered — the
+        // instrument catalogue's asset class decides, not the symbol's length:
+        // the old "6 letters = forex" test hid every weekend bar of a broker
+        // coin pair (BTCUSD, SOLUSD), which trade 24/7.
+        if (this.isForexInstrument(this.selectedSymbol())) {
           data = data.filter((c) => !this.isForexWeekendClosed(new Date(c.timestamp)));
         }
 
@@ -4217,11 +3799,9 @@ export class TradingChartComponent implements OnInit, OnDestroy {
     return false;
   }
 
-  /** Heuristic: 6 alpha chars after stripping the `/` separator (EURUSD,
-   *  GBPUSD, USDJPY, …). Crypto symbols (BTCUSDT, 7+ chars) skip the filter. */
-  private looksLikeForexSymbol(symbol: string): boolean {
-    const stripped = symbol.replace(/\//g, '');
-    return /^[A-Za-z]{6}$/.test(stripped);
+  /** FX by the instrument catalogue (its name-based fallback recognises coin pairs too). */
+  private isForexInstrument(symbol: string): boolean {
+    return resolveInstrument(symbol.replace(/\//g, '')).assetClass === 'Fx';
   }
 
   private startLivePricePolling() {
@@ -4234,16 +3814,21 @@ export class TradingChartComponent implements OnInit, OnDestroy {
       )
       .subscribe((res: any) => {
         const price: LivePriceDto | null = res?.data ?? null;
+        // A reply for the symbol the chart showed before a switch is not this
+        // symbol's price (the poll can be in flight across the switch).
+        const norm = (s: string | null | undefined) => (s ?? '').replace(/\//g, '').toUpperCase();
+        if (price?.symbol && norm(price.symbol) !== norm(this.selectedSymbol())) return;
         if (price?.bid) {
-          // Engine returns spread in raw price units; FX convention is pips.
-          // Convert at the source so the "0.0 sp" badge in the chart header
-          // shows pip values consistent with the rest of the page.
+          // Engine returns spread in raw price units; show it in the
+          // instrument's display unit (pips for FX, points for indices,
+          // metals, stocks and crypto) so the "sp" badge reads the same way
+          // as the rest of the page. The old fixed x10000 turned gold's
+          // 0.35 spread into "3500.0 sp".
           const sym = price.symbol ?? this.selectedSymbol();
-          const isJPY = (sym ?? '').includes('JPY');
-          const pipFactor = isJPY ? 100 : 10000;
+          const unit = distanceUnitOf(norm(sym));
           const normalised: LivePriceDto = {
             ...price,
-            spread: +(price.spread * pipFactor).toFixed(1),
+            spread: unit > 0 ? +(price.spread / unit).toFixed(1) : price.spread,
           };
           this.previousBid.set(this.livePrice()?.bid ?? 0);
           this.livePrice.set(normalised);
@@ -5980,41 +5565,5 @@ export class TradingChartComponent implements OnInit, OnDestroy {
     if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
     if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
     return v.toFixed(0);
-  }
-
-  private generateSampleCandles(): CandleDto[] {
-    const candles: CandleDto[] = [];
-    const symbol = this.selectedSymbol();
-    const isJPY = symbol.includes('JPY');
-    let price = isJPY ? 150.5 : 1.085;
-    const volatility = isJPY ? 0.2 : 0.0008;
-    const now = new Date();
-    const tfMinutes: Record<string, number> = { M1: 1, M5: 5, M15: 15, H1: 60, H4: 240, D1: 1440 };
-    const interval = tfMinutes[this.selectedTimeframe()] ?? 60;
-
-    for (let i = 199; i >= 0; i--) {
-      const time = new Date(now.getTime() - i * interval * 60000);
-      const change = (Math.random() - 0.48) * volatility;
-      const open = price;
-      const close = price + change;
-      const high = Math.max(open, close) + Math.random() * volatility * 0.5;
-      const low = Math.min(open, close) - Math.random() * volatility * 0.5;
-      const volume = Math.floor(500 + Math.random() * 2000);
-      price = close;
-
-      candles.push({
-        id: 200 - i,
-        symbol,
-        timeframe: this.selectedTimeframe(),
-        open: +open.toFixed(isJPY ? 3 : 5),
-        high: +high.toFixed(isJPY ? 3 : 5),
-        low: +low.toFixed(isJPY ? 3 : 5),
-        close: +close.toFixed(isJPY ? 3 : 5),
-        volume,
-        timestamp: time.toISOString(),
-        isClosed: i > 0,
-      });
-    }
-    return candles;
   }
 }

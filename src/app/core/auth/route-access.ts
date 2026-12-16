@@ -40,6 +40,7 @@ export const ROUTE_ACCESS = {
   'positions/deltas': rule(P.AccessOperator), // POST position/lifecycle/list
   'positions/event-exposure': rule(P.AccessOperator), // GET position/event-exposure
   strategies: rule(P.StrategiesRead),
+  'strategy-import': rule(P.StrategiesImport),
   'strategies/settings': rule(P.AccessOperator), // GET strategy/promotion-settings
   'strategies/llm-proposals': rule(P.AccessOperator), // GET strategy/llm-proposals
   'strategies/libraries': rule(P.AccessViewer), // GET scripting/libraries
@@ -61,13 +62,32 @@ export const ROUTE_ACCESS = {
   'market-data/entitlements': { anyOf: [P.PlatformDataManage], staffOnly: true }, // GET admin/md/entitlements
   'market-data/usage': { anyOf: [P.PlatformUsageRead], staffOnly: true }, // GET admin/md/usage
   'market-data/sources': { anyOf: [P.PlatformDataManage], staffOnly: true }, // GET admin/md/sources
+  // Market-data integrity (2026-12-14): live-price fallback + stream reconciliation. Platform keys the engine honours only
+  // for platform staff and in House (it strips them elsewhere), so the key alone gates — a House Operator holds it without
+  // being "platform staff". Every change is platform.marketdata.integrity.manage, gated on the page.
+  'market-data/integrity': rule(P.PlatformMarketdataIntegrityRead), // GET admin/md/live-price-fallback/state
+  // Accepted data gaps (2026-12-14): one key for list, add and remove (GET/POST/DELETE admin/md/accepted-gaps).
+  'market-data/accepted-gaps': rule(P.PlatformDataGapsManage),
   // Subscriber declarations (multi-asset WS8 8.2): a person's own (marketdata.read) and staff review.
   'market-data/declarations': rule(P.MarketdataRead), // GET md/declarations/me
+  // Multi-asset WS7 7.10: the non-FX candle builder's state.
+  'market-data/instrument-candles': rule(P.MarketdataRead), // GET instrument-candles/state
+  // Multi-asset WS7 7.7: execution accounts + adapter health; drift report. Writes gated on the page
+  // (accounts.manage / accounts.connect).
+  connections: rule(P.AccountsRead), // GET execution/accounts, execution-console/health
+  'connections/drift': rule(P.AccountsRead), // GET execution/reconciliation
+  'connections/fx-routing': rule(P.AccountsRead), // GET execution/fx/routing (gaps/routing)
+  // Multi-asset WS7 7.10: exchange reference data. A parent with either child's read; writes are platform.data.manage.
+  reference: rule(P.MarketdataRead, P.RiskRead),
+  'reference/fee-schedules': rule(P.MarketdataRead), // GET reference/fee-schedules
+  'reference/margin-requirements': rule(P.RiskRead), // GET reference/margin-requirements
   'market-data/declarations-review': { anyOf: [P.PlatformDataManage], staffOnly: true }, // GET admin/md/declarations
   'chart-analysis': rule(P.MarketdataRead),
   watchlist: rule(P.MarketdataRead),
+  'playbook-board': rule(P.AccessAnalyst), // POST scripting/screener (+ GET scripting/indicators/21)
   'spot-analysis': rule(P.AccessOperator),
   conversations: rule(P.AccessOperator),
+  assistant: rule(P.AccessOperator), // GET assistant/metrics, assistant/lessons
   'analysis-monitors': rule(P.AccessOperator),
   'algo-engineer/operations': rule(P.AccessOperator),
   'algo-engineer/scorecard': rule(P.AccessOperator),
@@ -82,6 +102,12 @@ export const ROUTE_ACCESS = {
   'llm-backtest': rule(P.LlmbacktestView),
   'prompt-templates': rule(P.PrompttemplateView),
   'ml-models': rule(P.MlRead),
+  'research-studio': rule(P.StudioRead),
+  // Research Studio W6/W8/W10 console (W11): bindings, research governance, operator switches, usability sessions.
+  'research-studio/bindings': rule(P.StudioRead), // GET research-studio/bindings
+  'research-studio/governance': rule(P.StudioRead), // GET research-studio/data-policy (changes: studio.manage)
+  'research-studio/ops': rule(P.PlatformResearchManage), // GET research-studio/ops (platform key: staff / House)
+  'research-studio/usability': rule(P.StudioRead), // GET usability/sessions/{id}/report (marks: studio.edit)
   'composite-ml': rule(P.MlRead),
   llm: rule(P.AccessOperator, P.StrategiesRead), // each child decides
   'llm/invocations': rule(P.AccessOperator),
@@ -104,6 +130,8 @@ export const ROUTE_ACCESS = {
   'dealing/clients': rule(P.DealingRead),
   sentiment: rule(P.MarketdataRead),
   performance: rule(P.StrategiesRead),
+  // Gaps program (risk vertical): GET risk/portfolio/overview; writes inside need risk.manage / config keys.
+  risk: rule(P.RiskRead),
   'drawdown-recovery': rule(P.RiskManage), // A4.1: GET drawdown-recovery/latest, /by-account
   martingale: rule(P.AccessOperator),
   'drift-report': rule(P.MlRead),
@@ -184,6 +212,7 @@ export const ROUTE_ACCESS = {
   'organisation/terminals': rule(P.AccountsRead), // GET machine/enrollments, machine/credentials
   // The guided connection (enterprise onboarding): GET onboarding/terminal-setup + machine/enrollments/{id}/progress.
   'organisation/terminals/connect': rule(P.AccountsRead),
+  'organisation/terminals/add-computer': rule(P.AccountsRead), // GET onboarding/supervisor/setup, machine/enrollments/{id}/progress
   'organisation/settings': rule(P.EngineConfig), // GET config/effective, config/overrides
   // GET admin/kill-switch/tenant + account/{id}; flatten and TenantRisk:* limits are sections by their keys.
   'organisation/risk': rule(P.EngineKillswitch, P.PositionsFlatten, P.EngineConfig),
@@ -201,10 +230,25 @@ export const ROUTE_ACCESS = {
   'organisation/approval-policies': rule(P.IamApprovalsDecide, P.ApprovalsPolicyManage),
 
   // ── Fund module (enterprise program, fund-module; plan feature fundModule) ──
-  fund: rule(P.FundReportsRead, P.FundBestexRead, P.ComplianceExport),
+  fund: rule(
+    P.FundReportsRead,
+    P.FundBestexRead,
+    P.ComplianceExport,
+    P.ComplianceRegulatoryGenerate,
+  ),
   'fund/performance': rule(P.FundReportsRead), // GET fund/scope, fund/performance
   'fund/best-execution': rule(P.FundBestexRead), // GET fund/best-execution
   'fund/compliance': rule(P.ComplianceExport), // GET fund/compliance-exports
+  // Regulatory report files (gaps program, surveillance): GET fund/regulatory/reference-data — never submitted anywhere.
+  'fund/regulatory': rule(P.ComplianceRegulatoryGenerate),
+  // ── Trade surveillance (gaps program; observe only) ──
+  surveillance: rule(P.SurveillanceView), // GET surveillance/alerts
+  'surveillance/settings': rule(P.SurveillanceView), // GET surveillance/detectors (changes: platform.engine.manage via PUT config)
+  // ── Execution algorithms + block allocation (gaps program, execution) ──
+  execution: rule(P.OrdersRead, P.AccountsRead),
+  'execution/algo-orders': rule(P.OrdersRead), // GET execution/algo-orders (cancel: orders.cancel)
+  'execution/settings': rule(P.OrdersRead), // GET execution/algo/settings (changes: platform.engine.manage via PUT config)
+  'execution/allocation-groups': rule(P.AccountsRead), // GET execution/allocation-groups, execution/blocks (changes: accounts.manage)
   onboarding: rule(P.TenantUsageRead), // GET tenant/onboarding
   // The documentation portal (enterprise onboarding): static guides + the API reference; no engine read.
   docs: rule(),
@@ -238,6 +282,9 @@ export const ROUTE_ACCESS = {
   // GET + POST platform/elevations (approving one also needs platform.elevation.approve, per row).
   'platform/elevations': { anyOf: [P.PlatformElevationRequest], staffOnly: true, bffOnly: true },
   'platform/impersonation': { anyOf: [P.PlatformImpersonate], staffOnly: true, bffOnly: true },
+  // Operations → Platform (gaps program, zero-downtime): GET ops/platform + host jobs need platform.infrastructure.manage
+  // (deploys additionally platform.deploy, checked on the page).
+  'operations/platform': { anyOf: [P.PlatformInfrastructureManage], staffOnly: true },
   // security-controls: GET platform/security/evidence-bundle (works with either sign-in).
   'platform/security-evidence': { anyOf: [P.PlatformSecurityEvidence], staffOnly: true },
   // security-controls: GET release-notes — every console user (Viewer and up, Billing).

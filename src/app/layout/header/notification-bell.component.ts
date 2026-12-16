@@ -1,3 +1,5 @@
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -44,7 +46,14 @@ type Severity = (typeof ALL_SEVERITIES)[number];
   selector: 'app-notification-bell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, RelativeTimePipe, AlertPopupsComponent],
+  imports: [
+    ClickBoundaryDirective,
+    ModalA11yDirective,
+    DatePipe,
+    RouterLink,
+    RelativeTimePipe,
+    AlertPopupsComponent,
+  ],
   template: `
     <div class="bell-wrap">
       <button
@@ -189,7 +198,14 @@ type Severity = (typeof ALL_SEVERITIES)[number];
                       <span aria-hidden="true">⋯</span>
                     </button>
                     @if (openRowMenu() === item.id) {
-                      <div class="row-menu" (click)="$event.stopPropagation()" role="menu">
+                      <div
+                        class="row-menu"
+                        appClickBoundary
+                        appModalA11y
+                        [appModalA11yTrap]="false"
+                        (dismiss)="openRowMenu.set(null)"
+                        role="menu"
+                      >
                         @if (!item.isMuted) {
                           <button type="button" role="menuitem" (click)="mute(item, 1)">
                             Mute this type for 1h

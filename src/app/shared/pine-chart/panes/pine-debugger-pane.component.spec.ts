@@ -55,6 +55,72 @@ function type(f: ComponentFixture<unknown>, sel: string, value: string): void {
 }
 
 describe('PineDebuggerPaneComponent (PR-I11)', () => {
+  it('A05 request snapshots are not accidentally watched as same-named chart values', () => {
+    const f = create({
+      result: {
+        ...result,
+        state: [
+          {
+            scope: 'request 1 EURUSD 60 at bar close · f()',
+            name: 'fast',
+            type: 'float',
+            kind: 'value',
+            value: '5',
+          },
+          { scope: 'global', name: 'fast', type: 'float', kind: 'value', value: '1' },
+        ],
+      },
+    });
+    expect($$(f, '[data-testid="dbg-watch-var"]')).toHaveLength(1);
+    expect($(f, '[data-testid="dbg-request-value"]')!.textContent).toContain('Request');
+  });
+
+  it('A05 selects a statement visit and preserves it when another hit is selected', () => {
+    const f = create({ result });
+    const runs: PineDebugRequest[] = [];
+    f.componentInstance.run.subscribe((r) => runs.push(r));
+    type(f, '[data-testid="dbg-watch-0"]', 'fast');
+    type(f, '[data-testid="dbg-line"]', '6');
+    type(f, '[data-testid="dbg-visit"]', '2');
+    $(f, 'form')!.dispatchEvent(new Event('submit'));
+    expect(runs[0]).toMatchObject({ statementLine: 6, occurrence: 2 });
+    f.detectChanges();
+    expect($(f, '[data-testid="dbg-state-title"]')!.textContent).toContain('line 6, visit 2');
+    f.componentInstance.pick(40);
+    expect(runs[1]).toMatchObject({ stateAtBar: 40, statementLine: 6, occurrence: 2 });
+    type(f, '[data-testid="dbg-visit"]', '0');
+    $(f, 'form')!.dispatchEvent(new Event('submit'));
+    expect(runs).toHaveLength(2);
+  });
+
+  it('A05 requests another collection page on the selected bar and resets on submit', () => {
+    const f = create({
+      result: {
+        ...result,
+        state: [
+          { scope: 'global', name: 'xs', type: 'array<int>', kind: 'var', value: '[0, 1, …]' },
+        ],
+      },
+    });
+    const runs: PineDebugRequest[] = [];
+    f.componentInstance.run.subscribe((r) => runs.push(r));
+    type(f, '[data-testid="dbg-watch-0"]', 'fast');
+    $(f, 'form')!.dispatchEvent(new Event('submit'));
+    f.detectChanges();
+    $(f, '[data-testid="dbg-next"]')!.click();
+    f.detectChanges();
+    expect(runs[1]).toMatchObject({
+      watches: ['fast'],
+      stateAtBar: 12,
+      collectionOffset: 10,
+      collectionPageSize: 10,
+    });
+    $(f, '[data-testid="dbg-prev"]')!.click();
+    expect(runs[2]).toMatchObject({ collectionOffset: 0, stateAtBar: 12 });
+    $(f, 'form')!.dispatchEvent(new Event('submit'));
+    expect(runs[3]).toEqual(runs[0]);
+  });
+
   it('sends the watches and condition, and refuses an empty run in words', () => {
     const f = create({ result: null });
     const runs: PineDebugRequest[] = [];

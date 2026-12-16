@@ -15,6 +15,7 @@ import {
   nextEventFor,
   pipSizeOf,
   pips,
+  rowUnit,
   sessionLabel,
   type CalendarEventLite,
   type Legs,
@@ -110,11 +111,15 @@ export interface WatchRow {
   bid: number | null;
   ask: number | null;
   pipSize: number;
-  /** Live spread, pips. */
+  /** The unit of spread / range / ADR: `pips` on FX, `ticks` / `points` otherwise (UI07). */
+  unitLabel: string;
+  /** The quote has a fractional pip (FX on 3 / 5 decimals): its last digit is drawn small. */
+  fractionalPip: boolean;
+  /** Live spread, in {@link unitLabel}. */
   spread: number | null;
-  /** Today's high − low, pips. */
+  /** Today's high − low, in {@link unitLabel}. */
   dayRange: number | null;
-  /** Average daily range, pips. */
+  /** Average daily range, in {@link unitLabel}. */
   adr: number | null;
   /** Today's range as % of the ADR. */
   adrUsed: number | null;
@@ -174,20 +179,26 @@ export function rowFor(
   fallbackDigits: number,
   ctx: RowContext = {},
 ): WatchRow {
-  const last = liveBid ?? quote?.last ?? quote?.bid ?? null;
+  // A live tick whose bid is implausible against its live ask (a corrupt broker feed: bid 0.00013 vs ask 0.83) is not
+  // a price — the row keeps the quote's values instead of showing it as Last. Judged against the LIVE ask only: the
+  // quote's ask can be 30 s old, and a fast market moves more than the spread rule allows in that time.
+  const liveOk = liveBid !== undefined && plausibleQuote(liveBid, ctx.liveAsk);
+  const live = liveOk ? liveBid : undefined;
+  const liveAsk = liveOk ? ctx.liveAsk : undefined;
+  const last = live ?? quote?.last ?? quote?.bid ?? null;
   const prev = quote?.prevClose ?? null;
   const change = last !== null && prev !== null ? last - prev : null;
   const changePct = change !== null && prev ? (change / prev) * 100 : null;
   const tick =
-    liveBid === undefined || prevTick === undefined || liveBid === prevTick
+    live === undefined || prevTick === undefined || live === prevTick
       ? null
-      : liveBid > prevTick
+      : live > prevTick
         ? 'up'
         : 'down';
   const digits = quote?.digits || fallbackDigits;
   const pipSize = pipSizeOf(item.symbol, digits, quote?.pipSize);
-  const bid = liveBid ?? quote?.bid ?? null;
-  const ask = ctx.liveAsk ?? quote?.ask ?? null;
+  const bid = live ?? quote?.bid ?? null;
+  const ask = liveAsk ?? quote?.ask ?? null;
   // The live tick extends the day's range the same way the engine extends it with its cached tick.
   const high = quote?.dayHigh != null && last !== null ? Math.max(quote.dayHigh, last) : (quote?.dayHigh ?? null);
   const low = quote?.dayLow != null && last !== null ? Math.min(quote.dayLow, last) : (quote?.dayLow ?? null);
@@ -195,7 +206,8 @@ export function rowFor(
   const legs = ctx.legs ?? null;
   const nextEvent = ctx.events ? nextEventFor(legs, ctx.events, now) : null;
   const marketOpen = quote?.marketOpen ?? false;
-  const session = sessionLabel(legs, marketOpen, now);
+  const unit = rowUnit(item.symbol, digits, pipSize);
+  const session = sessionLabel(legs, marketOpen, now, unit.fx);
   return {
     symbol: item.symbol,
     flag: item.flag,
@@ -209,6 +221,8 @@ export function rowFor(
     bid,
     ask,
     pipSize,
+    unitLabel: unit.label,
+    fractionalPip: unit.fx && (digits === 3 || digits === 5),
     spread: bid !== null && ask !== null ? pips(ask - bid, pipSize) : null,
     dayRange: high !== null && low !== null ? pips(high - low, pipSize) : null,
     adr: pips(quote?.adr ?? null, pipSize),
@@ -222,6 +236,20 @@ export function rowFor(
     session: session.text,
     homeSession: session.home,
   };
+}
+
+/**
+ * Most (ask − bid) / mid a live quote may carry and still be shown (the engine's MarketData:Ingest:MaxSpreadFraction
+ * default). The widest real quote on record is XAUUSD at rollover, ~1.1%.
+ */
+export const MAX_PLAUSIBLE_SPREAD_FRACTION = 0.02;
+
+/** False for a non-finite / non-positive bid, an ask below the bid, or a spread wider than 2% of mid. True without an ask to judge by. */
+export function plausibleQuote(bid: number, ask: number | null | undefined): boolean {
+  if (!Number.isFinite(bid) || bid <= 0) return false;
+  if (ask == null || !Number.isFinite(ask) || ask <= 0) return true;
+  if (ask < bid) return false;
+  return ask - bid <= MAX_PLAUSIBLE_SPREAD_FRACTION * ((ask + bid) / 2);
 }
 
 /** The value a row sorts by for `key`. */
@@ -456,12 +484,17 @@ export function toggleSection(list: ChartWatchlist, id: string): ChartWatchlist 
 /**
  * Split a price for TradingView's display: the last digit (the fractional
  * pip on a 5-digit quote) is rendered smaller. `1.12848` → ["1.1284", "8"].
+ * Only an FX quote has a fractional pip (`row.fractionalPip`, UI07): a 3- or 5-decimal crypto or index price is
+ * drawn whole.
  */
-export function splitPrice(value: number | null, digits: number): [string, string] {
+export function splitPrice(
+  value: number | null,
+  digits: number,
+  fractionalPip: boolean,
+): [string, string] {
   if (value === null || !Number.isFinite(value)) return ['—', ''];
   const s = value.toFixed(digits);
-  // Only quotes with a fractional pip (3 or 5 digits) get the small last digit.
-  return digits === 3 || digits === 5 ? [s.slice(0, -1), s.slice(-1)] : [s, ''];
+  return fractionalPip && (digits === 3 || digits === 5) ? [s.slice(0, -1), s.slice(-1)] : [s, ''];
 }
 
 /** A last price split as TradingView's watchlist shows a tick: unchanged digits, changed digits, the small last digit. */
@@ -481,8 +514,13 @@ export interface TickParts {
  * fractional pip included — and keeps that colour until the next tick. `previous` is the price before the last
  * change (null: no tick seen yet, nothing coloured). `1.11973` after `1.11981` → head "1.11", changed "97", pip "3".
  */
-export function tickParts(value: number | null, digits: number, previous: number | null): TickParts {
-  const [main, pip] = splitPrice(value, digits);
+export function tickParts(
+  value: number | null,
+  digits: number,
+  previous: number | null,
+  fractionalPip: boolean,
+): TickParts {
+  const [main, pip] = splitPrice(value, digits, fractionalPip);
   if (value === null || !Number.isFinite(value) || previous === null || !Number.isFinite(previous)) {
     return { head: main, changed: '', pip, pipChanged: false };
   }

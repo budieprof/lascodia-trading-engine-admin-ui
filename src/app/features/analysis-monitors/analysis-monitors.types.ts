@@ -38,6 +38,51 @@ export interface AnalysisMonitorBoardCounters {
    * is only actually armed if the worker is alive to evaluate it.
    */
   workerLooksStalled: boolean;
+  /** Script-vs-plain share of watches created in the last 30 days, by origin. */
+  watchKindsByOrigin?: WatchKindShare[];
+  /** Active Pine watches judged Degraded or Broken — they may silently never fire. */
+  unhealthyScriptWatches?: number;
+  /** Active Pine watches running on their plain price condition because their script broke. */
+  scriptWatchesOnFallback?: number;
+}
+
+export interface WatchKindShare {
+  origin: string;
+  total: number;
+  scriptAi: number;
+  scriptSynthesized: number;
+  scriptOther: number;
+  plain: number;
+  /** 0..1 */
+  scriptShare: number;
+}
+
+/** One author's watches created in a window (`GET analysis-monitors/fire-rates`). */
+export interface WatchAuthorStatsRow {
+  /** operator | assistant | patient-trader | hunter | spot-watch */
+  origin: string;
+  /** ai | synthesized | operator | plain | unknown — or 'all' on a per-origin row. */
+  scriptAuthor: string;
+  created: number;
+  fired: number;
+  expired: number;
+  pruned: number;
+  invalidated: number;
+  cancelled: number;
+  live: number;
+  fireRate?: number | null;
+}
+
+export interface WatchAuthorStatsWindow {
+  days: number;
+  sinceUtc: string;
+  rows: WatchAuthorStatsRow[];
+  byOrigin: WatchAuthorStatsRow[];
+}
+
+export interface WatchAuthorStats {
+  asOfUtc: string;
+  windows: WatchAuthorStatsWindow[];
 }
 
 /** One row on a monitor's timeline / the fleet activity feed. */
@@ -104,6 +149,10 @@ export interface AnalysisMonitorDetail {
   timeline: AnalysisMonitorActivity[];
   signals: AnalysisMonitorSignal[];
   lineage: AnalysisMonitorLineage[];
+  /** Every step the watch needs before it fires, met steps ticked (absent on older engines). */
+  checklist?:
+    | import('@shared/components/watch-checklist/watch-checklist.types').RecWatchChecklistDto
+    | null;
   timelineTotal: number;
   includesHeartbeats: boolean;
   asOfUtc: string;
@@ -118,6 +167,8 @@ export interface AnalysisMonitorBoardFilter {
   evaluationMode?: string | null;
   search?: string | null;
   anchorLlmInvocationId?: number | null;
+  /** Only the watches in this one-cancels-other group. */
+  ocoGroupId?: string | null;
   activityLimit?: number;
   page?: number;
   pageSize?: number;
@@ -339,4 +390,104 @@ export interface MonitorInstantiationResult {
   created: import('@core/api/api.types').AnalysisMonitorDto[];
   /** Subjects that could not be armed, and why. */
   failures: string[];
+}
+
+// ── Fleet analytics (GET analysis-monitors/insights) ────────────────────────
+
+export interface MonitorInsightTotals {
+  /** Watches armed in the window — the cohort every rate is measured on. */
+  created: number;
+  /** Fire events in the window (a recurring watch can fire many times). */
+  fires: number;
+  invalidated: number;
+  expired: number;
+  cancelled: number;
+  evalErrors: number;
+  /** Cohort watches that have finished. */
+  ended: number;
+  firedAtLeastOnce: number;
+  /** Share of FINISHED cohort watches that fired at least once; null when none finished. */
+  fireRate?: number | null;
+  medianHoursToFire?: number | null;
+  p75HoursToFire?: number | null;
+  medianLifeHours?: number | null;
+  llmSpendUsd: number;
+}
+
+export interface MonitorInsightDaily {
+  dateUtc: string;
+  created: number;
+  fired: number;
+  invalidated: number;
+  expired: number;
+  cancelled: number;
+  evalErrors: number;
+}
+
+export interface MonitorSymbolInsight {
+  symbol: string;
+  live: number;
+  created: number;
+  fires: number;
+  invalidated: number;
+  expired: number;
+  cancelled: number;
+  ended: number;
+  firedAtLeastOnce: number;
+  fireRate?: number | null;
+  medianHoursToFire?: number | null;
+  signalsFiled: number;
+  closedTrades: number;
+  netPnl: number;
+  lastFiredAtUtc?: string | null;
+}
+
+export interface MonitorSegmentInsight {
+  /** 'origin' | 'mode' | 'kind'. */
+  dimension: string;
+  key: string;
+  created: number;
+  ended: number;
+  firedAtLeastOnce: number;
+  invalidated: number;
+  fireRate?: number | null;
+  medianHoursToFire?: number | null;
+}
+
+export interface MonitorCount {
+  key: string;
+  count: number;
+}
+
+export interface MonitorTradeInsight {
+  signalsFiled: number;
+  executed: number;
+  rejected: number;
+  expired: number;
+  pending: number;
+  openTrades: number;
+  closedTrades: number;
+  wins: number;
+  losses: number;
+  winRate?: number | null;
+  netPnl: number;
+  avgWin?: number | null;
+  avgLoss?: number | null;
+  profitFactor?: number | null;
+}
+
+export interface MonitorInsights {
+  days: number;
+  fromUtc: string;
+  asOfUtc: string;
+  totals: MonitorInsightTotals;
+  daily: MonitorInsightDaily[];
+  bySymbol: MonitorSymbolInsight[];
+  segments: MonitorSegmentInsight[];
+  /** fireHeatmap[weekday 0=Mon][hour UTC]. */
+  fireHeatmap: number[][];
+  timeToFire: MonitorCount[];
+  verdicts: MonitorCount[];
+  eventKinds: MonitorCount[];
+  trades: MonitorTradeInsight;
 }

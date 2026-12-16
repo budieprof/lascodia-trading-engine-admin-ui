@@ -205,3 +205,72 @@ describe('replayPositionText', () => {
     expect(replayPositionText(null)).toBeNull();
   });
 });
+
+describe('A06 replay bookmarks', () => {
+  it('replays from the same historical boundary and checks inputs and new output', async () => {
+    const { session } = fixtureSession();
+    await session.start(request, 20, decl);
+    await session.step(5);
+    const saved = await session.bookmark();
+    expect(saved.bar).toBe(25);
+    expect(saved.start).toBe(20);
+    expect(saved.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(saved)).not.toContain('source');
+    session.stop();
+    await session.resume(saved, request, decl);
+    expect(session.status()).toBe('ready');
+    expect(session.barIndex()).toBe(25);
+    await session.resume(saved, { ...request, source: 'changed' }, decl);
+    expect(session.error()).toContain('changed');
+    expect(session.data()).toBeNull();
+  });
+
+  it('rejects invalid offsets without contacting the API', async () => {
+    const { session, spy } = fixtureSession();
+    await session.resume(
+      { version: 1, start: 10, bar: 0, fingerprint: 'a'.repeat(64) },
+      request,
+      decl,
+    );
+    expect(spy.startReplay).not.toHaveBeenCalled();
+    expect(session.error()).toContain('bookmark');
+  });
+});
+
+it('A09 describes a replay candle and position in text', async () => {
+  const { session } = fixtureSession();
+  await session.start(request, 30, decl);
+  const summary = session.describeBar();
+  expect(summary).toContain('Bar 30');
+  expect(summary).toContain('Position');
+  const now = session.data()!;
+  const trade = {
+    number: 1,
+    isOpen: false,
+    direction: 'long',
+    entryId: 'x',
+    entrySignal: 'x',
+    entryTime: 1,
+    entryBarIndex: 28,
+    entryPrice: 1,
+    exitBarIndex: 30,
+    exitPrice: 1.3,
+    exitLeg: 'TakeProfit',
+    qty: 50,
+    profit: 15,
+  };
+  session.data.set({
+    ...now,
+    report: {
+      ...now.report!,
+      trades: [trade, { ...trade, number: 2, entryBarIndex: 31, exitBarIndex: 35 }],
+    },
+  });
+  expect(session.describeBar()).toContain('Exit long 50 at 1.3');
+  expect(session.describeBar()).toContain('TakeProfit');
+  expect(summary).toContain(new Date(now.bars.at(-1)!.t).toISOString());
+  expect(session.describeBar()).toContain('Trade #1');
+  expect(session.describeBar()).not.toContain('Trade #2');
+  expect(session.describeBar()).not.toContain('Entry long');
+  for (const label of ['Open', 'High', 'Low', 'Close', 'Volume']) expect(summary).toContain(label);
+});

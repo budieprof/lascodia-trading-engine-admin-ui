@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -52,6 +54,8 @@ const STATUS_LABELS: Record<string, string> = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
+    ModalA11yDirective,
     DatePipe,
     FormsModule,
     RouterLink,
@@ -471,10 +475,17 @@ const STATUS_LABELS: Record<string, string> = {
       }
 
       @if (pending(); as p) {
-        <div class="modal-overlay" (click)="cancel()">
-          <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+        <div class="modal-overlay" (appBackdropClick)="cancel()">
+          <div
+            class="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="promote-llm-title"
+            appModalA11y
+            (dismiss)="cancel()"
+          >
             <header class="modal-head">
-              <h2>Promote LLM proposal</h2>
+              <h2 id="promote-llm-title">Promote LLM proposal</h2>
               <button type="button" class="close-btn" (click)="cancel()" aria-label="Close">
                 ×
               </button>
@@ -497,7 +508,9 @@ const STATUS_LABELS: Record<string, string> = {
               ></textarea>
             </label>
             <footer class="modal-foot">
-              <button type="button" class="btn btn-secondary" (click)="cancel()">Cancel</button>
+              <button type="button" class="btn btn-secondary" (click)="cancel()" data-autofocus>
+                Cancel
+              </button>
               <button
                 type="button"
                 class="btn btn-primary"
@@ -557,6 +570,7 @@ const STATUS_LABELS: Record<string, string> = {
       }
       .control-group {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--space-2);
       }
@@ -567,6 +581,7 @@ const STATUS_LABELS: Record<string, string> = {
       }
       .status-tabs {
         display: inline-flex;
+        flex-wrap: wrap;
         gap: 4px;
         background: var(--bg-secondary);
         padding: 4px;
@@ -594,7 +609,7 @@ const STATUS_LABELS: Record<string, string> = {
       }
       .kpis {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
         gap: var(--space-3);
       }
       .status-card {

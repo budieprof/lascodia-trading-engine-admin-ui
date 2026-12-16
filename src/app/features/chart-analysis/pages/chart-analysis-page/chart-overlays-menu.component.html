@@ -1,0 +1,462 @@
+<div class="tb-menu-anchor">
+  <button
+    type="button"
+    class="tb-btn"
+    (click)="menuToggle.emit($event)"
+    [class.open]="open()"
+    [class.active]="overlayCount() > 0"
+    title="Chart overlays"
+    data-testid="overlays-button"
+  >
+    <app-chart-icon name="layers" [size]="28" />
+    @if (overlayCount() > 0) {
+      <span class="tb-badge">{{ overlayCount() }}</span>
+    }
+  </button>
+  @if (open()) {
+    <div
+      class="tb-menu tb-overlays-menu"
+      role="menu"
+      appClickBoundary
+      appModalA11y
+      [appModalA11yTrap]="false"
+      (dismiss)="menuDismiss.emit()"
+    >
+      <!-- PR-5: layer groups — show/hide and opacity per group, saved with the layout. -->
+      <app-layer-groups-menu
+        [groups]="overlays.layerGroups()"
+        (groupsChange)="overlays.layerGroups.set($event)"
+      />
+      <div class="tb-menu-sep"></div>
+      <div class="tb-menu-heading">Data</div>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="showVolume()"
+        (click)="showVolume.set(!showVolume())"
+      >
+        <app-chart-icon name="volume" [size]="28" /> Volume
+      </button>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.showPositions()"
+        (click)="overlays.showPositions.set(!overlays.showPositions())"
+        title="Open positions for the selected account: entry, SL and TP lines"
+      >
+        <app-chart-icon name="trades" [size]="28" /> Open positions
+      </button>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.showOrders()"
+        (click)="overlays.showOrders.set(!overlays.showOrders())"
+        title="Pending orders for the selected account: limit/stop price and O·SL / O·TP lines"
+      >
+        <app-chart-icon name="trades" [size]="28" /> Pending orders
+      </button>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.showOverlays()"
+        (click)="overlays.showOverlays.set(!overlays.showOverlays())"
+        title="Trade-signal markers and martingale rungs"
+      >
+        <app-chart-icon name="trades" [size]="28" /> Signals
+      </button>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.showClosedTrades()"
+        (click)="overlays.showClosedTrades.set(!overlays.showClosedTrades())"
+        title="Entry and exit fills of this symbol's closed trades for the selected account (paper in purple)"
+      >
+        <app-chart-icon name="trades" [size]="28" /> Closed trades
+      </button>
+      @if (overlays.showClosedTrades() || overlays.showPositions()) {
+        <label
+          class="tb-menu-field"
+          title="Draw only these strategies' paper trades (ids, comma-separated); blank = every strategy's on this symbol"
+        >
+          Paper trades of strategy #
+          <input
+            type="text"
+            inputmode="numeric"
+            placeholder="all"
+            data-testid="paper-strategy-filter"
+            [value]="paperIdsText()"
+            (change)="setPaperIds($any($event.target).value)"
+          />
+        </label>
+      }
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="showTradeTimeline()"
+        (click)="showTradeTimeline.set(!showTradeTimeline())"
+        [title]="
+          tradeTimelineInfo() ??
+          'The chart strategy\'s trades on one timeline: backtest, live session, paper and account fills, each with its slippage'
+        "
+        data-testid="toggle-trade-timeline"
+      >
+        <app-chart-icon name="trades" [size]="28" /> Trade timeline
+      </button>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.showWatchMarks()"
+        (click)="overlays.showWatchMarks.set(!overlays.showWatchMarks())"
+        title="This symbol's watches and monitors: their fired, step and called-off marks and their price lines"
+        data-testid="toggle-watch-marks"
+      >
+        <app-chart-icon name="alert" [size]="28" /> Watches &amp; monitors
+      </button>
+      @if (overlays.showPositions() || overlays.showOrders()) {
+        <button
+          type="button"
+          class="tb-menu-item tb-check"
+          [class.on]="overlays.fitTradeLines()"
+          (click)="overlays.fitTradeLines.set(!overlays.fitTradeLines())"
+          title="Keep every position and order line in view (off: a distant target no longer squashes the candles)"
+        >
+          <app-chart-icon name="trades" [size]="28" /> Fit trade lines
+        </button>
+      }
+      <div class="tb-menu-row">
+        <button
+          type="button"
+          class="tb-menu-item tb-check"
+          [class.on]="overlays.showEvents()"
+          (click)="eventsToggle.emit()"
+          title="Economic events on the time axis"
+        >
+          <app-chart-icon name="calendar" [size]="28" /> Economic events
+        </button>
+        @if (overlays.showEvents()) {
+          <button
+            type="button"
+            class="tb-chip"
+            (click)="eventImpactCycle.emit()"
+            title="Minimum impact shown"
+          >
+            {{ overlays.minEventImpact() }}+
+          </button>
+          <button
+            type="button"
+            class="tb-chip"
+            [class.on]="overlays.showBlackout()"
+            [attr.aria-pressed]="overlays.showBlackout()"
+            (click)="overlays.showBlackout.set(!overlays.showBlackout())"
+            [title]="blackoutTitle()"
+          >
+            Blackout
+          </button>
+        }
+      </div>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="sessionBreaks()"
+        (click)="sessionBreaks.set(!sessionBreaks())"
+        title="A line where each trading day begins (17:00 New York for FX) on intraday charts"
+      >
+        <app-chart-icon name="calendar" [size]="28" /> Session breaks
+      </button>
+      <div class="tb-menu-sep"></div>
+      <div class="tb-menu-heading">Analysis</div>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.showVolumeProfile()"
+        (click)="overlays.showVolumeProfile.set(!overlays.showVolumeProfile())"
+      >
+        <app-chart-icon name="volume-profile" [size]="28" /> Volume profile
+      </button>
+      @if (overlays.showVolumeProfile()) {
+        <div class="tb-menu-chips">
+          @for (m of overlays.volumeProfileModes; track m.id) {
+            <button
+              type="button"
+              role="menuitem"
+              class="tb-chip"
+              [class.on]="overlays.volumeProfileMode() === m.id"
+              (click)="volumeProfileModePick.emit(m.id)"
+              [title]="m.hint"
+            >
+              {{ m.label }}
+            </button>
+          }
+        </div>
+        <!-- PR-2 / PR-3: naked POCs and the developing POC / value area. -->
+        <div class="tb-menu-chips">
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            class="tb-chip"
+            [class.on]="overlays.profileExtras().nakedPocs"
+            [attr.aria-checked]="overlays.profileExtras().nakedPocs"
+            (click)="overlays.toggleProfileExtra('nakedPocs')"
+            title="POCs of the last 10 finished trading days (or Asia / London / New York sessions) carried right until price trades through them"
+          >
+            Naked POCs
+          </button>
+          @if (overlays.volumeProfileMode() !== 'visible') {
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              class="tb-chip"
+              [class.on]="overlays.profileExtras().developing"
+              [attr.aria-checked]="overlays.profileExtras().developing"
+              (click)="overlays.toggleProfileExtra('developing')"
+              title="Where the POC, VAH and VAL stood bar by bar as each period developed"
+            >
+              Developing POC / VA
+            </button>
+          }
+        </div>
+      }
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.showSupportResistance()"
+        (click)="overlays.showSupportResistance.set(!overlays.showSupportResistance())"
+        title="Auto support &amp; resistance from swing pivots"
+      >
+        <app-chart-icon name="sr-levels" [size]="28" /> Support &amp; resistance
+      </button>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.showStructure()"
+        (click)="overlays.showStructure.set(!overlays.showStructure())"
+        title="Balance range, value area, stop pools, climax/spring/upthrust bars"
+      >
+        <app-chart-icon name="structure" [size]="28" /> Market structure
+      </button>
+      <!-- DR-I11: auto analysis — fitted trendlines, higher-timeframe levels, the zig-zag Fib. -->
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="autoAnalysisOn()"
+        (click)="autoAnalysisToggle.emit()"
+        title="Trendlines fitted and scored, the next higher timeframe's levels, Fib of the last zig-zag leg"
+      >
+        <app-chart-icon name="sr-levels" [size]="28" /> Auto analysis
+      </button>
+      @if (autoAnalysisOn()) {
+        <div class="tb-menu-chips">
+          @for (l of autoAnalysisLayers(); track l.id) {
+            <button
+              type="button"
+              role="menuitem"
+              class="tb-chip"
+              [class.on]="autoAnalysis()[l.id]"
+              (click)="autoLayerToggle.emit(l.id)"
+              [title]="l.hint"
+            >
+              {{ l.label }}
+            </button>
+          }
+        </div>
+      }
+      <!-- DR-I8: how the patterns and structure events have behaved on these bars. -->
+      <button
+        type="button"
+        class="tb-menu-item"
+        (click)="scorecard.emit()"
+        title="Sample size, hit rate, mean R, MFE/MAE net of spread — and export as Pine"
+      >
+        <app-chart-icon name="structure" [size]="28" /> Pattern scorecard…
+      </button>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="deltaOn()"
+        (click)="deltaToggle.emit()"
+        title="Order-flow delta ESTIMATED from OHLCV — no aggressor tape for FX"
+      >
+        <app-chart-icon name="delta" [size]="28" /> Delta (estimated)
+      </button>
+      <!-- Order flow (orderflow/): one broker's DOM and quote stream — labelled as such on the chart. -->
+      <div class="tb-menu-sep"></div>
+      <div class="tb-menu-heading">Order flow</div>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.orderFlow().heatmap"
+        (click)="overlays.toggleOrderFlow('heatmap')"
+        title="Liquidity heatmap behind the candles from one broker's MT5 depth of book (kept 7 days)"
+      >
+        <app-chart-icon name="volume-profile" [size]="28" /> Liquidity heatmap (broker DOM)
+      </button>
+      @if (overlays.orderFlow().heatmap) {
+        <label
+          class="tb-menu-chips"
+          style="align-items: center; font-size: 12px"
+          title="Heatmap opacity"
+        >
+          Opacity
+          <input
+            type="range"
+            min="0.1"
+            max="1"
+            step="0.05"
+            [value]="overlays.orderFlow().heatmapOpacity"
+            (input)="overlays.setHeatmapOpacity(+$any($event.target).value)"
+            aria-label="Heatmap opacity"
+          />
+        </label>
+      }
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.orderFlow().cvd"
+        (click)="overlays.toggleOrderFlow('cvd')"
+        title="Cumulative delta in its own pane: real aggressor volume where the venue publishes trades (crypto), else ESTIMATED with the tick rule (quote up-ticks minus down-ticks; spot FX has no traded volume). The pane title says which."
+      >
+        <app-chart-icon name="delta" [size]="28" /> Delta (CVD)
+      </button>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.orderFlow().footprint"
+        (click)="overlays.toggleOrderFlow('footprint')"
+        title="Per price row: traded volume (sell × buy) where the venue publishes trades, else estimated tick counts (down × up, tick rule), with 3:1 diagonal imbalances — zoom in to see it"
+      >
+        <app-chart-icon name="structure" [size]="28" /> Footprint
+      </button>
+      @if (overlays.orderFlow().footprint) {
+        <div
+          class="tb-menu-chips"
+          [title]="
+            footprintRowUnit() === 'points'
+              ? 'Footprint row height (MT5 points; 10 points = 1 pip on a 5-digit pair)'
+              : 'Footprint row height in the instrument\'s ticks'
+          "
+        >
+          @for (r of footprintRowChoices(); track r.label) {
+            <button
+              type="button"
+              role="menuitem"
+              class="tb-chip"
+              [class.on]="overlays.orderFlow().footprintRowPoints === r.points"
+              (click)="overlays.setFootprintRows(r.points)"
+              [title]="r.hint"
+            >
+              {{ r.label }}
+            </button>
+          }
+        </div>
+      }
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.orderFlow().ribbon"
+        (click)="overlays.toggleOrderFlow('ribbon')"
+        title="Broker spread (avg, min–max) and ticks per minute in a thin pane; marks bars where liquidity was pulled"
+      >
+        <app-chart-icon name="sr-levels" [size]="28" /> Spread &amp; tick rate
+      </button>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.orderFlow().fills"
+        (click)="overlays.toggleOrderFlow('fills')"
+        title="Fills of the accounts in scope at their price, requested vs filled and the slippage"
+      >
+        <app-chart-icon name="alert" [size]="28" /> Fills &amp; slippage
+      </button>
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.orderFlow().trades"
+        (click)="overlays.toggleOrderFlow('trades')"
+        data-testid="of-trades"
+        title="Each real trade as a bubble (size = area, colour = aggressor) — only sources with a tape (CME futures, venues); spot FX brokers have none"
+      >
+        <app-chart-icon name="volume-profile" [size]="28" /> Trades (venue tape)
+      </button>
+      @if (overlays.orderFlow().trades) {
+        <label
+          class="tb-menu-chips"
+          style="align-items: center; font-size: 12px"
+          title="Hide trades smaller than this (the source's own size unit)"
+        >
+          Min size
+          <input
+            type="number"
+            min="0"
+            step="1"
+            style="width: 72px"
+            [value]="overlays.orderFlow().tradeMinSize"
+            (change)="overlays.setTradeMinSize(+$any($event.target).value)"
+            aria-label="Minimum trade size"
+          />
+        </label>
+      }
+      <button
+        type="button"
+        class="tb-menu-item tb-check"
+        [class.on]="overlays.orderFlow().cmeFlow"
+        (click)="overlays.toggleOrderFlow('cmeFlow')"
+        data-testid="of-cme"
+        title="From the real CME futures tape and book (cme-trades / cme-l2): large lots, sweeps / stop runs, iceberg-like levels and absorption, in spot terms (basis-adjusted). Pick a CME source to make the CVD and footprint show the real aggressor delta."
+      >
+        <app-chart-icon name="volume-profile" [size]="28" /> CME order flow (futures)
+      </button>
+      @if (
+        overlays.orderFlow().heatmap ||
+        overlays.orderFlow().trades ||
+        overlays.orderFlow().cmeFlow ||
+        overlays.orderFlow().cvd ||
+        overlays.orderFlow().footprint
+      ) {
+        <label
+          class="tb-menu-chips"
+          style="align-items: center; font-size: 12px"
+          title="Which market-data source feeds the heatmap, the depth panel and the trades — and, when it is a CME source, the real-delta CVD and footprint (only sources you are entitled to)"
+        >
+          Source
+          <select
+            [value]="
+              overlays.isConsolidatedPick() ? 'consolidated' : (overlays.orderFlow().sourceId ?? '')
+            "
+            (change)="overlays.setOrderFlowSource($any($event.target).value)"
+            aria-label="Market-data source"
+            data-testid="of-source"
+          >
+            <option value="">Automatic</option>
+            <option value="consolidated">Consolidated — all your sources (spot, base units)</option>
+            @for (src of orderFlowFeed().mdSources() ?? []; track src.sourceId) {
+              @let refused = orderFlowFeed().sourceNotEntitled(src);
+              <option [value]="src.sourceId" [disabled]="!!refused">
+                {{ src.displayName }}{{ refused ? ' — ' + refused : '' }}
+              </option>
+            }
+          </select>
+        </label>
+        @if (overlays.isConsolidatedPick() && consolidatableSources().length > 1) {
+          <div
+            class="tb-menu-chips"
+            style="font-size: 12px; flex-wrap: wrap"
+            role="group"
+            aria-label="Sources in the consolidated heatmap"
+            data-testid="of-consolidated-sources"
+          >
+            @for (src of consolidatableSources(); track src.sourceId) {
+              <label style="display: inline-flex; align-items: center; gap: 3px">
+                <input
+                  type="checkbox"
+                  [checked]="overlays.consolidatedHas(src.sourceId)"
+                  (change)="consolidatedSourceToggle.emit(src.sourceId)"
+                />
+                {{ src.displayName }}
+              </label>
+            }
+          </div>
+        }
+      }
+    </div>
+  }
+</div>

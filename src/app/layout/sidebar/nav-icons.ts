@@ -114,6 +114,24 @@ export const navIcon = {
       ['path', { d: 'M9 13v2', key: 'rq6x2g' }],
     ],
   },
+  BotMessageSquare: {
+    name: 'bot-message-square',
+    size: 24,
+    node: [
+      ['path', { d: 'M12 6V2H8', key: '1155em' }],
+      ['path', { d: 'M15 11v2', key: 'i11awn' }],
+      ['path', { d: 'M2 12h2', key: '1t8f8n' }],
+      ['path', { d: 'M20 12h2', key: '1q8mjw' }],
+      [
+        'path',
+        {
+          d: 'M20 16a2 2 0 0 1-2 2H8.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 4 20.286V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z',
+          key: '11gyqh',
+        },
+      ],
+      ['path', { d: 'M9 11v2', key: '1ueba0' }],
+    ],
+  },
   Braces: {
     name: 'braces',
     size: 24,
@@ -301,6 +319,12 @@ export const navIcon = {
       ['path', { d: 'M7 16c.5-2 1.5-7 4-7 2 0 2 3 4 3 2.5 0 4.5-5 5-7', key: 'lw07rv' }],
     ],
   },
+  Check: { name: 'check', size: 24, node: [['path', { d: 'M20 6 9 17l-5-5', key: '1gmf2c' }]] },
+  ChevronDown: {
+    name: 'chevron-down',
+    size: 24,
+    node: [['path', { d: 'm6 9 6 6 6-6', key: 'qrunsl' }]],
+  },
   ChevronsUp: {
     name: 'chevrons-up',
     size: 24,
@@ -389,6 +413,28 @@ export const navIcon = {
       ['path', { d: 'M12 3v18', key: '108xh3' }],
     ],
     aliases: ['columns'],
+  },
+  Compass: {
+    name: 'compass',
+    size: 24,
+    node: [
+      ['circle', { cx: '12', cy: '12', r: '10', key: '1mglay' }],
+      [
+        'path',
+        {
+          d: 'm16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z',
+          key: '9ktpf1',
+        },
+      ],
+    ],
+  },
+  CornerDownLeft: {
+    name: 'corner-down-left',
+    size: 24,
+    node: [
+      ['path', { d: 'M20 4v7a4 4 0 0 1-4 4H4', key: '6o5b7l' }],
+      ['path', { d: 'm9 10-5 5 5 5', key: '1kshq7' }],
+    ],
   },
   Cpu: {
     name: 'cpu',
@@ -544,6 +590,22 @@ export const navIcon = {
       ['path', { d: 'M10 9H8', key: 'b1mrlr' }],
       ['path', { d: 'M16 13H8', key: 't4e002' }],
       ['path', { d: 'M16 17H8', key: 'z1uh3a' }],
+    ],
+  },
+  FileUp: {
+    name: 'file-up',
+    size: 24,
+    node: [
+      [
+        'path',
+        {
+          d: 'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z',
+          key: '1oefj6',
+        },
+      ],
+      ['path', { d: 'M14 2v5a1 1 0 0 0 1 1h5', key: 'wfsgrz' }],
+      ['path', { d: 'M12 12v6', key: '3ahymv' }],
+      ['path', { d: 'm15 15-3-3-3 3', key: '15xj92' }],
     ],
   },
   FingerprintPattern: {
@@ -1237,11 +1299,29 @@ export const navIcon = {
       ],
     ],
   },
+  Search: {
+    name: 'search',
+    size: 24,
+    node: [
+      ['path', { d: 'm21 21-4.34-4.34', key: '14j7rj' }],
+      ['circle', { cx: '11', cy: '11', r: '8', key: '4ej97u' }],
+    ],
+  },
   SearchCheck: {
     name: 'search-check',
     size: 24,
     node: [
       ['path', { d: 'm8 11 2 2 4-4', key: '1sed1v' }],
+      ['circle', { cx: '11', cy: '11', r: '8', key: '4ej97u' }],
+      ['path', { d: 'm21 21-4.3-4.3', key: '1qie3q' }],
+    ],
+  },
+  SearchX: {
+    name: 'search-x',
+    size: 24,
+    node: [
+      ['path', { d: 'm13.5 8.5-5 5', key: '1cs55j' }],
+      ['path', { d: 'm8.5 8.5 5 5', key: 'a8mexj' }],
       ['circle', { cx: '11', cy: '11', r: '8', key: '4ej97u' }],
       ['path', { d: 'm21 21-4.3-4.3', key: '1qie3q' }],
     ],
@@ -1641,6 +1721,14 @@ export const navIcon = {
           key: '1ngwbx',
         },
       ],
+    ],
+  },
+  X: {
+    name: 'x',
+    size: 24,
+    node: [
+      ['path', { d: 'M18 6 6 18', key: '1bl5f8' }],
+      ['path', { d: 'm6 6 12 12', key: 'd8bk6v' }],
     ],
   },
   Zap: {

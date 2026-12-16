@@ -11,9 +11,18 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { errorText } from '@features/iam/iam.logic';
 import { iamResource } from '@features/iam/shared/iam-resource';
 import { MfaHintComponent } from '@features/iam/shared/mfa-hint.component';
+import { plural } from '@features/iam/shared/admin-context.logic';
+import { AuditTrailComponent } from '@features/iam/shared/audit-trail.component';
+import { StatTilesComponent, type StatTile } from '@features/iam/shared/stat-tiles.component';
 import { LifecycleApiService } from '../lifecycle-api.service';
 import { closeConfirmationOk, closeOutcome } from '../lifecycle.logic';
 import type { TenantClosure, TenantClosureState } from '../lifecycle.types';
+import {
+  FeatureStateComponent,
+  type FeatureRequirement,
+} from '@shared/components/feedback/feature-state.component';
+import { catchError, defer, of } from 'rxjs';
+import type { TenantDataExport } from '../lifecycle.types';
 
 /**
  * Closing the organisation (engine multi-tenancy Phase 7, LC.3, `/tenant/closure`, `tenant.close` — Owner,
@@ -34,6 +43,9 @@ import type { TenantClosure, TenantClosureState } from '../lifecycle.types';
     PageHeaderComponent,
     MfaHintComponent,
     ModalA11yDirective,
+    StatTilesComponent,
+    AuditTrailComponent,
+    FeatureStateComponent,
   ],
   styleUrls: ['../../../iam/shared/iam-page.scss'],
   styles: [
@@ -68,6 +80,8 @@ import type { TenantClosure, TenantClosureState } from '../lifecycle.types';
         title="Close the organisation"
         subtitle="Stop using the platform. Everything stops at once; the data is deleted after a grace period."
       />
+
+      <app-stat-tiles [tiles]="tiles()" label="What closing would affect" />
 
       @if (state.error(); as err) {
         <section class="card">
@@ -213,6 +227,23 @@ import type { TenantClosure, TenantClosureState } from '../lifecycle.types';
           </div>
         </div>
       }
+
+      @if (state.value()) {
+        <app-feature-state
+          title="Before you close"
+          summary="What has to be true, or is worth doing, before the organisation is closed — each with its state now."
+          [kind]="state.value()!.canClose ? 'on' : 'partial'"
+          [stateLabel]="state.value()!.canClose ? 'Ready to close' : 'Not ready'"
+          [requirements]="beforeClose()"
+          [links]="[{ label: 'Admin guide: closing', route: '/docs/admin-guide' }]"
+        />
+      }
+
+      <app-audit-trail
+        heading="Closing and export activity"
+        [actions]="['tenant.closure.', 'tenant.export.']"
+        empty="This organisation has never been closed, refused a closure or exported its data. Each attempt, refusal and export is recorded here."
+      />
     </div>
   `,
 })
@@ -229,6 +260,46 @@ export class CloseOrganisationPageComponent {
     'Could not load the organisation.',
   );
   readonly canClose = computed(() => this.auth.hasPermission(Permission.TenantClose));
+  readonly tiles = computed<StatTile[]>(() => {
+    const st = this.state.value();
+    const n = (v: number | undefined) => (v == null ? '…' : String(v));
+    return [
+      {
+        label: 'Can it be closed now?',
+        value: !st ? '…' : st.canClose ? 'Yes' : 'No',
+        caption: st
+          ? st.canClose
+            ? 'nothing blocks it'
+            : plural(st.blockers.length, 'reason', 'reasons') + ' below'
+          : null,
+        tone: st ? (st.canClose ? 'warn' : 'good') : null,
+      },
+      {
+        label: 'Open positions',
+        value: n(st?.openPositions),
+        caption: `${n(st?.workingOrders)} working orders — must be 0`,
+        tone: st && st.openPositions + st.workingOrders > 0 ? 'warn' : null,
+        route: '/positions',
+      },
+      {
+        label: 'Members',
+        value: n(st?.members),
+        caption: `${n(st?.owners)} Owner(s)${st?.needsSecondOwner ? ' — a second Owner approves' : ''}`,
+        route: '/iam/members',
+      },
+      {
+        label: 'Terminal credentials',
+        value: n(st?.activeMachineCredentials),
+        caption: 'revoked at once on closing',
+        route: '/organisation/terminals',
+      },
+      {
+        label: 'Grace period',
+        value: st ? `${st.graceDays} days` : '…',
+        caption: 'staff can reopen it until then',
+      },
+    ];
+  });
   readonly open = signal(false);
   readonly typed = signal('');
   readonly reason = signal('');
@@ -238,8 +309,57 @@ export class CloseOrganisationPageComponent {
     closeConfirmationOk(this.state.value(), this.typed(), this.reason()),
   );
 
+  readonly exports = iamResource<TenantDataExport[]>(
+    () => defer(() => this.api.exports()).pipe(catchError(() => of([] as TenantDataExport[]))),
+    [],
+  );
+  readonly beforeClose = computed<FeatureRequirement[]>(() => {
+    const st = this.state.value();
+    if (!st) return [];
+    const ready = this.exports.value().find((e) => e.canDownload);
+    const open = st.openPositions + st.workingOrders;
+    return [
+      {
+        label: 'Not House',
+        ok: !st.isHouse,
+        detail: st.isHouse
+          ? 'House is the platform operator and is never closed.'
+          : 'A customer organisation.',
+      },
+      {
+        label: 'Nothing open',
+        ok: open === 0,
+        detail:
+          open === 0
+            ? 'No open position or working order.'
+            : `${st.openPositions} open position(s), ${st.workingOrders} working order(s) — flatten first.`,
+        route: '/organisation/risk',
+      },
+      {
+        label: 'A copy of your data',
+        ok: ready ? true : null,
+        detail: ready
+          ? 'An export is ready to download.'
+          : 'No export ready — once closed, nobody can sign in to download one.',
+        route: '/organisation/data-export',
+      },
+      {
+        label: 'Owners',
+        ok: st.owners > 0 ? true : null,
+        detail:
+          st.owners === 0
+            ? 'No member holds Owner here; closing needs an Owner.'
+            : st.needsSecondOwner
+              ? `${st.owners} Owners — a second Owner approves.`
+              : `${st.owners} Owner.`,
+        route: '/iam/members',
+      },
+    ];
+  });
+
   constructor() {
     this.state.reload();
+    this.exports.reload();
   }
 
   cancel(): void {

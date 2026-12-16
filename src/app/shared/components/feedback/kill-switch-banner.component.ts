@@ -13,14 +13,30 @@ import { Permission } from '@core/auth/permissions.generated';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LucidePower, RouterLink],
   template: `
+    @let failure = service.globalReadFailure();
     @if (service.isGlobalEngaged()) {
       <div class="banner" role="alert" aria-live="assertive">
         <svg lucidePower [size]="16" [strokeWidth]="2"></svg>
         <span>
           <strong>Global Kill Switch is engaged.</strong>
           No new signals or orders will be generated until disengaged.
+          @if (failure) {
+            <span class="stale">
+              Last known state: it could not be read since {{ sinceLabel(failure.since) }} ({{ failure.message }}).
+            </span>
+          }
         </span>
         <a routerLink="/kill-switches" class="action">Manage</a>
+      </div>
+    } @else if (failure) {
+      <div class="banner unknown" role="status" aria-live="polite" data-testid="kill-switch-unknown">
+        <svg lucidePower [size]="16" [strokeWidth]="2"></svg>
+        <span>
+          <strong>Global Kill Switch state is unknown.</strong>
+          It could not be read since {{ sinceLabel(failure.since) }}: {{ failure.message }}
+          Check it before relying on it.
+        </span>
+        <a routerLink="/kill-switches" class="action">Check</a>
       </div>
     }
   `,
@@ -35,6 +51,18 @@ import { Permission } from '@core/auth/permissions.generated';
         color: var(--loss);
         font-size: var(--text-sm);
         border-bottom: 1px solid rgba(255, 59, 48, 0.2);
+      }
+      .banner.unknown {
+        background: rgba(255, 159, 10, 0.12);
+        color: var(--warning, #b25e00);
+        border-bottom-color: rgba(255, 159, 10, 0.25);
+      }
+      .banner.unknown .action {
+        background: var(--warning, #b25e00);
+      }
+      .stale {
+        display: block;
+        opacity: 0.85;
       }
       strong {
         font-weight: var(--font-semibold);
@@ -62,6 +90,11 @@ export class KillSwitchBannerComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
 
+  /** Local wall-clock time of the first failed read, e.g. "14:05". */
+  protected sinceLabel(epochMs: number): string {
+    return new Date(epochMs).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  }
+
   ngOnInit(): void {
     // `/admin/kill-switch/global` needs `engine.killswitch` (catalog v2; `access.operator` before,
     // which implies it). Only fetch when the person holds it — otherwise the engine answers 403 on
@@ -74,6 +107,7 @@ export class KillSwitchBannerComponent implements OnInit {
     timer(0, KillSwitchBannerComponent.POLL_MS)
       .pipe(
         filter(() => typeof document === 'undefined' || document.visibilityState !== 'hidden'),
+        // The service records a failed read (globalReadFailure, shown above); keep polling.
         exhaustMap(() => this.service.getGlobal().pipe(catchError(() => EMPTY))),
         takeUntilDestroyed(this.destroyRef),
       )

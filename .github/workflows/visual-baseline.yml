@@ -20,7 +20,9 @@ on:
 jobs:
   refresh-baselines:
     name: Refresh visual baselines
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest became 26.04 (Nov 2026) and Playwright 1.59 cannot install chromium there;
+    # visual baselines are rendered on 24.04 too. Move with a Playwright upgrade + baseline refresh.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
@@ -30,7 +32,7 @@ jobs:
         with:
           ref: ${{ inputs.branch }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: '.nvmrc'
           cache: npm
@@ -48,7 +50,7 @@ jobs:
         continue-on-error: true
 
       - name: Open baseline-refresh PR
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           commit-message: |
             chore(visual): refresh baselines from ${{ inputs.branch }}

@@ -5,7 +5,7 @@ import {
   HubConnectionState,
   LogLevel,
 } from '@microsoft/signalr';
-import { Observable, Subject, filter, map, share, takeUntil } from 'rxjs';
+import { Observable, Subject, filter, map, share } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
@@ -67,6 +67,12 @@ export const REALTIME_EVENTS = [
   //    conversation is created or its thread changes — see
   //    AnalysisChatRealtimeBroadcaster). Drives live left-rail + chat thread. ──
   'analysisConversationChanged',
+  // ── Live progress of a long assistant question ({ llmInvocationId, questionTurnId, phase,
+  //    round, tools, message, model, escalated, atUtc }) — the chat's status line while it works. ──
+  'assistantProgress',
+  // ── The final answer as it is written ({ llmInvocationId, questionTurnId, round, seq, text, reset,
+  //    final }) — appended live in the chat; the saved answer replaces it. ──
+  'assistantAnswerDelta',
   // ── Analysis-monitor lifecycle (AnalysisMonitorWorker). `Fired` carries the
   //    verdict + any generated signal ids and is what the chat strip renders as a
   //    turn; `Changed` is the broader tickle covering EVERY transition — expiry,
@@ -89,6 +95,9 @@ export const REALTIME_EVENTS = [
   //    ({ symbols, origin }, broadcast, no drawing and no operator in it). A chart showing one of
   //    them reloads its own drawings unless `origin` is its own tab. ──
   'chartDrawingsChanged',
+  // ── Chart scripts (2026-12-04): a saved chart script was saved or restored, or a script strategy's script was saved —
+  //    `{ chartScriptId | strategyId, revision }` to the organisation, no source. A chart showing it runs the new state. ──
+  'chartScriptChanged',
   // ── Live data for the chart's panes (EV-1, 2026-10-09). `economicEventActualRecorded`: a release's actual was stored
   //    — the row as the calendar pane lists it (forecast, actual, Beat/Miss), folded in place instead of polled.
   //    `newsArticleIngested`: an article is stored WITH its currency labels — `{ id, title, source, currencies,
@@ -96,6 +105,24 @@ export const REALTIME_EVENTS = [
   //    `scriptFrame` is NOT here: it comes on the scripting hub (`ScriptingRealtimeService`, `/api/hubs/scripting`). ──
   'economicEventActualRecorded',
   'newsArticleIngested',
+  // ── Research Studio (engine W2, `ResearchStudioRealtimeRelay`): `{ tenantId, studyId, eventId, kind, subjectType,
+  //    subjectId, summary, atUtc }` to the work's organisation after an append-only history row commits. A tickle: the
+  //    studio reads the rows by cursor (`studies/{id}/events?after=`), so a missed push only delays the view. ──
+  'researchStudioActivity',
+  // ── Research Studio W11 (same relay and audience): `researchStudioBindingRevision` `{ tenantId, eventId, kind, studyId,
+  //    bindingId, revisionId, previousRevisionId, restoredRevisionId, releaseId, phase, state (Staged | Active | Failed |
+  //    RolledBack), atUtc, summary }` and `researchStudioReplicaReport` `{ …, bindingId, revisionId, processKey, role, state
+  //    (Loaded | Failed), loadMilliseconds, maxVectorDifference, error }`. Tickles: the bindings page re-reads the binding. ──
+  'researchStudioBindingRevision',
+  'researchStudioReplicaReport',
+  // ── Market-data integrity (2026-12-14, platform audience only — House's group, never broadcast).
+  //    `liveFallbackChanged`: a symbol entered / left the live-price fallback, its serving source changed, an unsafe
+  //    secondary was refused, or an operator changed an override or the settings. `marketDataIntegrityViolation`: a
+  //    reconciliation violation was opened, seen again, acknowledged or resolved. `marketDataReconciliationCompleted`:
+  //    a run (scheduled or "run now") finished. Drive `/market-data/integrity`. ──
+  'liveFallbackChanged',
+  'marketDataIntegrityViolation',
+  'marketDataReconciliationCompleted',
 ] as const;
 export type RealtimeEventName = (typeof REALTIME_EVENTS)[number];
 
@@ -143,7 +170,6 @@ export class RealtimeService {
 
   private connection: HubConnection | null = null;
   private readonly messages = new Subject<RealtimeMessage>();
-  private readonly stop = new Subject<void>();
 
   readonly events$: Observable<RealtimeMessage> = this.messages.pipe(share());
 
@@ -160,6 +186,13 @@ export class RealtimeService {
   /** True only when the operator signed out or the app is being torn down. */
   private manualStop = false;
 
+  /**
+   * Bumped by every {@link disconnect}. An {@link openConnection} still awaiting its ticket or its
+   * `start()` when the generation moves on belongs to a session that has ended: it must neither
+   * start a hub nor keep one it already started.
+   */
+  private generation = 0;
+
   constructor() {
     // When the auth token disappears (logout/idle-timeout) we tear the
     // connection down — otherwise SignalR would keep reconnecting against
@@ -173,10 +206,14 @@ export class RealtimeService {
     if (typeof window !== 'undefined') {
       const wake = () => this.retryNow();
       window.addEventListener('online', wake);
-      document.addEventListener('visibilitychange', () => {
+      const visible = () => {
         if (document.visibilityState === 'visible') wake();
+      };
+      document.addEventListener('visibilitychange', visible);
+      this.destroyRef.onDestroy(() => {
+        window.removeEventListener('online', wake);
+        document.removeEventListener('visibilitychange', visible);
       });
-      this.destroyRef.onDestroy(() => window.removeEventListener('online', wake));
     }
   }
 
@@ -190,13 +227,24 @@ export class RealtimeService {
     // One attempt at a time: the ticket round trip (BFF) or the legacy cookie-ticket fetch is an
     // await between "no connection yet" and "connection assigned", and two overlapping calls
     // (sign-in effect + wake-up) would otherwise open two hubs.
-    this.connecting ??= this.openConnection().finally(() => (this.connecting = null));
+    if (!this.connecting) {
+      const attempt: Promise<void> = this.openConnection(this.generation).finally(() => {
+        // Only clear OUR attempt: a disconnect + connect may already have started the next one.
+        if (this.connecting === attempt) this.connecting = null;
+      });
+      this.connecting = attempt;
+    }
     return this.connecting;
   }
 
   private connecting: Promise<void> | null = null;
 
-  private async openConnection(): Promise<void> {
+  /** True when the attempt of generation `gen` no longer belongs to a live session. */
+  private superseded(gen: number): boolean {
+    return this.manualStop || gen !== this.generation;
+  }
+
+  private async openConnection(gen: number): Promise<void> {
     if (!this.auth.isAuthenticated()) return;
     if (this.connection && this.connection.state !== HubConnectionState.Disconnected) return;
 
@@ -205,6 +253,8 @@ export class RealtimeService {
     // (re)connect. Legacy bearer-token sessions return the real token and
     // skip the round trip. A session with nothing to present does not connect.
     if (this.auth.mode === 'legacy' && !(await legacyHubToken(this.auth))) return;
+    // Signed out while the ticket was on its way: start nothing.
+    if (this.superseded(gen)) return;
 
     const base = this.runtime.apiBaseUrl.replace(/\/$/, '');
     // BFF: a single-use ticket in the URL, WebSockets only, no negotiation (hub-auth.ts).
@@ -213,6 +263,7 @@ export class RealtimeService {
     // ticket and was refused — so a connection that dropped after the ticket aged out could
     // never come back, however many times it tried.
     const plan = await hubConnectPlan(this.auth, `${base}/api/hubs/trading`);
+    if (this.superseded(gen)) return;
     if (!plan) {
       // No ticket (engine unreachable, or the session just ended): try again later.
       this.scheduleRestart();
@@ -232,27 +283,38 @@ export class RealtimeService {
     }
     const connection = builder.configureLogging(LogLevel.Warning).build();
 
+    // SignalR can finish dispatching buffered callbacks after stop() or token revocation.
+    const current = () =>
+      this.connection === connection && !this.superseded(gen) && this.auth.isAuthenticated();
+
     // Register a handler per canonical event name. SignalR dispatches by
     // method name; anything the server sends outside this list never reaches
     // the UI stream.
     for (const name of REALTIME_EVENTS) {
       connection.on(name, (payload: unknown) => {
-        this.messages.next({ name, payload, receivedAt: Date.now() });
+        if (current()) this.messages.next({ name, payload, receivedAt: Date.now() });
       });
     }
 
-    connection.onreconnecting(() => this.state.set(HubConnectionState.Reconnecting));
+    connection.onreconnecting(() => {
+      if (current()) this.state.set(HubConnectionState.Reconnecting);
+    });
     connection.onreconnected(() => {
+      if (!current()) return;
       this.state.set(HubConnectionState.Connected);
       // The hub drops a connection's groups when it drops the connection, so a
       // reconnect starts in no rooms at all. Without this the page stays on
       // screen looking live and silently receives nothing ever again.
-      void this.replayStanding();
+      void this.replayStanding(connection);
     });
     // SignalR's own retry loop can still end — a close during the handshake, or a server that
     // refuses outright, closes without ever entering Reconnecting. This is the outer loop that
     // makes "connected" the steady state rather than a phase the page passes through once.
     connection.onclose(() => {
+      // A connection this service no longer holds (replaced, or stopped by a sign-out) says
+      // nothing about the current one.
+      if (this.connection !== connection) return;
+      this.connection = null;
       this.state.set(HubConnectionState.Disconnected);
       this.scheduleRestart();
     });
@@ -260,10 +322,18 @@ export class RealtimeService {
     this.connection = connection;
     try {
       await connection.start();
+      if (!current()) {
+        // Signed out (or replaced) while the handshake was in flight: never keep a hub the
+        // session no longer owns.
+        if (this.connection === connection) this.connection = null;
+        await connection.stop().catch(() => undefined);
+        return;
+      }
       this.state.set(connection.state);
       this.restartAttempt = 0;
-      await this.replayStanding();
+      await this.replayStanding(connection);
     } catch {
+      if (this.superseded(gen) || this.connection !== connection) return;
       // A failed FIRST start never reaches withAutomaticReconnect — that only covers a
       // connection that was established and then lost. Without its own retry, opening the
       // console a moment before the engine is ready left it offline until a manual reload.
@@ -292,9 +362,9 @@ export class RealtimeService {
     const delay = backoffMs(this.restartAttempt++);
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      // Drop the dead instance so `connect()` builds a new one rather than seeing a stale
-      // non-Disconnected state and returning immediately.
-      this.connection = null;
+      // Drop the dead instance so `connect()` builds a new one. Only a Disconnected one: a live
+      // reference is never dropped without stop(), or it would keep running unseen.
+      if (this.connection?.state === HubConnectionState.Disconnected) this.connection = null;
       void this.connect();
     }, delay);
   }
@@ -302,12 +372,17 @@ export class RealtimeService {
   /** Come back immediately when the machine does, instead of waiting out the backoff. */
   private retryNow(): void {
     if (this.manualStop || this.isConnected()) return;
+    // An attempt is already under way (ticket fetch, handshake, or SignalR's own reconnect).
+    // Starting another — and dropping the reference to the one in flight — used to leave the
+    // console "Connected" on an orphaned hub that had joined no rooms.
+    if (this.connecting) return;
+    if (this.connection && this.connection.state !== HubConnectionState.Disconnected) return;
     if (this.reconnectTimer !== null) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
     this.restartAttempt = 0;
-    this.connection = null;
+    if (this.connection?.state === HubConnectionState.Disconnected) this.connection = null;
     void this.connect();
   }
 
@@ -315,21 +390,27 @@ export class RealtimeService {
     // Signing out is the one close that must NOT be retried: the server no longer trusts this
     // session, and an outer loop would sit there being refused.
     this.manualStop = true;
+    // Any attempt still in flight belongs to the ended session (see openConnection).
+    this.generation++;
+    this.connecting = null;
     if (this.reconnectTimer !== null) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
     this.restartAttempt = 0;
-    this.stop.next();
-    if (this.connection) {
+    const connection = this.connection;
+    this.connection = null;
+    // Rooms belong to the signed-in user. A transient network reconnect retains them,
+    // but a subsequent login must explicitly subscribe to its own rooms.
+    this.standing.clear();
+    this.state.set(HubConnectionState.Disconnected);
+    if (connection) {
       try {
-        await this.connection.stop();
+        await connection.stop();
       } catch {
         /* best-effort */
       }
-      this.connection = null;
     }
-    this.state.set(HubConnectionState.Disconnected);
   }
 
   /**
@@ -364,19 +445,25 @@ export class RealtimeService {
   }
 
   /** Re-issue every standing join. Best-effort: one bad room must not cost the others. */
-  private async replayStanding(): Promise<void> {
-    for (const { method, args } of [...this.standing.values()]) {
-      await this.invoke(method, ...args);
+  private async replayStanding(connection: HubConnection): Promise<void> {
+    for (const [room, entry] of [...this.standing]) {
+      if (connection !== this.connection || !this.auth.isAuthenticated()) return;
+      if (this.standing.get(room) !== entry) continue;
+      await this.invoke(entry.method, ...entry.args);
     }
   }
 
   /**
    * Typed subscription for a single event name. Emits payloads only; callers
    * that care about message metadata can use `events$` directly.
+   *
+   * Never completed by a sign-out: it used to be cut by a service-wide `takeUntil(stop)`, which
+   * ended every ROOT subscriber for good on the first legacy logout, so after signing back in
+   * those services never heard another event. Nothing flows while disconnected anyway; each
+   * subscriber ends with its own lifetime (takeUntilDestroyed / unsubscribe).
    */
   on<T = unknown>(name: RealtimeEventName): Observable<T> {
     return this.events$.pipe(
-      takeUntil(this.stop),
       filter((m): m is RealtimeMessage<T> => m.name === name),
       map((m) => m.payload),
     );
@@ -391,11 +478,13 @@ export class RealtimeService {
     methodName: string,
     ...args: unknown[]
   ): Promise<TResult | undefined> {
-    if (!this.connection || this.connection.state !== HubConnectionState.Connected) {
+    const connection = this.connection;
+    if (connection?.state !== HubConnectionState.Connected || !this.auth.isAuthenticated()) {
       return undefined;
     }
     try {
-      return (await this.connection.invoke(methodName, ...args)) as TResult;
+      const result = await connection.invoke<TResult>(methodName, ...args);
+      return connection === this.connection && this.auth.isAuthenticated() ? result : undefined;
     } catch {
       // Swallow — presence failures must not crash the page. The caller
       // treats these as soft no-ops.

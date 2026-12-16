@@ -1,3 +1,5 @@
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { drawingTemplates, templateStyle, type DrawingTemplate } from '../drawing-templates';
 import { styleFor, type Drawing } from '../model';
@@ -7,10 +9,18 @@ import { styleFor, type Drawing } from '../model';
  * Save As Default, then the saved templates for this tool (each removable).
  */
 @Component({
+  imports: [ClickBoundaryDirective, ModalA11yDirective],
   selector: 'app-template-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="tm" (click)="$event.stopPropagation()" (pointerdown)="$event.stopPropagation()">
+    <div
+      class="tm"
+      appClickBoundary
+      appModalA11y
+      [appModalA11yTrap]="false"
+      (dismiss)="dismissed.emit()"
+      (pointerdown)="$event.stopPropagation()"
+    >
       @if (naming()) {
         <form class="tm-name" (submit)="$event.preventDefault(); saveAs(nameInput.value)">
           <input
@@ -114,6 +124,7 @@ import { styleFor, type Drawing } from '../model';
   `,
 })
 export class TemplateMenuComponent {
+  readonly dismissed = output<void>();
   readonly drawing = input.required<Drawing>();
   readonly apply = output<DrawingTemplate>();
 

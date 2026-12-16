@@ -3,6 +3,8 @@
  * Mirrors `TradeRecommendationCards.cs` / `GetTradeRecommendationDetailQuery.cs` in the engine.
  */
 
+import { OcoChipPartner, ocoLegEnded } from '@shared/utils/oco';
+
 /** Filter for the paged list and the summary. Sent nested under `filter` for `paged`. */
 export interface TradeRecommendationCardFilter {
   /** A number (optionally `#`-prefixed) matches card / analysis / signal / plan id; text matches symbol, rationale, reason. */
@@ -16,6 +18,18 @@ export interface TradeRecommendationCardFilter {
   toUtc?: string | null;
   llmInvocationId?: number | null;
   hasSignal?: boolean | null;
+  /** Only the cards in this one-cancels-other group — every leg, in any status. */
+  ocoGroupId?: string | null;
+}
+
+/** One OCO partner of a list card, enough to name it. */
+export interface RecOcoPartnerDto {
+  id: number;
+  direction: string;
+  orderType: string | null;
+  status: string;
+  monitorId: number | null;
+  monitorStatus: string | null;
 }
 
 /** One card, with the analysis, watch and outcome joined in. */
@@ -44,6 +58,10 @@ export interface TradeRecommendationCardDto {
   createdAtUtc: string;
   updatedAtUtc: string;
   rewardRisk: number | null;
+  /** Outside text its conversation read: `{sources, kinds, flagged, flagReasons}` (null when none). */
+  provenanceJson?: string | null;
+  /** True: the card looks driven by outside text — the Patient Trader / hunter never arm it; an operator must. */
+  untrustedFlagged?: boolean | null;
   analysisPurpose: string | null;
   analysisModel: string | null;
   siblingCount: number;
@@ -53,6 +71,8 @@ export interface TradeRecommendationCardDto {
   monitorCount: number;
   latestMonitorStatus: string | null;
   ocoGroupId: string | null;
+  /** The other cards in the OCO group; a fill on any of them cancels this one. */
+  ocoPartners?: RecOcoPartnerDto[];
   signalStatus: string | null;
   signalRejectionReason: string | null;
   orderCount: number;
@@ -62,6 +82,8 @@ export interface TradeRecommendationCardDto {
   unrealizedPnL: number | null;
   /** Open | Won | Lost | Flat | Unfilled | SignalExpired | SignalRejected | Signal | Watching | <card status> */
   outcome: string;
+  /** The clock that ends its chance to trade — the detail page's answer (absent on older engines, null when none applies). */
+  expiry?: RecExpiryDto | null;
 }
 
 export interface TradeRecommendationSummaryDto {
@@ -188,6 +210,12 @@ export interface RecMonitorDto {
   planTargetPrice: number | null;
   scriptSource: string | null;
   scriptLastReading: string | null;
+  /** Steps of the Structure Watch script completed. */
+  scriptStep?: number | null;
+  scriptReadyAtUtc?: string | null;
+  planEntryPrice?: number | null;
+  /** What has to happen before this monitor files its card (engine-built; absent on older engines). */
+  checklist?: RecWatchChecklistDto | null;
   lastEvalNote: string | null;
   lastObservedPrice: number | null;
   outcomeJson: string | null;
@@ -200,6 +228,15 @@ export interface RecMonitorDto {
   evaluatedCount: number;
   events: RecMonitorEventDto[];
 }
+
+export type {
+  RecWatchStepStatus,
+  RecWatchLane,
+  RecWatchStepDto,
+  RecWatchGuardDto,
+  RecWatchChecklistDto,
+} from '@shared/components/watch-checklist/watch-checklist.types';
+import type { RecWatchChecklistDto } from '@shared/components/watch-checklist/watch-checklist.types';
 
 export interface RecOcoLegDto {
   ocoGroupId: string;
@@ -319,6 +356,29 @@ export interface RecTimelineEventDto {
   refId: number | null;
 }
 
+/** One clock that ends a recommendation's chance to trade. */
+export interface RecDeadlineDto {
+  /** card | plan | monitor | park | signal */
+  kind: string;
+  refId: number | null;
+  /** When the clock started — the start of the countdown bar. */
+  fromUtc: string;
+  atUtc: string;
+  title: string;
+  /** What happens when it runs out. */
+  detail: string;
+}
+
+/** `counting`: binding is the first clock to run out, others the later ones. `ended`: binding is the one that ended it. */
+export interface RecExpiryDto {
+  manualDeadlineUtc?: string | null;
+  evaluatedAtUtc?: string | null;
+  watchDeadlines?: RecDeadlineDto[];
+  state: 'counting' | 'ended';
+  binding: RecDeadlineDto;
+  others: RecDeadlineDto[];
+}
+
 export interface TradeRecommendationDetailDto {
   card: TradeRecommendationCardDto;
   analysis: RecAnalysisDto | null;
@@ -332,6 +392,8 @@ export interface TradeRecommendationDetailDto {
   siblings: TradeRecommendationCardDto[];
   signal: RecSignalDto | null;
   pendingRec: RecPendingRecDto | null;
+  /** The clock that ends the card's chance to trade (engine-built; absent on older engines, null when none applies). */
+  expiry?: RecExpiryDto | null;
   timeline: RecTimelineEventDto[];
 }
 
@@ -494,6 +556,43 @@ function describeTriggerNode(node: unknown, top: boolean): string {
 }
 
 /** "[GateCode] detail" → { code, detail }; anything else → detail only. */
+/**
+ * The card's outside-text badge: `held` when outside text drove it (never armed automatically — an operator must review
+ * it), `read` when its conversation only read outside text; null when it read none.
+ */
+export function recUntrustedOf(
+  c: Pick<TradeRecommendationCardDto, 'provenanceJson' | 'untrustedFlagged'>,
+): { kind: 'held' | 'read'; label: string; title: string } | null {
+  let p: Record<string, unknown> | null = null;
+  try {
+    const v: unknown = c.provenanceJson ? JSON.parse(c.provenanceJson) : null;
+    p = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    p = null;
+  }
+  if (!p && c.untrustedFlagged !== true) return null;
+  const list = (k: string) =>
+    (Array.isArray(p?.[k]) ? (p![k] as unknown[]) : []).filter(
+      (x): x is string => typeof x === 'string' && x.trim().length > 0,
+    );
+  const kinds = list('kinds');
+  const reasons = list('flagReasons');
+  const read = kinds.length ? `Its conversation read outside text: ${kinds.join(', ')}.` : '';
+  if (c.untrustedFlagged === true)
+    return {
+      kind: 'held',
+      label: 'Held: outside text',
+      title: [
+        'Not armed automatically — an operator must review it.',
+        ...reasons.map((r) => `• ${r}`),
+        read,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    };
+  return { kind: 'read', label: `Read: ${kinds.join(', ') || 'outside text'}`, title: read };
+}
+
 export function recSplitReason(reason: string | null | undefined): {
   code: string | null;
   detail: string;
@@ -526,3 +625,18 @@ export const REC_SOURCE_LABELS: Record<string, string> = {
   MonitorReview: 'Monitor review',
   StructureWatch: 'Structure watch',
 };
+
+/** A card's OCO partners as the shared OCO chip lists them ("#11 Buy Limit · Filed · watch Cancelled"). */
+export function recOcoChipPartners(
+  card: Pick<TradeRecommendationCardDto, 'ocoPartners'> | null | undefined,
+): OcoChipPartner[] {
+  return (card?.ocoPartners ?? []).map((p) => {
+    const kind = p.orderType ? p.orderType.replace(/^(Buy|Sell)/, '') : '';
+    const watch = p.monitorStatus ? ` · watch ${p.monitorStatus}` : '';
+    return {
+      id: p.id,
+      label: `${p.direction}${kind ? ' ' + kind : ''} · ${p.status}${watch}`,
+      ended: ocoLegEnded(p.monitorStatus) || ocoLegEnded(p.status),
+    };
+  });
+}

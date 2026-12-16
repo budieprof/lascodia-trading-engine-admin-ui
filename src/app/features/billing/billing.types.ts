@@ -192,3 +192,72 @@ export interface BillingFile {
   blob: Blob;
   fileName: string;
 }
+
+// ── Self-serve plans (Stripe Checkout + billing portal, or Paystack's payment page + manage page) ──
+
+/** One plan an organisation can be on (`GET billing/plans/public`, and `offers` of the subscription). */
+export interface PlanOffer {
+  slug: string;
+  name: string;
+  description: string | null;
+  /** In the currency's major unit (49 = $49). 0 = the free default plan. */
+  priceAmount: number;
+  currency: string | null;
+  interval: 'month' | 'year' | null;
+  /** A null limit is unlimited. */
+  maxTradingAccounts: number | null;
+  maxActiveEaInstances: number | null;
+  maxMembers: number | null;
+  maxStrategies: number | null;
+  isDefault: boolean;
+  isCurrent: boolean;
+}
+
+export type SubscriptionStatus =
+  | 'none'
+  | 'active'
+  | 'trialing'
+  | 'past_due'
+  | 'canceled'
+  | 'incomplete'
+  | 'unpaid';
+
+/** `GET tenant/billing/subscription` (`tenant.billing.read`). */
+export interface BillingSubscription {
+  selfServeEnabled: boolean;
+  currentPlan: { slug: string; name: string } | null;
+  status: SubscriptionStatus;
+  cancelAtPeriodEnd: boolean;
+  currentPeriodEndUtc: string | null;
+  /** The engine's own answer: the person may change the plan (the console also needs `tenant.billing.manage`). */
+  canManage: boolean;
+  hasBillingAccount: boolean;
+  offers: PlanOffer[];
+  /**
+   * The provider of the organisation's current / last subscription; null = never paid. Absent from engines older
+   * than Paystack support — `normaliseSubscription` fills it with null.
+   */
+  provider: BillingProvider | null;
+  /** Which provider a NEW checkout goes to (null when absent / unknown). */
+  checkoutProvider: BillingProvider | null;
+  /**
+   * A live subscription can change plan inside Manage billing (Stripe: yes; Paystack: no — its manage page only
+   * updates the card or cancels). Absent = true, today's Stripe behaviour.
+   */
+  canSwitchPlan: boolean;
+}
+
+export type BillingProvider = 'stripe' | 'paystack';
+
+/** `POST tenant/billing/paystack/confirm {reference}`: what became of a Paystack payment. */
+export type PaystackConfirmState = 'active' | 'processing' | 'not_paid' | 'failed';
+
+export interface PaystackConfirmation {
+  state: PaystackConfirmState;
+  message: string;
+}
+
+/** `POST tenant/billing/checkout` / `POST tenant/billing/portal`: where to send the browser. */
+export interface BillingRedirect {
+  url: string;
+}

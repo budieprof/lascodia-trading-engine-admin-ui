@@ -1,0 +1,117 @@
+// Market-data integrity panels: the few pieces iam-page.scss + md-sources-page.scss do not have. Each panel includes
+// all three (scoped to it); keep this file small — the component-style budget counts it per panel.
+
+.dot.bad {
+  color: var(--loss, #d70015);
+}
+.dot.bad::before {
+  background: var(--loss, #ff3b30);
+  opacity: 1;
+}
+.dot.info {
+  color: #0a84ff;
+}
+.dot.info::before {
+  background: #0a84ff;
+  opacity: 1;
+}
+.card-head .tone.bad {
+  background: var(--loss);
+  opacity: 1;
+}
+.card-head .count.bad {
+  color: var(--loss);
+}
+.notice {
+  margin: var(--space-3) var(--space-4) 0;
+}
+.lead {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  line-height: 1.5;
+}
+table.grid tr.detail > td {
+  background: var(--bg-primary);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+table.grid tr.detail table.grid th {
+  background: var(--bg-secondary);
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.kv {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: var(--text-sm);
+
+  dt {
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-tertiary);
+  }
+  dd {
+    margin: 2px 0 0;
+    font-variant-numeric: tabular-nums;
+  }
+}
+pre.json {
+  margin: 0;
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-tertiary);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.events {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+
+  time {
+    font-variant-numeric: tabular-nums;
+    color: var(--text-tertiary);
+    margin-right: var(--space-2);
+  }
+}
+.select-sm {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+.input-sm {
+  height: 32px;
+  width: 130px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-xs);
+}

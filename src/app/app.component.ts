@@ -13,7 +13,7 @@ import { ThemeService } from '@core/theme/theme.service';
     <router-outlet />
     <app-toast-container />
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [],
 })
 export class AppComponent {

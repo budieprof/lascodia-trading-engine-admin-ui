@@ -28,9 +28,11 @@ import type {
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
-import { Observable, Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
+import { Observable, Subject, Subscription, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
 import type { PagedData, PagerRequest } from '@core/api/api.types';
 import { structuralEqual } from '@core/signals/structural-equal';
+import { loadErrorMessage } from '@core/api/load-error';
+import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
 import { TableStateService } from './table-state.service';
 
 type SortDir = 'asc' | 'desc';
@@ -38,7 +40,7 @@ type SortDir = 'asc' | 'desc';
 @Component({
   selector: 'app-data-table',
   standalone: true,
-  imports: [AgGridAngular, FormsModule, NgTemplateOutlet, DecimalPipe],
+  imports: [AgGridAngular, FormsModule, NgTemplateOutlet, DecimalPipe, ErrorStateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="data-table-wrapper">
@@ -91,6 +93,18 @@ type SortDir = 'asc' | 'desc';
         </div>
       }
 
+      <!-- A failed read is never an empty one: with no rows the table shows the failure (the
+           engine's words + retry) instead of "No data found"; with rows from an earlier read it
+           keeps them and says they are stale. -->
+      @if (!loading() && shownError(); as err) {
+        @if (totalItems() > 0) {
+          <div class="table-error-banner" role="alert">
+            <span>Could not refresh: {{ err }} Showing the rows from the last successful read.</span>
+            <button type="button" class="table-error-retry" (click)="onRetry()">Retry</button>
+          </div>
+        }
+      }
+
       <div class="grid-wrapper" [class.hidden]="!loading() && totalItems() === 0">
         <ag-grid-angular
           class="ag-theme-alpine"
@@ -111,7 +125,15 @@ type SortDir = 'asc' | 'desc';
           style="width: 100%; height: 100%;"
         />
       </div>
-      @if (!loading() && totalItems() === 0) {
+      @if (!loading() && totalItems() === 0 && shownError(); as err) {
+        <app-error-state
+          class="table-error-state"
+          [title]="errorTitle()"
+          [message]="err"
+          retryLabel="Retry"
+          (retry)="onRetry()"
+        />
+      } @else if (!loading() && totalItems() === 0) {
         <div class="empty-state" role="status" aria-live="polite">
           <div class="empty-icon" aria-hidden="true">◌</div>
           <h3 class="empty-title">{{ emptyTitle() }}</h3>
@@ -296,6 +318,33 @@ type SortDir = 'asc' | 'desc';
         display: none;
       }
 
+      .table-error-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding: 8px 12px;
+        background: rgba(255, 59, 48, 0.08);
+        border-left: 3px solid var(--loss);
+        border-bottom: 1px solid var(--border);
+        font-size: var(--text-sm);
+        color: var(--text-primary);
+      }
+      .table-error-retry {
+        flex: none;
+        padding: 4px 12px;
+        border-radius: var(--radius-full);
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--text-primary);
+        font-size: var(--text-xs);
+        font-weight: var(--font-medium);
+        cursor: pointer;
+      }
+      .table-error-retry:hover {
+        background: var(--bg-tertiary);
+      }
+
       .empty-state {
         text-align: center;
         padding: var(--space-16) var(--space-8);
@@ -414,6 +463,16 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
   emptyTitle = input('No data found');
   emptyDescription = input<string | null>('Try adjusting your search or filters');
   selectable = input(false);
+  /**
+   * An error the PAGE knows about (e.g. the window a client-paginated table slices could not be
+   * read). It wins over the table's own fetch error. Either one replaces the empty state — a failed
+   * read must never render as "No data found".
+   */
+  error = input<string | null>(null);
+  /** Heading of the error state shown when there are no rows to fall back on. */
+  errorTitle = input('Could not load');
+  /** Emitted when the operator presses Retry; the table refetches by itself as well. */
+  retry = output<void>();
 
   // AG Grid v33 replaced the string `rowSelection` + `suppressRowClickSelection`
   // pair with an options object. Clicks never toggle selection in this app —
@@ -469,6 +528,10 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
   loading = signal(true);
   refreshing = signal(false);
   private hasLoadedOnce = false;
+  /** The last fetch failed (the engine's words); null after a successful fetch. */
+  readonly loadError = signal<string | null>(null);
+  /** The error to show: the page's own, else the table's last fetch failure. */
+  readonly shownError = computed(() => this.error() ?? this.loadError());
   totalItems = signal(0);
   currentPage = signal(1);
   pageSize = signal(25);
@@ -494,6 +557,14 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
   private gridApi?: GridApi;
   private search$ = new Subject<string>();
   private destroy$ = new Subject<void>();
+  /**
+   * The fetch in flight, and a sequence number for the latest one. Each loadData() cancels the
+   * previous request and ignores anything but the newest answer: a slow page-1 response arriving
+   * after a fast page-2 one (or after a search / account-scope change) used to overwrite the newer
+   * rows with the older ones.
+   */
+  private loadSub: Subscription | null = null;
+  private loadSeq = 0;
 
   totalPages = signal(1);
   startItem = signal(0);
@@ -579,10 +650,13 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
       sortDirection: sortDir === 'asc' || sortDir === 'desc' ? sortDir : undefined,
     };
 
-    this.fetchData()(params)
+    const seq = ++this.loadSeq;
+    this.loadSub?.unsubscribe();
+    const sub = this.fetchData()(params)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (result) => {
+          if (seq !== this.loadSeq) return;
           const totalPages = result.pager.pageNo || 1;
           // Guard against a stale out-of-range page: if the dataset shrank
           // below the current page (account-scope switch, a filter that
@@ -613,10 +687,13 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
           // that silently wiped the operator's selection every poll.
           if (rowsChanged) this.clearSelection();
           this.hasLoadedOnce = true;
+          this.loadError.set(null);
           this.loading.set(false);
           this.refreshing.set(false);
         },
-        error: () => {
+        error: (err: unknown) => {
+          if (seq !== this.loadSeq) return;
+          this.loadError.set(loadErrorMessage(err, 'The list could not be loaded.'));
           // Settle both flags, and keep whatever rows are already on screen —
           // a failed refresh must not blank a table the operator is reading.
           this.hasLoadedOnce = true;
@@ -624,6 +701,15 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
           this.refreshing.set(false);
         },
       });
+    // A synchronous source may already have answered (and even started a newer load from its
+    // page-snap branch): only remember this subscription while it is still the newest.
+    if (seq === this.loadSeq) this.loadSub = sub;
+  }
+
+  /** Retry from the error state / stale banner: tell the page, then refetch. */
+  onRetry(): void {
+    this.retry.emit();
+    this.loadData();
   }
 
   onGridReady(event: GridReadyEvent) {

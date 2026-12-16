@@ -8,11 +8,14 @@ import { NotificationService } from '@core/notifications/notification.service';
 import type { StrategyDto } from '@core/api/api.types';
 
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
+import { PaperTrackRecordComponent } from '../../components/paper-track-record.component';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import {
   FormFieldComponent,
   FormFieldControlDirective,
 } from '@shared/components/form-field/form-field.component';
+
+import { backfillCandidates } from './backfill-eligibility';
 
 @Component({
   selector: 'app-paper-trading-page',
@@ -25,6 +28,7 @@ import {
     DatePipe,
     FormFieldComponent,
     FormFieldControlDirective,
+    PaperTrackRecordComponent,
   ],
   template: `
     <div class="page">
@@ -33,39 +37,67 @@ import {
         subtitle="Simulated execution with no broker contact"
       />
 
-      <div class="status-card">
+      <!-- The engine-wide switch. On is the unusual state (live accounts stop trading), so it reads
+           amber, not green. -->
+      <section
+        class="status-card"
+        [class.on]="service.isPaperMode()"
+        aria-label="Engine paper mode"
+      >
         <div class="status-header">
-          <div class="status-text">
-            <span class="status-label">Paper Trading is</span>
-            <span
-              class="status-value"
-              [class.on]="service.isPaperMode()"
-              [class.off]="!service.isPaperMode()"
+          <div class="status-main">
+            <span class="status-kicker">Engine-wide paper mode</span>
+            <div class="status-text">
+              <span class="status-label">Paper Trading is</span>
+              <span
+                class="status-value"
+                [class.on]="service.isPaperMode()"
+                [class.off]="!service.isPaperMode()"
+              >
+                {{ service.isPaperMode() ? 'ENABLED' : 'DISABLED' }}
+              </span>
+              <span class="mode-pill" [class.on]="service.isPaperMode()">
+                {{ service.isPaperMode() ? 'Every order simulated' : 'Live trading' }}
+              </span>
+            </div>
+            @if (service.status()?.changedAt) {
+              <div class="changed-at">
+                Last changed {{ service.status()!.changedAt | date: 'd MMM yyyy, HH:mm:ss' }}
+              </div>
+            }
+          </div>
+          <div class="toggle-wrap">
+            <span class="toggle-caption">{{ service.isPaperMode() ? 'On' : 'Off' }}</span>
+            <button
+              type="button"
+              class="toggle-switch"
+              [class.active]="service.isPaperMode()"
+              [disabled]="busy()"
+              (click)="confirmToggle()"
+              role="switch"
+              [attr.aria-checked]="service.isPaperMode()"
+              aria-label="Engine paper mode"
             >
-              {{ service.isPaperMode() ? 'ENABLED' : 'DISABLED' }}
-            </span>
+              <span class="toggle-knob"></span>
+            </button>
           </div>
-          <button
-            type="button"
-            class="toggle-switch"
-            [class.active]="service.isPaperMode()"
-            [disabled]="busy()"
-            (click)="confirmToggle()"
-            role="switch"
-            [attr.aria-checked]="service.isPaperMode()"
-          >
-            <span class="toggle-knob"></span>
-          </button>
         </div>
-        @if (service.status()?.changedAt) {
-          <div class="changed-at">
-            Last changed: {{ service.status()!.changedAt | date: 'MMM d, yyyy HH:mm:ss' }}
-          </div>
-        }
-      </div>
+        <p class="explain">
+          <code>Engine:PaperMode</code> is the engine-wide switch: while it is on, EVERY order is
+          filled by a simulated broker and none reaches an MT5 account. It is
+          {{
+            service.isPaperMode()
+              ? 'on — live accounts are not trading'
+              : 'off — orders go to the live accounts through their EA instances'
+          }}. It is a trading-behaviour switch; strategies that are not yet trusted are paper-traded
+          on their own (below) without it.
+        </p>
+      </section>
 
-      <div class="backfill-card">
-        <h3 class="section-title">Backfill Simulated Executions</h3>
+      <app-paper-track-record />
+
+      <section class="backfill-card">
+        <h3 class="section-title">Backfill simulated executions</h3>
         <p class="muted">
           Replay historical candles through an approved strategy's signal pipeline to generate
           synthetic paper executions for TCA, slippage, and fill-quality analysis.
@@ -77,21 +109,32 @@ import {
             [control]="backfillForm.controls.strategyId"
           >
             <select appFormFieldControl formControlName="strategyId">
-              <option [ngValue]="null">Select a strategy…</option>
+              <option [ngValue]="null">
+                {{
+                  strategiesLoaded() && strategies().length === 0
+                    ? 'No approved strategy'
+                    : 'Select a strategy…'
+                }}
+              </option>
               @for (s of strategies(); track s.id) {
                 <option [ngValue]="s.id">{{ s.name }} ({{ s.symbol }} {{ s.timeframe }})</option>
               }
             </select>
           </app-form-field>
+          @if (listTruncated()) {
+            <p class="muted" data-testid="backfill-truncated">
+              Only the first {{ scanned() }} strategies were checked for approved ones.
+            </p>
+          }
           <button type="submit" class="btn btn-primary" [disabled]="busy() || backfillForm.invalid">
             @if (busy()) {
               <span class="spin"></span>
             } @else {
-              Trigger Backfill
+              Trigger backfill
             }
           </button>
         </form>
-      </div>
+      </section>
 
       <app-confirm-dialog
         [open]="showConfirm()"
@@ -109,176 +152,7 @@ import {
       />
     </div>
   `,
-  styles: [
-    `
-      .page {
-        padding: var(--space-2) 0;
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-5);
-      }
-      .status-card {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        padding: var(--space-8);
-        box-shadow: var(--shadow-sm);
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
-      }
-      .status-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-      .status-text {
-        display: flex;
-        align-items: baseline;
-        gap: var(--space-3);
-      }
-      .status-label {
-        font-size: var(--text-lg);
-        color: var(--text-secondary);
-        font-weight: var(--font-medium);
-      }
-      .status-value {
-        font-size: 32px;
-        font-weight: var(--font-semibold);
-        letter-spacing: var(--tracking-tight);
-      }
-      .status-value.on {
-        color: var(--profit);
-      }
-      .status-value.off {
-        color: var(--text-tertiary);
-      }
-      .changed-at {
-        font-size: var(--text-xs);
-        color: var(--text-tertiary);
-      }
-      .toggle-switch {
-        position: relative;
-        width: 64px;
-        height: 34px;
-        border-radius: 17px;
-        border: none;
-        background: #e5e5ea;
-        cursor: pointer;
-        transition: background 0.25s ease;
-        padding: 0;
-        flex-shrink: 0;
-      }
-      .toggle-switch:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-      .toggle-switch.active {
-        background: var(--profit);
-      }
-      .toggle-knob {
-        position: absolute;
-        top: 3px;
-        left: 3px;
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
-        background: white;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-        transition: transform 0.25s ease;
-      }
-      .toggle-switch.active .toggle-knob {
-        transform: translateX(30px);
-      }
-      .backfill-card {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        padding: var(--space-5);
-        box-shadow: var(--shadow-sm);
-      }
-      .section-title {
-        font-size: var(--text-base);
-        font-weight: var(--font-semibold);
-        margin: 0 0 var(--space-2);
-      }
-      .muted {
-        color: var(--text-secondary);
-        font-size: var(--text-sm);
-        margin: 0 0 var(--space-4);
-      }
-      .backfill-form {
-        display: flex;
-        gap: var(--space-3);
-        align-items: flex-end;
-        flex-wrap: wrap;
-      }
-      .field {
-        display: flex;
-        flex-direction: column;
-        min-width: 280px;
-        flex: 1 1 280px;
-      }
-      .field label {
-        font-size: var(--text-xs);
-        color: var(--text-secondary);
-        margin-bottom: var(--space-1);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        font-weight: var(--font-medium);
-      }
-      .input {
-        height: 36px;
-        padding: 0 var(--space-3);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-sm);
-        background: var(--bg-primary);
-        color: var(--text-primary);
-        font-size: var(--text-sm);
-        outline: none;
-      }
-      .input:focus {
-        border-color: var(--accent);
-      }
-      .btn {
-        height: 36px;
-        padding: 0 var(--space-4);
-        border-radius: var(--radius-full);
-        border: none;
-        font-size: var(--text-sm);
-        font-weight: var(--font-medium);
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: var(--space-1);
-      }
-      .btn-primary {
-        background: var(--accent);
-        color: white;
-      }
-      .btn-primary:hover:not(:disabled) {
-        background: var(--accent-hover);
-      }
-      .btn:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-      .spin {
-        width: 16px;
-        height: 16px;
-        border: 2px solid rgba(255, 255, 255, 0.3);
-        border-top-color: white;
-        border-radius: 50%;
-        animation: spin 0.6s linear infinite;
-      }
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-    `,
-  ],
+  styleUrl: './paper-trading-page.component.scss',
 })
 export class PaperTradingPageComponent implements OnInit {
   protected readonly service = inject(PaperTradingService);
@@ -289,7 +163,11 @@ export class PaperTradingPageComponent implements OnInit {
   readonly busy = signal(false);
   readonly showConfirm = signal(false);
   readonly pendingValue = signal(false);
+  /** Approved strategies only — what the backfill is for (U06). */
   readonly strategies = signal<StrategyDto[]>([]);
+  readonly strategiesLoaded = signal(false);
+  readonly scanned = signal(0);
+  readonly listTruncated = signal(false);
 
   readonly backfillForm = this.fb.nonNullable.group({
     strategyId: [null as number | null, Validators.required],
@@ -299,8 +177,14 @@ export class PaperTradingPageComponent implements OnInit {
     this.service.getStatus().subscribe({
       error: () => this.notifications.error('Failed to load paper-trading status'),
     });
-    this.strategiesService.list({ currentPage: 1, itemCountPerPage: 200 }).subscribe((res) => {
-      this.strategies.set(res.data?.data ?? []);
+    // The list endpoint has no lifecycle filter: read a wide page and keep the Approved ones.
+    const pageSize = 500;
+    this.strategiesService.list({ currentPage: 1, itemCountPerPage: pageSize }).subscribe((res) => {
+      const rows = res.data?.data ?? [];
+      this.strategies.set(backfillCandidates(rows));
+      this.scanned.set(rows.length);
+      this.listTruncated.set((res.data?.pager?.totalItemCount ?? rows.length) > rows.length);
+      this.strategiesLoaded.set(true);
     });
   }
 
@@ -318,6 +202,10 @@ export class PaperTradingPageComponent implements OnInit {
         this.showConfirm.set(false);
         if (res.status) {
           this.notifications.success(`Paper trading ${next ? 'enabled' : 'disabled'}`);
+        } else if (res.responseCode === '-202-approval') {
+          // Parked for a second operator — the approval interceptor already said so; the mode
+          // is unchanged until it is approved, so re-read it rather than claim either state.
+          this.service.getStatus().subscribe({ error: () => undefined });
         } else {
           this.notifications.error(res.message ?? 'Failed to toggle mode');
         }

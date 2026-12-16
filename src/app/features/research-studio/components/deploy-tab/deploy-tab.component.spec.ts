@@ -1,0 +1,260 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ɵresolveComponentResources as resolveComponentResources } from '@angular/core';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  type TestRequest,
+} from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+
+import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
+
+import { DeployTabComponent } from './deploy-tab.component';
+import type { ResearchStudyTrial } from '../../research-studio.types';
+import type { ResearchBinding, ResearchCandidate } from '../../types/deploy.types';
+
+const BASE = 'http://test/api/v1/lascodia-trading-engine/research-studio';
+const ok = <T>(data: T, message = 'Successful') => ({
+  data,
+  status: true,
+  message,
+  responseCode: '00',
+});
+const fail = (message: string, responseCode: string, data: unknown = null) => ({
+  data,
+  status: false,
+  message,
+  responseCode,
+});
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+function trial(id: number, extra: Partial<ResearchStudyTrial> = {}): ResearchStudyTrial {
+  return {
+    id,
+    researchStudyRunId: 41,
+    revisionNumber: 2,
+    key: `candidate/trees-${id}`,
+    featureSet: 'candidate',
+    learnerId: 'trees',
+    learnerType: 'Gbm',
+    trialKey: `tk${id}`,
+    reused: false,
+    pooledBrier: 0.21,
+    pooledBrierSkill: 0.03,
+    testRows: 400,
+    createdAtUtc: '2026-12-15T10:00:00Z',
+    metrics: null,
+    ...extra,
+  };
+}
+
+const CANDIDATE: ResearchCandidate = {
+  releaseId: 88,
+  trialId: 501,
+  studyId: 7,
+  revisionNumber: 2,
+  candidateKey: 'candidate/trees',
+  symbol: 'EURUSD',
+  timeframe: 'H1',
+  status: 'Building',
+  bundleHash: null,
+  digests: null,
+  runtimeContract: null,
+  featureContract: null,
+  model: null,
+  evaluationScope: null,
+  costs: null,
+  accountAssumptions: 'one position at a time',
+  observedBounds: null,
+  strategySources: [],
+  parity: null,
+  protocol: null,
+  knownLimitations: [],
+  unmetRequirements: ['The holdout is unspent: no final evaluation yet.'],
+};
+
+const SERVING: ResearchBinding = {
+  id: 61,
+  alias: 'eurusd-trend',
+  pineAlias: 'binding:eurusd-trend',
+  strategyId: null,
+  scope: 'org',
+  symbol: 'EURUSD',
+  timeframe: 'H1',
+  targetKey: 't',
+  outputs: {},
+  usage: 'Optional',
+  decisionThreshold: 0.6,
+  description: null,
+  isArchived: false,
+  version: 1,
+  createdBy: 'e2e',
+  createdAtUtc: '2026-12-15T10:00:00Z',
+  activePaper: null,
+  activeLive: null,
+  revisions: [
+    {
+      id: 9,
+      revisionNumber: 1,
+      phase: 'Paper',
+      kind: 'Qualification',
+      status: 'Active',
+      releaseId: 80,
+      trialId: 501,
+      bundleHash: 'b',
+      runtimeContract: 'c',
+      effectiveFromUtc: null,
+      effectiveToUtc: null,
+      predecessorRevisionId: null,
+      qualification: null,
+      replicaSummary: null,
+      reason: null,
+      createdBy: 'e2e',
+      createdAtUtc: '2026-12-15T10:00:00Z',
+      stageDeadlineUtc: null,
+      resolvedAtUtc: null,
+      replicas: [],
+    },
+  ],
+  replicas: [],
+};
+
+describe('DeployTabComponent (W6 candidates → bindings)', () => {
+  let fixture: ComponentFixture<DeployTabComponent>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+
+  function setup(
+    opts: { readOnly?: boolean; permissions?: string[]; trials?: ResearchStudyTrial[] } = {},
+  ): void {
+    TestBed.configureTestingModule({
+      imports: [DeployTabComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideAuthWithPermissions(
+          ...(opts.permissions ?? ['studio.read', 'studio.release', 'studio.bind']),
+        ),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(DeployTabComponent);
+    fixture.componentRef.setInput('studyId', 7);
+    fixture.componentRef.setInput('readOnly', opts.readOnly ?? false);
+    fixture.componentRef.setInput(
+      'trials',
+      opts.trials ?? [
+        trial(501),
+        trial(502, { learnerType: 'Ensemble', learnerId: 'ens:blend', key: 'candidate/ens:blend' }),
+      ],
+    );
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+  }
+
+  const req = (path: string, method = 'GET'): TestRequest =>
+    http.expectOne((r) => r.method === method && r.url.split('?')[0] === `${BASE}${path}`);
+  const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+  async function render(): Promise<void> {
+    await settle();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+  function confirmButton(label: string): HTMLButtonElement {
+    const b = [...el.querySelectorAll<HTMLButtonElement>('app-confirm-dialog button')].find((x) =>
+      x.textContent?.includes(label),
+    );
+    if (!b) throw new Error(`no "${label}" button in the confirm dialog`);
+    return b;
+  }
+
+  // JIT serves `styleUrl` SCSS unresolved: resolve it as empty (the specs check behaviour, not styles).
+  beforeEach(() => resolveComponentResources(() => Promise.resolve('')));
+
+  afterEach(() => http.verify());
+
+  it('lists only releasable trials (no ensembles) and the bindings serving this study', async () => {
+    setup();
+    expect(q('rs-panel-loading')).not.toBeNull();
+    req('/bindings').flush(ok([SERVING]));
+    await render();
+    const trials = q('rs-deploy-trials')!;
+    expect(trials.textContent).toContain('#501');
+    expect(trials.textContent).not.toContain('#502');
+    expect(q('rs-candidate-freeze-501')).not.toBeNull();
+    expect(q('rs-deploy-serving')!.textContent).toContain('binding:eurusd-trend');
+  });
+
+  it('freezes a candidate only through the confirm step and shows the unmet requirements first', async () => {
+    setup();
+    req('/bindings').flush(ok([]));
+    await render();
+    q('rs-candidate-freeze-501')!.click();
+    await render();
+    http.expectNone(`${BASE}/candidates`);
+    confirmButton('Freeze candidate').click();
+    await render();
+    const post = req('/candidates', 'POST');
+    expect(post.request.body).toEqual({ trialId: 501, symbol: null, bindingId: null });
+    post.flush(ok(CANDIDATE));
+    await render();
+    expect(q('rs-candidate-unmet')!.textContent).toContain('The holdout is unspent');
+  });
+
+  it('a refusal that carries the record shows the record and the engine’s sentence', async () => {
+    setup();
+    req('/bindings').flush(ok([]));
+    await render();
+    q('rs-candidate-freeze-501')!.click();
+    await render();
+    confirmButton('Freeze candidate').click();
+    req('/candidates', 'POST').flush(fail('The trial’s study is quarantined.', '-11', CANDIDATE));
+    await render();
+    expect(q('rs-candidate-error')!.textContent).toContain('quarantined');
+    expect(q('rs-candidate-unmet')).not.toBeNull();
+  });
+
+  it('a refusal without a record is an error, never an empty candidate', async () => {
+    setup();
+    req('/bindings').flush(ok([]));
+    await render();
+    q('rs-candidate-freeze-501')!.click();
+    await render();
+    confirmButton('Freeze candidate').click();
+    req('/candidates', 'POST').flush(
+      fail('Releases are disabled by a platform operator.', '-503'),
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    await render();
+    expect(q('rs-candidate-error')!.textContent).toContain('disabled by a platform operator');
+    expect(q('rs-candidate-unmet')).toBeNull();
+  });
+
+  it('offers no freeze in read-only mode (share recipient / quarantine) nor without studio.release', async () => {
+    setup({ readOnly: true });
+    req('/bindings').flush(ok([]));
+    await render();
+    expect(q('rs-candidate-freeze-501')).toBeNull();
+    expect(el.textContent).toContain('Read-only here');
+    TestBed.resetTestingModule();
+    setup({ permissions: ['studio.read'] });
+    req('/bindings').flush(ok([]));
+    await render();
+    expect(q('rs-candidate-freeze-501')).toBeNull();
+    expect(el.textContent).toContain('needs the studio.release permission');
+  });
+
+  it('says when there is no releasable trial, and shows a bindings refusal as an error', async () => {
+    setup({ trials: [] });
+    req('/bindings').flush(fail('The bindings could not be listed.', '-11'));
+    await render();
+    expect(q('rs-deploy-no-trials')).not.toBeNull();
+    expect(q('rs-panel-error')!.textContent).toContain('could not be listed');
+  });
+});

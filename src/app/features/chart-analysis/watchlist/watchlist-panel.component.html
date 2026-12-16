@@ -42,7 +42,13 @@
   </button>
 
   @if (listMenuOpen()) {
-    <div class="wl-menu wl-list-menu" (click)="$event.stopPropagation()">
+    <div
+      class="wl-menu wl-list-menu"
+      appClickBoundary
+      appModalA11y
+      [appModalA11yTrap]="false"
+      (dismiss)="closeMenus()"
+    >
       <div class="wl-menu-heading">Watchlists</div>
       @for (l of store.lists(); track l.id) {
         <button
@@ -88,7 +94,13 @@
     </div>
   }
   @if (moreMenuOpen()) {
-    <div class="wl-menu wl-more-menu" (click)="$event.stopPropagation()">
+    <div
+      class="wl-menu wl-more-menu"
+      appClickBoundary
+      appModalA11y
+      [appModalA11yTrap]="false"
+      (dismiss)="closeMenus()"
+    >
       <button type="button" (click)="newSection()" [disabled]="!editable()">Add section…</button>
       <button
         type="button"
@@ -101,7 +113,13 @@
     </div>
   }
   @if (columnsMenuOpen()) {
-    <div class="wl-menu wl-more-menu wl-columns-menu" (click)="$event.stopPropagation()">
+    <div
+      class="wl-menu wl-more-menu wl-columns-menu"
+      appClickBoundary
+      appModalA11y
+      [appModalA11yTrap]="false"
+      (dismiss)="closeMenus()"
+    >
       <div class="wl-menu-heading">Columns · saved with "{{ list()?.name }}"</div>
       @for (c of allColumns; track c.key) {
         <label class="wl-check" [title]="c.title">
@@ -122,7 +140,13 @@
 </header>
 
 @if (addOpen()) {
-  <div class="wl-add" (click)="$event.stopPropagation()">
+  <div
+    class="wl-add"
+    appClickBoundary
+    appModalA11y
+    [appModalA11yTrap]="false"
+    (dismiss)="addOpen.set(false)"
+  >
     <input
       #addInput
       type="search"
@@ -130,7 +154,6 @@
       [value]="addQuery()"
       (input)="addQuery.set($any($event.target).value)"
       (keydown.enter)="addFirstMatch()"
-      (keydown.escape)="addOpen.set(false)"
     />
     <ul>
       @for (c of addCandidates(); track c.symbol) {
@@ -263,7 +286,11 @@
             [class.drop-before]="
               dropTarget()?.sectionId === s.id && dropTarget()?.before === r.symbol
             "
+            tabindex="0"
+            [attr.aria-selected]="r.symbol === current().toUpperCase()"
             (click)="pick(r.symbol)"
+            (keydown.enter)="activateRow(r.symbol, $event)"
+            (keydown.space)="activateRow(r.symbol, $event)"
             (contextmenu)="openRowMenu(r, $event)"
             (dragstart)="onDragStart(r.symbol, $event)"
             (dragover)="onDragOver(s.id, r.symbol, $event)"
@@ -306,7 +333,7 @@
               @switch (c.key) {
                 @case ('last') {
                   @let t = tick()[r.symbol];
-                  @let parts = tickParts(r.last, r.digits, t?.prev ?? null);
+                  @let parts = tickParts(r.last, r.digits, t?.prev ?? null, r.fractionalPip);
                   <span
                     class="col-num wl-last"
                     [class.up]="t?.dir === 'up'"
@@ -346,17 +373,28 @@
                   }}</span>
                 }
                 @case ('spread') {
-                  <span class="col-num">{{
-                    r.spread === null ? '' : (r.spread | number: '1.1-1')
-                  }}</span>
+                  <span class="col-num" [title]="r.unitLabel"
+                    >{{ r.spread === null ? '' : (r.spread | number: '1.1-1') }}
+                    @if (r.spread !== null && r.unitLabel !== 'pips') {
+                      <small class="muted"> {{ unitShort(r.unitLabel) }}</small>
+                    }
+                  </span>
                 }
                 @case ('dayRange') {
-                  <span class="col-num">{{
-                    r.dayRange === null ? '' : (r.dayRange | number: '1.0-1')
-                  }}</span>
+                  <span class="col-num" [title]="r.unitLabel"
+                    >{{ r.dayRange === null ? '' : (r.dayRange | number: '1.0-1') }}
+                    @if (r.dayRange !== null && r.unitLabel !== 'pips') {
+                      <small class="muted"> {{ unitShort(r.unitLabel) }}</small>
+                    }
+                  </span>
                 }
                 @case ('adr') {
-                  <span class="col-num">{{ r.adr === null ? '' : (r.adr | number: '1.0-0') }}</span>
+                  <span class="col-num" [title]="r.unitLabel"
+                    >{{ r.adr === null ? '' : (r.adr | number: '1.0-0') }}
+                    @if (r.adr !== null && r.unitLabel !== 'pips') {
+                      <small class="muted"> {{ unitShort(r.unitLabel) }}</small>
+                    }
+                  </span>
                 }
                 @case ('adrUsed') {
                   <span class="col-num" [class.down]="(r.adrUsed ?? 0) >= 100">{{
@@ -447,7 +485,10 @@
     class="wl-menu wl-row-menu"
     [style.left.px]="m.x"
     [style.top.px]="m.y"
-    (click)="$event.stopPropagation()"
+    appClickBoundary
+    appModalA11y
+    [appModalA11yTrap]="false"
+    (dismiss)="closeMenus()"
   >
     <button type="button" (click)="pick(m.symbol); rowMenu.set(null)">Open {{ m.symbol }}</button>
     @if (rowBySymbol(m.symbol); as r) {
@@ -488,12 +529,7 @@
 }
 
 @if (alertFor(); as a) {
-  <dialog
-    #alertDialog
-    class="wl-alert-dialog"
-    (close)="alertFor.set(null)"
-    (click)="$event.stopPropagation()"
-  >
+  <dialog #alertDialog class="wl-alert-dialog" (close)="alertFor.set(null)" appClickBoundary>
     <app-chart-alert-form
       [symbol]="a.symbol"
       [timeframe]="timeframe() || '60'"
@@ -509,7 +545,7 @@
 
 @let d = detail();
 @let dt = tick()[d.symbol];
-@let dp = tickParts(d.row.last, d.row.digits, dt?.prev ?? null);
+@let dp = tickParts(d.row.last, d.row.digits, dt?.prev ?? null, d.row.fractionalPip);
 <section class="wl-details" aria-label="Symbol details">
   <div class="wl-d-head">
     @if (pairFlags(d.symbol)) {

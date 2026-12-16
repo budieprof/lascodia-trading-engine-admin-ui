@@ -80,8 +80,12 @@ interface ParsedAlert extends AlertDto {
  * (severity, alertType). The triage queue is overwhelmingly recurring
  * noise (one worker crash → 20 alerts; one MU drift → 30 alerts across
  * symbols). Grouping by `${severity}::${alertType}` collapses the wall
- * into ~10 distinct things to triage, each with bulk snooze/ack.
+ * into ~10 distinct things to triage, each with bulk snooze (browser-local).
  */
+/** What the 24h snooze is — and is not. */
+const LOCAL_SNOOZE_NOTE =
+  'Snoozed for 24h in this browser only — the alert stays active on the engine and for other operators.';
+
 interface IncidentGroup {
   key: string;
   severity: AlertSeverity;
@@ -223,8 +227,13 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
                 <button type="button" class="btn btn-ghost btn-xs" (click)="snooze(a.id, 60)">
                   1h
                 </button>
-                <button type="button" class="btn btn-accent btn-xs" (click)="acknowledge(a)">
-                  Ack
+                <button
+                  type="button"
+                  class="btn btn-accent btn-xs"
+                  (click)="acknowledge(a)"
+                  title="Hides it from this queue for 24 h in this browser only — the alert stays active on the engine and for everyone else"
+                >
+                  Snooze 24h (this browser)
                 </button>
               }
             </div>
@@ -627,14 +636,22 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
                   <div class="incident-list">
                     @for (g of incidentGroups(); track g.key) {
                       <article class="incident" [attr.data-sev]="g.severity">
-                        <header
-                          class="incident-head"
-                          (click)="toggleGroup(g.key)"
-                          [attr.aria-expanded]="isGroupOpen(g.key)"
-                        >
-                          <span class="incident-chev" [class.open]="isGroupOpen(g.key)"
-                            >&#9654;</span
+                        <header class="incident-head">
+                          <button
+                            class="incident-toggle"
+                            type="button"
+                            (click)="toggleGroup(g.key)"
+                            [attr.aria-label]="g.alertType + ' · ' + g.count + ' alerts'"
+                            [attr.aria-expanded]="isGroupOpen(g.key)"
                           >
+                            <span
+                              class="incident-chev"
+                              [class.open]="isGroupOpen(g.key)"
+                              aria-hidden="true"
+                            >
+                              &#9654;
+                            </span>
+                          </button>
                           <span class="sev-pill" [attr.data-sev]="g.severity">{{
                             g.severity
                           }}</span>
@@ -653,7 +670,7 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
                                 <button
                                   type="button"
                                   class="sym-chip"
-                                  (click)="filterBySymbol(s); $event.stopPropagation()"
+                                  (click)="filterBySymbol(s)"
                                   [title]="'Filter by ' + s"
                                 >
                                   {{ s }}
@@ -671,12 +688,7 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
                               trigger time not recorded
                             }
                           </span>
-                          <div
-                            class="incident-actions"
-                            (click)="$event.stopPropagation()"
-                            role="group"
-                            aria-label="Group actions"
-                          >
+                          <div class="incident-actions" role="group" aria-label="Group actions">
                             <button
                               type="button"
                               class="btn btn-ghost btn-xs"
@@ -698,8 +710,9 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
                               class="btn btn-accent btn-xs"
                               (click)="ackGroup(g)"
                               [disabled]="g.snoozedCount === g.count"
+                              title="Hides it from this queue for 24 h in this browser only — the alert stays active on the engine and for everyone else"
                             >
-                              Ack all
+                              Snooze all 24h (this browser)
                             </button>
                           </div>
                         </header>
@@ -764,8 +777,12 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
                                       >
                                         1h
                                       </button>
-                                      <button class="btn btn-accent btn-xs" (click)="ackRow(row)">
-                                        Ack
+                                      <button
+                                        class="btn btn-accent btn-xs"
+                                        (click)="ackRow(row)"
+                                        title="Hides it from this queue for 24 h in this browser only — the alert stays active on the engine and for everyone else"
+                                      >
+                                        Snooze 24h (this browser)
                                       </button>
                                     }
                                     @if (row.symbol) {
@@ -847,8 +864,12 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
                               <button class="btn btn-ghost btn-xs" (click)="snooze(a.id, 60)">
                                 1h
                               </button>
-                              <button class="btn btn-accent btn-xs" (click)="acknowledge(a)">
-                                Ack
+                              <button
+                                class="btn btn-accent btn-xs"
+                                (click)="acknowledge(a)"
+                                title="Hides it from this queue for 24 h in this browser only — the alert stays active on the engine and for everyone else"
+                              >
+                                Snooze 24h (this browser)
                               </button>
                             }
                             @if (a.symbol) {
@@ -1064,7 +1085,7 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
 
       .histogram {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(4px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(4px, 100%), 1fr));
         gap: 1px;
         height: 60px;
         align-items: end;
@@ -1368,7 +1389,7 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
         color: var(--text-primary);
       }
       /* Page-level action (Refresh): the same outline secondary button every
-         page uses. The solid accent style is reserved for Ack. */
+         page uses. The solid accent style is reserved for the 24h snooze. */
       .btn-secondary {
         height: 36px;
         padding: 0 var(--space-4);
@@ -1462,6 +1483,7 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
         background: var(--bg-secondary);
       }
       .incident-head {
+        position: relative;
         display: flex;
         align-items: center;
         gap: var(--space-2);
@@ -1486,6 +1508,27 @@ const SEVERITY_ORDER: Record<AlertSeverity, number> = {
       }
       .incident[data-sev='Info'] .incident-head {
         border-left-color: var(--border);
+      }
+      /* Stretch the native toggle over the header, behind its other actions. */
+      .incident-toggle {
+        display: flex;
+        background: none;
+        padding: 0;
+        border: 0;
+        cursor: pointer;
+      }
+      .incident-toggle::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+      }
+      .incident-toggle:focus-visible::after {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+      .incident-actions,
+      .incident-symbols button {
+        position: relative;
       }
       .incident-chev {
         font-size: 9px;
@@ -1662,7 +1705,7 @@ export class AlertTriagePageComponent {
   /**
    * Queue display mode. `grouped` (default) bucket alerts by
    * `severity × alertType` so 25 `WorkerFault` rows collapse to one
-   * incident card with bulk Snooze / Ack. `flat` shows every alert on
+   * incident card with bulk snoozes. `flat` shows every alert on
    * its own row for raw inspection.
    */
   protected readonly viewMode = signal<'grouped' | 'flat'>('grouped');
@@ -2235,13 +2278,14 @@ export class AlertTriagePageComponent {
     this.notify.success(`Snoozed for ${minutes} min`);
   }
 
+  /**
+   * A 24 h snooze kept in THIS browser. The engine has no acknowledge endpoint (the Alert entity
+   * has no acknowledged state), so this never tells the engine or another operator anything —
+   * it was labelled "Ack", which read as if it did.
+   */
   acknowledge(alert: AlertDto): void {
-    // The Alert entity doesn't have an explicit `AcknowledgedAt` column yet,
-    // so "acknowledge" is implemented as a 24h local snooze. When the engine
-    // ships server-side ack (a column + a PUT endpoint), this becomes a
-    // proper call and the local snooze becomes a redundant safety net.
-    this.snooze(alert.id, 60 * 24);
-    this.notify.info('Acknowledged locally (snoozed 24h). Engine-side ack pending.');
+    this.bulkSnooze([alert], 60 * 24);
+    this.notify.info(LOCAL_SNOOZE_NOTE);
   }
 
   // ── Linked alert actions ────────────────────────────────────────────
@@ -2311,6 +2355,8 @@ export class AlertTriagePageComponent {
         return 'not sent';
       case 'Retrying':
         return 'retrying';
+      case 'Queued':
+        return 'waiting for digest';
       default:
         return 'failed';
     }
@@ -2318,7 +2364,7 @@ export class AlertTriagePageComponent {
 
   // ── Group-level actions (grouped view) ──────────────────────────────
 
-  private bulkSnooze(alerts: ParsedAlert[], minutes: number): void {
+  private bulkSnooze(alerts: readonly Pick<AlertDto, 'id'>[], minutes: number): void {
     const until = Date.now() + minutes * 60 * 1000;
     const next = { ...this.snoozedUntil() };
     for (const a of alerts) next[a.id] = until;
@@ -2333,7 +2379,9 @@ export class AlertTriagePageComponent {
 
   ackGroup(g: IncidentGroup): void {
     this.bulkSnooze(g.alerts, 60 * 24);
-    this.notify.info(`Acknowledged ${g.count} ${g.alertType} alerts (snoozed 24h)`);
+    this.notify.info(
+      `Snoozed ${g.count} ${g.alertType} alerts for 24h in this browser only — they stay active on the engine.`,
+    );
   }
 
   /** Row-level actions cover every alert folded into the row, not just the newest. */
@@ -2350,8 +2398,8 @@ export class AlertTriagePageComponent {
     this.bulkSnooze(row.alerts, 60 * 24);
     this.notify.info(
       row.count === 1
-        ? 'Acknowledged locally (snoozed 24h). Engine-side ack pending.'
-        : `Acknowledged ${row.count} alerts (snoozed 24h). Engine-side ack pending.`,
+        ? LOCAL_SNOOZE_NOTE
+        : `Snoozed ${row.count} alerts for 24h in this browser only — they stay active on the engine.`,
     );
   }
 

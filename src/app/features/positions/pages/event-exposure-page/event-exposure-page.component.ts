@@ -12,7 +12,11 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 
-import { PositionsService, type EventExposureDto } from '@core/services/positions.service';
+import {
+  PositionsService,
+  type EventExposureDto,
+  type ExposedEventDto,
+} from '@core/services/positions.service';
 import { createPolledResource } from '@core/polling/polled-resource';
 
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
@@ -54,18 +58,22 @@ import { EmptyStateComponent } from '@shared/components/feedback/empty-state.com
         <a routerLink="/positions" class="btn btn-secondary">← Positions</a>
       </app-page-header>
 
-      <div class="filter-row">
-        <label>
-          Look ahead
-          <select [(ngModel)]="lookaheadHours">
-            <option [ngValue]="4">4 hours</option>
-            <option [ngValue]="8">8 hours</option>
-            <option [ngValue]="24">24 hours</option>
-            <option [ngValue]="72">3 days</option>
-            <option [ngValue]="168">7 days</option>
-          </select>
-        </label>
-        <label class="check">
+      <!-- Filter toolbar — venue-page family: segmented look-ahead pills and a
+           toggle chip for medium-impact releases. -->
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="Look ahead">
+          @for (o of lookaheadOptions; track o.hours) {
+            <button
+              type="button"
+              [class.on]="lookaheadHours() === o.hours"
+              [attr.aria-pressed]="lookaheadHours() === o.hours"
+              (click)="lookaheadHours.set(o.hours)"
+            >
+              {{ o.label }}
+            </button>
+          }
+        </div>
+        <label class="toggle" [class.on]="includeMedium()">
           <input type="checkbox" [(ngModel)]="includeMedium" />
           Include medium impact
         </label>
@@ -84,27 +92,53 @@ import { EmptyStateComponent } from '@shared/components/feedback/empty-state.com
         />
       } @else if (data(); as d) {
         <div class="kpi-strip">
-          <app-metric-card label="Open positions" [value]="d.openPositionCount" />
+          <app-metric-card
+            label="Open positions"
+            [value]="d.openPositionCount"
+            [dotColor]="d.openPositionCount > 0 ? '#0071E3' : '#8E8E93'"
+            caption="In the selected scope"
+          />
+          <app-metric-card
+            label="Releases ahead"
+            [value]="d.events.length"
+            [dotColor]="d.events.length > 0 ? '#FF9500' : '#8E8E93'"
+            caption="With positions across them"
+          />
           <app-metric-card
             label="Exposed to a release"
             [value]="d.exposedPositionCount"
-            [dotColor]="d.exposedPositionCount > 0 ? 'var(--warn)' : undefined"
+            [dotColor]="d.exposedPositionCount > 0 ? '#FF9500' : '#8E8E93'"
+            caption="Positions spanning one"
           />
-          <app-metric-card label="Exposed lots" [value]="d.exposedLots" />
+          <app-metric-card
+            label="Exposed lots"
+            [value]="d.exposedLots"
+            [dotColor]="d.exposedLots > 0 ? '#FF9500' : '#8E8E93'"
+            caption="Volume across releases"
+          />
           <app-metric-card
             label="Unrealised on exposed"
             [value]="d.exposedUnrealizedPnL"
             format="currency"
             [colorByValue]="true"
+            caption="Open P&L at risk"
           />
           <app-metric-card
             label="Without a stop"
             [value]="unprotectedTotal()"
-            [dotColor]="unprotectedTotal() > 0 ? 'var(--danger)' : undefined"
+            [dotColor]="unprotectedTotal() > 0 ? '#FF3B30' : '#8E8E93'"
+            caption="Summed per release"
           />
         </div>
 
-        <p class="basis">{{ d.basis }}</p>
+        <!-- The engine's caveat, verbatim (see the class comment) — a quiet note, not a wall of text. -->
+        <aside class="basis" aria-label="How to read this page">
+          <span class="basis-icon" aria-hidden="true">i</span>
+          <div>
+            <span class="basis-title">How to read this</span>
+            <p>{{ d.basis }}</p>
+          </div>
+        </aside>
 
         @if (d.events.length === 0) {
           <app-empty-state
@@ -116,208 +150,173 @@ import { EmptyStateComponent } from '@shared/components/feedback/empty-state.com
             "
           />
         } @else {
+          <div class="ev-list-head">
+            <h3>Releases ahead</h3>
+            <span class="count">{{ d.events.length }}</span>
+            <span class="hint"
+              >soonest first · each table lists the open positions sitting across it</span
+            >
+          </div>
           @for (ev of d.events; track ev.eventId) {
-            <div class="data-table-card">
-              <div class="board-head">
-                <div class="ev-title">
-                  <span class="ccy">{{ ev.currency }}</span>
-                  <strong>{{ ev.title }}</strong>
-                  <span class="impact" [class.high]="ev.impact === 'High'">{{ ev.impact }}</span>
-                  @if (!ev.hasConsensus) {
-                    <span
-                      class="no-consensus"
-                      title="No consensus forecast is published, so this release cannot be read in surprise terms at all."
-                      >no consensus</span
-                    >
-                  }
-                </div>
-                <div class="ev-meta">
-                  <span class="countdown" [class.imminent]="ev.minutesUntil <= 60">
-                    in {{ formatCountdown(ev.minutesUntil) }}
-                  </span>
-                  <span>{{ ev.scheduledAtUtc | date: 'MMM d HH:mm' : 'UTC' }} UTC</span>
-                  <span
-                    >{{ ev.positionCount }} position(s) ·
-                    {{ ev.totalLots | number: '1.0-2' }} lots</span
+            <section
+              class="ev-card"
+              [class.imminent]="ev.minutesUntil <= 60"
+              [attr.aria-label]="ev.currency + ' ' + ev.title"
+            >
+              <header class="ev-head">
+                <div class="ev-when" [class.imminent]="ev.minutesUntil <= 60">
+                  <span class="ev-in">in</span>
+                  <span class="ev-countdown">{{ formatCountdown(ev.minutesUntil) }}</span>
+                  <span class="ev-at"
+                    >{{ ev.scheduledAtUtc | date: 'EEE MMM d · HH:mm' : 'UTC' }} UTC</span
                   >
-                  @if (ev.unprotectedPositionCount > 0) {
-                    <span class="danger">{{ ev.unprotectedPositionCount }} without a stop</span>
-                  }
                 </div>
-              </div>
-
-              <table class="board-table">
-                <thead>
-                  <tr>
-                    <th>Position</th>
-                    <th>Symbol</th>
-                    <th>Dir</th>
-                    <th class="num">Lots</th>
-                    <th class="num">Unrealised</th>
-                    <th class="num">Age</th>
-                    <th>Stop</th>
-                    <th class="num">Acct</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (p of ev.positions; track p.positionId) {
-                    <tr [class.unprotected]="!p.hasStopLoss">
-                      <td>
-                        <a [routerLink]="['/positions', p.positionId]">#{{ p.positionId }}</a>
-                      </td>
-                      <td>{{ p.symbol }}</td>
-                      <td>{{ p.direction }}</td>
-                      <td class="num">{{ p.lots | number: '1.0-2' }}</td>
-                      <td
-                        class="num"
-                        [class.neg]="p.unrealizedPnL < 0"
-                        [class.pos]="p.unrealizedPnL > 0"
+                <div class="ev-main">
+                  <div class="ev-title">
+                    <span class="ccy">{{ ev.currency }}</span>
+                    <strong>{{ ev.title }}</strong>
+                    <span class="impact" [class.high]="ev.impact === 'High'">{{ ev.impact }}</span>
+                    @if (!ev.hasConsensus) {
+                      <span
+                        class="impact"
+                        title="No consensus forecast is published, so this release cannot be read in surprise terms at all."
+                        >no consensus</span
                       >
-                        {{ p.unrealizedPnL | number: '1.2-2' }}
-                      </td>
-                      <td class="num">{{ formatCountdown(p.ageMinutes) }}</td>
-                      <td>
-                        @if (p.hasStopLoss) {
-                          {{ p.stopLoss }}
-                        } @else {
-                          <span class="danger">none</span>
-                        }
-                      </td>
-                      <td class="num">{{ p.tradingAccountId }}</td>
+                    }
+                  </div>
+                  <div class="ev-facts">
+                    <span
+                      >Forecast <b>{{ ev.forecast ?? '—' }}</b></span
+                    >
+                    <span
+                      >Previous <b>{{ ev.previous ?? '—' }}</b></span
+                    >
+                  </div>
+                  <div
+                    class="ev-track"
+                    [title]="
+                      'Release lands ' +
+                      windowShare(ev.minutesUntil) +
+                      '% of the way into the ' +
+                      lookaheadLabel() +
+                      ' window'
+                    "
+                  >
+                    <span
+                      class="ev-track-fill"
+                      [style.width.%]="windowShare(ev.minutesUntil)"
+                    ></span>
+                  </div>
+                </div>
+                <dl class="ev-sum">
+                  <div>
+                    <dt>Positions</dt>
+                    <dd>{{ ev.positionCount }}</dd>
+                  </div>
+                  <div>
+                    <dt>Lots</dt>
+                    <dd>{{ ev.totalLots | number: '1.0-2' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Unrealised</dt>
+                    <dd
+                      [class.pos]="ev.totalUnrealizedPnL > 0"
+                      [class.neg]="ev.totalUnrealizedPnL < 0"
+                    >
+                      {{ ev.totalUnrealizedPnL | number: '1.2-2' }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Without a stop</dt>
+                    <dd [class.neg]="ev.unprotectedPositionCount > 0">
+                      {{ ev.unprotectedPositionCount }}
+                    </dd>
+                  </div>
+                </dl>
+              </header>
+
+              <div class="table-wrap">
+                <table class="ev-table">
+                  <thead>
+                    <tr>
+                      <th>Position</th>
+                      <th>Account</th>
+                      <th>Symbol</th>
+                      <th>Side</th>
+                      <th class="num">Lots</th>
+                      <th class="num">Unrealised</th>
+                      <th class="num">Stop</th>
+                      <th class="num">Target</th>
+                      <th class="num">Open for</th>
                     </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    @for (p of ev.positions; track p.positionId) {
+                      <tr [class.unprotected]="!p.hasStopLoss">
+                        <td>
+                          <a class="mono" [routerLink]="['/positions', p.positionId]"
+                            >#{{ p.positionId }}</a
+                          >
+                        </td>
+                        <td class="mono dim">#{{ p.tradingAccountId }}</td>
+                        <td class="strong">{{ p.symbol }}</td>
+                        <td>
+                          <span
+                            class="side"
+                            [class.long]="isLong(p.direction)"
+                            [class.short]="!isLong(p.direction)"
+                            >{{ p.direction }}</span
+                          >
+                        </td>
+                        <td class="num">{{ p.lots | number: '1.0-2' }}</td>
+                        <td
+                          class="num strong"
+                          [class.neg]="p.unrealizedPnL < 0"
+                          [class.pos]="p.unrealizedPnL > 0"
+                        >
+                          {{ p.unrealizedPnL | number: '1.2-2' }}
+                        </td>
+                        <td class="num mono">
+                          @if (p.hasStopLoss) {
+                            {{ price(p.stopLoss, ev, p.symbol) }}
+                          } @else {
+                            <span class="no-stop">none</span>
+                          }
+                        </td>
+                        <td class="num mono dim">{{ price(p.takeProfit, ev, p.symbol) }}</td>
+                        <td
+                          class="num dim"
+                          [title]="
+                            'Opened ' + (p.openedAtUtc | date: 'yyyy-MM-dd HH:mm' : 'UTC') + ' UTC'
+                          "
+                        >
+                          {{ formatCountdown(p.ageMinutes) }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
           }
         }
       }
     </div>
   `,
-  styles: [
-    `
-      /* No global .btn-secondary exists (styles.scss only adds the press feel), so
-         "← Positions" rendered as bare text. Same pill as Signal exits. */
-      .btn {
-        height: 36px;
-        padding: 0 var(--space-4);
-        border-radius: var(--radius-full);
-        font-size: var(--text-sm);
-        font-weight: var(--font-medium);
-        display: inline-flex;
-        align-items: center;
-        text-decoration: none;
-      }
-      .btn-secondary {
-        background: var(--bg-secondary);
-        color: var(--text-primary);
-        border: 1px solid var(--border);
-      }
-      .btn-secondary:hover {
-        background: var(--bg-tertiary);
-      }
-      .filter-row {
-        display: flex;
-        gap: 1rem;
-        align-items: center;
-        flex-wrap: wrap;
-        margin-bottom: 1rem;
-      }
-      .filter-row label {
-        display: flex;
-        gap: 0.4rem;
-        align-items: center;
-        font-size: 0.875rem;
-      }
-      .filter-row .stamp {
-        margin-left: auto;
-        font-size: 0.8125rem;
-        opacity: 0.65;
-      }
-      /* Standard stat-tile grid: five numbers were rendering as five stacked
-         full-width cards (~650px) because this rule was missing. */
-      .kpi-strip {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-        gap: var(--space-2);
-        align-items: start;
-        margin-bottom: var(--space-3);
-      }
-      .basis {
-        font-size: 0.8125rem;
-        line-height: 1.5;
-        opacity: 0.75;
-        margin: 0.75rem 0 1.5rem;
-        max-width: 90ch;
-      }
-      .data-table-card {
-        margin-bottom: 1.25rem;
-      }
-      .board-head {
-        display: flex;
-        justify-content: space-between;
-        gap: 1rem;
-        flex-wrap: wrap;
-        align-items: baseline;
-      }
-      .ev-title {
-        display: flex;
-        gap: 0.5rem;
-        align-items: baseline;
-        flex-wrap: wrap;
-      }
-      .ev-meta {
-        display: flex;
-        gap: 1rem;
-        flex-wrap: wrap;
-        font-size: 0.8125rem;
-        opacity: 0.8;
-      }
-      .ccy {
-        font-weight: 600;
-        opacity: 0.7;
-      }
-      .impact,
-      .no-consensus {
-        font-size: 0.6875rem;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        padding: 0.1rem 0.4rem;
-        border-radius: 3px;
-        border: 1px solid currentColor;
-        opacity: 0.7;
-      }
-      .impact.high {
-        color: var(--warn, #d08700);
-        opacity: 1;
-      }
-      .countdown.imminent {
-        color: var(--warn, #d08700);
-        font-weight: 600;
-      }
-      .danger {
-        color: var(--danger, #c0392b);
-      }
-      .num {
-        text-align: right;
-        font-variant-numeric: tabular-nums;
-      }
-      td.pos {
-        color: var(--success, #1a7f37);
-      }
-      td.neg {
-        color: var(--danger, #c0392b);
-      }
-      tr.unprotected td {
-        background: color-mix(in srgb, var(--danger, #c0392b) 6%, transparent);
-      }
-    `,
-  ],
+  styleUrl: './event-exposure-page.component.scss',
 })
 export class EventExposurePageComponent {
   private readonly positions = inject(PositionsService);
 
   protected readonly lookaheadHours = signal(24);
+  /** Same choices the old select offered. */
+  protected readonly lookaheadOptions = [
+    { hours: 4, label: '4h' },
+    { hours: 8, label: '8h' },
+    { hours: 24, label: '24h' },
+    { hours: 72, label: '3d' },
+    { hours: 168, label: '7d' },
+  ];
   protected readonly includeMedium = signal(false);
 
   protected readonly resource = createPolledResource<EventExposureDto | null>(
@@ -359,6 +358,41 @@ export class EventExposurePageComponent {
       this.includeMedium();
       untracked(() => this.resource.refresh());
     });
+  }
+
+  protected readonly lookaheadLabel = computed(
+    () =>
+      this.lookaheadOptions.find((o) => o.hours === this.lookaheadHours())?.label ??
+      `${this.lookaheadHours()}h`,
+  );
+
+  /** How far into the look-ahead window the release lands, 0–100 (the bar under its title). */
+  protected windowShare(minutesUntil: number): number {
+    const total = this.lookaheadHours() * 60;
+    return total > 0 ? Math.round(Math.min(100, Math.max(2, (minutesUntil / total) * 100))) : 0;
+  }
+
+  /**
+   * A stop / target with as many decimals as the most precise price of that symbol in the release,
+   * so "1.119" and "1.11909" line up as "1.11900" and "1.11909".
+   */
+  protected price(v: number | null, ev: ExposedEventDto, symbol: string): string {
+    if (v === null || !Number.isFinite(v)) return '—';
+    const decimals = (x: number | null) =>
+      x === null ? 0 : (String(x).split('.')[1] ?? '').length;
+    const places = Math.min(
+      6,
+      Math.max(
+        ...ev.positions
+          .filter((p) => p.symbol === symbol)
+          .flatMap((p) => [decimals(p.stopLoss), decimals(p.takeProfit)]),
+      ),
+    );
+    return v.toFixed(places);
+  }
+
+  protected isLong(direction: string): boolean {
+    return /^(long|buy)$/i.test(direction);
   }
 
   protected formatCountdown(minutes: number): string {

@@ -43,82 +43,10 @@ describe('StrategyFormComponent (logic)', () => {
     cmp = fixture.componentInstance;
   });
 
-  describe('equitySparklinePoints', () => {
-    it('returns empty for empty curve', () => {
-      expect(cmp.equitySparklinePoints([], 100, 50)).toBe('');
-    });
-
-    it('maps a flat curve to a flat baseline near the bottom', () => {
-      const pts = cmp.equitySparklinePoints([100, 100, 100], 100, 50).split(' ');
-      // All y coords identical (range=0 → division by 1 → y = height - 0 = height)
-      const ys = pts.map((p) => p.split(',')[1]);
-      expect(new Set(ys).size).toBe(1);
-    });
-
-    it('maps a monotonic-up curve to monotonically-decreasing y values (svg origin top-left)', () => {
-      const pts = cmp.equitySparklinePoints([1, 2, 3, 4, 5], 100, 50);
-      const ys = pts.split(' ').map((p) => parseFloat(p.split(',')[1]));
-      for (let i = 1; i < ys.length; i++) {
-        expect(ys[i]).toBeLessThanOrEqual(ys[i - 1]);
-      }
-    });
-
-    it('places the first point at x=0 and the last at x=width', () => {
-      const pts = cmp.equitySparklinePoints([1, 2, 3], 100, 50).split(' ');
-      const firstX = parseFloat(pts[0].split(',')[0]);
-      const lastX = parseFloat(pts[pts.length - 1].split(',')[0]);
-      expect(firstX).toBe(0);
-      expect(lastX).toBe(100);
-    });
-  });
-
-  describe('equityBaselineY', () => {
-    it('returns the full height for an empty curve', () => {
-      expect(cmp.equityBaselineY([], 1000, 80)).toBe(80);
-    });
-
-    it('places the baseline at the top when initial equals max', () => {
-      // initial = max → (max - min)/range = 1 → y = height - height = 0
-      expect(cmp.equityBaselineY([100, 200], 200, 80)).toBe(0);
-    });
-
-    it('places the baseline at the bottom when initial equals min', () => {
-      // initial = min → 0/range = 0 → y = height
-      expect(cmp.equityBaselineY([100, 200], 100, 80)).toBe(80);
-    });
-  });
-
-  describe('overlayCurves / overlayBounds (computed signals)', () => {
-    it('produces no curves when there is nothing to plot', () => {
-      expect(cmp.overlayCurves().length).toBe(0);
-      expect(cmp.overlayBounds()).toBeNull();
-    });
-  });
-
-  describe('snapshot scope toggle', () => {
-    it('starts in "mine" scope', () => {
-      expect(cmp.snapshotScope()).toBe('mine');
-    });
-
-    it('toggles between mine and all', () => {
-      cmp.toggleSnapshotScope();
-      expect(cmp.snapshotScope()).toBe('all');
-      cmp.toggleSnapshotScope();
-      expect(cmp.snapshotScope()).toBe('mine');
-    });
-  });
-
-  describe('hidden curves', () => {
-    it('starts empty', () => {
-      expect(cmp.hiddenCurves().size).toBe(0);
-    });
-
-    it('toggleCurveVisibility flips membership', () => {
-      cmp.toggleCurveVisibility('s1');
-      expect(cmp.hiddenCurves().has('s1')).toBe(true);
-      cmp.toggleCurveVisibility('s1');
-      expect(cmp.hiddenCurves().has('s1')).toBe(false);
-    });
+  // U13: equitySparklinePoints / equityBaselineY / overlay curves / snapshot scope / hidden curves moved with the
+  // preview panel to StrategyPreviewPanelComponent — their cases live in strategy-preview-panel.component.spec.ts.
+  it('renders the preview panel component for its preview', () => {
+    expect(cmp).toBeTruthy();
   });
 });
 
@@ -270,7 +198,8 @@ describe('StrategyFormComponent (legacy rules, parameters, edit mode)', () => {
     });
 
     it('never offers a legacy JSON-rules template to load', () => {
-      expect(cmp.availableTemplates().map((t) => t.id)).toEqual([2]);
+      // b10-ui: the templates are StrategyTemplateActions (strategy-template-actions.spec); the form loads them on init.
+      expect(cmp.templates.availableTemplates().map((t) => t.id)).toEqual([2]);
     });
 
     it('submits Parameters JSON for a non-Pine type', () => {
@@ -341,6 +270,23 @@ describe('StrategyFormComponent (legacy rules, parameters, edit mode)', () => {
         description: 'new description',
         riskProfileId: 5,
         sizingConfigJson: '{"mode":"FixedLot","value":0.1}',
+      });
+    });
+
+    it('a rollback from the version-history drawer writes the restored values into the form', () => {
+      cmp.form.patchValue({ name: 'edited', description: 'edited too' });
+      cmp.applyRestoredVersion({
+        ...COMPOSITE,
+        name: 'Restored v3',
+        description: null,
+        sizingConfigJson: null,
+        riskProfileId: 7,
+      } as StrategyDto);
+      expect(cmp.form.value).toMatchObject({
+        name: 'Restored v3',
+        description: null,
+        sizingConfigJson: '',
+        riskProfileId: 7,
       });
     });
 

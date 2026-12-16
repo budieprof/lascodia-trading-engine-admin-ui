@@ -12,7 +12,7 @@ import {
   selector: 'app-status-pill-story-host',
   standalone: true,
   imports: [StatusPillCellComponent],
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<app-status-pill-cell #cell />`,
 })
 class StatusPillStoryHostComponent implements AfterViewInit {

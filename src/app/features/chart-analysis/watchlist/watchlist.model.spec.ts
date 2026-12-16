@@ -10,6 +10,7 @@ import {
   locate,
   moveSymbol,
   neighbour,
+  plausibleQuote,
   nextSort,
   removeSection,
   removeSymbol,
@@ -61,6 +62,23 @@ const quote = (over: Partial<WatchQuote> = {}): WatchQuote => ({
 });
 
 describe('watchlist model', () => {
+  it('UI07: an FX row speaks pips with a fractional pip; a crypto row speaks points, whole digits, no FX sessions', () => {
+    const fx = rowFor({ symbol: 'EURUSD', flag: null }, 'a', quote({ marketOpen: true }), 1.05, 1.04, 5);
+    expect(fx.unitLabel).toBe('pips');
+    expect(fx.fractionalPip).toBe(true);
+    const btc = rowFor(
+      { symbol: 'BTC-USD', flag: null },
+      'a',
+      quote({ digits: 5, pipSize: undefined, marketOpen: true }),
+      undefined,
+      undefined,
+      5,
+    );
+    expect(btc.unitLabel).toBe('points');
+    expect(btc.fractionalPip).toBe(false);
+    expect(['Open', 'Closed']).toContain(btc.session);
+  });
+
   it('computes change against the previous close, preferring the live tick', () => {
     const r = rowFor({ symbol: 'EURUSD', flag: null }, 'a', quote(), 1.05, 1.04, 5);
     expect(r.last).toBe(1.05);
@@ -78,6 +96,24 @@ describe('watchlist model', () => {
     expect(flat.last).toBe(1.1);
     expect(flat.change).toBeNull();
     expect(flat.tick).toBeNull();
+  });
+
+  it('ignores a live bid that is implausible against its live ask (corrupt broker feed)', () => {
+    // MetaQuotes-Demo, 2026-10-27: USDCHF bid 0.00013 against ask 0.83.
+    const bad = rowFor({ symbol: 'USDCHF', flag: null }, 'a', quote({ last: 0.83, bid: 0.83, ask: 0.8301 }), 0.00013, 0.83, 5, {
+      liveAsk: 0.83012,
+    });
+    expect(bad.last).toBe(0.83);
+    expect(bad.bid).toBe(0.83);
+    expect(bad.ask).toBe(0.8301); // the live pair is dropped together
+    expect(bad.tick).toBeNull();
+    // A crossed pair (bid 48356 / ask 0.006) is dropped too; a sane live pair still wins.
+    expect(rowFor({ symbol: 'USDJPY', flag: null }, 'a', quote({ last: 151 }), 48356.197, undefined, 3, { liveAsk: 0.006 }).last).toBe(151);
+    expect(rowFor({ symbol: 'EURUSD', flag: null }, 'a', quote(), 1.1002, 1.1, 5, { liveAsk: 1.1003 }).last).toBe(1.1002);
+    // XAUUSD at rollover (1.05% wide) is real.
+    expect(plausibleQuote(2650, 2678)).toBe(true);
+    expect(plausibleQuote(1.10304, 1.13341)).toBe(false);
+    expect(plausibleQuote(1.1, undefined)).toBe(true);
   });
 
   it('sorts with nulls last and cycles headers like TradingView', () => {
@@ -132,10 +168,13 @@ describe('watchlist model', () => {
   });
 
   it('splits the fractional pip and navigates', () => {
-    expect(splitPrice(1.12848, 5)).toEqual(['1.1284', '8']);
-    expect(splitPrice(157.985, 3)).toEqual(['157.98', '5']);
-    expect(splitPrice(4170.37, 2)).toEqual(['4170.37', '']);
-    expect(splitPrice(null, 5)).toEqual(['—', '']);
+    expect(splitPrice(1.12848, 5, true)).toEqual(['1.1284', '8']);
+    expect(splitPrice(157.985, 3, true)).toEqual(['157.98', '5']);
+    expect(splitPrice(4170.37, 2, true)).toEqual(['4170.37', '']);
+    expect(splitPrice(null, 5, true)).toEqual(['—', '']);
+    // UI07: only FX has a fractional pip — a 5-decimal crypto or a 3-decimal index is drawn whole.
+    expect(splitPrice(0.12345, 5, false)).toEqual(['0.12345', '']);
+    expect(splitPrice(5012.125, 3, false)).toEqual(['5012.125', '']);
     expect(neighbour(['A', 'B', 'C'], 'B', 1)).toBe('C');
     expect(neighbour(['A', 'B', 'C'], 'A', -1)).toBeNull();
     expect(neighbour(['A', 'B'], 'Z', 1)).toBe('A');
@@ -234,22 +273,22 @@ describe('watchlist model', () => {
 
 describe('tickParts (TradingView colours the digits a tick changed)', () => {
   it('colours from the first changed digit to the end, the small pip included', () => {
-    expect(tickParts(1.11973, 5, 1.11881)).toEqual({ head: '1.11', changed: '97', pip: '3', pipChanged: true });
-    expect(tickParts(1.11973, 5, 1.11981)).toEqual({ head: '1.119', changed: '7', pip: '3', pipChanged: true });
-    expect(tickParts(158.27, 3, 158.262)).toEqual({ head: '158.2', changed: '7', pip: '0', pipChanged: true });
+    expect(tickParts(1.11973, 5, 1.11881, true)).toEqual({ head: '1.11', changed: '97', pip: '3', pipChanged: true });
+    expect(tickParts(1.11973, 5, 1.11981, true)).toEqual({ head: '1.119', changed: '7', pip: '3', pipChanged: true });
+    expect(tickParts(158.27, 3, 158.262, true)).toEqual({ head: '158.2', changed: '7', pip: '0', pipChanged: true });
   });
 
   it('colours only the small pip when only it changed', () => {
-    expect(tickParts(1.12344, 5, 1.12341)).toEqual({ head: '1.1234', changed: '', pip: '4', pipChanged: true });
+    expect(tickParts(1.12344, 5, 1.12341, true)).toEqual({ head: '1.1234', changed: '', pip: '4', pipChanged: true });
   });
 
   it('colours nothing before the first tick or when the price is unchanged', () => {
-    expect(tickParts(1.12344, 5, null)).toEqual({ head: '1.1234', changed: '', pip: '4', pipChanged: false });
-    expect(tickParts(1.12344, 5, 1.12344)).toEqual({ head: '1.1234', changed: '', pip: '4', pipChanged: false });
+    expect(tickParts(1.12344, 5, null, true)).toEqual({ head: '1.1234', changed: '', pip: '4', pipChanged: false });
+    expect(tickParts(1.12344, 5, 1.12344, true)).toEqual({ head: '1.1234', changed: '', pip: '4', pipChanged: false });
   });
 
   it('handles quotes without a fractional pip and a missing price', () => {
-    expect(tickParts(1.2345, 4, 1.2355)).toEqual({ head: '1.23', changed: '45', pip: '', pipChanged: false });
-    expect(tickParts(null, 5, 1.1)).toEqual({ head: '—', changed: '', pip: '', pipChanged: false });
+    expect(tickParts(1.2345, 4, 1.2355, true)).toEqual({ head: '1.23', changed: '45', pip: '', pipChanged: false });
+    expect(tickParts(null, 5, 1.1, true)).toEqual({ head: '—', changed: '', pip: '', pipChanged: false });
   });
 });

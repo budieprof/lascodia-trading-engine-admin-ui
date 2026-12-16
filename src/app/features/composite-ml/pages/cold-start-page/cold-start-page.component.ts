@@ -21,6 +21,7 @@ import { EmptyStateComponent } from '@shared/components/feedback/empty-state.com
 import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 import { CompositeMlNavComponent } from '../../components/composite-ml-nav/composite-ml-nav.component';
+import { CompositeMlPipelineStateComponent } from '../../components/pipeline-state/pipeline-state.component';
 
 const TIMEFRAMES: readonly Timeframe[] = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'] as const;
 
@@ -60,6 +61,7 @@ function scopeKeyOf(symbol: string | null, timeframe: Timeframe | null): string 
     FormsModule,
     PageHeaderComponent,
     CompositeMlNavComponent,
+    CompositeMlPipelineStateComponent,
     MetricCardComponent,
     CardSkeletonComponent,
     EmptyStateComponent,
@@ -77,6 +79,8 @@ function scopeKeyOf(symbol: string | null, timeframe: Timeframe | null): string 
         [refreshing]="reportResource.refreshing() || donorResource.refreshing()"
         (refresh)="reportResource.refresh(); donorResource.refresh()"
       />
+
+      <app-composite-ml-pipeline-state variant="compact" [focus]="['generationAudits']" />
 
       <!-- ── Scope picker ── -->
       <section class="scope-row">
@@ -107,10 +111,12 @@ function scopeKeyOf(symbol: string | null, timeframe: Timeframe | null): string 
           <input
             type="search"
             placeholder="Symbol (e.g. EURUSD)"
+            aria-label="Symbol"
             [ngModel]="symbolInput()"
             (ngModelChange)="symbolInput.set($event); applyIfBothSet()"
           />
           <select
+            aria-label="Timeframe"
             [ngModel]="timeframeInput()"
             (ngModelChange)="timeframeInput.set($event); applyIfBothSet()"
           >
@@ -474,7 +480,7 @@ function scopeKeyOf(symbol: string | null, timeframe: Timeframe | null): string 
       }
       .kpis {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
         gap: var(--space-3);
         align-items: start;
       }

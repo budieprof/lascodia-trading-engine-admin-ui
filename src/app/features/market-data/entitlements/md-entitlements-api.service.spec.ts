@@ -57,6 +57,7 @@ describe('MarketDataEntitlementsApiService (engine C6 wire)', () => {
       feedId: 'cme-l2',
       display: true,
       nonDisplay: false,
+      delayed: true,
       validFromUtc: null,
       validToUtc: null,
       reason: 'order form',
@@ -77,6 +78,7 @@ describe('MarketDataEntitlementsApiService (engine C6 wire)', () => {
       api.update(4, {
         display: true,
         nonDisplay: true,
+        delayed: false,
         validFromUtc: null,
         validToUtc: null,
         reason: 'x',
@@ -84,6 +86,7 @@ describe('MarketDataEntitlementsApiService (engine C6 wire)', () => {
     );
     const put = ctl.expectOne(`${BASE}/admin/md/entitlements/4`);
     expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toMatchObject({ delayed: false });
     put.flush(ok({ id: 4 }));
     await updated;
 

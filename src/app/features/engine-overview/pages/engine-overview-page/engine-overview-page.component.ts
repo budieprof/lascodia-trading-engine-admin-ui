@@ -29,8 +29,17 @@ import { PageHeaderComponent } from '@shared/components/page-header/page-header.
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { CardSkeletonComponent } from '@shared/components/feedback/card-skeleton.component';
 import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
+import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
+import { RouterLink } from '@angular/router';
+import { EAInstancesService } from '@core/services/ea-instances.service';
+import { SecurityApiService } from '@features/security/security-api.service';
+import type { RoleBuildSkew } from '@features/security/security.types';
+import { ago } from '@features/iam/shared/admin-context.logic';
+import type { EAInstanceDto } from '@core/api/api.types';
+import { attentionItems, eventTypeLabel } from './engine-overview.logic';
+import { loadErrorMessage } from '@core/api/load-error';
 
 /**
  * One-screen engine health summary. Two presentation modes:
@@ -54,9 +63,11 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
     PageHeaderComponent,
     CardSkeletonComponent,
     EmptyStateComponent,
+    ErrorStateComponent,
     ChartCardComponent,
     ConfirmDialogComponent,
     RelativeTimePipe,
+    RouterLink,
   ],
   template: `
     <div class="page" [class.wall]="wallMode()">
@@ -84,20 +95,59 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
       @if (loading() && !status()) {
         <app-card-skeleton [lines]="6" />
       } @else {
-        <!-- Engine status row — engine card stays prominent, KPIs flow to its right -->
-        <section class="row status-row">
-          <div class="status-card" [attr.data-running]="status()?.isRunning ? '1' : '0'">
+        <!-- Headline: is the engine up, and does anything need a look? Worst first. -->
+        <section
+          class="status-card"
+          [attr.data-running]="!statusUnreachable() && status()?.isRunning ? '1' : '0'"
+          aria-label="Engine status"
+        >
+          <div class="status-id">
             <div class="status-dot"></div>
             <div class="status-text">
               <span class="status-label">Engine</span>
               <span class="status-value">
-                {{ status()?.isRunning ? 'Running' : 'Stopped' }}
+                {{ statusUnreachable() ? 'Unreachable' : status()?.isRunning ? 'Running' : 'Stopped' }}
               </span>
-              @if (status()?.checkedAt) {
+              @if (statusUnreachable()) {
+                <span class="status-meta">
+                  @if (lastRefreshAt(); as t) {
+                    stale since {{ t | relativeTime }}
+                  } @else {
+                    no status read has succeeded yet
+                  }
+                </span>
+              } @else if (status()?.checkedAt) {
                 <span class="status-meta">checked {{ status()!.checkedAt | relativeTime }}</span>
               }
             </div>
           </div>
+          <div class="attention">
+            @if (attention().length === 0) {
+              <span class="all-clear">Nothing needs attention.</span>
+            } @else {
+              <span class="att-label">Needs a look</span>
+              @for (a of attention(); track a.text) {
+                @if (a.target === null) {
+                  <span class="att" [attr.data-tone]="a.tone">{{ a.text }}</span>
+                } @else {
+                  <button
+                    type="button"
+                    class="att"
+                    [attr.data-tone]="a.tone"
+                    [title]="
+                      a.target === 'dlq' ? 'Open the dead-letter queue' : 'Open worker health'
+                    "
+                    (click)="a.target === 'dlq' ? goDeadLetters() : goWorkers()"
+                  >
+                    {{ a.text }}
+                  </button>
+                }
+              }
+            }
+          </div>
+        </section>
+
+        <section class="kpi-row">
           <div class="kpi">
             <span class="label">Active strategies</span>
             <span class="value">{{ status()?.activeStrategies ?? '—' }}</span>
@@ -110,19 +160,33 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
             <span class="label">Pending orders</span>
             <span class="value">{{ status()?.pendingOrders ?? '—' }}</span>
           </div>
-          <div class="kpi">
+          <div class="kpi" [class.warn]="paperMode() === true">
             <span class="label">Paper mode</span>
             <span class="value" [title]="paperMode() === null ? '' : paperModeHint()">
               {{ paperModeLabel() }}
             </span>
+            @if (paperMode() !== null) {
+              <span class="hint">{{
+                paperMode() ? 'orders are simulated' : 'orders go to brokers'
+              }}</span>
+            }
           </div>
+          @if (canSeeWorkers()) {
           <div class="kpi">
             <span class="label">Total workers</span>
             <span class="value">{{ workerSnapshots().length }}</span>
+            @if (workerSnapshots().length > 0) {
+              <span class="hint">{{ workerCounts().Healthy }} healthy</span>
+            }
           </div>
-          <div class="kpi">
+          <!-- Uncoloured until the fleet has reported: 0 workers is unknown, not 0% healthy. -->
+          <div
+            class="kpi"
+            [class.pos]="workerSnapshots().length > 0 && healthyPct() >= 95"
+            [class.warn]="workerSnapshots().length > 0 && healthyPct() < 95 && healthyPct() >= 80"
+            [class.neg]="workerSnapshots().length > 0 && healthyPct() < 80"
+          >
             <span class="label">Healthy %</span>
-            <!-- Uncoloured until the fleet has reported: 0 workers is unknown, not 0% healthy. -->
             <span
               class="value"
               [class.good]="workerSnapshots().length > 0 && healthyPct() >= 95"
@@ -131,12 +195,21 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
             >
               {{ workerSnapshots().length > 0 ? healthyPct().toFixed(0) + '%' : '—' }}
             </span>
+            @if (workerSnapshots().length > 0) {
+              <span class="hint">{{
+                workerCounts().Failed + workerCounts().Degraded === 0
+                  ? '0 failed / degraded'
+                  : workerCounts().Failed + workerCounts().Degraded + ' failed / degraded'
+              }}</span>
+            }
           </div>
+          }
           @if (canSeeDeadLetters()) {
-            <div class="kpi">
+            <div class="kpi" [class.warn]="dlqTotal() > 0">
               <span class="label">Unresolved DLQ</span>
               <!-- The queue's total, not the 25 rows the panel below lists. -->
               <span class="value" [class.bad]="dlqTotal() > 0">{{ dlqTotal() }}</span>
+              <span class="hint">{{ dlqTotal() > 0 ? 'to retry or discard' : 'queue clean' }}</span>
             </div>
           }
         </section>
@@ -146,10 +219,12 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
              stat list in the same slot. -->
         @if (!wallMode()) {
           <section class="row charts-row">
-            @if (workerStatusEntries().length >= 3) {
+            @if (!canSeeWorkers()) {
+              <!-- health/workers is platform staff / House only: no panel, not an empty one. -->
+            } @else if (workerStatusEntries().length >= 3) {
               <app-chart-card
                 title="Worker status"
-                subtitle="Healthy · Degraded · Failed · Idle distribution"
+                [subtitle]="workerSnapshots().length + ' workers'"
                 [options]="workerDonutOptions()"
                 height="240px"
               />
@@ -157,7 +232,7 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
               <div class="panel compact-stat">
                 <header class="panel-head">
                   <h3>Worker status</h3>
-                  <span class="muted small">Healthy · Degraded · Failed · Idle</span>
+                  <span class="head-hint">{{ workerSnapshots().length }} workers</span>
                 </header>
                 @if (workerStatusEntries().length === 0) {
                   <p class="muted small">No worker snapshots reported yet.</p>
@@ -179,25 +254,27 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
             @if (canSeeDeadLetters()) {
               @if (dlqTypeEntries().length >= 3) {
                 <app-chart-card
-                  title="DLQ by event type"
-                  subtitle="Unresolved events grouped by type"
+                  title="Dead letters by type"
+                  subtitle="Unresolved"
                   [options]="dlqEventTypeOptions()"
                   height="240px"
                 />
               } @else {
                 <div class="panel compact-stat">
                   <header class="panel-head">
-                    <h3>DLQ by event type</h3>
-                    <span class="muted small">Unresolved events grouped by type</span>
+                    <h3>Dead letters by type</h3>
+                    <span class="head-hint">unresolved</span>
                   </header>
-                  @if (dlqTypeEntries().length === 0) {
+                  @if (dlqUnreadable()) {
+                    <p class="muted small" role="alert">The queue could not be read.</p>
+                  } @else if (dlqTypeEntries().length === 0) {
                     <p class="muted small">No unresolved dead-letters.</p>
                   } @else {
                     <ul class="stat-list">
-                      @for (e of dlqTypeEntries(); track e.name) {
+                      @for (e of dlqTypeEntries(); track e.raw) {
                         <li>
                           <span class="stat-swatch" [style.background]="e.color"></span>
-                          <span class="stat-name mono">{{ e.name }}</span>
+                          <span class="stat-name" [title]="e.raw">{{ e.name }}</span>
                           <span class="stat-value">{{ e.value }}</span>
                           <span class="stat-share muted">{{ e.share.toFixed(0) }}%</span>
                         </li>
@@ -209,18 +286,20 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 
               @if (dlqAttemptEntries().length >= 3) {
                 <app-chart-card
-                  title="DLQ retry distribution"
-                  subtitle="Attempt counts on unresolved rows"
+                  title="Retry attempts"
+                  subtitle="Unresolved rows"
                   [options]="dlqAttemptHistogram()"
                   height="240px"
                 />
               } @else {
                 <div class="panel compact-stat">
                   <header class="panel-head">
-                    <h3>DLQ retry distribution</h3>
-                    <span class="muted small">Attempt counts on unresolved rows</span>
+                    <h3>Retry attempts</h3>
+                    <span class="head-hint">unresolved rows</span>
                   </header>
-                  @if (dlqAttemptEntries().length === 0) {
+                  @if (dlqUnreadable()) {
+                    <p class="muted small" role="alert">The queue could not be read.</p>
+                  } @else if (dlqAttemptEntries().length === 0) {
                     <p class="muted small">No unresolved dead-letters.</p>
                   } @else {
                     <ul class="stat-list no-swatch">
@@ -243,6 +322,7 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 
         <!-- Worker health row -->
         <section class="row">
+          @if (canSeeWorkers()) {
           <div class="panel">
             <header class="panel-head">
               <h3>Workers</h3>
@@ -272,7 +352,7 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
               </div>
             </div>
             @if (worstWorkers().length > 0) {
-              <p class="muted small list-caption">
+              <p class="list-caption">
                 Showing {{ worstWorkers().length }} of {{ nonHealthyCount() }} non-healthy
                 {{ nonHealthyCount() === 1 ? 'worker' : 'workers' }} — failed first, then degraded,
                 then idle.
@@ -281,7 +361,7 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
                 @for (w of worstWorkers(); track w.name) {
                   <li class="worker-item" [attr.data-status]="w.status.toLowerCase()">
                     <span class="status-pill">{{ w.status }}</span>
-                    <span class="worker-name">{{ w.name }}</span>
+                    <span class="worker-name" [title]="w.name">{{ w.name }}</span>
                     @if (w.lastErrorMessage) {
                       <span class="worker-msg" [title]="w.lastErrorMessage">
                         {{ w.lastErrorMessage }}
@@ -290,10 +370,13 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
                   </li>
                 }
               </ul>
+            } @else if (workersError() && workerSnapshots().length === 0) {
+              <p class="muted small" role="alert">Worker health could not be read: {{ workersError() }}</p>
             } @else {
               <p class="muted small">All workers reporting healthy.</p>
             }
           </div>
+          }
 
           <!-- The queue is platform machinery (platform.infrastructure.manage, catalog v2): without
                the key the engine refuses the list, so the DLQ figures are left out, not shown as 0. -->
@@ -304,13 +387,20 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
                 <h3>Dead-letter queue</h3>
                 <button type="button" class="link" (click)="goDeadLetters()">View all →</button>
               </header>
-              @if (deadLetters().length === 0) {
+              @if (dlqUnreadable()) {
+                <app-error-state
+                  title="Dead-letter queue could not be read"
+                  [message]="dlqError()"
+                  retryLabel="Retry"
+                  (retry)="retryNow()"
+                />
+              } @else if (deadLetters().length === 0) {
                 <app-empty-state
                   title="Queue clean"
                   description="No unresolved dead-letter rows in the last 25 events."
                 />
               } @else {
-                <p class="muted small list-caption">
+                <p class="list-caption">
                   {{ dlqTotal() }} unresolved {{ dlqTotal() === 1 ? 'row' : 'rows'
                   }}{{
                     dlqTotal() > deadLetters().length
@@ -323,19 +413,22 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
                   @for (d of deadLetters(); track d.id) {
                     <li class="dlq-item" [class.busy]="dlqBusy().has(d.id)">
                       <div class="dlq-main">
-                        <span class="dlq-type" [title]="d.errorMessage ?? ''">
-                          {{ d.eventType ?? 'unknown' }}
-                        </span>
-                        <span class="dlq-meta muted small">
+                        <div class="dlq-title">
+                          <span class="dlq-type">{{ eventLabel(d.eventType) }}</span>
+                          <span class="dlq-raw" [title]="d.eventType ?? ''"
+                            >#{{ d.id }} · {{ d.eventType ?? 'unknown' }}</span
+                          >
+                        </div>
+                        <span class="dlq-meta">
                           <span class="dlq-attempts" [class.hot]="d.attemptCount >= 3">
                             {{ d.attemptCount }}
                             {{ d.attemptCount === 1 ? 'attempt' : 'attempts' }}
                           </span>
                           · {{ d.createdAt | relativeTime }}
-                          @if (d.errorMessage) {
-                            · <span class="dlq-err">{{ d.errorMessage }}</span>
-                          }
                         </span>
+                        @if (d.errorMessage) {
+                          <span class="dlq-err" [title]="d.errorMessage">{{ d.errorMessage }}</span>
+                        }
                       </div>
                       <div class="dlq-actions">
                         <button
@@ -364,6 +457,65 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
         </section>
       }
 
+      @if (!wallMode()) {
+        <div class="row">
+          <section class="panel">
+            <header class="panel-head">
+              <h3>Engine processes</h3>
+              <a class="link" routerLink="/releases">Builds →</a>
+            </header>
+            @if (builds(); as b) {
+              <ul class="ctx-list">
+                @for (r of b.roles; track r.role) {
+                  <li>
+                    <span class="ctx-dot" [class.stale]="r.hoursBehind > 0"></span>
+                    <strong>{{ roleLabel(r.role) }}</strong>
+                    <span class="ctx-muted"
+                      >started {{ ago(r.startedAtUtc) }} · last seen {{ ago(r.lastSeenAtUtc) }} ·
+                      build <span class="mono">{{ r.buildId.slice(0, 8) }}</span></span
+                    >
+                  </li>
+                }
+              </ul>
+              <p class="ctx-note" [class.skew]="b.hasSkew">
+                {{
+                  b.hasSkew
+                    ? b.distinctBuilds +
+                      ' different builds are running — one process was recreated without the others.'
+                    : 'All processes run one build.'
+                }}
+              </p>
+            } @else {
+              <p class="ctx-note">The process list needs operator access, or is loading.</p>
+            }
+          </section>
+          <section class="panel">
+            <header class="panel-head">
+              <h3>Connected terminals</h3>
+              <a class="link" routerLink="/ea-instances">EA instances →</a>
+            </header>
+            @if (terminals().length) {
+              <ul class="ctx-list">
+                @for (t of terminals(); track t.id) {
+                  <li>
+                    <span class="ctx-dot" [class.stale]="t.status !== 'Active'"></span>
+                    <strong>{{ t.chartSymbol || t.instanceId }}</strong>
+                    <span class="ctx-muted"
+                      >account #{{ t.tradingAccountId }} · EA {{ t.eaVersion || '?' }} · heartbeat
+                      {{ ago(t.lastHeartbeat) }}{{ t.isCoordinator ? ' · coordinator' : '' }}</span
+                    >
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="ctx-note">
+                No terminal is connected. The engine trades MT5 accounts only through connected EAs.
+              </p>
+            }
+          </section>
+        </div>
+      }
+
       <!-- Both actions change an operational record: Retry re-publishes the event to every
            handler, Discard closes it for good. Neither fires from one click. -->
       <app-confirm-dialog
@@ -378,546 +530,7 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
       />
     </div>
   `,
-  styles: [
-    `
-      .page {
-        padding: var(--space-2) 0;
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-4);
-      }
-
-      /* ── Wall display mode ─────────────────────────────────────── */
-      .page.wall {
-        padding: var(--space-3) var(--space-4);
-        gap: var(--space-3);
-        background: var(--bg-primary);
-        min-height: 100vh;
-      }
-      .wall-bar {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        padding-bottom: var(--space-2);
-        border-bottom: 1px solid var(--border);
-      }
-      .wall-bar h1 {
-        margin: 0;
-        font-size: 2rem;
-        font-weight: var(--font-semibold);
-        letter-spacing: -0.01em;
-      }
-      .wall-meta {
-        display: flex;
-        align-items: center;
-        gap: var(--space-3);
-      }
-      .refresh {
-        font-family: var(--font-mono);
-        font-size: var(--text-sm);
-        color: var(--text-secondary);
-      }
-      .btn-ghost {
-        background: transparent;
-        border: 1px solid var(--border);
-        color: var(--text-secondary);
-        border-radius: var(--radius-full);
-        padding: 4px 14px;
-        cursor: pointer;
-        font-size: var(--text-sm);
-      }
-
-      .btn-secondary {
-        height: 32px;
-        padding: 0 var(--space-3);
-        background: var(--bg-tertiary);
-        border: 1px solid var(--border);
-        color: var(--text-primary);
-        border-radius: var(--radius-full);
-        cursor: pointer;
-        font-size: var(--text-sm);
-      }
-      .btn-secondary:hover {
-        background: var(--bg-secondary);
-        border-color: var(--accent);
-      }
-
-      .row {
-        display: grid;
-        gap: var(--space-4);
-      }
-      /* Status row now carries 8 cells (engine card + 7 KPIs). The engine
-         card stays wider via 1.4fr; the rest split the remaining width. */
-      .status-row {
-        grid-template-columns: minmax(220px, 1.4fr) repeat(7, 1fr);
-      }
-      .row:not(.status-row):not(.charts-row) {
-        /* minmax(0, …): a bare 1fr track is minmax(auto, 1fr) and grows to
-           fit an unbreakable child instead of letting it clip. */
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      }
-      @media (max-width: 1400px) {
-        .status-row {
-          grid-template-columns: minmax(220px, 1.4fr) repeat(3, 1fr);
-        }
-      }
-      @media (max-width: 900px) {
-        .status-row {
-          grid-template-columns: repeat(2, 1fr);
-        }
-        /* minmax(0, …) here too: a bare 1fr let the unbreakable DLQ error line widen the
-           single column to ~2,000px at tablet width. */
-        .row:not(.status-row):not(.charts-row) {
-          grid-template-columns: minmax(0, 1fr);
-        }
-      }
-      @media (max-width: 560px) {
-        .status-row {
-          grid-template-columns: 1fr;
-        }
-      }
-      /* Wall keeps the dense grid even on narrow viewports — operators
-         project this onto large screens so the smallest source viewport
-         is still wide. */
-      .page.wall .status-row {
-        grid-template-columns: minmax(280px, 1.6fr) repeat(7, 1fr);
-        gap: var(--space-3);
-      }
-
-      .status-card {
-        display: flex;
-        align-items: center;
-        gap: var(--space-3);
-        padding: var(--space-4);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        background: var(--bg-secondary);
-      }
-      .status-card[data-running='1'] {
-        border-color: rgba(52, 199, 89, 0.4);
-        background: rgba(52, 199, 89, 0.06);
-      }
-      .status-card[data-running='0'] {
-        border-color: rgba(255, 59, 48, 0.4);
-        background: rgba(255, 59, 48, 0.06);
-      }
-      .status-dot {
-        width: 12px;
-        height: 12px;
-        border-radius: 50%;
-        background: #636366;
-      }
-      .page.wall .status-dot {
-        width: 32px;
-        height: 32px;
-      }
-      .status-card[data-running='1'] .status-dot {
-        background: #34c759;
-        box-shadow: 0 0 0 4px rgba(52, 199, 89, 0.15);
-      }
-      .page.wall .status-card[data-running='1'] .status-dot {
-        box-shadow: 0 0 0 8px rgba(52, 199, 89, 0.18);
-        animation: pulse-green 2s ease-in-out infinite;
-      }
-      .status-card[data-running='0'] .status-dot {
-        background: #ff3b30;
-      }
-      .page.wall .status-card[data-running='0'] .status-dot {
-        animation: pulse-red 1s ease-in-out infinite;
-      }
-      @keyframes pulse-green {
-        0%,
-        100% {
-          box-shadow: 0 0 0 8px rgba(52, 199, 89, 0.18);
-        }
-        50% {
-          box-shadow: 0 0 0 14px rgba(52, 199, 89, 0.06);
-        }
-      }
-      @keyframes pulse-red {
-        0%,
-        100% {
-          box-shadow: 0 0 0 8px rgba(255, 59, 48, 0.25);
-        }
-        50% {
-          box-shadow: 0 0 0 14px rgba(255, 59, 48, 0.08);
-        }
-      }
-      .status-text {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-      .status-label {
-        font-size: var(--text-xs);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--text-tertiary);
-      }
-      .page.wall .status-label {
-        font-size: var(--text-base);
-      }
-      .status-value {
-        font-size: var(--text-lg);
-        font-weight: var(--font-semibold);
-      }
-      .page.wall .status-value {
-        font-size: 3rem;
-        line-height: 1;
-        letter-spacing: -0.02em;
-      }
-      .status-meta {
-        font-size: var(--text-xs);
-        color: var(--text-secondary);
-      }
-      .page.wall .status-meta {
-        font-size: var(--text-sm);
-      }
-
-      .kpi {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        gap: 4px;
-        padding: var(--space-4);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        background: var(--bg-secondary);
-      }
-      .label {
-        font-size: var(--text-xs);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--text-tertiary);
-      }
-      .page.wall .label {
-        font-size: var(--text-sm);
-      }
-      .value {
-        font-size: var(--text-xl);
-        font-weight: var(--font-semibold);
-        font-variant-numeric: tabular-nums;
-      }
-      .value.good {
-        color: var(--profit);
-      }
-      .value.warn {
-        color: var(--tone-amber);
-      }
-      .value.bad {
-        color: var(--loss);
-      }
-      .page.wall .value {
-        font-size: 3.4rem;
-        line-height: 1;
-        letter-spacing: -0.02em;
-      }
-
-      /* 3-col chart row (compact mode only — wall mode keeps the 2-panel layout) */
-      .charts-row {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: var(--space-3);
-      }
-      @media (max-width: 1100px) {
-        .charts-row {
-          grid-template-columns: minmax(0, 1fr);
-        }
-      }
-
-      .panel {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        padding: var(--space-4);
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
-      }
-      .panel-head {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-      }
-      .panel-head h3 {
-        margin: 0;
-        font-size: var(--text-base);
-        font-weight: var(--font-semibold);
-      }
-      .page.wall .panel-head h3 {
-        font-size: 1.4rem;
-      }
-      .link {
-        font-size: var(--text-sm);
-        color: var(--accent);
-        cursor: pointer;
-        background: none;
-        border: none;
-        padding: 0;
-        font-family: inherit;
-      }
-      .link:hover {
-        text-decoration: underline;
-      }
-      .muted {
-        color: var(--text-secondary);
-      }
-      .small {
-        font-size: var(--text-sm);
-      }
-
-      .worker-totals {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: var(--space-2);
-      }
-      .bucket {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 2px;
-        padding: var(--space-2) var(--space-1);
-        border-radius: var(--radius-sm);
-        background: var(--bg-tertiary);
-      }
-      /* Theme tones: the fixed light-theme hues (#0040dd idle, #c93400 degraded) were near
-         invisible on the dark panel. */
-      .bucket[data-bucket='healthy'] {
-        color: var(--tone-green);
-      }
-      .bucket[data-bucket='degraded'] {
-        color: var(--tone-amber);
-      }
-      .bucket[data-bucket='failed'] {
-        color: var(--tone-red);
-      }
-      .bucket[data-bucket='idle'] {
-        color: var(--tone-blue);
-      }
-      .bucket.zero {
-        color: var(--text-tertiary);
-      }
-      .list-caption {
-        margin: 0;
-      }
-
-      /* Compact stat list — the below-three-categories replacement for a chart card. */
-      .compact-stat {
-        min-height: 0;
-      }
-      .stat-list {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-      .stat-list li {
-        display: grid;
-        grid-template-columns: 10px 1fr auto auto;
-        align-items: center;
-        gap: var(--space-2);
-        padding: 8px 10px;
-        border-radius: var(--radius-sm);
-        background: var(--bg-primary);
-        font-size: var(--text-sm);
-      }
-      .stat-list.no-swatch li {
-        grid-template-columns: 1fr auto auto;
-      }
-      .stat-swatch {
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-      }
-      .stat-name {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .stat-name.mono {
-        font-family: var(--font-mono);
-        font-size: var(--text-xs);
-      }
-      .stat-value {
-        font-size: var(--text-lg);
-        font-weight: var(--font-semibold);
-        font-variant-numeric: tabular-nums;
-      }
-      .stat-share {
-        font-size: var(--text-xs);
-        font-variant-numeric: tabular-nums;
-        min-width: 3ch;
-        text-align: right;
-      }
-      .bucket-count {
-        font-size: var(--text-xl);
-        font-weight: var(--font-semibold);
-        font-variant-numeric: tabular-nums;
-      }
-      .page.wall .bucket-count {
-        font-size: 3rem;
-        line-height: 1;
-      }
-      .bucket-label {
-        font-size: var(--text-xs);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-      .page.wall .bucket-label {
-        font-size: var(--text-sm);
-      }
-
-      .worker-list,
-      .dlq-list {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-      .worker-item {
-        display: grid;
-        grid-template-columns: 80px 1fr;
-        gap: var(--space-2);
-        padding: 6px 8px;
-        font-size: var(--text-sm);
-        border-radius: var(--radius-sm);
-        background: var(--bg-primary);
-      }
-      .page.wall .worker-item {
-        grid-template-columns: 110px 1fr;
-        font-size: var(--text-base);
-        padding: 8px 12px;
-      }
-      .worker-msg {
-        grid-column: 2;
-        font-size: var(--text-xs);
-        color: var(--text-secondary);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .status-pill {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 2px 6px;
-        border-radius: var(--radius-full);
-        font-size: var(--text-xs);
-        font-weight: var(--font-semibold);
-        background: rgba(142, 142, 147, 0.12);
-        color: var(--tone-grey);
-      }
-      .page.wall .status-pill {
-        font-size: var(--text-sm);
-        padding: 4px 10px;
-      }
-      .worker-item[data-status='degraded'] .status-pill {
-        background: color-mix(in srgb, var(--tone-amber) 16%, transparent);
-        color: var(--tone-amber);
-      }
-      .worker-item[data-status='failed'] .status-pill {
-        background: color-mix(in srgb, var(--tone-red) 16%, transparent);
-        color: var(--tone-red);
-      }
-      .worker-item[data-status='idle'] .status-pill {
-        background: color-mix(in srgb, var(--tone-blue) 16%, transparent);
-        color: var(--tone-blue);
-      }
-      .worker-name {
-        font-family: var(--font-mono);
-        font-size: var(--text-xs);
-        color: var(--text-primary);
-      }
-      .page.wall .worker-name {
-        font-size: var(--text-sm);
-      }
-
-      .dlq-item {
-        display: flex;
-        align-items: center;
-        gap: var(--space-3);
-        padding: 6px 8px;
-        background: var(--bg-primary);
-        border-radius: var(--radius-sm);
-      }
-      .dlq-item.busy {
-        opacity: 0.6;
-      }
-      .page.wall .dlq-item {
-        padding: 8px 12px;
-        font-size: var(--text-base);
-      }
-      .dlq-main {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-      .dlq-type {
-        font-family: var(--font-mono);
-        font-size: var(--text-xs);
-        color: var(--text-primary);
-      }
-      .page.wall .dlq-type {
-        font-size: var(--text-sm);
-      }
-      .dlq-meta {
-        /* As a flex item its min-width defaulted to the full unbroken error
-           text, which pushed the card and the page to 2,729px wide. */
-        display: block;
-        min-width: 0;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .dlq-attempts {
-        font-weight: var(--font-semibold);
-      }
-      /* Escalation colour only once retries are actually piling up. */
-      .dlq-attempts.hot {
-        color: var(--tone-amber);
-      }
-      .dlq-err {
-        font-family: var(--font-mono);
-      }
-      .dlq-actions {
-        display: flex;
-        gap: 6px;
-        flex-shrink: 0;
-      }
-      .btn-mini {
-        height: 26px;
-        padding: 0 10px;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--border);
-        background: var(--bg-secondary);
-        color: var(--text-primary);
-        font-size: var(--text-xs);
-        font-weight: var(--font-medium);
-        cursor: pointer;
-        font-family: inherit;
-      }
-      .btn-mini:hover:not(:disabled) {
-        background: var(--bg-tertiary);
-      }
-      .btn-mini.danger {
-        color: var(--loss);
-        border-color: rgba(255, 59, 48, 0.35);
-      }
-      .btn-mini.danger:hover:not(:disabled) {
-        background: rgba(255, 59, 48, 0.08);
-      }
-      .btn-mini:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-    `,
-  ],
+  styleUrl: './engine-overview-page.component.scss',
 })
 export class EngineOverviewPageComponent {
   private readonly auth = inject(AuthService);
@@ -939,7 +552,20 @@ export class EngineOverviewPageComponent {
   readonly deadLetters = signal<DeadLetterDto[]>([]);
   /** Unresolved rows in the whole queue (pager total) — `deadLetters` holds only the newest 25. */
   readonly dlqTotal = signal(0);
+  /** Why the last dead-letter read failed; null once one succeeds. */
+  readonly dlqError = signal<string | null>(null);
+  /** True once any dead-letter read has succeeded — until then a failure is "unknown", not "clean". */
+  private readonly dlqEverLoaded = signal(false);
+  /** The queue's state is unknown: the read failed and no earlier answer is on screen. */
+  readonly dlqUnreadable = computed(() => this.dlqError() !== null && !this.dlqEverLoaded());
+  /** Why the last worker read failed; null once one succeeds. */
+  readonly workersError = signal<string | null>(null);
+  /** When the last SUCCESSFUL engine status read landed — never advanced by a failed refresh. */
   readonly lastRefreshAt = signal<string | null>(null);
+  /** The last status read failed: the page shows an unreachable / stale headline (review O3). */
+  readonly statusUnreachable = signal(false);
+  /** `GET health/workers` is platform staff / House only (platform.infrastructure.manage). */
+  readonly canSeeWorkers = computed(() => this.workers.canRead());
 
   /** Toggled via `?wall=1` query param or the in-page button. */
   readonly wallMode = signal(this.route.snapshot.queryParamMap.get('wall') === '1');
@@ -986,7 +612,7 @@ export class EngineOverviewPageComponent {
   readonly dlqEventTypeOptions = computed<EChartsOption>(() => {
     const counts: Record<string, number> = {};
     for (const d of this.deadLetters()) {
-      const k = d.eventType ?? 'unknown';
+      const k = eventTypeLabel(d.eventType);
       counts[k] = (counts[k] ?? 0) + 1;
     }
     const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
@@ -1084,8 +710,9 @@ export class EngineOverviewPageComponent {
     const palette = ['#FF3B30', '#FF9500', '#AF52DE', '#FFCC00', '#5AC8FA', '#0071E3', '#8E8E93'];
     return Object.entries(counts)
       .sort((a, b) => b[1] - a[1])
-      .map(([name, value], i) => ({
-        name,
+      .map(([raw, value], i) => ({
+        raw,
+        name: eventTypeLabel(raw),
         value,
         color: palette[i % palette.length],
         share: total > 0 ? (value / total) * 100 : 0,
@@ -1122,6 +749,25 @@ export class EngineOverviewPageComponent {
     this.paperMode() ? 'Paper mode: orders are simulated' : 'Live trading: orders go to brokers',
   );
 
+  /** The headline chips: what needs a look, worst first (idle listed but neutral). */
+  readonly attention = computed(() => {
+    const c = this.workerCounts();
+    const s = this.status();
+    return attentionItems({
+      running: s ? s.isRunning : null,
+      failed: c.Failed,
+      degraded: c.Degraded,
+      idle: c.Idle,
+      dlqTotal: this.canSeeDeadLetters() && !this.dlqUnreadable() ? this.dlqTotal() : null,
+      workersUnreadable:
+        this.canSeeWorkers() && this.workersError() !== null && this.workerSnapshots().length === 0,
+      dlqUnreadable: this.canSeeDeadLetters() && this.dlqUnreadable(),
+      unreachableSince: this.statusUnreachable() ? (this.lastRefreshAt() ?? '') : null,
+    });
+  });
+
+  protected readonly eventLabel = eventTypeLabel;
+
   readonly nonHealthyCount = computed(
     () => this.workerSnapshots().filter((w) => w.status !== 'Healthy').length,
   );
@@ -1138,10 +784,39 @@ export class EngineOverviewPageComponent {
       .slice(0, cap);
   });
 
+  private readonly securityApi = inject(SecurityApiService);
+  private readonly eaApi = inject(EAInstancesService);
+  protected readonly ago = (utc: string | null) => ago(utc);
+  readonly builds = signal<RoleBuildSkew | null>(null);
+  readonly terminals = signal<EAInstanceDto[]>([]);
+
+  roleLabel(role: string): string {
+    const labels: Record<string, string> = {
+      'money-path': 'Trading',
+      research: 'Research and backtesting',
+      llm: 'AI analysis',
+    };
+    return labels[role] ?? role;
+  }
+
+  private loadContext(): void {
+    if (!this.auth.hasPermission(Permission.AccessOperator)) return;
+    this.securityApi
+      .engineBuilds()
+      .subscribe({ next: (b) => this.builds.set(b), error: () => undefined });
+    this.eaApi.list().subscribe({
+      next: (r) => this.terminals.set((r?.data ?? []).filter((t) => t.status === 'Active')),
+      error: () => undefined,
+    });
+  }
+
   constructor() {
     interval(10_000)
       .pipe(startWith(0), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.refresh());
+    interval(60_000)
+      .pipe(startWith(0), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.loadContext());
   }
 
   protected goWorkers(): void {
@@ -1250,10 +925,22 @@ export class EngineOverviewPageComponent {
     }
   }
 
+  /** Retry from an error panel: read everything again now. */
+  protected retryNow(): void {
+    this.refresh();
+  }
+
   private refresh(): void {
     forkJoin({
       status: this.health.getStatus().pipe(catchError(() => of(null))),
-      workers: this.workers.list().pipe(catchError(() => of(null))),
+      workers: this.canSeeWorkers()
+        ? this.workers.list({ silent: true }).pipe(
+            catchError((err: unknown) => {
+              this.workersError.set(loadErrorMessage(err, 'The worker read failed.'));
+              return of(null);
+            }),
+          )
+        : of(null),
       deadLetters: this.canSeeDeadLetters()
         ? this.deadLetterSvc
             .list({
@@ -1262,19 +949,37 @@ export class EngineOverviewPageComponent {
               filter: { isResolved: false },
               sortBy: 'deadLetteredAt',
               sortDirection: 'desc',
-            })
-            .pipe(catchError(() => of(null)))
+              // Silent: the panel shows a failure itself (it used to read as "Queue clean"), so a
+              // refused read is not also toasted on every 10 s poll.
+            }, { silent: true })
+            .pipe(
+              catchError((err: unknown) => {
+                this.dlqError.set(loadErrorMessage(err, 'The dead-letter read failed.'));
+                return of(null);
+              }),
+            )
         : of(null),
     }).subscribe(({ status, workers, deadLetters }) => {
-      if (status?.data) this.status.set(status.data);
+      const statusData = status && status.status !== false ? (status.data ?? null) : null;
+      const statusOk = statusData !== null;
+      if (statusData) this.status.set(statusData);
       // /health/workers returns a raw array, not a ResponseData envelope.
-      if (workers) this.workerSnapshots.set(workers);
-      if (deadLetters?.data) {
-        const rows = deadLetters.data.data ?? [];
-        this.deadLetters.set(rows);
-        this.dlqTotal.set(deadLetters.data.pager?.totalItemCount ?? rows.length);
+      if (workers) {
+        this.workerSnapshots.set(workers);
+        this.workersError.set(null);
       }
-      this.lastRefreshAt.set(new Date().toISOString());
+      if (deadLetters) {
+        // DeadLetterService.list throws on a refusal, so a value here is a real answer.
+        const rows = deadLetters.data?.data ?? [];
+        this.deadLetters.set(rows);
+        this.dlqTotal.set(deadLetters.data?.pager?.totalItemCount ?? rows.length);
+        this.dlqError.set(null);
+        this.dlqEverLoaded.set(true);
+      }
+      // Only a successful status read is a refresh: when every call failed, "updated just now"
+      // was a lie told over stale figures.
+      if (statusOk) this.lastRefreshAt.set(new Date().toISOString());
+      this.statusUnreachable.set(!statusOk);
       this.loading.set(false);
     });
   }

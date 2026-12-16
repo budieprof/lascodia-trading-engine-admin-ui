@@ -16,7 +16,10 @@ import { BasketMatrixComponent } from './basket-matrix.component';
 import { declareSignalIo } from '@shared/testing/jit-signal-io';
 import { BREAKOUT_SOURCE } from '../testing/pine-sources';
 
-declareSignalIo(ScriptBacktestLauncherComponent, { inputs: ['strategy'], outputs: ['queued'] });
+declareSignalIo(ScriptBacktestLauncherComponent, {
+  inputs: ['strategy', 'embedded'],
+  outputs: ['queued'],
+});
 declareSignalIo(InputOverridesEditorComponent, {
   inputs: ['inputs', 'baseline', 'disabled'],
   outputs: ['overridesChange', 'validityChange'],
@@ -147,12 +150,13 @@ describe('ScriptBacktestLauncherComponent', () => {
     ).toBe('30');
   });
 
-  it('queues a run with overrides, deep mode and the magnifier forced off', () => {
+  it('queues a run with overrides, deep mode, the magnifier forced off and an intrabar order (C3)', () => {
     render();
     openForm();
     set('Symbol override', 'gbpusd', 'input');
     set('Timeframe override', 'H4');
     set('Bar magnifier', 'off');
+    set('Intrabar order', 'Optimistic');
     const deep = el.querySelector<HTMLInputElement>('.check input')!;
     deep.checked = true;
     deep.dispatchEvent(new Event('change'));
@@ -171,13 +175,14 @@ describe('ScriptBacktestLauncherComponent', () => {
       strategyId: 41,
       symbol: 'EURUSD',
       timeframe: 'H1',
-      fromDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-      toDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      fromDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T00:00:00Z$/),
+      toDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T00:00:00Z$/),
       symbolOverride: 'GBPUSD',
       timeframeOverride: 'H4',
       inputs: { in_len: 40 },
       deep: true,
       barMagnifier: false,
+      intrabarResolution: 'Optimistic',
     });
     req.flush(ok(812));
     fixture.detectChanges();

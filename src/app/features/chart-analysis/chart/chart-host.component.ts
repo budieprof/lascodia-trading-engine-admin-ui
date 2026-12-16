@@ -16,6 +16,13 @@ import {
 import { appearanceKey, applyAppearance, gridVisibility, type ChartAppearance } from './appearance';
 import { ServerClock } from '@core/time/server-clock';
 import { BarCountdownPrimitive, axisLabelHeight } from './bar-countdown-primitive';
+import { FeedAgePrimitive } from './feed-age-primitive';
+import {
+  FEED_AGE_REFRESH_MS,
+  feedAgeColors,
+  feedAgeLabel,
+  type FeedAgeClock,
+} from '../datafeed/feed-age';
 import { countdownText } from './bar-countdown';
 import { labelTextColor, lastValueLabelColor, opaqueOver } from './axis-label-color';
 import {
@@ -74,7 +81,7 @@ import {
   joinClosed,
   padResults,
   parseStudySource,
-  plotColors,
+  plotColorAt,
   sourceBars,
   studyOrder,
   type ColorBy,
@@ -101,7 +108,6 @@ import {
   asTime,
   barPaint,
   firstChangedValue,
-  ohlcOf,
   ohlcRows,
   ohlcvRows,
   plottedSeconds,
@@ -119,26 +125,32 @@ import {
   PlottedBars,
   barContaining,
   indexAtTime,
+  lastIndexAtTime,
   type PlotTransform,
   type PlotUpdate,
 } from './plotted-bars';
+import { StudyBarsMirror, StudyTailEngine } from './study-tail';
 import { SeriesSync, sameValueRow, type SyncTarget } from './series-sync';
 import { xAtLogical } from './time-x';
 import { formatResolution, resolutionMs, type TvResolution } from '../datafeed/resolution';
-import { pipSizeFor } from '../datafeed/symbol-info';
 import { distanceUnitLabel, resolveInstrument } from '@core/instruments/instrument-math';
+import type { InstrumentFacts } from '../datafeed/instrument-facts';
 import { DrawingStore } from '../drawings/drawing-store.service';
 import { DrawingController } from '../drawings/drawing-controller';
 import type { MagnetMode } from '../drawings/drawing-ops';
 import type { Drawing, DrawingKind } from '../drawings/model';
 import { OverlayRenderer, type PriceOverlay } from '../overlays/overlay-renderer';
+import {
+  TradeLinkRenderer,
+  fractionIntoBar,
+  type TradeLink,
+} from '../overlays/trade-link-renderer';
 import { AnalysisOverlayRenderer } from '../overlays/analysis-overlay-renderer';
 import {
   periodProfiles,
   profileWithValueArea,
   type VolumeProfileMode,
   supportResistance,
-  type SrLevel,
 } from '../overlays/analysis-overlays';
 import { marketStructure } from '../overlays/market-structure';
 import {
@@ -167,6 +179,9 @@ import {
 import { formatEventTime, groupCard, type EventCard } from '../overlays/chart-events';
 import { SessionBreaksRenderer, sessionBreakIndexes, utcDay } from '../overlays/session-breaks';
 import { changeText, formatStudyValue, formatVolume } from './legend-format';
+import { digitsFormat, studyDigits } from '../indicators/study-format';
+import type { ExchangeSessions } from '../indicators/exchange-sessions';
+import type { VolumeKind } from '../datafeed/chart-facts';
 import { paintLegend, paintTable, placeTable, stackTables, type LegendRun } from './snapshot';
 import { ValueProviders, type DataWindowSection, type ValueProvider } from './value-providers';
 import type { UpcomingEconomicEvent } from '@core/services/economic-calendar.service';
@@ -207,7 +222,7 @@ import {
   PineTableOverlayComponent,
   type KeyedTable,
 } from '@shared/pine-chart/components/pine-table-overlay.component';
-import { alignToBars, type PanePoint } from '../panels/fx-fundamentals';
+import { alignToBars, sumToBars, type PanePoint } from '../panels/fx-fundamentals';
 import { ALL_PATTERNS, profileIdOf, studyKind, studySubId } from '../studies';
 import { OrderFlowLayers, type OrderFlowModel } from '../orderflow/orderflow-layers';
 
@@ -288,7 +303,18 @@ type PriceSeries = ISeriesApi<
 /** A pane of externally fetched series (FX fundamentals). */
 export interface ExternalPane {
   uid: string;
-  lines: { title: string; color: string; points: PanePoint[]; precision?: number }[];
+  lines: {
+    title: string;
+    color: string;
+    points: PanePoint[];
+    precision?: number;
+    /** `sum`: points are a flow summed per bar (liquidations), not a level held until the next (UA03). */
+    aggregate?: 'sum';
+    /** UA08: drawn as bars (funding instants, liquidations) instead of a line. */
+    kind?: 'histogram';
+  }[];
+  /** Why the pane drew nothing or only part (UA03) — the studies strip shows it; the chart ignores it. */
+  note?: string | null;
   /**
    * Where it draws: its own pane below (default), or on the price pane on the price's scale (`price`, CC-I12 compare
    * overlays — the percent scale rebases each line at the first bar on screen).
@@ -336,6 +362,8 @@ export interface LegendSnapshot {
     uid: string;
     label: string;
     values: Array<{ title: string; value: number | null; color: string }>;
+    /** Decimals the values print with (UA10); absent = FX's legacy formats. */
+    digits?: number | null;
   }>;
 }
 
@@ -382,6 +410,8 @@ interface IndicatorSeries {
   series: IndicatorPlotSeries[];
   /** The band / cloud fills, on the first plot's series. */
   fill: FillPrimitive | null;
+  /** Decimals its values and pane axis print with (UA10, {@link studyDigits}); null = FX's legacy formats. */
+  digits?: number | null;
 }
 
 /** An external pane's line on the chart, kept across ticks (CC-02). */
@@ -389,11 +419,12 @@ interface IndicatorSeries {
 type PriceExternal = Set<string>;
 
 interface ExternalLineSeries {
-  api: ISeriesApi<'Line'>;
+  api: ISeriesApi<'Line' | 'Histogram'>;
   sync: SeriesSync<ValueRow>;
   /** The points it was sampled from; new points re-sample every bar. */
   points: readonly PanePoint[];
   values: Maybe[];
+  aggregate?: 'sum';
 }
 
 /**
@@ -425,6 +456,7 @@ interface ExternalLineSeries {
           [paneHeight]="o.height"
           [pointer]="tablePointer()?.paneIndex === o.paneIndex ? tablePointer() : null"
           [topLeftOffset]="o.topLeftOffset"
+          [topLeftExtent]="o.topLeftExtent"
         />
       </div>
     }
@@ -681,6 +713,28 @@ export class ChartHostComponent implements OnDestroy {
   /** What a new Long / Short Position tool is filled with (DR-I9): the account's and the symbol's facts. */
   readonly positionFacts = input<Record<string, unknown> | null>(null);
   readonly precision = input<number>(5);
+  /**
+   * The symbol's instrument facts (UI01): the price scale's min move is its TICK (0.25 on ES), not a point, and the
+   * structure overlay speaks its distance unit. Null: a point at {@link precision}, as before.
+   */
+  readonly facts = input<InstrumentFacts | null>(null);
+  /** UA02: the instrument's own Pre / Regular / Post sessions (engine calendar), for the session studies and profiles. */
+  readonly exchangeSessions = input<ExchangeSessions | null>(null);
+  /** UA07: what the bars' volume counts (C1 `volumeKind`), for the Volume study's quote-notional measure. */
+  readonly volumeKind = input<VolumeKind | null>(null);
+  /**
+   * One display unit in price: the page's {@link pipSize}, else the facts' (split panels), else none — a legend then
+   * shows the change in price only, never a guessed FX pip (UI02).
+   */
+  private unitSize(): number | null {
+    return this.pipSize() ?? this.facts()?.distanceUnit ?? null;
+  }
+  /** The price scale's min move: the instrument's tick when its facts are for this precision, else one point. */
+  private readonly minMove = computed(() => {
+    const p = this.precision();
+    const f = this.facts();
+    return f && f.precision === p && f.tickSize > 0 ? f.tickSize : 1 / 10 ** p;
+  });
   /** Armed drawing tool, or null for the cursor. */
   readonly tool = input<DrawingKind | null>(null);
   /** TradingView magnet: off / weak / strong (Ctrl/Cmd inverts it while drawing). */
@@ -698,9 +752,11 @@ export class ChartHostComponent implements OnDestroy {
   /** Engine-derived price levels: position entry/SL/TP and pending orders. */
   readonly overlays = input<PriceOverlay[]>([]);
   /** Whether those lines widen the price scale's fit (CC-10); off keeps the candles' own range. */
-  readonly fitTradeLines = input<boolean>(true);
+  readonly fitTradeLines = input<boolean>(false);
   /** Bar markers for trade signals, fills and economic events. */
   readonly markers = input<ChartMarker[]>([]);
+  /** Closed trades' entry → exit segments (paper trades, 2026-12-03). */
+  readonly tradeLinks = input<TradeLink[]>([]);
   /** IANA zone for the time axis; bar data itself stays UTC. */
   readonly timezone = input<string>('UTC');
   /** Economic events on the time axis. Times are UTC; placed on the display clock between bars. */
@@ -763,8 +819,21 @@ export class ChartHostComponent implements OnDestroy {
    * it, `appMeasuredBottom`): the price pane's top-left script tables go below it. Null: no legend.
    */
   readonly legendBottom = input<number | null>(null);
+  /**
+   * Where the legend ends across, in px from the left of the container the chart sits in: a top-center or top-right
+   * table that would reach left of it goes below the legend too (a wide legend on a narrow chart). Null: unknown.
+   */
+  readonly legendRight = input<number | null>(null);
   /** When the last live price arrived (client ms); null = no live feed. Stale ⇒ no countdown. */
   readonly liveAt = input<number | null>(null);
+  /**
+   * Chart live v2: the chart symbol's last price and the engine-clock skew, for the feed-age label under the last
+   * price. A plain object the page updates on every tick — read by a timer here, never a signal, so a tick runs no
+   * change detection. Null: no label.
+   */
+  readonly feedAge = input<FeedAgeClock | null>(null);
+  /** The market of the chart's symbol is closed: the feed-age label says so instead of turning red. */
+  readonly marketClosed = input<boolean>(false);
 
   /** Raised when the visible range reaches the oldest bar we hold. */
   /** Arrow-key nudge of the selected drawing (bars sideways, pixels vertically). */
@@ -973,7 +1042,7 @@ export class ChartHostComponent implements OnDestroy {
       ...s.indicators.flatMap((ind) =>
         ind.values.map((v) => ({
           label: ind.values.length > 1 ? `${ind.label} ${v.title}` : ind.label,
-          value: v.value === null ? '—' : v.value.toFixed(Math.min(dp, 4)),
+          value: v.value === null ? '—' : v.value.toFixed(ind.digits ?? Math.min(dp, 4)),
           color: v.color,
         })),
       ),
@@ -993,18 +1062,18 @@ export class ChartHostComponent implements OnDestroy {
   private plotted: Bar[] = [];
   /** {@link plotted} before the display zone's shift: the same bars, one for one, at their UTC times. */
   private plottedUtc: Bar[] = [];
-  /** A plotted time → its UTC time, built the first time a study asks ({@link plottedDayOf}). */
-  private utcByPlotted: Map<number, number> | null = null;
 
   /** The session's identity, so an equal spec from a later answer changes nothing downstream. */
   private readonly sessionKey = computed(() => {
     const s = this.session();
-    return s ? `${s.session}|${s.timeZone}` : '';
+    // UD01: the engine's closures (holidays, early closes) are part of the calendar's identity.
+    return s ? `${s.session}|${s.timeZone}|${s.closures?.length ?? 0}` : '';
   });
   /** The symbol's trading days; null without a session — the studies then count UTC days. */
   private readonly calendar = computed(() => {
     const [session, timeZone] = this.sessionKey().split('|');
-    return session ? new TradingCalendar({ session, timeZone }) : null;
+    const closures = untracked(() => this.session()?.closures);
+    return session ? new TradingCalendar({ session, timeZone, closures }) : null;
   });
 
   /**
@@ -1017,11 +1086,13 @@ export class ChartHostComponent implements OnDestroy {
     const calendar = this.calendar();
     if (!calendar) return undefined;
     if (this.timezone() === 'UTC') return calendar.dayOf;
-    this.utcByPlotted ??= new Map(
-      this.plotted.map((b, i) => [b.time, this.plottedUtc[i]?.time ?? b.time]),
-    );
-    const byPlotted = this.utcByPlotted;
-    return (t) => calendar.dayOf(byPlotted.get(t) ?? t - this.timezoneShiftMs(t));
+    // US01: a lookup by binary search (the last bar at that time), not a map of every bar rebuilt per tick.
+    const plotted = this.plotted;
+    const utc = this.plottedUtc;
+    return (t) => {
+      const i = lastIndexAtTime(plotted, t);
+      return calendar.dayOf(i >= 0 ? (utc[i]?.time ?? t) : t - this.timezoneShiftMs(t));
+    };
   }
   /**
    * On 1D/1W/1M, each plotted bar's trading date (00:00 UTC ms) by its plotted time in seconds — what
@@ -1053,6 +1124,10 @@ export class ChartHostComponent implements OnDestroy {
   private readonly serverClock = inject(ServerClock);
   private readonly zone = inject(NgZone);
   private countdownTimer: ReturnType<typeof setInterval> | undefined;
+  private readonly feedAgeLabelView = new FeedAgePrimitive();
+  private feedAgeTimer: ReturnType<typeof setInterval> | undefined;
+  /** Whether the countdown label shows (the feed-age label then sits under it). */
+  private countdownShown = false;
 
   /**
    * One cheap tick: text + colour into the primitive, which repaints the axis label only. Runs
@@ -1086,6 +1161,30 @@ export class ChartHostComponent implements OnDestroy {
     const color = opaqueOver(lineLike ? p.line : (scripted ?? (up ? p.up : p.down)), p.background);
     const price = shown ? shown.close : null;
     this.countdown.set(text, price, color, labelTextColor(color), axisLabelHeight(12));
+    this.countdownShown = text !== null && price !== null;
+  }
+
+  /**
+   * Chart live v2: the feed-age label — text, tone and place — at most every {@link FEED_AGE_REFRESH_MS}, outside
+   * Angular, skipped in a hidden tab; an unchanged label repaints nothing ({@link FeedAgePrimitive.set}).
+   */
+  private tickFeedAge(): void {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const clock = this.feedAge();
+    const shown = this.plotted[this.plotted.length - 1];
+    const label =
+      clock && shown
+        ? feedAgeLabel(clock.ageMs(Date.now(), this.serverClock.skewMs()), this.marketClosed())
+        : null;
+    const colors = feedAgeColors(label?.tone ?? 'fresh', this.theme.theme() === 'dark');
+    const height = axisLabelHeight(12);
+    this.feedAgeLabelView.set(
+      label?.text ?? null,
+      shown ? shown.close : null,
+      colors.back,
+      colors.text,
+      height * (this.countdownShown ? 2 : 1),
+    );
   }
 
   /** The `priceLineColor` the price series was last given ('' = the library's own colouring). */
@@ -1116,6 +1215,11 @@ export class ChartHostComponent implements OnDestroy {
   private readonly overlayRenderer = new OverlayRenderer(
     () => this.price,
     () => this.precision(),
+  );
+  /** Entry → exit segments, each end at its instant's place inside its bar (pinned like the markers). */
+  private readonly tradeLinkRenderer = new TradeLinkRenderer(
+    () => this.price,
+    (utcMs) => this.xInsideBar(utcMs),
   );
   private readonly analysisRenderer = new AnalysisOverlayRenderer(
     () => this.price,
@@ -1169,6 +1273,7 @@ export class ChartHostComponent implements OnDestroy {
   constructor() {
     this.zone.runOutsideAngular(() => {
       this.countdownTimer = setInterval(() => this.tickCountdown(), 1000);
+      this.feedAgeTimer = setInterval(() => this.tickFeedAge(), FEED_AGE_REFRESH_MS);
     });
     // The data window's own sections go through the registry like any other provider's.
     this.registerValueProvider('bar', this.barValues);
@@ -1179,6 +1284,7 @@ export class ChartHostComponent implements OnDestroy {
     // The legend grew or shrank: the top-left script tables move with it.
     effect(() => {
       this.legendBottom();
+      this.legendRight();
       untracked(() => {
         if (this.scriptTables().length) this.layoutScriptTables();
       });
@@ -1228,6 +1334,7 @@ export class ChartHostComponent implements OnDestroy {
 
     effect(() => {
       const precision = this.precision();
+      this.minMove();
       untracked(() => this.applyPrecision(precision));
     });
 
@@ -1237,6 +1344,8 @@ export class ChartHostComponent implements OnDestroy {
     effect(() => {
       const active = this.indicators();
       this.calendar();
+      this.exchangeSessions();
+      this.volumeKind();
       untracked(() => this.applyStudies(active));
     });
 
@@ -1262,8 +1371,10 @@ export class ChartHostComponent implements OnDestroy {
       this.resolution();
       untracked(() => {
         this.drawings.ensureSymbol(symbol);
+        // US07: drawings are kept under the instrument's key (a contract's continuous root).
+        const key = this.drawings.keyOf(symbol);
         this.controller.sync(
-          all.filter((d) => d.symbol === symbol),
+          all.filter((d) => d.symbol === key),
           selected,
           selectedIds,
         );
@@ -1362,6 +1473,11 @@ export class ChartHostComponent implements OnDestroy {
       untracked(() => this.applyMarkers(markers));
     });
 
+    effect(() => {
+      const links = this.tradeLinks();
+      untracked(() => this.tradeLinkRenderer.setLinks(links));
+    });
+
     // Events are placed by their UTC instant between bars (eventX), so a zone change moves them with
     // the bars and needs nothing here.
     effect(() => {
@@ -1393,6 +1509,7 @@ export class ChartHostComponent implements OnDestroy {
         this.eventLaneRenderer.setOpacity(effectiveOpacity(groups, 'events'));
         this.syncEventLane();
         this.overlayRenderer.setOpacity(effectiveOpacity(groups, 'trades'));
+        this.tradeLinkRenderer.setOpacity(effectiveOpacity(groups, 'trades'));
         this.orderFlowLayers.setGroupOpacity(effectiveOpacity(groups, 'flow'));
       });
     });
@@ -1401,6 +1518,7 @@ export class ChartHostComponent implements OnDestroy {
   ngOnDestroy(): void {
     cancelAnimationFrame(this.rangeSyncFrame);
     clearInterval(this.countdownTimer);
+    clearInterval(this.feedAgeTimer);
     clearTimeout(this.marginTimer);
     if (this.tailStudiesTimer !== null) clearTimeout(this.tailStudiesTimer);
     this.cancelGlide();
@@ -1568,7 +1686,9 @@ export class ChartHostComponent implements OnDestroy {
       wantStructure
         ? marketStructure(window, {
             pipSize: this.pipSize(),
-            unitLabel: distanceUnitLabel(resolveInstrument(this.symbol())),
+            unitLabel:
+              this.facts()?.distanceLabel ?? distanceUnitLabel(resolveInstrument(this.symbol())),
+            precision: this.precision(),
           })
         : null,
     );
@@ -2238,7 +2358,8 @@ export class ChartHostComponent implements OnDestroy {
     this.chart.subscribeClick((param) => {
       if (!param.point || this.tool() !== null) return;
       const mark = this.eventGroupAt(param.point, param.paneIndex)?.[0];
-      if (mark) this.eventOpen.emit(mark.event);
+      // Only an economic release has a reading to open (UA01: market events, expiries and funding show their card).
+      if (mark?.event) this.eventOpen.emit(mark.event);
     });
     this.bindHold(el);
 
@@ -2399,7 +2520,7 @@ export class ChartHostComponent implements OnDestroy {
     const dp = this.precision();
     const tone = s.close >= s.open ? '#089981' : '#F23645';
     const price = (v: number | null) => (v === null ? '—' : v.toFixed(dp));
-    const change = changeText(s.change ?? null, s.changePct, this.pipSize() ?? pipSizeFor(dp), dp);
+    const change = changeText(s.change ?? null, s.changePct, this.unitSize(), dp, this.facts());
     const lines: LegendRun[][] = [
       [
         { text: `O ${price(s.open)}`, color: tone },
@@ -2414,7 +2535,7 @@ export class ChartHostComponent implements OnDestroy {
       lines.push([
         { text: ind.label, color: ink },
         ...ind.values.map((v) => ({
-          text: v.value === null ? '—' : v.value.toFixed(Math.min(dp, 4)),
+          text: v.value === null ? '—' : v.value.toFixed(ind.digits ?? Math.min(dp, 4)),
           color: v.color,
         })),
       ]);
@@ -2600,9 +2721,11 @@ export class ChartHostComponent implements OnDestroy {
     this.plotKey = key;
     this.plotted = this.plotter.plotted;
     this.plottedUtc = this.plotter.utc;
-    this.utcByPlotted = null;
     this.dataVersion++;
-    this.studyBarsCache = null;
+    // US01: the studies' bars follow from the first changed bar; their states resume from there.
+    this.studyMirror.update(this.plotted, this.plottedUtc, update.rebuild ? 0 : update.from);
+    if (update.rebuild) this.studyTail.reset();
+    else this.studyTail.barsChanged(update.from);
     // Before the series are written: the time scale weighs and labels their times by these.
     this.labelTradingDates(raw, update);
 
@@ -2668,7 +2791,7 @@ export class ChartHostComponent implements OnDestroy {
       bars: raw,
       atrMultiple: this.boxSizeAtr(),
       pips: this.boxPips(),
-      pipSize: this.pipSize() ?? pipSizeFor(this.precision()),
+      pipSize: this.unitSize() ?? 10 ** -this.precision(),
     };
     if (method === 'pips') return boxUnit(opts);
     const key = `${series}|${style}|${this.boxSizeAtr()}`;
@@ -2764,7 +2887,7 @@ export class ChartHostComponent implements OnDestroy {
   private createPriceSeries(chart: IChartApi, style: ChartStyle): PriceSeries {
     const p = this.palette(this.theme.theme() === 'dark');
     const precision = this.precision();
-    const priceFormat = { type: 'price' as const, precision, minMove: 1 / 10 ** precision };
+    const priceFormat = { type: 'price' as const, precision, minMove: this.minMove() };
     // TradingView's last-price line: dotted, in the series colour (the
     // library colours it per the last bar's direction for OHLC series), with
     // the value chip on the axis.
@@ -2915,10 +3038,12 @@ export class ChartHostComponent implements OnDestroy {
       this.drawings.selectedIds(),
     );
     this.price.attachPrimitive(this.overlayRenderer);
+    this.price.attachPrimitive(this.tradeLinkRenderer);
     this.price.attachPrimitive(this.analysisRenderer);
     this.price.attachPrimitive(this.eventRenderer);
     this.price.attachPrimitive(this.patternRenderer);
     this.price.attachPrimitive(this.countdown);
+    this.price.attachPrimitive(this.feedAgeLabelView);
     this.price.attachPrimitive(this.sessionBreaksRenderer);
     for (const primitive of this.extraPricePrimitives) this.price.attachPrimitive(primitive);
     for (const r of this.profileRenderers.values()) this.price.attachPrimitive(r);
@@ -3006,8 +3131,26 @@ export class ChartHostComponent implements OnDestroy {
   }
 
   /** The symbol's decimals on the price scale and every study drawn on it. */
+  /**
+   * UA10: a non-FX study's decimals — the instrument's on the price pane, by magnitude in its own pane (BTC MACD 2,
+   * AAPL MACD 3) — applied to its series when they change. FX (and a chart without facts) keeps its formats untouched.
+   */
+  private applyStudyDigits(target: IndicatorSeries, computed: Record<string, Maybe[]>): void {
+    const facts = this.facts();
+    const digits = studyDigits({
+      overlay: target.overlay,
+      precision: this.precision(),
+      isFx: !facts || facts.isFx,
+      values: target.series.map((s) => computed[s.key] ?? []),
+    });
+    if (digits === (target.digits ?? null)) return;
+    target.digits = digits;
+    if (digits === null || target.overlay) return;
+    for (const plot of target.series) plot.api.applyOptions({ priceFormat: digitsFormat(digits) });
+  }
+
   private applyPrecision(precision: number): void {
-    const priceFormat = { type: 'price' as const, precision, minMove: 1 / 10 ** precision };
+    const priceFormat = { type: 'price' as const, precision, minMove: this.minMove() };
     this.price?.applyOptions({ priceFormat });
     for (const s of this.indicatorSeries)
       if (s.overlay) for (const plot of s.series) plot.api.applyOptions({ priceFormat });
@@ -3025,6 +3168,24 @@ export class ChartHostComponent implements OnDestroy {
    * grid it is a fixed width. Markers and events past it are outside the loaded range — in replay,
    * past the head.
    */
+  /**
+   * The x of a UTC instant: its bar (pinned as the markers are) plus how far into the bar it fell, in bar spacings —
+   * null outside the loaded bars.
+   */
+  private xInsideBar(utcMs: number): number | null {
+    const utc = this.plottedUtc;
+    const ts = this.chart?.timeScale();
+    if (!ts || utc.length === 0) return null;
+    const lastEnd = this.lastBarEnd();
+    const i = barContaining(utc, utcMs, lastEnd);
+    if (i < 0) return null;
+    const x = ts.timeToCoordinate(asTime(this.plotted[i].time));
+    if (x === null || x === undefined) return null;
+    const close = i + 1 < utc.length ? utc[i + 1].time : lastEnd;
+    const spacing = ts.options().barSpacing;
+    return Number(x) + (fractionIntoBar(utc[i].time, close, utcMs) - 0.5) * spacing;
+  }
+
   private lastBarEnd(): number {
     const raw = this.bars();
     const last = raw[raw.length - 1];
@@ -3080,13 +3241,29 @@ export class ChartHostComponent implements OnDestroy {
     for (const m of markers) {
       const i = barContaining(utc, m.time, lastEnd);
       if (i < 0) continue;
-      pinned.push({
-        time: asTime(plotted[i].time),
-        position: m.position,
-        color: m.color,
-        shape: m.shape,
-        text: m.text,
-      });
+      pinned.push(
+        m.price !== undefined && Number.isFinite(m.price)
+          ? {
+              time: asTime(plotted[i].time),
+              position:
+                m.position === 'aboveBar'
+                  ? 'atPriceTop'
+                  : m.position === 'belowBar'
+                    ? 'atPriceBottom'
+                    : 'atPriceMiddle',
+              price: m.price,
+              color: m.color,
+              shape: m.shape,
+              text: m.text,
+            }
+          : {
+              time: asTime(plotted[i].time),
+              position: m.position,
+              color: m.color,
+              shape: m.shape,
+              text: m.text,
+            },
+      );
     }
     pinned.sort((a, b) => (a.time as number) - (b.time as number));
     this.markerApi.setMarkers(pinned);
@@ -3162,10 +3339,17 @@ export class ChartHostComponent implements OnDestroy {
       target ??= this.createIndicatorSeries(item, def);
       if (!target) continue;
       target.paramsKey = JSON.stringify(item.params);
+      // US01: values a tail computation updated in place changed from its `from` on, nowhere before.
+      const tailFrom = this.tailFrom.get(computed);
+      this.tailFrom.delete(computed);
 
       for (const s of target.series) {
         const values = computed[s.key] ?? [];
-        const from = Math.min(timesFrom, firstChangedValue(s.values, values));
+        const changed =
+          tailFrom !== undefined && s.values === values
+            ? tailFrom
+            : firstChangedValue(s.values, values);
+        const from = Math.min(timesFrom, changed);
         s.values = values;
         const rows = valueRowsFrom(this.plotted, values, s.gaps, from, s.sync.rows());
         if (s.colorBy) this.colorRows(rows, values, from, s.colorBy);
@@ -3175,6 +3359,7 @@ export class ChartHostComponent implements OnDestroy {
         if (s.markers) this.writePlotMarkers(s, values);
       }
       if (target.fill) this.writeFills(target.fill, def, computed);
+      this.applyStudyDigits(target, computed);
     }
 
     // Drawings in a study's pane follow its series when they are made again; session breaks reach a new pane.
@@ -3296,7 +3481,6 @@ export class ChartHostComponent implements OnDestroy {
   /** Per-bar colours on the rows written from `from` (the rows before keep theirs). */
   private colorRows(rows: ValueRow[], values: readonly Maybe[], from: number, by: ColorBy): void {
     if (!rows.length) return;
-    const colors = plotColors(by, values, this.plotted);
     const start =
       from < this.plotted.length ? (asTime(this.plotted[from].time) as number) : Infinity;
     let i = this.plotted.length - 1;
@@ -3305,9 +3489,14 @@ export class ChartHostComponent implements OnDestroy {
       const t = row.time as number;
       if (t < start) break;
       while (i > 0 && (asTime(this.plotted[i].time) as number) > t) i--;
-      if (row.value !== undefined && colors[i]) row.color = colors[i];
+      if (row.value === undefined) continue;
+      // US01: coloured bar by bar for the rows written now, not the whole history.
+      const color = plotColorAt(by, values, this.plotted, i);
+      if (color) row.color = color;
     }
   }
+
+  private fillTimes: { version: number; times: number[] } | null = null;
 
   /** The band / cloud fills of a study, over its bars and the values past the last bar. */
   private writeFills(
@@ -3315,7 +3504,13 @@ export class ChartHostComponent implements OnDestroy {
     def: IndicatorDef,
     computed: Record<string, Maybe[]>,
   ): void {
-    const times = this.plotted.map((b) => asTime(b.time) as number);
+    // The bars' times in seconds, once per change of the bars for every study with a fill.
+    if (this.fillTimes?.version !== this.dataVersion)
+      this.fillTimes = {
+        version: this.dataVersion,
+        times: this.plotted.map((b) => asTime(b.time) as number),
+      };
+    const times = this.fillTimes.times;
     const models = (def.fills ?? []).map((f) => {
       const aheadA = computed[aheadKey(f.a)] ?? [];
       const aheadB = computed[aheadKey(f.b)] ?? [];
@@ -3323,10 +3518,11 @@ export class ChartHostComponent implements OnDestroy {
         new Array<Maybe>(Math.max(aheadA.length, aheadB.length)).fill(0),
         'break',
       ).map((r) => r.time as number);
+      // US01: without values ahead, the arrays as they are (no copy of the whole history per tick).
       return {
-        times: [...times, ...ahead],
-        a: [...(computed[f.a] ?? []), ...aheadA],
-        b: [...(computed[f.b] ?? []), ...aheadB],
+        times: ahead.length ? [...times, ...ahead] : times,
+        a: aheadA.length ? [...(computed[f.a] ?? []), ...aheadA] : (computed[f.a] ?? []),
+        b: aheadB.length ? [...(computed[f.b] ?? []), ...aheadB] : (computed[f.b] ?? []),
         color: f.color,
         colorBelow: f.colorBelow,
       };
@@ -3385,11 +3581,19 @@ export class ChartHostComponent implements OnDestroy {
     markers.api.setMarkers(out);
   }
 
-  /** The plotted bars as the study maths takes them, made once per change of the bars. */
-  private studyBarsCache: Ohlc[] | null = null;
+  /** The plotted bars as the study maths takes them, kept in step from the first changed bar (US01). */
+  private readonly studyMirror = new StudyBarsMirror();
   private studyBars(): Ohlc[] {
-    return (this.studyBarsCache ??= ohlcOf(this.plotted));
+    return this.studyMirror.ohlc;
   }
+
+  /**
+   * US01: the built-ins with a tail kernel resume from their state before the newest bar, so a tick costs one
+   * bar of their maths, not the whole history ({@link StudyTailEngine}; identical values, `study-tail.spec.ts`).
+   */
+  private readonly studyTail = new StudyTailEngine();
+  /** The first bar a tail computation may have changed, per values record, until its series are written. */
+  private readonly tailFrom = new WeakMap<object, number>();
 
   /** Each study's values per change of the bars ({@link dataVersion}), inputs and context. */
   private computedCache = new Map<string, Record<string, Maybe[]>>();
@@ -3419,7 +3623,7 @@ export class ChartHostComponent implements OnDestroy {
       (resolutionMs(item.timeframe) ?? 0) > (resolutionMs(this.resolution()) ?? Infinity)
         ? item.timeframe
         : '';
-    const cacheKey = `${item.uid}:${JSON.stringify(item.params)}:${symbol}:${compare?.length ?? 0}:${compare?.[compare.length - 1]?.close ?? ''}:${this.sessionKey()}:${dep ? JSON.stringify(dep.params) + (dep.timeframe ?? '') : ''}:${htf}:${htf ? this.profileBars.version() : ''}`;
+    const cacheKey = `${item.uid}:${JSON.stringify(item.params)}:${symbol}:${compare?.length ?? 0}:${compare?.[compare.length - 1]?.close ?? ''}:${this.sessionKey()}:${dep ? JSON.stringify(dep.params) + (dep.timeframe ?? '') : ''}:${htf}:${htf ? this.profileBars.version() : ''}:${this.exchangeSessions()?.code ?? ''}:${this.volumeKind() ?? ''}`;
     const hit = this.computedCache.get(cacheKey);
     if (hit) return hit;
     const context = {
@@ -3430,6 +3634,9 @@ export class ChartHostComponent implements OnDestroy {
       utcTimes: this.studyUtcTimes(),
       barIntervalMs: resolutionMs(this.resolution()) ?? undefined,
       tradingDaysPerYear: this.tradingDaysPerYear(),
+      everyDay: this.tradesEveryDay(),
+      exchangeSessions: this.exchangeSessions(),
+      volumeKind: this.volumeKind(),
     };
     let computed: Record<string, Maybe[]>;
     if (dep && depDef && ref) {
@@ -3445,7 +3652,12 @@ export class ChartHostComponent implements OnDestroy {
     } else if (htf) {
       computed = this.computeOnHigherTimeframe(item, def, htf);
     } else {
-      computed = def.compute(ohlc, item.params, context);
+      const tail = this.studyTail.compute(cacheKey, def.id, item.params, ohlc, context);
+      if (tail) {
+        // The same arrays, written from `from` on: the series are written from there (applyIndicators).
+        computed = tail.values;
+        this.tailFrom.set(computed, Math.min(this.tailFrom.get(computed) ?? Infinity, tail.from));
+      } else computed = def.compute(ohlc, item.params, context);
     }
     this.computedCache.set(cacheKey, computed);
     return computed;
@@ -3478,6 +3690,9 @@ export class ChartHostComponent implements OnDestroy {
       utcTimes: htf.map((b) => b.time),
       barIntervalMs: htfMs,
       tradingDaysPerYear: this.tradingDaysPerYear(),
+      everyDay: this.tradesEveryDay(),
+      exchangeSessions: this.exchangeSessions(),
+      volumeKind: this.volumeKind(),
     });
     const now = this.serverClock.now();
     const htfClose = htf.map((b) => b.closeTime ?? b.time + htfMs);
@@ -3489,13 +3704,14 @@ export class ChartHostComponent implements OnDestroy {
     return out;
   }
 
-  /** {@link plottedUtc}'s times, made once per change of the bars (the studies' cache key). */
-  private studyUtcCache: { version: number; times: number[] } | null = null;
+  /** {@link plottedUtc}'s times, kept in step with the bars (US01). */
   private studyUtcTimes(): number[] {
-    if (this.studyUtcCache?.version !== this.dataVersion) {
-      this.studyUtcCache = { version: this.dataVersion, times: this.plottedUtc.map((b) => b.time) };
-    }
-    return this.studyUtcCache.times;
+    return this.studyMirror.utcTimes;
+  }
+
+  /** UA02: the symbol's calendar is known and trades all seven days (crypto) — never assumed without a calendar. */
+  private tradesEveryDay(): boolean {
+    return !!this.calendar() && this.tradingDaysPerYear() === 365;
   }
 
   /** The symbol's trading days a year (Historical Volatility): 5 a week → 260, every day → 365. */
@@ -3547,24 +3763,37 @@ export class ChartHostComponent implements OnDestroy {
         const paneIndex = onPrice ? 0 : chart.panes().length;
         if (onPrice) this.priceExternal.add(pane.uid);
         lines = pane.lines.map((line) => {
-          const api = chart.addSeries(
-            LineSeries,
-            {
-              color: line.color,
-              lineWidth: 2,
-              // Policy rates, swaps and roll-ups are step functions: a value holds until the next.
-              lineType: pane.stepped === false ? LineType.Simple : LineType.WithSteps,
-              priceLineVisible: false,
-              title: line.title,
-              ...(onPrice ? { priceScaleId: this.scaleSide() } : {}),
-              priceFormat: {
-                type: 'price',
-                precision: line.precision ?? 2,
-                minMove: 10 ** -(line.precision ?? 2),
-              },
-            },
-            paneIndex,
-          );
+          const format = {
+            type: 'price' as const,
+            precision: line.precision ?? 2,
+            minMove: 10 ** -(line.precision ?? 2),
+          };
+          const api: ISeriesApi<'Line' | 'Histogram'> =
+            line.kind === 'histogram'
+              ? chart.addSeries(
+                  HistogramSeries,
+                  {
+                    color: line.color,
+                    priceLineVisible: false,
+                    title: line.title,
+                    priceFormat: format,
+                  },
+                  paneIndex,
+                )
+              : chart.addSeries(
+                  LineSeries,
+                  {
+                    color: line.color,
+                    lineWidth: 2,
+                    // Policy rates, swaps and roll-ups are step functions: a value holds until the next.
+                    lineType: pane.stepped === false ? LineType.Simple : LineType.WithSteps,
+                    priceLineVisible: false,
+                    title: line.title,
+                    ...(onPrice ? { priceScaleId: this.scaleSide() } : {}),
+                    priceFormat: format,
+                  },
+                  paneIndex,
+                );
           return {
             api,
             sync: new SeriesSync<ValueRow>(api as unknown as SyncTarget<ValueRow>, sameValueRow),
@@ -3579,6 +3808,7 @@ export class ChartHostComponent implements OnDestroy {
         held.api.applyOptions({ color: line.color, title: line.title });
         if (held.points !== line.points) {
           held.points = line.points;
+          held.aggregate = line.aggregate;
           this.writeExternalLine(held, 0);
         }
       });
@@ -3597,7 +3827,10 @@ export class ChartHostComponent implements OnDestroy {
    * minutes) would otherwise wedge thousands of slots between the bars and squash them.
    */
   private writeExternalLine(l: ExternalLineSeries, timesFrom: number): void {
-    const values = alignToBars(l.points, this.plottedUtc);
+    const values =
+      l.aggregate === 'sum'
+        ? sumToBars(l.points, this.plottedUtc)
+        : alignToBars(l.points, this.plottedUtc);
     const from = Math.min(timesFrom, firstChangedValue(l.values, values));
     l.values = values;
     l.sync.apply(valueRowsFrom(this.plotted, values, 'join', from, l.sync.rows()));
@@ -3642,6 +3875,8 @@ export class ChartHostComponent implements OnDestroy {
       tables: readonly KeyedTable[];
       /** Px kept free above the top-left corner's tables: the legend or a status line is there. */
       topLeftOffset: number;
+      /** Px from the pane's left where that top-left content ends (0: unknown / none). */
+      topLeftExtent: number;
     }[]
   >([]);
   /** The pointer over a pane (pane px): the table under it fades (PC-I11). */
@@ -3697,6 +3932,13 @@ export class ChartHostComponent implements OnDestroy {
               0,
               legendEnd - (this.hostEl.nativeElement as HTMLElement).offsetTop - topOf(0),
             );
+      // …and how far across it reaches, in the pane's px: the other top corners' tables go below it only when they
+      // would reach left of that.
+      const legendEnd2 = this.legendRight();
+      const legendRight =
+        legendEnd2 === null || legendBottom === 0
+          ? 0
+          : Math.max(0, legendEnd2 - (this.hostEl.nativeElement as HTMLElement).offsetLeft - left);
       const out: ReturnType<typeof this.scriptTables> = [];
       for (const [index, tables] of byPane) {
         if (!panes[index]) continue;
@@ -3710,6 +3952,7 @@ export class ChartHostComponent implements OnDestroy {
           height: size.height,
           tables,
           topLeftOffset: index === 0 ? legendBottom : scriptPanes.has(index) ? 22 : 0,
+          topLeftExtent: index === 0 ? legendRight : 0,
         });
       }
       // Script panes take the session breaks too.
@@ -4239,6 +4482,8 @@ export class ChartHostComponent implements OnDestroy {
         computeProfileStudy(id, input.bars, a.params, visible, this.calendar() ?? undefined, {
           checkpoints,
           lowerTimeframeMs: input.lowerMs,
+          everyDay: this.tradesEveryDay(),
+          exchangeSessions: this.exchangeSessions(),
         }),
       );
     }
@@ -4324,7 +4569,7 @@ export class ChartHostComponent implements OnDestroy {
           priceFormat: {
             type: 'price' as const,
             precision: this.precision(),
-            minMove: 1 / 10 ** this.precision(),
+            minMove: this.minMove(),
           },
         }
       : {};
@@ -4498,6 +4743,7 @@ export class ChartHostComponent implements OnDestroy {
             value: computed[plot.key]?.[index] ?? null,
             color: plot.color,
           })),
+          digits: this.indicatorSeries.find((x) => x.uid === item.uid)?.digits ?? null,
         };
       })
       .filter((v): v is NonNullable<typeof v> => v !== null);
@@ -4570,8 +4816,7 @@ export class ChartHostComponent implements OnDestroy {
           { label: 'Close', value: price(bar.close) },
           {
             label: 'Change',
-            value:
-              changeText(change, pct, this.pipSize() ?? pipSizeFor(precision), precision) ?? '—',
+            value: changeText(change, pct, this.unitSize(), precision, this.facts()) ?? '—',
           },
           { label: 'Volume', value: formatVolume(bar.volume) },
         ],
@@ -4616,4 +4861,9 @@ export interface ChartMarker {
   shape: 'circle' | 'square' | 'arrowUp' | 'arrowDown';
   color: string;
   text: string;
+  /**
+   * Pin the marker to this price instead of the bar's high / low (2026-12-03: a paper fill drawn at its fill price,
+   * not above or below the candle): aboveBar → just above the price, belowBar → just below, inBar → on it.
+   */
+  price?: number;
 }

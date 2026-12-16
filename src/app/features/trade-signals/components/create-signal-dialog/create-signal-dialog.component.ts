@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import { distanceUnitLabel, resolveInstrument } from '@core/instruments/instrument-math';
 import {
   AfterViewInit,
@@ -69,7 +70,7 @@ export interface SignalPrefill {
   selector: 'app-create-signal-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule],
+  imports: [BackdropClickDirective, FormsModule],
   template: `
     <!--
       Native <dialog> with showModal() renders in the browser top layer above
@@ -82,9 +83,9 @@ export interface SignalPrefill {
       class="dialog"
       aria-labelledby="create-signal-title"
       (close)="onNativeDialogClose()"
-      (click)="onBackdropClick($event)"
+      (appBackdropClick)="cancel()"
     >
-      <div class="dialog-inner" role="document" (click)="$event.stopPropagation()">
+      <div class="dialog-inner" role="document">
         <header class="dialog-head">
           <div>
             <h3 id="create-signal-title">Create trade signal</h3>
@@ -929,16 +930,6 @@ export class CreateSignalDialogComponent implements AfterViewInit, OnDestroy {
     // Defensive close in case the parent removes us without an explicit cancel.
     const el = this.nativeDialog?.()?.nativeElement;
     if (el?.open) el.close();
-  }
-
-  /**
-   * Backdrop click: native <dialog>'s backdrop click event lands on the
-   * dialog element itself (not on a child). Treat that as cancel.
-   */
-  onBackdropClick(event: MouseEvent): void {
-    if (event.target === this.nativeDialog().nativeElement) {
-      this.cancel();
-    }
   }
 
   /**

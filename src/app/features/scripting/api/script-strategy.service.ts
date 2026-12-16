@@ -12,12 +12,14 @@ import type {
   ScreenerRow,
   ScriptAlertBinding,
   ScriptBacktestRequest,
+  ScriptLiveOutputs,
   ScriptLiveStatus,
   ScriptParityReconcile,
   ScriptParityReconcileQueued,
   ScriptParitySession,
   ScriptParitySummary,
   ScriptParityTimeline,
+  PortfolioReadiness,
 } from './scripting-api.types';
 import { describeFailure } from '../shared/api-error';
 import { fileNameFromContentDisposition } from '../shared/download';
@@ -51,6 +53,25 @@ export class ScriptStrategyService {
   /** §8 — the live session: status, emulator position/trades/orders, live report, divergences. */
   getLiveStatus(strategyId: number): Observable<ResponseData<ScriptLiveStatus>> {
     return this.api.get(`/strategy/${strategyId}/script/live`, { silent: true });
+  }
+
+  /**
+   * §8a — the live session's own outputs (SS-I7). `member` (K2): one member of a portfolio strategy, by engine symbol.
+   */
+  getLiveOutputs(
+    strategyId: number,
+    member?: string | null,
+  ): Observable<ResponseData<ScriptLiveOutputs>> {
+    const q = member ? `?member=${encodeURIComponent(member)}` : '';
+    return this.api.get(`/strategy/${strategyId}/script/live/outputs${q}`, { silent: true });
+  }
+
+  /**
+   * b11-portfolio-hardening — a `//@lascodia-portfolio` strategy's readiness to leave Paper / be activated (feeds, bar grids,
+   * evidence, paper, mode, per-member capacity, the live record, drills). `-11` for an ordinary strategy.
+   */
+  getPortfolioReadiness(strategyId: number): Observable<ResponseData<PortfolioReadiness>> {
+    return this.api.get(`/strategy/${strategyId}/script/portfolio/readiness`, { silent: true });
   }
 
   /** §8f — the rolling parity summary (live fills vs the emulator, paper R, drift). */

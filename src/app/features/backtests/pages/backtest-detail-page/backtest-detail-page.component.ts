@@ -1,3 +1,4 @@
+import { StudioEntryLinkComponent } from '@features/research-studio/components/entry-link/studio-entry-link.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -39,6 +40,22 @@ import type { ReportTrade } from '@features/scripting/report/strategy-report.mod
 import { StrategyReportComponent } from '@features/scripting/report/strategy-report.component';
 import { ScriptRunChartComponent } from '@features/scripting/backtest/script-run-chart.component';
 import { MonteCarloPanelComponent } from '@features/scripting/research/monte-carlo-panel.component';
+import { fileStamp, saveBlob } from '@features/scripting/shared/download';
+import { RunManifestCardComponent } from '../../components/run-manifest-card/run-manifest-card.component';
+import { EvidenceInvalidatedComponent } from '../../components/evidence-invalidated/evidence-invalidated.component';
+import { queueSourceHint, queueSourceLabel } from '../../run-provenance';
+import {
+  hasExcursions,
+  legacyTradeRows,
+  legacyTradesCsv,
+  type LegacyTradeRow,
+} from '../../legacy-trades';
+import { MartingaleSimulatorComponent } from '@shared/components/martingale-simulator/martingale-simulator.component';
+import {
+  ladderFromDslTrades,
+  ladderFromScriptReport,
+  type BacktestLadder,
+} from '../../backtest-martingale';
 import {
   extractStrategyReport,
   type StrategyReport,
@@ -137,6 +154,7 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    StudioEntryLinkComponent,
     PageHeaderComponent,
     MetricCardComponent,
     ChartCardComponent,
@@ -146,9 +164,12 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
     StrategyReportComponent,
     ScriptRunChartComponent,
     MonteCarloPanelComponent,
+    MartingaleSimulatorComponent,
     RouterLink,
     DatePipe,
     DecimalPipe,
+    RunManifestCardComponent,
+    EvidenceInvalidatedComponent,
   ],
   template: `
     <div class="page">
@@ -157,10 +178,33 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
         subtitle="Trade-level analysis derived from the run's full execution log"
       >
         <app-status-badge [status]="backtest()?.status ?? 'Queued'" type="run" />
+        <app-evidence-invalidated [run]="backtest()" />
+        @if (backtest(); as rb) {
+          <app-rs-entry-link
+            variant="link"
+            label="Study in Research Studio"
+            [entry]="{
+              source: 'trial-report',
+              backtestId: rb.id,
+              strategyId: rb.strategyId,
+              symbol: rb.symbol,
+              timeframe: rb.timeframe,
+              fromUtc: rb.fromDate,
+              toUtc: rb.toDate,
+            }"
+          />
+        }
+        @if (backtest()?.queueSource; as qs) {
+          <span class="queue-source" data-testid="queue-source" [attr.title]="queueSourceHint(qs)"
+            >Queued by: {{ queueSourceLabel(qs) }}</span
+          >
+        }
         <button type="button" class="btn-back" (click)="goBack()">← Back to list</button>
       </app-page-header>
 
       @if (backtest(); as bt) {
+        <app-evidence-invalidated [run]="bt" mode="notice" />
+
         <!-- How a script run modelled the engine's high-impact news blackout
              (resultJson.script.newsBlackout). Older runs carry none and show nothing. -->
         @if (newsBlackout(); as nb) {
@@ -592,6 +636,24 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
           <app-monte-carlo-panel [source]="mc" />
         }
 
+        <!-- ── Martingale simulation: the same recovery-ladder overlay as Signal Sensitivity,
+             replaying this run's trades in R. Off until the operator enables it. ─────────── -->
+        @if (martingale(); as mg) {
+          <section class="info-card mg-card" data-testid="backtest-martingale">
+            <app-martingale-simulator
+              [trades]="mg.trades"
+              [intro]="martingaleIntro"
+              emptyText="This run has no trades to replay."
+              noRiskLabel="without a stop"
+              [showLedgerToggle]="false"
+              [defaultStartBalance]="bt.initialBalance"
+              [defaultAssumedGeomR]="mg.assumedGeomR"
+              [assumedGeomNote]="mg.geomNote"
+              [notice]="mg.notice"
+            />
+          </section>
+        }
+
         <!-- ── Trade log ───────────────────────────────────────────────── -->
         @if (sortedTrades().length > 0) {
           <section class="info-card">
@@ -603,6 +665,15 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
                     sortedTrades().length === 1 ? '' : 's'
                   }}</span
                 >
+                <!-- U11: the whole list with R and the recorded excursions, for a spreadsheet. -->
+                <button
+                  type="button"
+                  class="filter-pill"
+                  data-testid="trades-csv"
+                  (click)="downloadTradesCsv()"
+                >
+                  Download CSV
+                </button>
                 <div class="filter-pills">
                   <button
                     type="button"
@@ -661,6 +732,23 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
                     <th class="num">TP</th>
                     <th class="num">Lots</th>
                     <th class="num">P&L</th>
+                    <th class="num" title="Result in units of what the trade risked at its stop">
+                      R
+                    </th>
+                    @if (showExcursions()) {
+                      <th
+                        class="num"
+                        title="Maximum favourable excursion (run-up), account currency"
+                      >
+                        MFE
+                      </th>
+                      <th
+                        class="num"
+                        title="Maximum adverse excursion (drawdown), account currency"
+                      >
+                        MAE
+                      </th>
+                    }
                     <th>Exit</th>
                     <th></th>
                   </tr>
@@ -697,6 +785,17 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
                       >
                         {{ t.trade.PnL >= 0 ? '+' : '' }}{{ t.trade.PnL | number: '1.2-2' }}
                       </td>
+                      @if (legacyRow(t.trade); as lr) {
+                        <td class="num mono">{{ rText(lr.r) }}</td>
+                        @if (showExcursions()) {
+                          <td class="num mono" [title]="excursionTitle(lr.mfeR)">
+                            {{ lr.mfe !== null ? (lr.mfe | number: '1.2-2') : '—' }}
+                          </td>
+                          <td class="num mono" [title]="excursionTitle(lr.maeR)">
+                            {{ lr.mae !== null ? (lr.mae | number: '1.2-2') : '—' }}
+                          </td>
+                        }
+                      }
                       <td>
                         <span class="reason-pill" [class]="exitReasonClass(t.trade.ExitReason)">{{
                           exitReasonShort(t.trade.ExitReason)
@@ -745,6 +844,9 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
             }
           </section>
         }
+
+        <!-- ── U11/U12: run manifest (C9), intrabar evidence (C3), exact re-run and diff — any run. ── -->
+        <app-run-manifest-card [run]="bt" />
 
         <!-- ── Run config ──────────────────────────────────────────────── -->
         <div class="info-card">
@@ -824,6 +926,11 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
         flex-direction: column;
         gap: var(--space-4);
       }
+      .queue-source {
+        font-size: var(--text-xs);
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
       .btn-back {
         margin-left: auto;
         height: 32px;
@@ -865,6 +972,10 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
         border: 1px solid var(--border);
         border-radius: var(--radius-md);
         overflow: hidden;
+      }
+      /* The simulator brings its own top margin; the card adds the side and bottom inset. */
+      .mg-card {
+        padding: 0 var(--space-5) var(--space-4);
       }
       .cost-head,
       .info-head {
@@ -1215,7 +1326,7 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
       }
       .bm-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
         gap: var(--space-4) var(--space-6, 32px);
         padding: var(--space-4) var(--space-5) 0;
       }
@@ -1301,6 +1412,9 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
   ],
 })
 export class BacktestDetailPageComponent implements OnInit {
+  protected readonly queueSourceLabel = queueSourceLabel;
+  protected readonly queueSourceHint = queueSourceHint;
+
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private backtestsService = inject(BacktestsService);
@@ -1330,6 +1444,21 @@ export class BacktestDetailPageComponent implements OnInit {
     },
     { equal: (a, b) => a?.id === b?.id },
   );
+  /**
+   * The run's trades for the martingale simulator: a script run's report trades (R from the
+   * report), else the JSON-DSL trade list. Null for runs that are not completed or have no trades.
+   */
+  readonly martingale = computed<BacktestLadder | null>(() => {
+    const bt = this.backtest();
+    if (!bt || bt.status !== 'Completed') return null;
+    const report = this.scriptReport();
+    const ladder = report
+      ? ladderFromScriptReport(report)
+      : ladderFromDslTrades(this.sortedTrades(), bt.symbolOverride ?? bt.symbol ?? '—');
+    return ladder.trades.length > 0 ? ladder : null;
+  });
+  protected readonly martingaleIntro =
+    "Replays this run's trades as a recovery ladder: same entries, same exits, same R per trade — only the stake changes. After a loss the next stake is sized to win back the losses plus a profit target (or multiplied, in fixed mode). The deficit is tracked in money and a chain only resets once it is actually PAID; a trade that merely closes positive shrinks it and the chain continues. Flat sizing is the run's trades at a constant risk %.";
   /** How a script run modelled the news blackout; null on older and non-script runs. */
   readonly newsBlackout = signal<NewsBlackoutSummary | null>(null);
   /** A script run's benchmarks (BT-I10); null on older and rule-engine runs. */
@@ -1473,6 +1602,35 @@ export class BacktestDetailPageComponent implements OnInit {
    *  drawdown, streaks) see chronological order even if the engine wrote
    *  trades out of order. Public so the trade-log section can iterate it
    *  directly with stable 1-based indices that survive filter changes. */
+  /** U11: each trade's grid row (R, MFE/MAE) by identity, from the run's own trade list. */
+  private readonly legacyRows = computed(() => {
+    const trades = this.parsed()?.Trades ?? [];
+    const rows = legacyTradeRows(trades);
+    return new Map<BacktestTrade, LegacyTradeRow>(trades.map((t, i) => [t, rows[i]]));
+  });
+  readonly showExcursions = computed(() => hasExcursions([...this.legacyRows().values()]));
+
+  legacyRow(t: BacktestTrade): LegacyTradeRow | null {
+    return this.legacyRows().get(t) ?? null;
+  }
+
+  rText(r: number | null): string {
+    return r === null ? '—' : `${r >= 0 ? '+' : '−'}${Math.abs(r).toFixed(2)}R`;
+  }
+
+  excursionTitle(r: number | null): string {
+    return r === null ? '' : `${Math.abs(r).toFixed(2)} R of the amount risked`;
+  }
+
+  downloadTradesCsv(): void {
+    const bt = this.backtest();
+    const rows = legacyTradeRows(this.sortedTrades());
+    saveBlob(
+      new Blob([legacyTradesCsv(rows)], { type: 'text/csv;charset=utf-8' }),
+      `${fileStamp('backtest', bt?.id, bt?.symbol, 'trades')}.csv`,
+    );
+  }
+
   readonly sortedTrades = computed<BacktestTrade[]>(() => {
     const p = this.parsed();
     if (!p?.Trades?.length) return [];

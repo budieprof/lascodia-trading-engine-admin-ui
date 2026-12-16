@@ -10,6 +10,7 @@ import {
   stopGuardProblem,
   ticketEntry,
   ticketLines,
+  ticketEntryProblem,
   ticketRequest,
   type TicketState,
 } from './ticket-model';
@@ -47,7 +48,28 @@ describe('ticket model (SP-I4)', () => {
     expect(ticketRequest({ ...DEFAULT_TICKET }, 'EURUSD')).toBeNull();
   });
 
+  it('never turns an "at price" ticket without a valid entry into a market order', () => {
+    // entryPrice:null is MARKET to the engine — a blank / invalid entry must not be a request at all.
+    expect(ticketRequest(state({ atMarket: false, entry: null }), 'EURUSD')).toBeNull();
+    expect(ticketRequest(state({ atMarket: false, entry: 0 }), 'EURUSD')).toBeNull();
+    expect(ticketRequest(state({ atMarket: false, entry: Number.NaN }), 'EURUSD')).toBeNull();
+    expect(ticketEntryProblem(state({ atMarket: false, entry: null }))).toContain('Set the entry price');
+    expect(ticketEntryProblem(state({ atMarket: false, entry: 1.095 }))).toBeNull();
+    // At market the entry is irrelevant (the engine prices it).
+    expect(ticketEntryProblem(state({ atMarket: true, entry: null }))).toBeNull();
+    expect(ticketRequest(state({ atMarket: true, entry: null }), 'EURUSD')!.entryPrice).toBeNull();
+  });
+
   it('defaults to paper', () => expect(DEFAULT_TICKET.mode).toBe('Paper'));
+
+  it('asks a live ticket for its execution algorithm only when one is chosen (gaps program)', () => {
+    expect(ticketRequest(state({ mode: 'Live', algorithm: 'Direct' }), 'EURUSD')).not.toHaveProperty('executionAlgorithm');
+    expect(ticketRequest(state({ mode: 'Paper', algorithm: 'TWAP', algoMinutes: 15 }), 'EURUSD')).not.toHaveProperty('executionAlgorithm');
+    const twap = ticketRequest(state({ mode: 'Live', algorithm: 'TWAP', algoMinutes: 15, algoSlices: 5 }), 'EURUSD')!;
+    expect(twap.executionAlgorithm).toBe('TWAP');
+    expect(twap.algoDurationSeconds).toBe(900);
+    expect(twap.algoSlices).toBe(5);
+  });
 
   it('places default brackets 1.5 ATR away with a 2R target, on the right sides', () => {
     expect(defaultBrackets('Buy', 1.1, 0.002, 5)).toEqual({ stop: 1.097, target: 1.106 });
@@ -95,18 +117,22 @@ describe('ticket model (SP-I4)', () => {
     ).toBeNull();
   });
 
+  const FX = { distanceUnit: 0.0001, distanceLabel: 'pips' };
   it('draws the brackets as draggable lines, the entry only away from the market', () => {
-    const lines = ticketLines(state({ stop: 1.097, target: 1.106 }), 1.1001, 0.0001, null);
+    const lines = ticketLines(state({ stop: 1.097, target: 1.106 }), 1.1001, FX, null);
     expect(lines.map((l) => l.kind)).toEqual(['ticketStop', 'ticketTarget']);
     expect(lines.every((l) => l.draggable && l.drawn)).toBe(true);
     expect(lines[0].label).toBe('BUY SL 31.0p');
     const pending = ticketLines(
       state({ atMarket: false, entry: 1.095, stop: 1.092 }),
       1.095,
-      0.0001,
+      FX,
       null,
     );
     expect(pending.map((l) => l.kind)).toEqual(['ticketEntry', 'ticketStop']);
+    // A future's brackets count ticks (UI02).
+    const es = ticketLines(state({ stop: 4990, target: 5020 }), 5000, { distanceUnit: 0.25, distanceLabel: 'ticks' }, null);
+    expect(es[0].label).toBe('BUY SL 40.0t');
   });
 
   it('applies a dragged bracket to the ticket; dragging the entry leaves the market', () => {

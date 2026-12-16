@@ -20,6 +20,8 @@ import { ErrorStateComponent } from '@shared/components/feedback/error-state.com
 import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 import { CompositeMlNavComponent } from '../../components/composite-ml-nav/composite-ml-nav.component';
+import { CompositeMlPipelineStateComponent } from '../../components/pipeline-state/pipeline-state.component';
+import { CompositeMlEvidenceTrendComponent } from '../../components/evidence-trend/evidence-trend.component';
 
 type WindowDays = 1 | 7 | 30;
 type SortMode = 'layer' | 'drop' | 'recent';
@@ -47,6 +49,8 @@ const EMPTY_SUMMARY: CatalogueDriftSummaryDto = {
     RouterLink,
     PageHeaderComponent,
     CompositeMlNavComponent,
+    CompositeMlPipelineStateComponent,
+    CompositeMlEvidenceTrendComponent,
     CardSkeletonComponent,
     ErrorStateComponent,
     EmptyStateComponent,
@@ -63,6 +67,17 @@ const EMPTY_SUMMARY: CatalogueDriftSummaryDto = {
         [refreshing]="resource.refreshing()"
         (refresh)="resource.refresh()"
       />
+
+      <app-composite-ml-pipeline-state variant="compact" [focus]="['catalogueDrift']" />
+
+      <p class="about">
+        Every cold-start gate in the CompositeML pipeline needs a minimum amount of evidence
+        (matured generation decisions, predictions, regime snapshots) before it switches from its
+        fallback to its learned behaviour. The drift monitor records each gate's evidence once a
+        day; a sharp drop is flagged as a drop alert. While the generator is off, no new evidence
+        accrues, so cold gates stay cold.
+      </p>
+      <app-composite-ml-evidence-trend />
 
       <section class="controls">
         <div class="control-group">
@@ -82,7 +97,7 @@ const EMPTY_SUMMARY: CatalogueDriftSummaryDto = {
 
         <div class="control-group">
           <span class="control-label">Sort</span>
-          <select [ngModel]="sortMode()" (ngModelChange)="sortMode.set($event)">
+          <select aria-label="Sort" [ngModel]="sortMode()" (ngModelChange)="sortMode.set($event)">
             <option value="layer">Layer key (A→Z)</option>
             <option value="drop">Drop alerts first</option>
             <option value="recent">Most recently evaluated</option>
@@ -263,6 +278,12 @@ const EMPTY_SUMMARY: CatalogueDriftSummaryDto = {
         flex-direction: column;
         gap: var(--space-4);
       }
+      .about {
+        margin: 0;
+        font-size: var(--text-sm);
+        color: var(--text-secondary);
+        max-width: 100ch;
+      }
       .controls {
         display: flex;
         align-items: center;
@@ -271,6 +292,7 @@ const EMPTY_SUMMARY: CatalogueDriftSummaryDto = {
       }
       .control-group {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--space-2);
       }

@@ -1,3 +1,4 @@
+import { StudioEntryLinkComponent } from '@features/research-studio/components/entry-link/studio-entry-link.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -8,12 +9,11 @@ import {
   computed,
   OnInit,
   ViewChild,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { formatDate } from '@angular/common';
+import { ActivatedRoute, Router } from '@angular/router';
 import { distinctUntilChanged, filter, map, of, throttleTime } from 'rxjs';
-import type { ColDef } from 'ag-grid-community';
 
 import { StrategiesService } from '@core/services/strategies.service';
 import { StrategyFeedbackService } from '@core/services/strategy-feedback.service';
@@ -26,23 +26,19 @@ import { RealtimeService } from '@core/realtime/realtime.service';
 import {
   StrategyDto,
   StrategyPerformanceSnapshotDto,
-  BacktestRunDto,
-  PagerRequest,
   UpdateStrategyRequest,
-  StrategyLineageDto,
-  StrategyLineageNodeDto,
 } from '@core/api/api.types';
 
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { PresenceBadgeComponent } from '@shared/components/presence-badge/presence-badge.component';
-import { DataTableComponent } from '@shared/components/data-table/data-table.component';
 import { StatusBadgeComponent } from '@shared/components/status-badge/status-badge.component';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { GaugeComponent } from '@shared/components/gauge/gauge.component';
 import { TabsComponent, TabItem } from '@shared/components/ui/tabs/tabs.component';
+import { readTabParam, tabQueryParam } from '../../util/tab-url';
+import { fmtProfitFactor } from '@shared/utils/metric-format';
 import { EnumLabelPipe } from '@shared/pipes/enum-label.pipe';
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
-import { StatusPillCellComponent } from '@shared/components/data-table/cell-renderers/status-pill-cell.component';
 import { PageContextService } from '@core/assistant/page-context.service';
 
 import { StrategyFormComponent } from '../../components/strategy-form/strategy-form.component';
@@ -51,24 +47,33 @@ import { SubmitForApprovalDialogComponent } from '../../components/submit-for-ap
 import { failureMessage } from '../../util/api-failure';
 import { activationRefusalMessage, isDraftActivationRefusal } from '../../util/activation';
 import { PromotionReadinessCardComponent } from '../../components/promotion-readiness-card/promotion-readiness-card.component';
+import { PortfolioReadinessCardComponent } from '../../components/portfolio-readiness-card/portfolio-readiness-card.component';
 import { PromotionGateHistoryCardComponent } from '../../components/promotion-gate-history-card/promotion-gate-history-card.component';
 import { StrategyVariantsTabComponent } from '../../components/strategy-variants-tab/strategy-variants-tab.component';
 import { StrategyCapacityCardComponent } from '../../components/strategy-capacity-card/strategy-capacity-card.component';
 import { StrategyPromotionReviewsTabComponent } from '../../components/strategy-promotion-reviews-tab/strategy-promotion-reviews-tab.component';
 import { RejectionDistributionDrawerComponent } from '../../components/rejection-distribution-drawer/rejection-distribution-drawer.component';
+import { StrategyActivityContextComponent } from '../../components/strategy-activity-context/strategy-activity-context.component';
+import { StrategyTabContextComponent } from '../../components/strategy-tab-context/strategy-tab-context.component';
+import { isSentinelName } from '../../components/strategy-tab-context/strategy-tab-context.logic';
 import { RationaleInlineComponent } from '@features/llm/components/rationale-inline/rationale-inline.component';
-import { StrategyScriptCardComponent } from '@features/scripting/components/strategy-script-card/strategy-script-card.component';
 // ADR-0027 script strategies: execution (bindings + policy), live session, alerts, backtests.
 import { StrategyExecutionPanelComponent } from '@features/scripting/execution/strategy-execution-panel.component';
 import { ScriptLivePanelComponent } from '@features/scripting/live/script-live-panel.component';
 import { ScriptAlertsTabComponent } from '@features/scripting/alerts/script-alerts-tab.component';
-import { ScriptBacktestLauncherComponent } from '@features/scripting/backtest/script-backtest-launcher.component';
-import { isScriptStrategy } from '@features/scripting/shared/script-strategy';
+import { isPortfolioStrategy, isScriptStrategy } from '@features/scripting/shared/script-strategy';
+import { StrategyExecutionCardComponent } from '@features/execution/components/strategy-execution-card.component';
 import { isNewsBlackoutExempt } from '@features/scripting/execution/news-blackout-exemption.model';
-import { FirstStrategyChecklistComponent } from '@features/scripting/onboarding/first-strategy-checklist.component';
-import { RunComparisonComponent } from '@features/scripting/backtest/run-comparison.component';
 import { OptimizationWorkbenchComponent } from '@features/scripting/research/optimization-workbench.component';
 import { WalkForwardWorkbenchComponent } from '@features/scripting/research/walk-forward-workbench.component';
+import { ResearchCockpitComponent } from '../../research-cockpit/research-cockpit.component';
+import { StrategySignalsGridComponent } from '../../components/strategy-activity-tabs/strategy-signals-grid.component';
+import { StrategyOrdersGridComponent } from '../../components/strategy-activity-tabs/strategy-orders-grid.component';
+import { StrategyBacktestsTabComponent } from '../../components/strategy-backtests-tab/strategy-backtests-tab.component';
+import { StrategyLineageTabComponent } from '../../components/strategy-lineage-tab/strategy-lineage-tab.component';
+import { StrategyTraceTabComponent } from '../../components/strategy-trace-tab/strategy-trace-tab.component';
+import { readId } from '../../components/strategy-trace-tab/strategy-trace.logic';
+import { StrategyConfigTabComponent } from '../../components/strategy-config-tab/strategy-config-tab.component';
 import type { ChecklistAction } from '@features/scripting/onboarding/first-strategy-checklist';
 import { AuthService } from '@core/auth/auth.service';
 import { OPERATOR_PERMISSION } from '@features/scripting/shared/permissions';
@@ -81,44 +86,44 @@ import {
   type HasUnsavedChanges,
 } from '@features/scripting/shared/unsaved-changes';
 
-/** A backtest row that closed at least one trade; without one its ratios are not measured. */
-function runHasTrades(row: { totalTrades?: number | null } | null | undefined): boolean {
-  return row?.totalTrades == null || row.totalTrades > 0;
-}
-
 @Component({
   selector: 'app-strategy-detail-page',
   standalone: true,
   imports: [
+    StudioEntryLinkComponent,
+    StrategyExecutionCardComponent,
     PageHeaderComponent,
     PresenceBadgeComponent,
-    DataTableComponent,
     StatusBadgeComponent,
     ConfirmDialogComponent,
     GaugeComponent,
     TabsComponent,
-    EnumLabelPipe,
     RelativeTimePipe,
     StrategyFormComponent,
     CloneStrategyDialogComponent,
     SubmitForApprovalDialogComponent,
     PromotionReadinessCardComponent,
+    PortfolioReadinessCardComponent,
     PromotionGateHistoryCardComponent,
     StrategyVariantsTabComponent,
     StrategyCapacityCardComponent,
     StrategyPromotionReviewsTabComponent,
     RejectionDistributionDrawerComponent,
+    StrategyActivityContextComponent,
+    StrategyTabContextComponent,
     RationaleInlineComponent,
     StrategyExecutionPanelComponent,
     ScriptLivePanelComponent,
     ScriptAlertsTabComponent,
-    ScriptBacktestLauncherComponent,
-    RouterLink,
-    StrategyScriptCardComponent,
-    FirstStrategyChecklistComponent,
-    RunComparisonComponent,
+    StrategyConfigTabComponent,
     OptimizationWorkbenchComponent,
     WalkForwardWorkbenchComponent,
+    ResearchCockpitComponent,
+    StrategyLineageTabComponent,
+    StrategyTraceTabComponent,
+    StrategySignalsGridComponent,
+    StrategyOrdersGridComponent,
+    StrategyBacktestsTabComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -149,7 +154,9 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
                eight buttons pushed the page to 1,608px at a 1,440px window and squeezed the title
                and description into a 160px column. They wrap here instead. -->
           <div class="detail-actions">
-            @if (canSubmitForApproval()) {
+            <!-- Every write here (submit, paper trading, activate / pause, edit, clone, delete) is access.operator
+                 on the engine: without it they are not offered at all (UI5 / A09 pre-screen), not left to fail. -->
+            @if (canOperate() && canSubmitForApproval()) {
               <button
                 type="button"
                 class="btn btn-primary"
@@ -159,7 +166,7 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
                 Submit for approval
               </button>
             }
-            @if (canStartPaperTrading()) {
+            @if (canOperate() && canStartPaperTrading()) {
               <button
                 type="button"
                 class="btn btn-secondary"
@@ -171,7 +178,7 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
                 Start paper trading
               </button>
             }
-            @if (isPaperOnlyStage()) {
+            @if (canOperate() && isPaperOnlyStage()) {
               <button
                 type="button"
                 class="btn btn-secondary"
@@ -183,34 +190,46 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
                 Stop paper trading
               </button>
             }
-            @if (strategy()!.status === 'Paused' || strategy()!.status === 'Stopped') {
-              <button class="btn btn-success" (click)="onActivate()" [disabled]="actionLoading()">
+            @if (
+              canOperate() && (strategy()!.status === 'Paused' || strategy()!.status === 'Stopped')
+            ) {
+              <button
+                class="btn btn-success"
+                (click)="confirmActivate()"
+                [disabled]="actionLoading()"
+              >
                 Activate
               </button>
             }
-            @if (strategy()!.status === 'Active') {
-              <button class="btn btn-warning" (click)="onPause()" [disabled]="actionLoading()">
+            @if (canOperate() && strategy()!.status === 'Active') {
+              <button class="btn btn-warning" (click)="confirmPause()" [disabled]="actionLoading()">
                 Pause
               </button>
             }
             <!-- PE-I13: the engine refuses edits without operator access. -->
-            <button
-              class="btn btn-secondary"
-              (click)="openEdit()"
-              [disabled]="!canOperate()"
-              [title]="canOperate() ? 'Edit this strategy' : 'Editing needs operator access'"
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              class="btn btn-secondary"
-              (click)="cloneTarget.set(strategy())"
-              title="Copy this strategy onto another symbol or timeframe as a Paused draft"
-            >
-              Clone…
-            </button>
+            @if (canOperate()) {
+              <button class="btn btn-secondary" (click)="openEdit()" title="Edit this strategy">
+                Edit
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                (click)="cloneTarget.set(strategy())"
+                title="Copy this strategy onto another symbol or timeframe as a Paused draft"
+              >
+                Clone…
+              </button>
+            }
             <button class="btn btn-secondary" (click)="openAnalytics()">Open analytics →</button>
+            <app-rs-entry-link
+              [entry]="{
+                source: 'pine-strategy',
+                strategyId: strategy()!.id,
+                symbol: strategy()!.symbol,
+                timeframe: strategy()!.timeframe,
+              }"
+              label="Study a model filter"
+            />
             <button
               type="button"
               class="btn btn-secondary"
@@ -219,13 +238,15 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
             >
               Why no signals?
             </button>
-            <button
-              class="btn btn-secondary btn-danger-text"
-              (click)="showDeleteConfirm.set(true)"
-              title="Delete this strategy"
-            >
-              Delete
-            </button>
+            @if (canOperate()) {
+              <button
+                class="btn btn-secondary btn-danger-text"
+                (click)="showDeleteConfirm.set(true)"
+                title="Delete this strategy"
+              >
+                Delete
+              </button>
+            }
             <button class="btn btn-ghost" (click)="goBack()">← Back</button>
           </div>
         </app-page-header>
@@ -241,7 +262,7 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
         @if (activationHint(); as hint) {
           <div class="activation-hint" role="alert">
             <span>{{ hint }}</span>
-            @if (canSubmitForApproval()) {
+            @if (canOperate() && canSubmitForApproval()) {
               <button type="button" class="btn btn-primary" (click)="openApproval()">
                 Submit for approval
               </button>
@@ -292,7 +313,7 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
               </div>
               <div>
                 <dt>Profit factor</dt>
-                <dd>{{ s.profitFactor.toFixed(2) }}</dd>
+                <dd>{{ fmtProfitFactor(s.profitFactor, 2, s.windowTrades > 0) }}</dd>
               </div>
               <div>
                 <dt>Sharpe</dt>
@@ -321,226 +342,29 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
           (tabChange)="requestTab($event)"
         >
           <!-- Config Tab -->
-          @if (activeTab() === 'config') {
-            <div class="detail-layout">
-              <!-- PE-I9: a new script strategy's path to a demo account (hides itself when done). -->
-              @if (isScript() && strategy(); as s) {
-                <app-first-strategy-checklist
-                  [strategy]="s"
-                  [backtests]="totalBacktests()"
-                  [canOperate]="canOperate()"
-                  [canStartPaper]="canStartPaperTrading()"
-                  (actionRequested)="onChecklistAction($event)"
-                />
-              }
-              <!-- 8-card KPI strip — quick scan of life-to-date activity.
-                   The run-count cards double as nav shortcuts to the
-                   matching tabs further down. -->
-              <div class="cfg-kpis">
-                <button class="cfg-kpi clickable" (click)="activeTab.set('signals')">
-                  <span class="cfg-kpi-label">Signals</span>
-                  <span class="cfg-kpi-value">{{ totalSignals() ?? '—' }}</span>
-                </button>
-                <button class="cfg-kpi clickable" (click)="activeTab.set('orders')">
-                  <span class="cfg-kpi-label">Orders</span>
-                  <span class="cfg-kpi-value">{{ totalOrders() ?? '—' }}</span>
-                </button>
-                <button class="cfg-kpi clickable" (click)="activeTab.set('optimization')">
-                  <span class="cfg-kpi-label">Optim. runs</span>
-                  <span class="cfg-kpi-value">{{ totalOptimizations() ?? '—' }}</span>
-                </button>
-                <button class="cfg-kpi clickable" (click)="activeTab.set('backtests')">
-                  <span class="cfg-kpi-label">Backtests</span>
-                  <span class="cfg-kpi-value">{{ totalBacktests() ?? '—' }}</span>
-                </button>
-                <button class="cfg-kpi clickable" (click)="activeTab.set('walkforward')">
-                  <span class="cfg-kpi-label">Walk-fwd runs</span>
-                  <span class="cfg-kpi-value">{{ totalWalkForwards() ?? '—' }}</span>
-                </button>
-                <div class="cfg-kpi">
-                  <span class="cfg-kpi-label">Days alive</span>
-                  <span class="cfg-kpi-value">{{ daysAlive() }}</span>
-                </div>
-                <div class="cfg-kpi">
-                  <span class="cfg-kpi-label">Status</span>
-                  <span class="cfg-kpi-value">
-                    <app-status-badge [status]="strategy()!.status" type="strategy" />
-                  </span>
-                </div>
-                <div class="cfg-kpi">
-                  <span class="cfg-kpi-label">Risk profile</span>
-                  <span class="cfg-kpi-value">
-                    {{ strategy()!.riskProfileId ? '#' + strategy()!.riskProfileId : 'None' }}
-                  </span>
-                </div>
-              </div>
-
-              <!-- Strategy details + Parameters side-by-side -->
-              <div class="cfg-2col">
-                <div class="detail-card">
-                  <h3 class="card-title">Strategy Details</h3>
-                  <div class="detail-grid">
-                    <div class="detail-item">
-                      <span class="detail-label">Name</span>
-                      <span class="detail-value">{{ strategy()!.name }}</span>
-                    </div>
-                    <div class="detail-item">
-                      <span class="detail-label">Symbol</span>
-                      <span class="detail-value">{{ strategy()!.symbol || '—' }}</span>
-                    </div>
-                    <div class="detail-item">
-                      <span class="detail-label">Timeframe</span>
-                      <span class="detail-value">{{
-                        strategy()!.timeframe | enumLabel: 'timeframe'
-                      }}</span>
-                    </div>
-                    <div class="detail-item">
-                      <span class="detail-label">Type</span>
-                      <span class="detail-value">{{ typeLabel(strategy()!.strategyType) }}</span>
-                    </div>
-                    <div class="detail-item">
-                      <span class="detail-label">Status</span>
-                      <span class="detail-value"
-                        ><app-status-badge [status]="strategy()!.status" type="strategy"
-                      /></span>
-                    </div>
-                    <div class="detail-item">
-                      <span class="detail-label">Risk Profile</span>
-                      <span class="detail-value">{{
-                        strategy()!.riskProfileId ? '#' + strategy()!.riskProfileId : 'None'
-                      }}</span>
-                    </div>
-                    <div class="detail-item">
-                      <span class="detail-label">Created</span>
-                      <span class="detail-value">{{ strategy()!.createdAt | relativeTime }}</span>
-                    </div>
-                    <div class="detail-item">
-                      <span class="detail-label">Strategy ID</span>
-                      <span class="detail-value mono">#{{ strategy()!.id }}</span>
-                    </div>
-                  </div>
-                </div>
-
-                @if (strategy()!.parametersJson) {
-                  <div class="detail-card">
-                    <h3 class="card-title">
-                      Parameters
-                      <span class="muted small">
-                        {{ parameterEntries().length }} set
-                        @if (nullParameterCount() > 0) {
-                          · {{ nullParameterCount() }} unset hidden
-                        }
-                      </span>
-                    </h3>
-                    @if (parameterEntries().length > 0) {
-                      <dl class="param-grid">
-                        @for (kv of parameterEntries(); track kv.key) {
-                          <div class="param-item">
-                            <dt [title]="kv.key">{{ kv.key }}</dt>
-                            <dd class="mono" [title]="kv.value">{{ kv.value }}</dd>
-                          </div>
-                        }
-                      </dl>
-                    } @else {
-                      <p class="muted">
-                        Every parameter is unset — the strategy runs on code defaults.
-                      </p>
-                    }
-                    <details class="json-fold">
-                      <summary>View raw JSON</summary>
-                      <pre class="code-block">{{ formatJson(strategy()!.parametersJson!) }}</pre>
-                    </details>
-                  </div>
-                } @else {
-                  <div class="detail-card">
-                    <h3 class="card-title">Parameters</h3>
-                    <p class="muted">No tunable parameters defined.</p>
-                  </div>
-                }
-              </div>
-
-              <!-- Pine script: a script strategy's source, declaration and saved inputs,
-                   read-only; Edit opens the form in script mode, the policy / bindings chips
-                   open the Execution tab where they are changed. -->
-              @if (isScript()) {
-                <app-strategy-script-card
-                  [strategy]="strategy()!"
-                  (editRequested)="openEdit()"
-                  (executionRequested)="openExecutionTab()"
-                />
-              }
-
-              <!-- Recent signals + Recent orders mini-feed -->
-              <div class="cfg-2col">
-                <div class="detail-card">
-                  <h3 class="card-title">Recent signals</h3>
-                  @if (recentSignals().length > 0) {
-                    <table class="mini-table">
-                      <thead>
-                        <tr>
-                          <th>Time</th>
-                          <th>Dir</th>
-                          <th class="num">Entry</th>
-                          <th class="num">Conf %</th>
-                          <th>Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (s of recentSignals(); track s.id) {
-                          <tr>
-                            <td class="mono">{{ s.generatedAt | relativeTime }}</td>
-                            <td
-                              class="mono"
-                              [class.profit]="String(s.direction) === 'Buy'"
-                              [class.loss]="String(s.direction) === 'Sell'"
-                            >
-                              {{ s.direction }}
-                            </td>
-                            <td class="num mono">{{ s.entryPrice.toFixed(5) }}</td>
-                            <td class="num mono">
-                              {{ (s.confidence * 100).toFixed(0) }}
-                            </td>
-                            <td>{{ s.status }}</td>
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
-                  } @else {
-                    <p class="muted">No signals generated yet.</p>
-                  }
-                </div>
-
-                <div class="detail-card">
-                  <h3 class="card-title">Recent orders</h3>
-                  @if (recentOrders().length > 0) {
-                    <table class="mini-table">
-                      <thead>
-                        <tr>
-                          <th>Created</th>
-                          <th>Type</th>
-                          <th class="num">Qty</th>
-                          <th class="num">Price</th>
-                          <th>Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (o of recentOrders(); track o.id) {
-                          <tr>
-                            <td class="mono">{{ o.createdAt | relativeTime }}</td>
-                            <td class="mono">{{ o.orderType }}</td>
-                            <td class="num mono">{{ o.quantity.toFixed(2) }}</td>
-                            <td class="num mono">{{ o.price.toFixed(5) }}</td>
-                            <td>{{ o.status }}</td>
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
-                  } @else {
-                    <p class="muted">No orders placed yet.</p>
-                  }
-                </div>
-              </div>
-            </div>
+          @if (activeTab() === 'config' && strategy(); as s) {
+            <!-- U13 (fu-ui): the Config tab is a lazy child; the page still loads its counts and recent rows. -->
+            @defer (on immediate) {
+              <app-strategy-config-tab
+                [strategy]="s"
+                [isScript]="isScript()"
+                [totalSignals]="totalSignals()"
+                [totalOrders]="totalOrders()"
+                [totalOptimizations]="totalOptimizations()"
+                [totalBacktests]="totalBacktests()"
+                [totalWalkForwards]="totalWalkForwards()"
+                [recentSignals]="recentSignals()"
+                [recentOrders]="recentOrders()"
+                [canOperate]="canOperate()"
+                [canStartPaper]="canStartPaperTrading()"
+                (openTab)="activeTab.set($event)"
+                (checklistAction)="onChecklistAction($event)"
+                (editRequested)="openEdit()"
+                (executionRequested)="openExecutionTab()"
+              />
+            } @loading (minimum 150ms) {
+              <p class="muted small"><span class="spinner"></span> Loading…</p>
+            }
           }
 
           <!-- Promotion Tab — live evaluation of every PromotionGateValidator
@@ -549,138 +373,199 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
                on activation, with a paper-gate bypass toggle for hand-promoted
                strategies that have no PaperExecution history yet. -->
           @if (activeTab() === 'promotion' && strategy()) {
-            <div class="promotion-stack">
-              <app-promotion-readiness-card
-                [strategyId]="strategy()!.id"
-                (activated)="onPromotionActivated()"
-              />
-              <!-- …and what the engine ACTUALLY decided, attempt by attempt. The card above
+            @if (!isSentinel()) {
+              <div class="promotion-stack">
+                <!-- b11-portfolio-hardening: a //@lascodia-portfolio strategy's readiness to leave Paper / be activated. -->
+                @if (isPortfolio()) {
+                  <app-portfolio-readiness-card
+                    [strategyId]="strategy()!.id"
+                    [portfolioWalkForwardRunId]="portfolioWalkForwardRunId()"
+                  />
+                }
+                <app-promotion-readiness-card
+                  [strategyId]="strategy()!.id"
+                  (activated)="onPromotionActivated()"
+                />
+                <!-- …and what the engine ACTUALLY decided, attempt by attempt. The card above
                    re-evaluates live, which cannot show a budget timeout or an evidence-unchanged
                    skip — the two outcomes that leave a Draft stuck with no verdict against it. -->
-              <app-promotion-gate-history-card [strategyId]="strategy()!.id" />
-            </div>
+                <app-promotion-gate-history-card [strategyId]="strategy()!.id" />
+              </div>
+            }
+            <app-strategy-tab-context
+              [strategy]="strategy()!"
+              tab="promotion"
+              [embedded]="true"
+              (openTab)="onContextTab($event)"
+            />
           }
 
           <!-- Signals Tab -->
           @if (activeTab() === 'signals') {
-            <app-data-table [columnDefs]="signalColumns" [fetchData]="fetchSignals" />
+            <!-- A strategy that never signalled gets the reasons, not an empty grid. -->
+            @if (totalSignals() === 0 && strategy(); as s) {
+              <app-strategy-activity-context
+                [strategy]="s"
+                lead="No signals generated yet"
+                [embedded]="true"
+                (openTab)="onContextTab($event)"
+              />
+            } @else {
+              <app-strategy-signals-grid
+                [strategyId]="strategyId"
+                [currentHash]="$any(strategy())?.strategyConfigHash ?? null"
+              />
+            }
           }
 
           <!-- Orders Tab -->
           @if (activeTab() === 'orders') {
-            <app-data-table [columnDefs]="orderColumns" [fetchData]="fetchOrders" />
+            @if (totalOrders() === 0 && strategy(); as s) {
+              <app-strategy-activity-context
+                [strategy]="s"
+                [lead]="
+                  (totalSignals() ?? 0) > 0
+                    ? 'No orders placed yet — ' +
+                      totalSignals() +
+                      ' signal(s), none reached an account'
+                    : 'No orders placed yet'
+                "
+                [embedded]="true"
+                (openTab)="onContextTab($event)"
+              />
+            } @else {
+              <app-strategy-orders-grid [strategyId]="strategyId" />
+            }
           }
 
           <!-- Optimization Tab — PE-I4 workbench: search space, runs, results, heatmap, trial ledger. -->
           @if (activeTab() === 'optimization') {
-            <app-optimization-workbench [strategy]="strategy()!" />
+            @if (!isSentinel()) {
+              <app-optimization-workbench [strategy]="strategy()!" />
+            }
+            <app-strategy-tab-context
+              [strategy]="strategy()!"
+              tab="optimization"
+              [embedded]="true"
+              (openTab)="onContextTab($event)"
+            />
           }
 
           <!-- Backtests Tab — runs filtered to this strategy. Click-through
                navigates to the backtest detail page (same view the global
                Backtests page links to). -->
           @if (activeTab() === 'backtests') {
-            @if (isScript()) {
-              <!-- Script strategies: symbol / timeframe / input overrides, deep mode and
-                   the bar magnifier (ADR-0027 §4). -->
-              <app-script-backtest-launcher
-                [strategy]="strategy()!"
-                (queued)="backtestTable?.loadData()"
-              />
+            @if (!isSentinel()) {
+              <app-strategy-backtests-tab [strategy]="strategy()!" [isScript]="isScript()" />
             }
-            <!-- Tighter cells: at the grid's default padding the "(override)" marker and the
-                 Started column were clipped and single-word headers broke mid-word. -->
-            <div class="bt-runs">
-              <app-data-table
-                #backtestTable
-                [columnDefs]="backtestColumns"
-                [fetchData]="fetchBacktests"
-                (rowClick)="onBacktestRowClick($event)"
+            <app-strategy-tab-context
+              [strategy]="strategy()!"
+              tab="backtests"
+              [embedded]="true"
+              (openTab)="onContextTab($event)"
+            />
+          }
+
+          <!-- Research Tab — U12 cockpit: validation pipeline, lineage holdout, stitched OOS, live evidence, lab import.
+               Deferred: none of it loads until the tab opens. -->
+          @if (activeTab() === 'research' && !isSentinel()) {
+            @defer (on immediate) {
+              <app-research-cockpit
+                [strategyId]="strategyId"
+                [symbol]="strategy()?.symbol ?? null"
+                [currentHash]="$any(strategy())?.strategyConfigHash ?? null"
               />
-            </div>
-            <!-- PE-I7: two runs side by side — metrics, equity and how each was made. -->
-            <app-run-comparison [strategyId]="strategyId" />
+            } @loading (minimum 150ms) {
+              <p class="muted small"><span class="spinner"></span> Loading the research cockpit…</p>
+            }
           }
 
           <!-- Walk-Forward Tab — BT-I5 workbench: launcher, runs, stitched OOS analysis, Monte Carlo. -->
           @if (activeTab() === 'walkforward') {
-            <app-walk-forward-workbench [strategy]="strategy()!" />
+            @if (!isSentinel()) {
+              <app-walk-forward-workbench [strategy]="strategy()!" />
+            }
+            <app-strategy-tab-context
+              [strategy]="strategy()!"
+              tab="walkforward"
+              [embedded]="true"
+              (openTab)="onContextTab($event)"
+            />
           }
 
           <!-- Variants Tab — A/B shadow tests attached to this base strategy. -->
           @if (activeTab() === 'variants') {
-            <app-strategy-variants-tab [strategyId]="strategyId" />
+            @if (!isSentinel()) {
+              <app-strategy-variants-tab [strategyId]="strategyId" />
+            }
+            @if (strategy()) {
+              <app-strategy-tab-context
+                [strategy]="strategy()!"
+                tab="variants"
+                [embedded]="true"
+                (openTab)="onContextTab($event)"
+              />
+            }
           }
 
           <!-- Capacity Profile Tab — AUM-vs-Sharpe sweep with sizing guidance. -->
           @if (activeTab() === 'capacity') {
             <app-strategy-capacity-card [strategyId]="strategyId" />
+            <!-- Gaps program (execution): how this strategy's orders are executed. -->
+            <app-strategy-execution-card
+              [strategyId]="strategyId"
+              [current]="$any(strategy())?.executionAlgorithm"
+              [currentParamsJson]="$any(strategy())?.executionAlgoParamsJson"
+              [isScript]="isScript()"
+            />
+            @if (strategy()) {
+              <app-strategy-tab-context
+                [strategy]="strategy()!"
+                tab="capacity"
+                [embedded]="true"
+                (openTab)="onContextTab($event)"
+              />
+            }
           }
 
           <!-- Promotion Reviews Tab — bull/bear/judge advisory pipeline output. -->
           @if (activeTab() === 'reviews') {
             <app-strategy-promotion-reviews-tab [strategyId]="strategyId" />
+            @if (strategy()) {
+              <app-strategy-tab-context
+                [strategy]="strategy()!"
+                tab="reviews"
+                [embedded]="true"
+                (openTab)="onContextTab($event)"
+              />
+            }
+          }
+
+          <!-- Trace Tab (UI4) — last evaluation → checks → orders → deals → position, without SQL.
+               ?signalId= / ?orderId= narrow it to one chain (the order page links here). -->
+          @if (activeTab() === 'trace') {
+            <app-strategy-trace-tab
+              [strategyId]="strategyId"
+              [signalId]="traceSignalId()"
+              [orderId]="traceOrderId()"
+            />
           }
 
           <!-- Lineage Tab — parent/child tree centred on this strategy. -->
           @if (activeTab() === 'lineage') {
-            <section class="lineage-panel">
-              @if (loadingLineage()) {
-                <p class="muted">Loading lineage…</p>
-              } @else if (lineage(); as l) {
-                @if (l.nodes.length <= 1) {
-                  <p class="muted">
-                    No ancestors or descendants — this strategy was created standalone.
-                  </p>
-                } @else {
-                  <div class="lineage-legend">
-                    <span class="muted small"
-                      >{{ ancestorCount() }} ancestor(s) · 1 focus ·
-                      {{ descendantCount() }} descendant(s)</span
-                    >
-                  </div>
-                  @if (lineageLayout(); as layout) {
-                    <div class="lineage-tree" [style.height.px]="layout.height">
-                      <svg
-                        class="lineage-svg"
-                        [attr.width]="layout.width"
-                        [attr.height]="layout.height"
-                        [attr.viewBox]="'0 0 ' + layout.width + ' ' + layout.height"
-                      >
-                        @for (e of layout.edges; track e.id) {
-                          <path
-                            [attr.d]="e.path"
-                            fill="none"
-                            [attr.stroke]="e.color"
-                            stroke-width="1.4"
-                          />
-                        }
-                      </svg>
-                      @for (n of layout.nodes; track n.id) {
-                        <a
-                          class="lineage-tree-node"
-                          [class.is-focus]="n.depthOffset === 0"
-                          [class.is-ancestor]="n.depthOffset < 0"
-                          [class.is-descendant]="n.depthOffset > 0"
-                          [routerLink]="n.depthOffset === 0 ? null : ['/strategies', n.id]"
-                          [style.left.px]="n.x - n.width / 2"
-                          [style.top.px]="n.y - 14"
-                          [style.width.px]="n.width"
-                          [title]="n.tooltip"
-                        >
-                          <span class="lineage-tree-name">{{ n.name }}</span>
-                          <span class="muted small"
-                            >#{{ n.id }} · {{ n.symbol }}/{{ n.timeframe }}</span
-                          >
-                        </a>
-                      }
-                    </div>
-                  }
-                }
-              } @else {
-                <p class="muted">Lineage unavailable.</p>
-              }
-            </section>
+            @defer (on immediate) {
+              <app-strategy-lineage-tab [strategyId]="strategyId" />
+            } @loading (minimum 150ms) {
+              <p class="muted">Loading lineage…</p>
+            }
+            @if (strategy()) {
+              <app-strategy-tab-context
+                [strategy]="strategy()!"
+                tab="lineage"
+                [embedded]="true"
+                (openTab)="onContextTab($event)"
+              />
+            }
           }
 
           <!-- Execution Tab (every strategy type) — account bindings and execution policy
@@ -701,6 +586,8 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
                 [strategyId]="strategyId"
                 [symbol]="strategy()?.symbol ?? null"
                 [timeframe]="strategy()?.timeframe ?? null"
+                [lifecycleStage]="strategy()?.lifecycleStage ?? null"
+                [lifecycleStageEnteredAt]="strategy()?.lifecycleStageEnteredAt ?? null"
               />
             } @loading (minimum 150ms) {
               <p class="muted small"><span class="spinner"></span> Loading the live session…</p>
@@ -822,7 +709,7 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
       }
       .health-meta {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr));
         gap: var(--space-4) var(--space-5);
         margin: 0;
         flex: 1;
@@ -879,12 +766,13 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
         background: var(--accent-hover);
       }
 
+      /* --profit, not the bright #34c759: white on that was 2.2:1 (A09 pre-screen, Activate). */
       .btn-success {
-        background: #34c759;
+        background: var(--profit);
         color: white;
       }
       .btn-success:hover:not(:disabled) {
-        background: #2db84e;
+        filter: brightness(0.92);
       }
 
       .btn-warning {
@@ -968,55 +856,6 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
       .activation-hint > span {
         flex: 1;
       }
-      .card-title .muted {
-        margin-left: var(--space-2);
-        font-weight: var(--font-regular);
-      }
-      .param-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-        gap: var(--space-3) var(--space-4);
-        margin: 0;
-      }
-      .param-item {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        min-width: 0;
-      }
-      .param-item dt {
-        font-size: 11px;
-        color: var(--text-tertiary);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .param-item dd {
-        margin: 0;
-        font-size: var(--text-sm);
-        color: var(--text-primary);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .json-fold {
-        margin-top: var(--space-4);
-      }
-      .bt-runs ::ng-deep .ag-theme-alpine {
-        --ag-cell-horizontal-padding: 12px;
-      }
-      .json-fold summary {
-        cursor: pointer;
-        font-size: var(--text-xs);
-        color: var(--accent);
-      }
-      .json-fold .code-block {
-        margin-top: var(--space-2);
-        max-height: 420px;
-        overflow: auto;
-      }
       .btn-outline {
         background: transparent;
         color: var(--text-primary);
@@ -1042,67 +881,6 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
         min-width: auto;
       }
 
-      .detail-layout {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-4);
-      }
-
-      .detail-card {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        padding: var(--card-padding);
-      }
-
-      .card-title {
-        font-size: var(--text-base);
-        font-weight: var(--font-semibold);
-        color: var(--text-primary);
-        margin: 0 0 var(--space-4);
-      }
-
-      .detail-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-        gap: var(--space-4);
-      }
-
-      .detail-item {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-1);
-      }
-
-      .detail-label {
-        font-size: var(--text-xs);
-        color: var(--text-tertiary);
-        font-weight: var(--font-medium);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-      }
-
-      .detail-value {
-        font-size: var(--text-sm);
-        color: var(--text-primary);
-        font-weight: var(--font-medium);
-      }
-
-      .code-block {
-        background: var(--bg-primary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-sm);
-        padding: var(--space-4);
-        font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
-        font-size: 12px;
-        color: var(--text-primary);
-        overflow-x: auto;
-        line-height: 1.6;
-        margin: 0;
-        white-space: pre-wrap;
-        word-wrap: break-word;
-      }
-
       .action-bar {
         display: flex;
         gap: var(--space-3);
@@ -1112,114 +890,10 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
         border-radius: var(--radius-md);
       }
 
-      /* Config-tab density additions */
-      .cfg-kpis {
-        display: grid;
-        grid-template-columns: repeat(6, 1fr);
-        gap: var(--space-2);
-      }
-      @media (max-width: 1100px) {
-        .cfg-kpis {
-          grid-template-columns: repeat(3, 1fr);
-        }
-      }
-      @media (max-width: 600px) {
-        .cfg-kpis {
-          grid-template-columns: repeat(2, 1fr);
-        }
-      }
-      .cfg-kpi {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        padding: var(--space-3) var(--space-4);
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        min-height: 64px;
-        text-align: left;
-        font-family: inherit;
-      }
-      .cfg-kpi.clickable {
-        cursor: pointer;
-        transition: all 0.15s ease;
-      }
-      .cfg-kpi.clickable:hover {
-        border-color: var(--accent);
-        transform: translateY(-1px);
-        box-shadow: var(--shadow-sm);
-      }
-      .cfg-kpi.clickable:active {
-        transform: translateY(0);
-      }
-      .cfg-kpi-label {
-        font-size: 10px;
-        font-weight: var(--font-semibold);
-        color: var(--text-tertiary);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-      .cfg-kpi-value {
-        font-size: var(--text-xl);
-        font-weight: var(--font-semibold);
-        color: var(--text-primary);
-        font-variant-numeric: tabular-nums;
-      }
-
-      .cfg-2col {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: var(--space-4);
-      }
-      @media (max-width: 1100px) {
-        .cfg-2col {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      .mini-table {
-        width: 100%;
-        border-collapse: collapse;
-      }
-      .mini-table th,
-      .mini-table td {
-        padding: 6px var(--space-2);
-        text-align: left;
-        border-bottom: 1px solid var(--border);
-        font-size: var(--text-xs);
-      }
-      .mini-table tbody tr:last-child td {
-        border-bottom: none;
-      }
-      .mini-table th {
-        background: var(--bg-tertiary);
-        color: var(--text-secondary);
-        font-size: 10px;
-        font-weight: var(--font-semibold);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-      .mini-table th.num,
-      .mini-table td.num {
-        text-align: right;
-        font-variant-numeric: tabular-nums;
-      }
-      .mini-table .mono {
-        font-family: 'SF Mono', 'Fira Code', monospace;
-      }
-      .mini-table .profit {
-        color: var(--profit);
-      }
-      .mini-table .loss {
-        color: var(--loss);
-      }
       .muted {
         color: var(--text-tertiary);
         font-size: var(--text-xs);
         margin: 0;
-      }
-      .detail-value.mono {
-        font-family: 'SF Mono', 'Fira Code', monospace;
       }
 
       .error-state {
@@ -1278,67 +952,6 @@ function runHasTrades(row: { totalTrades?: number | null } | null | undefined): 
         to {
           transform: rotate(360deg);
         }
-      }
-      .lineage-panel {
-        background: var(--bg-secondary, #f7f8fa);
-        border: 1px solid var(--border, #e4e7eb);
-        border-radius: 6px;
-        padding: 12px 16px;
-      }
-      .lineage-legend {
-        margin-bottom: 8px;
-      }
-      .lineage-tree {
-        position: relative;
-        margin: 8px 0;
-        overflow-x: auto;
-      }
-      .lineage-svg {
-        position: absolute;
-        top: 0;
-        left: 0;
-        pointer-events: none;
-      }
-      .lineage-tree-node {
-        position: absolute;
-        height: 36px;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        padding: 2px 8px;
-        background: var(--bg-primary, #fff);
-        border: 1px solid var(--border, #e4e7eb);
-        border-radius: 4px;
-        font-size: 12px;
-        line-height: 1.2;
-        text-decoration: none;
-        color: var(--text-primary, #1d1d1f);
-        box-sizing: border-box;
-        text-align: center;
-        overflow: hidden;
-      }
-      .lineage-tree-node.is-focus {
-        background: rgba(0, 113, 227, 0.08);
-        border-color: #0071e3;
-        cursor: default;
-        font-weight: 500;
-      }
-      .lineage-tree-node.is-ancestor {
-        border-color: #c5b3e6;
-      }
-      .lineage-tree-node.is-descendant {
-        border-color: #9ec5fe;
-      }
-      .lineage-tree-node:hover:not(.is-focus) {
-        background: rgba(0, 113, 227, 0.04);
-      }
-      .lineage-tree-name {
-        font-weight: 500;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        max-width: 100%;
       }
     `,
   ],
@@ -1411,7 +1024,6 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
   ];
 
   /** Refreshed when the script launcher queues a run, so the new row shows at once. */
-  @ViewChild('backtestTable') backtestTable?: DataTableComponent<BacktestRunDto>;
 
   private readonly pageContext = inject(PageContextService);
 
@@ -1438,6 +1050,9 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
   strategy = signal<StrategyDto | null>(null);
   loadError = signal(false);
   activeTab = signal('config');
+  /** UI4 Trace tab focus from `?signalId=` / `?orderId=` (null = the newest signals). */
+  readonly traceSignalId = signal<number | null>(null);
+  readonly traceOrderId = signal<number | null>(null);
   actionLoading = signal(false);
   showDeleteConfirm = signal(false);
   deleteLoading = signal(false);
@@ -1464,193 +1079,54 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
   recentSignals = signal<any[]>([]);
   recentOrders = signal<any[]>([]);
 
-  // Lineage tab — lazily loaded the first time the tab is opened.
-  // The effect runs at field-initializer time (an injection context), so the
-  // first read is queued for the first activeTab() change after init.
-  loadingLineage = signal(false);
-  lineage = signal<StrategyLineageDto | null>(null);
-  private readonly lineageLoader = effect(() => {
-    if (
-      this.activeTab() === 'lineage' &&
-      this.lineage() === null &&
-      !this.loadingLineage() &&
-      this.strategyId
-    ) {
-      this.fetchLineage();
-    }
-  });
-
-  ancestorCount = computed(
-    () => this.lineage()?.nodes.filter((n) => n.depthOffset < 0).length ?? 0,
-  );
-  descendantCount = computed(
-    () => this.lineage()?.nodes.filter((n) => n.depthOffset > 0).length ?? 0,
-  );
-
   /**
-   * Layered tree layout: depth → row, siblings spread evenly along x. Edges
-   * connect each node to its `parentInTree` via a vertical-then-horizontal
-   * elbow path. Box width is fixed (180px); height is computed from row count.
-   * No external library — for shallow lineages (≤10 levels × ≤8 siblings) a
-   * simple greedy layout is plenty.
+   * U06: the tab on show is written back to `?tab=` (replaceUrl — one history entry per page, not
+   * per click), so a reload or a shared link reopens it. The default tab is the bare URL.
    */
-  lineageLayout = computed<{
-    nodes: {
-      id: number;
-      x: number;
-      y: number;
-      width: number;
-      name: string;
-      symbol: string;
-      timeframe: string;
-      depthOffset: number;
-      tooltip: string;
-    }[];
-    edges: { id: string; path: string; color: string }[];
-    width: number;
-    height: number;
-  } | null>(() => {
-    const lineage = this.lineage();
-    if (!lineage || lineage.nodes.length === 0) return null;
-
-    // Defaults sized for shallow trees. We compress NODE_W when a row gets
-    // wide so 12+ siblings still fit on a typical 1200px viewport. Compression
-    // floors at 96px (just enough for "EURUSD/H1 #12345"); past that we let
-    // the container scroll horizontally.
-    const NODE_W_MAX = 180;
-    const NODE_W_MIN = 96;
-    const ROW_H = 56;
-    const X_GAP = 16;
-    const TOP_PAD = 24;
-    const VIEWPORT = 1200;
-
-    // Bucket by depthOffset row.
-    const rows = new Map<number, StrategyLineageNodeDto[]>();
-    for (const n of lineage.nodes) {
-      const arr = rows.get(n.depthOffset) ?? [];
-      arr.push(n);
-      rows.set(n.depthOffset, arr);
-    }
-    const sortedDepths = [...rows.keys()].sort((a, b) => a - b);
-
-    let maxRow = 0;
-    for (const arr of rows.values()) {
-      if (arr.length > maxRow) maxRow = arr.length;
-    }
-
-    // Anti-collision: compute the largest NODE_W that still fits the widest
-    // row inside VIEWPORT. Floor at NODE_W_MIN — past that the container
-    // gets a horizontal scroll bar instead of forcing tiny boxes.
-    const fitNodeW = Math.floor((VIEWPORT - (maxRow - 1) * X_GAP) / Math.max(maxRow, 1));
-    const NODE_W = Math.max(NODE_W_MIN, Math.min(NODE_W_MAX, fitNodeW));
-
-    const width = Math.max(NODE_W + 40, maxRow * (NODE_W + X_GAP));
-    const height = sortedDepths.length * ROW_H + TOP_PAD;
-
-    // Position each node centred within its row.
-    const positioned: {
-      id: number;
-      x: number;
-      y: number;
-      width: number;
-      name: string;
-      symbol: string;
-      timeframe: string;
-      depthOffset: number;
-      parentInTree: number | null;
-      tooltip: string;
-    }[] = [];
-    for (const depth of sortedDepths) {
-      const arr = rows.get(depth)!;
-      // Stable sort by createdAt so re-renders don't shuffle.
-      arr.sort((a, b) =>
-        a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id - b.id,
-      );
-      const rowWidth = arr.length * NODE_W + (arr.length - 1) * X_GAP;
-      const xStart = (width - rowWidth) / 2 + NODE_W / 2;
-      const y = TOP_PAD + sortedDepths.indexOf(depth) * ROW_H + 14;
-      arr.forEach((n, i) => {
-        positioned.push({
-          id: n.id,
-          x: xStart + i * (NODE_W + X_GAP),
-          y,
-          width: NODE_W,
-          name: n.name ?? '(unnamed)',
-          symbol: n.symbol ?? '?',
-          timeframe: String(n.timeframe ?? ''),
-          depthOffset: n.depthOffset,
-          parentInTree: n.parentInTree ?? null,
-          tooltip:
-            `${n.strategyType} · ${n.status}` +
-            (n.generationSource ? ` · via ${n.generationSource}` : ''),
-        });
-      });
-    }
-
-    // Build edges from parent → child via L-shape elbow at midpoint y.
-    const byId = new Map(positioned.map((p) => [p.id, p]));
-    const edges: { id: string; path: string; color: string }[] = [];
-    for (const p of positioned) {
-      if (p.parentInTree == null) continue;
-      const parent = byId.get(p.parentInTree);
-      if (!parent) continue;
-      // Going from parent (which sits ABOVE if descendant, BELOW if ancestor) to p.
-      // Top of p = p.y - 14, bottom of parent = parent.y + 14. Elbow at the
-      // halfway point between them on y, vertical at parent.x then over to p.x.
-      const px = parent.x;
-      const py = parent.y + (p.depthOffset > parent.depthOffset ? 14 : -14);
-      const cx = p.x;
-      const cy = p.y + (p.depthOffset > parent.depthOffset ? -14 : 14);
-      const my = (py + cy) / 2;
-      const path = `M ${px} ${py} L ${px} ${my} L ${cx} ${my} L ${cx} ${cy}`;
-      const color = p.depthOffset > 0 ? '#9ec5fe' : '#c5b3e6';
-      edges.push({ id: `e${p.id}`, path, color });
-    }
-
-    return {
-      nodes: positioned.map(
-        ({ id, x, y, width, name, symbol, timeframe, depthOffset, tooltip }) => ({
-          id,
-          x,
-          y,
-          width,
-          name,
-          symbol,
-          timeframe,
-          depthOffset,
-          tooltip,
-        }),
-      ),
-      edges,
-      width,
-      height,
-    };
+  private readonly tabUrlSync = effect(() => {
+    const tab = this.activeTab();
+    untracked(() => this.writeTabToUrl(tab));
   });
+
+  private writeTabToUrl(tab: string): void {
+    const want = tabQueryParam(tab);
+    const current = this.route.snapshot?.queryParamMap?.get('tab') ?? null;
+    if (current === want) return;
+    try {
+      void this.router
+        .navigate([], {
+          relativeTo: this.route,
+          queryParams: { tab: want },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        })
+        .catch(() => undefined);
+    } catch {
+      /* a router without this route (tests) — the URL simply is not updated */
+    }
+  }
 
   // Exposed for template `[class.profit]="String(...)"` checks.
   readonly String = String;
 
-  // Derived: how many days the strategy has existed.
-  daysAlive = computed(() => {
-    const s = this.strategy();
-    if (!s?.createdAt) return 0;
-    const created = new Date(s.createdAt).getTime();
-    return Math.max(0, Math.floor((Date.now() - created) / (1000 * 60 * 60 * 24)));
-  });
-
   protected strategyId!: number;
+
+  /** PF 9999 = no losing trades → "∞" (U04). */
+  protected readonly fmtProfitFactor = fmtProfitFactor;
 
   readonly detailTabs: TabItem[] = [
     { label: 'Config', value: 'config' },
     { label: 'Promotion', value: 'promotion' },
     { label: 'Signals', value: 'signals' },
     { label: 'Orders', value: 'orders' },
+    { label: 'Trace', value: 'trace' },
     { label: 'Execution', value: 'execution' },
     { label: 'Live', value: 'live' },
     { label: 'Alerts', value: 'alerts' },
     { label: 'Optimization', value: 'optimization' },
     { label: 'Backtests', value: 'backtests' },
     { label: 'Walk-Forward', value: 'walkforward' },
+    { label: 'Research', value: 'research' },
     { label: 'Variants', value: 'variants' },
     { label: 'Capacity', value: 'capacity' },
     { label: 'Reviews', value: 'reviews' },
@@ -1660,6 +1136,15 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
   // ── ADR-0027 script strategies ─────────────────────────────────────────
   /** Pine-script strategy (authoringMode Script): shows the Live and Alerts tabs. */
   readonly isScript = computed(() => isScriptStrategy(this.strategy()));
+  /** b11-portfolio-hardening: a `//@lascodia-portfolio` script listing more than one symbol. */
+  readonly isPortfolio = computed(() => isPortfolioStrategy(this.strategy()));
+  /** `portfolioWalkForwardRunId` as the engine sent it: undefined when this build does not send the field. */
+  readonly portfolioWalkForwardRunId = computed<number | null | undefined>(() => {
+    const s = this.strategy();
+    return s && 'portfolioWalkForwardRunId' in s
+      ? (s.portfolioWalkForwardRunId ?? null)
+      : undefined;
+  });
   /** A script strategy holding the audited news-blackout exemption: badged in the header. */
   readonly newsBlackoutExempt = computed(() => isNewsBlackoutExempt(this.strategy()));
   private static readonly SCRIPT_ONLY_TABS: readonly string[] = ['live', 'alerts'];
@@ -1677,6 +1162,15 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
   }
 
   /** The execution policy and the account bindings are changed on the Execution tab. */
+  /** Sentinel strategies (LLM Spot Analysis, Manual Trades, …) have no rules: their evidence tabs do not apply. */
+  readonly isSentinel = computed(() => isSentinelName(this.strategy()?.name));
+
+  /** A reason in the activity context asked for a tab; "rejections" is the per-gate drawer here. */
+  onContextTab(tab: string): void {
+    if (tab === 'rejections') this.showRejectionDrawer.set(true);
+    else this.requestTab(tab);
+  }
+
   openExecutionTab(): void {
     this.showEditForm.set(false);
     this.updateError.set(null);
@@ -1737,6 +1231,8 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
     this.tabQuestionOpen = true;
     try {
       if (await confirmDiscard(this.dialogs, unsaved)) this.activeTab.set(tab);
+      // Kept: a `?tab=` change that asked must not leave the URL naming the other tab.
+      else this.writeTabToUrl(this.activeTab());
     } finally {
       this.tabQuestionOpen = false;
     }
@@ -1855,231 +1351,11 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
     this.requestTab('promotion');
   }
 
-  readonly signalColumns: ColDef[] = [
-    { field: 'id', headerName: 'ID', width: 70 },
-    { field: 'symbol', headerName: 'Symbol', flex: 1 },
-    { field: 'direction', headerName: 'Direction', width: 100 },
-    {
-      field: 'entryPrice',
-      headerName: 'Entry Price',
-      flex: 1,
-      valueFormatter: (p: any) => p.value?.toFixed(5),
-    },
-    {
-      field: 'stopLoss',
-      headerName: 'SL',
-      flex: 1,
-      valueFormatter: (p: any) => p.value?.toFixed(5) ?? '-',
-    },
-    {
-      field: 'takeProfit',
-      headerName: 'TP',
-      flex: 1,
-      valueFormatter: (p: any) => p.value?.toFixed(5) ?? '-',
-    },
-    {
-      field: 'confidence',
-      headerName: 'Confidence',
-      width: 100,
-      valueFormatter: (p: any) => `${(p.value * 100).toFixed(1)}%`,
-    },
-    {
-      field: 'status',
-      headerName: 'Status',
-      width: 110,
-      cellRenderer: (p: any) => {
-        const v = this.getSignalStatusVariant(p.value);
-        return `<span style="display:inline-flex;align-items:center;padding:2px 10px;border-radius:9999px;font-size:12px;font-weight:600;background:${v.bg};color:${v.color}">${p.value}</span>`;
-      },
-    },
-    {
-      field: 'generatedAt',
-      headerName: 'Generated',
-      flex: 1,
-      valueFormatter: (p: any) => this.relativeTime.transform(p.value),
-    },
-  ];
-
-  readonly orderColumns: ColDef[] = [
-    { field: 'id', headerName: 'ID', width: 70 },
-    { field: 'symbol', headerName: 'Symbol', flex: 1 },
-    { field: 'orderType', headerName: 'Side', width: 80 },
-    { field: 'executionType', headerName: 'Exec Type', width: 100 },
-    { field: 'quantity', headerName: 'Qty', width: 80 },
-    {
-      field: 'price',
-      headerName: 'Price',
-      flex: 1,
-      valueFormatter: (p: any) => p.value?.toFixed(5),
-    },
-    {
-      field: 'filledPrice',
-      headerName: 'Filled',
-      flex: 1,
-      valueFormatter: (p: any) => p.value?.toFixed(5) ?? '-',
-    },
-    {
-      field: 'status',
-      headerName: 'Status',
-      width: 110,
-      cellRenderer: (p: any) => {
-        const v = this.getOrderStatusVariant(p.value);
-        return `<span style="display:inline-flex;align-items:center;padding:2px 10px;border-radius:9999px;font-size:12px;font-weight:600;background:${v.bg};color:${v.color}">${p.value}</span>`;
-      },
-    },
-    {
-      field: 'createdAt',
-      headerName: 'Created',
-      flex: 1,
-      valueFormatter: (p: any) => this.relativeTime.transform(p.value),
-    },
-  ];
-
   // Engine `PagerRequestWithFilterType<TFilter,...>` setters reject any
   // bare-string `filter` value with HTTP 400 (System.Text.Json can't bind a
   // string to TFilter). Pass an object that matches the per-controller
   // filter shape — `{ strategyId }` is a first-class field on the trade-
   // signal, optimization, and (post-engine-update) order filters.
-  readonly fetchSignals = (params: PagerRequest) =>
-    this.signalsService
-      .list({ ...params, filter: { ...(params.filter ?? {}), strategyId: this.strategyId } })
-      .pipe(map((res) => res.data!));
-
-  readonly fetchOrders = (params: PagerRequest) =>
-    this.ordersService
-      .list({ ...params, filter: { ...(params.filter ?? {}), strategyId: this.strategyId } })
-      .pipe(map((res) => res.data!));
-
-  readonly fetchBacktests = (params: PagerRequest) =>
-    this.backtestsService
-      .list({ ...params, filter: { ...(params.filter ?? {}), strategyId: this.strategyId } })
-      .pipe(map((res) => res.data!));
-
-  // Minimums sized to each header and widest value at 12px cell padding (.bt-runs): they sum to
-  // ~1,100px, inside the tab's card, so sizeColumnsToFit never squeezes one past its content.
-  readonly backtestColumns: ColDef[] = [
-    { field: 'id', headerName: 'ID', width: 70, minWidth: 60 },
-    {
-      field: 'symbol',
-      headerName: 'Market',
-      width: 176,
-      minWidth: 172,
-      // A run with a symbol/timeframe override tested the rules on another market — never
-      // promotion evidence; the promotion gate ignores it (its verdict says "No completed backtest
-      // on the strategy's own market" and counts the override runs). Say so on the row too.
-      valueFormatter: (p: any) => {
-        const d = p.data as
-          | {
-              symbol?: string;
-              timeframe?: string;
-              symbolOverride?: string | null;
-              timeframeOverride?: string | null;
-            }
-          | undefined;
-        if (!d) return p.value ?? '—';
-        // The timeframe code ("H1"), as on the Backtests page: "1 Hour (override)" did not fit.
-        const market = `${d.symbol ?? '—'} · ${d.timeframe ?? '—'}`;
-        return d.symbolOverride || d.timeframeOverride ? `${market} (override)` : market;
-      },
-      tooltipValueGetter: (p: any) =>
-        p.data?.symbolOverride || p.data?.timeframeOverride
-          ? "Override run: the strategy's rules on another market or timeframe — not promotion evidence"
-          : null,
-    },
-    // UTC dates: toLocaleDateString printed a window ending 2026-09-30T23:00Z as "10/1/2026".
-    // One "from – to" column (sorts by its start) leaves room for the rest.
-    {
-      field: 'fromDate',
-      headerName: 'Window (UTC)',
-      width: 200,
-      minWidth: 196,
-      valueFormatter: (p: any) =>
-        p.data ? `${this.utcDay(p.data.fromDate)} – ${this.utcDay(p.data.toDate)}` : '—',
-    },
-    {
-      field: 'status',
-      headerName: 'Status',
-      width: 112,
-      minWidth: 106,
-      cellRenderer: StatusPillCellComponent,
-      cellRendererParams: { label: 'Backtest status' },
-    },
-    {
-      field: 'totalTrades',
-      headerName: 'Trades',
-      width: 80,
-      minWidth: 76,
-      valueFormatter: (p: any) => (p.value != null ? p.value : '—'),
-    },
-    // A run that closed no trade has no win rate, PF or Sharpe (the engine stores 0.0): "—".
-    {
-      field: 'winRate',
-      headerName: 'Win %',
-      width: 76,
-      minWidth: 70,
-      valueFormatter: (p: any) =>
-        p.value != null && runHasTrades(p.data) ? `${(p.value * 100).toFixed(1)}%` : '—',
-    },
-    {
-      field: 'profitFactor',
-      headerName: 'PF',
-      width: 64,
-      minWidth: 60,
-      // 9999 is the engine's "no losing trade" sentinel, not a measured ratio.
-      valueFormatter: (p: any) =>
-        p.value == null || !runHasTrades(p.data) ? '—' : p.value >= 9999 ? '∞' : p.value.toFixed(2),
-    },
-    {
-      field: 'maxDrawdownPct',
-      headerName: 'Max DD',
-      width: 84,
-      minWidth: 80,
-      valueFormatter: (p: any) => (p.value != null ? `${p.value.toFixed(2)}%` : '—'),
-    },
-    {
-      field: 'sharpeRatio',
-      headerName: 'Sharpe',
-      width: 80,
-      minWidth: 76,
-      valueFormatter: (p: any) =>
-        p.value != null && runHasTrades(p.data) ? p.value.toFixed(2) : '—',
-    },
-    {
-      field: 'totalReturn',
-      headerName: 'Return',
-      width: 92,
-      minWidth: 88,
-      // BacktestEngine stores TotalReturn already in percent (0.1089 = 0.1089%);
-      // multiplying by 100 again printed 10.89% for a $10.89 gain on $10,000.
-      valueFormatter: (p: any) => (p.value != null ? `${Number(p.value).toFixed(2)}%` : '—'),
-    },
-    {
-      // The engine's backtest row has no `startedAt` (a stale typed field), so this column was
-      // blank: it sends `executionStartedAt`, and `claimedAt` for a run not yet executing.
-      colId: 'executionStartedAt',
-      headerName: 'Started (UTC)',
-      flex: 1,
-      minWidth: 112,
-      valueGetter: (p: any) =>
-        p.data?.executionStartedAt ?? p.data?.claimedAt ?? p.data?.startedAt ?? null,
-      // "about 19 hours ago" did not fit the column; the date does, the rest is in the tooltip.
-      valueFormatter: (p: any) => (p.value ? this.utcDay(p.value) : '—'),
-      tooltipValueGetter: (p: any) =>
-        p.value
-          ? `${formatDate(p.value, 'MMM d, yyyy HH:mm', 'en-US', 'UTC')} UTC · ${this.relativeTime.transform(p.value)}`
-          : null,
-    },
-  ];
-
-  /** "Sep 30, 2026" in UTC — a backtest window is a UTC range. */
-  private utcDay(iso: string | null | undefined): string {
-    if (!iso) return '—';
-    return formatDate(iso, 'MMM d, yyyy', 'en-US', 'UTC');
-  }
-
-  onBacktestRowClick(run: BacktestRunDto): void {
-    this.router.navigate(['/backtests', run.id]);
-  }
 
   ngOnInit(): void {
     // Follow the route, not just its first snapshot: Angular reuses this
@@ -2094,9 +1370,24 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
       )
       .subscribe((id) => this.showStrategy(id));
 
-    // `?tab=` opens a tab directly — the full-page editor sends the operator to Execution.
-    const tab = this.route.snapshot?.queryParamMap?.get('tab');
+    // `?tab=` opens a tab directly — the full-page editor sends the operator to Execution — and
+    // follows later changes to it (a link to another tab of this page reuses the component).
+    const known = this.detailTabs.map((t) => t.value);
+    const tab = readTabParam(this.route.snapshot?.queryParamMap?.get('tab'), known);
     if (tab) this.activeTab.set(tab);
+    this.route.queryParamMap?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((q) => {
+      this.traceSignalId.set(readId(q.get('signalId')));
+      this.traceOrderId.set(readId(q.get('orderId')));
+    });
+    this.route.queryParamMap
+      ?.pipe(
+        map((q) => readTabParam(q.get('tab'), known) ?? 'config'),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((t) => {
+        if (t !== this.activeTab()) this.requestTab(t);
+      });
 
     // Push refresh: filter to events for this strategy id, throttle to 5s so
     // a chatty 60s-cadence worker can't pile up if the page sits open. The
@@ -2124,7 +1415,6 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
       this.loadError.set(false);
       this.latestSnapshot.set(null);
       this.weekAgoSnapshot.set(null);
-      this.lineage.set(null);
       this.totalSignals.set(null);
       this.totalOrders.set(null);
       this.totalOptimizations.set(null);
@@ -2163,21 +1453,6 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
     if (this.updateSaving()) return;
     this.showEditForm.set(false);
     this.updateError.set(null);
-  }
-
-  private fetchLineage(): void {
-    this.loadingLineage.set(true);
-    this.strategiesService.getLineage(this.strategyId).subscribe({
-      next: (res) => {
-        this.loadingLineage.set(false);
-        this.lineage.set(res?.data ?? null);
-      },
-      error: () => {
-        this.loadingLineage.set(false);
-        this.lineage.set(null);
-        this.notifications.error('Failed to load lineage');
-      },
-    });
   }
 
   private loadLatestSnapshot(): void {
@@ -2223,14 +1498,6 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
     this.router.navigate(['/strategies', this.strategyId, 'analytics']);
   }
 
-  formatJson(json: string): string {
-    try {
-      return JSON.stringify(JSON.parse(json), null, 2);
-    } catch {
-      return json;
-    }
-  }
-
   /** Header sub-line: symbol · timeframe · description, skipping whatever is blank. */
   readonly headerSubtitle = computed(() => {
     const s = this.strategy();
@@ -2244,45 +1511,36 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
       .join(' · ');
   });
 
-  /** Enum label with the acronym cases the generic pipe title-cases wrongly. */
-  typeLabel(type: string | null | undefined): string {
-    if (!type) return '—';
-    if (type === 'LlmProposal') return 'LLM Proposal';
-    return this.enumLabel.transform(type);
+  /** The strategy's name for a confirm ("#42 · EURUSD MeanRev"). */
+  private strategyLabel(): string {
+    const st = this.strategy();
+    return st?.name ? `#${this.strategyId} · ${st.name}` : `#${this.strategyId}`;
   }
 
-  /**
-   * Set (non-null) parameters as key/value pairs. The raw JSON for a
-   * generated strategy carries ~60 keys of which most are null — rendering
-   * it verbatim made the card ~2,800px tall and pushed everything below it.
-   */
-  readonly parameterEntries = computed<{ key: string; value: string }[]>(() => {
-    const parsed = this.parsedParameters();
-    if (!parsed) return [];
-    return Object.entries(parsed)
-      .filter(([, v]) => v !== null && v !== undefined && v !== '')
-      .map(([key, v]) => ({
-        key,
-        value: typeof v === 'object' ? JSON.stringify(v) : String(v),
-      }));
-  });
+  /** Activate changes what trades live money: one deliberate confirm, naming the strategy. */
+  async confirmActivate(): Promise<void> {
+    if (this.actionLoading()) return;
+    const from = this.strategy()?.status ?? 'Paused';
+    const ok = await this.dialogs.confirm({
+      title: `Activate strategy ${this.strategyLabel()}?`,
+      message: `${from} → Active. The strategy starts generating live signals on its next evaluation.`,
+      confirmLabel: 'Activate',
+    });
+    if (ok) this.onActivate();
+  }
 
-  readonly nullParameterCount = computed(() => {
-    const parsed = this.parsedParameters();
-    if (!parsed) return 0;
-    return Object.values(parsed).filter((v) => v === null || v === undefined || v === '').length;
-  });
-
-  private readonly parsedParameters = computed<Record<string, unknown> | null>(() => {
-    const json = this.strategy()?.parametersJson;
-    if (!json) return null;
-    try {
-      const parsed = JSON.parse(json);
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
-    } catch {
-      return null;
-    }
-  });
+  /** Pause stops new signals from a live strategy: confirm, naming the strategy. */
+  async confirmPause(): Promise<void> {
+    if (this.actionLoading()) return;
+    const ok = await this.dialogs.confirm({
+      title: `Pause strategy ${this.strategyLabel()}?`,
+      message:
+        'Active → Paused. The strategy stops generating new signals; positions it already opened are not closed.',
+      confirmLabel: 'Pause',
+      tone: 'danger',
+    });
+    if (ok) this.onPause();
+  }
 
   /**
    * `PUT strategy/{id}/activate`. The engine answers `data: "Activated"` (not the strategy), and
@@ -2474,29 +1732,5 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
           this.totalWalkForwards.set(0);
         },
       });
-  }
-
-  private getSignalStatusVariant(status: string): { bg: string; color: string } {
-    const m: Record<string, { bg: string; color: string }> = {
-      Pending: { bg: 'rgba(255, 149, 0, 0.12)', color: '#C93400' },
-      Approved: { bg: 'rgba(52, 199, 89, 0.12)', color: '#248A3D' },
-      Executed: { bg: 'rgba(52, 199, 89, 0.12)', color: '#248A3D' },
-      Rejected: { bg: 'rgba(255, 59, 48, 0.12)', color: '#D70015' },
-      Expired: { bg: 'rgba(142, 142, 147, 0.12)', color: '#636366' },
-    };
-    return m[status] ?? { bg: 'rgba(142, 142, 147, 0.12)', color: '#636366' };
-  }
-
-  private getOrderStatusVariant(status: string): { bg: string; color: string } {
-    const m: Record<string, { bg: string; color: string }> = {
-      Pending: { bg: 'rgba(255, 149, 0, 0.12)', color: '#C93400' },
-      Submitted: { bg: 'rgba(0, 113, 227, 0.12)', color: '#0040DD' },
-      PartialFill: { bg: 'rgba(0, 113, 227, 0.12)', color: '#0040DD' },
-      Filled: { bg: 'rgba(52, 199, 89, 0.12)', color: '#248A3D' },
-      Cancelled: { bg: 'rgba(142, 142, 147, 0.12)', color: '#636366' },
-      Rejected: { bg: 'rgba(255, 59, 48, 0.12)', color: '#D70015' },
-      Expired: { bg: 'rgba(142, 142, 147, 0.12)', color: '#636366' },
-    };
-    return m[status] ?? { bg: 'rgba(142, 142, 147, 0.12)', color: '#636366' };
   }
 }

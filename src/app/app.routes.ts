@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { LayoutComponent } from './layout/layout.component';
 import { LoginComponent } from '@core/auth/login/login.component';
+import { anonymousOnlyGuard } from '@core/auth/anonymous-only.guard';
 import { authGuard } from '@core/auth/auth.guard';
 import { canAccessPath } from '@core/auth/can-access.guard';
 import { mustChangePasswordGuard } from '@core/auth/must-change-password.guard';
@@ -37,6 +38,20 @@ export const routes: Routes = [
       import('@features/demo/demo-page.component').then((m) => m.DemoPageComponent),
   },
   {
+    // The public landing page (marketing, sales, onboarding): always at /welcome, and at / for a visitor who is
+    // not signed in. A signed-in person at / matches the console below and lands on the dashboard as before.
+    path: 'welcome',
+    loadComponent: () =>
+      import('@features/landing/landing-page.component').then((m) => m.LandingPageComponent),
+  },
+  {
+    path: '',
+    pathMatch: 'full',
+    canMatch: [anonymousOnlyGuard],
+    loadComponent: () =>
+      import('@features/landing/landing-page.component').then((m) => m.LandingPageComponent),
+  },
+  {
     path: '',
     component: LayoutComponent,
     canActivate: [authGuard],
@@ -47,7 +62,7 @@ export const routes: Routes = [
         // The documentation portal (engine enterprise onboarding): any signed-in person.
         path: 'docs',
         canActivate: [canAccessPath('docs')],
-        data: { breadcrumb: 'Documentation' },
+        data: { breadcrumb: 'Help & guides' },
         loadChildren: () => import('@features/docs/docs.routes').then((m) => m.DOCS_ROUTES),
       },
       {
@@ -69,6 +84,15 @@ export const routes: Routes = [
         data: { breadcrumb: 'Positions' },
         loadChildren: () =>
           import('@features/positions/positions.routes').then((m) => m.POSITIONS_ROUTES),
+      },
+      {
+        path: 'strategy-import',
+        canActivate: [canAccessPath('strategy-import')],
+        data: { breadcrumb: 'Import Pine' },
+        loadComponent: () =>
+          import('@features/scripting/components/import-script-dialog/import-script-dialog.component').then(
+            (m) => m.DraftImportPageComponent,
+          ),
       },
       {
         path: 'strategies',
@@ -155,6 +179,22 @@ export const routes: Routes = [
           import('@features/market-data/market-data.routes').then((m) => m.MARKET_DATA_ROUTES),
       },
       {
+        // Multi-asset WS7 7.7: execution accounts at venues, write-only credentials, adapter health, drift.
+        path: 'connections',
+        canActivate: [canAccessPath('connections')],
+        data: { breadcrumb: 'Connections' },
+        loadChildren: () =>
+          import('@features/venues/venues.routes').then((m) => m.CONNECTIONS_ROUTES),
+      },
+      {
+        // Multi-asset WS7 7.10: exchange reference data (fee schedules, margin requirements).
+        path: 'reference',
+        canActivate: [canAccessPath('reference')],
+        data: { breadcrumb: 'Reference data' },
+        loadChildren: () =>
+          import('@features/venues/venues.routes').then((m) => m.REFERENCE_ROUTES),
+      },
+      {
         path: 'chart-analysis',
         canActivate: [canAccessPath('chart-analysis')],
         data: { breadcrumb: 'Charts' },
@@ -169,6 +209,16 @@ export const routes: Routes = [
         data: { breadcrumb: 'Watchlist' },
         loadChildren: () =>
           import('@features/watchlist/watchlist.routes').then((m) => m.WATCHLIST_ROUTES),
+      },
+      {
+        // The LLM Playbook chart indicator (chart script #21) read on every pair at once, via the script screener.
+        path: 'playbook-board',
+        canActivate: [canAccessPath('playbook-board')],
+        data: { breadcrumb: 'Playbook Board' },
+        loadComponent: () =>
+          import('@features/playbook-board/playbook-board-page.component').then(
+            (m) => m.PlaybookBoardPageComponent,
+          ),
       },
       {
         path: 'spot-analysis',
@@ -186,6 +236,16 @@ export const routes: Routes = [
         loadChildren: () =>
           import('@features/conversations/conversations.routes').then(
             (m) => m.CONVERSATIONS_ROUTES,
+          ),
+      },
+      {
+        // The admin assistant's health (GET assistant/metrics) and lessons review queue.
+        path: 'assistant',
+        canActivate: [canAccessPath('assistant')],
+        data: { breadcrumb: 'Assistant' },
+        loadChildren: () =>
+          import('@features/assistant-ops/assistant-ops.routes').then(
+            (m) => m.ASSISTANT_OPS_ROUTES,
           ),
       },
       {
@@ -289,6 +349,13 @@ export const routes: Routes = [
           import('@features/prompt-templates/prompt-templates.routes').then(
             (m) => m.PROMPT_TEMPLATES_ROUTES,
           ),
+      },
+      {
+        path: 'research-studio',
+        canActivate: [canAccessPath('research-studio')],
+        data: { breadcrumb: 'Research Studio' },
+        loadChildren: () =>
+          import('@features/research-studio/research-studio.routes').then((m) => m.RESEARCH_STUDIO_ROUTES),
       },
       {
         path: 'ml-models',
@@ -441,6 +508,12 @@ export const routes: Routes = [
         data: { breadcrumb: 'Performance' },
         loadChildren: () =>
           import('@features/performance/performance.routes').then((m) => m.PERFORMANCE_ROUTES),
+      },
+      {
+        path: 'risk',
+        canActivate: [canAccessPath('risk')],
+        data: { breadcrumb: 'Portfolio Risk' },
+        loadChildren: () => import('@features/risk/risk.routes').then((m) => m.RISK_ROUTES),
       },
       {
         path: 'drawdown-recovery',
@@ -642,6 +715,22 @@ export const routes: Routes = [
           import('@features/organisation/organisation.routes').then((m) => m.ORGANISATION_ROUTES),
       },
       {
+        // Execution algorithms + block allocation (gaps program): algorithmic orders, settings, allocation groups.
+        path: 'execution',
+        canActivate: [canAccessPath('execution')],
+        data: { breadcrumb: 'Execution' },
+        loadChildren: () =>
+          import('@features/execution/execution.routes').then((m) => m.EXECUTION_ROUTES),
+      },
+      {
+        // Trade surveillance (gaps program): alerts for review (observe only), detector settings, job status.
+        path: 'surveillance',
+        canActivate: [canAccessPath('surveillance')],
+        data: { breadcrumb: 'Surveillance' },
+        loadChildren: () =>
+          import('@features/surveillance/surveillance.routes').then((m) => m.SURVEILLANCE_ROUTES),
+      },
+      {
         // Fund module (enterprise program): performance statements, best-execution evidence, compliance exports.
         path: 'fund',
         canActivate: [canAccessPath('fund')],
@@ -652,7 +741,7 @@ export const routes: Routes = [
         // Release notes of every platform component (enterprise program, security-controls).
         path: 'releases',
         canActivate: [canAccessPath('releases')],
-        data: { breadcrumb: 'Release notes' },
+        data: { breadcrumb: 'Releases' },
         loadComponent: () =>
           import('@features/security/pages/release-notes-page.component').then(
             (m) => m.ReleaseNotesPageComponent,
@@ -675,6 +764,17 @@ export const routes: Routes = [
         canActivate: [canAccessPath('prop')],
         data: { breadcrumb: 'Prop firm' },
         loadChildren: () => import('@features/prop/prop.routes').then((m) => m.PROP_ROUTES),
+      },
+      {
+        // Operations → Platform (engine gaps program, zero-downtime): blue/green money path, backups, alert
+        // delivery and the host actions the engine host's supervisor runs.
+        path: 'operations/platform',
+        canActivate: [canAccessPath('operations/platform')],
+        data: { breadcrumb: 'Platform operations' },
+        loadComponent: () =>
+          import('@features/operations/pages/platform-ops-page.component').then(
+            (m) => m.PlatformOpsPageComponent,
+          ),
       },
       {
         // Platform console (multi-tenancy W3, U3.6): organisations, elevated access, impersonation.

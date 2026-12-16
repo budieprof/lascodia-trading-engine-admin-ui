@@ -54,17 +54,34 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Market Data', route: '/market-data', icon: navIcon.ChartCandlestick },
       // A person's exchange subscriber declarations (multi-asset WS8 8.2).
       { label: 'Data declarations', route: '/market-data/declarations', icon: navIcon.ScrollText },
+      {
+        label: 'Instrument Candles',
+        route: '/market-data/instrument-candles',
+        icon: navIcon.Layers,
+      },
       { label: 'Watchlist', route: '/watchlist', icon: navIcon.Eye },
+      // The LLM Playbook indicator's reading on every pair of a watchlist (research tool, no proven edge).
+      { label: 'Playbook Board', route: '/playbook-board', icon: navIcon.Compass },
     ],
   },
   {
     label: 'Configuration',
     items: [
       { label: 'Strategies', route: '/strategies', icon: navIcon.Target },
+      { label: 'Import Pine', route: '/strategy-import', icon: navIcon.FileUp },
       { label: 'Strategy Settings', route: '/strategies/settings', icon: navIcon.Settings2 },
       { label: 'Pine Libraries', route: '/strategies/libraries', icon: navIcon.Library },
       { label: 'Accounts', route: '/trading-accounts', icon: navIcon.Landmark },
+      // Multi-asset WS7 7.7 / 7.10: venue connections and exchange reference data.
+      { label: 'Connections', route: '/connections', icon: navIcon.Plug },
+      { label: 'Fee Schedules', route: '/reference/fee-schedules', icon: navIcon.Ticket },
+      {
+        label: 'Margin Requirements',
+        route: '/reference/margin-requirements',
+        icon: navIcon.Scale,
+      },
       { label: 'Brokers', route: '/brokers', icon: navIcon.Handshake },
+      { label: 'Portfolio Risk', route: '/risk', icon: navIcon.Gauge },
       { label: 'Risk Profiles', route: '/risk-profiles', icon: navIcon.ShieldCheck },
       { label: 'Spread-Reactive', route: '/spread-reactive', icon: navIcon.Activity },
       { label: 'Currency Pairs', route: '/currency-pairs', icon: navIcon.Coins },
@@ -75,6 +92,8 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'ML & Optimization',
     items: [
       { label: 'ML Models', route: '/ml-models', icon: navIcon.Brain },
+      { label: 'Research Studio', route: '/research-studio', icon: navIcon.FlaskConical },
+      { label: 'Model bindings', route: '/research-studio/bindings', icon: navIcon.Plug },
       { label: 'Training Queue', route: '/ml-models/training-queue', icon: navIcon.Hourglass },
       { label: 'CompositeML', route: '/composite-ml', icon: navIcon.Puzzle },
       { label: 'Drift Report', route: '/drift-report', icon: navIcon.ChartSpline },
@@ -89,6 +108,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Proposals', route: '/strategies/llm-proposals', icon: navIcon.Lightbulb },
       { label: 'Conversations', route: '/conversations', icon: navIcon.MessagesSquare },
+      { label: 'Assistant', route: '/assistant', icon: navIcon.BotMessageSquare },
       { label: 'Monitors', route: '/analysis-monitors', icon: navIcon.Telescope },
       { label: 'Agent Operations', route: '/algo-engineer/operations', icon: navIcon.Wrench },
       {
@@ -134,6 +154,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Worker Health', route: '/worker-health', icon: navIcon.Cpu },
       { label: 'EA Instances', route: '/ea-instances', icon: navIcon.Satellite },
       { label: 'Terminals', route: '/terminals', icon: navIcon.Monitor },
+      { label: 'Platform Ops', route: '/operations/platform', icon: navIcon.Activity },
       { label: 'Config', route: '/engine-config', icon: navIcon.FileCog },
       { label: 'Audit Trail', route: '/audit-trail', icon: navIcon.Footprints },
       { label: 'Drawdown', route: '/drawdown-recovery', icon: navIcon.TrendingDown },
@@ -210,6 +231,24 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       { label: 'Best execution', route: '/fund/best-execution', icon: navIcon.BadgeCheck },
       { label: 'Compliance exports', route: '/fund/compliance', icon: navIcon.FileArchive },
+      { label: 'Regulatory reports', route: '/fund/regulatory', icon: navIcon.FileArchive },
+    ],
+  },
+  {
+    // Execution algorithms + block allocation (gaps program, execution).
+    label: 'Execution',
+    items: [
+      { label: 'Algorithmic orders', route: '/execution/algo-orders', icon: navIcon.Timer },
+      { label: 'Allocation groups', route: '/execution/allocation-groups', icon: navIcon.Group },
+      { label: 'Execution settings', route: '/execution/settings', icon: navIcon.Settings },
+    ],
+  },
+  {
+    // Trade surveillance (gaps program): market-abuse pattern alerts for review — observe only.
+    label: 'Surveillance',
+    items: [
+      { label: 'Surveillance alerts', route: '/surveillance', icon: navIcon.ScanEye },
+      { label: 'Surveillance settings', route: '/surveillance/settings', icon: navIcon.Settings },
     ],
   },
   {
@@ -236,6 +275,16 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Data entitlements', route: '/market-data/entitlements', icon: navIcon.KeyRound },
       { label: 'Data usage', route: '/market-data/usage', icon: navIcon.ChartColumnStacked },
       { label: 'Data sources', route: '/market-data/sources', icon: navIcon.RadioTower },
+      // Live-price fallback + stream reconciliation (2026-12-14).
+      { label: 'Data integrity', route: '/market-data/integrity', icon: navIcon.ShieldCheck },
+      // Research Studio W10: admission kill switch, capability and notebook switches.
+      { label: 'Studio operations', route: '/research-studio/ops', icon: navIcon.Power },
+      // Verified broker holes validation treats as known closures (2026-12-14).
+      {
+        label: 'Accepted data gaps',
+        route: '/market-data/accepted-gaps',
+        icon: navIcon.SearchCheck,
+      },
       // Subscriber declarations review (multi-asset WS8 8.2).
       {
         label: 'Data declarations',
@@ -264,7 +313,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Sessions & devices', route: '/account/sessions', icon: navIcon.Laptop },
       { label: 'Access tokens', route: '/account/tokens', icon: navIcon.Ticket },
       // The documentation portal (enterprise onboarding).
-      { label: 'Documentation', route: '/docs', icon: navIcon.BookOpen },
+      { label: 'Help & guides', route: '/docs', icon: navIcon.BookOpen },
       // Release notes (security-controls).
       { label: 'Release notes', route: '/releases', icon: navIcon.ListChecks },
     ],

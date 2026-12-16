@@ -1,14 +1,20 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { DatePipe, DecimalPipe, PercentPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+
+import { OcoChipComponent } from '@shared/components/oco-chip/oco-chip.component';
+import { RecExpiryChipComponent } from '../rec-expiry/rec-expiry-chip.component';
+import { ocoHue } from '@shared/utils/oco';
 
 import {
   REC_SOURCE_LABELS,
   TradeRecommendationCardDto,
   recFormatPrice,
+  recOcoChipPartners,
   recOutcomeView,
   recPips,
   recSplitReason,
+  recUntrustedOf,
 } from '../../trade-recommendations.types';
 
 /**
@@ -20,7 +26,14 @@ import {
   selector: 'app-recommendation-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, PercentPipe, RouterLink],
+  imports: [
+    DatePipe,
+    DecimalPipe,
+    PercentPipe,
+    RouterLink,
+    OcoChipComponent,
+    RecExpiryChipComponent,
+  ],
   styleUrls: ['../../rec-shared.scss'],
   template: `
     @let c = card();
@@ -29,6 +42,11 @@ import {
       [class.card--compact]="compact()"
       [class.card--buy]="c.direction === 'Buy'"
       [class.card--sell]="c.direction === 'Sell'"
+      [class.card--oco]="!!c.ocoGroupId"
+      [class.card--oco-lit]="ocoHighlight()"
+      [style.--oco-h]="ocoHueValue()"
+      (mouseenter)="c.ocoGroupId && ocoHover.emit(c.ocoGroupId)"
+      (mouseleave)="c.ocoGroupId && ocoHover.emit(null)"
       [routerLink]="['/trade-recommendations', c.id]"
       [attr.aria-label]="'Recommendation ' + c.id + ', ' + c.direction + ' ' + c.symbol"
     >
@@ -36,7 +54,7 @@ import {
         <div class="head-main">
           <span class="id mono">#{{ c.id }}</span>
           <span class="sym">{{ c.symbol }}</span>
-          <span class="tf muted">{{ c.timeframe }}</span>
+          <span class="tf">{{ c.timeframe }}</span>
           <span
             class="pill"
             [class.pill--buy]="c.direction === 'Buy'"
@@ -45,10 +63,10 @@ import {
             {{ c.direction === 'Buy' ? '↑' : '↓' }} {{ c.direction }}{{ orderTypeSuffix() }}
           </span>
         </div>
-        <span class="pill" [class]="'pill pill--' + statusTone()">{{ c.status }}</span>
+        <span [class]="'status status--' + statusTone()">{{ c.status }}</span>
       </header>
 
-      <div class="meta muted">
+      <div class="meta">
         <span>{{ sourceLabel() }}</span>
         @if (c.analysisModel) {
           <span>· {{ c.analysisModel }}</span>
@@ -68,14 +86,14 @@ import {
           <span class="lbl">Stop</span>
           <span class="val mono loss">{{ price(c.stopLoss) }}</span>
           @if (riskPips() !== null) {
-            <span class="sub mono muted">{{ riskPips() }}p</span>
+            <span class="sub mono">{{ riskPips() }}p</span>
           }
         </div>
         <div class="lvl">
           <span class="lbl">Target</span>
           <span class="val mono profit">{{ price(c.takeProfit) }}</span>
           @if (rewardPips() !== null) {
-            <span class="sub mono muted">{{ rewardPips() }}p</span>
+            <span class="sub mono">{{ rewardPips() }}p</span>
           }
         </div>
         <div class="lvl">
@@ -106,8 +124,17 @@ import {
         <p class="rationale">{{ c.rationale }}</p>
       }
 
+      @if (untrusted(); as u) {
+        <p class="untrusted" [class.untrusted--held]="u.kind === 'held'" [title]="u.title">
+          {{ u.kind === 'held' ? '⚠' : 'ⓘ' }} {{ u.label }}
+        </p>
+      }
+
       @if (reason(); as r) {
-        <p class="reason" [class.reason--bad]="c.status === 'Rejected'">
+        <p
+          class="reason"
+          [class.reason--bad]="c.status === 'Rejected' || r.code === 'UntrustedText'"
+        >
           @if (r.code) {
             <span class="code mono">{{ r.code }}</span>
           }
@@ -115,24 +142,36 @@ import {
         </p>
       }
 
+      @if (shownExpiry(); as x) {
+        <app-rec-expiry-chip [expiry]="x" />
+      }
+
       <footer class="foot">
-        <span class="pill" [class]="'pill pill--' + outcome().tone">{{ outcome().label }}</span>
+        @if (c.outcome !== c.status) {
+          <span class="pill" [class]="'pill pill--' + outcome().tone">{{ outcome().label }}</span>
+        }
         @if (c.watchingMonitorId) {
-          <span class="pill pill--info" title="An active monitor will file this card"
+          <span class="tag tag--info" title="An active monitor will file this card"
             >👁 #{{ c.watchingMonitorId }}</span
           >
         } @else if (c.monitorCount > 0) {
-          <span class="pill" title="Monitors armed for this card"
+          <span class="tag" title="Monitors armed for this card"
             >👁 {{ c.monitorCount }} · {{ c.latestMonitorStatus }}</span
           >
         }
         @if (c.ocoGroupId) {
-          <span class="pill pill--warn" [attr.title]="'One-cancels-other group ' + c.ocoGroupId"
-            >OCO</span
-          >
+          <app-oco-chip
+            [groupId]="c.ocoGroupId"
+            [partners]="ocoPartners()"
+            [highlighted]="ocoHighlight()"
+            [selectable]="ocoSelectable()"
+            [showLonely]="c.ocoPartners !== undefined"
+            (hover)="ocoHover.emit($event)"
+            (selected)="ocoSelect.emit($event)"
+          />
         }
         @if (c.tradeSignalId) {
-          <span class="pill"
+          <span class="tag"
             >⚡ #{{ c.tradeSignalId }}{{ c.signalStatus ? ' · ' + c.signalStatus : '' }}</span
           >
         }
@@ -154,7 +193,7 @@ import {
           </span>
         }
         @if (!compact() && c.siblingCount > 0) {
-          <span class="sibs muted">+{{ c.siblingCount }} from same analysis</span>
+          <span class="sibs">+{{ c.siblingCount }} from same analysis</span>
         }
       </footer>
     </a>
@@ -171,11 +210,12 @@ import {
         gap: 10px;
         height: 100%;
         box-sizing: border-box;
-        padding: 14px 16px;
+        padding: 14px 16px 12px;
         border: 1px solid var(--border);
         border-left: 3px solid var(--border);
         border-radius: var(--radius-md);
         background: var(--bg-secondary);
+        box-shadow: var(--shadow-sm);
         color: inherit;
         text-decoration: none;
         transition:
@@ -193,6 +233,19 @@ import {
       }
       .card--sell {
         border-left-color: var(--loss);
+      }
+      /* OCO legs share a colour stripe across the top, so a group pairs up by eye in the grid. */
+      .card--oco {
+        box-shadow:
+          inset 0 3px 0 hsl(var(--oco-h) 65% 52%),
+          var(--shadow-sm);
+      }
+      .card--oco-lit,
+      .card--oco-lit:hover {
+        border-color: hsl(var(--oco-h) 65% 52%);
+        box-shadow:
+          inset 0 3px 0 hsl(var(--oco-h) 65% 52%),
+          0 0 0 3px hsl(var(--oco-h) 70% 52% / 0.28);
       }
       .card--compact {
         padding: 10px 12px;
@@ -212,37 +265,91 @@ import {
         min-width: 0;
       }
       .id {
-        font-size: 12px;
-        color: var(--text-secondary);
+        font-size: 11.5px;
+        color: var(--text-tertiary);
       }
       .sym {
         font-weight: var(--font-semibold);
         font-size: var(--text-base);
       }
       .tf {
-        font-size: 12px;
+        font-size: 11.5px;
+        color: var(--text-tertiary);
+      }
+      .head .pill {
+        font-size: 10.5px;
+        padding: 1px 7px;
+      }
+      /* Status: a calm dot + label, not a second filled chip next to the direction pill. */
+      .status {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11.5px;
+        font-weight: var(--font-medium);
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+      .status::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--text-tertiary);
+        opacity: 0.6;
+      }
+      .status--good {
+        color: var(--profit);
+      }
+      .status--good::before {
+        background: var(--profit);
+        opacity: 1;
+      }
+      .status--bad::before {
+        background: var(--loss);
+        opacity: 1;
+      }
+      .status--warn {
+        color: #b25000;
+      }
+      .status--warn::before {
+        background: var(--warning);
+        opacity: 1;
+      }
+      .status--info {
+        color: var(--accent);
+      }
+      .status--info::before {
+        background: var(--accent);
+        opacity: 1;
       }
       .meta {
-        font-size: 12px;
+        font-size: 11.5px;
+        color: var(--text-tertiary);
         display: flex;
         flex-wrap: wrap;
         gap: 4px;
+        margin-top: -4px;
       }
       .levels {
         display: grid;
         grid-template-columns: repeat(5, minmax(0, 1fr));
         gap: 6px;
+        padding-top: 2px;
       }
       .lvl {
         display: flex;
         flex-direction: column;
+        gap: 1px;
         min-width: 0;
       }
       .lbl {
-        font-size: 10.5px;
+        font-size: 10px;
+        font-weight: var(--font-semibold);
         text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--text-secondary);
+        letter-spacing: 0.05em;
+        color: var(--text-tertiary);
       }
       .val {
         font-size: 13px;
@@ -251,39 +358,44 @@ import {
         text-overflow: ellipsis;
       }
       .sub {
-        font-size: 11px;
+        font-size: 10.5px;
+        color: var(--text-tertiary);
       }
       .rr-bar {
         display: flex;
-        height: 4px;
+        height: 3px;
         border-radius: 2px;
         overflow: hidden;
         gap: 2px;
       }
       .rr-risk {
         background: var(--loss);
-        opacity: 0.7;
+        opacity: 0.55;
         flex-basis: 0;
       }
       .rr-reward {
         background: var(--profit);
-        opacity: 0.7;
+        opacity: 0.55;
         flex-basis: 0;
       }
       .rationale {
         margin: 0;
         font-size: 13px;
-        line-height: 1.45;
+        line-height: 1.5;
         color: var(--text-primary);
         display: -webkit-box;
         -webkit-line-clamp: 3;
         -webkit-box-orient: vertical;
         overflow: hidden;
       }
+      /* Why the card is in its status: readable, secondary text; a refusal is marked by a thin red
+         rule and a tinted code tag rather than by painting the whole sentence red. */
       .reason {
         margin: 0;
+        padding-left: 8px;
+        border-left: 2px solid var(--border);
         font-size: 12px;
-        line-height: 1.4;
+        line-height: 1.45;
         color: var(--text-secondary);
         display: -webkit-box;
         -webkit-line-clamp: 2;
@@ -291,28 +403,74 @@ import {
         overflow: hidden;
       }
       .reason--bad {
-        color: var(--loss);
+        border-left-color: rgba(255, 59, 48, 0.45);
+      }
+      .untrusted {
+        margin: 0;
+        font-size: 11.5px;
+        color: var(--text-tertiary);
+        cursor: help;
+      }
+      .untrusted--held {
+        color: var(--warning);
+        font-weight: 600;
       }
       .code {
-        font-size: 11px;
-        padding: 1px 5px;
+        font-size: 10.5px;
+        padding: 0 5px;
         border-radius: 4px;
         background: var(--bg-tertiary);
+        color: var(--text-secondary);
         margin-right: 4px;
+      }
+      .reason--bad .code {
+        background: rgba(255, 59, 48, 0.08);
+        color: var(--loss);
+      }
+      /* Nothing left to say once the outcome only repeated the status — no bare divider. */
+      .foot:empty {
+        display: none;
       }
       .foot {
         margin-top: auto;
+        padding-top: 8px;
+        border-top: 1px solid var(--border);
         display: flex;
         align-items: center;
         flex-wrap: wrap;
         gap: 6px;
+      }
+      .foot .pill {
+        font-size: 11px;
+        font-weight: var(--font-medium);
+        padding: 1px 8px;
+        line-height: 18px;
+      }
+      /* Secondary tags (monitor, OCO, signal): one quiet outlined style, same height as the pill. */
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        font-weight: var(--font-medium);
+        line-height: 18px;
+        padding: 0 7px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+      .tag--info {
+        border-color: rgba(0, 113, 227, 0.35);
+        color: var(--accent);
       }
       .pnl {
         font-size: 12.5px;
         font-weight: var(--font-semibold);
       }
       .sibs {
-        font-size: 11.5px;
+        font-size: 11px;
+        color: var(--text-tertiary);
         margin-left: auto;
       }
       @media (max-width: 520px) {
@@ -326,11 +484,39 @@ import {
 export class RecommendationCardComponent {
   readonly card = input.required<TradeRecommendationCardDto>();
   readonly compact = input(false);
+  /** A partner in this card's OCO group is hovered on the page. */
+  readonly ocoHighlight = input(false);
+  /** Clicking the OCO chip asks the page to show the whole group (else it opens the card). */
+  readonly ocoSelectable = input(false);
+
+  readonly ocoHover = output<string | null>();
+  readonly ocoSelect = output<string>();
+
+  readonly ocoHueValue = computed(() => {
+    const g = this.card().ocoGroupId;
+    return g ? ocoHue(g) : null;
+  });
+  readonly ocoPartners = computed(() => recOcoChipPartners(this.card()));
 
   readonly sourceLabel = computed(
     () => REC_SOURCE_LABELS[this.card().source] ?? this.card().source,
   );
   readonly outcome = computed(() => recOutcomeView(this.card().outcome));
+
+  /**
+   * The countdown while a clock runs. Once it ran out, only while the card still looks alive (Proposed / Parked —
+   * the status alone would hide that it can no longer trade) or for a day after, so a page of old cards is not a
+   * wall of "Expired 20d ago".
+   */
+  readonly shownExpiry = computed(() => {
+    const x = this.card().expiry;
+    if (!x) return null;
+    if (x.state === 'counting') return x;
+    const alive = ['Proposed', 'Parked'].includes(this.card().status);
+    const recent = Date.now() - Date.parse(x.binding.atUtc) < 24 * 3_600_000;
+    return alive || recent ? x : null;
+  });
+  readonly untrusted = computed(() => recUntrustedOf(this.card()));
   readonly reason = computed(() => {
     const c = this.card();
     if (!c.statusReason) return null;

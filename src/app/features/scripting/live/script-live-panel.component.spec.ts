@@ -12,6 +12,8 @@ import {
 
 import { ScriptLivePanelComponent } from './script-live-panel.component';
 import { ScriptParityPanelComponent } from './script-parity-panel.component';
+import { LiveVsBacktestPanelComponent } from './live-vs-backtest-panel.component';
+import { ScriptLiveOutputsComponent } from './script-live-outputs.component';
 import { StrategyReportComponent } from '../report/strategy-report.component';
 import { normalizeStrategyReport, type ReportTrade } from '../report/strategy-report.model';
 import type { TradeOriginOf } from '../report/report-trades-columns';
@@ -24,7 +26,7 @@ declareSignalIo(ScriptLivePanelComponent, { inputs: ['strategyId', 'symbol', 'ti
 @Component({
   selector: 'app-strategy-report',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: '<div class="report-stub">{{ heading }}</div>',
 })
 class ReportStubComponent {
@@ -40,7 +42,7 @@ class ReportStubComponent {
 @Component({
   selector: 'app-ea-trade-chart-modal',
   standalone: true,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: '',
 })
 class TradeChartModalStubComponent {
@@ -59,6 +61,32 @@ class TradeChartModalStubComponent {
 class ParityPanelStubComponent {
   @Input() strategyId: number | null = null;
   @Input() accountNames: ReadonlyMap<string, string> = new Map();
+}
+
+/** U09 overlay: fetches on its own (its spec covers it); here only its wiring is checked. */
+@Component({
+  selector: 'app-live-vs-backtest-panel',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: '',
+})
+class LiveVsBacktestStubComponent {
+  @Input() strategyId: number | null = null;
+  @Input() trades: unknown[] = [];
+  @Input() divergences: unknown[] = [];
+  @Input() lifecycleStage: string | null = null;
+  @Input() lifecycleStageEnteredAt: string | null = null;
+}
+
+/** §8a live outputs card: opt-in fetch (its spec covers it); here only its wiring is checked. */
+@Component({
+  selector: 'app-script-live-outputs',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: '',
+})
+class LiveOutputsStubComponent {
+  @Input() strategyId: number | null = null;
 }
 
 /** The report's List-of-trades rows, as the real report would emit them on a click. */
@@ -181,10 +209,22 @@ describe('ScriptLivePanelComponent', () => {
     });
     TestBed.overrideComponent(ScriptLivePanelComponent, {
       remove: {
-        imports: [StrategyReportComponent, EATradeChartModalComponent, ScriptParityPanelComponent],
+        imports: [
+          StrategyReportComponent,
+          EATradeChartModalComponent,
+          ScriptParityPanelComponent,
+          LiveVsBacktestPanelComponent,
+          ScriptLiveOutputsComponent,
+        ],
       },
       add: {
-        imports: [ReportStubComponent, TradeChartModalStubComponent, ParityPanelStubComponent],
+        imports: [
+          ReportStubComponent,
+          TradeChartModalStubComponent,
+          ParityPanelStubComponent,
+          LiveVsBacktestStubComponent,
+          LiveOutputsStubComponent,
+        ],
       },
     });
     http = TestBed.inject(HttpTestingController);
@@ -193,6 +233,36 @@ describe('ScriptLivePanelComponent', () => {
   afterEach(() => {
     http.verify();
     fixture?.destroy();
+  });
+
+  it('A09 makes the current decision and the order trail available to keyboard and live-region users', () => {
+    load({
+      ...liveSession(),
+      accountDecisions: [
+        {
+          accountId: 27,
+          signalId: 9,
+          orderId: 31,
+          risk: 'Passed',
+          order: 'PartialFill',
+          execution: 'Limit',
+          ordered: 2,
+          filled: 1,
+          quantityUnit: 'Lots',
+          paper: true,
+        },
+      ],
+    });
+    const status = el.querySelector('[role="status"][aria-label="Execution trace"]');
+    expect(status?.getAttribute('aria-atomic')).toBe('true');
+    expect(status?.textContent).toContain('Paper execution');
+    const summary = el.querySelector<HTMLElement>('details summary')!;
+    summary.focus();
+    expect(document.activeElement).toBe(summary);
+    summary.click();
+    const trail = el.querySelector('details[open] [aria-label="Entry and order history"]');
+    expect(trail?.textContent).toContain('Account #27');
+    expect(trail?.textContent).toContain('1 of 2 Lots');
   });
 
   it('shows the session, position, open trades, pending orders and equity', () => {

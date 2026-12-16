@@ -1,4 +1,9 @@
-import type { SignupBody, TenantSignup, TenantSignupStatus } from './onboarding.types';
+import type {
+  SignupBody,
+  SignupStatus,
+  TenantSignup,
+  TenantSignupStatus,
+} from './onboarding.types';
 
 /** A handle from an organisation's name, as the engine makes it (lowercase letters/digits, hyphens, 3–63). */
 export function slugFrom(name: string): string {
@@ -76,6 +81,56 @@ export function signupRefusal(
   }
 }
 
+/** What a person asking for access tells Lascodia while self-serve sign-up is off. */
+export interface AccessRequest {
+  name: string;
+  email: string;
+  organisation: string;
+  role: string;
+  terminals: string;
+  message: string;
+}
+
+/** Who is asking: the choices the request-access form offers. */
+export const ACCESS_ROLES = [
+  'Trading my own accounts',
+  'A trading desk or team',
+  'A prop firm',
+  'A broker',
+  'A fund or asset manager',
+  'Something else',
+] as const;
+
+export function accessRequestProblems(r: AccessRequest): string[] {
+  const problems: string[] = [];
+  if (!r.name.trim()) problems.push('Enter your name.');
+  if (!isPlausibleEmail(r.email)) problems.push('Enter a valid e-mail address.');
+  if (r.organisation.trim().length < 2)
+    problems.push('Enter your organisation (or your own name if you trade alone).');
+  return problems;
+}
+
+/**
+ * The request as an e-mail to `to`, ready in the person's mail app. The engine has nowhere public to store a
+ * lead, so the request travels as a message the person sends themselves — nothing is submitted on their behalf.
+ */
+export function accessRequestMailto(to: string, r: AccessRequest): string {
+  const lines = [
+    'Hello Lascodia team,',
+    '',
+    'I would like access to Lascodia.',
+    '',
+    `Name: ${r.name.trim()}`,
+    `E-mail: ${r.email.trim()}`,
+    `Organisation: ${r.organisation.trim()}`,
+  ];
+  if (r.role.trim()) lines.push(`I am: ${r.role.trim()}`);
+  if (r.terminals.trim()) lines.push(`MetaTrader 5 terminals to connect: ${r.terminals.trim()}`);
+  if (r.message.trim()) lines.push('', r.message.trim());
+  const subject = `Access request: ${r.organisation.trim()}`;
+  return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\r\n'))}`;
+}
+
 export function signupStatusLabel(s: TenantSignup): string {
   if (s.expired && (s.status === 'Pending' || s.status === 'Approved'))
     return 'Lapsed (address never verified)';
@@ -107,4 +162,41 @@ export function canDecide(s: TenantSignup): { approve: boolean; reject: boolean 
 /** "2 of 4 done". */
 export function progressText(completed: number, total: number): string {
   return completed >= total ? 'All done' : `${completed} of ${total} done`;
+}
+
+/**
+ * The checklist the sign-ups page shows: the engine's own per-requirement checks, or — from an engine that does not
+ * send them yet — the flag plus each refusal reason it gave (each one a requirement that is not met).
+ */
+export function signupRequirements(
+  s: SignupStatus,
+): { label: string; ok: boolean | null; detail: string }[] {
+  if (s.checks?.length)
+    return s.checks.map((c) => ({ label: c.label, ok: c.ok, detail: c.detail }));
+  const out: { label: string; ok: boolean | null; detail: string }[] = [
+    {
+      label: 'Self-serve sign-up switched on (Tenancy:SelfServeSignup)',
+      ok: s.enabled,
+      detail: s.enabled ? 'On.' : 'Off — organisations are created by platform staff.',
+    },
+  ];
+  if (s.enabled) {
+    for (const r of s.reasons) {
+      // "The identity provider's realm cannot send e-mail (no SMTP): every address …" → label + detail.
+      const m = /^(.*?\)):\s*(.*)$/.exec(r);
+      out.push({ label: m ? m[1] : r, ok: false, detail: m ? m[2] : '' });
+    }
+  }
+  return out;
+}
+
+/** Counts of the requests per status, with Expired taken from the row's own flag. */
+export function signupCounts(rows: readonly TenantSignup[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rows) {
+    const k =
+      r.expired && (r.status === 'Pending' || r.status === 'Approved') ? 'Expired' : r.status;
+    out[k] = (out[k] ?? 0) + 1;
+  }
+  return out;
 }

@@ -46,7 +46,7 @@ const KIND_ORDER: Record<OverlayKind, number> = { stop: 0, entry: 1, target: 2, 
 export class OverlayRenderer implements ISeriesPrimitive<Time> {
   private overlays: PriceOverlay[] = [];
   private requestUpdate?: () => void;
-  private fit = true;
+  private fit = false;
   /** The Trades layer group's opacity (PR-5); 0 hides the lines and their axis chips. */
   private opacity = 1;
 

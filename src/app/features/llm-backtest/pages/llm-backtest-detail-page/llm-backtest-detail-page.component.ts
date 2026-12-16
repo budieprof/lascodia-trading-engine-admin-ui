@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -7,6 +8,11 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import {
+  PF_SENSITIVITY_NO_LOSS,
+  fmtProfitFactor,
+  profitFactorTitle,
+} from '@shared/utils/metric-format';
 import { CurrencyPipe, DatePipe, DecimalPipe, PercentPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -21,8 +27,6 @@ import {
   BacktestStatus,
   BacktestStatusName,
   BacktestSweepCurve,
-  ConfidenceBucketCohort,
-  DirectionCohort,
   GUARD_KNOB_META,
   GridSampling,
   LlmBacktestPoint,
@@ -31,7 +35,6 @@ import {
   MultiSampleResult,
   MultiSampleStability,
   SweepCurvePoint,
-  TimeOfDayCohort,
 } from '@core/services/llm-backtest.service';
 import {
   AnalyzeSignalSensitivityResultDto,
@@ -80,6 +83,7 @@ const OUTCOME_FILTERS = [
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     ModalA11yDirective,
     CurrencyPipe,
     DatePipe,
@@ -759,7 +763,9 @@ const OUTCOME_FILTERS = [
                 </div>
                 <div class="kpi">
                   <span class="kpi-label">Profit factor</span>
-                  <span class="kpi-value">{{ sr.aggregate.profitFactor | number: '1.2-2' }}</span>
+                  <span class="kpi-value" [title]="pfTitle(sr.aggregate.profitFactor)">{{
+                    pf(sr.aggregate.profitFactor)
+                  }}</span>
                   <span class="kpi-sub"
                     >payoff {{ sr.riskMetrics.payoffRatio | number: '1.2-2' }}</span
                   >
@@ -1085,7 +1091,7 @@ const OUTCOME_FILTERS = [
       />
 
       @if (confirmCancel()) {
-        <div class="modal-scrim" (click)="closeCancelConfirm()">
+        <div class="modal-scrim" (appBackdropClick)="closeCancelConfirm()">
           <div
             class="modal-card"
             role="dialog"
@@ -1093,7 +1099,6 @@ const OUTCOME_FILTERS = [
             aria-labelledby="bt-detail-cancel-title"
             appModalA11y
             (dismiss)="closeCancelConfirm()"
-            (click)="$event.stopPropagation()"
           >
             <div class="modal-header"><h2 id="bt-detail-cancel-title">Cancel this run?</h2></div>
             <div class="modal-body">
@@ -1298,7 +1303,7 @@ const OUTCOME_FILTERS = [
 
       .stat-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
         gap: var(--space-3);
       }
       .live-banner {
@@ -1368,7 +1373,7 @@ const OUTCOME_FILTERS = [
       }
       .stability-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
         gap: var(--space-3);
         margin-bottom: var(--space-3);
       }
@@ -1666,7 +1671,7 @@ const OUTCOME_FILTERS = [
 
       .sens-form {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
         gap: 0.75rem;
         align-items: end;
         padding: 0.5rem 0 1rem;
@@ -1690,7 +1695,7 @@ const OUTCOME_FILTERS = [
       }
       .sens-kpis {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
         gap: 0.75rem;
         margin: 1rem 0;
       }
@@ -1744,7 +1749,7 @@ const OUTCOME_FILTERS = [
       }
       .sens-breakdowns {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
         gap: 1rem;
       }
       .breakdown-block h4 {
@@ -1833,6 +1838,12 @@ const OUTCOME_FILTERS = [
   ],
 })
 export class LlmBacktestDetailPageComponent implements OnInit, OnDestroy {
+  /** Profit factor: this analysis writes 999 for "no losing trades" — shown as "∞", never as a ratio. */
+  protected readonly pf = (v: number | null | undefined): string =>
+    fmtProfitFactor(v, 2, true, PF_SENSITIVITY_NO_LOSS);
+  protected readonly pfTitle = (v: number | null | undefined): string =>
+    profitFactorTitle(v, PF_SENSITIVITY_NO_LOSS);
+
   readonly BacktestStatus = BacktestStatus;
   readonly outcomeOptions = OUTCOME_FILTERS;
 
@@ -2805,7 +2816,7 @@ export class LlmBacktestDetailPageComponent implements OnInit, OnDestroy {
             Win rate: ${fmt(a.winRatePct)}% (${a.winCount}/${a.lossCount})<br/>
             Realized: ${fmt(a.realizedPnL)} p<br/>
             Expired: ${a.expiredCount} (${fmt(a.unrealizedPnL)} p)<br/>
-            Profit factor: ${fmt(a.profitFactor)}<br/>
+            Profit factor: ${this.pf(a.profitFactor)}<br/>
             Walkable: ${a.walkable}
           `;
         },
@@ -2843,10 +2854,12 @@ export class LlmBacktestDetailPageComponent implements OnInit, OnDestroy {
           data,
           label: {
             show: true,
-            formatter: (params: { value: [number, number, number] }) => {
+            formatter: (params: { value: [number, number, number]; dataIndex: number }) => {
               const v = params.value[2];
               if (metric === 'winRatePct') return v.toFixed(0) + '%';
-              if (metric === 'profitFactor') return v.toFixed(2);
+              // The colour value is capped at 5; the label shows the cell's own profit factor ("∞" = no losses).
+              if (metric === 'profitFactor')
+                return this.pf(r.heatmap[params.dataIndex]?.aggregate.profitFactor ?? v);
               return Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + 'k' : v.toFixed(0);
             },
             fontSize: 10,

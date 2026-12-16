@@ -115,7 +115,7 @@ details summary {
 }
 .mini-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: var(--space-3);
 }
 .leg {
@@ -164,4 +164,9 @@ section.panel > app-rec-monitor {
   .levels {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+.checklists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+  gap: var(--space-4) var(--space-5, 24px);
 }

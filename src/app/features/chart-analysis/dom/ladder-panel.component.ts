@@ -13,6 +13,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
@@ -24,7 +25,7 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChartPanelsService } from '../panels/side/chart-panels.service';
 import type { AccountStrip } from '../panels/side/chart-panels.types';
 import { formatUnits } from '../panels/side/depth';
-import { ManualTradingService } from '../trading/manual-trading.service';
+import { manualSubmissionWarning, ManualTradingService } from '../trading/manual-trading.service';
 import type {
   ManualTradePreview,
   ManualTradeRequest,
@@ -34,12 +35,23 @@ import type {
 } from '../trading/manual-trading.types';
 import { DEFAULT_STOP_ATR, DEFAULT_TARGET_R, firstRefusal } from '../trading/ticket-model';
 import { newCorrelationId } from '../trading/position-lines';
-import { LadderArmingService } from './ladder-arming.service';
+import { ARM_IDLE_CHOICES, LadderArmingService, armingStaleReason } from './ladder-arming.service';
+import { VenueTicketBus } from '../trading/venue-ticket-bus.service';
+import { unitWord, venueInstrumentFor } from '@features/venues/venues.logic';
 import { MarketDataApiService } from '@core/realtime/marketdata-api.service';
 import { MarketDataStreamService, type MdWatch } from '@core/realtime/marketdata-stream.service';
 import { LiveDepthService, type LiveDepth } from '../orderflow/live-depth.service';
 import { pickBookStream } from '../orderflow/stream-depth';
 import { parseDepth } from '../panels/side/depth';
+import { routeBadge, type InstrumentFacts } from '../datafeed/instrument-facts';
+import { VenuesApiService } from '@features/venues/venues-api.service';
+import type { VenueRoute } from '@features/venues/venues.types';
+import { routeKey, routeLine, routeStateOf } from '../trading/venue-route';
+import type { MdSource } from '@core/realtime/marketdata.types';
+import { ladderQuantityText, ladderQuantityTitle, ladderSourceLabel } from './ladder-source';
+
+const RESOLVING_HINT =
+  "Resolving the instrument: nothing is placed until the engine says whether this is an MT5 broker symbol or a venue's.";
 import {
   addTicks,
   buildLadder,
@@ -121,9 +133,15 @@ type LadderAction =
   selector: 'app-ladder-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // UF05: any interaction with the ladder is activity (restarts one-click's idle timeout; an expired arming disarms).
+  host: { '(pointerdown)': 'onActivity()', '(keydown)': 'onActivity()' },
   imports: [DecimalPipe, ModalA11yDirective],
   template: `
     <div class="lp-head">
+      <!-- UI05: which route a click takes, always visible; nothing is placed while the instrument is resolving. -->
+      <p class="lp-note" data-testid="ladder-route">
+        <span class="lp-route" [class.lp-noroute]="noRoute()">{{ routeLabel() }}</span>
+      </p>
       <p class="lp-note" data-testid="ladder-source">
         {{ sourceLabel() }}
       </p>
@@ -132,6 +150,15 @@ type LadderAction =
       }
       @if (delayedCaption(); as delayed) {
         <p class="lp-note" data-testid="ladder-delayed">{{ delayed }}</p>
+      }
+      @if (venue(); as v) {
+        <!-- Multi-asset WS7 7.6: an exchange-traded instrument — rows on its tick, sizes in its unit, and a click opens
+             the venue ticket at that price (the MT5 manual-signal path below does not apply to it). -->
+        <p class="lp-note" data-testid="ladder-venue">
+          Exchange-traded · tick {{ v.tickSize }} · sizes in {{ venueUnit() }}. A click opens the
+          order ticket at that price (bid column: buy, ask column: sell; Shift: stop). One-click and
+          OCO are off here.
+        </p>
       }
       <div class="lp-controls">
         <label>
@@ -175,7 +202,7 @@ type LadderAction =
         <button
           type="button"
           class="lp-mkt buy"
-          [disabled]="!canPlace()"
+          [disabled]="!canPlace() || inFlight()"
           (click)="market('Buy')"
           data-testid="ladder-buy-mkt"
         >
@@ -184,7 +211,7 @@ type LadderAction =
         <button
           type="button"
           class="lp-mkt sell"
-          [disabled]="!canPlace()"
+          [disabled]="!canPlace() || inFlight()"
           (click)="market('Sell')"
           data-testid="ladder-sell-mkt"
         >
@@ -206,7 +233,11 @@ type LadderAction =
             class="lp-armed"
             (click)="disarm()"
             data-testid="ladder-armed"
-            title="Click to disarm"
+            [title]="
+              'Click to disarm. Disarms by itself after ' +
+              arming.idleMinutes() +
+              ' min without a ladder click, when the tab is hidden, or when the account or the book goes stale.'
+            "
           >
             ARMED · one-click
           </button>
@@ -225,7 +256,22 @@ type LadderAction =
             One-click
           </button>
         }
+        <label title="One-click disarms itself after this long without a ladder click">
+          <span class="sr">One-click idle timeout</span>
+          <select
+            [value]="arming.idleMinutes()"
+            (change)="arming.setIdleMinutes(+$any($event.target).value)"
+            data-testid="ladder-arm-idle"
+          >
+            @for (m of armIdleChoices; track m) {
+              <option [value]="m">idle {{ m }} min</option>
+            }
+          </select>
+        </label>
       </div>
+      @if (!armedHere() && arming.lastDisarm(); as d) {
+        <p class="lp-note" data-testid="ladder-disarmed">One-click disarmed: {{ d.reason }}.</p>
+      }
       <div class="lp-controls lp-small">
         <label title="Stop distance of a ladder order, in ATRs (the ticket's default)"
           >SL
@@ -321,7 +367,7 @@ type LadderAction =
                 [class.oco]="o.ocoGroupId !== null"
                 [title]="chipTitle(o)"
                 (pointerdown)="startDrag($event, o)"
-                >{{ o.lots ?? '·' }}{{ o.ocoGroupId !== null ? ' ⇄' : ''
+                >{{ qty(o.lots) }}{{ o.ocoGroupId !== null ? ' ⇄' : ''
                 }}<button
                   type="button"
                   class="x"
@@ -348,8 +394,8 @@ type LadderAction =
           <span class="lp-price" [class.avg]="r.positions.length > 0">
             {{ r.price | number: fmt() }}
             @for (p of r.positions; track $index) {
-              <small class="avg-tag" [class.long]="p.direction === 'Buy'"
-                >{{ p.direction === 'Buy' ? 'L' : 'S' }} {{ p.lots }}</small
+              <small class="avg-tag" [class.long]="p.direction === 'Buy'" [title]="qtyTitle(p.lots)"
+                >{{ p.direction === 'Buy' ? 'L' : 'S' }} {{ qty(p.lots) }}</small
               >
             }
           </span>
@@ -372,7 +418,7 @@ type LadderAction =
                 [class.oco]="o.ocoGroupId !== null"
                 [title]="chipTitle(o)"
                 (pointerdown)="startDrag($event, o)"
-                >{{ o.lots ?? '·' }}{{ o.ocoGroupId !== null ? ' ⇄' : ''
+                >{{ qty(o.lots) }}{{ o.ocoGroupId !== null ? ' ⇄' : ''
                 }}<button
                   type="button"
                   class="x"
@@ -496,10 +542,11 @@ type LadderAction =
             @case ('arm') {
               <h3>Arm one-click trading?</h3>
               <p class="fail">
-                Until you disarm it (or reload the page), every click on this ladder sends a LIVE
-                order on account
+                Until you disarm it, every click on this ladder sends a LIVE order on account
                 {{ accountLabel() }} for {{ symbol() }} without asking. The engine still checks
-                every order.
+                every order. It disarms by itself after {{ arming.idleMinutes() }} min without a
+                ladder click, when you leave or hide this tab, on a reload, and when the account or
+                the book goes stale.
               </p>
             }
           }
@@ -544,6 +591,9 @@ type LadderAction =
       }
       .lp-foot {
         padding: 4px 8px;
+      }
+      .lp-noroute {
+        color: #ef5350;
       }
       .lp-warn {
         margin: 2px 0;
@@ -780,12 +830,52 @@ export class LadderPanelComponent {
   private readonly scope = inject(AccountScopeService);
   private readonly auth = inject(AuthService);
   private readonly notify = inject(NotificationService);
-  private readonly arming = inject(LadderArmingService);
+  readonly arming = inject(LadderArmingService);
+  readonly armIdleChoices = ARM_IDLE_CHOICES;
+  /** UF05: when the account strip was last read successfully, and since when the ladder has had no book. */
+  private stripOkAt: number | null = null;
+  private bookLostSince: number | null = null;
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly symbol = input.required<string>();
   readonly digits = input<number>(5);
+  /**
+   * The chart's instrument facts (UI05): while they are still resolving no click places or opens anything — an
+   * exchange-traded symbol must never get the MT5 one-click path for a moment. Null (no facts given): as before.
+   */
+  readonly facts = input<InstrumentFacts | null>(null);
+  readonly resolving = computed(() => this.facts()?.resolving ?? false);
+  /**
+   * FR01: an exchange-traded symbol's badge is the ENGINE's route for the ladder's account ("Routes to Coinbase ·
+   * BTC-USD", or "No route for this account (why)") — never the catalogue's exchange. MT5 symbols: "MT5 broker" as before.
+   */
+  private readonly venuesApi = inject(VenuesApiService);
+  private readonly routeAnswer = signal<{ key: string; route: VenueRoute } | null>(null);
+  private readonly routeError = signal<{ key: string; message: string } | null>(null);
+  private readonly routeQuestion = computed(() => routeKey(this.symbol(), this.accountId(), null));
+  readonly routeState = computed(() => {
+    const key = this.routeQuestion();
+    const answer = this.routeAnswer();
+    const error = this.routeError();
+    return routeStateOf({
+      exchangeTraded: this.venue() !== null,
+      hasAccount: this.accountId() !== null,
+      permitted: this.auth.hasPermission(Permission.AccountsRead),
+      answer: answer?.key === key ? answer.route : null,
+      error: error?.key === key ? error.message : null,
+    });
+  });
+  readonly noRoute = computed(() => {
+    const k = this.routeState().kind;
+    return k === 'none' || k === 'unknown';
+  });
+  readonly routeLabel = computed(() => {
+    const f = this.facts();
+    if (f?.resolving) return routeBadge(f.route);
+    if (this.venue()) return routeLine(this.routeState());
+    return f ? routeBadge(f.route) : 'MT5 broker';
+  });
 
   readonly zooms = [1, 2, 5, 10, 25, 50];
 
@@ -812,6 +902,12 @@ export class LadderPanelComponent {
   readonly action = signal<LadderAction | null>(null);
   readonly actionError = signal<string | null>(null);
   readonly busy = signal(false);
+  /**
+   * A click is being turned into an order (ATR lookup, then — armed — the send itself). Set
+   * BEFORE the first await so a double click, or a second click while the engine answers, can
+   * never send a second live order; cleared when that click has fully settled.
+   */
+  readonly inFlight = signal(false);
   private readonly tickCounts = new Map<number, number>();
   readonly tickNote = signal('tick count per price since the panel opened');
   private atr: { key: string; value: number; at: number } | null = null;
@@ -828,7 +924,16 @@ export class LadderPanelComponent {
     return a ? `${a.accountName || a.accountId} (${a.accountType})` : '—';
   });
   readonly fmt = computed(() => `1.${this.digits()}-${this.digits()}`);
-  readonly rowSize = computed(() => pointSize(this.digits()) * this.rowTicks());
+  private readonly venueBus = inject(VenueTicketBus);
+  /** The symbol's exchange-traded instrument, or null for every MT5 symbol (today's ladder, unchanged). */
+  readonly venue = computed(() => venueInstrumentFor(this.symbol()));
+  readonly venueUnit = computed(() => unitWord(this.venue()?.quantityUnit));
+  readonly rowSize = computed(() => {
+    const v = this.venue();
+    return v && v.tickSize > 0
+      ? v.tickSize * this.rowTicks()
+      : pointSize(this.digits()) * this.rowTicks();
+  });
   /**
    * The ladder's market: the shared hub's freshest book (every change) while the hub delivers one, else the shared
    * live-depth poll (its own fallback while the hub is not delivering), else nothing. Re-read at the hub's ≤ 4 Hz.
@@ -883,7 +988,8 @@ export class LadderPanelComponent {
     if (st?.notEntitled) return st.notEntitled;
     const err = this.depth()?.error() ?? null;
     if (err && /entitled/i.test(err)) return err;
-    if (this.stream.entitlements.isEntitled('broker-dom') === false)
+    // The broker DOM licence only matters for an MT5 symbol; a venue's book has its own feed (the hub says so).
+    if (!this.venue() && this.stream.entitlements.isEntitled('broker-dom') === false)
       return "Your organisation is not entitled to the broker DOM feed ('broker-dom').";
     return null;
   });
@@ -896,21 +1002,22 @@ export class LadderPanelComponent {
   readonly canOco = computed(() => this.canPlace() && this.mode() === 'Live');
   readonly canArm = computed(() => this.canPlace() && this.mode() === 'Live');
 
+  /** UF03: the registry (`md/sources`, cached), to name a venue's book as the venue's — never "one broker's MT5 depth". */
+  private readonly mdSources = signal<MdSource[] | null>(null);
   readonly sourceLabel = computed(() => {
     const v = this.view();
     if (!this.md()) return '';
-    const src = v.sourceId ?? 'the broker';
-    switch (v.mode) {
-      case 'stream':
-        return `Live book from ${src} (one broker's MT5 depth, every change) — not the whole market.`;
-      case 'poll':
-        return `Broker depth polled every 1.5 s (the live stream is not available) — one broker's MT5 book.`;
-      case 'connecting':
-        return 'Connecting to the market-data stream…';
-      default:
-        return 'No depth for this symbol.';
-    }
+    const src = this.mdSources()?.find((s) => s.sourceId === v.sourceId) ?? null;
+    const unit = this.venue() ? this.venueUnit() : (this.facts()?.instrument.baseCurrency ?? null);
+    return ladderSourceLabel(v.mode, v.sourceId, src, unit);
   });
+  /** UF03: an order / position size in the instrument's unit (MT5: the lot number as before). */
+  qty(v: number | null | undefined): string {
+    return ladderQuantityText(v, this.facts());
+  }
+  qtyTitle(v: number | null | undefined): string {
+    return ladderQuantityTitle(v, this.facts());
+  }
 
   readonly rows = computed<LadderRow[]>(() => {
     const v = this.view();
@@ -964,6 +1071,10 @@ export class LadderPanelComponent {
   });
 
   constructor() {
+    this.mdApi.sources().then(
+      (list) => this.mdSources.set(list),
+      () => this.mdSources.set([]),
+    );
     // The feed of the symbol, while the panel is open.
     effect((onCleanup) => {
       const symbol = this.symbol();
@@ -995,6 +1106,31 @@ export class LadderPanelComponent {
     // Remember which source is shown (a plain field: the frame listener reads it outside Angular).
     effect(() => {
       this.shownSource = this.view().sourceId;
+    });
+
+    // FR01: ask the engine where an order on this symbol would route for the ladder's account (exchange-traded only).
+    effect(() => {
+      const key = this.routeQuestion();
+      const venue = this.venue();
+      const symbol = this.symbol();
+      const account = this.accountId();
+      untracked(() => {
+        if (!venue || account === null || !this.auth.hasPermission(Permission.AccountsRead)) return;
+        if (this.routeAnswer()?.key === key) return;
+        this.routeError.set(null);
+        this.venuesApi
+          .route(symbol, account)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({
+            next: (route) => {
+              if (this.routeQuestion() === key) this.routeAnswer.set({ key, route });
+            },
+            error: (e: unknown) => {
+              if (this.routeQuestion() === key)
+                this.routeError.set({ key, message: e instanceof Error ? e.message : 'no answer' });
+            },
+          });
+      });
     });
 
     // Default account: the scope's single account, else the only live one. Changing it (or the symbol) disarms.
@@ -1053,7 +1189,60 @@ export class LadderPanelComponent {
       onCleanup(() => clearInterval(timer));
     });
 
+    // UF05: while armed here, disarm the moment the account or the book goes stale (checked every 2 s, and before
+    // every armed send).
+    effect(() => {
+      const mode = this.view().mode;
+      untracked(() => {
+        if (mode === 'stream' || mode === 'poll') this.bookLostSince = null;
+        else this.bookLostSince ??= Date.now();
+      });
+    });
+    effect((onCleanup) => {
+      if (!this.armedHere()) return;
+      const timer = this.zone.runOutsideAngular(() =>
+        setInterval(() => this.checkArmedHealth(), 2_000),
+      );
+      onCleanup(() => clearInterval(timer));
+    });
+
     this.destroyRef.onDestroy(() => (this.drag = null));
+  }
+
+  /** UF05: a ladder interaction — an expired arming disarms first, a live one restarts its idle timeout. */
+  onActivity(): void {
+    if (!this.arming.armed()) return;
+    this.arming.checkIdle();
+    this.arming.touch();
+  }
+
+  /** UF05: disarm when the armed account or the book went stale; true while still armed here. */
+  private checkArmedHealth(now = Date.now()): boolean {
+    const a = this.arming.arming();
+    if (!a || !this.armedHere()) return false;
+    const account = this.scope.accounts().find((x) => x.id === a.accountId) ?? null;
+    const reason = armingStaleReason(
+      a,
+      {
+        accountLive: this.scope.liveAccounts().some((x) => x.id === a.accountId),
+        accountActive: account ? account.isActive : null,
+        lastStripOkAt: this.stripOkAt,
+        bookLostSince: this.bookLostSince,
+      },
+      now,
+    );
+    if (reason) {
+      this.arming.expire(reason, now);
+      return false;
+    }
+    return true;
+  }
+
+  /** Armed for this account + symbol AND still fresh (idle and health checked now): the gate of every armed send. */
+  private armedNow(): boolean {
+    if (!this.armedHere()) return false;
+    this.arming.checkIdle();
+    return this.checkArmedHealth();
   }
 
   // ── Data ──────────────────────────────────────────────────────────────────
@@ -1067,6 +1256,7 @@ export class LadderPanelComponent {
         firstValueFrom(this.trading.ocoGroups(symbol, account)).catch(() => null),
       ]);
       if (n !== this.orderSeq) return;
+      this.stripOkAt = Date.now();
       this.strip.set(strip);
       this.ocoGroups.set(oco?.status && oco.data ? oco.data : []);
     } catch {
@@ -1167,13 +1357,27 @@ export class LadderPanelComponent {
   }
 
   toggleOco(): void {
+    if (this.resolving()) {
+      this.hint.set(RESOLVING_HINT);
+      return;
+    }
+    if (this.venue()) {
+      this.hint.set(
+        'OCO pairs are for MT5 symbols; use the order ticket on an exchange-traded instrument.',
+      );
+      return;
+    }
     this.ocoMode.update((v) => !v);
     this.ocoFirst.set(null);
     this.hint.set(this.ocoMode() ? 'OCO: click the first leg’s price.' : null);
   }
 
   askArm(): void {
-    if (!this.canArm()) return;
+    if (this.resolving()) {
+      this.hint.set(RESOLVING_HINT);
+      return;
+    }
+    if (!this.canArm() || this.venue()) return;
     this.openAction({ type: 'arm' });
   }
 
@@ -1186,13 +1390,43 @@ export class LadderPanelComponent {
       ? `manual signal ${o.id} (${o.status}, not placed yet)`
       : `order ${o.id} ${o.kind} ${o.status}`;
     const oco = o.ocoGroupId !== null ? ` · OCO pair #${o.ocoGroupId}` : '';
-    return `${o.direction} ${what} at ${o.price}${oco}. ${o.isSignal ? '' : 'Drag to move · '}× to cancel.`;
+    const size =
+      this.facts() && !this.facts()!.resolving && this.facts()!.origin !== 'pair'
+        ? ` · ${this.qtyTitle(o.lots)}`
+        : '';
+    return `${o.direction} ${what} at ${o.price}${size}${oco}. ${o.isSignal ? '' : 'Drag to move · '}× to cancel.`;
   }
 
   // ── Clicks ────────────────────────────────────────────────────────────────
 
+  /** Runs one order-producing click at a time; a click while one is in flight is ignored. */
+  private async exclusive(fn: () => Promise<void>): Promise<void> {
+    if (this.inFlight()) {
+      this.hint.set('Still sending the previous click — wait for the engine to answer.');
+      return;
+    }
+    this.inFlight.set(true);
+    try {
+      await fn();
+    } finally {
+      this.inFlight.set(false);
+    }
+  }
+
   async onCell(e: MouseEvent, column: LadderColumn, row: LadderRow): Promise<void> {
+    if (this.inFlight()) {
+      this.hint.set('Still sending the previous click — wait for the engine to answer.');
+      return;
+    }
     this.hint.set(null);
+    if (this.resolving()) {
+      this.hint.set(RESOLVING_HINT);
+      return;
+    }
+    if (this.venue()) {
+      this.openVenueTicket(column, row, e.shiftKey);
+      return;
+    }
     if (!this.canPlace()) {
       this.hint.set(
         this.accountId() === null
@@ -1230,18 +1464,20 @@ export class LadderPanelComponent {
       }
       this.ocoFirst.set(null);
       this.ocoMode.set(false);
-      await this.prepareOco(first, intent);
+      await this.exclusive(() => this.prepareOco(first, intent));
       return;
     }
 
-    const request = await this.requestFor(intent.direction, intent.price);
-    if (!request) return;
-    if (this.armedHere()) {
-      await this.sendPlace(request);
-      return;
-    }
-    this.openAction({ type: 'place', request, intent, preview: null });
-    await this.loadPlacePreview();
+    await this.exclusive(async () => {
+      const request = await this.requestFor(intent.direction, intent.price);
+      if (!request) return;
+      if (this.armedNow()) {
+        await this.sendPlace(request);
+        return;
+      }
+      this.openAction({ type: 'place', request, intent, preview: null });
+      await this.loadPlacePreview();
+    });
   }
 
   /** Enter on a focused cell = a click there (Shift+Enter = the stop modifier). */
@@ -1250,16 +1486,53 @@ export class LadderPanelComponent {
     void this.onCell(new MouseEvent('click', { shiftKey: k.shiftKey }), column, row);
   }
 
-  async market(direction: 'Buy' | 'Sell'): Promise<void> {
-    if (!this.canPlace()) return;
-    const request = await this.requestFor(direction, null);
-    if (!request) return;
-    if (this.armedHere() && request.mode === 'Live') {
-      await this.sendPlace(request);
+  /** Exchange-traded instrument: the click becomes a prefilled venue ticket (the ladder itself sends nothing). */
+  private openVenueTicket(column: LadderColumn, row: LadderRow, stop: boolean): void {
+    const q = this.view().quote;
+    const intent = ladderIntent(column, row.price, q.bid, q.ask, stop);
+    if ('problem' in intent) {
+      this.hint.set(intent.problem);
       return;
     }
-    this.openAction({ type: 'place', request, intent: null, preview: null });
-    await this.loadPlacePreview();
+    this.venueBus.open({
+      symbol: this.symbol(),
+      side: intent.direction,
+      orderType: intent.kind === 'Stop' ? 'Stop' : 'Limit',
+      price: intent.price,
+      tradingAccountId: this.accountId(), // FR07: the ticket opens on the ladder's account
+    });
+    this.hint.set(
+      `Opened the order ticket: ${intent.direction} ${intent.kind} at ${intent.price}.`,
+    );
+  }
+
+  async market(direction: 'Buy' | 'Sell'): Promise<void> {
+    if (this.resolving()) {
+      this.hint.set(RESOLVING_HINT);
+      return;
+    }
+    if (this.venue()) {
+      this.venueBus.open({
+        symbol: this.symbol(),
+        side: direction,
+        orderType: 'Market',
+        price: null,
+        tradingAccountId: this.accountId(), // FR07
+      });
+      this.hint.set(`Opened the order ticket: ${direction} at market.`);
+      return;
+    }
+    if (!this.canPlace()) return;
+    await this.exclusive(async () => {
+      const request = await this.requestFor(direction, null);
+      if (!request) return;
+      if (request.mode === 'Live' && this.armedNow()) {
+        await this.sendPlace(request);
+        return;
+      }
+      this.openAction({ type: 'place', request, intent: null, preview: null });
+      await this.loadPlacePreview();
+    });
   }
 
   /** The ticket for a click: the account, the side, the price (null = market) and the default brackets from the ATR. */
@@ -1346,7 +1619,7 @@ export class LadderPanelComponent {
     const r2 = await this.requestFor(second.direction, second.price);
     if (!r1 || !r2) return;
     const legs: [ManualTradeRequest, ManualTradeRequest] = [r1, r2];
-    if (this.armedHere()) {
+    if (this.armedNow()) {
       await this.sendOco(legs);
       return;
     }
@@ -1398,8 +1671,8 @@ export class LadderPanelComponent {
       this.hint.set(problem);
       return;
     }
-    if (this.armedHere()) {
-      await this.sendMove(d.order, row.price);
+    if (this.armedNow()) {
+      await this.exclusive(() => this.sendMove(d.order, row.price));
       return;
     }
     const action: LadderAction = { type: 'move', order: d.order, to: row.price, preview: null };
@@ -1434,8 +1707,8 @@ export class LadderPanelComponent {
       );
       return;
     }
-    if (this.armedHere()) {
-      void this.sendCancel(o);
+    if (this.armedNow()) {
+      void this.exclusive(() => this.sendCancel(o));
       return;
     }
     this.openAction({ type: 'cancel', order: o });
@@ -1487,9 +1760,22 @@ export class LadderPanelComponent {
         this.notify.success(res.data?.message || res.message || 'Sent.');
         this.closeActionNow();
         this.refreshOrders();
+      } else if (res?.responseCode === '-202-approval') {
+        // A four-eyes hold: accepted, waiting for a second authorised person — not a refusal,
+        // and not something to send again. The approval interceptor announces a well-formed
+        // hold; say it here only when it could not (no approvalId).
+        const hold = res.data as unknown as { approvalId?: number | string } | null;
+        if (hold?.approvalId === undefined || hold?.approvalId === null)
+          this.notify.info(
+            'Sent for approval: the order waits for a second authorised person, and the engine judges it again when it is approved.',
+          );
+        this.closeActionNow();
+        this.refreshOrders();
       } else this.fail(res?.message || 'The engine refused the order.');
-    } catch {
-      this.fail('The order was not sent — the engine did not answer.');
+    } catch (error) {
+      this.arming.disarm();
+      this.closeActionNow();
+      this.notify.warning(manualSubmissionWarning(error));
     } finally {
       this.busy.set(false);
     }

@@ -13,6 +13,7 @@
 }
 
 .title-left {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -110,7 +111,7 @@
 
 .btn-warning {
   background: rgba(255, 149, 0, 0.15);
-  color: #c93400;
+  color: var(--text-primary);
 }
 .btn-warning:hover:not(:disabled) {
   background: rgba(255, 149, 0, 0.25);
@@ -126,6 +127,7 @@
 
 /* SP-12: what will (or will not) happen to a Pending order */
 .exec-note {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -269,11 +271,13 @@
 
 .detail-grid-3 {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: 0;
 }
 
 .detail-item {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: var(--space-3) var(--space-5);
   border-bottom: 1px solid var(--border);
   border-right: 1px solid var(--border);
@@ -296,7 +300,7 @@
 .detail-label {
   font-size: var(--text-xs);
   font-weight: var(--font-medium);
-  color: var(--text-tertiary);
+  color: var(--text-primary);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -327,11 +331,11 @@
 }
 .side-badge.buy {
   background: rgba(52, 199, 89, 0.12);
-  color: #248a3d;
+  color: var(--text-primary);
 }
 .side-badge.sell {
   background: rgba(255, 59, 48, 0.12);
-  color: #d70015;
+  color: var(--text-primary);
 }
 
 .paper-badge {
@@ -343,16 +347,16 @@
 }
 .paper-badge.paper {
   background: rgba(0, 113, 227, 0.12);
-  color: #0040dd;
+  color: var(--text-primary);
 }
 .paper-badge.live {
   background: rgba(52, 199, 89, 0.12);
-  color: #248a3d;
+  color: var(--text-primary);
 }
 
 .link {
-  color: var(--accent);
-  text-decoration: none;
+  color: var(--text-primary);
+  text-decoration: underline;
   font-weight: var(--font-medium);
 }
 .link:hover {
@@ -369,7 +373,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent, #0a84ff) 18%, transparent);
-  color: var(--accent, #0a84ff);
+  color: var(--text-primary);
   font-size: 11px;
   font-weight: var(--font-semibold);
   letter-spacing: 0.4px;
@@ -401,7 +405,7 @@
   height: 24px;
   border-radius: var(--radius-full);
   background: rgba(255, 59, 48, 0.15);
-  color: #d70015;
+  color: var(--text-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -419,7 +423,7 @@
 .rejection-title {
   font-size: var(--text-sm);
   font-weight: var(--font-semibold);
-  color: #d70015;
+  color: var(--text-primary);
 }
 
 .rejection-text {
@@ -529,7 +533,7 @@
 
 .timeline-desc {
   font-size: var(--text-xs);
-  color: var(--text-tertiary);
+  color: var(--text-primary);
   margin-top: 2px;
 }
 
@@ -578,7 +582,7 @@
   margin-left: var(--space-2);
 }
 .related-link .muted {
-  color: var(--text-tertiary);
+  color: var(--text-primary);
   font-weight: var(--font-regular, 400);
 }
 
@@ -592,7 +596,7 @@
 
 .related-empty {
   font-size: var(--text-sm);
-  color: var(--text-tertiary);
+  color: var(--text-primary);
 }
 
 .related-value {
@@ -652,7 +656,7 @@
   height: 56px;
   border-radius: var(--radius-full);
   background: var(--bg-tertiary);
-  color: var(--text-tertiary);
+  color: var(--text-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -701,4 +705,15 @@
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+.form-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.form-hint-error {
+  color: var(--loss);
+  font-weight: 600;
 }

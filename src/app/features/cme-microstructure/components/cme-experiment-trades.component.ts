@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { NgxEchartsDirective } from 'ngx-echarts';
@@ -30,7 +32,7 @@ import type {
   selector: 'app-cme-experiment-trades',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, NgxEchartsDirective],
+  imports: [BackdropClickDirective, ModalA11yDirective, DatePipe, DecimalPipe, NgxEchartsDirective],
   template: `
     <section class="trades" aria-labelledby="trades-h">
       <header class="trades-head">
@@ -43,13 +45,22 @@ import type {
             Both are shown so they reconcile.
           </p>
         </div>
-        <button type="button" class="btn" (click)="load()" [disabled]="loading() || !runId()">
-          {{ loading() ? 'Loading…' : data() ? 'Refresh' : 'Load trades' }}
-        </button>
+        <!-- The page projects its run picker here, so the choice sits beside the action it
+             feeds instead of floating above the section title. -->
+        <div class="head-actions">
+          <ng-content select="[runPicker]" />
+          <button type="button" class="btn" (click)="load()" [disabled]="loading() || !runId()">
+            {{ loading() ? 'Loading…' : data() ? 'Refresh' : 'Load trades' }}
+          </button>
+        </div>
       </header>
 
       @if (!runId()) {
-        <p class="muted small">Run the experiment, or pick a run from the history below.</p>
+        <p class="muted small">Run the experiment, or pick a recorded run from Verdict history.</p>
+      } @else if (!data() && !loading() && !error()) {
+        <p class="muted small">
+          Trades load on demand — pick a run and press <strong>Load trades</strong>.
+        </p>
       }
 
       @if (error(); as e) {
@@ -246,7 +257,7 @@ import type {
               </table>
             </div>
             @if (visibleTrades().length < d.trades.length) {
-              <button type="button" class="btn" (click)="showAll.set(true)">
+              <button type="button" class="btn more" (click)="showAll.set(true)">
                 Show all {{ d.trades.length | number }} loaded rows
               </button>
             }
@@ -256,11 +267,18 @@ import type {
 
       <!-- ── Single-trade chart modal ──────────────────────────────────────── -->
       @if (selected(); as sel) {
-        <div class="modal-scrim" role="dialog" aria-modal="true" (click)="closeTrade()">
-          <div class="modal-card" (click)="$event.stopPropagation()">
+        <div class="modal-scrim" (appBackdropClick)="closeTrade()">
+          <div
+            class="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="trade-detail-title"
+            appModalA11y
+            (dismiss)="closeTrade()"
+          >
             <header class="modal-head">
               <div>
-                <h4>
+                <h4 id="trade-detail-title">
                   <span class="swatch" [style.background]="armColour(sel.arm)"></span>
                   {{ sel.arm }} · trade #{{ sel.sequence }} · {{ sel.direction }}
                   <span class="chip" [class.chip--loss]="sel.netPnl < 0">
@@ -357,29 +375,46 @@ import type {
         gap: 1rem;
         flex-wrap: wrap;
       }
+      .trades-head > div:first-child {
+        flex: 1 1 32rem;
+        min-width: 0;
+      }
+      .head-actions {
+        display: flex;
+        align-items: flex-end;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
       h3 {
-        margin: 0 0 0.15rem;
-        font-size: 1rem;
+        margin: 0 0 4px;
+        font-size: 15px;
+        font-weight: var(--font-bold);
+        color: var(--text-primary);
       }
       p {
         margin: 0;
       }
       .muted {
-        opacity: 0.7;
+        color: var(--text-tertiary);
+      }
+      .trades-head .muted {
+        color: var(--text-secondary);
+        max-width: 90ch;
       }
       .small {
-        font-size: 0.8125rem;
+        font-size: 12px;
+        line-height: 1.5;
       }
       .err {
-        color: #d7263d;
+        color: var(--tone-red);
       }
       .neg {
-        color: #d7263d;
+        color: var(--tone-red);
       }
 
       .arms {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
         gap: 0.75rem;
       }
       .arm {
@@ -415,7 +450,7 @@ import type {
 
       .panel-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(21rem, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr));
         gap: 0.9rem;
       }
       .panel {
@@ -482,19 +517,26 @@ import type {
         text-align: right;
         font-variant-numeric: tabular-nums;
       }
+      /* Same button as the page's secondary actions, so the section reads as one page. */
       .btn {
-        padding: 0.35rem 0.75rem;
-        border-radius: 7px;
-        border: 1px solid var(--axis);
-        background: transparent;
-        color: inherit;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: var(--font-semibold);
         cursor: pointer;
-        font: inherit;
-        margin-top: 0.5rem;
+        white-space: nowrap;
       }
       .btn[disabled] {
         opacity: 0.55;
-        cursor: default;
+        cursor: not-allowed;
+      }
+      .btn.more {
+        margin-top: 0.5rem;
       }
 
       .row-clickable {

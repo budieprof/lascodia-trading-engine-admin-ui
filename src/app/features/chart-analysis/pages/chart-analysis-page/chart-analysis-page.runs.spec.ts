@@ -10,6 +10,9 @@ import { LiveRerunScheduler } from '../../scripts/live-bar';
 import { MAX_BUSY_RETRIES } from '../../scripts/script-run-state';
 import { ChartAnalysisPageComponent, type ChartScriptRun } from './chart-analysis-page.component';
 import { realtimePageState } from './chart-analysis-page.realtime.testing';
+import { dockPageState } from './chart-analysis-page.dock.testing';
+import { editorPageState } from './chart-analysis-page.editor.testing';
+import { attachScriptEngine } from './chart-analysis-page.engine.testing';
 import { ReplayController } from '../../replay/replay-controller';
 import { ReplayScriptSessions } from '../../replay/replay-script-sessions';
 import { normalizeOutputs } from '@shared/pine-chart/model/normalize';
@@ -110,8 +113,12 @@ function page(runs: ChartScriptRun[] = [], saved: Partial<SavedChartScript>[] = 
   });
   const showCompile = vi.fn();
   const scriptRuns = signal(runs);
-  const editorKey = signal<string | null>(null);
   const pendingScripts = signal(new Map());
+  // The dock (U13 fu-ui: ChartDockState): the editor open in front, Pine Logs (PC-I6) closed.
+  const dockState = dockPageState(scriptRuns, { editorOpen: true, dockPreference: 'editor' });
+  // The Pine Editor's link to the chart (U13 fu-ui: ChartEditorState): the run it shows, or a script whose first run
+  // failed — as the page derives it.
+  const editorState = editorPageState(scriptRuns, pendingScripts, dockState.dock);
   const runningKeys = signal<ReadonlyMap<string, number>>(new Map());
   // Bar Replay, as the page derives its head.
   const replayActive = signal(false);
@@ -119,9 +126,7 @@ function page(runs: ChartScriptRun[] = [], saved: Partial<SavedChartScript>[] = 
   Object.assign(p, {
     // Warm sessions (PC-I1) and realtime truthfulness (PC-I9): no hub connected.
     ...realtimePageState(),
-    // The dock's Pine Logs (PC-I6): closed.
-    logsKey: signal(null),
-    logsFront: signal(false),
+    ...dockState,
     replayActive,
     displayBars,
     replayClosedHead: computed(() => (replayActive() ? (displayBars().at(-1) ?? null) : null)),
@@ -147,31 +152,24 @@ function page(runs: ChartScriptRun[] = [], saved: Partial<SavedChartScript>[] = 
       runOnChart,
       savedScripts: () => saved,
       itemForSource: (source: string, kind: 'indicator' | 'strategy', name: string, key: string) =>
-        ({ key, source: 'mine', name, description: '', kind, pineSource: source }) as ChartScriptItem,
+        ({
+          key,
+          source: 'mine',
+          name,
+          description: '',
+          kind,
+          pineSource: source,
+        }) as ChartScriptItem,
     },
     destroyRef: { destroyed: false, onDestroy: () => () => undefined },
-    testerOpen: signal(true),
-    dockPreference: signal('editor'),
     settings: { loadStoredInputs: vi.fn(), run: () => null, close: vi.fn() },
     replacedNotice: signal(null),
-    editorKey,
-    editorOpen: signal(true),
-    editorDraft: signal(null),
-    assistSource: signal(null),
-    editorCleared: signal(false),
-    strategySources: signal({}),
+    ...editorState,
     scriptEditor: () => ({ showCompile, revealLine: vi.fn() }),
     notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
   });
-  // As the page derives it: the run the editor shows, or a script whose first run failed.
-  Object.assign(p, {
-    editorTarget: computed(() => {
-      const key = editorKey();
-      const run = scriptRuns().find((r) => r.item.key === key);
-      const it = run?.item ?? (key ? pendingScripts().get(key)?.item : undefined);
-      return it ? { key: it.key, name: it.name, source: it.pineSource ?? null } : null;
-    }),
-  });
+  // The script-run engine (U13 fu-ui: ChartScriptEngine) over this page and the run state above.
+  attachScriptEngine(p);
   return { p, runOnChart, answers, showCompile };
 }
 
@@ -322,7 +320,9 @@ describe('chart page — failures are the script’s own (PC-05, PC-13, PC-I7)',
     const m = item('mine:5');
     const { p, answers } = page([onChart(m)]);
     const before = p.scriptRuns()[0].result;
-    answers.set('mine:5', [() => throwError(() => new ScriptingApiError('Input out of range', '-11'))]);
+    answers.set('mine:5', [
+      () => throwError(() => new ScriptingApiError('Input out of range', '-11')),
+    ]);
     p.runScript(m, { len: 0 }, true);
     expect(p.scriptRuns()[0].result).toBe(before);
     expect(p.scriptFailures().get('mine:5')).toMatchObject({ kind: 'error', where: null });
@@ -469,27 +469,39 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     const pine = (k: number) => ({ t: T0 + k * H, o: 1, h: 1, l: 1, c: 1, v: 1 });
     const outs = (first: number, n: number) =>
       normalizeOutputs({
-        bars: { firstIndex: first, times: Array.from({ length: n }, (_, k) => T0 + (first + k) * H) },
+        bars: {
+          firstIndex: first,
+          times: Array.from({ length: n }, (_, k) => T0 + (first + k) * H),
+        },
         plots: [{ id: 'p', values: Array.from({ length: n }, (_, k) => first + k) }],
       });
     const runBars = Array.from({ length: 10 }, (_, k) => pine(k));
     const atHead: ChartScriptRun = {
       ...onChart(m),
       until: T0 + 9 * H,
-      result: { ...ok(m), run: { bars: runBars, outputs: outs(0, 10) } } as unknown as ChartScriptResult,
+      result: {
+        ...ok(m),
+        run: { bars: runBars, outputs: outs(0, 10) },
+      } as unknown as ChartScriptResult,
     };
     const { p, runOnChart } = page([atHead]);
-    const bars = signal(hours(20).map((b) => ({ ...b, open: 1, high: 1, low: 1, close: 1, volume: 1 })));
+    const bars = signal(
+      hours(20).map((b) => ({ ...b, open: 1, high: 1, low: 1, close: 1, volume: 1 })),
+    );
     const replay = new ReplayController({
       bars,
       resolution: () => '60',
       digits: () => 5,
-      symbolFacts: () => ({ pipSize: 0.0001, contractSize: 100_000 }),
+      symbolFacts: () => ({ pipSize: 0.0001, unitLabel: 'pips', valuePerPrice: 100_000 }),
       fetchIntrabar: () => Promise.resolve([]),
     });
     const api = {
-      startReplay: vi.fn(() => of({ sessionId: 's', frame: { barIndex: 9, bars: runBars, outputsDelta: outs(0, 10) } })),
-      stepReplay: vi.fn(() => of({ barIndex: 11, bars: [pine(10), pine(11)], outputsDelta: outs(10, 2) })),
+      startReplay: vi.fn(() =>
+        of({ sessionId: 's', frame: { barIndex: 9, bars: runBars, outputsDelta: outs(0, 10) } }),
+      ),
+      stepReplay: vi.fn(() =>
+        of({ barIndex: 11, bars: [pine(10), pine(11)], outputsDelta: outs(10, 2) }),
+      ),
       stopReplay: vi.fn(() => of(true)),
     };
     Object.assign(p, {
@@ -504,11 +516,15 @@ describe('chart page — Bar Replay runs the scripts to the head (PC-08, PC-I8)'
     replay.start(12); // the head is bar 11
     p.rerunQuietly('mine:5', p.runScheduler.begin('mine:5'));
     await new Promise((r) => setTimeout(r, 0));
-    expect(api.startReplay).toHaveBeenCalledWith(expect.objectContaining({ startBar: 9, lastBars: 20 }));
+    expect(api.startReplay).toHaveBeenCalledWith(
+      expect.objectContaining({ startBar: 9, lastBars: 20 }),
+    );
     expect(api.stepReplay).toHaveBeenCalledWith('s', { bars: 2 });
     expect(runOnChart).not.toHaveBeenCalled();
     expect(p.scriptRuns()[0].until).toBe(T0 + 11 * H);
-    expect(p.scriptRuns()[0].result.run.outputs.plots[0].values).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(p.scriptRuns()[0].result.run.outputs.plots[0].values).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+    ]);
   });
 
   it('a run that lands after the head moved on asks for another, to where the head is now', () => {

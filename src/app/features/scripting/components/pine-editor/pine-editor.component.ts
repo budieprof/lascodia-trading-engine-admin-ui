@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  HostListener,
   InjectionToken,
   NgZone,
   OnDestroy,
@@ -63,6 +64,14 @@ export const PINE_EDITOR_LOADER = new InjectionToken<() => Promise<PineEditorMod
       (focusin)="revealSelf()"
     >
       <div #host class="pine-editor-host" [hidden]="state() === 'failed'"></div>
+      @if (!readOnly() && state() !== 'failed') {
+        <!-- Tab indents in the editor (CodeMirror indentWithTab), so say how to leave it. CodeMirror's own
+             escape hatch: Esc, then Tab / Shift+Tab moves focus on. Shown while the editor has focus.
+             That Esc stops at the host (stopEscape): it must not also close a dialog the editor sits in. -->
+        <p class="pine-editor-keys" [id]="keysHintId">
+          Tab indents. Press Esc, then Tab, to leave the editor.
+        </p>
+      }
       @if (state() === 'loading') {
         <div class="pine-editor-loading" aria-live="polite">Loading editor…</div>
       }
@@ -97,6 +106,22 @@ export const PINE_EDITOR_LOADER = new InjectionToken<() => Promise<PineEditorMod
       .pine-editor-host {
         height: 100%;
       }
+      .pine-editor-keys {
+        position: absolute;
+        right: 8px;
+        bottom: 6px;
+        margin: 0;
+        padding: 2px 8px;
+        border-radius: 6px;
+        background: var(--bg-secondary);
+        color: var(--text-secondary);
+        font-size: 11px;
+        pointer-events: none;
+        opacity: 0;
+      }
+      .pine-editor:focus-within .pine-editor-keys {
+        opacity: 1;
+      }
       .pine-editor-loading {
         position: absolute;
         inset: 0;
@@ -128,6 +153,7 @@ export class PineEditorComponent implements AfterViewInit, OnDestroy {
   /** The source (two-way). */
   readonly value = model<string>('');
   readonly readOnly = input(false);
+  readonly loadCatalog = input(true);
   /** The engine's diagnostics for the current source, shown as lint markers. */
   readonly diagnostics = input<readonly ScriptDiagnostic[]>([]);
   readonly height = input('420px');
@@ -147,6 +173,16 @@ export class PineEditorComponent implements AfterViewInit, OnDestroy {
    */
   readonly profile = input<readonly PineProfileLine[]>([]);
   readonly profileSource = input<string | null>(null);
+
+  /** Esc in the editor is CodeMirror's "let Tab leave" key; it must not also close the dialog around it. */
+  @HostListener('keydown.escape', ['$event'])
+  protected stopEscape(event: Event): void {
+    event.stopPropagation();
+  }
+
+  private static nextId = 0;
+  /** Id of the hint that says how to leave the editor (Tab indents). */
+  readonly keysHintId = `pine-editor-keys-${PineEditorComponent.nextId++}`;
 
   /** 1-based cursor position. */
   readonly cursorChange = output<{ line: number; column: number }>();
@@ -202,11 +238,11 @@ export class PineEditorComponent implements AfterViewInit, OnDestroy {
       untracked(() => this.handle?.setProfile(profile, source));
     });
     effect(() => {
-      const c = this.language.catalog();
+      const c = this.loadCatalog() ? this.language.catalog() : null;
       untracked(() => this.handle?.setCatalog(c));
     });
     effect(() => {
-      const libs = this.language.libraries();
+      const libs = this.loadCatalog() ? this.language.libraries() : [];
       untracked(() => this.handle?.setLibraries(libs));
     });
     effect(() => {
@@ -216,8 +252,10 @@ export class PineEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
-    this.language.ensureLoaded();
-    this.language.ensureLibraries();
+    if (this.loadCatalog()) {
+      this.language.ensureLoaded();
+      this.language.ensureLibraries();
+    }
     this.zone.runOutsideAngular(() => {
       this.loader()
         .then((mod) => {
@@ -226,9 +264,10 @@ export class PineEditorComponent implements AfterViewInit, OnDestroy {
             doc: this.value(),
             readOnly: this.readOnly(),
             dark: this.theme.theme() === 'dark',
-            catalog: this.language.catalog(),
-            libraries: this.language.libraries(),
+            catalog: this.loadCatalog() ? this.language.catalog() : null,
+            libraries: this.loadCatalog() ? this.language.libraries() : [],
             ariaLabel: this.ariaLabel(),
+            ...(this.readOnly() ? {} : { describedBy: this.keysHintId }),
             ...(this.placeholder() ? { placeholder: this.placeholder()! } : {}),
             onChange: (doc) => this.zone.run(() => this.value.set(doc)),
             onCursor: (line, column) =>

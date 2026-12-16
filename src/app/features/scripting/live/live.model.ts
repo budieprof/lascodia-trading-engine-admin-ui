@@ -55,9 +55,35 @@ function text(v: unknown): string {
   return typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v);
 }
 
+function known(value: unknown, allowed: string[]): string {
+  return typeof value === 'string' && allowed.includes(value) ? value : 'Unknown';
+}
+
+function traceTime(v: unknown): string | null {
+  if (
+    typeof v !== 'string' ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?$/.test(v)
+  )
+    return null;
+  const utc = /(?:Z|[+-]\d\d:\d\d)$/.test(v) ? v : v + 'Z';
+  return Number.isFinite(Date.parse(utc)) ? new Date(utc).toISOString() : null;
+}
+
+function decisionPosition(value: unknown): number | null {
+  return isObject(value) ? num(camelShallow(value)['position']) : null;
+}
+
 function orphanedPosition(p: Json): ScriptOrphanedPosition {
   const account = p['accountId'];
   return {
+    protectionStatus: known(p['protectionStatus'], [
+      'StopRemoved',
+      'NoStop',
+      'Unchanged',
+      'Changed',
+    ]),
+    handoverStop: num(p['handoverStop']),
+    handoverTarget: num(p['handoverTarget']),
     positionId: num(p['positionId']),
     accountId: typeof account === 'number' || typeof account === 'string' ? account : null,
     symbol: text(p['symbol']),
@@ -147,6 +173,95 @@ export function normalizeLiveStatus(raw: unknown): ScriptLiveStatus | null {
       }),
     ),
     orphanedPositions: rows(o['orphanedPositions']).map(orphanedPosition),
+    entryDecisions: rows(o['entryDecisions']).map((r) => ({
+      sequence: num(r['sequence']),
+      recordedUtc: text(r['recordedUtc']),
+      signalId: num(r['signalId']),
+      outcome: known(r['outcome'], [
+        'NotSent',
+        'Unconfirmed',
+        'Rejected',
+        'SignalCreated',
+        'Paper',
+      ]),
+      kind: known(r['kind'], [
+        'Resize',
+        'Market',
+        'Stop',
+        'Limit',
+        'StopLimit',
+        'market',
+        'stop',
+        'limit',
+        'stop-limit',
+      ]),
+      units: num(r['units']),
+      lots: num(r['lots']),
+      price: num(r['price']),
+      stop: num(r['stop']),
+      target: num(r['target']),
+    })),
+    accountDecisions: rows(o['accountDecisions']).map((r) => ({
+      accountId: num(r['accountId']),
+      attemptedUtc: traceTime(r['attemptedUtc']),
+      execution: known(r['execution'], ['Market', 'Limit', 'Stop', 'StopLimit']),
+      paper: typeof r['paper'] === 'boolean' ? r['paper'] : null,
+      quantityUnit: known(r['quantityUnit'], ['Lots', 'Contracts', 'Shares', 'Coins', 'Units']),
+      ordered: num(r['ordered']),
+      filled: num(r['filled']),
+      fillPrice: num(r['fillPrice']),
+      reportedUtc: traceTime(r['reportedUtc']),
+      signalId: num(r['signalId']),
+      orderId: num(r['orderId']),
+      risk: known(r['risk'], ['Passed', 'Blocked']),
+      order: known(r['order'], [
+        'Filled',
+        'PartiallyFilled',
+        'PartialFill',
+        'Cancelling',
+        'Pending',
+        'Rejected',
+        'Cancelled',
+        'Expired',
+        'Failed',
+        'Submitted',
+      ]),
+      policy: known(r['policy'], ['Direct', 'Standard']),
+      brokerConfirmed:
+        r['brokerConfirmed'] === true &&
+        r['paper'] === false &&
+        num(r['orderId']) !== null &&
+        (num(r['filled']) ?? 0) > 0 &&
+        !!traceTime(r['reportedUtc']),
+    })),
+    corrections: rows(o['corrections']).map((r) => ({
+      openMs: num(r['openMs']),
+      before: decisionPosition(r['before']),
+      after: decisionPosition(r['after']),
+      outcome: known(r['outcome'], [
+        'AwaitingReplay',
+        'Replayed',
+        'ReplayUnverified',
+        'CandleChangedAgain',
+        'ObserveOnly',
+        'ReplayBlocked',
+      ]),
+    })),
+    omittedEntryDecisions: num(o['omittedEntryDecisions']) ?? 0,
+    omittedCorrections: num(o['omittedCorrections']) ?? 0,
+    portfolio: portfolioRecord(o['portfolio']),
+  };
+}
+
+/** b11-portfolio-hardening: the portfolio live record, or null (an ordinary strategy, an older engine). */
+function portfolioRecord(raw: unknown): ScriptLiveStatus['portfolio'] {
+  if (!isObject(raw)) return null;
+  const p = camelShallow(raw);
+  return {
+    windowDays: num(p['windowDays']) ?? 0,
+    holdTimeouts: num(p['holdTimeouts']) ?? 0,
+    barRevised: num(p['barRevised']) ?? 0,
+    outOfOrderBars: num(p['outOfOrderBars']) ?? 0,
   };
 }
 
@@ -576,4 +691,98 @@ export function originCounts(trades: readonly ScriptLiveClosedTrade[]): Record<s
     out[k] = (out[k] ?? 0) + 1;
   }
   return out;
+}
+
+/** Summarise only facts in the caller's scoped response. An emulator event never proves a terminal fill. */
+export function accountTrace(
+  row: NonNullable<ScriptLiveStatus['accountDecisions']>[number],
+): string {
+  const facts = [
+    row.accountId === null ? 'Account unreported' : 'Account #' + row.accountId,
+    'Signal ' + (row.signalId === null ? 'unreported' : '#' + row.signalId),
+    row.policy + ' policy',
+    'Risk ' + row.risk + (row.attemptedUtc ? ' at ' + row.attemptedUtc : ''),
+  ];
+  if (row.orderId === null) return [...facts, 'No visible order'].join(' · ');
+  facts.push('Order #' + row.orderId, row.execution, row.order);
+  if (row.ordered !== null)
+    facts.push(
+      (row.filled ?? 'unreported') +
+        ' of ' +
+        row.ordered +
+        ' ' +
+        (row.quantityUnit === 'Unknown' ? '(unit unknown)' : row.quantityUnit),
+    );
+  if (row.fillPrice !== null) facts.push('Fill price ' + row.fillPrice);
+  if (row.paper) facts.push('Paper execution');
+  else if (row.brokerConfirmed) facts.push('Broker fill reported ' + row.reportedUtc);
+  else facts.push('Terminal response unverified');
+  return facts.join(' · ');
+}
+
+export function decisionTrace(live: ScriptLiveStatus): string {
+  const facts: string[] = [];
+  if (live.lastBarTimeMs === null)
+    facts.push(
+      'No evaluated bar was reported. Check the session status and feed before interpreting signals.',
+    );
+  if (live.orphanedPositions.some((p) => p.protectionStatus === 'StopRemoved'))
+    facts.push('Stop removed since handover. Check protection now.');
+  if (live.orphanedPositions.some((p) => p.protectionStatus === 'NoStop'))
+    facts.push('A prior position has no reported stop.');
+  const entry = live.entryDecisions?.at(-1);
+  if (entry && entry.units !== null && entry.lots !== null)
+    facts.push(
+      'Latest entry size ' + entry.units + ' units, ' + entry.lots + ' lots before account limits.',
+    );
+  if (live.entryDecisions?.some((r) => r.outcome === 'Unconfirmed'))
+    facts.push('Unconfirmed dispatch. Never resend a claim. Reconcile the ticket first.');
+  if (live.corrections?.at(-1)?.outcome === 'Replayed')
+    facts.push('A corrected bar was replayed during recovery.');
+  const latest = live.accountDecisions?.[0];
+  if (latest) {
+    facts.push('Risk ' + latest.risk.toLowerCase() + '. Order ' + latest.order.toLowerCase() + '.');
+    if (latest.paper) facts.push('Paper execution.');
+    else if (latest.risk === 'Blocked' && latest.orderId === null) facts.push('No visible order.');
+    else if (!latest.brokerConfirmed) facts.push('Terminal response unverified.');
+  }
+  switch (live.mode.toLowerCase()) {
+    case 'alertsonly':
+      facts.push('Alerts only. Entries are disabled.');
+      break;
+    case 'paper':
+      facts.push('Paper trading records virtual fills.');
+      break;
+    case 'exitsonly':
+      facts.push('Exits only. New entries are disabled.');
+      break;
+    case 'none':
+      facts.push('No active execution route was reported.');
+      break;
+  }
+  if (live.orphanedPositions.length)
+    facts.push('Prior-version positions remain. Check ownership and protection.');
+  if (live.pendingOrders.length)
+    facts.push(live.pendingOrders.length + ' pending emulator order(s).');
+  const recent = [...live.divergences].sort((a, b) => b.timeUtc.localeCompare(a.timeUtc))[0];
+  switch (recent?.kind.toLowerCase()) {
+    case 'notbound':
+      facts.push('Recorded divergence — no account binding.');
+      break;
+    case 'entryblocked':
+      facts.push('Recorded divergence — entry blocked. Review the risk decision.');
+      break;
+    case 'entryrejected':
+      facts.push('Entry rejected. Check the divergence time and account policy.');
+      break;
+    case 'interrupted':
+      facts.push('Dispatch interrupted. Reconcile the order before retrying.');
+      break;
+    default:
+      if (!latest)
+        facts.push(
+          'No terminal outcome can be inferred from this snapshot. Check the signal, order and account execution records.',
+        );
+  }
+  return facts.join(' ');
 }

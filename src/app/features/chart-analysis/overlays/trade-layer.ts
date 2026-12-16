@@ -1,6 +1,9 @@
 import type { OrderDto, PositionDto } from '@core/api/api.types';
+import type { PaperChartTradeDto } from '@core/services/paper-trading.service';
 import type { ChartMarker } from '../chart/chart-host.component';
+import { shortDistanceLabel } from '../datafeed/instrument-facts';
 import type { PriceOverlay } from './overlay-renderer';
+import type { TradeLink } from './trade-link-renderer';
 
 /**
  * The chart's trade layer (CC-09, CC-10, CC-I3) — the pure half: the lines a symbol's open
@@ -28,8 +31,20 @@ export interface LiveQuote {
   ask: number | null;
 }
 
+/**
+ * The instrument's units the trade layer speaks (UI02, from the chart's instrument facts): the distance unit (the pip
+ * on FX, else the tick / point) and its label, and the quantity decimals (2 for lots, 3 for a 0.001 BTC step).
+ */
+export interface TradeUnits {
+  distanceUnit: number;
+  distanceLabel: string;
+  quantityDecimals: number;
+}
+
+
 /** A position's open P&L at the live quote. */
 export interface PositionPnl {
+  /** In the instrument's display unit (pips on FX). */
   pips: number;
   /** In multiples of the risk it opened with (entry → initial stop); null without an opening stop. */
   r: number | null;
@@ -63,10 +78,10 @@ export function positionPnl(p: ChartPosition, quote: LiveQuote, pip: number): Po
   return { pips, r, money };
 }
 
-/** "+12.4 pips · +0.62R · ≈ +12.40 USD" (the money part only when known). */
-export function pnlText(pnl: PositionPnl, currency: string | null): string {
+/** "+12.4 pips · +0.62R · ≈ +12.40 USD" (the money part only when known); "+6.0 ticks" on a future. */
+export function pnlText(pnl: PositionPnl, currency: string | null, unitLabel: string): string {
   const sign = (v: number) => (v >= 0 ? '+' : '−');
-  const parts = [`${sign(pnl.pips)}${Math.abs(pnl.pips).toFixed(1)} pips`];
+  const parts = [`${sign(pnl.pips)}${Math.abs(pnl.pips).toFixed(1)} ${unitLabel}`];
   if (pnl.r !== null) parts.push(`${sign(pnl.r)}${Math.abs(pnl.r).toFixed(2)}R`);
   if (pnl.money !== null)
     parts.push(
@@ -85,9 +100,11 @@ export function positionLines(
   symbol: string,
   inScope: (accountId: number | null | undefined) => boolean,
   quote: LiveQuote | null,
-  pip: number,
+  units: TradeUnits,
   currencyOf: (accountId: number) => string | null,
 ): PriceOverlay[] {
+  const pip = units.distanceUnit;
+  const qtyDp = Math.min(8, Math.max(0, units.quantityDecimals));
   const out: PriceOverlay[] = [];
   for (const p of rows) {
     if ((p.symbol ?? '').toUpperCase() !== symbol.toUpperCase() || !inScope(p.tradingAccountId))
@@ -98,9 +115,14 @@ export function positionLines(
     out.push({
       kind: 'entry',
       price: p.averageEntryPrice,
-      label: `${p.isPaper ? 'PAPER ' : ''}${long ? 'LONG' : 'SHORT'} ${lots.toFixed(2)}`,
+      label: `${p.isPaper ? 'PAPER ' : ''}${long ? 'LONG' : 'SHORT'} ${lots.toFixed(qtyDp)}`,
       color: long ? GREEN : RED,
-      ...(pnl ? { pnl: pnlText(pnl, currencyOf(p.tradingAccountId)), pnlUp: pnl.pips >= 0 } : {}),
+      ...(pnl
+        ? {
+            pnl: pnlText(pnl, currencyOf(p.tradingAccountId), units.distanceLabel),
+            pnlUp: pnl.pips >= 0,
+          }
+        : {}),
     });
     if (p.stopLoss) out.push({ kind: 'stop', price: p.stopLoss, label: 'SL', color: RED });
     if (p.takeProfit) out.push({ kind: 'target', price: p.takeProfit, label: 'TP', color: GREEN });
@@ -141,15 +163,17 @@ export function orderLines(
 
 /**
  * Fill markers of closed trades (CC-I3): the entry under (long) / over (short) the bar it opened on,
- * the exit on the other side of the bar it closed on, with its result in pips when the close price is
- * known. Paper trades are drawn in their own colour and say "paper": they never reached a broker.
+ * the exit on the other side of the bar it closed on, with its result in the instrument's unit (pips on FX) when the
+ * close price is known. Paper trades are drawn in their own colour and say "paper": they never reached a broker.
  */
 export function closedTradeMarkers(
   rows: readonly ChartPosition[],
   symbol: string,
   inScope: (accountId: number | null | undefined) => boolean,
-  pip: number,
+  units: Pick<TradeUnits, 'distanceUnit' | 'distanceLabel'>,
 ): ChartMarker[] {
+  const pip = units.distanceUnit;
+  const short = shortDistanceLabel(units.distanceLabel);
   const out: ChartMarker[] = [];
   for (const p of rows) {
     if ((p.symbol ?? '').toUpperCase() !== symbol.toUpperCase() || !inScope(p.tradingAccountId))
@@ -179,11 +203,126 @@ export function closedTradeMarkers(
       color: p.isPaper ? PAPER : won ? GREEN : RED,
       text:
         pips !== null
-          ? `${tag}exit ${pips >= 0 ? '+' : '−'}${Math.abs(pips).toFixed(1)}p`
+          ? `${tag}exit ${pips >= 0 ? '+' : '−'}${Math.abs(pips).toFixed(1)}${short}`
           : `${tag}exit`,
     });
   }
   return out;
+}
+
+/**
+ * Strategies' paper trades on the chart (2026-12-03): the entry under (buy) / over (sell) the bar it filled on, labelled
+ * with the strategy (`paper #1232 Sell 1.08263`), and — once closed — the exit on the other side with its result in the
+ * instrument's unit and why it closed. Drawn in the paper colour: they never reached a broker.
+ */
+export function paperTradeMarkers(
+  rows: readonly PaperChartTradeDto[],
+  symbol: string,
+  units: Pick<TradeUnits, 'distanceUnit' | 'distanceLabel'>,
+): ChartMarker[] {
+  const short = shortDistanceLabel(units.distanceLabel);
+  const out: ChartMarker[] = [];
+  for (const t of rows) {
+    if ((t.symbol ?? '').toUpperCase() !== symbol.toUpperCase() || t.isSynthetic) continue;
+    const opened = Date.parse(t.entryAt ?? '');
+    if (!Number.isFinite(opened)) continue;
+    const long = isLong(t.direction);
+    out.push({
+      time: opened,
+      // At the fill price, not under / over the candle: a buy's arrow points up at it from below, a sell's down.
+      position: long ? 'belowBar' : 'aboveBar',
+      shape: long ? 'arrowUp' : 'arrowDown',
+      color: PAPER,
+      text: `paper #${t.strategyId} ${long ? 'Buy' : 'Sell'} ${t.entryPrice}`,
+      price: t.entryPrice,
+    });
+    const closed = Date.parse(t.closedAt ?? '');
+    if (!Number.isFinite(closed)) continue;
+    const pip = units.distanceUnit > 0 ? units.distanceUnit : t.pipSize;
+    const pips =
+      t.exitPrice != null && pip > 0 ? ((t.exitPrice - t.entryPrice) * (long ? 1 : -1)) / pip : null;
+    const why = paperExitWord(t.exitReason);
+    out.push({
+      time: closed,
+      // On the exit price: a long's exit labelled above it, a short's below (away from its entry arrow).
+      position: long ? 'aboveBar' : 'belowBar',
+      shape: 'circle',
+      ...(t.exitPrice != null ? { price: t.exitPrice } : {}),
+      color: (pips ?? t.netPnl ?? 0) >= 0 ? GREEN : RED,
+      text:
+        `paper #${t.strategyId} exit` +
+        (pips !== null ? ` ${pips >= 0 ? '+' : '−'}${Math.abs(pips).toFixed(1)}${short}` : '') +
+        (why ? ` (${why})` : ''),
+    });
+  }
+  return out;
+}
+
+/** Closed paper trades' entry → exit segments: green when the trade gained, red when it lost. */
+export function paperTradeLinks(rows: readonly PaperChartTradeDto[], symbol: string): TradeLink[] {
+  const out: TradeLink[] = [];
+  for (const t of rows) {
+    if ((t.symbol ?? '').toUpperCase() !== symbol.toUpperCase() || t.isSynthetic) continue;
+    const from = Date.parse(t.entryAt ?? '');
+    const to = Date.parse(t.closedAt ?? '');
+    if (!Number.isFinite(from) || !Number.isFinite(to) || t.exitPrice == null) continue;
+    const gain = (t.exitPrice - t.entryPrice) * (isLong(t.direction) ? 1 : -1);
+    out.push({
+      fromTime: from,
+      fromPrice: t.entryPrice,
+      toTime: to,
+      toPrice: t.exitPrice,
+      color: (gain !== 0 ? gain : (t.netPnl ?? 0)) >= 0 ? GREEN : RED,
+    });
+  }
+  return out;
+}
+
+/** The lines an OPEN paper trade draws: its entry, stop and target, labelled as paper and with the strategy. */
+export function paperTradeLines(
+  rows: readonly PaperChartTradeDto[],
+  symbol: string,
+  quantityDecimals: number,
+): PriceOverlay[] {
+  const qtyDp = Math.min(8, Math.max(0, quantityDecimals));
+  const out: PriceOverlay[] = [];
+  for (const t of rows) {
+    if (
+      (t.symbol ?? '').toUpperCase() !== symbol.toUpperCase() ||
+      t.isSynthetic ||
+      String(t.status) !== 'Open'
+    )
+      continue;
+    const long = isLong(t.direction);
+    out.push({
+      kind: 'entry',
+      price: t.entryPrice,
+      label: `PAPER #${t.strategyId} ${long ? 'LONG' : 'SHORT'} ${Number(t.lotSize).toFixed(qtyDp)}`,
+      color: PAPER,
+    });
+    if (t.stopLoss) out.push({ kind: 'stop', price: t.stopLoss, label: `#${t.strategyId} SL`, color: RED });
+    if (t.takeProfit)
+      out.push({ kind: 'target', price: t.takeProfit, label: `#${t.strategyId} TP`, color: GREEN });
+  }
+  return out;
+}
+
+function paperExitWord(reason: string | null | undefined): string | null {
+  switch (reason) {
+    case 'StopLoss':
+      return 'stop';
+    case 'TakeProfit':
+      return 'target';
+    case 'StrategyExit':
+    case 'StrategyReversal':
+      return 'strategy';
+    case null:
+    case undefined:
+    case '':
+      return null;
+    default:
+      return reason.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  }
 }
 
 /**

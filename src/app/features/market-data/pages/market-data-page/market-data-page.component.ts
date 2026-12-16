@@ -7,10 +7,11 @@ import {
   effect,
   OnInit,
   OnDestroy,
+  untracked,
 } from '@angular/core';
+import { resolveInstrument } from '@core/instruments/instrument-math';
 import {
   Subject,
-  forkJoin,
   from,
   timer,
   takeUntil,
@@ -19,11 +20,11 @@ import {
   map,
   concatMap,
   first,
-  switchMap,
   finalize,
+  mergeMap,
+  toArray,
 } from 'rxjs';
 import { DatePipe } from '@angular/common';
-import { NgxEchartsDirective } from 'ngx-echarts';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { TabsComponent } from '@shared/components/ui/tabs/tabs.component';
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
@@ -33,13 +34,16 @@ import { TradingChartComponent } from '@shared/components/trading-chart/trading-
 import { MarketDataService } from '@core/services/market-data.service';
 import { MarketRegimeService } from '@core/services/market-regime.service';
 import { TradeSignalsService } from '@core/services/trade-signals.service';
-import { PositionsService } from '@core/services/positions.service';
+import { PositionsService, OPEN_POSITION_STATUSES } from '@core/services/positions.service';
 import { AccountScopeService } from '@core/scope/account-scope.service';
 import { CurrencyPairsService } from '@core/services/currency-pairs.service';
 import { WatchlistService } from '@features/chart-analysis/watchlist/watchlist.service';
 import type { WatchQuote } from '@features/chart-analysis/watchlist/watchlist.model';
-import { pipSizeFor } from '@features/chart-analysis/datafeed/symbol-info';
+import { pairDistanceUnit } from '@features/chart-analysis/datafeed/instrument-facts';
 import { CandleHistoryComponent } from '../../components/candle-history/candle-history.component';
+import { MdMarketInsightsComponent } from './md-market-insights.component';
+import { MdRegimeCrossMarketComponent } from './md-regime-cross-market.component';
+import { formatVolume, hasSeries } from './market-data-format';
 import {
   LivePriceDto,
   CandleDto,
@@ -74,13 +78,15 @@ interface PriceEntry extends LivePriceDto {
   fromCandle: boolean;
 }
 
+/** Asset-class filter of the movers table and symbol matrix. */
+type BoardClass = 'all' | 'fx' | 'crypto' | 'stocks' | 'indices' | 'commodities';
+
 @Component({
   selector: 'app-market-data-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatePipe,
-    NgxEchartsDirective,
     PageHeaderComponent,
     TabsComponent,
     ChartCardComponent,
@@ -88,6 +94,8 @@ interface PriceEntry extends LivePriceDto {
     SparklineComponent,
     TradingChartComponent,
     CandleHistoryComponent,
+    MdMarketInsightsComponent,
+    MdRegimeCrossMarketComponent,
   ],
   template: `
     <div class="page">
@@ -161,53 +169,61 @@ interface PriceEntry extends LivePriceDto {
             </div>
           </div>
 
+          <!-- Six tiles in two even rows of three beside the sessions card, so every figure
+               ("1d 2h", "10 / 16") fits on one line instead of in tall narrow tiles. -->
           <div class="overview-kpis">
             <app-metric-card
-              label="Watched pairs"
+              label="Watched symbols"
               [value]="livePrices().length"
               format="number"
               dotColor="#0071E3"
+              caption="on the live board"
             />
             <app-metric-card
               label="Median spread"
               [value]="medianSpread()"
               format="number"
               dotColor="#FF9500"
+              [caption]="medianSpread() === null ? 'no live spreads yet' : 'pips · live FX quotes'"
             />
-            <app-metric-card
-              label="Tightest"
-              [value]="tightestSpread()"
-              format="number"
-              dotColor="#34C759"
-            />
-            <app-metric-card
-              label="Widest"
-              [value]="widestSpread()"
-              format="number"
-              dotColor="#FF3B30"
-            />
-            <!-- The label promised two numbers and the card showed one (the up count). -->
             <app-metric-card
               label="Up / Down today"
               [displayValue]="upDownLabel()"
               [dotColor]="upPairsCount() >= downPairsCount() ? '#34C759' : '#FF3B30'"
+              caption="pairs vs the prior close"
+            />
+            <app-metric-card
+              label="Tightest spread"
+              [value]="tightestSpread()"
+              format="number"
+              dotColor="#34C759"
+              [caption]="tightestSpread() === null ? 'no live spreads yet' : 'pips · FX'"
+            />
+            <app-metric-card
+              label="Widest spread"
+              [value]="widestSpread()"
+              format="number"
+              dotColor="#FF3B30"
+              [caption]="widestSpread() === null ? 'no live spreads yet' : 'pips · FX'"
             />
             <!-- Local tile: the shared card only takes a number, and
-                 "93,551" seconds is unreadable — this renders "1d 2h". -->
-            <div class="kpi-tile">
-              <div class="kpi-tile-head">
-                <span
-                  class="dot"
-                  [style.background]="
-                    feedAgeSec() !== null && feedAgeSec()! > 60 ? '#FF3B30' : '#34C759'
-                  "
-                ></span>
-                <span class="kpi-tile-label">Feed age</span>
+                 "93,551" seconds is unreadable — this renders "1d 2h". Styled
+                 like app-metric-card (tone stripe, uppercase label, caption). -->
+            <div
+              class="kpi-tile"
+              [style.--tone]="feedAgeSec() !== null && feedAgeSec()! > 60 ? '#FF3B30' : '#34C759'"
+            >
+              <span class="kpi-tile-label">Feed age</span>
+              <div class="kpi-tile-body">
+                <div class="kpi-tile-value">{{ formatAge(feedAgeSec()) }}</div>
+                <div class="kpi-tile-sub">
+                  @if (lastLiveTickLabel(); as t) {
+                    last tick {{ t }} UTC
+                  } @else {
+                    no tick yet
+                  }
+                </div>
               </div>
-              <div class="kpi-tile-value">{{ formatAge(feedAgeSec()) }}</div>
-              @if (lastLiveTickLabel(); as t) {
-                <div class="kpi-tile-sub">last tick {{ t }} UTC</div>
-              }
             </div>
           </div>
         </div>
@@ -220,512 +236,23 @@ interface PriceEntry extends LivePriceDto {
           (slTpModified)="loadInsights()"
         />
 
-        <!--
-          ═══════════ MARKET INSIGHTS ═══════════
-          Continuous live analysis + prediction for the chart-focused
-          (symbol, timeframe). Polls every 5s.
-            - Regime card     RegimeDetectionWorker snapshot
-                              (label + confidence + ADX/ATR/BBW)
-            - Prediction      most recent TradeSignal ML scoring fields
-                              (direction, confidence, magnitude in pips)
-            - Correlation     Pearson r vs each watched pair from the
-                              rolling 100-tick price history (UI-side, no
-                              extra round-trip)
-        -->
-        <section class="insights-section">
-          <header class="insights-head">
-            <h3>Market Insights</h3>
-            <span class="muted">
-              {{ chartSymbol() }} · {{ chartTimeframe() }} · refreshes every 5s
-            </span>
-          </header>
-
-          <!--
-            Price action row — 4 cards computed UI-side from the chart's
-            candle stream (no extra round-trip). Updates whenever the
-            chart re-fetches candles.
-          -->
-          <div class="insights-grid pa-grid">
-            <!-- Trend ─────────────────────────────────────────────── -->
-            <article class="insight-card">
-              <header class="insight-head">
-                <span class="insight-title">Trend</span>
-                <span class="muted insight-status">EMA20 / EMA50</span>
-              </header>
-              @if (trendStats(); as t) {
-                <div
-                  class="bias-pill"
-                  [class.bullish]="t.bias === 'bullish'"
-                  [class.bearish]="t.bias === 'bearish'"
-                  [class.flat]="t.bias === 'flat'"
-                >
-                  {{ t.bias === 'bullish' ? '▲' : t.bias === 'bearish' ? '▼' : '→' }}
-                  {{ t.bias }}
-                </div>
-                <dl class="dense-stats">
-                  <div>
-                    <dt>EMA20</dt>
-                    <dd class="mono">{{ formatPrice(t.ema20, chartSymbol()) }}</dd>
-                  </div>
-                  <div>
-                    <dt>EMA50</dt>
-                    <dd class="mono">{{ formatPrice(t.ema50, chartSymbol()) }}</dd>
-                  </div>
-                  <div>
-                    <dt>Δ from EMA20</dt>
-                    <dd
-                      class="mono"
-                      [class.profit]="t.distancePct > 0"
-                      [class.loss]="t.distancePct < 0"
-                    >
-                      {{ t.distancePct >= 0 ? '+' : '' }}{{ t.distancePct.toFixed(2) }}%
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Slope (pips/bar)</dt>
-                    <dd
-                      class="mono"
-                      [class.profit]="t.slopePipsPerBar > 0"
-                      [class.loss]="t.slopePipsPerBar < 0"
-                    >
-                      {{ t.slopePipsPerBar >= 0 ? '+' : '' }}{{ t.slopePipsPerBar.toFixed(1) }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Streak</dt>
-                    <dd
-                      class="mono"
-                      [class.profit]="closeStreak() > 0"
-                      [class.loss]="closeStreak() < 0"
-                    >
-                      {{ closeStreak() >= 0 ? '↑' : '↓' }}
-                      {{ Math.abs(closeStreak()) }} bars
-                    </dd>
-                  </div>
-                </dl>
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">Need ≥50 candles for EMAs.</span>
-                  <span class="empty-hint">
-                    Switch to a higher timeframe or wait for more bars.
-                  </span>
-                </div>
-              }
-            </article>
-
-            <!-- Momentum ─────────────────────────────────────────── -->
-            <article class="insight-card">
-              <header class="insight-head">
-                <span class="insight-title">Momentum</span>
-                <span class="muted insight-status">RSI(14) · MACD(12,26,9)</span>
-              </header>
-              @if (momentumStats(); as m) {
-                <div class="momentum-pills">
-                  <span
-                    class="momentum-pill"
-                    [class.profit]="m.rsiZone === 'oversold'"
-                    [class.loss]="m.rsiZone === 'overbought'"
-                  >
-                    RSI {{ m.rsi.toFixed(1) }}
-                    <span class="momentum-sub">{{ m.rsiZone }}</span>
-                  </span>
-                  <span
-                    class="momentum-pill"
-                    [class.profit]="m.macdState === 'bullish' || m.macdState === 'bullish-cross'"
-                    [class.loss]="m.macdState === 'bearish' || m.macdState === 'bearish-cross'"
-                  >
-                    MACD {{ m.macdHist >= 0 ? '+' : '' }}{{ m.macdHist.toFixed(5) }}
-                    <span class="momentum-sub">{{ m.macdState }}</span>
-                  </span>
-                </div>
-                <dl class="dense-stats">
-                  <div>
-                    <dt>MACD line</dt>
-                    <dd class="mono">{{ m.macdLine.toFixed(5) }}</dd>
-                  </div>
-                  <div>
-                    <dt>Signal</dt>
-                    <dd class="mono">{{ m.macdSignal.toFixed(5) }}</dd>
-                  </div>
-                  <div>
-                    <dt>RSI gauge</dt>
-                    <dd>
-                      <div class="rsi-gauge">
-                        <span class="rsi-band oversold"></span>
-                        <span class="rsi-band overbought"></span>
-                        <span class="rsi-needle" [style.left.%]="m.rsi"></span>
-                      </div>
-                    </dd>
-                  </div>
-                </dl>
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">Need ≥35 candles.</span>
-                  <span class="empty-hint"> RSI and MACD warm up after a few dozen bars. </span>
-                </div>
-              }
-            </article>
-
-            <!-- Volatility ───────────────────────────────────────── -->
-            <article class="insight-card">
-              <header class="insight-head">
-                <span class="insight-title">Volatility</span>
-                <span class="muted insight-status">ATR(14) · 20-bar range</span>
-              </header>
-              @if (volatilityStats(); as v) {
-                <div
-                  class="bias-pill"
-                  [class.expanding]="v.expansion === 'expanding'"
-                  [class.contracting]="v.expansion === 'contracting'"
-                  [class.flat]="v.expansion === 'stable'"
-                >
-                  {{
-                    v.expansion === 'expanding' ? '⤢' : v.expansion === 'contracting' ? '⤡' : '→'
-                  }}
-                  {{ v.expansion }}
-                </div>
-                <dl class="dense-stats">
-                  <div>
-                    <dt>ATR (pips)</dt>
-                    <dd class="mono">{{ v.atrPips.toFixed(1) }}</dd>
-                  </div>
-                  <div>
-                    <dt>ATR percentile</dt>
-                    <dd class="mono">{{ v.atrPercentile.toFixed(0) }}%</dd>
-                  </div>
-                  <div>
-                    <dt>Last bar range</dt>
-                    <dd class="mono">{{ v.rangePipsLastBar.toFixed(1) }}p</dd>
-                  </div>
-                  <div>
-                    <dt>20-bar avg range</dt>
-                    <dd class="mono">{{ v.rangePipsAvg20.toFixed(1) }}p</dd>
-                  </div>
-                  <div class="span-2">
-                    <dt>ATR percentile bar</dt>
-                    <dd>
-                      <div class="percentile-bar">
-                        <span
-                          class="percentile-fill"
-                          [class.high]="v.atrPercentile > 75"
-                          [class.low]="v.atrPercentile < 25"
-                          [style.width.%]="v.atrPercentile"
-                        ></span>
-                      </div>
-                    </dd>
-                  </div>
-                </dl>
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">Need ≥30 candles for ATR percentile.</span>
-                  <span class="empty-hint"> Try a longer-history timeframe. </span>
-                </div>
-              }
-            </article>
-
-            <!-- Levels & Pivots ──────────────────────────────────── -->
-            <article class="insight-card">
-              <header class="insight-head">
-                <span class="insight-title">Levels</span>
-                <span class="muted insight-status">Floor pivots · 20-bar HL</span>
-              </header>
-              @if (levelStats(); as l) {
-                <div class="bias-pill flat">
-                  Nearest: <strong>{{ l.nearestLabel }}</strong> ·
-                  {{ l.nearestDistPips.toFixed(1) }}p
-                </div>
-                <dl class="dense-stats">
-                  <div>
-                    <dt>R2</dt>
-                    <dd class="mono">{{ formatPrice(l.r2, chartSymbol()) }}</dd>
-                  </div>
-                  <div>
-                    <dt>R1</dt>
-                    <dd class="mono">{{ formatPrice(l.r1, chartSymbol()) }}</dd>
-                  </div>
-                  <div>
-                    <dt>Pivot</dt>
-                    <dd class="mono">{{ formatPrice(l.pivot, chartSymbol()) }}</dd>
-                  </div>
-                  <div>
-                    <dt>S1</dt>
-                    <dd class="mono">{{ formatPrice(l.s1, chartSymbol()) }}</dd>
-                  </div>
-                  <div>
-                    <dt>S2</dt>
-                    <dd class="mono">{{ formatPrice(l.s2, chartSymbol()) }}</dd>
-                  </div>
-                  <div>
-                    <dt>20-bar high Δ</dt>
-                    <dd class="mono">−{{ l.distFromHigh20Pips.toFixed(1) }}p</dd>
-                  </div>
-                  <div>
-                    <dt>20-bar low Δ</dt>
-                    <dd class="mono">+{{ l.distFromLow20Pips.toFixed(1) }}p</dd>
-                  </div>
-                  <div>
-                    <dt>Bar range pos</dt>
-                    <dd>
-                      <div class="percentile-bar">
-                        <span class="percentile-fill" [style.width.%]="l.rangePosPct"></span>
-                      </div>
-                    </dd>
-                  </div>
-                </dl>
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">Need ≥21 candles for pivots.</span>
-                  <span class="empty-hint"> Pivots derive from the prior completed candle. </span>
-                </div>
-              }
-            </article>
-          </div>
-
-          <!--
-            Advanced market analysis row — VWAP, Volume Profile, Depth of
-            book, Footprint (estimated), Liquidity Heatmap. The first two
-            and the footprint compute UI-side from chartCandles. Depth and
-            heatmap fetch /market-data/order-book/* on the same 5s cadence.
-          -->
-          <div class="insights-grid adv-grid">
-            <!-- VWAP ──────────────────────────────────────────────── -->
-            <article class="insight-card">
-              <header class="insight-head">
-                <span class="insight-title">VWAP</span>
-                <span class="muted insight-status">session · cum. typical × vol</span>
-              </header>
-              @if (vwapStats(); as v) {
-                <div
-                  class="bias-pill"
-                  [class.bullish]="v.position === 'above'"
-                  [class.bearish]="v.position === 'below'"
-                  [class.flat]="v.position === 'at'"
-                >
-                  {{ v.position === 'above' ? '▲' : v.position === 'below' ? '▼' : '→' }}
-                  price {{ v.position }} VWAP
-                </div>
-                <dl class="dense-stats">
-                  <div>
-                    <dt>VWAP</dt>
-                    <dd class="mono">{{ formatPrice(v.vwap, chartSymbol()) }}</dd>
-                  </div>
-                  <div>
-                    <dt>Δ from VWAP</dt>
-                    <dd
-                      class="mono"
-                      [class.profit]="v.distancePips > 0"
-                      [class.loss]="v.distancePips < 0"
-                    >
-                      {{ v.distancePips >= 0 ? '+' : '' }}{{ v.distancePips.toFixed(1) }}p
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>+1σ band</dt>
-                    <dd class="mono">{{ formatPrice(v.upperBand, chartSymbol()) }}</dd>
-                  </div>
-                  <div>
-                    <dt>−1σ band</dt>
-                    <dd class="mono">{{ formatPrice(v.lowerBand, chartSymbol()) }}</dd>
-                  </div>
-                  <div>
-                    <dt>Bandwidth</dt>
-                    <dd class="mono">{{ v.bandwidthPips.toFixed(1) }}p</dd>
-                  </div>
-                  <div>
-                    <dt>Bars in</dt>
-                    <dd class="mono">{{ v.barsIncluded }}</dd>
-                  </div>
-                </dl>
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">Need ≥10 candles with volume.</span>
-                  <span class="empty-hint">VWAP needs cumulative volume to be meaningful.</span>
-                </div>
-              }
-            </article>
-
-            <!-- Volume Profile ───────────────────────────────────── -->
-            <article class="insight-card insight-volprofile">
-              <header class="insight-head">
-                <span class="insight-title">Volume Profile</span>
-                <span class="muted insight-status">distribution · POC · VA70</span>
-              </header>
-              @if (volumeProfile(); as vp) {
-                <div class="vp-meta">
-                  <span class="vp-poc-chip">
-                    POC <span class="mono">{{ formatPrice(vp.poc, chartSymbol()) }}</span>
-                  </span>
-                  <span class="muted"
-                    >VA70 {{ formatPrice(vp.vaLow, chartSymbol()) }} –
-                    {{ formatPrice(vp.vaHigh, chartSymbol()) }}</span
-                  >
-                </div>
-                <ul class="vp-rows">
-                  @for (row of vp.bins; track row.idx) {
-                    <li class="vp-row" [class.poc]="row.isPoc" [class.in-va]="row.inVa">
-                      <span class="mono vp-price">{{
-                        formatPrice(row.priceMid, chartSymbol())
-                      }}</span>
-                      <span class="vp-bar-wrap">
-                        <span class="vp-bar" [style.width.%]="row.pct"></span>
-                      </span>
-                      <span class="mono vp-vol">{{ formatVolume(row.volume) }}</span>
-                    </li>
-                  }
-                </ul>
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">Need ≥10 candles with volume.</span>
-                  <span class="empty-hint"
-                    >Volume profile distributes each candle's volume across its OHLC range.</span
-                  >
-                </div>
-              }
-            </article>
-
-            <!-- Depth of book ────────────────────────────────────── -->
-            <article class="insight-card insight-depth">
-              <header class="insight-head">
-                <span class="insight-title">Depth of book</span>
-                @if (latestOrderBook(); as ob) {
-                  <span class="muted insight-status">
-                    {{ ob.capturedAt | date: 'HH:mm:ss' }}
-                  </span>
-                } @else {
-                  <span class="muted insight-status">—</span>
-                }
-              </header>
-              @if (depthLadder(); as d) {
-                <div class="depth-summary">
-                  <span class="depth-spread mono"> spread {{ d.spreadPips.toFixed(1) }}p </span>
-                  <span
-                    class="depth-imb mono"
-                    [class.profit]="d.imbalance > 0"
-                    [class.loss]="d.imbalance < 0"
-                  >
-                    imb {{ d.imbalance >= 0 ? '+' : '' }}{{ (d.imbalance * 100).toFixed(0) }}%
-                  </span>
-                </div>
-                <div class="depth-ladder">
-                  <div class="depth-side asks">
-                    @for (a of d.asks; track a.price) {
-                      <div class="depth-row ask">
-                        <span class="mono depth-price">{{
-                          formatPrice(a.price, chartSymbol())
-                        }}</span>
-                        <span class="depth-bar-wrap">
-                          <span class="depth-bar ask" [style.width.%]="a.pct"></span>
-                        </span>
-                        <span class="mono depth-vol">{{ formatVolume(a.volume) }}</span>
-                      </div>
-                    }
-                  </div>
-                  <div class="depth-mid">
-                    <span class="mono">{{ formatPrice(d.mid, chartSymbol()) }}</span>
-                    <span class="muted">mid</span>
-                  </div>
-                  <div class="depth-side bids">
-                    @for (b of d.bids; track b.price) {
-                      <div class="depth-row bid">
-                        <span class="mono depth-price">{{
-                          formatPrice(b.price, chartSymbol())
-                        }}</span>
-                        <span class="depth-bar-wrap">
-                          <span class="depth-bar bid" [style.width.%]="b.pct"></span>
-                        </span>
-                        <span class="mono depth-vol">{{ formatVolume(b.volume) }}</span>
-                      </div>
-                    }
-                  </div>
-                </div>
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">No depth-of-book snapshot yet.</span>
-                  <span class="empty-hint">
-                    The EA streams MarketBook frames on every tick — appears once a frame lands.
-                  </span>
-                </div>
-              }
-            </article>
-
-            <!-- Footprint (estimated) ───────────────────────────── -->
-            <article class="insight-card insight-footprint">
-              <header class="insight-head">
-                <span class="insight-title">
-                  Footprint
-                  <span class="estimated-tag">estimated</span>
-                </span>
-                <span class="muted insight-status">last 12 bars · OHLCV-derived</span>
-              </header>
-              @if (footprintRows(); as fr) {
-                <div class="fp-legend muted">
-                  Buy/Sell split derived from close-position within bar range. True aggressor-tagged
-                  ticks aren't captured at this depth.
-                </div>
-                <table class="fp-table">
-                  <thead>
-                    <tr>
-                      <th>Bar</th>
-                      <th class="num">Buy</th>
-                      <th class="num">Sell</th>
-                      <th class="num">Δ</th>
-                      <th class="num">CΔ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (r of fr; track r.idx) {
-                      <tr>
-                        <td class="mono">{{ r.label }}</td>
-                        <td class="num mono profit">{{ formatVolume(r.buy) }}</td>
-                        <td class="num mono loss">{{ formatVolume(r.sell) }}</td>
-                        <td
-                          class="num mono"
-                          [class.profit]="r.delta > 0"
-                          [class.loss]="r.delta < 0"
-                        >
-                          {{ r.delta >= 0 ? '+' : '' }}{{ formatVolume(Math.abs(r.delta)) }}
-                        </td>
-                        <td
-                          class="num mono"
-                          [class.profit]="r.cumDelta > 0"
-                          [class.loss]="r.cumDelta < 0"
-                        >
-                          {{ r.cumDelta >= 0 ? '+' : '' }}{{ formatVolume(Math.abs(r.cumDelta)) }}
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">Need candles with volume to estimate footprint.</span>
-                </div>
-              }
-            </article>
-
-            <!-- Liquidity Heatmap ───────────────────────────────── -->
-            <article class="insight-card insight-heatmap">
-              <header class="insight-head">
-                <span class="insight-title">Liquidity Heatmap</span>
-                @if (recentOrderBooks().length > 0) {
-                  <span class="muted insight-status">
-                    last {{ recentOrderBooks().length }} snapshots
-                  </span>
-                } @else {
-                  <span class="muted insight-status">—</span>
-                }
-              </header>
-              @if (liquidityHeatmapOptions(); as opts) {
-                <div echarts [options]="opts" [autoResize]="true" class="heatmap-chart"></div>
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">Waiting for order book snapshots.</span>
-                  <span class="empty-hint"> Need ≥5 snapshots to render a heat surface. </span>
-                </div>
-              }
-            </article>
-          </div>
-        </section>
+        <app-md-market-insights
+          [chartSymbol]="chartSymbol()"
+          [chartTimeframe]="chartTimeframe()"
+          [trendStats]="trendStats()"
+          [closeStreak]="closeStreak()"
+          [momentumStats]="momentumStats()"
+          [volatilityStats]="volatilityStats()"
+          [levelStats]="levelStats()"
+          [vwapStats]="vwapStats()"
+          [volumeProfile]="volumeProfile()"
+          [latestOrderBook]="latestOrderBook()"
+          [depthLadder]="depthLadder()"
+          [footprintRows]="footprintRows()"
+          [recentOrderBooks]="recentOrderBooks()"
+          [liquidityHeatmapOptions]="liquidityHeatmapOptions()"
+          [formatPriceFn]="formatPriceFn"
+        />
 
         <!-- Watch ribbon — compact snapshot of every watched symbol. Renders
              8 cards even with no feed; missing symbols show "—" placeholders
@@ -790,6 +317,23 @@ interface PriceEntry extends LivePriceDto {
             </div>
           }
         </div>
+
+        <!-- Asset-class filter for the movers table and the symbol matrix: the board carries FX,
+             crypto, stock, index and commodity CFDs from the EAs, too many to scan as one list. -->
+        @if (boardClasses().length > 2) {
+          <div class="board-classes" role="group" aria-label="Asset class">
+            @for (c of boardClasses(); track c.key) {
+              <button
+                type="button"
+                [class.on]="boardClass() === c.key"
+                [attr.aria-pressed]="boardClass() === c.key"
+                (click)="boardClass.set(c.key)"
+              >
+                {{ c.label }} <span class="n">{{ c.count }}</span>
+              </button>
+            }
+          </div>
+        }
 
         <!-- Top movers + recent ticks side-by-side under the ribbon. Always
              rendered; empty states explain why the table is bare. -->
@@ -911,7 +455,7 @@ interface PriceEntry extends LivePriceDto {
                   <th class="num">Spread</th>
                   <th class="num">Day high</th>
                   <th class="num">Day low</th>
-                  <th class="num">Day range (pips)</th>
+                  <th class="num">Day range</th>
                   <th class="num">Day Δ %</th>
                   <th>Trend</th>
                 </tr>
@@ -962,6 +506,9 @@ interface PriceEntry extends LivePriceDto {
                     <td class="num mono">
                       @if (row.rangePips !== null) {
                         {{ row.rangePips.toFixed(1) }}
+                        <span class="muted">{{
+                          boardClassOf(row.symbol) === 'fx' ? 'pips' : 'pts'
+                        }}</span>
                       } @else {
                         <span class="muted">—</span>
                       }
@@ -996,229 +543,19 @@ interface PriceEntry extends LivePriceDto {
           </div>
         </section>
 
-        <!--
-          ═══════════ REGIME & CROSS-MARKET ═══════════
-          One panel with the Market Insights chrome: a single frame, a header
-          and hairline-divided cells. Regime + ML prediction (5s poll) for the
-          chart-focused pair; correlation, spread comparison and tick volatility
-          across the watched pairs from the live tick stream.
-        -->
-        <section class="insights-section">
-          <header class="insights-head">
-            <h3>Regime &amp; Cross-Market</h3>
-            <span class="muted">
-              {{ chartSymbol() }} · {{ chartTimeframe() }} · regime and prediction refresh every 5s
-              · spreads and volatility live
-            </span>
-          </header>
-
-          <div class="insights-grid analytics-grid">
-            <!-- Regime ─────────────────────────────────────────────── -->
-            <article class="insight-card a-regime">
-              <header class="insight-head">
-                <span class="insight-title">Regime</span>
-                @if (regimeLoading() && !regimeSnapshot()) {
-                  <span class="muted insight-status">loading…</span>
-                } @else if (regimeSnapshot()) {
-                  <span class="muted insight-status">
-                    {{ regimeSnapshot()!.detectedAt | date: 'HH:mm:ss' }}
-                  </span>
-                }
-              </header>
-              @if (regimeSnapshot(); as r) {
-                <div
-                  class="regime-pill"
-                  [class.trending]="r.regime === 'Trending'"
-                  [class.ranging]="r.regime === 'Ranging'"
-                  [class.high-vol]="r.regime === 'HighVolatility'"
-                  [class.low-vol]="r.regime === 'LowVolatility'"
-                  [class.crisis]="r.regime === 'Crisis'"
-                  [class.breakout]="r.regime === 'Breakout'"
-                >
-                  {{ r.regime }}
-                  <span class="regime-conf">{{ (r.confidence * 100).toFixed(0) }}%</span>
-                </div>
-                <dl class="regime-stats">
-                  <div>
-                    <dt>ADX</dt>
-                    <dd class="mono" [title]="'Trend strength · >25 = trending'">
-                      {{ r.adx.toFixed(2) }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>ATR</dt>
-                    <dd class="mono" [title]="'Volatility (price units)'">
-                      {{ r.atr.toFixed(5) }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>BBW</dt>
-                    <dd class="mono" [title]="'Bollinger band width · expansion / squeeze'">
-                      {{ r.bollingerBandWidth.toFixed(2) }}
-                    </dd>
-                  </div>
-                </dl>
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">No regime snapshot yet.</span>
-                  <span class="empty-hint">
-                    RegimeDetectionWorker emits one each cycle — usually appears within a minute.
-                  </span>
-                </div>
-              }
-            </article>
-
-            <!-- ML Prediction ──────────────────────────────────────── -->
-            <article class="insight-card a-pred">
-              <header class="insight-head">
-                <span class="insight-title">ML Prediction</span>
-                @if (predictionLoading() && !latestPredictionSignal()) {
-                  <span class="muted insight-status">loading…</span>
-                } @else if (latestPredictionSignal()) {
-                  <span class="muted insight-status">
-                    sig #{{ latestPredictionSignal()!.id }} ·
-                    {{ latestPredictionSignal()!.generatedAt | date: 'HH:mm:ss' }}
-                  </span>
-                }
-              </header>
-              @if (latestPredictionSignal(); as s) {
-                @if (s.mlPredictedDirection) {
-                  <div
-                    class="pred-pill"
-                    [class.up]="s.mlPredictedDirection === 'Buy'"
-                    [class.down]="s.mlPredictedDirection === 'Sell'"
-                  >
-                    {{ s.mlPredictedDirection === 'Buy' ? '▲' : '▼' }} {{ s.mlPredictedDirection }}
-                    @if (s.mlConfidenceScore !== null) {
-                      <span class="pred-conf"> {{ (s.mlConfidenceScore * 100).toFixed(0) }}% </span>
-                    }
-                  </div>
-                  <dl class="pred-stats">
-                    @if (s.mlPredictedMagnitude !== null) {
-                      <div>
-                        <dt>Magnitude</dt>
-                        <dd class="mono">{{ s.mlPredictedMagnitude.toFixed(1) }}p</dd>
-                      </div>
-                    }
-                    <div>
-                      <dt>Strategy conf.</dt>
-                      <dd class="mono">{{ (s.confidence * 100).toFixed(1) }}%</dd>
-                    </div>
-                    <div>
-                      <dt>Status</dt>
-                      <dd>
-                        <span class="status-chip" [class]="'status-' + s.status.toLowerCase()">
-                          {{ s.status }}
-                        </span>
-                      </dd>
-                    </div>
-                  </dl>
-                } @else {
-                  <div class="empty-state">
-                    <span class="muted">Most recent signal had no ML scoring.</span>
-                    <span class="empty-hint">
-                      Strategy emitted signal #{{ s.id }} without an active ML model.
-                    </span>
-                  </div>
-                }
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">No recent trade signal for this pair.</span>
-                  <span class="empty-hint">
-                    ML predictions ride along on signals — appears once a strategy fires.
-                  </span>
-                </div>
-              }
-            </article>
-
-            <!-- Correlation ────────────────────────────────────────── -->
-            <article class="insight-card a-corr">
-              <header class="insight-head">
-                <span class="insight-title">Correlation vs {{ chartSymbol() }}</span>
-                <span class="muted insight-status">last 100 ticks</span>
-              </header>
-              @if (correlations().length > 0) {
-                <ul class="corr-list">
-                  @for (c of correlations(); track c.symbol) {
-                    <li class="corr-row">
-                      <span class="mono corr-symbol">{{ c.symbol }}</span>
-                      <span class="corr-bar-wrap">
-                        <span
-                          class="corr-bar"
-                          [class.positive]="c.r > 0"
-                          [class.negative]="c.r < 0"
-                          [style.width.%]="50 * Math.abs(c.r)"
-                          [style.left.%]="c.r >= 0 ? 50 : 50 - 50 * Math.abs(c.r)"
-                        ></span>
-                        <span class="corr-zero"></span>
-                      </span>
-                      <span
-                        class="mono corr-value"
-                        [class.profit]="c.r > 0.3"
-                        [class.loss]="c.r < -0.3"
-                      >
-                        {{ c.r >= 0 ? '+' : '' }}{{ c.r.toFixed(2) }}
-                      </span>
-                    </li>
-                  }
-                </ul>
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">Waiting for ticks…</span>
-                  <span class="empty-hint">
-                    Need ≥5 ticks per symbol before correlation is meaningful.
-                  </span>
-                </div>
-              }
-            </article>
-
-            <!-- Spread comparison ─────────────────────────────────── -->
-            <article class="insight-card a-spread">
-              <header class="insight-head">
-                <span class="insight-title">Spread comparison</span>
-                <span class="muted insight-status">pips · live</span>
-              </header>
-              <p class="insight-caption">{{ spreadChartCaption() }}</p>
-              @if (hasSeries(spreadChartOptions())) {
-                <app-chart-card
-                  flush
-                  alt="Live spread per watched FX pair, in pips"
-                  [options]="spreadChartOptions()"
-                  [height]="spreadChartHeight()"
-                />
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">No live spreads yet.</span>
-                  <span class="empty-hint"
-                    >Every row is on candle fallback — spreads need a tick.</span
-                  >
-                </div>
-              }
-            </article>
-
-            <!-- Tick volatility ───────────────────────────────────── -->
-            <article class="insight-card a-vol">
-              <header class="insight-head">
-                <span class="insight-title">Tick volatility</span>
-                <span class="muted insight-status">last 100 ticks</span>
-              </header>
-              <p class="insight-caption">Average tick-to-tick move in basis points</p>
-              @if (hasSeries(volatilityOptions())) {
-                <app-chart-card
-                  flush
-                  alt="Average tick-to-tick move per watched pair, in basis points"
-                  [options]="volatilityOptions()"
-                  height="240px"
-                />
-              } @else {
-                <div class="empty-state">
-                  <span class="muted">No measurable movement yet.</span>
-                  <span class="empty-hint">Needs ≥10 ticks per symbol with a non-zero range.</span>
-                </div>
-              }
-            </article>
-          </div>
-        </section>
+        <app-md-regime-cross-market
+          [chartSymbol]="chartSymbol()"
+          [chartTimeframe]="chartTimeframe()"
+          [regimeSnapshot]="regimeSnapshot()"
+          [regimeLoading]="regimeLoading()"
+          [latestPredictionSignal]="latestPredictionSignal()"
+          [predictionLoading]="predictionLoading()"
+          [correlations]="correlations()"
+          [spreadChartOptions]="spreadChartOptions()"
+          [spreadChartHeight]="spreadChartHeight()"
+          [spreadChartCaption]="spreadChartCaption()"
+          [volatilityOptions]="volatilityOptions()"
+        />
       }
 
       <!-- ═══════════ LIVE PRICES TAB ═══════════ -->
@@ -1561,7 +898,11 @@ interface PriceEntry extends LivePriceDto {
           @if (hasSeries(priceHistoryOptions())) {
             <app-chart-card
               title="Price Movement"
-              subtitle="% change from first observed bid, per pair (last 100 ticks)"
+              [subtitle]="
+                analyticsSeededFromCandles()
+                  ? '% change across the last 100 points per pair — seeded from stored 15-minute closes, then live bids'
+                  : '% change from first observed bid, per pair (last 100 ticks)'
+              "
               [options]="priceHistoryOptions()"
               height="320px"
             />
@@ -2514,6 +1855,17 @@ export class MarketDataPageComponent implements OnInit, OnDestroy {
   // Price history for analytics (stores last 100 ticks per symbol)
   private priceHistory: Record<string, number[]> = {};
   private spreadHistory: Record<string, number[]> = {};
+  /**
+   * Pages program: the analytics tab opened on a few seconds of live bids, so every chart read "no pair has moved yet".
+   * On first open, each symbol with < 10 points is seeded with its last 100 stored 15-minute closes (M15, four requests at a time) (real candles),
+   * then live bids keep appending as before.
+   */
+  private analyticsSeeded = false;
+  readonly analyticsSeededFromCandles = signal(false);
+  private readonly analyticsSeedEffect = effect(() => {
+    if (this.activeTab() !== 'analytics') return;
+    untracked(() => this.seedAnalyticsHistory());
+  });
   // Timeframe the spark buffers were last seeded from. The seed re-runs
   // whenever the chart's selected timeframe changes so the watch-card /
   // matrix sparklines stay aligned with what the operator is looking at
@@ -2610,6 +1962,8 @@ export class MarketDataPageComponent implements OnInit, OnDestroy {
    */
   private readonly dayQuotes = signal<Record<string, WatchQuote>>({});
   private readonly watchlistService = inject(WatchlistService);
+  /** One live-price poll at a time — a slow batch must not stack a second over it. */
+  private priceLoadInFlight = false;
 
   /** Insert a slash between the base and quote currencies (`EURUSD` → `EUR/USD`). */
   private formatPairSymbol(symbol: string): string {
@@ -2638,7 +1992,7 @@ export class MarketDataPageComponent implements OnInit, OnDestroy {
         for (const p of active) {
           const assetClass = (p as { assetClass?: string | null }).assetClass ?? null;
           meta[p.symbol!.toUpperCase()] = {
-            pipSize: pipSizeFor(p.decimalPlaces, assetClass),
+            pipSize: pairDistanceUnit({ ...p, assetClass }),
             digits: p.decimalPlaces,
             assetClass,
           };
@@ -2822,10 +2176,61 @@ export class MarketDataPageComponent implements OnInit, OnDestroy {
   /// so the computed re-runs on every poll.
   private spreadsForKpis = computed(() => {
     this.livePrices(); // re-run trigger
-    const live = this.liveOnly();
+    // FX only: a stock's or a coin's spread in its own points is not an FX pip, and one of them
+    // read "widest spread 1,000 pips" on the board once the EA streamed broker CFDs.
+    const live = this.liveOnly().filter((p) => this.boardClassOf(p.symbol) === 'fx');
     if (live.length > 0) return live.map((p) => p.spread);
-    return Object.values(this.lastLiveSpread);
+    return Object.entries(this.lastLiveSpread)
+      .filter(([sym]) => this.boardClassOf(sym) === 'fx')
+      .map(([, v]) => v);
   });
+
+  /** The movers table and symbol matrix show one asset class at a time (or all). */
+  readonly boardClass = signal<BoardClass>('all');
+
+  /** A board symbol's asset class ("BTC/USD" or "BTCUSD"): the engine's pair class, else the name. */
+  boardClassOf(symbol: string | null | undefined): BoardClass {
+    const key = (symbol ?? '').replace('/', '').toUpperCase();
+    const ac = this.pairMeta()[key]?.assetClass ?? resolveInstrument(key).assetClass;
+    switch ((ac ?? '').toLowerCase()) {
+      case 'crypto':
+        return 'crypto';
+      case 'equity':
+      case 'etf':
+        return 'stocks';
+      case 'index':
+        return 'indices';
+      case 'commodity':
+        return 'commodities';
+      default:
+        return 'fx';
+    }
+  }
+
+  /** The filter pills with how many board symbols each holds; classes with none are left out. */
+  readonly boardClasses = computed(() => {
+    const counts = new Map<BoardClass, number>();
+    for (const sym of this.displaySymbols()) {
+      const c = this.boardClassOf(sym);
+      counts.set(c, (counts.get(c) ?? 0) + 1);
+    }
+    const order: { key: BoardClass; label: string }[] = [
+      { key: 'fx', label: 'FX' },
+      { key: 'crypto', label: 'Crypto' },
+      { key: 'stocks', label: 'Stocks' },
+      { key: 'indices', label: 'Indices' },
+      { key: 'commodities', label: 'Commodities' },
+    ];
+    return [
+      { key: 'all' as BoardClass, label: 'All', count: this.displaySymbols().length },
+      ...order.filter((o) => counts.has(o.key)).map((o) => ({ ...o, count: counts.get(o.key)! })),
+    ];
+  });
+
+  private inBoardClass(symbol: string | null | undefined): boolean {
+    const c = this.boardClass();
+    return c === 'all' || this.boardClassOf(symbol) === c;
+  }
 
   // Median, not mean, so a single exotic pair (e.g. USD/NGN at ~22,000 pips)
   // can't drag the headline spread into the thousands. The median tracks the
@@ -2887,6 +2292,7 @@ export class MarketDataPageComponent implements OnInit, OnDestroy {
     // Only pairs that have moved on the day: six rows of "+0.00%" is not a movers table.
     return this.livePrices()
       .filter((p): p is PriceEntry & { changePct: number } => !!p.changePct)
+      .filter((p) => this.inBoardClass(p.symbol))
       .sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct))
       .slice(0, 6);
   });
@@ -2924,22 +2330,24 @@ export class MarketDataPageComponent implements OnInit, OnDestroy {
     { symbol: string; live: PriceEntry | null; spark: number[]; rangePips: number | null }[]
   >(() => {
     const live = this.livePrices();
-    return this.displaySymbols().map((sym, i) => {
-      const apiSym = this.watchedSymbols()[i];
-      // Candle closes only — no tick-buffer fallback, for the same reason as the
-      // watch ribbon: a quiet pair's tick slice draws a flat line that reads as
-      // real, unmoving history.
-      const sparkHist = this.sparkSeries[apiSym] ?? [];
-      const liveEntry = live.find((p) => p.symbol === sym) ?? null;
-      const dayRange = liveEntry ? this.rangeInPips(liveEntry) : null;
-      const rangePips = dayRange === null ? null : +dayRange.toFixed(1);
-      return {
-        symbol: sym,
-        live: liveEntry,
-        spark: sparkHist.slice(-30),
-        rangePips,
-      };
-    });
+    return this.displaySymbols()
+      .map((sym, i) => {
+        const apiSym = this.watchedSymbols()[i];
+        // Candle closes only — no tick-buffer fallback, for the same reason as the
+        // watch ribbon: a quiet pair's tick slice draws a flat line that reads as
+        // real, unmoving history.
+        const sparkHist = this.sparkSeries[apiSym] ?? [];
+        const liveEntry = live.find((p) => p.symbol === sym) ?? null;
+        const dayRange = liveEntry ? this.rangeInPips(liveEntry) : null;
+        const rangePips = dayRange === null ? null : +dayRange.toFixed(1);
+        return {
+          symbol: sym,
+          live: liveEntry,
+          spark: sparkHist.slice(-30),
+          rangePips,
+        };
+      })
+      .filter((row) => this.inBoardClass(row.symbol));
   });
 
   // Auto-ticking clock signal so the sessions track + UTC label refresh
@@ -3908,6 +3316,47 @@ export class MarketDataPageComponent implements OnInit, OnDestroy {
    * first TF that returns data (`first(...)` unsubscribes upstream), so the
    * common case is exactly one light request per symbol.
    */
+  private seedAnalyticsHistory(): void {
+    if (this.analyticsSeeded) return;
+    const targets = this.watchedSymbols().filter((s) => (this.priceHistory[s]?.length ?? 0) < 10);
+    if (targets.length === 0) return;
+    this.analyticsSeeded = true;
+    // M15, four at a time: an M1 page costs the engine ~2-3 s (it counts millions of rows), and 26 of them at once
+    // held every browser connection long enough to starve the Candle History tab (measured 2026-10-29).
+    from(targets)
+      .pipe(
+        mergeMap(
+          (sym) =>
+            this.marketDataService
+              .listCandles(
+                {
+                  currentPage: 1,
+                  itemCountPerPage: 100,
+                  filter: { symbol: sym, timeframe: 'M15' },
+                },
+                { silent: true },
+              )
+              .pipe(
+                map((res) => ({ sym, candles: (res?.data?.data ?? []) as CandleDto[] })),
+                catchError(() => of({ sym, candles: [] as CandleDto[] })),
+              ),
+          4,
+        ),
+        takeUntil(this.destroy$),
+      )
+      // Applied as each symbol answers, so the charts fill in progressively instead of after the slowest reply.
+      .subscribe(({ sym, candles }) => {
+        const closes = candles
+          .map((c) => c.close)
+          .filter((v) => Number.isFinite(v) && v > 0)
+          .reverse();
+        if (closes.length < 2) return;
+        this.priceHistory[sym] = [...closes, ...(this.priceHistory[sym] ?? [])].slice(-100);
+        this.analyticsSeededFromCandles.set(true);
+        this.livePrices.set([...this.livePrices()]); // recompute the analytics computeds
+      });
+  }
+
   private seedSparkHistory(preferredTf: string, only?: readonly string[]): void {
     const FALLBACK = ['M15', 'H1', 'H4', 'M5', 'D1'];
     const TF_PRIORITY = [preferredTf, ...FALLBACK.filter((t) => t !== preferredTf)];
@@ -3939,8 +3388,11 @@ export class MarketDataPageComponent implements OnInit, OnDestroy {
         map((candles) => ({ sym, candles })),
       );
 
-    forkJoin(targets.map(seedOne))
+    // At most six symbols at a time: ~120 parallel candle reads exhausted the browser's sockets.
+    from(targets)
       .pipe(
+        mergeMap(seedOne, 6),
+        toArray(),
         finalize(() => (this.sparkSeedInFlight = false)),
         takeUntil(this.destroy$),
       )
@@ -3985,49 +3437,58 @@ export class MarketDataPageComponent implements OnInit, OnDestroy {
     // against the NEW list and stamped USD/JPY's 156.2 quote onto the
     // AUD/USD row — which is where the "−1,555,274.9 pip" activity-feed
     // entries came from.
-    const requests = this.watchedSymbols().map((symbol) => {
-      const displaySymbol = this.formatPairSymbol(symbol);
-      return this.marketDataService.getLivePrice(symbol).pipe(
-        catchError(() => of(null as any)),
-        switchMap((res: any) => {
-          const live = res?.data;
-          if (live?.bid > 0 && live?.ask > 0) {
-            // Normalise to the slashed display format so downstream
-            // lookups (watch ribbon / symbol matrix) match displaySymbols.
-            // The engine returns the API symbol ("EURUSD") which would
-            // otherwise miss the displaySymbols-keyed `find` calls.
-            return of({
-              symbol,
-              displaySymbol,
-              data: { ...(live as LivePriceDto), symbol: displaySymbol },
-              fromCandle: false,
-            });
-          }
-          return this.marketDataService.getLatestCandle(symbol, 'M5').pipe(
-            catchError(() => of(null as any)),
-            map((cRes: any) => {
-              const candle = cRes?.data;
-              if (!candle?.close) return null;
+    // ONE batched read per poll (`market-data/watchlist-quotes`, ≤400 symbols): live bid/ask from the
+    // tick cache, else the last close (flagged fromCandle). It used to be one live-price request per
+    // symbol every 3 s, plus a candle request for each miss — fine for 26 FX pairs, but with the EA
+    // streaming ~120 broker symbols it was ~40 requests a second and the browser ran out of sockets
+    // (ERR_INSUFFICIENT_RESOURCES), starving the chart's own candle load.
+    const symbols = this.watchedSymbols();
+    if (symbols.length === 0 || this.priceLoadInFlight) return;
+    this.priceLoadInFlight = true;
+    from(this.watchlistService.quotes(symbols))
+      .pipe(
+        catchError(() => of([] as WatchQuote[])),
+        map((quotes) => {
+          const bySymbol = new Map(quotes.map((q) => [q.symbol.toUpperCase(), q]));
+          return symbols.map((symbol) => {
+            const displaySymbol = this.formatPairSymbol(symbol);
+            const q = bySymbol.get(symbol.toUpperCase());
+            if (!q) return null;
+            const at = q.asOfUtc ?? new Date().toISOString();
+            if ((q.bid ?? 0) > 0 && (q.ask ?? 0) > 0) {
               return {
                 symbol,
                 displaySymbol,
                 data: {
                   symbol: displaySymbol,
-                  bid: candle.close,
-                  ask: candle.close,
+                  bid: q.bid!,
+                  ask: q.ask!,
+                  spread: q.ask! - q.bid!,
+                  timestamp: at,
+                } as LivePriceDto,
+                fromCandle: false,
+              };
+            }
+            if ((q.last ?? 0) > 0) {
+              return {
+                symbol,
+                displaySymbol,
+                data: {
+                  symbol: displaySymbol,
+                  bid: q.last!,
+                  ask: q.last!,
                   spread: 0,
-                  timestamp: candle.timestamp,
+                  timestamp: at,
                 } as LivePriceDto,
                 fromCandle: true,
               };
-            }),
-          );
+            }
+            return null;
+          });
         }),
-      );
-    });
-
-    forkJoin(requests)
-      .pipe(takeUntil(this.destroy$))
+        finalize(() => (this.priceLoadInFlight = false)),
+        takeUntil(this.destroy$),
+      )
       .subscribe((results) => {
         const current = this.livePrices();
         const newPrices: PriceEntry[] = results
@@ -4218,6 +3679,7 @@ export class MarketDataPageComponent implements OnInit, OnDestroy {
           filter: {
             symbol: symJoined,
             status: 'Open',
+            statuses: OPEN_POSITION_STATUSES,
             tradingAccountIds: Array.from(scopedIds),
           },
         })
@@ -4340,14 +3802,9 @@ export class MarketDataPageComponent implements OnInit, OnDestroy {
     return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
   });
 
-  /**
-   * Whether a chart option object carries anything to draw. The computeds on
-   * this page return `{}` for "nothing yet"; the template swaps in a titled
-   * empty state instead of handing ECharts an empty canvas.
-   */
+  /** Whether a chart option object carries anything to draw (see market-data-format). */
   hasSeries(opts: EChartsOption): boolean {
-    const s = (opts as { series?: unknown }).series;
-    return Array.isArray(s) ? s.length > 0 : s != null;
+    return hasSeries(opts);
   }
 
   /** A sparkline of identical values is a flat line that says "moving" — draw only real movement. */
@@ -4380,9 +3837,6 @@ export class MarketDataPageComponent implements OnInit, OnDestroy {
   }
 
   formatVolume(v: number | undefined | null): string {
-    if (v == null) return '-';
-    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
-    if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
-    return v.toFixed(0);
+    return formatVolume(v);
   }
 }

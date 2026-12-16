@@ -132,7 +132,8 @@ function chrome(dark: boolean): Extension {
         fontSize: '13px',
         height: '100%',
       },
-      '&.cm-focused': { outline: 'none' },
+      // A visible ring while the editor has focus: the caret alone was the only cue (A09 pre-screen K6).
+      '&.cm-focused': { outline: '2px solid var(--accent)', outlineOffset: '-2px' },
       '.cm-scroller': { fontFamily: MONO, lineHeight: '1.6' },
       '.cm-content': { caretColor: 'var(--accent)', padding: '6px 0' },
       '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--accent)', borderLeftWidth: '2px' },

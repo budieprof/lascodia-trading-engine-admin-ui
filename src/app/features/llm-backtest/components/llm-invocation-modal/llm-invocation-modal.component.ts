@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -61,10 +62,10 @@ export interface LlmInvocationModalContext {
   selector: 'app-llm-invocation-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, NgxEchartsDirective, ModalA11yDirective],
+  imports: [BackdropClickDirective, CommonModule, NgxEchartsDirective, ModalA11yDirective],
   template: `
     @if (ctx(); as c) {
-      <div class="scrim" (click)="closed.emit()">
+      <div class="scrim" (appBackdropClick)="closed.emit()">
         <div
           class="card"
           role="dialog"
@@ -72,7 +73,6 @@ export interface LlmInvocationModalContext {
           [attr.aria-label]="'LLM invocation #' + c.invocationId"
           appModalA11y
           (dismiss)="closed.emit()"
-          (click)="$event.stopPropagation()"
         >
           <header class="card-head">
             <div class="head-titles">
@@ -131,7 +131,7 @@ export interface LlmInvocationModalContext {
               </div>
               <div class="meta-cell meta-cell--wide" [title]="d.promptHash">
                 <span class="meta-key">Prompt hash</span>
-                <span class="mono small">{{ d.promptHash?.slice(0, 16) }}…</span>
+                <span class="mono small">{{ d.promptHash.slice(0, 16) }}…</span>
               </div>
             </div>
 

@@ -1,6 +1,11 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiCallOptions, ApiService } from '@core/api/api.service';
+import type {
+  StrategyTrace,
+  StrategyTraceFocus,
+} from '@features/strategies/components/strategy-trace-tab/strategy-trace.types';
+import { traceQuery } from '@features/strategies/components/strategy-trace-tab/strategy-trace.logic';
 import {
   CloneStrategyRequest,
   ResponseData,
@@ -10,6 +15,7 @@ import {
   StrategyAllocationWeightsDto,
   StrategyCapacityProfileDto,
   StrategyEquityCurveDto,
+  StrategyLifecycleTransitionDto,
   StrategyPerformanceSnapshotDto,
   StrategyRejectionDistributionDto,
   StrategyVariantDto,
@@ -48,9 +54,73 @@ import {
   PromotionReviewOutcome,
 } from '@core/api/api.types';
 
+/** Engine `StrategyFootprintDto` (GET strategy/{id}/footprint). */
+export interface StrategyFootprintDto {
+  strategyId: number;
+  days: number;
+  isSentinel: boolean;
+  signalsInWindow: number;
+  signalsAllTime: number;
+  signalsByStatus: Record<string, number>;
+  signalsByDay: { date: string; signals: number; orders: number }[];
+  firstSignalAtUtc: string | null;
+  lastSignalAtUtc: string | null;
+  ordersInWindow: number;
+  ordersByStatus: Record<string, number>;
+  accounts: {
+    tradingAccountId: number;
+    accountName: string | null;
+    orders: number;
+    filled: number;
+    filledLots: number;
+    positionsClosed: number;
+    realizedPnl: number;
+  }[];
+  fills: number;
+  filledLots: number;
+  avgSlippagePips: number | null;
+  avgAbsSlippagePips: number | null;
+  worstSlippagePips: number | null;
+  avgSubmitToFillMs: number | null;
+  partialFills: number;
+  positionsOpen: number;
+  positionsClosed: number;
+  positionsWon: number;
+  realizedPnl: number;
+  unrealizedPnl: number;
+  origin: {
+    createdAt: string;
+    generationSource: string | null;
+    generationCycleId: string | null;
+    generationCandidateId: string | null;
+    generation: number;
+    hypothesisClass: string | null;
+    parentStrategyId: number | null;
+    parentName: string | null;
+    secondParentStrategyId: number | null;
+    versions: number;
+    lastVersionAtUtc: string | null;
+    lastVersionReason: string | null;
+    lifecycleStageEnteredAt: string | null;
+  };
+  sameMarket: {
+    id: number;
+    name: string;
+    status: string;
+    lifecycleStage: string;
+    timeframe: string;
+    sameParent: boolean;
+  }[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class StrategiesService {
   private readonly api = inject(ApiService);
+
+  /** What the strategy has done (signals, orders, fills, P&L), whether it is a sentinel, and its origin. */
+  getFootprint(id: number, days = 90): Observable<ResponseData<StrategyFootprintDto>> {
+    return this.api.get(`/strategy/${id}/footprint?days=${days}`, { silent: true });
+  }
 
   getById(id: number): Observable<ResponseData<StrategyDto>> {
     return this.api.get(`/strategy/${id}`);
@@ -324,6 +394,17 @@ export class StrategiesService {
     return this.api.post(`/strategy/${id}/equity-curve`, body);
   }
 
+  /**
+   * The strategy's lifecycle stage / status transitions, newest first (CONTRACT K1). 404 on engines without the
+   * endpoint — callers treat that as "no history" and keep their fallback.
+   */
+  getLifecycleHistory(
+    id: number,
+    limit = 100,
+  ): Observable<ResponseData<StrategyLifecycleTransitionDto[]>> {
+    return this.api.get(`/strategy/${id}/lifecycle-history?limit=${limit}`);
+  }
+
   /** Captured pre-edit snapshots of a strategy, newest first. */
   getVersions(id: number, limit?: number): Observable<ResponseData<StrategyVersionDto[]>> {
     const q = limit != null ? `?limit=${limit}` : '';
@@ -336,6 +417,18 @@ export class StrategiesService {
    */
   rollbackVersion(strategyId: number, versionId: number): Observable<ResponseData<number>> {
     return this.api.post(`/strategy/${strategyId}/versions/${versionId}/rollback`, {});
+  }
+
+  /**
+   * UI4 operator trace: last evaluation, missing inputs, the checks that held a signal back, Tier-1 / Tier-2
+   * decisions, orders, EA commands, broker deals and the position. Name a signal or an order to trace one chain.
+   */
+  getTrace(
+    id: number,
+    focus?: StrategyTraceFocus | null,
+    limit?: number,
+  ): Observable<ResponseData<StrategyTrace>> {
+    return this.api.get(`/strategy/${id}/trace${traceQuery(focus, limit)}`);
   }
 
   /** Parent/child tree centred on a strategy (depths -5..+5). */

@@ -1,8 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { catchError, map, of, switchMap } from 'rxjs';
+import { catchError, from, map, mergeMap, of, switchMap, toArray } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 
 import { EAAdminService } from '@core/services/ea-admin.service';
@@ -16,6 +23,7 @@ import { MetricCardComponent } from '@shared/components/metric-card/metric-card.
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import { CardSkeletonComponent } from '@shared/components/feedback/card-skeleton.component';
 import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
+import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
 
 import { FleetActionsBarComponent } from '../../components/fleet-actions-bar/fleet-actions-bar.component';
 import { EATradingWindowPanelComponent } from '../../components/ea-trading-window-panel/ea-trading-window-panel.component';
@@ -28,6 +36,8 @@ import {
   fleetStatusOf,
   type FleetStatus,
 } from '../../current-fleet';
+import { verdictTone, wantsHealth } from '../../selfheal/selfheal.logic';
+import { assertEnvelopeOk, loadErrorMessage } from '@core/api/load-error';
 
 /**
  * 'current' (the default) = every live instance (Active, or ShuttingDown inside the liveness
@@ -60,6 +70,7 @@ const STATUS_RANK: Record<FleetStatus, number> = {
     ChartCardComponent,
     CardSkeletonComponent,
     EmptyStateComponent,
+    ErrorStateComponent,
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -80,35 +91,27 @@ const STATUS_RANK: Record<FleetStatus, number> = {
       <!-- Phase-3A: fleet bulk-ops bar above the per-instance grid -->
       <app-fleet-actions-bar (commandQueued)="onFleetCommandQueued($event)" />
 
-      <!-- Engine-wide fleet config row: trading window + pending-signal
-           re-validation + spread-pad master. Auto-fit grid (stacks on narrow). -->
-      <div class="fleet-config-row">
-        <!-- Fleet-wide trading window — auto-rejects signals + optionally
-             flattens positions at window exit. UTC-clock, fleet-scoped. -->
-        <app-ea-trading-window-panel />
-
-        <!-- Engine-wide pending-signal re-validation — park LLM recs whose
-             entry is far from market and re-validate when price returns. -->
-        <app-ea-pending-signal-reval-panel />
-
-        <!-- Engine-wide master for SpreadPadder — AND-ed with each account's
-             per-EA toggle on the EA detail page. -->
-        <app-ea-spread-pad-master-panel />
-
-        <!-- Single-source candle guard — designate which instance streams each
-             symbol's candles so cross-broker feeds can't collide into dup bars. -->
-        <app-ea-candle-source-panel />
-      </div>
-
       @if (loading()) {
         <app-card-skeleton [lines]="6" />
+      } @else if (fleetError() && instances().length === 0) {
+        <app-error-state
+          title="Could not load the EA fleet"
+          [message]="fleetError()"
+          retryLabel="Retry"
+          (retry)="retryFleet()"
+        />
       } @else if (instances().length > 0) {
+        @if (fleetError(); as err) {
+          <p class="note" role="alert">
+            Could not refresh the fleet: {{ err }} Showing the last successful read; retrying every
+            30 s.
+          </p>
+        }
         <!-- Fleet status as stat tiles.  With a handful of instances the
              status split is usually one-sided (a single-slice donut says
              nothing), so the counts are the chart.  Dots only colour a
              non-zero count that means something; zero stays neutral. -->
         <div class="tiles tiles-6" aria-label="Fleet status">
-          <app-metric-card label="Registered" [value]="instances().length" format="number" />
           <app-metric-card
             label="Active"
             [value]="activeCount()"
@@ -121,11 +124,14 @@ const STATUS_RANK: Record<FleetStatus, number> = {
             format="number"
             [dotColor]="dotFor(idleCount(), '#FF9500')"
           />
+          <!-- Most Disconnected rows are old registrations an EA replaced long ago; only the
+               ones still in the current fleet colour the tile. -->
           <app-metric-card
             label="Disconnected"
             [value]="disconnectedCount()"
             format="number"
-            [dotColor]="dotFor(disconnectedCount(), '#FF3B30')"
+            [dotColor]="dotFor(currentDisconnectedCount(), '#FF3B30')"
+            [caption]="currentDisconnectedCount() + ' in the current fleet'"
           />
           <!-- Finished registrations, not a problem: grey whatever the count. -->
           <app-metric-card
@@ -135,6 +141,7 @@ const STATUS_RANK: Record<FleetStatus, number> = {
             [dotColor]="neutralDot"
           />
           <app-metric-card label="Live accounts" [value]="uniqueAccounts().size" format="number" />
+          <app-metric-card label="Registered" [value]="instances().length" format="number" />
         </div>
 
         <div class="tiles tiles-4" aria-label="Symbol coverage">
@@ -162,13 +169,10 @@ const STATUS_RANK: Record<FleetStatus, number> = {
           />
         </div>
 
-        <app-chart-card
-          title="Symbols owned per live EA"
-          subtitle="How the {{ uniqueOwnedSymbols().size }} unique symbols are distributed"
-          [options]="symbolsPerEAOptions()"
-          height="260px"
-        />
-
+        <h2 class="section-title">
+          Instances
+          <span class="section-hint">Open one for its health, commands, settings and logs</span>
+        </h2>
         <!-- Toolbar -->
         <div class="toolbar">
           <input
@@ -225,9 +229,16 @@ const STATUS_RANK: Record<FleetStatus, number> = {
                     <span class="status-dot" [attr.data-status]="statusOf(i)"></span>
                     <h4 [title]="i.instanceId">{{ i.instanceId }}</h4>
                   </div>
-                  <span class="pill" [attr.data-status]="statusOf(i)">{{
-                    statusLabel(statusOf(i))
-                  }}</span>
+                  <span class="head-pills">
+                    @if (healthOf(i); as h) {
+                      <span class="health-pill" [attr.data-tone]="h.tone" [title]="h.title">{{
+                        h.verdict
+                      }}</span>
+                    }
+                    <span class="pill" [attr.data-status]="statusOf(i)">{{
+                      statusLabel(statusOf(i))
+                    }}</span>
+                  </span>
                 </header>
                 <dl class="info">
                   <div>
@@ -316,6 +327,7 @@ const STATUS_RANK: Record<FleetStatus, number> = {
               <thead>
                 <tr>
                   <th>Status</th>
+                  <th>Health</th>
                   <th>Instance</th>
                   <th>Account</th>
                   <th class="num">Equity</th>
@@ -339,6 +351,15 @@ const STATUS_RANK: Record<FleetStatus, number> = {
                       <span class="pill" [attr.data-status]="statusOf(i)">
                         {{ statusLabel(statusOf(i)) }}
                       </span>
+                    </td>
+                    <td>
+                      @if (healthOf(i); as h) {
+                        <span class="health-pill" [attr.data-tone]="h.tone" [title]="h.title">{{
+                          h.verdict
+                        }}</span>
+                      } @else {
+                        <span class="muted">—</span>
+                      }
                     </td>
                     <td class="mono name" [title]="i.instanceId">{{ i.instanceId }}</td>
                     <td class="mono">{{ i.tradingAccountId }}</td>
@@ -491,6 +512,13 @@ const STATUS_RANK: Record<FleetStatus, number> = {
           </section>
         }
 
+        <app-chart-card
+          title="Symbols owned per live EA"
+          subtitle="How the {{ uniqueOwnedSymbols().size }} unique symbols are distributed"
+          [options]="symbolsPerEAOptions()"
+          height="260px"
+        />
+
         <p class="note">
           Dead EAs mark their symbols <code>DATA_UNAVAILABLE</code> after ~60s without a heartbeat.
           Symbols are reassigned automatically when a new EA registers.
@@ -501,6 +529,30 @@ const STATUS_RANK: Record<FleetStatus, number> = {
           description="Register an Expert Advisor from MT5 to populate this view."
         />
       }
+
+      <h2 class="section-title">
+        Fleet-wide settings
+        <span class="section-hint">Engine-wide; each applies to every EA instance</span>
+      </h2>
+      <!-- Engine-wide fleet config row: trading window + pending-signal
+           re-validation + spread-pad master. Auto-fit grid (stacks on narrow). -->
+      <div class="fleet-config-row">
+        <!-- Fleet-wide trading window — auto-rejects signals + optionally
+             flattens positions at window exit. UTC-clock, fleet-scoped. -->
+        <app-ea-trading-window-panel />
+
+        <!-- Engine-wide pending-signal re-validation — park LLM recs whose
+             entry is far from market and re-validate when price returns. -->
+        <app-ea-pending-signal-reval-panel />
+
+        <!-- Engine-wide master for SpreadPadder — AND-ed with each account's
+             per-EA toggle on the EA detail page. -->
+        <app-ea-spread-pad-master-panel />
+
+        <!-- Single-source candle guard — designate which instance streams each
+             symbol's candles so cross-broker feeds can't collide into dup bars. -->
+        <app-ea-candle-source-panel />
+      </div>
     </div>
   `,
   styles: [
@@ -542,7 +594,7 @@ const STATUS_RANK: Record<FleetStatus, number> = {
          column when neither will fit at min width. */
       .fleet-config-row {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
         gap: var(--space-3);
         align-items: stretch;
       }
@@ -577,33 +629,60 @@ const STATUS_RANK: Record<FleetStatus, number> = {
         color: var(--text-tertiary);
         font-size: var(--text-xs);
       }
-      .view-toggle {
+      /* Segmented toggles (view mode, coverage filter): house .seg look. */
+      .view-toggle,
+      .cov-filter {
         display: inline-flex;
+        gap: 2px;
+        padding: 3px;
         background: var(--bg-tertiary);
-        border-radius: var(--radius-sm);
-        overflow: hidden;
-        border: 1px solid var(--border);
+        border-radius: var(--radius-full);
       }
-      .view-toggle button {
-        height: 36px;
-        padding: 0 var(--space-3);
-        background: transparent;
+      .view-toggle button,
+      .cov-filter button {
         border: none;
+        background: transparent;
+        color: var(--text-secondary);
+        font: inherit;
         font-size: var(--text-xs);
         font-weight: var(--font-medium);
-        color: var(--text-secondary);
+        padding: 5px 12px;
+        border-radius: var(--radius-full);
         cursor: pointer;
+        white-space: nowrap;
       }
-      .view-toggle button.active {
+      .view-toggle button:hover,
+      .cov-filter button:hover {
+        color: var(--text-primary);
+      }
+      .view-toggle button.active,
+      .cov-filter button.active {
         background: var(--bg-primary);
         color: var(--text-primary);
         box-shadow: var(--shadow-sm);
+      }
+      .section-title {
+        margin: var(--space-2) 0 calc(-1 * var(--space-2));
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--border);
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 4px var(--space-3);
+        font-size: var(--text-base);
+        font-weight: var(--font-semibold);
+        color: var(--text-primary);
+      }
+      .section-hint {
+        font-size: var(--text-xs);
+        font-weight: 400;
+        color: var(--text-tertiary);
       }
 
       /* Cards grid */
       .grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
         gap: var(--space-3);
       }
       .card.clickable {
@@ -692,6 +771,32 @@ const STATUS_RANK: Record<FleetStatus, number> = {
       }
       .status-dot[data-status='Disconnected'] {
         background: var(--loss);
+      }
+      .head-pills {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .health-pill {
+        font-size: var(--text-xs);
+        padding: 2px 8px;
+        border-radius: var(--radius-full);
+        font-weight: var(--font-semibold);
+        background: rgba(120, 120, 128, 0.14);
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+      .health-pill[data-tone='ok'] {
+        background: rgba(52, 199, 89, 0.14);
+        color: var(--tone-green);
+      }
+      .health-pill[data-tone='warn'] {
+        background: rgba(255, 149, 0, 0.14);
+        color: var(--tone-amber);
+      }
+      .health-pill[data-tone='bad'] {
+        background: rgba(255, 59, 48, 0.14);
+        color: var(--tone-red);
       }
       .pill {
         padding: 2px 8px;
@@ -880,25 +985,6 @@ const STATUS_RANK: Record<FleetStatus, number> = {
       }
       .cov-filter {
         margin-left: auto;
-        display: inline-flex;
-        background: var(--bg-tertiary);
-        border-radius: var(--radius-sm);
-        overflow: hidden;
-        border: 1px solid var(--border);
-      }
-      .cov-filter button {
-        height: 30px;
-        padding: 0 var(--space-3);
-        background: transparent;
-        border: none;
-        font-size: 11px;
-        font-weight: var(--font-medium);
-        color: var(--text-secondary);
-        cursor: pointer;
-      }
-      .cov-filter button.active {
-        background: var(--bg-primary);
-        color: var(--text-primary);
       }
       /* Collapsed: the preview rows fit without scrolling, so nothing is
          clipped silently.  Expanded: cap the height and scroll — the footer
@@ -965,9 +1051,10 @@ export class EAInstancesPageComponent {
    */
   private readonly resource = createPolledResource(
     () =>
+      // No catchError: a failed read reaches `.error()` — it used to become [] and read as
+      // "No EA instances registered" (the whole fleet gone) during an engine outage.
       this.admin.listFleet().pipe(
-        map((r) => r.data ?? []),
-        catchError(() => of([] as EAFleetItem[])),
+        map((r) => assertEnvelopeOk(r, 'The engine refused the fleet list request.').data ?? []),
       ),
     {
       // Push-driven: the interval is only a fallback for a missed
@@ -976,6 +1063,60 @@ export class EAInstancesPageComponent {
       refreshOn: ['positionOpened', 'positionClosed', 'orderFilled', 'emergencyFlatten'],
     },
   );
+
+  /**
+   * The engine's health verdict per row (self-heal C7 `health`). One request per recent instance
+   * (heartbeat in the last 7 days, not deregistered), four at a time, once a minute; a row whose
+   * check fails just shows no verdict.
+   */
+  private readonly healthResource = createPolledResource(
+    () => {
+      const now = Date.now();
+      const ids = (this.resource.value() ?? [])
+        .filter((r) => wantsHealth(r, now))
+        .map((r) => r.instanceId)
+        .slice(0, 40);
+      if (ids.length === 0) return of(new Map<string, RowHealth>());
+      return from(ids).pipe(
+        mergeMap(
+          (id) =>
+            this.admin.getHealth(id).pipe(
+              map((r) => (r.status && r.data ? ([id, r.data] as const) : null)),
+              catchError(() => of(null)),
+            ),
+          4,
+        ),
+        toArray(),
+        map((pairs) => {
+          const m = new Map<string, RowHealth>();
+          for (const p of pairs) {
+            if (!p) continue;
+            const [id, h] = p;
+            const worst = h.problems.find((x) => x.severity === 'error') ?? h.problems[0];
+            m.set(id, {
+              verdict: h.verdict,
+              tone: verdictTone(h.verdict),
+              title: worst ? worst.text : 'No problems.',
+            });
+          }
+          return m;
+        }),
+      );
+    },
+    { intervalMs: 60_000, equal: (a, b) => sameHealth(a, b) },
+  );
+
+  /** Refetch verdicts once the fleet list first arrives (the first run saw an empty list). */
+  private healthPrimed = false;
+  private readonly _primeHealth = effect(() => {
+    if (this.healthPrimed || (this.resource.value() ?? []).length === 0) return;
+    this.healthPrimed = true;
+    this.healthResource.refresh();
+  });
+
+  protected healthOf(i: EAFleetItem): RowHealth | null {
+    return this.healthResource.value()?.get(i.instanceId) ?? null;
+  }
 
   /**
    * Phase-3A: refresh the fleet list after a fan-out completes so the
@@ -1065,6 +1206,14 @@ export class EAInstancesPageComponent {
   /** Instances with a live EA behind them — what symbol ownership and coverage are about. */
   readonly liveInstances = computed(() => this.instances().filter((i) => i.status === 'Active'));
   readonly loading = computed(() => this.resource.loading() && this.resource.value() === null);
+  /** Why the last fleet read failed (the engine's words); null while reads succeed. */
+  readonly fleetError = computed(() =>
+    this.resource.error() ? loadErrorMessage(this.resource.error(), 'The fleet read failed.') : null,
+  );
+
+  retryFleet(): void {
+    this.resource.refresh();
+  }
 
   readonly search = signal('');
   readonly statusFilter = signal<StatusFilter>('current');
@@ -1116,6 +1265,12 @@ export class EAInstancesPageComponent {
   readonly disconnectedCount = computed(
     () => this.instances().filter((i) => i.status === 'Disconnected').length,
   );
+  /** Disconnected rows that are still part of the current fleet (see currentFleetIds). */
+  readonly currentDisconnectedCount = computed(() => {
+    const current = this.currentSet();
+    return this.instances().filter((i) => i.status === 'Disconnected' && current.has(i.instanceId))
+      .length;
+  });
   readonly deregisteredCount = computed(
     () => this.instances().filter((i) => this.statusOf(i) === 'Deregistered').length,
   );
@@ -1405,4 +1560,20 @@ export class EAInstancesPageComponent {
     if (!a?.lastSyncedAt) return 'No broker snapshot yet';
     return `Last broker sync: ${new Date(a.lastSyncedAt).toLocaleString()}`;
   }
+}
+
+interface RowHealth {
+  verdict: string;
+  tone: string;
+  title: string;
+}
+
+function sameHealth(a: Map<string, RowHealth> | null, b: Map<string, RowHealth> | null): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.size !== b.size) return false;
+  for (const [k, v] of a) {
+    const w = b.get(k);
+    if (!w || w.verdict !== v.verdict || w.title !== v.title) return false;
+  }
+  return true;
 }

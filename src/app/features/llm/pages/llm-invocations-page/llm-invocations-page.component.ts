@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -14,7 +15,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule, CurrencyPipe, DatePipe, DecimalPipe, SlicePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { catchError, of } from 'rxjs';
+import { Subscription, catchError, of } from 'rxjs';
 
 import { LlmService } from '@core/services/llm.service';
 import {
@@ -30,11 +31,15 @@ import { MetricCardComponent } from '@shared/components/metric-card/metric-card.
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import type { EChartsOption } from 'echarts';
 
+/** Providers billed by a subscription, not per token: the engine attributes $0 to their calls. */
+const SUBSCRIPTION_PROVIDERS: ReadonlySet<string> = new Set(['claudecode', 'codex']);
+
 @Component({
   selector: 'app-llm-invocations-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     CommonModule,
     CurrencyPipe,
     DatePipe,
@@ -300,9 +305,9 @@ import type { EChartsOption } from 'echarts';
         class="detail-dialog"
         aria-labelledby="detail-title"
         (close)="onDetailDialogClose()"
-        (click)="onDetailBackdropClick($event)"
+        (appBackdropClick)="closeDetail()"
       >
-        <article class="detail-card" (click)="$event.stopPropagation()">
+        <article class="detail-card">
           @if (detailLoading()) {
             <header class="detail-head">
               <h3 id="detail-title">Loading invocation…</h3>
@@ -869,19 +874,19 @@ export class LlmInvocationsPageComponent implements OnInit {
   });
 
   /**
-   * Why a non-empty window can cost $0. The claudecode provider runs on the
-   * operator's Claude Code subscription, so the engine attributes $0 to every
-   * call it makes; any other provider at $0 means pricing is not configured.
+   * Why a non-empty window can cost $0. The subscription bridges — claudecode (the operator's Claude
+   * subscription) and codex (their ChatGPT subscription) — attribute $0 to every call they make; any other
+   * provider at $0 means pricing is not configured.
    */
   readonly zeroSpendReason = computed(() => {
     const s = this.summary();
     if (!s) return '';
     const providers = s.byProvider.map((b) => b.label.toLowerCase());
-    const allClaudeCode = providers.length > 0 && providers.every((p) => p === 'claudecode');
-    if (allClaudeCode) return 'claudecode is subscription-billed at $0';
-    if (providers.includes('claudecode')) {
-      return 'claudecode is subscription-billed at $0; other providers have no price configured';
-    }
+    const subscriptions = [...new Set(providers.filter((p) => SUBSCRIPTION_PROVIDERS.has(p)))];
+    const billed = `${subscriptions.join(' and ')} ${subscriptions.length > 1 ? 'are' : 'is'} subscription-billed at $0`;
+    if (providers.length > 0 && providers.every((p) => SUBSCRIPTION_PROVIDERS.has(p)))
+      return billed;
+    if (subscriptions.length > 0) return `${billed}; other providers have no price configured`;
     return 'no per-token price is configured for these providers';
   });
 
@@ -1006,11 +1011,15 @@ export class LlmInvocationsPageComponent implements OnInit {
    * dialog opens immediately with a placeholder frame — better than a half-
    * second of nothing while the network round-trips.
    */
+  /** The detail read in flight; opening another row cancels it so a late answer never lands. */
+  private detailSub: Subscription | null = null;
+
   openDetail(row: LlmInvocationDto): void {
+    this.detailSub?.unsubscribe();
     this.detail.set(null);
     this.detailError.set(null);
     this.detailLoading.set(true);
-    this.llm
+    this.detailSub = this.llm
       .invocationDetail(row.id)
       .pipe(
         catchError((err) => {
@@ -1031,16 +1040,10 @@ export class LlmInvocationsPageComponent implements OnInit {
   }
 
   closeDetail(): void {
+    this.detailSub?.unsubscribe();
     this.detail.set(null);
     this.detailError.set(null);
     this.detailLoading.set(false);
-  }
-
-  /** Native <dialog> backdrop click — target is the dialog itself. */
-  onDetailBackdropClick(event: MouseEvent): void {
-    if (event.target === this.detailDialog()?.nativeElement) {
-      this.closeDetail();
-    }
   }
 
   /** Escape key / programmatic close fires native (close); keep state in sync. */

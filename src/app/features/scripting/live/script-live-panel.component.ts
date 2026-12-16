@@ -63,6 +63,8 @@ import {
   humanize,
   liveModeInfo,
   liveStatusTone,
+  accountTrace,
+  decisionTrace,
   liveFindingHint,
   liveFindingWhere,
   normalizeLiveStatus,
@@ -74,6 +76,8 @@ import {
 import { liveClosedTradesCsv } from '../report/report-csv';
 import { fileStamp, saveBlob } from '../shared/download';
 import { ScriptParityPanelComponent } from './script-parity-panel.component';
+import { LiveVsBacktestPanelComponent } from './live-vs-backtest-panel.component';
+import { ScriptLiveOutputsComponent } from './script-live-outputs.component';
 
 /** Fallback cadence; a live session advances on bar closes, so 15 s is plenty. */
 const POLL_MS = 15_000;
@@ -97,7 +101,13 @@ const STALE_MINUTES = 240;
 @Component({
   selector: 'app-script-live-panel',
   standalone: true,
-  imports: [StrategyReportComponent, EATradeChartModalComponent, ScriptParityPanelComponent],
+  imports: [
+    StrategyReportComponent,
+    EATradeChartModalComponent,
+    ScriptParityPanelComponent,
+    LiveVsBacktestPanelComponent,
+    ScriptLiveOutputsComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="stack">
@@ -178,6 +188,44 @@ const STALE_MINUTES = 240;
             </ul>
           </section>
         }
+        <p class="muted" role="status" aria-atomic="true" aria-label="Execution trace">
+          {{ decisionTrace(l) }}
+        </p>
+        @if (l.entryDecisions?.length || l.accountDecisions?.length || l.corrections?.length) {
+          <details>
+            <summary>Entry decisions, visible account outcomes and corrections</summary>
+            @if (l.omittedEntryDecisions || l.omittedCorrections) {
+              <p>
+                Older records omitted — {{ l.omittedEntryDecisions }} entries and
+                {{ l.omittedCorrections }} corrections.
+              </p>
+            }
+            <ul aria-label="Entry and order history">
+              @for (entry of l.entryDecisions; track $index) {
+                <li>
+                  {{ utcText(entry.recordedUtc) }} · Event {{ entry.sequence }} · {{ entry.kind }} ·
+                  {{ entry.units }} units → {{ entry.lots }} lots before account limits · Price
+                  {{ priceText(entry.price) }} · Stop {{ priceText(entry.stop) }} · Target
+                  {{ priceText(entry.target) }} · {{ entry.outcome }}
+                  @if (entry.signalId) {
+                    · Signal #{{ entry.signalId }}
+                  }
+                </li>
+              }
+              @for (item of l.accountDecisions; track $index) {
+                <li>
+                  {{ accountTrace(item) }}
+                </li>
+              }
+              @for (change of l.corrections; track $index) {
+                <li>
+                  Bar {{ change.openMs }} UTC ms · {{ change.outcome }} · Position
+                  {{ change.before ?? 'unknown' }} → {{ change.after ?? 'unverified' }} units
+                </li>
+              }
+            </ul>
+          </details>
+        }
         <section class="facts" aria-label="Session">
           <div class="fact">
             <span class="fact-label">Last bar</span>
@@ -222,6 +270,20 @@ const STALE_MINUTES = 240;
             }}</span>
             <span class="fact-note">emulator vs bound accounts</span>
           </div>
+          @if (l.portfolio; as p) {
+            <div class="fact" data-testid="live-portfolio-record">
+              <span class="fact-label">Portfolio bars ({{ p.windowDays }} d)</span>
+              <span
+                class="fact-value"
+                [class.loss]="p.holdTimeouts + p.barRevised + p.outOfOrderBars > 0"
+                >{{ p.holdTimeouts + p.barRevised + p.outOfOrderBars }}</span
+              >
+              <span class="fact-note"
+                >{{ p.holdTimeouts }} hold timeout(s) · {{ p.barRevised }} late candle(s) ·
+                {{ p.outOfOrderBars }} out of order</span
+              >
+            </div>
+          }
         </section>
 
         @if (positionFields().length > 0) {
@@ -275,7 +337,11 @@ const STALE_MINUTES = 240;
                       <td class="nowrap">{{ lotsText(p.lots) }}</td>
                       <td>{{ priceText(p.stopLoss) }}</td>
                       <td>{{ priceText(p.takeProfit) }}</td>
-                      <td>{{ p.status || '—' }}</td>
+                      <td>
+                        {{ p.status || '—' }} · Operator · {{ p.protectionStatus }}<br />
+                        Handover stop {{ priceText(p.handoverStop ?? null) }} · target
+                        {{ priceText(p.handoverTarget ?? null) }}
+                      </td>
                       <td class="nowrap">{{ utcText(p.orphanedAtUtc) }}</td>
                     </tr>
                   }
@@ -501,6 +567,18 @@ const STALE_MINUTES = 240;
         <!-- BT-I3 / PE-I2: live fills vs the emulator, and a session reconciled with a backtest. -->
         <app-script-parity-panel [strategyId]="strategyId()" [accountNames]="accountNames()" />
 
+        <!-- U08 / U09: the session's trades against the backtest's expectation, rolling R, slippage. -->
+        <app-live-vs-backtest-panel
+          [strategyId]="strategyId()"
+          [trades]="l.closedTrades"
+          [divergences]="l.divergences"
+          [lifecycleStage]="lifecycleStage()"
+          [lifecycleStageEnteredAt]="lifecycleStageEnteredAt()"
+        />
+
+        <!-- §8a / SS-I7: the session's own plots and drawings; K2 member selector for a portfolio strategy. -->
+        <app-script-live-outputs [strategyId]="strategyId()" />
+
         @if (hasReport()) {
           <app-strategy-report
             [report]="l.report"
@@ -638,7 +716,7 @@ const STALE_MINUTES = 240;
       }
       .facts {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
         gap: var(--space-3);
       }
       .fact {
@@ -685,7 +763,7 @@ const STALE_MINUTES = 240;
       }
       .kv {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
         gap: var(--space-2) var(--space-5);
         margin: var(--space-2) 0 0;
       }
@@ -854,6 +932,9 @@ export class ScriptLivePanelComponent {
   private readonly executionApi = inject(StrategyExecutionService);
 
   readonly strategyId = input.required<number>();
+  /** The strategy's lifecycle stage and when it entered it (U09 milestones); optional. */
+  readonly lifecycleStage = input<string | null>(null);
+  readonly lifecycleStageEnteredAt = input<string | null>(null);
   /** The strategy's engine symbol / timeframe, for the trade chart; the live report's are the fallback. */
   readonly symbol = input<string | null>(null);
   readonly timeframe = input<string | null>(null);
@@ -905,6 +986,8 @@ export class ScriptLivePanelComponent {
     return null;
   });
 
+  readonly accountTrace = accountTrace;
+  readonly decisionTrace = decisionTrace;
   readonly tone = computed(() => liveStatusTone(this.live()?.status ?? ''));
 
   private readonly report = computed(() => normalizeStrategyReport(this.live()?.report ?? null));

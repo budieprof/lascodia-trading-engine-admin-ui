@@ -28,19 +28,37 @@ RUN if [ -n "$BUILD_SHA" ] || [ -n "$BUILD_TIME" ]; then \
 RUN npm run build -- --configuration production
 
 # ─── Stage 2: runtime ────────────────────────────────────────────
-FROM nginx:1.27-alpine
+# Unprivileged nginx (uid 101, listens on 8080): nothing in the container runs as root (gaps program security,
+# Trivy DS-0002 / triage T-2 closed). PORT CHANGE: the staging image now serves :8080, not :80 — map it with
+# `docker run -p 80:8080 …` (or point the staging proxy at :8080).
+# 1.30 = the current stable line. 1.28 reached end of life and its tag stopped being rebuilt (last 2026-02-23), which
+# left the image on Alpine 3.23.3 / nginx 1.28.2 with ~90 fixable HIGH/CRITICAL CVEs (security scans red).
+FROM nginxinc/nginx-unprivileged:1.31-alpine
+# Upstream rebuilds the tag only every few weeks: take the security fixes published since, then drop back to the
+# unprivileged user. nginx itself comes from nginx.org's repo (pinned to the exact version in /etc/apk/world, repo
+# removed after install), so a plain `apk upgrade` never moves it: lift the pins and upgrade against that repo again.
+# Its signing key ships in the base image (/etc/apk/keys/nginx_signing.rsa.pub), so packages stay signature-checked.
+USER root
+RUN sed -i -E 's/^(nginx[a-z0-9-]*)=.*/\1/' /etc/apk/world \
+ && apk upgrade --no-cache \
+      -X "https://nginx.org/packages/alpine/v$(cut -d. -f1,2 /etc/alpine-release)/main" \
+ && nginx -v
+USER 101
 WORKDIR /usr/share/nginx/html
 
-# Clear nginx defaults and drop in our SPA-friendly config.
-RUN rm -rf ./*
+# The base image's default site listens on 8080 already; ours replaces it.
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist/lascodia-admin/browser/ ./
+COPY docker/security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY --from=build --chown=101:101 /app/dist/lascodia-admin/browser/ ./
+# A bundle without its shell is not a release.
+RUN test -f /usr/share/nginx/html/index.html
 
 # Allow runtime override of API base URL. The entrypoint writes /usr/share/nginx/html/config.json
-# from the API_BASE_URL env var (falls back to the bundled public/config.json).
-COPY docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+# from the API_BASE_URL env var (falls back to the bundled public/config.json) — the html directory is owned by
+# uid 101 above, so it can, without root.
+COPY --chmod=0755 docker/entrypoint.sh /entrypoint.sh
 
-EXPOSE 80
+USER 101
+EXPOSE 8080
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["nginx", "-g", "daemon off;"]

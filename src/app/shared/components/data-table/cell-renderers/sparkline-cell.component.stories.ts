@@ -17,7 +17,7 @@ import {
   selector: 'app-sparkline-story-host',
   standalone: true,
   imports: [SparklineCellComponent],
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div [style.width]="width" [style.height.px]="32">
       <app-sparkline-cell #cell />

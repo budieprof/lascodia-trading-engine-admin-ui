@@ -25,6 +25,7 @@ import type {
 } from '@core/api/scripting.types';
 import { ScriptingService, toScriptingError } from '@core/services/scripting.service';
 import { StrategiesService } from '@core/services/strategies.service';
+import { ScriptStrategyService } from '../../api/script-strategy.service';
 import { StrategyExecutionService } from '../../api/strategy-execution.service';
 import { EXITS_NEVER_BLOCKED, POLICY_DESCRIPTIONS } from '../../execution/execution.model';
 import {
@@ -139,13 +140,17 @@ type SideTab = 'inputs' | 'properties';
         />
       </div>
       <div class="col-side">
-        <div class="side-tabs" role="tablist">
+        <div class="side-tabs" role="tablist" aria-label="Script settings">
           <button
             type="button"
             role="tab"
             class="side-tab"
+            (keydown)="tabKey($event)"
+            [id]="tabGroupId + '-inputs'"
+            [attr.aria-controls]="tabGroupId + '-panel'"
             [class.is-active]="tab() === 'inputs'"
             [attr.aria-selected]="tab() === 'inputs'"
+            [attr.tabindex]="tab() === 'inputs' ? 0 : -1"
             (click)="tab.set('inputs')"
           >
             Inputs
@@ -157,15 +162,26 @@ type SideTab = 'inputs' | 'properties';
             type="button"
             role="tab"
             class="side-tab"
+            (keydown)="tabKey($event)"
+            [id]="tabGroupId + '-properties'"
+            [attr.aria-controls]="tabGroupId + '-panel'"
             [class.is-active]="tab() === 'properties'"
             [attr.aria-selected]="tab() === 'properties'"
+            [attr.tabindex]="tab() === 'properties' ? 0 : -1"
             (click)="tab.set('properties')"
           >
             Properties
           </button>
         </div>
 
-        <div class="side-body" [class.is-spacious]="spacious()">
+        <div
+          class="side-body"
+          [class.is-spacious]="spacious()"
+          role="tabpanel"
+          tabindex="0"
+          [id]="tabGroupId + '-panel'"
+          [attr.aria-labelledby]="tabGroupId + '-' + tab()"
+        >
           @switch (tab()) {
             @case ('inputs') {
               @if (showingStaleInputs()) {
@@ -188,6 +204,15 @@ type SideTab = 'inputs' | 'properties';
                 <label class="policy-label" for="script-execution-policy">Execution policy</label>
                 @if (strategy()) {
                   <span class="chip chip-accent">{{ draft().executionPolicy }}</span>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    [disabled]="checkingOwnership()"
+                    (click)="previewOwnership()"
+                  >
+                    Check positions before replacing
+                  </button>
+                  <p role="status" style="white-space: pre-line">{{ ownershipNote() }}</p>
                   <button
                     type="button"
                     class="btn btn-ghost btn-sm"
@@ -305,6 +330,7 @@ type SideTab = 'inputs' | 'properties';
       }
       .side-tabs {
         display: flex;
+        flex-wrap: wrap;
         gap: 2px;
         border-bottom: 1px solid var(--border);
       }
@@ -318,6 +344,11 @@ type SideTab = 'inputs' | 'properties';
         font-size: 13px;
         font-weight: 500;
         cursor: pointer;
+      }
+      .side-body:focus-visible,
+      .side-tab:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
       }
       .side-tab.is-active {
         color: var(--accent);
@@ -391,6 +422,8 @@ type SideTab = 'inputs' | 'properties';
   ],
 })
 export class ScriptAuthoringComponent {
+  private static nextTabId = 0;
+  readonly tabGroupId = 'pine-authoring-' + ++ScriptAuthoringComponent.nextTabId;
   /** The script being written (owned by the form, two-way). */
   readonly draft = model<ScriptDraft>(draftFor(null));
   /** The strategy being edited; null when creating. */
@@ -414,6 +447,65 @@ export class ScriptAuthoringComponent {
   private readonly scripting = inject(ScriptingService);
   private readonly strategies = inject(StrategiesService);
   private readonly execution = inject(StrategyExecutionService);
+  private readonly sessions = inject(ScriptStrategyService);
+  readonly checkingOwnership = signal(false);
+  readonly ownershipNote = linkedSignal({
+    source: () => this.strategy()?.id,
+    computation: (): string => '',
+  });
+
+  async previewOwnership(): Promise<void> {
+    const id = this.strategy()?.id;
+    if (!id || this.checkingOwnership()) return;
+    this.checkingOwnership.set(true);
+    this.ownershipNote.set('Checking the saved session…');
+    try {
+      const response = await firstValueFrom(this.sessions.getLiveStatus(id));
+      if (id !== this.strategy()?.id) return;
+      const live = response.data;
+      if (
+        !isOk(response) ||
+        !live ||
+        !Array.isArray(live.openTrades) ||
+        !Array.isArray(live.pendingOrders) ||
+        !Array.isArray(live.orphanedPositions)
+      )
+        throw new Error('Unavailable session');
+      this.ownershipNote.set(
+        [
+          'Emulator (' +
+            live.mode +
+            ') · ' +
+            live.openTrades.length +
+            ' open trade(s), ' +
+            live.pendingOrders.length +
+            ' pending order(s).',
+          'Prior-version account positions reported · ' + live.orphanedPositions.length,
+          ...live.orphanedPositions.map(
+            (p) =>
+              p.symbol +
+              ' ' +
+              p.direction +
+              ' ' +
+              (p.lots ?? 'unknown') +
+              ' lots · stop ' +
+              (p.stopLoss ?? 'unknown') +
+              ' · target ' +
+              (p.takeProfit ?? 'unknown'),
+          ),
+          'Confirm account ownership and protection separately. Replacing the script starts a new warm-up. ' +
+            'Prior-version positions can remain open. Unmatched paper trades close as WarmupCloseOut.',
+        ].join('\n'),
+      );
+    } catch {
+      if (id === this.strategy()?.id)
+        this.ownershipNote.set(
+          'Position information unavailable. Check ownership and protection before replacing the script.',
+        );
+    } finally {
+      this.checkingOwnership.set(false);
+    }
+  }
   private readonly dialogs = inject(ScriptDialogService);
   private readonly autosaver = new DraftAutosaver();
 
@@ -477,6 +569,29 @@ export class ScriptAuthoringComponent {
   }
 
   readonly tab = signal<SideTab>('inputs');
+
+  tabKey(event: KeyboardEvent): void {
+    let index: number;
+    switch (event.key) {
+      case 'Home':
+        index = 0;
+        break;
+      case 'End':
+        index = 1;
+        break;
+      case 'ArrowRight':
+      case 'ArrowLeft':
+        index = this.tab() === 'inputs' ? 1 : 0;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    this.tab.set(index ? 'properties' : 'inputs');
+    const list = (event.currentTarget as HTMLButtonElement).closest('[role="tablist"]');
+    const tabs = list?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    tabs?.[index]?.focus();
+  }
   readonly phase = signal<'idle' | 'validating' | 'saving'>('idle');
   readonly message = signal<string | null>(null);
   /** The latest compile applied to the editor's text. */
@@ -609,12 +724,32 @@ export class ScriptAuthoringComponent {
         return null;
       }
       this.submitCompile = result;
-      // Overrides are cleaned here, at save time only (PE-04).
-      const inputs = inputOverrides(
-        result.inputs,
-        resolveInputValues(result.inputs, this.draft().inputs),
-      );
-      return { ...this.draft(), inputs };
+      const draft = this.draft();
+      const requested = draft.inputs ?? {};
+      const prior = this.base().inputs ?? {};
+      const effective = resolveInputValues(result.inputs, requested);
+      const show = (value: unknown) => (value === undefined ? '—' : JSON.stringify(value));
+      const changes: string[] = [];
+      for (const key of new Set([...Object.keys(prior), ...Object.keys(requested)])) {
+        const before = show(prior[key]);
+        const wanted = show(requested[key]);
+        const after = Object.hasOwn(effective, key) ? show(effective[key]) : 'removed';
+        if (wanted !== after || (Object.hasOwn(prior, key) && before !== after))
+          changes.push(key + '  ' + before + ' → ' + wanted + ' → ' + after);
+      }
+      if (changes.length) {
+        const accepted = await this.dialogs.confirm({
+          title: 'Review changed strategy inputs',
+          message: ['Saved → requested → effective', ...changes].join('\n'),
+          confirmLabel: 'Use these values',
+          tone: 'danger',
+        });
+        if (!accepted || draft !== this.draft()) {
+          this.message.set('Review the changed inputs before saving.');
+          return null;
+        }
+      }
+      return { ...draft, inputs: inputOverrides(result.inputs, effective) };
     } finally {
       this.phase.set('idle');
     }
@@ -651,6 +786,12 @@ export class ScriptAuthoringComponent {
     expectedRevision: string | null,
     resolveConflicts: boolean,
   ): Promise<boolean> {
+    if (!expectedRevision?.trim()) {
+      this.message.set(
+        'The saved script revision is missing. Keep this draft and reload the saved version before applying your changes.',
+      );
+      return false;
+    }
     this.phase.set('saving');
     try {
       const saved = await firstValueFrom(
@@ -658,13 +799,13 @@ export class ScriptAuthoringComponent {
           source: draft.source,
           inputs: draft.inputs,
           ...(changeReason?.trim() ? { changeReason: changeReason.trim() } : {}),
-          ...(expectedRevision ? { expectedScriptRevision: expectedRevision } : {}),
+          expectedScriptRevision: expectedRevision.trim(),
         }),
       );
       this.base.set({
         source: draft.source,
         inputs: draft.inputs,
-        revision: saved.scriptRevision ?? expectedRevision,
+        revision: saved.scriptRevision ?? null,
       });
       this.forgetLocalDraft();
       return true;

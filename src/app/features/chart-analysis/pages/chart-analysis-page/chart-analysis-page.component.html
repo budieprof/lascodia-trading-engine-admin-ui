@@ -26,7 +26,7 @@
           appModalA11y
           [appModalA11yTrap]="false"
           (dismiss)="symbolMenuOpen.set(false)"
-          (click)="$event.stopPropagation()"
+          appClickBoundary
         >
           <input
             type="text"
@@ -35,34 +35,96 @@
             aria-label="Search symbol"
             [ngModel]="symbolQuery()"
             (ngModelChange)="symbolQuery.set($event)"
-            (keydown.enter)="pickFirstSymbol()"
+            (keydown.enter)="symbolSearch.pickFirstSymbol()"
             autocomplete="off"
           />
-          @if (symbolClasses().length > 1) {
+          @if (symbolSearch.symbolClasses().length > 1) {
             <div class="symbol-classes" role="group" aria-label="Asset class">
-              <button type="button" [class.on]="!symbolClass()" (click)="symbolClass.set(null)">
+              <button
+                type="button"
+                [class.on]="!symbolSearch.symbolClass()"
+                (click)="symbolSearch.symbolClass.set(null)"
+              >
                 All
               </button>
-              @for (c of symbolClasses(); track c) {
-                <button type="button" [class.on]="symbolClass() === c" (click)="symbolClass.set(c)">
-                  {{ assetClassLabel[c] }}
+              @for (c of symbolSearch.symbolClasses(); track c) {
+                <button
+                  type="button"
+                  [class.on]="symbolSearch.symbolClass() === c"
+                  (click)="symbolSearch.symbolClass.set(c)"
+                >
+                  {{ symbolSearch.assetClassLabel[c] }}
                 </button>
               }
             </div>
           }
           <ul class="menu-list">
-            @for (p of filteredSymbols(); track p.symbol) {
+            @for (g of symbolSearch.symbolGroups(); track g.assetClass) {
+              @if (symbolSearch.symbolGroups().length > 1) {
+                <li class="menu-group" role="presentation">
+                  {{ symbolSearch.assetClassLabel[g.assetClass] }}
+                </li>
+              }
+              @for (p of g.rows; track p.key) {
+                <li>
+                  <button
+                    type="button"
+                    class="sym-row"
+                    [class.current]="p.symbol === symbol()"
+                    [class.no-data]="p.hasData === false"
+                    [title]="
+                      p.symbol +
+                      ' — ' +
+                      symbolSearch.symbolDescription(p.symbol, p.description) +
+                      (p.noDataReason ? ' (' + p.noDataReason + ')' : '')
+                    "
+                    (click)="selectSymbol(p.symbol)"
+                  >
+                    <span class="sym-icon">
+                      <app-instrument-icon [symbol]="p.symbol" [assetClass]="p.assetClass" />
+                    </span>
+                    <span class="sym-name">{{ p.symbol }}</span>
+                    <span class="sym-desc"
+                      >{{ symbolSearch.symbolDescription(p.symbol, p.description) }}
+                      @if (p.venue) {
+                        <span class="sym-venue">· {{ p.venue }}</span>
+                      }
+                      @if (p.noDataReason) {
+                        <span class="sym-nodata" data-testid="symbol-no-data"
+                          >· {{ p.noDataReason }}</span
+                        >
+                      }
+                    </span>
+                  </button>
+                </li>
+              }
+            } @empty {
+              <li class="menu-empty">
+                {{
+                  symbolSearch.remoteSearch.loading()
+                    ? 'Searching the catalogue…'
+                    : 'No symbols match.'
+                }}
+              </li>
+            }
+            @if (symbolSearch.remoteSearch.error(); as err) {
+              <li class="menu-empty">Catalogue search failed: {{ err }}</li>
+            } @else if (symbolSearch.remoteSearch.hasMore()) {
               <li>
-                <button type="button" (click)="selectSymbol(p.symbol)">
-                  @if (p.assetClass !== 'Fx') {
-                    <app-instrument-icon [symbol]="p.symbol" [assetClass]="p.assetClass" />
-                  }
-                  <span>{{ p.symbol }}</span>
-                  <span class="muted">{{ p.description }}</span>
+                <button
+                  type="button"
+                  class="sym-more"
+                  [disabled]="symbolSearch.remoteSearch.loading()"
+                  (click)="symbolSearch.remoteSearch.more()"
+                >
+                  Show more ({{ symbolSearch.remoteSearch.rows().length }} of
+                  {{ symbolSearch.remoteSearch.total() }})
                 </button>
               </li>
-            } @empty {
-              <li class="menu-empty">No symbols match.</li>
+            } @else if (
+              symbolSearch.remoteSearch.loading() && symbolSearch.filteredSymbols().length
+            ) {
+              <li class="menu-empty">Searching the catalogue…</li>
             }
           </ul>
         </div>
@@ -84,7 +146,14 @@
         {{ resolutionLabel(resolution()) }}
       </button>
       @if (openMenu() === 'interval') {
-        <div class="tb-menu" role="menu" (click)="$event.stopPropagation()">
+        <div
+          class="tb-menu"
+          role="menu"
+          appClickBoundary
+          appModalA11y
+          [appModalA11yTrap]="false"
+          (dismiss)="openMenu.set(null)"
+        >
           <!-- TradingView's "change interval": any interval the engine can lay out (45, 3h, 2D…). -->
           <label class="tb-menu-field">
             <input
@@ -96,7 +165,6 @@
               [value]="intervalDraft()"
               (input)="intervalDraft.set($any($event.target).value); intervalError.set(null)"
               (keydown.enter)="submitInterval()"
-              (keydown.escape)="openMenu.set(null); $event.preventDefault()"
             />
           </label>
           @if (intervalError(); as err) {
@@ -114,6 +182,9 @@
                   (click)="selectResolution(r.id); openMenu.set(null)"
                 >
                   {{ r.name }}
+                  @if (intervalNote(r.id); as note) {
+                    <span class="sym-nodata" data-testid="interval-note">· {{ note }}</span>
+                  }
                 </button>
                 <button
                   type="button"
@@ -153,12 +224,20 @@
         (click)="toggleMenu('style', $event)"
         [class.open]="openMenu() === 'style'"
         [title]="styleLabel()"
+        [attr.aria-label]="styleLabel()"
         data-testid="style-button"
       >
         <app-chart-icon [name]="style()" [size]="28" />
       </button>
       @if (openMenu() === 'style') {
-        <div class="tb-menu tb-style-menu" role="menu" (click)="$event.stopPropagation()">
+        <div
+          class="tb-menu tb-style-menu"
+          role="menu"
+          appClickBoundary
+          appModalA11y
+          [appModalA11yTrap]="false"
+          (dismiss)="openMenu.set(null)"
+        >
           @for (g of chartStyleGroups; track $index) {
             @if ($index > 0) {
               <div class="tb-menu-sep"></div>
@@ -316,15 +395,23 @@
         (click)="toggleMenu('templates', $event)"
         [class.open]="openMenu() === 'templates'"
         title="Indicator templates"
+        aria-label="Indicator templates"
       >
         <app-chart-icon name="templates" [size]="28" />
       </button>
       @if (openMenu() === 'templates') {
-        <div class="tb-menu" role="menu" (click)="$event.stopPropagation()">
+        <div
+          class="tb-menu"
+          role="menu"
+          appClickBoundary
+          appModalA11y
+          [appModalA11yTrap]="false"
+          (dismiss)="openMenu.set(null)"
+        >
           <button
             type="button"
             class="tb-menu-item"
-            (click)="saveTemplate(); openMenu.set(null)"
+            (click)="layoutActions.saveTemplate(); openMenu.set(null)"
             [disabled]="!active().length"
           >
             <app-chart-icon name="save" [size]="28" /> Save indicator template…
@@ -336,15 +423,33 @@
                 <button
                   type="button"
                   class="tb-menu-item"
-                  (click)="applyTemplate(t); openMenu.set(null)"
+                  (click)="layoutActions.applyTemplate(t); openMenu.set(null)"
                 >
                   {{ t.name }} <span class="tb-hint">{{ t.indicators.length }}</span>
                 </button>
+                @if (symbolClass_(); as cls) {
+                  <!-- US07: open every symbol of this asset class with this template. -->
+                  <button
+                    type="button"
+                    class="tb-menu-x"
+                    [attr.aria-pressed]="classDefault()?.templateId === t.id"
+                    [attr.aria-label]="'Default template for ' + assetClassName[cls]"
+                    [title]="
+                      classDefault()?.templateId === t.id
+                        ? 'The default for ' + assetClassName[cls] + ': click to stop'
+                        : 'Open every ' + assetClassName[cls] + ' symbol with this template'
+                    "
+                    (click)="toggleClassTemplate(t.id, $event)"
+                  >
+                    {{ classDefault()?.templateId === t.id ? '★' : '☆' }}
+                  </button>
+                }
                 <button
                   type="button"
                   class="tb-menu-x"
-                  (click)="removeTemplate(t.id, $event)"
+                  (click)="layoutActions.removeTemplate(t.id, $event)"
                   title="Delete template"
+                  aria-label="Delete template"
                 >
                   <app-chart-icon name="close" [size]="16" />
                 </button>
@@ -353,446 +458,51 @@
           } @else {
             <div class="tb-menu-empty">No saved templates yet.</div>
           }
+          @if (symbolClass_(); as cls) {
+            <!-- US07: the timeframe every symbol of this asset class opens on. -->
+            <button
+              type="button"
+              class="tb-menu-item"
+              [attr.aria-pressed]="classDefault()?.resolution === resolution()"
+              (click)="toggleClassResolution()"
+            >
+              {{ classDefault()?.resolution === resolution() ? '✓ ' : '' }}Open
+              {{ assetClassName[cls] }} on
+              {{ resolutionLabel(resolution()) }}
+            </button>
+          }
         </div>
       }
     </div>
 
     <!-- On-chart data: volume, trades, events, analysis overlays -->
-    <div class="tb-menu-anchor">
-      <button
-        type="button"
-        class="tb-btn"
-        (click)="toggleMenu('overlays', $event)"
-        [class.open]="openMenu() === 'overlays'"
-        [class.active]="overlayCount() > 0"
-        title="Chart overlays"
-        data-testid="overlays-button"
-      >
-        <app-chart-icon name="layers" [size]="28" />
-        @if (overlayCount() > 0) {
-          <span class="tb-badge">{{ overlayCount() }}</span>
-        }
-      </button>
-      @if (openMenu() === 'overlays') {
-        <div class="tb-menu tb-overlays-menu" role="menu" (click)="$event.stopPropagation()">
-          <!-- PR-5: layer groups — show/hide and opacity per group, saved with the layout. -->
-          <app-layer-groups-menu
-            [groups]="layerGroups()"
-            (groupsChange)="layerGroups.set($event)"
-          />
-          <div class="tb-menu-sep"></div>
-          <div class="tb-menu-heading">Data</div>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="showVolume()"
-            (click)="showVolume.set(!showVolume())"
-          >
-            <app-chart-icon name="volume" [size]="28" /> Volume
-          </button>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="showPositions()"
-            (click)="togglePositions()"
-            title="Open positions for the selected account: entry, SL and TP lines"
-          >
-            <app-chart-icon name="trades" [size]="28" /> Open positions
-          </button>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="showOrders()"
-            (click)="toggleOrders()"
-            title="Pending orders for the selected account: limit/stop price and O·SL / O·TP lines"
-          >
-            <app-chart-icon name="trades" [size]="28" /> Pending orders
-          </button>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="showOverlays()"
-            (click)="toggleOverlays()"
-            title="Trade-signal markers and martingale rungs"
-          >
-            <app-chart-icon name="trades" [size]="28" /> Signals
-          </button>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="showClosedTrades()"
-            (click)="showClosedTrades.set(!showClosedTrades())"
-            title="Entry and exit fills of this symbol's closed trades for the selected account (paper in purple)"
-          >
-            <app-chart-icon name="trades" [size]="28" /> Closed trades
-          </button>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="showTradeTimeline()"
-            (click)="showTradeTimeline.set(!showTradeTimeline())"
-            [title]="
-              tradeTimelineInfo() ??
-              'The chart strategy\'s trades on one timeline: backtest, live session, paper and account fills, each with its slippage'
-            "
-            data-testid="toggle-trade-timeline"
-          >
-            <app-chart-icon name="trades" [size]="28" /> Trade timeline
-          </button>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="showWatchMarks()"
-            (click)="showWatchMarks.set(!showWatchMarks())"
-            title="This symbol's watches and monitors: their fired, step and called-off marks and their price lines"
-            data-testid="toggle-watch-marks"
-          >
-            <app-chart-icon name="alert" [size]="28" /> Watches &amp; monitors
-          </button>
-          @if (showPositions() || showOrders()) {
-            <button
-              type="button"
-              class="tb-menu-item tb-check"
-              [class.on]="fitTradeLines()"
-              (click)="fitTradeLines.set(!fitTradeLines())"
-              title="Keep every position and order line in view (off: a distant target no longer squashes the candles)"
-            >
-              <app-chart-icon name="trades" [size]="28" /> Fit trade lines
-            </button>
-          }
-          <div class="tb-menu-row">
-            <button
-              type="button"
-              class="tb-menu-item tb-check"
-              [class.on]="showEvents()"
-              (click)="toggleEvents()"
-              title="Economic events on the time axis"
-            >
-              <app-chart-icon name="calendar" [size]="28" /> Economic events
-            </button>
-            @if (showEvents()) {
-              <button
-                type="button"
-                class="tb-chip"
-                (click)="cycleEventImpact()"
-                title="Minimum impact shown"
-              >
-                {{ minEventImpact() }}+
-              </button>
-              <button
-                type="button"
-                class="tb-chip"
-                [class.on]="showBlackout()"
-                [attr.aria-pressed]="showBlackout()"
-                (click)="showBlackout.set(!showBlackout())"
-                [title]="blackoutTitle()"
-              >
-                Blackout
-              </button>
-            }
-          </div>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="sessionBreaks()"
-            (click)="sessionBreaks.set(!sessionBreaks())"
-            title="A line where each trading day begins (17:00 New York for FX) on intraday charts"
-          >
-            <app-chart-icon name="calendar" [size]="28" /> Session breaks
-          </button>
-          <div class="tb-menu-sep"></div>
-          <div class="tb-menu-heading">Analysis</div>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="showVolumeProfile()"
-            (click)="showVolumeProfile.set(!showVolumeProfile())"
-          >
-            <app-chart-icon name="volume-profile" [size]="28" /> Volume profile
-          </button>
-          @if (showVolumeProfile()) {
-            <div class="tb-menu-chips">
-              @for (m of volumeProfileModes; track m.id) {
-                <button
-                  type="button"
-                  role="menuitem"
-                  class="tb-chip"
-                  [class.on]="volumeProfileMode() === m.id"
-                  (click)="setVolumeProfileMode(m.id)"
-                  [title]="m.hint"
-                >
-                  {{ m.label }}
-                </button>
-              }
-            </div>
-            <!-- PR-2 / PR-3: naked POCs and the developing POC / value area. -->
-            <div class="tb-menu-chips">
-              <button
-                type="button"
-                role="menuitemcheckbox"
-                class="tb-chip"
-                [class.on]="profileExtras().nakedPocs"
-                [attr.aria-checked]="profileExtras().nakedPocs"
-                (click)="toggleProfileExtra('nakedPocs')"
-                title="POCs of the last 10 finished trading days (or Asia / London / New York sessions) carried right until price trades through them"
-              >
-                Naked POCs
-              </button>
-              @if (volumeProfileMode() !== 'visible') {
-                <button
-                  type="button"
-                  role="menuitemcheckbox"
-                  class="tb-chip"
-                  [class.on]="profileExtras().developing"
-                  [attr.aria-checked]="profileExtras().developing"
-                  (click)="toggleProfileExtra('developing')"
-                  title="Where the POC, VAH and VAL stood bar by bar as each period developed"
-                >
-                  Developing POC / VA
-                </button>
-              }
-            </div>
-          }
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="showSupportResistance()"
-            (click)="showSupportResistance.set(!showSupportResistance())"
-            title="Auto support &amp; resistance from swing pivots"
-          >
-            <app-chart-icon name="sr-levels" [size]="28" /> Support &amp; resistance
-          </button>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="showStructure()"
-            (click)="showStructure.set(!showStructure())"
-            title="Balance range, value area, stop pools, climax/spring/upthrust bars"
-          >
-            <app-chart-icon name="structure" [size]="28" /> Market structure
-          </button>
-          <!-- DR-I11: auto analysis — fitted trendlines, higher-timeframe levels, the zig-zag Fib. -->
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="autoAnalysisOn()"
-            (click)="toggleAutoAnalysis()"
-            title="Trendlines fitted and scored, the next higher timeframe's levels, Fib of the last zig-zag leg"
-          >
-            <app-chart-icon name="sr-levels" [size]="28" /> Auto analysis
-          </button>
-          @if (autoAnalysisOn()) {
-            <div class="tb-menu-chips">
-              @for (l of autoAnalysisLayers; track l.id) {
-                <button
-                  type="button"
-                  role="menuitem"
-                  class="tb-chip"
-                  [class.on]="autoAnalysis()[l.id]"
-                  (click)="toggleAutoLayer(l.id)"
-                  [title]="l.hint"
-                >
-                  {{ l.label }}
-                </button>
-              }
-            </div>
-          }
-          <!-- DR-I8: how the patterns and structure events have behaved on these bars. -->
-          <button
-            type="button"
-            class="tb-menu-item"
-            (click)="openScorecard()"
-            title="Sample size, hit rate, mean R, MFE/MAE net of spread — and export as Pine"
-          >
-            <app-chart-icon name="structure" [size]="28" /> Pattern scorecard…
-          </button>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="deltaOn()"
-            (click)="toggleDelta()"
-            title="Order-flow delta ESTIMATED from OHLCV — no aggressor tape for FX"
-          >
-            <app-chart-icon name="delta" [size]="28" /> Delta (estimated)
-          </button>
-          <!-- Order flow (orderflow/): one broker's DOM and quote stream — labelled as such on the chart. -->
-          <div class="tb-menu-sep"></div>
-          <div class="tb-menu-heading">Order flow</div>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="orderFlow().heatmap"
-            (click)="toggleOrderFlow('heatmap')"
-            title="Liquidity heatmap behind the candles from one broker's MT5 depth of book (kept 7 days)"
-          >
-            <app-chart-icon name="volume-profile" [size]="28" /> Liquidity heatmap (broker DOM)
-          </button>
-          @if (orderFlow().heatmap) {
-            <label
-              class="tb-menu-chips"
-              style="align-items: center; font-size: 12px"
-              title="Heatmap opacity"
-            >
-              Opacity
-              <input
-                type="range"
-                min="0.1"
-                max="1"
-                step="0.05"
-                [value]="orderFlow().heatmapOpacity"
-                (input)="setHeatmapOpacity(+$any($event.target).value)"
-                aria-label="Heatmap opacity"
-              />
-            </label>
-          }
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="orderFlow().cvd"
-            (click)="toggleOrderFlow('cvd')"
-            title="Cumulative tick delta in its own pane: quote up-ticks minus down-ticks (tick rule) — no traded volume exists for spot FX"
-          >
-            <app-chart-icon name="delta" [size]="28" /> Tick delta (CVD)
-          </button>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="orderFlow().footprint"
-            (click)="toggleOrderFlow('footprint')"
-            title="Per-bar tick counts (down × up) per price row with 3:1 diagonal imbalances — zoom in to see it"
-          >
-            <app-chart-icon name="structure" [size]="28" /> Footprint (tick counts)
-          </button>
-          @if (orderFlow().footprint) {
-            <div
-              class="tb-menu-chips"
-              title="Footprint row height (MT5 points; 10 points = 1 pip on a 5-digit pair)"
-            >
-              @for (r of footprintRowChoices; track r.label) {
-                <button
-                  type="button"
-                  role="menuitem"
-                  class="tb-chip"
-                  [class.on]="orderFlow().footprintRowPoints === r.points"
-                  (click)="setFootprintRows(r.points)"
-                  [title]="r.hint"
-                >
-                  {{ r.label }}
-                </button>
-              }
-            </div>
-          }
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="orderFlow().ribbon"
-            (click)="toggleOrderFlow('ribbon')"
-            title="Broker spread (avg, min–max) and ticks per minute in a thin pane; marks bars where liquidity was pulled"
-          >
-            <app-chart-icon name="sr-levels" [size]="28" /> Spread &amp; tick rate
-          </button>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="orderFlow().fills"
-            (click)="toggleOrderFlow('fills')"
-            title="Fills of the accounts in scope at their price, requested vs filled and the slippage"
-          >
-            <app-chart-icon name="alert" [size]="28" /> Fills &amp; slippage
-          </button>
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="orderFlow().trades"
-            (click)="toggleOrderFlow('trades')"
-            data-testid="of-trades"
-            title="Each real trade as a bubble (size = area, colour = aggressor) — only sources with a tape (CME futures, venues); spot FX brokers have none"
-          >
-            <app-chart-icon name="volume-profile" [size]="28" /> Trades (venue tape)
-          </button>
-          @if (orderFlow().trades) {
-            <label
-              class="tb-menu-chips"
-              style="align-items: center; font-size: 12px"
-              title="Hide trades smaller than this (the source's own size unit)"
-            >
-              Min size
-              <input
-                type="number"
-                min="0"
-                step="1"
-                style="width: 72px"
-                [value]="orderFlow().tradeMinSize"
-                (change)="setTradeMinSize(+$any($event.target).value)"
-                aria-label="Minimum trade size"
-              />
-            </label>
-          }
-          <button
-            type="button"
-            class="tb-menu-item tb-check"
-            [class.on]="orderFlow().cmeFlow"
-            (click)="toggleOrderFlow('cmeFlow')"
-            data-testid="of-cme"
-            title="From the real CME futures tape and book (cme-trades / cme-l2): large lots, sweeps / stop runs, iceberg-like levels and absorption, in spot terms (basis-adjusted). Pick a CME source to make the CVD and footprint show the real aggressor delta."
-          >
-            <app-chart-icon name="volume-profile" [size]="28" /> CME order flow (futures)
-          </button>
-          @if (
-            orderFlow().heatmap ||
-            orderFlow().trades ||
-            orderFlow().cmeFlow ||
-            orderFlow().cvd ||
-            orderFlow().footprint
-          ) {
-            <label
-              class="tb-menu-chips"
-              style="align-items: center; font-size: 12px"
-              title="Which market-data source feeds the heatmap, the depth panel and the trades — and, when it is a CME source, the real-delta CVD and footprint (only sources you are entitled to)"
-            >
-              Source
-              <select
-                [value]="isConsolidatedPick() ? 'consolidated' : (orderFlow().sourceId ?? '')"
-                (change)="setOrderFlowSource($any($event.target).value)"
-                aria-label="Market-data source"
-                data-testid="of-source"
-              >
-                <option value="">Automatic</option>
-                <option value="consolidated">
-                  Consolidated — all your sources (spot, base units)
-                </option>
-                @for (src of orderFlowFeed.mdSources() ?? []; track src.sourceId) {
-                  @let refused = orderFlowFeed.sourceNotEntitled(src);
-                  <option [value]="src.sourceId" [disabled]="!!refused">
-                    {{ src.displayName }}{{ refused ? ' — ' + refused : '' }}
-                  </option>
-                }
-              </select>
-            </label>
-            @if (isConsolidatedPick() && consolidatableSources().length > 1) {
-              <div
-                class="tb-menu-chips"
-                style="font-size: 12px; flex-wrap: wrap"
-                role="group"
-                aria-label="Sources in the consolidated heatmap"
-                data-testid="of-consolidated-sources"
-              >
-                @for (src of consolidatableSources(); track src.sourceId) {
-                  <label style="display: inline-flex; align-items: center; gap: 3px">
-                    <input
-                      type="checkbox"
-                      [checked]="consolidatedHas(src.sourceId)"
-                      (change)="toggleConsolidatedSource(src.sourceId)"
-                    />
-                    {{ src.displayName }}
-                  </label>
-                }
-              </div>
-            }
-          }
-        </div>
-      }
-    </div>
+    <app-chart-overlays-menu
+      [open]="openMenu() === 'overlays'"
+      [overlayCount]="overlayCount()"
+      [(showVolume)]="showVolume"
+      [(sessionBreaks)]="sessionBreaks"
+      [(showTradeTimeline)]="showTradeTimeline"
+      [tradeTimelineInfo]="tradeTimelineInfo()"
+      [blackoutTitle]="blackoutTitle()"
+      [deltaOn]="deltaOn()"
+      [autoAnalysis]="autoAnalysis()"
+      [autoAnalysisOn]="autoAnalysisOn()"
+      [autoAnalysisLayers]="autoAnalysisLayers"
+      [footprintRowUnit]="footprintRowUnit()"
+      [footprintRowChoices]="footprintRowChoices()"
+      [orderFlowFeed]="orderFlowFeed"
+      [consolidatableSources]="consolidatableSources()"
+      (menuToggle)="toggleMenu('overlays', $event)"
+      (menuDismiss)="openMenu.set(null)"
+      (eventsToggle)="toggleEvents()"
+      (eventImpactCycle)="cycleEventImpact()"
+      (deltaToggle)="toggleDelta()"
+      (autoAnalysisToggle)="toggleAutoAnalysis()"
+      (autoLayerToggle)="toggleAutoLayer($event)"
+      (scorecard)="openScorecard()"
+      (volumeProfileModePick)="setVolumeProfileMode($event)"
+      (consolidatedSourceToggle)="toggleConsolidatedSource($event)"
+    />
 
     <div class="tb-sep"></div>
 
@@ -801,7 +511,7 @@
       <button
         type="button"
         class="tb-btn tb-text"
-        (click)="openAlertDraft($event)"
+        (click)="alerts.openAlertDraft($event)"
         [class.open]="openMenu() === 'alert'"
         title="Create price alert"
       >
@@ -811,7 +521,10 @@
         <!-- Alerts v2 (SP-02/SP-03): the full alert form — direction, side, frequency, channels, expiry, message. -->
         <div
           class="tb-menu tb-alert-menu"
-          (click)="$event.stopPropagation()"
+          appClickBoundary
+          appModalA11y
+          [appModalA11yTrap]="false"
+          (dismiss)="openMenu.set(null)"
           data-testid="chart-alert-popover"
         >
           <app-chart-alert-form
@@ -819,9 +532,9 @@
             [timeframe]="resolution()"
             [precision]="precision()"
             [lastClose]="bars().at(-1)?.close ?? 0"
-            [presetPrice]="alertPreset()"
-            [draft]="alertDraft()"
-            (saved)="onAlertSaved()"
+            [presetPrice]="alerts.alertPreset()"
+            [draft]="alerts.alertDraft()"
+            (saved)="alerts.onAlertSaved()"
             (cancelled)="openMenu.set(null)"
           />
         </div>
@@ -855,7 +568,7 @@
       type="button"
       class="tb-btn tb-text"
       [class.active]="replayActive()"
-      (click)="replayActive() ? exitReplay() : startReplay()"
+      (click)="replayActive() ? timeNav.exitReplay() : timeNav.startReplay()"
       title="Bar replay"
     >
       <app-chart-icon name="replay" [size]="28" /><span class="tb-label">Replay</span>
@@ -867,25 +580,39 @@
     <button
       type="button"
       class="tb-btn tb-wide"
-      (click)="undo()"
-      [disabled]="!canUndo()"
-      [title]="undoTitle()"
+      (click)="chartUndo.undo()"
+      [disabled]="!chartUndo.canUndo()"
+      [title]="chartUndo.undoTitle()"
+      [attr.aria-label]="chartUndo.undoTitle()"
     >
       <app-chart-icon name="undo" [size]="28" />
     </button>
     <button
       type="button"
       class="tb-btn tb-wide"
-      (click)="redo()"
-      [disabled]="!canRedo()"
-      [title]="redoTitle()"
+      (click)="chartUndo.redo()"
+      [disabled]="!chartUndo.canRedo()"
+      [title]="chartUndo.redoTitle()"
+      [attr.aria-label]="chartUndo.redoTitle()"
     >
       <app-chart-icon name="redo" [size]="28" />
     </button>
-    <button type="button" class="tb-btn tb-wide" (click)="zoomChart(0.7)" title="Zoom in">
+    <button
+      type="button"
+      class="tb-btn tb-wide"
+      (click)="zoomChart(0.7)"
+      title="Zoom in"
+      aria-label="Zoom in"
+    >
       <app-chart-icon name="zoom-in" [size]="28" />
     </button>
-    <button type="button" class="tb-btn tb-wide" (click)="zoomChart(1 / 0.7)" title="Zoom out">
+    <button
+      type="button"
+      class="tb-btn tb-wide"
+      (click)="zoomChart(1 / 0.7)"
+      title="Zoom out"
+      aria-label="Zoom out"
+    >
       <app-chart-icon name="zoom-out" [size]="28" />
     </button>
 
@@ -941,11 +668,19 @@
         (click)="toggleMenu('split', $event)"
         [class.open]="openMenu() === 'split'"
         title="Select layout"
+        aria-label="Select layout"
       >
         <app-chart-icon [name]="'layout-' + splitLayout()" [size]="28" />
       </button>
       @if (openMenu() === 'split') {
-        <div class="tb-menu tb-split-menu tb-right" role="menu" (click)="$event.stopPropagation()">
+        <div
+          class="tb-menu tb-split-menu tb-right"
+          role="menu"
+          appClickBoundary
+          appModalA11y
+          [appModalA11yTrap]="false"
+          (dismiss)="openMenu.set(null)"
+        >
           @for (l of splitLayouts; track l.id) {
             <button
               type="button"
@@ -953,6 +688,7 @@
               [class.selected]="splitLayout() === l.id"
               (click)="setSplitLayout(l.id); openMenu.set(null)"
               [title]="l.panels + 1 + ' chart(s)'"
+              [attr.aria-label]="l.panels + 1 + ' chart(s)'"
             >
               <app-chart-icon [name]="'layout-' + l.id" [size]="28" />
             </button>
@@ -962,19 +698,22 @@
             <div class="tb-menu-sep"></div>
             <label class="tb-menu-field" title="Charts in one link group follow each other">
               Main chart link
-              <select [value]="mainLink()" (change)="setMainLink(+$any($event.target).value)">
+              <select
+                [value]="mainLink()"
+                (change)="linked.setMainLink(+$any($event.target).value)"
+              >
                 <option value="0">None</option>
                 <option value="1">Group 1</option>
                 <option value="2">Group 2</option>
                 <option value="3">Group 3</option>
               </select>
             </label>
-            @for (k of syncKeys; track k.key) {
+            @for (k of linked.syncKeys; track k.key) {
               <button
                 type="button"
                 class="tb-menu-item tb-check"
                 [class.on]="chartSync()[k.key]"
-                (click)="setSync(k.key, !chartSync()[k.key])"
+                (click)="linked.setSync(k.key, !chartSync()[k.key])"
                 [title]="k.title"
               >
                 Sync {{ k.label }}
@@ -1011,19 +750,19 @@
       }
       @if (layoutMenuOpen()) {
         <div class="menu layout-menu">
-          <button type="button" class="menu-action" (click)="newLayout()">
+          <button type="button" class="menu-action" (click)="layoutActions.newLayout()">
             <app-chart-icon name="plus" [size]="18" /> New layout…
           </button>
-          <button type="button" class="menu-action" (click)="renameLayout()">
+          <button type="button" class="menu-action" (click)="layoutActions.renameLayout()">
             <app-chart-icon name="text" [size]="18" /> Rename…
           </button>
-          <button type="button" class="menu-action" (click)="duplicateLayout()">
+          <button type="button" class="menu-action" (click)="layoutActions.duplicateLayout()">
             <app-chart-icon name="save" [size]="18" /> Make a copy…
           </button>
           <button
             type="button"
             class="menu-action"
-            (click)="saveTemplate()"
+            (click)="layoutActions.saveTemplate()"
             [disabled]="!active().length"
           >
             <app-chart-icon name="star" [size]="18" /> Save studies as template…
@@ -1036,7 +775,7 @@
                   <button
                     type="button"
                     [class.active]="l.id === workspace.active().id"
-                    (click)="switchLayout(l.id)"
+                    (click)="layoutActions.switchLayout(l.id)"
                   >
                     <span>{{ l.name }}</span>
                     @if (l.id === workspace.active().id) {
@@ -1047,7 +786,7 @@
                     type="button"
                     class="tree-remove"
                     [attr.aria-label]="'Delete layout ' + l.name"
-                    (click)="removeLayout(l.id, $event)"
+                    (click)="layoutActions.removeLayout(l.id, $event)"
                   >
                     <app-chart-icon name="close" [size]="14" />
                   </button>
@@ -1060,11 +799,17 @@
             <ul class="menu-list">
               @for (t of layoutStore.templates(); track t.id) {
                 <li>
-                  <button type="button" (click)="applyTemplate(t)">
+                  <button type="button" (click)="layoutActions.applyTemplate(t)">
                     <span>{{ t.name }}</span>
                     <span class="muted">{{ t.indicators.length }} studies</span>
                   </button>
-                  <button type="button" class="tree-remove" (click)="removeTemplate(t.id, $event)">
+                  <button
+                    type="button"
+                    class="tree-remove"
+                    (click)="layoutActions.removeTemplate(t.id, $event)"
+                    title="Delete template"
+                    aria-label="Delete template"
+                  >
                     <app-chart-icon name="close" [size]="14" />
                   </button>
                 </li>
@@ -1080,17 +825,19 @@
     <button
       type="button"
       class="tb-btn tb-wide"
-      (click)="toggleFullscreen()"
+      (click)="layoutActions.toggleFullscreen()"
       [class.active]="isFullscreen()"
       title="Fullscreen"
+      aria-label="Fullscreen"
     >
       <app-chart-icon name="fullscreen" [size]="28" />
     </button>
     <button
       type="button"
       class="tb-btn tb-wide"
-      (click)="takeSnapshot()"
+      (click)="layoutActions.takeSnapshot()"
       title="Take a snapshot (PNG)"
+      aria-label="Take a snapshot (PNG)"
     >
       <app-chart-icon name="camera" [size]="28" />
     </button>
@@ -1099,6 +846,7 @@
       class="tb-btn tb-wide"
       (click)="chartSettingsOpen.set(true)"
       title="Chart settings"
+      aria-label="Chart settings"
       data-testid="chart-settings"
     >
       <app-chart-icon name="settings" [size]="28" />
@@ -1111,19 +859,27 @@
         (click)="toggleMenu('more', $event)"
         [class.open]="openMenu() === 'more'"
         title="More"
+        aria-label="More"
         aria-haspopup="menu"
         [attr.aria-expanded]="openMenu() === 'more'"
       >
         <app-chart-icon name="more" [size]="28" />
       </button>
       @if (openMenu() === 'more') {
-        <div class="tb-menu tb-right" role="menu" (click)="$event.stopPropagation()">
+        <div
+          class="tb-menu tb-right"
+          role="menu"
+          appClickBoundary
+          appModalA11y
+          [appModalA11yTrap]="false"
+          (dismiss)="openMenu.set(null)"
+        >
           <button
             type="button"
             role="menuitem"
             class="tb-menu-item"
-            (click)="undo(); openMenu.set(null)"
-            [disabled]="!canUndo()"
+            (click)="chartUndo.undo(); openMenu.set(null)"
+            [disabled]="!chartUndo.canUndo()"
           >
             <app-chart-icon name="undo" [size]="28" /> Undo
           </button>
@@ -1131,8 +887,8 @@
             type="button"
             role="menuitem"
             class="tb-menu-item"
-            (click)="redo(); openMenu.set(null)"
-            [disabled]="!canRedo()"
+            (click)="chartUndo.redo(); openMenu.set(null)"
+            [disabled]="!chartUndo.canRedo()"
           >
             <app-chart-icon name="redo" [size]="28" /> Redo
           </button>
@@ -1157,7 +913,7 @@
             type="button"
             role="menuitem"
             class="tb-menu-item"
-            (click)="toggleFullscreen(); openMenu.set(null)"
+            (click)="layoutActions.toggleFullscreen(); openMenu.set(null)"
           >
             <app-chart-icon name="fullscreen" [size]="28" /> Fullscreen
           </button>
@@ -1165,7 +921,7 @@
             type="button"
             role="menuitem"
             class="tb-menu-item"
-            (click)="takeSnapshot(); openMenu.set(null)"
+            (click)="layoutActions.takeSnapshot(); openMenu.set(null)"
           >
             <app-chart-icon name="camera" [size]="28" /> Take a snapshot
           </button>
@@ -1191,321 +947,18 @@
   </header>
 
   <div class="chart-body" [style.--dock-width.px]="dockWidth()">
-    <!-- Left drawing rail, as on TradingView. -->
-    <nav class="draw-rail" aria-label="Drawing tools">
-      <button
-        type="button"
-        class="rail-tool"
-        [class.active]="tool() === null"
-        (click)="selectTool(null)"
-        title="Cursor (Esc)"
-      >
-        <app-chart-icon name="arrow" [size]="24" />
-      </button>
-      @for (group of toolGroups(); track group.name) {
-        @let current = railTool(group);
-        <div class="rail-slot" [class.open]="railFlyout() === group.name">
-          <button
-            type="button"
-            class="rail-tool"
-            [class.active]="tool() === current.kind"
-            (click)="selectTool(current.kind)"
-            [title]="current.label"
-          >
-            <app-chart-icon [name]="current.kind" [size]="28" />
-          </button>
-          @if (group.tools.length > 1) {
-            <button
-              type="button"
-              class="rail-caret"
-              [class.active]="railGroupActive(group)"
-              (click)="toggleRailFlyout(group.name, $event)"
-              [title]="group.title"
-              [attr.aria-expanded]="railFlyout() === group.name"
-              aria-haspopup="menu"
-            >
-              <app-chart-icon name="chevron-right" [size]="12" />
-            </button>
-          }
-        </div>
-      }
-      <div class="rail-sep"></div>
-      @for (t of railStandalone; track t.kind) {
-        <button
-          type="button"
-          class="rail-tool"
-          [class.active]="tool() === t.kind"
-          (click)="selectTool(t.kind)"
-          [title]="t.label"
-        >
-          <app-chart-icon [name]="t.kind" [size]="28" />
-        </button>
-      }
-      <div class="rail-sep"></div>
-      <div class="rail-slot" [class.open]="magnetMenuOpen()">
-        <button
-          type="button"
-          class="rail-tool"
-          [class.active]="magnet()"
-          (click)="magnet.set(!magnet())"
-          [title]="
-            (magnetStrength() === 'strong' ? 'Strong' : 'Weak') +
-            ' magnet (M) — hold Ctrl/⌘ to invert while drawing'
-          "
-        >
-          <app-chart-icon name="magnet" [size]="28" />
-        </button>
-        <button
-          type="button"
-          class="rail-caret"
-          [class.active]="magnet()"
-          (click)="toggleMagnetMenu($event)"
-          title="Magnet mode"
-          [attr.aria-expanded]="magnetMenuOpen()"
-          aria-haspopup="menu"
-        >
-          <app-chart-icon name="chevron-right" [size]="12" />
-        </button>
-      </div>
-      <button
-        type="button"
-        class="rail-tool"
-        [class.active]="stayInDrawing()"
-        (click)="toggleStayInDrawing()"
-        title="Stay in drawing mode"
-        [attr.aria-pressed]="stayInDrawing()"
-      >
-        <app-chart-icon name="draw-stay" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="rail-tool"
-        [class.active]="drawings.allLocked()"
-        [disabled]="!drawings.visible().length"
-        (click)="drawings.setLockAll(!drawings.allLocked())"
-        [title]="drawings.allLocked() ? 'Unlock all drawings' : 'Lock all drawings'"
-      >
-        <app-chart-icon [name]="drawings.allLocked() ? 'lock' : 'unlock'" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="rail-tool"
-        [class.active]="drawings.hidden()"
-        (click)="drawings.hidden.set(!drawings.hidden())"
-        [title]="drawings.hidden() ? 'Show all drawings' : 'Hide all drawings'"
-      >
-        <app-chart-icon [name]="drawings.hidden() ? 'eye-off' : 'eye'" [size]="28" />
-      </button>
-      <div class="rail-sep"></div>
-      <button
-        type="button"
-        class="rail-tool"
-        [disabled]="!drawings.visible().length"
-        (click)="drawings.clearVisible()"
-        title="Remove all drawings on this chart"
-      >
-        <app-chart-icon name="trash" [size]="28" />
-      </button>
-    </nav>
+    <app-chart-drawing-rail />
 
-    @if (magnetMenuOpen()) {
-      <div
-        class="rail-flyout magnet-menu"
-        [style.top.px]="railFlyoutTop()"
-        role="menu"
-        (click)="$event.stopPropagation()"
-      >
-        <button
-          type="button"
-          class="rail-flyout-item"
-          role="menuitemradio"
-          [class.active]="magnet() && magnetStrength() === 'weak'"
-          (click)="setMagnetStrength('weak')"
-        >
-          <app-chart-icon name="magnet" [size]="28" /><span>Weak Magnet</span>
-        </button>
-        <button
-          type="button"
-          class="rail-flyout-item"
-          role="menuitemradio"
-          [class.active]="magnet() && magnetStrength() === 'strong'"
-          (click)="setMagnetStrength('strong')"
-        >
-          <app-chart-icon name="magnet" [size]="28" /><span>Strong Magnet</span>
-        </button>
-      </div>
-    }
-
-    @if (openRailGroup(); as g) {
-      <div
-        class="rail-flyout"
-        role="menu"
-        [style.top.px]="railFlyoutTop()"
-        (click)="$event.stopPropagation()"
-      >
-        @for (sec of g.sections; track sec.title) {
-          @if (!$first) {
-            <div class="rail-flyout-sep"></div>
-          }
-          <div class="rail-flyout-title">{{ sec.title }}</div>
-          @for (t of sec.tools; track t.kind) {
-            <button
-              type="button"
-              role="menuitem"
-              class="rail-flyout-item"
-              [class.active]="tool() === t.kind"
-              (click)="pickRailTool(g.name, t.kind)"
-            >
-              <span class="icon"><app-chart-icon [name]="t.kind" [size]="28" /></span>
-              <span>{{ t.label }}</span>
-              <!-- DR-I12: star a tool for the Favourites bar. -->
-              <span
-                class="fav-star"
-                role="button"
-                tabindex="-1"
-                [class.on]="favoriteTools.has(t.kind)"
-                [attr.aria-label]="
-                  (favoriteTools.has(t.kind) ? 'Remove from' : 'Add to') + ' favourites'
-                "
-                [title]="favoriteTools.has(t.kind) ? 'Remove from favourites' : 'Add to favourites'"
-                (click)="toggleFavoriteTool(t.kind, $event)"
-                >{{ favoriteTools.has(t.kind) ? '★' : '☆' }}</span
-              >
-            </button>
-          }
-        }
-      </div>
-    }
-
-    <nav class="right-strip" aria-label="Panels">
-      <button
-        type="button"
-        class="strip-btn"
-        [class.active]="watchlistOpen()"
-        (click)="watchlistOpen.set(!watchlistOpen())"
-        title="Watchlist, details and news"
-      >
-        <app-chart-icon name="watchlist" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="strip-btn"
-        [class.active]="sidePane() === 'details'"
-        (click)="openSidePane('details')"
-        title="Symbol details"
-      >
-        <app-chart-icon name="info" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="strip-btn"
-        [class.active]="sidePane() === 'news'"
-        (click)="openSidePane('news')"
-        title="News for this pair"
-      >
-        <app-chart-icon name="news" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="strip-btn"
-        [class.active]="sidePane() === 'calendar'"
-        (click)="openSidePane('calendar')"
-        title="Economic calendar"
-        data-testid="calendar-button"
-      >
-        <app-chart-icon name="calendar" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="strip-btn"
-        [class.active]="chartPanels.open() === 'notes'"
-        (click)="openPanel('notes')"
-        title="Notes and ideas"
-        data-testid="notes-button"
-      >
-        <app-chart-icon name="pencil" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="strip-btn"
-        [class.active]="chartPanels.open() === 'depth'"
-        (click)="openPanel('depth')"
-        title="Broker depth (DOM)"
-        data-testid="depth-button"
-      >
-        <app-chart-icon name="layers" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="strip-btn"
-        [class.active]="chartPanels.open() === 'ladder'"
-        (click)="openPanel('ladder')"
-        title="Price ladder (DOM): trade from the book"
-        data-testid="ladder-button"
-      >
-        <app-chart-icon name="ladder" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="strip-btn"
-        [class.active]="chartPanels.open() === 'multibook'"
-        (click)="openPanel('multibook')"
-        title="Multibook: the consolidated book of every source you may see, with dispersion and source health"
-        data-testid="multibook-button"
-      >
-        <app-chart-icon name="multibook" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="strip-btn"
-        [class.active]="chartPanels.open() === 'sentiment'"
-        (click)="openPanel('sentiment')"
-        title="Sentiment: news pressure and COT positioning"
-        data-testid="sentiment-button"
-      >
-        <app-chart-icon name="delta" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="strip-btn"
-        [class.active]="chartPanels.open() === 'account'"
-        (click)="openPanel('account')"
-        title="Account: positions, orders, signals, paper trades"
-        data-testid="account-button"
-      >
-        <app-chart-icon name="trades" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="strip-btn"
-        [class.active]="sidePane() === 'datawindow'"
-        (click)="openSidePane('datawindow')"
-        title="Data window — every value at the crosshair"
-        data-testid="datawindow-button"
-      >
-        <app-chart-icon name="data-window" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="strip-btn"
-        [class.active]="objectTreeOpen()"
-        (click)="objectTreeOpen.set(!objectTreeOpen())"
-        [disabled]="!drawings.symbolDrawings().length"
-        [title]="'Drawings on this chart (' + drawings.symbolDrawings().length + ')'"
-      >
-        <app-chart-icon name="object-tree" [size]="28" />
-      </button>
-      <button
-        type="button"
-        class="strip-btn"
-        [class.active]="alertManagerOpen()"
-        (click)="toggleAlertManager()"
-        [title]="'Alerts (' + chartAlerts.activeCount() + ' active)'"
-        data-testid="alert-manager-button"
-      >
-        <app-chart-icon name="alert" [size]="28" />
-      </button>
-    </nav>
+    <app-chart-panel-strip
+      [(watchlistOpen)]="watchlistOpen"
+      [(objectTreeOpen)]="objectTreeOpen"
+      [sidePane]="sidePane()"
+      [alertManagerOpen]="alerts.alertManagerOpen()"
+      [showFundamentals]="!!venueInstrument()"
+      (sidePaneToggle)="openSidePane($event)"
+      (panelToggle)="openPanel($event)"
+      (alertManagerToggle)="alerts.toggleAlertManager()"
+    />
     @if (watchlistOpen()) {
       <aside class="watch-dock">
         <div
@@ -1537,75 +990,28 @@
         (contextmenu)="openContextMenu($event)"
         (pointerdown)="drawingMenu.set(null)"
       >
-        <div class="legend" appMeasuredBottom (bottomChange)="legendBottom.set($event)">
-          <div class="legend-title">
-            <strong>{{ symbol() }}</strong>
-            <span class="muted">{{ resolutionLabel(resolution()) }}</span>
-            <span class="market-status" [class]="marketStatus()">
-              <app-chart-icon
-                [name]="
-                  marketStatus() === 'open'
-                    ? 'live'
-                    : marketStatus() === 'closed'
-                      ? 'closed'
-                      : 'warning'
-                "
-                [size]="12"
-              />
-              {{
-                marketStatus() === 'open'
-                  ? 'live'
-                  : marketStatus() === 'closed'
-                    ? 'market closed'
-                    : 'feed stale'
-              }}
-            </span>
-          </div>
-          @if (legend(); as l) {
-            <div class="legend-ohlc" [class.up]="legendUp()" [class.down]="!legendUp()">
-              <span
-                >O<b>{{ l.open | number: '1.' + precision() + '-' + precision() }}</b></span
-              >
-              <span
-                >H<b>{{ l.high | number: '1.' + precision() + '-' + precision() }}</b></span
-              >
-              <span
-                >L<b>{{ l.low | number: '1.' + precision() + '-' + precision() }}</b></span
-              >
-              <span
-                >C<b>{{ l.close | number: '1.' + precision() + '-' + precision() }}</b></span
-              >
-              @if (legendChange(); as change) {
-                <span class="change" data-testid="legend-change">{{ change }}</span>
-              }
-              @if (legendVolume(); as vol) {
-                <span
-                  >Vol<b>{{ vol }}</b></span
-                >
-              }
-            </div>
-            <div class="legend-time muted">{{ l.dateLabel ?? formatTime(l.time) }}</div>
-            @for (ind of l.indicators; track ind.uid) {
-              <div class="legend-indicator">
-                <span class="muted">{{ ind.label }}</span>
-                @for (v of ind.values; track v.title) {
-                  <span class="legend-value" [style.color]="v.color">
-                    {{ v.value === null ? '—' : (v.value | number: '1.2-5') }}
-                  </span>
-                }
-              </div>
-            }
-          }
-          <!-- Compare overlays and synthetic series (CC-I12). -->
-          @for (c of compareSeries(); track c.id) {
-            <div class="legend-indicator">
-              <span [style.color]="c.color">● {{ compareTitleOf(c) }}</span>
-            </div>
-          }
-          <!-- Overlay Pine scripts' status lines (PC-I2); pane scripts' sit over their panes. -->
-          @for (row of legendScriptRows(); track row.key) {
-            <app-script-status-line [row]="row" (action)="onScriptAction($event)" />
-          }
+        <app-chart-legend
+          [marketView]="marketView()"
+          [symbolChips]="symbolChips()"
+          [seriesOptions]="seriesOptions()"
+          [legend]="legend()"
+          [legendUp]="legendUp()"
+          [legendChange]="legendChange()"
+          [legendVolume]="legendVolume()"
+          [legendVolumeUnit]="legendVolumeUnit()"
+          [legendTime]="legendTime()"
+          [precision]="precision()"
+          [compareSeries]="compareSeries()"
+          [scriptRows]="legendScriptRows()"
+          (bottomChange)="legendBottom.set($event)"
+          (rightChange)="legendRight.set($event)"
+          (switchSeries)="seriesAdjustments.switchContinuousSeries()"
+          (adjustmentChange)="seriesAdjustments.setSeriesAdjustment($event)"
+          (scriptAction)="onScriptAction($event)"
+        />
+        <!-- US05: the symbol, its market state and (at most every 30 s) its price, for screen readers. -->
+        <div class="sr-only" role="status" aria-live="polite" data-testid="chart-live">
+          {{ liveMessage() }}
         </div>
 
         @if (error()) {
@@ -1618,19 +1024,25 @@
           [showCountdown]="showCountdown()"
           [appearance]="appearance()"
           [legendBottom]="legendBottom()"
-          (crosshairSync)="onChartCrosshair('main', $event)"
-          (rangeSync)="onChartRange('main', $event)"
+          [legendRight]="legendRight()"
+          (crosshairSync)="linked.onChartCrosshair('main', $event)"
+          (rangeSync)="linked.onChartRange('main', $event)"
           [liveAt]="liveAt()"
+          [feedAge]="feedAge"
+          [marketClosed]="marketStatus() === 'closed'"
           [bars]="displayBars()"
           [dataKey]="dataKey()"
           [historyComplete]="historyComplete()"
           [dataWindowOpen]="sidePane() === 'datawindow'"
           [style]="style()"
-          [showVolume]="showVolume()"
+          [showVolume]="showVolume() && !synthetic()"
           [indicators]="active()"
           [positionFacts]="positionFacts()"
           [autoAnalysis]="autoAnalysisOn() ? autoAnalysis() : null"
           [precision]="precision()"
+          [facts]="facts()"
+          [exchangeSessions]="exchangeSessions()"
+          [volumeKind]="volumeKind()"
           [tool]="tool()"
           [magnet]="magnetMode()"
           [stayInDrawingMode]="stayInDrawing()"
@@ -1663,6 +1075,7 @@
           [overlays]="overlays()"
           [fitTradeLines]="fitTradeLines()"
           [markers]="markers()"
+          [tradeLinks]="paperLinks()"
           [compareBars]="compareBars()"
           [scriptResults]="scriptResults()"
           (scriptAction)="onScriptAction($event)"
@@ -1677,21 +1090,23 @@
         />
 
         <!-- SP-I3/SP-I4 (trading): the order ticket and the draggable trading lines on the price pane. -->
-        <app-chart-trading
-          [host]="host"
-          [symbol]="symbol()"
-          [precision]="precision()"
-          [pipSize]="pipSize()"
-          [quote]="liveQuote()"
-          [(open)]="ticketOpen"
-          [prefill]="ticketPrefill()"
-          [lotStep]="currentPair()?.lotStep || 0.01"
-          [positions]="openPositions()"
-          [orders]="workingOrders()"
-          [accountIds]="accountIdsInScope()"
-          (submitted)="onTicketSubmitted()"
-          (changed)="onChartTradeChanged()"
-        />
+        <!-- US04: none on a synthetic (spread / ratio) series: it is no instrument. -->
+        @if (!synthetic()) {
+          <app-chart-trading
+            [host]="host"
+            [symbol]="symbol()"
+            [precision]="precision()"
+            [facts]="facts()"
+            [quote]="liveQuote()"
+            [(open)]="ticketOpen"
+            [prefill]="ticketPrefill()"
+            [positions]="openPositions()"
+            [orders]="workingOrders()"
+            [accountIds]="accountIdsInScope()"
+            (submitted)="onTicketSubmitted()"
+            (changed)="onChartTradeChanged()"
+          />
+        }
 
         <!-- SP-I5 (analysis): the analysis panel, the plan / watch lines and the watches' fire markers. -->
         <app-chart-analysis
@@ -1699,6 +1114,7 @@
           [symbol]="symbol()"
           [resolution]="resolution()"
           [precision]="precision()"
+          [facts]="facts()"
           [lastPrice]="bars().at(-1)?.close ?? null"
           [windowFrom]="bars()[0]?.time ?? null"
           [(open)]="analysisOpen"
@@ -1722,351 +1138,58 @@
           <app-drawing-toolbar
             [drawing]="sel"
             (settings)="settingsFor.set($event)"
-            (addAlert)="addDrawingAlert($event)"
+            (addAlert)="alerts.addDrawingAlert($event)"
             (stageOrder)="stageOrder($event)"
           />
         }
 
-        <!-- Right-click menu on a drawing. -->
-        @if (drawingMenu(); as dm) {
-          @if (drawingById(dm.id); as dd) {
-            <div
-              class="context-menu drawing-menu"
-              role="menu"
-              [style.left.px]="dm.x"
-              [style.top.px]="dm.y"
-              (pointerdown)="$event.stopPropagation()"
-            >
-              <button type="button" (click)="drawingAction(dd.id, 'settings')">
-                <app-chart-icon name="settings" [size]="20" />Settings…
-              </button>
-              <div class="menu-sep"></div>
-              <button type="button" (click)="drawingAction(dd.id, 'clone')">
-                <app-chart-icon name="clone" [size]="20" />Clone
-              </button>
-              <button type="button" (click)="drawingAction(dd.id, 'copy')">
-                <span class="mi-blank"></span>Copy
-              </button>
-              <button type="button" (click)="drawingAction(dd.id, 'hide')">
-                <app-chart-icon name="eye-off" [size]="20" />Hide
-              </button>
-              <button type="button" (click)="drawingAction(dd.id, 'lock')">
-                <app-chart-icon [name]="dd.locked ? 'unlock' : 'lock'" [size]="20" />{{
-                  dd.locked ? 'Unlock' : 'Lock'
-                }}
-              </button>
-              <div class="menu-sep"></div>
-              <div class="submenu-host">
-                <button type="button" class="has-sub">
-                  <app-chart-icon name="layers" [size]="20" />Visual order<span class="sub-caret"
-                    >›</span
-                  >
-                </button>
-                <div class="context-menu submenu" role="menu">
-                  <button type="button" (click)="drawingAction(dd.id, 'front')">
-                    <app-chart-icon name="bring-front" [size]="20" />Bring to front
-                  </button>
-                  <button type="button" (click)="drawingAction(dd.id, 'forward')">
-                    <span class="mi-blank"></span>Bring forward
-                  </button>
-                  <button type="button" (click)="drawingAction(dd.id, 'backward')">
-                    <span class="mi-blank"></span>Send backward
-                  </button>
-                  <button type="button" (click)="drawingAction(dd.id, 'back')">
-                    <app-chart-icon name="send-back" [size]="20" />Send to back
-                  </button>
-                </div>
-              </div>
-              <div class="menu-sep"></div>
-              <button type="button" class="danger" (click)="drawingAction(dd.id, 'remove')">
-                <app-chart-icon name="trash" [size]="20" />Remove
-              </button>
-            </div>
-          }
-        }
+        <app-chart-context-menus
+          [drawingMenu]="drawingMenu()"
+          [contextMenu]="contextMenu()"
+          [precision]="precision()"
+          [(settingsFor)]="settingsFor"
+          [(invertScale)]="invertScale"
+          [(scaleMode)]="scaleMode"
+          [(scaleSide)]="scaleSide"
+          [(showCountdown)]="showCountdown"
+          (drawingAction)="drawingAction($event.id, $event.action)"
+          (closeMenu)="closeContextMenu()"
+          (resetScales)="resetScales()"
+          (chartSettings)="chartSettingsOpen.set(true); closeContextMenu()"
+          (commands)="paletteOpen.set(true); closeContextMenu()"
+          (saveImage)="layoutActions.takeSnapshot()"
+          (copyImage)="layoutActions.copySnapshot()"
+          (exportData)="layoutActions.exportChartData()"
+          (showObjects)="objectTreeOpen.set(true); closeContextMenu()"
+          (addIndicator)="openStudiesDialog(); closeContextMenu()"
+          (alertAtLevel)="alerts.createAlertAtLevel($event)"
+          (alertHere)="alerts.createAlertHere($event)"
+          (saveLayoutAs)="layoutActions.duplicateLayout(); closeContextMenu()"
+          (removeAllDrawings)="clearDrawingsFromMenu()"
+        />
 
-        @if (settingsFor(); as sid) {
-          <app-drawing-settings-dialog
-            [drawingId]="sid"
-            [resolutions]="resolutions"
-            (closed)="settingsFor.set(null)"
-          />
-        }
-
-        @if (contextMenu(); as cm) {
-          <div class="context-menu" [style.left.px]="cm.x" [style.top.px]="cm.y">
-            <button type="button" (click)="resetScales()">Reset scales</button>
-            <button
-              type="button"
-              role="menuitemcheckbox"
-              [attr.aria-checked]="invertScale()"
-              (click)="invertScale.set(!invertScale()); closeContextMenu()"
-            >
-              {{ invertScale() ? '✓ ' : '' }}Invert scale
-            </button>
-            <button
-              type="button"
-              role="menuitemcheckbox"
-              [attr.aria-checked]="scaleMode() === 'indexed'"
-              (click)="
-                scaleMode.set(scaleMode() === 'indexed' ? 'normal' : 'indexed'); closeContextMenu()
-              "
-            >
-              {{ scaleMode() === 'indexed' ? '✓ ' : '' }}Indexed to 100
-            </button>
-            <button
-              type="button"
-              (click)="
-                scaleSide.set(scaleSide() === 'right' ? 'left' : 'right'); closeContextMenu()
-              "
-            >
-              Move scale to the {{ scaleSide() === 'right' ? 'left' : 'right' }}
-            </button>
-            <button
-              type="button"
-              role="menuitemcheckbox"
-              data-testid="countdown-toggle"
-              [attr.aria-checked]="showCountdown()"
-              (click)="showCountdown.set(!showCountdown()); closeContextMenu()"
-            >
-              {{ showCountdown() ? '✓ ' : '' }}Countdown to bar close
-            </button>
-            <button type="button" (click)="chartSettingsOpen.set(true); closeContextMenu()">
-              Settings…
-            </button>
-            <button type="button" (click)="paletteOpen.set(true); closeContextMenu()" title="⌘⇧K">
-              Commands…
-            </button>
-            <button type="button" (click)="takeSnapshot()">Save image…</button>
-            <button type="button" (click)="copySnapshot()">Copy image</button>
-            <button type="button" (click)="exportChartData()">Export chart data (CSV)</button>
-            <button type="button" (click)="objectTreeOpen.set(true); closeContextMenu()">
-              Show objects
-            </button>
-            <button type="button" (click)="openStudiesDialog(); closeContextMenu()">
-              Add indicator…
-            </button>
-            @if (cm.level; as lvl) {
-              <button
-                type="button"
-                (click)="createAlertAtLevel($event)"
-                data-testid="alert-at-level"
-              >
-                Add alert at {{ lvl.label }}
-                {{ lvl.price | number: '1.' + precision() + '-' + precision() }}
-              </button>
-            }
-            @if (cm.price !== null) {
-              <button type="button" (click)="createAlertHere($event)">
-                Add alert at {{ cm.price | number: '1.' + precision() + '-' + precision() }}
-              </button>
-            }
-            <button type="button" (click)="duplicateLayout(); closeContextMenu()">
-              Save layout as…
-            </button>
-            <button
-              type="button"
-              class="danger"
-              (click)="clearDrawingsFromMenu()"
-              [disabled]="!drawings.visible().length"
-            >
-              Remove all drawings
-            </button>
-            <button type="button" (click)="closeContextMenu()">Close</button>
-          </div>
-        }
-
-        <!-- Details / News side pane. -->
-        @if (sidePane() === 'details') {
-          <aside class="side-pane">
-            <div class="tree-title">{{ details().symbol }} details</div>
-            <dl class="detail-list">
-              <dt>Pair</dt>
-              <dd>{{ details().base }} / {{ details().quote }}</dd>
-              <dt>Digits</dt>
-              <dd>{{ details().digits }}</dd>
-              <dt>Contract</dt>
-              <dd>{{ details().contractSize ?? '—' }}</dd>
-              <dt>Lots</dt>
-              <dd>
-                {{ details().minLot ?? '—' }} – {{ details().maxLot ?? '—' }} step
-                {{ details().lotStep ?? '—' }}
-              </dd>
-              <dt>Last</dt>
-              <dd>
-                {{
-                  details().last === null
-                    ? '—'
-                    : (details().last | number: '1.' + details().digits + '-' + details().digits)
-                }}
-              </dd>
-              <dt>Session</dt>
-              <dd>
-                @if (details().dayChangePct !== null) {
-                  <span
-                    [class.up]="(details().dayChangePct ?? 0) >= 0"
-                    [class.down]="(details().dayChangePct ?? 0) < 0"
-                  >
-                    {{ details().dayChangePct | number: '1.2-2' }}%
-                  </span>
-                } @else {
-                  —
-                }
-              </dd>
-              <dt>Day H/L</dt>
-              <dd>
-                {{
-                  details().dayHigh === null
-                    ? '—'
-                    : (details().dayHigh | number: '1.' + details().digits + '-' + details().digits)
-                }}
-                /
-                {{
-                  details().dayLow === null
-                    ? '—'
-                    : (details().dayLow | number: '1.' + details().digits + '-' + details().digits)
-                }}
-              </dd>
-              <dt>Loaded</dt>
-              <dd>{{ details().bars }} bars</dd>
-              <dt>From</dt>
-              <dd class="muted">{{ details().from }}</dd>
-              <dt>To</dt>
-              <dd class="muted">{{ details().to }}</dd>
-            </dl>
-            <app-performance-tiles [symbol]="symbol()" />
-            <app-technicals-gauge [bars]="bars()" [timeframe]="resolutionLabel(resolution())" />
-            <app-seasonals [symbol]="symbol()" />
-          </aside>
-        }
-
-        @if (sidePane() === 'news') {
-          <aside class="side-pane">
-            <div class="tree-title">News · {{ details().base }} / {{ details().quote }}</div>
-
-            <!--
-              The module's read on the PAIR, above the raw headlines.
-              `liveShare` is the load-bearing number here: a strong score that
-              is no longer live is a story the market has already repriced, and
-              headlines shown without it invite trading news that is in the
-              price already.
-            -->
-            @if (newsFocus()?.context; as ctx) {
-              <dl class="detail-list news-focus">
-                <dt>Pair bias</dt>
-                <dd>
-                  @if (ctx.pairBias !== null) {
-                    <span [class.up]="ctx.pairBias > 0" [class.down]="ctx.pairBias < 0">
-                      {{ ctx.pairBias > 0 ? '+' : '' }}{{ ctx.pairBias | number: '1.2-2' }}
-                    </span>
-                  } @else {
-                    <span
-                      class="muted"
-                      title="A leg the module does not track — the two sides cannot be differenced"
-                    >
-                      not comparable
-                    </span>
-                  }
-                </dd>
-                <dt>{{ newsFocus()?.baseCurrency }}</dt>
-                <dd>{{ legSummary(ctx.baseLeg) }}</dd>
-                <!-- Rendered unconditionally rather than behind an @if: a <dl>
-                     may only contain dt/dd pairs, and a control-flow block
-                     inside one inserts anchor nodes that break that contract.
-                     A single-currency request simply has no quote leg. -->
-                <dt>{{ newsFocus()?.quoteCurrency ?? 'Quote' }}</dt>
-                <dd>{{ legSummary(ctx.quoteLeg) }}</dd>
-                <!-- `asOfNote` is a full paragraph explaining how the score is
-                     built, not the short timestamp the name suggests. Rendered
-                     inline it swamped the pane and pushed the headlines below
-                     the fold, so it lives in the tooltip. -->
-                <dt>Method</dt>
-                <dd class="muted note-hint" [title]="ctx.asOfNote">
-                  hover for scoring <app-chart-icon name="info" [size]="14" />
-                </dd>
-              </dl>
-              @if (newsFocus()?.omissionReason; as why) {
-                <div
-                  class="muted news-meta"
-                  title="Why this context did not reach the model's prompt"
-                >
-                  Not in prompt: {{ why }}
-                </div>
-              }
-            }
-
-            @if (newsLoading()) {
-              <div class="pane-empty">Loading…</div>
-            } @else if (!articles().length) {
-              <div class="pane-empty">No headlines in the last 48h.</div>
-            } @else {
-              <ul class="news-list">
-                @for (a of articles(); track a.id) {
-                  <li
-                    (appLongPress)="openArticle(a)"
-                    (click)="$event.preventDefault(); newsAnalysis.set(a)"
-                    title="Click for the AI analysis · long-press to open the article"
-                  >
-                    <a [href]="a.url" target="_blank" rel="noopener noreferrer">{{ a.title }}</a>
-                    <div class="muted news-meta">
-                      {{ a.sourceName }} ·
-                      {{ a.publishedAtUtc | zonedDate: timezone() : 'dateTime' }}
-                      @for (f of a | articleFlags: calendarCurrencies(); track f.currency) {
-                        <span
-                          style="margin-left: 4px; white-space: nowrap"
-                          [style.color]="
-                            f.direction === 'Bullish'
-                              ? '#089981'
-                              : f.direction === 'Bearish'
-                                ? '#f23645'
-                                : null
-                          "
-                          [title]="f.title"
-                          >{{ f.flag || f.currency }} {{ f.arrow }}</span
-                        >
-                      }
-                    </div>
-                  </li>
-                }
-              </ul>
-            }
-          </aside>
-        }
-
-        @if (sidePane() === 'calendar') {
-          <aside class="side-pane">
-            <app-economic-calendar-pane
-              [currencies]="calendarCurrencies()"
-              [timeZone]="timezone()"
-              [(allCurrencies)]="calendarAll"
-              [(minImpact)]="calendarMinImpact"
-              (opened)="calendarEvent.set($event)"
-            />
-          </aside>
-        }
-        @if (chartPanels.open(); as panel) {
-          @if (sidePane() === 'none') {
-            <aside class="side-pane">
-              <app-chart-panels-dock
-                [panel]="panel"
-                [symbol]="symbol()"
-                [timeframe]="resolutionLabel(resolution())"
-                [digits]="precision()"
-                [timeZone]="timezone()"
-                [replayAt]="orderFlowReplayClip()"
-                [sourceId]="orderFlow().sourceId"
-                [tickReplayBook]="tickReplayBook()"
-                (symbolSelected)="selectSymbol($event)"
-              />
-            </aside>
-          }
-        }
-
-        @if (sidePane() === 'datawindow') {
-          <aside class="side-pane">
-            <app-data-window [sections]="dataWindowSections()" />
-          </aside>
-        }
+        <app-chart-side-pane
+          [sidePane]="sidePane()"
+          [details]="details()"
+          [marketView]="marketView()"
+          [newsFocus]="newsFocus()"
+          [newsLoading]="newsLoading()"
+          [articles]="articles()"
+          [timezone]="timezone()"
+          [calendarCurrencies]="calendarCurrencies()"
+          [eventRelevance]="eventRelevance()"
+          [(calendarAll)]="calendarAll"
+          [(calendarMinImpact)]="calendarMinImpact"
+          [precision]="precision()"
+          [facts]="facts()"
+          [orderFlowReplayClip]="orderFlowReplayClip()"
+          [orderFlowSourceId]="orderFlow().sourceId"
+          [tickReplayBook]="tickReplayBook()"
+          [dataWindowSections]="dataWindowSections()"
+          (articleAnalysis)="newsAnalysis.set($event)"
+          (calendarEventOpened)="calendarEvent.set($event)"
+          (symbolSelected)="selectSymbol($event)"
+        />
 
         <!-- Object tree (DR-03 / DR-I10): every drawing of the symbol, hidden ones included. -->
         @if (objectTreeOpen() && drawings.symbolDrawings().length) {
@@ -2078,15 +1201,15 @@
         }
 
         <!-- Alert manager (alerts v2, SP-I2). -->
-        @if (alertManagerOpen()) {
+        @if (alerts.alertManagerOpen()) {
           <app-chart-alert-manager
             [symbol]="symbol()"
             [timeframe]="resolution()"
             [precision]="precision()"
             [lastClose]="bars().at(-1)?.close ?? 0"
-            [focusId]="alertFocusId()"
-            [scriptAlertFocusId]="scriptAlertFocusId()"
-            (closed)="closeAlertManager()"
+            [focusId]="alerts.alertFocusId()"
+            [scriptAlertFocusId]="alerts.scriptAlertFocusId()"
+            (closed)="alerts.closeAlertManager()"
           />
         }
         <!-- "Create alert on <script>" (PC-I14, SS-I1): a native dialog, so it sits above the chart and traps focus. -->
@@ -2107,6 +1230,7 @@
       </div>
 
       @for (panel of comparePanels(); track panel.id) {
+        @let look = panelLook(panel);
         <div class="chart-area compare">
           <div class="panel-bar">
             <!--
@@ -2122,8 +1246,15 @@
               [ngModelOptions]="{ standalone: true }"
               aria-label="Panel symbol"
             >
-              @for (p of symbols(); track p.id) {
-                <option [value]="p.symbol">{{ p.symbol }}</option>
+              @if (!panelSymbolKnown().has(panel.symbol)) {
+                <option [value]="panel.symbol">{{ panel.symbol }}</option>
+              }
+              @for (g of panelSymbolChoices(); track g.label) {
+                <optgroup [label]="g.label">
+                  @for (o of g.options; track o.symbol) {
+                    <option [value]="o.symbol">{{ o.label }}</option>
+                  }
+                </optgroup>
               }
             </select>
             <select
@@ -2140,7 +1271,7 @@
             <select
               class="panel-select"
               [ngModel]="panel.link"
-              (ngModelChange)="setPanelLink(panel.id, +$event)"
+              (ngModelChange)="linked.setPanelLink(panel.id, +$event)"
               [ngModelOptions]="{ standalone: true }"
               aria-label="Link group"
               title="Charts in one link group follow each other (the layout menu says what they follow)"
@@ -2150,23 +1281,61 @@
               <option [ngValue]="2">Link 2</option>
               <option [ngValue]="3">Link 3</option>
             </select>
+            <!-- US03: its own style, scale and volume ("Main chart" follows the main chart). -->
+            <select
+              class="panel-select"
+              [ngModel]="panel.view?.style ?? ''"
+              (ngModelChange)="setPanelView(panel.id, 'style', $event)"
+              [ngModelOptions]="{ standalone: true }"
+              aria-label="Panel chart style"
+              title="This chart's style"
+            >
+              <option value="">Style: main chart</option>
+              @for (st of chartStyles; track st.id) {
+                <option [value]="st.id">{{ st.label }}</option>
+              }
+            </select>
+            <select
+              class="panel-select"
+              [ngModel]="panel.view?.scaleMode ?? ''"
+              (ngModelChange)="setPanelView(panel.id, 'scaleMode', $event)"
+              [ngModelOptions]="{ standalone: true }"
+              aria-label="Panel price scale"
+              title="This chart's price scale"
+            >
+              <option value="">Scale: main chart</option>
+              @for (sc of panelScales; track sc.id) {
+                <option [value]="sc.id">{{ sc.label }}</option>
+              }
+            </select>
+            <button
+              type="button"
+              class="panel-select"
+              [attr.aria-pressed]="look.showVolume"
+              (click)="setPanelView(panel.id, 'showVolume', look.showVolume ? undefined : true)"
+              [title]="
+                look.showVolume ? 'Hide the volume on this chart' : 'Show the volume on this chart'
+              "
+            >
+              Vol{{ look.showVolume ? ' ✓' : '' }}
+            </button>
             <!-- Its own studies and Pine indicators (CC-I5). -->
             <select
               class="panel-select"
               (change)="
-                panelAdd(panel.id, $any($event.target).value); $any($event.target).value = ''
+                linked.panelAdd(panel.id, $any($event.target).value); $any($event.target).value = ''
               "
               aria-label="Add a study or a script to this chart"
             >
               <option value="">+ Study</option>
               <optgroup label="Indicators">
-                @for (d of panelStudyDefs; track d.id) {
+                @for (d of linked.panelStudyDefs; track d.id) {
                   <option [value]="'study:' + d.id">{{ d.name }}</option>
                 }
               </optgroup>
-              @if (panelScriptChoices().length) {
+              @if (linked.panelScriptChoices().length) {
                 <optgroup label="Pine scripts">
-                  @for (it of panelScriptChoices(); track it.key) {
+                  @for (it of linked.panelScriptChoices(); track it.key) {
                     <option [value]="'script:' + it.key">{{ it.name }}</option>
                   }
                 </optgroup>
@@ -2176,7 +1345,7 @@
               <button
                 type="button"
                 class="panel-select"
-                (click)="removePanelStudy(panel.id, ind.uid)"
+                (click)="linked.removePanelStudy(panel.id, ind.uid)"
                 [title]="'Remove ' + labelFor(ind)"
               >
                 {{ labelFor(ind) }} ×
@@ -2186,7 +1355,7 @@
               <button
                 type="button"
                 class="panel-select"
-                (click)="removePanelScript(panel.id, s.item.key)"
+                (click)="linked.removePanelScript(panel.id, s.item.key)"
                 [title]="
                   s.error
                     ? s.item.name + ': ' + s.error + ' — click to remove'
@@ -2201,6 +1370,7 @@
               class="panel-focus"
               (click)="focusPanel(panel.id)"
               title="Swap with the main chart"
+              aria-label="Swap with the main chart"
             >
               <app-chart-icon name="swap" [size]="18" />
             </button>
@@ -2260,19 +1430,28 @@
             [bars]="panel.bars"
             [dataKey]="panel.symbol + '|' + panel.resolution"
             [historyComplete]="!!panel.historyComplete"
-            [style]="style()"
-            [showVolume]="false"
+            [style]="look.style"
+            [showVolume]="look.showVolume"
             [indicators]="panel.indicators"
-            (crosshairSync)="onChartCrosshair(panel.id, $event)"
-            (rangeSync)="onChartRange(panel.id, $event)"
-            [scriptResults]="panelLayerMap().get(panel.id) ?? noLayers"
+            (crosshairSync)="linked.onChartCrosshair(panel.id, $event)"
+            (rangeSync)="linked.onChartRange(panel.id, $event)"
+            [scriptResults]="linked.panelLayerMap().get(panel.id) ?? linked.noLayers"
             [precision]="panelPrecision(panel.symbol)"
-            [scaleMode]="scaleMode()"
+            [facts]="panelFacts(panel.symbol)"
+            [session]="panelSession(panel.symbol)"
+            [exchangeSessions]="panelExchangeSessions(panel.symbol)"
+            [volumeKind]="panelVolumeKind(panel.symbol)"
+            [scaleMode]="look.scaleMode"
             [timezone]="timezone()"
             [symbol]="panel.symbol"
             [resolution]="panel.resolution"
             (loadMore)="loadPanelOlder(panel.id)"
             (legend)="onPanelLegend(panel.id, $event)"
+          />
+          <app-panel-state
+            [load]="panel.load"
+            [symbol]="panel.symbol"
+            (retry)="retryPanel(panel.id)"
           />
         </div>
       }
@@ -2285,6 +1464,8 @@
         [base]="currentPair()?.baseCurrency ?? null"
         [quote]="currentPair()?.quoteCurrency ?? null"
         [digits]="panelPrecision(symbol())"
+        [sessionWords]="technicalsSessionWords()"
+        [exchangeSessions]="exchangeSessions()"
         [initialResolution]="resolution()"
         [livePrice]="liveBids()[symbol()] ?? null"
         (closed)="technicalsOpen.set(false)"
@@ -2298,13 +1479,15 @@
         [symbol]="symbol()"
         [base]="currentPair()?.baseCurrency ?? null"
         [quote]="currentPair()?.quoteCurrency ?? null"
+        [seriesSymbol]="facts().instrument.future?.continuousSymbol ?? null"
+        [sessionWords]="technicalsSessionWords()"
         (closed)="seasonalsOpen.set(false)"
       />
     }
   </div>
 
   <app-chart-bottom-bar
-    [presets]="rangePresets"
+    [presets]="timeNav.rangePresets"
     [barCount]="bars().length"
     [clock]="clock()"
     [zone]="timezoneShort()"
@@ -2315,11 +1498,12 @@
     [dockTab]="dockTab()"
     [hasStrategy]="!!strategyRun()"
     [menu]="openMenu()"
-    (range)="applyRangePreset($event); openMenu.set(null)"
-    (goToDate)="goToDate($event)"
+    (range)="timeNav.applyRangePreset($event); openMenu.set(null)"
+    (goToDate)="timeNav.goToDate($event)"
     (editor)="toggleEditor()"
     (tester)="toggleTester()"
     (menuToggle)="toggleMenu($event.menu, $event.event)"
+    (menuDismiss)="openMenu.set(null)"
     (timezoneChange)="timezone.set($event); openMenu.set(null)"
     (scaleModeChange)="scaleMode.set($event)"
     (autoScale)="autoScale()"
@@ -2329,157 +1513,36 @@
     <app-replay-panel
       [replay]="replay"
       [total]="bars().length"
-      [headLabel]="replayTime()"
+      [headLabel]="timeNav.replayTime()"
       [digits]="precision()"
-      [pipSize]="pipSize()"
-      [currency]="currentPair()?.quoteCurrency ?? ''"
-      (pickStart)="pickReplayStart()"
-      (startAt)="startReplayAt($event)"
-      (exit)="exitReplay()"
+      [facts]="facts()"
+      (pickStart)="timeNav.pickReplayStart()"
+      (startAt)="timeNav.startReplayAt($event)"
+      (exit)="timeNav.exitReplay()"
     />
   }
 
-  <!-- Active studies: rename-free, TradingView-style list with inline inputs. -->
-  @if (active().length || scriptChips().length || scriptError()) {
-    <aside class="studies">
-      <!-- Pine scripts: each with its own run state (PC-05/PC-13/PC-I7). -->
-      @for (c of scriptChips(); track c.key) {
-        <app-script-chip
-          [chip]="c"
-          (visibility)="toggleScriptVisible(c.key)"
-          (settings)="settings.open(c.key)"
-          (source)="openScriptSource(c.key)"
-          (tester)="testerOpen.set(!testerOpen())"
-          (logs)="openLogs(c.key)"
-          (alert)="openScriptAlert(c.key)"
-          (removed)="removeScriptFromChart(c.key)"
-          (openAt)="openScriptAt(c.key, $event)"
-        />
-      }
-      @if (scriptError()) {
-        <div class="study script-error" role="alert">
-          {{ scriptError() }}
-          <button type="button" class="study-remove" (click)="scriptError.set(null)">
-            <app-chart-icon name="close" [size]="14" />
-          </button>
-        </div>
-      }
-      @for (item of active(); track item.uid) {
-        <div class="study" [class.hidden-study]="!item.visible">
-          <button
-            type="button"
-            class="study-toggle"
-            (click)="toggleIndicator(item.uid)"
-            [attr.aria-pressed]="item.visible"
-            [title]="item.visible ? 'Hide' : 'Show'"
-          >
-            <app-chart-icon [name]="item.visible ? 'eye' : 'eye-off'" [size]="16" />
-          </button>
-          <span class="study-label">{{ labelFor(item) }}</span>
-          @for (input of inputsFor(item); track input.key) {
-            <label class="study-input">
-              {{ input.label }}
-              @switch (input.type) {
-                @case ('select') {
-                  <select (change)="setParam(item.uid, input.key, $any($event.target).value)">
-                    @for (opt of input.options ?? []; track opt) {
-                      <option [value]="opt" [selected]="item.params[input.key] === opt">
-                        {{ opt }}
-                      </option>
-                    }
-                  </select>
-                }
-                @case ('source') {
-                  <!-- DR-16 / DR-I5: a price, or another study's plot. -->
-                  <select
-                    class="source-input"
-                    (change)="setParam(item.uid, input.key, $any($event.target).value)"
-                  >
-                    @for (g of sourceGroupsFor(item); track g.label) {
-                      <optgroup [label]="g.label">
-                        @for (c of g.choices; track c.value) {
-                          <option [value]="c.value" [selected]="item.params[input.key] === c.value">
-                            {{ c.label }}
-                          </option>
-                        }
-                      </optgroup>
-                    }
-                  </select>
-                }
-                @case ('symbol') {
-                  <input
-                    type="text"
-                    class="symbol-input"
-                    [value]="item.params[input.key]"
-                    (change)="setParam(item.uid, input.key, $any($event.target).value)"
-                  />
-                }
-                @case ('session') {
-                  <input
-                    type="text"
-                    class="session-input"
-                    placeholder="0800-1700"
-                    [value]="item.params[input.key]"
-                    (change)="setParam(item.uid, input.key, $any($event.target).value)"
-                  />
-                }
-                @case ('time') {
-                  <!-- DR-22: picked on the chart, never typed as milliseconds. -->
-                  <button
-                    type="button"
-                    class="pick-input"
-                    [disabled]="!canPickOnChart()"
-                    (click)="pickStudyTime(item.uid, input.key)"
-                  >
-                    {{ studyTimeLabel(item.params[input.key]) }}
-                  </button>
-                }
-                @default {
-                  <input
-                    type="number"
-                    [value]="item.params[input.key]"
-                    [min]="input.min ?? 0"
-                    [max]="input.max ?? 100000"
-                    step="any"
-                    (change)="setParam(item.uid, input.key, $any($event.target).value)"
-                  />
-                }
-              }
-            </label>
-          }
-          @if (isPatternStudy(item)) {
-            <!-- DR-I8: the scorecard of the patterns this study marks. -->
-            <button
-              type="button"
-              class="study-settings"
-              (click)="openScorecard()"
-              title="Pattern scorecard"
-              aria-label="Pattern scorecard"
-            >
-              <app-chart-icon name="structure" [size]="14" />
-            </button>
-          }
-          <button
-            type="button"
-            class="study-settings"
-            (click)="studySettingsFor.set(item.uid)"
-            title="Settings"
-            aria-label="Settings"
-          >
-            <app-chart-icon name="settings" [size]="14" />
-          </button>
-          <button
-            type="button"
-            class="study-remove"
-            (click)="removeIndicator(item.uid)"
-            title="Remove"
-          >
-            <app-chart-icon name="close" [size]="14" />
-          </button>
-        </div>
-      }
-    </aside>
-  }
+  <app-chart-studies-strip
+    [active]="active()"
+    [scriptChips]="scriptChips()"
+    [(scriptError)]="scriptError"
+    [(testerOpen)]="testerOpen"
+    [canPickOnChart]="canPickOnChart()"
+    [studyNote]="studyNoteOf"
+    (scriptVisibility)="toggleScriptVisible($event)"
+    (scriptSettings)="settings.open($event)"
+    (scriptSource)="openScriptSource($event)"
+    (scriptLogs)="openLogs($event)"
+    (scriptAlert)="openScriptAlert($event)"
+    (scriptRemove)="removeScriptFromChart($event)"
+    (scriptOpenAt)="openScriptAt($event.key, $event.where)"
+    (indicatorToggle)="toggleIndicator($event)"
+    (indicatorRemove)="removeIndicator($event)"
+    (paramChange)="setParam($event.uid, $event.key, $event.value)"
+    (timePick)="pickStudyTime($event.uid, $event.key)"
+    (scorecard)="openScorecard()"
+    (studySettings)="studySettingsFor.set($event)"
+  />
   <!-- DR-I8: the pattern & structure scorecard; a row can open as a Pine strategy draft. -->
   @if (scorecardOpen()) {
     <app-pattern-scorecard-dialog
@@ -2487,6 +1550,7 @@
       [symbol]="symbol()"
       [resolution]="resolution()"
       [pipSize]="pipSize()"
+      [unitLabel]="facts().distanceLabel"
       [spread]="liveSpread()"
       [trend]="scorecardTrend()"
       [pivotDepth]="scorecardDepth()"
@@ -2498,10 +1562,11 @@
   @if (compareOpen()) {
     <app-compare-dialog
       [series]="compareSeries()"
-      [symbols]="symbolNames()"
+      [symbols]="compareSymbolNames()"
       [chartSymbol]="symbol()"
       (add)="addCompare($event)"
       (remove)="removeCompare($event)"
+      (openAsChart)="openCompareAsChart($event)"
       (closed)="compareOpen.set(false)"
     />
   }
@@ -2630,7 +1695,7 @@
           <button
             type="button"
             [class.on]="isFullscreen()"
-            (click)="toggleFullscreen()"
+            (click)="layoutActions.toggleFullscreen()"
             [title]="
               isFullscreen()
                 ? 'Exit full screen (Esc)'
@@ -2729,10 +1794,10 @@
 <dialog
   #alertMoveDialog
   class="alert-move-dialog"
-  (close)="pendingAlertMove.set(null)"
+  (close)="alerts.pendingAlertMove.set(null)"
   data-testid="alert-move-dialog"
 >
-  @if (pendingAlertMove(); as mv) {
+  @if (alerts.pendingAlertMove(); as mv) {
     <form method="dialog">
       <p>
         Move the alert “{{ mv.label }}” from
@@ -2745,7 +1810,7 @@
         <button
           value="move"
           class="tb-primary"
-          (click)="$event.preventDefault(); confirmAlertMove()"
+          (click)="$event.preventDefault(); alerts.confirmAlertMove()"
         >
           Move
         </button>

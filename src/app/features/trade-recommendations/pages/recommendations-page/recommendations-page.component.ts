@@ -20,6 +20,7 @@ import { ErrorStateComponent } from '@shared/components/feedback/error-state.com
 import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
 import { CardSkeletonComponent } from '@shared/components/feedback/card-skeleton.component';
 import { RecommendationCardComponent } from '../../components/recommendation-card/recommendation-card.component';
+import { OcoBannerComponent } from '@shared/components/oco-chip/oco-banner.component';
 import {
   REC_SOURCE_LABELS,
   REC_SOURCES,
@@ -77,6 +78,7 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
     EmptyStateComponent,
     CardSkeletonComponent,
     RecommendationCardComponent,
+    OcoBannerComponent,
   ],
   styleUrls: ['../../rec-shared.scss', './recommendations-page.component.scss'],
   template: `
@@ -96,32 +98,32 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
       <!-- KPI strip: the whole filter, not just this page -->
       @if (summary(); as s) {
         <section class="kpis" aria-label="Summary for the current filter">
-          <div class="kpi">
+          <div class="kpi" style="--tone: var(--accent)">
             <span class="kpi-label">Cards</span>
             <span class="kpi-value mono">{{ s.total | number }}</span>
             <span class="kpi-sub muted">{{ spanLabel() }}</span>
           </div>
-          <div class="kpi">
+          <div class="kpi" style="--tone: var(--profit)">
             <span class="kpi-label">Filed</span>
             <span class="kpi-value mono">{{ s.byStatus['Filed'] ?? 0 | number }}</span>
             <span class="kpi-sub muted">{{ share(s.byStatus['Filed'], s.total) }}</span>
           </div>
-          <div class="kpi">
+          <div class="kpi" style="--tone: var(--loss)">
             <span class="kpi-label">Refused</span>
             <span class="kpi-value mono">{{ s.byStatus['Rejected'] ?? 0 | number }}</span>
             <span class="kpi-sub muted">{{ share(s.byStatus['Rejected'], s.total) }}</span>
           </div>
-          <div class="kpi">
+          <div class="kpi" style="--tone: #5856d6">
             <span class="kpi-label">Watching</span>
             <span class="kpi-value mono">{{ s.watched | number }}</span>
             <span class="kpi-sub muted">active monitors</span>
           </div>
-          <div class="kpi">
+          <div class="kpi" style="--tone: var(--accent)">
             <span class="kpi-label">Became signals</span>
             <span class="kpi-value mono">{{ s.withSignal | number }}</span>
             <span class="kpi-sub muted">{{ s.withPosition }} reached a position</span>
           </div>
-          <div class="kpi">
+          <div class="kpi" style="--tone: var(--warning)">
             <span class="kpi-label">Positions won / lost</span>
             <span class="kpi-value mono">
               <span class="profit">{{ s.wins }}</span> / <span class="loss">{{ s.losses }}</span>
@@ -138,6 +140,9 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
           </div>
           <div
             class="kpi"
+            [style.--tone]="
+              s.realizedPnL > 0 ? 'var(--profit)' : s.realizedPnL < 0 ? 'var(--loss)' : null
+            "
             title="Summed across every account the cards traded on, demo and real alike"
           >
             <span class="kpi-label">Realized P&amp;L · all accounts</span>
@@ -164,9 +169,9 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
         </section>
       }
 
-      <!-- Filters -->
-      <section class="filters panel" aria-label="Filters">
-        <div class="filter-row">
+      <!-- Filters: one toolbar (search · window · signal · sort · page size), then the facets -->
+      <section class="filters" aria-label="Filters">
+        <div class="toolbar">
           <label class="search">
             <span class="sr-only">Search</span>
             <input
@@ -179,7 +184,7 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
           <div class="seg" role="group" aria-label="Written within">
             @for (r of rangeKeys; track r) {
               <button type="button" [class.on]="range() === r" (click)="set(range, r)">
-                {{ r === 'all' ? 'All' : r }}
+                {{ r === 'all' ? 'All time' : r }}
               </button>
             }
           </div>
@@ -201,69 +206,82 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
             }
           </select>
           @if (hasFilters()) {
-            <button type="button" class="btn btn--sm" (click)="clearFilters()">
-              Clear filters
-            </button>
+            <button type="button" class="clear" (click)="clearFilters()">Clear filters</button>
           }
         </div>
 
-        <div class="facet">
+        <div class="facets">
           <span class="facet-label">Status</span>
-          @for (st of statusOptions; track st) {
-            <button
-              type="button"
-              class="chip"
-              [class.on]="statuses().includes(st)"
-              (click)="toggle(statuses, st)"
-            >
-              {{ st }} <span class="n">{{ summary()?.byStatus?.[st] ?? 0 }}</span>
-            </button>
-          }
-        </div>
-        <div class="facet">
-          <span class="facet-label">Source</span>
-          @for (src of sourceOptions(); track src) {
-            <button
-              type="button"
-              class="chip"
-              [class.on]="sources().includes(src)"
-              (click)="toggle(sources, src)"
-            >
-              {{ sourceLabels[src] ?? src }}
-              <span class="n">{{ summary()?.bySource?.[src] ?? 0 }}</span>
-            </button>
-          }
-        </div>
-        <div class="facet">
-          <span class="facet-label">Direction</span>
-          @for (d of ['Buy', 'Sell']; track d) {
-            <button
-              type="button"
-              class="chip"
-              [class.on]="directions().includes(d)"
-              [class.chip--buy]="d === 'Buy'"
-              [class.chip--sell]="d === 'Sell'"
-              (click)="toggle(directions, d)"
-            >
-              {{ d === 'Buy' ? '↑' : '↓' }} {{ d }}
-              <span class="n">{{ summary()?.byDirection?.[d] ?? 0 }}</span>
-            </button>
-          }
-          @if (symbolOptions().length > 0) {
-            <span class="facet-label facet-label--gap">Symbol</span>
-            @for (sym of symbolOptions(); track sym) {
+          <div class="facet">
+            @for (st of statusOptions; track st) {
               <button
                 type="button"
-                class="chip mono"
-                [class.on]="symbols().includes(sym)"
-                (click)="toggle(symbols, sym)"
+                class="chip"
+                [class.on]="statuses().includes(st)"
+                (click)="toggle(statuses, st)"
               >
-                {{ sym }} <span class="n">{{ summary()?.bySymbol?.[sym] ?? 0 }}</span>
+                {{ st }} <span class="n">{{ summary()?.byStatus?.[st] ?? 0 }}</span>
               </button>
             }
+          </div>
+          <span class="facet-label">Source</span>
+          <div class="facet">
+            @for (src of sourceOptions(); track src) {
+              <button
+                type="button"
+                class="chip"
+                [class.on]="sources().includes(src)"
+                (click)="toggle(sources, src)"
+              >
+                {{ sourceLabels[src] ?? src }}
+                <span class="n">{{ summary()?.bySource?.[src] ?? 0 }}</span>
+              </button>
+            }
+          </div>
+          <span class="facet-label">Direction</span>
+          <div class="facet">
+            @for (d of ['Buy', 'Sell']; track d) {
+              <button
+                type="button"
+                class="chip"
+                [class.on]="directions().includes(d)"
+                [class.chip--buy]="d === 'Buy'"
+                [class.chip--sell]="d === 'Sell'"
+                (click)="toggle(directions, d)"
+              >
+                {{ d === 'Buy' ? '↑' : '↓' }} {{ d }}
+                <span class="n">{{ summary()?.byDirection?.[d] ?? 0 }}</span>
+              </button>
+            }
+          </div>
+          @if (symbolOptions().length > 0) {
+            <span class="facet-label">Symbol</span>
+            <div class="facet">
+              @for (sym of symbolOptions(); track sym) {
+                <button
+                  type="button"
+                  class="chip mono"
+                  [class.on]="symbols().includes(sym)"
+                  (click)="toggle(symbols, sym)"
+                >
+                  {{ sym }} <span class="n">{{ summary()?.bySymbol?.[sym] ?? 0 }}</span>
+                </button>
+              }
+            </div>
           }
         </div>
       </section>
+
+      @if (oco(); as g) {
+        <app-oco-banner
+          [groupId]="g"
+          text="Every card in this one-cancels-other group, in any status — when one fires, the others stand down."
+          otherPage="/analysis-monitors"
+          otherLabel="Their watches on Monitors →"
+          clearLabel="Show all cards ✕"
+          (cleared)="set(oco, null)"
+        />
+      }
 
       <!-- Cards -->
       @if (loading()) {
@@ -297,7 +315,13 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
         }
         <div class="grid" [class.grid--busy]="refreshing()">
           @for (c of cards(); track c.id) {
-            <app-recommendation-card [card]="c" />
+            <app-recommendation-card
+              [card]="c"
+              [ocoSelectable]="true"
+              [ocoHighlight]="!!c.ocoGroupId && hoveredOco() === c.ocoGroupId"
+              (ocoHover)="hoveredOco.set($event)"
+              (ocoSelect)="selectOco($event)"
+            />
           }
         </div>
 
@@ -386,6 +410,10 @@ export class RecommendationsPageComponent {
   readonly symbols = signal<string[]>([]);
   readonly range = signal<RangeKey>('all');
   readonly hasSignal = signal<'any' | 'yes' | 'no'>('any');
+  /** One OCO group's legs only (set by clicking a card's OCO chip, or `?oco=` from Monitors). */
+  readonly oco = signal<string | null>(null);
+  /** The OCO group under the pointer; its legs on this page light up. */
+  readonly hoveredOco = signal<string | null>(null);
   readonly sort = signal<SortKey>('newest');
   readonly page = signal(1);
   readonly pageSize = signal(24);
@@ -410,6 +438,7 @@ export class RecommendationsPageComponent {
       symbols: this.symbols(),
       fromUtc: hours == null ? null : new Date(Date.now() - hours * 3600_000).toISOString(),
       hasSignal: this.hasSignal() === 'any' ? null : this.hasSignal() === 'yes',
+      ocoGroupId: this.oco(),
     };
   });
 
@@ -423,6 +452,7 @@ export class RecommendationsPageComponent {
       this.symbols(),
       this.range(),
       this.hasSignal(),
+      this.oco(),
       this.sort(),
       this.page(),
       this.pageSize(),
@@ -437,7 +467,8 @@ export class RecommendationsPageComponent {
       this.directions().length > 0 ||
       this.symbols().length > 0 ||
       this.range() !== 'all' ||
-      this.hasSignal() !== 'any',
+      this.hasSignal() !== 'any' ||
+      !!this.oco(),
   );
 
   /** Known sources plus any the engine reports that this build has no label for. */
@@ -623,6 +654,14 @@ export class RecommendationsPageComponent {
     sig.set(cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]);
   }
 
+  /** Show one OCO group: every leg in any status and time, so a cancelled partner is not hidden. */
+  selectOco(groupId: string): void {
+    this.hoveredOco.set(null);
+    this.clearFilters();
+    this.oco.set(groupId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   setPageSize(n: number): void {
     this.page.set(1);
     this.pageSize.set(PAGE_SIZES.includes(n) ? n : 24);
@@ -644,6 +683,7 @@ export class RecommendationsPageComponent {
     this.symbols.set([]);
     this.range.set('all');
     this.hasSignal.set('any');
+    this.oco.set(null);
     this.page.set(1);
   }
 
@@ -666,6 +706,7 @@ export class RecommendationsPageComponent {
     this.symbols.set(list('sym'));
     const r = q.get('range') as RangeKey | null;
     if (r && r in RANGE_HOURS) this.range.set(r);
+    this.oco.set(q.get('oco')?.trim() || null);
     const sig = q.get('signal');
     if (sig === 'yes' || sig === 'no') this.hasSignal.set(sig);
     const so = q.get('sort') as SortKey | null;
@@ -689,6 +730,7 @@ export class RecommendationsPageComponent {
         sym: join(this.symbols()),
         range: this.range() === 'all' ? null : this.range(),
         signal: this.hasSignal() === 'any' ? null : this.hasSignal(),
+        oco: this.oco(),
         sort: this.sort() === 'newest' ? null : this.sort(),
         size: this.pageSize() === 24 ? null : this.pageSize(),
         page: this.page() === 1 ? null : this.page(),

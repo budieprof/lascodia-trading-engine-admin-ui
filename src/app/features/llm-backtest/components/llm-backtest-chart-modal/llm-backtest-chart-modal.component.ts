@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -58,10 +59,10 @@ const MAX_FORWARD_BARS = 80;
   selector: 'app-llm-backtest-chart-modal',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, NgxEchartsDirective, ModalA11yDirective],
+  imports: [BackdropClickDirective, CommonModule, NgxEchartsDirective, ModalA11yDirective],
   template: `
     @if (selection(); as sel) {
-      <div class="modal-scrim" (click)="closed.emit()">
+      <div class="modal-scrim" (appBackdropClick)="closed.emit()">
         <div
           class="modal-card"
           role="dialog"
@@ -69,7 +70,6 @@ const MAX_FORWARD_BARS = 80;
           [attr.aria-label]="sel.symbol + ' ' + sel.timeframe + ' chart'"
           appModalA11y
           (dismiss)="closed.emit()"
-          (click)="$event.stopPropagation()"
         >
           <div class="modal-header">
             <div>

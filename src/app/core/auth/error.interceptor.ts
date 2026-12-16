@@ -5,10 +5,12 @@ import { AuthService, isStepUpError } from './auth.service';
 import { NotificationService } from '../notifications/notification.service';
 import { ResponseData } from '../api/api.types';
 import { SUPPRESS_ERROR_TOAST } from '../api/api.service';
-import { AuthResponseCode, CSRF_HEADER } from './bff.types';
+import { AuthResponseCode, type BffSession, CSRF_HEADER } from './bff.types';
 import { CSRF_RETRIED, SKIP_SESSION_HANDLING } from './http-context';
 import { StepUpService } from './step-up.service';
-import { quotaRefusalMessage } from '../plans/quota-refusal';
+import { SessionSyncService } from './session-sync.service';
+import { isTenantChangedError } from './expected-tenant.interceptor';
+import { quotaRefusalLink, quotaRefusalMessage } from '../plans/quota-refusal';
 import { entitlementRefusalMessage } from '../market-data/entitlement-refusal';
 
 function responseCodeOf(error: HttpErrorResponse): string | null {
@@ -33,8 +35,10 @@ function handleBffAuthError(
   retry: (r: HttpRequest<unknown>) => Observable<HttpEvent<unknown>>,
   error: HttpErrorResponse,
   auth: AuthService,
+  before: BffSession | null,
   notify: NotificationService,
   stepUp: StepUpService,
+  onTenantChanged: () => void,
 ): Observable<HttpEvent<unknown>> | null {
   if (req.context.get(SKIP_SESSION_HANDLING)) return null;
 
@@ -55,9 +59,35 @@ function handleBffAuthError(
     responseCodeOf(error) === AuthResponseCode.Csrf &&
     !req.context.get(CSRF_RETRIED)
   ) {
+    // The organisation this request was made for. Another tab may switch it between the refusal
+    // and the refresh; the replay would then be stamped with — and land in — the new one while
+    // this tab still shows the old one (review 2026-11-17). Never replay across that change.
+    const tenantBefore = before?.activeTenant?.id ?? null;
     return from(auth.refreshSession()).pipe(
       switchMap((session) => {
         if (!session?.csrfToken) return throwError(() => error);
+        const tenantAfter = session.activeTenant?.id ?? null;
+        if (tenantAfter !== tenantBefore) {
+          onTenantChanged();
+          return throwError(() => error);
+        }
+        // A refreshed CSRF token only authorizes a retry in the original security
+        // context. The server still authorizes the request and its resource scope.
+        if (
+          !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+          (!before ||
+            before.user.id !== session.user.id ||
+            before.sessionId !== session.sessionId ||
+            before.impersonation?.actorUserId !== session.impersonation?.actorUserId ||
+            before.impersonation?.readOnly !== session.impersonation?.readOnly ||
+            before.isPlatformStaff !== session.isPlatformStaff ||
+            before.permissions.some((key) => !session.permissions.includes(key)))
+        ) {
+          notify.error(
+            'Your session or permissions changed. Review the action before trying again.',
+          );
+          return throwError(() => error);
+        }
         // Through the whole error handling again (a second refusal is explained, not retried).
         return retry(
           req.clone({
@@ -101,18 +131,27 @@ export const errorInterceptor: HttpInterceptorFn = (original, next) => {
   const authService = inject(AuthService);
   const notificationService = inject(NotificationService);
   const stepUp = authService.mode === 'bff' ? inject(StepUpService) : null;
+  const sessionSync = authService.mode === 'bff' ? inject(SessionSyncService) : null;
 
+  // A parallel refresh can finish while the original write is still in flight.
+  // Compare retries with the identity and grants at dispatch, before any refusal.
+  const originalSession = stepUp ? authService.session() : null;
   const run = (req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> =>
     next(req).pipe(
       catchError((error: HttpErrorResponse) => {
+        // Another tab moved the shared session to a different organisation: the expected-tenant
+        // interceptor already said so and is reloading the console — no second toast.
+        if (isTenantChangedError(error)) return throwError(() => error);
         if (stepUp) {
           const handled = handleBffAuthError(
             req,
             run,
             error,
             authService,
+            originalSession,
             notificationService,
             stepUp,
+            () => sessionSync?.tenantChangedElsewhere(),
           );
           if (handled) return handled;
           // A 401 the BFF branch passed over (a session probe) is the caller's to explain.
@@ -121,10 +160,12 @@ export const errorInterceptor: HttpInterceptorFn = (original, next) => {
           // organisation, policy) — show it rather than the generic line.
           if (error.status === 403 && !req.context.get(SUPPRESS_ERROR_TOAST)) {
             const body = error.error as ResponseData<unknown> | null;
-            notificationService.error(
+            showRefusal(
+              notificationService,
               quotaRefusalMessage(error) ??
                 entitlementRefusalMessage(error) ??
                 (body?.message || 'You do not have permission to perform this action.'),
+              error,
             );
             return throwError(() => error);
           }
@@ -192,10 +233,12 @@ export const errorInterceptor: HttpInterceptorFn = (original, next) => {
         if (error.status === 403) {
           // A plan quota refusal says what the plan allows, a market-data entitlement refusal which feed the
           // organisation lacks; anything else is a permission refusal.
-          notificationService.error(
+          showRefusal(
+            notificationService,
             quotaRefusalMessage(error) ??
               entitlementRefusalMessage(error) ??
               'You do not have permission to perform this action.',
+            error,
           );
           return throwError(() => error);
         }
@@ -224,3 +267,10 @@ export const errorInterceptor: HttpInterceptorFn = (original, next) => {
 
   return run(original);
 };
+
+/** A refusal toast; a plan-limit refusal carries a link to Usage & billing (freemium program). */
+function showRefusal(notify: NotificationService, message: string, error: unknown): void {
+  const link = quotaRefusalLink(error);
+  if (link) notify.error(message, link);
+  else notify.error(message);
+}

@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -32,6 +33,7 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -42,10 +44,9 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
     ModalA11yDirective,
   ],
   template: `
-    <div class="overlay" (click)="closed.emit()" role="presentation">
+    <div class="overlay" (appBackdropClick)="closed.emit()" role="presentation">
       <aside
         class="drawer"
-        (click)="$event.stopPropagation()"
         role="dialog"
         aria-modal="true"
         aria-labelledby="rdd-title"
@@ -206,11 +207,13 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
       }
       .controls {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--space-3);
       }
       .control-group {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--space-2);
       }

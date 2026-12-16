@@ -13,6 +13,8 @@ import { PageHeaderComponent } from '@shared/components/page-header/page-header.
 import { IamApiService } from '@features/iam/iam-api.service';
 import {
   MAX_TOKEN_DAYS,
+  RESEARCH_PROFILE,
+  RESEARCH_REQUIREMENTS,
   errorText,
   groupCatalog,
   reportable,
@@ -24,6 +26,9 @@ import type { PersonalAccessToken } from '@features/iam/iam.types';
 import { iamResource } from '@features/iam/shared/iam-resource';
 import { MfaHintComponent } from '@features/iam/shared/mfa-hint.component';
 import { SecretOnceComponent } from '@features/iam/shared/secret-once.component';
+import { ago, countBy } from '@features/iam/shared/admin-context.logic';
+import { AuditTrailComponent } from '@features/iam/shared/audit-trail.component';
+import { StatTilesComponent, type StatTile } from '@features/iam/shared/stat-tiles.component';
 
 const LIFETIMES = [7, 30, 90, 180, MAX_TOKEN_DAYS];
 
@@ -43,8 +48,37 @@ const LIFETIMES = [7, 30, 90, 180, MAX_TOKEN_DAYS];
     ConfirmDialogComponent,
     MfaHintComponent,
     SecretOnceComponent,
+    StatTilesComponent,
+    AuditTrailComponent,
   ],
   styleUrl: '../../../iam/shared/iam-page.scss',
+  styles: [
+    `
+      .split {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+        gap: var(--space-3);
+        align-items: start;
+      }
+      @media (max-width: 1100px) {
+        .split {
+          grid-template-columns: 1fr;
+        }
+      }
+      .side {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+      }
+      .help {
+        margin: 0;
+        padding-left: var(--space-5);
+        list-style: disc;
+        display: grid;
+        gap: var(--space-2);
+      }
+    `,
+  ],
   template: `
     <div class="page">
       <app-page-header
@@ -61,92 +95,152 @@ const LIFETIMES = [7, 30, 90, 180, MAX_TOKEN_DAYS];
         </button>
       </app-page-header>
 
-      <section class="card">
-        <header class="card-head">
-          <h3>New token</h3>
-          <span class="spacer"></span>
-          <app-mfa-hint [permission]="P.IamTokensCreate" />
-        </header>
-        <form class="card-body" (ngSubmit)="create()">
-          @if (created(); as t) {
-            <app-secret-once
-              title="Your new token"
-              [value]="t"
-              warning="Copy it now and keep it like a password: it will not be shown again. Send it as a Bearer token in the Authorization header."
-              (dismissed)="created.set(null)"
+      <app-stat-tiles [tiles]="tiles()" label="Access tokens summary" />
+
+      <div class="split">
+        <section class="card">
+          <header class="card-head">
+            <h3>New token</h3>
+            <span class="spacer"></span>
+            <app-mfa-hint [permission]="P.IamTokensCreate" />
+          </header>
+          <form class="card-body" (ngSubmit)="create()">
+            @if (created(); as t) {
+              <app-secret-once
+                title="Your new token"
+                [value]="t"
+                warning="Copy it now and keep it like a password: it will not be shown again. Send it as a Bearer token in the Authorization header."
+                (dismissed)="created.set(null)"
+              />
+            }
+            <div class="form-grid">
+              <label class="field">
+                <span class="label">Name — what will use it</span>
+                <input
+                  class="input"
+                  name="name"
+                  maxlength="80"
+                  [ngModel]="name()"
+                  (ngModelChange)="name.set($event)"
+                  placeholder="e.g. Nightly P&L export"
+                />
+              </label>
+              <label class="field">
+                <span class="label">Expires after</span>
+                <select
+                  class="select"
+                  name="days"
+                  [ngModel]="days()"
+                  (ngModelChange)="days.set(+$event)"
+                >
+                  @for (d of lifetimes; track d) {
+                    <option [ngValue]="d">{{ d }} days</option>
+                  }
+                </select>
+              </label>
+            </div>
+            <fieldset class="matrix">
+              <legend class="label">
+                Permissions · {{ chosen().size }} selected (only ones you hold are offered)
+              </legend>
+              @if (canIssueResearch()) {
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    [checked]="chosen().has(researchProfile)"
+                    (change)="toggle(researchProfile)"
+                  />
+                  <span>Strategy research connector</span>
+                </label>
+                <p class="muted small">
+                  Compile and read strategy research. Propose draft imports and runs for review.
+                  Cannot approve, activate or bind. Choosing this profile clears other permissions.
+                </p>
+              }
+              @for (g of groups(); track g.category) {
+                <div>
+                  <span class="matrix-cat">{{ g.category }}</span>
+                  <div class="matrix-checks">
+                    @for (p of g.permissions; track p.key) {
+                      <label class="check" [title]="p.description">
+                        <input
+                          type="checkbox"
+                          [disabled]="chosen().has(researchProfile)"
+                          [checked]="chosen().has(p.key)"
+                          (change)="toggle(p.key)"
+                        />
+                        <span>{{ p.key }}</span>
+                      </label>
+                    }
+                  </div>
+                </div>
+              } @empty {
+                <p class="muted small">You hold no permissions a token could carry.</p>
+              }
+            </fieldset>
+            @if (submitted() && errors().length) {
+              <ul class="errors" role="alert">
+                @for (e of errors(); track e) {
+                  <li>{{ e }}</li>
+                }
+              </ul>
+            }
+            <div class="actions-row">
+              <button type="submit" class="btn btn-primary" [disabled]="busy()">
+                {{ busy() ? 'Creating…' : 'Create token' }}
+              </button>
+            </div>
+          </form>
+        </section>
+        <aside class="side">
+          <section class="card">
+            <header class="card-head"><h3>Each field</h3></header>
+            <div class="card-body small">
+              <ul class="help">
+                <li>
+                  <strong>Name</strong> — what will use it; shown in your list and the audit log,
+                  never sent to the script.
+                </li>
+                <li>
+                  <strong>Expires after</strong> — the token stops working then (at most 365 days).
+                  Shorter is safer.
+                </li>
+                <li>
+                  <strong>Permissions</strong> — only ones you hold are offered; the token can never
+                  do more than you, and loses any you lose.
+                </li>
+                <li>
+                  Creating needs a fresh second-factor sign-in. The token is shown
+                  <strong>once</strong>; only its first characters are kept.
+                </li>
+                <li>
+                  Use it as <code>Authorization: Bearer lsc_pat_…</code>; it works in this
+                  organisation only.
+                </li>
+              </ul>
+            </div>
+          </section>
+          @if (actorId()) {
+            <app-audit-trail
+              heading="Your token activity"
+              [actions]="['iam.token.']"
+              [actor]="actorId()"
+              empty="You have never created or revoked an access token."
             />
           }
-          <div class="form-grid">
-            <label class="field">
-              <span class="label">Name — what will use it</span>
-              <input
-                class="input"
-                name="name"
-                maxlength="80"
-                [ngModel]="name()"
-                (ngModelChange)="name.set($event)"
-                placeholder="e.g. Nightly P&L export"
-              />
-            </label>
-            <label class="field">
-              <span class="label">Expires after</span>
-              <select
-                class="select"
-                name="days"
-                [ngModel]="days()"
-                (ngModelChange)="days.set(+$event)"
-              >
-                @for (d of lifetimes; track d) {
-                  <option [ngValue]="d">{{ d }} days</option>
-                }
-              </select>
-            </label>
-          </div>
-          <fieldset class="matrix">
-            <legend class="label">
-              Permissions · {{ chosen().size }} selected (only ones you hold are offered)
-            </legend>
-            @for (g of groups(); track g.category) {
-              <div>
-                <span class="matrix-cat">{{ g.category }}</span>
-                <div class="matrix-checks">
-                  @for (p of g.permissions; track p.key) {
-                    <label class="check" [title]="p.description">
-                      <input
-                        type="checkbox"
-                        [checked]="chosen().has(p.key)"
-                        (change)="toggle(p.key)"
-                      />
-                      <span>{{ p.key }}</span>
-                    </label>
-                  }
-                </div>
-              </div>
-            } @empty {
-              <p class="muted small">You hold no permissions a token could carry.</p>
-            }
-          </fieldset>
-          @if (submitted() && errors().length) {
-            <ul class="errors" role="alert">
-              @for (e of errors(); track e) {
-                <li>{{ e }}</li>
-              }
-            </ul>
-          }
-          <div class="actions-row">
-            <button type="submit" class="btn btn-primary" [disabled]="busy()">
-              {{ busy() ? 'Creating…' : 'Create token' }}
-            </button>
-          </div>
-        </form>
-      </section>
+        </aside>
+      </div>
 
       <section class="card">
         <header class="card-head"><h3>Your tokens</h3></header>
         @if (tokens.error(); as err) {
           <p class="pad" role="alert"><span class="chip bad">Could not load</span> {{ err }}</p>
         } @else if (tokens.loaded() && tokens.value().length === 0) {
-          <p class="pad muted">No tokens.</p>
+          <p class="pad small muted">
+            You have no access tokens. A token lets a script call the engine as you with only the
+            permissions you tick (never more than you hold), in this organisation only, for at most
+            365 days; it is shown once when created. Revoke it here the moment it is not needed.
+          </p>
         } @else if (tokens.value().length > 0) {
           <div class="table-wrap">
             <table class="grid">
@@ -237,6 +331,10 @@ export class TokensPageComponent {
 
   readonly name = signal('');
   readonly days = signal(90);
+  readonly researchProfile = RESEARCH_PROFILE;
+  readonly canIssueResearch = computed(() =>
+    RESEARCH_REQUIREMENTS.every((k) => this.held().has(k)),
+  );
   readonly chosen = signal<Set<string>>(new Set());
   readonly submitted = signal(false);
   readonly errors = computed(() =>
@@ -246,12 +344,56 @@ export class TokensPageComponent {
   readonly created = signal<string | null>(null);
   readonly revoking = signal<PersonalAccessToken | null>(null);
 
+  readonly actorId = computed(() => {
+    const id = this.auth.user()?.passportId;
+    return id ? `admin-user:${id}` : null;
+  });
+  readonly tiles = computed<StatTile[]>(() => {
+    const list = this.tokens.value();
+    const c = countBy(list, (t) => t.status ?? 'Active');
+    const used =
+      list
+        .map((t) => t.lastUsedAtUtc ?? '')
+        .sort()
+        .at(-1) || null;
+    const next = list
+      .filter((t) => (t.status ?? 'Active') === 'Active')
+      .map((t) => t.expiresAtUtc)
+      .sort()[0];
+    return [
+      {
+        label: 'Active tokens',
+        value: this.tokens.loaded() ? String(c['Active'] ?? 0) : '…',
+        caption: `${c['Revoked'] ?? 0} revoked · ${c['Expired'] ?? 0} expired`,
+      },
+      {
+        label: 'Last used',
+        value: used ? ago(used) : 'Never',
+        caption: 'by any of your tokens',
+      },
+      {
+        label: 'Next to expire',
+        value: next ? ago(next) : '—',
+        caption: next ? new Date(next).toLocaleDateString() : 'no active token',
+      },
+      {
+        label: 'Permissions you could give',
+        value: String(this.auth.permissions().length),
+        caption: 'a token never holds more than you',
+      },
+    ];
+  });
+
   constructor() {
     this.tokens.reload();
   }
 
   toggle(key: string): void {
-    this.chosen.update((s) => toggled(s, key));
+    if (key === RESEARCH_PROFILE) {
+      this.chosen.set(new Set(this.chosen().has(key) ? [] : [key]));
+    } else if (!this.chosen().has(RESEARCH_PROFILE)) {
+      this.chosen.update((s) => toggled(s, key));
+    }
   }
 
   create(): void {

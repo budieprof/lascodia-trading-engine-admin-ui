@@ -21,7 +21,7 @@ jobs:
       # Node comes from .nvmrc. Angular 22 refuses to build on Node 20 (it needs ^22.22.3 or
       # ^24.15.0) while Vitest still runs there, so a Node 20 pin passed the tests and failed
       # every production build.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: '.nvmrc'
           cache: npm
@@ -74,13 +74,15 @@ jobs:
 
   e2e:
     name: E2E (Playwright smoke)
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest became 26.04 (Nov 2026) and Playwright 1.59 cannot install chromium there;
+    # visual baselines are rendered on 24.04 too. Move with a Playwright upgrade + baseline refresh.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     needs: build-test
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: '.nvmrc'
           cache: npm
@@ -127,7 +129,7 @@ jobs:
 
       - name: Derive image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/lascodia-admin-ui
           # Tags emitted per push to main:

@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -32,10 +33,10 @@ import { currencyFlag, eventCountdown, impactDots, isEventPast } from './economi
 @Component({
   selector: 'app-economic-event-modal',
   standalone: true,
-  imports: [DatePipe, RouterLink, ModalA11yDirective],
+  imports: [BackdropClickDirective, DatePipe, RouterLink, ModalA11yDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="na-backdrop" (click)="closed.emit()"></div>
+    <div class="na-backdrop" (appBackdropClick)="closed.emit()"></div>
     <section
       class="na-modal"
       role="dialog"

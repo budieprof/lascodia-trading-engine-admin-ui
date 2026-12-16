@@ -1,0 +1,66 @@
+<div
+  class="legend"
+  appMeasuredBottom
+  (bottomChange)="bottomChange.emit($event)"
+  (rightChange)="rightChange.emit($event)"
+>
+  <div class="legend-title">
+    <strong>{{ session.symbol() }}</strong>
+    <span class="muted">{{ resolutionLabel(session.resolution()) }}</span>
+    <app-chart-market-chips
+      [view]="marketView()"
+      [chips]="symbolChips()"
+      [options]="seriesOptions()"
+      (switchSeries)="switchSeries.emit()"
+      (adjustmentChange)="adjustmentChange.emit($event)"
+    />
+  </div>
+  @if (legend(); as l) {
+    <div class="legend-ohlc" [class.up]="legendUp()" [class.down]="!legendUp()">
+      <span
+        >O<b>{{ l.open | number: '1.' + precision() + '-' + precision() }}</b></span
+      >
+      <span
+        >H<b>{{ l.high | number: '1.' + precision() + '-' + precision() }}</b></span
+      >
+      <span
+        >L<b>{{ l.low | number: '1.' + precision() + '-' + precision() }}</b></span
+      >
+      <span
+        >C<b>{{ l.close | number: '1.' + precision() + '-' + precision() }}</b></span
+      >
+      @if (legendChange(); as change) {
+        <span class="change" data-testid="legend-change">{{ change }}</span>
+      }
+      @if (legendVolume(); as vol) {
+        <span [title]="'Volume: ' + (legendVolumeUnit() ?? 'unit not reported')"
+          >Vol<b>{{ vol }}</b>
+          @if (legendVolumeUnit(); as unit) {
+            <span class="muted"> {{ unit }}</span>
+          }
+        </span>
+      }
+    </div>
+    <div class="legend-time muted">{{ legendTime() }}</div>
+    @for (ind of l.indicators; track ind.uid) {
+      <div class="legend-indicator">
+        <span class="muted">{{ ind.label }}</span>
+        @for (v of ind.values; track v.title) {
+          <span class="legend-value" [style.color]="v.color">
+            {{ v.value === null ? '—' : (v.value | number: digitsFormat(ind.digits)) }}
+          </span>
+        }
+      </div>
+    }
+  }
+  <!-- Compare overlays and synthetic series (CC-I12). -->
+  @for (c of compareSeries(); track c.id) {
+    <div class="legend-indicator">
+      <span [style.color]="c.color">● {{ compareTitleOf(c) }}</span>
+    </div>
+  }
+  <!-- Overlay Pine scripts' status lines (PC-I2); pane scripts' sit over their panes. -->
+  @for (row of scriptRows(); track row.key) {
+    <app-script-status-line [row]="row" (action)="scriptAction.emit($event)" />
+  }
+</div>

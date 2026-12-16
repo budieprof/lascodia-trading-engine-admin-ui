@@ -34,6 +34,27 @@ export const MARKET_DATA_ROUTES: Routes = [
       ),
   },
   {
+    // Market-data integrity (2026-12-14): the live-price fallback (live state, pause / pin, episodes, settings) and the
+    // stream reconciliation (runs, run now, violations). Reads platform.marketdata.integrity.read; changes .manage.
+    path: 'integrity',
+    canActivate: [canAccessPath('market-data/integrity')],
+    data: { breadcrumb: 'Integrity' },
+    loadComponent: () =>
+      import('./integrity/pages/md-integrity-page.component').then(
+        (m) => m.MarketDataIntegrityPageComponent,
+      ),
+  },
+  {
+    // Accepted data gaps (2026-12-14): verified broker holes candle validation treats as known closures.
+    path: 'accepted-gaps',
+    canActivate: [canAccessPath('market-data/accepted-gaps')],
+    data: { breadcrumb: 'Accepted data gaps' },
+    loadComponent: () =>
+      import('./accepted-gaps/accepted-gaps-page.component').then(
+        (m) => m.AcceptedDataGapsPageComponent,
+      ),
+  },
+  {
     // The exchange usage report (engine C6): who read which feed in a month.
     path: 'usage',
     canActivate: [canAccessPath('market-data/usage')],
@@ -61,6 +82,16 @@ export const MARKET_DATA_ROUTES: Routes = [
     loadComponent: () =>
       import('./entitlements/pages/declarations-review-page.component').then(
         (m) => m.MarketDataDeclarationsReviewPageComponent,
+      ),
+  },
+  {
+    // The non-FX instrument candle builder's state (multi-asset md-candles; WS7 7.10).
+    path: 'instrument-candles',
+    canActivate: [canAccessPath('market-data/instrument-candles')],
+    data: { breadcrumb: 'Instrument candles' },
+    loadComponent: () =>
+      import('@features/venues/pages/instrument-candles-page.component').then(
+        (m) => m.InstrumentCandlesPageComponent,
       ),
   },
   {

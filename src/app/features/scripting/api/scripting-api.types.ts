@@ -83,6 +83,8 @@ export interface ScriptCompileResult {
 
 export interface ScreenerRequest {
   source?: string;
+  /** A saved chart script, run by id (the engine reads its source). */
+  chartScriptId?: number;
   libraryId?: number;
   symbols: string[];
   timeframe: string;
@@ -139,6 +141,32 @@ export interface ScriptStrategyFields {
 export type ScriptStrategyDto = StrategyDto & ScriptStrategyFields;
 
 /**
+ * `GET strategy/{id}/script/live/outputs[?member=SYMBOL]` (§8a, SS-I7): the plots, markers, drawings and tables the
+ * running live session computed on its chart — not a re-run. `source`: `session` (the running session), `snapshot`
+ * (its last bar-close snapshot) or `none` (`note` says why). `bars` are run-shaped bars (`t` in Unix ms); `outputs` is
+ * shaped like a run's `outputs`, null when no bar is covered.
+ *
+ * CONTRACT K2 (strategy program batch 7): `portfolioMembers` is non-null for a portfolio strategy — its member symbols;
+ * ask with `member` for one member's outputs. Without `member` the engine may answer the member list with no outputs.
+ * Older engines send no `portfolioMembers` and ignore `member`.
+ */
+export interface ScriptLiveOutputs {
+  source: 'session' | 'snapshot' | 'none' | string;
+  note?: string | null;
+  symbol: string;
+  timeframe: string;
+  barIndex: number;
+  fromBar: number;
+  firstAvailableBar: number;
+  lastBarForming: boolean;
+  snapshotAtUtc?: string | null;
+  bars: unknown[];
+  outputs?: unknown;
+  retryAfterMs?: number | null;
+  portfolioMembers?: string[] | null;
+}
+
+/**
  * `GET strategy/{id}/script/live`. Sub-objects are emulator state and loosely typed on purpose.
  * The emulator's quantities (`position.size`, `openTrades[].qty`, `pendingOrders[].qty`) are Pine
  * units of the underlying; `position.lots` and `openTrades[].lots` are the broker lots they come
@@ -178,6 +206,120 @@ export interface ScriptLiveStatus {
   divergences: ScriptDivergence[];
   /** Account positions a previous script version opened, left to the operator (engine D90). */
   orphanedPositions: ScriptOrphanedPosition[];
+  entryDecisions?: {
+    sequence: number | null;
+    recordedUtc: string;
+    outcome: string;
+    signalId: number | null;
+    units: number | null;
+    lots: number | null;
+    price: number | null;
+    stop: number | null;
+    target: number | null;
+    kind: string;
+  }[];
+  accountDecisions?: {
+    accountId: number | null;
+    attemptedUtc: string | null;
+    paper: boolean | null;
+    execution: string;
+    quantityUnit: string;
+    ordered: number | null;
+    filled: number | null;
+    fillPrice: number | null;
+    reportedUtc: string | null;
+    signalId: number | null;
+    orderId: number | null;
+    risk: string;
+    order: string;
+    policy: string;
+    brokerConfirmed: boolean;
+  }[];
+  corrections?: {
+    openMs: number | null;
+    outcome: string;
+    before: number | null;
+    after: number | null;
+  }[];
+  omittedEntryDecisions?: number;
+  omittedCorrections?: number;
+  /**
+   * b11-portfolio-hardening: a `//@lascodia-portfolio` strategy's live record — member bars the live session did not run as the
+   * portfolio backtest did, over the last `windowDays`. Absent for every other strategy and on older engines.
+   */
+  portfolio?: ScriptLivePortfolioRecord | null;
+}
+
+/** `GET strategy/{id}/script/live` → `portfolio` (b11-portfolio-hardening). */
+export interface ScriptLivePortfolioRecord {
+  windowDays: number;
+  /** Rounds a shared-account session ran without a late member (`PortfolioHoldTimeout` divergences). */
+  holdTimeouts: number;
+  /** Late candles that revised a bar a member had run from ticks or skipped (`BarRevised`). */
+  barRevised: number;
+  /** Member bars walked from their candle after another member's later events (`PortfolioBarOutOfOrder`). */
+  outOfOrderBars: number;
+}
+
+/** One line of a portfolio strategy's readiness checklist (`GET strategy/{id}/script/portfolio/readiness`). */
+export interface PortfolioReadinessItem {
+  key: string;
+  title: string;
+  /** `pass` | `fail` | `pending` | `manual` (an operator drill) | `info`. */
+  status: 'pass' | 'fail' | 'pending' | 'manual' | 'info' | string;
+  detail: string;
+}
+
+export interface PortfolioMemberFeed {
+  symbol: string;
+  serving: boolean;
+  instances: number;
+  newestHeartbeatUtc: string | null;
+  detail: string;
+}
+
+export interface PortfolioMemberCapacity {
+  symbol: string;
+  capacityCeilingLots: number | null;
+  estimatedAtUtc: string | null;
+}
+
+export interface PortfolioGridState {
+  closeAligned: boolean;
+  straddles: number;
+  example: string | null;
+  /** A `PS9401` message when a shared account cannot run these grids live as backtested. */
+  refusal: string | null;
+  detail: string;
+}
+
+/**
+ * b11-portfolio-hardening — `GET strategy/{id}/script/portfolio/readiness`: a portfolio strategy's readiness to leave Paper / be
+ * activated. `-11` for an ordinary strategy.
+ */
+export interface PortfolioReadiness {
+  strategyId: number;
+  lifecycleStage: string;
+  members: string[];
+  /** `ScriptLive:Portfolio:MemberAccount`: `Split` | `Shared`. */
+  accountModel: string;
+  /** `ScriptLive:Portfolio:Mode`: `Off` | `Paper` | `Live`. */
+  mode: string;
+  feeds: PortfolioMemberFeed[];
+  grid: PortfolioGridState | null;
+  evidencePortfolioBacktestRunId: number | null;
+  evidenceDetail: string | null;
+  capacity: PortfolioMemberCapacity[];
+  /** The strategy's capacity — the smallest member's. */
+  estimatedCapacityLots: number | null;
+  paperFills: number;
+  paperClosedTrades: number;
+  paperFirstFillUtc: string | null;
+  holdTimeouts: number;
+  barRevised: number;
+  outOfOrderBars: number;
+  checklist: PortfolioReadinessItem[];
+  ready: boolean;
 }
 
 /** What a live session does (`GET strategy/{id}/script/live` → `mode`). */
@@ -228,6 +370,9 @@ export interface ScriptLiveClosedTrade {
  * closes or manages it — the operator decides (engine D90).
  */
 export interface ScriptOrphanedPosition {
+  protectionStatus?: string;
+  handoverStop?: number | null;
+  handoverTarget?: number | null;
   positionId: number | null;
   accountId: number | string | null;
   symbol: string;
@@ -269,6 +414,11 @@ export interface ScriptBacktestRequest {
   deep?: boolean;
   /** Overrides the script's `use_bar_magnifier`; omitted = the script's own setting. */
   barMagnifier?: boolean;
+  /**
+   * C3: which extreme of a bar the emulator visits first when OHLC cannot tell. Omitted = the
+   * engine's evidence policy (`Backtest:Evidence:IntrabarResolution`, default Pessimistic).
+   */
+  intrabarResolution?: 'ScriptDefault' | 'Pessimistic' | 'Optimistic';
   /**
    * PC-I5: the Strategy Tester's Properties over the script's `strategy()` (scripting API §3d). Recorded with the run;
    * such a run is never evidence about the strategy as deployed.
@@ -544,7 +694,10 @@ export interface ParityTimelineFill {
   side: string;
   direction: string;
   timeUtc: string;
+  /** Missing on older engines. A bar timestamp is a placement anchor, not a fill instant. */
+  timeBasis?: 'observed' | 'bar' | 'simulation';
   barTimeUtc: string | null;
+  barEndUtc?: string | null;
   price: number;
   lots: number;
   tradeRef: string;

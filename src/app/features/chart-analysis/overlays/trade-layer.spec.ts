@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { OrderDto } from '@core/api/api.types';
+import type { PaperChartTradeDto } from '@core/services/paper-trading.service';
+import { shortDistanceLabel } from '../datafeed/instrument-facts';
 import {
   closedTradeMarkers,
   concernsSymbol,
   orderLines,
+  paperTradeLines,
+  paperTradeLinks,
+  paperTradeMarkers,
   pnlText,
   positionLines,
   positionPnl,
@@ -11,6 +16,7 @@ import {
 } from './trade-layer';
 
 const PIP = 0.0001;
+const FX_UNITS = { distanceUnit: PIP, distanceLabel: 'pips', quantityDecimals: 2 };
 
 const position = (over: Partial<ChartPosition> = {}): ChartPosition =>
   ({
@@ -75,16 +81,16 @@ describe('positionPnl — live P&L in pips, R and money (CC-I3)', () => {
   });
 
   it('prints pips, R and money with signs', () => {
-    expect(pnlText({ pips: -3.24, r: -0.16, money: -16.2 }, 'USD')).toBe(
+    expect(pnlText({ pips: -3.24, r: -0.16, money: -16.2 }, 'USD', 'pips')).toBe(
       '−3.2 pips · −0.16R · ≈ −16.20 USD',
     );
-    expect(pnlText({ pips: 15, r: null, money: null }, null)).toBe('+15.0 pips');
+    expect(pnlText({ pips: 15, r: null, money: null }, null, 'pips')).toBe('+15.0 pips');
   });
 });
 
 describe('positionLines / orderLines — the lines of this symbol and account only (CC-09, CC-10)', () => {
   it('labels a long LONG — the old page read Long/Short as Buy/Sell and labelled every position SHORT', () => {
-    const lines = positionLines([position()], 'EURUSD', inScope, null, PIP, () => 'USD');
+    const lines = positionLines([position()], 'EURUSD', inScope, null, FX_UNITS, () => 'USD');
     expect(lines.map((l) => [l.kind, l.label])).toEqual([
       ['entry', 'LONG 0.50'],
       ['stop', 'SL'],
@@ -103,7 +109,7 @@ describe('positionLines / orderLines — the lines of this symbol and account on
       'EURUSD',
       inScope,
       { bid: 1.0915, ask: 1.0916 },
-      PIP,
+      FX_UNITS,
       () => 'USD',
     );
     const entries = lines.filter((l) => l.kind === 'entry');
@@ -144,7 +150,7 @@ describe('closedTradeMarkers — fills of closed trades, paper apart (CC-I3)', (
       closePrice: 1.0912,
       realizedPnL: 60,
     });
-    const [entry, exit] = closedTradeMarkers([closed], 'EURUSD', inScope, PIP);
+    const [entry, exit] = closedTradeMarkers([closed], 'EURUSD', inScope, FX_UNITS);
     expect(entry).toMatchObject({
       time: Date.parse('2026-10-08T10:15:00Z'),
       position: 'belowBar',
@@ -161,7 +167,7 @@ describe('closedTradeMarkers — fills of closed trades, paper apart (CC-I3)', (
 
   it('paints paper trades purple and says so; an unknown close price leaves the pips out', () => {
     const paper = position({ isPaper: true, closedAt: '2026-10-08T14:40:00Z', closePrice: null });
-    const [entry, exit] = closedTradeMarkers([paper], 'EURUSD', inScope, PIP);
+    const [entry, exit] = closedTradeMarkers([paper], 'EURUSD', inScope, FX_UNITS);
     expect(entry.color).toBe('#7E57C2');
     expect(entry.text).toBe('paper Buy 1.09');
     expect(exit.text).toBe('paper exit');
@@ -174,5 +180,86 @@ describe('concernsSymbol', () => {
     expect(concernsSymbol({ symbol: 'GBPUSD' }, 'EURUSD')).toBe(false);
     expect(concernsSymbol({ positionId: 3 }, 'EURUSD')).toBe(true);
     expect(concernsSymbol(null, 'EURUSD')).toBe(true);
+  });
+});
+
+describe('trade layer in the instrument\'s units (UI02)', () => {
+  it('a BTC position: a points label and 3-decimal coins', () => {
+    const lines = positionLines(
+      [position({ symbol: 'BTC-USD', averageEntryPrice: 60_000, openLots: 0.015, currentPrice: null })],
+      'BTC-USD',
+      inScope,
+      { bid: 60_100, ask: 60_101 },
+      { distanceUnit: 0.01, distanceLabel: 'points', quantityDecimals: 3 },
+      () => 'USD',
+    );
+    const entry = lines.find((l) => l.kind === 'entry')!;
+    expect(entry.label).toBe('LONG 0.015');
+    expect(entry.pnl).toMatch(/^\+10000\.0 points/);
+  });
+});
+
+
+describe('paper trades on the chart (2026-12-03)', () => {
+  const fx = { distanceUnit: 0.0001, distanceLabel: 'pips' };
+  const base: PaperChartTradeDto = {
+    id: 136,
+    strategyId: 1232,
+    strategyName: 'Range scalp EURUSD',
+    symbol: 'EURUSD',
+    direction: 'Sell',
+    status: 'Closed',
+    lotSize: 0.86,
+    entryPrice: 1.08263,
+    entryAt: '2026-12-03T09:53:21Z',
+    stopLoss: 1.08323,
+    takeProfit: 1.0813,
+    closedAt: '2026-12-03T09:58:35Z',
+    exitPrice: 1.08325,
+    exitReason: 'StopLoss',
+    netPnl: -59.34,
+    pipSize: 0.0001,
+    isSynthetic: false,
+  };
+
+  it('marks a closed paper trade at its entry and exit, with the strategy, result and reason', () => {
+    const [entry, exit] = paperTradeMarkers([base], 'EURUSD', fx);
+    expect(entry.text).toBe('paper #1232 Sell 1.08263');
+    expect(entry.position).toBe('aboveBar');
+    expect(entry.time).toBe(Date.parse(base.entryAt));
+    expect(exit.text).toBe(`paper #1232 exit −6.2${shortDistanceLabel('pips')} (stop)`);
+    expect(exit.color).toBe('#EF5350');
+    // Pinned to the prices, not the candle's high / low: the sell's arrow sits above its fill, the exit on its price.
+    expect([entry.position, entry.price]).toEqual(['aboveBar', 1.08263]);
+    expect([exit.position, exit.price]).toEqual(['belowBar', 1.08325]);
+  });
+
+  it('links a closed paper trade from its entry to its exit, red for a loss', () => {
+    expect(paperTradeLinks([base, { ...base, id: 2, status: 'Open', closedAt: null, exitPrice: null }], 'EURUSD')).toEqual([
+      {
+        fromTime: Date.parse(base.entryAt),
+        fromPrice: 1.08263,
+        toTime: Date.parse(base.closedAt!),
+        toPrice: 1.08325,
+        color: '#EF5350',
+      },
+    ]);
+    const win = { ...base, exitPrice: 1.0813 };
+    expect(paperTradeLinks([win], 'EURUSD')[0].color).toBe('#26A69A');
+  });
+
+  it('draws only open paper trades as lines, and never another symbol or a synthetic row', () => {
+    const open = { ...base, id: 137, status: 'Open', closedAt: null, exitPrice: null, exitReason: null };
+    const lines = paperTradeLines(
+      [base, open, { ...open, id: 138, symbol: 'GBPUSD' }, { ...open, id: 139, isSynthetic: true }],
+      'EURUSD',
+      2,
+    );
+    expect(lines.map((l) => [l.kind, l.price, l.label])).toEqual([
+      ['entry', 1.08263, 'PAPER #1232 SHORT 0.86'],
+      ['stop', 1.08323, '#1232 SL'],
+      ['target', 1.0813, '#1232 TP'],
+    ]);
+    expect(paperTradeMarkers([{ ...open, isSynthetic: true }], 'EURUSD', fx)).toEqual([]);
   });
 });

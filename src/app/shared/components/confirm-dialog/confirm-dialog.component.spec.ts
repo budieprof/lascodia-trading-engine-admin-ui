@@ -1,28 +1,102 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 
 import { ConfirmDialogComponent } from './confirm-dialog.component';
 
-// See `card-skeleton.component.spec.ts` for the blocker explanation.
+// Review A15 (2026-11-16): one confirmation, one emit, even when the caller never sets loading.
+describe('ConfirmDialogComponent (confirm latch)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
 
-describe('ConfirmDialogComponent (logic)', () => {
-  it('is importable and constructable via TestBed', () => {
+  it('a double confirm emits once, and the latch lifts after the fallback window', () => {
+    vi.useFakeTimers();
     TestBed.configureTestingModule({ imports: [ConfirmDialogComponent] });
-    expect(() => TestBed.inject(ConfirmDialogComponent, null)).not.toThrow();
+    const fixture = TestBed.createComponent(ConfirmDialogComponent);
+    fixture.detectChanges();
+    const dialog = fixture.componentInstance;
+    let emits = 0;
+    dialog.confirm.subscribe(() => emits++);
+
+    dialog.onConfirm();
+    dialog.onConfirm();
+    expect(emits).toBe(1);
+
+    vi.advanceTimersByTime(ConfirmDialogComponent.LATCH_FALLBACK_MS - 1);
+    dialog.onConfirm();
+    expect(emits).toBe(1);
+
+    vi.advanceTimersByTime(1);
+    dialog.onConfirm();
+    expect(emits).toBe(2);
+    fixture.destroy();
   });
 });
 
-describe.skip('ConfirmDialogComponent (template — blocked by Angular 19.2 JIT + signal inputs)', () => {
-  it('renders title and message', () => {
-    /* after Angular 20 upgrade */
+describe('ConfirmDialogComponent (template)', () => {
+  function render() {
+    const fixture = TestBed.createComponent(ConfirmDialogComponent);
+    fixture.componentRef.setInput('title', 'Cancel order');
+    fixture.componentRef.setInput('message', 'Cancel this pending order?');
+    fixture.componentRef.setInput('open', true);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const confirm = vi.fn();
+    const cancel = vi.fn();
+    fixture.componentInstance.confirm.subscribe(confirm);
+    fixture.componentInstance.cancelled.subscribe(cancel);
+    return { fixture, root, confirm, cancel };
+  }
+
+  it('renders the supplied title and message', () => {
+    const { root } = render();
+    expect(root.querySelector('h3')?.textContent).toBe('Cancel order');
+    expect(root.querySelector('p')?.textContent).toBe('Cancel this pending order?');
   });
-  it('fires confirm output when primary button is clicked', () => {
-    /* after Angular 20 upgrade */
+
+  it('starts focus on Cancel, not on confirmation', async () => {
+    const { root } = render();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(root.querySelector('.btn-secondary')),
+    );
   });
-  it('fires cancel output on Escape', () => {
-    /* after Angular 20 upgrade */
+
+  it('confirms once on a double click and enables retry when loading ends', () => {
+    const { fixture, root, confirm, cancel } = render();
+    const button = root.querySelector<HTMLButtonElement>('.btn-primary')!;
+    button.click();
+    button.click();
+    fixture.detectChanges();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(button.disabled).toBe(true);
+    fixture.componentRef.setInput('loading', true);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('loading', false);
+    fixture.detectChanges();
+    expect(button.disabled).toBe(false);
   });
-  it('exposes aria-modal="true" and the correct labelledby', () => {
-    /* after Angular 20 upgrade */
+
+  it('cancels on Escape, but not while a request is in flight', () => {
+    const { fixture, confirm, cancel } = render();
+    const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.componentRef.setInput('loading', true);
+    fixture.detectChanges();
+    escape();
+    expect(cancel).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('loading', false);
+    fixture.detectChanges();
+    escape();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('names and describes the modal with the visible title and body', () => {
+    const { root } = render();
+    const modal = root.querySelector('[role="dialog"]')!;
+    expect(modal.getAttribute('aria-modal')).toBe('true');
+    expect(modal.getAttribute('aria-labelledby')).toBe(root.querySelector('h3')!.id);
+    expect(modal.getAttribute('aria-describedby')).toBe(root.querySelector('.dialog-body')!.id);
   });
 });

@@ -122,7 +122,10 @@ describe('ParameterSpaceEditorComponent (PE-I4)', () => {
 
   it('checks an edited range with the engine, then starts the run with that spec', async () => {
     type('Length: lowest value', '10');
+    const summaryLine = el.querySelector('[data-testid="pse-summary"] li');
+    expect(summaryLine).not.toBeNull();
     type('Length: highest value', '30');
+    expect(el.querySelector('[data-testid="pse-summary"] li')).toBe(summaryLine);
     expect((el.querySelector('[data-testid="pse-start"]') as HTMLButtonElement).disabled).toBe(
       true,
     ); // checking

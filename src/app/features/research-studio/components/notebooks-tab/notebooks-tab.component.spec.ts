@@ -1,0 +1,166 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+
+import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+import { resolveJitResources } from '@shared/testing/jit-resources';
+import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
+
+import { NotebooksTabComponent } from './notebooks-tab.component';
+
+const RS = 'http://test/api/v1/lascodia-trading-engine/research-studio';
+const ok = <T>(data: T) => ({ data, status: true, message: 'Successful', responseCode: '00' });
+const refused = (responseCode: string, message: string) => ({
+  data: null,
+  status: false,
+  message,
+  responseCode,
+});
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+const MANIFEST = {
+  id: 3,
+  sessionId: 11,
+  studyId: 7,
+  kind: 'final',
+  sequence: 2,
+  imageRef: 'ghcr.io/lascodia/kernel@sha256:aaa',
+  imageDigest: 'sha256:aaa',
+  pythonVersion: '3.12.4',
+  packages: [{ name: 'numpy', version: '2.1.0' }],
+  packagesSha256: 'p'.repeat(64),
+  executedCells: [
+    {
+      seq: 1,
+      notebook: 'a.ipynb',
+      cellId: 'c1',
+      executionCount: 1,
+      codeSha256: 'c'.repeat(64),
+      atUtc: null,
+      ok: true,
+    },
+  ],
+  inputs: [
+    {
+      method: 'GET',
+      path: '/research-studio/studies/7',
+      status: 200,
+      bodySha256: null,
+      atUtc: null,
+    },
+  ],
+  scriptSha256: 's'.repeat(64),
+  scriptKept: true,
+  manifestSha256: 'm'.repeat(64),
+  sizeBytes: 2048,
+  capturedAtUtc: '2026-12-15T10:00:00Z',
+  imageMatchesPin: true,
+};
+const QUOTA = {
+  activeSessions: 1,
+  maxSessions: 2,
+  cpuMinutesThisMonth: 30,
+  cpuMinutesPerMonth: 600,
+  storageBytes: 1024,
+  storageLimitBytes: 1024 * 1024,
+  notebooksAllowedByPolicy: true,
+};
+const SESSION = {
+  id: 11,
+  researchStudyId: 7,
+  status: 'Running',
+  requestedBy: 'e2e',
+  image: 'kernel',
+  cpuLimit: 1,
+  memoryMb: 1024,
+  requestedAtUtc: '2026-12-15T09:00:00Z',
+  expiresAtUtc: '2026-12-15T11:00:00Z',
+  startedAtUtc: '2026-12-15T09:01:00Z',
+  endedAtUtc: null,
+  stopReason: null,
+  url: null,
+};
+
+describe('NotebooksTabComponent (W9)', () => {
+  beforeAll(async () => resolveJitResources());
+  let fixture: ComponentFixture<NotebooksTabComponent>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+
+  function setup(...permissions: string[]): void {
+    TestBed.configureTestingModule({
+      imports: [NotebooksTabComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideAuthWithPermissions(...permissions),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(NotebooksTabComponent);
+    fixture.componentRef.setInput('studyId', 7);
+    fixture.componentRef.setInput('readOnly', false);
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+  }
+  async function render(): Promise<void> {
+    await settle();
+    fixture.detectChanges();
+  }
+  const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+  const contract = () =>
+    http.expectOne(`${RS}/custom-trainers/contract`).flush(refused('-14', 'not here'));
+
+  afterEach(() => http?.verify());
+
+  it('shows loading, then quota meters, the study’s sessions and the selected session’s manifests', async () => {
+    setup('studio.read', 'studio.notebook', 'studio.import');
+    expect(q('rs-nb-quota')!.querySelector('[data-testid="rs-panel-loading"]')).not.toBeNull();
+    http.expectOne(`${RS}/notebooks/quota`).flush(ok(QUOTA));
+    http
+      .expectOne(`${RS}/notebooks`)
+      .flush(ok([SESSION, { ...SESSION, id: 12, researchStudyId: 99 }]));
+    http.expectOne(`${RS}/studies/7/model-imports`).flush(ok([]));
+    contract();
+    await render();
+    http.expectOne(`${RS}/notebooks/11/manifests`).flush(ok([MANIFEST]));
+    await render();
+    expect(q('rs-nb-meter-sessions')!.textContent).toContain('1');
+    expect(q('rs-nb-session-11')).not.toBeNull();
+    expect(q('rs-nb-session-12')).toBeNull();
+    expect(q('rs-manifest-2')).not.toBeNull();
+    expect(q('rs-nb-imports')!.querySelector('[data-testid="rs-panel-empty"]')).not.toBeNull();
+  });
+
+  it('failures are their own states: quota error, sessions forbidden, imports not found', async () => {
+    setup('studio.read', 'studio.notebook', 'studio.import');
+    http.expectOne(`${RS}/notebooks/quota`).flush(refused('-500', 'quota store down'));
+    http
+      .expectOne(`${RS}/notebooks`)
+      .flush(refused('-403', 'no'), { status: 403, statusText: 'Forbidden' });
+    http.expectOne(`${RS}/studies/7/model-imports`).flush(refused('-14', 'Study not found'));
+    contract();
+    await render();
+    expect(
+      q('rs-nb-quota')!.querySelector('[data-testid="rs-panel-error"]')!.textContent,
+    ).toContain('quota store down');
+    expect(q('rs-nb-sessions')!.querySelector('[data-testid="rs-panel-forbidden"]')).not.toBeNull();
+    expect(q('rs-nb-imports')!.querySelector('[data-testid="rs-panel-notFound"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="rs-panel-empty"]')).toBeNull();
+  });
+
+  it('without studio.notebook only imports are read, and without studio.import the import form is read-only', async () => {
+    setup('studio.read');
+    http.expectNone(`${RS}/notebooks/quota`);
+    http.expectOne(`${RS}/studies/7/model-imports`).flush(ok([]));
+    contract();
+    await render();
+    expect(q('rs-nb-quota')).toBeNull();
+    const submit = q('rs-mi-submit') as HTMLButtonElement | null;
+    expect(submit === null || submit.disabled).toBe(true);
+  });
+});

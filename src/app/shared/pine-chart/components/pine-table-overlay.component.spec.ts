@@ -5,7 +5,9 @@ import { signal } from '@angular/core';
 import type { TableLayout } from '../render/render-model';
 import {
   PineTableOverlayComponent,
+  placeCellTip,
   tablesUnder,
+  topStacksUnderLegend,
   type KeyedTable,
 } from './pine-table-overlay.component';
 
@@ -69,7 +71,10 @@ describe('PineTableOverlayComponent (PC-I11)', () => {
       table(2, 'bottom_left'),
     ]);
     const groups = [...host.querySelectorAll('.pine-tables')];
-    expect(groups.map((g) => g.getAttribute('data-position'))).toEqual(['top_right', 'bottom_left']);
+    expect(groups.map((g) => g.getAttribute('data-position'))).toEqual([
+      'top_right',
+      'bottom_left',
+    ]);
     expect(
       [...groups[0].querySelectorAll('.pine-table')].map((t) => t.getAttribute('data-key')),
     ).toEqual(['mine:1:1', 'mine:2:1']);
@@ -81,6 +86,107 @@ describe('PineTableOverlayComponent (PC-I11)', () => {
     expect(g.style.top).toBe('26px');
   });
 
+  it('shows a cell tooltip on hover with its table still faded but that cell solid, and closes it on leave', () => {
+    const t = table(1, 'top_right', 'k1');
+    t.cells[0] = { ...t.cells[0], tooltip: 'Line one\nLine two' };
+    const { fixture, host, cmp } = render([t]);
+    // The pointer is over the table: it would fade.
+    cmp.faded.set(new Set(['k1']));
+    const cell = host.querySelector('.cell.has-tip') as HTMLElement;
+    expect(cell.getAttribute('title')).toBeNull(); // no second, native tooltip
+    cell.dispatchEvent(new MouseEvent('mouseenter', { clientX: 20, clientY: 20 }));
+    fixture.detectChanges();
+    const tip = host.querySelector('.cell-tip') as HTMLElement;
+    expect(tip.textContent?.trim()).toBe('Line one\nLine two');
+    expect(host.querySelector('.pine-table')!.classList).toContain('faded');
+    expect(cell.classList).toContain('tip-open'); // stays solid under the fade
+    expect(tip.closest('.pine-table')).toBeNull(); // the tooltip is not inside the faded table
+    cell.dispatchEvent(new MouseEvent('mouseleave'));
+    fixture.detectChanges();
+    expect(host.querySelector('.cell-tip')).toBeNull();
+    expect(host.querySelector('.pine-table')!.classList).toContain('faded');
+  });
+
+  it('fades a table when the mouse is on one of its tooltip cells (the chart never sees the pointer there)', () => {
+    const t = table(1, 'top_right', 'k1');
+    t.cells[0] = { ...t.cells[0], tooltip: 'Tip' };
+    const { fixture, host } = render([t]);
+    const cell = host.querySelector('.cell.has-tip') as HTMLElement;
+    const ev = (type: string, pointerType: string) => {
+      const e = new MouseEvent(type) as MouseEvent & { pointerType: string };
+      Object.defineProperty(e, 'pointerType', { value: pointerType });
+      return e;
+    };
+    cell.dispatchEvent(ev('pointerenter', 'touch'));
+    fixture.detectChanges();
+    expect(host.querySelector('.pine-table')!.classList).not.toContain('faded');
+    cell.dispatchEvent(ev('pointerenter', 'mouse'));
+    fixture.detectChanges();
+    expect(host.querySelector('.pine-table')!.classList).toContain('faded');
+    cell.dispatchEvent(ev('pointerleave', 'mouse'));
+    fixture.detectChanges();
+    expect(host.querySelector('.pine-table')!.classList).not.toContain('faded');
+  });
+
+  it('opens a cell tooltip on a tap and keeps it until the same cell is tapped again', () => {
+    const t = table(1, 'top_right', 'k1');
+    t.cells[0] = { ...t.cells[0], tooltip: 'Tip' };
+    const { fixture, host } = render([t]);
+    const cell = host.querySelector('.cell.has-tip') as HTMLElement;
+    cell.dispatchEvent(new MouseEvent('click', { clientX: 5, clientY: 5 }));
+    cell.dispatchEvent(new MouseEvent('mouseleave'));
+    fixture.detectChanges();
+    expect(host.querySelector('.cell-tip')).not.toBeNull();
+    cell.dispatchEvent(new MouseEvent('click', { clientX: 5, clientY: 5 }));
+    fixture.detectChanges();
+    expect(host.querySelector('.cell-tip')).toBeNull();
+  });
+
+  it('opens a cell tooltip on keyboard focus and closes it on Escape', () => {
+    const t = table(1, 'top_right', 'k1');
+    t.cells[0] = { ...t.cells[0], tooltip: 'Tip' };
+    const { fixture, host } = render([t]);
+    const cell = host.querySelector('.cell.has-tip') as HTMLElement;
+    expect(cell.getAttribute('tabindex')).toBe('0');
+    cell.dispatchEvent(new FocusEvent('focus'));
+    fixture.detectChanges();
+    expect(host.querySelector('.cell-tip')?.textContent?.trim()).toBe('Tip');
+    cell.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(host.querySelector('.cell-tip')).toBeNull();
+  });
+
+  it('a cell without a tooltip opens nothing', () => {
+    const { fixture, host } = render([table(1, 'top_right')]);
+    const cell = host.querySelector('.cell') as HTMLElement;
+    cell.dispatchEvent(new MouseEvent('click'));
+    cell.dispatchEvent(new MouseEvent('mouseenter'));
+    fixture.detectChanges();
+    expect(host.querySelector('.cell-tip')).toBeNull();
+  });
+});
+
+describe('placeCellTip', () => {
+  it('opens toward the free side near the right and bottom edges', () => {
+    expect(placeCellTip(100, 50, 1200, 800)).toEqual({
+      left: 114,
+      top: 64,
+      flipX: false,
+      flipY: false,
+    });
+    expect(placeCellTip(1150, 50, 1200, 800)).toEqual({
+      left: 1136,
+      top: 64,
+      flipX: true,
+      flipY: false,
+    });
+    expect(placeCellTip(1150, 790, 1200, 800)).toEqual({
+      left: 1136,
+      top: 776,
+      flipX: true,
+      flipY: true,
+    });
+  });
 });
 
 describe('tablesUnder (the table to fade)', () => {
@@ -101,5 +207,25 @@ describe('tablesUnder (the table to fade)', () => {
     expect([...tablesUnder({ x: 520, y: 60 }, origin, tables)]).toEqual(['b']);
     expect(tablesUnder({ x: 100, y: 20 }, origin, tables).size).toBe(0);
     expect(tablesUnder(null, origin, tables).size).toBe(0);
+  });
+});
+
+describe('topStacksUnderLegend (top tables keep clear of the legend)', () => {
+  const stacks = [
+    { position: 'top_left', left: 4 },
+    { position: 'top_center', left: 300 },
+    { position: 'top_right', left: 560 },
+  ];
+  it('moves a top stack that starts left of where the legend ends (plus a gap)', () => {
+    expect([...topStacksUnderLegend(stacks, 600, 90)].sort()).toEqual(['top_center', 'top_right']);
+    expect([...topStacksUnderLegend(stacks, 550, 90)]).toEqual(['top_center']);
+  });
+  it('leaves stacks clear of a short legend where they are', () => {
+    expect(topStacksUnderLegend(stacks, 200, 90).size).toBe(0);
+  });
+  it('never lists top_left (it always sits below) and does nothing without a legend', () => {
+    expect(topStacksUnderLegend(stacks, 900, 90).has('top_left')).toBe(false);
+    expect(topStacksUnderLegend(stacks, 900, 0).size).toBe(0);
+    expect(topStacksUnderLegend(stacks, 0, 90).size).toBe(0);
   });
 });

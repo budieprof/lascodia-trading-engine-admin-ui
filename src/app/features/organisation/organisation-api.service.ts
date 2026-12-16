@@ -37,6 +37,7 @@ import type {
   EnrollmentProgress,
   TerminalSetup,
 } from './connect/terminal-wizard.types';
+import type { MacInstallerFile, SupervisorSetup } from './connect/add-computer.types';
 
 /** The override writes' answer: the envelope plus `outcome`, `effectiveAt`, `pendingChangeId`, `breakGlass`. */
 interface OverrideWriteResponse extends ResponseData<number> {
@@ -165,6 +166,37 @@ export class OrganisationApiService {
             'LascodiaEA.ex5',
           sha256: res.headers.get('X-Content-SHA256')?.toLowerCase() ?? null,
           version: res.headers.get('X-Lascodia-EA-Version'),
+        })),
+      );
+  }
+
+  /**
+   * `accounts.read` (self-heal program C9). "Add a computer": the engine address, the macOS and
+   * Windows install lines (with `{token}`), the WebRequest allow-list address, the published bundles.
+   */
+  supervisorSetup(): Observable<SupervisorSetup> {
+    return this.get('/onboarding/supervisor/setup');
+  }
+
+  /**
+   * `accounts.connect`. A double-click installer — the macOS `.pkg` or the Windows `.exe` — fetched
+   * with the session's credentials. The same file for everyone: the caller names it after the
+   * install code.
+   */
+  downloadInstaller(platform: 'macos-pkg' | 'windows-exe'): Observable<MacInstallerFile> {
+    return this.http
+      .get(`${this.baseUrl}/onboarding/supervisor/installer`, {
+        params: { platform },
+        responseType: 'blob',
+        observe: 'response',
+        withCredentials: true,
+        context: new HttpContext().set(SUPPRESS_ERROR_TOAST, true),
+      })
+      .pipe(
+        map((res) => ({
+          blob: res.body ?? new Blob([]),
+          sha256: res.headers.get('X-Content-SHA256')?.toLowerCase() ?? null,
+          version: res.headers.get('X-Bundle-Version'),
         })),
       );
   }

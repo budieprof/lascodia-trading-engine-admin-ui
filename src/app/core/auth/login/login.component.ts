@@ -65,6 +65,9 @@ import { SignInShellComponent } from '@shared/components/sign-in-shell/sign-in-s
               replayed.
             </p>
           }
+          <p class="si-foot">
+            <a class="si-link" routerLink="/welcome">What is Lascodia?</a>
+          </p>
         </div>
       } @else {
         <h1 class="si-title">Sign in</h1>
@@ -194,7 +197,7 @@ import { SignInShellComponent } from '@shared/components/sign-in-shell/sign-in-s
       }
     </app-sign-in-shell>
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       /* Reserve the height of the tallest legacy form (Operator: three fields) so the page does not

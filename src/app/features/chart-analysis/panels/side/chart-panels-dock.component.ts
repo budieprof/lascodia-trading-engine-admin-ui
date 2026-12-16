@@ -1,11 +1,13 @@
 import type { OrderBookSnapshot } from './chart-panels.types';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import type { InstrumentFacts } from '../../datafeed/instrument-facts';
 
 import { AccountStripComponent } from './account-strip.component';
 import { ChartPanelsState } from './chart-panels-state.service';
 import { DepthPanelComponent } from './depth-panel.component';
 import { LadderPanelComponent } from '../../dom/ladder-panel.component';
 import { MultibookPanelComponent } from '../../multibook/multibook-panel.component';
+import { FundamentalsPanelComponent } from '../../fundamentals/fundamentals-panel.component';
 import { NotesPanelComponent } from './notes-panel.component';
 import { SentimentPanelComponent } from './sentiment-panel.component';
 import type { SidePanel } from './chart-panels.types';
@@ -17,6 +19,7 @@ const TITLES: Record<SidePanel, string> = {
   multibook: 'Multibook (all sources)',
   sentiment: 'Sentiment',
   account: 'Account',
+  fundamentals: 'Fundamentals',
 };
 
 /**
@@ -34,6 +37,7 @@ const TITLES: Record<SidePanel, string> = {
     MultibookPanelComponent,
     SentimentPanelComponent,
     AccountStripComponent,
+    FundamentalsPanelComponent,
   ],
   template: `
     <div class="cpd-title">
@@ -61,16 +65,19 @@ const TITLES: Record<SidePanel, string> = {
         />
       }
       @case ('ladder') {
-        <app-ladder-panel [symbol]="symbol()" [digits]="digits()" />
+        <app-ladder-panel [symbol]="symbol()" [digits]="digits()" [facts]="facts()" />
       }
       @case ('multibook') {
-        <app-multibook-panel [symbol]="symbol()" [digits]="digits()" />
+        <app-multibook-panel [symbol]="symbol()" [digits]="digits()" [facts]="facts()" />
       }
       @case ('sentiment') {
         <app-sentiment-panel [symbol]="symbol()" [timeZone]="timeZone()" />
       }
       @case ('account') {
         <app-account-strip [symbol]="symbol()" [digits]="digits()" [timeZone]="timeZone()" />
+      }
+      @case ('fundamentals') {
+        <app-fundamentals-panel [symbol]="symbol()" />
       }
     }
   `,
@@ -107,6 +114,8 @@ export class ChartPanelsDockComponent {
   /** The chart resolution's label ("1h", "1D") — stored with a new note. */
   readonly timeframe = input<string>('');
   readonly digits = input<number>(5);
+  /** The chart's instrument facts, for the ladder's route and resolving state (UI05). */
+  readonly facts = input<InstrumentFacts | null>(null);
   /** The chart's time zone. */
   readonly timeZone = input<string | null>(null);
   /** Bar Replay's head (UTC ms): the depth panel shows the book as of then (OF-5); null when live. */

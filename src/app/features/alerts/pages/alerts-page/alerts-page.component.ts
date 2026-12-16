@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -10,7 +11,9 @@ import { FormBuilder, ReactiveFormsModule, Validators, FormsModule } from '@angu
 import { catchError, forkJoin, of } from 'rxjs';
 
 import { AlertsService } from '@core/services/alerts.service';
-import { ConfigService, isQueuedForCoolingOff } from '@core/services/config.service';
+import { ConfigService, type ConfigUpsertResponse } from '@core/services/config.service';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { NotificationService } from '@core/notifications/notification.service';
 import type {
   AlertChannel,
@@ -31,6 +34,7 @@ import { EmptyStateComponent } from '@shared/components/feedback/empty-state.com
 import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
+import { MetricCardComponent } from '@shared/components/metric-card/metric-card.component';
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 import type { EChartsOption } from 'echarts';
 
@@ -63,11 +67,23 @@ const ALERT_TYPES: AlertType[] = [
   'ScriptPositionsOrphaned',
   'ChartAlert',
   'ScriptParityDrift',
+  'SurveillanceAlert',
 ];
 
 const SEVERITIES: AlertSeverity[] = ['Info', 'Medium', 'High', 'Critical'];
 
-interface ChannelDef {
+/** Severity-mix panel order and colours (Critical red, High amber — matching the pills). */
+const SEVERITY_DISPLAY_ORDER: AlertSeverity[] = ['Critical', 'High', 'Medium', 'Info'];
+const SEVERITY_COLOR: Record<AlertSeverity, string> = {
+  Critical: '#FF3B30',
+  High: '#FF9500',
+  Medium: '#0A84FF',
+  Info: '#8E8E93',
+};
+
+const NUMBER_FMT = new Intl.NumberFormat('en-US');
+
+export interface ChannelDef {
   channel: AlertChannel;
   title: string;
   description: string;
@@ -79,15 +95,125 @@ interface ChannelDef {
   fields: ChannelField[];
 }
 
-interface ChannelField {
+export interface ChannelField {
   key: string;
   label: string;
-  type: 'text' | 'password' | 'number' | 'checkbox';
+  type: 'text' | 'password' | 'number' | 'checkbox' | 'select';
   hint?: string;
   required?: boolean;
+  /** `select` only: the values offered. The first option of the list is NOT implied — an unset key shows "Default (…)". */
+  options?: readonly string[];
+  /** The engine's compiled default, shown while the key has no saved value. */
+  defaultValue?: string;
+  /**
+   * The engine treats the key as a secret (SecretConfigKeys: *Password, *Secret, *Token, and every
+   * `*AlertOptions:Url`): reads come back masked as `***SET` / `***UNSET`, a write needs
+   * platform.engine.secrets, and the mask is refused as a value. The input starts empty with a
+   * set / not set badge; leaving it blank keeps the stored value.
+   */
+  secret?: boolean;
 }
 
-const CHANNEL_DEFS: ChannelDef[] = [
+/** The two placeholders a masked secret read returns (engine SecretConfigKeys.MaskedSet/Unset). */
+export const SECRET_MASK_SET = '***SET';
+export const SECRET_MASK_UNSET = '***UNSET';
+
+/** True for a masked placeholder — never a real value, never sent back. */
+export function isSecretMask(value: string | null | undefined): boolean {
+  return !!value && value.startsWith('***');
+}
+
+/**
+ * Whether a field has a value on the engine, from the config read. A masked `***SET` counts; a
+ * masked `***UNSET` (or an empty value) does not.
+ */
+export function storedValuePresent(stored: string | null | undefined): boolean {
+  if (!stored) return false;
+  if (stored === SECRET_MASK_UNSET) return false;
+  return stored.trim().length > 0;
+}
+
+/**
+ * The value a field's draft is compared against. A secret's input starts EMPTY (its stored value
+ * is never shown), so its baseline is '' — typing makes it dirty, an empty input changes nothing.
+ */
+export function fieldBaseline(f: ChannelField, configValues: Record<string, string>): string {
+  return f.secret ? '' : (configValues[f.key] ?? '');
+}
+
+/** How one field's save came back. */
+export type FieldSaveOutcome = 'applied' | 'queued' | 'pending-approval' | 'refused';
+
+export function fieldSaveOutcome(res: {
+  status?: boolean;
+  responseCode?: string | null;
+  outcome?: string | null;
+  message?: string | null;
+}): FieldSaveOutcome {
+  if (res.responseCode === '-202-approval') return 'pending-approval';
+  if (!res.status) return 'refused';
+  if (res.outcome === 'QueuedForCoolingOff' || /cooling-off/i.test(res.message ?? ''))
+    return 'queued';
+  return 'applied';
+}
+
+/**
+ * The delivery policy of an outbound channel (engine `Alert:Delivery:{Channel}:*`, 2026-10-29): which severities are
+ * sent, which wait for a digest, how many may go out an hour, and whether a still-active alert is repeated only as a
+ * reminder (after 1 h, 2 h, 4 h … then once a day). Every alert is still recorded on this page whatever these say.
+ */
+export function deliveryPolicyFields(
+  channel: 'Email' | 'Webhook' | 'Telegram',
+  d: { min: string; immediate: string; digest: number; perHour: number },
+): ChannelField[] {
+  const key = (k: string) => `Alert:Delivery:${channel}:${k}`;
+  return [
+    {
+      key: key('MinSeverity'),
+      label: 'Send alerts from',
+      type: 'select',
+      options: SEVERITIES,
+      defaultValue: d.min,
+      hint: 'Less severe alerts are recorded here but not sent on this channel.',
+    },
+    {
+      key: key('ImmediateMinSeverity'),
+      label: 'Send straight away from',
+      type: 'select',
+      options: SEVERITIES,
+      defaultValue: d.immediate,
+      hint: 'Less severe ones wait for the digest (when a digest interval is set).',
+    },
+    {
+      key: key('DigestMinutes'),
+      label: 'Digest every (minutes)',
+      type: 'number',
+      defaultValue: String(d.digest),
+      hint: 'One message listing the alerts queued since the last one. 0 = no digest.',
+    },
+    {
+      key: key('MaxPerHour'),
+      label: 'At most per hour',
+      type: 'number',
+      defaultValue: String(d.perHour),
+      hint: 'Messages sent straight away per hour; past it they go in the digest. 0 = no limit.',
+    },
+    {
+      key: key('Reminders'),
+      label: 'Repeat a still-active alert only as a reminder (1 h, 2 h, 4 h … then daily)',
+      type: 'checkbox',
+      defaultValue: 'true',
+    },
+    {
+      key: key('ResolvedNotices'),
+      label: 'Say when an alert this channel announced has cleared',
+      type: 'checkbox',
+      defaultValue: 'true',
+    },
+  ];
+}
+
+export const CHANNEL_DEFS: ChannelDef[] = [
   {
     // Contract C2 (2026-10-09): delivered inside this admin UI — nothing to set up, only the on/off switch
     // (InAppAlertOptions:IsEnabled). Chart alerts and script alert bindings can choose it.
@@ -101,8 +227,15 @@ const CHANNEL_DEFS: ChannelDef[] = [
     channel: 'Email',
     title: 'Email (SMTP)',
     description:
-      'Sends each triggered alert as a plain-text email via SMTP. Use a transactional provider (SendGrid, Postmark, SES) for production.',
+      'Sends alerts as plain-text email. By default only Critical alerts go out straight away (at most 6 an hour); Medium and High ones are collected into one digest email an hour. Tick "Use the platform mail service" to send through the same mail service as sign-up email, so no SMTP account is needed here.',
     fields: [
+      {
+        key: 'EmailAlertOptions:UsePlatformMailRelay',
+        label: 'Use the platform mail service (the one sign-up email uses)',
+        type: 'checkbox',
+        defaultValue: 'false',
+        hint: 'Then only the To address is needed below.',
+      },
       { key: 'EmailAlertOptions:Host', label: 'SMTP host', type: 'text', required: true },
       {
         key: 'EmailAlertOptions:Port',
@@ -111,27 +244,49 @@ const CHANNEL_DEFS: ChannelDef[] = [
         hint: '587 for STARTTLS, 465 for TLS',
       },
       { key: 'EmailAlertOptions:Username', label: 'Username', type: 'text' },
-      { key: 'EmailAlertOptions:Password', label: 'Password / API key', type: 'password' },
+      {
+        key: 'EmailAlertOptions:Password',
+        label: 'Password / API key',
+        type: 'password',
+        secret: true,
+      },
       { key: 'EmailAlertOptions:EnableSsl', label: 'Enable SSL/TLS', type: 'checkbox' },
       { key: 'EmailAlertOptions:ToAddress', label: 'To address', type: 'text', required: true },
       { key: 'EmailAlertOptions:FromAddress', label: 'From address', type: 'text', required: true },
       { key: 'EmailAlertOptions:FromName', label: 'From name', type: 'text' },
+      ...deliveryPolicyFields('Email', {
+        min: 'Medium',
+        immediate: 'Critical',
+        digest: 60,
+        perHour: 6,
+      }),
     ],
   },
   {
     channel: 'Webhook',
     title: 'Webhook',
     description:
-      'POSTs every alert to the configured URL. Use the shared secret to verify origin via the X-Lascodia-Secret header.',
+      'Add the URL that should receive alerts here — nothing is sent until one is set. Each alert is POSTed as JSON (alertId, symbol, alertType, severity, kind, message, timestamp). Set a signing secret so the receiver can check each request with the X-Lascodia-Signature header.',
     fields: [
-      { key: 'WebhookAlertOptions:Url', label: 'Webhook URL', type: 'text', required: true },
+      {
+        key: 'WebhookAlertOptions:Url',
+        label: 'Webhook URL',
+        // The URL is a bearer credential (Slack/Discord/Teams post as whoever holds it): the
+        // engine masks it on reads like any other secret.
+        type: 'password',
+        secret: true,
+        required: true,
+        hint: 'https://… — the address that should receive alerts',
+      },
       { key: 'WebhookAlertOptions:TimeoutSeconds', label: 'Timeout (s)', type: 'number' },
       {
         key: 'WebhookAlertOptions:SharedSecret',
-        label: 'Shared secret',
+        label: 'Signing secret',
         type: 'password',
-        hint: 'Sent as X-Lascodia-Secret header — leave blank to omit.',
+        secret: true,
+        hint: 'Signs every request (X-Lascodia-Timestamp + X-Lascodia-Signature). Leave blank to send unsigned.',
       },
+      ...deliveryPolicyFields('Webhook', { min: 'Info', immediate: 'Info', digest: 0, perHour: 0 }),
     ],
   },
   {
@@ -144,6 +299,7 @@ const CHANNEL_DEFS: ChannelDef[] = [
         key: 'TelegramAlertOptions:BotToken',
         label: 'Bot token',
         type: 'password',
+        secret: true,
         required: true,
         hint: 'Issued by @BotFather (e.g. 123456:ABC-DEF…)',
       },
@@ -155,6 +311,12 @@ const CHANNEL_DEFS: ChannelDef[] = [
         hint: 'Numeric for users/groups, @channelname for public channels',
       },
       { key: 'TelegramAlertOptions:TimeoutSeconds', label: 'Timeout (s)', type: 'number' },
+      ...deliveryPolicyFields('Telegram', {
+        min: 'Info',
+        immediate: 'Info',
+        digest: 0,
+        perHour: 0,
+      }),
     ],
   },
 ];
@@ -163,6 +325,7 @@ const CHANNEL_DEFS: ChannelDef[] = [
   selector: 'app-alerts-page',
   standalone: true,
   imports: [
+    BackdropClickDirective,
     ReactiveFormsModule,
     FormsModule,
     PageHeaderComponent,
@@ -172,6 +335,7 @@ const CHANNEL_DEFS: ChannelDef[] = [
     EmptyStateComponent,
     ErrorStateComponent,
     ChartCardComponent,
+    MetricCardComponent,
     RelativeTimePipe,
     ModalA11yDirective,
   ],
@@ -183,64 +347,116 @@ const CHANNEL_DEFS: ChannelDef[] = [
       <ui-tabs [tabs]="tabs" [(activeTab)]="activeTab">
         <!-- ── Rules tab ─────────────────────────────────────────────── -->
         @if (activeTab() === 'rules') {
-          <!-- 8-card KPI strip — fleet-wide rule roll-ups -->
+          <!-- 8-tile KPI strip (4 × 2) — fleet-wide rule roll-ups -->
           <div class="alerts-kpis">
-            <div class="alerts-kpi">
-              <span class="kpi-label">Total rules</span>
-              <span class="kpi-value">{{ alerts().length }}</span>
-            </div>
-            <div class="alerts-kpi">
-              <span class="kpi-label">Active</span>
-              <span class="kpi-value good">{{ ruleStats().active }}</span>
-            </div>
+            <app-metric-card
+              label="Total rules"
+              [value]="alerts().length"
+              dotColor="#0071E3"
+              [caption]="typeCount() + ' alert types'"
+            />
+            <app-metric-card
+              label="Active"
+              [value]="ruleStats().active"
+              [dotColor]="ruleStats().active > 0 ? '#34C759' : ''"
+              [caption]="pct(ruleStats().active, alerts().length) + ' of rules open'"
+            />
             <!-- Inactive rows are almost all incidents the engine raised and then auto-resolved
                  (AutoResolvedAt set) — they used to be counted as "Paused" (1,376 of them). -->
-            <div
-              class="alerts-kpi"
-              [title]="
-                ruleStats().resolved +
-                ' auto-resolved by the engine · ' +
-                ruleStats().paused +
-                ' paused by an operator'
+            <app-metric-card
+              label="Resolved / paused"
+              [value]="ruleStats().resolved"
+              [displayValue]="fmtN(ruleStats().resolved) + ' / ' + fmtN(ruleStats().paused)"
+              [caption]="'auto-resolved / by an operator'"
+            />
+            <app-metric-card
+              label="Critical"
+              [value]="ruleStats().critical"
+              [dotColor]="ruleStats().critical > 0 ? '#FF3B30' : ''"
+              [caption]="pct(ruleStats().critical, alerts().length) + ' of rules'"
+            />
+            <app-metric-card
+              label="High"
+              [value]="ruleStats().high"
+              [dotColor]="ruleStats().high > 0 ? '#FF9500' : ''"
+              [caption]="pct(ruleStats().high, alerts().length) + ' of rules'"
+            />
+            <app-metric-card
+              label="Medium / Info"
+              [value]="ruleStats().mediumOrInfo"
+              [caption]="pct(ruleStats().mediumOrInfo, alerts().length) + ' of rules'"
+            />
+            <app-metric-card
+              label="Symbols covered"
+              [value]="ruleStats().symbolCount"
+              [caption]="'+ ' + fmtN(systemWideCount()) + ' system-wide rules'"
+            />
+            <app-metric-card
+              label="Triggered < 1h"
+              [value]="ruleStats().recentlyTriggered"
+              [dotColor]="ruleStats().recentlyTriggered > 0 ? '#FF3B30' : ''"
+              [caption]="
+                latestTriggeredAt()
+                  ? 'latest ' + (latestTriggeredAt() | relativeTime)
+                  : 'no firings yet'
               "
-            >
-              <span class="kpi-label">Resolved / paused</span>
-              <span class="kpi-value muted-val">
-                {{ ruleStats().resolved }} / {{ ruleStats().paused }}
-              </span>
-            </div>
-            <div class="alerts-kpi">
-              <span class="kpi-label">Critical</span>
-              <span class="kpi-value bad">{{ ruleStats().critical }}</span>
-            </div>
-            <div class="alerts-kpi">
-              <span class="kpi-label">High</span>
-              <span class="kpi-value warn">{{ ruleStats().high }}</span>
-            </div>
-            <div class="alerts-kpi">
-              <span class="kpi-label">Medium / Info</span>
-              <span class="kpi-value">{{ ruleStats().mediumOrInfo }}</span>
-            </div>
-            <div class="alerts-kpi">
-              <span class="kpi-label">Symbols covered</span>
-              <span class="kpi-value">{{ ruleStats().symbolCount }}</span>
-            </div>
-            <div class="alerts-kpi">
-              <span class="kpi-label">Triggered &lt; 1h</span>
-              <span class="kpi-value" [class.warn]="ruleStats().recentlyTriggered > 0">
-                {{ ruleStats().recentlyTriggered }}
-              </span>
-            </div>
+            />
           </div>
 
-          <!-- 3-col chart row: severity donut + by symbol + by alert type -->
+          <!-- 3-col row: severity mix + by symbol + by alert type -->
           <div class="alerts-charts">
-            <app-chart-card
-              title="Severity distribution"
-              [subtitle]="severitySubtitle()"
-              [options]="severityDonutOptions()"
-              height="240px"
-            />
+            <section class="sev-panel">
+              <header class="sev-panel-head">
+                <h3>Severity mix</h3>
+                <p>Share of rules by severity, and how many are still active</p>
+              </header>
+              @if (alerts().length > 0) {
+                <div class="sev-body">
+                  <div class="sev-headline">
+                    <span class="sev-big">{{ fmtN(alerts().length) }}</span>
+                    <span class="sev-big-label">rules</span>
+                  </div>
+                  <div class="sev-stack" role="img" [attr.aria-label]="severitySubtitle()">
+                    @for (row of severityMix(); track row.severity) {
+                      <span
+                        [style.width.%]="row.share"
+                        [style.background]="row.color"
+                        [title]="row.severity + ': ' + fmtN(row.count)"
+                      ></span>
+                    }
+                  </div>
+                  <ul class="sev-rows">
+                    @for (row of severityMix(); track row.severity) {
+                      <li>
+                        <span class="sev-dot" [style.background]="row.color"></span>
+                        <span class="sev-name">{{ row.severity }}</span>
+                        <span class="sev-track">
+                          <i [style.width.%]="row.share" [style.background]="row.color"></i>
+                        </span>
+                        <span class="sev-count">{{ fmtN(row.count) }}</span>
+                        <span class="sev-pct">{{ pct(row.count, alerts().length) }}</span>
+                      </li>
+                    }
+                  </ul>
+                  <div class="sev-foot">
+                    <div class="open-track">
+                      <i [style.width.%]="(ruleStats().active / alerts().length) * 100"></i>
+                    </div>
+                    <div class="open-legend">
+                      <span
+                        ><b>{{ fmtN(ruleStats().active) }}</b> active</span
+                      >
+                      <span
+                        ><b>{{ fmtN(alerts().length - ruleStats().active) }}</b> resolved or
+                        paused</span
+                      >
+                    </div>
+                  </div>
+                </div>
+              } @else {
+                <p class="sev-empty">No rules yet.</p>
+              }
+            </section>
             <app-chart-card
               title="Rules by symbol"
               [subtitle]="bySymbolSubtitle()"
@@ -256,7 +472,8 @@ const CHANNEL_DEFS: ChannelDef[] = [
           </div>
 
           <!-- Recently triggered feed — a fixed count of rows, no scroll box
-               (the old 320px box showed seven rows and half of an eighth). -->
+               (the old 320px box showed seven rows and half of an eighth). Each
+               row opens the rule's editor, like the old "Open" button did. -->
           @if (recentlyTriggered().length > 0) {
             <section class="recent-trig">
               <header class="rt-head">
@@ -265,20 +482,29 @@ const CHANNEL_DEFS: ChannelDef[] = [
                   Last {{ recentlyTriggered().length }} firing{{
                     recentlyTriggered().length === 1 ? '' : 's'
                   }}
-                  — newest first
+                  — newest first · click to open
                 </span>
               </header>
               <ul class="rt-list">
                 @for (a of recentlyTriggered(); track a.id) {
-                  <li class="rt-item" [attr.data-sev]="a.severity">
-                    <span class="rt-sev pill" [attr.data-sev]="a.severity">{{ a.severity }}</span>
-                    <span class="rt-type mono">{{ a.alertType }}</span>
-                    <span class="rt-symbol mono">{{ a.symbol ?? 'system-wide' }}</span>
-                    <span class="rt-time">
-                      {{ a.lastTriggeredAt ? (a.lastTriggeredAt | relativeTime) : '—' }}
-                    </span>
-                    <span class="rt-cd">cooldown {{ fmtDuration(a.cooldownSeconds) }}</span>
-                    <button class="btn btn-ghost rt-btn" (click)="openEditRule(a)">Open</button>
+                  <li>
+                    <button type="button" class="rt-item" (click)="openEditRule(a)">
+                      <span class="rt-sev">
+                        <span class="pill" [attr.data-sev]="a.severity">{{ a.severity }}</span>
+                      </span>
+                      <span class="rt-type">{{ a.alertType }}</span>
+                      <span class="rt-symbol" [class.sys]="!a.symbol">{{
+                        a.symbol ?? 'System-wide'
+                      }}</span>
+                      <span class="rt-cond" [title]="summarizeCondition(a.conditionJson)">{{
+                        summarizeCondition(a.conditionJson)
+                      }}</span>
+                      <span class="rt-time">
+                        {{ a.lastTriggeredAt ? (a.lastTriggeredAt | relativeTime) : '—' }}
+                      </span>
+                      <span class="rt-cd">cooldown {{ fmtDuration(a.cooldownSeconds) }}</span>
+                      <span class="rt-open">Open ›</span>
+                    </button>
                   </li>
                 }
               </ul>
@@ -289,12 +515,14 @@ const CHANNEL_DEFS: ChannelDef[] = [
             <input
               type="search"
               class="input rules-search"
+              aria-label="Search rules by symbol or dedup key"
               placeholder="Search symbol or dedup key…"
               [ngModel]="search()"
               (ngModelChange)="search.set($event)"
             />
             <select
               class="input"
+              aria-label="Filter by status"
               [ngModel]="statusFilter()"
               (ngModelChange)="statusFilter.set($event)"
             >
@@ -305,6 +533,7 @@ const CHANNEL_DEFS: ChannelDef[] = [
             </select>
             <select
               class="input"
+              aria-label="Filter by severity"
               [ngModel]="severityFilter()"
               (ngModelChange)="severityFilter.set($event)"
             >
@@ -328,92 +557,121 @@ const CHANNEL_DEFS: ChannelDef[] = [
               (retry)="loadAlerts()"
             />
           } @else if (filteredAlerts().length > 0) {
-            <div class="rules-grid">
-              @for (a of pagedAlerts(); track a.id) {
-                <article class="rule-card" [class.paused]="!a.isActive">
-                  <header class="rule-head">
-                    <div class="rule-title">
-                      <h4>{{ a.alertType }}</h4>
-                      <span class="muted">{{ a.symbol ?? 'system-wide' }}</span>
-                    </div>
-                    <span class="pill" [attr.data-sev]="a.severity">{{ a.severity }}</span>
-                    @if (!a.isActive) {
-                      @if (a.autoResolvedAt) {
-                        <span
-                          class="pill pill-paused"
-                          [title]="
-                            'Auto-resolved by the engine ' + (a.autoResolvedAt | relativeTime)
-                          "
-                          >Resolved</span
-                        >
-                      } @else {
-                        <span class="pill pill-paused">Paused</span>
-                      }
+            <div class="rules-table-wrap">
+              <table class="rules-table">
+                <thead>
+                  <tr>
+                    <th class="col-sev">Severity</th>
+                    <th class="col-type">Rule type</th>
+                    <th class="col-scope">Scope</th>
+                    <th>Condition</th>
+                    <th class="col-num">Cooldown</th>
+                    <th class="col-when">Last triggered</th>
+                    <th class="col-status">Status</th>
+                    <th class="col-actions"><span class="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (a of pagedAlerts(); track a.id) {
+                    <tr [class.inactive]="!a.isActive">
+                      <td class="col-sev">
+                        <span class="pill" [attr.data-sev]="a.severity">{{ a.severity }}</span>
+                      </td>
+                      <td class="col-type">
+                        <span class="rule-type" [title]="a.alertType">{{ a.alertType }}</span>
+                      </td>
+                      <td class="col-scope">
+                        @if (a.symbol) {
+                          <span class="scope-sym">{{ a.symbol }}</span>
+                        } @else {
+                          <span class="scope-sys">System-wide</span>
+                        }
+                      </td>
+                      <!-- One-line human summary of the condition; the raw JSON
+                           is behind a toggle. Nine thousand cards each carrying a
+                           clipped JSON blob was unreadable. -->
+                      <td class="col-cond">
+                        <div class="condition-row">
+                          <span
+                            class="condition-summary"
+                            [title]="summarizeCondition(a.conditionJson)"
+                          >
+                            {{ summarizeCondition(a.conditionJson) }}
+                          </span>
+                          <button
+                            type="button"
+                            class="link-btn"
+                            (click)="toggleJson(a.id)"
+                            [attr.aria-expanded]="isJsonOpen(a.id)"
+                          >
+                            {{ isJsonOpen(a.id) ? 'Hide JSON' : 'JSON' }}
+                          </button>
+                        </div>
+                        @if (a.deduplicationKey) {
+                          <span class="dedup" [title]="'Dedup key: ' + a.deduplicationKey">
+                            {{ a.deduplicationKey }}
+                          </span>
+                        }
+                      </td>
+                      <td class="col-num">{{ fmtDuration(a.cooldownSeconds) }}</td>
+                      <td class="col-when" [title]="a.lastTriggeredAt ?? 'never'">
+                        @if (a.lastTriggeredAt) {
+                          {{ a.lastTriggeredAt | relativeTime }}
+                        } @else {
+                          <span class="dim">never</span>
+                        }
+                      </td>
+                      <td class="col-status">
+                        @if (a.isActive) {
+                          <span class="status-dot on">Active</span>
+                        } @else if (a.autoResolvedAt) {
+                          <span
+                            class="status-dot"
+                            [title]="
+                              'Auto-resolved by the engine ' + (a.autoResolvedAt | relativeTime)
+                            "
+                            >Resolved</span
+                          >
+                        } @else {
+                          <span class="status-dot paused">Paused</span>
+                        }
+                      </td>
+                      <td class="col-actions">
+                        <span class="row-actions">
+                          <button class="row-btn" (click)="openEditRule(a)">Edit</button>
+                          <!-- An auto-resolved incident is closed, not paused: there is nothing to resume
+                               (the engine raises a fresh one if the condition returns). -->
+                          @if (a.isActive || !a.autoResolvedAt) {
+                            <button
+                              class="row-btn"
+                              (click)="askToggleActive(a)"
+                              [disabled]="busy()"
+                            >
+                              {{ a.isActive ? 'Pause' : 'Resume' }}
+                            </button>
+                          }
+                          <button
+                            class="row-btn danger"
+                            (click)="askDeleteRule(a)"
+                            [disabled]="busy()"
+                          >
+                            Delete
+                          </button>
+                        </span>
+                      </td>
+                    </tr>
+                    @if (isJsonOpen(a.id)) {
+                      <tr class="json-row">
+                        <td colspan="8">
+                          <pre class="condition mono">{{
+                            formatConditionJson(a.conditionJson)
+                          }}</pre>
+                        </td>
+                      </tr>
                     }
-                  </header>
-
-                  <!-- One-line human summary of the condition; the raw JSON
-                       is behind a toggle. Nine thousand cards each carrying a
-                       clipped JSON blob was unreadable. -->
-                  <div class="condition-row">
-                    <span class="condition-summary" [title]="summarizeCondition(a.conditionJson)">
-                      {{ summarizeCondition(a.conditionJson) }}
-                    </span>
-                    <button
-                      type="button"
-                      class="link-btn"
-                      (click)="toggleJson(a.id)"
-                      [attr.aria-expanded]="isJsonOpen(a.id)"
-                    >
-                      {{ isJsonOpen(a.id) ? 'Hide JSON' : 'JSON' }}
-                    </button>
-                  </div>
-                  @if (isJsonOpen(a.id)) {
-                    <pre class="condition mono">{{ formatConditionJson(a.conditionJson) }}</pre>
                   }
-
-                  <dl class="rule-meta">
-                    <div>
-                      <dt>Cooldown</dt>
-                      <dd>{{ fmtDuration(a.cooldownSeconds) }}</dd>
-                    </div>
-                    <div>
-                      <dt>Dedup key</dt>
-                      <dd class="trunc" [title]="a.deduplicationKey ?? ''">
-                        {{ a.deduplicationKey ?? '—' }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Last triggered</dt>
-                      <dd class="trunc" [title]="a.lastTriggeredAt ?? 'never'">
-                        {{ a.lastTriggeredAt ? (a.lastTriggeredAt | relativeTime) : 'never' }}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  <footer class="rule-actions">
-                    <button class="btn btn-ghost" (click)="openEditRule(a)">Edit</button>
-                    <!-- An auto-resolved incident is closed, not paused: there is nothing to resume
-                         (the engine raises a fresh one if the condition returns). -->
-                    @if (a.isActive || !a.autoResolvedAt) {
-                      <button
-                        class="btn btn-ghost"
-                        (click)="askToggleActive(a)"
-                        [disabled]="busy()"
-                      >
-                        {{ a.isActive ? 'Pause' : 'Resume' }}
-                      </button>
-                    }
-                    <button
-                      class="btn btn-destructive"
-                      (click)="askDeleteRule(a)"
-                      [disabled]="busy()"
-                    >
-                      Delete
-                    </button>
-                  </footer>
-                </article>
-              }
+                </tbody>
+              </table>
             </div>
 
             <!-- Pagination — client-side over filteredAlerts. Total respects
@@ -457,7 +715,7 @@ const CHANNEL_DEFS: ChannelDef[] = [
                 class="input pager-size"
                 [ngModel]="rulesPageSize()"
                 (ngModelChange)="onPageSizeChange($event)"
-                aria-label="Cards per page"
+                aria-label="Rules per page"
               >
                 <option [ngValue]="12">12 / page</option>
                 <option [ngValue]="24">24 / page</option>
@@ -477,7 +735,21 @@ const CHANNEL_DEFS: ChannelDef[] = [
         @if (activeTab() === 'channels') {
           @if (channelsLoading()) {
             <app-card-skeleton [lines]="6" />
+          } @else if (channelsError(); as ce) {
+            <!-- A failed read is not "nothing configured": an empty form here would invite the
+                 operator to re-enter (and overwrite) settings that are in fact stored. -->
+            <app-error-state
+              title="Could not read the alert channels"
+              [message]="ce"
+              (retry)="reloadChannels()"
+            />
           } @else {
+            @if (!canManageChannels()) {
+              <p class="muted ch-readonly">
+                Read-only — changing, testing or switching channels needs the platform.engine.manage
+                permission.
+              </p>
+            }
             <!-- 6-card KPI strip — channel + outbound-alert posture.
                  "Enabled" is the number that matters for delivery: a channel
                  can be fully configured and switched off. -->
@@ -601,7 +873,9 @@ const CHANNEL_DEFS: ChannelDef[] = [
                         <input
                           type="checkbox"
                           [checked]="channelStatus(def.channel)?.isEnabled !== false"
-                          [disabled]="busy() || togglingChannel() === def.channel"
+                          [disabled]="
+                            busy() || togglingChannel() === def.channel || !canManageChannels()
+                          "
                           (change)="toggleChannelEnabled(def.channel, $event)"
                         />
                         <span class="ch-toggle-track" aria-hidden="true">
@@ -664,24 +938,72 @@ const CHANNEL_DEFS: ChannelDef[] = [
                             <span class="req">*</span>
                           }
                         </span>
-                        @if (f.type === 'checkbox') {
+                        @if (f.secret) {
+                          <!-- Write-only: the stored value is never shown (the engine masks it).
+                               Blank keeps what is stored; typing replaces it. -->
+                          <span class="secret-row">
+                            <input
+                              class="input"
+                              type="password"
+                              [value]="draftValues()[f.key] ?? ''"
+                              (input)="setField(f.key, $event)"
+                              [disabled]="!canEditSecrets()"
+                              [attr.placeholder]="
+                                !canEditSecrets()
+                                  ? 'Changing it needs platform.engine.secrets'
+                                  : secretIsSet(f.key)
+                                    ? 'Set — type a new value to replace it'
+                                    : (f.hint ?? 'Not set')
+                              "
+                              autocomplete="new-password"
+                              [attr.aria-label]="f.label"
+                            />
+                            <span
+                              class="secret-badge"
+                              [attr.data-set]="secretIsSet(f.key) ? 'true' : 'false'"
+                            >
+                              {{ secretIsSet(f.key) ? 'set' : 'not set' }}
+                            </span>
+                          </span>
+                        } @else if (f.type === 'checkbox') {
                           <input
                             type="checkbox"
-                            [checked]="getBool(f.key)"
+                            [checked]="getBool(f.key, f.defaultValue)"
+                            [disabled]="!canManageChannels()"
                             (change)="setField(f.key, $event)"
                           />
+                        } @else if (f.type === 'select') {
+                          <select
+                            class="input"
+                            [value]="getValue(f.key)"
+                            [disabled]="!canManageChannels()"
+                            (change)="setField(f.key, $event)"
+                            [attr.aria-label]="f.label"
+                          >
+                            <option value="">Default ({{ f.defaultValue }})</option>
+                            @for (o of f.options ?? []; track o) {
+                              <option [value]="o" [selected]="getValue(f.key) === o">
+                                {{ o }}
+                              </option>
+                            }
+                          </select>
                         } @else {
                           <input
                             class="input"
                             [type]="f.type"
                             [value]="getValue(f.key)"
+                            [disabled]="!canManageChannels()"
                             (input)="setField(f.key, $event)"
-                            [attr.placeholder]="f.hint ?? null"
+                            [attr.placeholder]="
+                              f.defaultValue !== undefined
+                                ? 'Default: ' + f.defaultValue
+                                : (f.hint ?? null)
+                            "
                             autocomplete="off"
                             [attr.aria-label]="f.label"
                           />
                         }
-                        @if (f.hint && f.type !== 'checkbox') {
+                        @if (f.hint) {
                           <span class="hint muted">{{ f.hint }}</span>
                         }
                       </label>
@@ -692,7 +1014,10 @@ const CHANNEL_DEFS: ChannelDef[] = [
                     <button
                       class="btn btn-primary"
                       (click)="saveChannel(def)"
-                      [disabled]="!isChannelDirty(def) || busy()"
+                      [disabled]="!isChannelDirty(def) || busy() || !canManageChannels()"
+                      [title]="
+                        canManageChannels() ? '' : 'Changing channels needs platform.engine.manage'
+                      "
                     >
                       Save settings
                     </button>
@@ -700,6 +1025,7 @@ const CHANNEL_DEFS: ChannelDef[] = [
                       class="btn btn-ghost"
                       (click)="testChannel(def.channel)"
                       [disabled]="
+                        !canManageChannels() ||
                         !channelStatus(def.channel)?.isConfigured ||
                         channelStatus(def.channel)?.isEnabled === false ||
                         busy()
@@ -732,7 +1058,7 @@ const CHANNEL_DEFS: ChannelDef[] = [
       <!-- ── Rule editor modal ──────────────────────────────────────── -->
       <!-- Escape + focus come from appModalA11y; the modal used to ignore Escape entirely. -->
       @if (editingRule(); as draft) {
-        <div class="modal-backdrop" (click)="cancelRule()">
+        <div class="modal-backdrop" (appBackdropClick)="cancelRule()">
           <div
             class="modal"
             role="dialog"
@@ -740,7 +1066,6 @@ const CHANNEL_DEFS: ChannelDef[] = [
             aria-labelledby="alert-rule-modal-title"
             appModalA11y
             (dismiss)="cancelRule()"
-            (click)="$event.stopPropagation()"
           >
             <header class="modal-head">
               <h3 id="alert-rule-modal-title">
@@ -848,822 +1173,23 @@ const CHANNEL_DEFS: ChannelDef[] = [
       />
     </div>
   `,
-  styles: [
-    `
-      .page {
-        padding: var(--space-2) 0;
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-4);
-      }
-      .btn {
-        height: 36px;
-        padding: 0 var(--space-4);
-        border-radius: var(--radius-full);
-        border: none;
-        font-size: var(--text-sm);
-        font-weight: var(--font-medium);
-        cursor: pointer;
-        background: var(--bg-tertiary);
-        color: var(--text-primary);
-      }
-      .btn:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-      .btn-primary {
-        background: var(--accent);
-        color: white;
-      }
-      .btn-primary:hover:not(:disabled) {
-        background: var(--accent-hover);
-      }
-      .btn-ghost {
-        background: transparent;
-        border: 1px solid var(--border);
-      }
-      /* Outline danger — red text on a red tint read as a disabled button. */
-      .btn-destructive {
-        background: transparent;
-        color: var(--loss);
-        border: 1px solid var(--loss);
-      }
-      .btn-destructive:hover:not(:disabled) {
-        background: rgba(255, 59, 48, 0.08);
-      }
-      .link-btn {
-        background: transparent;
-        border: none;
-        padding: 0;
-        font-size: var(--text-xs);
-        font-weight: var(--font-medium);
-        color: var(--accent);
-        cursor: pointer;
-        font-family: inherit;
-        white-space: nowrap;
-      }
-      .link-btn:hover {
-        text-decoration: underline;
-      }
-      .input {
-        height: 36px;
-        padding: 0 var(--space-3);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-sm);
-        background: var(--bg-primary);
-        color: var(--text-primary);
-        font-size: var(--text-sm);
-        outline: none;
-      }
-      .input:focus {
-        border-color: var(--accent);
-      }
-      textarea.input {
-        height: auto;
-        padding: var(--space-2) var(--space-3);
-        font-family: 'SF Mono', 'Fira Code', monospace;
-        font-size: var(--text-xs);
-        resize: vertical;
-      }
-      .req {
-        color: var(--loss);
-        margin-left: 2px;
-      }
-      .muted {
-        color: var(--text-tertiary);
-        font-size: var(--text-xs);
-      }
-      .mono {
-        font-family: 'SF Mono', 'Fira Code', monospace;
-      }
-
-      .rules-toolbar {
-        display: flex;
-        gap: var(--space-3);
-        align-items: center;
-        flex-wrap: wrap;
-        padding: var(--space-3) var(--space-4);
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        margin-bottom: var(--space-3);
-      }
-      .spacer {
-        flex: 1;
-      }
-      /* Wide enough for its own placeholder ("Search symbol or dedup key…"). */
-      .rules-search {
-        flex: 1 1 280px;
-        min-width: 260px;
-        max-width: 420px;
-      }
-
-      /* Alerts-page density additions. Eight tiles as two rows of four, so
-         labels stay on one line and tiles match the width used elsewhere. */
-      .alerts-kpis {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: var(--space-2);
-        margin-bottom: var(--space-3);
-        align-items: start;
-      }
-      @media (max-width: 720px) {
-        .alerts-kpis {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-      }
-      .alerts-kpi {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        padding: var(--space-3) var(--space-4);
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-      .alerts-kpi .kpi-label {
-        font-size: 10px;
-        font-weight: var(--font-semibold);
-        color: var(--text-tertiary);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .alerts-kpi .kpi-value {
-        font-size: var(--text-xl);
-        font-weight: var(--font-semibold);
-        color: var(--text-primary);
-        font-variant-numeric: tabular-nums;
-      }
-      .alerts-kpi .kpi-value.good {
-        color: var(--profit);
-      }
-      .alerts-kpi .kpi-value.bad {
-        color: var(--loss);
-      }
-      .alerts-kpi .kpi-value.warn {
-        color: #c93400;
-      }
-      .alerts-kpi .kpi-value.muted-val {
-        color: var(--text-tertiary);
-      }
-
-      .alerts-charts {
-        display: grid;
-        grid-template-columns: 1fr 1.2fr 1.4fr;
-        gap: var(--space-3);
-        margin-bottom: var(--space-3);
-      }
-      @media (max-width: 1100px) {
-        .alerts-charts {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      .recent-trig {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        overflow: hidden;
-        margin-bottom: var(--space-3);
-      }
-      .rt-head {
-        display: flex;
-        align-items: baseline;
-        gap: var(--space-3);
-        padding: var(--space-3) var(--space-4);
-        border-bottom: 1px solid var(--border);
-      }
-      .rt-head h3 {
-        margin: 0;
-        font-size: var(--text-sm);
-        font-weight: var(--font-semibold);
-      }
-      .rt-list {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-      }
-      .rt-item {
-        display: grid;
-        grid-template-columns: 90px 1.4fr 1fr 1fr 1fr 80px;
-        align-items: center;
-        gap: var(--space-3);
-        padding: 8px var(--space-4);
-        border-bottom: 1px solid var(--border);
-        font-size: var(--text-xs);
-      }
-      .rt-item:last-child {
-        border-bottom: none;
-      }
-      .rt-sev {
-        text-align: center;
-      }
-      .rt-type {
-        font-weight: var(--font-semibold);
-      }
-      .rt-cd {
-        color: var(--text-tertiary);
-        font-variant-numeric: tabular-nums;
-      }
-      .rt-time {
-        color: var(--text-secondary);
-      }
-      .rt-btn {
-        padding: 4px 12px;
-        height: 26px;
-        font-size: 11px;
-      }
-
-      /* Rules-grid pagination */
-      .rules-pager {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-3);
-        margin-top: var(--space-4);
-        padding: var(--space-3) var(--space-4);
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        flex-wrap: wrap;
-      }
-      .pager-controls {
-        display: flex;
-        gap: 4px;
-        align-items: center;
-      }
-      .pager-btn {
-        height: 30px;
-        min-width: 32px;
-        padding: 0 var(--space-2);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-sm);
-        background: var(--bg-primary);
-        color: var(--text-secondary);
-        font-size: 12px;
-        font-weight: var(--font-medium);
-      }
-      .pager-btn:hover:not(:disabled) {
-        color: var(--text-primary);
-        border-color: var(--text-tertiary);
-      }
-      .pager-btn.active {
-        background: var(--accent);
-        color: #fff;
-        border-color: var(--accent);
-      }
-      .pager-btn:disabled {
-        opacity: 0.4;
-        cursor: not-allowed;
-      }
-      .pager-ellipsis {
-        padding: 0 var(--space-1);
-        color: var(--text-tertiary);
-        font-size: 12px;
-      }
-      .pager-size {
-        height: 30px;
-        padding: 0 var(--space-2);
-        font-size: 12px;
-      }
-
-      /* Channels-tab density additions */
-      .ch-kpis {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-      }
-      @media (max-width: 1100px) {
-        .ch-kpis {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-      }
-      @media (max-width: 600px) {
-        .ch-kpis {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-      }
-
-      .ch-toolbar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-3);
-        padding: var(--space-3) var(--space-4);
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        margin-bottom: var(--space-3);
-        flex-wrap: wrap;
-      }
-      .ch-toolbar .channel-intro {
-        margin: 0;
-        flex: 1;
-      }
-      .ch-actions {
-        display: flex;
-        gap: var(--space-2);
-      }
-
-      .ch-history {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        overflow: hidden;
-        margin-bottom: var(--space-3);
-      }
-      .ch-history-head {
-        display: flex;
-        align-items: baseline;
-        gap: var(--space-3);
-        padding: var(--space-3) var(--space-4);
-        border-bottom: 1px solid var(--border);
-      }
-      .ch-history-head h3 {
-        margin: 0;
-        font-size: var(--text-sm);
-        font-weight: var(--font-semibold);
-      }
-      .ch-clear {
-        margin-left: auto;
-        height: 26px;
-        padding: 0 var(--space-3);
-        font-size: 11px;
-      }
-      .ch-history-list {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        max-height: 240px;
-        overflow-y: auto;
-      }
-      .ch-history-item {
-        display: grid;
-        grid-template-columns: 24px 100px 1fr auto;
-        align-items: center;
-        gap: var(--space-3);
-        padding: 6px var(--space-4);
-        border-bottom: 1px solid var(--border);
-        font-size: var(--text-xs);
-      }
-      .ch-history-item:last-child {
-        border-bottom: none;
-      }
-      .ch-history-item[data-ok='true'] .ch-row-icon {
-        color: var(--profit);
-        font-weight: var(--font-bold);
-      }
-      .ch-history-item[data-ok='false'] .ch-row-icon {
-        color: var(--loss);
-        font-weight: var(--font-bold);
-      }
-      .ch-row-channel {
-        font-weight: var(--font-semibold);
-      }
-      .ch-row-dest {
-        color: var(--text-secondary);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .ch-row-time {
-        color: var(--text-tertiary);
-      }
-
-      /* Per-card completeness row */
-      .ch-fillrow {
-        display: flex;
-        align-items: center;
-        gap: var(--space-3);
-        padding: var(--space-2) 0;
-        border-bottom: 1px solid var(--border);
-        margin-bottom: var(--space-3);
-        flex-wrap: wrap;
-      }
-      .ch-fill {
-        flex: 1;
-        min-width: 160px;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-      .ch-fill-track {
-        height: 4px;
-        background: var(--bg-tertiary);
-        border-radius: 2px;
-        overflow: hidden;
-      }
-      .ch-fill-bar {
-        height: 100%;
-        background: var(--accent);
-        transition: width 0.2s ease;
-      }
-      .ch-fill-bar.full {
-        background: var(--profit);
-      }
-      .ch-fill-label {
-        font-size: 10.5px;
-        color: var(--text-tertiary);
-        font-variant-numeric: tabular-nums;
-      }
-      .ch-dirty {
-        font-size: 10px;
-        font-weight: var(--font-bold);
-        padding: 2px 8px;
-        border-radius: var(--radius-full);
-        background: rgba(255, 149, 0, 0.14);
-        color: #c93400;
-        letter-spacing: 0.04em;
-      }
-      .ch-timeout {
-        font-size: 10.5px;
-        color: var(--text-tertiary);
-        font-variant-numeric: tabular-nums;
-      }
-
-      .rules-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-        gap: var(--space-4);
-      }
-      .rule-card {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        padding: var(--space-4);
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
-      }
-      .rule-card.paused {
-        opacity: 0.65;
-      }
-      .rule-head {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-      }
-      .rule-title {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-      .rule-title h4 {
-        margin: 0;
-        font-size: var(--text-sm);
-        font-weight: var(--font-semibold);
-      }
-      .pill {
-        padding: 2px 10px;
-        border-radius: var(--radius-full);
-        font-size: 10px;
-        font-weight: var(--font-semibold);
-        background: var(--bg-tertiary);
-        color: var(--text-secondary);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        white-space: nowrap;
-        flex-shrink: 0;
-      }
-      .pill[data-sev='Critical'] {
-        background: rgba(255, 59, 48, 0.12);
-        color: #d70015;
-      }
-      .pill[data-sev='High'] {
-        background: rgba(255, 149, 0, 0.12);
-        color: #c93400;
-      }
-      .pill[data-sev='Medium'] {
-        background: rgba(0, 113, 227, 0.12);
-        color: var(--accent);
-      }
-      .pill[data-sev='Info'] {
-        background: rgba(52, 199, 89, 0.12);
-        color: #248a3d;
-      }
-      .pill-paused {
-        background: var(--bg-tertiary);
-        color: var(--text-tertiary);
-      }
-      .pill[data-state='on'] {
-        background: rgba(52, 199, 89, 0.12);
-        color: #248a3d;
-      }
-      .pill[data-state='off'] {
-        background: rgba(255, 149, 0, 0.12);
-        color: #c93400;
-      }
-      /* Configured but switched off: credentials exist, nothing is sent. */
-      .pill[data-state='disabled'] {
-        background: var(--bg-tertiary);
-        color: var(--text-secondary);
-      }
-      .condition-row {
-        display: flex;
-        align-items: baseline;
-        gap: var(--space-2);
-        min-width: 0;
-      }
-      .condition-summary {
-        flex: 1;
-        min-width: 0;
-        font-size: var(--text-xs);
-        color: var(--text-secondary);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .condition {
-        margin: 0;
-        padding: var(--space-2) var(--space-3);
-        background: var(--bg-primary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-sm);
-        font-size: var(--text-xs);
-        color: var(--text-primary);
-        white-space: pre-wrap;
-        word-break: break-word;
-        max-height: 220px;
-        overflow: auto;
-      }
-      .rule-meta {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: var(--space-2);
-        margin: 0;
-      }
-      .rule-meta > div {
-        min-width: 0;
-      }
-      .rule-meta dt {
-        font-size: 10px;
-        color: var(--text-tertiary);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-      .rule-meta dd {
-        margin: 2px 0 0;
-        font-size: var(--text-xs);
-        color: var(--text-primary);
-      }
-      .rule-meta dd.trunc {
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .rule-actions {
-        display: flex;
-        gap: var(--space-2);
-        justify-content: flex-end;
-        padding-top: var(--space-2);
-        border-top: 1px solid var(--border);
-      }
-
-      .channel-intro {
-        max-width: 60ch;
-      }
-      .channel-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-        gap: var(--space-4);
-      }
-      .channel-card {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        padding: var(--space-4);
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
-        transition:
-          opacity 0.15s ease,
-          border-color 0.15s ease;
-      }
-      /* When the channel is disabled, dim the body and tint the border so it's
-         visually obvious without hiding any controls. */
-      .channel-card.channel-disabled {
-        opacity: 0.65;
-        border-color: rgba(255, 149, 0, 0.45);
-      }
-      .channel-card.channel-disabled .channel-fields,
-      .channel-card.channel-disabled .channel-preview,
-      .channel-card.channel-disabled .ch-fillrow {
-        opacity: 0.7;
-      }
-      .channel-head {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-      }
-      .channel-head-row {
-        display: flex;
-        gap: var(--space-2);
-        align-items: center;
-        flex-wrap: wrap;
-      }
-      .channel-head h4 {
-        margin: 0;
-        font-size: var(--text-sm);
-        font-weight: var(--font-semibold);
-        flex: 1;
-        min-width: 0;
-      }
-      .channel-head-row .ch-toggle {
-        margin-left: auto;
-      }
-      .channel-desc {
-        margin: 0;
-      }
-
-      /* Per-channel enable/disable toggle (iOS-style switch). */
-      .ch-toggle {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        cursor: pointer;
-        user-select: none;
-        font-size: 11px;
-        font-weight: var(--font-semibold);
-        color: var(--text-secondary);
-      }
-      .ch-toggle input {
-        position: absolute;
-        opacity: 0;
-        pointer-events: none;
-        width: 0;
-        height: 0;
-      }
-      .ch-toggle-track {
-        position: relative;
-        display: inline-block;
-        width: 32px;
-        height: 18px;
-        background: var(--text-tertiary);
-        border-radius: 999px;
-        transition: background 0.15s ease;
-      }
-      .ch-toggle-thumb {
-        position: absolute;
-        top: 2px;
-        left: 2px;
-        width: 14px;
-        height: 14px;
-        background: #fff;
-        border-radius: 50%;
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
-        transition: transform 0.15s ease;
-      }
-      .ch-toggle.on .ch-toggle-track {
-        background: var(--profit, #34c759);
-      }
-      .ch-toggle.on .ch-toggle-thumb {
-        transform: translateX(14px);
-      }
-      .ch-toggle.on .ch-toggle-label {
-        color: var(--profit, #248a3d);
-      }
-      .ch-toggle.off .ch-toggle-label {
-        color: #c93400;
-      }
-      .ch-toggle:has(input:disabled) {
-        cursor: not-allowed;
-        opacity: 0.5;
-      }
-      .ch-toggle:focus-within .ch-toggle-track {
-        outline: 2px solid var(--accent);
-        outline-offset: 2px;
-      }
-      .channel-preview {
-        padding: 4px var(--space-3);
-        background: var(--bg-tertiary);
-        border-radius: var(--radius-sm);
-        font-size: var(--text-xs);
-        color: var(--text-secondary);
-      }
-      /* minmax(0, 1fr) + width:100% on the inputs: a grid track defaults to
-         min-content width, so a text input's intrinsic size pushed the
-         right-hand column (PORT / PASSWORD / TIMEOUT / CHAT ID) past the
-         card border. */
-      .channel-fields {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--space-3);
-      }
-      .channel-fields .field-checkbox {
-        grid-column: 1 / -1;
-      }
-      .channel-fields .input {
-        width: 100%;
-        min-width: 0;
-        box-sizing: border-box;
-      }
-      .field {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        min-width: 0;
-      }
-      .field-checkbox {
-        flex-direction: row;
-        align-items: center;
-        gap: var(--space-2);
-      }
-      .field-label {
-        font-size: 11px;
-        font-weight: var(--font-medium);
-        color: var(--text-secondary);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-      .hint {
-        font-size: 10.5px;
-      }
-      .channel-actions {
-        display: flex;
-        gap: var(--space-2);
-        padding-top: var(--space-2);
-        border-top: 1px solid var(--border);
-      }
-      .test-result {
-        font-size: var(--text-xs);
-        padding: var(--space-2) var(--space-3);
-        border-radius: var(--radius-sm);
-        font-family: 'SF Mono', 'Fira Code', monospace;
-      }
-      .test-result[data-ok='true'] {
-        background: rgba(52, 199, 89, 0.12);
-        color: #248a3d;
-      }
-      .test-result[data-ok='false'] {
-        background: rgba(255, 59, 48, 0.12);
-        color: #d70015;
-      }
-
-      .modal-backdrop {
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.4);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 100;
-      }
-      .modal {
-        width: 100%;
-        max-width: 560px;
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
-        box-shadow: var(--shadow-lg);
-        max-height: 90vh;
-        overflow: auto;
-      }
-      .modal-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: var(--space-4) var(--space-5);
-        border-bottom: 1px solid var(--border);
-      }
-      .modal-head h3 {
-        margin: 0;
-        font-size: var(--text-base);
-      }
-      .btn-close {
-        background: transparent;
-        border: none;
-        font-size: 22px;
-        cursor: pointer;
-        color: var(--text-tertiary);
-      }
-      .rule-form {
-        padding: var(--space-4) var(--space-5);
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-3);
-      }
-      .form-row {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: var(--space-3);
-      }
-      .modal-actions {
-        display: flex;
-        justify-content: flex-end;
-        gap: var(--space-2);
-        padding-top: var(--space-3);
-        border-top: 1px solid var(--border);
-      }
-    `,
-  ],
+  styleUrls: ['./alerts-page.component.scss', './alerts-page.rules.scss'],
 })
 export class AlertsPageComponent {
   private readonly alertsService = inject(AlertsService);
   private readonly configService = inject(ConfigService);
   private readonly notifications = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
+  private readonly auth = inject(AuthService);
+
+  /** PUT /config, channel test and channel on/off all need platform.engine.manage on the engine. */
+  readonly canManageChannels = computed(() =>
+    this.auth.hasPermission(Permission.PlatformEngineManage),
+  );
+  /** A secret key's write additionally needs platform.engine.secrets (EngineConfigurationController). */
+  readonly canEditSecrets = computed(
+    () => this.canManageChannels() && this.auth.hasPermission(Permission.PlatformEngineSecrets),
+  );
 
   readonly tabs: TabItem[] = [
     { label: 'Rules', value: 'rules' },
@@ -1817,35 +1343,40 @@ export class AlertsPageComponent {
     };
   });
 
-  severityDonutOptions = computed<EChartsOption>(() => {
+  /**
+   * The severity-mix panel (replaces the donut): one row per severity present, in
+   * Critical → Info order, with its count and share of all rules.
+   */
+  readonly severityMix = computed(() => {
     const counts: Record<string, number> = { Critical: 0, High: 0, Medium: 0, Info: 0 };
-    for (const a of this.alerts()) {
-      counts[a.severity] = (counts[a.severity] ?? 0) + 1;
-    }
-    if (this.alerts().length === 0) return {};
-    const colors: Record<string, string> = {
-      Critical: '#FF3B30',
-      High: '#FF9500',
-      Medium: '#5AC8FA',
-      Info: '#8E8E93',
-    };
-    return {
-      tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
-      legend: { bottom: 0, textStyle: { fontSize: 10, color: '#6E6E73' } },
-      series: [
-        {
-          type: 'pie',
-          radius: ['45%', '70%'],
-          center: ['50%', '45%'],
-          avoidLabelOverlap: true,
-          label: { show: false },
-          data: Object.entries(counts)
-            .map(([k, v]) => ({ name: k, value: v, itemStyle: { color: colors[k] } }))
-            .filter((d) => d.value > 0),
-        },
-      ],
-    };
+    for (const a of this.alerts()) counts[a.severity] = (counts[a.severity] ?? 0) + 1;
+    const total = this.alerts().length;
+    return SEVERITY_DISPLAY_ORDER.filter((sev) => counts[sev] > 0).map((sev) => ({
+      severity: sev,
+      count: counts[sev],
+      share: total > 0 ? (counts[sev] / total) * 100 : 0,
+      color: SEVERITY_COLOR[sev],
+    }));
   });
+
+  /** Distinct alert types among the rules — the "Total rules" tile caption. */
+  readonly typeCount = computed(() => new Set(this.alerts().map((a) => a.alertType)).size);
+
+  /** Rules with no symbol (fleet-wide) — not counted by "Symbols covered". */
+  readonly systemWideCount = computed(() => this.alerts().filter((a) => !a.symbol).length);
+
+  /** Newest firing across all rules, for the "Triggered < 1h" caption. */
+  readonly latestTriggeredAt = computed(() => this.recentlyTriggered()[0]?.lastTriggeredAt ?? '');
+
+  fmtN(n: number): string {
+    return NUMBER_FMT.format(n);
+  }
+
+  pct(n: number, total: number): string {
+    if (total <= 0) return '0%';
+    const p = (n / total) * 100;
+    return p > 0 && p < 1 ? '<1%' : `${p.toFixed(0)}%`;
+  }
 
   bySymbolOptions = computed<EChartsOption>(() => {
     const map: Record<string, number> = {};
@@ -2038,6 +1569,8 @@ export class AlertsPageComponent {
   readonly configValues = signal<Record<string, string>>({});
   readonly draftValues = signal<Record<string, string>>({});
   readonly channelsLoading = signal(true);
+  /** The channel status or config read failed — shown instead of an empty, editable form. */
+  readonly channelsError = signal<string | null>(null);
   readonly lastTestResult = signal<{
     channel: AlertChannel;
     delivered: boolean;
@@ -2169,10 +1702,7 @@ export class AlertsPageComponent {
   } {
     const required = def.fields.filter((f) => f.required);
     let filled = 0;
-    for (const f of required) {
-      const v = this.getValue(f.key).trim();
-      if (v) filled++;
-    }
+    for (const f of required) if (this.fieldHasValue(f)) filled++;
     return {
       filled,
       requiredCount: required.length,
@@ -2410,31 +1940,54 @@ export class AlertsPageComponent {
   // ── Channels ─────────────────────────────────────────────────────────
 
   getValue(key: string): string {
-    return this.draftValues()[key] ?? this.configValues()[key] ?? '';
+    const v = this.draftValues()[key] ?? this.configValues()[key] ?? '';
+    // A masked placeholder is never a value to show or edit.
+    return isSecretMask(v) ? '' : v;
   }
 
-  getBool(key: string): boolean {
-    const v = this.getValue(key);
+  /** A secret is stored on the engine (its read came back `***SET`, or — old engines — a raw value). */
+  secretIsSet(key: string): boolean {
+    return storedValuePresent(this.configValues()[key]);
+  }
+
+  /** Counted as filled: a typed draft, or (no draft) a stored value — `***UNSET` is empty. */
+  private fieldHasValue(f: ChannelField): boolean {
+    const draft = this.draftValues()[f.key];
+    if (draft !== undefined && draft.trim() && !isSecretMask(draft)) return true;
+    if (draft !== undefined && !f.secret) return false; // a cleared non-secret draft is empty
+    return storedValuePresent(this.configValues()[f.key]);
+  }
+
+  reloadChannels(): void {
+    this.loadChannels();
+  }
+
+  getBool(key: string, defaultValue?: string): boolean {
+    const v = this.getValue(key) || defaultValue || '';
     return v === 'true' || v === '1';
   }
 
   setField(key: string, evt: Event): void {
-    const target = evt.target as HTMLInputElement;
-    const value = target.type === 'checkbox' ? String(target.checked) : target.value;
+    const target = evt.target as HTMLInputElement | HTMLSelectElement;
+    const value =
+      target instanceof HTMLInputElement && target.type === 'checkbox'
+        ? String(target.checked)
+        : target.value;
     this.draftValues.update((d) => ({ ...d, [key]: value }));
   }
 
   isChannelDirty(def: ChannelDef): boolean {
     const drafts = this.draftValues();
-    return def.fields.some(
-      (f) => f.key in drafts && drafts[f.key] !== (this.configValues()[f.key] ?? ''),
-    );
+    const cv = this.configValues();
+    return def.fields.some((f) => f.key in drafts && drafts[f.key] !== fieldBaseline(f, cv));
   }
 
   saveChannel(def: ChannelDef): void {
+    if (!this.canManageChannels()) return;
     const drafts = this.draftValues();
+    const cv = this.configValues();
     const allDirty = def.fields.filter(
-      (f) => f.key in drafts && drafts[f.key] !== (this.configValues()[f.key] ?? ''),
+      (f) => f.key in drafts && drafts[f.key] !== fieldBaseline(f, cv),
     );
     if (allDirty.length === 0) return;
 
@@ -2442,8 +1995,10 @@ export class AlertsPageComponent {
     //   - Required field cleared → block save and tell the operator.
     //   - Optional field cleared (e.g. SMTP password for an open relay,
     //     webhook shared secret, telegram timeout) → silently skip the
-    //     upsert. Sending "" would 400 server-side and abort the whole
-    //     batch, which is worse than just leaving the prior value in place.
+    //     upsert. Sending "" would be refused server-side, which is worse than
+    //     just leaving the prior value in place.
+    // A secret's empty input is never dirty (its baseline is ''), so "blank" there always means
+    // "keep what is stored".
     const blankRequired = allDirty.filter((f) => f.required && !drafts[f.key]?.length);
     if (blankRequired.length > 0) {
       this.notifications.error(
@@ -2451,10 +2006,24 @@ export class AlertsPageComponent {
       );
       return;
     }
-    const dirty = allDirty.filter((f) => drafts[f.key]?.length);
+    // Never send a masked placeholder back as a value (the engine refuses it, and a hand-typed
+    // "***SET" would otherwise overwrite the real secret on an older engine).
+    const masked = allDirty.filter((f) => isSecretMask(drafts[f.key]));
+    if (masked.length > 0) {
+      this.notifications.error(
+        `${masked.map((m) => m.label).join(', ')}: type the new value — a masked placeholder cannot be saved.`,
+      );
+      return;
+    }
+    const secretWithoutRight = allDirty.filter((f) => f.secret && !this.canEditSecrets());
+    const dirty = allDirty.filter(
+      (f) => drafts[f.key]?.length && !(f.secret && !this.canEditSecrets()),
+    );
     if (dirty.length === 0) {
       this.notifications.warning(
-        'Nothing to save — optional fields cleared without other changes are ignored.',
+        secretWithoutRight.length > 0
+          ? 'Nothing saved — changing a secret needs the platform.engine.secrets permission.'
+          : 'Nothing to save — optional fields cleared without other changes are ignored.',
       );
       return;
     }
@@ -2466,56 +2035,81 @@ export class AlertsPageComponent {
       t === 'number' ? 'Int' : t === 'checkbox' ? 'Bool' : 'String';
 
     this.busy.set(true);
+    // One request per key, each with its OWN error handling: a 403 on one secret (or any HTTP
+    // failure) used to abort the whole forkJoin, so the operator could not tell which of the
+    // other fields had been written.
     const ops = dirty.map((f) =>
-      this.configService.upsert({
-        key: f.key,
-        value: drafts[f.key] ?? '',
-        dataType: dtFor(f.type),
-        isHotReloadable: true,
-      }),
+      this.configService
+        .upsert({
+          key: f.key,
+          value: drafts[f.key] ?? '',
+          dataType: dtFor(f.type),
+          isHotReloadable: true,
+        })
+        .pipe(
+          catchError((err: unknown) => {
+            const body = (err as { error?: { message?: string; responseCode?: string } })?.error;
+            return of({
+              status: false,
+              data: 0,
+              message:
+                body?.message ??
+                (err instanceof Error && err.message ? err.message : 'the request failed'),
+              responseCode: body?.responseCode ?? 'HTTP',
+            } as ConfigUpsertResponse);
+          }),
+        ),
     );
-    forkJoin(ops).subscribe({
-      next: (results) => {
-        this.busy.set(false);
-        // HTTP 200 does not mean applied: a row can be refused (status false) or queued for the
-        // cooling-off period. Saying "saved" for those left the form claiming a change the engine
-        // never made.
-        const refused = results.filter((r) => !r.status);
-        if (refused.length > 0) {
-          this.notifications.error(
-            `${def.title}: ${refused.length} of ${results.length} change(s) refused — ` +
-              (refused[0].message ?? 'the engine did not accept them'),
-          );
-          return;
-        }
-        const queued = results.filter((r) => isQueuedForCoolingOff(r));
-        if (queued.length > 0) {
-          this.notifications.info(queued[0].message ?? `${def.title}: queued for cooling-off`);
-        } else {
-          this.notifications.success(`${def.title} saved — changes apply on next worker cycle`);
-        }
-        // Adopt the APPLIED drafts as the new baseline (a queued one is not live until its
-        // cooling-off elapses, so its field keeps the live value) + drop *all* dirty entries
-        // (including the optional-blank ones we silently skipped, so the form stops flagging
-        // them dirty). Then refetch masked status.
-        this.configValues.update((cv) => {
-          const next = { ...cv };
-          dirty.forEach((f, i) => {
-            if (!isQueuedForCoolingOff(results[i])) next[f.key] = drafts[f.key] ?? '';
-          });
-          return next;
+    forkJoin(ops).subscribe((results) => {
+      this.busy.set(false);
+      const outcomes = results.map((r) => fieldSaveOutcome(r));
+      const labelsOf = (o: FieldSaveOutcome) =>
+        dirty.filter((_, i) => outcomes[i] === o).map((f) => f.label);
+      const applied = labelsOf('applied');
+      const queued = labelsOf('queued');
+      const pending = labelsOf('pending-approval');
+      const refusedIdx = outcomes.map((o, i) => (o === 'refused' ? i : -1)).filter((i) => i >= 0);
+
+      // Applied → the new baseline (a secret becomes "set"; its value is never kept on screen).
+      // Queued for cooling-off / parked for approval → not live yet: keep the live value, but drop
+      // the draft so the form does not invite sending the same change again.
+      // Refused → keep the draft so the operator can correct it.
+      this.configValues.update((cvNow) => {
+        const next = { ...cvNow };
+        dirty.forEach((f, i) => {
+          if (outcomes[i] === 'applied')
+            next[f.key] = f.secret ? SECRET_MASK_SET : (drafts[f.key] ?? '');
         });
-        this.draftValues.update((d) => {
-          const next = { ...d };
-          for (const f of allDirty) delete next[f.key];
-          return next;
-        });
-        this.refreshChannelStatuses();
-      },
-      error: () => {
-        this.busy.set(false);
-        this.notifications.error('Failed to save channel settings');
-      },
+        return next;
+      });
+      this.draftValues.update((d) => {
+        const next = { ...d };
+        const refusedKeys = new Set(refusedIdx.map((i) => dirty[i].key));
+        const keptSecrets = new Set(secretWithoutRight.map((f) => f.key));
+        for (const f of allDirty)
+          if (!refusedKeys.has(f.key) && !keptSecrets.has(f.key)) delete next[f.key];
+        return next;
+      });
+
+      const parts: string[] = [];
+      if (applied.length) parts.push(`applied: ${applied.join(', ')}`);
+      if (queued.length) parts.push(`queued for cooling-off: ${queued.join(', ')}`);
+      if (pending.length) parts.push(`sent for approval: ${pending.join(', ')}`);
+      if (refusedIdx.length)
+        parts.push(
+          `refused: ${refusedIdx
+            .map((i) => `${dirty[i].label} (${results[i].message || 'not accepted'})`)
+            .join('; ')}`,
+        );
+      if (secretWithoutRight.length)
+        parts.push(
+          `not sent (needs platform.engine.secrets): ${secretWithoutRight.map((f) => f.label).join(', ')}`,
+        );
+      const text = `${def.title} — ${parts.join(' · ')}`;
+      if (refusedIdx.length > 0) this.notifications.error(text);
+      else if (queued.length || pending.length) this.notifications.info(text);
+      else this.notifications.success(`${text}. Changes apply on the next worker cycle.`);
+      this.refreshChannelStatuses();
     });
   }
 
@@ -2555,13 +2149,23 @@ export class AlertsPageComponent {
 
   private loadChannels(): void {
     this.channelsLoading.set(true);
+    this.channelsError.set(null);
     forkJoin({
       status: this.alertsService.getChannelStatus().pipe(catchError(() => of(null))),
       configs: this.configService.getAll().pipe(catchError(() => of(null))),
     }).subscribe(({ status, configs }) => {
       this.channelsLoading.set(false);
-      this.channelStatuses.set(status?.data ?? []);
-      this.configValues.set(buildConfigMap(configs?.data ?? []));
+      const failed: string[] = [];
+      if (!status?.status) failed.push(`channel status (${status?.message || 'request failed'})`);
+      if (!configs?.status)
+        failed.push(`channel settings (${configs?.message || 'request failed'})`);
+      if (failed.length > 0) {
+        // Not [] / {}: an empty form would read as "nothing configured".
+        this.channelsError.set(`Could not read ${failed.join(' and ')}.`);
+        return;
+      }
+      this.channelStatuses.set(status!.data ?? []);
+      this.configValues.set(buildConfigMap(configs!.data ?? []));
     });
   }
 

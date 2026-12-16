@@ -1,3 +1,4 @@
+import type { PanelView } from '../compare/split-panels';
 import type { ActiveIndicator, ChartStyle, ChartViewState } from '../chart/chart-host.component';
 import type { OrderFlowSettings } from '../orderflow/orderflow.types';
 import type { TvResolution } from '../datafeed/resolution';
@@ -80,6 +81,8 @@ export interface ChartPanelState {
   scripts?: WorkspaceScript[];
   /** Its link group, 1 … 3 (absent or 0: not linked): charts in one group follow each other (`sync`). */
   link?: number;
+  /** US03: its own style / scale / volume; absent fields follow the main chart (volume: off). */
+  view?: PanelView;
 }
 
 /** What linked charts follow of each other (CC-I5); absent: symbol and interval no, crosshair and time yes. */
@@ -156,7 +159,11 @@ export interface ChartWorkspaceState {
     showBlackout?: boolean;
     /** Fill markers of closed trades (default off). */
     showClosedTrades?: boolean;
-    /** Whether the trade lines widen the price scale's fit (default on). */
+    /** Whose paper trades are drawn: strategy ids (default: every strategy's). */
+    paperStrategies?: number[];
+    /** Whether the trade lines widen the price scale's fit (default off since 2026-11-29). */
+    tradeLinesFit?: boolean;
+    /** Before 2026-11-29 (default on); no longer read — it held the old default, not a choice. */
     fitTradeLines?: boolean;
     /** Watch / monitor marks and lines (default on). */
     showWatches?: boolean;

@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -109,6 +110,7 @@ function normalizeStatus(s: BacktestStatus | string | null | undefined): Backtes
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     ModalA11yDirective,
     CommonModule,
     CurrencyPipe,
@@ -568,7 +570,7 @@ function normalizeStatus(s: BacktestStatus | string | null | undefined): Backtes
 
       <!-- Cancel confirm modal -->
       @if (cancelTarget()) {
-        <div class="modal-scrim" (click)="closeCancel()">
+        <div class="modal-scrim" (appBackdropClick)="closeCancel()">
           <div
             class="modal-card"
             role="dialog"
@@ -576,7 +578,6 @@ function normalizeStatus(s: BacktestStatus | string | null | undefined): Backtes
             aria-labelledby="bt-cancel-title"
             appModalA11y
             (dismiss)="closeCancel()"
-            (click)="$event.stopPropagation()"
           >
             <div class="modal-header"><h2 id="bt-cancel-title">Cancel run?</h2></div>
             <div class="modal-body">
@@ -1496,7 +1497,7 @@ export class LlmBacktestIndexPageComponent implements OnInit, OnDestroy {
   }
   /**
    * Actual cost is whatever the engine attributed from LlmInvocation rows.
-   * claudecode runs are subscription-billed and attribute $0, so a $0.00
+   * claudecode and codex runs are subscription-billed and attribute $0, so a $0.00
    * beside a real call count is expected there — the tooltip says so rather
    * than leaving the operator to guess whether attribution broke.
    */
@@ -1506,7 +1507,7 @@ export class LlmBacktestIndexPageComponent implements OnInit, OnDestroy {
     if (calls > 0 && r.actualCostUsd <= 0) {
       return (
         `Engine attributed $0.00 to ${calls} call(s). Expected when the deep tier runs on ` +
-        `claudecode (subscription-billed); otherwise cost attribution is missing for this run.`
+        `claudecode or codex (subscription-billed); otherwise cost attribution is missing for this run.`
       );
     }
     return 'Actual cost attributed from LlmInvocation rows; estimate from the launch form.';

@@ -1,45 +1,56 @@
 /// <reference types="vitest" />
-//
-// Separate Vitest config for Angular component/TestBed tests. The pure-TS unit
-// tests in `vitest.config.mts` stay on the zero-plugin path; this config adds
-// the Analog Vite plugin + testing-library preset so component specs under
-// `*.component.spec.ts` can render templates and drive them via TestBed.
-//
-// Kept separate because the Analog plugin has historically been brittle across
-// Angular minor versions — isolating component tests means a future plugin bug
-// doesn't take the whole test suite offline.
-
-import { defineConfig } from 'vitest/config';
+import { angularJitApplicationTransform } from '@angular/compiler-cli';
 import path from 'node:path';
+import ts from 'typescript';
+import { defineConfig } from 'vitest/config';
 
-// Component-test config — no Analog Vite plugin.
-//
-// History of the blocker (keep for future-me):
-//   1. On Angular 19.2 we used `@analogjs/vite-plugin-angular@2.4.10`. It
-//      rewrote some @angular/core/testing imports to a non-existent
-//      `@angular/core/fesm2022/null` path at transform time, then to
-//      `/undefined`. A regex alias to a stub module got past resolution but
-//      broke getTestBed() via the stubbed import graph.
-//   2. After upgrading to Angular 20, tried `@analogjs/vite-plugin-angular@3.0.0-alpha.46`.
-//      It requires `@angular/build/private` and bare `vite` imports that aren't
-//      exposed as package peer deps, so resolution fails with ERR_MODULE_NOT_FOUND.
-//   3. Current state: run component tests without the Analog plugin, relying on
-//      Angular's JIT compiler (pulled in via `test-setup.components.ts`).
-//      That works for default-render specs but not for cases that vary signal
-//      inputs — `setInput` + host-template bindings both fail NG0950 under JIT
-//      because signal-input writes don't land before the first detectChanges.
-//
-// Unblock path: bump Analog to a stable 3.x (not an alpha) once released, or
-// switch to `@analogjs/vitest-angular`'s AOT preset when its peer-deps clear.
-// Tracking: https://github.com/analogjs/analog/issues (filter by
-// "vite-plugin-angular angular 20").
+// Vite normally strips the TypeScript before Angular sees it. Run the CLI's JIT transform
+// first so nested components get their real input, output, model and query metadata too.
+// A one-file program gives Angular the import symbols it needs without loading the whole
+// application in each worker. Vite still owns dependency resolution and watch invalidation.
+function compileComponent(code: string, id: string) {
+  if (!id.endsWith('.ts') || !id.startsWith(`${import.meta.dirname}/src/`)) return;
+  if (!code.includes('@Component(') && !code.includes('@Directive(')) return;
+
+  const options: ts.CompilerOptions = {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ES2022,
+    experimentalDecorators: true,
+    isolatedModules: true,
+    importHelpers: true,
+    noResolve: true,
+    noLib: true,
+    types: [],
+    sourceMap: true,
+    inlineSources: true,
+  };
+  const host = ts.createCompilerHost(options);
+  host.readFile = (file) => (file === id ? code : undefined);
+  const program = ts.createProgram([id], options, host);
+  let js: string | undefined;
+  let map: string | undefined;
+  program.emit(
+    undefined,
+    (file, text) => {
+      if (file.endsWith('.js')) js = text;
+      if (file.endsWith('.js.map')) map = text;
+    },
+    undefined,
+    false,
+    { before: [angularJitApplicationTransform(program)] },
+  );
+  if (!js) throw new Error(`Angular JIT did not emit ${id}`);
+  return { code: js, map };
+}
+
 export default defineConfig(({ mode }) => ({
+  plugins: [{ name: 'angular-jit', enforce: 'pre', transform: compileComponent }],
   resolve: {
     alias: [
-      { find: '@core', replacement: path.resolve(__dirname, 'src/app/core') },
-      { find: '@shared', replacement: path.resolve(__dirname, 'src/app/shared') },
-      { find: '@features', replacement: path.resolve(__dirname, 'src/app/features') },
-      { find: '@env', replacement: path.resolve(__dirname, 'src/environments') },
+      { find: '@core', replacement: path.resolve(import.meta.dirname, 'src/app/core') },
+      { find: '@shared', replacement: path.resolve(import.meta.dirname, 'src/app/shared') },
+      { find: '@features', replacement: path.resolve(import.meta.dirname, 'src/app/features') },
+      { find: '@env', replacement: path.resolve(import.meta.dirname, 'src/environments') },
     ],
   },
   test: {

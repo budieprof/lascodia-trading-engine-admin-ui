@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -5,6 +7,8 @@ import { RouterLink } from '@angular/router';
 import { finalize, map } from 'rxjs';
 
 import { AutoTuneService } from '@core/services/auto-tune.service';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { AuditTrailService } from '@core/services/audit-trail.service';
 import { NotificationService } from '@core/notifications/notification.service';
 import type { AutoApplyConfigDto, UpsertAutoApplyConfigRequest } from '@core/api/api.types';
@@ -17,6 +21,7 @@ import { CardSkeletonComponent } from '@shared/components/feedback/card-skeleton
 import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
 import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
+import { AutoTuneStatusPanelComponent } from '../../components/auto-tune-status-panel.component';
 
 interface EditForm {
   proposalKey: string;
@@ -32,8 +37,9 @@ interface EditForm {
   selector: 'app-auto-apply-config-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown.escape)': 'onEscape()' },
   imports: [
+    BackdropClickDirective,
+    ModalA11yDirective,
     DatePipe,
     DecimalPipe,
     FormsModule,
@@ -44,6 +50,7 @@ interface EditForm {
     CardSkeletonComponent,
     ErrorStateComponent,
     EmptyStateComponent,
+    AutoTuneStatusPanelComponent,
     RelativeTimePipe,
   ],
   template: `
@@ -56,7 +63,7 @@ interface EditForm {
         <!-- Bound to the first-load flag, the old button never changed on a click. -->
         <app-refresh-button [refreshing]="resource.refreshing()" (refresh)="resource.refresh()" />
         <!-- The empty state carries its own "New config" CTA; two buttons for one action is noise. -->
-        @if (configs().length > 0) {
+        @if (configs().length > 0 && canManage()) {
           <button type="button" class="btn btn-primary" (click)="openEditor(null)">
             New config
           </button>
@@ -94,11 +101,14 @@ interface EditForm {
         }
 
         @if (configs().length === 0) {
+          <!-- No config = every proposal waits for review (the safe default); say what a config does
+               and whether there is anything for one to act on. -->
+          <app-auto-tune-status-panel mode="auto-apply" />
           <section class="card">
             <app-empty-state
               title="No per-knob configs"
-              description="Without configs, all auto-tune proposals require operator review. Add a config to enable autonomous application for a specific knob."
-              actionLabel="New config"
+              description="Every auto-tune proposal waits for a person. A config names one knob, the bounds it may move within, how many consecutive matching proposals it needs and the quiet period between changes."
+              [actionLabel]="canManage() ? 'New config' : ''"
               (actionClick)="openEditor(null)"
             />
           </section>
@@ -153,15 +163,19 @@ interface EditForm {
                       {{ c.lastUpdatedAt | relativeTime }}
                     </td>
                     <td class="actions">
-                      <button type="button" class="link" (click)="openEditor(c)">Edit</button>
-                      <button
-                        type="button"
-                        class="link warn"
-                        (click)="askDelete(c)"
-                        [disabled]="submitting()"
-                      >
-                        Delete
-                      </button>
+                      @if (canManage()) {
+                        <button type="button" class="link" (click)="openEditor(c)">Edit</button>
+                        <button
+                          type="button"
+                          class="link warn"
+                          (click)="askDelete(c)"
+                          [disabled]="submitting()"
+                        >
+                          Delete
+                        </button>
+                      } @else {
+                        <span class="muted" title="Needs platform.engine.manage">Read-only</span>
+                      }
                     </td>
                   </tr>
                 }
@@ -172,10 +186,19 @@ interface EditForm {
       }
 
       @if (editing()) {
-        <div class="modal-overlay" (click)="cancelEdit()">
-          <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+        <div class="modal-overlay" (appBackdropClick)="cancelEdit()">
+          <div
+            class="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auto-apply-edit-title"
+            appModalA11y
+            (dismiss)="cancelEdit()"
+          >
             <header class="modal-head">
-              <h2>{{ editingExisting() ? 'Edit auto-apply config' : 'New auto-apply config' }}</h2>
+              <h2 id="auto-apply-edit-title">
+                {{ editingExisting() ? 'Edit auto-apply config' : 'New auto-apply config' }}
+              </h2>
               <button type="button" class="close-btn" (click)="cancelEdit()" aria-label="Close">
                 ×
               </button>
@@ -239,7 +262,9 @@ interface EditForm {
               <p class="save-error" role="alert">{{ e }}</p>
             }
             <footer class="modal-foot">
-              <button type="button" class="btn btn-secondary" (click)="cancelEdit()">Cancel</button>
+              <button type="button" class="btn btn-secondary" (click)="cancelEdit()" data-autofocus>
+                Cancel
+              </button>
               <button
                 type="button"
                 class="btn btn-primary"
@@ -254,15 +279,17 @@ interface EditForm {
       }
 
       @if (deleting(); as d) {
-        <div class="modal-overlay" (click)="cancelDelete()">
+        <div class="modal-overlay" (appBackdropClick)="cancelDelete()">
           <div
             class="modal small"
-            (click)="$event.stopPropagation()"
             role="dialog"
             aria-modal="true"
+            aria-labelledby="auto-apply-delete-title"
+            appModalA11y
+            (dismiss)="cancelDelete()"
           >
             <header class="modal-head">
-              <h2>Delete auto-apply config</h2>
+              <h2 id="auto-apply-delete-title">Delete auto-apply config</h2>
               <button type="button" class="close-btn" (click)="cancelDelete()" aria-label="Close">
                 ×
               </button>
@@ -273,7 +300,12 @@ interface EditForm {
               disabled).
             </p>
             <footer class="modal-foot">
-              <button type="button" class="btn btn-secondary" (click)="cancelDelete()">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                (click)="cancelDelete()"
+                data-autofocus
+              >
                 Cancel
               </button>
               <button
@@ -572,6 +604,9 @@ interface EditForm {
 })
 export class AutoApplyConfigPageComponent {
   private readonly autoTune = inject(AutoTuneService);
+  private readonly auth = inject(AuthService);
+  /** Upsert/delete need platform.engine.manage on the engine; without it the page is read-only. */
+  readonly canManage = computed(() => this.auth.hasPermission(Permission.PlatformEngineManage));
   private readonly auditTrail = inject(AuditTrailService);
   private readonly notifications = inject(NotificationService);
 
@@ -623,13 +658,8 @@ export class AutoApplyConfigPageComponent {
   /** The engine's refusal of a save, shown in the still-open editor so the form is not lost. */
   protected readonly saveError = signal<string | null>(null);
 
-  /** Escape closes whichever modal is open (and never one mid-request). */
-  protected onEscape(): void {
-    if (this.deleting()) this.cancelDelete();
-    else if (this.editing()) this.cancelEdit();
-  }
-
   protected openEditor(c: AutoApplyConfigDto | null): void {
+    if (!this.canManage()) return;
     this.saveError.set(null);
     this.editingExisting.set(c !== null);
     this.form = c

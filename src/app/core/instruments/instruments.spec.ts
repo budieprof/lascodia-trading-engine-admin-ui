@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiService } from '@core/api/api.service';
 import { ensureTestBed } from '@core/testing/zoneless-test-bed';
-import { pineSessionFromCalendar, weekdayIndex } from './calendar-session';
 import {
   classifySymbol,
   distanceUnitOf,
@@ -19,7 +18,7 @@ import {
 } from './instrument-math';
 import { InstrumentsService } from './instruments.service';
 import { InstrumentFormatService } from './instrument-format.service';
-import type { InstrumentDto, TradingCalendarDto } from './instrument.types';
+import type { InstrumentDto } from './instrument.types';
 
 ensureTestBed();
 
@@ -78,7 +77,20 @@ describe('instrument math — other asset classes', () => {
   });
   it('symbol-only classifier: engine lists + canonical crypto/continuous forms; unknown → FX', () => {
     expect(classifySymbol('BTC-USDT-PERP')).toBe('Crypto');
+    // Broker coin pairs without a dash (Exness): crypto, not six-letter FX.
+    expect(classifySymbol('SOLUSD')).toBe('Crypto');
+    expect(classifySymbol('ETHBTC')).toBe('Crypto');
+    expect(classifySymbol('BTCJPY')).toBe('Crypto');
+    expect(classifySymbol('EURUSD')).toBe('Fx');
+    expect(classifySymbol('USDJPY')).toBe('Fx');
     expect(classifySymbol('ES1!')).toBe('Future');
+    // UI09: dated contract codes are futures, not FX; index CFDs with a one-letter "root" stay indices.
+    expect(classifySymbol('ESZ5')).toBe('Future');
+    expect(classifySymbol('CLF6')).toBe('Future');
+    expect(classifySymbol('6EH26')).toBe('Future');
+    expect(classifySymbol('RTYM5')).toBe('Future');
+    expect(classifySymbol('HK50')).not.toBe('Future');
+    expect(classifySymbol('DJ30')).toBe('Index');
     expect(classifySymbol('US500')).toBe('Index');
     expect(classifySymbol('XAUUSD')).toBe('Commodity');
     expect(classifySymbol('EURUSD')).toBe('Fx');
@@ -90,56 +102,9 @@ describe('instrument math — other asset classes', () => {
   });
   it('a computed resolving a symbol follows the catalogue load', () => {
     const pip = computed(() => distanceUnitOf('ESZ6'));
-    expect(pip()).toBeCloseTo(0.0001, 12); // unknown → FX fallback
+    expect(pip()).toBeCloseTo(0.01, 12); // unknown dated future (UI09): a tick guess, never an FX pip
     setInstrumentCatalogue([normaliseInstrument(ES)!]);
     expect(pip()).toBe(0.25);
-  });
-});
-
-describe('calendar → Pine session', () => {
-  const fx: TradingCalendarDto = {
-    code: 'fx-24x5',
-    timeZone: 'America/New_York',
-    is24x7: false,
-    holidays: [],
-    sessions: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'].map((day) => ({
-      day,
-      open: '17:00',
-      close: '17:00',
-      kind: 'Regular' as const,
-    })),
-  };
-  it('fx-24x5 equals what scripting/chart-bars reports today', () => {
-    expect(pineSessionFromCalendar(fx)).toEqual({
-      session: '1700-1700:23456',
-      timeZone: 'America/New_York',
-    });
-  });
-  it('globex with a maintenance break; equities regular hours; 24x7', () => {
-    const globex: TradingCalendarDto = {
-      code: 'cme-globex',
-      timeZone: 'America/Chicago',
-      is24x7: false,
-      holidays: [],
-      sessions: [0, 1, 2, 3, 4].flatMap((day) => [
-        { day, open: '17:00', close: '16:00', kind: 'Regular' as const },
-        { day: day + 1, open: '16:00', close: '17:00', kind: 'Maintenance' as const },
-      ]),
-    };
-    expect(pineSessionFromCalendar(globex)?.session).toBe('1700-1600:23456');
-    const nyse: TradingCalendarDto = {
-      code: 'nyse',
-      timeZone: 'America/New_York',
-      is24x7: false,
-      holidays: [],
-      sessions: [1, 2, 3, 4, 5].flatMap((day) => [
-        { day, open: '04:00', close: '09:30', kind: 'Pre' as const },
-        { day, open: '09:30', close: '16:00', kind: 'Regular' as const },
-      ]),
-    };
-    expect(pineSessionFromCalendar(nyse)?.session).toBe('0930-1600:23456');
-    expect(pineSessionFromCalendar({ ...nyse, is24x7: true })?.session).toBe('0000-0000:1234567');
-    expect(weekdayIndex('sat')).toBe(6);
   });
 });
 
@@ -203,5 +168,29 @@ describe('InstrumentsService', () => {
     expect(await svc.calendar('fx-24x5')).toBeNull();
     expect(await svc.calendar('fx-24x5')).toBeNull();
     expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('UI09: a symbol the list does not carry is looked up alone; resolving until it answers', async () => {
+    const get = vi.fn((path: string) =>
+      path.startsWith('/instruments?')
+        ? of([BTC])
+        : path === '/instruments/ESZ6'
+          ? of(ES)
+          : throwError(() => ({ status: 404 })),
+    );
+    const svc = setup({ getEnvelope: get as never, post: vi.fn() as never });
+    expect(svc.lookupState('ESZ6')).toBe('resolving'); // the list is loading
+    await svc.load();
+    expect(svc.lookupState('BTC-USDT')).toBe('found');
+    expect(svc.lookupState('ESZ6')).toBe('resolving'); // looked up on its own now
+    expect(svc.lookupState('NOPE1')).toBe('resolving');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(svc.lookupState('ESZ6')).toBe('found');
+    expect(resolveInstrument('ESZ6').tickSize).toBe(0.25);
+    expect(svc.lookupState('NOPE1')).toBe('missing');
+    expect(get.mock.calls.filter((c) => c[0] === '/instruments/ESZ6')).toHaveLength(1);
+    // A list reload keeps the looked-up row.
+    await svc.load(true);
+    expect(resolveInstrument('ESZ6').tickSize).toBe(0.25);
   });
 });

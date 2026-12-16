@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { RouterLink } from '@angular/router';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -33,6 +35,7 @@ import { EmptyStateComponent } from '@shared/components/feedback/empty-state.com
 import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { MfaHintComponent } from '@features/iam/shared/mfa-hint.component';
+import { ConfigHistoryCardComponent } from '@features/strategies/components/config-history-card/config-history-card.component';
 
 interface StrategySwitch {
   strategy: StrategyDto;
@@ -49,6 +52,7 @@ const PAGE_SIZE = 25;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     PageHeaderComponent,
     PresenceBadgeComponent,
     CardSkeletonComponent,
@@ -59,6 +63,8 @@ const PAGE_SIZE = 25;
     DatePipe,
     ModalA11yDirective,
     MfaHintComponent,
+    ConfigHistoryCardComponent,
+    RouterLink,
   ],
   template: `
     <div class="page">
@@ -181,6 +187,25 @@ const PAGE_SIZE = 25;
           />
         } @else if (filteredRows().length === 0) {
           <p class="empty-line">{{ emptyFilterMessage() }}</p>
+          @if (statusFilter() === 'engaged' && !searchTerm().trim()) {
+            <div class="engaged-help">
+              <p>
+                Engaging a strategy's switch stops it generating signals and blocks new orders for
+                it at Tier 1; its open positions stay under normal management. Every strategy's
+                switch is off, so all
+                {{ rows().length }} may signal subject to their own status — only Active ones do.
+              </p>
+              <p>
+                Wider switches: the global switch above stops every strategy; organisation and
+                account switches are on <a routerLink="/organisation/risk">Organisation → Risk</a>.
+              </p>
+            </div>
+            <app-config-history-card
+              prefix="KillSwitch:"
+              title="Kill-switch history"
+              emptyText="No kill switch has ever been flipped — every switch is on its seeded value."
+            />
+          }
         } @else {
           <!-- Paged, not a fixed-height scroll box: the old container cut the twelfth row in
                half with no scrollbar while the header claimed every row was shown. -->
@@ -189,19 +214,18 @@ const PAGE_SIZE = 25;
               <thead>
                 <tr>
                   @for (col of visibleColumns(); track col.key) {
-                    <th [class.sorted]="sortKey() === col.key">
-                      <button
-                        type="button"
-                        class="sort-btn"
-                        (click)="toggleSort(col.key)"
-                        [attr.aria-sort]="
-                          sortKey() === col.key
-                            ? sortDir() === 'asc'
-                              ? 'ascending'
-                              : 'descending'
-                            : 'none'
-                        "
-                      >
+                    <!-- aria-sort belongs on the column header, not its button (axe aria-allowed-attr). -->
+                    <th
+                      [class.sorted]="sortKey() === col.key"
+                      [attr.aria-sort]="
+                        sortKey() === col.key
+                          ? sortDir() === 'asc'
+                            ? 'ascending'
+                            : 'descending'
+                          : 'none'
+                      "
+                    >
+                      <button type="button" class="sort-btn" (click)="toggleSort(col.key)">
                         {{ col.label }}
                         @if (sortKey() === col.key) {
                           <span aria-hidden="true">{{ sortDir() === 'asc' ? '▲' : '▼' }}</span>
@@ -314,7 +338,7 @@ const PAGE_SIZE = 25;
         <!-- Escape + focus come from appModalA11y: focus used to stay on the row's Engage button
              (the old microtask focus ran before the modal rendered), so Escape never reached the
              modal's own key handler. Focus starts on Cancel — Enter must not engage by default. -->
-        <div class="modal-backdrop" role="presentation" (click)="cancelDialog()">
+        <div class="modal-backdrop" role="presentation" (appBackdropClick)="cancelDialog()">
           <div
             class="modal-panel"
             role="dialog"
@@ -323,7 +347,6 @@ const PAGE_SIZE = 25;
             [attr.data-variant]="dialogVariant()"
             appModalA11y
             (dismiss)="cancelDialog()"
-            (click)="$event.stopPropagation()"
           >
             <header class="modal-head">
               <h3 [id]="dialogTitleId">{{ dialogTitle() }}</h3>
@@ -463,7 +486,7 @@ const PAGE_SIZE = 25;
       }
       .global-meta {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
         gap: var(--space-4);
         margin: 0;
         padding-top: var(--space-4);
@@ -584,6 +607,18 @@ const PAGE_SIZE = 25;
       .chip.active .chip-count {
         color: var(--text-secondary);
       }
+      .engaged-help {
+        padding: 0 var(--space-5) var(--space-3);
+        font-size: var(--text-sm);
+        color: var(--text-secondary);
+        line-height: 1.5;
+      }
+      .engaged-help p {
+        margin: 0 0 var(--space-2);
+      }
+      .engaged-help a {
+        color: var(--accent);
+      }
       .empty-line {
         margin: 0;
         padding: var(--space-4);
@@ -606,6 +641,7 @@ const PAGE_SIZE = 25;
       }
       .pager-controls {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: var(--space-2);
       }
@@ -933,6 +969,12 @@ export class KillSwitchesPageComponent implements OnInit {
   readonly loadError = signal<string | null>(null);
   readonly busyGlobal = signal(false);
   readonly busyStrategyIds = signal(new Set<number>());
+
+  /** A toggle for this dialog's target is already on its way to the engine. */
+  private toggleInFlight(p: { scope: string; strategyId?: number | null }): boolean {
+    if (p.scope === 'global') return this.busyGlobal();
+    return p.strategyId != null && this.busyStrategyIds().has(p.strategyId);
+  }
   /** Strategies the engine holds — more than `rows()` only when the 200-row fetch truncated. */
   readonly strategiesTotal = signal(0);
 
@@ -998,7 +1040,8 @@ export class KillSwitchesPageComponent implements OnInit {
     const status = this.statusFilter();
     const xs = this.rows().filter((r) => {
       if (status === 'engaged' && !r.status?.enabled) return false;
-      if (status === 'off' && r.status?.enabled) return false;
+      // An unread switch (status null) is Unknown, not "off".
+      if (status === 'off' && (r.status === null || r.status.enabled)) return false;
       if (!term) return true;
       const idStr = String(r.strategy.id);
       const name = (r.strategy.name ?? '').toLowerCase();
@@ -1071,7 +1114,7 @@ export class KillSwitchesPageComponent implements OnInit {
     const xs = this.rows();
     if (value === 'all') return xs.length;
     if (value === 'engaged') return xs.filter((r) => r.status?.enabled).length;
-    return xs.filter((r) => !r.status?.enabled).length;
+    return xs.filter((r) => r.status !== null && !r.status.enabled).length;
   }
 
   readonly dialogOpen = signal(false);
@@ -1156,6 +1199,9 @@ export class KillSwitchesPageComponent implements OnInit {
   submitToggle(): void {
     const p = this.pending();
     if (!p) return;
+    // The buttons are disabled while a toggle is in flight; the ⌘/Ctrl+Enter shortcut must be too
+    // (review 2026-11-17: it sent the same change twice, with two audit entries).
+    if (this.toggleInFlight(p)) return;
     if (this.reasonForm.invalid) {
       this.reasonForm.controls.reason.markAsTouched();
       return;

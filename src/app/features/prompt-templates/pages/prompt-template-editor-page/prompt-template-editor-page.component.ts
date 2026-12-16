@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -56,6 +57,7 @@ interface EditorFormValue {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     CommonModule,
     DatePipe,
     FormsModule,
@@ -252,12 +254,20 @@ interface EditorFormValue {
               Archive
             </button>
           }
+          @if (!canEditBody() && !isDraft(r)) {
+            <!-- The bar used to render as an empty box for an active or archived version. -->
+            <p class="readonly-note">
+              {{ r.isActive ? 'The active version' : 'An archived version' }} is read-only — only
+              drafts can be edited or promoted. Use <strong>Fork</strong> above to start a draft
+              from it, or <strong>Diff vs other version</strong> to see what changed.
+            </p>
+          }
         </section>
       }
 
       <!-- Fork modal ----------------------------------------------------- -->
       @if (forkOpen() && row(); as r) {
-        <div class="modal-scrim" (click)="closeForkModal()">
+        <div class="modal-scrim" (appBackdropClick)="closeForkModal()">
           <div
             class="modal-card"
             role="dialog"
@@ -265,7 +275,6 @@ interface EditorFormValue {
             aria-labelledby="fork-title"
             appModalA11y
             (dismiss)="closeForkModal()"
-            (click)="$event.stopPropagation()"
           >
             <div class="modal-header">
               <h2 id="fork-title">
@@ -322,7 +331,7 @@ interface EditorFormValue {
 
       <!-- Promote modal ------------------------------------------------- -->
       @if (promoteOpen() && row(); as r) {
-        <div class="modal-scrim" (click)="closePromoteModal()">
+        <div class="modal-scrim" (appBackdropClick)="closePromoteModal()">
           <div
             class="modal-card"
             role="dialog"
@@ -330,7 +339,6 @@ interface EditorFormValue {
             aria-labelledby="promote-title"
             appModalA11y
             (dismiss)="closePromoteModal()"
-            (click)="$event.stopPropagation()"
           >
             <div class="modal-header"><h2 id="promote-title">Promote to active?</h2></div>
             <div class="modal-body">
@@ -372,7 +380,7 @@ interface EditorFormValue {
 
       <!-- Archive modal -------------------------------------------------- -->
       @if (archiveOpen() && row(); as r) {
-        <div class="modal-scrim" (click)="closeArchiveModal()">
+        <div class="modal-scrim" (appBackdropClick)="closeArchiveModal()">
           <div
             class="modal-card"
             role="dialog"
@@ -380,7 +388,6 @@ interface EditorFormValue {
             aria-labelledby="archive-title"
             appModalA11y
             (dismiss)="closeArchiveModal()"
-            (click)="$event.stopPropagation()"
           >
             <div class="modal-header"><h2 id="archive-title">Archive draft?</h2></div>
             <div class="modal-body">
@@ -418,7 +425,7 @@ interface EditorFormValue {
 
       <!-- Diff picker modal --------------------------------------------- -->
       @if (diffPickerOpen()) {
-        <div class="modal-scrim" (click)="closeDiffPicker()">
+        <div class="modal-scrim" (appBackdropClick)="closeDiffPicker()">
           <div
             class="modal-card"
             role="dialog"
@@ -426,7 +433,6 @@ interface EditorFormValue {
             aria-labelledby="diff-picker-title"
             appModalA11y
             (dismiss)="closeDiffPicker()"
-            (click)="$event.stopPropagation()"
           >
             <div class="modal-header">
               <h2 id="diff-picker-title">Diff against which version?</h2>
@@ -467,6 +473,11 @@ interface EditorFormValue {
   `,
   styles: [
     `
+      .readonly-note {
+        margin: 0;
+        font-size: 0.85rem;
+        color: var(--text-secondary);
+      }
       .page {
         padding: var(--space-6);
         display: flex;

@@ -1,3 +1,7 @@
+import { ticketAlgoFields } from '@features/execution/execution.logic';
+import type { ExecutionAlgorithm } from '@features/execution/execution.types';
+
+import { shortDistanceLabel } from '../datafeed/instrument-facts';
 import type { LiveQuote } from '../overlays/trade-layer';
 import { roundPrice, type TradeLine } from './trade-lines';
 import type {
@@ -23,6 +27,14 @@ export interface TicketState {
   stop: number | null;
   target: number | null;
   mode: TicketMode;
+  /** Gaps program (execution): how a LIVE ticket is executed (Direct = one order, as always). */
+  algorithm?: ExecutionAlgorithm;
+  /** The algorithm's window in minutes (null = the platform default). */
+  algoMinutes?: number | null;
+  /** TWAP / VWAP slices (null = the platform default). */
+  algoSlices?: number | null;
+  /** Iceberg: lots shown at a time. */
+  algoDisplayLots?: number | null;
 }
 
 /** A ticket opened from somewhere else (a position tool's "Stage…", DR-I9). */
@@ -59,9 +71,24 @@ export function ticketEntry(state: TicketState, quote: LiveQuote | null): number
   return state.atMarket ? marketEntry(state.direction, quote) : state.entry;
 }
 
-/** The request both ticket endpoints take; null until an account is chosen. */
+/**
+ * Why the ticket's entry cannot be asked about, or null. An "at price" ticket with no valid entry
+ * would send `entryPrice: null` — which the engine reads as a MARKET order — so it is not a request.
+ */
+export function ticketEntryProblem(state: TicketState): string | null {
+  if (state.atMarket) return null;
+  if (state.entry === null || !Number.isFinite(state.entry) || !(state.entry > 0))
+    return 'Set the entry price (or switch to market): an "at price" ticket without one is not sent.';
+  return null;
+}
+
+/**
+ * The request both ticket endpoints take; null until an account is chosen, and null for an
+ * "at price" ticket without a valid entry (never silently a market order).
+ */
 export function ticketRequest(state: TicketState, symbol: string): ManualTradeRequest | null {
   if (state.accountId === null) return null;
+  if (ticketEntryProblem(state) !== null) return null;
   return {
     tradingAccountId: state.accountId,
     symbol,
@@ -70,6 +97,13 @@ export function ticketRequest(state: TicketState, symbol: string): ManualTradeRe
     stopLoss: state.stop,
     takeProfit: state.target,
     mode: state.mode,
+    ...ticketAlgoFields(
+      state.mode,
+      state.algorithm ?? 'Direct',
+      state.algoMinutes ?? null,
+      state.algoSlices ?? null,
+      state.algoDisplayLots ?? null,
+    ),
   };
 }
 
@@ -144,10 +178,12 @@ const BLUE = '#2962FF';
 export function ticketLines(
   state: TicketState,
   entry: number | null,
-  pip: number,
+  unit: { distanceUnit: number; distanceLabel: string },
   preview: ManualTradePreview | null,
 ): TradeLine[] {
   const lines: TradeLine[] = [];
+  const pip = unit.distanceUnit;
+  const short = shortDistanceLabel(unit.distanceLabel);
   const pips = (p: number) => (entry !== null && pip > 0 ? Math.abs(p - entry) / pip : null);
   const side = state.direction === 'Buy' ? 'BUY' : 'SELL';
   if (!state.atMarket && state.entry !== null)
@@ -170,7 +206,7 @@ export function ticketLines(
       key: 'ticket:stop',
       kind: 'ticketStop',
       price: state.stop,
-      label: `${side} SL${p !== null ? ` ${p.toFixed(1)}p` : ''}${money}`,
+      label: `${side} SL${p !== null ? ` ${p.toFixed(1)}${short}` : ''}${money}`,
       color: RED,
       draggable: true,
       drawn: true,
@@ -183,7 +219,7 @@ export function ticketLines(
       key: 'ticket:target',
       kind: 'ticketTarget',
       price: state.target,
-      label: `${side} TP${p !== null ? ` ${p.toFixed(1)}p` : ''}${rr}`,
+      label: `${side} TP${p !== null ? ` ${p.toFixed(1)}${short}` : ''}${rr}`,
       color: GREEN,
       draggable: true,
       drawn: true,

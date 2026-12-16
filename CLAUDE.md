@@ -30,6 +30,23 @@ every save hot-reloaded the console someone was trading from.
 
 `npm run release`, `release:status`, `release:list`, `release:rollback` are the same thing.
 
+**Production (mac2) never builds the bundle (since 2026-11-17).** `ng build` there peaks at ~3.6 GB of node and mac2
+kernel-panics under memory pressure. The dev laptop builds and ships, mac2 only publishes — the engine's
+`ship-image.sh` / `deploy-engine.sh` pattern:
+
+```bash
+scripts/ship-release.sh                  # laptop: clean worktree of origin/main → npm ci → ng build --configuration production
+                                         # (heavy lock) → lascodia-admin-<sha8>.tar.gz + .sha256 → mac2:~/lascodia-prod/state/ui-bundles
+scripts/ship-release.sh HEAD --unpushed  # build BEFORE pushing; the deploy then publishes at once
+```
+
+Push to `main` → mac2's runner runs `scripts/deploy-ui.sh <sha>` (copied out of that commit): skips commits that change
+no bundle input since the live one, waits ≤ 30 min for the bundle (none → exit 1, live untouched), checks the commit out
+(feature flags come from its `public/config.json`) and runs `release.sh publish --bundle <file> --expect-sha <sha>`
+(checksum + manifest sha checked; stamp → swap → verify → auto-restore exactly as before). Rollback is unchanged
+(`release.sh rollback`, or workflow_dispatch action `rollback`). Fallback, OFF by default: workflow_dispatch
+`build_on_host`, or repository variable `UI_BUILD_ON_HOST=true` (builds on mac2 the old way).
+
 ### Topology
 
 ```
@@ -86,14 +103,21 @@ These are not preferences; violating them breaks something real.
 - **A green build proves nothing about whether a page renders.** Drive it in a browser
   (see **Verifying in a browser**).
 
-### Deliberately not done
+### Content-Security-Policy and HSTS
 
-CSP is **not** copied from `docker/nginx.conf` into the Caddy config. That container has never
-served this app in production, so the policy is unproven, and one missed directive fails closed on
-a single page — silently, and only for whoever opens it. Needs a report-only pass first.
+The CSP is ENFORCED at the edge (installed Caddyfile, verified on every sidebar route 2026-09-19). Since the gaps program
+security review (2026-11-01) the production build emits **no inline script** (`angular.json` production
+`optimization.styles.inlineCritical: false` — the critical-CSS inliner's one-line `<script>` that flipped
+`media="print"` stylesheets was the only one), so `script-src` can drop `'unsafe-inline'`: the engine repo's
+`deploy/caddy/Caddyfile.security.diff` does that and raises HSTS to one year + includeSubDomains. Order matters: publish
+this release FIRST, then apply the Caddy diff — a bundle with the inline script under the new policy keeps its
+stylesheets on `media="print"` (an unstyled console). Residue: `style-src 'unsafe-inline'` (Angular component styles).
+Never add an inline `<script>` or `on*=` handler to `src/index.html`. `docker/security-headers.conf` carries the same
+policy for the container image and is included in every nginx location (nginx drops inherited `add_header`s in a block
+that sets its own).
 
-The `Dockerfile` + `docker/nginx.conf` path still works and is kept current, but it is not how
-this deployment runs.
+The `Dockerfile` + `docker/nginx.conf` path (nginx-unprivileged, uid 101, **port 8080**) still works and is kept
+current, but it is not how this deployment runs.
 
 ## Development
 
@@ -242,6 +266,26 @@ localhost rather than a blank page.
   (`marketdata.read`, self-service questionnaire + typed-name signature, yearly renewal) and staff review
   `/market-data/declarations-review` (`platform.data.manage`). Usage report "Per exchange and subscriber type" + CSV
   `detail=exchanges`; price books carry `exchangeFees` (billing form "Exchange fees per subscriber").
+- **Market-data integrity (engine 2026-12-14; runbook `docs/runbooks/live-price-fallback-and-stream-reconciliation.md`,
+  "Console contract").** `/market-data/integrity` (`features/market-data/integrity/`, sidebar Platform → "Data
+  integrity"; page `platform.marketdata.integrity.read`, every change `.manage` — platform keys the engine honours only in
+  House, so the route gates on the key, not `staffOnly`). Tabs (`?tab=`): Live fallback (the leader's
+  `live-price-fallback/state` polled 5 s + `liveFallbackChanged`; `isLeader: false` is a notice, not an error; pause one
+  symbol / all, pin an `mt5-*` source, clear — bounded by `MaxOverrideMinutes`), Episodes, Reconciliation (overview,
+  "run now" ≤ 24 h → `{jobId}` polled on `GET reconciliation/runs/{id}` until Completed/Failed, history, run checks),
+  Violations (acknowledge / resolve), Settings (every `MarketData:LivePriceFallback:*` / `MarketData:Reconciliation:*`
+  key + per-symbol overrides). Every change goes through `MdReasonDialogComponent` (reason 5-500, confirm disabled until
+  valid, the engine's refusal shown in place). `md-integrity.logic.ts` MIRRORS the engine's validators
+  (`MarketDataIntegritySettingsCatalog` ranges + cross-field rules) — keep it in step. A settings save that is partly
+  applied answers HTTP 400 WITH per-key outcomes in `data` (`envelopeOf`); `QueuedForCoolingOff` comes with
+  `applied: true` — show it as queued. Guard keys (`riskSensitive` + `tightness` from the GET, and every per-symbol
+  bound — capped by `DivergenceCapPips` ≤ 25) follow the engine's risk flow: a loosening needs `risk.loosen` (the editor
+  refuses to send one without it), waits out the cooling-off unless `immediate` (break-glass checkbox in the review), and
+  is sent LAST — the engine writes key by key and a 403 / `-401-stepup` / `-202-approval` on one stops the batch there
+  (`saveInterruption`: worded in place, approval shown as pending, settings reloaded). `/market-data/accepted-gaps` (`platform.data.gaps.manage`, which also gates the
+  list): verified broker holes validation treats as known closures; the per-timeframe limits
+  (`Backtest|WalkForward:MaxGapMultiplier:{TF}`, `WalkForward:MaxCandlesPerRun:{TF}`) are seeded rows on Engine Config
+  (deep links `?search=`). Feed health marks `onFallback` symbols.
 - **Multibook (engine market-data program, multibook).** The hub's computed source `consolidated` (or
   `consolidated:a,b`) is the engine's consolidated book of every source the organisation may see: spot prices, sizes in
   BASE-CURRENCY units, each level's per-source shares in the frame's `consolidated` view. `MarketDataStreamCore` never
@@ -315,6 +359,126 @@ localhost rather than a blank page.
   prices one per line `feed, monthly, per display user, margin %`), Usage (any organisation's month; audited). The page
   always shows the payment-provider notice: no real provider exists (`none` or the `local-test` double). Shared views:
   `components/usage-month-view`, `components/invoice-detail`; decisions in `billing.logic.ts` (spec).
+  **Self-serve plans (Stripe Checkout):** "Your plan" at the top of `/organisation/billing`
+  (`components/your-plan`, `GET tenant/billing/subscription`): Upgrade → `POST tenant/billing/checkout`, Switch /
+  Manage billing → `POST tenant/billing/portal` (both `tenant.billing.manage` AND the engine's `canManage`; a live
+  subscription switches in the portal), then `BrowserLocation.assign` to the returned link (https / same-origin /
+  local http only). `?checkout=success` polls every 2 s for up to 30 s; the query is stripped. Self-serve off:
+  current plan + the sales address. The landing page reads `GET billing/plans/public` (`PublicPlansApiService`,
+  anonymous) and `mergePlanOffers` prices only cards the engine sent a PAID offer for — no paid offer, no change.
+  Decisions in `plan-offers.logic.ts` / `plan-price.ts` (spec).
+
+- **Venue trading console (multi-asset WS7 7.5–7.10; engine `ma/console-api`, CLAUDE.md "Multi-asset console APIs").**
+  `features/venues/` + chart pieces. ONE rule decides everything: `venueInstrumentFor(symbol)` (`venues.logic.ts`) is
+  non-null only for a catalogue instrument with `future` / `crypto` / `equity` detail — every MT5 symbol (FX, index /
+  metal / crypto CFDs) gets null and keeps today's ticket, ladder and rail (golden specs over the 26 live pairs:
+  `venues.logic.spec.ts`, `trading/chart-trading-venue.component.spec.ts`). Exchange-traded symbols get
+  `app-venue-order-ticket` (quantity in the instrument's unit on its step, price on its tick grid, TIF, post-only /
+  reduce-only, leverage + margin mode for crypto derivatives, bracket in ticks; the engine's dry run
+  `execution-console/ticket/preview` shows margin / liquidation / risk / fees). **Send** (ticket-send) posts
+  `trade-signal/venue-ticket` (`access.trader`; body = the preview request + required `executionAccountId`) only after a
+  confirm step (order as sent + four-eyes notice); the picker offers the venue (non-`mt5-ea`) execution accounts of the
+  chosen trading account; the button is disabled with the engine's own sentence while `Execution:Router/Entries`
+  (from `execution-console/health`) or `Risk:MultiAsset` (the preview's `multiAssetRiskEnabled`) is off, and while the
+  shown preview is not the dry run of the CURRENT ticket (`previewKey`). Decisions in `trading/venue-ticket-send.ts`;
+  a `-202-approval` answer is pending, not failed; a placed ticket toasts a link to `/trade-signals/{id}`
+  (`NotificationService.success(msg, { label, route })`). The engine still makes the placement (manual signal → Tier 1 →
+  venue entry path); the ticket never talks to a venue. The DOM ladder on the instrument's tick whose clicks open that ticket prefilled
+  (`VenueTicketBus`; no one-click / OCO there) and the rail's **Fundamentals** panel (term structure, funding / OI /
+  basis, dividends). Pages: `/connections` (execution accounts; credentials WRITE-ONLY — the form is dropped as it is
+  sent, only the fingerprint is shown, the withdrawal-rights refusal in the engine's words; `accounts.read` / `.manage`
+  / `.connect`), `/connections/drift`, `/reference/fee-schedules` (`marketdata.read`), `/reference/margin-requirements`
+  (`risk.read`) — writes `platform.data.manage` behind `app-confirm-dialog` for deletes —, `/market-data/instrument-candles`.
+  Prop program editor: presets FX (default, unchanged) / futures (contracts) / crypto (coins) in `prop/prop-presets.ts`.
+  Exec-gateway DTO enums arrive as numbers: read them through `orderTypeName` / `tifName` / `driftKindName`.
+  Write-blocked check on a stubbed local build: `node tools/visual-review/venue-console-check.js` (nothing leaves the
+  browser; every non-GET except two read-POSTs is aborted); the Send path: `node tools/visual-review/venue-ticket-send-check.js`
+  (the Send click is asserted from the intercepted, ABORTED `POST trade-signal/venue-ticket` — exits 1 unless it passes).
+
+- **Research Studio (engine `docs/claude/research-studio.md`).** `features/research-studio/` (`/research-studio`,
+  `studio.read`; edits `studio.edit`, runs `studio.run`): studies list, and per study a Pine feature editor (diagnostics
+  from `POST research-studio/studies/{id}/validate`, debounced), the study document (JSON, schema v1) with the fold plan
+  and what an edit invalidates, a bounded preview chart of features + target outcomes, Freeze & run (draft edit token —
+  a stale save is refused, never overwritten), live run progress (polled), paired comparisons, calibration, and a
+  threshold replay over stored predictions (zero fits). Decisions in `research-studio.logic.ts` (spec). Research only:
+  nothing here touches a model, live score or account.
+  **Console W7 (`model/`, `components/`, `services/`).** ONE study representation: the document TEXT is the truth;
+  `model/json-source.ts` parses it losslessly (comments, trailing commas, spans) and every visual edit is a
+  byte-preserving span edit (`model/study-edits.ts`), so comments, spelling and any node the forms cannot show
+  survive — those are SOURCE-ONLY nodes (`model/study-model.ts`, stable node ids via `IdRegistry`; normalized plan =
+  defaults resolved, keys sorted; T02 round trips in `study-model.spec.ts`). Never re-serialise the whole document from
+  the visual editor. Undo/redo is one history for visual/source/Pine (`editor-history.ts`; CodeMirror keeps its own
+  inside the Pine editor); local recovery `lascodia.researchStudio.draft.<id>` via `appStorage` (content only, never
+  previews); a stale save (`-11`, data = current version) opens the conflict panel: both sides kept as copies, a
+  three-way line merge when clean, the choice saved against the version just compared; other tabs via
+  `BroadcastChannel` (`tab-sync.ts`). Previews send `draftVersion` + `sequence` and the previous request is aborted
+  (`preview-sequencer.ts`). Bar inspector (`bar-inspector.ts`) mirrors `BarrierTargetBuilder` and
+  `FoldPlanner.Assign` on the preview bars — the engine outcome is authoritative, a disagreeing reconstruction is
+  flagged, a boundary outside the preview is "indeterminate", never guessed. Metric populations recompute from the
+  FULL prediction set only. Freeze & run = note → `POST …/revisions/{rev}/preflight` → submit with `planDigest`.
+  History: `researchStudioActivity` (REALTIME_EVENTS) only tickles a cursor read of `studies/{id}/events`; polling when
+  the hub is down, catch-up on reconnect. Entry links (`components/entry-link`, `research-studio.entry.ts`) from ML
+  Models, Training Queue and Symbolic Features open a PREFILLED "New study" (nothing is created until Create).
+  E2E: `e2e/research-studio.spec.ts` (mocked engine).
+  **Console W11 — engine waves W3–W10 (engine `docs/claude/research-studio.md`, merged head 0551bcd2).** DTOs in
+  `types/{data,models,deploy,governance,ops}.types.ts` (W7's `research-studio.types.ts` gained only optional fields);
+  calls in `services/studio-{data,models,deploy,governance,ops}-api.service.ts` (+ `studio-http.service.ts` for the two
+  non-envelope cases: run submission with `Retry-After`, and file downloads with `X-Content-SHA256` /
+  `X-Manifest-SHA256` — a JSON body on a download is the engine's refusal, never saved). Every panel reads through
+  `model/panel-state.ts` + `app-rs-panel-state`: loading / empty / error / forbidden / not-found (`-14` = missing OR
+  not visible, same words) / DISABLED (an operator switched the capability off: HTTP 503 `-503`) are distinct —
+  never "empty" on failure. Audited writes go through `app-rs-reason-dialog` (copy of the market-data one) or
+  `app-confirm-dialog`; `-202-approval` / step-up are never failures. New editor tabs AFTER W7's eight (so Alt+1…8 are
+  unchanged): **Data & costs** (W3: `data-sources` incl. External dependencies, `runs/{id}/dataset` identity +
+  coverage per feed AND session — closed / missing / stale / present-while-closed — and correction notices; side inputs,
+  context series, `dataset.source`, cost model, cost scenarios + `POST runs/{id}/cost-scenarios`), **Feature studio** (W4:
+  diagnostics report, metadata, ablation, mined features copy-as-draft, target editor over `target-catalog` /
+  `target-preview` / `PUT draft/target`), **Models** (W5: adapter catalogue vs the live worker pool, expanding
+  validation, preprocessing, halving/tpe search, stacking, robustness, plan estimates), **Deploy** (W6 candidates →
+  bindings), **Sharing & experiments** (W8 visibility, shares, proposals as approval cards, schedules, manager
+  actions), **Notebooks** (W9 quota, manifests, model imports, custom trainers — research only). In Runs & results each
+  run has `app-rs-run-export` (parts + withheld reasons, HTML/PDF report) and `app-rs-run-insights` (W5 trial report,
+  significance now vs at run time, searches, reproduce + first divergence, champion). Pages: `/research-studio/bindings`
+  (W6: revisions with Paper/Live effective intervals, qualification records, replicas, inspector, decision records with
+  score QUALITY FLAGS, alias preflight), `/research-studio/governance` (W8 data-use policy — withdrawing consent needs
+  the typed word —, dataset rules, quarantine review incl. W10 `DatasetSnapshot` rows), `/research-studio/ops` (W10,
+  `platform.research.manage`: admissions/batch kill switch, capabilities, notebook isolation + revoke, snapshot
+  quarantine — `studio.manage` —, Grafana link only when `config.json` → `researchStudioDashboardUrl` is set),
+  `/research-studio/usability` (T16 moderator marks; no list endpoint: session ids kept via `appStorage`).
+  Rules that bite: ALL document edits from the new tabs are byte-preserving span edits emitted as `VisualEdit` (one
+  history, recovery, undo) — never re-serialise; actions that change the SERVER draft (target-only save, mined-feature
+  copy, accepted proposal) are offered only while nothing is unsaved and end in `onDraftReplaced` (adopts the server
+  draft). A read-only share recipient (`access.canWrite === false`) and a quarantined study get no write/run controls
+  (`writable()` in the page). Run submission goes through `StudioOpsApiService.submitRun` → `model/admission.ts`: `-429`
+  (HTTP 200 envelope, `data` = durable request id, `Retry-After`) is DEFERRED, not failed — retry only with the SAME
+  idempotency key. A qualification refusal carries its record in `data` (show the failed gates). Release-score states
+  are inferred and labelled so until `GET releases/{id}/scores` sends `qualityFlags`; binding decisions use the engine's
+  flags only. The bar inspector shows the engine's `target-preview` trace for the selected bar; ATR, resolve index and
+  per-input availability are not in the preview DTO and stay "reconstructed" (flagged). `lascodia.ml.*` help lives in
+  `scripting/pine/pine-lexicon.ts` (confidence definition copied from the engine verbatim).
+  **W11c (engine API completion, c74e6d9c).** No console fallbacks remain: the bar inspector shows the engine trace's ATR,
+  resolution bar and per-input availability (`target-preview` rows `atr`, `resolveIndex`, `inputs[]`) — without a trace it
+  says "unavailable", it never reconstructs; release scores read the engine's `qualityFlags` only; mined-feature copies
+  adopt the engine's text-preserving `draftStudyJson` (`insertions[]` replayed and checked); lists read `run.listSummary`
+  (never one `GET runs/{id}` per run; W11a `state` / `attemptCount` / `attemptsLost` / `usageAttempt` — `resourceUsage` is the
+  FINAL attempt's and absent on expired runs); share recipients come from `GET studies/{id}/share-candidates`; accepting a
+  proposal reads `ProposalAcceptanceDto.outcome` / `.runId`; proposal and schedule forms enforce `capabilities.experimentLimits`;
+  usability sessions are listed by the engine (nothing remembered in the browser); diagnostics / target previews are read back
+  through `studies/{id}/inspections` + `inspections/{id}` (feature studio "Past inspections"). Binding switches and replica
+  reports arrive as `researchStudioBindingRevision` / `researchStudioReplicaReport` (REALTIME_EVENTS): a tickle followed by a
+  catch-up `GET bindings/{id}` (`services/binding-watch.service.ts`, W7's safety cadence) — no 5 s polling.
+  The Study tab has an editable **study graph** (`components/study-graph`, layout in `model/study-graph.ts`): the one typed
+  model as a pipeline (data → feature sets → target → learners → ensembles → validation → evaluation, source-only nodes
+  dashed), keyboard-navigable with a table view; its edits go through `study-edits.ts` like every other editor. In Runs &
+  results a selected model links to its split plan, evaluation, training examples and predictions/errors.
+  **Training examples (W11d)** (`components/trial-examples`, decisions in `model/trial-examples.ts`): `GET
+trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test rows from the run's frozen revision and
+  serves them only when proven (the verification badge lists every check). Fold / partition pickers, excluded rows with
+  their reason, ≤ 200 rows a page, columns from `columns[]` (withheld licensed columns named with their rule, never
+  blank), each row → its prediction (test) or bar (fit / calibration) by `rowId` = `decisionIndex`. Every refusal has its
+  own state (`examples.unverified`, `holdout.sealed`, `run.quarantined`, `data.corrected`, data rights, rights `-403`,
+  `-14`, `-503`); ensembles are per member. Each page is a data-access event; a cold rebuild can take a while (the
+  previous request is aborted on every change).
 
 ## Verifying in a browser
 

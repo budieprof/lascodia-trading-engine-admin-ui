@@ -1,0 +1,246 @@
+// Developers: copy on the left, a dark code window and the real-time hubs on the right.
+:host {
+  display: block;
+}
+
+.dv {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(32px, 5vw, 64px);
+  align-items: center;
+}
+.dv__lede {
+  margin: 18px 0 28px;
+  max-width: 520px;
+  font-size: clamp(16px, 1.4vw, 18px);
+  line-height: 1.6;
+  color: var(--lp-ink-2);
+}
+.dv__points {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  li {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+    padding-top: 14px;
+    border-top: 1px solid var(--lp-line-strong);
+  }
+  b {
+    font-size: 15px;
+    font-weight: 650;
+  }
+  span {
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--lp-ink-2);
+  }
+}
+
+.dv__side {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.dv__win {
+  overflow: hidden;
+  border-radius: 18px;
+  color: #c9cbd6;
+  background: #0a0c12;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.07) inset,
+    0 40px 80px -30px rgba(10, 30, 90, 0.5);
+}
+.dv__bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 44px;
+  padding: 0 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.02);
+}
+.dv__dots {
+  display: flex;
+  gap: 6px;
+  i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ff5f57;
+  }
+  i:nth-child(2) {
+    background: #febc2e;
+  }
+  i:nth-child(3) {
+    background: #28c840;
+  }
+}
+.dv__tabs {
+  display: flex;
+  gap: 2px;
+  button {
+    height: 30px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #8d90a0;
+    background: transparent;
+    cursor: pointer;
+    &:hover {
+      color: #e9eaf0;
+    }
+    &[aria-selected='true'] {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    &:focus-visible {
+      outline: 2px solid #4d97ff;
+      outline-offset: 1px;
+    }
+  }
+}
+.dv__file {
+  margin-left: auto;
+  font-family: var(--lp-mono);
+  font-size: 11.5px;
+  color: #7c7c86;
+}
+.dv__code {
+  min-height: 268px;
+  padding: 14px 0;
+  overflow-x: auto;
+  font-family: var(--lp-mono);
+  font-size: 12px;
+  line-height: 1.75;
+  &:focus-visible {
+    outline: 2px solid #4d97ff;
+    outline-offset: -2px;
+  }
+}
+.dv__code {
+  counter-reset: dv-line;
+}
+// Line numbers are drawn, not written: dim, never copied with the code, never read aloud.
+.dv__ln {
+  display: flex;
+  min-height: 1.75em;
+  counter-increment: dv-line;
+  &::before {
+    content: counter(dv-line);
+    flex: none;
+    width: 42px;
+    padding-right: 14px;
+    text-align: right;
+    color: #3f4352;
+  }
+}
+.dv__src {
+  white-space: pre;
+  padding-right: 16px;
+}
+.t-k {
+  color: #c792ff;
+}
+.t-s {
+  color: #9be38b;
+}
+.t-n {
+  color: #ffb86b;
+}
+.t-f {
+  color: #6fb0ff;
+}
+.t-c {
+  color: #7d8396;
+  font-style: italic;
+}
+
+.dv__hubs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.dv__hub {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--lp-card);
+  border: 1px solid var(--lp-line);
+  box-shadow: var(--lp-shadow);
+  code {
+    font-family: var(--lp-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--lp-blue-ink);
+  }
+  > span {
+    font-size: 13px;
+    color: var(--lp-ink-2);
+  }
+}
+.dv__live {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lp-green);
+  animation: dv-ping 1.6s ease-out infinite;
+}
+.dv__hub--codes {
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+  span {
+    font-size: 12.5px;
+    color: var(--lp-ink-2);
+  }
+  code {
+    margin-right: 6px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-size: 11.5px;
+    background: color-mix(in srgb, var(--lp-blue) 10%, transparent);
+  }
+}
+@keyframes dv-ping {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--lp-green) 60%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+@media (max-width: 960px) {
+  .dv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .dv__points,
+  .dv__hubs,
+  .dv__hub--codes {
+    grid-template-columns: 1fr;
+  }
+  .dv__file {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dv__live {
+    animation: none;
+  }
+}

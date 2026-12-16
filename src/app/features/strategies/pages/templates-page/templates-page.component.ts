@@ -1,3 +1,5 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -28,7 +30,7 @@ import { RefreshButtonComponent } from '@shared/components/refresh-button/refres
 import { MetricCardComponent } from '@shared/components/metric-card/metric-card.component';
 import { CardSkeletonComponent } from '@shared/components/feedback/card-skeleton.component';
 import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
-import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
+import { TemplatesContextComponent } from './templates-context.component';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
 import { failureMessage, failureMessages } from '../../util/api-failure';
@@ -97,6 +99,8 @@ const SUB_CONFIG_FIELDS: ReadonlyArray<{ key: SubConfigKey; label: string; place
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
+    ModalA11yDirective,
     DatePipe,
     FormsModule,
     RouterLink,
@@ -105,7 +109,7 @@ const SUB_CONFIG_FIELDS: ReadonlyArray<{ key: SubConfigKey; label: string; place
     MetricCardComponent,
     CardSkeletonComponent,
     ErrorStateComponent,
-    EmptyStateComponent,
+    TemplatesContextComponent,
     ConfirmDialogComponent,
     RelativeTimePipe,
   ],
@@ -158,10 +162,8 @@ const SUB_CONFIG_FIELDS: ReadonlyArray<{ key: SubConfigKey; label: string; place
         </section>
 
         @if (templates().length === 0) {
-          <app-empty-state
-            title="No templates saved yet"
-            description="Save a strategy as a template from the strategy detail page to start a reusable library."
-          />
+          <!-- Why the library is empty and what reuse looks like instead (real counts). -->
+          <app-templates-context />
         } @else {
           <section class="card">
             <table class="templates-table">
@@ -232,10 +234,17 @@ const SUB_CONFIG_FIELDS: ReadonlyArray<{ key: SubConfigKey; label: string; place
       }
 
       @if (pending(); as p) {
-        <div class="modal-overlay" (click)="cancel()">
-          <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+        <div class="modal-overlay" (appBackdropClick)="cancel()">
+          <div
+            class="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="apply-template-title"
+            appModalA11y
+            (dismiss)="cancel()"
+          >
             <header class="modal-head">
-              <h2>Apply template</h2>
+              <h2 id="apply-template-title">Apply template</h2>
               <button type="button" class="close-btn" (click)="cancel()" aria-label="Close">
                 ×
               </button>
@@ -293,7 +302,7 @@ const SUB_CONFIG_FIELDS: ReadonlyArray<{ key: SubConfigKey; label: string; place
             }
 
             <footer class="modal-foot">
-              <button type="button" class="btn btn-secondary" (click)="cancel()">
+              <button type="button" class="btn btn-secondary" (click)="cancel()" data-autofocus>
                 {{ lastResult() ? 'Close' : 'Cancel' }}
               </button>
               @if (!lastResult()) {

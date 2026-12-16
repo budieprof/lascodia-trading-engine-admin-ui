@@ -1,19 +1,35 @@
-import { Component, inject, output, signal, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import { Location } from '@angular/common';
 import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { filter } from 'rxjs';
-import { CommandPaletteComponent } from '@shared/components/command-palette/command-palette.component';
+import { CommandPaletteService } from '@shared/components/command-palette/command-palette.service';
 import { WallModeService } from '@core/wall-mode/wall-mode.service';
 import { AccountScopePillComponent } from '@core/scope/account-scope-pill.component';
 import { NotificationBellComponent } from './notification-bell.component';
 import { OrgSwitcherComponent } from './org-switcher.component';
 import { TenantBrandingService } from '@core/branding/tenant-branding.service';
+import { LucideDynamicIcon } from '@lucide/angular';
+import { navIcon } from '../sidebar/nav-icons';
 
 @Component({
   selector: 'app-header',
   standalone: true,
-  imports: [OrgSwitcherComponent, AccountScopePillComponent, NotificationBellComponent],
+  imports: [
+    OrgSwitcherComponent,
+    AccountScopePillComponent,
+    NotificationBellComponent,
+    LucideDynamicIcon,
+  ],
   template: `
     <header class="header" role="banner">
       <div class="header-left">
@@ -21,6 +37,7 @@ import { TenantBrandingService } from '@core/branding/tenant-branding.service';
           type="button"
           class="menu-btn"
           aria-label="Open navigation menu"
+          [attr.aria-expanded]="mobileNavOpen()"
           (click)="openMobileNav.emit()"
         >
           <span aria-hidden="true">☰</span>
@@ -43,26 +60,33 @@ import { TenantBrandingService } from '@core/branding/tenant-branding.service';
           type="button"
           class="search-trigger"
           (click)="onSearch()"
-          aria-label="Open command palette"
           aria-keyshortcuts="Meta+K Control+K"
         >
-          <span class="search-icon" aria-hidden="true">⌕</span>
+          <svg
+            class="search-icon"
+            [lucideIcon]="icons.Search"
+            [size]="16"
+            [strokeWidth]="2"
+            aria-hidden="true"
+          ></svg>
           <span class="search-text">Search…</span>
-          <span class="search-shortcut" aria-hidden="true">⌘K</span>
+          <span class="search-shortcut" aria-hidden="true">
+            <kbd>{{ modKey }}</kbd><kbd>K</kbd>
+          </span>
         </button>
       </div>
 
       <div class="header-right">
         <app-org-switcher />
         <app-account-scope-pill />
-        <app-notification-bell />
+        <!-- The feed (GET admin/notifications/feed) needs access.operator: without it the bell only polled refusals. -->
+        @if (canSeeNotifications()) {
+          <app-notification-bell />
+        }
         @if (auth.user(); as user) {
-          <div
-            class="user-pill"
-            [attr.aria-label]="
-              'Signed in as ' + (user.firstName || '') + ' ' + (user.lastName || '')
-            "
-          >
+          <!-- No aria-label: a plain div has no role that may carry one (axe aria-prohibited-attr), so a
+               reader could skip it. The visible name follows a visually hidden "Signed in as". -->
+          <div class="user-pill">
             <!--
               Optional-chained: a session restored from an older token shape, or a user record
               without a last name, threw "charAt of undefined" from the header on EVERY change
@@ -72,12 +96,13 @@ import { TenantBrandingService } from '@core/branding/tenant-branding.service';
               {{ (user.firstName || user.email || '?').charAt(0)
               }}{{ (user.lastName || '').charAt(0) }}
             </div>
+            <span class="sr-only">Signed in as </span>
             <span class="user-name">{{ user.firstName || user.email }}</span>
           </div>
         }
         <button
           type="button"
-          class="icon-btn"
+          class="icon-btn wall-btn"
           (click)="wallMode.toggle()"
           [attr.aria-pressed]="wallMode.enabled()"
           aria-label="Toggle wall mode"
@@ -97,7 +122,7 @@ import { TenantBrandingService } from '@core/branding/tenant-branding.service';
       </div>
     </header>
   `,
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       .header {
@@ -163,14 +188,15 @@ import { TenantBrandingService } from '@core/branding/tenant-branding.service';
         flex: 1;
         display: flex;
         justify-content: center;
+        padding: 0 var(--space-3);
       }
 
       .search-trigger {
         display: flex;
         align-items: center;
-        gap: var(--space-2);
-        height: 36px;
-        padding: 0 var(--space-4);
+        gap: 10px;
+        height: 38px;
+        padding: 0 6px 0 14px;
         border: 1px solid var(--border);
         border-radius: var(--radius-full);
         background: var(--bg-secondary);
@@ -178,13 +204,20 @@ import { TenantBrandingService } from '@core/branding/tenant-branding.service';
         font-size: var(--text-sm);
         font-family: inherit;
         cursor: pointer;
-        min-width: 240px;
-        transition: all 0.15s ease;
+        min-width: 280px;
+        box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 4%, transparent);
+        transition:
+          border-color var(--dur-fast) ease,
+          background var(--dur-fast) ease,
+          box-shadow var(--dur-fast) ease,
+          color var(--dur-fast) ease;
       }
 
       .search-trigger:hover {
-        border-color: var(--accent);
+        border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
         background: var(--bg-primary);
+        color: var(--text-secondary);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent);
       }
       .search-trigger:focus-visible,
       .logout-btn:focus-visible {
@@ -193,7 +226,8 @@ import { TenantBrandingService } from '@core/branding/tenant-branding.service';
       }
 
       .search-icon {
-        font-size: 16px;
+        flex: none;
+        color: var(--text-secondary);
       }
 
       .search-text {
@@ -202,11 +236,23 @@ import { TenantBrandingService } from '@core/branding/tenant-branding.service';
       }
 
       .search-shortcut {
+        display: inline-flex;
+        gap: 3px;
+      }
+      .search-shortcut kbd {
+        display: inline-grid;
+        place-items: center;
+        min-width: 22px;
+        height: 24px;
+        padding: 0 6px;
+        font-family: inherit;
         font-size: 11px;
-        padding: 2px 6px;
-        background: var(--bg-tertiary);
-        border-radius: 4px;
+        font-weight: var(--font-medium);
         color: var(--text-secondary);
+        background: var(--bg-primary);
+        border: 1px solid var(--border);
+        border-bottom-width: 2px;
+        border-radius: 7px;
       }
 
       .header-right {
@@ -240,6 +286,7 @@ import { TenantBrandingService } from '@core/branding/tenant-branding.service';
       }
 
       .user-name {
+        white-space: nowrap;
         font-size: var(--text-sm);
         font-weight: var(--font-medium);
         color: var(--text-primary);
@@ -321,9 +368,50 @@ import { TenantBrandingService } from '@core/branding/tenant-branding.service';
         }
         .search-trigger {
           min-width: auto;
+          padding: 0 11px;
         }
-        .search-text,
         .search-shortcut {
+          display: none;
+        }
+        /* Visually hidden, not display:none: it is the button's accessible name (its label must contain the
+           visible text — axe label-content-name-mismatch — so the button carries no aria-label). */
+        .search-text {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+      }
+
+      /* Phones. A staff header carries menu, back, search, organisation, account scope, bell,
+         avatar, wall mode and sign-out: at 390px that was ~470px, so every page panned sideways
+         and the menu and back buttons were squeezed to 16px and overlapped. Wall mode (a kiosk
+         view) and the avatar (decoration) leave, the back arrow gives way to the phone's own back
+         gesture and the console title to the page's own heading, the controls stop shrinking,
+         and the two pills shorten their text instead. */
+      @media (max-width: 600px) {
+        .header {
+          padding: 0 var(--space-3);
+        }
+        .header-left,
+        .header-right {
+          gap: var(--space-1);
+        }
+        /* Sized by its (capped) contents: allowed to shrink, it slid under the search icon. */
+        .header-right {
+          flex: none;
+        }
+        .menu-btn,
+        .search-trigger,
+        .header-right > .icon-btn {
+          flex-shrink: 0;
+        }
+        .back-btn,
+        .header-title,
+        .wall-btn,
+        .user-pill {
           display: none;
         }
       }
@@ -337,9 +425,22 @@ export class HeaderComponent {
   readonly wallMode = inject(WallModeService);
   private router = inject(Router);
   private location = inject(Location);
-  private palette = inject(CommandPaletteComponent, { optional: true });
+  private palette = inject(CommandPaletteService);
+  // Named one by one: scripts/generate-nav-icons.mjs bundles only the `navIcon.<Name>` it can see.
+  protected readonly icons = { Search: navIcon.Search };
+  /** The palette shortcut as this keyboard writes it: ⌘ on Apple devices, Ctrl elsewhere. */
+  protected readonly modKey =
+    typeof navigator !== 'undefined' &&
+    /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+      ? '⌘'
+      : 'Ctrl';
 
   openMobileNav = output<void>();
+  protected readonly canSeeNotifications = computed(() =>
+    this.auth.hasPermission(Permission.AccessOperator),
+  );
+  /** Whether the narrow-screen navigation drawer is open (the menu button's `aria-expanded`). */
+  readonly mobileNavOpen = input(false);
 
   /**
    * True once there's at least one prior in-app page to return to. Disabling
@@ -378,8 +479,9 @@ export class HeaderComponent {
   }
 
   onSearch() {
-    // Falls through gracefully if the palette isn't mounted (e.g. in isolated previews).
-    this.palette?.openPalette();
+    // The palette is this header's sibling in the layout, so it is reached through a root
+    // service: injecting the component directly always resolved to null and the click did nothing.
+    this.palette.open();
   }
 
   onLogout() {

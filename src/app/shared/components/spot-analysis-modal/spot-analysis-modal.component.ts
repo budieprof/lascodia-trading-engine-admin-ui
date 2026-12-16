@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -43,6 +44,7 @@ type AnalysisMode = 'spot' | 'limitBuy' | 'limitSell' | 'stopBuy' | 'stopSell';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BackdropClickDirective,
     NgxEchartsDirective,
     MarkdownPipe,
     AnalysisChatComponent,
@@ -52,15 +54,8 @@ type AnalysisMode = 'spot' | 'limitBuy' | 'limitSell' | 'stopBuy' | 'stopSell';
     ModalA11yDirective,
   ],
   template: `
-    <div class="backdrop" (click)="closed.emit()">
-      <div
-        class="modal"
-        (click)="$event.stopPropagation()"
-        role="dialog"
-        aria-modal="true"
-        appModalA11y
-        (dismiss)="closed.emit()"
-      >
+    <div class="backdrop" (appBackdropClick)="closed.emit()">
+      <div class="modal" role="dialog" aria-modal="true" appModalA11y (dismiss)="closed.emit()">
         <header class="head">
           <div class="title">
             <strong>{{ symbol() }}</strong>

@@ -14,6 +14,8 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 
 import { PineEditorComponent } from '@features/scripting/components/pine-editor/pine-editor.component';
 import type {
@@ -141,7 +143,8 @@ const ACTION_TEXT: Record<string, string> = {
         <button type="button" (click)="save()" [disabled]="saving()" [title]="saveTitle()">
           {{ saving() ? 'Saving…' : saveLabel() }}
         </button>
-        @if (strategyId() !== null) {
+        <!-- The strategy editor route needs access.operator: no dead link for anyone else. -->
+        @if (strategyId() !== null && canOpenStrategyEditor) {
           <a
             class="editor__link"
             [href]="'/strategies/' + strategyId() + '/edit'"
@@ -412,6 +415,9 @@ const ACTION_TEXT: Record<string, string> = {
   ],
 })
 export class ScriptEditorPanelComponent {
+  protected readonly canOpenStrategyEditor = inject(AuthService).hasPermission(
+    Permission.AccessOperator,
+  );
   private readonly scripts = inject(ChartScriptService);
   private readonly dialogs = inject(ScriptDialogService);
   private readonly destroyRef = inject(DestroyRef);

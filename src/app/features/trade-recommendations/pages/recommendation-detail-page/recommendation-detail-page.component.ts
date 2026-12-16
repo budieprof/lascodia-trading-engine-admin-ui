@@ -13,6 +13,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, auditTime, filter, interval, map } from 'rxjs';
 
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import { TradeRecommendationsService } from '@core/services/trade-recommendations.service';
 import { LlmService } from '@core/services/llm.service';
 import { NotificationService } from '@core/notifications/notification.service';
@@ -31,12 +33,17 @@ import {
 import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
 import { RecommendationCardComponent } from '../../components/recommendation-card/recommendation-card.component';
 import { RecMonitorComponent } from '../../components/rec-monitor/rec-monitor.component';
+import { WatchChecklistComponent } from '@shared/components/watch-checklist/watch-checklist.component';
+import { RecClock, manualWindowOpen } from '../../components/rec-expiry/rec-expiry.util';
+import { RecExpiryComponent } from '../../components/rec-expiry/rec-expiry.component';
 import { RecExecutionComponent } from '../../components/rec-execution/rec-execution.component';
 import { RecTimelineComponent } from '../../components/rec-timeline/rec-timeline.component';
+import { OcoChipComponent } from '@shared/components/oco-chip/oco-chip.component';
 import {
   REC_SOURCE_LABELS,
   TradeRecommendationDetailDto,
   recFormatPrice,
+  recOcoChipPartners,
   recOutcomeView,
   recParseJson,
   recPips,
@@ -94,8 +101,11 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
     MarkdownPipe,
     RecommendationCardComponent,
     RecMonitorComponent,
+    WatchChecklistComponent,
+    RecExpiryComponent,
     RecExecutionComponent,
     RecTimelineComponent,
+    OcoChipComponent,
   ],
   styleUrls: ['../../rec-shared.scss', './recommendation-detail-page.component.scss'],
   template: `
@@ -112,7 +122,11 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
               {{ d.card.direction === 'Buy' ? '↑' : '↓' }} {{ d.card.direction }} {{ orderKind() }}
             </span>
             <span class="pill" [class]="'pill pill--' + statusTone()">{{ d.card.status }}</span>
-            <span class="pill" [class]="'pill pill--' + outcome().tone">{{ outcome().label }}</span>
+            @if (showOutcome()) {
+              <span class="pill" [class]="'pill pill--' + outcome().tone">{{
+                outcome().label
+              }}</span>
+            }
           }
         </span>
         @if (detail(); as d) {
@@ -210,6 +224,11 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
       } @else if (detail(); as d) {
         @let c = d.card;
 
+        <!-- When it stops being able to trade -->
+        @if (d.expiry; as x) {
+          <app-rec-expiry [expiry]="x" />
+        }
+
         <!-- Chart -->
         @if (canChart()) {
           <section class="panel">
@@ -230,6 +249,29 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
               [exitMarker]="exitMarker()"
               [live]="isLive()"
             />
+          </section>
+        }
+
+        <!-- What has to happen before the card files -->
+        @if (checklists().length > 0) {
+          <section class="panel">
+            <div class="panel-head">
+              <h2>What has to happen</h2>
+              <span class="muted small">
+                Every step the watch needs before it files this card — met steps are ticked.
+              </span>
+            </div>
+            <div class="checklists">
+              @for (m of checklists(); track m.id) {
+                <app-watch-checklist
+                  [checklist]="m.checklist!"
+                  [symbol]="c.symbol"
+                  [monitorId]="m.id"
+                  [lastPrice]="m.lastObservedPrice"
+                  [lastCheckedAtUtc]="m.lastCheckedAtUtc"
+                />
+              }
+            </div>
           </section>
         }
 
@@ -329,7 +371,18 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
                     >
                   }
                   @if (c.ocoGroupId) {
-                    <span class="pill pill--warn mono">OCO {{ c.ocoGroupId }}</span>
+                    <a
+                      class="oco-link"
+                      [routerLink]="['/trade-recommendations']"
+                      [queryParams]="{ oco: c.ocoGroupId }"
+                      title="Show every card in this OCO group"
+                    >
+                      <app-oco-chip
+                        [groupId]="c.ocoGroupId"
+                        [partners]="ocoPartners()"
+                        [selectable]="false"
+                      />
+                    </a>
                   }
                 </dd>
               </dl>
@@ -635,17 +688,28 @@ const REFRESH_ON: readonly RealtimeEventName[] = [
           <section class="panel">
             <div class="panel-head">
               <h2>One-cancels-other partners</h2>
+              @if (c.ocoGroupId) {
+                <app-oco-chip [groupId]="c.ocoGroupId" [selectable]="false" />
+              }
               <span class="muted small"
                 >Whichever fires first files its card; the others stand down.</span
               >
+              @if (c.ocoGroupId) {
+                <span class="oco-links">
+                  <a [routerLink]="['/trade-recommendations']" [queryParams]="{ oco: c.ocoGroupId }"
+                    >All legs →</a
+                  >
+                  <a [routerLink]="['/analysis-monitors']" [queryParams]="{ oco: c.ocoGroupId }"
+                    >Their watches →</a
+                  >
+                </span>
+              }
             </div>
             <div class="mini-grid">
               @for (leg of d.ocoLegs; track $index) {
                 <div class="leg">
                   <div class="leg-head muted small">
-                    <span class="mono">{{ leg.ocoGroupId }}</span>
                     @if (leg.monitorId) {
-                      ·
                       <a
                         [routerLink]="['/analysis-monitors']"
                         [queryParams]="{ focus: leg.monitorId }"
@@ -745,6 +809,17 @@ export class RecommendationDetailPageComponent {
   private sub: Subscription | null = null;
 
   readonly card = computed(() => this.detail()?.card ?? null);
+  readonly ocoPartners = computed(() => recOcoChipPartners(this.card()));
+  /** Monitors armed to file this card that carry a checklist — live ones first, then newest. */
+  readonly checklists = computed(() =>
+    (this.detail()?.monitors ?? [])
+      .filter((m) => !!m.checklist && m.checklist.steps.length > 0)
+      .sort(
+        (a, b) =>
+          Number(b.checklist!.state === 'waiting') - Number(a.checklist!.state === 'waiting') ||
+          b.id - a.id,
+      ),
+  );
 
   /** A watch trigger as text — the DSL object printed "[object Object]". */
   triggerText(trigger: unknown): string {
@@ -786,19 +861,41 @@ export class RecommendationDetailPageComponent {
   });
 
   /** Filing is the engine's call (it refuses anything stale); offer it whenever nothing was filed yet. */
-  readonly canFile = computed(() => {
+  /**
+   * The outcome chip only when it says something the status chip does not — an Expired card's outcome is "Expired"
+   * again, a Rejected card's is "Refused".
+   */
+  readonly showOutcome = computed(() => {
     const c = this.card();
-    return !!c && !c.tradeSignalId && ['Proposed', 'Rejected', 'Expired'].includes(c.status);
+    return !!c && c.outcome !== c.status;
   });
-  readonly canArm = computed(() => {
+
+  /**
+   * Whether the engine would still file this card — the rule `FileTradeRecommendationCommand.WhyNotFileable` applies:
+   * no signal yet; Proposed, or Rejected only for timing ([EntryTooFar]); and its filing clocks have not run out.
+   * Expired and Withdrawn cards, and ones a gate refused for good, are refused, so neither button is offered.
+   */
+  private readonly auth = inject(AuthService);
+  private generation = 0;
+  private readonly filingClock = inject(RecClock);
+  private readonly fileable = computed(() => {
     const c = this.card();
-    return (
-      !!c &&
-      !c.tradeSignalId &&
-      !c.watchingMonitorId &&
-      ['Proposed', 'Rejected', 'Expired'].includes(c.status)
-    );
+    if (
+      !c ||
+      c.id !== this.recId() ||
+      c.tradeSignalId ||
+      this.error() ||
+      !this.auth.hasPermission(Permission.AccessOperator)
+    )
+      return false;
+    const timingRefusal =
+      c.status === 'Rejected' && (c.statusReason ?? '').startsWith('[EntryTooFar]');
+    if (c.status !== 'Proposed' && !timingRefusal) return false;
+    const expiry = this.detail()?.expiry;
+    return manualWindowOpen(expiry, this.filingClock.serverNow(expiry));
   });
+  readonly canFile = computed(() => this.fileable());
+  readonly canArm = computed(() => this.fileable() && !this.card()?.watchingMonitorId);
 
   readonly args = computed<RecommendArgs | null>(() =>
     recParseJson<RecommendArgs>(this.detail()?.chatTurn?.toolArgsJson),
@@ -915,12 +1012,23 @@ export class RecommendationDetailPageComponent {
   constructor() {
     effect(() => {
       const id = this.recId();
+      const tenant = this.auth.activeTenant()?.id;
       untracked(() => {
+        this.generation++;
+        this.sub?.unsubscribe();
+        this.dialog.set(null);
+        this.acting.set(false);
         this.detail.set(null);
         this.raw.set(null);
         this.loading.set(true);
-        if (id != null) this.fetch(id);
+        if (id != null && tenant != null) this.fetch(id);
       });
+    });
+
+    effect(() => {
+      const action = this.dialog();
+      if (!this.acting() && action && !(action === 'file' ? this.canFile() : this.canArm()))
+        this.dialog.set(null);
     });
 
     interval(30_000)
@@ -951,7 +1059,8 @@ export class RecommendationDetailPageComponent {
     this.sub = this.service.detail(id).subscribe({
       next: (res) => {
         this.loading.set(false);
-        if (res?.status && res.data) {
+        if (res?.status && res.data?.card?.id === id && this.recId() === id) {
+          this.filingClock.serverNow(res.data.expiry);
           this.error.set(null);
           this.detail.set(res.data);
         } else {
@@ -971,36 +1080,59 @@ export class RecommendationDetailPageComponent {
     else void this.router.navigate(['/trade-recommendations']);
   }
 
+  private confirmed(kind: 'file' | 'arm'): boolean {
+    if (this.acting() || this.dialog() !== kind) return false;
+    const expiry = this.detail()?.expiry;
+    if (
+      (kind === 'file' ? this.canFile() : this.canArm()) &&
+      manualWindowOpen(expiry, this.filingClock.serverNow(expiry))
+    )
+      return true;
+    this.dialog.set(null);
+    this.notifications.warning('This recommendation has changed or its filing window has closed.');
+    this.load();
+    return false;
+  }
+
   fileNow(): void {
     const id = this.recId();
-    if (id == null) return;
+    if (id == null || !this.confirmed('file')) return;
+    const generation = this.generation;
     this.acting.set(true);
-    this.service.file(id).subscribe({
-      next: (res) => {
-        this.acting.set(false);
-        this.dialog.set(null);
-        if (res?.status) {
-          this.notifications.success(`Recommendation #${id} filed as signal #${res.data}.`);
-        } else {
-          this.notifications.error(res?.message ?? 'The engine refused to file it.');
-        }
-        this.load();
-      },
-      error: (err) => {
-        this.acting.set(false);
-        this.notifications.error(err?.error?.message ?? 'Failed to file the recommendation.');
-      },
-    });
+    this.service
+      .file(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res) => {
+          if (generation !== this.generation || this.recId() !== id) return;
+          this.acting.set(false);
+          this.dialog.set(null);
+          if (res?.status) {
+            this.notifications.success(`Recommendation #${id} filed as signal #${res.data}.`);
+          } else {
+            this.notifications.error(res?.message ?? 'The engine refused to file it.');
+          }
+          this.load();
+        },
+        error: (err) => {
+          if (generation !== this.generation || this.recId() !== id) return;
+          this.acting.set(false);
+          this.notifications.error(err?.error?.message ?? 'Failed to file the recommendation.');
+        },
+      });
   }
 
   armMonitor(): void {
     const id = this.recId();
-    if (id == null) return;
+    if (id == null || !this.confirmed('arm')) return;
+    const generation = this.generation;
     this.acting.set(true);
     this.service
       .armMonitor(id, { mode: this.armMode(), expiresInHours: this.armHours() })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
+          if (generation !== this.generation || this.recId() !== id) return;
           this.acting.set(false);
           this.dialog.set(null);
           if (res?.status && res.data) {
@@ -1011,6 +1143,7 @@ export class RecommendationDetailPageComponent {
           this.load();
         },
         error: (err) => {
+          if (generation !== this.generation || this.recId() !== id) return;
           this.acting.set(false);
           this.notifications.error(err?.error?.message ?? 'Failed to arm the monitor.');
         },

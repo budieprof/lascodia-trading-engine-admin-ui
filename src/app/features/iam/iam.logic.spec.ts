@@ -408,3 +408,23 @@ describe('rolesByUser', () => {
     expect(m.has(7)).toBe(false);
   });
 });
+
+describe('research connector profile', () => {
+  const held = new Set([
+    'strategies.import',
+    'research.sessions.read',
+    'access.analyst',
+    'platform.research.manage',
+    'strategies.read',
+  ]);
+  it('requires every grant and never combines the profile with ordinary keys', () => {
+    const key = 'research.connector.v1';
+    expect(tokenErrors('editor', [key], 1, held)).toEqual([]);
+    for (const omitted of held) {
+      expect(
+        tokenErrors('editor', [key], 1, new Set([...held].filter((k) => k !== omitted))).length,
+      ).toBeGreaterThan(0);
+    }
+    expect(tokenErrors('editor', [key, 'strategies.read'], 1, held).length).toBeGreaterThan(0);
+  });
+});

@@ -1,13 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
-import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
+import { TestBed } from '@angular/core/testing';
 
 import { ModalA11yDirective } from './modal-a11y.directive';
 
-// Named *.component.spec.ts so it runs under the TestBed config. JIT cannot drive signal
-// inputs/outputs through a host template here (see card-skeleton.component.spec.ts): the input
-// stays at its default and the spec subscribes to `dismiss` on the directive instance.
 @Component({
   standalone: true,
   imports: [ModalA11yDirective],
@@ -15,14 +11,29 @@ import { ModalA11yDirective } from './modal-a11y.directive';
   template: `
     <button id="trigger" type="button">open</button>
     @if (open()) {
-      <div id="dlg" role="dialog" appModalA11y>
+      <div
+        id="dlg"
+        role="dialog"
+        appModalA11y
+        (dismiss)="dismissed = dismissed + 1; open.set(false)"
+      >
         <button id="first" type="button">first</button>
         <button id="safe" type="button" data-autofocus>cancel</button>
+        @if (menu()) {
+          <div appModalA11y [appModalA11yTrap]="false" (dismiss)="menu.set(false)">
+            <button id="option" type="button">pick</button>
+          </div>
+        }
         <button id="last" type="button">confirm</button>
       </div>
     }
     @if (inner()) {
-      <div id="inner" role="dialog" appModalA11y>
+      <div
+        id="inner"
+        role="dialog"
+        appModalA11y
+        (dismiss)="innerDismissed = innerDismissed + 1; inner.set(false)"
+      >
         <button id="inner-btn" type="button">ok</button>
       </div>
     }
@@ -31,27 +42,13 @@ import { ModalA11yDirective } from './modal-a11y.directive';
 class HostComponent {
   readonly open = signal(false);
   readonly inner = signal(false);
+  readonly menu = signal(false);
   dismissed = 0;
   innerDismissed = 0;
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-/** Wire the directive on `#id` the way `(dismiss)="…"` would: count, and close it. */
-function wire(fixture: ComponentFixture<HostComponent>, id: 'dlg' | 'inner'): void {
-  const de = fixture.debugElement.query(By.css(`#${id}`));
-  const dir = de.injector.get(ModalA11yDirective);
-  const host = fixture.componentInstance;
-  dir.dismiss.subscribe(() => {
-    if (id === 'dlg') {
-      host.dismissed++;
-      host.open.set(false);
-    } else {
-      host.innerDismissed++;
-      host.inner.set(false);
-    }
-  });
-}
 const press = (target: EventTarget, key: string, shiftKey = false) =>
   target.dispatchEvent(
     new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }),
@@ -70,7 +67,6 @@ describe('ModalA11yDirective', () => {
     (el.querySelector('#trigger') as HTMLButtonElement).focus();
     fixture.componentInstance.open.set(true);
     fixture.detectChanges();
-    wire(fixture, 'dlg');
     await tick();
     return { fixture, el };
   }
@@ -101,11 +97,31 @@ describe('ModalA11yDirective', () => {
     expect(document.activeElement).toBe(el.querySelector('#trigger'));
   });
 
+  it('lets Tab exit a nested menu without releasing the parent dialog’s focus trap', async () => {
+    const { fixture, el } = await openDialog();
+    fixture.componentInstance.menu.set(true);
+    fixture.detectChanges();
+    // jsdom has no layout. Give the buttons visible rectangles for focus navigation.
+    for (const button of el.querySelectorAll('#dlg button')) {
+      Object.defineProperty(button, 'getClientRects', { value: () => [new DOMRect()] });
+    }
+    const option = el.querySelector<HTMLButtonElement>('#option')!;
+    option.focus();
+    expect(press(option, 'Tab')).toBe(true);
+    const last = el.querySelector<HTMLButtonElement>('#last')!;
+    last.focus();
+    expect(press(last, 'Tab')).toBe(false);
+    expect(document.activeElement).toBe(el.querySelector('#first'));
+    press(document.activeElement!, 'Escape');
+    fixture.detectChanges();
+    expect(el.querySelector('#option')).toBeNull();
+    expect(el.querySelector('#dlg')).not.toBeNull();
+  });
+
   it('only the topmost dialog answers Escape', async () => {
     const { fixture, el } = await openDialog();
     fixture.componentInstance.inner.set(true);
     fixture.detectChanges();
-    wire(fixture, 'inner');
     await tick();
     press(el.querySelector('#inner-btn')!, 'Escape');
     fixture.detectChanges();

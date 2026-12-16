@@ -1,6 +1,11 @@
+import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { PairIconComponent, pairFlags, pairName } from './pair-icon.component';
 import { InstrumentIconComponent } from './instrument-icon.component';
 import { resolveInstrument } from '@core/instruments/instrument-math';
+import { shortDistanceLabel } from '../datafeed/instrument-facts';
+import { MarketSessionService } from '../datafeed/market-session.service';
+import { instrumentDescription, instrumentKindLabel } from '../datafeed/symbol-chips';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -20,7 +25,7 @@ import { firstValueFrom, map } from 'rxjs';
 import type { CurrencyPairDto } from '@core/api/api.types';
 import { EconomicCalendarService } from '@core/services/economic-calendar.service';
 import { NewsIntelService } from '@core/services/news-intel.service';
-import { PositionsService } from '@core/services/positions.service';
+import { PositionsService, OPEN_POSITION_STATUSES } from '@core/services/positions.service';
 import { AccountScopeService } from '@core/scope/account-scope.service';
 import { RealtimeService } from '@core/realtime/realtime.service';
 import type { Ohlc } from '../indicators/math';
@@ -144,6 +149,8 @@ function lastUpdateLabel(utc: string): string | null {
   selector: 'app-watchlist-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ClickBoundaryDirective,
+    ModalA11yDirective,
     DecimalPipe,
     PairIconComponent,
     InstrumentIconComponent,
@@ -165,7 +172,7 @@ function lastUpdateLabel(utc: string): string | null {
 export class WatchlistPanelComponent {
   readonly store = inject(WatchlistService);
   private readonly prefs = inject(ChartPrefsService);
-  private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly host: HTMLElement = inject(ElementRef<HTMLElement>).nativeElement;
   private readonly calendar = inject(EconomicCalendarService);
   private readonly newsIntel = inject(NewsIntelService);
   private readonly positions = inject(PositionsService);
@@ -174,6 +181,8 @@ export class WatchlistPanelComponent {
   private readonly alerts = inject(ChartAlertsService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly dialogs = inject(ScriptDialogService);
+  /** UD08: the engine's session state for the symbol in the details block (not the FX quote's flag). */
+  private readonly marketSessions = inject(MarketSessionService);
 
   readonly pairs = input<CurrencyPairDto[]>([]);
   readonly current = input.required<string>();
@@ -197,6 +206,8 @@ export class WatchlistPanelComponent {
   readonly flags = FLAGS;
   readonly split = splitPrice;
   readonly tickParts = tickParts;
+  /** `pt` / `t` after a non-pip distance (UI07); FX cells stay as they were. */
+  readonly unitShort = (label: string) => shortDistanceLabel(label).trim();
   readonly pairFlags = pairFlags;
   /** A symbol the instrument catalogue says is not FX: it gets its asset-class badge, not a currency letter. */
   readonly nonFx = (symbol: string): boolean => resolveInstrument(symbol).assetClass !== 'Fx';
@@ -215,7 +226,7 @@ export class WatchlistPanelComponent {
    * Each symbol's last tick: its direction and the price before it. TradingView colours the digits that tick changed
    * and keeps them coloured until the next tick (no timed flash).
    */
-  readonly tick = signal<Record<string, { dir: 'up' | 'down'; prev: number }>>({});
+  readonly tick = signal<Partial<Record<string, { dir: 'up' | 'down'; prev: number }>>>({});
   readonly listMenuOpen = signal(false);
   readonly moreMenuOpen = signal(false);
   readonly columnsMenuOpen = signal(false);
@@ -399,21 +410,30 @@ export class WatchlistPanelComponent {
     const q = this.quotes()[sym];
     const row = this.row({ symbol: sym, flag: null }, '', q);
     const legs = this.legs(sym);
+    // Bug b1-2: a non-FX symbol is named and classed by its INSTRUMENT (AAPL read "U.S. Dollar / U.S. Dollar ·
+    // Forex", BTC-USD "CFD"); FX keeps the pair's currency names.
+    const inst = resolveInstrument(sym);
+    const fx = inst.assetClass === 'Fx';
+    const session = this.marketSessions.stateOf(sym);
     return {
       symbol: sym,
-      name: pair
-        ? (pairName(pair.baseCurrency, pair.quoteCurrency) ??
-          `${pair.baseCurrency} / ${pair.quoteCurrency}`)
-        : sym,
+      name: !fx
+        ? (instrumentDescription(inst) ?? sym)
+        : pair
+          ? (pairName(pair.baseCurrency, pair.quoteCurrency) ??
+            `${pair.baseCurrency} / ${pair.quoteCurrency}`)
+          : sym,
       // From the engine's asset class (SP-11): it said "Forex" for gold and indices alike.
-      kind: instrumentKind(pair?.assetClass, sym, legs),
+      kind: fx ? instrumentKind(pair?.assetClass, sym, legs) : instrumentKindLabel(inst),
       quote: pair?.quoteCurrency ?? '',
       row,
       high: q?.dayHigh ?? null,
       low: q?.dayLow ?? null,
       open: q?.dayOpen ?? null,
       prevClose: q?.prevClose ?? null,
-      marketOpen: q?.marketOpen ?? false,
+      // UD08: the engine's session state when it has one for the symbol (calendar-true: crypto 24x7, NYSE hours);
+      // else the quote's flag as before.
+      marketOpen: session ? session.open : (q?.marketOpen ?? false),
       tradingDay: q?.tradingDay ?? null,
       /** "22:22 GMT+1": when the quote was last updated, in the viewer's zone (TradingView's "Last update at"). */
       asOf: q?.asOfUtc ? lastUpdateLabel(q.asOfUtc) : null,
@@ -421,6 +441,10 @@ export class WatchlistPanelComponent {
   });
 
   constructor() {
+    effect((onCleanup) => {
+      const sym = this.current().toUpperCase();
+      onCleanup(untracked(() => this.marketSessions.watch(sym)));
+    });
     void this.store.load();
     this.alerts.ensureLoaded();
     this.destroyRef.onDestroy(() => {
@@ -480,12 +504,10 @@ export class WatchlistPanelComponent {
       if (!this.needs().has('events') || this.hidden()) return;
       const ccys = this.currencies();
       const load = () =>
-        this.calendar
-          .upcoming({ currencies: ccys, minImpact: 'High' })
-          .subscribe({
-            next: (rows) => this.events.set(rows ?? []),
-            error: () => this.events.set([]),
-          });
+        this.calendar.upcoming({ currencies: ccys, minImpact: 'High' }).subscribe({
+          next: (rows) => this.events.set(rows ?? []),
+          error: () => this.events.set([]),
+        });
       untracked(load);
       const timer = setInterval(load, CONTEXT_REFRESH_MS);
       onCleanup(() => clearInterval(timer));
@@ -597,7 +619,11 @@ export class WatchlistPanelComponent {
     try {
       const rows = await firstValueFrom(
         this.positions
-          .list({ currentPage: 1, itemCountPerPage: 500, filter: { status: 'Open' } })
+          .list({
+            currentPage: 1,
+            itemCountPerPage: 500,
+            filter: { status: 'Open', statuses: OPEN_POSITION_STATUSES },
+          })
           .pipe(map((r) => r?.data?.data ?? [])),
       );
       this.openPositions.set(
@@ -868,10 +894,18 @@ export class WatchlistPanelComponent {
     setTimeout(() => this.addInput()?.nativeElement.focus());
   }
 
+  activateRow(symbol: string, event: Event): void {
+    // Flag and remove are separate buttons. Their Enter/Space must not also select the row.
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.pick(symbol);
+  }
+
   openRowMenu(row: WatchRow, ev: MouseEvent): void {
     ev.preventDefault();
     ev.stopPropagation();
-    const box = (this.host.nativeElement as HTMLElement).getBoundingClientRect();
+    const box = this.host.getBoundingClientRect();
     this.rowMenu.set({ symbol: row.symbol, x: ev.clientX - box.left, y: ev.clientY - box.top });
   }
 
@@ -937,24 +971,25 @@ export class WatchlistPanelComponent {
       this.undoRemove();
       return;
     }
+    // Tab can focus a different row from the one currently charted. Keep shortcuts on that row.
+    const row = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.wl-row');
+    if (row && row !== ev.target) return;
+    const cur = row?.dataset['symbol'] ?? this.current().toUpperCase();
     if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-      const next = neighbour(
-        this.order(),
-        this.current().toUpperCase(),
-        ev.key === 'ArrowDown' ? 1 : -1,
-      );
+      const next = neighbour(this.order(), cur, ev.key === 'ArrowDown' ? 1 : -1);
       if (next) {
         ev.preventDefault();
         ev.stopPropagation();
         this.selected.emit(next);
-        queueMicrotask(() =>
-          (this.host.nativeElement as HTMLElement)
-            .querySelector(`[data-symbol="${next}"]`)
-            ?.scrollIntoView({ block: 'nearest' }),
-        );
+        queueMicrotask(() => {
+          const target = this.host.querySelector<HTMLElement>(
+            `[data-symbol="${CSS.escape(next)}"]`,
+          );
+          if (row) target?.focus({ preventScroll: true });
+          target?.scrollIntoView({ block: 'nearest' });
+        });
       }
     } else if ((ev.key === 'Delete' || ev.key === 'Backspace') && this.editable()) {
-      const cur = this.current().toUpperCase();
       if (listSymbols(this.list()).includes(cur)) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -969,8 +1004,7 @@ export class WatchlistPanelComponent {
   // ── list/details split ──
   startResize(ev: PointerEvent): void {
     ev.preventDefault();
-    const el = this.host.nativeElement as HTMLElement;
-    const box = el.getBoundingClientRect();
+    const box = this.host.getBoundingClientRect();
     const move = (e: PointerEvent) => {
       const f = Math.min(0.85, Math.max(0.2, (e.clientY - box.top) / box.height));
       this.listFraction.set(f);

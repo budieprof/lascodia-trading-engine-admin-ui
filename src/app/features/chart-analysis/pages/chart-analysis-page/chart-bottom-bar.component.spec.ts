@@ -1,19 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { Component, Input, signal, type WritableSignal } from '@angular/core';
 
 import { ChartBottomBarComponent } from './chart-bottom-bar.component';
-
-// The bar holds no state: every control is an event the page acts on, and what it shows comes from
-// the page. Signal inputs cannot be set under the JIT harness before the first render, so the spec
-// swaps them for writable signals (as the settings dialog's spec does); for the same reason the
-// icons' required `name` never arrives, so they are stand-ins (as in the script editor's spec).
-
-@Component({ selector: 'app-chart-icon', template: '' })
-class ChartIconStubComponent {
-  @Input() name = '';
-  @Input() size = 0;
-}
 
 const PRESETS = [
   { id: '1D', title: '1 day in 1 minute intervals' },
@@ -28,7 +16,6 @@ const ZONES = [
 describe('ChartBottomBarComponent', () => {
   let fixture: ComponentFixture<ChartBottomBarComponent>;
   let bar: ChartBottomBarComponent;
-  let state: Record<string, WritableSignal<any>>;
 
   const el = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const buttons = (sel = 'button'): HTMLButtonElement[] =>
@@ -43,30 +30,27 @@ describe('ChartBottomBarComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({ imports: [ChartBottomBarComponent] });
-    TestBed.overrideComponent(ChartBottomBarComponent, {
-      set: { imports: [ChartIconStubComponent] },
-    });
     fixture = TestBed.createComponent(ChartBottomBarComponent);
     bar = fixture.componentInstance;
-    state = {
-      presets: signal(PRESETS),
-      barCount: signal(1501),
-      clock: signal('16:32:43'),
-      zone: signal('UTC'),
-      timezone: signal('UTC'),
-      timezones: signal(ZONES),
-      scaleMode: signal('normal'),
-      autoScaleOn: signal(true),
-      dockTab: signal(null),
-      hasStrategy: signal(false),
-      menu: signal(null),
+    const state = {
+      presets: PRESETS,
+      barCount: 1501,
+      clock: '16:32:43',
+      zone: 'UTC',
+      timezone: 'UTC',
+      timezones: ZONES,
+      scaleMode: 'normal',
+      autoScaleOn: true,
+      dockTab: null,
+      hasStrategy: false,
+      menu: null,
     };
-    Object.assign(bar, state);
+    for (const [key, value] of Object.entries(state)) fixture.componentRef.setInput(key, value);
     fixture.detectChanges();
   });
 
   const set = (key: string, value: unknown): void => {
-    state[key].set(value);
+    fixture.componentRef.setInput(key, value);
     fixture.detectChanges();
   };
 
@@ -109,6 +93,22 @@ describe('ChartBottomBarComponent', () => {
     expect(items.map((b) => b.classList.contains('selected'))).toEqual([true, false]);
     items[1].click();
     expect(zone).toHaveBeenCalledWith('America/New_York');
+  });
+
+  it('lets Tab leave a menu and dismisses it once on Escape, restoring the trigger', () => {
+    const dismiss = spy(bar.menuDismiss);
+    const trigger = el().querySelector<HTMLButtonElement>('.bb-range-btn')!;
+    trigger.focus();
+    set('menu', 'range');
+    const item = buttons('.bb-menu .bb-menu-item')[0];
+    item.focus();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    item.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    set('menu', null);
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('a click inside an open menu stays in it (the page closes menus on a document click)', () => {

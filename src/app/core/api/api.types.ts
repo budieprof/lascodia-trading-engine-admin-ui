@@ -3,6 +3,7 @@ import type {
   ScriptInputValues,
   StrategyAuthoringMode,
 } from './scripting.types';
+import type { EADiag } from './ea-selfheal.types';
 
 // ============================================================
 // Response Wrappers
@@ -89,6 +90,7 @@ export interface OrderQueryFilter {
   tradingAccountId?: number;
 }
 export interface PositionQueryFilter {
+  openOrderId?: number;
   symbol?: string;
   status?: string;
   isPaper?: boolean;
@@ -334,10 +336,37 @@ export type StrategyStatus = 'Active' | 'Paused' | 'Backtesting' | 'Stopped';
  * detail breakdown the engine emits during evaluation; the UI renders one row
  * per entry, parsing common shapes (`Key=Value`) where possible.
  */
+/** A promotion gate's outcome in a structured row (engine contract C2, 2026-11-07); sent as its name. */
+export type PromotionGateOutcomeName =
+  | 'Pass'
+  | 'Fail'
+  | 'Skipped'
+  | 'NotMeasurable'
+  | 'Bypassed'
+  | 'Observe';
+
+/**
+ * One gate's structured verdict (engine contract C2): `value comparator threshold` is what passing
+ * means (e.g. `">="`). NotMeasurable is NOT a pass — the engine's `Promotion:NotMeasurablePolicy`
+ * decides whether it blocks. Absent on answers recorded before 2026-11-07.
+ */
+export interface PromotionGateRowDto {
+  gate: string;
+  outcome: PromotionGateOutcomeName | string;
+  value: number | null;
+  threshold: number | null;
+  unit: string | null;
+  comparator: string | null;
+  detail: string;
+  displayName?: string | null;
+}
+
 export interface PromotionGatesDto {
   passed: boolean;
   failureSummary: string;
   diagnostics: string[];
+  /** C2 rows, one per gate in evaluation order; absent/empty from engines before 2026-11-07. */
+  rows?: PromotionGateRowDto[] | null;
 }
 
 /** One promotion gate's verdict from `POST strategy/{id}/submit-for-approval` (skipped gates pass, with the reason). */
@@ -345,6 +374,8 @@ export interface StrategyApprovalGateDto {
   name: string;
   passed: boolean;
   detail: string;
+  /** C2 outcome; null/absent for verdicts recorded before 2026-11-07. */
+  outcome?: PromotionGateOutcomeName | string | null;
 }
 
 /**
@@ -358,6 +389,8 @@ export interface StrategyApprovalResultDto {
   stage: StrategyLifecycleStage | string;
   /** Every gate's verdict; a gate named `evaluation` means the run was not judged (timeout / error). */
   gates: StrategyApprovalGateDto[];
+  /** C2 structured rows; absent/empty for verdicts recorded before 2026-11-07. */
+  rows?: PromotionGateRowDto[] | null;
 }
 
 /** `running`; `done` — a verdict (approved or rejected); `failed` — no verdict. */
@@ -448,7 +481,11 @@ export type AlertType =
   | 'ScriptAlert'
   | 'ScriptPositionsOrphaned'
   | 'ChartAlert'
-  | 'ScriptParityDrift';
+  | 'ScriptParityDrift'
+  // Gaps program surveillance: one row per organisation and detector, raised/resolved by SurveillanceWorker.
+  | 'SurveillanceAlert'
+  // Gaps program risk: stress scenario breach or margin forecast within the alert buffer.
+  | 'PortfolioRisk';
 
 export type AlertSeverity = 'Info' | 'Medium' | 'High' | 'Critical';
 
@@ -495,10 +532,23 @@ export type PromotionDecision = 'AutoPromoted' | 'FlaggedForReview' | 'Rejected'
 // ============================================================
 
 export interface OrderDto {
+  /** Ordered MT5 entry deals, only on detail responses. */
+  entryDeals?: ReadonlyArray<{
+    ticket: string;
+    lots: number;
+    price: number;
+    commission: number | null;
+    filledAtUtc: string;
+  }> | null;
+  entryDealsMatchOrder?: boolean | null;
+  dealReviewOpenedAtUtc?: string | null;
+  dealReviewReason?: string | null;
   id: number;
   tradeSignalId: number | null;
   /** Trading-account scope (engine added Phase-5b for per-account filtering). */
   tradingAccountId?: number;
+  /** The strategy that produced the order (engine UI4; absent on older engines). */
+  strategyId?: number;
   symbol: string | null;
   orderType: OrderType;
   executionType: ExecutionType;
@@ -537,6 +587,7 @@ export interface OrderDto {
 }
 
 export interface PositionDto {
+  openOrderId?: number | null;
   id: number;
   /** Owning trading account (multi-account scope) — engine added so the
    *  dashboard can filter position-derived metrics per account. */
@@ -631,6 +682,11 @@ export interface PositionLifecycleEventDto {
 }
 
 export interface StrategyDto {
+  /**
+   * b11-portfolio-research (engine): the newest portfolio walk-forward run of a `//@lascodia-portfolio` strategy. Absent on engine
+   * builds without it (the console then says so), null when none was run.
+   */
+  portfolioWalkForwardRunId?: number | null;
   id: number;
   name: string | null;
   description: string | null;
@@ -1244,13 +1300,16 @@ export interface MLModelFeatureImportanceDto {
 
 export interface BatchCancelOrdersItem {
   id: number;
-  status: 'Cancelled' | 'Failed';
+  /** `Cancelling` = handed to the EA; the order stays working at the broker until it confirms. */
+  status: 'Cancelled' | 'Cancelling' | 'Failed';
   reason: string | null;
 }
 
 export interface BatchCancelOrdersResult {
   total: number;
   cancelled: number;
+  /** Cancels handed to the EA (absent on engines before 2026-11-17, which counted them as cancelled). */
+  cancelling?: number;
   failed: number;
   results: BatchCancelOrdersItem[];
 }
@@ -1319,6 +1378,12 @@ export interface BacktestRunDto {
   failureDetailsJson: string | null;
   /** What queued it (engine `ValidationQueueSource`). */
   queueSource: string | null;
+  /**
+   * Set when the engine has excluded the run from evidence (gates, graduation, evidence picker) after the fact, e.g. the
+   * runs that converted money at rate 1 on non-USD-quoted pairs. Optional: older engine builds do not send it.
+   */
+  evidenceInvalidatedReason?: string | null;
+  evidenceInvalidatedAtUtc?: string | null;
   // Lifecycle timestamps (UTC). There is no `startedAt` on the wire — the type used to declare
   // one, so every "Started" column read blank. The worker began executing at
   // `executionStartedAt` (falling back to `claimedAt` for older rows).
@@ -1561,6 +1626,9 @@ export interface PromotionGateEvaluationDto {
    */
   gates?: StrategyApprovalGateDto[];
 
+  /** C2 structured rows (outcome, value vs threshold); empty for attempts recorded before 2026-11-07. */
+  rows?: PromotionGateRowDto[] | null;
+
   /** The breached gates, split out of the summary for listing. */
   failures: string[];
 
@@ -1742,12 +1810,46 @@ export interface StrategyEquityCurveDto {
   pointCount: number;
   finalCumulativePnL: number;
   points: EquityCurvePointDto[];
+  /** What the P&L columns are in (engine fu-engine item 5). Absent on older engines = Currency. */
+  unit?: EquityCurveUnit;
+  /** Which accounts the curve covers. Absent on older engines = All. */
+  accountKind?: EquityCurveAccountKind;
+  /** True when older points exist than the first one returned (newest-N window). */
+  truncated?: boolean;
 }
 
-/** Body for `POST /strategy/{id}/equity-curve`. */
+/** `Currency`: realised P&L per closed position; `R`: one point per trade decision at its mean R. */
+export type EquityCurveUnit = 'Currency' | 'R';
+/** `Live` = real positions on real accounts, `Paper` = paper positions / IsPaper accounts. */
+export type EquityCurveAccountKind = 'All' | 'Live' | 'Paper';
+
+/**
+ * One row of `GET strategy/{id}/lifecycle-history?limit=` (CONTRACT K1, strategy program batch 7), newest first: a
+ * change of the strategy's lifecycle stage and/or status, where it came from and the configuration it applied to.
+ * `source` is a worker name, `Operator` or `Backfill` (rows reconstructed from older records). An engine without
+ * the endpoint answers 404 — consumers fall back to milestones.
+ */
+export interface StrategyLifecycleTransitionDto {
+  strategyId: number;
+  fromStage: string | null;
+  toStage: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  reason: string;
+  source: string;
+  actor: string | null;
+  strategyConfigHash: string | null;
+  occurredAtUtc: string;
+}
+
+/** Body for `POST /strategy/{id}/equity-curve`. Every field optional (older engines ignore the new ones). */
 export interface GetStrategyEquityCurveRequest {
   from?: string | null;
   to?: string | null;
+  /** Newest N points, 1..5000 (engine default 5000). */
+  limit?: number | null;
+  unit?: EquityCurveUnit;
+  accountKind?: EquityCurveAccountKind;
 }
 
 /**
@@ -2134,6 +2236,8 @@ export interface EAStatePayload {
   marketState?: 'OPEN' | 'CLOSED' | 'UNKNOWN' | string;
   /** Phase-4: current values of the EA's configuration inputs. */
   inputs?: EAConfigInputs;
+  /** Self-heal C1 (EA v8.47.259+): plain diagnostics — permissions, auth, recovery, templates. */
+  diag?: EADiag;
   // Defensive: tolerate future EA-added keys.
   [key: string]: unknown;
 }
@@ -2157,8 +2261,6 @@ export interface EAConfigInputs {
   entryToleranceBandPct?: number;
   entryToleranceTpFrac?: number;
   entryToleranceMaxSignalAgeSec?: number;
-  maxSignalAgeSec?: number;
-  maxAdverseTpDriftPct?: number;
   maxSlippagePoints?: number;
   maxSlippageSlFrac?: number;
   maxSpreadSlFrac?: number;
@@ -2192,16 +2294,20 @@ export interface EAConfigInputs {
   backfillChunkSize?: number;
   specRefreshHour?: number;
   tickBufferMax?: number;
-  telemetryEndpoint?: string;
   engineBaseUrl?: string;
-  telemetryPushSec?: number;
-  enableNewsBlackout?: boolean;
-  newsBlackoutFilePath?: string;
   logLevel?: string;
   enableFileLogging?: boolean;
-  logJsonFormat?: boolean;
   enableChartPanel?: boolean;
   enableChartMarkers?: boolean;
+
+  // Strategy program batch 8 — tick-gap filler. The three values are the EFFECTIVE ones (an engine override
+  // when `mdGapFillOverride` is true, else the chart inputs); `mdGapFillActive` = the filler is running.
+  // Absent on EA builds before 8.47.287.
+  mdGapFill?: boolean;
+  mdGapFillRemote?: boolean;
+  mdGapFillMaxAgeHours?: number;
+  mdGapFillOverride?: boolean;
+  mdGapFillActive?: boolean;
 
   // ── Read-only (truly load-bearing — restart required) ──
   // NOTE: engineBaseUrl moved into the hot-reloadable block above in
@@ -2558,6 +2664,23 @@ export interface TerminalDaemonDto {
   lastSeenAt: string;
   isOnline: boolean;
   installs: TerminalInstallDto[];
+  /** C9: the supervisor's version, platform and self-update state (absent from older engines). */
+  supervisor?: DaemonSupervisorDto | null;
+}
+
+/**
+ * C9: a daemon's supervisor against the newest published bundle of its platform. `updateState`:
+ * `unknown` (does not report its version), `no-release`, `current`, `available` (automatic updates
+ * off), `updating` (offered, not switched yet), `failed` (offered 30 min without switching).
+ */
+export interface DaemonSupervisorDto {
+  version: string | null;
+  platform: string | null;
+  latestVersion: string | null;
+  updateState: 'unknown' | 'no-release' | 'current' | 'available' | 'updating' | 'failed' | string;
+  offeredVersion: string | null;
+  offeredAt: string | null;
+  autoUpdate: boolean;
 }
 
 /** One running (or recently-closed) MT5 terminal session. */
@@ -2852,7 +2975,7 @@ export interface PurgeRetryQueueRequest {
 
 /**
  * Per-instance config push body — Phase 2C admin wrapper around the engine-
- * wide UpdateEAConfigRequest. InstanceId is supplied via the route, but must
+ * wide UpdateEAConfigCommand. InstanceId is supplied via the route, but must
  * also be echoed in the body so System.Text.Json's `required` enforcement
  * passes — the controller's route-binding assignment of `command.InstanceId`
  * runs after JSON deserialisation, so the property is checked while still
@@ -2862,13 +2985,19 @@ export interface PurgeRetryQueueRequest {
 export interface UpdateInstanceConfigRequest {
   /** Required by the engine's `required string InstanceId` constraint; mirrors the route param. */
   instanceId?: string;
-  // Safety knobs (zero / undefined = keep current — legacy semantics)
+  // Safety knobs. Omitted (or 0) = keep current: the engine sends only positive values to the EA (batch 8 —
+  // before it, every unset knob went out as 0, which switched the per-symbol daily-loss gate off).
   maxPosPerSymbol?: number;
   maxLotPerOrder?: number;
   maxSpreadPoints?: number;
   maxConsecLosses?: number;
   consecLossPauseMin?: number;
   maxDailyLossPerSymbolPct?: number;
+  /**
+   * The ONLY way to switch the per-symbol daily-loss gate off (engine sends 0 + this flag; EA ≥ 8.47.287 refuses a
+   * bare 0). Never combine with a positive `maxDailyLossPerSymbolPct` (engine refuses).
+   */
+  disableMaxDailyLossPerSymbol?: true;
   maxOpenPositions?: number;
   maxDailyLossPct?: number;
   maxOrdersPerMin?: number;
@@ -2886,8 +3015,6 @@ export interface UpdateInstanceConfigRequest {
   entryToleranceBandPct?: number | null;
   entryToleranceTpFrac?: number | null;
   entryToleranceMaxSignalAgeSec?: number | null;
-  maxSignalAgeSec?: number | null;
-  maxAdverseTpDriftPct?: number | null;
   maxSlippagePoints?: number | null;
   maxSlippageSlFrac?: number | null;
   maxSpreadSlFrac?: number | null;
@@ -2909,18 +3036,22 @@ export interface UpdateInstanceConfigRequest {
   backfillChunkSize?: number | null;
   specRefreshHour?: number | null;
   tickBufferMax?: number | null;
-  telemetryEndpoint?: string | null;
   engineBaseUrl?: string | null;
-  telemetryPushSec?: number | null;
-  enableNewsBlackout?: boolean | null;
-  newsBlackoutFilePath?: string | null;
   logLevel?: string | null;
   enableFileLogging?: boolean | null;
-  logJsonFormat?: boolean | null;
   enableChartPanel?: boolean | null;
   enableChartMarkers?: boolean | null;
   /** Phase-13: owned-symbol CSV.  EA rejects empty / "CHART" / "ALL" and refuses removals that orphan open positions. */
   symbols?: string | null;
+
+  // Batch 8 — tick-gap filler override. Absent = no change. Any of the three puts the EA on an engine override
+  // (persisted across restarts); `mdGapFillOverride: 'clear'` drops it (back to the chart inputs) and wins over the
+  // others, so it is sent alone.
+  mdGapFill?: boolean;
+  mdGapFillRemote?: boolean;
+  /** 1..168. */
+  mdGapFillMaxAgeHours?: number;
+  mdGapFillOverride?: 'clear';
 }
 
 // ── Fleet command request bodies (mirror per-instance, no InstanceId) ────────
@@ -2963,6 +3094,10 @@ export interface DeadLetterDto {
   isResolved: boolean;
   createdAt: string;
   resolvedAt: string | null;
+  /** `operator`, `operator-replay` or `DeadLetterAutoResolveWorker`; null for rows resolved before it was recorded. */
+  resolvedBy: string | null;
+  /** Why it was resolved — for an automatic resolution, the evidence. */
+  resolutionNote: string | null;
 }
 
 /**
@@ -3667,6 +3802,11 @@ export interface RationaleCoverageEntryDto {
   averageConfidence: number | null;
   latestAt: string | null;
   latestRationaleId: number | null;
+  /** Rationales ever written for this type (engine ≥ 2026-10-28; absent before). */
+  allTimeCount?: number;
+  allTimeLatestAt?: string | null;
+  /** Per-type handler switch in LifecycleRationaleOptions (null = uncatalogued type). */
+  enabled?: boolean | null;
 }
 
 export interface RationaleCoverageDto {
@@ -3676,6 +3816,11 @@ export interface RationaleCoverageDto {
   lowConfidenceCount: number;
   totalCostUsd: number;
   byEventType: RationaleCoverageEntryDto[];
+  /** All-time figures (engine ≥ 2026-10-28; absent before). */
+  allTimeTotal?: number;
+  allTimeLatestAt?: string | null;
+  /** LifecycleRationaleOptions:Enabled — the master switch (appsettings). */
+  layerEnabled?: boolean | null;
 }
 
 /** One-shot market-analysis result from POST /market-data/analyze. */
@@ -4257,11 +4402,30 @@ export interface AnalysisMonitorDto {
   /** When the script's steps start counting. */
   scriptStartUtc?: string | null;
   /** The step the script last reported. */
+  /** Steps to fire, in one line (monitors board only). */
+  progress?:
+    | import('@shared/components/watch-checklist/watch-checklist.types').RecWatchProgressDto
+    | null;
   scriptStep?: number | null;
   /** First moment the script said ready (in shadow mode: when the watch would have fired). */
   scriptReadyAtUtc?: string | null;
   /** The newest script reading in words: step history, ready/broken, script stop. */
   scriptLastReading?: string | null;
+  /** Pine-watch health (ScriptWatchHealthWorker): 'Healthy' | 'Degraded' | 'Broken'; null when not judged. */
+  scriptHealth?: string | null;
+  /** Why the watch is not healthy, in words. */
+  scriptHealthReason?: string | null;
+  /** When the current health state began. */
+  scriptHealthSinceUtc?: string | null;
+  /** The last fresh, error-free script reading on a live evaluation. */
+  scriptLastEvalAtUtc?: string | null;
+  /** Set while the watch runs on its plain price condition because its script broke. */
+  scriptFallbackSinceUtc?: string | null;
+  /** The plain trigger it runs on while on fallback. */
+  scriptFallbackTriggerJson?: string | null;
+  /** When the weekly prune expired it, and why. */
+  prunedAtUtc?: string | null;
+  pruneReason?: string | null;
   /** 'operator' (chat-created) or 'hunter' (armed by the SpotSweep patient hunter). */
   origin?: string;
   /** Sweep run that armed this monitor, when origin is 'hunter'. */
@@ -4351,6 +4515,41 @@ export interface AnalysisMonitorDto {
   invalidationExplanation?: string | null;
   /** Non-fatal warnings the spec produced at create time. */
   specWarnings?: string[];
+
+  // ── The plan and the prices the watch waits at ──
+  /** "close" when a touch waits for the bar close, "touch" (or null) when it acts at once. */
+  confirmOn?: string | null;
+  /** Set while a close-confirmed watch, already touched, waits for that bar to close. */
+  confirmPendingSinceUtc?: string | null;
+  planEntryPrice?: number | null;
+  planStopPrice?: number | null;
+  planTargetPrice?: number | null;
+  /** Who wrote the Structure Watch script: ai | synthesized | operator. */
+  scriptAuthor?: string | null;
+  /** OCO link: the watches sharing it cancel each other on a fire. */
+  ocoGroupId?: string | null;
+  /** The other watches in the OCO group, with the cards they file (cockpit board only). */
+  ocoPartners?: AnalysisMonitorOcoPartner[];
+  /** Recommendation cards this watch files (cockpit board only). */
+  recommendationIds?: number[];
+  /** Literal levels from trigger, invalidation and plan (filled by the cockpit board only). */
+  levels?: AnalysisMonitorLevel[];
+}
+
+/** One OCO partner of a watch. */
+export interface AnalysisMonitorOcoPartner {
+  id: number;
+  status: string | null;
+  plannedDirection: string | null;
+  recommendationId: number | null;
+}
+
+/** One literal price a watch waits at or guards. */
+export interface AnalysisMonitorLevel {
+  price: number;
+  /** 'trigger' | 'invalidation' | 'entry' | 'stop' | 'target'. */
+  kind: string;
+  label: string;
 }
 
 /** Structured multi-week → multi-month posture parsed from the macro
@@ -4436,24 +4635,6 @@ export interface UpsertAutoApplyConfigRequest {
 export interface WorkerOverrideKnobsDto {
   workerName: string;
   overrideKnobs: string[];
-}
-
-/**
- * Hot-reload EA safety config. Zero / undefined values mean "keep current"
- * per engine convention — the EA ignores them. Only `targetInstanceId` is
- * required when scoping to one EA; omit for fleet-wide push.
- */
-export interface UpdateEAConfigRequest {
-  targetInstanceId?: string | null;
-  maxPosPerSymbol?: number;
-  maxLotPerOrder?: number;
-  maxSpreadPoints?: number;
-  maxConsecLosses?: number;
-  consecLossPauseMin?: number;
-  maxDailyLossPerSymbolPct?: number;
-  maxOpenPositions?: number;
-  maxDailyLossPct?: number;
-  maxOrdersPerMin?: number;
 }
 
 export interface RefreshSymbolSpecsRequest {

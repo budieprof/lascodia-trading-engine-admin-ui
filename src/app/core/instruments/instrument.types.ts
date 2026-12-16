@@ -16,7 +16,8 @@ export type InstrumentAssetClass =
   | 'Commodity'
   | 'Etf';
 
-export type QuantityUnit = 'Lots' | 'Contracts' | 'Shares' | 'Coins';
+/** `Units` = base-currency units, as direct FX venues (OANDA, cTrader, FIX) size orders (gaps/routing). */
+export type QuantityUnit = 'Lots' | 'Contracts' | 'Shares' | 'Coins' | 'Units';
 
 /** The unit a price distance is shown in: pips only for FX. */
 export type DisplayDistance = 'Pips' | 'Ticks' | 'Points' | 'Cents' | 'Bps';
@@ -65,6 +66,19 @@ export interface InstrumentDto {
   future?: FutureInstrumentInfo | null;
   crypto?: CryptoInstrumentInfo | null;
   equity?: EquityInstrumentInfo | null;
+  // ── Multi-asset chart program contract C2 (optional: an engine before C2 sends none of them; absent = unknown) ──
+  /** Smallest order value the venue accepts, in the quote currency. */
+  minNotional?: number | null;
+  /** Whether fractional shares can be ordered (equities). */
+  fractionable?: boolean | null;
+  /** Crypto derivatives: linear (quote-margined) or inverse (coin-margined, P&L in the base coin). */
+  contractType?: 'Linear' | 'Inverse' | null;
+  /** Time-in-force values the instrument's execution venue supports; empty / absent = unknown. */
+  timeInForce?: string[] | null;
+  /** The candle source pinned for the symbol (same shape as chart-bars `source`). */
+  candleSource?: { id: string; kind: 'mt5' | 'venue'; label: string } | null;
+  firstCandleUtc?: string | null;
+  hasCandles?: boolean;
 }
 
 export type CalendarSessionKind = 'Regular' | 'Pre' | 'Post' | 'Maintenance';
@@ -102,4 +116,6 @@ export interface SessionStateDto {
   nextOpen: string | null;
   nextClose: string | null;
   tradingDay: string | null;
+  /** The calendar the answer came from (engine `InstrumentSessionStateDto`). */
+  calendarCode?: string | null;
 }

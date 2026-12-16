@@ -46,6 +46,7 @@ const STRATEGY = {
   name: 'My strategy',
   strategyType: 'RuleBased',
   scriptSource: SCRIPT,
+  scriptRevision: 'r1',
   scriptInputs: { len: 20 },
   executionPolicy: 'Direct',
 } as unknown as StrategyDto;
@@ -90,10 +91,104 @@ describe('ScriptAuthoringComponent', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
+  it('E05 previews prior ownership, protective levels and pending emulator orders without saving', async () => {
+    setup(STRATEGY, compile());
+    expect(typeof (cmp as any).previewOwnership).toBe('function');
+    const preview = (cmp as any).previewOwnership();
+    http.expectOne(BASE + '/strategy/7/script/live').flush({
+      status: true,
+      responseCode: '00',
+      message: null,
+      data: {
+        mode: 'exitsOnly',
+        openTrades: [{}],
+        pendingOrders: [{}, {}],
+        orphanedPositions: [
+          {
+            symbol: 'EURUSD',
+            direction: 'long',
+            stopLoss: 1,
+            takeProfit: 2,
+            lots: 0.5,
+            accountId: 'do-not-show',
+          },
+        ],
+      },
+    });
+    await preview;
+    const text = (cmp as any).ownershipNote();
+    expect(text).toContain('1 open trade');
+    expect(text).toContain('2 pending');
+    expect(text).toContain('EURUSD long 0.5 lots');
+    expect(text).toContain('stop 1');
+    expect(text).not.toContain('do-not-show');
+    http.verify();
+  });
+
+  it('A01 requires review of the saved, requested and effective values before dropping or narrowing inputs', async () => {
+    setup(STRATEGY, compile());
+    draft.set({ source: SCRIPT, inputs: { len: 99, removed: 3 }, executionPolicy: 'Standard' });
+    expect(await cmp.prepareSubmit()).toBeNull();
+    const prompt = dialogs.confirm.mock.calls[0][0].message;
+    expect(prompt).toContain('len');
+    expect(prompt).toContain('20 → 99 → 50');
+    expect(prompt).toContain('removed');
+    expect(draft().inputs).toEqual({ len: 99, removed: 3 });
+    dialogs.confirm.mockResolvedValueOnce(true);
+    expect((await cmp.prepareSubmit())?.inputs).toEqual({ len: 50 });
+  });
+
+  it('A09 handles keys on the focusable tabs and keeps a single tab stop', () => {
+    const fixture = TestBed.createComponent(ScriptAuthoringComponent);
+    fixture.detectChanges();
+    const tabs: HTMLButtonElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll('.side-tabs [role="tab"]'),
+    );
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1]);
+    tabs[0].focus();
+    const right = new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true });
+    tabs[0].dispatchEvent(right);
+    fixture.detectChanges();
+    expect(right.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(tabs[1]);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0]);
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    const panel = fixture.nativeElement.querySelector('[role="tabpanel"]');
+    expect(panel).toBeTruthy();
+    expect(tabs[1].getAttribute('aria-controls')).toBe(panel.id);
+    expect(panel.getAttribute('aria-labelledby')).toBe(tabs[1].id);
+    expect(panel.tabIndex).toBe(0);
+    tabs[0].click();
+    fixture.detectChanges();
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1]);
+  });
+
+  it('A09 moves selection and focus between authoring tabs with the keyboard', () => {
+    const fixture = TestBed.createComponent(ScriptAuthoringComponent);
+    fixture.detectChanges();
+    const tabs: HTMLButtonElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll('.side-tabs [role="tab"]'),
+    );
+    for (const [key, index] of [
+      ['ArrowRight', 1],
+      ['Home', 0],
+      ['End', 1],
+      ['ArrowLeft', 0],
+    ] as const) {
+      tabs
+        .find((tab) => tab.tabIndex === 0)!
+        .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.tab()).toBe(index ? 'properties' : 'inputs');
+      expect(document.activeElement).toBe(tabs[index]);
+    }
+  });
+
   describe('prepareSubmit', () => {
     it('returns the draft with its inputs coerced to what the compiled script declares', async () => {
       setup(null, compile());
       draft.set({ source: SCRIPT, inputs: { len: 99, gone: 1 }, executionPolicy: 'Standard' });
+      dialogs.confirm.mockResolvedValueOnce(true);
       const out = await cmp.prepareSubmit();
       expect(out).toEqual({ source: SCRIPT, inputs: { len: 50 }, executionPolicy: 'Standard' });
       expect(cmp.message()).toBeNull();
@@ -157,7 +252,11 @@ describe('ScriptAuthoringComponent', () => {
       await tick();
       const req = http.expectOne(`${BASE}/strategy/7/script`);
       expect(req.request.method).toBe('PUT');
-      expect(req.request.body).toEqual({ source: SCRIPT, inputs: { len: 25 } });
+      expect(req.request.body).toEqual({
+        source: SCRIPT,
+        inputs: { len: 25 },
+        expectedScriptRevision: 'r1',
+      });
       req.flush({ status: true, data: true, message: null, responseCode: '00' });
       expect(await done).toBe(true);
       expect(saved).toEqual([7]);
@@ -202,6 +301,15 @@ describe('ScriptAuthoringComponent', () => {
   });
 
   describe('PE-01 — saves carry the revision they started from', () => {
+    it('A02 keeps a local draft without a revision and sends no write', async () => {
+      setup({ ...STRATEGY, scriptRevision: '  ' } as StrategyDto, compile());
+      const saving = cmp.saveScript(7);
+      await tick();
+      http.expectNone(`${BASE}/strategy/7/script`);
+      expect(await saving).toBe(false);
+      expect(cmp.message()).toContain('revision');
+    });
+
     const REVISED = { ...STRATEGY, scriptRevision: 'r1' } as unknown as StrategyDto;
     const ok = (rev: string) => ({
       status: true,
@@ -427,7 +535,8 @@ describe('ScriptAuthoringComponent', () => {
       expect(cmp.shown()?.inputs).toHaveLength(1);
       // The preview runs with the values as they act on the script…
       expect(cmp.effectiveInputs()).toEqual({ len: 50, renamedGroup: 5 });
-      // …and the save sends them cleaned.
+      // Explicit review is required before applying the changed schema.
+      dialogs.confirm.mockResolvedValueOnce(true);
       expect((await cmp.prepareSubmit())?.inputs).toEqual({ len: 50 });
     });
 

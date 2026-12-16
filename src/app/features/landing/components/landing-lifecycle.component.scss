@@ -1,0 +1,330 @@
+// The strategy lifecycle: six stages on a rail, lit in turn by a travelling token.
+:host {
+  display: block;
+  --lc-cycle: 9s;
+}
+
+.lc {
+  position: relative;
+}
+.lc__rail {
+  position: absolute;
+  left: calc(100% / 12);
+  right: calc(100% / 12);
+  top: 21px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--lp-line-strong);
+}
+.lc__token {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: var(--lp-blue);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--lp-blue) 22%, transparent),
+    0 0 18px 2px var(--lp-blue);
+  animation: lc-run var(--lc-cycle) cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+@keyframes lc-run {
+  0% {
+    left: 0;
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
+  }
+  88% {
+    left: 100%;
+    opacity: 1;
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+.lc__list {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc__stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  h3 {
+    margin: 10px 0 6px;
+    font-size: 16px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+  }
+  p {
+    margin: 0 0 14px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--lp-ink-2);
+  }
+}
+.lc__node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 14px;
+  align-self: center;
+  border-radius: 14px;
+  font-family: var(--lp-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--lp-ink-2);
+  background: var(--lp-card);
+  border: 1px solid var(--lp-line-strong);
+  box-shadow: var(--lp-shadow);
+  // Lit as the token passes: each stage's beat is its share of the token's run.
+  animation: lc-lit var(--lc-cycle) calc(var(--i) * var(--lc-cycle) * 0.88 / 5 - 0.3s) infinite;
+}
+@keyframes lc-lit {
+  0%,
+  14% {
+    color: #fff;
+    border-color: transparent;
+    background: var(--lp-blue);
+    box-shadow: 0 10px 26px -8px color-mix(in srgb, var(--lp-blue) 80%, transparent);
+  }
+  24%,
+  100% {
+    color: var(--lp-ink-2);
+    background: var(--lp-card);
+  }
+}
+.lc__tag {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--lp-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--lp-blue-ink);
+  background: color-mix(in srgb, var(--lp-blue) 10%, transparent);
+}
+.lc__stage:last-child .lc__tag {
+  color: var(--lp-green-ink);
+  background: color-mix(in srgb, var(--lp-green) 12%, transparent);
+}
+
+// The evidence each stage adds: a small dark card.
+.lc__art {
+  width: 100%;
+  margin-top: auto;
+  min-height: 84px;
+  padding: 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  color: #e9eaf0;
+  background: #0a0c12;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  small {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 6px;
+    font-size: 10.5px;
+    color: #8d90a0;
+  }
+}
+.lc__code {
+  display: grid;
+  gap: 7px;
+  padding-top: 4px;
+  i {
+    height: 6px;
+    border-radius: 3px;
+    background: #3a3f52;
+  }
+  .k {
+    background: #c792ff;
+  }
+  .f {
+    background: #6fb0ff;
+  }
+}
+.lc__spark {
+  display: block;
+  width: 100%;
+  height: 44px;
+  .l {
+    fill: none;
+    stroke: #22c983;
+    stroke-width: 1.6;
+    vector-effect: non-scaling-stroke;
+  }
+  .a {
+    fill: rgba(34, 201, 131, 0.14);
+  }
+}
+.lc__wf {
+  display: grid;
+  gap: 4px;
+  > span {
+    display: flex;
+    gap: 2px;
+  }
+  i {
+    height: 7px;
+    border-radius: 2px;
+  }
+}
+.is {
+  width: 44%;
+  background: #3d8bff;
+}
+.oos {
+  width: 14%;
+  background: #22c983;
+}
+.lc__art small b {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 4px;
+  border-radius: 2px;
+}
+.lc__fills {
+  display: grid;
+  gap: 5px;
+  font-family: var(--lp-mono);
+  font-size: 10.5px;
+  span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  em {
+    font-style: normal;
+    font-weight: 700;
+    color: #22c983;
+  }
+  .dn {
+    color: #ff5468;
+  }
+  i {
+    margin-left: auto;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-style: normal;
+    color: #a9c8ff;
+    background: rgba(61, 139, 255, 0.14);
+  }
+}
+.lc__checks {
+  display: grid;
+  gap: 5px;
+  > span:not(.lc__stamp) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #b4b4bd;
+  }
+  i {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #22c983
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2304110b' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4 8-9'/%3E%3C/svg%3E")
+      center / 9px no-repeat;
+  }
+}
+.lc__stamp {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-weight: 800;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #22c983;
+  border: 1.5px solid #22c983;
+  transform: rotate(-4deg);
+}
+.lc__accts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  span {
+    padding: 3px 7px;
+    border-radius: 6px;
+    font-size: 10.5px;
+    color: #8d90a0;
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .on {
+    color: #7af0b8;
+    background: rgba(34, 201, 131, 0.14);
+  }
+}
+
+// The honesty rules under the rail.
+.lc__rules {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+  li {
+    display: grid;
+    gap: 4px;
+    padding: 16px 18px;
+    border-radius: 16px;
+    background: var(--lp-bg-alt);
+    border: 1px solid var(--lp-line);
+  }
+  b {
+    font-size: 14.5px;
+    font-weight: 650;
+  }
+  span {
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--lp-ink-2);
+  }
+}
+
+@media (max-width: 1100px) {
+  .lc__list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 28px;
+  }
+  .lc__rail {
+    display: none;
+  }
+  .lc__node {
+    margin: 0 0 12px;
+    align-self: flex-start;
+  }
+}
+@media (max-width: 760px) {
+  .lc__list,
+  .lc__rules {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc__token,
+  .lc__node {
+    animation: none;
+  }
+}

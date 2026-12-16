@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { AbstractControl, FormsModule, ValidationErrors } from '@angular/forms';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { AbstractControl, FormsModule } from '@angular/forms';
+import { map, of, startWith, switchMap } from 'rxjs';
 
 export { FormFieldControlDirective } from './form-field-control.directive';
 
@@ -126,16 +128,29 @@ export class FormFieldComponent {
   readonly control = input<AbstractControl | null>(null);
   readonly errorMessages = input<Record<string, string>>({});
 
-  readonly hasError = computed(() => {
-    const c = this.control();
-    if (!c) return false;
-    return c.invalid && (c.touched || c.dirty);
-  });
+  // Reactive Forms mutates the same control. Its public getters aren't signals, and a blur
+  // changes touched without changing the value or status. Follow all events, including resets.
+  private readonly validation = toSignal(
+    toObservable(this.control).pipe(
+      switchMap((control) =>
+        control
+          ? control.events.pipe(
+              startWith(null),
+              map(() => ({
+                visible: control.invalid && (control.touched || control.dirty),
+                errors: control.errors,
+              })),
+            )
+          : of(null),
+      ),
+    ),
+  );
+
+  readonly hasError = computed(() => this.validation()?.visible ?? false);
 
   readonly errorMessage = computed(() => {
-    const c = this.control();
-    if (!c || !c.errors) return null;
-    const errors = c.errors as ValidationErrors;
+    const errors = this.validation()?.errors;
+    if (!errors) return null;
     const provided = this.errorMessages();
     for (const key of Object.keys(errors)) {
       if (provided[key]) return provided[key];

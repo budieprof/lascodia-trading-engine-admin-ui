@@ -1,3 +1,4 @@
+import { StudioEntryLinkComponent } from '@features/research-studio/components/entry-link/studio-entry-link.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -5,7 +6,6 @@ import {
   inject,
   signal,
   viewChild,
-  ElementRef,
   DestroyRef,
   OnInit,
 } from '@angular/core';
@@ -24,6 +24,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { ColDef } from 'ag-grid-community';
 import { catchError, map, of, switchMap, throttleTime } from 'rxjs';
 import type { EChartsOption } from 'echarts';
+import { formatDistanceToNow, parseISO } from 'date-fns';
 
 import { createPolledResource } from '@core/polling/polled-resource';
 
@@ -40,7 +41,6 @@ import type {
   MLTrainingRunDiagnosticsDto,
   ShadowEvaluationDto,
   MLSignalAbTestResultDto,
-  PagedData,
   PagerRequest,
   RunStatus,
   TriggerMLTrainingRequest,
@@ -53,18 +53,83 @@ import { PageHeaderComponent } from '@shared/components/page-header/page-header.
 import { MetricCardComponent } from '@shared/components/metric-card/metric-card.component';
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import { TabsComponent, type TabItem } from '@shared/components/ui/tabs/tabs.component';
-import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
+import { FeatureStateComponent } from '@shared/components/feedback/feature-state.component';
+import { ConfigService } from '@core/services/config.service';
+import { shadowByPair, shadowByWeek, topReasons, type ShadowLite } from './signal-ab-state.logic';
 import {
   FormFieldComponent,
   FormFieldControlDirective,
 } from '@shared/components/form-field/form-field.component';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
+import { MlTrainingDiagnosticsComponent } from './ml-training-diagnostics.component';
+import {
+  OUTCOME_META,
+  classifyFailure,
+  dailyActivity,
+  failureReasons,
+  symbolOutcomes,
+  type RunOutcome,
+} from './training-lab.logic';
+import { MlAbTestDetailComponent } from './ml-ab-test-detail.component';
+import { MlArchLeaderboardComponent } from './ml-arch-leaderboard.component';
+import { pagedOrThrow } from '@core/api/load-error';
 
 /** Analytics samples are capped so a 30k-run fleet does not land in the browser. */
 const ANALYTICS_SAMPLE_CAP = 5000;
 
 /** Engine sentinel symbol for MAML / cross-symbol average-weight initialisers. */
 const CROSS_SYMBOL_SENTINEL = 'ALL';
+
+/** One colour per registry status, shared by the status-mix panel and the pills. */
+const STATUS_COLOR: Record<string, string> = {
+  Active: '#34C759',
+  Training: '#0A84FF',
+  Candidate: '#AF52DE',
+  Superseded: '#8E8E93',
+  Failed: '#FF3B30',
+};
+
+function relativeTime(iso: string): string {
+  try {
+    return formatDistanceToNow(parseISO(iso), { addSuffix: true });
+  } catch {
+    return '';
+  }
+}
+
+/** Cell-renderer strings go straight into innerHTML; data-derived text must be escaped. */
+function esc(s: string): string {
+  return s.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
+  );
+}
+
+/**
+ * Engine versions read `{Symbol}_{TF}_[{Regime}_]{RunId}_{yyyyMMddHHmmss}[_challenger]`.
+ * Symbol, timeframe and trained-at already have their own columns, so the short
+ * form keeps what is left: the training run ("#81172") as the head and any
+ * regime / "challenger" marker as tags. Anything that does not follow the
+ * pattern is shown as-is; the full value is always the tooltip.
+ */
+function modelVersionParts(
+  version: string | null | undefined,
+  symbol: string | null | undefined,
+  timeframe: unknown,
+): { head: string; tags: string[] } {
+  if (!version) return { head: '—', tags: [] };
+  let rest = version;
+  const prefix = `${symbol ?? ''}_${String(timeframe ?? '')}_`;
+  if (symbol && timeframe && rest.startsWith(prefix)) rest = rest.slice(prefix.length);
+  const parts = rest.split('_').filter((p) => p && !/^\d{14}$/.test(p));
+  const run = parts.find((p) => /^\d+$/.test(p));
+  if (!run) return { head: version, tags: [] };
+  return { head: `#${run}`, tags: parts.filter((p) => p !== run) };
+}
+
+const VERSION_TAG_STYLE =
+  'font-family:var(--font-sans,inherit);font-size:9.5px;font-weight:600;text-transform:uppercase;' +
+  'letter-spacing:.04em;color:var(--text-tertiary);margin-left:6px';
 
 /**
  * Human label + colour key for the engine's PromotionDecision enum. The enum
@@ -97,6 +162,7 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    StudioEntryLinkComponent,
     FormsModule,
     ReactiveFormsModule,
     DataTableComponent,
@@ -104,19 +170,27 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
     MetricCardComponent,
     ChartCardComponent,
     TabsComponent,
-    EmptyStateComponent,
+    FeatureStateComponent,
     FormFieldComponent,
     FormFieldControlDirective,
     ModalA11yDirective,
     DatePipe,
     DecimalPipe,
+    MlTrainingDiagnosticsComponent,
+    MlAbTestDetailComponent,
+    MlArchLeaderboardComponent,
   ],
+  // Registry-tab chrome (KPI tiles, boards, pills) lives in the .scss; the
+  // inline block below holds everything else, each under the style budget.
+  styleUrls: ['./ml-models-page.component.scss', './ml-training-lab.component.scss'],
   template: `
     <div class="page">
       <app-page-header
         title="ML Models"
         subtitle="Model registry, monitoring, training, and shadow evaluation"
-      />
+      >
+        <app-rs-entry-link [entry]="{ source: 'ml-models' }" label="Research Studio" />
+      </app-page-header>
 
       <ui-tabs [tabs]="tabs" [(activeTab)]="activeTab">
         <!-- ========== MODEL REGISTRY TAB ========== -->
@@ -125,32 +199,59 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
             <!-- KPI strip — fleet-wide model registry roll-ups. Zero is neutral:
                  only a non-zero count earns a colour, so an empty Failed tile
                  does not read as good news and an empty Active tile not as bad. -->
-            <div class="ml-kpis">
+            <div class="ml-kpis reg-kpis">
               <div class="ml-kpi">
                 <span class="ml-kpi-label">Total models</span>
                 <span class="ml-kpi-value">{{ modelStats().total | number }}</span>
+                <span class="kpi-hint">
+                  {{ modelStats().candidate | number }} candidate{{
+                    modelStats().candidate === 1 ? '' : 's'
+                  }}
+                </span>
               </div>
-              <div class="ml-kpi">
+              <!-- Cross-pair starting-weight templates (Symbol "ALL") are active rows in the
+                   registry but never trade; the list leaves them out, so say how many. -->
+              <div
+                class="ml-kpi"
+                [class.tone-good]="modelStats().active > 0"
+                [attr.title]="
+                  templateModelCount()
+                    ? 'Per-pair models only. ' +
+                      templateModelCount() +
+                      ' cross-pair starting-weight template(s) are also active: new per-pair models start from them; they never trade.'
+                    : null
+                "
+              >
                 <span class="ml-kpi-label">Active</span>
-                <span class="ml-kpi-value" [class.good]="modelStats().active > 0">
-                  {{ modelStats().active | number }}
+                <span class="ml-kpi-value">{{ modelStats().active | number }}</span>
+                <span class="kpi-hint">
+                  {{
+                    templateModelCount()
+                      ? '+' + templateModelCount() + ' templates not listed'
+                      : share(modelStats().active, modelStats().total) + ' of models'
+                  }}
                 </span>
               </div>
-              <div class="ml-kpi">
+              <div class="ml-kpi" [class.tone-info]="modelStats().training > 0">
                 <span class="ml-kpi-label">Training</span>
-                <span class="ml-kpi-value" [class.info]="modelStats().training > 0">
-                  {{ modelStats().training | number }}
-                </span>
+                <span class="ml-kpi-value">{{ modelStats().training | number }}</span>
+                <span class="kpi-hint">{{
+                  modelStats().training > 0 ? 'in progress' : 'none in progress'
+                }}</span>
               </div>
               <div class="ml-kpi">
                 <span class="ml-kpi-label">Superseded</span>
-                <span class="ml-kpi-value muted-val">{{ modelStats().superseded | number }}</span>
+                <span class="ml-kpi-value">{{ modelStats().superseded | number }}</span>
+                <span class="kpi-hint"
+                  >{{ share(modelStats().superseded, modelStats().total) }} of models</span
+                >
               </div>
-              <div class="ml-kpi">
+              <div class="ml-kpi" [class.tone-bad]="modelStats().failed > 0">
                 <span class="ml-kpi-label">Failed</span>
-                <span class="ml-kpi-value" [class.bad]="modelStats().failed > 0">
-                  {{ modelStats().failed | number }}
-                </span>
+                <span class="ml-kpi-value">{{ modelStats().failed | number }}</span>
+                <span class="kpi-hint"
+                  >{{ share(modelStats().failed, modelStats().total) }} of models</span
+                >
               </div>
               <div class="ml-kpi">
                 <span class="ml-kpi-label">Avg accuracy</span>
@@ -161,33 +262,79 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
                       : '—'
                   }}
                 </span>
+                <span class="kpi-hint">direction · 50% = coin flip</span>
               </div>
               <div class="ml-kpi">
                 <span class="ml-kpi-label">Best accuracy</span>
-                <span class="ml-kpi-value" [class.good]="modelStats().bestAccuracy !== null">
+                <span class="ml-kpi-value">
                   {{
                     modelStats().bestAccuracy !== null
                       ? modelStats().bestAccuracy!.toFixed(1) + '%'
                       : '—'
                   }}
                 </span>
+                <span class="kpi-hint">
+                  @if (topPerformers()[0]; as best) {
+                    {{ best.symbol }} {{ best.timeframe }}
+                  } @else {
+                    no scored models
+                  }
+                </span>
               </div>
               <div class="ml-kpi">
-                <span class="ml-kpi-label">Symbols × timeframes</span>
+                <span class="ml-kpi-label">Coverage</span>
                 <span class="ml-kpi-value">
                   {{ modelStats().symbolCount }} × {{ modelStats().timeframeCount }}
                 </span>
+                <span class="kpi-hint">symbols × timeframes</span>
               </div>
             </div>
 
-            <!-- 3-col chart row: status donut + accuracy histogram + models by symbol -->
+            <!-- 3-col chart row: status mix + accuracy histogram + models by symbol -->
             <div class="ml-charts">
-              <app-chart-card
-                title="Status distribution"
-                subtitle="Active · Training · Candidate · Superseded · Failed"
-                [options]="statusDonutOptions()"
-                height="240px"
-              />
+              <section class="mix-panel">
+                <header>
+                  <h3>Status distribution</h3>
+                  <p>Share of the registry in each lifecycle state</p>
+                </header>
+                @if (modelStats().total > 0) {
+                  <div class="mix-body">
+                    <div class="mix-headline">
+                      <span class="mix-big">{{ modelStats().total | number }}</span>
+                      <span class="muted">models</span>
+                    </div>
+                    <div class="mix-stack" role="img" aria-label="Model status mix">
+                      @for (s of statusMix(); track s.name) {
+                        @if (s.count > 0) {
+                          <span
+                            [style.width.%]="(s.count / modelStats().total) * 100"
+                            [style.background]="s.color"
+                            [title]="s.name + ': ' + s.count"
+                          ></span>
+                        }
+                      }
+                    </div>
+                    <ul class="mix-rows">
+                      @for (s of statusMix(); track s.name) {
+                        <li [class.zero]="s.count === 0">
+                          <span class="dot" [style.background]="s.color"></span>
+                          <span>{{ s.name }}</span>
+                          <span class="mix-track"
+                            ><i
+                              [style.width.%]="(s.count / modelStats().total) * 100"
+                              [style.background]="s.color"
+                            ></i
+                          ></span>
+                          <span class="mix-count">{{ s.count | number }}</span>
+                          <span class="mix-pct">{{ share(s.count, modelStats().total) }}</span>
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                } @else {
+                  <p class="muted mix-empty">Loading model analytics…</p>
+                }
+              </section>
               <app-chart-card
                 title="Accuracy distribution"
                 subtitle="Histogram of direction accuracy across the fleet"
@@ -204,93 +351,61 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
 
             <!-- 2-col rows: top performers + underperformers -->
             <div class="ml-board-row">
-              <section class="ml-board">
-                <header class="ml-board-head">
-                  <h3>Top performers</h3>
-                  <span class="muted">Highest direction accuracy across all models</span>
-                </header>
-                @if (topPerformers().length > 0) {
-                  <table class="ml-board-table">
-                    <thead>
-                      <tr>
-                        <th>Symbol</th>
-                        <th>TF</th>
-                        <th>Version</th>
-                        <th class="num">Accuracy</th>
-                        <th class="num">RMSE</th>
-                        <th class="num">Samples</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (m of topPerformers(); track m.id) {
-                        <tr (click)="onModelSelect(m)">
-                          <td class="mono">{{ m.symbol }}</td>
-                          <td class="mono">{{ m.timeframe }}</td>
-                          <td class="mono trunc" [title]="m.modelVersion ?? ''">
-                            {{ m.modelVersion }}
-                          </td>
-                          <td class="num mono profit">{{ pct(m.directionAccuracy) }}</td>
-                          <td class="num mono">
-                            {{ m.magnitudeRMSE !== null ? m.magnitudeRMSE.toFixed(2) : '—' }}
-                          </td>
-                          <td class="num mono">{{ m.trainingSamples }}</td>
-                          <td>
-                            <span class="ml-pill" [attr.data-status]="m.status">{{
-                              m.status
-                            }}</span>
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                } @else {
-                  <p class="muted" style="padding: var(--space-4)">Loading model analytics…</p>
-                }
-              </section>
-
-              <section class="ml-board">
-                <header class="ml-board-head">
-                  <h3>Underperformers</h3>
-                  <span class="muted">Lowest direction accuracy — candidates for retraining</span>
-                </header>
-                @if (underperformers().length > 0) {
-                  <table class="ml-board-table">
-                    <thead>
-                      <tr>
-                        <th>Symbol</th>
-                        <th>TF</th>
-                        <th>Version</th>
-                        <th class="num">Accuracy</th>
-                        <th class="num">RMSE</th>
-                        <th class="num">Samples</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (m of underperformers(); track m.id) {
-                        <tr (click)="onModelSelect(m)">
-                          <td class="mono">{{ m.symbol }}</td>
-                          <td class="mono">{{ m.timeframe }}</td>
-                          <td class="mono trunc" [title]="m.modelVersion ?? ''">
-                            {{ m.modelVersion }}
-                          </td>
-                          <td class="num mono loss">{{ pct(m.directionAccuracy) }}</td>
-                          <td class="num mono">
-                            {{ m.magnitudeRMSE !== null ? m.magnitudeRMSE.toFixed(2) : '—' }}
-                          </td>
-                          <td class="num mono">{{ m.trainingSamples }}</td>
-                          <td>
-                            <span class="ml-pill" [attr.data-status]="m.status">{{
-                              m.status
-                            }}</span>
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                }
-              </section>
+              @for (b of performerBoards(); track b.title) {
+                <section class="ml-board">
+                  <header class="ml-board-head">
+                    <h3>{{ b.title }}</h3>
+                    <span class="muted">{{ b.sub }}</span>
+                  </header>
+                  @if (b.rows.length > 0) {
+                    <div class="board-scroll">
+                      <table class="ml-board-table reg-table perf">
+                        <thead>
+                          <tr>
+                            <th>Model</th>
+                            <th>Version</th>
+                            <th class="num">Accuracy</th>
+                            <th class="num">RMSE</th>
+                            <th class="num">Samples</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (m of b.rows; track m.id) {
+                            <tr (click)="onModelSelect(m)">
+                              <td class="nowrap">
+                                <span class="sym">{{ m.symbol }}</span>
+                                <span class="tf">{{ m.timeframe }}</span>
+                              </td>
+                              <td class="ver" [title]="m.modelVersion ?? ''">
+                                @let v = versionParts(m);
+                                <span class="mono">{{ v.head }}</span>
+                                @for (t of v.tags; track $index) {
+                                  <span class="ver-tag">{{ t }}</span>
+                                }
+                              </td>
+                              <td class="num strong" [class.profit]="b.good" [class.loss]="!b.good">
+                                {{ pct(m.directionAccuracy) }}
+                              </td>
+                              <td class="num" [class.zero]="m.magnitudeRMSE === null">
+                                {{ m.magnitudeRMSE !== null ? m.magnitudeRMSE.toFixed(2) : '–' }}
+                              </td>
+                              <td class="num">{{ m.trainingSamples | number }}</td>
+                              <td>
+                                <span class="ml-pill with-dot" [attr.data-status]="m.status">{{
+                                  m.status
+                                }}</span>
+                              </td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  } @else {
+                    <p class="muted board-empty">Loading model analytics…</p>
+                  }
+                </section>
+              }
             </div>
 
             <!-- Per-symbol/TF summary table -->
@@ -302,51 +417,67 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
                 </span>
               </header>
               @if (perSymbolBreakdown().length > 0) {
-                <table class="ml-board-table">
-                  <thead>
-                    <tr>
-                      <th>Symbol</th>
-                      <th class="num">Models</th>
-                      <th class="num">Active</th>
-                      <th class="num">Failed</th>
-                      <th class="num">Best accuracy</th>
-                      <th class="num">Avg accuracy</th>
-                      <th class="num">Total samples</th>
-                      <th>Coverage</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (row of perSymbolBreakdown(); track row.symbol) {
+                <div class="board-scroll">
+                  <table class="ml-board-table reg-table">
+                    <thead>
                       <tr>
-                        <td class="mono">
-                          {{ row.symbol }}
-                          @if (row.isCrossSymbol) {
-                            <span class="muted"> · cross-symbol initialisers</span>
-                          }
-                        </td>
-                        <td class="num mono">{{ row.count | number }}</td>
-                        <td class="num mono">{{ row.active | number }}</td>
-                        <td class="num mono" [class.loss]="row.failed > 0">{{ row.failed }}</td>
-                        <td class="num mono" [class.profit]="row.bestAccuracy !== null">
-                          {{ row.bestAccuracy !== null ? row.bestAccuracy.toFixed(1) + '%' : '—' }}
-                        </td>
-                        <td class="num mono">
-                          {{ row.avgAccuracy !== null ? row.avgAccuracy.toFixed(1) + '%' : '—' }}
-                        </td>
-                        <td class="num mono">{{ row.totalSamples | number }}</td>
-                        <td>
-                          <span
-                            class="ml-pill"
-                            [class.on]="row.active > 0"
-                            [class.warn]="row.active === 0"
-                          >
-                            {{ row.active > 0 ? 'Has active' : 'No active' }}
-                          </span>
-                        </td>
+                        <th>Symbol</th>
+                        <th class="num">Models</th>
+                        <th class="num">Active</th>
+                        <th class="num">Failed</th>
+                        <th class="num">Best accuracy</th>
+                        <th class="num">Avg accuracy</th>
+                        <th class="num">Total samples</th>
+                        <th>Coverage</th>
                       </tr>
-                    }
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      @for (row of perSymbolBreakdown(); track row.symbol) {
+                        <tr class="static">
+                          <td>
+                            <span class="sym">{{ row.symbol }}</span>
+                            @if (row.isCrossSymbol) {
+                              <span class="muted"> · cross-symbol initialisers</span>
+                            }
+                          </td>
+                          <td class="num strong">{{ row.count | number }}</td>
+                          <td
+                            class="num"
+                            [class.zero]="row.active === 0"
+                            [class.profit]="row.active > 0"
+                          >
+                            {{ row.active > 0 ? (row.active | number) : '–' }}
+                          </td>
+                          <td
+                            class="num"
+                            [class.zero]="row.failed === 0"
+                            [class.loss]="row.failed > 0"
+                          >
+                            {{ row.failed > 0 ? (row.failed | number) : '–' }}
+                          </td>
+                          <td class="num" [class.zero]="row.bestAccuracy === null">
+                            {{
+                              row.bestAccuracy !== null ? row.bestAccuracy.toFixed(1) + '%' : '–'
+                            }}
+                          </td>
+                          <td class="num" [class.zero]="row.avgAccuracy === null">
+                            {{ row.avgAccuracy !== null ? row.avgAccuracy.toFixed(1) + '%' : '–' }}
+                          </td>
+                          <td class="num">{{ row.totalSamples | number }}</td>
+                          <td>
+                            <span
+                              class="ml-pill with-dot"
+                              [class.on]="row.active > 0"
+                              [class.warn]="row.active === 0"
+                            >
+                              {{ row.active > 0 ? 'Has active' : 'No active' }}
+                            </span>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
               }
             </section>
 
@@ -671,10 +802,16 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
         <!-- ========== TRAINING LAB TAB ========== -->
         @if (activeTab() === 'training') {
           <div class="tab-content">
-            <div class="section-header">
-              <h3 class="section-title">Training Runs</h3>
+            <div class="section-header tl-header">
+              <div>
+                <h3 class="section-title">Training runs</h3>
+                <p class="tl-sub">
+                  Every model retrain — automatic drift retrains and manual runs. Click any run for
+                  its diagnostics.
+                </p>
+              </div>
               <button class="btn btn-primary" (click)="openTrainingModal()">
-                + Trigger Training
+                + Trigger training
               </button>
             </div>
 
@@ -685,60 +822,40 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
               <div class="ml-kpi">
                 <span class="ml-kpi-label">{{ trainingWindowLabel() }}</span>
                 <span class="ml-kpi-value">{{ trainingStats().total | number }}</span>
+                <span class="kpi-hint">{{ trainingsTotal() | number }} runs on record</span>
               </div>
-              <div class="ml-kpi">
-                <span class="ml-kpi-label">Completed</span>
-                <span class="ml-kpi-value" [class.good]="trainingStats().completed > 0">
-                  {{ trainingStats().completed | number }}
-                </span>
+              <div class="ml-kpi" [class.tone-info]="trainingStats().inFlight > 0">
+                <span class="ml-kpi-label">In flight</span>
+                <span class="ml-kpi-value">{{ trainingStats().inFlight | number }}</span>
+                <span class="kpi-hint">{{
+                  trainingStats().inFlight > 0
+                    ? 'queued or running now'
+                    : 'nothing queued or running'
+                }}</span>
               </div>
-              <div class="ml-kpi">
-                <span class="ml-kpi-label">Failed</span>
-                <span class="ml-kpi-value" [class.bad]="trainingStats().failed > 0">
-                  {{ trainingStats().failed | number }}
-                </span>
-              </div>
-              <div class="ml-kpi">
-                <span class="ml-kpi-label">Cancelled</span>
-                <span class="ml-kpi-value muted-val">{{ trainingStats().cancelled | number }}</span>
-              </div>
-              <div class="ml-kpi">
-                <span class="ml-kpi-label">In flight (queued + running)</span>
-                <span class="ml-kpi-value" [class.info]="trainingStats().inFlight > 0">
-                  {{ trainingStats().inFlight | number }}
-                </span>
-              </div>
-              <div class="ml-kpi">
-                <span class="ml-kpi-label">Success rate (of finished)</span>
-                <span
-                  class="ml-kpi-value"
-                  [class.good]="
-                    trainingStats().successRate !== null && trainingStats().successRate! >= 50
-                  "
-                  [class.bad]="
-                    trainingStats().successRate !== null && trainingStats().successRate! < 50
-                  "
-                >
+              <div
+                class="ml-kpi"
+                [class.tone-good]="
+                  trainingStats().successRate !== null && trainingStats().successRate! >= 50
+                "
+                [class.tone-bad]="
+                  trainingStats().successRate !== null && trainingStats().successRate! < 50
+                "
+              >
+                <span class="ml-kpi-label">Success rate</span>
+                <span class="ml-kpi-value">
                   {{
                     trainingStats().successRate !== null
                       ? trainingStats().successRate!.toFixed(1) + '%'
                       : '—'
                   }}
                 </span>
-              </div>
-              <div class="ml-kpi">
-                <span class="ml-kpi-label">Avg accuracy</span>
-                <span class="ml-kpi-value">
-                  {{
-                    trainingStats().avgAccuracy !== null
-                      ? trainingStats().avgAccuracy!.toFixed(1) + '%'
-                      : '—'
-                  }}
+                <span class="kpi-hint">
+                  {{ trainingStats().completed | number }} of
+                  {{ trainingStats().completed + trainingStats().failed | number }} finished runs
+                  passed
                 </span>
               </div>
-              <!-- Median, not mean: StartedAt is the queue time, so three runs
-                   that sat queued for ~3 months before completing made the mean
-                   "65h 0m" while the typical completed run takes ~2 minutes. -->
               <div
                 class="ml-kpi"
                 title="Median wall time of completed runs, queue time included (started → completed)"
@@ -751,143 +868,373 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
                       : '—'
                   }}
                 </span>
+                <span class="kpi-hint">completed runs, queue time included</span>
               </div>
             </div>
 
-            <!-- 3-col chart row -->
-            <div class="ml-charts">
+            <!-- Outcome mix + daily activity -->
+            <div class="tl-row tl-row-a">
+              <section class="mix-panel">
+                <header>
+                  <h3>Outcomes</h3>
+                  <p>What happened to each run in the window</p>
+                </header>
+                @if (trainingOutcomeMix().total > 0) {
+                  <div class="mix-body tl-mix-body">
+                    <div class="mix-headline">
+                      <span class="mix-big">{{ trainingOutcomeMix().total | number }}</span>
+                      <span class="muted">runs</span>
+                    </div>
+                    <div class="mix-stack" role="img" aria-label="Training run outcome mix">
+                      @for (s of trainingOutcomeMix().rows; track s.key) {
+                        @if (s.count > 0) {
+                          <span
+                            [style.flex]="s.count"
+                            [style.background]="s.color"
+                            [title]="s.label + ': ' + s.count"
+                          ></span>
+                        }
+                      }
+                    </div>
+                    <ul class="mix-rows">
+                      @for (s of trainingOutcomeMix().rows; track s.key) {
+                        <li [class.zero]="s.count === 0">
+                          <span class="dot" [style.background]="s.color"></span>
+                          <span>{{ s.label }}</span>
+                          <span class="mix-track"
+                            ><i
+                              [style.width.%]="(s.count / trainingOutcomeMix().total) * 100"
+                              [style.background]="s.color"
+                            ></i
+                          ></span>
+                          <span class="mix-count">{{ s.count | number }}</span>
+                          <span class="mix-pct">{{
+                            share(s.count, trainingOutcomeMix().total)
+                          }}</span>
+                        </li>
+                      }
+                    </ul>
+                    <p class="tl-note">
+                      Cancelled runs were superseded or stopped before producing a result; they are
+                      left out of the success rate.
+                    </p>
+                  </div>
+                } @else {
+                  <p class="muted mix-empty">Loading training analytics…</p>
+                }
+              </section>
               <app-chart-card
-                title="Status distribution"
-                subtitle="Share of runs by status in the window"
-                [options]="trainingStatusDonutOptions()"
-                height="240px"
-              />
-              <app-chart-card
-                title="Runs by symbol"
-                subtitle="Top 12 symbols by training-run count"
-                [options]="trainingBySymbolOptions()"
-                height="240px"
-              />
-              <app-chart-card
-                title="Activity (last 14 days)"
-                subtitle="Daily training-run starts"
+                title="Activity — last 14 days"
+                subtitle="Runs started per day (UTC), coloured by outcome"
                 [options]="trainingActivityOptions()"
-                height="240px"
+                height="268px"
               />
             </div>
 
-            <!-- 2-col: trigger types + recent runs -->
-            <div class="ml-board-row">
+            <!-- Why runs fail · by symbol · by trigger -->
+            <div class="tl-row tl-row-b">
               <section class="ml-board">
                 <header class="ml-board-head">
-                  <h3>By trigger type</h3>
+                  <h3>Why runs fail</h3>
                   <span class="muted"
-                    >Who fires these runs — manual ops vs automated drift / scheduled</span
+                    >{{ trainingStats().failed | number }} failed runs, by cause</span
                   >
                 </header>
-                @if (perTriggerBreakdown().length > 0) {
-                  <table class="ml-board-table">
-                    <thead>
-                      <tr>
-                        <th>Trigger</th>
-                        <th class="num">Runs</th>
-                        <th class="num">Completed</th>
-                        <th class="num">Failed</th>
-                        <th class="num">Success %</th>
-                        <th class="num">Avg accuracy</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (row of perTriggerBreakdown(); track row.trigger) {
-                        <tr>
-                          <td class="mono">{{ row.trigger }}</td>
-                          <td class="num mono">{{ row.runs | number }}</td>
-                          <td class="num mono">{{ row.completed | number }}</td>
-                          <td class="num mono" [class.loss]="row.failed > 0">{{ row.failed }}</td>
-                          <td
-                            class="num mono"
-                            [class.profit]="row.successPct !== null && row.successPct >= 50"
-                            [class.loss]="row.successPct !== null && row.successPct < 50"
-                          >
-                            {{ row.successPct !== null ? row.successPct.toFixed(1) + '%' : '—' }}
-                          </td>
-                          <td class="num mono">
-                            {{ row.avgAccuracy !== null ? row.avgAccuracy.toFixed(1) + '%' : '—' }}
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
+                @if (trainingFailureReasons().length > 0) {
+                  <ul class="tl-reasons">
+                    @for (f of trainingFailureReasons(); track f.title) {
+                      <li>
+                        <button
+                          type="button"
+                          class="tl-reason"
+                          (click)="openTrainingRunById(f.latestRunId)"
+                          title="Open the most recent run that failed this way"
+                        >
+                          <span class="tl-reason-top">
+                            <span class="tl-reason-title">{{ f.title }}</span>
+                            <span class="tl-reason-count"
+                              >{{ f.count | number }}
+                              <span class="muted">· {{ f.share.toFixed(0) }}%</span></span
+                            >
+                          </span>
+                          <span class="tl-bar"><i [style.width.%]="f.share"></i></span>
+                          @if (f.hint) {
+                            <span class="tl-reason-hint">{{ f.hint }}</span>
+                          }
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="board-empty">No failed runs in the window.</p>
                 }
               </section>
 
               <section class="ml-board">
                 <header class="ml-board-head">
-                  <h3>Recent runs</h3>
-                  <span class="muted">Last 8 starts — newest first</span>
+                  <h3>By symbol</h3>
+                  <span class="muted">Click a symbol to filter the run list</span>
                 </header>
-                @if (recentTrainingRuns().length > 0) {
-                  <table class="ml-board-table">
-                    <thead>
-                      <tr>
-                        <th>Symbol</th>
-                        <th>TF</th>
-                        <th>Status</th>
-                        <th class="num">Accuracy</th>
-                        <th>Started</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (r of recentTrainingRuns(); track r.id) {
-                        <tr (click)="onTrainingRunSelect(r)">
-                          <td class="mono">{{ r.symbol }}</td>
-                          <td class="mono">{{ r.timeframe }}</td>
-                          <td>
-                            <span class="ml-pill" [attr.data-status]="r.status">{{
-                              r.status
-                            }}</span>
-                          </td>
-                          <td class="num mono">
-                            {{
-                              r.directionAccuracy !== null
-                                ? (r.directionAccuracy * 100).toFixed(1) + '%'
-                                : '—'
-                            }}
-                          </td>
-                          <td class="mono">{{ r.startedAt | date: 'MMM d, HH:mm' }}</td>
+                @if (trainingSymbolRows().length > 0) {
+                  <div class="board-scroll">
+                    <table class="ml-board-table reg-table">
+                      <thead>
+                        <tr>
+                          <th>Symbol</th>
+                          <th class="num">Runs</th>
+                          <th>Outcomes</th>
+                          <th class="num">Success</th>
+                          <th class="num">Last run</th>
                         </tr>
-                      }
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        @for (s of trainingSymbolRows(); track s.symbol) {
+                          <tr
+                            tabindex="0"
+                            (click)="filterTrainingBySymbol(s.symbol)"
+                            (keydown.enter)="filterTrainingBySymbol(s.symbol)"
+                            [class.current-row]="trainingFilterSymbol() === s.symbol"
+                          >
+                            <td>
+                              <span class="sym">{{ s.symbol }}</span>
+                            </td>
+                            <td class="num strong">{{ s.runs | number }}</td>
+                            <td>
+                              <span
+                                class="tl-mini-stack"
+                                [title]="
+                                  s.completed +
+                                  ' completed · ' +
+                                  s.failed +
+                                  ' failed · ' +
+                                  s.cancelled +
+                                  ' cancelled' +
+                                  (s.inFlight ? ' · ' + s.inFlight + ' in flight' : '')
+                                "
+                              >
+                                @if (s.completed) {
+                                  <i class="c" [style.flex]="s.completed"></i>
+                                }
+                                @if (s.failed) {
+                                  <i class="f" [style.flex]="s.failed"></i>
+                                }
+                                @if (s.cancelled) {
+                                  <i class="x" [style.flex]="s.cancelled"></i>
+                                }
+                                @if (s.inFlight) {
+                                  <i class="r" [style.flex]="s.inFlight"></i>
+                                }
+                              </span>
+                            </td>
+                            <td
+                              class="num"
+                              [class.profit]="s.successPct !== null && s.successPct >= 50"
+                              [class.loss]="s.successPct !== null && s.successPct < 50"
+                              [class.zero]="s.successPct === null"
+                            >
+                              {{ s.successPct !== null ? s.successPct.toFixed(0) + '%' : '—' }}
+                            </td>
+                            <td class="num muted-cell">
+                              {{ s.lastStartedAt ? (s.lastStartedAt | date: 'MMM d') : '—' }}
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                  @if (trainingSymbolRowsAll().length > trainingSymbolRows().length) {
+                    <button
+                      type="button"
+                      class="tl-more"
+                      (click)="showAllTrainingSymbols.set(true)"
+                    >
+                      Show all {{ trainingSymbolRowsAll().length }} symbols
+                    </button>
+                  }
+                } @else {
+                  <p class="board-empty">Loading training analytics…</p>
+                }
+              </section>
+
+              <section class="ml-board">
+                <header class="ml-board-head">
+                  <h3>By trigger</h3>
+                  <span class="muted">What started the runs</span>
+                </header>
+                @if (perTriggerBreakdown().length > 0) {
+                  <div class="board-scroll">
+                    <table class="ml-board-table reg-table">
+                      <thead>
+                        <tr>
+                          <th>Trigger</th>
+                          <th class="num">Runs</th>
+                          <th class="num">Failed</th>
+                          <th class="num">Success</th>
+                          <th class="num" title="Average direction accuracy">Avg acc.</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (row of perTriggerBreakdown(); track row.trigger) {
+                          <tr class="static">
+                            <td [title]="triggerMeta(row.trigger).help">
+                              <span
+                                class="ml-pill"
+                                [style.background]="triggerMeta(row.trigger).bg"
+                                [style.color]="triggerMeta(row.trigger).color"
+                                >{{ triggerMeta(row.trigger).label }}</span
+                              >
+                            </td>
+                            <td class="num strong">{{ row.runs | number }}</td>
+                            <td
+                              class="num"
+                              [class.loss]="row.failed > 0"
+                              [class.zero]="row.failed === 0"
+                            >
+                              {{ row.failed | number }}
+                            </td>
+                            <td
+                              class="num"
+                              [class.profit]="row.successPct !== null && row.successPct >= 50"
+                              [class.loss]="row.successPct !== null && row.successPct < 50"
+                              [class.zero]="row.successPct === null"
+                            >
+                              {{ row.successPct !== null ? row.successPct.toFixed(0) + '%' : '—' }}
+                            </td>
+                            <td class="num" [class.zero]="row.avgAccuracy === null">
+                              {{
+                                row.avgAccuracy !== null ? row.avgAccuracy.toFixed(1) + '%' : '—'
+                              }}
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                } @else {
+                  <p class="board-empty">Loading training analytics…</p>
                 }
               </section>
             </div>
 
-            <!-- All training runs — paged grid in its own card -->
+            <!-- All training runs — server-paged, with the engine's own filters -->
             <section class="ml-board">
               <header class="ml-board-head">
-                <h3>All training runs</h3>
-                <span class="muted">Server-paged — click any row for diagnostics</span>
+                <h3>All runs</h3>
+                <span class="muted">Newest first — click a row for diagnostics</span>
               </header>
+              <div class="filter-bar tl-filters">
+                <div class="tl-chips" role="group" aria-label="Filter by status">
+                  @for (c of trainingStatusChips; track c.value) {
+                    <button
+                      type="button"
+                      class="tl-chip"
+                      [class.on]="trainingFilterStatus() === c.value"
+                      [attr.aria-pressed]="trainingFilterStatus() === c.value"
+                      (click)="setTrainingFilter('status', c.value)"
+                    >
+                      @if (c.color) {
+                        <span class="dot" [style.background]="c.color"></span>
+                      }
+                      {{ c.label }}
+                    </button>
+                  }
+                </div>
+                <label class="fb-field">
+                  <span class="fb-label">Symbol</span>
+                  <select
+                    class="filter-select"
+                    [ngModel]="trainingFilterSymbol()"
+                    (ngModelChange)="setTrainingFilter('symbol', $event)"
+                  >
+                    <option value="">All symbols</option>
+                    @for (s of trainingSymbolRowsAll(); track s.symbol) {
+                      <option [value]="s.symbol">{{ s.symbol }}</option>
+                    }
+                  </select>
+                </label>
+                <label class="fb-field">
+                  <span class="fb-label">Timeframe</span>
+                  <select
+                    class="filter-select"
+                    [ngModel]="trainingFilterTimeframe()"
+                    (ngModelChange)="setTrainingFilter('timeframe', $event)"
+                  >
+                    <option value="">All</option>
+                    @for (tf of trainingTimeframes; track tf) {
+                      <option [value]="tf">{{ tf }}</option>
+                    }
+                  </select>
+                </label>
+                @if (
+                  trainingFilterStatus() || trainingFilterSymbol() || trainingFilterTimeframe()
+                ) {
+                  <button class="btn btn-ghost fb-clear" (click)="clearTrainingFilters()">
+                    Clear filters
+                  </button>
+                }
+              </div>
               <app-data-table
                 #trainingTable
                 [columnDefs]="trainingColumns"
                 [fetchData]="fetchTrainingRuns"
+                [searchable]="false"
+                emptyTitle="No training runs"
+                emptyDescription="Nothing matches these filters."
                 (rowClick)="onTrainingRunSelect($event)"
               />
             </section>
 
+            <!-- Run detail — slide-over drawer, so the list stays where it was -->
             @if (selectedTrainingRun(); as run) {
-              <div #runDetail class="run-detail mt-6">
-                <header class="run-head">
-                  <h3>Run #{{ run.id }} — {{ run.symbol }} / {{ run.timeframe }}</h3>
-                  <div class="run-head-actions">
-                    <span class="pill" [attr.data-status]="run.status">{{ run.status }}</span>
-                    @if (isPolling()) {
-                      <span class="live-pill" title="Auto-refreshing every 5s">
-                        <span class="live-dot"></span> Live
-                      </span>
-                    }
+              <div class="overlay tl-overlay" role="presentation" (click)="onTrainingRunDeselect()">
+                <aside
+                  class="tl-drawer"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="tl-drawer-title"
+                  appModalA11y
+                  (dismiss)="onTrainingRunDeselect()"
+                  (click)="$event.stopPropagation()"
+                  (keydown)="$event.stopPropagation()"
+                >
+                  <header class="tl-drawer-head">
+                    <div class="tl-drawer-title">
+                      <span class="tl-kicker">Training run #{{ run.id }}</span>
+                      <h2 id="tl-drawer-title">
+                        {{ run.symbol ?? '—' }} <span class="tl-tf">{{ run.timeframe }}</span>
+                      </h2>
+                      <div class="tl-pills">
+                        <span class="ml-pill with-dot" [attr.data-status]="run.status">{{
+                          run.status
+                        }}</span>
+                        <span
+                          class="ml-pill"
+                          [style.background]="triggerMeta(run.triggerType).bg"
+                          [style.color]="triggerMeta(run.triggerType).color"
+                          [title]="triggerMeta(run.triggerType).help"
+                          >{{ triggerMeta(run.triggerType).label }}</span
+                        >
+                        @if (run.learnerArchitecture) {
+                          <span class="ml-pill">{{ run.learnerArchitecture }}</span>
+                        }
+                        @if (isPolling()) {
+                          <span class="live-pill" title="Auto-refreshing every 5s">
+                            <span class="live-dot"></span> Live
+                          </span>
+                        }
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      class="tl-close"
+                      (click)="onTrainingRunDeselect()"
+                      aria-label="Close"
+                    >
+                      ×
+                    </button>
+                  </header>
+
+                  <div class="tl-actions">
                     <button
                       type="button"
                       class="btn btn-secondary btn-xs"
@@ -907,291 +1254,113 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
                         {{ cancellingRun() ? 'Cancelling…' : 'Cancel run' }}
                       </button>
                     }
-                    <button
-                      type="button"
-                      class="btn btn-link btn-xs"
-                      (click)="onTrainingRunDeselect()"
-                      title="Close detail panel"
-                    >
-                      Close
-                    </button>
                   </div>
-                </header>
 
-                @if (isInFlight()) {
-                  <section class="run-progress" aria-live="polite">
-                    <div class="run-progress-stats">
-                      <div class="run-progress-stat">
-                        <span class="run-progress-label">{{ phaseLabel() }}</span>
-                        <span class="run-progress-value">{{ formatDuration(elapsedMs()) }}</span>
-                      </div>
-                      @if (queueWaitMs() !== null) {
+                  @if (isInFlight()) {
+                    <section class="run-progress" aria-live="polite">
+                      <div class="run-progress-stats">
                         <div class="run-progress-stat">
-                          <span class="run-progress-label">Queue wait</span>
+                          <span class="run-progress-label">{{ phaseLabel() }}</span>
+                          <span class="run-progress-value">{{ formatDuration(elapsedMs()) }}</span>
+                        </div>
+                        @if (queueWaitMs() !== null) {
+                          <div class="run-progress-stat">
+                            <span class="run-progress-label">Queue wait</span>
+                            <span class="run-progress-value">{{
+                              formatDuration(queueWaitMs() ?? 0)
+                            }}</span>
+                          </div>
+                        }
+                        <div class="run-progress-stat">
+                          <span class="run-progress-label">Attempt</span>
                           <span class="run-progress-value">{{
-                            formatDuration(queueWaitMs() ?? 0)
+                            diagnostics()?.attemptCount ?? 1
                           }}</span>
                         </div>
-                      }
-                      <div class="run-progress-stat">
-                        <span class="run-progress-label">Attempt</span>
-                        <span class="run-progress-value">{{
-                          diagnostics()?.attemptCount ?? 1
-                        }}</span>
+                        @if (run.totalSamples > 0) {
+                          <div class="run-progress-stat">
+                            <span class="run-progress-label">Samples</span>
+                            <span class="run-progress-value">{{ run.totalSamples | number }}</span>
+                          </div>
+                        }
                       </div>
-                      @if (run.totalSamples > 0) {
-                        <div class="run-progress-stat">
-                          <span class="run-progress-label">Samples</span>
-                          <span class="run-progress-value">{{ run.totalSamples | number }}</span>
-                        </div>
-                      }
-                    </div>
-                    <div
-                      class="progress-indeterminate"
-                      [attr.aria-label]="phaseLabel() + ' — ' + formatDuration(elapsedMs())"
-                    >
-                      <div class="progress-indeterminate-bar"></div>
-                    </div>
-                  </section>
-                }
-
-                <dl class="run-info">
-                  <div>
-                    <dt>Status</dt>
-                    <dd>{{ run.status }}</dd>
-                  </div>
-                  <div>
-                    <dt>Trigger</dt>
-                    <dd>{{ run.triggerType }}</dd>
-                  </div>
-                  <div>
-                    <dt>Samples</dt>
-                    <dd>{{ run.totalSamples | number }}</dd>
-                  </div>
-                  <div>
-                    <dt>Direction Acc</dt>
-                    <dd>
-                      {{
-                        run.directionAccuracy !== null
-                          ? (run.directionAccuracy * 100).toFixed(2) + '%'
-                          : '—'
-                      }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Magnitude RMSE</dt>
-                    <dd>{{ run.magnitudeRMSE !== null ? run.magnitudeRMSE.toFixed(4) : '—' }}</dd>
-                  </div>
-                  <div>
-                    <dt>From</dt>
-                    <dd>{{ run.fromDate | date: 'MMM d, yyyy' }}</dd>
-                  </div>
-                  <div>
-                    <dt>To</dt>
-                    <dd>{{ run.toDate | date: 'MMM d, yyyy' }}</dd>
-                  </div>
-                  <div>
-                    <dt>Started</dt>
-                    <dd>{{ run.startedAt | date: 'MMM d, HH:mm' }}</dd>
-                  </div>
-                  <div>
-                    <dt>Completed</dt>
-                    <dd>{{ run.completedAt ? (run.completedAt | date: 'MMM d, HH:mm') : '—' }}</dd>
-                  </div>
-                  @if (run.mlModelId) {
-                    <div>
-                      <dt>Produced Model</dt>
-                      <dd>#{{ run.mlModelId }}</dd>
-                    </div>
-                  }
-                </dl>
-                @if (run.errorMessage) {
-                  <div class="run-error"><strong>Error:</strong> {{ run.errorMessage }}</div>
-                }
-                @if (loadingDiagnostics()) {
-                  <p class="muted small mt-4">Loading diagnostics…</p>
-                } @else if (diagnostics()) {
-                  @if (diagnostics(); as d) {
-                    <section class="diagnostics mt-6">
-                      <h4>Diagnostics</h4>
-
-                      <div class="diag-grid">
-                        <div class="diag-card">
-                          <h5>Evaluation metrics</h5>
-                          <dl>
-                            <div>
-                              <dt>F1 score</dt>
-                              <dd>
-                                {{ d.f1Score !== null ? (d.f1Score | number: '1.4-4') : '—' }}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Brier score</dt>
-                              <dd>
-                                {{ d.brierScore !== null ? (d.brierScore | number: '1.4-4') : '—' }}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Sharpe ratio</dt>
-                              <dd>
-                                {{
-                                  d.sharpeRatio !== null ? (d.sharpeRatio | number: '1.3-3') : '—'
-                                }}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Expected value</dt>
-                              <dd>
-                                {{
-                                  d.expectedValue !== null
-                                    ? (d.expectedValue | number: '1.4-4')
-                                    : '—'
-                                }}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Abstention rate</dt>
-                              <dd>
-                                {{
-                                  d.abstentionRate !== null
-                                    ? (d.abstentionRate * 100 | number: '1.1-1') + '%'
-                                    : '—'
-                                }}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Abstention precision</dt>
-                              <dd>
-                                {{
-                                  d.abstentionPrecision !== null
-                                    ? (d.abstentionPrecision * 100 | number: '1.1-1') + '%'
-                                    : '—'
-                                }}
-                              </dd>
-                            </div>
-                          </dl>
-                        </div>
-
-                        <div class="diag-card">
-                          <h5>Architecture &amp; budget</h5>
-                          <dl>
-                            <div>
-                              <dt>Architecture</dt>
-                              <dd>{{ d.learnerArchitecture }}</dd>
-                            </div>
-                            <div>
-                              <dt>Priority</dt>
-                              <dd>{{ d.priority }}</dd>
-                            </div>
-                            <div>
-                              <dt>Training time</dt>
-                              <dd>
-                                {{
-                                  d.trainingDurationMs !== null
-                                    ? (d.trainingDurationMs | number) + ' ms'
-                                    : '—'
-                                }}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Attempt</dt>
-                              <dd>{{ d.attemptCount }}</dd>
-                            </div>
-                            <div>
-                              <dt>Picked up</dt>
-                              <dd>
-                                {{ d.pickedUpAt ? (d.pickedUpAt | date: 'MMM d, HH:mm:ss') : '—' }}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>Label imbalance</dt>
-                              <dd>
-                                {{
-                                  d.labelImbalanceRatio !== null
-                                    ? (d.labelImbalanceRatio * 100 | number: '1.1-1') + '%'
-                                    : '—'
-                                }}
-                              </dd>
-                            </div>
-                          </dl>
-                        </div>
-
-                        <div class="diag-card">
-                          <h5>Drift trigger</h5>
-                          @if (d.driftTriggerType) {
-                            <dl>
-                              <div>
-                                <dt>Trigger</dt>
-                                <dd>{{ d.driftTriggerType }}</dd>
-                              </div>
-                            </dl>
-                            @if (d.driftMetadataJson) {
-                              <pre class="json">{{ formatJson(d.driftMetadataJson) }}</pre>
-                            }
-                          } @else {
-                            <p class="muted small">
-                              Run was scheduled or manual — no drift trigger.
-                            </p>
-                          }
-                        </div>
-
-                        <div class="diag-card">
-                          <h5>Reproducibility</h5>
-                          <dl>
-                            <div>
-                              <dt>Dataset hash</dt>
-                              <dd class="mono">{{ d.datasetHash || '—' }}</dd>
-                            </div>
-                            <div>
-                              <dt>Candle range</dt>
-                              <dd>
-                                {{
-                                  d.candleIdRangeStart !== null
-                                    ? d.candleIdRangeStart + ' → ' + d.candleIdRangeEnd
-                                    : '—'
-                                }}
-                              </dd>
-                            </div>
-                          </dl>
-                        </div>
+                      <div
+                        class="progress-indeterminate"
+                        [attr.aria-label]="phaseLabel() + ' — ' + formatDuration(elapsedMs())"
+                      >
+                        <div class="progress-indeterminate-bar"></div>
                       </div>
-
-                      @if (trainingFlagBadges(d).length > 0) {
-                        <div class="flag-row">
-                          <span class="flag-label">Training techniques applied:</span>
-                          @for (flag of trainingFlagBadges(d); track flag) {
-                            <span class="flag-pill">{{ flag }}</span>
-                          }
-                        </div>
-                      }
-
-                      <details class="diag-details">
-                        <summary>Hyperparameter config</summary>
-                        <pre class="json">{{
-                          d.hyperparamConfigJson
-                            ? formatJson(d.hyperparamConfigJson)
-                            : '— not provided —'
-                        }}</pre>
-                      </details>
-                      <details class="diag-details">
-                        <summary>Training-dataset stats</summary>
-                        <pre class="json">{{
-                          d.trainingDatasetStatsJson
-                            ? formatJson(d.trainingDatasetStatsJson)
-                            : '— not provided —'
-                        }}</pre>
-                      </details>
-                      <details class="diag-details">
-                        <summary>Cross-validation fold scores</summary>
-                        <pre class="json">{{
-                          d.cvFoldScoresJson ? formatJson(d.cvFoldScoresJson) : '— not provided —'
-                        }}</pre>
-                      </details>
                     </section>
                   }
-                } @else {
-                  <p class="muted small mt-4">Diagnostics could not be loaded for this run.</p>
-                }
+
+                  @if (run.errorMessage) {
+                    @let cause = classifyFailure(run.errorMessage);
+                    <section class="tl-error" role="note">
+                      <span class="tl-error-title">{{ cause.title }}</span>
+                      @if (cause.hint) {
+                        <span class="tl-error-hint">{{ cause.hint }}</span>
+                      }
+                      <code class="tl-error-raw">{{ run.errorMessage }}</code>
+                    </section>
+                  }
+
+                  <dl class="tl-facts">
+                    <div>
+                      <dt>Direction accuracy</dt>
+                      <dd class="tl-big">
+                        {{
+                          run.directionAccuracy !== null
+                            ? (run.directionAccuracy * 100).toFixed(2) + '%'
+                            : '—'
+                        }}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Magnitude RMSE</dt>
+                      <dd class="tl-big">
+                        {{ run.magnitudeRMSE !== null ? run.magnitudeRMSE.toFixed(4) : '—' }}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Samples</dt>
+                      <dd>{{ run.totalSamples | number }}</dd>
+                    </div>
+                    <div>
+                      <dt>Produced model</dt>
+                      <dd>{{ run.mlModelId ? '#' + run.mlModelId : 'None' }}</dd>
+                    </div>
+                    <div class="full">
+                      <dt>Training data window</dt>
+                      <dd>
+                        {{ run.fromDate | date: 'MMM d, yyyy' }} →
+                        {{ run.toDate | date: 'MMM d, yyyy' }}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Started</dt>
+                      <dd>{{ run.startedAt | date: 'MMM d, yyyy HH:mm' }}</dd>
+                    </div>
+                    <div>
+                      <dt>Finished</dt>
+                      <dd>
+                        @if (run.completedAt) {
+                          {{ run.completedAt | date: 'MMM d, HH:mm' }}
+                          <span class="muted">({{ formatDuration(runDurationMs(run)) }})</span>
+                        } @else {
+                          —
+                        }
+                      </dd>
+                    </div>
+                  </dl>
+
+                  @if (loadingDiagnostics() && !diagnostics()) {
+                    <p class="muted small">Loading diagnostics…</p>
+                  } @else if (diagnostics(); as d) {
+                    <app-ml-training-diagnostics [diagnostics]="d" />
+                  } @else if (!loadingDiagnostics()) {
+                    <p class="muted small">Diagnostics could not be loaded for this run.</p>
+                  }
+                </aside>
               </div>
             }
 
@@ -1563,79 +1732,7 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
             </div>
 
             <!-- Per-architecture leaderboard -->
-            <section class="arch-board">
-              <header class="arch-board-head">
-                <h3>Per-architecture leaderboard</h3>
-                <span class="muted small">
-                  Sortable by total models · default order: most models first
-                </span>
-              </header>
-              <div class="arch-board-scroll">
-                <table class="arch-table sticky">
-                  <thead>
-                    <tr>
-                      <th>Architecture</th>
-                      <th class="num">Total</th>
-                      <th class="num">Active</th>
-                      <th class="num">Training</th>
-                      <th class="num">Superseded</th>
-                      <th class="num">Failed</th>
-                      <th class="num">Activation %</th>
-                      <th class="num">Avg accuracy</th>
-                      <th class="num">Median accuracy</th>
-                      <th class="num">Best accuracy</th>
-                      <th class="num">Avg RMSE</th>
-                      <th class="num">Total samples</th>
-                      <th class="num">Latest trained</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (row of archLeaderboard(); track row.architecture) {
-                      <tr>
-                        <td class="mono">
-                          <span class="arch-dot" [style.background]="row.color"></span>
-                          {{ row.architecture }}
-                        </td>
-                        <td class="num mono">{{ row.count | number }}</td>
-                        <td class="num mono" [class.good]="row.active > 0">{{ row.active }}</td>
-                        <td class="num mono">{{ row.training }}</td>
-                        <td class="num mono muted">{{ row.superseded }}</td>
-                        <td class="num mono" [class.bad]="row.failed > 0">
-                          {{ row.failed }}
-                        </td>
-                        <td class="num mono" [class.good]="row.activationRate >= 0.05">
-                          {{ formatPct(row.activationRate) }}
-                        </td>
-                        <td
-                          class="num mono"
-                          [class.good]="row.accuracies.length > 0 && row.avgAccuracy >= 0.55"
-                          [class.warn]="row.accuracies.length > 0 && row.avgAccuracy < 0.52"
-                        >
-                          {{ row.accuracies.length > 0 ? formatPct(row.avgAccuracy) : '—' }}
-                        </td>
-                        <td class="num mono">
-                          {{ row.accuracies.length > 0 ? formatPct(row.medianAccuracy) : '—' }}
-                        </td>
-                        <td class="num mono" [class.good]="row.accuracies.length > 0">
-                          {{ row.accuracies.length > 0 ? formatPct(row.bestAccuracy) : '—' }}
-                        </td>
-                        <td class="num mono">
-                          {{ row.avgRMSE > 0 ? row.avgRMSE.toFixed(3) : '—' }}
-                        </td>
-                        <td class="num mono muted">
-                          {{ row.totalSamples | number }}
-                        </td>
-                        <td class="muted">
-                          {{
-                            row.latestTrainedAt ? (row.latestTrainedAt | date: 'MMM d, HH:mm') : '—'
-                          }}
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            <app-ml-arch-leaderboard [rows]="archLeaderboard()" />
 
             @if (archAnalyticsRows().length === 0) {
               <div class="empty-arch">
@@ -2006,10 +2103,82 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
                    charts and an empty grid. Tests are engine-initiated (the
                    arbiter starts one when a challenger is ready), so there is
                    no Start button to offer here. -->
-              <app-empty-state
-                title="No signal A/B tests yet"
-                description="The engine starts a signal-level A/B test when a challenger model is ready to be measured against the champion on live signals. Nothing has been started so far."
+              <app-feature-state
+                title="Signal-level A/B tests"
+                summary="When a challenger model beats the champion in shadow evaluation (Shadow Arena), the engine splits live signals between the two and compares their real P&L with a sequential test before promoting. No test has started because no challenger has passed the shadow stage yet."
+                [kind]="abSwitch() === false ? 'off' : 'waiting'"
+                [stateLabel]="abSwitch() === false ? 'Off' : 'On · waiting for a challenger'"
+                switchKey="AbTest:Enabled"
+                [detail]="abDetail()"
+                [requirements]="abRequirements()"
+                [links]="[
+                  { label: 'Training queue', route: '/ml-models/training-queue' },
+                  { label: 'Overfit watchlist', route: '/ml-models/overfit-watchlist' },
+                ]"
               />
+
+              <!-- The path a model takes to an A/B test, with today's real counts at each step. -->
+              <div class="ml-kpis ab-funnel">
+                <div class="ml-kpi">
+                  <span class="ml-kpi-label">1 · Training runs recorded</span>
+                  <span class="ml-kpi-value">{{ trainingsTotal() | number }}</span>
+                </div>
+                <div class="ml-kpi">
+                  <span class="ml-kpi-label">2 · Active models (champions)</span>
+                  <span class="ml-kpi-value">{{ activeModelCount() | number }}</span>
+                </div>
+                <div class="ml-kpi">
+                  <span class="ml-kpi-label">3 · Shadow evaluations</span>
+                  <span class="ml-kpi-value">{{ shadowTotal() | number }}</span>
+                </div>
+                <div class="ml-kpi">
+                  <span class="ml-kpi-label">4 · Challengers promoted</span>
+                  <span class="ml-kpi-value" [class.good]="shadowStats().promoted > 0">{{
+                    shadowStats().promoted | number
+                  }}</span>
+                </div>
+                <div class="ml-kpi">
+                  <span class="ml-kpi-label">5 · Signal A/B tests</span>
+                  <span class="ml-kpi-value">{{ abTotal() | number }}</span>
+                </div>
+              </div>
+
+              @if (abShadowWeeks().length) {
+                <app-chart-card
+                  title="Shadow evaluations by week"
+                  subtitle="Each evaluation that promotes a challenger starts an A/B test here. Bars split by how the evaluation ended."
+                  [options]="abShadowChart()"
+                  height="260px"
+                />
+              }
+
+              @if (abShadowPairs().length) {
+                <div class="ab-pairs">
+                  <h4>Shadow evaluations by pair</h4>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Pair</th>
+                        <th class="num">Evaluations</th>
+                        <th class="num">Promoted</th>
+                        <th>Latest</th>
+                        <th>Most common ending</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (p of abShadowPairs(); track p.pair) {
+                        <tr>
+                          <td class="mono">{{ p.pair }}</td>
+                          <td class="num">{{ p.count | number }}</td>
+                          <td class="num">{{ p.promoted | number }}</td>
+                          <td>{{ p.latest | date: 'd MMM y' }}</td>
+                          <td class="reason-cell">{{ p.topReason }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
             } @else {
               <div class="ml-kpis">
                 <div class="ml-kpi">
@@ -2214,88 +2383,7 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
               </section>
 
               @if (selectedAb(); as t) {
-                <div class="ab-detail mt-6">
-                  <header class="ab-head">
-                    <h4>Test #{{ t.id }} — {{ t.symbol }} / {{ t.timeframe }}</h4>
-                    <span class="pill" [attr.data-status]="t.status">{{ t.status }}</span>
-                  </header>
-                  <div class="ab-grid">
-                    <div class="ab-side champion">
-                      <h5>Champion (#{{ t.championModelId }})</h5>
-                      <dl>
-                        <div>
-                          <dt>P&L</dt>
-                          <dd
-                            class="mono"
-                            [class.profit]="t.championPnl > 0"
-                            [class.loss]="t.championPnl < 0"
-                          >
-                            {{ t.championPnl | number: '1.2-2' }}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Win Rate</dt>
-                          <dd class="mono">{{ t.championWinRate * 100 | number: '1.1-1' }}%</dd>
-                        </div>
-                      </dl>
-                    </div>
-                    <div class="ab-side challenger">
-                      <h5>Challenger (#{{ t.challengerModelId }})</h5>
-                      <dl>
-                        <div>
-                          <dt>P&L</dt>
-                          <dd
-                            class="mono"
-                            [class.profit]="t.challengerPnl > 0"
-                            [class.loss]="t.challengerPnl < 0"
-                          >
-                            {{ t.challengerPnl | number: '1.2-2' }}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Win Rate</dt>
-                          <dd class="mono">{{ t.challengerWinRate * 100 | number: '1.1-1' }}%</dd>
-                        </div>
-                      </dl>
-                    </div>
-                  </div>
-                  <dl class="ab-stats">
-                    <div>
-                      <dt>Samples</dt>
-                      <dd class="mono">{{ t.sampleSize | number }}</dd>
-                    </div>
-                    <div>
-                      <dt>SPRT LLR</dt>
-                      <dd class="mono">
-                        {{
-                          t.sprtLogLikelihoodRatio !== null
-                            ? (t.sprtLogLikelihoodRatio | number: '1.3-3')
-                            : '—'
-                        }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>p-value</dt>
-                      <dd class="mono">
-                        {{ t.pValue !== null ? (t.pValue | number: '1.4-4') : '—' }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Started</dt>
-                      <dd>{{ t.startedAt | date: 'MMM d, HH:mm' }}</dd>
-                    </div>
-                    <div>
-                      <dt>Completed</dt>
-                      <dd>{{ t.completedAt ? (t.completedAt | date: 'MMM d, HH:mm') : '—' }}</dd>
-                    </div>
-                    @if (t.decision) {
-                      <div class="full">
-                        <dt>Decision</dt>
-                        <dd>{{ t.decision }}</dd>
-                      </div>
-                    }
-                  </dl>
-                </div>
+                <app-ml-ab-test-detail [test]="t" />
               }
             }
           </div>
@@ -2615,91 +2703,6 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
           grid-template-columns: 1fr;
         }
       }
-      .arch-board {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        overflow: hidden;
-      }
-      .arch-board-head {
-        display: flex;
-        align-items: baseline;
-        gap: var(--space-3);
-        padding: var(--space-3) var(--space-4);
-        border-bottom: 1px solid var(--border);
-      }
-      .arch-board-head h3 {
-        margin: 0;
-        font-size: var(--text-sm);
-        font-weight: var(--font-semibold);
-      }
-      .arch-board-scroll {
-        max-height: 540px;
-        overflow-x: auto;
-        overflow-y: auto;
-      }
-      /* Thirteen nowrap columns need ~1,100px; below that the wrapper scrolls
-         sideways instead of the card clipping the last columns. */
-      table.arch-table {
-        width: 100%;
-        min-width: 1120px;
-        border-collapse: collapse;
-      }
-      table.arch-table th,
-      table.arch-table td {
-        padding: 8px var(--space-3);
-        text-align: left;
-        border-bottom: 1px solid var(--border);
-        font-size: var(--text-xs);
-        white-space: nowrap;
-      }
-      table.arch-table thead th {
-        background: var(--bg-tertiary);
-        color: var(--text-secondary);
-        font-size: 10.5px;
-        font-weight: var(--font-semibold);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-      table.arch-table.sticky thead th {
-        position: sticky;
-        top: 0;
-        z-index: 1;
-      }
-      table.arch-table tbody tr:last-child td {
-        border-bottom: none;
-      }
-      table.arch-table tbody tr:hover {
-        background: var(--bg-tertiary);
-      }
-      table.arch-table th.num,
-      table.arch-table td.num {
-        text-align: right;
-        font-variant-numeric: tabular-nums;
-      }
-      table.arch-table td.mono {
-        font-family: 'SF Mono', 'Menlo', monospace;
-      }
-      table.arch-table td.muted {
-        color: var(--text-tertiary);
-      }
-      table.arch-table td.good {
-        color: var(--profit);
-      }
-      table.arch-table td.warn {
-        color: #c93400;
-      }
-      table.arch-table td.bad {
-        color: var(--loss);
-      }
-      .arch-dot {
-        display: inline-block;
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        margin-right: 6px;
-        vertical-align: middle;
-      }
       .empty-arch {
         background: var(--bg-secondary);
         border: 1px dashed var(--border);
@@ -2708,227 +2711,6 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
         text-align: center;
         font-size: var(--text-sm);
         color: var(--text-secondary);
-      }
-
-      /* ML Models density additions — registry tab */
-      .ml-kpis {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: var(--space-2);
-      }
-      @media (max-width: 720px) {
-        .ml-kpis {
-          grid-template-columns: repeat(2, 1fr);
-        }
-      }
-      .ml-kpi {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        padding: var(--space-3) var(--space-4);
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        min-height: 68px;
-      }
-      .ml-kpi-label {
-        font-size: 10px;
-        font-weight: var(--font-semibold);
-        color: var(--text-tertiary);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      /* Values sit on a shared baseline across the row even if a label wraps. */
-      .ml-kpi-value {
-        margin-top: auto;
-        font-size: var(--text-xl);
-        font-weight: var(--font-semibold);
-        color: var(--text-primary);
-        font-variant-numeric: tabular-nums;
-      }
-      .ml-kpi-value.good {
-        color: var(--profit);
-      }
-      .ml-kpi-value.bad {
-        color: var(--loss);
-      }
-      .ml-kpi-value.warn-val {
-        color: #c93400;
-      }
-      .ml-kpi-value.info {
-        color: var(--accent);
-      }
-      .ml-kpi-value.muted-val {
-        color: var(--text-tertiary);
-      }
-
-      .notice {
-        padding: var(--space-3) var(--space-4);
-        border-radius: var(--radius-md);
-        font-size: var(--text-sm);
-        line-height: 1.4;
-      }
-      .notice.warn {
-        background: rgba(255, 149, 0, 0.1);
-        border: 1px solid rgba(255, 149, 0, 0.36);
-        color: #c93400;
-      }
-
-      .ml-charts {
-        display: grid;
-        grid-template-columns: 1fr 1.4fr 1.2fr;
-        gap: var(--space-3);
-        align-items: start;
-      }
-      @media (max-width: 1100px) {
-        .ml-charts {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      /* start-aligned so a one-sentence panel does not stretch to the height
-         of the table beside it */
-      .ml-board-row {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: var(--space-3);
-        align-items: start;
-      }
-      @media (max-width: 1100px) {
-        .ml-board-row {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      .ml-board {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        overflow: hidden;
-      }
-      .ml-board-head {
-        display: flex;
-        align-items: baseline;
-        gap: var(--space-3);
-        padding: var(--space-3) var(--space-4);
-        border-bottom: 1px solid var(--border);
-      }
-      .ml-board-head h3 {
-        margin: 0;
-        font-size: var(--text-sm);
-        font-weight: var(--font-semibold);
-      }
-      .ml-board-head .muted {
-        color: var(--text-tertiary);
-        font-size: var(--text-xs);
-      }
-      .ml-board-table {
-        width: 100%;
-        border-collapse: collapse;
-      }
-      .ml-board-table th,
-      .ml-board-table td {
-        padding: 8px var(--space-3);
-        text-align: left;
-        border-bottom: 1px solid var(--border);
-        font-size: var(--text-xs);
-      }
-      .ml-board-table tbody tr:last-child td {
-        border-bottom: none;
-      }
-      .ml-board-table tbody tr {
-        cursor: pointer;
-        transition: background 0.1s;
-      }
-      .ml-board-table tbody tr:hover {
-        background: var(--bg-tertiary);
-      }
-      .ml-board-table th {
-        background: var(--bg-tertiary);
-        color: var(--text-secondary);
-        font-size: 10.5px;
-        font-weight: var(--font-semibold);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-      .ml-board-table th.num,
-      .ml-board-table td.num {
-        text-align: right;
-        font-variant-numeric: tabular-nums;
-      }
-      .ml-board-table .mono {
-        font-family: 'SF Mono', 'Fira Code', monospace;
-      }
-      .ml-board-table .trunc {
-        max-width: 110px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .ml-board-table .profit {
-        color: var(--profit);
-      }
-      .ml-board-table .loss {
-        color: var(--loss);
-      }
-
-      .ml-pill {
-        display: inline-flex;
-        padding: 2px 8px;
-        border-radius: var(--radius-full);
-        font-size: 10.5px;
-        font-weight: var(--font-semibold);
-        background: var(--bg-tertiary);
-        color: var(--text-secondary);
-      }
-      .ml-pill[data-status='Active'],
-      .ml-pill.on {
-        background: rgba(52, 199, 89, 0.14);
-        color: #248a3d;
-      }
-      .ml-pill[data-status='Training'] {
-        background: rgba(0, 113, 227, 0.12);
-        color: #0040dd;
-      }
-      .ml-pill[data-status='Failed'] {
-        background: rgba(255, 59, 48, 0.14);
-        color: #d70015;
-      }
-      .ml-pill[data-status='Superseded'] {
-        background: rgba(142, 142, 147, 0.14);
-        color: #636366;
-      }
-      .ml-pill[data-status='Running'],
-      .ml-pill[data-status='Processing'] {
-        background: rgba(0, 113, 227, 0.12);
-        color: #0040dd;
-      }
-      .ml-pill[data-status='Completed'] {
-        background: rgba(52, 199, 89, 0.14);
-        color: #248a3d;
-      }
-      .ml-pill[data-decision='promoted'] {
-        background: rgba(52, 199, 89, 0.14);
-        color: #248a3d;
-      }
-      .ml-pill[data-decision='flagged'] {
-        background: rgba(255, 149, 0, 0.14);
-        color: #c93400;
-      }
-      .ml-pill[data-decision='rejected'] {
-        background: rgba(255, 59, 48, 0.14);
-        color: #d70015;
-      }
-      .ml-pill[data-decision='pending'] {
-        background: rgba(0, 113, 227, 0.12);
-        color: #0040dd;
-      }
-      .ml-pill.warn {
-        background: rgba(255, 149, 0, 0.14);
-        color: #c93400;
       }
 
       /* Model metadata strip on the Monitor tab */
@@ -2989,30 +2771,7 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
         background: rgba(0, 113, 227, 0.1);
       }
 
-      /* Training run detail */
-      .run-detail,
-      .ab-detail {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        padding: var(--space-5);
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-4);
-      }
-      .run-head,
-      .ab-head {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: var(--space-3);
-      }
-      .run-head h3,
-      .ab-head h4 {
-        margin: 0;
-        font-size: var(--text-base);
-        font-weight: var(--font-semibold);
-      }
+      /* Training run detail: the drawer lives in ml-training-lab.component.scss */
       .pill {
         padding: 2px 10px;
         border-radius: var(--radius-full);
@@ -3032,23 +2791,6 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
       .pill[data-status='Failed'] {
         background: rgba(255, 59, 48, 0.12);
         color: #d70015;
-      }
-      .pill[data-status='ChampionWon'] {
-        background: rgba(52, 199, 89, 0.12);
-        color: #248a3d;
-      }
-      .pill[data-status='ChallengerWon'] {
-        background: rgba(175, 82, 222, 0.12);
-        color: #8944ab;
-      }
-      .pill[data-status='Inconclusive'] {
-        background: rgba(255, 149, 0, 0.12);
-        color: #c93400;
-      }
-      .run-head-actions {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
       }
       .live-pill {
         display: inline-flex;
@@ -3095,7 +2837,7 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
       }
       .run-progress-stats {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
         gap: var(--space-3);
       }
       .run-progress-stat {
@@ -3188,7 +2930,7 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
       }
       .coverage-stats {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
         gap: var(--space-3);
         margin: 0;
       }
@@ -3209,41 +2951,6 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
       .coverage-stats dd.danger {
         color: #d70015;
       }
-      .run-info,
-      .ab-stats {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-        gap: var(--space-4);
-        margin: 0;
-      }
-      .run-info dt,
-      .ab-stats dt {
-        font-size: var(--text-xs);
-        color: var(--text-tertiary);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        font-weight: var(--font-medium);
-        margin: 0;
-      }
-      .run-info dd,
-      .ab-stats dd {
-        margin: 2px 0 0;
-        font-size: var(--text-sm);
-        font-weight: var(--font-medium);
-        color: var(--text-primary);
-        font-variant-numeric: tabular-nums;
-      }
-      .ab-stats .full {
-        grid-column: 1 / -1;
-      }
-      .run-error {
-        background: rgba(255, 59, 48, 0.06);
-        border: 1px solid rgba(255, 59, 48, 0.2);
-        border-radius: var(--radius-md);
-        padding: var(--space-3) var(--space-4);
-        color: var(--text-primary);
-        font-size: var(--text-sm);
-      }
       .engine-gap {
         background: var(--bg-primary);
         border: 1px dashed var(--border);
@@ -3261,154 +2968,10 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
         color: var(--text-primary);
       }
 
-      /* Diagnostics panel */
-      .diagnostics h4 {
-        margin: 0 0 var(--space-4);
-        font-size: var(--text-base);
-        font-weight: var(--font-semibold);
-      }
-      .diag-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: var(--space-3);
-      }
-      .diag-card {
-        background: var(--bg-primary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        padding: var(--space-3) var(--space-4);
-      }
-      .diag-card h5 {
-        margin: 0 0 var(--space-2);
-        font-size: var(--text-xs);
-        font-weight: var(--font-semibold);
-        color: var(--text-secondary);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-      }
-      .diag-card dl {
-        display: grid;
-        grid-template-columns: auto 1fr;
-        gap: var(--space-1) var(--space-3);
-        margin: 0;
-      }
-      .diag-card dl > div {
-        display: contents;
-      }
-      .diag-card dt {
-        color: var(--text-secondary);
-        font-size: var(--text-xs);
-      }
-      .diag-card dd {
-        margin: 0;
-        font-size: var(--text-xs);
-        font-variant-numeric: tabular-nums;
-        color: var(--text-primary);
-      }
-      .diag-card .mono {
-        font-family: 'SF Mono', 'Fira Code', monospace;
-        word-break: break-all;
-      }
-      .flag-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--space-2);
-        align-items: center;
-        margin-top: var(--space-4);
-        padding: var(--space-3);
-        background: var(--bg-primary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-      }
-      .flag-label {
-        font-size: var(--text-xs);
-        color: var(--text-secondary);
-        font-weight: var(--font-medium);
-      }
-      .flag-pill {
-        display: inline-flex;
-        align-items: center;
-        padding: 2px var(--space-2);
-        border-radius: var(--radius-full);
-        font-size: var(--text-xs);
-        font-weight: var(--font-medium);
-        background: rgba(10, 132, 255, 0.12);
-        color: #0a84ff;
-      }
-      .diag-details {
-        margin-top: var(--space-3);
-      }
-      .diag-details summary {
-        cursor: pointer;
-        font-size: var(--text-xs);
-        color: var(--text-secondary);
-        padding: var(--space-2) 0;
-      }
-      .json {
-        margin: var(--space-2) 0 0;
-        padding: var(--space-3);
-        background: var(--bg-primary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        font-family: 'SF Mono', 'Fira Code', monospace;
-        font-size: var(--text-xs);
-        color: var(--text-primary);
-        max-height: 280px;
-        overflow: auto;
-        white-space: pre-wrap;
-        word-break: break-word;
-      }
       .small {
         font-size: var(--text-xs);
       }
 
-      /* Signal A/B detail */
-      .ab-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: var(--space-4);
-      }
-      .ab-side {
-        background: var(--bg-primary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        padding: var(--space-4);
-      }
-      .ab-side.champion {
-        border-left: 3px solid #0071e3;
-      }
-      .ab-side.challenger {
-        border-left: 3px solid #34c759;
-      }
-      .ab-side h5 {
-        margin: 0 0 var(--space-3);
-        font-size: var(--text-sm);
-        font-weight: var(--font-semibold);
-        color: var(--text-secondary);
-      }
-      .ab-side dl {
-        margin: 0;
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-      }
-      .ab-side dl > div {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-      .ab-side dt {
-        font-size: var(--text-xs);
-        color: var(--text-tertiary);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-      .ab-side dd {
-        margin: 0;
-        font-size: var(--text-base);
-        font-weight: var(--font-semibold);
-        color: var(--text-primary);
-      }
       .mono {
         font-family: 'SF Mono', 'Fira Code', monospace;
       }
@@ -3417,12 +2980,6 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
       }
       .loss {
         color: var(--loss);
-      }
-
-      @media (max-width: 768px) {
-        .ab-grid {
-          grid-template-columns: 1fr;
-        }
       }
 
       @media (max-width: 1200px) {
@@ -3447,6 +3004,95 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
 export class MlModelsPageComponent implements OnInit {
   private readonly mlModelsService = inject(MLModelsService);
   private readonly mlEvaluationService = inject(MLEvaluationService);
+  private readonly configSvc = inject(ConfigService);
+
+  /** `AbTest:Enabled` — null until read or when there is no row. */
+  readonly abSwitch = signal<boolean | null>(null);
+  /** Why shadow evaluations ended without promotion (the only route into an A/B test). */
+  readonly abShadowReasons = computed(() =>
+    topReasons(
+      this.shadowSample()
+        .filter((e) => decisionMeta(e.promotionDecision).key !== 'promoted')
+        .map((e) => e.decisionReason),
+    ),
+  );
+  readonly activeModelCount = computed(() => this.modelsSample().filter((m) => m.isActive).length);
+  private readonly shadowLite = computed<ShadowLite[]>(() =>
+    this.shadowSample().map((e) => ({
+      symbol: e.symbol,
+      timeframe: String(e.timeframe),
+      startedAt: e.startedAt,
+      decisionReason: e.decisionReason,
+      decision: decisionMeta(e.promotionDecision).key,
+    })),
+  );
+  readonly abShadowWeeks = computed(() => shadowByWeek(this.shadowLite()));
+  readonly abShadowPairs = computed(() => shadowByPair(this.shadowLite()).slice(0, 12));
+  readonly abShadowChart = computed<EChartsOption>(() => {
+    const w = this.abShadowWeeks();
+    const bar = (
+      name: string,
+      key: 'promoted' | 'flagged' | 'rejected' | 'pending',
+      color: string,
+    ) => ({
+      name,
+      type: 'bar' as const,
+      stack: 'd',
+      itemStyle: { color },
+      data: w.map((x) => x[key]),
+    });
+    return {
+      grid: { left: 40, right: 16, top: 36, bottom: 40 },
+      tooltip: { trigger: 'axis' },
+      legend: { top: 0, textStyle: { fontSize: 11 } },
+      xAxis: { type: 'category', data: w.map((x) => x.week), axisLabel: { fontSize: 10 } },
+      yAxis: { type: 'value', axisLabel: { fontSize: 10 } },
+      series: [
+        bar('Promoted', 'promoted', '#34C759'),
+        bar('Flagged for review', 'flagged', '#FF9500'),
+        bar('Rejected', 'rejected', '#FF3B30'),
+        bar('Still running', 'pending', '#0071E3'),
+      ],
+    };
+  });
+
+  readonly abDetail = computed(() => {
+    const st = this.shadowStats();
+    if (st.total === 0) return 'No shadow evaluation has run yet, so no challenger could qualify.';
+    const done =
+      st.completed === st.total
+        ? `All ${st.total} shadow evaluations on record have finished`
+        : `${st.completed} of the last ${st.total} shadow evaluations have finished`;
+    return `${done}; ${st.promoted} promoted a challenger (each promotion would start a test here).`;
+  });
+  readonly abRequirements = computed(() => {
+    const st = this.shadowStats();
+    const top = this.abShadowReasons().slice(0, 3);
+    return [
+      {
+        label: 'A/B testing switched on',
+        ok: this.abSwitch(),
+        detail:
+          this.abSwitch() === null ? 'no setting read' : `AbTest:Enabled = ${this.abSwitch()}`,
+        route: '/engine-config',
+        query: { search: 'AbTest' },
+      },
+      {
+        label: 'A challenger passed shadow evaluation',
+        ok: st.promoted > 0,
+        detail: `${st.promoted} promoted · ${st.flagged} flagged for review · ${st.rejected} rejected`,
+      },
+      ...(top.length
+        ? [
+            {
+              label: 'Why evaluations stopped',
+              ok: null,
+              detail: top.map((r) => `${r.count} × ${r.reason}`).join(' · '),
+            },
+          ]
+        : []),
+    ];
+  });
   private readonly marketDataService = inject(MarketDataService);
   private readonly currencyPairsService = inject(CurrencyPairsService);
   private readonly notifications = inject(NotificationService);
@@ -3458,6 +3104,9 @@ export class MlModelsPageComponent implements OnInit {
   private readonly datePipe = new DatePipe('en-US');
   private readonly formatGridDate = (p: { value: string | null }) =>
     p.value ? (this.datePipe.transform(p.value, 'MMM d, HH:mm') ?? '—') : '—';
+  /** Registry rows span months, so the registry's dates carry the year. */
+  private readonly formatGridDateWithYear = (p: { value: string | null }) =>
+    p.value ? (this.datePipe.transform(p.value, 'd MMM yyyy, HH:mm') ?? '—') : '—';
 
   private readonly registryTable = viewChild<DataTableComponent<MLModelDto>>('registryTable');
   private readonly trainingTable = viewChild<DataTableComponent<MLTrainingRunDto>>('trainingTable');
@@ -3585,30 +3234,44 @@ export class MlModelsPageComponent implements OnInit {
     };
   });
 
-  statusDonutOptions = computed<EChartsOption>(() => {
+  /** Status rows for the stacked status-mix panel, in lifecycle order. */
+  statusMix = computed(() => {
     const s = this.modelStats();
-    if (s.total === 0) return {};
-    return {
-      tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
-      legend: { bottom: 0, textStyle: { fontSize: 10, color: '#6E6E73' } },
-      series: [
-        {
-          type: 'pie',
-          radius: ['45%', '70%'],
-          center: ['50%', '45%'],
-          avoidLabelOverlap: true,
-          label: { show: false },
-          data: [
-            { value: s.active, name: 'Active', itemStyle: { color: '#34C759' } },
-            { value: s.training, name: 'Training', itemStyle: { color: '#5AC8FA' } },
-            { value: s.candidate, name: 'Candidate', itemStyle: { color: '#AF52DE' } },
-            { value: s.superseded, name: 'Superseded', itemStyle: { color: '#8E8E93' } },
-            { value: s.failed, name: 'Failed', itemStyle: { color: '#FF3B30' } },
-          ].filter((d) => d.value > 0),
-        },
-      ],
-    };
+    return [
+      { name: 'Active', count: s.active, color: STATUS_COLOR['Active'] },
+      { name: 'Training', count: s.training, color: STATUS_COLOR['Training'] },
+      { name: 'Candidate', count: s.candidate, color: STATUS_COLOR['Candidate'] },
+      { name: 'Superseded', count: s.superseded, color: STATUS_COLOR['Superseded'] },
+      { name: 'Failed', count: s.failed, color: STATUS_COLOR['Failed'] },
+    ];
   });
+
+  /** The two performer boards share one table layout; only the slice and tone differ. */
+  performerBoards = computed(() => [
+    {
+      title: 'Top performers',
+      sub: 'Highest direction accuracy across all models',
+      good: true,
+      rows: this.topPerformers(),
+    },
+    {
+      title: 'Underperformers',
+      sub: 'Lowest direction accuracy — candidates for retraining',
+      good: false,
+      rows: this.underperformers(),
+    },
+  ]);
+
+  /** "12 of 902" → "1.3%"; a zero total reads as a dash rather than NaN. */
+  share(n: number, total: number): string {
+    if (!total) return '—';
+    const p = (n / total) * 100;
+    return `${p > 0 && p < 0.1 ? '<0.1' : p.toFixed(1)}%`;
+  }
+
+  versionParts(m: MLModelDto): { head: string; tags: string[] } {
+    return modelVersionParts(m.modelVersion, m.symbol, m.timeframe);
+  }
 
   accuracyHistogramOptions = computed<EChartsOption>(() => {
     const accuracies = this.modelsSample()
@@ -3825,124 +3488,69 @@ export class MlModelsPageComponent implements OnInit {
     };
   });
 
-  trainingStatusDonutOptions = computed<EChartsOption>(() => {
-    const counts: Record<string, number> = {};
-    for (const r of this.trainingsSample()) {
-      const k = String(r.status);
-      counts[k] = (counts[k] ?? 0) + 1;
-    }
-    if (Object.keys(counts).length === 0) return {};
-    const colors: Record<string, string> = {
-      Completed: '#34C759',
-      Failed: '#FF3B30',
-      Queued: '#5AC8FA',
-      Pending: '#5AC8FA',
-      Running: '#0071E3',
-      Cancelled: '#8E8E93',
+  /** Outcome mix for the Outcomes panel, in a fixed order. */
+  readonly trainingOutcomeMix = computed(() => {
+    const st = this.trainingStats();
+    const counts: Record<RunOutcome, number> = {
+      Completed: st.completed,
+      Failed: st.failed,
+      Cancelled: st.cancelled,
+      InFlight: st.inFlight,
     };
+    const order: RunOutcome[] = ['Completed', 'Failed', 'Cancelled', 'InFlight'];
     return {
-      tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
-      legend: {
-        bottom: 0,
-        itemWidth: 10,
-        itemGap: 8,
-        textStyle: { fontSize: 10, color: '#6E6E73' },
-      },
-      series: [
-        {
-          type: 'pie',
-          radius: ['45%', '70%'],
-          center: ['50%', '45%'],
-          avoidLabelOverlap: true,
-          label: { show: false },
-          data: Object.entries(counts).map(([name, value]) => ({
-            name,
-            value,
-            itemStyle: { color: colors[name] ?? '#8E8E93' },
-          })),
-        },
-      ],
+      total: order.reduce((sum, k) => sum + counts[k], 0),
+      rows: order.map((key) => ({ key, ...OUTCOME_META[key], count: counts[key] })),
     };
   });
 
-  trainingBySymbolOptions = computed<EChartsOption>(() => {
-    const counts: Record<string, number> = {};
-    for (const r of this.trainingsSample()) {
-      const k = r.symbol ?? 'unknown';
-      counts[k] = (counts[k] ?? 0) + 1;
-    }
-    const entries = Object.entries(counts)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 12);
-    if (entries.length === 0) return {};
-    return {
-      grid: { top: 10, right: 30, bottom: 30, left: 90 },
-      xAxis: {
-        type: 'value',
-        axisLabel: { fontSize: 10, color: '#6E6E73' },
-        splitLine: { lineStyle: { color: 'rgba(0,0,0,0.04)' } },
-      },
-      yAxis: {
-        type: 'category',
-        data: entries.map(([k]) => k).reverse(),
-        axisLabel: { fontSize: 10, color: '#6E6E73' },
-      },
-      series: [
-        {
-          type: 'bar',
-          data: entries
-            .map(([, v]) => ({
-              value: v,
-              itemStyle: { color: '#0071E3', borderRadius: [0, 4, 4, 0] },
-            }))
-            .reverse(),
-          barWidth: 14,
-          label: { show: true, position: 'right', fontSize: 10, color: '#6E6E73' },
-        },
-      ],
-    };
+  readonly trainingFailureReasons = computed(() => failureReasons(this.trainingsSample()));
+
+  readonly showAllTrainingSymbols = signal(false);
+  readonly trainingSymbolRowsAll = computed(() => symbolOutcomes(this.trainingsSample()));
+  readonly trainingSymbolRows = computed(() => {
+    const all = this.trainingSymbolRowsAll();
+    return this.showAllTrainingSymbols() ? all : all.slice(0, 8);
   });
 
   trainingActivityOptions = computed<EChartsOption>(() => {
-    const buckets: Record<string, number> = {};
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    for (let i = 13; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      buckets[d.toISOString().slice(0, 10)] = 0;
-    }
-    for (const r of this.trainingsSample()) {
-      if (!r.startedAt) continue;
-      const day = r.startedAt.slice(0, 10);
-      if (day in buckets) buckets[day]++;
-    }
-    const dates = Object.keys(buckets);
-    const counts = Object.values(buckets);
-    if (counts.every((c) => c === 0)) return {};
+    const a = dailyActivity(this.trainingsSample(), new Date(), 14);
+    if (a.total === 0) return {};
+    const order: RunOutcome[] = ['Completed', 'Failed', 'Cancelled', 'InFlight'];
     return {
-      tooltip: { trigger: 'axis' },
-      grid: { top: 10, right: 20, bottom: 30, left: 40 },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      legend: {
+        top: 0,
+        right: 0,
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: { fontSize: 11, color: '#6E6E73' },
+      },
+      grid: { top: 32, right: 8, bottom: 24, left: 32 },
       xAxis: {
         type: 'category',
-        data: dates.map((d) => d.slice(5)),
-        axisLabel: { fontSize: 9, color: '#6E6E73', rotate: 35 },
+        data: a.days.map((d) => {
+          const [, m, day] = d.split('-');
+          return `${+day} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m - 1]}`;
+        }),
+        axisTick: { show: false },
+        axisLabel: { fontSize: 10, color: '#6E6E73', interval: 1 },
       },
       yAxis: {
         type: 'value',
+        minInterval: 1,
         axisLabel: { fontSize: 10, color: '#6E6E73' },
-        splitLine: { lineStyle: { color: 'rgba(0,0,0,0.04)' } },
+        splitLine: { lineStyle: { color: 'rgba(128,128,128,0.12)' } },
       },
-      series: [
-        {
-          type: 'bar',
-          data: counts.map((c) => ({
-            value: c,
-            itemStyle: { color: '#5AC8FA', borderRadius: [4, 4, 0, 0] },
-          })),
-          barWidth: '60%',
-        },
-      ],
+      series: order.map((k) => ({
+        name: OUTCOME_META[k].label,
+        type: 'bar' as const,
+        stack: 'runs',
+        barWidth: '58%',
+        emphasis: { focus: 'series' as const },
+        itemStyle: { color: OUTCOME_META[k].color },
+        data: a.series[k],
+      })),
     };
   });
 
@@ -3992,13 +3600,6 @@ export class MlModelsPageComponent implements OnInit {
       }))
       .sort((a, b) => b.runs - a.runs);
   });
-
-  recentTrainingRuns = computed(() =>
-    [...this.trainingsSample()]
-      .filter((r) => !!r.startedAt)
-      .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
-      .slice(0, 8),
-  );
 
   // ─────────────────────────────────────────────────────────────────────
   // Signal-A/B analytics — same probe-and-fetch pattern.
@@ -4625,6 +4226,9 @@ export class MlModelsPageComponent implements OnInit {
               currentPage: 1,
               itemCountPerPage: Math.min(total, ANALYTICS_SAMPLE_CAP),
               filter: null,
+              // The window is "the latest N" — say so to the server, never rely on its default order.
+              sortBy: 'startedAt',
+              sortDirection: 'desc',
             })
             .subscribe({
               next: (full) => this.trainingsSample.set(full?.data?.data ?? []),
@@ -4672,6 +4276,8 @@ export class MlModelsPageComponent implements OnInit {
   // ── Monitor state ──
   monitorModels = signal<MLModelDto[]>([]);
   private readonly monitorActiveModels = signal<MLModelDto[]>([]);
+  /** Active cross-pair starting-weight templates — active rows the list leaves out by design. */
+  readonly templateModelCount = signal(0);
   /** Serving models, by pair. */
   readonly monitorServing = computed(() =>
     [...this.monitorActiveModels()].sort((a, b) =>
@@ -4848,7 +4454,6 @@ export class MlModelsPageComponent implements OnInit {
   private pollingTimer: ReturnType<typeof setInterval> | null = null;
   private nowTickTimer: ReturnType<typeof setInterval> | null = null;
   private static readonly POLL_INTERVAL_MS = 5_000;
-  private readonly runDetailRef = viewChild<ElementRef<HTMLDivElement>>('runDetail');
   private readonly destroyRef = inject(DestroyRef);
 
   // ── Live progress computeds ─────────────────────────────────────────────
@@ -4990,15 +4595,32 @@ export class MlModelsPageComponent implements OnInit {
   // Grid pills colour through the theme's --tone-* tokens: the light-theme hexes they replace
   // (#0040DD blue, #636366 grey, #D70015 red) were ~2-3:1 on the dark background.
   registryColumns: ColDef<MLModelDto>[] = [
-    { headerName: 'Symbol', field: 'symbol', width: 100, minWidth: 96 },
-    { headerName: 'TF', headerTooltip: 'Timeframe', field: 'timeframe', width: 64, minWidth: 64 },
-    // Versions look like "EURUSD_H1_20260905…" — 90px showed "EURUSD_H".
+    {
+      headerName: 'Symbol',
+      field: 'symbol',
+      width: 96,
+      minWidth: 92,
+      cellStyle: { fontWeight: '600' },
+    },
+    { headerName: 'TF', headerTooltip: 'Timeframe', field: 'timeframe', width: 60, minWidth: 56 },
+    // Versions look like "EURUSD_H1_81172_20260922162012" — the symbol, TF and
+    // timestamp repeat other columns, so the cell shows the short form and the
+    // tooltip the full name. Version (flex) absorbs the slack.
     {
       headerName: 'Version',
+      headerTooltip: 'Training run # and variant; hover a cell for the full version name',
       field: 'modelVersion',
       flex: 1,
-      minWidth: 192,
+      minWidth: 140,
       tooltipField: 'modelVersion',
+      cellRenderer: (p: { value: string | null; data?: MLModelDto }) => {
+        const { head, tags } = modelVersionParts(p.value, p.data?.symbol, p.data?.timeframe);
+        return (
+          `<span style="white-space:nowrap"><span style="font-family:'SF Mono','Fira Code',monospace;font-size:12px">${esc(head)}</span>` +
+          tags.map((t) => `<span style="${VERSION_TAG_STYLE}">${esc(t)}</span>`).join('') +
+          `</span>`
+        );
+      },
     },
     {
       headerName: 'Status',
@@ -5006,27 +4628,26 @@ export class MlModelsPageComponent implements OnInit {
       width: 124,
       minWidth: 124,
       cellRenderer: (params: { value: string }) => {
-        const colorMap: Record<string, { bg: string; color: string }> = {
-          Training: { bg: 'rgba(0,113,227,0.12)', color: 'var(--tone-blue)' },
-          // The engine's MLModelStatus also has Candidate; unmapped statuses
-          // used to fall back to the Failed red.
-          Candidate: { bg: 'rgba(175,82,222,0.14)', color: 'var(--tone-purple)' },
-          Active: { bg: 'rgba(52,199,89,0.12)', color: 'var(--tone-green)' },
-          Superseded: { bg: 'rgba(142,142,147,0.12)', color: 'var(--tone-grey)' },
-          Failed: { bg: 'rgba(255,59,48,0.12)', color: 'var(--tone-red)' },
-        };
-        const s = colorMap[params.value] ?? {
-          bg: 'rgba(142,142,147,0.12)',
-          color: 'var(--tone-grey)',
-        };
-        return `<span style="color:${s.color};background:${s.bg};padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap">${params.value}</span>`;
+        // The engine's MLModelStatus also has Candidate; unmapped statuses
+        // used to fall back to the Failed red — they now read grey.
+        const c = STATUS_COLOR[params.value] ?? STATUS_COLOR['Superseded'];
+        const text =
+          params.value === 'Superseded' || !STATUS_COLOR[params.value]
+            ? 'var(--text-secondary)'
+            : c;
+        return (
+          `<span style="display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:999px;` +
+          `background:${c}1f;color:${text};font-size:12px;font-weight:600;line-height:22px;white-space:nowrap">` +
+          `<span style="width:6px;height:6px;border-radius:50%;background:${c}"></span>${esc(String(params.value ?? ''))}</span>`
+        );
       },
     },
     {
       headerName: 'Architecture',
       field: 'learnerArchitecture',
-      width: 128,
-      minWidth: 120,
+      // 140: at 128 the header broke mid-word ("ARCHITECTUR / E").
+      width: 140,
+      minWidth: 140,
       valueFormatter: (p: { value: string | null }) => p.value ?? '—',
       cellStyle: { fontFamily: "'SF Mono', 'Menlo', monospace", fontSize: '12px' },
     },
@@ -5037,35 +4658,55 @@ export class MlModelsPageComponent implements OnInit {
       // 104: at 96 the header still broke mid-word ("ACCURAC Y").
       width: 104,
       minWidth: 104,
-      valueFormatter: (p: { value: number | null }) =>
-        p.value != null ? `${(p.value * 100).toFixed(1)}%` : '—',
+      type: 'rightAligned',
+      cellRenderer: (p: { value: number | null }) => {
+        if (p.value == null) return `<span style="color:var(--text-tertiary)">–</span>`;
+        // 50% is coin-flip: below it reads red, the rest stays neutral.
+        const color = p.value < 0.5 ? 'color:var(--loss);' : '';
+        return `<span style="${color}font-weight:600;font-variant-numeric:tabular-nums">${(p.value * 100).toFixed(1)}%</span>`;
+      },
     },
     {
       headerName: 'Mag. RMSE',
+      headerTooltip: 'Magnitude RMSE',
       field: 'magnitudeRMSE',
-      width: 100,
-      minWidth: 96,
-      valueFormatter: (p: { value: number | null }) => (p.value != null ? p.value.toFixed(4) : '—'),
+      width: 108,
+      minWidth: 108,
+      type: 'rightAligned',
+      cellRenderer: (p: { value: number | null }) =>
+        p.value != null
+          ? `<span style="font-variant-numeric:tabular-nums">${p.value.toFixed(4)}</span>`
+          : `<span style="color:var(--text-tertiary)">–</span>`,
     },
-    { headerName: 'Samples', field: 'trainingSamples', width: 92, minWidth: 92 },
+    {
+      headerName: 'Samples',
+      field: 'trainingSamples',
+      width: 96,
+      minWidth: 96,
+      type: 'rightAligned',
+      cellStyle: { fontVariantNumeric: 'tabular-nums' },
+      valueFormatter: (p: { value: number | null }) =>
+        p.value != null ? p.value.toLocaleString('en-US') : '–',
+    },
     {
       headerName: 'Active',
       field: 'isActive',
       width: 84,
       minWidth: 84,
-      cellRenderer: (params: { value: boolean }) => {
-        const color = params.value ? 'var(--tone-green)' : 'var(--tone-grey)';
-        const bg = params.value ? 'rgba(52,199,89,0.12)' : 'rgba(142,142,147,0.12)';
-        const label = params.value ? 'Yes' : 'No';
-        return `<span style="color:${color};background:${bg};padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600">${label}</span>`;
-      },
+      // "No" is the norm for almost every row, so it stays quiet; "Yes" is what the eye hunts for.
+      cellRenderer: (params: { value: boolean }) =>
+        params.value
+          ? `<span style="display:inline-flex;align-items:center;gap:6px;padding:0 9px;border-radius:999px;background:rgba(52,199,89,.14);color:var(--tone-green);font-size:12px;font-weight:600;line-height:22px"><span style="width:6px;height:6px;border-radius:50%;background:#34C759;box-shadow:0 0 0 3px rgba(52,199,89,.2)"></span>Yes</span>`
+          : `<span style="color:var(--text-tertiary)">–</span>`,
     },
     {
-      headerName: 'Trained At',
+      headerName: 'Trained at',
       field: 'trainedAt',
-      width: 128,
-      minWidth: 124,
-      valueFormatter: this.formatGridDate,
+      width: 152,
+      minWidth: 152,
+      cellStyle: { fontVariantNumeric: 'tabular-nums', color: 'var(--text-secondary)' },
+      valueFormatter: this.formatGridDateWithYear,
+      tooltipValueGetter: (p) => (p.value ? relativeTime(String(p.value)) : null),
     },
   ];
 
@@ -5100,32 +4741,35 @@ export class MlModelsPageComponent implements OnInit {
       width: 150,
       minWidth: 150,
       cellRenderer: (params: { value: string | null }) => {
-        const value = params.value ?? '—';
-        // Operator-initiated runs get the prominent purple highlight to make them
-        // easy to spot against the wall of automated retrains.
-        const colorMap: Record<string, { bg: string; color: string; label?: string }> = {
-          Manual: { bg: 'rgba(175,82,222,0.14)', color: 'var(--tone-purple)' },
-          Scheduled: { bg: 'rgba(0,113,227,0.10)', color: 'var(--tone-blue)' },
-          AutoDegrading: {
-            bg: 'rgba(255,149,0,0.12)',
-            color: 'var(--tone-amber)',
-            label: 'Auto · Degrading',
-          },
-          AutoDeferred: {
-            bg: 'rgba(52,199,89,0.10)',
-            color: 'var(--tone-green)',
-            label: 'Auto · Deferred',
-          },
-          SymbolicCatalogueShift: {
-            bg: 'rgba(0,113,227,0.10)',
-            color: 'var(--tone-blue)',
-            label: 'Symbolic shift',
-          },
-        };
-        const s = colorMap[value] ?? { bg: 'rgba(142,142,147,0.12)', color: 'var(--tone-grey)' };
-        const label = s.label ?? value;
-        return `<span title="${value}" style="color:${s.color};background:${s.bg};padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap">${label}</span>`;
+        // Operator-initiated runs get the purple highlight to stand out against
+        // the wall of automated retrains.
+        const m = this.triggerMeta(params.value);
+        const esc = (v: string) => v.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+        return `<span title="${esc(m.help)}" style="color:${m.color};background:${m.bg};padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap">${esc(m.label)}</span>`;
       },
+    },
+    {
+      headerName: 'Outcome',
+      colId: 'outcome',
+      flex: 2,
+      minWidth: 200,
+      sortable: false,
+      // Failed → the cause in plain words (full engine message on hover);
+      // Completed → the model it produced.
+      valueGetter: (p: { data?: MLTrainingRunDto }) => {
+        const r = p.data;
+        if (!r) return '';
+        if (r.status === 'Failed') return classifyFailure(r.errorMessage).title;
+        if (r.status === 'Completed') return r.mlModelId ? `Model #${r.mlModelId}` : 'Completed';
+        if (r.status === 'Cancelled')
+          return r.errorMessage ? classifyFailure(r.errorMessage).title : '—';
+        return r.status === 'Running' ? 'Training…' : 'Waiting for a worker';
+      },
+      tooltipValueGetter: (p: { data?: MLTrainingRunDto }) => p.data?.errorMessage ?? null,
+      cellStyle: (p: { data?: MLTrainingRunDto }) =>
+        p.data?.status === 'Failed'
+          ? { color: 'var(--tone-red)', fontSize: '12px' }
+          : { color: 'var(--text-secondary)', fontSize: '12px' },
     },
     {
       headerName: 'Architecture',
@@ -5694,19 +5338,29 @@ export class MlModelsPageComponent implements OnInit {
       ...params,
       filter: Object.keys(filter).length > 0 ? filter : null,
     };
-    return this.mlModelsService.list(request).pipe(map((res) => res.data as PagedData<MLModelDto>));
+    return this.mlModelsService.list(request).pipe(map((res) => pagedOrThrow(res)));
   };
 
   fetchTrainingRuns = (params: PagerRequest) => {
+    const filter: Record<string, unknown> = {};
+    if (this.trainingFilterStatus()) filter['status'] = this.trainingFilterStatus();
+    if (this.trainingFilterSymbol()) filter['symbol'] = this.trainingFilterSymbol();
+    if (this.trainingFilterTimeframe()) filter['timeframe'] = this.trainingFilterTimeframe();
     return this.mlModelsService
-      .listTrainingRuns(params)
-      .pipe(map((res) => res.data as PagedData<MLTrainingRunDto>));
+      .listTrainingRuns({
+        ...params,
+        filter: Object.keys(filter).length > 0 ? filter : null,
+        // Newest first unless the operator sorted a column.
+        sortBy: params.sortBy ?? 'startedAt',
+        sortDirection: params.sortBy ? params.sortDirection : 'desc',
+      })
+      .pipe(map((res) => pagedOrThrow(res)));
   };
 
   fetchShadowEvals = (params: PagerRequest) => {
     return this.mlEvaluationService
       .listShadow(params)
-      .pipe(map((res) => res.data as PagedData<ShadowEvaluationDto>));
+      .pipe(map((res) => pagedOrThrow(res)));
   };
 
   // ══════════════════════════════════════════════════════════════
@@ -5720,6 +5374,13 @@ export class MlModelsPageComponent implements OnInit {
     this.loadShadowAnalyticsSample();
     this.loadAbAnalyticsSample();
     this.loadAvailableArchitectures();
+    this.configSvc.getByKey('AbTest:Enabled', { silent: true }).subscribe({
+      next: (r) => {
+        const v = (r?.data?.value ?? '').trim().toLowerCase();
+        this.abSwitch.set(r?.status ? (v === 'true' ? true : v === 'false' ? false : null) : null);
+      },
+      error: () => this.abSwitch.set(null),
+    });
 
     // Coverage preview: trail the form by 350ms so we don't fire a request on every
     // keystroke. The watcher only fires when symbol+timeframe are populated; date
@@ -5814,6 +5475,26 @@ export class MlModelsPageComponent implements OnInit {
           if (res.data) this.monitorActiveModels.set(res.data.data);
         },
       });
+    this.mlModelsService
+      .list({
+        currentPage: 1,
+        itemCountPerPage: 1,
+        filter: { isActive: true, excludeMetaLearners: false },
+      })
+      .subscribe({
+        next: (all) => {
+          const withTemplates = all.data?.pager?.totalItemCount;
+          this.mlModelsService
+            .list({ currentPage: 1, itemCountPerPage: 1, filter: { isActive: true } })
+            .subscribe({
+              next: (perPair) => {
+                const listed = perPair.data?.pager?.totalItemCount;
+                if (withTemplates != null && listed != null)
+                  this.templateModelCount.set(Math.max(0, withTemplates - listed));
+              },
+            });
+        },
+      });
   }
 
   onMonitorModelChange(id: number | null): void {
@@ -5836,9 +5517,105 @@ export class MlModelsPageComponent implements OnInit {
     this.selectedTrainingRun.set(run);
     this.loadDiagnostics(run.id);
     this.maybeStartPolling(run.status);
-    // Defer scroll until template renders the detail panel
-    queueMicrotask(() =>
-      this.runDetailRef()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+  }
+
+  /** Opens a run from the analytics sample (the "Why runs fail" examples). */
+  openTrainingRunById(id: number): void {
+    const run = this.trainingsSample().find((r) => r.id === id);
+    if (run) this.onTrainingRunSelect(run);
+  }
+
+  runDurationMs(run: MLTrainingRunDto): number {
+    if (!run.completedAt || !run.startedAt) return 0;
+    return Math.max(0, Date.parse(run.completedAt) - Date.parse(run.startedAt));
+  }
+
+  protected readonly classifyFailure = classifyFailure;
+
+  // ── Training-run list filters (engine MLTrainingRunQueryFilter: Symbol / Timeframe / Status) ──
+  readonly trainingFilterStatus = signal('');
+  readonly trainingFilterSymbol = signal('');
+  readonly trainingFilterTimeframe = signal('');
+  readonly trainingTimeframes = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'];
+  readonly trainingStatusChips: Array<{ value: string; label: string; color?: string }> = [
+    { value: '', label: 'All' },
+    { value: 'Failed', label: 'Failed', color: OUTCOME_META.Failed.color },
+    { value: 'Completed', label: 'Completed', color: OUTCOME_META.Completed.color },
+    { value: 'Cancelled', label: 'Cancelled', color: OUTCOME_META.Cancelled.color },
+    { value: 'Running', label: 'Running', color: OUTCOME_META.InFlight.color },
+    { value: 'Queued', label: 'Queued', color: '#5AC8FA' },
+  ];
+
+  setTrainingFilter(kind: 'status' | 'symbol' | 'timeframe', value: string): void {
+    const target =
+      kind === 'status'
+        ? this.trainingFilterStatus
+        : kind === 'symbol'
+          ? this.trainingFilterSymbol
+          : this.trainingFilterTimeframe;
+    target.set(value ?? '');
+    this.trainingTable()?.loadData();
+  }
+
+  /** Clicking a symbol on the board filters the list (clicking it again clears it). */
+  filterTrainingBySymbol(symbol: string): void {
+    this.setTrainingFilter('symbol', this.trainingFilterSymbol() === symbol ? '' : symbol);
+  }
+
+  clearTrainingFilters(): void {
+    this.trainingFilterStatus.set('');
+    this.trainingFilterSymbol.set('');
+    this.trainingFilterTimeframe.set('');
+    this.trainingTable()?.loadData();
+  }
+
+  /** Display name, colours and meaning of a run's trigger type. */
+  triggerMeta(trigger: string | null | undefined): {
+    label: string;
+    bg: string;
+    color: string;
+    help: string;
+  } {
+    const t = String(trigger ?? '');
+    const known: Record<string, { label: string; bg: string; color: string; help: string }> = {
+      Manual: {
+        label: 'Manual',
+        bg: 'rgba(175,82,222,0.14)',
+        color: 'var(--tone-purple)',
+        help: 'Started by an operator',
+      },
+      Scheduled: {
+        label: 'Scheduled',
+        bg: 'rgba(0,113,227,0.10)',
+        color: 'var(--tone-blue)',
+        help: 'Started on the retraining schedule',
+      },
+      AutoDegrading: {
+        label: 'Auto · Degrading',
+        bg: 'rgba(255,149,0,0.12)',
+        color: 'var(--tone-amber)',
+        help: "Started automatically because the live model's accuracy was slipping",
+      },
+      AutoDeferred: {
+        label: 'Auto · Deferred',
+        bg: 'rgba(52,199,89,0.10)',
+        color: 'var(--tone-green)',
+        help: 'An automatic retrain that had been postponed and ran later',
+      },
+      SymbolicCatalogueShift: {
+        label: 'Symbolic shift',
+        bg: 'rgba(0,113,227,0.10)',
+        color: 'var(--tone-blue)',
+        help: 'Started because the symbolic feature catalogue changed',
+      },
+    };
+    return (
+      known[t] ?? {
+        label: t || '—',
+        bg: 'rgba(142,142,147,0.12)',
+        color: 'var(--tone-grey)',
+        help: t,
+      }
     );
   }
 
@@ -5962,30 +5739,6 @@ export class MlModelsPageComponent implements OnInit {
     return `${s}s`;
   }
 
-  formatJson(raw: string): string {
-    try {
-      return JSON.stringify(JSON.parse(raw), null, 2);
-    } catch {
-      return raw;
-    }
-  }
-
-  trainingFlagBadges(d: MLTrainingRunDiagnosticsDto): string[] {
-    const flags: Array<[boolean, string]> = [
-      [d.smoteApplied, 'SMOTE'],
-      [d.adversarialAugmentApplied, 'Adversarial'],
-      [d.mixupApplied, 'Mixup'],
-      [d.curriculumApplied, 'Curriculum'],
-      [d.nceLossUsed, 'NCE loss'],
-      [d.rareEventWeightingApplied, 'Rare-event weighting'],
-      [d.isPretrainingRun, 'Pre-training'],
-      [d.isDistillationRun, 'Distillation'],
-      [d.isEmergencyRetrain, 'Emergency'],
-      [d.isMamlRun, 'MAML'],
-    ];
-    return flags.filter(([on]) => on).map(([, label]) => label);
-  }
-
   submitTraining(): void {
     if (this.trainingForm.invalid) {
       this.trainingForm.markAllAsTouched();
@@ -6001,10 +5754,20 @@ export class MlModelsPageComponent implements OnInit {
       learnerArchitecture: v.learnerArchitecture,
     };
     this.mlModelsService.triggerTraining(req).subscribe({
-      next: () => {
-        this.notifications.success('Training run triggered successfully');
-        this.showTrainingModal.set(false);
+      next: (res) => {
         this.submittingTraining.set(false);
+        // HTTP 200 + status:false is a refusal (duplicate run, unknown architecture, …): say
+        // why and keep the form open so the operator can correct it.
+        if (!res?.status) {
+          this.notifications.error(res?.message || 'The engine refused the training run.');
+          return;
+        }
+        this.notifications.success(
+          res.message && res.message !== 'Successful'
+            ? res.message
+            : 'Training run triggered successfully',
+        );
+        this.showTrainingModal.set(false);
         this.trainingTable()?.loadData();
       },
       error: () => {
@@ -6035,10 +5798,16 @@ export class MlModelsPageComponent implements OnInit {
       requiredTrades: v.requiredTrades,
     };
     this.mlEvaluationService.startShadow(req).subscribe({
-      next: () => {
+      next: (res) => {
+        this.submittingShadow.set(false);
+        if (!res?.status) {
+          this.notifications.error(
+            res?.message || 'The engine refused to start the shadow evaluation.',
+          );
+          return;
+        }
         this.notifications.success('Shadow evaluation started');
         this.showShadowModal.set(false);
-        this.submittingShadow.set(false);
         this.shadowTable()?.loadData();
       },
       error: () => {
@@ -6198,7 +5967,7 @@ export class MlModelsPageComponent implements OnInit {
   readonly fetchAbTests = (params: PagerRequest) =>
     this.mlModelsService
       .listSignalAbTests(params)
-      .pipe(map((res) => res.data as PagedData<MLSignalAbTestResultDto>));
+      .pipe(map((res) => pagedOrThrow(res)));
 
   onAbSelect(row: MLSignalAbTestResultDto): void {
     this.selectedAb.set(row);

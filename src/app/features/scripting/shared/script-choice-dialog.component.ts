@@ -1,3 +1,4 @@
+import { BackdropClickDirective } from '@shared/directives/click-boundary.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -63,7 +64,7 @@ let nextUid = 0;
   selector: 'app-script-choice-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ScriptDiffComponent],
+  imports: [BackdropClickDirective, ScriptDiffComponent],
   template: `
     @if (options(); as o) {
       <dialog
@@ -74,7 +75,7 @@ let nextUid = 0;
         [attr.aria-labelledby]="uid + '-title'"
         [attr.aria-describedby]="uid + '-message'"
         (cancel)="onCancel($event)"
-        (click)="onBackdrop($event)"
+        (appBackdropClick)="choose(null)"
       >
         <div class="scd-body">
           <h3 class="scd-title" [id]="uid + '-title'">{{ o.title }}</h3>
@@ -260,7 +261,8 @@ export class ScriptChoiceDialogComponent {
     if (typeof el.showModal === 'function') el.showModal();
     else el.setAttribute('open', '');
     const target =
-      el.querySelector<HTMLElement>('.scd-input') ?? el.querySelector<HTMLElement>('.scd-btn.secondary');
+      el.querySelector<HTMLElement>('.scd-input') ??
+      el.querySelector<HTMLElement>('.scd-btn.secondary');
     target?.focus();
   }
 
@@ -278,10 +280,5 @@ export class ScriptChoiceDialogComponent {
   onCancel(event: Event): void {
     event.preventDefault();
     this.choose(null);
-  }
-
-  /** A click on the backdrop lands on the dialog element itself (its body covers the rest). */
-  onBackdrop(event: MouseEvent): void {
-    if (event.target === this.dialogRef()?.nativeElement) this.choose(null);
   }
 }
