@@ -2,8 +2,11 @@
  * Entry points into the studio from other ML pages (plan §9 "Integrate entry points from ML Models, Training
  * Queue, Symbolic Features"). A link carries what the person was looking at as query parameters; the studies page
  * opens "New study" prefilled from them — the symbol and timeframe written into the worked example, the source
- * recorded in the description, a mined formula carried into the feature program as a comment. Nothing is created
- * until the person presses Create.
+ * recorded in the description. Nothing is created until the person presses Create.
+ *
+ * A mined feature with an id (W4) is COPIED by the engine on Create (`POST mined-features/{id}/copy-as-draft`): translated
+ * to Pine and verified bar by bar, or kept as a frozen native feature. The formula-as-a-comment prefill is only the
+ * flagged fallback when the engine refuses the copy (or the link carries no feature id).
  */
 import { setJsonValue } from './model/json-source';
 import { TIMEFRAMES } from './model/study-schema';
@@ -62,6 +65,20 @@ export function parseEntry(get: (key: string) => string | null): StudioEntry | n
   };
 }
 
+/** What Create does for an entry: the engine's mined-feature copy, or a prefilled worked example. */
+export type EntryCreatePlan = { kind: 'copyMinedFeature'; featureId: number } | { kind: 'prefill' };
+
+export function entryCreatePlan(e: StudioEntry | null, copyRefused = false): EntryCreatePlan {
+  if (e?.source === 'symbolic-features' && e.featureId != null && !copyRefused)
+    return { kind: 'copyMinedFeature', featureId: e.featureId };
+  return { kind: 'prefill' };
+}
+
+/** The sentence shown when the engine refused the copy: the prefilled study is offered instead, flagged. */
+export function copyRefusedNote(featureId: number, message: string | null): string {
+  return `The engine did not copy mined feature #${featureId}${message ? `: ${message}` : ''}. Press Create again for the prefilled study instead — its formula only as a comment in the feature program (no verified translation).`;
+}
+
 export interface EntryDraft {
   name: string;
   description: string;
@@ -93,6 +110,7 @@ export function entryDraft(
       name = `Mined feature${e.featureId ? ` #${e.featureId}` : ''}${market ? ` — ${market}` : ''}`;
       description = `Does mined feature${e.featureId ? ` #${e.featureId}` : ''}${e.formula ? ` (${e.formula})` : ''} add information beyond the control set? Opened from Symbolic Features.`;
       if (featureSource && e.formula) {
+        // Fallback only (no feature id, or the engine refused the copy): the formula as a comment, unverified.
         const header = [
           `// Mined feature${e.featureId ? ` #${e.featureId}` : ''}${market ? ` (${market})` : ''}: ${e.formula.replace(/\n/g, ' ')}`,
           '// Write it as a titled plot() below and add that title to a feature set to compare it on identical rows.',

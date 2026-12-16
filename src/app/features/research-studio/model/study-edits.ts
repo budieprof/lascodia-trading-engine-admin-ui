@@ -165,32 +165,79 @@ export function changeLearnerType(
   return { text: out, dropped };
 }
 
-/** Writes (or with `null`, removes) a learner's bounded search. */
+const ADAPTIVE_KEYS = ['innerFolds', 'seeds', 'eta', 'patience', 'minImprovement'] as const;
+
+/**
+ * Writes (or with `null`, removes) a learner's search. Field by field, so an unchanged part keeps its bytes. The
+ * adaptive keys (innerFolds, seeds, eta, patience, minImprovement) are written only for halving / tpe and removed
+ * when the mode becomes grid / random (the engine refuses them there).
+ */
 export function setLearnerSearch(text: string, index: number, search: SearchState | null): string {
-  if (!search) return removeJsonValue(text, ['learners', index, 'search']);
-  const body: Record<string, unknown> = { mode: search.mode };
-  if (search.budget != null) body['budget'] = search.budget;
-  body['space'] = search.space;
-  const current = valueAt(text, ['learners', index, 'search']);
+  const base: JsonPath = ['learners', index, 'search'];
+  if (!search) return removeJsonValue(text, base);
+  const adaptive = search.mode === 'halving' || search.mode === 'tpe';
+  const extras: Record<string, number> = {};
+  if (adaptive)
+    for (const k of ADAPTIVE_KEYS) {
+      const v = search[k];
+      if (v !== undefined && v !== null) extras[k] = v;
+    }
+  const current = valueAt(text, base);
   if (current && typeof current === 'object' && !Array.isArray(current)) {
-    // Field by field, so an unchanged part keeps its bytes.
-    let out = setJsonValue(text, ['learners', index, 'search', 'mode'], search.mode);
+    let out = setJsonValue(text, [...base, 'mode'], search.mode);
     out =
       search.budget != null
-        ? setJsonValue(out, ['learners', index, 'search', 'budget'], search.budget)
-        : removeJsonValue(out, ['learners', index, 'search', 'budget']);
+        ? setJsonValue(out, [...base, 'budget'], search.budget)
+        : removeJsonValue(out, [...base, 'budget']);
     const curSpace = (current as Record<string, unknown>)['space'];
     if (curSpace && typeof curSpace === 'object' && !Array.isArray(curSpace)) {
       for (const k of Object.keys(curSpace))
-        if (!(k in search.space))
-          out = removeJsonValue(out, ['learners', index, 'search', 'space', k]);
+        if (!(k in search.space)) out = removeJsonValue(out, [...base, 'space', k]);
       for (const [k, v] of Object.entries(search.space))
-        out = setJsonValue(out, ['learners', index, 'search', 'space', k], v);
-      return out;
+        out = setJsonValue(out, [...base, 'space', k], v);
+    } else {
+      out = setJsonValue(out, [...base, 'space'], search.space);
     }
-    return setJsonValue(out, ['learners', index, 'search', 'space'], search.space);
+    for (const k of ADAPTIVE_KEYS) {
+      const had = (current as Record<string, unknown>)[k] !== undefined;
+      if (k in extras) out = setJsonValue(out, [...base, k], extras[k]);
+      else if (had) out = removeJsonValue(out, [...base, k]);
+    }
+    return out;
   }
-  return setJsonValue(text, ['learners', index, 'search'], body);
+  const body: Record<string, unknown> = { mode: search.mode };
+  if (search.budget != null) body['budget'] = search.budget;
+  body['space'] = search.space;
+  Object.assign(body, extras);
+  return setJsonValue(text, base, body);
+}
+
+/**
+ * Writes one preprocessing step of a learner (`undefined` removes it); the `preprocess` object goes away with its last
+ * step. Fitted on the fit rows only and frozen into the fold's pipeline (engine `StudyPreprocessing`).
+ */
+export function setLearnerPreprocess(
+  text: string,
+  index: number,
+  key: 'impute' | 'winsorize' | 'scale' | 'selectTopK',
+  value: string | number | undefined,
+): string {
+  const base: JsonPath = ['learners', index, 'preprocess'];
+  if (value === undefined) {
+    const cur = valueAt(text, base);
+    if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return text;
+    const left = Object.keys(cur).filter((k) => k !== key);
+    return left.length === 0 ? removeJsonValue(text, base) : removeJsonValue(text, [...base, key]);
+  }
+  const cur = valueAt(text, base);
+  if (cur && typeof cur === 'object' && !Array.isArray(cur))
+    return setJsonValue(text, [...base, key], value);
+  return setJsonValue(text, base, { [key]: value });
+}
+
+/** Removes a learner's preprocessing entirely. */
+export function clearLearnerPreprocess(text: string, index: number): string {
+  return removeJsonValue(text, ['learners', index, 'preprocess']);
 }
 
 // ── Ensembles and event studies ──────────────────────────────────────────────
@@ -215,12 +262,55 @@ export function removeEnsemble(text: string, index: number): string {
 export function setEnsembleField(
   text: string,
   index: number,
-  key: 'id' | 'featureSet' | 'members' | 'weights',
+  key: 'id' | 'featureSet' | 'members' | 'weights' | 'method' | 'innerFolds' | 'missingMember',
   value: unknown,
 ): string {
   return value === undefined || value === null
     ? removeJsonValue(text, ['ensembles', index, key])
     : setJsonValue(text, ['ensembles', index, key], value);
+}
+
+/**
+ * Turns an ensemble into a stacking ensemble (meta-logistic fitted on inner out-of-fold predictions; weights are
+ * learned, so written weights are removed) or back into a fixed-weight blend (innerFolds / missingMember removed).
+ */
+export function setEnsembleMethod(
+  text: string,
+  index: number,
+  method: 'fixed' | 'stacking',
+): string {
+  const base: JsonPath = ['ensembles', index];
+  const cur = valueAt(text, base) as Record<string, unknown> | undefined;
+  if (!cur || typeof cur !== 'object') return text;
+  let out = text;
+  if (method === 'stacking') {
+    out = setJsonValue(out, [...base, 'method'], 'stacking');
+    if (cur['weights'] !== undefined) out = removeJsonValue(out, [...base, 'weights']);
+  } else {
+    // `fixed` is the default: write nothing rather than the default.
+    if (cur['method'] !== undefined) out = removeJsonValue(out, [...base, 'method']);
+    if (cur['innerFolds'] !== undefined) out = removeJsonValue(out, [...base, 'innerFolds']);
+    if (cur['missingMember'] !== undefined) out = removeJsonValue(out, [...base, 'missingMember']);
+  }
+  return out;
+}
+
+/** Writes (or with `undefined`, removes) one robustness list of `evaluation.robustness` (dropped when empty). */
+export function setRobustness(
+  text: string,
+  key: 'costStressPips' | 'entryDelays',
+  values: number[] | undefined,
+): string {
+  const base: JsonPath = ['evaluation', 'robustness'];
+  const cur = valueAt(text, base);
+  if (values === undefined) {
+    if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return text;
+    const left = Object.keys(cur).filter((k) => k !== key);
+    return left.length === 0 ? removeJsonValue(text, base) : removeJsonValue(text, [...base, key]);
+  }
+  if (cur && typeof cur === 'object' && !Array.isArray(cur))
+    return setJsonValue(text, [...base, key], values);
+  return setJsonValue(text, base, { [key]: values });
 }
 
 export function addEventStudy(

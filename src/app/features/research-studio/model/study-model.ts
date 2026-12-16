@@ -25,6 +25,7 @@ import {
 import {
   ALL_FIELDS,
   FALLBACK_LEARNERS,
+  isOptionalParam,
   type FieldSpec,
   KNOWN_KEYS,
   LEARNER_PARAMS,
@@ -137,9 +138,24 @@ export interface FeatureSetState {
 }
 
 export interface SearchState {
-  mode: 'grid' | 'random';
+  /** grid / random expand into variants `<id>.<k>`; halving / tpe (W5 adaptive) stay ONE candidate. */
+  mode: 'grid' | 'random' | 'halving' | 'tpe';
   budget: number | null;
   space: Record<string, number[]>;
+  /** Adaptive only (W5): inner chronological folds (1–5), seeds (1–5), eta (halving, 2–4), patience (tpe), minImprovement (0–1). */
+  innerFolds?: number | null;
+  seeds?: number | null;
+  eta?: number | null;
+  patience?: number | null;
+  minImprovement?: number | null;
+}
+
+/** W5 fitted-on-fit-rows preprocessing of one learner (`learners[i].preprocess`). */
+export interface PreprocessState {
+  impute: string | null;
+  winsorize: number | null;
+  scale: string | null;
+  selectTopK: number | null;
 }
 
 export interface LearnerState {
@@ -155,6 +171,10 @@ export interface LearnerState {
   search: SearchState | null;
   /** Search written in a shape the form cannot represent (kept source-only). */
   searchSourceOnly: boolean;
+  /** W5 preprocessing (null = none written). */
+  preprocess: PreprocessState | null;
+  /** Preprocessing written in a shape the form cannot represent (kept source-only). */
+  preprocessSourceOnly: boolean;
   representable: boolean;
 }
 
@@ -166,6 +186,10 @@ export interface EnsembleState {
   featureSet: string;
   members: string[];
   weights: number[] | null;
+  /** W5: `fixed` (default, weights) or `stacking` (meta-logistic on inner out-of-fold predictions). */
+  method: string | null;
+  innerFolds: number | null;
+  missingMember: string | null;
   representable: boolean;
 }
 
@@ -577,6 +601,22 @@ export function buildStudyModel(
             );
           }
         }
+        let preprocess: PreprocessState | null = null;
+        let preprocessSourceOnly = false;
+        const pm = member(obj, 'preprocess');
+        if (pm && nodeValue(pm.value) !== null) {
+          preprocess = readPreprocess(pm.value);
+          if (!preprocess) {
+            preprocessSourceOnly = true;
+            b.addSourceOnly(
+              `${uid}.preprocess`,
+              [...path, 'preprocess'],
+              pm,
+              pm.value,
+              'This preprocessing is written in a shape the form does not model; kept as written.',
+            );
+          }
+        }
         learners.push({
           id: uid,
           index: i,
@@ -587,6 +627,8 @@ export function buildStudyModel(
           incompatible,
           search,
           searchSourceOnly,
+          preprocess,
+          preprocessSourceOnly,
           representable,
         });
       });
@@ -624,7 +666,11 @@ export function buildStudyModel(
           typeof (v['id'] ?? '') === 'string' &&
           typeof (v['featureSet'] ?? '') === 'string' &&
           isStringList(v['members'] ?? []) &&
-          (v['weights'] == null || isNumberList(v['weights']));
+          (v['weights'] == null || isNumberList(v['weights'])) &&
+          (v['method'] == null || typeof v['method'] === 'string') &&
+          (v['innerFolds'] == null ||
+            (typeof v['innerFolds'] === 'number' && Number.isInteger(v['innerFolds']))) &&
+          (v['missingMember'] == null || typeof v['missingMember'] === 'string');
         if (!ok)
           b.addSourceOnly(
             uid,
@@ -641,6 +687,9 @@ export function buildStudyModel(
           featureSet: typeof v?.['featureSet'] === 'string' ? v['featureSet'] : '',
           members: isStringList(v?.['members']) ? (v?.['members'] as string[]) : [],
           weights: isNumberList(v?.['weights']) ? (v?.['weights'] as number[]) : null,
+          method: typeof v?.['method'] === 'string' ? v['method'] : null,
+          innerFolds: typeof v?.['innerFolds'] === 'number' ? v['innerFolds'] : null,
+          missingMember: typeof v?.['missingMember'] === 'string' ? v['missingMember'] : null,
           representable: ok,
         });
       });
@@ -749,6 +798,8 @@ function emptyLearner(id: string, index: number, path: JsonPath): LearnerState {
     incompatible: [],
     search: null,
     searchSourceOnly: false,
+    preprocess: null,
+    preprocessSourceOnly: false,
     representable: false,
   };
 }
@@ -767,9 +818,26 @@ function readSearch(node: JsonNode, spec: LearnerSpec | undefined): SearchState 
     return null;
   if (new Set(obj.members.map((m) => m.key)).size !== obj.members.length) return null;
   const mode = v['mode'] ?? 'grid';
-  if (mode !== 'grid' && mode !== 'random') return null;
+  if (mode !== 'grid' && mode !== 'random' && mode !== 'halving' && mode !== 'tpe') return null;
   const budget = v['budget'] ?? null;
   if (budget !== null && !(typeof budget === 'number' && Number.isInteger(budget))) return null;
+  const opt = (k: string, integer: boolean): number | null | undefined => {
+    const x = v[k];
+    if (x === undefined || x === null) return null;
+    if (typeof x !== 'number' || !Number.isFinite(x) || (integer && !Number.isInteger(x)))
+      return undefined;
+    return x;
+  };
+  const innerFolds = opt('innerFolds', true);
+  const seeds = opt('seeds', true);
+  const eta = opt('eta', true);
+  const patience = opt('patience', true);
+  const minImprovement = opt('minImprovement', false);
+  if ([innerFolds, seeds, eta, patience, minImprovement].some((x) => x === undefined)) return null;
+  // The adaptive-only keys on a grid/random search are refused by the engine: show the search as source.
+  const adaptive = mode === 'halving' || mode === 'tpe';
+  if (!adaptive && [innerFolds, seeds, eta, patience, minImprovement].some((x) => x !== null))
+    return null;
   const space = v['space'] ?? {};
   if (!space || typeof space !== 'object' || Array.isArray(space)) return null;
   const out: Record<string, number[]> = {};
@@ -778,7 +846,44 @@ function readSearch(node: JsonNode, spec: LearnerSpec | undefined): SearchState 
     if (spec && !spec.parameters.some((p) => p.name === k)) return null;
     out[k] = list as number[];
   }
-  return { mode, budget: budget as number | null, space: out };
+  const state: SearchState = { mode, budget: budget as number | null, space: out };
+  if (adaptive) {
+    state.innerFolds = innerFolds ?? null;
+    state.seeds = seeds ?? null;
+    state.eta = eta ?? null;
+    state.patience = patience ?? null;
+    state.minImprovement = minImprovement ?? null;
+  }
+  return state;
+}
+
+const PREPROCESS_KEYS = ['impute', 'winsorize', 'scale', 'selectTopK'];
+
+function readPreprocess(node: JsonNode): PreprocessState | null {
+  const obj = asObject(node);
+  if (!obj) return null;
+  if (new Set(obj.members.map((m) => m.key)).size !== obj.members.length) return null;
+  const v = nodeValue(obj) as Record<string, unknown>;
+  if (Object.keys(v).some((k) => !PREPROCESS_KEYS.includes(k))) return null;
+  const str = (k: string): string | null | undefined =>
+    v[k] == null ? null : typeof v[k] === 'string' ? (v[k] as string) : undefined;
+  const num = (k: string, integer: boolean): number | null | undefined =>
+    v[k] == null
+      ? null
+      : typeof v[k] === 'number' && (!integer || Number.isInteger(v[k]))
+        ? (v[k] as number)
+        : undefined;
+  const impute = str('impute');
+  const scale = str('scale');
+  const winsorize = num('winsorize', false);
+  const selectTopK = num('selectTopK', true);
+  if ([impute, scale, winsorize, selectTopK].some((x) => x === undefined)) return null;
+  return {
+    impute: impute ?? null,
+    winsorize: winsorize ?? null,
+    scale: scale ?? null,
+    selectTopK: selectTopK ?? null,
+  };
 }
 
 function isStringList(v: unknown): boolean {
@@ -882,7 +987,7 @@ export function normalizeStudy(
       const spec = specs.find((s) => s.type === learner['type']);
       if (spec)
         for (const p of spec.parameters)
-          if (learner[p.name] === undefined || learner[p.name] === null)
+          if ((learner[p.name] === undefined || learner[p.name] === null) && !isOptionalParam(p))
             learner[p.name] = p.default;
       for (const k of LEARNER_PARAMS) if (learner[k] === null) delete learner[k];
       if (learner['search'] === null) delete learner['search'];

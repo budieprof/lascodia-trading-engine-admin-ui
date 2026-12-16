@@ -420,6 +420,42 @@ localhost rather than a blank page.
   the hub is down, catch-up on reconnect. Entry links (`components/entry-link`, `research-studio.entry.ts`) from ML
   Models, Training Queue and Symbolic Features open a PREFILLED "New study" (nothing is created until Create).
   E2E: `e2e/research-studio.spec.ts` (mocked engine).
+  **Console W11 — engine waves W3–W10 (engine `docs/claude/research-studio.md`, merged head 0551bcd2).** DTOs in
+  `types/{data,models,deploy,governance,ops}.types.ts` (W7's `research-studio.types.ts` gained only optional fields);
+  calls in `services/studio-{data,models,deploy,governance,ops}-api.service.ts` (+ `studio-http.service.ts` for the two
+  non-envelope cases: run submission with `Retry-After`, and file downloads with `X-Content-SHA256` /
+  `X-Manifest-SHA256` — a JSON body on a download is the engine's refusal, never saved). Every panel reads through
+  `model/panel-state.ts` + `app-rs-panel-state`: loading / empty / error / forbidden / not-found (`-14` = missing OR
+  not visible, same words) / DISABLED (an operator switched the capability off: HTTP 503 `-503`) are distinct —
+  never "empty" on failure. Audited writes go through `app-rs-reason-dialog` (copy of the market-data one) or
+  `app-confirm-dialog`; `-202-approval` / step-up are never failures. New editor tabs AFTER W7's eight (so Alt+1…8 are
+  unchanged): **Data & costs** (W3: `data-sources` incl. External dependencies, `runs/{id}/dataset` identity +
+  coverage per feed AND session — closed / missing / stale / present-while-closed — and correction notices; side inputs,
+  context series, `dataset.source`, cost model, cost scenarios + `POST runs/{id}/cost-scenarios`), **Feature studio** (W4:
+  diagnostics report, metadata, ablation, mined features copy-as-draft, target editor over `target-catalog` /
+  `target-preview` / `PUT draft/target`), **Models** (W5: adapter catalogue vs the live worker pool, expanding
+  validation, preprocessing, halving/tpe search, stacking, robustness, plan estimates), **Deploy** (W6 candidates →
+  bindings), **Sharing & experiments** (W8 visibility, shares, proposals as approval cards, schedules, manager
+  actions), **Notebooks** (W9 quota, manifests, model imports, custom trainers — research only). In Runs & results each
+  run has `app-rs-run-export` (parts + withheld reasons, HTML/PDF report) and `app-rs-run-insights` (W5 trial report,
+  significance now vs at run time, searches, reproduce + first divergence, champion). Pages: `/research-studio/bindings`
+  (W6: revisions with Paper/Live effective intervals, qualification records, replicas, inspector, decision records with
+  score QUALITY FLAGS, alias preflight), `/research-studio/governance` (W8 data-use policy — withdrawing consent needs
+  the typed word —, dataset rules, quarantine review incl. W10 `DatasetSnapshot` rows), `/research-studio/ops` (W10,
+  `platform.research.manage`: admissions/batch kill switch, capabilities, notebook isolation + revoke, snapshot
+  quarantine — `studio.manage` —, Grafana link only when `config.json` → `researchStudioDashboardUrl` is set),
+  `/research-studio/usability` (T16 moderator marks; no list endpoint: session ids kept via `appStorage`).
+  Rules that bite: ALL document edits from the new tabs are byte-preserving span edits emitted as `VisualEdit` (one
+  history, recovery, undo) — never re-serialise; actions that change the SERVER draft (target-only save, mined-feature
+  copy, accepted proposal) are offered only while nothing is unsaved and end in `onDraftReplaced` (adopts the server
+  draft). A read-only share recipient (`access.canWrite === false`) and a quarantined study get no write/run controls
+  (`writable()` in the page). Run submission goes through `StudioOpsApiService.submitRun` → `model/admission.ts`: `-429`
+  (HTTP 200 envelope, `data` = durable request id, `Retry-After`) is DEFERRED, not failed — retry only with the SAME
+  idempotency key. A qualification refusal carries its record in `data` (show the failed gates). Release-score states
+  are inferred and labelled so until `GET releases/{id}/scores` sends `qualityFlags`; binding decisions use the engine's
+  flags only. The bar inspector shows the engine's `target-preview` trace for the selected bar; ATR, resolve index and
+  per-input availability are not in the preview DTO and stay "reconstructed" (flagged). `lascodia.ml.*` help lives in
+  `scripting/pine/pine-lexicon.ts` (confidence definition copied from the engine verbatim).
 
 ## Verifying in a browser
 

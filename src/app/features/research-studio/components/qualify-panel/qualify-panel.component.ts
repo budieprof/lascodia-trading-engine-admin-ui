@@ -1,0 +1,308 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+
+import { AuthService } from '@core/auth/auth.service';
+
+import {
+  OUTCOME_TEXT,
+  positiveInt,
+  qualificationOutcome,
+  writeErrorResult,
+  writeResult,
+  type QualificationOutcome,
+} from '../../model/binding-logic';
+import { StudioDeployApiService } from '../../services/studio-deploy-api.service';
+import type {
+  BindingPhase,
+  BindingQualification,
+  QualificationRecord,
+  ResearchBinding,
+} from '../../types/deploy.types';
+import { QualificationRecordComponent } from '../qualification-record/qualification-record.component';
+import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component';
+
+/**
+ * Qualify a release into a binding (`POST bindings/{id}/qualify`, `studio.release`): release, phase (Paper → shadow
+ * gate; Live → shadow + paper gates + platform lifecycle), promotion policy and a mandatory reason, behind the reason
+ * dialog — never one click. The evidence the gates would read can be previewed first (`GET bindings/{id}/evidence`).
+ * The answer is Staged (switch waits for every replica), Held or Refused — a refusal arrives as `status:false` WITH the
+ * record, so each failed gate is shown, not a generic error.
+ */
+@Component({
+  selector: 'app-rs-qualify-panel',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, ReasonDialogComponent, QualificationRecordComponent],
+  styleUrl: '../deploy-shared/deploy.styles.scss',
+  template: `
+    @if (canRelease()) {
+      <button
+        type="button"
+        class="btn btn-primary"
+        [disabled]="!binding() || binding()!.isArchived"
+        (click)="openDialog()"
+        data-testid="rs-qualify-open"
+      >
+        {{ label() }}
+      </button>
+    } @else {
+      <span class="muted small" title="Needs studio.release"
+        >Qualifying needs the studio.release permission.</span
+      >
+    }
+
+    <app-rs-reason-dialog
+      [open]="open()"
+      [title]="'Qualify a release into binding:' + (binding()?.alias ?? '')"
+      message="The engine checks the contract, then the shadow gate (and for Live the paper gate and the platform lifecycle). A passing revision is STAGED and switches only when every replica has loaded it."
+      confirmLabel="Qualify"
+      [problems]="problems()"
+      [busy]="busy()"
+      [error]="dialogError()"
+      (confirmed)="qualify($event)"
+      (cancelled)="open.set(false)"
+    >
+      <div class="row">
+        <label class="field">
+          Release id
+          <input
+            class="input"
+            inputmode="numeric"
+            [ngModel]="releaseText()"
+            (ngModelChange)="releaseText.set($event)"
+            data-testid="rs-qualify-release"
+          />
+        </label>
+        <label class="field">
+          Phase
+          <select
+            class="input"
+            [ngModel]="phase()"
+            (ngModelChange)="phase.set($event)"
+            data-testid="rs-qualify-phase"
+          >
+            <option value="Paper">Paper (paper sessions read it)</option>
+            <option value="Live">Live (live sessions read it)</option>
+          </select>
+        </label>
+        <label class="field">
+          Promotion policy
+          <select
+            class="input"
+            [ngModel]="policy()"
+            (ngModelChange)="policy.set($event)"
+            data-testid="rs-qualify-policy"
+          >
+            <option value="Auto">Auto (default)</option>
+            <option value="HoldForReview">HoldForReview (never goes live)</option>
+          </select>
+        </label>
+      </div>
+      <p class="muted small">
+        Binding version {{ binding()?.version }} (stale versions are refused). The switch never
+        changes a strategy: it makes their model-reading evidence stale.
+      </p>
+      <button
+        type="button"
+        class="btn"
+        [disabled]="!releaseOk() || previewing()"
+        (click)="previewEvidence()"
+        data-testid="rs-qualify-preview"
+      >
+        {{ previewing() ? 'Reading evidence…' : 'Preview the gate evidence' }}
+      </button>
+      @if (previewError()) {
+        <p class="banner banner--error" role="alert">{{ previewError() }}</p>
+      }
+      @if (preview(); as pv) {
+        <details open>
+          <summary>Evidence now (read-only)</summary>
+          <app-rs-qualification-record [record]="pv" />
+        </details>
+      }
+    </app-rs-reason-dialog>
+
+    @if (result(); as r) {
+      <section
+        [class]="'banner mt banner--' + toneOf(r.outcome)"
+        role="status"
+        aria-live="polite"
+        [attr.data-testid]="'rs-qualify-result-' + r.outcome"
+      >
+        <strong>{{ outcomeTitle[r.outcome] }}</strong> — {{ r.text }}
+        @if (r.message) {
+          <p class="small">Engine: {{ r.message }}</p>
+        }
+        @if (r.record) {
+          <details [open]="r.outcome !== 'staged'">
+            <summary>Qualification record</summary>
+            <app-rs-qualification-record [record]="r.record" />
+          </details>
+        }
+        <button
+          type="button"
+          class="link"
+          (click)="result.set(null)"
+          aria-label="Dismiss the qualification result"
+        >
+          Dismiss
+        </button>
+      </section>
+    }
+  `,
+})
+export class QualifyPanelComponent {
+  private readonly api = inject(StudioDeployApiService);
+  private readonly auth = inject(AuthService);
+
+  readonly binding = input<ResearchBinding | null>(null);
+  /** Prefilled release (e.g. a candidate just frozen). */
+  readonly releaseId = input<number | null>(null);
+  readonly label = input('Qualify a release…');
+  readonly qualified = output<BindingQualification>();
+
+  readonly open = signal(false);
+  readonly busy = signal(false);
+  readonly dialogError = signal<string | null>(null);
+  readonly releaseText = signal('');
+  readonly phase = signal<BindingPhase>('Paper');
+  readonly policy = signal<'Auto' | 'HoldForReview'>('Auto');
+  readonly previewing = signal(false);
+  readonly preview = signal<QualificationRecord | null>(null);
+  readonly previewError = signal<string | null>(null);
+  readonly result = signal<{
+    outcome: QualificationOutcome | 'pending' | 'stepup';
+    text: string;
+    message: string | null;
+    record: QualificationRecord | null;
+  } | null>(null);
+
+  readonly canRelease = computed(() => this.auth.hasPermission('studio.release'));
+  readonly releaseOk = computed(() => positiveInt(this.releaseText()));
+  readonly problems = computed(() =>
+    this.releaseOk() ? [] : ['Enter the release id to qualify.'],
+  );
+  readonly outcomeTitle: Record<string, string> = {
+    staged: 'Staged',
+    held: 'Held',
+    refused: 'Refused',
+    unknown: 'Answered',
+    pending: 'Sent for approval',
+    stepup: 'Second factor needed',
+  };
+
+  constructor() {
+    effect(() => {
+      const id = this.releaseId();
+      untracked(() => {
+        if (id != null) this.releaseText.set(String(id));
+      });
+    });
+  }
+
+  toneOf(o: string): string {
+    return o === 'staged'
+      ? 'ok'
+      : o === 'refused'
+        ? 'error'
+        : o === 'held' || o === 'stepup'
+          ? 'warn'
+          : 'info';
+  }
+
+  openDialog(): void {
+    this.dialogError.set(null);
+    this.preview.set(null);
+    this.previewError.set(null);
+    if (!this.releaseText() && this.releaseId() != null)
+      this.releaseText.set(String(this.releaseId()));
+    this.open.set(true);
+  }
+
+  previewEvidence(): void {
+    const b = this.binding();
+    if (!b || !this.releaseOk()) return;
+    this.previewing.set(true);
+    this.previewError.set(null);
+    this.api.evidence(b.id, Number(this.releaseText()), this.phase()).subscribe({
+      next: (r) => {
+        this.previewing.set(false);
+        if (r.status && r.data)
+          this.preview.set({
+            phase: this.phase(),
+            releaseId: Number(this.releaseText()),
+            shadow: r.data.shadow,
+            paper: r.data.paper,
+          });
+        else this.previewError.set(r.message ?? 'The evidence could not be read.');
+      },
+      error: (e: unknown) => {
+        this.previewing.set(false);
+        this.previewError.set(writeErrorResult(e, 'The evidence could not be read.').message);
+      },
+    });
+  }
+
+  qualify(reason: string): void {
+    const b = this.binding();
+    if (!b || !this.releaseOk()) return;
+    this.busy.set(true);
+    this.dialogError.set(null);
+    this.api
+      .qualify(b.id, {
+        releaseId: Number(this.releaseText()),
+        phase: this.phase(),
+        expectedVersion: b.version,
+        reason,
+        promotionPolicy: this.policy(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.busy.set(false);
+          const w = writeResult(res, 'The release was not qualified.');
+          if (w.kind === 'pending') {
+            this.open.set(false);
+            this.result.set({ outcome: 'pending', text: w.message, message: null, record: null });
+            return;
+          }
+          const q = (
+            w.kind === 'ok' ? w.data : w.kind === 'refused' ? w.data : null
+          ) as BindingQualification | null;
+          if (!q) {
+            // A refusal without a record (stale version, contract): keep the dialog open with the engine's words.
+            this.dialogError.set(
+              w.kind === 'refused' ? w.message : 'The engine answered without a record.',
+            );
+            return;
+          }
+          const outcome = qualificationOutcome(q);
+          this.open.set(false);
+          this.result.set({
+            outcome,
+            text: OUTCOME_TEXT[outcome],
+            message: w.kind === 'refused' ? w.message : w.kind === 'ok' ? w.message : null,
+            record: q.qualification,
+          });
+          this.qualified.emit(q);
+        },
+        error: (e: unknown) => {
+          this.busy.set(false);
+          const w = writeErrorResult(e, 'The release was not qualified.');
+          if (w.kind === 'stepup' || w.kind === 'pending') {
+            this.open.set(false);
+            this.result.set({ outcome: w.kind, text: w.message, message: null, record: null });
+          } else this.dialogError.set(w.message);
+        },
+      });
+  }
+}

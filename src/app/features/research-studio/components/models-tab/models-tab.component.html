@@ -1,0 +1,658 @@
+@let m = model();
+<section class="panel" aria-labelledby="rs-models-cat-title" data-testid="rs-models-catalogue">
+  <header class="panel__head">
+    <h3 id="rs-models-cat-title">Adapter catalogue and the research worker pool</h3>
+    <button
+      type="button"
+      class="link"
+      (click)="load()"
+      [disabled]="capsState().status === 'loading'"
+    >
+      {{ capsState().status === 'loading' ? 'Refreshing…' : 'Refresh' }}
+    </button>
+  </header>
+  <p class="muted small">
+    The catalogue says what each architecture is (engine declaration); the pool says what the live
+    research workers can actually fit right now (each worker probe-fits every adapter). A study
+    learner is only useful when both agree.
+  </p>
+  <app-rs-panel-state
+    [state]="capsState()"
+    emptyText="The engine sent no adapter catalogue (an engine before W5)."
+    (retry)="load()"
+  />
+  @if (capabilities(); as c) {
+    @if (pool(); as p) {
+      <dl class="kv" data-testid="rs-worker-pool">
+        <dt>Live research workers</dt>
+        <dd>
+          {{ p.liveWorkers }}
+          @if (p.liveWorkers === 0) {
+            <span class="badge badge--bad">none: runs wait</span>
+          }
+        </dd>
+        <dt>Newest worker report</dt>
+        <dd>
+          {{
+            p.newestReportUtc
+              ? (p.newestReportUtc | date: 'd MMM y, HH:mm:ss' : 'UTC') + ' UTC'
+              : 'never'
+          }}
+          @if (poolStale()) {
+            <span class="badge badge--warn" data-testid="rs-pool-stale"
+              >stale (older than {{ p.staleAfterSeconds }} s)</span
+            >
+          }
+        </dd>
+      </dl>
+      @for (n of p.notes; track $index) {
+        <p class="note small">{{ n }}</p>
+      }
+    } @else {
+      <p class="note note--warn small">
+        The engine did not send the worker-pool view: availability below is the catalogue's
+        declaration only.
+      </p>
+    }
+    <div class="row" role="group" aria-label="Filter the catalogue">
+      <label class="field">
+        Task type
+        <select
+          class="input"
+          [value]="taskFilter()"
+          (change)="taskFilter.set($any($event.target).value)"
+          data-testid="rs-cat-task"
+        >
+          <option value="">every task</option>
+          @for (t of taskTypes(); track t) {
+            <option [value]="t">{{ t }}{{ t === task() ? ' (this study)' : '' }}</option>
+          }
+        </select>
+      </label>
+      <label class="field">
+        Origin
+        <select
+          class="input"
+          [value]="originFilter()"
+          (change)="originFilter.set($any($event.target).value)"
+        >
+          <option value="">studio and platform</option>
+          <option value="studio">studio</option>
+          <option value="platform">platform</option>
+        </select>
+      </label>
+      <label class="small"
+        ><input
+          type="checkbox"
+          [checked]="showUnavailable()"
+          (change)="showUnavailable.set($any($event.target).checked)"
+        />
+        show unavailable architectures</label
+      >
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Adapter catalogue table">
+      <table class="tbl">
+        <caption>
+          {{
+            visibleRows().length
+          }}
+          of
+          {{
+            rows().length
+          }}
+          architectures
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Architecture</th>
+            <th scope="col">Origin</th>
+            <th scope="col">Estimator</th>
+            <th scope="col">Tasks</th>
+            <th scope="col">Input</th>
+            <th scope="col">Parameters (default [range])</th>
+            <th scope="col">Resources</th>
+            <th scope="col">Seeded</th>
+            <th scope="col">Serialization</th>
+            <th scope="col">Live scoring</th>
+            <th scope="col">Catalogue</th>
+            <th scope="col">Worker pool</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of visibleRows(); track r.adapter.architecture) {
+            <tr [attr.data-testid]="'rs-adapter-' + r.adapter.architecture">
+              <th scope="row">
+                <code>{{ r.adapter.architecture }}</code>
+                <div class="muted small">{{ r.adapter.description }}</div>
+              </th>
+              <td>{{ r.adapter.origin }}</td>
+              <td>
+                {{ r.adapter.estimatorName }}
+                <span class="muted small">{{ r.adapter.version }}</span>
+              </td>
+              <td>{{ r.adapter.taskTypes.join(', ') }}</td>
+              <td>
+                {{ r.adapter.inputShape }} · max width {{ r.adapter.maxWidth }}
+                @if (r.adapter.requiresSequence) {
+                  · sequence, lookback ≤ {{ r.adapter.maxLookback ?? '—' }}
+                }
+              </td>
+              <td class="small">{{ paramsText(r) }}</td>
+              <td class="small">
+                {{ r.adapter.resources.device }} · time {{ r.adapter.resources.timeComplexity }} ·
+                memory {{ r.adapter.resources.memoryComplexity }} · ≤
+                {{ r.adapter.resources.recommendedMaxFitRows }} fit rows ·
+                {{ r.adapter.resources.deterministic ? 'deterministic' : 'not deterministic' }}
+              </td>
+              <td>{{ r.adapter.seedSupport ? 'yes' : 'no' }}</td>
+              <td class="small">{{ r.adapter.serialization }}</td>
+              <td>{{ r.adapter.liveScoring ? 'yes' : 'no (research only)' }}</td>
+              <td>
+                @if (r.adapter.available) {
+                  <span class="badge badge--ok">available</span>
+                } @else {
+                  <span class="badge badge--bad">unavailable</span>
+                  <div class="small">{{ r.adapter.unavailableReason }}</div>
+                }
+              </td>
+              <td>
+                <span
+                  class="badge"
+                  [class.badge--ok]="r.status === 'runnable'"
+                  [class.badge--warn]="r.status === 'catalogueOnly' || r.status === 'poolUnknown'"
+                  [class.badge--bad]="r.status === 'poolRefuses' || r.status === 'unavailable'"
+                  >{{ poolLabel[r.status] }}</span
+                >
+                <div class="small">{{ r.note }}</div>
+                @if (r.pool; as p) {
+                  <div class="muted small">
+                    {{ p.workersAvailable }}/{{ p.workersReporting }} workers · catalogue
+                    {{ p.catalogVersions.join(', ') || '—' }}
+                  </div>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="12" class="muted">No architecture matches the filters.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+@if (!m.visualAvailable) {
+  <p class="note note--bad" role="alert">
+    The study document does not parse{{ m.error ? ': ' + m.error.message : '' }}. Fix it in the
+    Study tab’s source editor first.
+  </p>
+} @else {
+  <section class="panel" aria-labelledby="rs-models-val-title" data-testid="rs-models-validation">
+    <h3 id="rs-models-val-title">Validation scheme</h3>
+    <div class="row" role="radiogroup" aria-label="Validation scheme">
+      @for (t of validationTypes(); track t) {
+        <label class="small">
+          <input
+            type="radio"
+            name="rs-val-type"
+            [value]="t"
+            [checked]="validationType() === t"
+            [disabled]="!canEdit()"
+            (change)="setValidationType(t)"
+            [attr.data-testid]="'rs-val-' + t"
+          />
+          {{ t }}
+        </label>
+      }
+    </div>
+    <p class="muted small">
+      <strong>Rolling</strong>: every fold fits on the last fit-months window before its calibration
+      window. <strong>Expanding</strong>: every fold fits from the dataset start up to its
+      calibration window, so later folds fit on more data; the final window and a release refit
+      expand too. Inner splits (searches, early stopping) purge max(purge, horizon) rows before
+      their validation tail.
+    </p>
+  </section>
+
+  <section class="panel" aria-labelledby="rs-models-l-title" data-testid="rs-models-learners">
+    <h3 id="rs-models-l-title">Learners: preprocessing and search</h3>
+    <p class="muted small">
+      This study’s task is <strong>{{ task() }}</strong
+      >. Preprocessing is fitted on each fold’s FIT rows only and frozen into the fold’s pipeline (a
+      release applies it too). Grid / random searches expand into variants scored on the outer test
+      folds (exploratory); halving / tpe stay ONE candidate whose proposals are scored on inner
+      chronological folds of the fit rows only. Parameters and search values are edited in the Study
+      tab.
+    </p>
+    @if (!m.learnersRepresentable) {
+      <p class="note note--warn">
+        The learners list is written in a form the editor cannot show — edit it in the source.
+      </p>
+    }
+    @for (l of m.learners; track l.id) {
+      @let row = rowFor(l.type);
+      <div
+        class="panel"
+        role="group"
+        [attr.aria-label]="'Learner ' + l.learnerId"
+        [attr.data-testid]="'rs-models-learner-' + l.learnerId"
+      >
+        <div class="panel__head">
+          <h4>
+            <code>{{ l.learnerId || '(no id)' }}</code> · {{ l.type || '(no type)' }}
+          </h4>
+          @if (row) {
+            <span
+              class="badge"
+              [class.badge--ok]="row.status === 'runnable'"
+              [class.badge--warn]="row.status !== 'runnable'"
+              >{{ poolLabel[row.status] }}</span
+            >
+          } @else if (rows().length) {
+            <span class="badge badge--bad">not in the catalogue</span>
+          }
+        </div>
+        @if (row && row.status !== 'runnable') {
+          <p class="note note--warn small">{{ row.note }}</p>
+        }
+        @if (taskMismatch(l.type)) {
+          <p class="note note--bad small">
+            {{ l.type }} does not serve the study’s {{ task() }} task (it serves
+            {{ row?.adapter.taskTypes.join(', ') ?? '' }}): the engine refuses it.
+          </p>
+        }
+
+        <h4>
+          Preprocessing <span class="muted small">— {{ preprocessSummary(l.preprocess) }}</span>
+        </h4>
+        @if (l.preprocessSourceOnly) {
+          <p class="note note--warn small">
+            Written in a form the editor cannot show (kept as written; edit it in the source).
+          </p>
+        } @else {
+          <div class="row">
+            <label class="field">
+              Impute
+              <select
+                class="input"
+                [disabled]="!canEdit()"
+                (change)="commitPreprocess(l, 'impute', $any($event.target).value)"
+                [attr.data-testid]="'rs-pre-impute-' + l.learnerId"
+              >
+                <option value="" [selected]="!l.preprocess?.impute">engine default</option>
+                @for (o of imputeOptions; track o) {
+                  <option [value]="o" [selected]="l.preprocess?.impute === o">{{ o }}</option>
+                }
+              </select>
+            </label>
+            <label class="field">
+              Winsorize share (0–0.5)
+              <input
+                class="input"
+                type="number"
+                step="any"
+                min="0"
+                max="0.5"
+                [value]="l.preprocess?.winsorize ?? ''"
+                placeholder="off"
+                [readOnly]="!canEdit()"
+                (change)="commitPreprocess(l, 'winsorize', $any($event.target).value)"
+              />
+            </label>
+            <label class="field">
+              Scale
+              <select
+                class="input"
+                [disabled]="!canEdit()"
+                (change)="commitPreprocess(l, 'scale', $any($event.target).value)"
+              >
+                <option value="" [selected]="!l.preprocess?.scale">engine default</option>
+                @for (o of scaleOptions; track o) {
+                  <option [value]="o" [selected]="l.preprocess?.scale === o">{{ o }}</option>
+                }
+              </select>
+            </label>
+            <label class="field">
+              Select top K features (1–{{ limits.selectTopK }})
+              <input
+                class="input"
+                type="number"
+                step="1"
+                min="1"
+                [attr.max]="limits.selectTopK"
+                [value]="l.preprocess?.selectTopK ?? ''"
+                placeholder="all"
+                [readOnly]="!canEdit()"
+                (change)="commitPreprocess(l, 'selectTopK', $any($event.target).value)"
+              />
+            </label>
+            @if (l.preprocess && canEdit()) {
+              <button type="button" class="link" (click)="clearPreprocess(l)">
+                Remove preprocessing
+              </button>
+            }
+          </div>
+          @for (k of ['impute', 'winsorize', 'scale', 'selectTopK']; track k) {
+            @if (formErrors()[l.id + '.preprocess.' + k]; as e) {
+              <p class="err" role="alert">{{ e }}</p>
+            }
+          }
+          <p class="muted small">
+            Rows with a missing feature are still excluded by the common row mask, so imputation
+            acts on sequence lags (history before a gap or stream start).
+          </p>
+        }
+
+        <h4>
+          Search
+          <span class="muted small"
+            >—
+            {{
+              l.search
+                ? l.search.mode + ', ' + searchCandidates(l.search) + ' candidate(s)'
+                : 'none'
+            }}</span
+          >
+        </h4>
+        @if (l.searchSourceOnly) {
+          <p class="note note--warn small">
+            This search is written in a form the editor cannot show (kept as written).
+          </p>
+        } @else {
+          <div class="row">
+            <label class="field">
+              Mode
+              <select
+                class="input"
+                [disabled]="!canEdit()"
+                (change)="setSearchMode(l, $any($event.target).value)"
+                [attr.data-testid]="'rs-search-mode-' + l.learnerId"
+              >
+                @if (!l.search) {
+                  <option value="" selected>no search</option>
+                }
+                @for (mo of searchModes; track mo) {
+                  <option [value]="mo" [selected]="l.search?.mode === mo">
+                    {{ mo }}{{ isAdaptiveMode(mo) ? ' (adaptive)' : '' }}
+                  </option>
+                }
+              </select>
+            </label>
+            @if (l.search; as sr) {
+              <label class="field">
+                {{
+                  isAdaptiveMode(sr.mode)
+                    ? 'Budget, proposals per fold (' +
+                      limits.adaptiveSearchBudgetMin +
+                      '–' +
+                      limits.adaptiveSearchBudget +
+                      ')'
+                    : 'Budget, variants (1–' + limits.searchBudget + ')'
+                }}
+                <input
+                  class="input"
+                  type="number"
+                  step="1"
+                  [value]="sr.budget ?? ''"
+                  [readOnly]="!canEdit()"
+                  (change)="commitSearchNumber(l, 'budget', $any($event.target).value)"
+                />
+              </label>
+              @if (isAdaptiveMode(sr.mode)) {
+                <label class="field"
+                  >Inner folds (1–{{ limits.searchInnerFolds }})
+                  <input
+                    class="input"
+                    type="number"
+                    step="1"
+                    [value]="sr.innerFolds ?? ''"
+                    placeholder="default"
+                    [readOnly]="!canEdit()"
+                    (change)="commitSearchNumber(l, 'innerFolds', $any($event.target).value)"
+                /></label>
+                <label class="field"
+                  >Seeds (1–{{ limits.searchSeeds }})
+                  <input
+                    class="input"
+                    type="number"
+                    step="1"
+                    [value]="sr.seeds ?? ''"
+                    placeholder="default"
+                    [readOnly]="!canEdit()"
+                    (change)="commitSearchNumber(l, 'seeds', $any($event.target).value)"
+                /></label>
+                @if (sr.mode === 'halving') {
+                  <label class="field"
+                    >Eta ({{ limits.etaMin }}–{{ limits.etaMax }})
+                    <input
+                      class="input"
+                      type="number"
+                      step="1"
+                      [value]="sr.eta ?? ''"
+                      placeholder="default"
+                      [readOnly]="!canEdit()"
+                      (change)="commitSearchNumber(l, 'eta', $any($event.target).value)"
+                  /></label>
+                }
+                @if (sr.mode === 'tpe') {
+                  <label class="field"
+                    >Patience (1–{{ limits.adaptiveSearchBudget }})
+                    <input
+                      class="input"
+                      type="number"
+                      step="1"
+                      [value]="sr.patience ?? ''"
+                      placeholder="default"
+                      [readOnly]="!canEdit()"
+                      (change)="commitSearchNumber(l, 'patience', $any($event.target).value)"
+                  /></label>
+                }
+                <label class="field"
+                  >Minimum improvement (0–1)
+                  <input
+                    class="input"
+                    type="number"
+                    step="any"
+                    [value]="sr.minImprovement ?? ''"
+                    placeholder="default"
+                    [readOnly]="!canEdit()"
+                    (change)="commitSearchNumber(l, 'minImprovement', $any($event.target).value)"
+                /></label>
+              }
+              @if (canEdit()) {
+                <button type="button" class="link" (click)="removeSearch(l)">
+                  Remove the search
+                </button>
+              }
+            }
+          </div>
+          @for (
+            k of [
+              'search',
+              'search.budget',
+              'search.innerFolds',
+              'search.seeds',
+              'search.eta',
+              'search.patience',
+              'search.minImprovement',
+            ];
+            track k
+          ) {
+            @if (formErrors()[l.id + '.' + k]; as e) {
+              <p class="err" role="alert">{{ e }}</p>
+            }
+          }
+          @if (l.search) {
+            <p class="muted small">
+              Space:
+              @for (kv of l.search.space | keyvalue; track kv.key) {
+                <code>{{ kv.key }}</code> [{{ kv.value.join(', ') }}]{{ $last ? '' : '; ' }}
+              } @empty {
+                none
+              }
+            </p>
+          }
+        }
+        @for (pr of learnerProblems(l); track $index) {
+          <p class="err small">{{ pr }}</p>
+        }
+      </div>
+    } @empty {
+      <p class="muted">No learners yet — add them in the Study tab.</p>
+    }
+  </section>
+
+  <section class="panel" aria-labelledby="rs-models-st-title" data-testid="rs-models-stacking">
+    <h3 id="rs-models-st-title">Ensembles and stacking</h3>
+    <p class="muted small">
+      A stacking ensemble fits a meta-logistic on the members’ log-odds using ONLY inner out-of-fold
+      predictions inside each fold’s fit rows; the outer members are the members’ own fold models,
+      aligned by identical fold row digests. Research only (not releasable). Method, inner folds and
+      the missing-member rule are edited in the Study tab’s ensembles.
+    </p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Ensembles table">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th scope="col">Ensemble</th>
+            <th scope="col">Feature set</th>
+            <th scope="col">Members</th>
+            <th scope="col">Method</th>
+            <th scope="col">Inner folds</th>
+            <th scope="col">Missing member</th>
+            <th scope="col">Checks</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of stacking(); track s.e.id) {
+            <tr>
+              <th scope="row">
+                <code>{{ s.e.ensembleId }}</code>
+              </th>
+              <td>{{ s.e.featureSet }}</td>
+              <td>{{ s.e.members.join(', ') }}</td>
+              <td>
+                {{ s.e.method ?? 'fixed'
+                }}{{
+                  s.e.method !== 'stacking' && s.e.weights
+                    ? ' [' + s.e.weights.join(', ') + ']'
+                    : ''
+                }}
+              </td>
+              <td>{{ s.e.method === 'stacking' ? (s.e.innerFolds ?? 'default') : '—' }}</td>
+              <td>{{ s.e.method === 'stacking' ? (s.e.missingMember ?? 'default') : '—' }}</td>
+              <td>
+                @if (s.problems.length) {
+                  <span class="err">{{ s.problems.join(' ') }}</span>
+                } @else {
+                  <span class="badge badge--ok">ok</span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="muted">No ensembles.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="rs-models-rb-title" data-testid="rs-models-robustness">
+    <h3 id="rs-models-rb-title">Robustness checks (trial reports)</h3>
+    <div class="row">
+      <label class="field">
+        Cost stress, extra pips (1–{{ limits.costStressValues }} values, 0–{{
+          limits.costStressMaxPips
+        }})
+        <input
+          class="input"
+          [value]="robustness().costStressPips?.join(', ') ?? ''"
+          placeholder="engine default"
+          [readOnly]="!canEdit()"
+          (change)="commitRobustness('costStressPips', $any($event.target).value)"
+          data-testid="rs-robust-cost"
+        />
+      </label>
+      <label class="field">
+        Delayed entry, bars (1–{{ limits.entryDelays }} values, 1–{{ limits.entryDelayMax }})
+        <input
+          class="input"
+          [value]="robustness().entryDelays?.join(', ') ?? ''"
+          placeholder="engine default"
+          [readOnly]="!canEdit()"
+          (change)="commitRobustness('entryDelays', $any($event.target).value)"
+          data-testid="rs-robust-delay"
+        />
+      </label>
+    </div>
+    @if (formErrors()['robustness.costStressPips']; as e) {
+      <p class="err" role="alert">{{ e }}</p>
+    }
+    @if (formErrors()['robustness.entryDelays']; as e) {
+      <p class="err" role="alert">{{ e }}</p>
+    }
+    <p class="muted small">
+      Each trial report re-walks its accepted decisions with the extra cost and with the entry
+      delayed (re-labelling the bar d later). Blank = the engine’s default lists.
+    </p>
+  </section>
+
+  <section class="panel" aria-labelledby="rs-models-est-title" data-testid="rs-models-estimates">
+    <h3 id="rs-models-est-title">Plan estimates (before any data is read)</h3>
+    @if (estimates(); as est) {
+      <div class="scroll" tabindex="0" role="region" aria-label="Search budget estimates">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th scope="col">Learner</th>
+              <th scope="col">Mode</th>
+              <th scope="col" class="n">Choices</th>
+              <th scope="col" class="n">Proposals</th>
+              <th scope="col" class="n">Outer folds</th>
+              <th scope="col" class="n">Inner folds</th>
+              <th scope="col" class="n">Seeds</th>
+              <th scope="col" class="n">Fits</th>
+              <th scope="col">Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (e of est; track e.learnerId) {
+              <tr>
+                <th scope="row">
+                  <code>{{ e.learnerId }}</code>
+                </th>
+                <td>{{ e.mode }}</td>
+                <td class="n">{{ e.choices }}</td>
+                <td class="n">{{ e.proposals }}</td>
+                <td class="n">{{ e.outerFolds }}</td>
+                <td class="n">{{ e.innerFolds }}</td>
+                <td class="n">{{ e.seeds }}</td>
+                <td class="n">{{ e.fits }}</td>
+                <td class="small">{{ e.note }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="9" class="muted">
+                  No searched learner: one fit per fold per candidate.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (plan()) {
+      <p class="muted">
+        The plan carries no estimates (no searched learner, or an engine before W5).
+      </p>
+    } @else {
+      <p class="muted">
+        No validated plan yet: fix the document’s errors (Study tab) and the estimates appear once
+        it validates.
+      </p>
+    }
+  </section>
+}

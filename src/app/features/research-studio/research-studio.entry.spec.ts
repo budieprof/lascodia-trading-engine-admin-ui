@@ -85,3 +85,24 @@ describe('studio entry points', () => {
     });
   });
 });
+
+describe('mined-feature entry (W4 copy-as-draft)', () => {
+  it('copies a mined feature with an id, else (or once refused) prefills', async () => {
+    const { entryCreatePlan, copyRefusedNote } = await import('./research-studio.entry');
+    expect(entryCreatePlan({ source: 'symbolic-features', featureId: 12 })).toEqual({
+      kind: 'copyMinedFeature',
+      featureId: 12,
+    });
+    expect(entryCreatePlan({ source: 'symbolic-features', featureId: 12 }, true)).toEqual({
+      kind: 'prefill',
+    });
+    expect(entryCreatePlan({ source: 'symbolic-features', featureId: null })).toEqual({
+      kind: 'prefill',
+    });
+    expect(entryCreatePlan({ source: 'ml-models' })).toEqual({ kind: 'prefill' });
+    expect(entryCreatePlan(null)).toEqual({ kind: 'prefill' });
+    expect(copyRefusedNote(12, 'Mined feature not found')).toContain(
+      '#12: Mined feature not found',
+    );
+  });
+});

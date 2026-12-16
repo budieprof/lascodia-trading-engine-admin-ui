@@ -22,6 +22,26 @@ describe('loadRuntimeConfig', () => {
     expect(cfg.releaseId).toBe('r1');
   });
 
+  it('copies the Research Studio dashboard link only when config.json names one', async () => {
+    const withUrl = vi
+      .fn()
+      .mockResolvedValue(
+        jsonResponse({
+          ...GOOD,
+          researchStudioDashboardUrl: 'https://grafana.example/d/lascodia-research-studio',
+        }),
+      );
+    expect(
+      (await loadRuntimeConfig({ fetchFn: withUrl, sleep: noSleep, onFailure: 'throw' }))
+        .researchStudioDashboardUrl,
+    ).toBe('https://grafana.example/d/lascodia-research-studio');
+    const without = vi.fn().mockResolvedValue(jsonResponse(GOOD));
+    expect(
+      (await loadRuntimeConfig({ fetchFn: without, sleep: noSleep, onFailure: 'throw' }))
+        .researchStudioDashboardUrl,
+    ).toBeUndefined();
+  });
+
   it('retries a failed read and uses the answer that arrives', async () => {
     const fetchFn = vi
       .fn()

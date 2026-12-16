@@ -539,13 +539,13 @@ export interface TargetCatalog {
 export interface StudyTargetDoc {
   type: string;
   returnAtr?: number | null;
-  entry?: string;
-  atrPeriod?: number;
-  profitAtr?: number;
-  stopAtr?: number;
-  horizonBars?: number;
-  simultaneous?: string;
-  timeout?: string;
+  entry?: string | null;
+  atrPeriod?: number | null;
+  profitAtr?: number | null;
+  stopAtr?: number | null;
+  horizonBars?: number | null;
+  simultaneous?: string | null;
+  timeout?: string | null;
   taskType?: string | null;
   expression?: string | null;
   classMap?: Record<string, string> | null;

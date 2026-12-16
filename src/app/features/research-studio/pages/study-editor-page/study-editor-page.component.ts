@@ -193,26 +193,27 @@ export type Tab =
   | 'history'
   | 'activity';
 export const TABS: readonly { label: string; value: Tab }[] = [
+  // W7's eight tabs keep their places, so Alt+1 … Alt+8 still open the same tabs.
   { label: 'Features', value: 'features' },
   { label: 'Study', value: 'study' },
+  { label: 'Runs & results', value: 'results' },
+  { label: 'Compare', value: 'compare' },
+  { label: 'Final evaluation', value: 'final' },
+  { label: 'Releases', value: 'releases' },
+  { label: 'History', value: 'history' },
+  { label: 'Activity', value: 'activity' },
   // W3: data sources, coverage, side inputs, context series, cost model and scenarios.
   { label: 'Data & costs', value: 'data' },
   // W4: diagnostics, metadata, ablation, mined features, targets.
   { label: 'Feature studio', value: 'featureStudio' },
   // W5: adapter catalogue + worker pool, learners, validation, preprocessing, search, stacking, robustness.
   { label: 'Models', value: 'models' },
-  { label: 'Runs & results', value: 'results' },
-  { label: 'Compare', value: 'compare' },
-  { label: 'Final evaluation', value: 'final' },
-  { label: 'Releases', value: 'releases' },
   // W6: candidates, bindings, qualification, rollback, inspector.
   { label: 'Deploy', value: 'deploy' },
   // W8: sharing, visibility, proposals and schedules.
   { label: 'Sharing & experiments', value: 'sharing' },
   // W9: manifests, quotas, model imports, custom trainers.
   { label: 'Notebooks', value: 'notebooks' },
-  { label: 'History', value: 'history' },
-  { label: 'Activity', value: 'activity' },
 ];
 
 const MODE_KEY = 'lascodia.researchStudio.editorMode';

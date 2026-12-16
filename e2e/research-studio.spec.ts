@@ -257,6 +257,26 @@ interface Engine {
   staleOnce: number | null;
   calls: { method: string; path: string; body: unknown }[];
   previewDelayMs: (seq: number) => number;
+  /**
+   * W11: answers for the W3–W10 routes a test needs (checked before the W7 routes). Return undefined to fall through.
+   * `status`/`headers` let a test send e.g. the retryable `-429` with `Retry-After`.
+   */
+  extra?: (r: {
+    path: string;
+    method: string;
+    body: unknown;
+    url: URL;
+  }) =>
+    | {
+        json?: unknown;
+        status?: number;
+        headers?: Record<string, string>;
+        body?: string;
+        contentType?: string;
+      }
+    | undefined;
+  /** Overrides of `GET studies/7` (W8 access / visibility / quarantine). */
+  studyPatch?: Record<string, unknown>;
 }
 
 async function mockStudio(page: Page, init: Partial<Engine> = {}): Promise<Engine> {
@@ -279,6 +299,15 @@ async function mockStudio(page: Page, init: Partial<Engine> = {}): Promise<Engin
     const body = req.postDataJSON?.() ?? null;
     engine.calls.push({ method: req.method(), path, body });
     const json = (data: unknown) => route.fulfill({ json: data });
+    const extra = engine.extra?.({ path, method: req.method(), body, url });
+    if (extra)
+      return route.fulfill({
+        status: extra.status ?? 200,
+        headers: extra.headers,
+        ...(extra.body !== undefined
+          ? { body: extra.body, contentType: extra.contentType ?? 'application/octet-stream' }
+          : { json: extra.json }),
+      });
 
     if (path === '/capabilities')
       return json(
@@ -422,6 +451,7 @@ async function mockStudio(page: Page, init: Partial<Engine> = {}): Promise<Engin
             },
           ],
           trialCount: 1,
+          ...engine.studyPatch,
         }),
       );
     if (path === '/studies/7/draft' && req.method() === 'PUT') {
@@ -741,7 +771,9 @@ test('previews carry draft version and sequence; an obsolete preview is aborted 
   await expect(cancel).toBeVisible();
   await cancel.dispatchEvent('click');
   await page.getByRole('button', { name: /Preview features & target|Refresh preview/ }).click();
-  await expect(page.getByText(/^Current/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('status').filter({ hasText: /^\s*Current/ })).toBeVisible({
+    timeout: 10_000,
+  });
   const bodies = engine.calls
     .filter((c) => c.path.endsWith('/preview'))
     .map((c) => c.body as { sequence: number; draftVersion: number });
@@ -782,7 +814,10 @@ test('a metric opens its population; Escape closes the dialog and returns focus'
 }) => {
   await mockStudio(page);
   await openStudy(page, 'results');
-  const brier = page.getByRole('button', { name: 'Brier of candidate/trees: explain', exact: true });
+  const brier = page.getByRole('button', {
+    name: 'Brier of candidate/trees: explain',
+    exact: true,
+  });
   await brier.focus();
   await page.keyboard.press('Enter');
   const dlg = page.getByRole('dialog', { name: /Brier score/ });
@@ -843,7 +878,15 @@ test('entry from Symbolic Features prefills a new study with its market', async 
   await expect(page.getByText(/Prefilled from Symbolic Features \(feature #12\)/)).toBeVisible({
     timeout: 20_000,
   });
+  // W11: with a feature id the engine copies the feature (copy-as-draft); this engine refuses (404), so the console
+  // says so and the next Create falls back to the W7 prefill (formula as a comment, flagged unverified).
   await page.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByText(/mined feature #12/i).first()).toBeVisible();
+  expect(engine.calls.some((c) => c.path === '/mined-features/12/copy-as-draft')).toBe(true);
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect
+    .poll(() => engine.calls.some((c) => c.path === '/studies' && c.method === 'POST'))
+    .toBe(true);
   const create = engine.calls.find((c) => c.path === '/studies' && c.method === 'POST')?.body as {
     studyJson: string;
     featureSource: string;
@@ -873,7 +916,7 @@ test('keyboard-only tabs and shortcuts work at 200% zoom without horizontal over
     'true',
   );
   await page.keyboard.press('End');
-  await expect(page.getByRole('tab', { name: 'Activity' })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: 'Notebooks' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
@@ -890,4 +933,1113 @@ test('keyboard-only tabs and shortcuts work at 200% zoom without horizontal over
     .getByRole('tablist', { name: 'Study workspace' })
     .evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+});
+
+// ── W11: the console for the engine waves W3–W10 (every call mocked here) ─────────────────────────────
+
+const fail = (message: string, responseCode = '-11', data: unknown = null) => ({
+  status: false,
+  data,
+  message,
+  responseCode,
+});
+
+const DATA_SOURCES = {
+  instruments: [
+    {
+      symbol: 'EURUSD',
+      assetClass: 'FxMajor',
+      priceBasis: 'bid',
+      source: 'mt5:ea',
+      settlementCurrency: 'USD',
+      calendar: 'fx-24x5',
+      timeZone: 'UTC',
+      pipSize: 0.0001,
+      status: 'Active',
+      coverage: { H1: { firstUtc: '2015-01-01T00:00:00Z', lastUtc: '2026-12-15T00:00:00Z' } },
+    },
+  ],
+  sideInputKinds: ['economic', 'orderBook', 'tickFlow', 'cryptoDerivatives'],
+  economicCountries: ['US', 'EU'],
+  externalDependencies: ['Exchange depth (L2/L3 order books) for futures needs a depth vendor.'],
+};
+
+const SCENARIO_REPLAY = {
+  id: 1,
+  runId: 41,
+  scenarioId: 'wide',
+  scenario: { id: 'wide', spreadPips: 3 },
+  result: {
+    scenario: { id: 'wide', spreadPips: 3 },
+    costs: [],
+    trials: [
+      {
+        trialKey: 'tk1',
+        key: 'candidate/trees',
+        rows: 12,
+        repriced: 12,
+        dropped: 0,
+        replay: TRIAL.metrics.replay,
+        baseNetR: 2,
+        scenarioNetR: 0.4,
+      },
+    ],
+    note: 'Stored scores, no refit.',
+  },
+  dataHash: 'abc',
+  createdBy: 'e2e',
+  createdAtUtc: '2026-12-15T10:00:00Z',
+};
+
+const BINDING = {
+  id: 61,
+  alias: 'eurusd-trend',
+  pineAlias: 'binding:eurusd-trend',
+  strategyId: null,
+  scope: 'org',
+  symbol: 'EURUSD',
+  timeframe: 'H1',
+  targetKey: 'longBarrierFirst/24#abc',
+  outputs: {},
+  usage: 'Required',
+  decisionThreshold: 0.6,
+  description: null,
+  isArchived: false,
+  version: 3,
+  createdBy: 'e2e',
+  createdAtUtc: '2026-12-15T10:00:00Z',
+  activePaper: null,
+  activeLive: null,
+  revisions: [],
+  replicas: [],
+};
+
+const LIVE_REVISION = {
+  id: 9,
+  revisionNumber: 1,
+  phase: 'Live',
+  kind: 'Qualification',
+  status: 'Active',
+  releaseId: 80,
+  trialId: 501,
+  bundleHash: 'b'.repeat(64),
+  runtimeContract: 'bundle:v2;pine:1;learners:studio-learners/3',
+  effectiveFromUtc: '2026-12-10T00:00:00Z',
+  effectiveToUtc: null,
+  predecessorRevisionId: null,
+  qualification: null,
+  replicaSummary: null,
+  reason: 'first live',
+  createdBy: 'e2e',
+  createdAtUtc: '2026-12-09T00:00:00Z',
+  stageDeadlineUtc: null,
+  resolvedAtUtc: '2026-12-10T00:00:00Z',
+  replicas: [],
+};
+const BINDING_LIVE = { ...BINDING, activeLive: LIVE_REVISION, revisions: [LIVE_REVISION] };
+
+test('W3 data & costs: sources with external dependencies, cost-scenario replay with results', async ({
+  page,
+}) => {
+  let replayed = false;
+  const engine = await mockStudio(page, {
+    extra: ({ path, method }) => {
+      if (path === '/data-sources') return { json: ok(DATA_SOURCES) };
+      if (path === '/target-catalog')
+        return {
+          json: ok({
+            taskTypes: ['binary'],
+            families: [],
+            binaryLearners: [],
+            valueLearners: [],
+            expressionIdentifiers: {},
+            expressionFutureOperators: {},
+            expressionFunctions: {},
+            sideInputKinds: DATA_SOURCES.sideInputKinds,
+            sideInputFields: { economic: ['CPI'] },
+            financingModes: ['engineSwap', 'explicit', 'perpFunding'],
+            featureTypes: ['float'],
+            notes: [],
+          }),
+        };
+      if (path === '/runs/41/cost-scenarios' && method === 'GET')
+        return { json: ok(replayed ? [SCENARIO_REPLAY] : []) };
+      if (path === '/runs/41/cost-scenarios' && method === 'POST') {
+        replayed = true;
+        return { json: ok([SCENARIO_REPLAY]) };
+      }
+      if (path === '/runs/41/dataset')
+        return { json: ok({ runId: 41, snapshots: [], sideInputs: [] }) };
+      return undefined;
+    },
+  });
+  await openStudy(page, 'data');
+  const sources = page.getByTestId('rs-data-sources');
+  await expect(sources).toContainText('EURUSD');
+  await expect(page.getByTestId('rs-ds-external').first()).toBeVisible();
+  const cs = page.getByTestId('rs-cost-scenarios');
+  await cs.getByTestId('rs-cs-run').selectOption({ index: 1 });
+  await cs.getByTestId('rs-cs-adhoc-id').fill('wide');
+  await cs.getByTestId('rs-cs-adhoc-spread').fill('3');
+  await cs.getByTestId('rs-cs-replay').click();
+  await expect(cs.getByTestId('rs-cs-results')).toContainText('candidate/trees');
+  const post = engine.calls.find(
+    (c) => c.path === '/runs/41/cost-scenarios' && c.method === 'POST',
+  );
+  expect(
+    (post?.body as { scenarios: { id: string; spreadPips: number }[] }).scenarios,
+  ).toContainEqual(expect.objectContaining({ id: 'wide', spreadPips: 3 }));
+});
+
+test('W4 target editor: catalogue, engine preview, target-only save against the draft version', async ({
+  page,
+}) => {
+  const engine = await mockStudio(page, {
+    extra: ({ path, method }) => {
+      if (path === '/target-catalog')
+        return {
+          json: ok({
+            taskTypes: ['binary', 'regression', 'ranking'],
+            families: [
+              {
+                type: 'longBarrierFirst',
+                family: 'barrier',
+                taskTypes: ['binary'],
+                description: 'ATR barriers',
+                parameters: ['atrPeriod', 'profitAtr', 'stopAtr', 'horizonBars'],
+                defaultClassMap: { '1': 'profit first' },
+              },
+              {
+                type: 'longForwardReturnValue',
+                family: 'forwardReturn',
+                taskTypes: ['regression'],
+                description: 'Net forward return',
+                parameters: ['horizonBars'],
+                defaultClassMap: null,
+              },
+            ],
+            binaryLearners: [],
+            valueLearners: [],
+            expressionIdentifiers: { close: 'decision close' },
+            expressionFutureOperators: { fwd_close: 'close k bars later (arity 1)' },
+            expressionFunctions: { abs: 1 },
+            sideInputKinds: [],
+            sideInputFields: {},
+            financingModes: [],
+            featureTypes: [],
+            notes: ['Class 1 of a binary target is always the declared event.'],
+          }),
+        };
+      if (path === '/studies/7/target-preview')
+        return {
+          json: ok({
+            valid: true,
+            diagnostics: [],
+            symbol: 'EURUSD',
+            taskType: 'binary',
+            classMap: { '1': 'profit first' },
+            labels: { outcomes: { Profit: 1 }, labelled: 1, eventRate: 1, meanNetR: 2 },
+            rows: [
+              {
+                decisionIndex: 30,
+                anchorUtc: '2020-03-03T07:00:00Z',
+                earliestEntryUtc: '2020-03-03T08:00:00Z',
+                entryPrice: 1.1012,
+                profitBarrier: 1.1052,
+                stopBarrier: 1.0992,
+                eventLevel: null,
+                expiryUtc: '2020-03-04T08:00:00Z',
+                path: [],
+                outcome: 'Profit',
+                label: 1,
+                className: 'profit first',
+                value: null,
+                netR: 2,
+                reason: 'profit barrier touched first',
+                finalObservationUtc: '2020-03-03T11:00:00Z',
+                costs: { entrySpread: 0.0001, slippage: 0, commission: 0, financing: 0 },
+              },
+            ],
+            separation: null,
+            costs: null,
+            truncated: false,
+            note: 'Development data only.',
+          }),
+        };
+      if (path === '/studies/7/draft/target' && method === 'PUT')
+        return { json: ok(4, 'Target saved') };
+      return undefined;
+    },
+  });
+  await openStudy(page, 'featureStudio');
+  const te = page.getByTestId('rs-target-editor');
+  await expect(te).toBeVisible({ timeout: 20_000 });
+  await te.getByTestId('rs-te-horizon').fill('48');
+  await te.getByTestId('rs-te-horizon').blur();
+  await te.getByTestId('rs-te-preview').click();
+  await expect(te.getByTestId('rs-te-rows')).toContainText('Profit');
+  const traced = engine.calls.find((c) => c.path === '/studies/7/target-preview')?.body as {
+    studyJson: string;
+  };
+  expect(traced.studyJson).toMatch(/"horizonBars":\s*48/);
+  await te.getByTestId('rs-te-save-only').click();
+  await expect
+    .poll(() => engine.calls.find((c) => c.path === '/studies/7/draft/target')?.body)
+    .toMatchObject({
+      draftVersion: 3,
+      target: expect.objectContaining({ horizonBars: 48 }),
+    });
+});
+
+test('W5 models: adapter catalogue vs the live worker pool; expanding validation writes the document', async ({
+  page,
+}) => {
+  await mockStudio(page, {
+    extra: ({ path }) => {
+      if (path !== '/capabilities') return undefined;
+      return {
+        json: ok({
+          schemaVersion: 1,
+          learners: [
+            { type: 'Gbm', description: 'Trees', parameters: [] },
+            { type: 'BaggedLogistic', description: 'Bagged', parameters: [] },
+          ],
+          adapters: [
+            {
+              architecture: 'Gbm',
+              origin: 'studio',
+              estimatorName: 'GbmModel',
+              version: '3',
+              description: 'Trees',
+              taskTypes: ['binary'],
+              inputShape: 'tabular',
+              maxWidth: 256,
+              requiresSequence: false,
+              maxLookback: null,
+              parameters: [],
+              resources: {
+                device: 'cpu',
+                timeComplexity: 'O(n log n)',
+                memoryComplexity: 'O(n)',
+                recommendedMaxFitRows: 200000,
+                deterministic: true,
+              },
+              seedSupport: true,
+              serialization: 'json',
+              liveScoring: true,
+              available: true,
+              unavailableReason: null,
+            },
+            {
+              architecture: 'PlatformTcn',
+              origin: 'platform',
+              estimatorName: 'Tcn',
+              version: '1',
+              description: 'Temporal conv',
+              taskTypes: ['binary'],
+              inputShape: 'sequence',
+              maxWidth: 64,
+              requiresSequence: true,
+              maxLookback: 64,
+              parameters: [],
+              resources: {
+                device: 'cpu',
+                timeComplexity: '-',
+                memoryComplexity: '-',
+                recommendedMaxFitRows: 0,
+                deterministic: false,
+              },
+              seedSupport: false,
+              serialization: 'binary',
+              liveScoring: false,
+              available: false,
+              unavailableReason: 'Needs the platform outer split.',
+            },
+          ],
+          workerPool: {
+            liveWorkers: 2,
+            newestReportUtc: new Date().toISOString(),
+            staleAfterSeconds: 900,
+            adapters: [
+              {
+                architecture: 'Gbm',
+                available: true,
+                workersAvailable: 2,
+                workersReporting: 2,
+                catalogVersions: ['studio-learners/3'],
+                unavailableReason: null,
+              },
+            ],
+            notes: [],
+          },
+          taskTypes: ['binary', 'regression', 'ranking'],
+          validationTypes: ['rolling', 'expanding'],
+          searchModes: ['grid', 'random', 'halving', 'tpe'],
+          timeframes: ['H1'],
+          targetTypes: ['longBarrierFirst'],
+          templateStudyJson: STUDY_JSON,
+          templateFeatureSource: SOURCE,
+          maxPreviewBars: 5000,
+          maxRunBars: 200000,
+          maxActiveRunsPerTenant: 2,
+          runWorkerEnabled: true,
+          notes: [],
+        }),
+      };
+    },
+  });
+  await openStudy(page, 'models');
+  await expect(page.getByTestId('rs-models-catalogue')).toContainText(
+    'Needs the platform outer split.',
+  );
+  await expect(page.getByTestId('rs-worker-pool')).toContainText('2');
+  await expect(page.getByTestId('rs-adapter-Gbm')).toBeVisible();
+  await expect(page.getByTestId('rs-adapter-PlatformTcn')).toContainText(
+    /unavailable|Needs the platform/i,
+  );
+  await page.getByTestId('rs-val-expanding').check();
+  await page.getByRole('tab', { name: 'Study', exact: true }).click();
+  await page.getByRole('radio', { name: 'Source' }).click();
+  await expect(page.locator('#study-json')).toHaveValue(/"type": "expanding"/);
+  await expect(page.locator('#study-json')).toHaveValue(/hand-written: this comment must survive/);
+});
+
+test('W5 run insights: reproduce with one idempotency key, first divergence, significance', async ({
+  page,
+}) => {
+  const engine = await mockStudio(page, {
+    extra: ({ path, method }) => {
+      if (path === '/runs/41/reproduce' && method === 'POST')
+        return { json: ok(77, 'Reproduction queued') };
+      if (path === '/runs/41/reproductions')
+        return {
+          json: ok([
+            {
+              id: 5,
+              sourceRunId: 41,
+              reproductionRunId: 77,
+              status: 'Diverged',
+              firstDivergenceStage: 'predictions',
+              sourceWorkerId: 'w1',
+              replayWorkerId: 'w2',
+              sameWorkerProcess: false,
+              createdAtUtc: '2026-12-15T11:00:00Z',
+              report: {
+                status: 'Diverged',
+                tolerances: { probability: 1e-9, metric: 1e-9, requireIdenticalModels: false },
+                sourceRuntime: 'pine:1',
+                replayRuntime: 'pine:1',
+                trialsCompared: 1,
+                foldsCompared: 3,
+                rowsCompared: 12,
+                rowsMatched: 11,
+                decisionsCompared: 12,
+                decisionsMatched: 12,
+                maxRawDifference: 0.002,
+                maxCalibratedDifference: 0.002,
+                maxMetricDifference: 0,
+                modelDigestMismatches: 0,
+                firstDivergence: {
+                  stage: 'predictions',
+                  trialKey: 'tk1',
+                  fold: 1,
+                  symbol: null,
+                  decisionTimeUtc: '2021-02-01T10:00:00Z',
+                  expected: '0.71',
+                  actual: '0.712',
+                  detail: 'calibrated probability differs beyond 1e-9',
+                },
+                notes: [],
+              },
+            },
+          ]),
+        };
+      if (path === '/runs/41/significance')
+        return {
+          json: ok({
+            trialsN: 40,
+            trialsNSource: 'census',
+            comparisonFamily: 1,
+            alpha: 0.05,
+            trials: [
+              {
+                key: 'candidate/trees',
+                trades: 5,
+                sharpePerTrade: 0.4,
+                skewness: 0,
+                kurtosis: 3,
+                trialsN: 40,
+                sharpeVariance: 0.1,
+                expectedMaxSharpe: 0.9,
+                probabilisticSharpe: 0.7,
+                deflatedSharpe: 0.12,
+              },
+            ],
+            comparisons: [],
+            method: 'Bailey & López de Prado',
+          }),
+        };
+      return undefined;
+    },
+  });
+  await openStudy(page, 'results');
+  await page
+    .getByRole('button', { name: /candidate\/trees/ })
+    .first()
+    .click();
+  const insights = page.getByTestId('rs-run-insights');
+  await insights.getByTestId('rs-insight-reproduce').click();
+  await insights.getByTestId('rs-reproduce').click();
+  await expect(insights.getByTestId('rs-first-divergence')).toContainText('predictions');
+  const repro = engine.calls.filter((c) => c.path === '/runs/41/reproduce');
+  expect((repro[0]?.body as { idempotencyKey: string }).idempotencyKey).toBeTruthy();
+  await insights.getByTestId('rs-insight-significance').click();
+  await expect(insights.getByTestId('rs-significance-now')).toContainText('40');
+});
+
+test('W6 bindings: create, a refused qualification shows its gates, rollback through a reason', async ({
+  page,
+}) => {
+  let created = false;
+  const engine = await mockStudio(page, {
+    extra: ({ path, method }) => {
+      if (path === '/bindings' && method === 'GET') return { json: ok(created ? [BINDING] : []) };
+      if (path === '/bindings' && method === 'POST') {
+        created = true;
+        return { json: ok(61, 'Binding created') };
+      }
+      if (path === '/bindings/61' && method === 'GET') return { json: ok(BINDING_LIVE) };
+      if (path === '/bindings/61/inspector')
+        return {
+          json: ok({
+            bindingId: 61,
+            pineAlias: BINDING.pineAlias,
+            usage: 'Required',
+            usageMeaning: 'New entries are refused without a score.',
+            outputs: {},
+            outputMeanings: { probability: 'calibrated p' },
+            confidenceDefinition: 'Predicted-class probability: max(p, 1 − p).',
+            estimator: 'Gbm',
+            calibration: 'Platt',
+            decisionThreshold: 0.6,
+            calibrationWindowEce: 0.02,
+            calibrationWindowBrier: 0.2,
+            calibrationRows: 400,
+            liveResolved: 0,
+            liveEce: null,
+            coverage: {},
+            effectiveLive: null,
+            effectivePaper: null,
+            availabilityRule: 'readable from the close',
+          }),
+        };
+      if (path === '/bindings/61/decisions') return { json: ok([]) };
+      if (path === '/bindings/61/qualify')
+        return {
+          json: fail('Shadow gate: 3 shadow decisions; 50 needed.', '-11', {
+            revisionId: null,
+            status: 'Refused',
+            phase: 'Paper',
+            qualification: {
+              phase: 'Paper',
+              releaseId: 88,
+              refusals: ['Shadow gate: 3 shadow decisions; 50 needed.'],
+              shadow: {
+                releaseId: 88,
+                fromUtc: null,
+                toUtc: '2026-12-15T00:00:00Z',
+                decisions: 3,
+                scored: 3,
+                coverage: 1,
+                late: 0,
+                lateFraction: 0,
+                inferenceP50Ms: 1,
+                inferenceP95Ms: 2,
+                psi: 0.01,
+                psiReference: 'calibration window',
+                resolved: 0,
+                meanPredicted: 0.5,
+                observedRate: null,
+                calibrationDrift: null,
+                brier: null,
+                champion: {
+                  kind: 'none',
+                  revisionId: null,
+                  releaseId: null,
+                  matched: 0,
+                  candidateOnly: 3,
+                  championOnly: 0,
+                  disagreement: null,
+                  meanAbsoluteDelta: null,
+                  matchedResolved: 0,
+                  candidateBrier: null,
+                  championBrier: null,
+                  beatsChampion: null,
+                },
+                platform: null,
+                verdict: 'Fail',
+                problems: ['3 shadow decisions; 50 needed'],
+              },
+              strategies: [],
+            },
+            expectedReplicas: [],
+          }),
+        };
+      if (path === '/bindings/61/rollback')
+        return {
+          json: ok({
+            rolledBackRevisionId: 9,
+            restoredRevisionId: null,
+            restoredReleaseId: null,
+            message: 'Nothing is effective now: required aliases abstain.',
+            replicas: [],
+          }),
+        };
+      return undefined;
+    },
+  });
+  await page.goto('/research-studio/bindings');
+  await page.getByTestId('rs-binding-new').click({ timeout: 20_000 });
+  await page.getByTestId('rs-binding-alias').fill('eurusd-trend');
+  await page.getByTestId('rs-binding-trial').fill('501');
+  await page.getByTestId('rs-binding-usage-Required').check();
+  await page.getByTestId('rs-binding-create').click();
+  await expect(page.getByTestId('rs-binding-detail')).toBeVisible();
+  expect(
+    engine.calls.find((c) => c.path === '/bindings' && c.method === 'POST')?.body,
+  ).toMatchObject({
+    alias: 'eurusd-trend',
+    trialId: 501,
+    usage: 'Required',
+  });
+  await expect(page.getByTestId('rs-binding-confidence')).toContainText('max(p, 1 − p)');
+  await page.getByTestId('rs-qualify-open').click();
+  await page.getByTestId('rs-qualify-release').fill('88');
+  await page.getByTestId('rs-reason').fill('Shadow week complete');
+  await page.getByTestId('rs-reason-confirm').click();
+  await expect(page.getByTestId('rs-qualify-result-refused')).toBeVisible();
+  await expect(page.getByTestId('rs-qualification-gates')).toContainText(/Shadow/i);
+  await page.getByTestId('rs-rollback-live').click();
+  await page.getByTestId('rs-reason').fill('Incident 42: bad feed');
+  await page.getByTestId('rs-reason-confirm').click();
+  await expect.poll(() => engine.calls.some((c) => c.path === '/bindings/61/rollback')).toBe(true);
+  expect(engine.calls.find((c) => c.path === '/bindings/61/rollback')?.body).toMatchObject({
+    phase: 'Live',
+    reason: 'Incident 42: bad feed',
+  });
+});
+
+test('W6 deploy: freezing a trial as a candidate shows the unmet requirements', async ({
+  page,
+}) => {
+  await mockStudio(page, {
+    extra: ({ path, method }) => {
+      if (path === '/bindings' && method === 'GET') return { json: ok([]) };
+      if (path === '/candidates' && method === 'POST')
+        return {
+          json: ok({
+            releaseId: 88,
+            trialId: 501,
+            studyId: 7,
+            revisionNumber: 2,
+            candidateKey: 'candidate/trees',
+            symbol: 'EURUSD',
+            timeframe: 'H1',
+            status: 'Building',
+            bundleHash: null,
+            digests: null,
+            runtimeContract: null,
+            featureContract: null,
+            model: null,
+            evaluationScope: null,
+            costs: null,
+            accountAssumptions: 'one position at a time',
+            observedBounds: null,
+            strategySources: [],
+            parity: null,
+            protocol: null,
+            knownLimitations: [],
+            unmetRequirements: ['The holdout is unspent: no final evaluation yet.'],
+          }),
+        };
+      return undefined;
+    },
+  });
+  await openStudy(page, 'deploy');
+  await page.getByTestId('rs-candidate-freeze-501').click({ timeout: 20_000 });
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /Freeze candidate/ })
+    .click();
+  await expect(page.getByTestId('rs-candidate-unmet')).toContainText('The holdout is unspent');
+});
+
+test('W8 sharing: the owner shares with rights and revokes through a reason; a proposal card is accepted', async ({
+  page,
+}) => {
+  let shares: unknown[] = [];
+  const engine = await mockStudio(page, {
+    studyPatch: {
+      visibility: 'Private',
+      ownerAdminUserId: 1,
+      access: {
+        level: 'Full',
+        rights: ['Source', 'Predictions', 'Weights', 'LicensedInputs'],
+        wholeStudy: true,
+        revisionIds: [],
+        runIds: [],
+        canWrite: true,
+        canManage: true,
+      },
+    },
+    extra: ({ path, method }) => {
+      if (path === '/data-policy')
+        return {
+          json: ok({
+            policy: {
+              allowResearchUse: true,
+              allowSharing: true,
+              allowRowLevelExport: true,
+              allowWeightsExport: false,
+              allowInputExport: true,
+              allowAssistantProposals: true,
+              allowScheduledExperiments: true,
+              allowNotebooks: true,
+              version: 2,
+              consentWithdrawnAtUtc: null,
+              updatedBy: 'e2e',
+              updatedAtUtc: null,
+              reason: null,
+            },
+            datasetRights: [],
+            openQuarantines: 0,
+          }),
+        };
+      if (path === '/studies/7/shares' && method === 'GET') return { json: ok(shares) };
+      if (path === '/studies/7/shares' && method === 'POST') {
+        shares = [
+          {
+            id: 15,
+            studyId: 7,
+            scope: 'Study',
+            subjectId: null,
+            principalType: 'User',
+            principalId: 2,
+            principalName: 'Bo',
+            rights: ['Source'],
+            note: null,
+            grantedBy: 'e2e',
+            grantedAtUtc: '2026-12-15T12:00:00Z',
+            expiresAtUtc: null,
+            revokedAtUtc: null,
+            revokedBy: null,
+            revokeReason: null,
+            version: 1,
+          },
+        ];
+        return { json: ok(15, 'Shared') };
+      }
+      if (path === '/shares/15/revoke') return { json: ok(true, 'Revoked') };
+      if (path.startsWith('/quarantines')) return { json: ok([]) };
+      if (path === '/studies/7/schedules') return { json: ok([]) };
+      if (path === '/studies/7/proposals')
+        return {
+          json: ok([
+            {
+              id: 31,
+              studyId: 7,
+              baseRevisionId: 902,
+              origin: 'Assistant',
+              initiatedBy: 'assistant',
+              onBehalfOfAdminUserId: 1,
+              scheduleId: null,
+              generatorName: 'assistant',
+              generatorVersion: '1',
+              reason: 'Try horizon 48',
+              sourceDiff: '',
+              analysis: null,
+              trialBudget: 4,
+              computeBudgetSeconds: 600,
+              queueRun: true,
+              plannedTrials: 4,
+              plannedFits: 12,
+              estimatedSeconds: 120,
+              status: 'Proposed',
+              revisionId: null,
+              runId: null,
+              actualSeconds: null,
+              decidedBy: null,
+              decidedAtUtc: null,
+              decisionNote: null,
+              createdAtUtc: '2026-12-15T10:00:00Z',
+              expiresAtUtc: '2099-01-01T00:00:00Z',
+              version: 1,
+              proposedStudyJson: null,
+              proposedFeatureSource: null,
+            },
+          ]),
+        };
+      if (path === '/proposals/31/accept') return { json: ok(903, 'Accepted') };
+      if (path.startsWith('/iam/')) return undefined;
+      return undefined;
+    },
+  });
+  await openStudy(page, 'sharing');
+  const form = page.getByTestId('rs-share-form');
+  await expect(form).toBeVisible({ timeout: 20_000 });
+  await expect(form.getByTestId('rs-share-right-Weights')).toBeDisabled();
+  const principal = form.getByTestId('rs-share-principal');
+  if ((await principal.evaluate((el) => el.tagName)) === 'SELECT')
+    await principal.selectOption({ index: 1 });
+  else await principal.fill('2');
+  await form.getByTestId('rs-share-right-Source').check();
+  await form.getByTestId('rs-share-submit').click();
+  await expect(page.getByTestId('rs-share-15')).toBeVisible();
+  expect(
+    engine.calls.find((c) => c.path === '/studies/7/shares' && c.method === 'POST')?.body,
+  ).toMatchObject({
+    scope: 'Study',
+    rights: ['Source'],
+  });
+  await page.getByTestId('rs-share-revoke-15').click();
+  await page.getByTestId('rs-reason').fill('Project finished');
+  await page.getByTestId('rs-reason-confirm').click();
+  await expect
+    .poll(() => engine.calls.find((c) => c.path === '/shares/15/revoke')?.body)
+    .toMatchObject({
+      reason: 'Project finished',
+    });
+  await page.getByTestId('rs-proposal-accept-31').click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Accept/ })
+    .click();
+  await expect
+    .poll(() => engine.calls.find((c) => c.path === '/proposals/31/accept')?.body)
+    .toMatchObject({
+      expectedVersion: 1,
+    });
+});
+
+test('W8 recipients are read-only; export names withheld parts; the PDF report keeps its SHA-256', async ({
+  page,
+}) => {
+  const engine = await mockStudio(page, {
+    studyPatch: {
+      visibility: 'Private',
+      ownerAdminUserId: 9,
+      access: {
+        level: 'Shared',
+        rights: ['Source'],
+        wholeStudy: true,
+        revisionIds: [],
+        runIds: [],
+        canWrite: false,
+        canManage: false,
+      },
+    },
+    extra: ({ path }) => {
+      if (path === '/runs/41/export')
+        return {
+          json: ok({
+            format: 'lascodia-research-studio-run/v2',
+            exportedAtUtc: '2026-12-15T12:00:00Z',
+            studyId: 7,
+            studyName: 'x',
+            revision: {},
+            run: RUN,
+            trials: [],
+            notes: [],
+            manifest: { manifestSha256: 'feedface' },
+            includedParts: ['Summary', 'Source'],
+            withheld: [
+              { part: 'Predictions', reason: 'Your share does not include row-level predictions.' },
+            ],
+            dependencies: [],
+            foldTable: [],
+            negativeResults: [],
+            evidenceGaps: [],
+            replayCommands: [],
+            inputs: null,
+          }),
+        };
+      if (path === '/runs/41/report')
+        return {
+          body: '%PDF-1.4\n%%EOF',
+          contentType: 'application/pdf',
+          headers: {
+            'X-Content-SHA256': 'abc123',
+            'Content-Disposition': 'attachment; filename="research-run-41.pdf"',
+            'Access-Control-Expose-Headers':
+              'X-Content-SHA256, Content-Disposition, X-Manifest-SHA256',
+          },
+        };
+      return undefined;
+    },
+  });
+  await openStudy(page, 'results');
+  await expect(page.getByTestId('rs-shared-readonly')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Freeze & run…' })).toHaveCount(0);
+  await page.getByTestId('rs-run-export-41').locator('summary').click();
+  await page.getByTestId('rs-export-part-Source').check();
+  await page.getByTestId('rs-export-part-Predictions').check();
+  await page.getByTestId('rs-export-json').click();
+  await expect(page.getByTestId('rs-export-withheld')).toContainText('row-level predictions');
+  expect(engine.calls.find((c) => c.path === '/runs/41/export')).toBeTruthy();
+  const download = page.waitForEvent('download');
+  await page.getByTestId('rs-report-pdf').click();
+  expect((await download).suggestedFilename()).toBe('research-run-41.pdf');
+  await expect(page.getByTestId('rs-report-sha')).toContainText('abc123');
+});
+
+test('W8 governance: consent policy saved with a reason; a quarantine is reviewed', async ({
+  page,
+}) => {
+  const engine = await mockStudio(page, {
+    extra: ({ path, method }) => {
+      if (path === '/data-policy' && method === 'GET')
+        return {
+          json: ok({
+            policy: {
+              allowResearchUse: true,
+              allowSharing: true,
+              allowRowLevelExport: true,
+              allowWeightsExport: true,
+              allowInputExport: true,
+              allowAssistantProposals: true,
+              allowScheduledExperiments: true,
+              allowNotebooks: true,
+              version: 2,
+              consentWithdrawnAtUtc: null,
+              updatedBy: null,
+              updatedAtUtc: null,
+              reason: null,
+            },
+            datasetRights: [],
+            openQuarantines: 1,
+          }),
+        };
+      if (path === '/data-policy' && method === 'PUT') return { json: ok(3, 'Policy saved') };
+      if (path === '/quarantines')
+        return {
+          json: ok([
+            {
+              id: 4,
+              subjectType: 'DatasetSnapshot',
+              subjectId: 12,
+              studyId: 7,
+              cause: 'BadData',
+              source: 'ops',
+              reason: 'feed outage',
+              state: 'Open',
+              openedBy: 'ops',
+              openedAtUtc: '2026-12-15T09:00:00Z',
+              reviewedBy: null,
+              reviewedAtUtc: null,
+              reviewNote: null,
+              version: 1,
+            },
+          ]),
+        };
+      if (path === '/quarantines/4/review') return { json: ok(true, 'Reviewed') };
+      return undefined;
+    },
+  });
+  await page.goto('/research-studio/governance');
+  const policy = page.getByTestId('rs-gov-policy');
+  await expect(policy).toBeVisible({ timeout: 20_000 });
+  await policy.getByTestId('rs-gov-flag-allowNotebooks').uncheck();
+  await policy.getByTestId('rs-gov-policy-save').click();
+  await page.getByTestId('rs-reason').fill('Notebooks paused for audit');
+  await page.getByTestId('rs-reason-confirm').click();
+  await expect
+    .poll(() => engine.calls.find((c) => c.path === '/data-policy' && c.method === 'PUT')?.body)
+    .toMatchObject({
+      allowNotebooks: false,
+      expectedVersion: 2,
+      reason: 'Notebooks paused for audit',
+    });
+  await page.getByTestId('rs-quarantine-confirm-4').click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByTestId('rs-reason').fill('Confirmed bad data');
+  await dlg.getByTestId('rs-reason-confirm').click();
+  await expect
+    .poll(() => engine.calls.find((c) => c.path === '/quarantines/4/review')?.body)
+    .toMatchObject({
+      decision: 'confirm',
+      expectedVersion: 1,
+    });
+});
+
+test('W10 retryable admission: -429 shows the request id and Retry-After; the retry reuses the idempotency key', async ({
+  page,
+}) => {
+  let attempts = 0;
+  const engine = await mockStudio(page, {
+    extra: ({ path, method }) => {
+      if (path !== '/studies/7/runs' || method !== 'POST') return undefined;
+      attempts++;
+      if (attempts === 1)
+        return {
+          json: fail(
+            'Studio admissions are paused by an operator; your request is recorded as #5512.',
+            '-429',
+            5512,
+          ),
+          headers: { 'Retry-After': '1', 'Access-Control-Expose-Headers': 'Retry-After' },
+        };
+      return { json: ok(42, 'Run queued') };
+    },
+  });
+  await openStudy(page, 'features');
+  await page.getByRole('button', { name: 'Freeze & run…' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Freeze and run' });
+  await dlg.getByRole('button', { name: 'Freeze and check the plan' }).click();
+  await dlg.getByTestId('rs-preflight-submit').click();
+  await expect(dlg.getByTestId('rs-admission-deferred')).toBeVisible();
+  await expect(dlg.getByTestId('rs-admission-request-id')).toContainText('5512');
+  await expect(dlg.getByTestId('rs-admission-retry')).toBeEnabled({ timeout: 5_000 });
+  await dlg.getByTestId('rs-admission-retry').click();
+  await expect.poll(() => attempts).toBe(2);
+  const keys = engine.calls
+    .filter((c) => c.path === '/studies/7/runs' && c.method === 'POST')
+    .map((c) => (c.body as { idempotencyKey: string }).idempotencyKey);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+});
+
+const OPS_STATE = {
+  admissionsPaused: false,
+  batchPaused: false,
+  notebookAdmissionDisabled: false,
+  disabledCapabilities: [] as string[],
+  reason: null,
+  changedBy: null,
+  changedAtUtc: null,
+  version: 4,
+};
+
+test('W10 operations: kill switch and a capability, each with a reason and the edit token', async ({
+  page,
+}) => {
+  let state = { ...OPS_STATE };
+  const engine = await mockStudio(page, {
+    extra: ({ path, method, body }) => {
+      if (path === '/ops' && method === 'GET')
+        return {
+          json: ok({
+            state,
+            capabilities: [
+              'authoring',
+              'previews',
+              'runs',
+              'evaluation',
+              'exports',
+              'releases',
+              'bindings',
+              'notebooks',
+            ],
+            computeBudgetSlots: 8,
+            reservedTrainingSlots: 2,
+            runningPlatformTraining: 1,
+            studioSlotLimitNow: 5,
+            queuedRuns: 3,
+            runningRuns: 2,
+            oldestQueuedSeconds: 140,
+            activeNotebooks: 1,
+            activeQuarantines: 0,
+          }),
+        };
+      if (path === '/ops/admissions' && method === 'PUT') {
+        const b = body as { admissionsPaused: boolean; batchPaused: boolean };
+        state = { ...state, ...b, version: state.version + 1 };
+        return { json: ok(state) };
+      }
+      if (path === '/ops/capabilities' && method === 'PUT') {
+        state = { ...state, disabledCapabilities: ['exports'], version: state.version + 1 };
+        return { json: ok(state) };
+      }
+      return undefined;
+    },
+  });
+  await page.goto('/research-studio/ops');
+  await expect(page.getByTestId('rs-ops-state')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('rs-ops-toggle-admissions').click();
+  await page.getByTestId('rs-reason').fill('Database maintenance window');
+  await page.getByTestId('rs-reason-confirm').click();
+  await expect
+    .poll(() => engine.calls.find((c) => c.path === '/ops/admissions')?.body)
+    .toMatchObject({
+      admissionsPaused: true,
+      expectedVersion: 4,
+      reason: 'Database maintenance window',
+    });
+  await page.getByTestId('rs-ops-cap-toggle-exports').click();
+  await page.getByTestId('rs-reason').fill('Incompatible export release');
+  await page.getByTestId('rs-reason-confirm').click();
+  await expect
+    .poll(() => engine.calls.find((c) => c.path === '/ops/capabilities')?.body)
+    .toMatchObject({
+      capability: 'exports',
+      disabled: true,
+      expectedVersion: 5,
+    });
+});
+
+test('W10 usability: a moderator starts a session, marks a task and reads the report', async ({
+  page,
+}) => {
+  const engine = await mockStudio(page, {
+    extra: ({ path, method }) => {
+      if (path === '/usability/sessions' && method === 'POST')
+        return { json: ok(70, 'Session started') };
+      if (path === '/usability/sessions/70/marks') return { json: ok(1, 'Marked') };
+      if (path === '/usability/sessions/70/report')
+        return {
+          json: ok({
+            sessionId: 70,
+            protocol: 't16/v1',
+            participant: 'p-07',
+            assistiveTechnology: null,
+            startedAtUtc: '2026-12-15T10:00:00Z',
+            endedAtUtc: null,
+            tasks: [
+              {
+                task: 'create-study',
+                title: 'Create a study from the starter template',
+                targetMinutes: 5,
+                status: 'completed',
+                startedAtUtc: '2026-12-15T10:00:00Z',
+                completedAtUtc: '2026-12-15T10:03:00Z',
+                elapsedSeconds: 180,
+                withinTarget: true,
+                completedBy: 'p-07',
+                mistakes: 0,
+                assists: 0,
+                notes: [],
+              },
+            ],
+            completed: 1,
+            mistakes: 0,
+            accessibilityFeedback: [],
+            totalSeconds: 180,
+          }),
+        };
+      return undefined;
+    },
+  });
+  await page.goto('/research-studio/usability');
+  await page.getByTestId('rs-us-participant').fill('p-07', { timeout: 20_000 });
+  await page.getByTestId('rs-us-start').click();
+  await expect(page.getByTestId('rs-us-marking')).toBeVisible();
+  await page.getByTestId('rs-us-mark-started').first().click();
+  await expect
+    .poll(() => engine.calls.find((c) => c.path === '/usability/sessions/70/marks')?.body)
+    .toMatchObject({
+      mark: 'started',
+    });
+  await expect(page.getByTestId('rs-us-report')).toContainText(
+    'Create a study from the starter template',
+  );
 });

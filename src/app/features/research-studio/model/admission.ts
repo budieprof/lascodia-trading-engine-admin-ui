@@ -109,3 +109,16 @@ export function retryCountdownText(seconds: number | null): string {
   if (seconds < 90) return `Retry in ${seconds} s.`;
   return `Retry in ${Math.ceil(seconds / 60)} min.`;
 }
+
+/**
+ * What a screen reader hears about the countdown: the text changes only at coarse steps (whole minutes above 90 s,
+ * then 60 / 30 / 10 s, then "now"), so a polite live region announces a handful of times, never every second.
+ */
+export function admissionAnnouncement(seconds: number | null): string {
+  if (seconds == null) return 'Run request deferred. The engine did not say when to retry.';
+  if (seconds <= 0) return 'You can retry the run request now.';
+  if (seconds > 90)
+    return `Run request deferred. Retry in about ${Math.ceil(seconds / 60)} minutes.`;
+  const step = seconds > 60 ? 90 : seconds > 30 ? 60 : seconds > 10 ? 30 : 10;
+  return `Run request deferred. Retry in under ${step} seconds.`;
+}

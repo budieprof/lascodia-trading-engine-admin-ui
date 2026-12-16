@@ -410,7 +410,7 @@ export interface NotebookManifest {
   id: number;
   sessionId: number;
   studyId: number | null;
-  /** `snapshot` | `final`. */
+  /** `Snapshot` | `Final` (engine `ResearchNotebookManifestKind`). */
   kind: string;
   sequence: number;
   imageRef: string;
@@ -450,7 +450,7 @@ export interface ImportModelRequest {
 
 export interface ModelImportResult {
   id: number;
-  /** `Accepted` | `Rejected`. */
+  /** `Verified` | `Rejected` | `Quarantined` (engine `ResearchModelImportStatus`). */
   status: string;
   format: string;
   contentHash: string;

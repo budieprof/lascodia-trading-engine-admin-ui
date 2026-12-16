@@ -215,6 +215,27 @@ export const PINE_SNIPPETS: readonly PineSnippet[] = [
     template: 'import ${publisher}/${name}/${1} as ${alias}${}',
   },
   {
+    label: 'lascodia.ml binding',
+    detail: 'Read a Research Studio model binding (required: no entry without a score)',
+    template: [
+      'mlScore = lascodia.ml.predict("binding:${alias}", true)',
+      'mlConfidence = lascodia.ml.confidence("binding:${alias}")',
+      'mlReady = lascodia.ml.available("binding:${alias}")${}',
+    ].join('\n'),
+  },
+  {
+    label: 'lascodia.ml confidence gate',
+    detail: 'Enter only when the model is confident (confidence = max(p, 1 − p))',
+    lineStart: true,
+    template: [
+      'minConfidence = input.float(${0.6}, "Min model confidence", minval = 0.5, maxval = 1, step = 0.01)',
+      'mlP = lascodia.ml.predict("binding:${alias}", true)',
+      'mlGate = not na(mlP) and lascodia.ml.confidence("binding:${alias}") >= minConfidence and mlP >= 0.5',
+      'if mlGate',
+      '    strategy.entry("${Long}", strategy.long)${}',
+    ].join('\n'),
+  },
+  {
     label: '//#region',
     detail: 'Collapsible region',
     lineStart: true,

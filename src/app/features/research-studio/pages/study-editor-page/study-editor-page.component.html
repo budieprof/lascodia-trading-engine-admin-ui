@@ -254,7 +254,7 @@
         [tabindex]="tab() === t.value ? 0 : -1"
         (click)="onTab(t.value)"
         (keydown)="onTabKey($event, i)"
-        [title]="'Alt+' + (i + 1)"
+        [title]="i < 8 ? 'Alt+' + (i + 1) : 'Arrow keys from the other tabs'"
       >
         {{ t.label }}
       </button>
@@ -350,6 +350,21 @@
                 — {{ pr.detail }}
               }
             </p>
+            @if (preview()?.timing; as tm) {
+              @if (tm.overBudget) {
+                <p class="timing" role="status" data-testid="rs-preview-over-budget">
+                  This preview took {{ tm.serverMilliseconds }} ms against a
+                  {{ tm.budgetMilliseconds }} ms budget — the engine asks for an asynchronous
+                  preview: the chart may lag your edits. Trace {{ tm.traceId }}.
+                </p>
+              }
+            }
+            @if (validation()?.timing?.overBudget) {
+              <p class="timing" role="status" data-testid="rs-validate-over-budget">
+                Checks are over their time budget: the previous result is kept and marked stale
+                until the new one arrives.
+              </p>
+            }
             @if (preview(); as p) {
               @if (p.dataset; as d) {
                 <p class="muted">
@@ -1483,6 +1498,7 @@
           [studyJson]="studyJson()"
           [readOnly]="!canEdit()"
           [caps]="caps()"
+          [plan]="validation()?.plan ?? null"
           [featureOutputs]="validation()?.featureOutputs ?? []"
           (edit)="onVisualEdit($event)"
         />
