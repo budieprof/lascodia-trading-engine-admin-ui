@@ -704,7 +704,7 @@ export const PERMISSION_CATALOG = [
     key: 'platform.research.manage',
     category: 'Platform staff',
     description:
-      'Platform staff: steer platform research — activate and roll back ML models, CompositeML overrides, experiments, strategy generation, LLM strategy proposals, the algo-engineer.',
+      'Platform staff: steer platform research — activate and roll back ML models, CompositeML overrides, experiments, strategy generation, LLM strategy proposals, the algo-engineer — and operate Research Studio: pause admissions and batch work, disable a Studio capability, disable notebook admission and revoke active notebook grants.',
     scopeable: false,
     stepUp: false,
     twoPerson: false,
@@ -971,6 +971,16 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'studio.bind',
+    category: 'Research Studio',
+    description:
+      'Declare and change Research Studio model bindings (binding:<alias> — the versioned name a strategy reads a model by): scope, instrument, target, outputs and usage (optional, required, display-only). A binding has no model until a release is qualified for it with studio.release; changing its usage changes the evidence identity of the strategies that read it.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'studio.edit',
     category: 'Research Studio',
     description:
@@ -1001,10 +1011,40 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'studio.import',
+    category: 'Research Studio',
+    description:
+      'Import a model artifact into a Research Studio study through a supported inference adapter (declarative JSON formats the engine evaluates itself, with schema, integrity, resource and known input/output checks), and submit custom-trainer fold models for engine-side scoring. Research only; never a pickle or executable.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'studio.manage',
+    category: 'Research Studio',
+    description:
+      "Research manager: open every study of the organisation (private ones included), cancel anyone's run, revoke any share, set the organisation's research data-use consent and per-dataset rights, and review quarantined research.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'studio.notebook',
     category: 'Research Studio',
     description:
       'Start and stop your own managed Research Studio notebook: an isolated Python kernel with no network route except the Research Studio API, whose only credential is a token of yours limited to studio.read and studio.run that expires with the session.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'studio.propose',
+    category: 'Research Studio',
+    description:
+      'Propose a Research Studio experiment for a person to accept: a draft revision with its source diff, generator, reason and explicit trial and compute budgets. Proposing freezes nothing and spends no compute; the assistant uses it to suggest experiments.',
     scopeable: false,
     stepUp: false,
     twoPerson: false,
@@ -1035,6 +1075,16 @@ export const PERMISSION_CATALOG = [
     category: 'Research Studio',
     description:
       "Queue and cancel private Research Studio runs (model fits on development data under the study's trial budget) and replay decision thresholds over stored predictions. Runs never change platform models, live scoring, settings or orders.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'studio.share',
+    category: 'Research Studio',
+    description:
+      'Share your own Research Studio studies, revisions or runs read-only with named members or teams of the organisation, choosing which data rights (source, row-level predictions, weights, input rows) each share carries, and revoke those shares. Recipients can never edit, run, export beyond their rights or re-share.',
     scopeable: false,
     stepUp: false,
     twoPerson: false,
@@ -1253,13 +1303,18 @@ export const Permission = {
   StrategiesImport: 'strategies.import',
   StrategiesLifecycle: 'strategies.lifecycle',
   StrategiesRead: 'strategies.read',
+  StudioBind: 'studio.bind',
   StudioEdit: 'studio.edit',
   StudioEvaluate: 'studio.evaluate',
   StudioExport: 'studio.export',
+  StudioImport: 'studio.import',
+  StudioManage: 'studio.manage',
   StudioNotebook: 'studio.notebook',
+  StudioPropose: 'studio.propose',
   StudioRead: 'studio.read',
   StudioRelease: 'studio.release',
   StudioRun: 'studio.run',
+  StudioShare: 'studio.share',
   SurveillanceReview: 'surveillance.review',
   SurveillanceView: 'surveillance.view',
   TenantBillingManage: 'tenant.billing.manage',

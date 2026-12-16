@@ -93,6 +93,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'ML Models', route: '/ml-models', icon: navIcon.Brain },
       { label: 'Research Studio', route: '/research-studio', icon: navIcon.FlaskConical },
+      { label: 'Model bindings', route: '/research-studio/bindings', icon: navIcon.Plug },
       { label: 'Training Queue', route: '/ml-models/training-queue', icon: navIcon.Hourglass },
       { label: 'CompositeML', route: '/composite-ml', icon: navIcon.Puzzle },
       { label: 'Drift Report', route: '/drift-report', icon: navIcon.ChartSpline },
@@ -276,6 +277,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Data sources', route: '/market-data/sources', icon: navIcon.RadioTower },
       // Live-price fallback + stream reconciliation (2026-12-14).
       { label: 'Data integrity', route: '/market-data/integrity', icon: navIcon.ShieldCheck },
+      // Research Studio W10: admission kill switch, capability and notebook switches.
+      { label: 'Studio operations', route: '/research-studio/ops', icon: navIcon.Power },
       // Verified broker holes validation treats as known closures (2026-12-14).
       {
         label: 'Accepted data gaps',

@@ -168,23 +168,49 @@ import { ActivityFeedComponent } from '../../components/activity-feed/activity-f
 import { PredictionsTableComponent } from '../../components/predictions-table/predictions-table.component';
 import { StageChipComponent } from '../../components/stage-chip/stage-chip.component';
 import { ShortcutsHelpComponent } from '../../components/shortcuts-help/shortcuts-help.component';
+import { DataTabComponent } from '../../components/data-tab/data-tab.component';
+import { FeatureStudioComponent } from '../../components/feature-studio/feature-studio.component';
+import { ModelsTabComponent } from '../../components/models-tab/models-tab.component';
+import { RunInsightsComponent } from '../../components/run-insights/run-insights.component';
+import { RunExportComponent } from '../../components/run-export/run-export.component';
+import { DeployTabComponent } from '../../components/deploy-tab/deploy-tab.component';
+import { SharingTabComponent } from '../../components/sharing-tab/sharing-tab.component';
+import { NotebooksTabComponent } from '../../components/notebooks-tab/notebooks-tab.component';
 
 export type Tab =
   | 'features'
   | 'study'
+  | 'data'
+  | 'featureStudio'
+  | 'models'
   | 'results'
   | 'compare'
   | 'final'
   | 'releases'
+  | 'deploy'
+  | 'sharing'
+  | 'notebooks'
   | 'history'
   | 'activity';
 export const TABS: readonly { label: string; value: Tab }[] = [
   { label: 'Features', value: 'features' },
   { label: 'Study', value: 'study' },
+  // W3: data sources, coverage, side inputs, context series, cost model and scenarios.
+  { label: 'Data & costs', value: 'data' },
+  // W4: diagnostics, metadata, ablation, mined features, targets.
+  { label: 'Feature studio', value: 'featureStudio' },
+  // W5: adapter catalogue + worker pool, learners, validation, preprocessing, search, stacking, robustness.
+  { label: 'Models', value: 'models' },
   { label: 'Runs & results', value: 'results' },
   { label: 'Compare', value: 'compare' },
   { label: 'Final evaluation', value: 'final' },
   { label: 'Releases', value: 'releases' },
+  // W6: candidates, bindings, qualification, rollback, inspector.
+  { label: 'Deploy', value: 'deploy' },
+  // W8: sharing, visibility, proposals and schedules.
+  { label: 'Sharing & experiments', value: 'sharing' },
+  // W9: manifests, quotas, model imports, custom trainers.
+  { label: 'Notebooks', value: 'notebooks' },
   { label: 'History', value: 'history' },
   { label: 'Activity', value: 'activity' },
 ];
@@ -245,6 +271,14 @@ interface TrialPredictionsState {
     PredictionsTableComponent,
     StageChipComponent,
     ShortcutsHelpComponent,
+    DataTabComponent,
+    FeatureStudioComponent,
+    ModelsTabComponent,
+    RunInsightsComponent,
+    RunExportComponent,
+    DeployTabComponent,
+    SharingTabComponent,
+    NotebooksTabComponent,
   ],
   providers: [StudyActivityService],
   templateUrl: './study-editor-page.component.html',
@@ -390,9 +424,9 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly confirmingSpend = signal(false);
   readonly spendAcknowledged = signal(false);
   readonly canEvaluate = computed(
-    () => this.auth.hasPermission('studio.evaluate') && !this.study()?.isArchived,
+    () =>
+      this.auth.hasPermission('studio.evaluate') && !this.study()?.isArchived && this.writable(),
   );
-  readonly canExport = computed(() => this.auth.hasPermission('studio.export'));
 
   readonly tab = signal<Tab>('features');
   readonly helpOpen = signal(false);
@@ -403,10 +437,19 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly freezeNoteOpen = signal(false);
   readonly freezeNote = signal('');
 
+  /**
+   * W8: a read-only share recipient (`access.canWrite === false`) never writes, runs, forks or releases, whatever keys
+   * they hold — the engine refuses it (`-403`); the console does not offer it. A quarantined study is read-only too.
+   */
+  readonly writable = computed(() => {
+    const s = this.study();
+    return !!s && s.access?.canWrite !== false && !s.quarantineId;
+  });
+  readonly readOnlyShare = computed(() => this.study()?.access?.level === 'Shared');
   readonly canEdit = computed(
-    () => this.auth.hasPermission('studio.edit') && !this.study()?.isArchived,
+    () => this.auth.hasPermission('studio.edit') && !this.study()?.isArchived && this.writable(),
   );
-  readonly canRun = computed(() => this.auth.hasPermission('studio.run'));
+  readonly canRun = computed(() => this.auth.hasPermission('studio.run') && this.writable());
   readonly pineDiags = computed(() => pineDiagnostics(this.validation()?.diagnostics ?? []));
   readonly docDiags = computed(() => documentDiagnostics(this.validation()?.diagnostics ?? []));
   readonly errors = computed(() => errorCount(this.validation()?.diagnostics ?? []));
@@ -573,7 +616,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       this.api.holdouts(this.id()).subscribe((r) => this.holdouts.set(r.data ?? []));
     }
     if (t === 'releases') this.loadReleases();
-    if (t === 'compare' || t === 'history')
+    if (t === 'compare' || t === 'history' || t === 'deploy')
       this.api.trials(this.id()).subscribe((r) => this.ledger.set(r.data ?? []));
     void this.router.navigate([], {
       relativeTo: this.route,
@@ -809,6 +852,39 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   onVisualEdit(e: VisualEdit): void {
     this.applyEdit({ ...this.snapshot(), studyJson: e.text }, 'visual', e.label);
+  }
+
+  /**
+   * The server draft changed outside this editor (a target-only save, a mined feature copied into it, an accepted
+   * proposal): reload it as the new baseline. Callers only offer such actions while nothing is unsaved here.
+   */
+  onDraftReplaced(note: string): void {
+    this.banner.set({ kind: 'info', text: note });
+    this.api.get(this.id()).subscribe({
+      next: (r) => {
+        if (!r.status || !r.data) {
+          this.banner.set({ kind: 'error', text: r.message ?? 'The study could not be reloaded.' });
+          return;
+        }
+        this.study.set(r.data);
+        // Never drop unsaved local edits: they stay, and the next save meets the engine's edit token (conflict panel).
+        if (!this.dirty()) {
+          this.adoptServerDraft(r.data);
+          this.validate();
+        }
+      },
+      error: (e: unknown) =>
+        this.banner.set({
+          kind: 'error',
+          text: e instanceof Error ? e.message : 'The study could not be reloaded.',
+        }),
+    });
+  }
+
+  /** A tab asked to open a run (and optionally one trial) in Runs & results. */
+  openRunFromTab(e: { runId: number; trialId?: number | null }): void {
+    this.onTab('results');
+    this.loadRuns(false, e.runId, e.trialId ?? null);
   }
 
   undo(): void {
@@ -1630,22 +1706,6 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
             text: e instanceof Error ? e.message : 'The holdout was not reserved.',
           }),
       });
-  }
-
-  exportRun(runId: number): void {
-    this.api.exportRun(runId).subscribe((r) => {
-      if (!r.status || !r.data) {
-        this.banner.set({ kind: 'error', text: r.message ?? 'The export failed.' });
-        return;
-      }
-      const blob = new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `research-study-${this.id()}-run-${runId}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    });
   }
 
   // ── History ──────────────────────────────────────────────────────────────

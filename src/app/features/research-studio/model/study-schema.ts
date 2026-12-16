@@ -454,8 +454,13 @@ export const KNOWN_KEYS = {
     'warmupBars',
     'missing',
     'pooledSymbols',
+    // W3 (edited in the Data tab): asserted source identity, declared context series, point-in-time side inputs.
+    'source',
+    'contextSeries',
+    'sideInputs',
   ],
-  features: ['sets'],
+  // W3/W4 (edited in the Feature studio tab): metadata, frozen native features, ablation.
+  features: ['sets', 'metadata', 'native', 'ablation'],
   target: [
     'type',
     'returnAtr',
@@ -466,9 +471,34 @@ export const KNOWN_KEYS = {
     'horizonBars',
     'simultaneous',
     'timeout',
+    // W4 (edited in the Feature studio tab's target editor).
+    'taskType',
+    'expression',
+    'classMap',
+    'side',
   ],
-  learner: ['id', 'type', 'l2', 'bags', 'rounds', 'maxDepth', 'learningRate', 'minLeaf', 'search'],
-  search: ['mode', 'budget', 'space'],
+  learner: [
+    'id',
+    'type',
+    'l2',
+    'bags',
+    'rounds',
+    'maxDepth',
+    'learningRate',
+    'minLeaf',
+    'search',
+    // W5 learners and the fitted-on-fit-rows preprocessing.
+    'alpha',
+    'l1Ratio',
+    'lookback',
+    'channels',
+    'kernelSize',
+    'epochs',
+    'patience',
+    'inducing',
+    'preprocess',
+  ],
+  search: ['mode', 'budget', 'space', 'innerFolds', 'seeds', 'eta', 'patience', 'minImprovement'],
   validation: [
     'type',
     'fitMonths',
@@ -480,9 +510,29 @@ export const KNOWN_KEYS = {
     'holdoutFromUtc',
     'negativeControl',
   ],
-  evaluation: ['baseline', 'primaryMetric', 'decisionThreshold', 'maxTrials', 'costs'],
-  costs: ['spreadPips', 'pipSize', 'commissionPips'],
-  ensemble: ['id', 'featureSet', 'members', 'weights'],
+  evaluation: [
+    'baseline',
+    'primaryMetric',
+    'decisionThreshold',
+    'maxTrials',
+    'costs',
+    // W3 cost scenarios (Data tab), W4 value threshold (target editor), W5 robustness (Models tab).
+    'costScenarios',
+    'valueThreshold',
+    'robustness',
+  ],
+  // W3 cost model (Data tab): slippage, FX-converted commission, financing, recorded spread.
+  costs: [
+    'spreadPips',
+    'pipSize',
+    'commissionPips',
+    'slippagePips',
+    'commission',
+    'financing',
+    'spreadSource',
+  ],
+  // W5 stacking: method, inner folds, missing-member rule.
+  ensemble: ['id', 'featureSet', 'members', 'weights', 'method', 'innerFolds', 'missingMember'],
   eventStudy: ['id', 'event', 'side', 'horizons', 'onset'],
 } as const;
 

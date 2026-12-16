@@ -103,6 +103,11 @@ export const ROUTE_ACCESS = {
   'prompt-templates': rule(P.PrompttemplateView),
   'ml-models': rule(P.MlRead),
   'research-studio': rule(P.StudioRead),
+  // Research Studio W6/W8/W10 console (W11): bindings, research governance, operator switches, usability sessions.
+  'research-studio/bindings': rule(P.StudioRead), // GET research-studio/bindings
+  'research-studio/governance': rule(P.StudioRead), // GET research-studio/data-policy (changes: studio.manage)
+  'research-studio/ops': rule(P.PlatformResearchManage), // GET research-studio/ops (platform key: staff / House)
+  'research-studio/usability': rule(P.StudioRead), // GET usability/sessions/{id}/report (marks: studio.edit)
   'composite-ml': rule(P.MlRead),
   llm: rule(P.AccessOperator, P.StrategiesRead), // each child decides
   'llm/invocations': rule(P.AccessOperator),

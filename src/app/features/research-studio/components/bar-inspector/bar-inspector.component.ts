@@ -403,6 +403,10 @@ export class BarInspectorComponent {
   readonly fmt = fmt;
   readonly signed = signed;
   readonly inspection = input.required<BarInspection>();
+  /** W4: the study and draft the engine trace of the selected bar is read for (`POST target-preview`); 0 = none. */
+  readonly studyId = input(0);
+  readonly studyJson = input('');
+  readonly featureSource = input('');
   readonly step = output<-1 | 1>();
   readonly closed = output<void>();
   readonly openFeature = output<string>();
