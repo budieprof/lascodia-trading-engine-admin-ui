@@ -109,6 +109,12 @@ export const REALTIME_EVENTS = [
   //    subjectId, summary, atUtc }` to the work's organisation after an append-only history row commits. A tickle: the
   //    studio reads the rows by cursor (`studies/{id}/events?after=`), so a missed push only delays the view. ──
   'researchStudioActivity',
+  // ── Research Studio W11 (same relay and audience): `researchStudioBindingRevision` `{ tenantId, eventId, kind, studyId,
+  //    bindingId, revisionId, previousRevisionId, restoredRevisionId, releaseId, phase, state (Staged | Active | Failed |
+  //    RolledBack), atUtc, summary }` and `researchStudioReplicaReport` `{ …, bindingId, revisionId, processKey, role, state
+  //    (Loaded | Failed), loadMilliseconds, maxVectorDifference, error }`. Tickles: the bindings page re-reads the binding. ──
+  'researchStudioBindingRevision',
+  'researchStudioReplicaReport',
   // ── Market-data integrity (2026-12-14, platform audience only — House's group, never broadcast).
   //    `liveFallbackChanged`: a symbol entered / left the live-price fallback, its serving source changed, an unsafe
   //    secondary was refused, or an operator changed an override or the settings. `marketDataIntegrityViolation`: a

@@ -217,6 +217,29 @@ export const PINE_KEYWORD_DOCS: Readonly<Record<string, string>> = {
 };
 
 /** What each built-in namespace is for — hover docs for `ta`, `strategy`, … */
+/**
+ * The engine's `LascodiaMlModule.ConfidenceDefinition`, verbatim (Research Studio W6): what
+ * `lascodia.ml.confidence(alias)` returns. Keep in step with the engine.
+ */
+export const LASCODIA_ML_CONFIDENCE_DEFINITION =
+  "Predicted-class probability: max(p, 1 − p) where p is the calibrated probability of the target's positive class " +
+  '(Platt-scaled model score, fitted on a calibration window disjoint from and later than the fit window). It is the ' +
+  'probability that the class the model favours occurs, valid to the extent the model is calibrated — read it together ' +
+  "with the bundle's expected calibration error and the binding's coverage. It is not a distance from a trading " +
+  'threshold and not a model-uncertainty (variance) estimate. na whenever p is na.';
+
+/** Namespace help of `lascodia.ml` (engine extension; the functions' own docs come from `GET scripting/catalog`). */
+export const LASCODIA_ML_DOC =
+  'Research Studio models (engine extension). Aliases are string literals: "binding:<alias>" (a versioned model ' +
+  'binding — what strategies should use), "trial:<id>" (one pinned trial) or, on chart previews only, ' +
+  '"study:<id>/<featureSet>/<learnerId>". `lascodia.ml.predict(alias, required=false)` → the calibrated probability ' +
+  "decided at this bar's close (na on a forming bar or an unscored bar; required=true makes the host refuse new " +
+  'entries without a score). `lascodia.ml.predict(alias, output, required)` → one named output ("probability", "raw", ' +
+  "or a binding's declared outputs). `lascodia.ml.available(alias)` → whether a score exists on this bar. " +
+  '`lascodia.ml.confidence(alias)` → series float in [0.5, 1]: ' +
+  LASCODIA_ML_CONFIDENCE_DEFINITION +
+  ' At most 8 aliases per script; computed alias names do not compile; feature programs may not call lascodia.ml.';
+
 export const PINE_NAMESPACE_DOCS: Readonly<Record<string, string>> = {
   ta: 'Technical-analysis functions: moving averages, oscillators, crosses, highest/lowest, pivots. Call them on every bar.',
   math: 'Mathematical functions and constants.',
@@ -271,4 +294,7 @@ export const PINE_NAMESPACE_DOCS: Readonly<Record<string, string>> = {
   font: 'Font families.',
   order: 'Sort orders.',
   scale: 'Price scale placement.',
+  lascodia:
+    'Lascodia engine extensions (not TradingView built-ins): `lascodia.ml.*` reads Research Studio models.',
+  'lascodia.ml': LASCODIA_ML_DOC,
 };

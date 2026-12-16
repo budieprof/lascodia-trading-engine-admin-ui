@@ -1,0 +1,300 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  type TestRequest,
+} from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+
+import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
+import { resolveJitResources } from '@shared/testing/jit-resources';
+
+import { QualifyPanelComponent } from './qualify-panel.component';
+import type { BindingQualification, ResearchBinding } from '../../types/deploy.types';
+
+const BASE = 'http://test/api/v1/lascodia-trading-engine/research-studio';
+const ok = <T>(data: T, message = 'Successful') => ({
+  data,
+  status: true,
+  message,
+  responseCode: '00',
+});
+const fail = (message: string, responseCode: string, data: unknown = null) => ({
+  data,
+  status: false,
+  message,
+  responseCode,
+});
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+const BINDING: ResearchBinding = {
+  id: 61,
+  alias: 'eurusd-trend',
+  pineAlias: 'binding:eurusd-trend',
+  strategyId: null,
+  scope: 'org',
+  symbol: 'EURUSD',
+  timeframe: 'H1',
+  targetKey: 'k',
+  outputs: {},
+  usage: 'Required',
+  decisionThreshold: 0.6,
+  description: null,
+  isArchived: false,
+  version: 3,
+  createdBy: 'e2e',
+  createdAtUtc: '2026-12-15T10:00:00Z',
+  activePaper: null,
+  activeLive: null,
+  revisions: [],
+  replicas: [],
+};
+
+const SHADOW = {
+  releaseId: 88,
+  fromUtc: null,
+  toUtc: '2026-12-15T00:00:00Z',
+  decisions: 3,
+  scored: 3,
+  coverage: 1,
+  late: 0,
+  lateFraction: 0,
+  inferenceP50Ms: 1,
+  inferenceP95Ms: 2,
+  psi: 0.01,
+  psiReference: 'calibration window',
+  resolved: 0,
+  meanPredicted: 0.5,
+  observedRate: null,
+  calibrationDrift: null,
+  brier: null,
+  champion: {
+    kind: 'none',
+    revisionId: null,
+    releaseId: null,
+    matched: 0,
+    candidateOnly: 3,
+    championOnly: 0,
+    disagreement: null,
+    meanAbsoluteDelta: null,
+    matchedResolved: 0,
+    candidateBrier: null,
+    championBrier: null,
+    beatsChampion: null,
+  },
+  platform: null,
+  verdict: 'Fail',
+  problems: ['3 shadow decisions; 50 needed'],
+};
+
+function qualification(status: string, refusals: string[] = []): BindingQualification {
+  return {
+    revisionId: status === 'Staged' ? 12 : null,
+    status,
+    phase: 'Paper',
+    qualification: { phase: 'Paper', releaseId: 88, shadow: SHADOW, strategies: [], refusals },
+    expectedReplicas: [],
+  };
+}
+
+describe('QualifyPanelComponent (W6 qualification)', () => {
+  beforeAll(() => resolveJitResources());
+
+  let fixture: ComponentFixture<QualifyPanelComponent>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+  let emitted: BindingQualification[];
+  const q = (id: string) => el.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  const req = (path: string, method = 'GET'): TestRequest =>
+    http.expectOne((r) => r.method === method && r.url.split('?')[0] === `${BASE}${path}`);
+
+  function setup(opts: { permissions?: string[]; binding?: ResearchBinding } = {}): void {
+    TestBed.configureTestingModule({
+      imports: [QualifyPanelComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideAuthWithPermissions(...(opts.permissions ?? ['studio.read', 'studio.release'])),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(QualifyPanelComponent);
+    fixture.componentRef.setInput('binding', opts.binding ?? BINDING);
+    emitted = [];
+    fixture.componentInstance.qualified.subscribe((x) => emitted.push(x));
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+  }
+
+  async function render(): Promise<void> {
+    await settle();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  function type(id: string, value: string): void {
+    const input = q(id) as HTMLInputElement | HTMLTextAreaElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  }
+
+  /** Opens the dialog, enters release 88 and a reason, and confirms: returns the POST. */
+  async function submit(): Promise<TestRequest> {
+    q('rs-qualify-open')!.click();
+    await render();
+    type('rs-qualify-release', '88');
+    type('rs-reason', 'Shadow week complete');
+    await render();
+    const confirm = q('rs-reason-confirm') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    await render();
+    return req('/bindings/61/qualify', 'POST');
+  }
+
+  afterEach(() => http.verify());
+
+  it('offers qualification only with studio.release', async () => {
+    setup({ permissions: ['studio.read'] });
+    await render();
+    expect(q('rs-qualify-open')).toBeNull();
+    expect(el.textContent).toContain('needs the studio.release permission');
+  });
+
+  it('cannot open on an archived binding', async () => {
+    setup({ binding: { ...BINDING, isArchived: true } });
+    await render();
+    expect((q('rs-qualify-open') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('keeps confirm disabled until a release id and a reason are given', async () => {
+    setup();
+    q('rs-qualify-open')!.click();
+    await render();
+    expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);
+    expect(el.textContent).toContain('Enter the release id to qualify.');
+    type('rs-reason', 'Shadow week complete');
+    await render();
+    expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);
+    type('rs-qualify-release', '88');
+    await render();
+    expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('previews the gate evidence for the chosen release and phase (read-only)', async () => {
+    setup();
+    q('rs-qualify-open')!.click();
+    await render();
+    type('rs-qualify-release', '88');
+    await render();
+    q('rs-qualify-preview')!.click();
+    await render();
+    const r = req('/bindings/61/evidence');
+    expect(r.request.urlWithParams).toContain('releaseId=88');
+    expect(r.request.urlWithParams).toContain('phase=Paper');
+    r.flush(
+      ok({
+        bindingId: 61,
+        releaseId: 88,
+        phase: 'Paper',
+        evaluatedAtUtc: '2026-12-16T09:00:00Z',
+        shadow: SHADOW,
+        paper: null,
+        wouldPass: false,
+        problems: ['Shadow gate: 3 shadow decisions; 50 needed.'],
+      }),
+    );
+    await render();
+    expect(el.textContent).toContain('Evidence now (read-only)');
+    expect(q('rs-evidence-verdict')!.textContent).toContain('would refuse now');
+    expect(q('rs-evidence-problems')!.textContent).toContain('3 shadow decisions; 50 needed');
+  });
+
+  it('shows a preview failure in the engine’s words', async () => {
+    setup();
+    q('rs-qualify-open')!.click();
+    await render();
+    type('rs-qualify-release', '88');
+    await render();
+    q('rs-qualify-preview')!.click();
+    await render();
+    req('/bindings/61/evidence').flush(fail('Release 88 belongs to another market.', '-11'));
+    await render();
+    expect(el.textContent).toContain('Release 88 belongs to another market.');
+  });
+
+  it('stages a passing release: sends the edit token, policy and reason, and reports Staged', async () => {
+    setup();
+    const post = await submit();
+    expect(post.request.body).toEqual({
+      releaseId: 88,
+      phase: 'Paper',
+      expectedVersion: 3,
+      reason: 'Shadow week complete',
+      promotionPolicy: 'Auto',
+    });
+    post.flush(ok(qualification('Staged'), 'Staged'));
+    await render();
+    expect(q('rs-qualify-result-staged')).not.toBeNull();
+    expect(q('rs-reason')).toBeNull();
+    expect(emitted).toHaveLength(1);
+  });
+
+  it.each([
+    ['Refused', 'refused'],
+    ['Held', 'held'],
+  ])('shows a %s answer with its record (status:false carries the gates)', async (status, id) => {
+    setup();
+    const post = await submit();
+    post.flush(
+      fail(
+        'Shadow gate: 3 shadow decisions; 50 needed.',
+        '-11',
+        qualification(status, ['Shadow gate: 3 shadow decisions; 50 needed.']),
+      ),
+    );
+    await render();
+    const result = q(`rs-qualify-result-${id}`)!;
+    expect(result).not.toBeNull();
+    expect(result.textContent).toContain('Engine: Shadow gate: 3 shadow decisions; 50 needed.');
+    expect(result.querySelector('app-rs-qualification-record')).not.toBeNull();
+    expect(emitted).toHaveLength(1);
+  });
+
+  it('keeps the dialog open with the engine’s words when a refusal has no record', async () => {
+    setup();
+    const post = await submit();
+    post.flush(fail('The binding changed since you opened it (version 4).', '-11'));
+    await render();
+    expect(q('rs-reason')).not.toBeNull();
+    expect(q('rs-reason-error')!.textContent).toContain('version 4');
+    expect(q('rs-qualify-result-refused')).toBeNull();
+    expect(emitted).toHaveLength(0);
+  });
+
+  it('announces a two-person approval as pending, never as a failure', async () => {
+    setup();
+    const post = await submit();
+    post.flush(fail('Sent for approval.', '-202-approval'));
+    await render();
+    expect(q('rs-qualify-result-pending')).not.toBeNull();
+    expect(q('rs-qualify-result-refused')).toBeNull();
+  });
+
+  it('announces a step-up demand as such', async () => {
+    setup();
+    const post = await submit();
+    post.flush(
+      { status: false, data: null, message: 'Second factor required', responseCode: '-401-stepup' },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+    await render();
+    expect(q('rs-qualify-result-stepup')).not.toBeNull();
+  });
+});

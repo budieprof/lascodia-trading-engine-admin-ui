@@ -9,19 +9,26 @@ import {
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, map } from 'rxjs';
 import type { ColDef } from 'ag-grid-community';
 
-import type { PagedData, Pager, PagerRequest } from '@core/api/api.types';
+import type { PagedData, PagerRequest } from '@core/api/api.types';
+import { pagedOrThrow } from '@core/api/load-error';
+import { AuthService } from '@core/auth/auth.service';
 import { LscCanDirective } from '@core/auth/can.directive';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { DataTableComponent } from '@shared/components/data-table/data-table.component';
 
 import { NotebooksCardComponent } from '../../components/notebooks-card/notebooks-card.component';
+import { PanelStateComponent } from '../../components/panel-state/panel-state.component';
+import { StudioGovernanceApiService } from '../../services/studio-governance-api.service';
+import { LOADING, envelopeState, failureState, type PanelState } from '../../model/panel-state';
+import type { SharedWithMe } from '../../types/governance.types';
 
 import { ResearchStudioApiService } from '../../research-studio-api.service';
 import { MAX_LEDGER_BYTES, fmt } from '../../research-studio.logic';
+import { quarantineBadge } from '../../model/governance';
 import { setJsonValue } from '../../model/json-source';
 import type { ResearchStudySummary, ResearchTrialCensus } from '../../research-studio.types';
 import {
@@ -29,18 +36,10 @@ import {
   type StudioEntry,
   entryDraft,
   parseEntry,
+  copyRefusedNote,
+  entryCreatePlan,
 } from '../../research-studio.entry';
-
-function emptyPager(): Pager {
-  return {
-    totalItemCount: 0,
-    filter: null,
-    currentPage: 1,
-    itemCountPerPage: 20,
-    pageNo: 1,
-    pageSize: 20,
-  };
-}
+import { StudioDataApiService } from '../../services/studio-data-api.service';
 
 /**
  * Research Studio — the organisation's private studies. A study turns Pine indicator outputs into
@@ -58,13 +57,41 @@ function emptyPager(): Pager {
     DataTableComponent,
     LscCanDirective,
     NotebooksCardComponent,
+    RouterLink,
+    PanelStateComponent,
   ],
   template: `
     <app-page-header
       title="Research Studio"
       subtitle="Private studies: Pine features, barrier targets, chronological folds and model comparisons on development data"
     >
-      <div class="flex gap-2 items-center">
+      <div class="flex gap-2 items-center flex-wrap">
+        <nav
+          class="flex gap-2 flex-wrap"
+          aria-label="Research Studio pages"
+          data-testid="rs-studio-links"
+        >
+          @if (canSee('/research-studio/bindings')) {
+            <a class="btn" routerLink="/research-studio/bindings" data-testid="rs-link-bindings"
+              >Model bindings</a
+            >
+          }
+          @if (canSee('/research-studio/governance')) {
+            <a class="btn" routerLink="/research-studio/governance" data-testid="rs-link-governance"
+              >Research governance</a
+            >
+          }
+          @if (canSee('/research-studio/ops') && auth.hasPermission('platform.research.manage')) {
+            <a class="btn" routerLink="/research-studio/ops" data-testid="rs-link-ops"
+              >Studio operations</a
+            >
+          }
+          @if (canSee('/research-studio/usability')) {
+            <a class="btn" routerLink="/research-studio/usability" data-testid="rs-link-usability"
+              >Usability sessions</a
+            >
+          }
+        </nav>
         <label class="text-sm flex items-center gap-1">
           <input
             type="checkbox"
@@ -266,6 +293,55 @@ function emptyPager(): Pager {
 
     <app-notebooks-card *lscCan="'studio.notebook'" />
 
+    <section
+      class="card p-4 mb-4 shared"
+      aria-labelledby="rs-shared-title"
+      data-testid="rs-shared-with-me"
+    >
+      <header class="census__head">
+        <h3 id="rs-shared-title">Shared with me</h3>
+        <button type="button" class="btn" (click)="loadShared()">Refresh</button>
+      </header>
+      <p class="muted text-sm">
+        Private studies shared with you (directly or through a team), read-only: you cannot edit,
+        run, fork, release or share them on, and you read only what each share's rights allow.
+      </p>
+      <app-rs-panel-state
+        [state]="shared()"
+        emptyText="Nothing is shared with you."
+        (retry)="loadShared()"
+      />
+      @if (shared().data?.length) {
+        <table class="tbl">
+          <caption class="sr-only">
+            Studies shared with you
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Study</th>
+              <th scope="col">Covers</th>
+              <th scope="col">Rights</th>
+              <th scope="col">Shared by</th>
+              <th scope="col">Expires</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (x of shared().data!; track x.studyId + ':' + x.scope + ':' + (x.subjectId ?? 0)) {
+              <tr [attr.data-testid]="'rs-shared-' + x.studyId">
+                <td>
+                  <a [routerLink]="['/research-studio', x.studyId]">{{ x.studyName }}</a>
+                </td>
+                <td>{{ x.scope }}{{ x.subjectId ? ' #' + x.subjectId : '' }}</td>
+                <td>{{ x.rights.length ? x.rights.join(', ') : 'summary only' }}</td>
+                <td>{{ x.grantedBy }} · {{ x.grantedAtUtc | date: 'd MMM y' }}</td>
+                <td>{{ x.expiresAtUtc ? (x.expiresAtUtc | date: 'd MMM y') : 'never' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+
     <app-data-table
       [columnDefs]="columnDefs"
       [fetchData]="fetch"
@@ -290,7 +366,8 @@ function emptyPager(): Pager {
         background: transparent;
       }
       .create,
-      .census {
+      .census,
+      .shared {
         border: 1px solid var(--border);
         border-radius: 10px;
       }
@@ -353,6 +430,11 @@ export class StudiesPageComponent implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly date = new DatePipe('en-GB');
   private readonly table = viewChild(DataTableComponent);
+  private readonly gov = inject(StudioGovernanceApiService);
+  readonly auth = inject(AuthService);
+
+  /** W8: what is shared with the signed-in person (read-only recipients). */
+  readonly shared = signal<PanelState<SharedWithMe[]>>(LOADING);
 
   readonly creating = signal(false);
   readonly busy = signal(false);
@@ -377,6 +459,7 @@ export class StudiesPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadCensus();
+    this.loadShared();
     const q = this.route.snapshot.queryParamMap;
     const entry = parseEntry((k) => q.get(k));
     if (entry) {
@@ -400,7 +483,25 @@ export class StudiesPageComponent implements OnInit {
       ? `Symbolic Features${e.featureId ? ` (feature #${e.featureId})` : ''}`
       : e.source === 'training-queue'
         ? `the Training Queue${e.trainingRunId ? ` (run #${e.trainingRunId})` : ''}`
-        : 'ML Models';
+        : e.source === 'pine-strategy'
+          ? `Pine strategy${e.strategyId ? ` #${e.strategyId}` : ''}`
+          : e.source === 'trial-report'
+            ? `backtest report${e.backtestId ? ` #${e.backtestId}` : ''}`
+            : 'ML Models';
+  }
+
+  canSee(path: string): boolean {
+    return this.auth.canSeePath(path);
+  }
+
+  loadShared(): void {
+    this.shared.set(LOADING);
+    this.gov.sharedWithMe().subscribe({
+      next: (r) =>
+        this.shared.set(envelopeState(r, 'What is shared with you could not be loaded.')),
+      error: (e: unknown) =>
+        this.shared.set(failureState(e, 'What is shared with you could not be loaded.')),
+    });
   }
 
   loadCensus(): void {
@@ -483,6 +584,29 @@ export class StudiesPageComponent implements OnInit {
       valueGetter: (p) => (p.data?.symbol ? `${p.data.symbol} ${p.data.timeframe ?? ''}` : '—'),
       width: 130,
     },
+    {
+      field: 'visibility',
+      headerName: 'Visibility',
+      width: 120,
+      headerTooltip:
+        'Private: its owner, the people it is shared with and research managers. Organisation: every studio.read holder.',
+      valueFormatter: (p) => (p.value === 'Private' ? 'Private' : 'Organisation'),
+    },
+    {
+      field: 'ownerAdminUserId',
+      headerName: 'Owner',
+      width: 110,
+      valueFormatter: (p) => (p.value ? `user #${p.value}` : '—'),
+    },
+    {
+      headerName: 'Quarantine',
+      width: 170,
+      headerTooltip:
+        'Quarantined: the study is held for a research manager’s review. Partly: only some runs or releases are.',
+      valueGetter: (p) => (p.data ? (quarantineBadge(p.data)?.text ?? '—') : ''),
+      tooltipValueGetter: (p) =>
+        p.data ? (quarantineBadge(p.data)?.title ?? 'No open quarantine.') : '',
+    },
     { field: 'latestRevisionNumber', headerName: 'Revisions', width: 110 },
     { field: 'runCount', headerName: 'Runs', width: 90 },
     {
@@ -523,7 +647,8 @@ export class StudiesPageComponent implements OnInit {
         sortBy: params.sortBy ?? 'UpdatedAtUtc',
         sortDirection: params.sortDirection ?? 'desc',
       })
-      .pipe(map((res) => res.data ?? { pager: emptyPager(), data: [] }));
+      // A refused list is an error state, never "No studies yet" (failure ≠ empty).
+      .pipe(map((res) => pagedOrThrow(res, 'The studies could not be listed.')));
 
   toggleArchived(v: boolean): void {
     this.includeArchived.set(v);
@@ -534,9 +659,35 @@ export class StudiesPageComponent implements OnInit {
     void this.router.navigate(['/research-studio', row.id]);
   }
 
+  /** W4: a Symbolic-Features entry with a feature id is copied by the engine (verified Pine or frozen native). */
+  private readonly dataApi = inject(StudioDataApiService);
+  private mineCopyRefused = false;
+
   create(): void {
     this.busy.set(true);
     this.error.set(null);
+    const plan = entryCreatePlan(this.entry(), this.mineCopyRefused);
+    if (plan.kind === 'copyMinedFeature') {
+      this.dataApi.copyMinedFeature(plan.featureId, { name: this.name.trim() || null }).subscribe({
+        next: (res) => {
+          this.busy.set(false);
+          if (res.status && res.data)
+            void this.router.navigate(['/research-studio', res.data.studyId], {
+              queryParams: { tab: 'featureStudio' },
+            });
+          else {
+            this.mineCopyRefused = true;
+            this.error.set(copyRefusedNote(plan.featureId, res.message));
+          }
+        },
+        error: (e: unknown) => {
+          this.busy.set(false);
+          this.mineCopyRefused = true;
+          this.error.set(copyRefusedNote(plan.featureId, e instanceof Error ? e.message : null));
+        },
+      });
+      return;
+    }
     const d = this.entry() ? this.draft : null;
     this.api
       .create({

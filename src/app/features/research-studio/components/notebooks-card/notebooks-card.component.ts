@@ -23,6 +23,10 @@ import {
 } from '../../research-studio.logic';
 import type { NotebookSession, RequestedNotebook } from '../../research-studio.types';
 import { NotebookTokenComponent } from '../notebook-token/notebook-token.component';
+import { quotaBlocker, quotaMeters } from '../../model/notebook-logic';
+import { failureState } from '../../model/panel-state';
+import { StudioGovernanceApiService } from '../../services/studio-governance-api.service';
+import type { NotebookQuota } from '../../types/governance.types';
 
 const POLL_MS = 5000;
 
@@ -56,13 +60,29 @@ const POLL_MS = 5000;
           <button type="button" class="btn btn-primary" [disabled]="starting()" (click)="start()">
             {{ starting() ? 'Starting…' : 'Start notebook' }}
           </button>
-          <button type="button" class="btn" [disabled]="loading()" (click)="load()">Refresh</button>
+          <button type="button" class="btn" [disabled]="loading()" (click)="load(); loadQuota()">
+            Refresh
+          </button>
         </div>
       </header>
       <p class="muted text-sm">
         An isolated Python kernel with the Research Studio client. Its only credential is a token of
         yours limited to reading studies and running research; it expires with the session.
       </p>
+      @if (quota(); as q) {
+        <p class="text-sm" data-testid="rs-nb-card-quota">
+          Organisation quota:
+          @for (m of quotaMeters(q); track m.id) {
+            <span [class]="'q q--' + m.tone">{{ m.label }} {{ m.text }}</span
+            >{{ $last ? '' : ' · ' }}
+          }
+          @if (quotaBlocker(q); as b) {
+            <br /><span class="q q--bad">{{ b }}</span>
+          }
+        </p>
+      } @else if (quotaError()) {
+        <p class="muted text-sm">Quota unavailable: {{ quotaError() }}</p>
+      }
 
       @if (info(); as i) {
         <p class="info text-sm" role="status">{{ i }}</p>
@@ -133,6 +153,12 @@ const POLL_MS = 5000;
   `,
   styles: [
     `
+      .q--warn {
+        color: var(--warning, #b26a00);
+      }
+      .q--bad {
+        color: var(--loss, #d33);
+      }
       .nb {
         border: 1px solid var(--border);
         border-radius: 10px;
@@ -222,7 +248,14 @@ const POLL_MS = 5000;
 })
 export class NotebooksCardComponent implements OnInit {
   private readonly api = inject(ResearchStudioApiService);
+  private readonly gov = inject(StudioGovernanceApiService);
   private readonly destroyRef = inject(DestroyRef);
+
+  /** W9: the organisation's notebook quota (sessions, CPU-minutes this month, storage). */
+  readonly quota = signal<NotebookQuota | null>(null);
+  readonly quotaError = signal<string | null>(null);
+  readonly quotaMeters = quotaMeters;
+  readonly quotaBlocker = quotaBlocker;
 
   readonly sessions = signal<NotebookSession[]>([]);
   readonly loaded = signal(false);
@@ -243,7 +276,20 @@ export class NotebooksCardComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    this.loadQuota();
     this.destroyRef.onDestroy(() => this.stopPolling());
+  }
+
+  loadQuota(): void {
+    this.gov.notebookQuota().subscribe({
+      next: (r) => {
+        if (r.status && r.data) {
+          this.quota.set(r.data);
+          this.quotaError.set(null);
+        } else this.quotaError.set(r.message ?? 'not available');
+      },
+      error: (e: unknown) => this.quotaError.set(failureState(e, 'not available').message),
+    });
   }
 
   load(): void {

@@ -39,6 +39,12 @@ export interface RuntimeConfig {
    * provider's account console). Defaults to `<apiBaseUrl>/idp/realms/lascodia/account/`.
    */
   identityAccountUrl?: string;
+
+  /**
+   * The Research Studio Grafana dashboard (engine `infra/grafana/provisioning/dashboards/research-studio.json`, uid
+   * `lascodia-research-studio`). When set, the Studio operations page links to it; absent = no link (never guessed).
+   */
+  researchStudioDashboardUrl?: string;
 }
 
 export const RUNTIME_CONFIG = new InjectionToken<RuntimeConfig>('RUNTIME_CONFIG');
@@ -143,5 +149,6 @@ export async function loadRuntimeConfig(
     environmentLabel: cfg.environmentLabel,
     releaseId: cfg.releaseId,
     identityAccountUrl: cfg.identityAccountUrl,
+    researchStudioDashboardUrl: cfg.researchStudioDashboardUrl,
   };
 }

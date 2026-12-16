@@ -65,6 +65,8 @@ const ADDED_AFTER_CATALOG_V2: readonly string[] = [
   'market-data/integrity',
   // Accepted data gaps (2026-12-14): GET admin/md/accepted-gaps needs platform.data.gaps.manage.
   'market-data/accepted-gaps',
+  // Research Studio operations (W10, console W11): GET research-studio/ops needs platform.research.manage.
+  'research-studio/ops',
 ];
 const TABLE_NOW: RouteTable = Object.fromEntries(
   Object.entries(ROUTE_ACCESS).filter(([path]) => !ADDED_AFTER_CATALOG_V2.includes(path)),

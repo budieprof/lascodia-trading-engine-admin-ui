@@ -1,3 +1,4 @@
+import { StudioEntryLinkComponent } from '@features/research-studio/components/entry-link/studio-entry-link.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -89,6 +90,7 @@ import {
   selector: 'app-strategy-detail-page',
   standalone: true,
   imports: [
+    StudioEntryLinkComponent,
     StrategyExecutionCardComponent,
     PageHeaderComponent,
     PresenceBadgeComponent,
@@ -188,8 +190,14 @@ import {
                 Stop paper trading
               </button>
             }
-            @if (canOperate() && (strategy()!.status === 'Paused' || strategy()!.status === 'Stopped')) {
-              <button class="btn btn-success" (click)="confirmActivate()" [disabled]="actionLoading()">
+            @if (
+              canOperate() && (strategy()!.status === 'Paused' || strategy()!.status === 'Stopped')
+            ) {
+              <button
+                class="btn btn-success"
+                (click)="confirmActivate()"
+                [disabled]="actionLoading()"
+              >
                 Activate
               </button>
             }
@@ -213,6 +221,15 @@ import {
               </button>
             }
             <button class="btn btn-secondary" (click)="openAnalytics()">Open analytics →</button>
+            <app-rs-entry-link
+              [entry]="{
+                source: 'pine-strategy',
+                strategyId: strategy()!.id,
+                symbol: strategy()!.symbol,
+                timeframe: strategy()!.timeframe,
+              }"
+              label="Study a model filter"
+            />
             <button
               type="button"
               class="btn btn-secondary"

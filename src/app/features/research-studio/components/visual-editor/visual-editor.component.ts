@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
 import type { LearnerSpec, StudyDiagnostic, StudyPlan } from '../../research-studio.types';
+import type { AdapterCapability } from '../../types/models.types';
 import { fromEnginePath } from '../../model/json-source';
 import {
   type EnsembleState,
@@ -8,6 +9,7 @@ import {
   type FeatureSetState,
   type FieldState,
   type LearnerState,
+  type SearchState,
   type StudyModel,
   nodeIdForDiagnostic,
 } from '../../model/study-model';
@@ -16,7 +18,11 @@ import {
   type FieldSpec,
   LEARNER_PARAMS,
   LIMITS,
+  MISSING_MEMBER_RULES,
+  SEARCH_MODES,
+  type SearchMode,
   STUDY_SECTIONS,
+  isAdaptiveMode,
   type SectionSpec,
   TIMEFRAMES,
   checkFieldValue,
@@ -44,9 +50,19 @@ import {
   setFeatureSetOutputs,
   setField,
   setLearnerParam,
+  setEnsembleMethod,
   setLearnerSearch,
   uniqueId,
 } from '../../model/study-edits';
+import {
+  preprocessSummary,
+  searchCandidates,
+  searchProblems,
+  searchWithMode,
+  learnerTaskWarning,
+  learnerTypeOptions,
+  studyTaskType,
+} from '../../model/models-logic';
 import { FoldTimelineComponent } from '../fold-timeline/fold-timeline.component';
 
 export interface VisualEdit {
@@ -81,6 +97,8 @@ export class VisualEditorComponent {
   readonly diagnostics = input<readonly StudyDiagnostic[]>([]);
   readonly plan = input<StudyPlan | null>(null);
   readonly readOnly = input(false);
+  /** W11: the adapter catalogue (capabilities `adapters`): the pickers offer only types that serve the study's task. */
+  readonly adapters = input<readonly AdapterCapability[] | null>(null);
 
   readonly edit = output<VisualEdit>();
   readonly revealSource = output<number>();
@@ -96,8 +114,21 @@ export class VisualEditorComponent {
   readonly specs = computed(() =>
     this.learnerSpecs()?.length ? this.learnerSpecs()! : FALLBACK_LEARNERS,
   );
+  /** The study's task type (declared `target.taskType`, else implied by the target type). */
+  readonly taskType = computed(() => studyTaskType(this.docValue()));
+  /** Learner types offered for this task (available adapters that serve it; every spec without a catalogue). */
+  readonly offered = computed(() =>
+    learnerTypeOptions(this.specs(), this.adapters(), this.taskType()),
+  );
+  /** The type "Add learner" uses: the chosen one while offered, else the first offered. */
+  readonly newType = computed(() => {
+    const o = this.offered();
+    return o.some((s) => s.type === this.newLearnerType())
+      ? this.newLearnerType()
+      : (o[0]?.type ?? '');
+  });
   readonly specTypes = computed(() =>
-    this.specs()
+    this.offered()
       .map((s) => s.type)
       .join(', '),
   );
@@ -312,10 +343,24 @@ export class VisualEditorComponent {
     return v === undefined ? '' : String(v);
   }
 
+  /** Why a learner in the document does not fit the task (never changed for it), or null. */
+  taskWarning(type: string): string | null {
+    return learnerTaskWarning(type, this.adapters(), this.taskType());
+  }
+
+  isOffered(type: string): boolean {
+    return this.offered().some((s) => s.type === type);
+  }
+
   addLearnerOfType(): void {
     if (this.model().learners.length >= LIMITS.learners)
       return this.formError('learners.new', `At most ${LIMITS.learners} learners.`);
-    const type = this.newLearnerType();
+    const type = this.newType();
+    if (!type)
+      return this.formError(
+        'learners.new',
+        `No learner serves ${this.taskType()} targets on this engine.`,
+      );
     const id = uniqueId(type.toLowerCase(), this.learnerIds());
     this.clearError('learners.new');
     this.emit(addLearner(this.model().text, { id, type }), `Add learner ${id} (${type})`);
@@ -411,11 +456,25 @@ export class VisualEditorComponent {
   }
 
   commitSearchMode(l: LearnerState, mode: string): void {
-    if (!l.search || (mode !== 'grid' && mode !== 'random')) return;
+    if (!l.search || !(SEARCH_MODES as readonly string[]).includes(mode)) return;
+    this.clearError(`${l.id}.search.budget`);
     this.emit(
-      setLearnerSearch(this.model().text, l.index, { ...l.search, mode }),
+      setLearnerSearch(this.model().text, l.index, searchWithMode(l.search, mode as SearchMode)),
       `${l.learnerId}: search mode ${mode}`,
     );
+  }
+
+  /** Adaptive searches (halving / tpe) stay ONE candidate scored on inner folds; grid / random expand into variants. */
+  isAdaptive(l: LearnerState): boolean {
+    return !!l.search && isAdaptiveMode(l.search.mode);
+  }
+
+  budgetMin(l: LearnerState): number {
+    return this.isAdaptive(l) ? LIMITS.adaptiveSearchBudgetMin : 1;
+  }
+
+  budgetMax(l: LearnerState): number {
+    return this.isAdaptive(l) ? LIMITS.adaptiveSearchBudget : LIMITS.searchBudget;
   }
 
   commitSearchBudget(l: LearnerState, raw: string): void {
@@ -423,17 +482,20 @@ export class VisualEditorComponent {
     const key = `${l.id}.search.budget`;
     const text = raw.trim();
     const budget = text === '' ? null : Number(text);
+    const adaptive = this.isAdaptive(l);
     if (
       budget !== null &&
-      (!Number.isInteger(budget) || budget < 1 || budget > LIMITS.searchBudget)
+      (!Number.isInteger(budget) || budget < this.budgetMin(l) || budget > this.budgetMax(l))
     ) {
       return this.formError(
         key,
-        `The budget is a whole number of variants, 1–${LIMITS.searchBudget}.`,
+        adaptive
+          ? `An adaptive search's budget is ${LIMITS.adaptiveSearchBudgetMin}–${LIMITS.adaptiveSearchBudget} proposals per fold.`
+          : `The budget is a whole number of variants, 1–${LIMITS.searchBudget}.`,
       );
     }
-    if (budget === null && l.search.mode === 'random')
-      return this.formError(key, 'A random search needs a budget.');
+    if (budget === null && (l.search.mode === 'random' || adaptive))
+      return this.formError(key, `A ${l.search.mode} search needs a budget.`);
     this.clearError(key);
     this.emit(
       setLearnerSearch(this.model().text, l.index, { ...l.search, budget }),
@@ -457,8 +519,9 @@ export class VisualEditorComponent {
       delete space[p.name];
     } else {
       const values = parseNumberList(raw);
-      if (!values || values.length > LIMITS.searchValues)
-        return this.formError(key, `1–${LIMITS.searchValues} numbers, separated by commas.`);
+      const max = this.isAdaptive(l) ? LIMITS.adaptiveSearchValues : LIMITS.searchValues;
+      if (!values || values.length > max)
+        return this.formError(key, `1–${max} numbers, separated by commas.`);
       if (
         values.some((v) => v < p.min || v > p.max || (p.type === 'integer' && !Number.isInteger(v)))
       )
@@ -479,6 +542,27 @@ export class VisualEditorComponent {
     this.emit(
       setLearnerSearch(this.model().text, l.index, { ...l.search, space }),
       `${l.learnerId}: search ${p.name} = [${space[p.name]?.join(', ') ?? ''}]`,
+    );
+  }
+
+  /** One adaptive-search setting (`''` = remove it; the engine default applies). */
+  commitSearchExtra(
+    l: LearnerState,
+    key: 'innerFolds' | 'seeds' | 'eta' | 'patience' | 'minImprovement',
+    raw: string,
+  ): void {
+    if (!l.search) return;
+    const errKey = `${l.id}.search.${key}`;
+    const text = raw.trim();
+    const v = text === '' ? null : Number(text);
+    if (v !== null && !Number.isFinite(v)) return this.formError(errKey, 'Enter a number.');
+    const next: SearchState = { ...l.search, [key]: v };
+    const problems = searchProblems(next).filter((p) => p.toLowerCase().includes(EXTRA_WORD[key]));
+    if (v !== null && problems.length) return this.formError(errKey, problems[0]);
+    this.clearError(errKey);
+    this.emit(
+      setLearnerSearch(this.model().text, l.index, next),
+      `${l.learnerId}: search ${key} ${v ?? 'default'}`,
     );
   }
 
@@ -532,6 +616,49 @@ export class VisualEditorComponent {
     );
   }
 
+  /** Fixed-weight blend ⇄ stacking (W5: meta-logistic on inner out-of-fold predictions; weights are learned). */
+  commitEnsembleMethod(e: EnsembleState, method: string): void {
+    if (method !== 'fixed' && method !== 'stacking') return;
+    if ((e.method ?? 'fixed') === method) return;
+    this.emit(
+      setEnsembleMethod(this.model().text, e.index, method),
+      `Ensemble ${e.ensembleId}: ${method === 'stacking' ? 'stacking (weights learned)' : 'fixed weights'}`,
+    );
+  }
+
+  commitStacking(e: EnsembleState, key: 'innerFolds' | 'missingMember', raw: string): void {
+    const errKey = `${e.id}.${key}`;
+    const text = raw.trim();
+    let value: string | number | null = text === '' ? null : text;
+    if (key === 'innerFolds' && value !== null) {
+      value = Number(text);
+      if (
+        !Number.isInteger(value) ||
+        value < LIMITS.stackingInnerFoldsMin ||
+        value > LIMITS.stackingInnerFoldsMax
+      )
+        return this.formError(
+          errKey,
+          `Inner folds are ${LIMITS.stackingInnerFoldsMin}–${LIMITS.stackingInnerFoldsMax}.`,
+        );
+    }
+    if (
+      key === 'missingMember' &&
+      value !== null &&
+      !(MISSING_MEMBER_RULES as readonly string[]).includes(String(value))
+    )
+      return this.formError(errKey, 'Missing member is exclude or fail.');
+    this.clearError(errKey);
+    this.emit(
+      setEnsembleField(this.model().text, e.index, key, value),
+      `Ensemble ${e.ensembleId}: ${key} ${value ?? 'default'}`,
+    );
+  }
+
+  preprocessText(l: LearnerState): string {
+    return preprocessSummary(l.preprocess);
+  }
+
   commitWeights(e: EnsembleState, raw: string): void {
     const key = `${e.id}.weights`;
     if (raw.trim() === '') {
@@ -563,7 +690,9 @@ export class VisualEditorComponent {
     const variants: string[] = [];
     for (const l of this.model().learners) {
       variants.push(l.learnerId);
-      if (l.search) for (let k = 1; k <= searchSize(l); k++) variants.push(`${l.learnerId}.${k}`);
+      // Adaptive searches stay ONE candidate (the learner id); grid / random add variants `<id>.<k>`.
+      if (l.search && !isAdaptiveMode(l.search.mode))
+        for (let k = 1; k <= searchSize(l); k++) variants.push(`${l.learnerId}.${k}`);
     }
     return variants.filter(Boolean);
   }
@@ -661,10 +790,17 @@ export class VisualEditorComponent {
 }
 
 function searchSize(l: LearnerState): number {
-  if (!l.search) return 1;
-  const grid = Object.values(l.search.space).reduce((n, v) => n * Math.max(1, v.length), 1);
-  return l.search.mode === 'random' ? Math.min(l.search.budget ?? grid, grid) : grid;
+  return searchCandidates(l.search);
 }
+
+/** The word a `searchProblems` sentence uses for each adaptive setting. */
+const EXTRA_WORD: Record<'innerFolds' | 'seeds' | 'eta' | 'patience' | 'minImprovement', string> = {
+  innerFolds: 'inner folds',
+  seeds: 'seeds',
+  eta: 'eta',
+  patience: 'patience',
+  minImprovement: 'improvement',
+};
 
 function show(v: unknown): string {
   if (v === undefined || v === null) return '—';

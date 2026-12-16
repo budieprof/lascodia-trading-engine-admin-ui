@@ -1,0 +1,185 @@
+// Shared by the W5 panels (Models tab, run insights). Scoped per component (emulated encapsulation).
+:host {
+  display: block;
+  min-width: 0;
+}
+.panel {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  min-width: 0;
+  margin-bottom: 12px;
+}
+.panel__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+h3,
+h4 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+h4 {
+  font-size: 0.88rem;
+  margin-top: 10px;
+}
+.muted {
+  color: var(--text-tertiary);
+  font-size: 0.85rem;
+}
+.small {
+  font-size: 0.78rem;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: flex-end;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 9rem;
+  font-size: 0.82rem;
+}
+.input {
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-primary, transparent);
+  color: inherit;
+  max-width: 100%;
+}
+.input:focus-visible,
+.link:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent, #0071e3);
+  outline-offset: 2px;
+}
+.link {
+  background: none;
+  border: none;
+  color: var(--accent, #0071e3);
+  cursor: pointer;
+  padding: 0;
+  font-size: 0.85rem;
+}
+.scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.tbl caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 4px;
+}
+.tbl th,
+.tbl td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.tbl td.n,
+.tbl th.n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.tbl tr.win {
+  background: color-mix(in srgb, var(--success, #2a7) 12%, transparent);
+}
+.tbl tr.bad {
+  background: color-mix(in srgb, var(--danger, #d33) 10%, transparent);
+}
+.badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.badge--ok {
+  border-color: var(--success, #2a7);
+  color: var(--success, #2a7);
+}
+.badge--warn {
+  border-color: var(--warning, #c80);
+  color: var(--warning, #c80);
+}
+.badge--bad {
+  border-color: var(--danger, #d33);
+  color: var(--danger, #d33);
+}
+.err {
+  color: var(--danger, #d33);
+  font-size: 0.78rem;
+  margin: 2px 0;
+}
+.note {
+  border-left: 3px solid var(--border);
+  padding: 4px 8px;
+  margin: 6px 0;
+  font-size: 0.82rem;
+}
+.note--warn {
+  border-left-color: var(--warning, #c80);
+}
+.note--bad {
+  border-left-color: var(--danger, #d33);
+}
+details {
+  margin: 6px 0;
+}
+details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.88rem;
+  padding: 4px 0;
+}
+dl.kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 10px;
+  font-size: 0.82rem;
+  margin: 6px 0;
+}
+dl.kv dt {
+  color: var(--text-tertiary);
+}
+dl.kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+code {
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+.bar {
+  display: inline-block;
+  height: 8px;
+  background: var(--accent, #0071e3);
+  border-radius: 2px;
+  vertical-align: middle;
+}
+.mt {
+  margin-top: 12px;
+}
+.charts2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+}

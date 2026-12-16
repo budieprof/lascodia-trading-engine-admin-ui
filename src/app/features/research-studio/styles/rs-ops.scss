@@ -1,0 +1,192 @@
+// Shared (scoped per component through styleUrls) styles of the W9 notebooks tab and the W10 operator and usability
+// pages. Nothing here is global: each component that lists it gets its own encapsulated copy.
+:host {
+  display: block;
+  font-size: 0.875rem;
+}
+.panel {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: var(--bg-secondary, transparent);
+}
+.panel__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+h2,
+h3,
+h4 {
+  margin: 0 0 6px;
+}
+h3 {
+  font-size: 1rem;
+}
+h4 {
+  font-size: 0.9rem;
+  margin-top: 10px;
+}
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.input,
+select,
+textarea {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+textarea {
+  width: 100%;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8rem;
+}
+.btn-lg {
+  padding: 10px 14px;
+  font-size: 0.95rem;
+  min-width: 7.5rem;
+}
+.btn-danger {
+  border-color: var(--loss, #d33);
+  color: var(--loss, #d33);
+}
+.muted {
+  color: var(--text-tertiary, var(--text-secondary));
+}
+.small {
+  font-size: 0.78rem;
+}
+.ok {
+  color: var(--profit, #1a7f37);
+}
+.warn {
+  color: var(--warning, #b26a00);
+}
+.bad,
+.err {
+  color: var(--loss, #d33);
+}
+.badge {
+  display: inline-block;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0 7px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.badge--research {
+  color: var(--warning, #b26a00);
+  font-weight: 600;
+}
+.kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 6px 0;
+}
+.kv dt {
+  color: var(--text-secondary);
+}
+.kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+code,
+.mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+.tbl-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.tbl caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 4px 0;
+}
+.tbl th,
+.tbl td {
+  text-align: left;
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.meter {
+  display: grid;
+  grid-template-columns: minmax(10rem, max-content) 1fr max-content;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0;
+}
+.meter__bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+.meter__fill {
+  height: 100%;
+  background: var(--profit, #1a7f37);
+}
+.meter__fill--warn {
+  background: var(--warning, #b26a00);
+}
+.meter__fill--bad {
+  background: var(--loss, #d33);
+}
+.notice {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 8px 0;
+}
+.notice--warn {
+  border-color: var(--warning, #b26a00);
+}
+.notice--bad {
+  border-color: var(--loss, #d33);
+}
+.notice--ok {
+  border-color: var(--profit, #1a7f37);
+}
+.plain {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+details > summary {
+  cursor: pointer;
+}
+@media (max-width: 640px) {
+  .meter {
+    grid-template-columns: 1fr;
+  }
+}

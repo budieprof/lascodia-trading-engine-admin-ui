@@ -1,0 +1,22 @@
+# gitleaks configuration (CI: .github/workflows/security.yml runs `gitleaks git . --no-banner --redact`).
+# The default rule set is kept in full; only the two allowlists below are added. Fingerprint-level triage of
+# individual findings stays in .gitleaksignore.
+title = "Lascodia admin UI"
+
+[extend]
+useDefault = true
+
+# Keyboard-shortcut descriptors in shortcut tables (e.g. a "keys:" entry made of a modifier chord plus one named
+# key) look like generic API keys to the entropy rule. Only a whole match is allowed: it must start with a
+# modifier, chain modifiers with '+', and end in a single character or a named key — nothing else passes.
+[[allowlists]]
+description = "Keyboard-shortcut descriptors (modifier chord + one key), not credentials"
+regexTarget = "secret"
+regexes = [
+  '''^(?:Mod|Ctrl|Alt|Shift|Meta|Cmd)(?:\+(?:Mod|Ctrl|Alt|Shift|Meta|Cmd))*\+(?:[A-Za-z0-9]|Enter|Escape|Esc|Tab|Space|Backspace|Delete|Insert|Home|End|PageUp|PageDown|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|F[1-9]|F1[0-2])$''',
+]
+
+# The triage file itself describes reviewed findings; it holds fingerprints and comments, never secrets.
+[[allowlists]]
+description = "The gitleaks triage baseline"
+paths = ['''^\.gitleaksignore$''']

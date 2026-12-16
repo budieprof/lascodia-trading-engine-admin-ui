@@ -85,3 +85,70 @@ describe('studio entry points', () => {
     });
   });
 });
+
+describe('mined-feature entry (W4 copy-as-draft)', () => {
+  it('copies a mined feature with an id, else (or once refused) prefills', async () => {
+    const { entryCreatePlan, copyRefusedNote } = await import('./research-studio.entry');
+    expect(entryCreatePlan({ source: 'symbolic-features', featureId: 12 })).toEqual({
+      kind: 'copyMinedFeature',
+      featureId: 12,
+    });
+    expect(entryCreatePlan({ source: 'symbolic-features', featureId: 12 }, true)).toEqual({
+      kind: 'prefill',
+    });
+    expect(entryCreatePlan({ source: 'symbolic-features', featureId: null })).toEqual({
+      kind: 'prefill',
+    });
+    expect(entryCreatePlan({ source: 'ml-models' })).toEqual({ kind: 'prefill' });
+    expect(entryCreatePlan(null)).toEqual({ kind: 'prefill' });
+    expect(copyRefusedNote(12, 'Mined feature not found')).toContain(
+      '#12: Mined feature not found',
+    );
+  });
+});
+
+describe('entries from Pine strategies and trial reports (plan §9 console delivery)', () => {
+  const TEMPLATE =
+    '{\n  // kept\n  "dataset": { "symbol": "EURUSD", "timeframe": "H1", "fromUtc": "2017-01-01T00:00:00Z", "toExclusiveUtc": "2025-01-01T00:00:00Z" }\n}';
+
+  it('round-trips a strategy entry and prefills its market without touching the strategy', () => {
+    const q = entryQueryParams({
+      source: 'pine-strategy',
+      strategyId: 44,
+      symbol: 'GBPUSD',
+      timeframe: 'H4',
+    });
+    const e = parseEntry((k) => q[k] ?? null)!;
+    expect(e).toMatchObject({
+      source: 'pine-strategy',
+      strategyId: 44,
+      symbol: 'GBPUSD',
+      timeframe: 'H4',
+    });
+    const d = entryDraft(e, TEMPLATE, 'src');
+    expect(d.name).toContain('strategy #44');
+    expect(d.description).toContain('binding:<alias>');
+    expect(d.studyJson).toContain('"symbol": "GBPUSD"');
+    expect(d.studyJson).toContain('// kept');
+  });
+
+  it('writes a trial report window into the data range and drops malformed dates', () => {
+    const q = entryQueryParams({
+      source: 'trial-report',
+      backtestId: 812,
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      fromUtc: '2024-01-01T00:00:00Z',
+      toUtc: '2025-01-01T00:00:00Z',
+    });
+    const e = parseEntry((k) => q[k] ?? null)!;
+    const d = entryDraft(e, TEMPLATE, 'src');
+    expect(d.studyJson).toContain('"fromUtc": "2024-01-01T00:00:00Z"');
+    expect(d.studyJson).toContain('"toExclusiveUtc": "2025-01-01T00:00:00Z"');
+    expect(d.description).toContain('backtest #812');
+    const bad = parseEntry(
+      (k) => ({ new: '1', from: 'trial-report', fromUtc: 'yesterday' })[k] ?? null,
+    )!;
+    expect(bad.fromUtc).toBeNull();
+  });
+});

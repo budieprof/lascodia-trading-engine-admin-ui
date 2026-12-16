@@ -21,6 +21,9 @@ import { ResearchStudioApiService } from '../../research-studio-api.service';
 import type { ResearchPreflight } from '../../research-studio.types';
 import { newIdempotencyKey } from '../../research-studio.logic';
 import { FoldTimelineComponent } from '../fold-timeline/fold-timeline.component';
+import { AdmissionNoticeComponent } from '../admission-notice/admission-notice.component';
+import { StudioOpsApiService } from '../../services/studio-ops-api.service';
+import type { RunAdmission } from '../../types/ops.types';
 
 /**
  * The run preflight (plan §9 `POST /preflight`, "preflight panel before submitting"): freeze the draft as a revision
@@ -33,7 +36,13 @@ import { FoldTimelineComponent } from '../fold-timeline/fold-timeline.component'
   selector: 'app-rs-preflight-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, ModalA11yDirective, FoldTimelineComponent],
+  imports: [
+    DatePipe,
+    FormsModule,
+    ModalA11yDirective,
+    FoldTimelineComponent,
+    AdmissionNoticeComponent,
+  ],
   template: `
     <div class="backdrop" aria-hidden="true"></div>
     <div
@@ -171,7 +180,14 @@ import { FoldTimelineComponent } from '../fold-timeline/fold-timeline.component'
           }
         }
         @if (submitMessage()) {
-          <p class="err" role="alert">{{ submitMessage() }}</p>
+          <p class="err" role="alert" data-testid="rs-preflight-refused">{{ submitMessage() }}</p>
+        }
+        @if (admission(); as a) {
+          <app-rs-admission-notice
+            [admission]="a"
+            [busy]="submitting()"
+            (retry)="retryDeferred()"
+          />
         }
         <div class="actions">
           <button type="button" class="btn" (click)="close()">Close (keep the revision)</button>
@@ -182,7 +198,8 @@ import { FoldTimelineComponent } from '../fold-timeline/fold-timeline.component'
             type="button"
             class="btn btn-primary"
             data-autofocus
-            [disabled]="!canSubmit()"
+            [disabled]="!canSubmit() || deferredPending()"
+            data-testid="rs-preflight-submit"
             (click)="submit()"
             [title]="!canRun() ? 'Running needs studio.run' : ''"
           >
@@ -310,6 +327,7 @@ import { FoldTimelineComponent } from '../fold-timeline/fold-timeline.component'
 })
 export class PreflightPanelComponent {
   private readonly api = inject(ResearchStudioApiService);
+  private readonly ops = inject(StudioOpsApiService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly studyId = input.required<number>();
@@ -329,6 +347,10 @@ export class PreflightPanelComponent {
   readonly error = signal<string | null>(null);
   readonly submitting = signal(false);
   readonly submitMessage = signal<string | null>(null);
+  /** W10: the last deferred / disabled admission (a deferral is not a failure: the request is recorded). */
+  readonly admission = signal<RunAdmission | null>(null);
+  /** While a deferred request waits, the main button stays off: the retry resends the SAME request. */
+  readonly deferredPending = computed(() => this.admission()?.kind === 'deferred');
   private readonly now = signal(Date.now());
   /** One key per deliberate submission of one revision: a retry of the same click is the same run. */
   private idempotency: { revisionId: number; key: string } | null = null;
@@ -407,21 +429,42 @@ export class PreflightPanelComponent {
     if (!p || rev == null || !this.canSubmit()) return;
     if (!this.idempotency || this.idempotency.revisionId !== rev)
       this.idempotency = { revisionId: rev, key: newIdempotencyKey() };
+    this.send(rev, this.idempotency.key, p.planDigest);
+  }
+
+  /** Resends a deferred request with the SAME idempotency key (the engine queues it at most once). */
+  retryDeferred(): void {
+    const a = this.admission();
+    const rev = this.revisionId();
+    if (a?.kind !== 'deferred' || rev == null || this.submitting()) return;
+    this.send(rev, a.idempotencyKey, this.preflight()?.planDigest ?? null);
+  }
+
+  private send(rev: number, key: string, planDigest: string | null): void {
     this.submitting.set(true);
     this.submitMessage.set(null);
-    this.api.submitRun(this.studyId(), rev, this.idempotency.key, p.planDigest).subscribe({
-      next: (r) => {
+    this.ops.submitRun(this.studyId(), rev, key, planDigest).subscribe({
+      next: (a) => {
         this.submitting.set(false);
-        if (r.status && r.data) {
-          this.submitted.emit({ runId: r.data, message: r.message ?? 'Run queued.' });
-          return;
-        }
-        const msg = r.message ?? 'The run was not queued.';
-        this.submitMessage.set(msg);
-        // A changed plan or an expired digest: show the new plan before anything runs.
-        if (/preflight|plan|expired/i.test(msg)) {
-          this.idempotency = null;
-          this.load();
+        switch (a.kind) {
+          case 'queued':
+            this.admission.set(null);
+            this.submitted.emit({ runId: a.runId, message: a.message });
+            return;
+          case 'deferred':
+          case 'disabled':
+            this.admission.set(a);
+            return;
+          case 'refused': {
+            this.admission.set(null);
+            this.submitMessage.set(a.message);
+            // A changed plan or an expired digest: show the new plan before anything runs.
+            if (/preflight|plan|expired/i.test(a.message)) {
+              this.idempotency = null;
+              this.load();
+            }
+            return;
+          }
         }
       },
       error: (e: unknown) => {

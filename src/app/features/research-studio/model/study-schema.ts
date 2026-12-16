@@ -343,10 +343,11 @@ export const STUDY_SECTIONS: readonly SectionSpec[] = [
         path: ['validation', 'type'],
         kind: 'enum',
         label: 'Scheme',
-        help: 'Rolling chronological folds.',
+        help:
+          'Rolling: each fold fits on the last Fit months. Expanding (W5): each fold fits from the dataset start up to its ' +
+          'calibration window (more data per later fold; the final window and release refit expand too).',
         default: 'rolling',
-        options: ['rolling'],
-        locked: true,
+        options: ['rolling', 'expanding'],
       },
     ],
   },
@@ -454,8 +455,13 @@ export const KNOWN_KEYS = {
     'warmupBars',
     'missing',
     'pooledSymbols',
+    // W3 (edited in the Data tab): asserted source identity, declared context series, point-in-time side inputs.
+    'source',
+    'contextSeries',
+    'sideInputs',
   ],
-  features: ['sets'],
+  // W3/W4 (edited in the Feature studio tab): metadata, frozen native features, ablation.
+  features: ['sets', 'metadata', 'native', 'ablation'],
   target: [
     'type',
     'returnAtr',
@@ -466,9 +472,34 @@ export const KNOWN_KEYS = {
     'horizonBars',
     'simultaneous',
     'timeout',
+    // W4 (edited in the Feature studio tab's target editor).
+    'taskType',
+    'expression',
+    'classMap',
+    'side',
   ],
-  learner: ['id', 'type', 'l2', 'bags', 'rounds', 'maxDepth', 'learningRate', 'minLeaf', 'search'],
-  search: ['mode', 'budget', 'space'],
+  learner: [
+    'id',
+    'type',
+    'l2',
+    'bags',
+    'rounds',
+    'maxDepth',
+    'learningRate',
+    'minLeaf',
+    'search',
+    // W5 learners and the fitted-on-fit-rows preprocessing.
+    'alpha',
+    'l1Ratio',
+    'lookback',
+    'channels',
+    'kernelSize',
+    'epochs',
+    'patience',
+    'inducing',
+    'preprocess',
+  ],
+  search: ['mode', 'budget', 'space', 'innerFolds', 'seeds', 'eta', 'patience', 'minImprovement'],
   validation: [
     'type',
     'fitMonths',
@@ -480,9 +511,29 @@ export const KNOWN_KEYS = {
     'holdoutFromUtc',
     'negativeControl',
   ],
-  evaluation: ['baseline', 'primaryMetric', 'decisionThreshold', 'maxTrials', 'costs'],
-  costs: ['spreadPips', 'pipSize', 'commissionPips'],
-  ensemble: ['id', 'featureSet', 'members', 'weights'],
+  evaluation: [
+    'baseline',
+    'primaryMetric',
+    'decisionThreshold',
+    'maxTrials',
+    'costs',
+    // W3 cost scenarios (Data tab), W4 value threshold (target editor), W5 robustness (Models tab).
+    'costScenarios',
+    'valueThreshold',
+    'robustness',
+  ],
+  // W3 cost model (Data tab): slippage, FX-converted commission, financing, recorded spread.
+  costs: [
+    'spreadPips',
+    'pipSize',
+    'commissionPips',
+    'slippagePips',
+    'commission',
+    'financing',
+    'spreadSource',
+  ],
+  // W5 stacking: method, inner folds, missing-member rule.
+  ensemble: ['id', 'featureSet', 'members', 'weights', 'method', 'innerFolds', 'missingMember'],
   eventStudy: ['id', 'event', 'side', 'horizons', 'onset'],
 } as const;
 
@@ -494,88 +545,205 @@ export const LEARNER_PARAMS = [
   'maxDepth',
   'learningRate',
   'minLeaf',
+  // W5 (engine `LearnerParams.All`).
+  'alpha',
+  'l1Ratio',
+  'lookback',
+  'channels',
+  'kernelSize',
+  'epochs',
+  'patience',
+  'inducing',
 ] as const;
 
+/** Parameters the engine takes as whole numbers (`LearnerParams.Integer`). */
+export const INTEGER_LEARNER_PARAMS: readonly string[] = [
+  'bags',
+  'rounds',
+  'maxDepth',
+  'minLeaf',
+  'lookback',
+  'channels',
+  'kernelSize',
+  'epochs',
+  'patience',
+  'inducing',
+];
+
 /**
- * The engine's learner catalogue (`LearnerCatalog.All`, version studio-learners/2) — used when capabilities
- * have not loaded yet; the capabilities answer replaces it.
+ * An OPTIONAL parameter has no default the engine applies when it is omitted (e.g. Gbm `patience`: absent = no early
+ * stopping). The adapter catalogue marks them by a description starting with "Optional".
+ */
+export function isOptionalParam(p: { description: string }): boolean {
+  return /^optional\b/i.test(p.description.trim());
+}
+
+const p = (
+  name: string,
+  type: 'number' | 'integer',
+  def: number,
+  min: number,
+  max: number,
+  description: string,
+) => ({ name, type, default: def, min, max, description });
+
+/**
+ * The engine's available learner catalogue (`LearnerCatalog.All` = the available adapters of `StudyAdapterRegistry`,
+ * version studio-learners/3) — used only until capabilities load; the capabilities answer replaces it.
  */
 export const FALLBACK_LEARNERS: readonly LearnerSpec[] = [
   {
     type: 'Logistic',
     description: 'L2-regularised logistic regression (Newton/IRLS) on standardised features.',
     parameters: [
-      {
-        name: 'l2',
-        type: 'number',
-        default: 1,
-        min: 0,
-        max: 1e6,
-        description: 'L2 penalty on standardised weights (intercept unpenalised).',
-      },
+      p('l2', 'number', 1, 0, 1e6, 'L2 penalty on standardised weights (intercept unpenalised).'),
     ],
   },
   {
     type: 'BaggedLogistic',
     description: 'Average of logistic models fitted on seeded bootstrap resamples of the fit rows.',
     parameters: [
-      {
-        name: 'l2',
-        type: 'number',
-        default: 1,
-        min: 0,
-        max: 1e6,
-        description: 'L2 penalty per member.',
-      },
-      {
-        name: 'bags',
-        type: 'integer',
-        default: 10,
-        min: 2,
-        max: 100,
-        description: 'Number of bootstrap members.',
-      },
+      p('l2', 'number', 1, 0, 1e6, 'L2 penalty per member.'),
+      p('bags', 'integer', 10, 2, 100, 'Number of bootstrap members.'),
     ],
   },
   {
     type: 'Gbm',
-    description: 'Gradient-boosted depth-limited trees on log loss (histogram splits, 32 bins).',
+    description:
+      'Gradient-boosted depth-limited trees on log loss (histogram splits, 32 bins). With patience: early stopping on an inner chronological split of the fit rows.',
     parameters: [
-      {
-        name: 'rounds',
-        type: 'integer',
-        default: 150,
-        min: 1,
-        max: 2000,
-        description: 'Boosting rounds.',
-      },
-      {
-        name: 'maxDepth',
-        type: 'integer',
-        default: 4,
-        min: 1,
-        max: 8,
-        description: 'Maximum tree depth.',
-      },
-      {
-        name: 'learningRate',
-        type: 'number',
-        default: 0.05,
-        min: 0.001,
-        max: 1,
-        description: 'Shrinkage per round.',
-      },
-      {
-        name: 'minLeaf',
-        type: 'integer',
-        default: 20,
-        min: 1,
-        max: 10000,
-        description: 'Minimum rows per leaf.',
-      },
+      p('rounds', 'integer', 150, 1, 2000, 'Boosting rounds (the maximum when patience is set).'),
+      p('maxDepth', 'integer', 4, 1, 8, 'Maximum tree depth.'),
+      p('learningRate', 'number', 0.05, 0.001, 1, 'Shrinkage per round.'),
+      p('minLeaf', 'integer', 20, 1, 10000, 'Minimum rows per leaf.'),
+      p(
+        'patience',
+        'integer',
+        20,
+        1,
+        500,
+        'Optional: rounds without inner-validation improvement before stopping.',
+      ),
+    ],
+  },
+  {
+    type: 'Ridge',
+    description:
+      'Ridge regression (closed form, standardised features, unpenalised intercept). The reference value-task learner; ranking fits it pointwise.',
+    parameters: [
+      p(
+        'l2',
+        'number',
+        0.1,
+        0,
+        10000,
+        'Ridge penalty on standardised weights (objective: mean squared error + l2·‖w‖²).',
+      ),
+    ],
+  },
+  {
+    type: 'ElasticNet',
+    description:
+      'Elastic-net regression (cyclic coordinate descent) on standardised features. Regression; ranks pointwise.',
+    parameters: [
+      p('alpha', 'number', 0.01, 1e-6, 1e3, 'Overall penalty.'),
+      p('l1Ratio', 'number', 0.5, 0.01, 1, 'Share of the penalty that is L1.'),
+    ],
+  },
+  {
+    type: 'GbmRegression',
+    description:
+      'Gradient-boosted trees on squared loss (histogram splits). Regression; ranks pointwise. Optional early stopping on an inner split.',
+    parameters: [
+      p('rounds', 'integer', 150, 1, 2000, 'Boosting rounds.'),
+      p('maxDepth', 'integer', 3, 1, 8, 'Maximum tree depth.'),
+      p('learningRate', 'number', 0.05, 0.001, 1, 'Shrinkage per round.'),
+      p('minLeaf', 'integer', 20, 1, 10000, 'Minimum rows per leaf.'),
+      p('patience', 'integer', 20, 1, 500, 'Optional: early-stopping patience on the inner split.'),
+    ],
+  },
+  {
+    type: 'PairwiseRank',
+    description:
+      'Pairwise ranking (linear RankNet): logistic on standardised feature differences of rows sharing a decision time.',
+    parameters: [p('l2', 'number', 1, 0, 1e6, 'L2 penalty on the pairwise weights.')],
+  },
+  {
+    type: 'TemporalConv',
+    description:
+      'Small causal temporal-convolution network over the last `lookback` feature rows. Adam, seeded, single-threaded; early stopping on an inner split. Not live-scorable.',
+    parameters: [
+      p(
+        'lookback',
+        'integer',
+        16,
+        2,
+        64,
+        'Bars of history per decision (window ends at the decision bar).',
+      ),
+      p('channels', 'integer', 8, 1, 16, 'Convolution channels.'),
+      p('kernelSize', 'integer', 3, 1, 5, 'Kernel width in bars (≤ lookback).'),
+      p('epochs', 'integer', 40, 1, 300, 'Maximum passes over the fit rows.'),
+      p('learningRate', 'number', 0.005, 1e-5, 0.5, 'Adam step size.'),
+      p('l2', 'number', 1e-4, 0, 10, 'L2 penalty on weights.'),
+      p(
+        'patience',
+        'integer',
+        8,
+        1,
+        100,
+        'Epochs without inner-validation improvement before stopping.',
+      ),
+    ],
+  },
+  {
+    type: 'PlatformBaggedLogistic',
+    description:
+      'The platform BaggedLogistic ensemble fitted on the fold’s fit rows only — no platform CV, split, pruning or calibration.',
+    parameters: [
+      p('bags', 'integer', 8, 2, 64, 'Ensemble learners (K).'),
+      p('l2', 'number', 0.001, 0, 10, 'L2 penalty.'),
+      p('learningRate', 'number', 0.01, 1e-5, 1, 'Adam step size.'),
+      p('epochs', 'integer', 60, 1, 1000, 'Maximum epochs per learner.'),
+      p('patience', 'integer', 8, 1, 200, 'Early-stopping patience on the inner validation tail.'),
+    ],
+  },
+  {
+    type: 'PlatformGbm',
+    description:
+      'The platform GBM boosting loop fitted on the fold’s fit rows only — no platform CV, split, EFB, pruning or calibration.',
+    parameters: [
+      p('rounds', 'integer', 100, 1, 2000, 'Boosting rounds.'),
+      p('maxDepth', 'integer', 4, 1, 8, 'Maximum tree depth.'),
+      p('learningRate', 'number', 0.05, 0.001, 1, 'Shrinkage per round.'),
+      p('minLeaf', 'integer', 20, 1, 10000, 'Minimum rows per leaf.'),
+      p('patience', 'integer', 10, 1, 500, 'Early-stopping patience on the inner validation tail.'),
+    ],
+  },
+  {
+    type: 'PlatformSvgp',
+    description:
+      'The platform sparse variational Gaussian process (ARD RBF, K-means++ inducing points) fitted on the fold’s fit rows only.',
+    parameters: [
+      p('inducing', 'integer', 32, 4, 256, 'Inducing points (capped at half the fit rows).'),
+      p('epochs', 'integer', 60, 1, 500, 'ELBO epochs.'),
+      p('patience', 'integer', 10, 1, 100, 'ELBO early-stopping patience.'),
     ],
   },
 ];
+
+/** Search modes (engine `StudySearchExpander` grid/random; `AdaptiveSearch` halving/tpe). */
+export const SEARCH_MODES = ['grid', 'random', 'halving', 'tpe'] as const;
+export type SearchMode = (typeof SEARCH_MODES)[number];
+export const isAdaptiveMode = (m: string): boolean => m === 'halving' || m === 'tpe';
+
+/** Fitted-on-fit-rows preprocessing (engine `StudyPreprocessing.Validate`). */
+export const PREPROCESS_IMPUTE = ['none', 'mean', 'median'] as const;
+export const PREPROCESS_SCALE = ['none', 'standard', 'robust'] as const;
+
+/** Stacking ensembles (engine `StudyStacking.Validate`). */
+export const ENSEMBLE_METHODS = ['fixed', 'stacking'] as const;
+export const MISSING_MEMBER_RULES = ['exclude', 'fail'] as const;
 
 export const LIMITS = {
   featureSets: 4,
@@ -588,6 +756,21 @@ export const LIMITS = {
   searchValues: 16,
   searchBudget: 32,
   pooledSymbols: 4,
+  // W5 (engine `AdaptiveSearch`, `StudyStacking`, `StudyPreprocessing`, `StudyRobustnessRules`).
+  adaptiveSearchBudgetMin: 2,
+  adaptiveSearchBudget: 64,
+  adaptiveSearchValues: 32,
+  searchInnerFolds: 5,
+  searchSeeds: 5,
+  etaMin: 2,
+  etaMax: 4,
+  stackingInnerFoldsMin: 2,
+  stackingInnerFoldsMax: 5,
+  selectTopK: 32,
+  costStressValues: 8,
+  costStressMaxPips: 1000,
+  entryDelays: 6,
+  entryDelayMax: 50,
 } as const;
 
 /** Short identifier the engine accepts for a feature set name. */

@@ -1,0 +1,587 @@
+@let r = report();
+@let tk = task();
+@if (!r && !tk && !stacking()) {
+  <p class="muted" role="status" data-testid="rs-report-none">
+    This trial carries no W5 report (a run before W5, or a fold-less ensemble).
+  </p>
+}
+
+@if (tk; as t) {
+  <section aria-label="Value-task metrics" data-testid="rs-report-task">
+    <h4>{{ t.taskType }} metrics (out of sample, {{ t.n }} rows)</h4>
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th scope="col">RMSE</th>
+          <th scope="col">MAE</th>
+          <th scope="col">R²</th>
+          <th scope="col">Baseline MSE</th>
+          <th scope="col">Skill</th>
+          <th scope="col">Pearson</th>
+          <th scope="col">Spearman</th>
+          <th scope="col">Direction accuracy</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="n">{{ num(t.rmse, 5) }}</td>
+          <td class="n">{{ num(t.mae, 5) }}</td>
+          <td class="n">{{ num(t.r2) }}</td>
+          <td class="n">{{ num(t.baselineMse, 5) }}</td>
+          <td class="n">{{ num(t.skill) }}</td>
+          <td class="n">{{ num(t.pearson) }}</td>
+          <td class="n">{{ num(t.spearman) }}</td>
+          <td class="n">{{ pct(t.directionalAccuracy) }}</td>
+        </tr>
+      </tbody>
+    </table>
+    @if (t.ranking; as rk) {
+      <table class="tbl">
+        <caption>
+          Ranking across
+          {{
+            rk.crossSections
+          }}
+          cross-section(s) ({{
+            rk.cohortSplitExcluded
+          }}
+          split across fold partitions, excluded)
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Mean IC</th>
+            <th scope="col">IC std</th>
+            <th scope="col">IC t-stat</th>
+            <th scope="col">IC &gt; 0 share</th>
+            <th scope="col">NDCG@1</th>
+            <th scope="col">Top − bottom net R</th>
+            <th scope="col">Interval</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="n">{{ num(rk.meanIc) }}</td>
+            <td class="n">{{ num(rk.icStd) }}</td>
+            <td class="n">{{ num(rk.icTStat, 2) }}</td>
+            <td class="n">{{ pct(rk.icPositiveShare) }}</td>
+            <td class="n">{{ num(rk.meanNdcgAt1) }}</td>
+            <td class="n">{{ num(rk.topMinusBottomNetR) }}</td>
+            <td>[{{ num(rk.topMinusBottomCiLow) }}, {{ num(rk.topMinusBottomCiHigh) }}]</td>
+          </tr>
+        </tbody>
+      </table>
+    }
+    <div class="scroll" tabindex="0" role="region" aria-label="Value-task folds">
+      <table class="tbl">
+        <caption>
+          Per fold (linear recalibration on the calibration partition)
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col" class="n">Fold</th>
+            <th scope="col" class="n">Rows</th>
+            <th scope="col" class="n">Train mean</th>
+            <th scope="col" class="n">RMSE</th>
+            <th scope="col" class="n">Skill</th>
+            <th scope="col" class="n">Spearman</th>
+            <th scope="col">Calibrator</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of t.folds; track f.fold) {
+            <tr>
+              <td class="n">{{ f.fold }}</td>
+              <td class="n">{{ f.n }}</td>
+              <td class="n">{{ num(f.trainMean, 5) }}</td>
+              <td class="n">{{ num(f.rmse, 5) }}</td>
+              <td class="n">{{ num(f.skill) }}</td>
+              <td class="n">{{ num(f.spearman) }}</td>
+              <td class="small">
+                {{
+                  f.calibrator.identity
+                    ? 'identity' + (f.calibrator.reason ? ' — ' + f.calibrator.reason : '')
+                    : 'a ' + num(f.calibrator.a, 4) + ', b ' + num(f.calibrator.b, 4)
+                }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small">{{ t.note }}</p>
+  </section>
+}
+
+@if (r) {
+  @if (!isValueTask()) {
+    <section aria-label="Precision and recall at thresholds">
+      @if (thresholdOptions(); as o) {
+        <app-chart-card
+          title="Precision, recall and F1 by threshold"
+          alt="Precision, recall and F1 of the calibrated scores at each decision threshold; the table below has every value."
+          [options]="o"
+          height="240px"
+          [flush]="true"
+          data-testid="rs-chart-thresholds"
+        />
+      }
+      <div class="scroll" tabindex="0" role="region" aria-label="Thresholds table">
+        <table class="tbl" data-testid="rs-report-thresholds">
+          <caption>
+            Precision / recall at thresholds
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" class="n">Threshold</th>
+              <th scope="col" class="n">Accepted</th>
+              <th scope="col" class="n">True positives</th>
+              <th scope="col" class="n">Precision</th>
+              <th scope="col" class="n">Recall</th>
+              <th scope="col" class="n">F1</th>
+              <th scope="col" class="n">Accepted net R</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of r.thresholds; track p.threshold) {
+              <tr>
+                <td class="n">{{ num(p.threshold, 2) }}</td>
+                <td class="n">{{ p.accepted }}</td>
+                <td class="n">{{ p.truePositives }}</td>
+                <td class="n">{{ pct(p.precision) }}</td>
+                <td class="n">{{ pct(p.recall) }}</td>
+                <td class="n">{{ num(p.f1) }}</td>
+                <td class="n">{{ num(p.acceptedNetR, 2) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+
+  <section aria-label="Slices" data-testid="rs-report-slices">
+    <h4>Slices</h4>
+    <p class="muted small">Regime: {{ r.regimeSource }} · volatility: {{ r.volatilitySource }}</p>
+    @for (g of slicesByDimension(); track g.dimension) {
+      @let maxSkill = maxSkillOf(g.rows);
+      <div class="scroll" tabindex="0" role="region" [attr.aria-label]="'Slices by ' + g.dimension">
+        <table class="tbl">
+          <caption>
+            By
+            {{
+              g.dimension
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Slice</th>
+              <th scope="col" class="n">Rows</th>
+              <th scope="col" class="n">Positives</th>
+              <th scope="col" class="n">Base rate</th>
+              @if (!isValueTask()) {
+                <th scope="col" class="n">Brier</th>
+                <th scope="col" class="n">AUC</th>
+                <th scope="col">Brier skill</th>
+              } @else {
+                <th scope="col" class="n">MAE</th>
+                <th scope="col" class="n">Bias</th>
+              }
+              <th scope="col" class="n">Mean net R</th>
+              <th scope="col" class="n">Accepted</th>
+              <th scope="col" class="n">Accepted net R</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of g.rows; track s.slice) {
+              <tr>
+                <th scope="row">{{ s.slice }}</th>
+                @if (s.unavailable) {
+                  <td colspan="9" class="muted">{{ s.unavailable }}</td>
+                } @else {
+                  <td class="n">{{ s.n }}</td>
+                  <td class="n">{{ s.positives }}</td>
+                  <td class="n">{{ pct(s.baseRate) }}</td>
+                  @if (!isValueTask()) {
+                    <td class="n">{{ num(s.brier, 4) }}</td>
+                    <td class="n">{{ num(s.auc) }}</td>
+                    <td>
+                      {{ num(s.brierSkill, 4) }}
+                      <span
+                        class="bar"
+                        aria-hidden="true"
+                        [style.width.px]="barWidth(s.brierSkill, maxSkill) * 0.6"
+                        [style.opacity]="(s.brierSkill ?? 0) < 0 ? 0.4 : 1"
+                      ></span>
+                    </td>
+                  } @else {
+                    <td class="n">{{ num(s.regressionMae, 5) }}</td>
+                    <td class="n">{{ num(s.regressionBias, 5) }}</td>
+                  }
+                  <td class="n">{{ num(s.meanNetR) }}</td>
+                  <td class="n">{{ s.accepted }}</td>
+                  <td class="n">{{ num(s.acceptedNetR, 2) }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @empty {
+      <p class="muted small">No slices.</p>
+    }
+  </section>
+
+  @if (r.regression; as rg) {
+    <table class="tbl">
+      <caption>
+        Regression
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col" class="n">Rows</th>
+          <th scope="col" class="n">Signed bias</th>
+          <th scope="col" class="n">MAE</th>
+          <th scope="col" class="n">RMSE</th>
+          <th scope="col" class="n">R²</th>
+          <th scope="col" class="n">Correlation</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="n">{{ rg.n }}</td>
+          <td class="n">{{ num(rg.signedBias, 5) }}</td>
+          <td class="n">{{ num(rg.mae, 5) }}</td>
+          <td class="n">{{ num(rg.rmse, 5) }}</td>
+          <td class="n">{{ num(rg.r2) }}</td>
+          <td class="n">{{ num(rg.correlation) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  }
+  @if (r.ranking; as rr) {
+    <table class="tbl">
+      <caption>
+        Ranking
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col" class="n">Groups</th>
+          <th scope="col" class="n">Mean Spearman</th>
+          <th scope="col" class="n">Top hit rate</th>
+          <th scope="col" class="n">Turnover</th>
+          <th scope="col" class="n">Top mean net R</th>
+          <th scope="col" class="n">Bottom mean net R</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="n">{{ rr.groups }}</td>
+          <td class="n">{{ num(rr.meanSpearman) }}</td>
+          <td class="n">{{ pct(rr.topHitRate) }}</td>
+          <td class="n">{{ num(rr.turnover) }}</td>
+          <td class="n">{{ num(rr.topMeanNetR) }}</td>
+          <td class="n">{{ num(rr.bottomMeanNetR) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  }
+
+  <section aria-label="Economics" data-testid="rs-report-economics">
+    <div class="scroll" tabindex="0" role="region" aria-label="Economics table">
+      <table class="tbl">
+        <caption>
+          Economics: the model's filter vs taking every opportunity
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Policy</th>
+            <th scope="col" class="n">Opportunities</th>
+            <th scope="col" class="n">Trades</th>
+            <th scope="col" class="n">Net R</th>
+            <th scope="col" class="n">Expectancy</th>
+            <th scope="col" class="n">Max drawdown R</th>
+            <th scope="col" class="n">Turnover /100 bars</th>
+            <th scope="col" class="n">Exposure</th>
+            <th scope="col" class="n">Time in market</th>
+            <th scope="col" class="n">Mean holding (bars)</th>
+            <th scope="col">Fill assumption</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (e of [r.model, r.takeAll]; track e.policy) {
+            <tr>
+              <th scope="row">{{ e.policy }}</th>
+              <td class="n">{{ e.opportunities }}</td>
+              <td class="n">{{ e.trades }}</td>
+              <td class="n">{{ num(e.netR, 2) }}</td>
+              <td class="n">{{ num(e.expectancy) }}</td>
+              <td class="n">{{ num(e.maxDrawdownR, 2) }}</td>
+              <td class="n">{{ num(e.turnoverPer100Bars, 2) }}</td>
+              <td class="n">{{ pct(e.exposure) }}</td>
+              <td class="n">{{ pct(e.timeInMarket) }}</td>
+              <td class="n">{{ num(e.meanHoldingBars, 1) }}</td>
+              <td class="small">{{ e.fillAssumption }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-label="Robustness" data-testid="rs-report-robustness">
+    <h4>Robustness</h4>
+    <div class="scroll" tabindex="0" role="region" aria-label="Cost stress table">
+      <table class="tbl">
+        <caption>
+          Cost stress
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Scenario</th>
+            <th scope="col" class="n">Extra pips</th>
+            <th scope="col" class="n">Trades</th>
+            <th scope="col" class="n">Net R</th>
+            <th scope="col" class="n">Expectancy</th>
+            <th scope="col" class="n">Rows without risk</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of r.costStress; track c.scenario) {
+            <tr>
+              <th scope="row">{{ c.scenario }}</th>
+              <td class="n">{{ c.extraPips }}</td>
+              <td class="n">{{ c.trades }}</td>
+              <td class="n">{{ num(c.netR, 2) }}</td>
+              <td class="n">{{ num(c.expectancy) }}</td>
+              <td class="n">{{ c.rowsWithoutRisk }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Delayed entry table">
+      <table class="tbl">
+        <caption>
+          Delayed entry (the bar d later re-labelled)
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col" class="n">Delay (bars)</th>
+            <th scope="col" class="n">Trades</th>
+            <th scope="col" class="n">Net R</th>
+            <th scope="col" class="n">Expectancy</th>
+            <th scope="col" class="n">Trades without a delayed label</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (d of r.delayedEntry; track d.delayBars) {
+            <tr>
+              <td class="n">{{ d.delayBars }}</td>
+              <td class="n">{{ d.trades }}</td>
+              <td class="n">{{ num(d.netR, 2) }}</td>
+              <td class="n">{{ num(d.expectancy) }}</td>
+              <td class="n">{{ d.tradesWithoutDelayedLabel }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Missing bars table">
+      <table class="tbl">
+        <caption>
+          Missing bars (random drops)
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col" class="n">Drop share</th>
+            <th scope="col" class="n">Draws</th>
+            <th scope="col" class="n">Mean net R</th>
+            <th scope="col" class="n">5th pct</th>
+            <th scope="col" class="n">95th pct</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (m of r.missingBars; track m.dropShare) {
+            <tr>
+              <td class="n">{{ pct(m.dropShare) }}</td>
+              <td class="n">{{ m.draws }}</td>
+              <td class="n">{{ num(m.meanNetR, 2) }}</td>
+              <td class="n">{{ num(m.p05NetR, 2) }}</td>
+              <td class="n">{{ num(m.p95NetR, 2) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Threshold sensitivity table">
+      <table class="tbl">
+        <caption>
+          Decision-rule sensitivity
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col" class="n">Threshold</th>
+            <th scope="col" class="n">Trades</th>
+            <th scope="col" class="n">Net R</th>
+            <th scope="col" class="n">Expectancy</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (t of r.thresholdSensitivity; track t.threshold) {
+            <tr>
+              <td class="n">{{ num(t.threshold, 2) }}</td>
+              <td class="n">{{ t.trades }}</td>
+              <td class="n">{{ num(t.netR, 2) }}</td>
+              <td class="n">{{ num(t.expectancy) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-label="Decay" data-testid="rs-report-decay">
+    <h4>Decay</h4>
+    <p class="small">
+      Skill slope per fold {{ num(r.decay.skillSlopePerFold, 5) }} (t-stat
+      {{ num(r.decay.skillSlopeTStat, 2) }}) · net R slope per fold
+      {{ num(r.decay.netRSlopePerFold, 3) }}
+      @if ((r.decay.skillSlopeTStat ?? 0) <= -2) {
+        <span class="badge badge--warn">skill decays</span>
+      }
+    </p>
+    @if (decayOptions(); as o) {
+      <app-chart-card
+        title="Brier skill per fold and over rolling windows"
+        alt="Out-of-sample Brier skill per fold and per rolling window, with the zero line; the tables below have every value."
+        [options]="o"
+        height="240px"
+        [flush]="true"
+        data-testid="rs-chart-decay"
+      />
+    }
+    <div class="scroll" tabindex="0" role="region" aria-label="Decay per fold">
+      <table class="tbl">
+        <caption>
+          Per fold
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col" class="n">Fold</th>
+            <th scope="col">Test start</th>
+            <th scope="col" class="n">Rows</th>
+            <th scope="col" class="n">Brier skill</th>
+            <th scope="col" class="n">Net R</th>
+            <th scope="col" class="n">Trades</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of r.decay.folds; track f.fold) {
+            <tr>
+              <td class="n">{{ f.fold }}</td>
+              <td>{{ f.testStartUtc | date: 'd MMM y' : 'UTC' }}</td>
+              <td class="n">{{ f.rows }}</td>
+              <td class="n">{{ num(f.brierSkill, 4) }}</td>
+              <td class="n">{{ num(f.netR, 2) }}</td>
+              <td class="n">{{ f.trades }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <details>
+      <summary>
+        Rolling {{ r.decay.rollingWindowRows }}-row windows ({{ r.decay.rolling.length }})
+      </summary>
+      <div class="scroll" tabindex="0" role="region" aria-label="Rolling decay">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th scope="col">From</th>
+              <th scope="col">To</th>
+              <th scope="col" class="n">Rows</th>
+              <th scope="col" class="n">Brier skill</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (w of r.decay.rolling; track w.fromUtc) {
+              <tr>
+                <td>{{ w.fromUtc | date: 'd MMM y' : 'UTC' }}</td>
+                <td>{{ w.toUtc | date: 'd MMM y' : 'UTC' }}</td>
+                <td class="n">{{ w.rows }}</td>
+                <td class="n">{{ num(w.brierSkill, 4) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section aria-label="Bootstrap" data-testid="rs-report-bootstrap">
+    @let b = r.bootstrap;
+    <p class="small">
+      Block bootstrap of the trade sequence ({{ b.resamples }} resamples, blocks of
+      {{ b.blockTrades }} trades, {{ b.trades }} trades): net R [{{ num(b.netRLow, 2) }},
+      {{ num(b.netRHigh, 2) }}], expectancy [{{ num(b.expectancyLow) }},
+      {{ num(b.expectancyHigh) }}], P(net R ≤ 0) = {{ pct(b.probabilityNetRNotPositive) }}.
+    </p>
+  </section>
+  @for (n of r.notes; track $index) {
+    <p class="muted small">{{ n }}</p>
+  }
+}
+
+@if (stacking(); as st) {
+  <section aria-label="Stacking" data-testid="rs-report-stacking">
+    <h4>Stacking {{ st.id }} on {{ st.featureSet }}</h4>
+    <p class="small">
+      Members {{ st.members.join(', ') }} · missing member: {{ st.missingMemberRule }} · alignment:
+      {{ st.alignment }} · blend: {{ st.blendRule }}
+    </p>
+    <p class="muted small">
+      Member trial keys:
+      @for (k of st.memberTrialKeys; track k) {
+        <code>{{ k.slice(0, 12) }}</code
+        >{{ $last ? '' : ', ' }}
+      }
+    </p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Stacking folds">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th scope="col" class="n">Fold</th>
+            <th scope="col" class="n">Fit rows</th>
+            <th scope="col" class="n">Inner folds</th>
+            <th scope="col" class="n">OOF rows</th>
+            <th scope="col" class="n">Excluded</th>
+            <th scope="col">Meta weights</th>
+            <th scope="col" class="n">Intercept</th>
+            <th scope="col">Member model digests</th>
+            <th scope="col">Fallback</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of st.folds; track f.fold) {
+            <tr>
+              <td class="n">{{ f.fold }}</td>
+              <td class="n">{{ f.fitRows }}</td>
+              <td class="n">{{ f.innerFolds }}</td>
+              <td class="n">{{ f.oofRows }}</td>
+              <td class="n">{{ f.excludedRows }}</td>
+              <td>{{ weightsText(f.metaWeights) }}</td>
+              <td class="n">{{ num(f.metaIntercept) }}</td>
+              <td class="small">
+                @for (d of f.memberModelDigests; track $index) {
+                  <code>{{ d.slice(0, 10) }}</code
+                  >{{ $last ? '' : ' ' }}
+                }
+              </td>
+              <td class="small">{{ f.fallback ?? '—' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}

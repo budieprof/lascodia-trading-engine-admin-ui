@@ -1,0 +1,286 @@
+// Shared by the W6 deployment components (each component includes it: styles stay scoped to the component).
+:host {
+  display: block;
+}
+.panel {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  min-width: 0;
+  margin-bottom: 12px;
+}
+.panel__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+h2,
+h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+h4 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin: 12px 0 6px;
+}
+.muted {
+  color: var(--text-tertiary);
+  font-size: 0.85rem;
+}
+.small {
+  font-size: 0.78rem;
+}
+.mt {
+  margin-top: 10px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+  min-width: 0;
+}
+.field--grow {
+  flex: 1 1 220px;
+}
+.input,
+select.input,
+textarea.input {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+textarea.mono,
+.mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8rem;
+}
+.btn {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.btn-primary {
+  background: var(--accent, #0071e3);
+  color: var(--accent-contrast, #fff);
+  border-color: transparent;
+}
+.btn-danger {
+  border-color: var(--loss);
+  color: var(--loss);
+}
+.btn:focus-visible,
+.link:focus-visible,
+.rowbtn:focus-visible {
+  outline: 2px solid var(--accent, #0071e3);
+  outline-offset: 2px;
+}
+.link {
+  background: none;
+  border: none;
+  color: var(--accent, #0071e3);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: underline;
+}
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.tbl caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 4px;
+}
+.tbl th,
+.tbl td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.tbl tr.sel {
+  background: color-mix(in srgb, var(--accent, #0071e3) 10%, transparent);
+}
+.scroll {
+  overflow-x: auto;
+}
+.rowbtn {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+}
+.badge {
+  font-size: 0.72rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.badge--Active,
+.badge--pass,
+.badge--staged,
+.badge--Loaded {
+  color: var(--profit);
+  border-color: var(--profit);
+}
+.badge--Staged,
+.badge--Pending,
+.badge--info,
+.badge--held {
+  color: var(--accent, #0071e3);
+  border-color: var(--accent, #0071e3);
+}
+.badge--Failed,
+.badge--RolledBack,
+.badge--fail,
+.badge--refused {
+  color: var(--loss);
+  border-color: var(--loss);
+}
+.badge--Superseded,
+.badge--absent {
+  color: var(--text-tertiary);
+}
+.banner {
+  padding: 8px 12px;
+  margin: 8px 0;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+.banner--error {
+  border-color: var(--loss);
+}
+.banner--warn {
+  border-color: var(--warning, #ff9500);
+}
+.banner--ok {
+  border-color: var(--profit);
+}
+.banner--info {
+  border-color: var(--accent, #0071e3);
+}
+.usage {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8rem;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin: 0;
+}
+.kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  font-size: 0.85rem;
+  margin: 0;
+}
+.kv dt {
+  color: var(--text-tertiary);
+}
+.kv dd {
+  margin: 0;
+  word-break: break-word;
+}
+.list {
+  margin: 4px 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
+}
+.unmet {
+  border: 1px solid var(--warning, #ff9500);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.state {
+  font-size: 0.72rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.state--scored {
+  color: var(--profit);
+  border-color: var(--profit);
+}
+.state--stale,
+.state--barGap {
+  color: var(--warning, #ff9500);
+  border-color: var(--warning, #ff9500);
+}
+.state--missingData,
+.state--warmingUp {
+  color: #b45309;
+  border-style: dashed;
+}
+.state--unavailable {
+  color: var(--loss);
+  border-style: dashed;
+}
+.track {
+  position: relative;
+  height: 18px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  margin: 4px 0 10px;
+}
+.seg {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent, #0071e3) 35%, transparent);
+}
+.seg--current {
+  background: color-mix(in srgb, var(--profit, #2a2) 55%, transparent);
+}
+.seg--RolledBack {
+  background: color-mix(in srgb, var(--loss, #d33) 40%, transparent);
+}
+details > summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.grid2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+@media (max-width: 1100px) {
+  .grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

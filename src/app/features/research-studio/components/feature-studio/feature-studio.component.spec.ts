@@ -1,0 +1,135 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ɵresolveComponentResources as resolveComponentResources } from '@angular/core';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+
+import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
+
+import { FeatureStudioComponent } from './feature-studio.component';
+
+const BASE = 'http://test/api/v1/lascodia-trading-engine/research-studio';
+const ok = <T>(data: T) => ({ data, status: true, message: 'Successful', responseCode: '00' });
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+const STUDY_JSON = JSON.stringify(
+  {
+    schemaVersion: 1,
+    name: 's',
+    dataset: { symbol: 'EURUSD', timeframe: 'H1' },
+    features: { sets: { control: ['momentum'] } },
+    target: { type: 'longBarrierFirst', horizonBars: 24 },
+    learners: [{ id: 'lin', type: 'Logistic' }],
+  },
+  null,
+  2,
+);
+
+describe('FeatureStudioComponent (W4 shell)', () => {
+  let fixture: ComponentFixture<FeatureStudioComponent>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+
+  function setup(): void {
+    TestBed.configureTestingModule({
+      imports: [FeatureStudioComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideAuthWithPermissions('studio.read', 'studio.edit'),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(FeatureStudioComponent);
+    fixture.componentRef.setInput('studyId', 7);
+    fixture.componentRef.setInput('studyJson', STUDY_JSON);
+    fixture.componentRef.setInput('draftVersion', 3);
+    fixture.componentRef.setInput('readOnly', false);
+    fixture.componentRef.setInput('featureOutputs', ['momentum']);
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+  }
+
+  const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+  const visible = (id: string) => !q(id)!.closest('[hidden]');
+  async function render(): Promise<void> {
+    await settle();
+    fixture.detectChanges();
+  }
+
+  // JIT serves `styleUrl` SCSS unresolved: resolve it as empty (the specs check behaviour, not styles).
+  beforeEach(() => resolveComponentResources(() => Promise.resolve('')));
+  afterEach(() => http.verify());
+
+  it('opens on the target, loads only the catalogue, and keeps every section alive while switching', async () => {
+    setup();
+    http.expectOne(`${BASE}/target-catalog`).flush(
+      ok({
+        taskTypes: ['binary'],
+        families: [],
+        binaryLearners: [],
+        valueLearners: [],
+        expressionIdentifiers: {},
+        expressionFutureOperators: {},
+        expressionFunctions: {},
+        sideInputKinds: [],
+        sideInputFields: {},
+        financingModes: [],
+        featureTypes: [],
+        notes: [],
+      }),
+    );
+    await render();
+    expect(q('rs-fs-target')!.getAttribute('aria-current')).toBe('true');
+    expect(visible('rs-target-editor')).toBe(true);
+    expect(visible('rs-feature-diagnostics')).toBe(false);
+
+    q('rs-fs-diagnostics')!.click();
+    await render();
+    expect(visible('rs-feature-diagnostics')).toBe(true);
+    expect(visible('rs-target-editor')).toBe(false);
+    // Hidden, not destroyed: the target editor is still in the DOM with its state.
+    expect(q('rs-target-editor')).not.toBeNull();
+
+    q('rs-fs-mined')!.click();
+    await render();
+    expect(visible('rs-mined-features')).toBe(true);
+    q('rs-fs-metadata')!.click();
+    await render();
+    expect(visible('rs-feature-metadata')).toBe(true);
+    // Switching sections asks the engine for nothing (diagnostics and mined lists run on demand).
+    http.expectNone(
+      (r) => r.url.includes('/feature-diagnostics') || r.url.includes('/mined-features'),
+    );
+    // The stored-inspections panel is created on its first visit and reads the engine then.
+    expect(q('rs-inspections')).toBeNull();
+    http.expectNone((r) => r.url.includes('/inspections'));
+    q('rs-fs-inspections')!.click();
+    await render();
+    expect(visible('rs-inspections')).toBe(true);
+    http
+      .expectOne((r) => r.url.includes('/studies/7/inspections'))
+      .flush({
+        status: true,
+        message: 'ok',
+        responseCode: '00',
+        data: {
+          pager: {
+            totalItemCount: 0,
+            currentPage: 1,
+            itemCountPerPage: 10,
+            pageNo: 1,
+            pageSize: 10,
+            filter: null,
+          },
+          data: [],
+        },
+      });
+    await render();
+    expect(q('rs-panel-empty')).not.toBeNull();
+  });
+});

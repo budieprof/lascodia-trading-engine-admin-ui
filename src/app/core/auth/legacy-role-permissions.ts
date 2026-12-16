@@ -26,6 +26,8 @@ const READS: readonly PermissionKey[] = [
   P.AccountsRead,
   // Broker module (enterprise program wave 2): the dealing desk's reads (the plan feature still gates it).
   P.DealingRead,
+  // Research Studio: reading the organisation's private studies and their results.
+  P.StudioRead,
 ];
 
 const VIEWER: readonly PermissionKey[] = [
@@ -62,6 +64,16 @@ const ANALYST: readonly PermissionKey[] = [
   P.PrompttemplateView,
   P.PrompttemplateEdit,
   P.PlatformResearchRun,
+  // Research Studio: author studies and run private research (bounded by each study's trial budget).
+  P.StudioEdit,
+  P.StudioRun,
+  P.StudioEvaluate,
+  P.StudioExport,
+  P.StudioNotebook,
+  // Research Studio governance (W8/W9): share your own studies read-only, propose experiments, import models.
+  P.StudioShare,
+  P.StudioPropose,
+  P.StudioImport,
 ];
 
 const OPERATOR: readonly PermissionKey[] = [
@@ -104,6 +116,9 @@ const OPERATOR: readonly PermissionKey[] = [
   // Prop module: run the organisation's programs.
   P.PropRead,
   P.PropManage,
+  // Research Studio releases (S7) and W6 model bindings.
+  P.StudioRelease,
+  P.StudioBind,
 ];
 
 const ADMIN: readonly PermissionKey[] = [
@@ -139,6 +154,8 @@ const ADMIN: readonly PermissionKey[] = [
   P.PlatformTenantsPurge,
   // Prop module: approve payout statements.
   P.PropPayoutsApprove,
+  // Research Studio governance (W8): research manager — data-use consent, dataset rights, quarantine review.
+  P.StudioManage,
 ];
 
 const EA: readonly PermissionKey[] = [

@@ -4,7 +4,7 @@
  * prediction. One vocabulary for every place a number is shown, so a probability is never read out of context.
  */
 import type { ReleaseStatus, ResearchModelScore, ResearchStudyRun } from '../research-studio.types';
-import { TIMEFRAME_MS } from './bar-inspector';
+import type { ScoreRecord } from '../types/deploy.types';
 
 export type EvidenceStage =
   | 'preview'
@@ -93,6 +93,7 @@ export type ScoreState =
   | 'stale'
   | 'missingData'
   | 'warmingUp'
+  | 'barGap'
   | 'unavailable'
   | 'pending';
 
@@ -100,6 +101,10 @@ export interface ScoreReading {
   state: ScoreState;
   label: string;
   detail: string;
+  /** Always the engine's own quality flags (W11c: release scores and decision records both carry them). */
+  source: 'engine';
+  /** Every engine flag on the score (a score can be late AND have a gap). */
+  flags: string[];
 }
 
 export const SCORE_STATE_LABEL: Record<ScoreState, string> = {
@@ -107,44 +112,92 @@ export const SCORE_STATE_LABEL: Record<ScoreState, string> = {
   stale: 'Stale',
   missingData: 'Missing data',
   warmingUp: 'Insufficient history',
+  barGap: 'Bar gap',
   unavailable: 'Unavailable',
   pending: 'Not resolved yet',
 };
 
+/** Engine score quality flags (`ResearchModelScore.QualityFlags`) → the one state shown, most severe first. */
+export const QUALITY_FLAG_STATE: Readonly<Record<string, { state: ScoreState; detail: string }>> = {
+  FeatureNa: {
+    state: 'missingData',
+    detail: 'A feature input was na at the decision: no probability is used.',
+  },
+  ShortHistory: {
+    state: 'warmingUp',
+    detail: 'The release had less history than its feature program needs (window not filled).',
+  },
+  BarGap: {
+    state: 'barGap',
+    detail: 'A bar was missing before the decision: the inputs span a gap.',
+  },
+  Late: {
+    state: 'stale',
+    detail: 'Recorded after the decision expired (the next bar’s close): na for any live decision.',
+  },
+};
+const FLAG_ORDER = ['FeatureNa', 'ShortHistory', 'BarGap', 'Late'] as const;
+
 /**
- * How to read one recorded score. An abstention is never shown as a low probability: missing data (a feature
- * was na), insufficient history (the release's window not filled) and other unavailability are their own
- * states; a score computed more than one bar after its decision is STALE (it could not have been acted on).
+ * Reads engine quality flags (an EMPTY list is the engine saying "no quality problem"). The console never infers a
+ * state from timings or reason text any more: the engine flags every recorded score (W11c).
  */
-export function readScore(s: ResearchModelScore, timeframe: string): ScoreReading {
-  const reason = s.abstainReason?.trim() ?? '';
-  if (reason) {
-    if (/\bna\b|missing|not available on this bar/i.test(reason))
-      return { state: 'missingData', label: SCORE_STATE_LABEL.missingData, detail: reason };
-    if (/bars of history|warm/i.test(reason))
-      return { state: 'warmingUp', label: SCORE_STATE_LABEL.warmingUp, detail: reason };
-    return { state: 'unavailable', label: SCORE_STATE_LABEL.unavailable, detail: reason };
+export function readQualityFlags(
+  flags: readonly string[] | null | undefined,
+  calibrated: number | null,
+  abstainReason?: string | null,
+): ScoreReading {
+  const list = [...(flags ?? [])];
+  const first = FLAG_ORDER.find((f) => list.includes(f));
+  const unknown = list.filter((f) => !(f in QUALITY_FLAG_STATE));
+  if (first) {
+    const q = QUALITY_FLAG_STATE[first];
+    const extra = list.filter((f) => f !== first);
+    const reason = abstainReason?.trim();
+    return {
+      state: q.state,
+      label: SCORE_STATE_LABEL[q.state],
+      detail: [
+        q.detail,
+        reason ? `Engine: ${reason}` : '',
+        extra.length ? `Also flagged: ${extra.join(', ')}.` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+      source: 'engine',
+      flags: list,
+    };
   }
-  if (s.calibrated == null)
+  if (calibrated == null || abstainReason?.trim())
     return {
       state: 'unavailable',
       label: SCORE_STATE_LABEL.unavailable,
-      detail: 'No probability was recorded for this decision.',
+      detail: abstainReason?.trim() || 'No probability was recorded for this decision.',
+      source: 'engine',
+      flags: list,
     };
-  const bar = TIMEFRAME_MS[timeframe] ?? 3_600_000;
-  const delay = Date.parse(s.computedAtUtc) - Date.parse(s.decisionTimeUtc);
-  if (Number.isFinite(delay) && delay > bar) {
-    return {
-      state: 'stale',
-      label: SCORE_STATE_LABEL.stale,
-      detail: `Computed ${formatDelay(delay)} after the decision (more than one ${timeframe} bar): too late to act on.`,
-    };
-  }
   return {
     state: 'scored',
     label: SCORE_STATE_LABEL.scored,
-    detail: `Probability ${s.calibrated.toFixed(4)}.`,
+    detail: `Probability ${calibrated.toFixed(4)}.${unknown.length ? ` Flags: ${unknown.join(', ')}.` : ''}`,
+    source: 'engine',
+    flags: list,
   };
+}
+
+/** A binding decision's score record: engine flags only (the record always carries them). */
+export function readScoreRecord(
+  r: Pick<ScoreRecord, 'qualityFlags' | 'calibrated' | 'abstainReason'>,
+): ScoreReading {
+  return readQualityFlags(r.qualityFlags, r.calibrated, r.abstainReason);
+}
+
+/**
+ * How to read one recorded release score: the engine's quality flags decide the state. An abstention is never shown as
+ * a low probability — missing data, insufficient history, a bar gap and a late score are their own states.
+ */
+export function readScore(s: ResearchModelScore): ScoreReading {
+  return readQualityFlags(s.qualityFlags, s.calibrated, s.abstainReason);
 }
 
 export function formatDelay(ms: number): string {

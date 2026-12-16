@@ -1,3 +1,4 @@
+import { StudioEntryLinkComponent } from '@features/research-studio/components/entry-link/studio-entry-link.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -153,6 +154,7 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    StudioEntryLinkComponent,
     PageHeaderComponent,
     MetricCardComponent,
     ChartCardComponent,
@@ -177,6 +179,21 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
       >
         <app-status-badge [status]="backtest()?.status ?? 'Queued'" type="run" />
         <app-evidence-invalidated [run]="backtest()" />
+        @if (backtest(); as rb) {
+          <app-rs-entry-link
+            variant="link"
+            label="Study in Research Studio"
+            [entry]="{
+              source: 'trial-report',
+              backtestId: rb.id,
+              strategyId: rb.strategyId,
+              symbol: rb.symbol,
+              timeframe: rb.timeframe,
+              fromUtc: rb.fromDate,
+              toUtc: rb.toDate,
+            }"
+          />
+        }
         @if (backtest()?.queueSource; as qs) {
           <span class="queue-source" data-testid="queue-source" [attr.title]="queueSourceHint(qs)"
             >Queued by: {{ queueSourceLabel(qs) }}</span
