@@ -43,6 +43,8 @@ export interface StudyAccess {
 export interface StudyGovernanceFields {
   visibility?: StudyVisibility | string;
   ownerAdminUserId?: number | null;
+  /** Review fix: the owner's display name; absent on old answers. */
+  ownerDisplayName?: string | null;
   access?: StudyAccess | null;
   quarantineId?: number | null;
   quarantineReason?: string | null;
@@ -285,6 +287,14 @@ export interface DownloadedFile {
   manifestSha256: string | null;
 }
 
+/** Review fix: `GET studies/{id}/owner-candidates` — active members holding studio.edit in the study's organisation. */
+export interface StudyOwnerCandidate {
+  adminUserId: number;
+  displayName: string | null;
+  username: string | null;
+  isCurrentOwner: boolean;
+}
+
 // ── Automated experiments (proposals and schedules) ──────────────────────────
 
 export interface ResearchProposal {
@@ -295,6 +305,8 @@ export interface ResearchProposal {
   origin: string;
   initiatedBy: string;
   onBehalfOfAdminUserId: number | null;
+  /** Review fix: the person's display name; absent on old answers. */
+  onBehalfOfDisplayName?: string | null;
   scheduleId: number | null;
   generatorName: string;
   generatorVersion: string;
@@ -357,6 +369,8 @@ export interface ResearchSchedule {
   status: string;
   statusReason: string | null;
   ownerAdminUserId: number;
+  /** Review fix: the owner's display name; absent on old answers. */
+  ownerDisplayName?: string | null;
   createdBy: string;
   createdAtUtc: string;
   lastFiredAtUtc: string | null;

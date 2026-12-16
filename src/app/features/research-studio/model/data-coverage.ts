@@ -9,7 +9,11 @@ import type {
   DatasetSnapshot,
   FeedCoverage,
   SessionCoverage,
+  SideInputJoinStats,
+  ContextAlignmentStats,
+  FeatureValueReport,
   StudyDataSource,
+  StudyDataSources,
 } from '../types/data.types';
 
 export interface CoverageRead {
@@ -69,9 +73,21 @@ function asObject(v: unknown): Record<string, unknown> | null {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 }
 
-/** A snapshot's stored coverage, when it has the `FeedCoverage` shape. */
+/**
+ * A snapshot's FEED coverage (`FeedCoverage`: present / missing / stale / sessions…). The engine sends it as `coverage`;
+ * an older engine sent the stored wrapper `{coverage: FeedCoverage, sideInputs, …}` there, which made every fresh run
+ * look "pre per-session" — the wrapper's inner `coverage` is read too. Null only for a snapshot written before
+ * per-session coverage existed.
+ */
 export function snapshotCoverage(s: DatasetSnapshot): FeedCoverage | null {
   const o = asObject(s.coverage);
+  return feedCoverageOf(o, s) ?? feedCoverageOf(asObject(o?.['coverage']), s);
+}
+
+function feedCoverageOf(
+  o: Record<string, unknown> | null,
+  s: DatasetSnapshot,
+): FeedCoverage | null {
   if (!o || typeof o['present'] !== 'number' || typeof o['missingSlots'] !== 'number') return null;
   return {
     feed: String(o['feed'] ?? s.feed ?? s.source),
@@ -176,4 +192,113 @@ export function filterSources(list: readonly StudyDataSource[], q: string): Stud
       (x ?? '').toUpperCase().includes(t),
     ),
   );
+}
+
+/** One page of the data-source list as shown: rows, "from–to of total", page count — the engine's pager when it sent one. */
+export interface SourcesPageView {
+  rows: StudyDataSource[];
+  page: number;
+  pages: number;
+  total: number;
+  /** 1-based index of the first and last row shown (0 when none). */
+  from: number;
+  to: number;
+  /** The search the rows answer ('' for none). */
+  search: string;
+  /** True when the engine searched and paged (`pager`); false for an older engine's whole list, filtered here. */
+  server: boolean;
+}
+
+/**
+ * The page to show of a `GET data-sources` answer. A paged answer (`pager`) is shown as the engine sent it — its total,
+ * its page. An older engine answered the whole (capped) list without a pager: that list is filtered and paged locally.
+ */
+export function sourcesPage(
+  d: StudyDataSources | null | undefined,
+  search: string,
+  page: number,
+  size: number,
+): SourcesPageView {
+  const term = search.trim();
+  if (!d)
+    return { rows: [], page: 1, pages: 0, total: 0, from: 0, to: 0, search: term, server: true };
+  if (d.pager) {
+    const per = Math.max(1, d.pager.itemCountPerPage || size);
+    const total = Math.max(0, d.pager.totalItemCount);
+    const current = Math.max(1, d.pager.currentPage || page);
+    const from = total === 0 || !d.instruments.length ? 0 : (current - 1) * per + 1;
+    return {
+      rows: d.instruments,
+      page: current,
+      pages: Math.ceil(total / per),
+      total,
+      from,
+      to: from === 0 ? 0 : from + d.instruments.length - 1,
+      search: term,
+      server: true,
+    };
+  }
+  const all = filterSources(d.instruments, term);
+  const per = Math.max(1, size);
+  const pages = Math.ceil(all.length / per);
+  const current = Math.min(Math.max(1, page), Math.max(1, pages));
+  const rows = all.slice((current - 1) * per, current * per);
+  const from = rows.length ? (current - 1) * per + 1 : 0;
+  return {
+    rows,
+    page: current,
+    pages,
+    total: all.length,
+    from,
+    to: from ? from + rows.length - 1 : 0,
+    search: term,
+    server: false,
+  };
+}
+
+/** What else a snapshot's stream read (`inputsCoverage`; an older engine kept it beside `coverage` in one wrapper). */
+export interface SnapshotInputs {
+  sideInputs: SideInputJoinStats[];
+  context: ContextAlignmentStats[];
+  contextCoverage: FeedCoverage[];
+  featureValues: FeatureValueReport[];
+  contextExcludedRows: number;
+  costUnavailableRows: number;
+  providerReads: number;
+}
+
+/**
+ * A snapshot's `inputsCoverage` (engine 2026-12-16: `GET runs/{id}/dataset` splits the stored wrapper into the FEED
+ * coverage, `coverage`, and the rest, `inputsCoverage`). An older engine sent the whole wrapper as `coverage` — its
+ * non-coverage members are read the same way. Null when neither carries anything.
+ */
+export function snapshotInputs(s: DatasetSnapshot): SnapshotInputs | null {
+  let o = asObject(s.inputsCoverage);
+  if (!o) {
+    const wrapper = asObject(s.coverage);
+    if (wrapper && asObject(wrapper['coverage'])) o = wrapper;
+  }
+  if (!o) return null;
+  const arr = <T>(k: string): T[] => (Array.isArray(o![k]) ? (o![k] as T[]) : []);
+  const num = (k: string): number => (typeof o![k] === 'number' ? (o![k] as number) : 0);
+  const out: SnapshotInputs = {
+    sideInputs: arr<SideInputJoinStats>('sideInputs'),
+    context: arr<ContextAlignmentStats>('context'),
+    contextCoverage: arr<unknown>('contextCoverage')
+      .map((c) => feedCoverageOf(asObject(c), s))
+      .filter((c): c is FeedCoverage => c !== null),
+    featureValues: arr<FeatureValueReport>('featureValues'),
+    contextExcludedRows: num('contextExcludedRows'),
+    costUnavailableRows: num('costUnavailableRows'),
+    providerReads: num('providerReads'),
+  };
+  const anything =
+    out.sideInputs.length ||
+    out.context.length ||
+    out.contextCoverage.length ||
+    out.featureValues.length ||
+    out.contextExcludedRows ||
+    out.costUnavailableRows ||
+    out.providerReads;
+  return anything ? out : null;
 }

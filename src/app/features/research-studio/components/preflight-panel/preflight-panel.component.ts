@@ -10,7 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
 
@@ -18,12 +18,15 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { errorText } from '@features/iam/iam.logic';
 
 import { ResearchStudioApiService } from '../../research-studio-api.service';
-import type { ResearchPreflight } from '../../research-studio.types';
+import type { ResearchPreflight, ResearchStudyRun } from '../../research-studio.types';
+import { preflightMemoryText } from '../../model/models-logic';
 import { newIdempotencyKey } from '../../research-studio.logic';
 import { FoldTimelineComponent } from '../fold-timeline/fold-timeline.component';
 import { AdmissionNoticeComponent } from '../admission-notice/admission-notice.component';
 import { StudioOpsApiService } from '../../services/studio-ops-api.service';
 import type { RunAdmission } from '../../types/ops.types';
+import { StudioUtcPipe } from '../studio-pipes';
+import { engineUtcMs } from '../../model/studio-format';
 
 /**
  * The run preflight (plan §9 `POST /preflight`, "preflight panel before submitting"): freeze the draft as a revision
@@ -37,7 +40,7 @@ import type { RunAdmission } from '../../types/ops.types';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
+    StudioUtcPipe,
     FormsModule,
     ModalA11yDirective,
     FoldTimelineComponent,
@@ -54,10 +57,25 @@ import type { RunAdmission } from '../../types/ops.types';
       (dismiss)="close()"
     >
       <header class="head">
-        <h3 id="rs-pf-title">Freeze and run</h3>
+        <h3 id="rs-pf-title">
+          @if (rerunOf(); as rr) {
+            Run again — revision {{ rr.revisionNumber }}
+          } @else {
+            Freeze and run
+          }
+        </h3>
         <button type="button" class="btn" (click)="close()" aria-label="Close">×</button>
       </header>
 
+      @if (rerunOf(); as rr) {
+        <p class="rerun" data-testid="rs-rerun-note">
+          Run #{{ rr.runId }} {{ rr.status === 'Failed' ? 'failed' : 'was cancelled' }}. This
+          submits the same frozen revision {{ rr.revisionNumber }} as a <strong>new run</strong> (a
+          new request, not a retry of the old one); run #{{ rr.runId }} and its finished trials stay
+          as they are. The plan below is checked again now — confirm it with “Run revision
+          {{ rr.revisionNumber }}”.
+        </p>
+      }
       @if (revisionId() === null) {
         <p>
           The draft is frozen as an immutable revision first. A queued run always executes that
@@ -98,7 +116,7 @@ import type { RunAdmission } from '../../types/ops.types';
         @if (preflight(); as p) {
           <p class="muted small">
             Revision {{ p.revisionNumber }} · plan digest <code>{{ digestShort() }}</code> valid
-            until {{ p.expiresAtUtc | date: 'HH:mm:ss' }}
+            until {{ p.expiresAtUtc | rsUtc: 'HH:mm:ss' }}
             @if (expired()) {
               — <strong class="warn">expired</strong>
             }
@@ -106,11 +124,13 @@ import type { RunAdmission } from '../../types/ops.types';
           <section aria-labelledby="rs-pf-plan">
             <h4 id="rs-pf-plan">Plan</h4>
             <p>
-              {{ p.plan.candidates }} candidate configuration(s) × {{ p.plan.folds.length }} fold(s)
-              = <strong>{{ p.plan.outerFits }} fits</strong>, plus
-              {{ p.plan.baselineFits }} baseline and {{ p.plan.calibrationFits }} calibration fits.
-              Development data ends {{ p.plan.developmentCutoffUtc | date: 'd MMM y' : 'UTC' }};
-              loading from {{ p.plan.loadFromUtc | date: 'd MMM y' : 'UTC' }}.
+              {{ p.plan.candidates }} candidate
+              {{ p.plan.candidates === 1 ? 'configuration' : 'configurations' }} ×
+              {{ p.plan.folds.length }} {{ p.plan.folds.length === 1 ? 'fold' : 'folds' }} =
+              <strong>{{ p.plan.outerFits }} fits</strong>, plus {{ p.plan.baselineFits }} baseline
+              and {{ p.plan.calibrationFits }} calibration fits. Development data ends
+              {{ p.plan.developmentCutoffUtc | rsUtc: 'd MMM y' }}; loading from
+              {{ p.plan.loadFromUtc | rsUtc: 'd MMM y' }}.
             </p>
             <app-rs-fold-timeline
               [fromUtc]="p.plan.folds[0]?.fitStartUtc ?? null"
@@ -135,9 +155,9 @@ import type { RunAdmission } from '../../types/ops.types';
                   <tr>
                     <th scope="row">{{ d.symbol }} {{ d.timeframe }}</th>
                     <td>{{ d.barsAvailable }}</td>
-                    <td>{{ d.firstBarUtc ? (d.firstBarUtc | date: 'd MMM y' : 'UTC') : '—' }}</td>
+                    <td>{{ d.firstBarUtc ? (d.firstBarUtc | rsUtc: 'd MMM y') : '—' }}</td>
                     <td>
-                      {{ d.lastBarUtc ? (d.lastBarUtc | date: 'd MMM y, HH:mm' : 'UTC') : '—' }}
+                      {{ d.lastBarUtc ? (d.lastBarUtc | rsUtc: 'd MMM y, HH:mm') : '—' }}
                     </td>
                     <td [class]="d.enough ? 'ok' : 'err'">
                       {{ d.enough ? 'yes' : 'no — missing data' }}
@@ -150,7 +170,8 @@ import type { RunAdmission } from '../../types/ops.types';
           <section aria-labelledby="rs-pf-res">
             <h4 id="rs-pf-res">Resources and holdout</h4>
             <ul class="plain">
-              <li>Estimate: {{ estimateText(p) }}</li>
+              <li>Estimate (time): {{ estimateText(p) }}</li>
+              <li data-testid="rs-pf-memory">Memory: {{ memoryText() }}</li>
               <li>
                 Active runs in the organisation: {{ p.activeRunsInOrganisation }} of
                 {{ p.maxActiveRuns }}
@@ -336,6 +357,11 @@ export class PreflightPanelComponent {
   readonly freezing = input(false);
   readonly freezeError = input<string | null>(null);
   readonly canRun = input(true);
+  /** This study's runs (newest first): the memory line quotes the last one that recorded memory. */
+  readonly runs = input<readonly ResearchStudyRun[]>([]);
+  readonly memoryText = computed(() => preflightMemoryText(this.runs()));
+  /** "Run again" of a cancelled / failed run: the panel checks THAT run's revision (no freeze) and says so. */
+  readonly rerunOf = input<{ runId: number; status: string; revisionNumber: number } | null>(null);
 
   readonly freezeRequested = output<string | null>();
   readonly submitted = output<{ runId: number; message: string }>();
@@ -359,7 +385,7 @@ export class PreflightPanelComponent {
 
   readonly expired = computed(() => {
     const p = this.preflight();
-    return !!p && Date.parse(p.expiresAtUtc) <= this.now();
+    return !!p && (engineUtcMs(p.expiresAtUtc) ?? NaN) <= this.now();
   });
   readonly digestShort = computed(() => {
     const d = this.preflight()?.planDigest ?? '';

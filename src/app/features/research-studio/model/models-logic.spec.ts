@@ -32,8 +32,14 @@ import {
   searchWithMode,
   stackingProblems,
   studyTaskType,
+  admissionNoticeText,
   admissionRows,
+  reproductionBadge,
+  reproductionTickleOf,
+  reproductionsAwaitVerdict,
   estimateVerdict,
+  memoryBasisText,
+  memoryRatio,
   resourceRows,
 } from './models-logic';
 import type {
@@ -492,7 +498,7 @@ describe('run insights wording', () => {
       detail: 'calibrated differs',
     };
     expect(divergenceSentence(d)).toBe(
-      'First divergence at the predictions stage (trial candidate/trees, fold 2, EURUSD, decision 2022-03-01 10:00Z): expected 0.61, got 0.62.',
+      'First divergence at the predictions stage (trial candidate/trees, fold 3, EURUSD, decision 2022-03-01 10:00Z): expected 0.61, got 0.62.',
     );
     expect(divergenceStageIndex('predictions')).toBe(4);
     expect(divergenceStageIndex('dataset')).toBe(1);
@@ -566,12 +572,17 @@ describe('run admission and resource use (W10/W11c)', () => {
   it('tabulates the estimate and the measured use', () => {
     const a = admissionRows(admission);
     expect(a.find((r) => r.label === 'Estimated time')!.value).toBe('2.0 min');
-    expect(a.find((r) => r.label === 'Basis')!.value).toContain(
+    expect(a.find((r) => r.label === 'Time basis')!.value).toContain(
       '9.50 s per fit over 6 past run(s)',
     );
     const u = resourceRows(usage);
     expect(u.find((r) => r.label === 'Peak memory')!.value).toBe('2.00 GB');
-    expect(u.find((r) => r.label === 'Actual ÷ estimate')!.value).toBe('2.50×');
+    expect(u.find((r) => r.label === 'Actual ÷ estimate (time)')!.value).toMatch(/^2\.50×/);
+    // Old answers (no memory figures): memory's ratio is derived from the peak and the stored estimate.
+    expect(u.find((r) => r.label === 'Actual ÷ estimate (memory)')!.value).toBe(
+      '4.00× (2.00 GB of 512 MB)',
+    );
+    expect(a.find((r) => r.label === 'Memory basis')!.value).toMatch(/not recorded/);
     expect(u.find((r) => r.label === 'Compute slot')!.value).toContain('2 of 5');
     expect(admissionRows(null)).toEqual([]);
     expect(resourceRows(undefined)).toEqual([]);
@@ -584,6 +595,94 @@ describe('run admission and resource use (W10/W11c)', () => {
     expect(estimateVerdict(admission, { ...usage, actualOverEstimate: 0.3 })).toMatch(
       /much faster/,
     );
+  });
+});
+
+describe('memory admission (review fix 2026-12-16)', () => {
+  const base = {
+    outerFits: 12,
+    candidates: 4,
+    folds: 3,
+    estimatedBars: 60000,
+    featureColumns: 2,
+    estimatedSeconds: 120,
+    estimatedMemoryMb: 1100,
+    basis: 'prior',
+    secondsPerFitObserved: null,
+    samplesObserved: 0,
+    queuedAhead: 0,
+    estimatedAtUtc: '2026-12-16T09:00:00Z',
+  };
+
+  it('names the memory basis: measured history or the prior, with its terms and samples', () => {
+    expect(
+      memoryBasisText({
+        ...base,
+        memoryBasis: 'p90 of 5 completed runs',
+        memoryBaselineMb: 820,
+        memoryMbPerMillionCells: 300,
+        memoryCells: 1_000_000,
+        memorySamplesObserved: 5,
+      }),
+    ).toBe(
+      'p90 of 5 completed runs (history: measured peaks) — baseline 820 MB + 300 MB per million cells × 1.00 M cells',
+    );
+    expect(memoryBasisText({ ...base, memoryBasis: 'prior', memorySamplesObserved: 2 })).toMatch(
+      /^prior \(only 2 completed run\(s\) measured; 3 are needed\)/,
+    );
+    expect(memoryBasisText({ ...base, memoryBasis: 'prior' })).toMatch(/no completed run/);
+    expect(memoryBasisText(base)).toBeNull();
+  });
+
+  it('reports memory actual ÷ estimate from the engine, else derived; the verdict covers both', () => {
+    const usage = {
+      outcome: 'completed',
+      attempt: 1,
+      worker: 'w1',
+      slot: 1,
+      slotLimit: 2,
+      runningTrainingAtClaim: 0,
+      queueWaitSeconds: 1,
+      wallSeconds: 60,
+      cpuSeconds: 50,
+      allocatedMb: 400,
+      peakWorkingSetMb: 1320,
+      fitsExecuted: 12,
+      fitsReused: 0,
+      estimatedSeconds: 120,
+      actualOverEstimate: 0.5,
+      estimatedMemoryMb: 1100,
+      cancellationMilliseconds: null,
+      traceId: 't',
+      finishedAtUtc: '2026-12-16T09:06:00Z',
+      workingSetAtStartMb: 790,
+      memoryActualOverEstimate: 1.2,
+    };
+    expect(memoryRatio(usage)).toBe(1.2);
+    expect(memoryRatio({ ...usage, memoryActualOverEstimate: null })).toBeCloseTo(1.2);
+    expect(
+      memoryRatio({ ...usage, memoryActualOverEstimate: null, estimatedMemoryMb: null }),
+    ).toBeNull();
+    const rows = resourceRows(usage);
+    expect(rows.find((r) => r.label === 'Working set at start')!.value).toMatch(/^790 MB/);
+    expect(rows.find((r) => r.label === 'Actual ÷ estimate (memory)')!.value).toBe(
+      '1.20× (1.29 GB of 1.07 GB)',
+    );
+    expect(estimateVerdict(base, usage)).toMatch(
+      /Took 0\.50× its estimate\. Peak memory was 1\.20× its memory estimate \(above it/,
+    );
+  });
+
+  it('adds memory to the admission notice', () => {
+    expect(
+      admissionNoticeText('Run queued: 4 candidates × 3 folds (estimated 7s, 0 queued ahead)', {
+        ...base,
+        memoryBasis: 'prior',
+      }),
+    ).toBe(
+      'Run queued: 4 candidates × 3 folds (estimated 7s, 0 queued ahead) · estimated memory 1.07 GB (prior (no completed run of this organisation measured yet); time: prior)',
+    );
+    expect(admissionNoticeText('Run queued.', null)).toBe('Run queued.');
   });
 });
 
@@ -604,5 +703,52 @@ describe('W11a attempts and resource use', () => {
     expect(attemptUsageNote({ attemptCount: 2, attemptsLost: 2, usageAttempt: null })).toMatch(
       /No attempt finished/,
     );
+  });
+});
+
+describe('reproduction verdict, live (review fix 2026-12-16)', () => {
+  const entry = (over: Record<string, unknown>) =>
+    ({
+      id: 3,
+      sourceRunId: 41,
+      reproductionRunId: 44,
+      status: 'Matched',
+      firstDivergenceStage: null,
+      sourceWorkerId: null,
+      replayWorkerId: null,
+      sameWorkerProcess: false,
+      createdAtUtc: '2026-12-16T11:00:00Z',
+      report: null,
+      ...over,
+    }) as never;
+
+  it('reads a researchStudioReproduction push as a tickle', () => {
+    expect(
+      reproductionTickleOf({
+        reproductionRunId: 44,
+        sourceRunId: 41,
+        status: 'Matched',
+        summary: 's',
+      }),
+    ).toEqual({ reproductionRunId: 44, sourceRunId: 41, status: 'Matched', summary: 's' });
+    expect(reproductionTickleOf({ status: 'Matched' })).toBeNull();
+    expect(reproductionTickleOf(null)).toBeNull();
+    expect(reproductionTickleOf({ sourceRunId: -1, reproductionRunId: 0 })).toBeNull();
+  });
+
+  it('awaits a verdict while an entry is pending or a queued reproduction is not listed', () => {
+    expect(reproductionsAwaitVerdict([entry({})], null)).toBe(false);
+    expect(reproductionsAwaitVerdict([entry({ id: 0, status: 'Pending' })], null)).toBe(true);
+    expect(reproductionsAwaitVerdict([entry({ id: 0, status: 'NotProduced' })], null)).toBe(false);
+    expect(reproductionsAwaitVerdict([], 44)).toBe(true);
+    expect(reproductionsAwaitVerdict([entry({})], 44)).toBe(false);
+  });
+
+  it('badges pending, not produced and verdicts', () => {
+    expect(
+      reproductionBadge(entry({ id: 0, status: 'Pending', reproductionRunState: 'Running' })),
+    ).toBe('Pending — run running');
+    expect(reproductionBadge(entry({ id: 0, status: 'NotProduced' }))).toBe('Not produced');
+    expect(reproductionBadge(entry({ status: 'Diverged' }))).toBe('Diverged');
   });
 });

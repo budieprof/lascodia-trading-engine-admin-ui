@@ -7,7 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import type { Observable } from 'rxjs';
@@ -37,6 +37,7 @@ import {
   isKnownCapability,
   isStaleVersion,
   opsHeadline,
+  QUARANTINE_CAUSE_TEXT,
   slotSentence,
 } from '../../model/ops-logic';
 import { StudioOpsApiService } from '../../services/studio-ops-api.service';
@@ -48,6 +49,7 @@ import {
   type StudioNotebookResponse,
   type StudioOperations,
 } from '../../types/ops.types';
+import { StudioUtcPipe } from '../../components/studio-pipes';
 
 const POLL_MS = 20_000;
 
@@ -57,11 +59,7 @@ type Pending =
   | { kind: 'notebooks'; admissionDisabled: boolean; revokeActive: boolean }
   | { kind: 'quarantine'; snapshotId: number; cause: SnapshotQuarantineCause };
 
-const CAUSE_TEXT: Record<SnapshotQuarantineCause, string> = {
-  badData: 'Bad dataset (wrong or corrupt candles)',
-  leakage: 'Leakage (data available before it could have been)',
-  contaminatedHoldout: 'Contaminated holdout',
-};
+const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
 
 /**
  * Research Studio operations (W10, plan §12; runbook `docs/runbooks/research-studio-operations.md` in the engine repo):
@@ -75,7 +73,7 @@ const CAUSE_TEXT: Record<SnapshotQuarantineCause, string> = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
+    StudioUtcPipe,
     FormsModule,
     RouterLink,
     PageHeaderComponent,
@@ -170,7 +168,7 @@ const CAUSE_TEXT: Record<SnapshotQuarantineCause, string> = {
           <dt>Last change</dt>
           <dd>
             @if (o.state.changedAtUtc) {
-              {{ o.state.changedAtUtc | date: 'd MMM y, HH:mm:ss' }} by
+              {{ o.state.changedAtUtc | rsUtc: 'd MMM y, HH:mm:ss' }} by
               {{ o.state.changedBy ?? 'unknown' }}
               @if (o.state.reason) {
                 — “{{ o.state.reason }}”
@@ -429,8 +427,8 @@ const CAUSE_TEXT: Record<SnapshotQuarantineCause, string> = {
       @if (quarantined(); as q) {
         <div class="notice notice--warn" role="status" data-testid="rs-ops-q-result">
           <strong>Quarantine #{{ q.quarantineId ?? q.id }}</strong> — snapshot #{{ q.snapshotId }}
-          {{ q.symbol }} {{ q.timeframe }} (content <code>{{ q.contentHash.slice(0, 16) }}</code
-          >), cause {{ q.cause }}.
+          {{ q.symbol }} {{ q.timeframe }} (content <code>{{ q.contentHash.slice(0, 16) }}</code>),
+          cause {{ q.cause }}.
           <ul class="plain small">
             <li>Studies: {{ list(q.affected.studyIds) }}</li>
             <li>Runs: {{ list(q.affected.runIds) }}</li>

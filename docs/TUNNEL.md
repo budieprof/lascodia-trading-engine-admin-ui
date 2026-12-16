@@ -430,6 +430,51 @@ auth methods (Google / GitHub / email OTP), and add an email allow-list.
 Now anyone reaching `app.codiapay.com` must authenticate _before_ the
 request reaches your laptop. Free for up to 50 users.
 
+### Cloudflare must not inject scripts (Web Analytics beacon vs the CSP)
+
+**Symptom** (production review 2026-12-16): every page of `app.codiapay.com` logs a CSP violation in the browser
+console — `Loading the script 'https://static.cloudflareinsights.com/beacon.min.js' violates the following Content
+Security Policy directive: "script-src 'self'"`.
+
+**Cause.** The console never references that script (`grep -r cloudflareinsights src/` finds nothing). Cloudflare
+injects it at the edge into every HTML response of a proxied hostname when **Web Analytics** (or the older **Browser
+Insights / Real User Monitoring**) runs in _automatic setup_. Our CSP (installed Caddyfile, `script-src 'self'`, see
+`CLAUDE.md` → "Content-Security-Policy and HSTS") blocks it, as it must: the console runs **no third-party script**,
+and an operator console that places orders must not grow a hole in `script-src` for analytics. **Never loosen the
+CSP for it** (no `static.cloudflareinsights.com` in `script-src`, no `connect-src` exception for
+`cloudflareinsights.com`). Turn the injection off instead.
+
+**Fix — Cloudflare dashboard** (account that owns the `codiapay.com` zone):
+
+1. **Analytics & Logs → Web Analytics** (account level). Find the site `app.codiapay.com` (or `codiapay.com`).
+   Open **Manage site** and either set **Automatic setup** / **"Enable for proxied hostnames"** to **off** (newer UI:
+   _Edit site → "Disable" / "Enable with JS snippet installation"_ — the snippet we never install), or delete the
+   site from Web Analytics altogether. Either way Cloudflare stops rewriting our HTML.
+2. If the zone still shows it: **codiapay.com zone → Speed → Settings** (older accounts: **Speed → Optimization →
+   Other**) → **Browser Insights** / **Real User Monitoring (RUM)** → **off**.
+3. While there, confirm nothing else rewrites the HTML: **Scrape Shield → Email Address Obfuscation** off (it also
+   injects `email-decode.min.js`), **Speed → Optimization → Rocket Loader** off, and no **Zaraz** tool loads on the
+   hostname. Each of them would be blocked by the same CSP.
+
+**Verify.**
+
+```bash
+# 1. The HTML served through the PUBLIC hostname carries no injected beacon (expect no output, exit code 1):
+curl -s https://app.codiapay.com/ | grep -i cloudflareinsights
+# Same for a deep link (Cloudflare injects into every text/html response, not just /):
+curl -s https://app.codiapay.com/research-studio | grep -i -c cloudflareinsights   # → 0
+# 2. The origin itself never had it (sanity — through Caddy on the host):
+curl -s http://localhost:8080/ | grep -i -c cloudflareinsights                     # → 0
+# 3. The CSP header is still the strict one:
+curl -sI https://app.codiapay.com/ | grep -i '^content-security-policy' | grep -o "script-src [^;]*"
+#    → script-src 'self'
+```
+
+Then open the console in a fresh private window, sign in, visit two or three pages and check the browser's DevTools
+console: no `Content Security Policy` violation and no request to `static.cloudflareinsights.com` in the Network
+tab. Allow a few minutes after the dashboard change (Cloudflare's edge config propagation; purge the cache for
+`/` and `/index.html` under **Caching → Configuration → Purge Cache → Custom purge** if an old HTML copy is cached).
+
 ## Security
 
 The tunnel is public unauthenticated transport. Specifically:

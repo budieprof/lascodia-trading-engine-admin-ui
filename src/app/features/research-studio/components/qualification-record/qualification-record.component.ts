@@ -1,7 +1,7 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import {
+  evidenceProblemText,
   numText,
   pctText,
   qualificationGates,
@@ -9,6 +9,7 @@ import {
   shortHash,
 } from '../../model/binding-logic';
 import type { QualificationRecord } from '../../types/deploy.types';
+import { StudioUtcPipe } from '../studio-pipes';
 
 /**
  * One qualification record as the engine wrote it (`binding.staged` / `qualificationRefused` / `held`): every gate
@@ -20,14 +21,27 @@ import type { QualificationRecord } from '../../types/deploy.types';
   selector: 'app-rs-qualification-record',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [StudioUtcPipe],
   styleUrl: '../deploy-shared/deploy.styles.scss',
   template: `
     @if (record(); as rec) {
       <div class="qrec" data-testid="rs-qualification-record">
         <p class="muted small">
-          {{ rec.phase }} · release #{{ rec.releaseId }} · trial #{{ rec.trialId }} · bundle
-          {{ shortHash(rec.bundleHash) }}
+          {{ rec.phase }} · release #{{ rec.releaseId }} ·
+          <span data-testid="rs-qrec-trial">{{
+            rec.trialId
+              ? 'trial #' + rec.trialId + (rec.trialKey ? ' (' + rec.trialKey + ')' : '')
+              : 'trial not reported'
+          }}</span>
+          ·
+          <span data-testid="rs-qrec-bundle"
+            >bundle
+            @if (rec.bundleHash) {
+              <code [title]="rec.bundleHash">{{ shortHash(rec.bundleHash) }}</code>
+            } @else {
+              not reported
+            }
+          </span>
           @if (rec.runtimeContract) {
             · runtime {{ rec.runtimeContract }}
           }
@@ -35,7 +49,7 @@ import type { QualificationRecord } from '../../types/deploy.types';
             · by {{ rec.actor }}
           }
           @if (rec.atUtc) {
-            · {{ rec.atUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC
+            · {{ rec.atUtc | rsUtc: 'd MMM y, HH:mm' }}
           }
           @if (rec.reason) {
             — “{{ rec.reason }}”
@@ -91,11 +105,22 @@ import type { QualificationRecord } from '../../types/deploy.types';
             <dl class="kv">
               <dt>Window</dt>
               <dd>
-                {{ sh.fromUtc ? (sh.fromUtc | date: 'd MMM y HH:mm' : 'UTC') : '—' }} →
-                {{ sh.toUtc | date: 'd MMM y HH:mm' : 'UTC' }} UTC
+                {{ sh.fromUtc ? (sh.fromUtc | rsUtc: 'd MMM y HH:mm') : '—' }} →
+                {{ sh.toUtc | rsUtc: 'd MMM y HH:mm' }}
               </dd>
               <dt>Decisions</dt>
-              <dd>{{ sh.decisions }} ({{ sh.scored }} scored, coverage {{ pct(sh.coverage) }})</dd>
+              <dd>
+                {{
+                  sh.decisions === 0
+                    ? 'no decisions yet (coverage not measurable)'
+                    : sh.decisions +
+                      ' (' +
+                      sh.scored +
+                      ' scored, coverage ' +
+                      pct(sh.coverage) +
+                      ')'
+                }}
+              </dd>
               <dt>Late (timeouts)</dt>
               <dd>{{ sh.late }} ({{ pct(sh.lateFraction) }})</dd>
               <dt>Inference</dt>
@@ -175,7 +200,7 @@ import type { QualificationRecord } from '../../types/deploy.types';
             @if (sh.problems.length) {
               <ul class="list">
                 @for (p of sh.problems; track $index) {
-                  <li>{{ p }}</li>
+                  <li>{{ problemText(p, sh.decisions) }}</li>
                 }
               </ul>
             }
@@ -187,11 +212,22 @@ import type { QualificationRecord } from '../../types/deploy.types';
               <dt>On paper</dt>
               <dd>
                 {{ pa.days.toFixed(1) }} days from
-                {{ pa.fromUtc ? (pa.fromUtc | date: 'd MMM y' : 'UTC') : '—' }} · revisions
+                {{ pa.fromUtc ? (pa.fromUtc | rsUtc: 'd MMM y') : '—' }} · revisions
                 {{ pa.revisionIds.join(', ') || '—' }}
               </dd>
               <dt>Decisions</dt>
-              <dd>{{ pa.decisions }} ({{ pa.scored }} scored, coverage {{ pct(pa.coverage) }})</dd>
+              <dd>
+                {{
+                  pa.decisions === 0
+                    ? 'no decisions yet (coverage not measurable)'
+                    : pa.decisions +
+                      ' (' +
+                      pa.scored +
+                      ' scored, coverage ' +
+                      pct(pa.coverage) +
+                      ')'
+                }}
+              </dd>
               <dt>Entries</dt>
               <dd>
                 {{ pa.entriesAttempted }} attempted · {{ pa.entriesRefused }} refused ·
@@ -216,7 +252,7 @@ import type { QualificationRecord } from '../../types/deploy.types';
             @if (pa.problems.length) {
               <ul class="list">
                 @for (p of pa.problems; track $index) {
-                  <li>{{ p }}</li>
+                  <li>{{ problemText(p, pa.decisions) }}</li>
                 }
               </ul>
             }
@@ -299,5 +335,6 @@ export class QualificationRecordComponent {
   readonly pct = (v: number | null | undefined) => pctText(v);
   readonly num = (v: number | null | undefined, d = 4) => numText(v, d);
   readonly shortHash = shortHash;
+  readonly problemText = evidenceProblemText;
   readonly isRollback = (rec: QualificationRecord) => recordKind(rec) === 'rollback';
 }

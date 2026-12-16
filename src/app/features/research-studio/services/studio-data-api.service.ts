@@ -8,6 +8,7 @@ import type {
   CopiedMinedFeature,
   CopyMinedFeatureRequest,
   CostScenarioReplay,
+  DataSourcesQuery,
   FeatureDiagnostics,
   FeatureDiagnosticsRequest,
   InspectionKind,
@@ -43,9 +44,28 @@ function query(params: Record<string, string | number | null | undefined>): stri
 export class StudioDataApiService {
   private readonly api = inject(ApiService);
 
-  /** Instruments with identity and stored coverage per timeframe, side-input kinds, and what needs an external provider. */
+  /**
+   * One instrument's identity and stored coverage per timeframe (`?symbol=`, no pager) — or, without a symbol, the
+   * engine's FIRST page of the searched list (side-input kinds, economic countries and external dependencies ride along).
+   */
   dataSources(symbol?: string | null): Observable<ResponseData<StudyDataSources>> {
     return this.api.get(`${BASE}/data-sources${query({ symbol })}`, { silent: true });
+  }
+
+  /**
+   * The searched, paged instrument list (server side: case-insensitive "contains", separators ignored, exact match
+   * first; ≤ 200 per page). Unsubscribing aborts the request — callers switch to the latest search.
+   */
+  searchDataSources(q: DataSourcesQuery): Observable<ResponseData<StudyDataSources>> {
+    const search = q.search?.trim() || null;
+    return this.api.get(
+      `${BASE}/data-sources${query({
+        search,
+        currentPage: q.currentPage ?? 1,
+        itemCountPerPage: q.itemCountPerPage ?? 50,
+      })}`,
+      { silent: true },
+    );
   }
 
   /** The dataset snapshots (identity, coverage, costs, corrections) and side-input snapshots a run read. */
@@ -133,6 +153,8 @@ export class StudioDataApiService {
     if (body.take != null) payload['take'] = body.take;
     if (body.maxPathBars != null) payload['maxPathBars'] = body.maxPathBars;
     if (body.draftVersion != null) payload['draftVersion'] = body.draftVersion;
+    if (body.historyFromUtc) payload['historyFromUtc'] = body.historyFromUtc;
+    if (body.dataFromUtc) payload['dataFromUtc'] = body.dataFromUtc;
     return this.api.post(`${BASE}/studies/${studyId}/target-preview`, payload, { silent: true });
   }
 

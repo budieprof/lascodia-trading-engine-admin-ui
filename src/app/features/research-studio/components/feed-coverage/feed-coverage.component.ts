@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { DatePipe } from '@angular/common';
 
 import { readCoverage, sessionCompleteness } from '../../model/data-coverage';
 import { pct } from '../../research-studio.logic';
 import type { FeedCoverage } from '../../types/data.types';
+import { StudioUtcPipe } from '../studio-pipes';
 
 /**
  * One feed's coverage against its trading calendar (W3 `FeedCoverage`): closed, missing, stale and present-while-closed
@@ -13,7 +13,7 @@ import type { FeedCoverage } from '../../types/data.types';
   selector: 'app-rs-feed-coverage',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [StudioUtcPipe],
   template: `
     @let c = coverage();
     @let r = read();
@@ -117,8 +117,8 @@ import type { FeedCoverage } from '../../types/data.types';
           <tbody>
             @for (m of c.longestMissing; track m.fromUtc) {
               <tr>
-                <td>{{ m.fromUtc | date: 'd MMM y HH:mm' : 'UTC' }}</td>
-                <td>{{ m.toExclusiveUtc | date: 'd MMM y HH:mm' : 'UTC' }}</td>
+                <td>{{ m.fromUtc | rsUtc: 'd MMM y HH:mm' }}</td>
+                <td>{{ m.toExclusiveUtc | rsUtc: 'd MMM y HH:mm' }}</td>
                 <td>{{ m.slots }}</td>
               </tr>
             }

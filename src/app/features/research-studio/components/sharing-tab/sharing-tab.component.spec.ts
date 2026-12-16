@@ -215,7 +215,7 @@ describe('SharingTabComponent (W8 sharing, visibility and experiments)', () => {
     http.match((r) => r.url === `${BASE}${path}` || r.url.startsWith(`${BASE}${path}?`));
   function answer(
     path: string,
-    body: unknown,
+    body: object | null,
     init?: { status: number; statusText: string },
   ): void {
     for (const r of pending(path)) r.flush(body, init);
@@ -324,6 +324,8 @@ describe('SharingTabComponent (W8 sharing, visibility and experiments)', () => {
     await render();
     expect(pending('/studies/7/shares')).toHaveLength(0);
     expect(q('rs-role')!.textContent!.toLowerCase()).toContain('read-only');
+    // review fix: an old answer without ownerDisplayName falls back to the id
+    expect(q('rs-owner-name')!.textContent).toBe('user #9');
     expect(q('rs-share-form')).toBeNull();
     expect(q('rs-visibility-change')).toBeNull();
     expect(q('rs-propose-open')).toBeNull();

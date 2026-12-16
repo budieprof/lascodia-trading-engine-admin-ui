@@ -22,6 +22,7 @@ import type {
   ExperimentLimits,
 } from '../types/governance.types';
 import type { DiffLine } from './text-diff';
+import { engineUtcMs } from './studio-format';
 
 // ── Who am I to this study ──────────────────────────────────────────────────
 
@@ -84,7 +85,7 @@ export type ShareState = 'live' | 'revoked' | 'expired';
 
 export function shareState(s: ResearchStudyShare, nowMs = Date.now()): ShareState {
   if (s.revokedAtUtc) return 'revoked';
-  if (s.expiresAtUtc && Date.parse(s.expiresAtUtc) <= nowMs) return 'expired';
+  if (s.expiresAtUtc && (engineUtcMs(s.expiresAtUtc) ?? NaN) <= nowMs) return 'expired';
   return 'live';
 }
 
@@ -157,7 +158,7 @@ export function shareFormProblems(
   if (!f.principalId || f.principalId <= 0) p.push('Choose the member or team to share with.');
   if (f.scope !== 'Study' && !f.subjectId) p.push(`Choose the ${f.scope.toLowerCase()} to share.`);
   if (f.expiresAtUtc) {
-    const t = Date.parse(f.expiresAtUtc);
+    const t = engineUtcMs(f.expiresAtUtc) ?? NaN;
     if (!Number.isFinite(t)) p.push('The expiry is not a date.');
     else if (t <= nowMs) p.push('The expiry must be in the future.');
     else if (t >= nowMs + 366 * 86_400_000) p.push('A share expires within a year.');
@@ -380,7 +381,7 @@ export type ProposalPhase = 'open' | 'expired' | 'decided';
 
 export function proposalPhase(p: ResearchProposal, nowMs = Date.now()): ProposalPhase {
   if (p.status !== 'Proposed') return 'decided';
-  return Date.parse(p.expiresAtUtc) <= nowMs ? 'expired' : 'open';
+  return (engineUtcMs(p.expiresAtUtc) ?? NaN) <= nowMs ? 'expired' : 'open';
 }
 
 export interface ProposalBudget {
@@ -538,7 +539,7 @@ export function scheduleProblems(
   if (!f.computeBudgetSeconds || f.computeBudgetSeconds < 60)
     p.push('The compute budget is at least 60 seconds.');
   if (!f.maxFirings || f.maxFirings < 1) p.push('Allow at least one firing.');
-  const exp = Date.parse(f.expiresAtUtc);
+  const exp = engineUtcMs(f.expiresAtUtc) ?? NaN;
   if (!Number.isFinite(exp)) p.push('Choose when the schedule ends.');
   else if (exp <= now || exp >= now + 366 * 86_400_000)
     p.push('A schedule ends in the future and within a year.');
@@ -842,7 +843,7 @@ export function scheduleLimitProblems(
       `The compute budget must be ${l.minComputeBudgetSeconds}–${l.maxComputeBudgetSeconds} s.`,
     );
   if (v.expiresAtUtc) {
-    const t = Date.parse(v.expiresAtUtc);
+    const t = engineUtcMs(v.expiresAtUtc) ?? NaN;
     if (Number.isFinite(t) && t - nowMs > l.maxScheduleLifetimeDays * 86_400_000)
       out.push(`A schedule lives at most ${l.maxScheduleLifetimeDays} days.`);
   }

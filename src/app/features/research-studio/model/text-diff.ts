@@ -143,41 +143,115 @@ export function summarize(lines: readonly DiffLine[]): DiffSummary {
   return { added, removed, identical: added === 0 && removed === 0 };
 }
 
-/** Groups a diff into hunks with `context` unchanged lines around each change. */
+/**
+ * Groups a diff into unified-diff hunks with `context` unchanged lines around each change.
+ *
+ * Works on a FULL edit script (`diffLines`: every line, equal ones included) and on a SPARSE one (the engine's
+ * proposal diff, `SourceDiff.Of`: changed lines only, each with its own line number). Each line's position on both
+ * sides is derived from the invariant of an edit script — before any line, `old − new` = deletes − inserts so far —
+ * so an insert knows the old line it follows and a delete the new line it follows, even when no equal line is given.
+ * Lines that are not contiguous in the files (a gap of unchanged lines the script does not carry) never share a hunk.
+ * Within a run of changes, deletions come before insertions (unified-diff order).
+ *
+ * Header semantics are unified diff's: `@@ -oldStart,oldCount +newStart,newCount @@`, and a side with no lines in the
+ * hunk (count 0) names the line BEFORE the change (0 at the start of the file) — `@@ -0,0 +1,2 @@` adds two lines to an
+ * empty file, `@@ -5,0 +6,1 @@` inserts one line after old line 5.
+ */
 export function toHunks(lines: readonly DiffLine[], context = 3): DiffHunk[] {
+  if (!lines.length) return [];
+  // 1. Lines before each line, on each side (the invariant above), then contiguous segments.
+  let inserts = 0;
+  let deletes = 0;
+  const placed = lines.map((l) => {
+    let oldBefore: number;
+    let newBefore: number;
+    if (l.op === 'equal') {
+      oldBefore = (l.oldLine ?? 1) - 1;
+      newBefore = (l.newLine ?? 1) - 1;
+    } else if (l.op === 'insert') {
+      newBefore = (l.newLine ?? 1) - 1;
+      oldBefore = newBefore - inserts + deletes;
+      inserts++;
+    } else {
+      oldBefore = (l.oldLine ?? 1) - 1;
+      newBefore = oldBefore - deletes + inserts;
+      deletes++;
+    }
+    return { line: l, oldBefore, newBefore };
+  });
+  const segments: (typeof placed)[] = [];
+  for (const p of placed) {
+    const seg = segments[segments.length - 1];
+    const prev = seg?.[seg.length - 1];
+    const contiguous =
+      prev &&
+      p.oldBefore === prev.oldBefore + (prev.line.op === 'insert' ? 0 : 1) &&
+      p.newBefore === prev.newBefore + (prev.line.op === 'delete' ? 0 : 1);
+    if (contiguous) seg.push(p);
+    else segments.push([p]);
+  }
+
   const hunks: DiffHunk[] = [];
-  const changed = lines.map((l) => l.op !== 'equal');
-  let i = 0;
-  while (i < lines.length) {
-    if (!changed[i]) {
-      i++;
-      continue;
+  for (const seg of segments) {
+    // 2. Unified order inside each run of changes: deletions first.
+    const ordered: DiffLine[] = [];
+    let run: DiffLine[] = [];
+    const flush = () => {
+      ordered.push(
+        ...run.filter((l) => l.op === 'delete'),
+        ...run.filter((l) => l.op === 'insert'),
+      );
+      run = [];
+    };
+    for (const p of seg) {
+      if (p.line.op === 'equal') {
+        flush();
+        ordered.push(p.line);
+      } else run.push(p.line);
     }
-    const start = Math.max(0, i - context);
-    let end = i;
-    // Extend while another change is within 2×context.
-    while (end < lines.length) {
-      let next = end + 1;
-      while (next < lines.length && !changed[next]) next++;
-      if (next < lines.length && next - end <= 2 * context) end = next;
-      else break;
+    flush();
+    const segOld = seg[0].oldBefore;
+    const segNew = seg[0].newBefore;
+    // Position (lines before, each side) of every ordered line, walking from the segment start.
+    const pos: { oldBefore: number; newBefore: number }[] = [];
+    let o = segOld;
+    let n = segNew;
+    for (const l of ordered) {
+      pos.push({ oldBefore: o, newBefore: n });
+      if (l.op !== 'insert') o++;
+      if (l.op !== 'delete') n++;
     }
-    const stop = Math.min(lines.length, end + context + 1);
-    const slice = lines.slice(start, stop);
-    const firstOld =
-      slice.find((l) => l.oldLine != null)?.oldLine ??
-      lines.slice(0, start).filter((l) => l.oldLine != null).length + 1;
-    const firstNew =
-      slice.find((l) => l.newLine != null)?.newLine ??
-      lines.slice(0, start).filter((l) => l.newLine != null).length + 1;
-    hunks.push({
-      oldStart: firstOld,
-      oldCount: slice.filter((l) => l.op !== 'insert').length,
-      newStart: firstNew,
-      newCount: slice.filter((l) => l.op !== 'delete').length,
-      lines: slice,
-    });
-    i = stop;
+    // 3. Hunks inside the segment: changes with `context` equal lines around, merged within 2 × context.
+    const changed = ordered.map((l) => l.op !== 'equal');
+    let i = 0;
+    while (i < ordered.length) {
+      if (!changed[i]) {
+        i++;
+        continue;
+      }
+      const start = Math.max(0, i - context);
+      let end = i;
+      while (end < ordered.length) {
+        let next = end + 1;
+        while (next < ordered.length && !changed[next]) next++;
+        // Equal lines between the two changes: next − end − 1; merged when their contexts would touch.
+        if (next < ordered.length && next - end - 1 <= 2 * context) end = next;
+        else break;
+      }
+      const stop = Math.min(ordered.length, end + context + 1);
+      const slice = ordered.slice(start, stop);
+      const oldCount = slice.filter((l) => l.op !== 'insert').length;
+      const newCount = slice.filter((l) => l.op !== 'delete').length;
+      const first = pos[start];
+      hunks.push({
+        oldStart: oldCount > 0 ? first.oldBefore + 1 : first.oldBefore,
+        oldCount,
+        newStart: newCount > 0 ? first.newBefore + 1 : first.newBefore,
+        newCount,
+        lines: slice,
+      });
+      i = stop;
+    }
   }
   return hunks;
 }
@@ -328,7 +402,7 @@ export function mergeThreeWay(baseText: string, mineText: string, theirsText: st
       const tb: Chunk[] = [b];
       i++;
       j++;
-      for (let grew = true; grew; ) {
+      for (let grew = true; grew;) {
         grew = false;
         while (i < mine.length && mine[i].baseStart < end) {
           ma.push(mine[i]);

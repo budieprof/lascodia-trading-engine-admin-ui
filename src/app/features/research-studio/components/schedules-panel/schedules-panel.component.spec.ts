@@ -162,6 +162,19 @@ describe('SchedulesPanelComponent — generated revisions under explicit budgets
     expect(bars[2].getAttribute('aria-label')).toContain('50%');
   });
 
+  it('review fix: names the owner and the base revision NUMBER (old answers: user #id)', async () => {
+    setup();
+    await loaded([
+      schedule({ ownerDisplayName: 'Ana Lovelace' }),
+      schedule({ id: 22, ownerDisplayName: null, ownerAdminUserId: 3 }),
+    ]);
+    expect(q('rs-schedule-owner-21')!.textContent).toBe('Ana Lovelace');
+    expect(q('rs-schedule-owner-22')!.textContent).toBe('user #3');
+    const base = REVISIONS.find((r) => r.id === schedule().baseRevisionId)!;
+    expect(q('rs-schedule-21')!.textContent).toContain(`base revision ${base.revisionNumber}`);
+    expect(q('rs-schedule-21')!.textContent).not.toContain('revision id');
+  });
+
   it('distinguishes empty, error and forbidden reads', async () => {
     setup();
     await loaded([]);

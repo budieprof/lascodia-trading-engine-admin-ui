@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 
 import type { NotebookSession, ResearchStudyRun } from '../../research-studio.types';
@@ -36,6 +36,7 @@ import type {
   TrainingData,
 } from '../../types/governance.types';
 import { PanelStateComponent } from '../panel-state/panel-state.component';
+import { StudioFoldPipe, StudioRPipe, StudioUtcPipe } from '../studio-pipes';
 
 const POLL_MS = 5000;
 const PREVIEW_ROWS = 20;
@@ -50,7 +51,7 @@ const PREVIEW_ROWS = 20;
   selector: 'app-rs-custom-trainer',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, PanelStateComponent],
+  imports: [StudioUtcPipe, FormsModule, PanelStateComponent, StudioFoldPipe, StudioRPipe],
   styleUrls: ['../../styles/rs-ops.scss'],
   template: `
     <section class="panel" aria-labelledby="rs-ct-title" data-testid="rs-custom-trainer">
@@ -204,7 +205,7 @@ const PREVIEW_ROWS = 20;
                   data-testid="rs-ct-fold"
                 >
                   @for (f of foldIndexes(); track f) {
-                    <option [ngValue]="f">{{ f }}</option>
+                    <option [ngValue]="f">{{ f | rsFold }}</option>
                   }
                 </select>
               </label>
@@ -213,8 +214,8 @@ const PREVIEW_ROWS = 20;
               <dl class="kv small">
                 <dt>Fit window</dt>
                 <dd>
-                  {{ fd.fitStartUtc | date: 'd MMM y' : 'UTC' }} → calibration from
-                  {{ fd.calibrationStartUtc | date: 'd MMM y' : 'UTC' }}
+                  {{ fd.fitStartUtc | rsUtc: 'd MMM y' }} → calibration from
+                  {{ fd.calibrationStartUtc | rsUtc: 'd MMM y' }}
                 </dd>
                 <dt>Fit rows</dt>
                 <dd>{{ fd.x.length }} (labels: {{ positives(fd.y) }} positive)</dd>
@@ -230,9 +231,9 @@ const PREVIEW_ROWS = 20;
                     {{
                       previewRows
                     }}
-                    fit rows of fold
+                    fit rows of
                     {{
-                      fd.fold
+                      fd.fold | rsFold
                     }}
                   </caption>
                   <thead>
@@ -248,7 +249,7 @@ const PREVIEW_ROWS = 20;
                     @for (row of fd.x.slice(0, previewRows); track $index; let i = $index) {
                       <tr>
                         <th scope="row">
-                          {{ fd.decisionTimesUtc[i] | date: 'd MMM y HH:mm' : 'UTC' }}
+                          {{ fd.decisionTimesUtc[i] | rsUtc: 'd MMM y HH:mm' }}
                         </th>
                         @for (v of row; track $index) {
                           <td class="num">{{ v }}</td>
@@ -283,7 +284,7 @@ const PREVIEW_ROWS = 20;
             <tbody>
               @for (f of foldIndexes(); track f) {
                 <tr>
-                  <th scope="row">{{ f }}</th>
+                  <th scope="row">{{ f | rsFold: 'n' }}</th>
                   <td>
                     <select
                       [ngModel]="foldImport()[f] ?? ''"
@@ -428,7 +429,7 @@ const PREVIEW_ROWS = 20;
                       }}
                     </td>
                     <td class="num">{{ t.testRows }}</td>
-                    <td>{{ t.createdAtUtc | date: 'd MMM, HH:mm' }} · {{ t.submittedBy }}</td>
+                    <td>{{ t.createdAtUtc | rsUtc: 'd MMM, HH:mm' }} · {{ t.submittedBy }}</td>
                     <td>
                       @if (t.metrics; as m) {
                         <details [attr.data-testid]="'rs-ct-metrics-' + t.id">
@@ -455,7 +456,7 @@ const PREVIEW_ROWS = 20;
                             <tbody>
                               @for (f of m.folds; track f.fold) {
                                 <tr>
-                                  <th scope="row">{{ f.fold }}</th>
+                                  <th scope="row">{{ f.fold | rsFold: 'n' }}</th>
                                   <td>#{{ f.importId }}</td>
                                   <td>{{ pct(f.trainingEventRate) }}</td>
                                   <td>{{ num(f.calibrated.brier, 4) }}</td>
@@ -495,8 +496,8 @@ const PREVIEW_ROWS = 20;
                           }
                           <p class="small">
                             Replay at {{ m.replay.threshold }}: {{ m.replay.model.trades }} trades,
-                            net {{ num(m.replay.model.netR, 2) }} R (take-all
-                            {{ num(m.replay.takeAll.netR, 2) }} R).
+                            net {{ m.replay.model.netR | rsR }} (take-all
+                            {{ m.replay.takeAll.netR | rsR }}).
                           </p>
                           @if (m.note) {
                             <p class="muted small">{{ m.note }}</p>

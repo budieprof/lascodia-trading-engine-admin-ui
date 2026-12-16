@@ -46,18 +46,35 @@ export interface ResearchStudySummary {
   createdBy: string;
   createdAtUtc: string;
   updatedAtUtc: string;
+  /** Every run the caller can see — every kind and status (= `GET studies/{id}/runs`). */
   runCount: number;
+  /** Review fix (2026-12-16): `runCount` by kind and by status; absent on old answers. */
+  runCounts?: ResearchStudyRunCounts | null;
   trialCount: number;
   lastRunStatus: string | null;
   lastRunQueuedAtUtc: string | null;
   /** W8: `Private` studies are visible to their owner, recipients of a share and research managers only. */
   visibility?: 'Organisation' | 'Private' | string;
   ownerAdminUserId?: number | null;
+  /** Review fix: the owner's display name (DisplayName ?? Username, never e-mail); absent on old answers. */
+  ownerDisplayName?: string | null;
   /** W11c: the study's own quarantine and how many open rows hold it or its descendants. */
   quarantineId?: number | null;
   quarantineReason?: string | null;
   openQuarantineCount?: number;
   quarantineStatus?: StudyQuarantineStatus;
+}
+
+/** Engine `ResearchStudyRunCountsDto` (studies list). */
+export interface ResearchStudyRunCounts {
+  development: number;
+  finalEvaluation: number;
+  reproduction: number;
+  queued: number;
+  running: number;
+  completed: number;
+  failed: number;
+  cancelled: number;
 }
 
 /** Engine `StudyQuarantineStatus`. */
@@ -92,6 +109,8 @@ export interface ResearchStudyDetail {
   /** W8 governance (absent on older engines). */
   visibility?: 'Organisation' | 'Private' | string;
   ownerAdminUserId?: number | null;
+  /** Review fix: the owner's display name (DisplayName ?? Username, never e-mail); absent on old answers. */
+  ownerDisplayName?: string | null;
   /** The caller's access: `Shared` = read-only recipient (no writes, runs, forks, releases or grants). */
   access?: StudyAccess | null;
   quarantineId?: number | null;
@@ -193,6 +212,10 @@ export interface LabelSummary {
 }
 
 export interface StudyPreview {
+  /** First bar the feature program ran over (warm-up included) — pass to target-preview so values agree (review fix). */
+  historyFromUtc?: string | null;
+  /** Load start of every series of this preview. */
+  dataFromUtc?: string | null;
   /** Echo of the request's draft version (engine W2): a late answer for an older draft is dropped. */
   draftVersion?: number | null;
   /** Echo of the request's sequence number: only the newest request's answer is shown. */
@@ -474,6 +497,19 @@ export interface StudioAdmissionEstimate {
   samplesObserved: number;
   queuedAhead: number;
   estimatedAtUtc: string;
+  /**
+   * Review fix (2026-12-16): how `estimatedMemoryMb` was obtained — `p90 of N completed runs` (measured peaks) or `prior`.
+   * Absent / null on estimates stored before memory was estimated from measurements.
+   */
+  memoryBasis?: string | null;
+  /** The worker's working set before a run starts (MB): measured p90, else the prior. */
+  memoryBaselineMb?: number | null;
+  /** MB one million row-cells add to the peak: measured p90, else the prior. */
+  memoryMbPerMillionCells?: number | null;
+  /** Row-cells this plan holds (bars × (feature columns + 10 working series + candidates)). */
+  memoryCells?: number | null;
+  /** Completed runs the memory estimate was measured from (0 = the prior). */
+  memorySamplesObserved?: number | null;
 }
 
 export interface StudioResourceUsage {
@@ -496,6 +532,10 @@ export interface StudioResourceUsage {
   cancellationMilliseconds: number | null;
   traceId: string;
   finishedAtUtc: string;
+  /** Review fix: the worker's working set when the execution started (MB) — the baseline the run's memory sits on. */
+  workingSetAtStartMb?: number | null;
+  /** Review fix: peak working set ÷ the admission's memory estimate (memory's "actual ÷ estimate"). */
+  memoryActualOverEstimate?: number | null;
 }
 
 export interface ResearchRunListSummary {
@@ -526,6 +566,9 @@ export interface ResearchRunListSummary {
   wallSeconds: number | null;
   cpuSeconds: number | null;
   peakWorkingSetMb: number | null;
+  /** Review fix: the admission's memory estimate (MB) and peak ÷ that estimate. */
+  estimatedMemoryMb?: number | null;
+  memoryActualOverEstimate?: number | null;
   /** W11a state (same as the run's `state`). */
   state?: string;
   attemptCount?: number;
@@ -750,6 +793,31 @@ export interface ResearchRelease {
   /** The Pine call a strategy uses to read this release. */
   pineUsage: string;
   nextStepRequirements: string[];
+  /**
+   * Review fix: the release's next forward transition with every check `POST releases/{id}/transition` performs, computed
+   * by the same engine code that refuses — absent on old answers (then `nextStepRequirements` is read).
+   */
+  transitionGates?: ReleaseTransitionGate[];
+}
+
+/** Engine `ReleaseTransitionGate`: a forward transition and whether every check it performs is met now. */
+export interface ReleaseTransitionGate {
+  target: 'Shadow' | 'Paper' | 'Released' | string;
+  met: boolean;
+  requirements: ReleaseGateRequirement[];
+}
+
+/**
+ * Engine `ReleaseGateRequirement`: met = actual ≥ required (a null actual — nothing recorded yet — counts as 0). A refusal
+ * that is not a number (a quarantine) is listed only while it applies, as unit `ratio`, actual 0, required 1, met false.
+ */
+export interface ReleaseGateRequirement {
+  key: string;
+  label: string;
+  actual: number | null;
+  required: number;
+  unit: 'decisions' | 'ratio' | 'days' | string;
+  met: boolean;
 }
 
 export interface ResearchModelScore {
@@ -811,13 +879,7 @@ export interface ResearchTrialCensus {
 // ── Managed notebooks (S9; engine `ResearchStudio/ResearchStudioNotebooks.cs`) ──
 
 export type NotebookStatus =
-  | 'Requested'
-  | 'Starting'
-  | 'Running'
-  | 'Stopping'
-  | 'Stopped'
-  | 'Expired'
-  | 'Failed';
+  'Requested' | 'Starting' | 'Running' | 'Stopping' | 'Stopped' | 'Expired' | 'Failed';
 
 export interface NotebookSession {
   id: number;

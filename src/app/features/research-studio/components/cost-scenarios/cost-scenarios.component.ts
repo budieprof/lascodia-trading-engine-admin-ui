@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
 
@@ -27,11 +27,13 @@ import {
   scenarioPayload,
   scenarioRows,
   scenarioText,
+  replaySummaryText,
+  zeroTradeReason,
 } from '../../model/cost-scenarios';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
-import { signed } from '../../research-studio.logic';
 import type { ResearchStudyRun } from '../../research-studio.types';
 import type { CostScenarioReplay, StudyCostScenario } from '../../types/data.types';
+import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
 
 /**
  * W3 `POST runs/{id}/cost-scenarios` + `GET runs/{id}/cost-scenarios`: replays a completed run's STORED scores with
@@ -43,7 +45,7 @@ import type { CostScenarioReplay, StudyCostScenario } from '../../types/data.typ
   selector: 'app-rs-cost-scenarios',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, PanelStateComponent],
+  imports: [StudioUtcPipe, FormsModule, PanelStateComponent, StudioRPipe],
   template: `
     <section class="panel" aria-labelledby="rs-cs-title" data-testid="rs-cost-scenarios">
       <header class="panel__head">
@@ -160,6 +162,12 @@ import type { CostScenarioReplay, StudyCostScenario } from '../../types/data.typ
               <strong>Data corrected since the run.</strong>
             }
             {{ r.message }}
+            @if (r.corrected) {
+              <span class="small" data-testid="rs-cs-corrected-note">
+                The engine detected the correction itself (see “What a run read” for the changed
+                months); nobody records one by hand. Replay on a new run of the corrected data.
+              </span>
+            }
           </p>
         }
         <app-rs-panel-state
@@ -186,7 +194,7 @@ import type { CostScenarioReplay, StudyCostScenario } from '../../types/data.typ
                   <th scope="col">Base net R</th>
                   <th scope="col">Scenario net R</th>
                   <th scope="col">Δ net R</th>
-                  <th scope="col">Trades</th>
+                  <th scope="col">Trades (of opportunities)</th>
                   <th scope="col">When / who</th>
                 </tr>
               </thead>
@@ -200,25 +208,40 @@ import type { CostScenarioReplay, StudyCostScenario } from '../../types/data.typ
                     <td>{{ x.rows }}</td>
                     <td>{{ x.repriced }}</td>
                     <td [class.warn]="x.dropped > 0">{{ x.dropped }}</td>
-                    <td>{{ signed(x.baseNetR, 2) }}</td>
-                    <td>{{ signed(x.scenarioNetR, 2) }}</td>
+                    <td>{{ x.baseNetR | rsR }}</td>
+                    <td>{{ x.scenarioNetR | rsR }}</td>
                     <td [class.bad]="x.deltaNetR < 0" [class.good]="x.deltaNetR > 0">
-                      {{ signed(x.deltaNetR, 2) }}
+                      {{ x.deltaNetR | rsR }}
                     </td>
-                    <td>{{ x.trades }}</td>
+                    <td>
+                      {{ x.trades }}
+                      @if (x.opportunities !== null) {
+                        <span class="small muted">of {{ x.opportunities }}</span>
+                      }
+                    </td>
                     <td class="small">
-                      {{ x.createdAtUtc | date: 'd MMM HH:mm' : 'UTC' }} · {{ x.createdBy }}
+                      {{ x.createdAtUtc | rsUtc: 'd MMM HH:mm' }} · {{ x.createdBy }}
                     </td>
                   </tr>
+                  @if (zeroTradeReason(x); as why) {
+                    <tr class="why">
+                      <td colspan="10" class="small" [attr.data-testid]="'rs-cs-why-' + x.key">
+                        {{ why }}
+                      </td>
+                    </tr>
+                  }
                 }
               </tbody>
             </table>
           </div>
           @for (h of history().data ?? []; track h.id) {
-            @if (h.result?.note) {
-              <p class="note">
-                <code>{{ h.scenarioId }}</code> ({{ text(h.scenario) }}): {{ h.result!.note }} ·
-                data <code>{{ h.dataHash.slice(0, 12) }}</code>
+            @if (h.result?.note || replaySummary(h)) {
+              <p class="note" [attr.data-testid]="'rs-cs-summary-' + h.id">
+                <code>{{ h.scenarioId }}</code> ({{ text(h.scenario) }}):
+                @if (replaySummary(h); as sum) {
+                  {{ sum }}
+                }
+                {{ h.result?.note }} · data <code>{{ h.dataHash.slice(0, 12) }}</code>
               </p>
             }
           }
@@ -236,7 +259,8 @@ export class CostScenariosComponent {
   /** studio.run held and the study writable for this person. */
   readonly canReplay = input(false);
 
-  readonly signed = signed;
+  readonly zeroTradeReason = zeroTradeReason;
+  readonly replaySummary = replaySummaryText;
   readonly text = scenarioText;
   readonly runId = signal<number | null>(null);
   readonly chosen = signal<string[]>([]);

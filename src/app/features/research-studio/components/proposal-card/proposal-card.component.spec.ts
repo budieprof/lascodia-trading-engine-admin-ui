@@ -64,6 +64,7 @@ describe('ProposalCardComponent — an approval card, decided only by a person',
   function setup(
     p: ResearchProposal,
     perms: { canEdit?: boolean; canRun?: boolean; writable?: boolean } = {},
+    revisions: { id: number; revisionNumber: number }[] = [],
   ): AcceptOffer {
     events.accept = [];
     events.reject = [];
@@ -73,6 +74,7 @@ describe('ProposalCardComponent — an approval card, decided only by a person',
     fixture = TestBed.createComponent(ProposalCardComponent);
     fixture.componentRef.setInput('proposal', p);
     fixture.componentRef.setInput('offer', offer);
+    fixture.componentRef.setInput('revisions', revisions);
     fixture.componentInstance.accept.subscribe((x) => events.accept.push(x.id));
     fixture.componentInstance.reject.subscribe((x) => events.reject.push(x.id));
     fixture.componentInstance.openRun.subscribe((id) => events.run.push(id));
@@ -91,10 +93,27 @@ describe('ProposalCardComponent — an approval card, decided only by a person',
     expect(card.textContent).toContain('on behalf of user #1');
     expect(card.textContent).toContain('assistant-horizon 1.2');
     expect(card.textContent).toContain('Try horizon 48');
-    expect(card.textContent).toContain('revision id 902');
+    // an old answer without the name / a base not in the study's list: the id, said so
+    expect(card.textContent).toContain('revision id #902');
     expect(card.textContent).toContain('Expires');
     expect(card.textContent).toContain('requested on acceptance');
     expect(card.textContent).toContain('Proposed');
+  });
+
+  it('review fix: names the person and the revision NUMBERS, not ids', () => {
+    setup(
+      { ...proposal(), onBehalfOfDisplayName: 'Ana Lovelace', revisionId: 903 } as ResearchProposal,
+      {},
+      [
+        { id: 902, revisionNumber: 2 },
+        { id: 903, revisionNumber: 3 },
+      ],
+    );
+    expect(q('rs-proposal-on-behalf')!.textContent).toBe('Ana Lovelace');
+    expect(q('rs-proposal-base')!.textContent!.trim()).toBe('revision 2');
+    expect(el.textContent).toContain('Revision 3 frozen.');
+    expect(el.textContent).not.toContain('user #1');
+    expect(el.textContent).not.toContain('902');
   });
 
   it('measures the plan against its own budgets and marks an overrun', () => {
@@ -163,7 +182,7 @@ describe('ProposalCardComponent — an approval card, decided only by a person',
     expect(q('rs-proposal-accept-31')).toBeNull();
     expect(el.textContent).toContain('Decided by Ana');
     expect(el.textContent).toContain('— go');
-    expect(el.textContent).toContain('Revision id 903 frozen.');
+    expect(el.textContent).toContain('Revision id #903 frozen.');
     expect(el.textContent).toContain('120 s used');
     expect((el.querySelector('details.diff') as HTMLDetailsElement).open).toBe(false);
     (

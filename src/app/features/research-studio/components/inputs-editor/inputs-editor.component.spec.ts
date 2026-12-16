@@ -128,4 +128,46 @@ describe('InputsEditorComponent (W3 source, context series, side inputs)', () =>
     expect(el.textContent).toContain('The study document has a syntax error');
     expect(q('rs-in-add-side')).toBeNull();
   });
+
+  it('describes each economic field and the selected one, and names countries (target catalogue)', () => {
+    setup(WITH_INPUTS);
+    fixture.componentRef.setInput('sideInputFieldDescriptions', {
+      economic: {
+        CPI: 'Consumer Price Index (YoY, %)',
+        NFP: 'Non Farm Payrolls (monthly change, thousands)',
+      },
+    });
+    fixture.componentRef.setInput('countryNames', { US: 'United States (USD)' });
+    fixture.detectChanges();
+    const field = q('rs-in-field-0') as HTMLSelectElement;
+    const texts = [...field.options].map((o) => o.textContent!.trim());
+    expect(texts).toContain('NFP — Non Farm Payrolls (monthly change, thousands)');
+    expect(q('rs-in-field-desc-0')!.textContent).toContain('Consumer Price Index (YoY, %)');
+    expect(field.getAttribute('aria-describedby')).toBe('rs-in-field-desc-0');
+    const country = [...el.querySelectorAll('select')].find((s) =>
+      s.querySelector('option[value="EU"]'),
+    ) as HTMLSelectElement;
+    const names = [...country.options].map((o) => o.textContent!.trim());
+    expect(names).toContain('US — United States (USD)');
+    expect(names).toContain('EU');
+  });
+
+  it('says so when the engine has no description of the selected field', () => {
+    setup(WITH_INPUTS);
+    expect(q('rs-in-field-desc-0')!.textContent).toContain('no description');
+  });
+
+  it('emits what is typed into a symbol field (the Data tab searches the engine)', () => {
+    setup(WITH_INPUTS);
+    const typed: string[] = [];
+    fixture.componentInstance.symbolQuery.subscribe((t) => typed.push(t));
+    const sym = [...el.querySelectorAll('input')].find((i) => i.value === 'USDX')!;
+    expect(sym.getAttribute('list')).toBe('rs-in-symbols');
+    sym.value = 'USDCH';
+    sym.dispatchEvent(new Event('input'));
+    expect(typed).toEqual(['USDCH']);
+    fixture.componentRef.setInput('symbolSearchStatus', '1 instrument(s) match “USDCH”.');
+    fixture.detectChanges();
+    expect(q('rs-in-symbols-status')!.textContent).toContain('1 instrument(s) match');
+  });
 });

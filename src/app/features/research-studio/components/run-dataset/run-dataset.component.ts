@@ -8,9 +8,12 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import type { Subscription } from 'rxjs';
+
+import { AuthService } from '@core/auth/auth.service';
 
 import { PanelStateComponent } from '../panel-state/panel-state.component';
 import { FeedCoverageComponent } from '../feed-coverage/feed-coverage.component';
@@ -19,13 +22,24 @@ import {
   LOADING,
   envelopeState,
   failureState,
+  writeFailure,
   type PanelState,
 } from '../../model/panel-state';
-import { correctionNotices, snapshotCoverage, snapshotIdentity } from '../../model/data-coverage';
+import {
+  correctionNotices,
+  snapshotCoverage,
+  snapshotIdentity,
+  snapshotInputs,
+} from '../../model/data-coverage';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
+import { StudioOpsApiService } from '../../services/studio-ops-api.service';
+import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component';
+import { QUARANTINE_CAUSE_TEXT, quarantineOutcome } from '../../model/ops-logic';
+import { SNAPSHOT_QUARANTINE_CAUSES, type SnapshotQuarantineCause } from '../../types/ops.types';
 import { fmt } from '../../research-studio.logic';
 import type { ResearchStudyRun } from '../../research-studio.types';
-import type { RunDataset, StreamInputsReport } from '../../types/data.types';
+import type { DatasetSnapshot, RunDataset, StreamInputsReport } from '../../types/data.types';
+import { StudioUtcPipe } from '../studio-pipes';
 
 /**
  * What a run actually read (W3 `GET runs/{id}/dataset` + the run summary's `data`): per feed its identity, coverage per
@@ -37,7 +51,14 @@ import type { RunDataset, StreamInputsReport } from '../../types/data.types';
   selector: 'app-rs-run-dataset',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, PanelStateComponent, FeedCoverageComponent],
+  imports: [
+    StudioUtcPipe,
+    FormsModule,
+    RouterLink,
+    PanelStateComponent,
+    FeedCoverageComponent,
+    ReasonDialogComponent,
+  ],
   template: `
     <section class="panel" aria-labelledby="rs-rd-title" data-testid="rs-run-dataset">
       <header class="panel__head">
@@ -73,6 +94,19 @@ import type { RunDataset, StreamInputsReport } from '../../types/data.types';
         emptyText="This run recorded no dataset snapshot (it may not have started)."
         (retry)="load()"
       />
+      @if (notice(); as n) {
+        <p
+          class="banner"
+          [class.banner--error]="n.tone === 'bad'"
+          role="status"
+          data-testid="rs-rd-notice"
+        >
+          {{ n.text }}
+          <button type="button" class="btn btn-sm" (click)="notice.set(null)" aria-label="Dismiss">
+            ×
+          </button>
+        </p>
+      }
       @if (state().data; as d) {
         @for (s of d.snapshots; track s.id) {
           @let id = identity(s);
@@ -88,11 +122,10 @@ import type { RunDataset, StreamInputsReport } from '../../types/data.types';
               {{ s.assetClass ?? id?.assetClass ?? '—' }} · settles in
               {{ s.settlementCurrency ?? id?.settlementCurrency ?? '—' }} · calendar
               {{ s.calendar ?? '—' }} ({{ s.timeZone ?? '—' }}) · bars
-              {{ s.firstBarUtc | date: 'd MMM y' : 'UTC' }} →
-              {{ s.lastBarUtc | date: 'd MMM y' : 'UTC' }} · cutoff
-              {{ s.developmentCutoffUtc | date: 'd MMM y' : 'UTC' }} · {{ s.decisionBars }} decision
+              {{ s.firstBarUtc | rsUtc: 'd MMM y' }} → {{ s.lastBarUtc | rsUtc: 'd MMM y' }} ·
+              cutoff {{ s.developmentCutoffUtc | rsUtc: 'd MMM y' }} · {{ s.decisionBars }} decision
               bars, warm-up {{ s.warmupBars }} · loaded
-              {{ s.loadedAtUtc | date: 'd MMM y HH:mm' : 'UTC' }}
+              {{ s.loadedAtUtc | rsUtc: 'd MMM y HH:mm' }}
             </p>
             @if (id) {
               <p class="small muted">
@@ -111,21 +144,46 @@ import type { RunDataset, StreamInputsReport } from '../../types/data.types';
             @if (cov) {
               <app-rs-feed-coverage [coverage]="cov" />
             } @else {
-              <p class="small muted">
+              <p class="small muted" data-testid="rs-rd-no-sessions">
                 Gaps {{ s.gaps }} (weekend {{ s.weekendGaps }}) — this snapshot predates per-session
                 coverage.
               </p>
             }
+            @if (!streams().length) {
+              @let inp = inputs(s);
+              @if (inp) {
+                <p class="small" data-testid="rs-rd-inputs">
+                  Also read: {{ inp.sideInputs.length }} side input(s) ·
+                  {{ inp.context.length }} context series · {{ inp.featureValues.length }} feature
+                  value check(s)
+                  @if (inp.contextExcludedRows) {
+                    · {{ inp.contextExcludedRows }} row(s) excluded for stale context
+                  }
+                  @if (inp.costUnavailableRows) {
+                    ·
+                    <span class="warn"
+                      >{{ inp.costUnavailableRows }} row(s) without a cost rate</span
+                    >
+                  }
+                  @if (inp.providerReads) {
+                    · {{ inp.providerReads }} provider read(s)
+                  }
+                </p>
+                @for (cc of inp.contextCoverage; track cc.symbol + cc.timeframe) {
+                  <app-rs-feed-coverage [coverage]="cc" />
+                }
+              }
+            }
             @if (notes.length) {
               <div class="banner" role="note" data-testid="rs-rd-corrections">
-                <strong>Correction notices</strong> — the data changed after an earlier snapshot of
-                it; runs on the old content cannot be replayed as traded.
+                <strong>Correction detected by the engine</strong> — the data changed after an
+                earlier snapshot of it (<code>data.correctionDetected</code>); nothing fitted on the
+                old content is reused, and runs on it cannot be replayed as traded.
                 <ul class="small">
                   @for (n of notes; track $index) {
                     <li>
                       @if (n.segment) {
-                        <strong>{{ n.segment }}</strong
-                        >:
+                        <strong>{{ n.segment }}</strong>:
                       }
                       {{ n.detail }}
                     </li>
@@ -133,6 +191,24 @@ import type { RunDataset, StreamInputsReport } from '../../types/data.types';
                 </ul>
               </div>
             }
+            <p class="small muted" data-testid="rs-rd-declare">
+              Corrections are detected by the engine only — nobody records one by hand. To declare a
+              known data problem (bad candles, leakage, a contaminated holdout), quarantine this
+              snapshot: it quarantines everything derived from it, and the quarantine is reviewed in
+              <a routerLink="/research-studio/governance">Research governance</a>.
+              @if (canQuarantine()) {
+                <button
+                  type="button"
+                  class="btn btn-sm btn-danger"
+                  [attr.data-testid]="'rs-rd-quarantine-' + s.id"
+                  (click)="askQuarantine(s)"
+                >
+                  Declare a data problem (quarantine snapshot #{{ s.id }})…
+                </button>
+              } @else {
+                Quarantining needs <code>studio.manage</code> — ask a research manager.
+              }
+            </p>
           </article>
         }
         @if (d.sideInputs.length) {
@@ -163,8 +239,8 @@ import type { RunDataset, StreamInputsReport } from '../../types/data.types';
                     <td>{{ x.revision }}</td>
                     <td>{{ x.factCount }}</td>
                     <td>
-                      {{ x.firstAvailableUtc | date: 'd MMM y HH:mm' : 'UTC' }} →
-                      {{ x.lastAvailableUtc | date: 'd MMM y HH:mm' : 'UTC' }}
+                      {{ x.firstAvailableUtc | rsUtc: 'd MMM y HH:mm' }} →
+                      {{ x.lastAvailableUtc | rsUtc: 'd MMM y HH:mm' }}
                     </td>
                     <td>
                       <code>{{ x.contentHash.slice(0, 12) }}</code>
@@ -181,8 +257,8 @@ import type { RunDataset, StreamInputsReport } from '../../types/data.types';
           <table class="tbl" data-testid="rs-rd-stream-keys">
             <caption>
               Streams of the run (data key
-              <code>{{ listDataKey()?.slice(0, 12) ?? '—' }}</code
-              >) — open the run in Runs &amp; results for each stream's full input report
+              <code>{{ listDataKey()?.slice(0, 12) ?? '—' }}</code>) — open the run in Runs &amp;
+              results for each stream's full input report
             </caption>
             <thead>
               <tr>
@@ -360,9 +436,7 @@ import type { RunDataset, StreamInputsReport } from '../../types/data.types';
             @if (st.instrumentEvents.length) {
               <ul class="small">
                 @for (ev of st.instrumentEvents; track $index) {
-                  <li>
-                    {{ ev.atUtc | date: 'd MMM y' : 'UTC' }} · {{ ev.kind }} · {{ ev.detail }}
-                  </li>
+                  <li>{{ ev.atUtc | rsUtc: 'd MMM y' }} · {{ ev.kind }} · {{ ev.detail }}</li>
                 }
               </ul>
             }
@@ -375,6 +449,31 @@ import type { RunDataset, StreamInputsReport } from '../../types/data.types';
         }
       }
     </section>
+    <app-rs-reason-dialog
+      [open]="!!pendingQuarantine()"
+      [title]="'Quarantine dataset snapshot #' + (pendingQuarantine()?.id ?? '')"
+      [message]="quarantineMessage()"
+      confirmLabel="Quarantine"
+      tone="danger"
+      [busy]="quarantineBusy()"
+      [error]="quarantineError()"
+      (confirmed)="sendQuarantine($event)"
+      (cancelled)="closeQuarantine()"
+    >
+      <label class="field">
+        <span>Cause</span>
+        <select
+          class="input"
+          [ngModel]="quarantineCause()"
+          (ngModelChange)="quarantineCause.set($event)"
+          data-testid="rs-rd-q-cause"
+        >
+          @for (c of causes; track c) {
+            <option [value]="c">{{ causeText[c] }}</option>
+          }
+        </select>
+      </label>
+    </app-rs-reason-dialog>
   `,
   styleUrl: '../data-tab/w34-panel.scss',
 })
@@ -389,7 +488,26 @@ export class RunDatasetComponent {
   readonly fmt = fmt;
   readonly identity = snapshotIdentity;
   readonly coverage = snapshotCoverage;
+  readonly inputs = snapshotInputs;
   readonly corrections = correctionNotices;
+
+  // ── Declaring a known data problem (plan §12: POST ops/quarantines, studio.manage) ──
+  private readonly ops = inject(StudioOpsApiService);
+  private readonly auth = inject(AuthService);
+  readonly canQuarantine = computed(() => this.auth.hasPermission('studio.manage'));
+  readonly causes = SNAPSHOT_QUARANTINE_CAUSES;
+  readonly causeText = QUARANTINE_CAUSE_TEXT;
+  readonly pendingQuarantine = signal<DatasetSnapshot | null>(null);
+  readonly quarantineCause = signal<SnapshotQuarantineCause>('badData');
+  readonly quarantineBusy = signal(false);
+  readonly quarantineError = signal<string | null>(null);
+  readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
+  readonly quarantineMessage = computed(() => {
+    const s = this.pendingQuarantine();
+    return s
+      ? `Quarantines the CONTENT of ${s.symbol} ${s.timeframe} (hash ${s.contentHash.slice(0, 12)}) and everything derived from it in this organisation — runs, trials (no reuse, release or qualification), releases, active binding revisions (alerted: roll them back) and spent holdouts. Reports stay readable. It is reviewed — cleared or confirmed — in Research governance.`
+      : '';
+  });
 
   /**
    * The full per-stream input reports come with the run the page has open (its summary); otherwise the runs list's
@@ -417,6 +535,43 @@ export class RunDatasetComponent {
         if (pickId !== null) this.pick(pickId);
       });
     });
+  }
+
+  askQuarantine(s: DatasetSnapshot): void {
+    this.quarantineCause.set('badData');
+    this.quarantineError.set(null);
+    this.pendingQuarantine.set(s);
+  }
+
+  closeQuarantine(): void {
+    if (this.quarantineBusy()) return;
+    this.pendingQuarantine.set(null);
+  }
+
+  sendQuarantine(reason: string): void {
+    const s = this.pendingQuarantine();
+    if (!s || this.quarantineBusy()) return;
+    this.quarantineBusy.set(true);
+    this.quarantineError.set(null);
+    this.ops
+      .quarantineSnapshot({ snapshotId: s.id, cause: this.quarantineCause(), reason })
+      .subscribe({
+        next: (r) => {
+          this.quarantineBusy.set(false);
+          const out = quarantineOutcome(r);
+          if (out.kind === 'refused') {
+            this.quarantineError.set(out.text);
+            return;
+          }
+          this.pendingQuarantine.set(null);
+          this.notice.set({ tone: 'warn', text: out.text });
+          if (out.kind === 'quarantined') this.load();
+        },
+        error: (e: unknown) => {
+          this.quarantineBusy.set(false);
+          this.quarantineError.set(writeFailure(e, 'The quarantine was refused.').message);
+        },
+      });
   }
 
   pick(id: number | null): void {

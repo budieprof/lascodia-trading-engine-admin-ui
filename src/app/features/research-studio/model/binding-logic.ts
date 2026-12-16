@@ -14,6 +14,7 @@ import type {
   ReplicaState,
   ResearchBinding,
 } from '../types/deploy.types';
+import { countText, engineUtcMs } from './studio-format';
 
 /** `ModelBindings.AliasName`: lower-case letters, digits, '.', '_' or '-' (1–64, starting with a letter or digit). */
 export const BINDING_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -92,7 +93,11 @@ export function outputsText(outputs: Record<string, string> | null | undefined):
 
 export interface BindingFormInput {
   alias: string;
-  scope: 'org' | 'strategy';
+  /**
+   * '' = not chosen yet. The form never defaults to the WIDEST scope (the organisation: every strategy calling the
+   * alias): it starts at one strategy when a strategy is in context, otherwise it asks (review 2026-12-16).
+   */
+  scope: '' | 'org' | 'strategy';
   strategyId: string;
   trialId: string;
   symbol: string;
@@ -108,6 +113,10 @@ export function bindingFormProblems(f: BindingFormInput): string[] {
   if (!BINDING_NAME.test(f.alias.trim()))
     p.push(
       "Alias: 1–64 lower-case letters, digits, '.', '_' or '-', starting with a letter or digit.",
+    );
+  if (f.scope !== 'org' && f.scope !== 'strategy')
+    p.push(
+      'Choose a scope: one strategy (only that strategy reads it) or the whole organisation (every strategy calling the alias).',
     );
   if (f.scope === 'strategy' && !positiveInt(f.strategyId))
     p.push('Strategy scope needs a strategy id.');
@@ -150,8 +159,8 @@ export function revisionIntervals(
   const out: Record<'Paper' | 'Live', RevisionInterval[]> = { Paper: [], Live: [] };
   for (const r of revisions) {
     const phase = r.phase === 'Live' ? 'Live' : 'Paper';
-    const from = r.effectiveFromUtc ? Date.parse(r.effectiveFromUtc) : null;
-    const to = r.effectiveToUtc ? Date.parse(r.effectiveToUtc) : null;
+    const from = r.effectiveFromUtc ? (engineUtcMs(r.effectiveFromUtc) ?? NaN) : null;
+    const to = r.effectiveToUtc ? (engineUtcMs(r.effectiveToUtc) ?? NaN) : null;
     out[phase].push({
       revision: r,
       phase,
@@ -239,6 +248,29 @@ export interface GateRow {
   detail: string;
 }
 
+/**
+ * An evidence problem in words that hold at every count. The engine writes "0 shadow decisions recorded; 48 needed."
+ * and, with nothing recorded, "coverage 0.0 % < 95 % (the rest abstained — see the score log)" — there is no "rest"
+ * when there are no decisions (review 2026-12-16), and "1 shadow decisions" is not English. A problem that is not one
+ * of these is returned verbatim. `decisions` is the report's decision count (`ShadowReport` / `PaperReport`).
+ */
+export function evidenceProblemText(problem: string, decisions?: number | null): string {
+  const prefix = /^(Shadow|Paper): /.exec(problem)?.[0] ?? '';
+  const body = problem.slice(prefix.length);
+  const count = /^(\d+) (shadow|paper) decisions? recorded; (\d+) needed\.?$/i.exec(body);
+  if (count) {
+    const n = Number(count[1]);
+    const kind = count[2].toLowerCase();
+    const recorded =
+      n === 0 ? `no ${kind} decisions yet` : `${n} ${kind} decision${n === 1 ? '' : 's'} recorded`;
+    return `${prefix}${recorded}; ${count[3]} needed.`;
+  }
+  const coverage = /^(paper )?coverage .*?<\s*(\d+(?:[.,]\d+)?\s*%)/i.exec(body);
+  if (coverage && decisions === 0)
+    return `${prefix}${coverage[1] ? 'paper ' : ''}coverage: nothing to measure yet — no decisions recorded (≥ ${coverage[2].replace(/\s+%/, '%')} of them must be scored).`;
+  return problem;
+}
+
 /** The gates of a qualification record in order: contract/refusals, shadow, paper, platform lifecycle. */
 export function qualificationGates(rec: QualificationRecord | null | undefined): GateRow[] {
   if (!rec) return [];
@@ -247,13 +279,23 @@ export function qualificationGates(rec: QualificationRecord | null | undefined):
   const contract = refusals.filter(
     (r) => !/^(Shadow|Paper|Platform lifecycle|Strategy lifecycle)/i.test(r),
   );
-  rows.push({
-    gate: 'Contract',
-    verdict: contract.length ? 'fail' : 'pass',
-    detail: contract.length
-      ? contract.join(' ')
-      : 'Symbol, timeframe, target and runtime match the binding.',
-  });
+  rows.push(
+    rec.kind === 'preview'
+      ? {
+          // The evidence preview runs only the evidence gates; claiming "Passed" here would be a guess.
+          gate: 'Contract',
+          verdict: 'info',
+          detail:
+            'Not checked by the preview: symbol, timeframe, target and runtime are checked when you qualify.',
+        }
+      : {
+          gate: 'Contract',
+          verdict: contract.length ? 'fail' : 'pass',
+          detail: contract.length
+            ? contract.join(' ')
+            : 'Symbol, timeframe, target and runtime match the binding.',
+        },
+  );
   const sh = rec.shadow;
   rows.push(
     sh
@@ -261,8 +303,8 @@ export function qualificationGates(rec: QualificationRecord | null | undefined):
           gate: 'Shadow gate',
           verdict: sh.verdict === 'Pass' ? 'pass' : 'fail',
           detail: sh.problems.length
-            ? sh.problems.join(' ')
-            : `${sh.decisions} decisions, verdict ${sh.verdict}.`,
+            ? sh.problems.map((p) => evidenceProblemText(p, sh.decisions)).join(' ')
+            : `${countText(sh.decisions, 'decision', undefined, 'no decisions')}, verdict ${sh.verdict}.`,
         }
       : { gate: 'Shadow gate', verdict: 'absent', detail: 'No shadow evidence in the record.' },
   );
@@ -273,7 +315,9 @@ export function qualificationGates(rec: QualificationRecord | null | undefined):
             gate: 'Paper gate',
             verdict: rec.paper.verdict === 'Pass' ? 'pass' : 'fail',
             detail: rec.paper.problems.length
-              ? rec.paper.problems.join(' ')
+              ? rec.paper.problems
+                  .map((p) => evidenceProblemText(p, rec.paper?.decisions))
+                  .join(' ')
               : `${rec.paper.days.toFixed(1)} days on paper, verdict ${rec.paper.verdict}.`,
           }
         : {

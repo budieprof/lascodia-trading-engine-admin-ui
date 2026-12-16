@@ -6,7 +6,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 
 import { AuthService } from '@core/auth/auth.service';
@@ -22,7 +22,13 @@ import {
   writeFailure,
   type PanelState,
 } from '../../model/panel-state';
-import { elapsedText, pseudonymProblem, taskTone } from '../../model/ops-logic';
+import {
+  elapsedText,
+  pseudonymProblem,
+  sessionTotalText,
+  taskTone,
+  withinTargetText,
+} from '../../model/ops-logic';
 import { StudioOpsApiService } from '../../services/studio-ops-api.service';
 import {
   USABILITY_MARKS,
@@ -32,6 +38,7 @@ import {
   type UsabilitySessionSummary,
 } from '../../types/ops.types';
 import type { PagedData } from '@core/api/api.types';
+import { StudioUtcPipe } from '../../components/studio-pipes';
 
 const MARK_LABEL: Record<UsabilityMark, string> = {
   started: 'Started',
@@ -63,7 +70,7 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
+    StudioUtcPipe,
     FormsModule,
     PageHeaderComponent,
     RefreshButtonComponent,
@@ -238,7 +245,7 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
                 <td>{{ x.tasksMarkedCompleted }} / {{ tasks.length }}</td>
                 <td>{{ x.marks }}</td>
                 <td>{{ x.mistakes }}</td>
-                <td>{{ x.startedAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} · {{ x.startedBy }}</td>
+                <td>{{ x.startedAtUtc | rsUtc: 'd MMM y, HH:mm' }} · {{ x.startedBy }}</td>
                 <td>
                   <button
                     type="button"
@@ -369,15 +376,17 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
             <dt>Assistive technology</dt>
             <dd>{{ r.assistiveTechnology ?? 'none stated' }}</dd>
             <dt>Started</dt>
-            <dd>{{ r.startedAtUtc | date: 'd MMM y, HH:mm:ss' }}</dd>
+            <dd>{{ r.startedAtUtc | rsUtc: 'd MMM y, HH:mm:ss' }}</dd>
             <dt>Ended</dt>
-            <dd>{{ r.endedAtUtc ? (r.endedAtUtc | date: 'd MMM y, HH:mm:ss') : 'in progress' }}</dd>
+            <dd>
+              {{ r.endedAtUtc ? (r.endedAtUtc | rsUtc: 'd MMM y, HH:mm:ss') : 'in progress' }}
+            </dd>
             <dt>Completed</dt>
             <dd data-testid="rs-us-completed">{{ r.completed }} of {{ r.tasks.length }} task(s)</dd>
             <dt>Mistakes</dt>
             <dd>{{ r.mistakes }}</dd>
             <dt>Total time</dt>
-            <dd>{{ r.totalSeconds !== null ? (r.totalSeconds / 60).toFixed(1) + ' min' : '—' }}</dd>
+            <dd>{{ sessionTotalText(r.totalSeconds) }}</dd>
           </dl>
           <div class="tbl-wrap">
             <table class="tbl">
@@ -402,7 +411,7 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
                     <th scope="row">{{ t.title }}</th>
                     <td [class]="taskTone(t)">{{ t.status }}</td>
                     <td>{{ elapsedText(t) }}</td>
-                    <td>{{ t.status === 'completed' ? (t.withinTarget ? 'yes' : 'no') : '—' }}</td>
+                    <td>{{ withinTargetText(t) }}</td>
                     <td>{{ t.completedBy ?? '—' }}</td>
                     <td>{{ t.mistakes }}</td>
                     <td>{{ t.assists }}</td>
@@ -462,6 +471,8 @@ export class UsabilityPageComponent implements OnInit {
   readonly marks = USABILITY_MARKS;
   readonly markLabel = MARK_LABEL;
   readonly elapsedText = elapsedText;
+  readonly withinTargetText = withinTargetText;
+  readonly sessionTotalText = sessionTotalText;
   readonly taskTone = taskTone;
 
   readonly participant = signal('');

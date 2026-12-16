@@ -4,6 +4,7 @@
  * source of entry, barriers, ATR, resolution bar, path, costs and per-input availability — nothing is reconstructed.
  */
 import type { StudioTiming, TargetInputAvailability, TargetTrace } from '../types/data.types';
+import { engineUtcMs } from './studio-format';
 
 export type TraceStatus = 'idle' | 'loading' | 'engine' | 'unavailable';
 
@@ -12,8 +13,8 @@ export function traceForDecision(
   rows: readonly TargetTrace[] | null | undefined,
   decisionUtc: string,
 ): TargetTrace | null {
-  const ms = Date.parse(decisionUtc);
-  return rows?.find((r) => Date.parse(r.anchorUtc) === ms) ?? null;
+  const ms = engineUtcMs(decisionUtc) ?? NaN;
+  return rows?.find((r) => (engineUtcMs(r.anchorUtc) ?? NaN) === ms) ?? null;
 }
 
 /** Why no trace is shown, in one sentence (never a fallback: the inspector shows the preview's outcome only). */
@@ -44,7 +45,9 @@ export function inputUsable(i: TargetInputAvailability): boolean {
 
 /** True when the input became available after the decision — never expected (the engine lists none); flagged loudly. */
 export function availableAfterDecision(i: TargetInputAvailability, decisionUtc: string): boolean {
-  return !!i.availableAtUtc && Date.parse(i.availableAtUtc) > Date.parse(decisionUtc);
+  return (
+    !!i.availableAtUtc && (engineUtcMs(i.availableAtUtc) ?? NaN) > (engineUtcMs(decisionUtc) ?? NaN)
+  );
 }
 
 /** The over-budget sentence for a §5 timing (null when within budget). */

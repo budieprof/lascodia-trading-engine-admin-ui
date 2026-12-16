@@ -33,11 +33,7 @@
         </dd>
         <dt>Newest worker report</dt>
         <dd>
-          {{
-            p.newestReportUtc
-              ? (p.newestReportUtc | date: 'd MMM y, HH:mm:ss' : 'UTC') + ' UTC'
-              : 'never'
-          }}
+          {{ p.newestReportUtc ? (p.newestReportUtc | rsUtc: 'd MMM y, HH:mm:ss') : 'never' }}
           @if (poolStale()) {
             <span class="badge badge--warn" data-testid="rs-pool-stale"
               >stale (older than {{ p.staleAfterSeconds }} s)</span
@@ -219,12 +215,11 @@
   <section class="panel" aria-labelledby="rs-models-l-title" data-testid="rs-models-learners">
     <h3 id="rs-models-l-title">Learners: preprocessing and search</h3>
     <p class="muted small">
-      This study’s task is <strong>{{ task() }}</strong
-      >. Preprocessing is fitted on each fold’s FIT rows only and frozen into the fold’s pipeline (a
-      release applies it too). Grid / random searches expand into variants scored on the outer test
-      folds (exploratory); halving / tpe stay ONE candidate whose proposals are scored on inner
-      chronological folds of the fit rows only. Parameters and search values are edited in the Study
-      tab.
+      This study’s task is <strong>{{ task() }}</strong>. Preprocessing is fitted on each fold’s FIT
+      rows only and frozen into the fold’s pipeline (a release applies it too). Grid / random
+      searches expand into variants scored on the outer test folds (exploratory); halving / tpe stay
+      ONE candidate whose proposals are scored on inner chronological folds of the fit rows only.
+      Parameters and search values are edited in the Study tab.
     </p>
     @if (!m.learnersRepresentable) {
       <p class="note note--warn">
@@ -673,11 +668,13 @@
             <tr>
               <th scope="col">Run</th>
               <th scope="col">Status</th>
-              <th scope="col">Estimated</th>
+              <th scope="col">Estimated time</th>
               <th scope="col">Wall</th>
               <th scope="col">CPU</th>
+              <th scope="col">Actual ÷ estimate (time)</th>
+              <th scope="col">Estimated memory</th>
               <th scope="col">Peak memory</th>
-              <th scope="col">Actual ÷ estimate</th>
+              <th scope="col">Actual ÷ estimate (memory)</th>
             </tr>
           </thead>
           <tbody>
@@ -692,8 +689,17 @@
                 <td>{{ m.estimated }}</td>
                 <td>{{ m.wall }}</td>
                 <td>{{ m.cpu }}</td>
-                <td>{{ m.peak }}</td>
                 <td>{{ m.ratio }}</td>
+                <td>
+                  {{ m.estimatedMemory }}
+                  @if (m.memoryBasis; as b) {
+                    <br /><span class="muted small" data-testid="rs-measured-memory-basis">{{
+                      b
+                    }}</span>
+                  }
+                </td>
+                <td>{{ m.peak }}</td>
+                <td>{{ m.memoryRatio }}</td>
               </tr>
             }
           </tbody>

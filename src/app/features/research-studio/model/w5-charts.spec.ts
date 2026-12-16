@@ -154,9 +154,9 @@ describe('search history chart', () => {
   it('orders proposals by fold, rung, sequence and separates winners and failures', () => {
     const o = searchHistoryChart(SESSION)!;
     expect((o as { xAxis: { data: string[] } }).xAxis.data).toEqual([
-      'f0 r0 #1',
-      'f0 r1 #2',
-      'f1 r0 #2',
+      'f1 r0 #1',
+      'f1 r1 #2',
+      'f2 r0 #2',
     ]);
     expect(byName(o, 'Scored').data).toEqual([[0, 0.61]]);
     expect(byName(o, 'Winner').data).toEqual([[2, 0.52]]);

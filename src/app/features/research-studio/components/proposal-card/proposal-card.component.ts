@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { DatePipe, DecimalPipe, PercentPipe } from '@angular/common';
+import { DecimalPipe, PercentPipe } from '@angular/common';
 
 import { GOVERNANCE_STYLES } from '../governance-styles';
 import { DiffViewComponent } from '../diff-view/diff-view.component';
@@ -10,6 +10,9 @@ import {
   type AcceptOffer,
 } from '../../model/governance';
 import type { ResearchProposal } from '../../types/governance.types';
+import { StudioUtcPipe } from '../studio-pipes';
+import { personText, revisionByIdText } from '../../model/studio-format';
+import type { ResearchStudyRevisionSummary } from '../../research-studio.types';
 
 /**
  * One proposed experiment as an APPROVAL CARD (the assistant's — or a schedule's, or a person's — only Studio write):
@@ -21,7 +24,7 @@ import type { ResearchProposal } from '../../types/governance.types';
   selector: 'app-rs-proposal-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, PercentPipe, DiffViewComponent],
+  imports: [StudioUtcPipe, DecimalPipe, PercentPipe, DiffViewComponent],
   template: `
     @let p = proposal();
     @let b = budget();
@@ -52,8 +55,11 @@ import type { ResearchProposal } from '../../types/governance.types';
           <dt>Proposed by</dt>
           <dd>
             {{ p.initiatedBy }}
-            @if (p.onBehalfOfAdminUserId) {
-              (on behalf of user #{{ p.onBehalfOfAdminUserId }})
+            @if (p.onBehalfOfAdminUserId || p.onBehalfOfDisplayName) {
+              (on behalf of
+              <span data-testid="rs-proposal-on-behalf">{{
+                personText(p.onBehalfOfDisplayName, p.onBehalfOfAdminUserId)
+              }}</span>)
             }
             @if (p.scheduleId) {
               · schedule #{{ p.scheduleId }}
@@ -66,15 +72,17 @@ import type { ResearchProposal } from '../../types/governance.types';
         </div>
         <div>
           <dt>Base</dt>
-          <dd>{{ p.baseRevisionId ? 'revision id ' + p.baseRevisionId : 'the draft' }}</dd>
+          <dd data-testid="rs-proposal-base">
+            {{ p.baseRevisionId ? revisionText(p.baseRevisionId) : 'the draft' }}
+          </dd>
         </div>
         <div>
           <dt>Created</dt>
-          <dd>{{ p.createdAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC</dd>
+          <dd>{{ p.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }}</dd>
         </div>
         <div>
           <dt>{{ phase() === 'open' ? 'Expires' : 'Expiry' }}</dt>
-          <dd>{{ p.expiresAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC</dd>
+          <dd>{{ p.expiresAtUtc | rsUtc: 'd MMM y, HH:mm' }}</dd>
         </div>
         <div>
           <dt>Run</dt>
@@ -167,7 +175,7 @@ import type { ResearchProposal } from '../../types/governance.types';
       </details>
       @if (p.decidedBy) {
         <p class="small">
-          Decided by {{ p.decidedBy }} · {{ p.decidedAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }}
+          Decided by {{ p.decidedBy }} · {{ p.decidedAtUtc | rsUtc: 'd MMM y, HH:mm' }}
           @if (p.decisionNote) {
             — {{ p.decisionNote }}
           }
@@ -176,7 +184,7 @@ import type { ResearchProposal } from '../../types/governance.types';
       @if (p.revisionId || p.runId) {
         <p class="small">
           @if (p.revisionId) {
-            Revision id {{ p.revisionId }} frozen.
+            {{ capitalise(revisionText(p.revisionId)) }} frozen.
           }
           @if (p.runId) {
             <button type="button" class="link" (click)="openRun.emit(p.runId)">
@@ -248,6 +256,16 @@ export class ProposalCardComponent {
   readonly accept = output<ResearchProposal>();
   readonly reject = output<ResearchProposal>();
   readonly openRun = output<number>();
+  /** The study's revisions: the proposal names its base (and frozen) revision by id; the card shows the number. */
+  readonly revisions = input<readonly ResearchStudyRevisionSummary[]>([]);
+
+  readonly personText = personText;
+  revisionText(id: number): string {
+    return revisionByIdText(this.revisions(), id);
+  }
+  capitalise(s: string): string {
+    return s ? s[0].toUpperCase() + s.slice(1) : s;
+  }
 
   readonly phase = computed(() => proposalPhase(this.proposal()));
   readonly budget = computed(() => proposalBudget(this.proposal()));

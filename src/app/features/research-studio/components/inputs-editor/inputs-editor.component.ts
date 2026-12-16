@@ -168,7 +168,10 @@ import { TIMEFRAMES } from '../../model/study-schema';
                 class="input"
                 [value]="c.symbol"
                 list="rs-in-symbols"
+                autocomplete="off"
+                aria-describedby="rs-in-symbols-status"
                 [readOnly]="locked()"
+                (input)="symbolQuery.emit($any($event.target).value)"
                 (change)="
                   setItem(
                     ctxPath,
@@ -350,13 +353,17 @@ import { TIMEFRAMES } from '../../model/study-schema';
                 class="input"
                 [value]="s.field ?? ''"
                 [disabled]="locked()"
+                [attr.aria-describedby]="s.field ? 'rs-in-field-desc-' + i : null"
+                [attr.data-testid]="'rs-in-field-' + i"
                 (change)="
                   setItem(sidePath, i, 'field', $any($event.target).value, 'Set a side input field')
                 "
               >
                 <option value="">— choose —</option>
                 @for (f of fieldsFor(s.kind); track f) {
-                  <option [selected]="(s.field ?? '') === f" [value]="f">{{ f }}</option>
+                  <option [selected]="(s.field ?? '') === f" [value]="f">
+                    {{ fieldLabel(s.kind, f) }}
+                  </option>
                 }
                 @if (s.field && !fieldsFor(s.kind).includes(s.field)) {
                   <option [value]="s.field">{{ s.field }} (not in the catalogue)</option>
@@ -382,7 +389,12 @@ import { TIMEFRAMES } from '../../model/study-schema';
                 >
                   <option value="">any</option>
                   @for (c of countries(); track c) {
-                    <option [selected]="(s.country ?? '') === c" [value]="c">{{ c }}</option>
+                    <option [selected]="(s.country ?? '') === c" [value]="c">
+                      {{ countryLabel(c) }}
+                    </option>
+                  }
+                  @if (s.country && !countries().includes(s.country)) {
+                    <option [value]="s.country">{{ s.country }} (not in the catalogue)</option>
                   }
                 </select>
               </label>
@@ -427,7 +439,10 @@ import { TIMEFRAMES } from '../../model/study-schema';
                   class="input"
                   [value]="s.symbol ?? ''"
                   list="rs-in-symbols"
+                  autocomplete="off"
+                  aria-describedby="rs-in-symbols-status"
                   [readOnly]="locked()"
+                  (input)="symbolQuery.emit($any($event.target).value)"
                   (change)="
                     setItem(
                       sidePath,
@@ -513,6 +528,18 @@ import { TIMEFRAMES } from '../../model/study-schema';
               </button>
             }
           </div>
+          @if (s.field) {
+            <p
+              class="note small"
+              [id]="'rs-in-field-desc-' + i"
+              [attr.data-testid]="'rs-in-field-desc-' + i"
+            >
+              <strong>{{ s.field }}</strong> —
+              {{
+                fieldDescription(s.kind, s.field) ?? 'the engine has no description of this field.'
+              }}
+            </p>
+          }
           @if (revisionRefusal() === i) {
             <p class="problems" role="alert">{{ revisionText }}</p>
           }
@@ -546,11 +573,20 @@ import { TIMEFRAMES } from '../../model/study-schema';
           </button>
         </div>
       }
-      <datalist id="rs-in-symbols">
+      <datalist id="rs-in-symbols" data-testid="rs-in-symbols">
         @for (s of symbols(); track s) {
           <option [value]="s"></option>
         }
       </datalist>
+      <p
+        id="rs-in-symbols-status"
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        data-testid="rs-in-symbols-status"
+      >
+        {{ symbolSearchStatus() }}
+      </p>
     </section>
   `,
   styleUrl: '../data-tab/w34-panel.scss',
@@ -561,8 +597,19 @@ export class InputsEditorComponent {
   /** `target-catalog` → `sideInputFields` (kind → fields); null while it loads. */
   readonly sideInputFields = input<Readonly<Record<string, readonly string[]>> | null>(null);
   readonly sideInputKinds = input<readonly string[] | null>(null);
+  /** `target-catalog` → `sideInputFieldDescriptions` (kind → field → words); null on older engines. */
+  readonly sideInputFieldDescriptions = input<Readonly<
+    Record<string, Readonly<Record<string, string>>>
+  > | null>(null);
   readonly countries = input<readonly string[]>([]);
+  /** `target-catalog` → `economicCountryNames` (code → "United States (USD)"); null on older engines. */
+  readonly countryNames = input<Readonly<Record<string, string>> | null>(null);
+  /** Symbol suggestions, searched by the engine (the Data tab answers `symbolQuery`). */
   readonly symbols = input<readonly string[]>([]);
+  /** One sentence about the latest symbol search, announced to assistive technology. */
+  readonly symbolSearchStatus = input('');
+  /** What the person types into a symbol field (the Data tab searches the engine, debounced). */
+  readonly symbolQuery = output<string>();
   readonly edit = output<VisualEdit>();
 
   readonly maxContext = MAX_CONTEXT_SERIES;
@@ -605,6 +652,22 @@ export class InputsEditorComponent {
 
   fieldsFor(kind: string): readonly string[] {
     return this.sideInputFields()?.[kind] ?? [];
+  }
+
+  fieldDescription(kind: string, field: string): string | null {
+    return this.sideInputFieldDescriptions()?.[kind]?.[field] ?? null;
+  }
+
+  /** "NFP — Non Farm Payrolls (monthly change, thousands)"; the bare code when the engine sent no description. */
+  fieldLabel(kind: string, field: string): string {
+    const d = this.fieldDescription(kind, field);
+    return d ? `${field} — ${d}` : field;
+  }
+
+  /** "US — United States (USD)"; the bare code when the engine sent no name. */
+  countryLabel(code: string): string {
+    const n = this.countryNames()?.[code];
+    return n ? `${code} — ${n}` : code;
   }
 
   private apply(fn: (text: string) => string, label: string): void {

@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 
 import { AuthService } from '@core/auth/auth.service';
@@ -47,6 +47,7 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
 import { ManifestViewComponent } from '../manifest-view/manifest-view.component';
 import { ModelImportComponent } from '../model-import/model-import.component';
 import { CustomTrainerComponent } from '../custom-trainer/custom-trainer.component';
+import { StudioUtcPipe } from '../studio-pipes';
 
 /**
  * The study's Notebooks tab (W9): the organisation's notebook quotas, the person's sessions of this study with their
@@ -59,7 +60,7 @@ import { CustomTrainerComponent } from '../custom-trainer/custom-trainer.compone
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
+    StudioUtcPipe,
     FormsModule,
     PanelStateComponent,
     ManifestViewComponent,
@@ -155,7 +156,7 @@ import { CustomTrainerComponent } from '../custom-trainer/custom-trainer.compone
                     #{{ s.id }}
                   </button>
                   <span
-                    >{{ s.status }} · {{ s.image }} · {{ s.requestedAtUtc | date: 'd MMM, HH:mm' }}
+                    >{{ s.status }} · {{ s.image }} · {{ s.requestedAtUtc | rsUtc: 'd MMM, HH:mm' }}
                     @if (s.researchStudyId !== studyId()) {
                       · <span class="muted">study {{ s.researchStudyId ?? 'none' }}</span>
                     }
@@ -257,15 +258,14 @@ import { CustomTrainerComponent } from '../custom-trainer/custom-trainer.compone
                     <code [title]="i.contentHash">{{ i.contentHash.slice(0, 16) }}…</code>
                   </td>
                   <td>{{ formatBytes(i.sizeBytes) }}</td>
-                  <td>{{ i.importedAtUtc | date: 'd MMM, HH:mm' }} · {{ i.importedBy }}</td>
+                  <td>{{ i.importedAtUtc | rsUtc: 'd MMM, HH:mm' }} · {{ i.importedBy }}</td>
                   <td>
                     <details>
                       <summary>record</summary>
                       <ul class="plain small">
                         @for (v of verification(i); track v.check) {
                           <li [class.ok]="v.passed === true" [class.bad]="v.passed === false">
-                            <strong>{{ v.check }}</strong
-                            >: {{ v.detail }}
+                            <strong>{{ v.check }}</strong>: {{ v.detail }}
                           </li>
                         } @empty {
                           <li class="muted">no verification record</li>

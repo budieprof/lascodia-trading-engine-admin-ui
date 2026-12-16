@@ -152,7 +152,7 @@ import type {
             [value]="staged().atrPeriod ?? ''"
             placeholder="14"
             [readOnly]="locked()"
-            (change)="set('atrPeriod', num($any($event.target).value))"
+            (input)="setNum('atrPeriod', $event)"
           />
         </label>
         <label class="field"
@@ -165,7 +165,7 @@ import type {
             [value]="staged().horizonBars ?? ''"
             placeholder="24"
             [readOnly]="locked()"
-            (change)="set('horizonBars', num($any($event.target).value))"
+            (input)="setNum('horizonBars', $event)"
             data-testid="rs-te-horizon"
           />
         </label>
@@ -180,7 +180,7 @@ import type {
               [value]="staged().profitAtr ?? ''"
               placeholder="2"
               [readOnly]="locked()"
-              (change)="set('profitAtr', num($any($event.target).value))"
+              (input)="setNum('profitAtr', $event)"
             />
           </label>
         }
@@ -195,7 +195,7 @@ import type {
               [value]="staged().stopAtr ?? ''"
               placeholder="1"
               [readOnly]="locked()"
-              (change)="set('stopAtr', num($any($event.target).value))"
+              (input)="setNum('stopAtr', $event)"
             />
           </label>
         }
@@ -209,7 +209,7 @@ import type {
               step="0.1"
               [value]="staged().returnAtr ?? ''"
               [readOnly]="locked()"
-              (change)="set('returnAtr', num($any($event.target).value))"
+              (input)="setNum('returnAtr', $event)"
             />
           </label>
         }
@@ -237,7 +237,7 @@ import type {
               step="0.01"
               [value]="valueThreshold() ?? ''"
               [readOnly]="locked()"
-              (change)="valueThreshold.set(num($any($event.target).value))"
+              (input)="setValueThreshold($event)"
               data-testid="rs-te-value-threshold"
             />
           </label>
@@ -252,7 +252,7 @@ import type {
             spellcheck="false"
             [value]="staged().expression ?? ''"
             [readOnly]="locked()"
-            (change)="set('expression', $any($event.target).value)"
+            (input)="set('expression', $any($event.target).value)"
             data-testid="rs-te-expression"
           ></textarea>
         </label>
@@ -342,7 +342,7 @@ import type {
                   maxlength="40"
                   [value]="cm['0'] ?? ''"
                   [readOnly]="locked()"
-                  (change)="setClass('0', $any($event.target).value)"
+                  (input)="setClass('0', $any($event.target).value)"
               /></label>
               <label class="field"
                 ><span>1 (event)</span
@@ -351,7 +351,7 @@ import type {
                   maxlength="40"
                   [value]="cm['1'] ?? ''"
                   [readOnly]="locked()"
-                  (change)="setClass('1', $any($event.target).value)"
+                  (input)="setClass('1', $any($event.target).value)"
               /></label>
             </div>
           } @else if (family()?.defaultClassMap; as d) {
@@ -577,6 +577,22 @@ export class TargetEditorComponent {
     if (this.task() === 'binary') this.valueThreshold.set(null);
   }
 
+  /**
+   * Number fields update the staged target on EVERY keystroke (review 2026-12-16: on `change` the model only moved on
+   * blur, so the first click on "Save target only" landed while it was still disabled and was lost). While the typed
+   * text is not a number yet (`badInput`, e.g. "1e"), the last good value stays — a half-typed entry never clears
+   * the field.
+   */
+  setNum(key: keyof StudyTargetDoc, e: Event): void {
+    const v = typedNumber(e, this.num);
+    if (v !== undefined) this.set(key, v);
+  }
+
+  setValueThreshold(e: Event): void {
+    const v = typedNumber(e, this.num);
+    if (v !== undefined) this.valueThreshold.set(v);
+  }
+
   set(key: keyof StudyTargetDoc, value: unknown): void {
     this.staged.update((t) => ({ ...t, [key]: value === '' ? null : value }));
   }
@@ -688,4 +704,14 @@ export class TargetEditorComponent {
         error: (e: unknown) => this.preview.set(failureState(e, 'The preview failed.')),
       });
   }
+}
+
+/** A number input's value as typed: `undefined` while the browser holds text that is not a number yet. */
+export function typedNumber(
+  e: Event,
+  parse: (raw: string) => number | null,
+): number | null | undefined {
+  const el = e.target as HTMLInputElement | null;
+  if (!el || el.validity?.badInput) return undefined;
+  return parse(el.value);
 }

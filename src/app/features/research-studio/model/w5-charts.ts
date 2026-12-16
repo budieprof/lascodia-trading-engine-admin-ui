@@ -13,6 +13,7 @@ import type {
   SignificanceReport,
   ThresholdPoint,
 } from '../types/models.types';
+import { foldNumber } from './studio-format';
 
 export interface ChartOpts {
   /** False under `prefers-reduced-motion: reduce`. */
@@ -49,7 +50,7 @@ export function searchHistoryChart(
     (a, b) => a.fold - b.fold || a.rung - b.rung || a.sequence - b.sequence,
   );
   if (!ps.length) return null;
-  const labels = ps.map((p) => `f${p.fold} r${p.rung} #${p.sequence}`);
+  const labels = ps.map((p) => `f${foldNumber(p.fold)} r${p.rung} #${p.sequence}`);
   const scores = ps.map((p) => p.score).filter(finite);
   const floor = scores.length ? Math.min(...scores) : 0;
   const scored: [number, number][] = [];
@@ -301,8 +302,9 @@ export function decayChart(d: DecayReport, o: ChartOpts = {}): EChartsOption | n
     animation: o.animate !== false,
     tooltip: { trigger: 'axis' },
     legend: { data: ['Per fold', `Rolling (${d.rollingWindowRows} rows)`] },
+    useUTC: true,
     grid: { left: 60, right: 20, top: 40, bottom: 40 },
-    xAxis: { type: 'time' },
+    xAxis: { type: 'time', name: 'UTC' },
     yAxis: { type: 'value', name: 'Brier skill', scale: true },
     series: [
       {

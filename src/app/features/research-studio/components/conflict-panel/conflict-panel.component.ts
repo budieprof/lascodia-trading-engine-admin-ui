@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 
 import type { DraftConflictState } from '../../model/draft-conflict';
 import { DiffViewComponent } from '../diff-view/diff-view.component';
+import { StudioUtcPipe } from '../studio-pipes';
 
 export type ConflictChoice = 'merged' | 'mine' | 'theirs';
 
@@ -27,7 +27,7 @@ const CAUSE: Record<DraftConflictState['cause'], string> = {
   selector: 'app-rs-conflict-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DiffViewComponent],
+  imports: [StudioUtcPipe, DiffViewComponent],
   template: `
     @let c = conflict();
     <section class="conflict" role="region" aria-labelledby="rs-conflict-title">
@@ -39,7 +39,7 @@ const CAUSE: Record<DraftConflictState['cause'], string> = {
           by {{ c.theirsBy }}
         }
         @if (c.theirsAtUtc) {
-          at {{ c.theirsAtUtc | date: 'd MMM, HH:mm:ss' }}
+          at {{ c.theirsAtUtc | rsUtc: 'd MMM, HH:mm:ss' }}
         }
         . Both versions are kept as copies under History until you choose.
       </p>

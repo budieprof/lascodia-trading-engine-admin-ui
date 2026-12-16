@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
 
@@ -31,6 +31,7 @@ import type {
   ResearchInspection,
   ResearchInspectionSummary,
 } from '../../types/data.types';
+import { StudioUtcPipe } from '../studio-pipes';
 
 const PAGE_SIZE = 10;
 
@@ -45,7 +46,7 @@ const PAGE_SIZE = 10;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
+    StudioUtcPipe,
     DecimalPipe,
     FormsModule,
     PanelStateComponent,
@@ -118,7 +119,7 @@ const PAGE_SIZE = 10;
                         [attr.aria-pressed]="openId() === r.id"
                         [attr.data-testid]="'rs-ins-open-' + r.id"
                       >
-                        {{ r.createdAtUtc | date: 'd MMM y HH:mm' : 'UTC' }}
+                        {{ r.createdAtUtc | rsUtc: 'd MMM y HH:mm' }}
                       </button>
                     </th>
                     <td>{{ kindText(r.kind) }}</td>
@@ -128,7 +129,7 @@ const PAGE_SIZE = 10;
                     <td>{{ r.rowCount }}</td>
                     <td>{{ r.serverMilliseconds | number: '1.0-0' }}</td>
                     <td>{{ r.createdBy }}</td>
-                    <td>{{ r.expiresAtUtc | date: 'd MMM y' : 'UTC' }}</td>
+                    <td>{{ r.expiresAtUtc | rsUtc: 'd MMM y' }}</td>
                   </tr>
                 }
               </tbody>
@@ -167,7 +168,7 @@ const PAGE_SIZE = 10;
           <article class="item" aria-label="Stored inspection" data-testid="rs-ins-detail">
             <p class="small">
               {{ kindText(d.inspection.kind) }} of
-              {{ d.inspection.createdAtUtc | date: 'd MMM y HH:mm' : 'UTC' }} UTC · input
+              {{ d.inspection.createdAtUtc | rsUtc: 'd MMM y HH:mm' }} · input
               <code>{{ d.inspection.inputDigest.slice(0, 12) }}</code> · data
               <code>{{ d.inspection.dataDigest.slice(0, 12) }}</code> · answer SHA-256
               <code>{{ d.inspection.resultDigest.slice(0, 16) }}</code> (verified by the engine)

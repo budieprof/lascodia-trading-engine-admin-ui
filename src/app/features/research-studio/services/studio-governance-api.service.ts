@@ -27,6 +27,7 @@ import type {
   SetDataPolicyRequest,
   SetDatasetRightRequest,
   ShareCandidates,
+  StudyOwnerCandidate,
   ShareRequest,
   SharedWithMe,
   StudyVisibility,
@@ -79,6 +80,23 @@ export class StudioGovernanceApiService {
     return this.api.post(
       `${BASE}/studies/${studyId}/owner`,
       { ownerAdminUserId, reason },
+      { silent: true },
+    );
+  }
+
+  /**
+   * Review fix: who may be named the study's owner (`GET studies/{id}/owner-candidates`, studio.manage — the same key as
+   * `POST studies/{id}/owner`): active members holding studio.edit in the study's organisation, the current owner marked.
+   */
+  ownerCandidates(
+    studyId: number,
+    q: { search?: string | null; take?: number | null } = {},
+  ): Observable<ResponseData<StudyOwnerCandidate[]>> {
+    const p: string[] = [];
+    if (q.search?.trim()) p.push(`search=${encodeURIComponent(q.search.trim())}`);
+    if (q.take != null) p.push(`take=${q.take}`);
+    return this.api.get(
+      `${BASE}/studies/${studyId}/owner-candidates${p.length ? `?${p.join('&')}` : ''}`,
       { silent: true },
     );
   }

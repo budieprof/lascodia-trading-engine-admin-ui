@@ -12,7 +12,7 @@ import { provideRouter } from '@angular/router';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 
-import { TargetEditorComponent } from './target-editor.component';
+import { TargetEditorComponent, typedNumber } from './target-editor.component';
 import type { VisualEdit } from '../visual-editor/visual-editor.component';
 
 const BASE = 'http://test/api/v1/lascodia-trading-engine/research-studio';
@@ -152,7 +152,7 @@ describe('TargetEditorComponent (W4 targets)', () => {
   async function stageHorizon(v: string): Promise<void> {
     const h = q('rs-te-horizon') as HTMLInputElement;
     h.value = v;
-    h.dispatchEvent(new Event('change'));
+    h.dispatchEvent(new Event('input'));
     await render();
   }
 
@@ -210,6 +210,29 @@ describe('TargetEditorComponent (W4 targets)', () => {
     await render();
     expect(replaced).toHaveLength(1);
     expect(replaced[0]).toContain('draft v4');
+  });
+
+  it('enables "Save target only" on the keystroke, before any blur (review: the first click was lost)', async () => {
+    setup();
+    req('/target-catalog').flush(ok(CATALOG));
+    await render();
+    const h = q('rs-te-horizon') as HTMLInputElement;
+    h.focus();
+    h.value = '36';
+    h.dispatchEvent(new Event('input')); // no change / blur event
+    await render();
+    expect(document.activeElement).toBe(h);
+    expect((q('rs-te-save-only') as HTMLButtonElement).disabled).toBe(false);
+    expect((q('rs-te-apply') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('keeps the last good number while the typed text is not a number yet', () => {
+    const parse = (raw: string) => (raw.trim() === '' ? null : Number(raw));
+    const fake = (value: string, badInput: boolean) =>
+      ({ target: { value, validity: { badInput } } }) as unknown as Event;
+    expect(typedNumber(fake('', true), parse)).toBeUndefined();
+    expect(typedNumber(fake('48', false), parse)).toBe(48);
+    expect(typedNumber(fake('', false), parse)).toBeNull();
   });
 
   it('a stale draft version is refused in the engine’s words and nothing is replaced', async () => {

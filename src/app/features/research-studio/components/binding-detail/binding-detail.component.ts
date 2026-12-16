@@ -1,4 +1,4 @@
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -57,6 +57,8 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
 import { QualificationRecordComponent } from '../qualification-record/qualification-record.component';
 import { QualifyPanelComponent } from '../qualify-panel/qualify-panel.component';
 import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component';
+import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
+import { formatUtc } from '../../model/studio-format';
 
 const DECISIONS_PAGE = 50;
 
@@ -73,7 +75,7 @@ const DECISIONS_PAGE = 50;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
+    StudioUtcPipe,
     NgTemplateOutlet,
     FormsModule,
     PanelStateComponent,
@@ -81,6 +83,7 @@ const DECISIONS_PAGE = 50;
     QualifyPanelComponent,
     ReasonDialogComponent,
     ConfirmDialogComponent,
+    StudioRPipe,
   ],
   styleUrl: '../deploy-shared/deploy.styles.scss',
   template: `
@@ -156,8 +159,8 @@ const DECISIONS_PAGE = 50;
               }
               <dt>Created</dt>
               <dd>
-                {{ b.createdBy }} · {{ b.createdAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC ·
-                version {{ b.version }}
+                {{ b.createdBy }} · {{ b.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }} · version
+                {{ b.version }}
               </dd>
             </dl>
           </div>
@@ -294,8 +297,8 @@ const DECISIONS_PAGE = 50;
             >
             {{ wait().text }}
             @if (st.stageDeadlineUtc) {
-              Deadline {{ st.stageDeadlineUtc | date: 'd MMM HH:mm:ss' : 'UTC' }} UTC: past it the
-              switch fails and the previous revision stays effective.
+              Deadline {{ st.stageDeadlineUtc | rsUtc: 'd MMM HH:mm:ss' }}: past it the switch fails
+              and the previous revision stays effective.
             }
             <span class="muted small" data-testid="rs-binding-watch">{{
               watch.mode() === 'live'
@@ -371,7 +374,7 @@ const DECISIONS_PAGE = 50;
                       <td>
                         {{
                           r.effectiveFromUtc
-                            ? (r.effectiveFromUtc | date: 'd MMM y HH:mm' : 'UTC')
+                            ? (r.effectiveFromUtc | rsUtc: 'd MMM y HH:mm')
                             : i.neverEffective
                               ? 'never effective'
                               : '—'
@@ -380,7 +383,7 @@ const DECISIONS_PAGE = 50;
                       <td>
                         {{
                           r.effectiveToUtc
-                            ? (r.effectiveToUtc | date: 'd MMM y HH:mm' : 'UTC')
+                            ? (r.effectiveToUtc | rsUtc: 'd MMM y HH:mm')
                             : i.current
                               ? 'now'
                               : '—'
@@ -390,7 +393,7 @@ const DECISIONS_PAGE = 50;
                       <td class="mono" [title]="r.bundleHash">{{ short(r.bundleHash) }}</td>
                       <td class="mono small">{{ r.runtimeContract }}</td>
                       <td class="small">
-                        {{ r.createdBy }}<br />{{ r.createdAtUtc | date: 'd MMM HH:mm' : 'UTC' }}
+                        {{ r.createdBy }}<br />{{ r.createdAtUtc | rsUtc: 'd MMM HH:mm' }}
                       </td>
                     </tr>
                     <tr>
@@ -437,7 +440,7 @@ const DECISIONS_PAGE = 50;
                                     <td>{{ num(x.loadMilliseconds, 1) }}</td>
                                     <td>{{ num(x.maxVectorDifference, 12) }}</td>
                                     <td>{{ x.error ?? '—' }}</td>
-                                    <td>{{ x.reportedAtUtc | date: 'd MMM HH:mm:ss' : 'UTC' }}</td>
+                                    <td>{{ x.reportedAtUtc | rsUtc: 'd MMM HH:mm:ss' }}</td>
                                   </tr>
                                 }
                               </tbody>
@@ -598,7 +601,7 @@ const DECISIONS_PAGE = 50;
                 @for (d of decisions(); track d.id) {
                   @let q = d.score ? readRecord(d) : null;
                   <tr>
-                    <td>{{ d.decisionTimeUtc | date: 'd MMM y HH:mm' : 'UTC' }}</td>
+                    <td>{{ d.decisionTimeUtc | rsUtc: 'd MMM y HH:mm' }}</td>
                     <td>#{{ d.strategyId }} · {{ d.mode }}</td>
                     <td>
                       {{ d.bindingRevisionId ? '#' + d.bindingRevisionId : '—' }} /
@@ -615,19 +618,17 @@ const DECISIONS_PAGE = 50;
                             <dd>
                               {{
                                 sc.featureAvailableAtUtc
-                                  ? (sc.featureAvailableAtUtc | date: 'd MMM HH:mm:ss' : 'UTC')
+                                  ? (sc.featureAvailableAtUtc | rsUtc: 'd MMM HH:mm:ss')
                                   : '—'
                               }}
                               ({{ sc.featuresAvailable ?? '—' }} finite)
                             </dd>
                             <dt>Score available</dt>
-                            <dd>{{ sc.scoreAvailableAtUtc | date: 'd MMM HH:mm:ss' : 'UTC' }}</dd>
+                            <dd>{{ sc.scoreAvailableAtUtc | rsUtc: 'd MMM HH:mm:ss' }}</dd>
                             <dt>Expires</dt>
                             <dd>
                               {{
-                                sc.expiresAtUtc
-                                  ? (sc.expiresAtUtc | date: 'd MMM HH:mm:ss' : 'UTC')
-                                  : '—'
+                                sc.expiresAtUtc ? (sc.expiresAtUtc | rsUtc: 'd MMM HH:mm:ss') : '—'
                               }}
                             </dd>
                             <dt>Inference</dt>
@@ -640,15 +641,11 @@ const DECISIONS_PAGE = 50;
                               {{ sc.trainingRef ?? '—' }} · cutoff
                               {{
                                 sc.trainingCutoffUtc
-                                  ? (sc.trainingCutoffUtc | date: 'd MMM y' : 'UTC')
+                                  ? (sc.trainingCutoffUtc | rsUtc: 'd MMM y')
                                   : '—'
                               }}
                               · labels
-                              {{
-                                sc.labelCutoffUtc
-                                  ? (sc.labelCutoffUtc | date: 'd MMM y' : 'UTC')
-                                  : '—'
-                              }}
+                              {{ sc.labelCutoffUtc ? (sc.labelCutoffUtc | rsUtc: 'd MMM y') : '—' }}
                             </dd>
                             <dt>Digests</dt>
                             <dd class="mono">
@@ -662,7 +659,7 @@ const DECISIONS_PAGE = 50;
                             <dd>
                               {{ sc.label ?? 'unresolved' }}
                               @if (sc.netR !== null) {
-                                · {{ sc.netR }} R
+                                · {{ sc.netR | rsR }}
                               }
                             </dd>
                           </dl>
@@ -778,10 +775,10 @@ const DECISIONS_PAGE = 50;
                 </td>
                 <td class="small">{{ r.error ?? '' }}</td>
                 <td>
-                  {{ r.reportedAtUtc ? (r.reportedAtUtc | date: 'd MMM HH:mm:ss' : 'UTC') : '—' }}
+                  {{ r.reportedAtUtc ? (r.reportedAtUtc | rsUtc: 'd MMM HH:mm:ss') : '—' }}
                 </td>
                 <td>
-                  {{ r.lastSeenAtUtc ? (r.lastSeenAtUtc | date: 'd MMM HH:mm:ss' : 'UTC') : '—' }}
+                  {{ r.lastSeenAtUtc ? (r.lastSeenAtUtc | rsUtc: 'd MMM HH:mm:ss') : '—' }}
                 </td>
               </tr>
             }
@@ -984,7 +981,7 @@ export class BindingDetailComponent {
 
   effectiveText(r: BindingRevision | null | undefined): string {
     if (!r) return 'nothing';
-    return `revision ${r.revisionNumber} (release #${r.releaseId}) since ${r.effectiveFromUtc ? new Date(r.effectiveFromUtc).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '—'}`;
+    return `revision ${r.revisionNumber} (release #${r.releaseId}) since ${formatUtc(r.effectiveFromUtc, 'yyyy-MM-dd HH:mm')}`;
   }
 
   private resetEdit(b: ResearchBinding): void {

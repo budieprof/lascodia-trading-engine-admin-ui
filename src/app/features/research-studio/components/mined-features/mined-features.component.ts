@@ -7,11 +7,13 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import type { Subscription } from 'rxjs';
 
+import { ApiError } from '@core/api/api.types';
 import { AuthService } from '@core/auth/auth.service';
 
 import { PanelStateComponent } from '../panel-state/panel-state.component';
@@ -23,11 +25,17 @@ import {
   writeFailure,
   type PanelState,
 } from '../../model/panel-state';
-import { copiedSentence, copyIntoStudyBlocker, verifiesRoundTrip } from '../../model/feature-copy';
+import {
+  copiedSentence,
+  copyIntoStudyBlocker,
+  copyRefusalText,
+  verifiesRoundTrip,
+} from '../../model/feature-copy';
 import { docValue } from '../../model/data-edits';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
 import { fmt } from '../../research-studio.logic';
 import type { MinedFeature } from '../../types/data.types';
+import { StudioUtcPipe } from '../studio-pipes';
 
 /**
  * W4 mined (symbolic) features → Research Studio (`GET mined-features`, `POST mined-features/{id}/copy-as-draft`): the
@@ -40,7 +48,7 @@ import type { MinedFeature } from '../../types/data.types';
   selector: 'app-rs-mined-features',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, PanelStateComponent],
+  imports: [StudioUtcPipe, FormsModule, PanelStateComponent],
   template: `
     <section class="panel" aria-labelledby="rs-mf-title" data-testid="rs-mined-features">
       <header class="panel__head">
@@ -76,6 +84,7 @@ import type { MinedFeature } from '../../types/data.types';
       @if (result(); as r) {
         <p class="banner banner--ok" role="status" data-testid="rs-mf-result">{{ r }}</p>
       }
+
       @if (failure(); as f) {
         <p class="banner banner--error" role="alert" data-testid="rs-mf-refusal">{{ f }}</p>
       }
@@ -113,7 +122,7 @@ import type { MinedFeature } from '../../types/data.types';
                 <tr>
                   <th scope="row">
                     #{{ m.id }} {{ m.name }}
-                    <div class="small muted">mined {{ m.minedAt | date: 'd MMM y' : 'UTC' }}</div>
+                    <div class="small muted">mined {{ m.minedAt | rsUtc: 'd MMM y' }}</div>
                   </th>
                   <td>{{ m.symbol }} {{ m.timeframe }}</td>
                   <td>{{ m.status }}</td>
@@ -252,7 +261,7 @@ export class MinedFeaturesComponent {
         next: (r) => {
           this.busy.set(null);
           if (!r.status || !r.data) {
-            this.failure.set(r.message ?? 'The feature was not copied.');
+            this.failure.set(copyRefusalText(r.message, 'The feature was not copied.'));
             return;
           }
           const proved = verifiesRoundTrip(this.studyJson(), r.data);
@@ -266,7 +275,13 @@ export class MinedFeaturesComponent {
         },
         error: (e: unknown) => {
           this.busy.set(null);
-          this.failure.set(writeFailure(e, 'The feature was not copied.').message);
+          const f = writeFailure(e, 'The feature was not copied.');
+          // A refusal the engine answered (not a lost connection) changed nothing: it validates before it saves.
+          this.failure.set(
+            engineAnswered(e)
+              ? copyRefusalText(f.message, 'The feature was not copied.')
+              : f.message,
+          );
         },
       });
   }
@@ -298,4 +313,11 @@ export class MinedFeaturesComponent {
         },
       });
   }
+}
+
+/** Whether a failure is the engine's own refusal (it answered) rather than a lost request (outcome unknown). */
+function engineAnswered(e: unknown): boolean {
+  return (
+    e instanceof ApiError || (e instanceof HttpErrorResponse && e.status >= 400 && e.status < 500)
+  );
 }

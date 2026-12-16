@@ -11,6 +11,7 @@ import {
   recordKind,
   replicaSummaryText,
   bindingFormProblems,
+  evidenceProblemText,
   parseOutputs,
   pineUsage,
   qualificationGates,
@@ -125,6 +126,38 @@ describe('binding forms (mirror the engine validators)', () => {
       decisionThreshold: '2',
     });
     expect(bad).toHaveLength(4);
+    // No scope chosen is a problem: the form never silently takes the widest one.
+    expect(bindingFormProblems({ ...ok, scope: '' })).toEqual([
+      'Choose a scope: one strategy (only that strategy reads it) or the whole organisation (every strategy calling the alias).',
+    ]);
+  });
+
+  it('words evidence problems that hold at zero and one decision', () => {
+    expect(evidenceProblemText('0 shadow decisions recorded; 48 needed.')).toBe(
+      'no shadow decisions yet; 48 needed.',
+    );
+    expect(evidenceProblemText('Shadow: 1 shadow decisions recorded; 48 needed.')).toBe(
+      'Shadow: 1 shadow decision recorded; 48 needed.',
+    );
+    expect(evidenceProblemText('Shadow: 12 shadow decisions recorded; 48 needed.')).toBe(
+      'Shadow: 12 shadow decisions recorded; 48 needed.',
+    );
+    const cov = 'coverage 0.0 % < 95 % (the rest abstained — see the score log).';
+    expect(evidenceProblemText(cov, 0)).toBe(
+      'coverage: nothing to measure yet — no decisions recorded (≥ 95% of them must be scored).',
+    );
+    // With decisions recorded, "the rest abstained" is true and the engine's words stand.
+    expect(evidenceProblemText(cov, 10)).toBe(cov);
+    expect(evidenceProblemText('drift too high')).toBe('drift too high');
+  });
+
+  it('marks the preview record’s contract as not checked (the preview runs the evidence gates only)', () => {
+    const gates = qualificationGates({ kind: 'preview', phase: 'Paper', releaseId: 1 });
+    expect(gates[0]).toMatchObject({ gate: 'Contract', verdict: 'info' });
+    expect(gates[0].detail).toContain('Not checked by the preview');
+    expect(
+      qualificationGates({ kind: 'qualification', phase: 'Paper', releaseId: 1 })[0].verdict,
+    ).toBe('pass');
   });
 
   it('writes the Pine calls of a binding (required adds true)', () => {

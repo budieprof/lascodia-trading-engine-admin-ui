@@ -26,6 +26,79 @@
   animation: scaleIn 0.25s var(--ease-out-soft);
 }
 
+// ── Button base (review 2026-12-16) ─────────────────────────────────────────
+// Tailwind's preflight strips every <button> to bare text, and most components style `.btn` themselves — those
+// that did not (Research Studio's studies list, usability page, feature studio…) rendered buttons as plain words,
+// with a disabled button indistinguishable from an enabled one. This is the complete fallback look. The classes are
+// wrapped in :where(), so every selector weighs ONE element (0,0,1): just enough to beat the reset's `button {
+// padding: 0; background: none; border: none }` above (same weight, later), while ANY component rule for `.btn` /
+// `.btn-primary` / … (a class or more) still wins. Variants apply only on top of `.btn`.
+:is(button, a, input, label, summary):where(.btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 30px;
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 18%, transparent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: none;
+  // Labels may wrap: a long one must never push a narrow page sideways (WCAG 1.4.10).
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+:is(button, a, input, label, summary):where(.btn:hover:not(:disabled, [aria-disabled='true'])) {
+  background: var(--bg-secondary);
+  border-color: color-mix(in srgb, var(--text-primary) 30%, transparent);
+}
+:is(button, a, input, label, summary):where(.btn.btn-primary) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast, #fff);
+}
+:is(button, a, input, label, summary):where(
+  .btn.btn-primary:hover:not(:disabled, [aria-disabled='true'])
+) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+:is(button, a, input, label, summary):where(.btn.btn-danger, .btn.btn-destructive) {
+  background: var(--loss);
+  border-color: var(--loss);
+  color: #fff;
+}
+:is(button, a, input, label, summary):where(
+    .btn.btn-danger:hover,
+    .btn.btn-destructive:hover
+  ):where(:not(:disabled, [aria-disabled='true'])) {
+  background: color-mix(in srgb, var(--loss) 88%, #000);
+}
+:is(button, a, input, label, summary):where(.btn.btn-ghost) {
+  background: transparent;
+  border-color: transparent;
+}
+:is(button, a, input, label, summary):where(.btn.btn-sm) {
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 0.8125rem;
+}
+// Disabled must read as disabled in both themes: dashed border, muted text, no fill, no pointer, no hover.
+:is(button, a, input, label, summary):where(.btn:disabled, .btn[aria-disabled='true']) {
+  background: transparent;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  color: var(--text-tertiary);
+  background-image: none;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
 // Buttons: Apple "press" feel across the whole app.
 .btn {
   transition:
@@ -44,8 +117,9 @@
 }
 
 // Primary button gains a whisper-thin gradient + hover-elevation — the
-// PRD §3.1 "subtle gradient overlay" without crossing into skeuomorphism.
-.btn-primary {
+// PRD §3.1 "subtle gradient overlay" without crossing into skeuomorphism. Never on a disabled button (it must not
+// look pressable); `:where()` keeps the specificity at one class.
+.btn-primary:where(:not(:disabled, [aria-disabled='true'])) {
   background-image: linear-gradient(180deg, var(--accent) 0%, var(--accent-hover) 100%);
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.08),

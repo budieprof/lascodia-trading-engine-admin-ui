@@ -2,16 +2,23 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  DestroyRef,
   OnInit,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { toObservable } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Observable, map } from 'rxjs';
+import { HubConnectionState } from '@microsoft/signalr';
+import { Observable, map, pairwise, startWith, tap } from 'rxjs';
+import { RealtimeService } from '@core/realtime/realtime.service';
 import type { ColDef } from 'ag-grid-community';
+import {
+  StatusPillCellComponent,
+  type StatusPillRendererParams,
+} from '@shared/components/data-table/cell-renderers/status-pill-cell.component';
 
 import type { PagedData, PagerRequest } from '@core/api/api.types';
 import { pagedOrThrow } from '@core/api/load-error';
@@ -29,6 +36,7 @@ import type { SharedWithMe } from '../../types/governance.types';
 import { ResearchStudioApiService } from '../../research-studio-api.service';
 import { MAX_LEDGER_BYTES, fmt } from '../../research-studio.logic';
 import { quarantineBadge } from '../../model/governance';
+import { personText } from '../../model/studio-format';
 import { setJsonValue } from '../../model/json-source';
 import type { ResearchStudySummary, ResearchTrialCensus } from '../../research-studio.types';
 import {
@@ -40,6 +48,15 @@ import {
   entryCreatePlan,
 } from '../../research-studio.entry';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
+import { StudioUtcPipe } from '../../components/studio-pipes';
+import { RunCountCellComponent } from '../../components/run-count-cell/run-count-cell.component';
+import {
+  activityChangesStudiesList,
+  runCountsText,
+  studyHasActiveRuns,
+} from '../../model/study-list';
+import { isActivityPayload, pollIntervalMs } from '../../model/activity';
+import { formatUtc } from '../../model/studio-format';
 
 /**
  * Research Studio — the organisation's private studies. A study turns Pine indicator outputs into
@@ -52,7 +69,7 @@ import { StudioDataApiService } from '../../services/studio-data-api.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
-    DatePipe,
+    StudioUtcPipe,
     PageHeaderComponent,
     DataTableComponent,
     LscCanDirective,
@@ -178,24 +195,19 @@ import { StudioDataApiService } from '../../services/studio-data-api.service';
       @if (census(); as c) {
         <div class="tiles">
           <div>
-            <strong>{{ c.studioTrials }}</strong
-            ><span>studio trials</span>
+            <strong>{{ c.studioTrials }}</strong><span>studio trials</span>
           </div>
           <div>
-            <strong>{{ c.studioSearchVariants }}</strong
-            ><span>search variants</span>
+            <strong>{{ c.studioSearchVariants }}</strong><span>search variants</span>
           </div>
           <div>
-            <strong>{{ c.importedTrials }}</strong
-            ><span>imported trials</span>
+            <strong>{{ c.importedTrials }}</strong><span>imported trials</span>
           </div>
           <div>
-            <strong>{{ c.families }}</strong
-            ><span>families</span>
+            <strong>{{ c.families }}</strong><span>families</span>
           </div>
           <div>
-            <strong>{{ c.studioTrials + c.importedTrials }}</strong
-            ><span>combined N</span>
+            <strong>{{ c.studioTrials + c.importedTrials }}</strong><span>combined N</span>
           </div>
         </div>
         <p class="muted text-sm">{{ c.note }}</p>
@@ -221,7 +233,7 @@ import { StudioDataApiService } from '../../services/studio-data-api.service';
                   </td>
                   <td>{{ l.rowCount }}</td>
                   <td>{{ l.importedBy }}</td>
-                  <td>{{ l.importedAtUtc | date: 'd MMM y, HH:mm' }}</td>
+                  <td>{{ l.importedAtUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
                   <td>
                     @for (f of l.families.slice(0, 3); track f.family) {
                       <span class="fam"
@@ -333,8 +345,8 @@ import { StudioDataApiService } from '../../services/studio-data-api.service';
                 </td>
                 <td>{{ x.scope }}{{ x.subjectId ? ' #' + x.subjectId : '' }}</td>
                 <td>{{ x.rights.length ? x.rights.join(', ') : 'summary only' }}</td>
-                <td>{{ x.grantedBy }} · {{ x.grantedAtUtc | date: 'd MMM y' }}</td>
-                <td>{{ x.expiresAtUtc ? (x.expiresAtUtc | date: 'd MMM y') : 'never' }}</td>
+                <td>{{ x.grantedBy }} · {{ x.grantedAtUtc | rsUtc: 'd MMM y' }}</td>
+                <td>{{ x.expiresAtUtc ? (x.expiresAtUtc | rsUtc: 'd MMM y') : 'never' }}</td>
               </tr>
             }
           </tbody>
@@ -428,7 +440,6 @@ export class StudiesPageComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly cdr = inject(ChangeDetectorRef);
-  private readonly date = new DatePipe('en-GB');
   private readonly table = viewChild(DataTableComponent);
   private readonly gov = inject(StudioGovernanceApiService);
   readonly auth = inject(AuthService);
@@ -460,6 +471,7 @@ export class StudiesPageComponent implements OnInit {
   ngOnInit(): void {
     this.loadCensus();
     this.loadShared();
+    if (typeof document !== 'undefined') this.watchRuns();
     const q = this.route.snapshot.queryParamMap;
     const entry = parseEntry((k) => q.get(k));
     if (entry) {
@@ -578,7 +590,26 @@ export class StudiesPageComponent implements OnInit {
   }
 
   readonly columnDefs: ColDef<ResearchStudySummary>[] = [
-    { field: 'name', headerName: 'Study', flex: 2, sortable: true },
+    { field: 'name', headerName: 'Study', flex: 2, minWidth: 180, sortable: true },
+    {
+      // Review 2026-12-16: archived studies were marked only by an unlabeled checkbox in the last column (ag-grid's
+      // boolean renderer), cut off on most screens. A named, sortable status column next to the name instead;
+      // sorting is the engine's (`sortBy=isArchived`), the "Show archived" switch is the filter.
+      colId: 'isArchived',
+      field: 'isArchived',
+      headerName: 'Status',
+      width: 120,
+      sortable: true,
+      cellDataType: false,
+      headerTooltip:
+        'Archived studies are read-only and hidden unless "Show archived" is on. Restore one from its History tab.',
+      valueGetter: (p) => studyStatusText(p.data),
+      cellRenderer: StatusPillCellComponent,
+      cellRendererParams: {
+        label: 'Study status',
+        palette: { Active: 'success', Archived: 'neutral' },
+      } satisfies StatusPillRendererParams,
+    },
     {
       headerName: 'Market',
       valueGetter: (p) => (p.data?.symbol ? `${p.data.symbol} ${p.data.timeframe ?? ''}` : '—'),
@@ -593,10 +624,12 @@ export class StudiesPageComponent implements OnInit {
       valueFormatter: (p) => (p.value === 'Private' ? 'Private' : 'Organisation'),
     },
     {
-      field: 'ownerAdminUserId',
+      colId: 'owner',
       headerName: 'Owner',
-      width: 110,
-      valueFormatter: (p) => (p.value ? `user #${p.value}` : '—'),
+      width: 150,
+      // Review fix: the owner's name (engine `ownerDisplayName`); "user #id" only for an old answer without one.
+      valueGetter: (p) =>
+        p.data ? personText(p.data.ownerDisplayName, p.data.ownerAdminUserId) : '',
     },
     {
       headerName: 'Quarantine',
@@ -608,7 +641,17 @@ export class StudiesPageComponent implements OnInit {
         p.data ? (quarantineBadge(p.data)?.title ?? 'No open quarantine.') : '',
     },
     { field: 'latestRevisionNumber', headerName: 'Revisions', width: 110 },
-    { field: 'runCount', headerName: 'Runs', width: 90 },
+    {
+      // Review fix (2026-12-16): every run the caller can see, every kind and status; the breakdown is the tooltip and
+      // the cell's accessible name. The list re-reads on run activity (see `watchRuns`), so it no longer goes stale.
+      field: 'runCount',
+      headerName: 'Runs',
+      width: 90,
+      headerTooltip:
+        'Every run you can see: development, final evaluation and reproduction, any status.',
+      cellRenderer: RunCountCellComponent,
+      tooltipValueGetter: (p) => (p.data ? runCountsText(p.data) : ''),
+    },
     {
       field: 'trialCount',
       headerName: 'Trials',
@@ -626,13 +669,7 @@ export class StudiesPageComponent implements OnInit {
       headerName: 'Updated',
       width: 160,
       sortable: true,
-      valueFormatter: (p) => this.date.transform(p.value, 'd MMM y, HH:mm') ?? '',
-    },
-    {
-      field: 'isArchived',
-      headerName: '',
-      width: 100,
-      valueFormatter: (p) => (p.value ? 'Archived' : ''),
+      valueFormatter: (p) => formatUtc(p.value, 'd MMM y, HH:mm'),
     },
   ];
 
@@ -648,7 +685,71 @@ export class StudiesPageComponent implements OnInit {
         sortDirection: params.sortDirection ?? 'desc',
       })
       // A refused list is an error state, never "No studies yet" (failure ≠ empty).
-      .pipe(map((res) => pagedOrThrow(res, 'The studies could not be listed.')));
+      .pipe(
+        map((res) => pagedOrThrow(res, 'The studies could not be listed.')),
+        tap((page) => {
+          this.listedActive = page.data.some(studyHasActiveRuns);
+          this.scheduleListRefresh();
+        }),
+      );
+
+  // ── Keeping the list current (review fix 2026-12-16: the Runs column read 6 while the study had 8) ──────────────
+  private readonly realtime = inject(RealtimeService);
+  private readonly destroyRef = inject(DestroyRef);
+  /** Created in a field initializer: toObservable needs an injection context (ngOnInit is not one). */
+  private readonly hubState$ = toObservable(this.realtime.state);
+  private listedActive = false;
+  private listTimer: ReturnType<typeof setTimeout> | null = null;
+  private pushTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * A `researchStudioActivity` push about runs / studies re-reads the list (debounced: a run's burst of events is one
+   * read); so does the tab becoming visible again and the hub reconnecting. While a listed study has a queued or running
+   * run a safety read runs on W7's cadence (`pollIntervalMs`: 60 s live, 10 s without the hub). Reads refresh in place.
+   */
+  private watchRuns(): void {
+    void this.realtime.connect().catch(() => undefined);
+    const sub = this.realtime.on<unknown>('researchStudioActivity').subscribe((p) => {
+      if (!isActivityPayload(p) || !activityChangesStudiesList(p.kind)) return;
+      if (this.pushTimer) clearTimeout(this.pushTimer);
+      this.pushTimer = setTimeout(() => {
+        this.pushTimer = null;
+        this.table()?.loadData();
+      }, 750);
+    });
+    const stateSub = this.hubState$
+      .pipe(startWith(this.realtime.state()), pairwise())
+      .subscribe(([prev, cur]) => {
+        if (cur === HubConnectionState.Connected && prev !== HubConnectionState.Connected)
+          this.table()?.loadData();
+        else this.scheduleListRefresh();
+      });
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') this.table()?.loadData();
+      else this.scheduleListRefresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    this.destroyRef.onDestroy(() => {
+      sub.unsubscribe();
+      stateSub.unsubscribe();
+      document.removeEventListener('visibilitychange', onVisible);
+      if (this.listTimer) clearTimeout(this.listTimer);
+      if (this.pushTimer) clearTimeout(this.pushTimer);
+    });
+  }
+
+  private scheduleListRefresh(): void {
+    if (this.listTimer) clearTimeout(this.listTimer);
+    this.listTimer = null;
+    if (!this.listedActive) return;
+    const live = this.realtime.state() === HubConnectionState.Connected;
+    const ms = pollIntervalMs(live ? 'live' : 'polling', document.visibilityState === 'hidden');
+    if (ms == null) return;
+    this.listTimer = setTimeout(() => {
+      this.listTimer = null;
+      this.table()?.loadData();
+    }, ms);
+  }
 
   toggleArchived(v: boolean): void {
     this.includeArchived.set(v);
@@ -717,4 +818,10 @@ export class StudiesPageComponent implements OnInit {
       return studyJson;
     }
   }
+}
+
+/** The studies list's status column: "Archived" (read-only, hidden unless shown) or "Active". */
+export function studyStatusText(s: Pick<ResearchStudySummary, 'isArchived'> | undefined): string {
+  if (!s) return '';
+  return s.isArchived ? 'Archived' : 'Active';
 }

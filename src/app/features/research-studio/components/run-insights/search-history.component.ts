@@ -25,6 +25,8 @@ import { num, paramsText, proposalsByFold } from '../../model/models-logic';
 import { prefersReducedMotion, searchHistoryChart } from '../../model/w5-charts';
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import { PanelStateComponent } from '../panel-state/panel-state.component';
+import { foldLabel } from '../../model/studio-format';
+import { StudioFoldPipe } from '../studio-pipes';
 
 /**
  * A run's search history (`GET runs/{id}/searches`): every adaptive (halving / tpe) and grid / random session with its
@@ -35,7 +37,7 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
   selector: 'app-rs-search-history',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelStateComponent, ChartCardComponent],
+  imports: [PanelStateComponent, ChartCardComponent, StudioFoldPipe],
   styleUrl: '../models-tab/w5-panels.scss',
   template: `
     <app-rs-panel-state
@@ -82,13 +84,12 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
             class="scroll"
             tabindex="0"
             role="region"
-            [attr.aria-label]="'Proposals of fold ' + f.fold"
+            [attr.aria-label]="'Proposals of ' + foldLabel(f.fold)"
           >
             <table class="tbl">
               <caption>
-                Fold
                 {{
-                  f.fold
+                  f.fold | rsFold
                 }}
                 ·
                 {{
@@ -173,6 +174,7 @@ export class SearchHistoryComponent {
     return out;
   });
   readonly num = num;
+  readonly foldLabel = foldLabel;
   readonly paramsText = paramsText;
   private sub: Subscription | null = null;
   private loadedFor: number | null = null;

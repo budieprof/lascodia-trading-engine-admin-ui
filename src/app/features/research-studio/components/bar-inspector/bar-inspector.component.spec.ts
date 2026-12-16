@@ -12,7 +12,7 @@ import { provideRouter } from '@angular/router';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 
-import { BarInspectorComponent } from './bar-inspector.component';
+import { BarInspectorComponent, alignedHistory } from './bar-inspector.component';
 import type { BarInspection, TargetInspection } from '../../model/bar-inspector';
 import type { TargetTrace } from '../../types/data.types';
 
@@ -209,7 +209,9 @@ describe('BarInspectorComponent (W11c engine trace)', () => {
     );
     await render();
     expect(q('rs-insp-atr')!.textContent).toContain('0.002000');
-    expect(q('rs-insp-resolve')!.textContent).toContain('final observation');
+    expect(q('rs-insp-resolve')!.textContent).toContain(
+      'at the close of the bar opening 1 Jan 22:00 → 1 Jan 23:00 UTC',
+    );
     const inputs = q('rs-insp-inputs')!;
     expect(inputs.textContent).toContain('Side input');
     expect(inputs.textContent).toContain('after the decision');
@@ -251,5 +253,22 @@ describe('BarInspectorComponent (W11c engine trace)', () => {
     );
     await render();
     expect(emitted).toEqual([null]);
+  });
+});
+
+describe('alignedHistory (review fix: trace and preview chart share the program start)', () => {
+  it('sends the preview history start when it is before the inspected bar', () => {
+    expect(
+      alignedHistory('2019-12-13T00:00:00Z', '2019-12-01T00:00:00Z', '2020-01-03T04:00:00Z'),
+    ).toEqual({ historyFromUtc: '2019-12-13T00:00:00Z', dataFromUtc: '2019-12-01T00:00:00Z' });
+  });
+  it('never sends a history start at or after the bar (the engine would refuse it)', () => {
+    expect(alignedHistory('2020-01-03T04:00:00Z', null, '2020-01-03T04:00:00Z')).toEqual({});
+    expect(alignedHistory(null, null, '2020-01-03T04:00:00Z')).toEqual({});
+  });
+  it('drops a load start that is after the history start', () => {
+    expect(
+      alignedHistory('2019-12-13T00:00:00Z', '2019-12-20T00:00:00Z', '2020-01-03T04:00:00Z'),
+    ).toEqual({ historyFromUtc: '2019-12-13T00:00:00Z' });
   });
 });

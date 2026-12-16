@@ -175,7 +175,10 @@ describe('TrialExamplesComponent (W11d training examples)', () => {
     el = fixture.nativeElement as HTMLElement;
   }
 
-  async function answer(body: unknown, match: (url: string) => boolean = () => true): Promise<URL> {
+  async function answer(
+    body: object | null,
+    match: (url: string) => boolean = () => true,
+  ): Promise<URL> {
     const req = http.expectOne((r) => r.url.startsWith(EX_URL) && match(r.urlWithParams));
     req.flush(body);
     await settle();
@@ -204,6 +207,61 @@ describe('TrialExamplesComponent (W11d training examples)', () => {
     expect(q('rs-ex-summary')!.textContent).toContain('unweighted');
     expect(q('rs-ex-page')!.textContent).toContain('Rows 1–2 of 120');
     expect(q('rs-ex-rows')!.textContent).toContain('na');
+  });
+
+  it('shows folds 1-based, the revision NUMBER, net R formatted and the resolution as the bar inspector does', async () => {
+    setup();
+    fixture.componentRef.setInput('revisions', [
+      { id: 902, revisionNumber: 2 },
+      { id: 901, revisionNumber: 1 },
+    ]);
+    fixture.componentRef.setInput('timeframe', 'H1');
+    const url = await answer(
+      ok(examples({ rows: [{ ...examples().rows[0], netR: 2.0000000000001728 }] })),
+    );
+    // The picker shows "Fold 1" for engine index 0 (the fold table and the bar inspector say the same); the request
+    // still sends the engine's index.
+    const options = Array.from((q('rs-ex-fold') as HTMLSelectElement).options);
+    expect(options.map((o) => [o.value, o.textContent!.trim()])).toEqual([
+      ['0', 'Fold 1'],
+      ['1', 'Fold 2'],
+      ['2', 'Fold 3'],
+    ]);
+    expect(url.searchParams.has('fold')).toBe(false);
+    expect(q('rs-ex-summary')!.textContent).toContain('rows in Fold 1');
+    // revisionId 902 is revision 2 of the study — never "revision #902".
+    expect(q('rs-ex-revision')!.textContent).toBe('revision 2');
+    const rows = q('rs-ex-rows')!.textContent!;
+    expect(rows).toContain('+2.00 R');
+    expect(rows).not.toContain('2.0000000000001728');
+    // resolveTimeUtc (10:00) is the CLOSE of the bar opening 09:00 — said as the bar inspector says it.
+    expect(q('rs-ex-resolved-30')!.textContent!.trim()).toBe(
+      'at the close of the bar opening 3 Mar 09:00 → 3 Mar 10:00 UTC',
+    );
+  });
+
+  it('names a revision it cannot find by id, and says the number is missing', async () => {
+    setup();
+    await answer(ok(examples()));
+    expect(q('rs-ex-revision')!.textContent).toContain('revision id #902');
+    expect(q('rs-ex-revision')!.textContent).toContain('not in this study');
+  });
+
+  it('review fix: uses the engine’s revisionNumber and resolveBarOpenUtc directly (no lookup, no inference)', async () => {
+    setup(); // no revisions list, no timeframe: nothing to look up or derive from
+    await answer(
+      ok(
+        examples({
+          revisionNumber: 5,
+          rows: [{ ...examples().rows[0], resolveBarOpenUtc: '2020-03-03T09:45:00Z' }],
+        }),
+      ),
+    );
+    expect(q('rs-ex-revision')!.textContent).toBe('revision 5');
+    // intrabar: the engine's open (09:45) is used as is — a one-hour inference would have said 09:00
+    expect(q('rs-ex-resolved-30')!.textContent!.trim()).toBe(
+      'at the close of the bar opening 3 Mar 09:45 → 3 Mar 10:00 UTC',
+    );
   });
 
   it('a withheld column is named with its rule and never shows a blank value', async () => {
@@ -351,8 +409,8 @@ describe('TrialExamplesComponent (W11d training examples)', () => {
     it(`refusal "${kind}" has its own state with the engine’s words`, async () => {
       setup();
       const req = http.expectOne((r) => r.url.startsWith(EX_URL));
-      if (status === 200) req.flush(body);
-      else req.flush(body, { status, statusText: 'refused' });
+      if (status === 200) req.flush(body as object | null);
+      else req.flush(body as object | null, { status, statusText: 'refused' });
       await settle();
       fixture.detectChanges();
       const state = q(`rs-ex-refusal-${kind}`);

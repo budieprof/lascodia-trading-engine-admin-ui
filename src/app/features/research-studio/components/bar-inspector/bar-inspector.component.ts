@@ -13,10 +13,9 @@ import {
 import type { Subscription } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
-import { DatePipe } from '@angular/common';
 
 import { type BarInspection, type PredictionState } from '../../model/bar-inspector';
-import { fmt, signed } from '../../research-studio.logic';
+import { fmt } from '../../research-studio.logic';
 import {
   type TraceStatus,
   availableAfterDecision,
@@ -30,6 +29,8 @@ import {
 import { failureState } from '../../model/panel-state';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
 import type { StudioTiming, TargetInputAvailability, TargetTrace } from '../../types/data.types';
+import { StudioFoldPipe, StudioRPipe, StudioUtcPipe } from '../studio-pipes';
+import { resolvedText } from '../../model/studio-format';
 
 const PREDICTION_LABEL: Record<PredictionState, string> = {
   scored: 'Scored',
@@ -53,12 +54,12 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
   selector: 'app-rs-bar-inspector',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [StudioUtcPipe, StudioFoldPipe, StudioRPipe],
   template: `
     @let b = inspection();
     <section class="insp" role="region" aria-labelledby="rs-insp-title" tabindex="-1">
       <header class="head">
-        <h4 id="rs-insp-title">Bar {{ b.barOpenUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC</h4>
+        <h4 id="rs-insp-title">Bar {{ b.barOpenUtc | rsUtc: 'd MMM y, HH:mm' }}</h4>
         <div class="nav" role="group" aria-label="Move between bars">
           <button type="button" class="btn" (click)="step.emit(-1)" aria-label="Previous bar">
             ←
@@ -75,8 +76,8 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
         </div>
       </header>
       <p class="muted small">
-        Decision at the bar's close, {{ b.decisionUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC
-        (confirmed-close clock) · O {{ fmt(b.ohlc.open, 5) }} H {{ fmt(b.ohlc.high, 5) }} L
+        Decision at the bar's close, {{ b.decisionUtc | rsUtc: 'd MMM y, HH:mm' }} (confirmed-close
+        clock) · O {{ fmt(b.ohlc.open, 5) }} H {{ fmt(b.ohlc.high, 5) }} L
         {{ fmt(b.ohlc.low, 5) }} C {{ fmt(b.ohlc.close, 5) }}
       </p>
 
@@ -88,8 +89,8 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
       >
         <strong>{{ predictionLabel(pr.state) }}</strong>
         @if (pr.state === 'scored') {
-          · {{ pr.trialKey }} · fold {{ (pr.fold ?? 0) + 1 }} · raw {{ fmt(pr.raw, 4) }} ·
-          calibrated <strong>{{ fmt(pr.calibrated, 4) }}</strong> ·
+          · {{ pr.trialKey }} · {{ pr.fold | rsFold }} · raw {{ fmt(pr.raw, 4) }} · calibrated
+          <strong>{{ fmt(pr.calibrated, 4) }}</strong> ·
           {{ pr.decision === 'take' ? 'take' : 'skip (negative prediction)' }} · label
           {{ pr.label }} ({{ pr.outcome }})
         }
@@ -171,7 +172,7 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
               · value {{ fmt(t.value, 4) }}
             }
             @if (t.netR !== null) {
-              · net {{ signed(t.netR, 3) }}R
+              · net {{ t.netR | rsR: 3 }}
             }
           </dd>
         </div>
@@ -192,7 +193,7 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
             <dd>
               {{ t.entryPrice === null ? '—' : fmt(t.entryPrice, 5) }}
               @if (t.entryUtc) {
-                at the open of {{ t.entryUtc | date: 'd MMM HH:mm' : 'UTC' }}
+                at the open of {{ t.entryUtc | rsUtc: 'd MMM HH:mm' }}
               }
             </dd>
           </div>
@@ -222,7 +223,7 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
             <dt>Expiry</dt>
             <dd>
               @if (t.expiryUtc) {
-                {{ t.expiryUtc | date: 'd MMM HH:mm' : 'UTC' }}
+                {{ t.expiryUtc | rsUtc: 'd MMM HH:mm' }}
               } @else {
                 —
               }
@@ -232,15 +233,15 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
             <dt>Resolved on</dt>
             <dd data-testid="rs-insp-resolve">
               @if (t.resolveBarOpenUtc) {
-                the bar opening {{ t.resolveBarOpenUtc | date: 'd MMM HH:mm' : 'UTC' }}
+                {{ resolvedText(t.resolveBarOpenUtc, t.resolveUtc) }}
                 @if (t.resolveIndex === null) {
                   (outside the preview window)
                 }
-                @if (t.resolveUtc) {
-                  · final observation {{ t.resolveUtc | date: 'd MMM HH:mm' : 'UTC' }}
-                }
               } @else {
                 not resolved
+                @if (t.resolveUtc) {
+                  · final observation {{ t.resolveUtc | rsUtc: 'd MMM HH:mm' }}
+                }
               }
             </dd>
           </div>
@@ -282,9 +283,9 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
                 </th>
                 <td>{{ kindLabel(x.kind) }}</td>
                 <td>{{ x.feed ?? '—' }}</td>
-                <td>{{ x.eventTimeUtc ? (x.eventTimeUtc | date: 'd MMM HH:mm' : 'UTC') : '—' }}</td>
+                <td>{{ x.eventTimeUtc ? (x.eventTimeUtc | rsUtc: 'd MMM HH:mm') : '—' }}</td>
                 <td>
-                  {{ x.availableAtUtc ? (x.availableAtUtc | date: 'd MMM HH:mm' : 'UTC') : '—' }}
+                  {{ x.availableAtUtc ? (x.availableAtUtc | rsUtc: 'd MMM HH:mm') : '—' }}
                   @if (late(x)) {
                     <span class="flag" role="alert">after the decision</span>
                   }
@@ -320,7 +321,7 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
             <tbody>
               @for (p of t.path; track p.openUtc) {
                 <tr [class.sel]="p.openUtc === t.resolveBarOpenUtc">
-                  <th scope="row">{{ p.openUtc | date: 'd MMM HH:mm' : 'UTC' }}</th>
+                  <th scope="row">{{ p.openUtc | rsUtc: 'd MMM HH:mm' }}</th>
                   <td>{{ fmt(p.open, 5) }}</td>
                   <td>{{ fmt(p.high, 5) }}</td>
                   <td>{{ fmt(p.low, 5) }}</td>
@@ -359,7 +360,7 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
           <tbody>
             @for (f of b.folds; track f.fold) {
               <tr>
-                <th scope="row">{{ f.fold + 1 }}</th>
+                <th scope="row">{{ f.fold | rsFold: 'n' }}</th>
                 <td>{{ f.role }}</td>
                 <td>
                   {{
@@ -525,7 +526,7 @@ export class BarInspectorComponent {
   private readonly dataApi = inject(StudioDataApiService);
   private readonly auth = inject(AuthService);
   readonly fmt = fmt;
-  readonly signed = signed;
+  readonly resolvedText = resolvedText;
   readonly kindLabel = inputKindLabel;
   readonly usable = inputUsable;
   readonly inspection = input.required<BarInspection>();
@@ -535,6 +536,12 @@ export class BarInspectorComponent {
   readonly featureSource = input('');
   /** The editor's draft version (echoed by the engine: a late answer for an older draft is dropped). */
   readonly draftVersion = input<number | null>(null);
+  /**
+   * The preview chart's program start and load start (review fix 2026-12-16): the trace runs the feature program from the
+   * SAME first bar, so its feature values equal the chart's (stateful indicators depend on where history starts).
+   */
+  readonly historyFromUtc = input<string | null>(null);
+  readonly dataFromUtc = input<string | null>(null);
   readonly step = output<-1 | 1>();
   readonly closed = output<void>();
   readonly openFeature = output<string>();
@@ -557,6 +564,8 @@ export class BarInspectorComponent {
       this.studyJson(),
       this.featureSource(),
       this.draftVersion(),
+      this.historyFromUtc(),
+      this.dataFromUtc(),
     ]);
   });
 
@@ -608,6 +617,7 @@ export class BarInspectorComponent {
     this.traceStatus.set('loading');
     this.traceError.set(null);
     const draftVersion = this.draftVersion();
+    const aligned = alignedHistory(this.historyFromUtc(), this.dataFromUtc(), barOpenUtc);
     this.timer = setTimeout(() => {
       this.sub = this.dataApi
         .targetPreview(id, {
@@ -616,6 +626,7 @@ export class BarInspectorComponent {
           fromUtc: barOpenUtc,
           take: 1,
           draftVersion,
+          ...aligned,
         })
         .subscribe({
           next: (r) => {
@@ -648,4 +659,20 @@ export class BarInspectorComponent {
   predictionLabel(s: PredictionState): string {
     return PREDICTION_LABEL[s];
   }
+}
+
+/**
+ * The history start to send with a trace request: the preview's, when it starts strictly before the inspected bar (the engine
+ * refuses a history start at or after `fromUtc`); otherwise none (the engine's own warm-up — values may then differ and the
+ * inspector says which source each number comes from).
+ */
+export function alignedHistory(
+  historyFromUtc: string | null,
+  dataFromUtc: string | null,
+  barOpenUtc: string,
+): { historyFromUtc?: string; dataFromUtc?: string } {
+  if (!historyFromUtc || Date.parse(historyFromUtc) >= Date.parse(barOpenUtc)) return {};
+  const data =
+    dataFromUtc && Date.parse(dataFromUtc) <= Date.parse(historyFromUtc) ? dataFromUtc : undefined;
+  return data ? { historyFromUtc, dataFromUtc: data } : { historyFromUtc };
 }

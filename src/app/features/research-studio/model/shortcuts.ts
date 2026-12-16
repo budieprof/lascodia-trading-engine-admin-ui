@@ -23,7 +23,8 @@ export type ShortcutAction =
   | 'tab5'
   | 'tab6'
   | 'tab7'
-  | 'tab8';
+  | 'tab8'
+  | 'goToTab';
 
 export interface ShortcutDef {
   action: ShortcutAction;
@@ -62,6 +63,12 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     whileTyping: true,
   },
   { action: 'tab1', keys: 'Alt+1 … Alt+8', description: 'Go to tab 1 … 8', whileTyping: true },
+  {
+    action: 'goToTab',
+    keys: 'Alt+G',
+    description: 'Go to any of the 14 tabs (a list: type its number or arrow to it, Enter)',
+    whileTyping: true,
+  },
   {
     action: 'nextBar',
     keys: '→ / ←',
@@ -105,6 +112,8 @@ export function matchShortcut(e: KeyLike, isMac: boolean, typing: boolean): Shor
   }
   if (e.altKey && !mod && !e.ctrlKey && !e.metaKey) {
     if (e.shiftKey && (key === 'v' || e.code === 'KeyV')) return 'toggleMode';
+    // By physical key: ⌥G types "©" on a Mac keyboard.
+    if (!e.shiftKey && (e.code === 'KeyG' || key === 'g')) return 'goToTab';
     const digit = /^Digit([1-8])$/.exec(e.code ?? '')?.[1] ?? (/^[1-8]$/.test(key) ? key : null);
     if (digit && !e.shiftKey) return `tab${digit}` as ShortcutAction;
     return null;

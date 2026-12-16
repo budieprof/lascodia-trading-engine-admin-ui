@@ -35,8 +35,29 @@ export interface StudyDataSource {
   coverage: Record<string, TimeframeCoverage> | null;
 }
 
+/** The page of a searched data-source list (`GET data-sources?search=&currentPage=&itemCountPerPage=`). */
+export interface StudyDataSourcesPager {
+  currentPage: number;
+  itemCountPerPage: number;
+  totalItemCount: number;
+  /** The search term as the engine applied it (null without one). */
+  filter?: string | null;
+}
+
+/** Query of the searched, paged list (engine: ≤ 200 per page, default 50; separators ignored: EUR/USD = EURUSD). */
+export interface DataSourcesQuery {
+  search?: string | null;
+  currentPage?: number;
+  itemCountPerPage?: number;
+}
+
 export interface StudyDataSources {
   instruments: StudyDataSource[];
+  /**
+   * The page of the searched list; null for the single-symbol detail (`?symbol=`, which keeps `coverage`) and absent on
+   * an older engine that answered the whole list (≤ 1,000, unsearched).
+   */
+  pager?: StudyDataSourcesPager | null;
   sideInputKinds: string[];
   economicCountries: string[];
   /** Sources the engine does not have and that need an external provider (stated, never faked). */
@@ -220,8 +241,16 @@ export interface DatasetSnapshot {
   inputsDigest: string | null;
   /** JSON as stored (`DataIdentity`). */
   identity: unknown;
-  /** JSON as stored (`FeedCoverage`). */
+  /**
+   * The stream's bars against its calendar (`FeedCoverage`: present, missing, stale, `sessions[]`…). An older engine sent
+   * the whole stored wrapper here (`{coverage: FeedCoverage, sideInputs, context, …}`) — both are read.
+   */
   coverage: unknown;
+  /**
+   * What else the stream read, recorded with the coverage (`sideInputs`, `context`, `contextCoverage`, `featureValues`,
+   * `contextExcludedRows`, `costUnavailableRows`, `providerReads`). Null/absent for older snapshots and engines.
+   */
+  inputsCoverage?: unknown;
   costs: unknown;
   /** Correction notices: monthly segment hashes that changed since an earlier snapshot of the same data. */
   corrections: unknown;
@@ -268,6 +297,11 @@ export interface CostScenarioTrialResult {
   replay: ReplayResult;
   baseNetR: number;
   scenarioNetR: number;
+  /** Review fix (2026-12-16): the threshold the replay applied, trades the model took, decisions walked, take-all trades. */
+  threshold?: number | null;
+  trades?: number | null;
+  opportunities?: number | null;
+  takeAllTrades?: number | null;
 }
 
 export interface CostScenarioResult {
@@ -286,6 +320,17 @@ export interface CostScenarioReplay {
   dataHash: string;
   createdBy: string;
   createdAtUtc: string;
+  /**
+   * Review fix (2026-12-16): the threshold every trial applied and which document key it is (`decisionThreshold` binary,
+   * `valueThreshold` regression/ranking); null when no trial was replayed. Absent on old answers.
+   */
+  threshold?: number | null;
+  thresholdKind?: 'decisionThreshold' | 'valueThreshold' | string | null;
+  /** Trades over every replayed trial, and decisions walked. */
+  trades?: number | null;
+  opportunities?: number | null;
+  /** Set when no trial took a trade: the engine's reason. */
+  noTradesReason?: string | null;
 }
 
 // ── Feature diagnostics (POST studies/{id}/feature-diagnostics) ──────────────
@@ -478,8 +523,25 @@ export interface CopiedMinedFeature {
   draftFeatureSource: string;
   /** True for a copy into an existing draft (only members were inserted). */
   textPreserving: boolean;
-  /** Each insertion: step (1 = metadata, 2 = native element), offset in the text BEFORE that step, the inserted text. */
+  /**
+   * Each insertion: step (1 = metadata, 2 = native element, 3, 4, … = one declared context series each), offset in the text
+   * BEFORE that step, the inserted text.
+   */
   insertions: DraftTextInsertion[];
+  /**
+   * Review fix: context series the copy declared because the native tree reads another symbol (on the study timeframe).
+   * Absent on old answers.
+   */
+  contextSeriesAdded?: StudyContextSeriesRef[];
+  /** Series the tree reads that the draft already declared (`SYMBOL TF`): nothing inserted for them. */
+  contextSeriesAlreadyDeclared?: string[];
+}
+
+/** A context series a mined-feature copy declared. */
+export interface StudyContextSeriesRef {
+  id: string;
+  symbol: string;
+  timeframe: string;
 }
 
 export interface DraftTextInsertion {
@@ -551,6 +613,10 @@ export interface TargetCatalog {
   expressionFunctions: Record<string, number>;
   sideInputKinds: string[];
   sideInputFields: Record<string, string[]>;
+  /** Kind → field → what the field is, in words ("Non Farm Payrolls (monthly change, thousands)"). Absent on older engines. */
+  sideInputFieldDescriptions?: Record<string, Record<string, string>>;
+  /** Economic country code → name ("US" → "United States (USD)"). Absent on older engines. */
+  economicCountryNames?: Record<string, string>;
   financingModes: string[];
   featureTypes: string[];
   notes: string[];
@@ -660,6 +726,13 @@ export interface TargetPreviewRequest {
   take?: number | null;
   maxPathBars?: number | null;
   draftVersion?: number | null;
+  /**
+   * Review fix (2026-12-16): start the feature program at this bar (the preview's `historyFromUtc`) and load every series
+   * from `dataFromUtc`, so stateful features (ta.atr …) equal the preview chart's values for the same bar. Must be before
+   * `fromUtc`.
+   */
+  historyFromUtc?: string | null;
+  dataFromUtc?: string | null;
 }
 
 // ── Stored inspections (W11c: GET studies/{id}/inspections, GET inspections/{id}) ──

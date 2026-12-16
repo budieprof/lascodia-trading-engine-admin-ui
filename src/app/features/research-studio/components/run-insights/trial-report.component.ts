@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { DatePipe } from '@angular/common';
 
 import type { ResearchStudyTrial } from '../../research-studio.types';
 import type { SliceMetrics } from '../../types/models.types';
 import { num, pctText } from '../../model/models-logic';
 import { decayChart, prefersReducedMotion, thresholdsChart } from '../../model/w5-charts';
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
+import { StudioFoldPipe, StudioRPipe, StudioUtcPipe } from '../studio-pipes';
 
 const DIMENSIONS = ['instrument', 'volatility', 'regime', 'session'] as const;
 
@@ -21,7 +21,7 @@ const DIMENSIONS = ['instrument', 'volatility', 'regime', 'session'] as const;
   selector: 'app-rs-trial-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, ChartCardComponent],
+  imports: [StudioUtcPipe, ChartCardComponent, StudioFoldPipe, StudioRPipe],
   styleUrl: '../models-tab/w5-panels.scss',
   templateUrl: './trial-report.component.html',
 })

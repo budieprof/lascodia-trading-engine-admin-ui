@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 
-import { fmt, pct, signed } from '../../research-studio.logic';
+import { fmt, pct } from '../../research-studio.logic';
 import {
   availableAfterDecision,
   inputKindLabel,
@@ -9,6 +8,8 @@ import {
   overBudgetText,
 } from '../../model/target-trace';
 import type { TargetInputAvailability, TargetPreview, TargetTrace } from '../../types/data.types';
+import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
+import { resolvedText } from '../../model/studio-format';
 
 /**
  * One target-preview answer as the engine built it (W4 + W11c): the decisions with entry, barriers, ATR, expiry, outcome,
@@ -20,7 +21,7 @@ import type { TargetInputAvailability, TargetPreview, TargetTrace } from '../../
   selector: 'app-rs-target-preview-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [StudioUtcPipe, StudioRPipe],
   template: `
     @let p = preview();
     @if (overBudget(); as ob) {
@@ -40,7 +41,7 @@ import type { TargetInputAvailability, TargetPreview, TargetTrace } from '../../
       }
       @if (p.labels; as l) {
         · {{ l.labelled }} labelled · event rate {{ pct(l.eventRate) }} · mean net
-        {{ signed(l.meanNetR, 3) }}R
+        {{ l.meanNetR | rsR: 3 }}
       }
       @if (p.truncated) {
         · window capped
@@ -71,7 +72,7 @@ import type { TargetInputAvailability, TargetPreview, TargetTrace } from '../../
               <th scope="col">Label / class</th>
               <th scope="col">Value</th>
               <th scope="col">Net R</th>
-              <th scope="col">Resolved on bar</th>
+              <th scope="col">Resolved (bar open → close)</th>
             </tr>
           </thead>
           <tbody>
@@ -84,14 +85,14 @@ import type { TargetInputAvailability, TargetPreview, TargetTrace } from '../../
                     (click)="select(r)"
                     [attr.aria-pressed]="selected()?.decisionIndex === r.decisionIndex"
                   >
-                    {{ r.anchorUtc | date: 'd MMM y HH:mm' : 'UTC' }}
+                    {{ r.anchorUtc | rsUtc: 'd MMM y HH:mm' }}
                   </button>
                 </th>
                 <td>{{ fmt(r.atr ?? null, 6) }}</td>
                 <td>{{ fmt(r.entryPrice, 5) }}</td>
                 <td>{{ fmt(r.profitBarrier, 5) }}</td>
                 <td>{{ fmt(r.stopBarrier, 5) }}</td>
-                <td>{{ r.expiryUtc | date: 'd MMM HH:mm' : 'UTC' }}</td>
+                <td>{{ r.expiryUtc | rsUtc: 'd MMM HH:mm' }}</td>
                 <td>{{ r.outcome }}</td>
                 <td>
                   {{ r.label ?? '—' }}
@@ -100,13 +101,13 @@ import type { TargetInputAvailability, TargetPreview, TargetTrace } from '../../
                   }
                 </td>
                 <td>{{ fmt(r.value, 4) }}</td>
-                <td>{{ signed(r.netR, 3) }}</td>
+                <td>{{ r.netR | rsR: 3 }}</td>
                 <td>
-                  @if (r.resolveBarOpenUtc) {
-                    {{ r.resolveBarOpenUtc | date: 'd MMM HH:mm' : 'UTC' }}
-                  } @else {
-                    not resolved
-                  }
+                  {{
+                    r.resolveBarOpenUtc
+                      ? resolvedText(r.resolveBarOpenUtc, r.finalObservationUtc)
+                      : 'not resolved'
+                  }}
                 </td>
               </tr>
             }
@@ -116,16 +117,18 @@ import type { TargetInputAvailability, TargetPreview, TargetTrace } from '../../
     }
     @if (selected(); as r) {
       <article class="item" aria-label="Selected decision" data-testid="rs-te-row-detail">
-        <h5>{{ r.anchorUtc | date: 'd MMM y HH:mm' : 'UTC' }} — {{ r.outcome }}</h5>
+        <h5>{{ r.anchorUtc | rsUtc: 'd MMM y HH:mm' }} — {{ r.outcome }}</h5>
         <p class="small">{{ r.reason }}</p>
         <p class="small">
-          Earliest entry {{ r.earliestEntryUtc | date: 'd MMM HH:mm' : 'UTC' }} at
+          Earliest entry {{ r.earliestEntryUtc | rsUtc: 'd MMM HH:mm' }} at
           {{ fmt(r.entryPrice, 5) }} · ATR {{ fmt(r.atr ?? null, 6) }}
           @if (r.eventLevel !== null) {
             · event level {{ fmt(r.eventLevel, 5) }}
           }
-          @if (r.finalObservationUtc) {
-            · final observation {{ r.finalObservationUtc | date: 'd MMM HH:mm' : 'UTC' }}
+          @if (r.resolveBarOpenUtc) {
+            · resolved {{ resolvedText(r.resolveBarOpenUtc, r.finalObservationUtc) }}
+          } @else if (r.finalObservationUtc) {
+            · not resolved; final observation {{ r.finalObservationUtc | rsUtc: 'd MMM HH:mm' }}
           }
           @if (r.costs; as c) {
             · costs (R): spread {{ fmt(c.entrySpread, 4) }}, slippage {{ fmt(c.slippage, 4) }},
@@ -158,10 +161,10 @@ import type { TargetInputAvailability, TargetPreview, TargetTrace } from '../../
                   <td>{{ kindLabel(x.kind) }}</td>
                   <td>{{ x.feed ?? '—' }}</td>
                   <td>
-                    {{ x.eventTimeUtc ? (x.eventTimeUtc | date: 'd MMM HH:mm' : 'UTC') : '—' }}
+                    {{ x.eventTimeUtc ? (x.eventTimeUtc | rsUtc: 'd MMM HH:mm') : '—' }}
                   </td>
                   <td>
-                    {{ x.availableAtUtc ? (x.availableAtUtc | date: 'd MMM HH:mm' : 'UTC') : '—' }}
+                    {{ x.availableAtUtc ? (x.availableAtUtc | rsUtc: 'd MMM HH:mm') : '—' }}
                     @if (late(x, r)) {
                       <span class="warn" role="alert">after the decision</span>
                     }
@@ -196,7 +199,7 @@ import type { TargetInputAvailability, TargetPreview, TargetTrace } from '../../
             <tbody>
               @for (b of r.path; track b.openTimeUtc) {
                 <tr [class.sel]="b.openTimeUtc === r.resolveBarOpenUtc">
-                  <th scope="row">{{ b.openTimeUtc | date: 'd MMM HH:mm' : 'UTC' }}</th>
+                  <th scope="row">{{ b.openTimeUtc | rsUtc: 'd MMM HH:mm' }}</th>
                   <td>{{ fmt(b.open, 5) }}</td>
                   <td>{{ fmt(b.high, 5) }}</td>
                   <td>{{ fmt(b.low, 5) }}</td>
@@ -238,7 +241,7 @@ export class TargetPreviewViewComponent {
   readonly preview = input.required<TargetPreview>();
   readonly fmt = fmt;
   readonly pct = pct;
-  readonly signed = signed;
+  readonly resolvedText = resolvedText;
   readonly kindLabel = inputKindLabel;
   readonly usable = inputUsable;
   private readonly picked = signal<number | null>(null);

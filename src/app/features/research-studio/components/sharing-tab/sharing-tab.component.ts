@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 
 import { AuthService } from '@core/auth/auth.service';
@@ -60,6 +60,8 @@ import type {
   ResearchQuarantine,
   ResearchStudyShare,
 } from '../../types/governance.types';
+import { StudioUtcPipe } from '../studio-pipes';
+import { engineUtcMs, personText } from '../../model/studio-format';
 
 type ReasonAction =
   | { kind: 'revoke'; share: ResearchStudyShare }
@@ -79,7 +81,7 @@ type ReasonAction =
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
+    StudioUtcPipe,
     FormsModule,
     ConfirmDialogComponent,
     PanelStateComponent,
@@ -105,11 +107,13 @@ type ReasonAction =
         <p data-testid="rs-role">{{ roleText() }}</p>
         <p class="muted small">
           {{ visibilityLine() }} Owner:
-          {{
-            s.ownerAdminUserId
-              ? 'user #' + s.ownerAdminUserId
-              : 'none (a research manager names one)'
-          }}.
+          <span data-testid="rs-owner-name">{{
+            personText(
+              s.ownerDisplayName,
+              s.ownerAdminUserId,
+              'none (a research manager names one)'
+            )
+          }}</span>.
         </p>
         @if (role() === 'recipient' && s.access; as a) {
           <p class="note" role="status">
@@ -190,14 +194,12 @@ type ReasonAction =
                       <td>{{ sh.scope }}{{ sh.subjectId ? ' #' + sh.subjectId : '' }}</td>
                       <td>{{ sh.rights.length ? sh.rights.join(', ') : 'summary only' }}</td>
                       <td>
-                        {{
-                          sh.expiresAtUtc ? (sh.expiresAtUtc | date: 'd MMM y' : 'UTC') : 'never'
-                        }}
+                        {{ sh.expiresAtUtc ? (sh.expiresAtUtc | rsUtc: 'd MMM y') : 'never' }}
                       </td>
                       <td>
                         {{ sh.grantedBy }}
                         <div class="muted small">
-                          {{ sh.grantedAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }}
+                          {{ sh.grantedAtUtc | rsUtc: 'd MMM y, HH:mm' }}
                         </div>
                       </td>
                       <td>
@@ -209,7 +211,7 @@ type ReasonAction =
                         >
                         @if (sh.revokedAtUtc) {
                           <div class="muted small">
-                            by {{ sh.revokedBy }} · {{ sh.revokedAtUtc | date: 'd MMM y' : 'UTC' }}
+                            by {{ sh.revokedBy }} · {{ sh.revokedAtUtc | rsUtc: 'd MMM y' }}
                             @if (sh.revokeReason) {
                               — {{ sh.revokeReason }}
                             }
@@ -392,6 +394,7 @@ type ReasonAction =
           <app-rs-proposal-card
             [proposal]="p"
             [offer]="offerFor(p)"
+            [revisions]="s.revisions"
             (accept)="askAccept($event)"
             (reject)="askReason({ kind: 'reject', proposal: $event })"
             (openRun)="openRun.emit({ runId: $event })"
@@ -404,6 +407,7 @@ type ReasonAction =
               <app-rs-proposal-card
                 [proposal]="p"
                 [offer]="offerFor(p)"
+                [revisions]="s.revisions"
                 (openRun)="openRun.emit({ runId: $event })"
               />
             }
@@ -522,6 +526,7 @@ export class SharingTabComponent {
   private readonly auth = inject(AuthService);
 
   // The editor page binds these (keep every one; unused ones stay for the page's contract).
+  readonly personText = personText;
   readonly studyId = input(0);
   readonly study = input<ResearchStudyDetail | null>(null);
   readonly studyJson = input('');
@@ -604,12 +609,12 @@ export class SharingTabComponent {
   );
   readonly openProposals = computed(() =>
     (this.proposals().data ?? []).filter(
-      (p) => p.status === 'Proposed' && Date.parse(p.expiresAtUtc) > Date.now(),
+      (p) => p.status === 'Proposed' && (engineUtcMs(p.expiresAtUtc) ?? NaN) > Date.now(),
     ),
   );
   readonly decidedProposals = computed(() =>
     (this.proposals().data ?? []).filter(
-      (p) => !(p.status === 'Proposed' && Date.parse(p.expiresAtUtc) > Date.now()),
+      (p) => !(p.status === 'Proposed' && (engineUtcMs(p.expiresAtUtc) ?? NaN) > Date.now()),
     ),
   );
   /** The engine's experiment limits (`GET capabilities` → `experimentLimits`); null until read. */

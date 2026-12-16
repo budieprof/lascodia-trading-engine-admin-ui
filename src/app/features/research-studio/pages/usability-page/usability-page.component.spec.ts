@@ -137,6 +137,46 @@ describe('UsabilityPageComponent (W10 T16 moderated sessions)', () => {
     expect(localStorage.length).toBe(0);
   });
 
+  it('shows one moment the same way in the list and the report — UTC, labelled — and an abandoned task as untimed', async () => {
+    // The engine may serialise a DateTime without a zone suffix; it is UTC all the same (review: 10:55 vs 11:55:11).
+    const at = '2026-12-16T10:55:11';
+    await ready([{ ...SUMMARY, startedAtUtc: at }], 'studio.read');
+    expect(q('rs-us-session-70')!.textContent).toContain('16 Dec 2026, 10:55 UTC');
+    (q('rs-us-session-70')!.querySelector('button') as HTMLButtonElement).click();
+    await render();
+    http.expectOne(`${BASE}/70/report`).flush(
+      ok({
+        ...REPORT,
+        startedAtUtc: at,
+        endedAtUtc: '2026-12-16T11:36:11',
+        totalSeconds: 2460,
+        tasks: [
+          ...REPORT.tasks,
+          {
+            ...REPORT.tasks[0],
+            task: 'explain-abstention',
+            title: 'Explain one abstention',
+            status: 'abandoned',
+            startedAtUtc: '2026-12-16T11:20:05',
+            completedAtUtc: null,
+            elapsedSeconds: null,
+            withinTarget: false,
+            completedBy: null,
+          },
+        ],
+      }),
+    );
+    await render();
+    const report = q('rs-us-report')!.textContent!;
+    expect(report).toContain('16 Dec 2026, 10:55:11 UTC');
+    expect(report).toContain('16 Dec 2026, 11:36:11 UTC');
+    expect(report).not.toContain('11:55');
+    expect(report).toContain('41:00 (41.0 min)');
+    const abandoned = q('rs-us-task-explain-abstention')!.textContent!;
+    expect(abandoned).toContain('not timed — abandoned (started 11:20:05 UTC)');
+    expect(abandoned).toContain('n/a (abandoned)');
+  });
+
   it('filters by status and pages; empty, error and forbidden lists are their own states', async () => {
     await ready([], 'studio.read');
     expect(q('rs-us-sessions')!.querySelector('[data-testid="rs-panel-empty"]')).not.toBeNull();

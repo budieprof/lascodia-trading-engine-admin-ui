@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, type WritableSignal } from '@angular/core';
 
+import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import type { StrategyDto } from '@core/api/api.types';
 import type { ScriptCompileResult } from '@core/api/scripting.types';
@@ -86,6 +87,9 @@ describe('ScriptAuthoringComponent', () => {
         provideHttpClientTesting(),
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
         { provide: ScriptDialogService, useValue: dialogs },
+        // The Pine editor's catalog service asks AuthService whether the catalog may be read (review 2026-12-16):
+        // a stand-in session, so the real AuthService (and its per-person storage scope) is not started here.
+        provideAuthWithPermissions(),
       ],
     });
     http = TestBed.inject(HttpTestingController);

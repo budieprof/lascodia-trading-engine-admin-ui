@@ -10,7 +10,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { DatePipe, KeyValuePipe } from '@angular/common';
+import { KeyValuePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subject, type Subscription, debounceTime } from 'rxjs';
@@ -18,9 +18,7 @@ import type { EChartsOption } from 'echarts';
 
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
-import { LscCanDirective } from '@core/auth/can.directive';
 import { appStorage } from '@core/storage/app-storage';
-import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import { PineEditorComponent } from '@features/scripting/components/pine-editor/pine-editor.component';
 import {
@@ -28,6 +26,8 @@ import {
   warnBeforeUnload,
 } from '@features/scripting/shared/unsaved-changes';
 import { errorText } from '@features/iam/iam.logic';
+import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 
 import { ResearchStudioApiService } from '../../research-studio-api.service';
 import { NotebookTokenComponent } from '../../components/notebook-token/notebook-token.component';
@@ -36,7 +36,8 @@ import {
   comparisonVerdict,
   coverageText,
   documentDiagnostics,
-  errorCount,
+  checkSummary,
+  plural,
   eventHorizonRow,
   eventStudyHeading,
   fmt,
@@ -51,6 +52,8 @@ import {
   phaseText,
   pineDiagnostics,
   releaseActions,
+  releaseGate,
+  type ReleaseGate,
   replaySentences,
   signed,
   studySymbols,
@@ -76,6 +79,17 @@ import type {
 import { StudyActivityService } from '../../services/study-activity.service';
 import { type StudyModel, buildStudyModel, normalizeStudy } from '../../model/study-model';
 import { setJsonValue } from '../../model/json-source';
+import { readContextSeries } from '../../model/data-edits';
+import {
+  type ConfirmCopy,
+  type ForkRequest,
+  archiveConfirm,
+  cancelRunConfirm,
+  forkCopy,
+  forkDefaultName,
+  notebookConfirm,
+  releaseTrialConfirm,
+} from '../../model/editor-confirm';
 import {
   type DraftSnapshot,
   type EditOrigin,
@@ -112,11 +126,11 @@ import { PreviewSequencer, contentKey } from '../../model/preview-sequencer';
 import {
   type BarInspection,
   type InspectorContext,
-  barIndexForDecision,
   inspectBar,
   pipSizeFor,
-  windowStartFor,
 } from '../../model/bar-inspector';
+import type { DecisionRef } from '../../model/run-decision';
+import { RunDecisionComponent } from '../../components/run-decision/run-decision.component';
 import type { TargetTrace } from '../../types/data.types';
 import {
   type MetricPopulation,
@@ -172,6 +186,7 @@ import { DataTabComponent } from '../../components/data-tab/data-tab.component';
 import { FeatureStudioComponent } from '../../components/feature-studio/feature-studio.component';
 import { ModelsTabComponent } from '../../components/models-tab/models-tab.component';
 import { RunInsightsComponent } from '../../components/run-insights/run-insights.component';
+import { ReproductionPanelComponent } from '../../components/run-insights/reproduction-panel.component';
 import { RunExportComponent } from '../../components/run-export/run-export.component';
 import { DeployTabComponent } from '../../components/deploy-tab/deploy-tab.component';
 import { SharingTabComponent } from '../../components/sharing-tab/sharing-tab.component';
@@ -179,6 +194,9 @@ import { NotebooksTabComponent } from '../../components/notebooks-tab/notebooks-
 import { StudyGraphComponent, attrValue } from '../../components/study-graph/study-graph.component';
 import { TrialExamplesComponent } from '../../components/trial-examples/trial-examples.component';
 import type { GraphOpen } from '../../model/study-graph';
+import { StudioFoldPipe, StudioRPipe, StudioUtcPipe } from '../../components/studio-pipes';
+import { formatUtc } from '../../model/studio-format';
+import { admissionNoticeText } from '../../model/models-logic';
 
 export type Tab =
   | 'features'
@@ -220,9 +238,18 @@ export const TABS: readonly { label: string; value: Tab }[] = [
 ];
 
 const MODE_KEY = 'lascodia.researchStudio.editorMode';
+const FIX_ERRORS = 'Fix the errors before freezing a revision.';
 const GRAPH_KEY = 'lascodia.researchStudio.graphOpen';
 const pinKey = (studyId: number) => `lascodia.researchStudio.pins.${studyId}`;
 const PREVIEW_BARS = 2000;
+/** What each release action is called where it is offered. */
+const RELEASE_ACTION_NAME: Record<ReleaseAction, string> = {
+  Shadow: 'Start shadow',
+  Paper: 'Move to paper',
+  Released: 'Release',
+  Withdrawn: 'Withdraw',
+  Rollback: 'Roll back',
+};
 
 function prettyJson(json: string): string {
   try {
@@ -255,16 +282,15 @@ interface TrialPredictionsState {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
-    DatePipe,
+    StudioUtcPipe,
     KeyValuePipe,
-    PageHeaderComponent,
     ChartCardComponent,
     PineEditorComponent,
-    LscCanDirective,
     NotebookTokenComponent,
     VisualEditorComponent,
     TargetChartComponent,
     BarInspectorComponent,
+    RunDecisionComponent,
     FoldTimelineComponent,
     ConflictPanelComponent,
     RevisionDiffComponent,
@@ -280,12 +306,17 @@ interface TrialPredictionsState {
     FeatureStudioComponent,
     ModelsTabComponent,
     RunInsightsComponent,
+    ReproductionPanelComponent,
     RunExportComponent,
     DeployTabComponent,
     SharingTabComponent,
     NotebooksTabComponent,
     StudyGraphComponent,
     TrialExamplesComponent,
+    ConfirmDialogComponent,
+    ModalA11yDirective,
+    StudioFoldPipe,
+    StudioRPipe,
   ],
   providers: [StudyActivityService],
   templateUrl: './study-editor-page.component.html',
@@ -317,6 +348,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly runStage = runStage;
   readonly releaseStage = releaseStage;
   readonly tabs = TABS;
+  readonly tabLabels = TABS.map((t) => t.label);
+  readonly plural = plural;
   readonly isMac = isMacPlatform();
   readonly paramText = (p: { name: string; default: number; min: number; max: number }) =>
     `${p.name} ${p.default} [${p.min}–${p.max}]`;
@@ -396,7 +429,6 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   );
   readonly selectedBar = signal<number | null>(null);
   /** A prediction's bar to select once the preview window containing it arrives. */
-  private pendingDecision: string | null = null;
 
   readonly runs = signal<ResearchStudyRun[]>([]);
   readonly selectedRun = signal<ResearchStudyRun | null>(null);
@@ -459,8 +491,12 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly canRun = computed(() => this.auth.hasPermission('studio.run') && this.writable());
   readonly pineDiags = computed(() => pineDiagnostics(this.validation()?.diagnostics ?? []));
   readonly docDiags = computed(() => documentDiagnostics(this.validation()?.diagnostics ?? []));
-  readonly errors = computed(() => errorCount(this.validation()?.diagnostics ?? []));
+  /** One reading of the validation for the header AND the Checks panel (they used to disagree). */
+  readonly checks = computed(() => checkSummary(this.validation()?.diagnostics ?? []));
+  readonly errors = computed(() => this.checks().errors);
   readonly latestRevision = computed(() => this.study()?.revisions[0] ?? null);
+  /** The draft's declared context series: the only series `request.security()` may read (engine FeatureRequestPolicy). */
+  readonly contextSeries = computed(() => readContextSeries(this.studyJson()));
   readonly normalized = computed(() =>
     normalizeStudy(this.studyJson(), { learners: this.caps()?.learners }),
   );
@@ -568,6 +604,20 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   constructor() {
     warnBeforeUnload(() => this.dirty() || this.saving(), this.destroyRef);
+    // "?" opens THIS editor's shortcuts (with its 14 tabs). The console-wide overlay listens on the document too and
+    // used to take the key first (preventDefault), so the editor's help never opened from the keyboard. Capture
+    // phase, "?" only — every other shortcut keeps its bubbling order (CodeMirror owns its own keys).
+    if (typeof document !== 'undefined') {
+      const onHelpKey = (e: KeyboardEvent) => {
+        if (!this.study() || e.defaultPrevented || this.helpOpen()) return;
+        if (matchShortcut(e, this.isMac, isTypingTarget(e.target)) !== 'help') return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.helpOpen.set(true);
+      };
+      document.addEventListener('keydown', onHelpKey, true);
+      this.destroyRef.onDestroy(() => document.removeEventListener('keydown', onHelpKey, true));
+    }
   }
 
   // ── HasUnsavedChanges (route guard) ────────────────────────────────────────
@@ -614,6 +664,10 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   // ── Tabs ─────────────────────────────────────────────────────────────────
 
   onTab(t: Tab, focus = false): void {
+    // A page banner belongs to the tab it was raised on (review 2026-12-16: one stayed on every tab). Conflicts,
+    // recovery, the remote-save notice, the archived/quarantine notices and the notebook token are separate and stay.
+    if (t !== this.tab()) this.banner.set(null);
+    this.tabMenuOpen.set(false);
     this.tab.set(t);
     if (t === 'final') {
       this.loadSourceRunTrials();
@@ -689,6 +743,9 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
         return true;
       case 'help':
         this.helpOpen.set(true);
+        return true;
+      case 'goToTab':
+        this.openTabMenu();
         return true;
       case 'nextBar':
       case 'prevBar':
@@ -781,6 +838,20 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.api.runs(this.id()).subscribe((r) => {
       const runs = r.data ?? [];
       this.runs.set(runs);
+      // Review fix (memory admission): the engine's queued sentence names time only; once the queued run is listed,
+      // its stored admission adds the memory estimate and both bases to the notice.
+      const notice = this.admissionNoticeFor;
+      if (notice) {
+        const queued = runs.find((x) => x.id === notice.runId);
+        if (queued) {
+          this.admissionNoticeFor = null;
+          if (queued.admission)
+            this.banner.set({
+              kind: 'info',
+              text: admissionNoticeText(notice.message, queued.admission),
+            });
+        }
+      }
       if (runId && runs.some((x) => x.id === runId)) this.selectRun(runId, trialId);
       else if ((selectLatest || !this.selectedRun()) && runs.length) this.selectRun(runs[0].id);
       if (runs.some((x) => !isTerminal(x.status))) this.startPolling();
@@ -977,6 +1048,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
           this.validating.set(false);
           if (r.data) {
             this.validation.set(r.data);
+            if (this.errors() === 0 && this.banner()?.text === FIX_ERRORS) this.banner.set(null);
             if (!this.previewFeatures().length)
               this.previewFeatures.set(r.data.featureOutputs.slice(0, 2));
             this.maybeAutoPreview(r.data);
@@ -1093,7 +1165,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       );
       this.banner.set({
         kind: 'info',
-        text: `Restored unsaved edits from ${new Date(offer.draft.savedAtUtc).toLocaleString()}. Save to keep them.`,
+        text: `Restored unsaved edits from ${formatUtc(offer.draft.savedAtUtc, 'd MMM y, HH:mm:ss')}. Save to keep them.`,
       });
     } else {
       // The draft moved on since: show both, merge-free (no common base is known).
@@ -1349,21 +1421,13 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
             this.banner.set({ kind: 'error', text: r.message ?? 'The preview failed.' });
             return;
           }
+          this.clearStaleError();
           const prevTime =
             this.selectedBar() != null ? this.preview()?.times[this.selectedBar()!] : null;
           this.preview.set(r.data);
           if (!this.previewFeatures().length)
             this.previewFeatures.set(Object.keys(r.data.features).slice(0, 2));
-          if (this.pendingDecision) {
-            const i = barIndexForDecision(r.data, this.timeframe(), this.pendingDecision);
-            this.pendingDecision = null;
-            this.selectedBar.set(i >= 0 ? i : null);
-            if (i < 0)
-              this.banner.set({
-                kind: 'info',
-                text: 'That decision is not inside the preview window the engine returned.',
-              });
-          } else if (prevTime) {
+          if (prevTime) {
             const i = r.data.times.indexOf(prevTime);
             this.selectedBar.set(i >= 0 ? i : null);
           }
@@ -1411,47 +1475,43 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     setTimeout(() => this.pine()?.revealPosition(line, 1));
   }
 
-  /** Prediction (or an error) → its bar in the chart and inspector, loading the preview window around it if needed. */
   /**
-   * W11d: a training example → its out-of-sample prediction (test rows: the stored prediction with that decision index,
-   * shown in the bar inspector) or, for fit / calibration rows that have none, its bar.
+   * Review fix (2026-12-16, finding 3): the decision a prediction or training example names, inspected AS THE RUN SAW IT
+   * (`GET trials/{id}/decisions/{decisionIndex}` — development or final evaluation, the run's own bars, feature values,
+   * trace, folds and stored prediction). It never re-previews the draft, so a decision outside any preview window or inside
+   * a spent holdout opens too, and a refusal is shown in the inspector itself (no page banner left behind).
    */
-  openExampleRow(e: { rowId: number; decisionTimeUtc: string; prediction: boolean }): void {
-    const stored = e.prediction
-      ? (this.predictions()?.rows.find((r) => r.decisionIndex === e.rowId) ?? null)
-      : null;
-    if (e.prediction && !stored)
-      this.banner.set({
-        kind: 'info',
-        text: `Row #${e.rowId}: its prediction is not in the loaded page of predictions; the bar inspector shows it once loaded (Load more in Predictions).`,
-      });
-    this.openDecisionBar(stored?.decisionTimeUtc ?? e.decisionTimeUtc);
+  readonly runDecision = signal<DecisionRef | null>(null);
+
+  /** W11d: a training example → the run decision with that row id (fit, calibration and test rows alike). */
+  openExampleRow(
+    e: { rowId: number; decisionTimeUtc: string; prediction: boolean },
+    trialId: number,
+  ): void {
+    this.openRunDecision({ trialId, decisionIndex: e.rowId, decisionTimeUtc: e.decisionTimeUtc });
   }
 
-  openPredictionBar(row: PredictionRow): void {
-    this.openDecisionBar(row.decisionTimeUtc);
-  }
-
-  private openDecisionBar(decisionTimeUtc: string): void {
-    const row = { decisionTimeUtc };
-    this.onTab('features');
-    const p = this.preview();
-    const i = p ? barIndexForDecision(p, this.timeframe(), row.decisionTimeUtc) : -1;
-    if (i >= 0) {
-      this.selectBar(i);
-      return;
-    }
-    this.pendingDecision = row.decisionTimeUtc;
-    this.runPreview({
-      fromUtc: windowStartFor(row.decisionTimeUtc, this.timeframe(), PREVIEW_BARS),
+  openPredictionBar(row: PredictionRow, trialId: number): void {
+    this.openRunDecision({
+      trialId,
+      decisionIndex: row.decisionIndex,
+      decisionTimeUtc: row.decisionTimeUtc,
     });
+  }
+
+  private openRunDecision(ref: DecisionRef): void {
+    this.banner.set(null);
+    this.runDecision.set(ref);
+    setTimeout(() =>
+      document.getElementById('rs-run-decision')?.scrollIntoView({ block: 'nearest' }),
+    );
   }
 
   // ── Freeze and run (named versions, preflight) ─────────────────────────────
 
   openFreezeNote(): void {
     if (this.errors() > 0) {
-      this.banner.set({ kind: 'error', text: 'Fix the errors before freezing a revision.' });
+      this.banner.set({ kind: 'error', text: FIX_ERRORS });
       return;
     }
     this.freezeNote.set('');
@@ -1472,9 +1532,10 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   openPreflight(): void {
     if (this.errors() > 0) {
-      this.banner.set({ kind: 'error', text: 'Fix the errors before freezing a revision.' });
+      this.banner.set({ kind: 'error', text: FIX_ERRORS });
       return;
     }
+    this.rerunOf.set(null);
     this.preflightRevisionId.set(null);
     this.freezeError.set(null);
     this.preflightOpen.set(true);
@@ -1490,10 +1551,46 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   }
 
   onSubmitted(e: { runId: number; message: string }): void {
-    this.preflightOpen.set(false);
-    this.banner.set({ kind: 'info', text: e.message });
+    this.closePreflight();
     this.onTab('results');
+    this.banner.set({ kind: 'info', text: e.message });
+    this.admissionNoticeFor = { runId: e.runId, message: e.message };
     this.loadRuns(false, e.runId);
+  }
+
+  /** The submission whose notice gains the memory estimate once its run is listed. */
+  private admissionNoticeFor: { runId: number; message: string } | null = null;
+
+  closePreflight(): void {
+    this.preflightOpen.set(false);
+    this.rerunOf.set(null);
+  }
+
+  // ── Run again (review 2026-12-16) ──────────────────────────────────────────
+
+  /** The cancelled / failed run being resubmitted: the preflight panel then checks ITS revision (no new freeze). */
+  readonly rerunOf = signal<{ runId: number; status: string; revisionNumber: number } | null>(null);
+
+  /** A cancelled or failed run can be submitted again by someone who may run this study (not archived). */
+  canRunAgain(run: ResearchStudyRun): boolean {
+    return (
+      (run.status === 'Cancelled' || run.status === 'Failed') &&
+      this.canRun() &&
+      !this.study()?.isArchived
+    );
+  }
+
+  /**
+   * Resubmits the run's frozen revision through the normal path: preflight of THAT revision (the plan, data, estimate
+   * and refusals shown again), the person confirms with "Run revision N", and the panel submits with the plan digest
+   * and a NEW idempotency key (a fresh panel, so a fresh key — it is a new run, not a retry of the old request).
+   */
+  runAgain(run: ResearchStudyRun): void {
+    if (!this.canRunAgain(run)) return;
+    this.rerunOf.set({ runId: run.id, status: run.status, revisionNumber: run.revisionNumber });
+    this.freezeError.set(null);
+    this.preflightRevisionId.set(run.researchStudyRevisionId);
+    this.preflightOpen.set(true);
   }
 
   /** Saves if needed, then freezes the draft as a revision (an unchanged draft returns the existing revision). */
@@ -1514,6 +1611,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
             fail(r.message ?? 'The revision was not frozen.');
             return;
           }
+          this.clearStaleError();
           this.loadStudy();
           done(r.data);
         },
@@ -1530,11 +1628,88 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     } else proceed();
   }
 
+  /** Asks first (review 2026-12-16: one click cancelled a run). */
   cancelRun(runId: number): void {
-    this.api.cancelRun(runId).subscribe((r) => {
-      this.banner.set({ kind: r.status ? 'info' : 'error', text: r.message ?? '' });
-      this.loadRuns();
+    const run = this.runs().find((r) => r.id === runId);
+    if (!run || !this.canRun()) return;
+    this.ask(cancelRunConfirm(run), () => this.doCancelRun(runId));
+  }
+
+  private doCancelRun(runId: number): void {
+    this.api.cancelRun(runId).subscribe({
+      next: (r) => {
+        this.banner.set({
+          kind: r.status ? 'info' : 'error',
+          text:
+            r.message ||
+            (r.status ? `Run #${runId} cancelled.` : `Run #${runId} was not cancelled.`),
+        });
+        this.loadRuns();
+      },
+      error: (e: unknown) =>
+        this.banner.set({ kind: 'error', text: errorText(e, `Run #${runId} was not cancelled.`) }),
     });
+  }
+
+  // ── Confirmations of one-click consequential actions ───────────────────────
+
+  readonly pendingConfirm = signal<(ConfirmCopy & { action: () => void }) | null>(null);
+
+  private ask(copy: ConfirmCopy, action: () => void): void {
+    this.pendingConfirm.set({ ...copy, action });
+  }
+
+  confirmPending(): void {
+    const c = this.pendingConfirm();
+    this.pendingConfirm.set(null);
+    c?.action();
+  }
+
+  /** A later success leaves no stale error behind (review 2026-12-16). */
+  private clearStaleError(): void {
+    if (this.banner()?.kind === 'error') this.banner.set(null);
+  }
+
+  // ── Go to tab (all 14; Alt+1 … Alt+8 reach only the first eight) ──────────
+
+  readonly tabMenuOpen = signal(false);
+  /** The study description folds to two lines in a narrow editor; this unfolds it. */
+  readonly descOpen = signal(false);
+
+  /** The menu closes when focus leaves it (a click elsewhere, Tab out); Escape is the modal directive's. */
+  onTabMenuBlur(e: FocusEvent): void {
+    const to = e.relatedTarget as Node | null;
+    const box = e.currentTarget as HTMLElement | null;
+    if (!to || !box?.contains(to)) this.tabMenuOpen.set(false);
+  }
+
+  openTabMenu(): void {
+    this.tabMenuOpen.set(true);
+  }
+
+  /** Keys inside the "All tabs" list: ↑ ↓ Home End move, a digit 1–9 (or 1 then 0–4 quickly) jumps, Enter opens. */
+  private typedDigits = '';
+  private typedAt = 0;
+  onTabMenuKey(e: KeyboardEvent): void {
+    const items = Array.from(
+      this.host.nativeElement.querySelectorAll<HTMLElement>('[data-tab-menu-item]'),
+    );
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    let next: number | null = null;
+    if (e.key === 'ArrowDown') next = (at + 1) % items.length;
+    else if (e.key === 'ArrowUp') next = (at - 1 + items.length) % items.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = items.length - 1;
+    else if (/^[0-9]$/.test(e.key)) {
+      const now = Date.now();
+      this.typedDigits = now - this.typedAt < 800 ? this.typedDigits + e.key : e.key;
+      this.typedAt = now;
+      const n = Number(this.typedDigits);
+      if (n >= 1 && n <= items.length) next = n - 1;
+    }
+    if (next == null) return;
+    e.preventDefault();
+    items[next]?.focus();
   }
 
   compareDraftWithRun(run: ResearchStudyRun): void {
@@ -1776,17 +1951,112 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   // ── History ──────────────────────────────────────────────────────────────
 
+  /** Fork (and archive) need studio.edit on a study this person may write (a read-only share never forks). */
+  readonly canFork = computed(() => this.auth.hasPermission('studio.edit') && this.writable());
+  readonly forkDialog = signal<(ForkRequest & { name: string }) | null>(null);
+  readonly forkBusy = signal(false);
+  readonly forkError = signal<string | null>(null);
+  readonly forkText = computed(() => {
+    const f = this.forkDialog();
+    const s = this.study();
+    if (!f || !s) return null;
+    return forkCopy(f, {
+      studyId: s.id,
+      draftVersion: this.draftVersion(),
+      dirty: this.dirty(),
+      private: s.visibility === 'Private',
+    });
+  });
+
+  /** Opens the fork question: what is copied (the saved draft or one frozen revision), with an editable name. */
   fork(revisionId: number | null): void {
-    this.api.fork(this.id(), revisionId).subscribe((r) => {
-      if (r.status && r.data) void this.router.navigate(['/research-studio', r.data]);
-      else this.banner.set({ kind: 'error', text: r.message ?? 'The study was not forked.' });
+    const s = this.study();
+    if (!s || !this.canFork()) return;
+    const rev = revisionId == null ? null : (s.revisions.find((r) => r.id === revisionId) ?? null);
+    this.forkError.set(null);
+    this.forkDialog.set({
+      revisionId,
+      revisionNumber: rev?.revisionNumber ?? null,
+      revisionNote: rev?.note ?? null,
+      name: forkDefaultName(s.name),
     });
   }
 
+  setForkName(name: string): void {
+    const f = this.forkDialog();
+    if (f) this.forkDialog.set({ ...f, name });
+  }
+
+  cancelFork(): void {
+    if (this.forkBusy()) return;
+    this.forkDialog.set(null);
+    this.forkError.set(null);
+  }
+
+  /** `saveFirst`: the unsaved edits are saved, then the (now saved) draft is forked. */
+  confirmFork(saveFirst = false): void {
+    const f = this.forkDialog();
+    if (!f || this.forkBusy()) return;
+    this.forkError.set(null);
+    if (saveFirst) {
+      this.forkBusy.set(true);
+      this.save(
+        () => {
+          this.forkBusy.set(false);
+          this.doFork(f);
+        },
+        (msg) => {
+          this.forkBusy.set(false);
+          this.forkError.set(msg);
+        },
+      );
+      return;
+    }
+    this.doFork(f);
+  }
+
+  private doFork(f: ForkRequest & { name: string }): void {
+    this.forkBusy.set(true);
+    this.api.fork(this.id(), f.revisionId, f.name.trim() || null).subscribe({
+      next: (r) => {
+        this.forkBusy.set(false);
+        if (r.status && r.data) {
+          this.forkDialog.set(null);
+          // A fresh editor opens for the fork (the `:id` route remounts on a new id).
+          void this.router.navigate(['/research-studio', r.data]);
+        } else this.forkError.set(r.message ?? 'The study was not forked.');
+      },
+      error: (e: unknown) => {
+        this.forkBusy.set(false);
+        this.forkError.set(errorText(e, 'The study was not forked.'));
+      },
+    });
+  }
+
+  /** Archive / restore — asks first (review 2026-12-16). */
   setArchived(archived: boolean): void {
-    this.api.setArchived(this.id(), archived).subscribe((r) => {
-      this.banner.set({ kind: r.status ? 'info' : 'error', text: r.message ?? '' });
-      this.loadStudy();
+    const s = this.study();
+    if (!s || !this.canFork()) return;
+    this.ask(archiveConfirm(s, archived), () => this.doSetArchived(archived));
+  }
+
+  private doSetArchived(archived: boolean): void {
+    this.api.setArchived(this.id(), archived).subscribe({
+      next: (r) => {
+        this.banner.set({
+          kind: r.status ? 'info' : 'error',
+          text:
+            r.message ||
+            (r.status
+              ? archived
+                ? 'Study archived.'
+                : 'Study restored.'
+              : 'The study was not changed.'),
+        });
+        this.loadStudy();
+      },
+      error: (e: unknown) =>
+        this.banner.set({ kind: 'error', text: errorText(e, 'The study was not changed.') }),
     });
   }
 
@@ -1830,6 +2100,19 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   );
   readonly releaseScores = signal<ResearchModelScore[]>([]);
   readonly releaseBusy = signal(false);
+  /** The engine's refusal of the last release action, shown beside the release (not only as the page banner). */
+  readonly releaseRefusal = signal<{ releaseId: number; action: string; text: string } | null>(
+    null,
+  );
+
+  /** The gate of an action, read from the release DTO before anything is sent (`releaseGate`). */
+  releaseGateOf(r: ResearchRelease, action: ReleaseAction): ReleaseGate {
+    return releaseGate(r, action);
+  }
+
+  releaseActionName(a: ReleaseAction): string {
+    return RELEASE_ACTION_NAME[a];
+  }
   readonly confirmAction = signal<{ releaseId: number; action: ReleaseAction } | null>(null);
   readonly releaseAck = signal(false);
   readonly releaseReason = signal('');
@@ -1888,7 +2171,14 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       this.releasePick.set({ trialId: t.id, symbol: this.runSymbols()[0] });
       return;
     }
-    this.createRelease(t);
+    this.confirmCreateRelease(t, null);
+  }
+
+  /** "Release this trial" queues a refit: asks first (review 2026-12-16). */
+  confirmCreateRelease(t: ResearchStudyTrial, symbol: string | null, event?: Event): void {
+    event?.stopPropagation();
+    if (!this.canRelease() || !isReleasableTrial(t)) return;
+    this.ask(releaseTrialConfirm(t, symbol), () => this.createRelease(t, symbol));
   }
 
   setReleaseSymbol(symbol: string): void {
@@ -1902,14 +2192,14 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.releasePick.set(null);
     this.api.createRelease(t.id, symbol).subscribe({
       next: (r) => {
-        this.banner.set({
-          kind: r.status ? 'info' : 'error',
-          text: r.message ?? (r.status ? 'Release queued.' : 'The release was not created.'),
-        });
         if (r.status && r.data) {
           this.selectedReleaseId.set(r.data);
           this.onTab('releases');
         }
+        this.banner.set({
+          kind: r.status ? 'info' : 'error',
+          text: r.message ?? (r.status ? 'Release queued.' : 'The release was not created.'),
+        });
       },
       error: (e: unknown) =>
         this.banner.set({
@@ -1920,11 +2210,9 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   }
 
   startReleaseAction(r: ResearchRelease, action: ReleaseAction): void {
-    if (!this.canRelease()) return;
-    if (action === 'Shadow' || action === 'Paper') {
-      this.transition(r, action);
-      return;
-    }
+    if (!this.canRelease() || releaseGate(r, action).blocked) return;
+    this.releaseRefusal.set(null);
+    // Every transition asks first, Shadow and Paper included (review 2026-12-16: "Start shadow" fired on one click).
     this.releaseAck.set(false);
     this.releaseReason.set('');
     this.confirmAction.set({ releaseId: r.id, action });
@@ -1938,7 +2226,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   confirmReleaseAction(r: ResearchRelease): void {
     const c = this.confirmAction();
-    if (!c || c.releaseId !== r.id) return;
+    if (!c || c.releaseId !== r.id || releaseGate(r, c.action).blocked) return;
     const reason = this.releaseReason().trim();
     if (c.action === 'Rollback') {
       if (!reason) return;
@@ -1948,6 +2236,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       this.transition(r, 'Released', reason || null);
     } else if (c.action === 'Withdrawn') {
       this.transition(r, 'Withdrawn', reason || null);
+    } else if (c.action === 'Shadow' || c.action === 'Paper') {
+      this.transition(r, c.action, reason || null);
     }
   }
 
@@ -1959,9 +2249,21 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.releaseBusy.set(true);
     this.api.transitionRelease(r.id, { target, expectedVersion: r.version, reason }).subscribe({
       next: (res) =>
-        this.afterReleaseWrite(res.status, res.message, `Release #${r.id} is now ${target}.`, r.id),
+        this.afterReleaseWrite(
+          res.status,
+          res.message,
+          `Release #${r.id} is now ${target}.`,
+          r.id,
+          RELEASE_ACTION_NAME[target],
+        ),
       error: (e: unknown) =>
-        this.afterReleaseWrite(false, e instanceof Error ? e.message : null, '', r.id),
+        this.afterReleaseWrite(
+          false,
+          e instanceof Error ? e.message : null,
+          '',
+          r.id,
+          RELEASE_ACTION_NAME[target],
+        ),
     });
   }
 
@@ -1969,9 +2271,21 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.releaseBusy.set(true);
     this.api.rollbackRelease(r.id, { reason }).subscribe({
       next: (res) =>
-        this.afterReleaseWrite(res.status, res.message, `Release #${r.id} rolled back.`, r.id),
+        this.afterReleaseWrite(
+          res.status,
+          res.message,
+          `Release #${r.id} rolled back.`,
+          r.id,
+          RELEASE_ACTION_NAME.Rollback,
+        ),
       error: (e: unknown) =>
-        this.afterReleaseWrite(false, e instanceof Error ? e.message : null, '', r.id),
+        this.afterReleaseWrite(
+          false,
+          e instanceof Error ? e.message : null,
+          '',
+          r.id,
+          RELEASE_ACTION_NAME.Rollback,
+        ),
     });
   }
 
@@ -1980,13 +2294,21 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     message: string | null | undefined,
     fallback: string,
     releaseId: number,
+    action: string,
   ): void {
     this.releaseBusy.set(false);
-    if (ok) this.cancelReleaseAction();
-    this.banner.set({
-      kind: ok ? 'info' : 'error',
-      text: message || (ok ? fallback : `Release #${releaseId} was not changed.`),
-    });
+    if (ok) {
+      this.cancelReleaseAction();
+      this.releaseRefusal.set(null);
+      this.banner.set({ kind: 'info', text: message || fallback });
+    } else {
+      // A refusal is shown where the action was taken, in the engine's words (the gate it hit, the numbers).
+      this.releaseRefusal.set({
+        releaseId,
+        action,
+        text: message || `Release #${releaseId} was not changed.`,
+      });
+    }
     this.loadReleases();
     if (this.selectedReleaseId() === releaseId) this.selectRelease(releaseId);
   }
@@ -2022,7 +2344,14 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly notebookBusy = signal(false);
   readonly issuedNotebook = signal<RequestedNotebook | null>(null);
 
+  /** Starting a notebook session costs quota: asks first (review 2026-12-16). */
   openInNotebook(): void {
+    const s = this.study();
+    if (!s || !this.canNotebook() || this.notebookBusy()) return;
+    this.ask(notebookConfirm(s), () => this.startNotebook());
+  }
+
+  private startNotebook(): void {
     if (!this.canNotebook() || this.notebookBusy()) return;
     this.notebookBusy.set(true);
     this.api.requestNotebook({ studyId: this.id() }).subscribe({

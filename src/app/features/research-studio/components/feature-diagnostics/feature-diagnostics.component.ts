@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
 
@@ -28,6 +28,7 @@ import { StudioDataApiService } from '../../services/studio-data-api.service';
 import { isLateAnswer, overBudgetText } from '../../model/target-trace';
 import { fmt, pct } from '../../research-studio.logic';
 import type { FeatureDiagnostic, FeatureDiagnostics } from '../../types/data.types';
+import { StudioUtcPipe } from '../studio-pipes';
 
 /**
  * W4 `POST studies/{id}/feature-diagnostics` (an audited command on development data only): per feature the
@@ -39,7 +40,7 @@ import type { FeatureDiagnostic, FeatureDiagnostics } from '../../types/data.typ
   selector: 'app-rs-feature-diagnostics',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, PanelStateComponent, FeedCoverageComponent],
+  imports: [StudioUtcPipe, FormsModule, PanelStateComponent, FeedCoverageComponent],
   template: `
     <section class="panel" aria-labelledby="rs-fd-title" data-testid="rs-feature-diagnostics">
       <header class="panel__head">
@@ -124,12 +125,10 @@ import type { FeatureDiagnostic, FeatureDiagnostics } from '../../types/data.typ
         }
         @if (d.report; as rep) {
           <p class="small">
-            {{ rep.decisionRows }} decision rows ({{
-              rep.firstDecisionUtc | date: 'd MMM y' : 'UTC'
-            }}
-            → {{ rep.lastDecisionUtc | date: 'd MMM y' : 'UTC' }}),
-            {{ rep.resolvedOutcomes }} resolved outcomes · horizons {{ rep.horizons.join(', ') }} ·
-            cutoff {{ rep.developmentCutoffUtc | date: 'd MMM y' : 'UTC' }}
+            {{ rep.decisionRows }} decision rows ({{ rep.firstDecisionUtc | rsUtc: 'd MMM y' }} →
+            {{ rep.lastDecisionUtc | rsUtc: 'd MMM y' }}), {{ rep.resolvedOutcomes }} resolved
+            outcomes · horizons {{ rep.horizons.join(', ') }} · cutoff
+            {{ rep.developmentCutoffUtc | rsUtc: 'd MMM y' }}
           </p>
           @for (n of rep.notes; track n) {
             <p class="note">{{ n }}</p>
@@ -255,9 +254,8 @@ import type { FeatureDiagnostic, FeatureDiagnostics } from '../../types/data.typ
                 <div>
                   <h5>Missing and outliers</h5>
                   <p class="small">
-                    {{ f.missingRuns }} missing run(s); first
-                    {{ f.firstUtc | date: 'd MMM y' : 'UTC' }}, last
-                    {{ f.lastUtc | date: 'd MMM y' : 'UTC' }}.
+                    {{ f.missingRuns }} missing run(s); first {{ f.firstUtc | rsUtc: 'd MMM y' }},
+                    last {{ f.lastUtc | rsUtc: 'd MMM y' }}.
                   </p>
                   @if (f.longestMissing.length) {
                     <table class="tbl">
@@ -274,8 +272,8 @@ import type { FeatureDiagnostic, FeatureDiagnostics } from '../../types/data.typ
                       <tbody>
                         @for (m of f.longestMissing; track m.fromUtc) {
                           <tr>
-                            <td>{{ m.fromUtc | date: 'd MMM y HH:mm' : 'UTC' }}</td>
-                            <td>{{ m.toUtc | date: 'd MMM y HH:mm' : 'UTC' }}</td>
+                            <td>{{ m.fromUtc | rsUtc: 'd MMM y HH:mm' }}</td>
+                            <td>{{ m.toUtc | rsUtc: 'd MMM y HH:mm' }}</td>
                             <td>{{ m.bars }}</td>
                           </tr>
                         }
@@ -297,7 +295,7 @@ import type { FeatureDiagnostic, FeatureDiagnostics } from '../../types/data.typ
                       <tbody>
                         @for (o of f.largestOutliers; track o.timeUtc) {
                           <tr>
-                            <td>{{ o.timeUtc | date: 'd MMM y HH:mm' : 'UTC' }}</td>
+                            <td>{{ o.timeUtc | rsUtc: 'd MMM y HH:mm' }}</td>
                             <td>{{ fmt(o.value, 6) }}</td>
                             <td>{{ fmt(o.robustZ, 1) }}</td>
                           </tr>
@@ -326,8 +324,8 @@ import type { FeatureDiagnostic, FeatureDiagnostics } from '../../types/data.typ
                           <tr>
                             <th scope="row">{{ r.group }}</th>
                             <td>
-                              {{ r.fromUtc ? (r.fromUtc | date: 'MMM y' : 'UTC') : '—' }} →
-                              {{ r.toUtc ? (r.toUtc | date: 'MMM y' : 'UTC') : '—' }}
+                              {{ r.fromUtc ? (r.fromUtc | rsUtc: 'MMM y') : '—' }} →
+                              {{ r.toUtc ? (r.toUtc | rsUtc: 'MMM y') : '—' }}
                             </td>
                             <td>{{ corr(r.estimate) }}</td>
                             <td>{{ verdict(r.estimate) }}</td>
@@ -378,9 +376,8 @@ import type { FeatureDiagnostic, FeatureDiagnostics } from '../../types/data.typ
             <app-rs-feed-coverage [coverage]="inp.coverage" />
             @for (j of inp.sideInputs; track j.id) {
               <p class="small">
-                <code>{{ j.id }}</code
-                >: {{ j.values }} values of {{ j.decisions }} decisions · {{ j.noFactYet }} no fact
-                yet · {{ j.stale }} stale · {{ j.ambiguous }} ambiguous
+                <code>{{ j.id }}</code>: {{ j.values }} values of {{ j.decisions }} decisions ·
+                {{ j.noFactYet }} no fact yet · {{ j.stale }} stale · {{ j.ambiguous }} ambiguous
               </p>
             }
             @for (c of inp.context; track c.id) {

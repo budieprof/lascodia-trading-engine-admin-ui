@@ -1,6 +1,7 @@
 import type { Routes } from '@angular/router';
 
 import { canAccessPath } from '@core/auth/can-access.guard';
+import { REMOUNT_ON_PARAM_CHANGE } from '@core/routing/remount-on-param-change.strategy';
 import { unsavedChangesGuard } from '@features/scripting/shared/unsaved-changes';
 
 /**
@@ -50,8 +51,12 @@ export const RESEARCH_STUDIO_ROUTES: Routes = [
   },
   {
     path: ':id',
-    data: { breadcrumb: 'Study' },
-    // Leaving with unsaved draft edits asks first (they are also kept in this browser for recovery).
+    // A fresh editor per study (review 2026-12-16): after "Fork" navigated /research-studio/2 → /3, Angular reused
+    // the editor instance, whose ngOnInit had read the id once — the URL named the fork while the editor still showed
+    // and SAVED to the source study. The app's RemountOnParamChangeStrategy refuses reuse for flagged routes when the
+    // params differ, so every piece of the old study's state (draft, history, polling, tab sync) goes with it.
+    // Leaving with unsaved draft edits still asks first (the guard runs on the old instance before it is destroyed).
+    data: { breadcrumb: 'Study', [REMOUNT_ON_PARAM_CHANGE]: true },
     canDeactivate: [unsavedChangesGuard],
     loadComponent: () =>
       import('./pages/study-editor-page/study-editor-page.component').then(

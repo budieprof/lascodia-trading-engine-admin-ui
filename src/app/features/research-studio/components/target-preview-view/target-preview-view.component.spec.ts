@@ -186,7 +186,10 @@ describe('TargetPreviewViewComponent (W4 + W11c)', () => {
     const detail = q('rs-te-row-detail')!;
     expect(detail.textContent).toContain('profit barrier touched first');
     expect(detail.textContent).toContain('ATR 0.002130');
-    expect(detail.textContent).toContain('final observation 3 Mar 11:00');
+    // The same sentence as the bar inspector and the training examples: open of the resolving bar → its close.
+    expect(detail.textContent).toContain(
+      'resolved at the close of the bar opening 3 Mar 10:00 → 3 Mar 11:00 UTC',
+    );
     expect(detail.textContent).toContain('spread 0.0500, slippage 0.0100');
     const inputs = q('rs-te-inputs')!;
     const cells = Array.from(inputs.querySelectorAll('tbody tr')).map((r) => r.textContent!);

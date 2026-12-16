@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { DatePipe } from '@angular/common';
 
 import type { FoldWindow } from '../../research-studio.types';
 import { foldTimeline } from '../../model/studio-charts';
+import { StudioFoldPipe, StudioUtcPipe } from '../studio-pipes';
 
 /**
  * The validation plan as a timeline (plan §1 "fold timeline"): fit, calibration and test bands per fold, the
@@ -13,14 +13,13 @@ import { foldTimeline } from '../../model/studio-charts';
   selector: 'app-rs-fold-timeline',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [StudioUtcPipe, StudioFoldPipe],
   template: `
     @if (timeline(); as tl) {
       <figure class="tl" [attr.aria-describedby]="tableId">
         <figcaption class="cap">
-          Folds over {{ tl.fromUtc | date: 'd MMM y' : 'UTC' }} –
-          {{ tl.toUtc | date: 'd MMM y' : 'UTC' }}; development data ends
-          {{ tl.cutoffUtc | date: 'd MMM y' : 'UTC' }}.
+          Folds over {{ tl.fromUtc | rsUtc: 'd MMM y' }} – {{ tl.toUtc | rsUtc: 'd MMM y' }};
+          development data ends {{ tl.cutoffUtc | rsUtc: 'd MMM y' }}.
         </figcaption>
         <div class="legend" aria-hidden="true">
           <span class="key fit"></span>fit <span class="key calibration"></span>calibration
@@ -46,9 +45,9 @@ import { foldTimeline } from '../../model/studio-charts';
                     [title]="
                       s.kind +
                       ': ' +
-                      (s.fromUtc | date: 'd MMM y' : 'UTC') +
+                      (s.fromUtc | rsUtc: 'd MMM y') +
                       ' – ' +
-                      (s.toUtc | date: 'd MMM y' : 'UTC')
+                      (s.toUtc | rsUtc: 'd MMM y')
                     "
                   ></span>
                 }
@@ -84,18 +83,18 @@ import { foldTimeline } from '../../model/studio-charts';
           <tbody>
             @for (f of folds(); track f.index) {
               <tr [class.sel]="f.index === selected()">
-                <th scope="row">{{ f.index + 1 }}</th>
+                <th scope="row">{{ f.index | rsFold: 'n' }}</th>
                 <td>
-                  {{ f.fitStartUtc | date: 'd MMM y' : 'UTC' }} –
-                  {{ f.calibrationStartUtc | date: 'd MMM y' : 'UTC' }}
+                  {{ f.fitStartUtc | rsUtc: 'd MMM y' }} –
+                  {{ f.calibrationStartUtc | rsUtc: 'd MMM y' }}
                 </td>
                 <td>
-                  {{ f.calibrationStartUtc | date: 'd MMM y' : 'UTC' }} –
-                  {{ f.testStartUtc | date: 'd MMM y' : 'UTC' }}
+                  {{ f.calibrationStartUtc | rsUtc: 'd MMM y' }} –
+                  {{ f.testStartUtc | rsUtc: 'd MMM y' }}
                 </td>
                 <td>
-                  {{ f.testStartUtc | date: 'd MMM y' : 'UTC' }} –
-                  {{ f.testEndUtc | date: 'd MMM y' : 'UTC' }}
+                  {{ f.testStartUtc | rsUtc: 'd MMM y' }} –
+                  {{ f.testEndUtc | rsUtc: 'd MMM y' }}
                 </td>
                 <td>
                   <button
@@ -113,8 +112,8 @@ import { foldTimeline } from '../../model/studio-charts';
               <tr>
                 <th scope="row">Holdout</th>
                 <td colspan="3">
-                  {{ h | date: 'd MMM y' : 'UTC' }} – {{ toUtc() | date: 'd MMM y' : 'UTC' }} (never
-                  read during development)
+                  {{ h | rsUtc: 'd MMM y' }} – {{ toUtc() | rsUtc: 'd MMM y' }} (never read during
+                  development)
                 </td>
                 <td></td>
               </tr>

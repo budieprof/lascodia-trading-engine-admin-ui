@@ -28,6 +28,16 @@ describe('StudioDataApiService (W3/W4 routes)', () => {
     expect(api.get).toHaveBeenLastCalledWith('/research-studio/data-sources?symbol=EUR%2FUSD', {
       silent: true,
     });
+    svc.searchDataSources({ search: ' EUR/USD ', currentPage: 3, itemCountPerPage: 200 });
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/research-studio/data-sources?search=EUR%2FUSD&currentPage=3&itemCountPerPage=200',
+      { silent: true },
+    );
+    svc.searchDataSources({});
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/research-studio/data-sources?currentPage=1&itemCountPerPage=50',
+      { silent: true },
+    );
     svc.runDataset(41);
     expect(api.get).toHaveBeenLastCalledWith('/research-studio/runs/41/dataset', { silent: true });
     svc.costScenarios(41);

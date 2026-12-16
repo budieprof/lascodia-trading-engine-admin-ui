@@ -237,6 +237,8 @@ export interface QualificationRecord {
   phase?: string | null;
   releaseId?: number;
   trialId?: number;
+  /** The trial's display key (e.g. `candidate/linear`) when the answer names it. */
+  trialKey?: string | null;
   bundleHash?: string | null;
   runtimeContract?: string;
   digests?: ReleaseDigests | null;
@@ -302,6 +304,21 @@ export interface BindingEvidencePreview {
   /** Whether a qualification now would pass the evidence gates (contract and lifecycle checks are the qualify call's). */
   wouldPass: boolean;
   problems: string[];
+  /** Review fix (absent on old answers): the release's trial (id, display key, content key), bundle and status. */
+  trialId?: number;
+  trialKey?: string;
+  trialContentKey?: string | null;
+  /** Null while the release is still Building or was Rejected. */
+  bundleHash?: string | null;
+  releaseStatus?: string;
+  symbol?: string;
+  timeframe?: string;
+  /** Shadow decisions the gate counted (= `shadow.decisions`). */
+  shadowDecisions?: number;
+  /** Paper decisions the gate counted (null for the Paper phase, which has no paper gate). */
+  paperDecisions?: number | null;
+  /** False when the release has recorded no decision yet in any gated phase. */
+  hasDecisions?: boolean;
 }
 
 // ── Rollback (POST bindings/{id}/rollback) ───────────────────────────────────

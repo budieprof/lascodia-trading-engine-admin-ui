@@ -479,6 +479,12 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   own state (`examples.unverified`, `holdout.sealed`, `run.quarantined`, `data.corrected`, data rights, rights `-403`,
   `-14`, `-503`); ensembles are per member. Each page is a data-access event; a cold rebuild can take a while (the
   previous request is aborted on every change).
+  **Run decisions (usability review 2026-12-16).** "Inspect bar" on a prediction and a training-example row open
+  `components/run-decision` (decisions in `model/run-decision.ts`) in Runs & results: `GET trials/{id}/decisions/{decisionIndex}`
+  — the run's own bars, the feature values the MODEL saw, the engine trace, fold roles and the stored prediction, for
+  development AND final-evaluation runs, under the training examples' access/rights/holdout seal. It never re-previews the
+  draft; refusals show inside it and a new decision clears them. The draft bar inspector (Features tab) passes the preview's
+  `historyFromUtc` / `dataFromUtc` to `target-preview`, so the trace's feature values equal the chart's.
 
 ## Verifying in a browser
 

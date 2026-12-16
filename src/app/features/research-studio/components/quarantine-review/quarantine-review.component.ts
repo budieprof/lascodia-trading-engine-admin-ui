@@ -7,7 +7,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
@@ -21,6 +21,7 @@ import {
 } from '../../model/governance';
 import { writeFailure } from '../../model/panel-state';
 import type { ResearchQuarantine } from '../../types/governance.types';
+import { StudioUtcPipe } from '../studio-pipes';
 
 /**
  * A table of quarantines (W8 model, W10 dataset-snapshot quarantines included) with the research manager's review:
@@ -31,7 +32,7 @@ import type { ResearchQuarantine } from '../../types/governance.types';
   selector: 'app-rs-quarantine-review',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, ReasonDialogComponent],
+  imports: [StudioUtcPipe, FormsModule, RouterLink, ReasonDialogComponent],
   template: `
     <div class="tbl-wrap">
       <table class="tbl" data-testid="rs-quarantines">
@@ -84,12 +85,12 @@ import type { ResearchQuarantine } from '../../types/governance.types';
                 >
               </td>
               <td>
-                {{ q.openedAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }}
+                {{ q.openedAtUtc | rsUtc: 'd MMM y, HH:mm' }}
                 <div class="muted small">{{ q.openedBy }}</div>
               </td>
               <td>
                 @if (q.reviewedAtUtc) {
-                  {{ q.reviewedBy }} · {{ q.reviewedAtUtc | date: 'd MMM y' : 'UTC' }}
+                  {{ q.reviewedBy }} · {{ q.reviewedAtUtc | rsUtc: 'd MMM y' }}
                   @if (q.reviewNote) {
                     <div class="muted small">{{ q.reviewNote }}</div>
                   }

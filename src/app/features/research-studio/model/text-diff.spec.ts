@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import { diffLines, diffValues, mergeThreeWay, splitLines, summarize, toHunks } from './text-diff';
-import { buildConflict, compareSnapshots, mergeDrafts, staleDraftVersion } from './draft-conflict';
+import {
+  buildConflict,
+  canonicalDocument,
+  compareCanonical,
+  compareSnapshots,
+  mergeDrafts,
+  staleDraftVersion,
+} from './draft-conflict';
+import { parseProposalDiff } from './governance';
 
 describe('diffLines', () => {
   it('produces a minimal edit script with line numbers', () => {
@@ -133,5 +141,107 @@ describe('draft conflicts', () => {
     const c = compareSnapshots(base, { ...base, featureSource: 'p1\np2\np3' });
     expect(c.documentSummary.identical).toBe(true);
     expect(c.programSummary).toEqual({ added: 1, removed: 0, identical: false });
+  });
+});
+
+const lines = (n: number, p = 'l') => Array.from({ length: n }, (_, i) => `${p}${i + 1}`);
+const header = (h: { oldStart: number; oldCount: number; newStart: number; newCount: number }) =>
+  `-${h.oldStart},${h.oldCount} +${h.newStart},${h.newCount}`;
+
+describe('toHunks: unified-diff headers (a 0-length side names the line BEFORE)', () => {
+  it('insert-only, in the middle, with and without context', () => {
+    const old = lines(10);
+    const neu = [...old.slice(0, 5), 'NEW', ...old.slice(5)];
+    const d = diffLines(old.join('\n'), neu.join('\n'));
+    expect(toHunks(d, 0).map(header)).toEqual(['-5,0 +6,1']);
+    expect(toHunks(d, 2).map(header)).toEqual(['-4,4 +4,5']);
+  });
+
+  it('delete-only, in the middle', () => {
+    const old = lines(10);
+    const neu = [...old.slice(0, 4), ...old.slice(5)];
+    const d = diffLines(old.join('\n'), neu.join('\n'));
+    expect(toHunks(d, 0).map(header)).toEqual(['-5,1 +4,0']);
+    expect(toHunks(d, 1).map(header)).toEqual(['-4,3 +4,2']);
+  });
+
+  it('mixed (a replaced line) lists the deletion first', () => {
+    const d = diffLines('a\nb\nc', 'a\nB\nc');
+    const [h] = toHunks(d, 0);
+    expect(header(h)).toBe('-2,1 +2,1');
+    expect(h.lines.map((l) => l.op)).toEqual(['delete', 'insert']);
+  });
+
+  it('start and end of the file, and an empty side', () => {
+    expect(toHunks(diffLines('a\nb', 'X\na\nb'), 0).map(header)).toEqual(['-0,0 +1,1']);
+    expect(toHunks(diffLines('a\nb', 'a\nb\nZ'), 0).map(header)).toEqual(['-2,0 +3,1']);
+    expect(toHunks(diffLines('a\nb', 'b'), 0).map(header)).toEqual(['-1,1 +0,0']);
+    expect(toHunks(diffLines('a\nb', 'a'), 0).map(header)).toEqual(['-2,1 +1,0']);
+    expect(toHunks(diffLines('', 'x\ny'), 3).map(header)).toEqual(['-0,0 +1,2']);
+    expect(toHunks(diffLines('x\ny', ''), 3).map(header)).toEqual(['-1,2 +0,0']);
+  });
+
+  it('multiple hunks, with the line offsets of earlier ones carried', () => {
+    const old = lines(30);
+    const neu = [...old.slice(0, 3), 'INS', ...old.slice(3, 20), ...old.slice(21)];
+    const h = toHunks(diffLines(old.join('\n'), neu.join('\n')), 2);
+    expect(h.map(header)).toEqual(['-2,4 +2,5', '-19,5 +20,4']);
+  });
+
+  it('reads the engine’s sparse proposal diff (changed lines only) with the right positions', () => {
+    // SourceDiff.Of emits the insert before the delete and no unchanged lines (review 2026-12-16: "−1,0 +48,1").
+    const [doc] = parseProposalDiff(
+      '--- study.json (base)\n+++ study.json (proposed)\n@@ +48 +  "seed": 4343,\n@@ -48 -  "seed": 4242,\n',
+    );
+    const h = toHunks(doc.lines, 0);
+    expect(h.map(header)).toEqual(['-48,1 +48,1']);
+    expect(h[0].lines.map((l) => l.op)).toEqual(['delete', 'insert']);
+  });
+
+  it('keeps far-apart sparse changes in separate hunks and offsets the later one', () => {
+    const [doc] = parseProposalDiff(
+      '--- f (base)\n+++ f (proposed)\n@@ +5 +new five\n@@ -40 -old forty\n',
+    );
+    // Insert after old line 4 (new line 5); old line 40 is new line 41 before its deletion.
+    expect(toHunks(doc.lines, 3).map(header)).toEqual(['-4,0 +5,1', '-40,1 +40,0']);
+  });
+});
+
+describe('revision diff: canonical documents', () => {
+  const minified = '{"target":{"horizonBars":24},"seed":42,"features":{"sets":{"a":["x"]}}}';
+  const pretty = `{
+  // the person's draft, with a comment and a trailing comma
+  "seed": 42,
+  "features": { "sets": { "a": ["x"] } },
+  "target": { "horizonBars": 48, },
+}`;
+
+  it('normalises both sides (lenient parse, sorted keys, two-space layout) before diffing', () => {
+    const c = compareCanonical(
+      { studyJson: minified, featureSource: '', name: '' },
+      { studyJson: pretty, featureSource: '', name: '' },
+    );
+    expect(c.documentNormalized).toEqual({ from: true, to: true });
+    expect(c.documentSummary).toEqual({ added: 1, removed: 1, identical: false });
+    expect(c.document.filter((l) => l.op !== 'equal').map((l) => l.text.trim())).toEqual([
+      '"horizonBars": 24',
+      '"horizonBars": 48',
+    ]);
+    // The raw comparison is what the review saw: almost every line differs.
+    const raw = compareSnapshots(
+      { studyJson: minified, featureSource: '', name: '' },
+      { studyJson: pretty, featureSource: '', name: '' },
+    );
+    expect(raw.documentSummary.added).toBeGreaterThan(3);
+  });
+
+  it('compares the raw texts, and says so, when a side does not parse', () => {
+    expect(canonicalDocument('{ "a": ').parsed).toBe(false);
+    const c = compareCanonical(
+      { studyJson: '{ "a": ', featureSource: '', name: '' },
+      { studyJson: minified, featureSource: '', name: '' },
+    );
+    expect(c.documentNormalized).toEqual({ from: false, to: true });
+    expect(c.document.some((l) => l.text === '{ "a": ')).toBe(true);
   });
 });

@@ -11,7 +11,7 @@
 import type { ResponseData } from '@core/api/api.types';
 
 import type { DraftSnapshot } from './editor-history';
-import { parseJsonSource } from './json-source';
+import { nodeValue, parseJsonSource } from './json-source';
 import { normalizeStudy } from './study-model';
 import {
   type DiffLine,
@@ -56,6 +56,57 @@ export function compareSnapshots(from: DraftSnapshot, to: DraftSnapshot): SideCo
     programSummary: summarize(program),
     planChanges: a && b ? diffValues(a, b) : [],
     nameChanged: from.name !== to.name,
+  };
+}
+
+/**
+ * A study document in canonical form for a READABLE comparison: parsed leniently (comments, trailing commas — the
+ * feature's own parser), object keys sorted ordinally (as the engine's `StudyDocumentParser.Canonicalize` sorts them)
+ * and pretty-printed with two spaces. A frozen revision is stored as the engine's minified canonical JSON while the
+ * draft is the person's own text: diffing the raw texts compared one line against seventy (review 2026-12-16,
+ * "+76 / −1"). Comments and layout are not part of the canonical form; a side that does not parse is returned
+ * unchanged with `parsed: false`, and the caller says so.
+ */
+export function canonicalDocument(text: string): { text: string; parsed: boolean } {
+  const p = parseJsonSource(text);
+  if (p.error || !p.root) return { text, parsed: false };
+  return { text: `${JSON.stringify(sortKeys(nodeValue(p.root)), null, 2)}\n`, parsed: true };
+}
+
+function sortKeys(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(o).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)))
+      out[k] = sortKeys(o[k]);
+    return out;
+  }
+  return v;
+}
+
+export interface CanonicalComparison extends SideComparison {
+  /** Whether each side's document was normalised (false = it did not parse; its raw text was compared). */
+  documentNormalized: { from: boolean; to: boolean };
+}
+
+/**
+ * The revision diff's comparison: the document section compares both sides in canonical form when BOTH parse (one
+ * side alone canonical would show every line as changed), else the raw texts — and says which. The feature program
+ * and the resolved settings are compared as `compareSnapshots` does.
+ */
+export function compareCanonical(from: DraftSnapshot, to: DraftSnapshot): CanonicalComparison {
+  const base = compareSnapshots(from, to);
+  const a = canonicalDocument(from.studyJson);
+  const b = canonicalDocument(to.studyJson);
+  if (!a.parsed || !b.parsed)
+    return { ...base, documentNormalized: { from: a.parsed, to: b.parsed } };
+  const document = diffLines(a.text, b.text);
+  return {
+    ...base,
+    document,
+    documentSummary: summarize(document),
+    documentNormalized: { from: true, to: true },
   };
 }
 

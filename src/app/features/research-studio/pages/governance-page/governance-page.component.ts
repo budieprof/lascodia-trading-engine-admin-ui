@@ -6,7 +6,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
@@ -51,7 +51,14 @@ import type {
   ResearchDatasetRight,
   ResearchQuarantine,
   SetDatasetRightRequest,
+  StudyOwnerCandidate,
 } from '../../types/governance.types';
+import { StudioUtcPipe } from '../../components/studio-pipes';
+import {
+  OwnerPickerComponent,
+  ownerCandidateName,
+} from '../../components/owner-picker/owner-picker.component';
+import { personText } from '../../model/studio-format';
 
 type PolicyDraft = Record<PolicyFlag, boolean>;
 
@@ -67,7 +74,7 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
+    StudioUtcPipe,
     FormsModule,
     RouterLink,
     PageHeaderComponent,
@@ -75,6 +82,7 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
     PanelStateComponent,
     ReasonDialogComponent,
     QuarantineReviewComponent,
+    OwnerPickerComponent,
   ],
   template: `
     <app-page-header
@@ -107,7 +115,7 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
                   ' · ' +
                   (d.policy.updatedBy ?? '') +
                   ' · ' +
-                  (d.policy.updatedAtUtc | date: 'd MMM y, HH:mm' : 'UTC')
+                  (d.policy.updatedAtUtc | rsUtc: 'd MMM y, HH:mm')
             }}
           </span>
         }
@@ -118,7 +126,7 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
           <p class="note note--bad" role="alert">
             Research consent is withdrawn{{
               d.policy.consentWithdrawnAtUtc
-                ? ' since ' + (d.policy.consentWithdrawnAtUtc | date: 'd MMM y' : 'UTC')
+                ? ' since ' + (d.policy.consentWithdrawnAtUtc | rsUtc: 'd MMM y')
                 : ''
             }}: all research is quarantined and notebooks are stopped.
           </p>
@@ -226,7 +234,7 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
                     <td>
                       {{ r.updatedBy }}
                       <div class="muted small">
-                        {{ r.updatedAtUtc | date: 'd MMM y' : 'UTC' }} · v{{ r.version }}
+                        {{ r.updatedAtUtc | rsUtc: 'd MMM y' }} · v{{ r.version }}
                       </div>
                     </td>
                     <td>
@@ -471,7 +479,9 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
                         >{{ s.visibility ?? 'Organisation' }}</span
                       >
                     </td>
-                    <td>{{ s.ownerAdminUserId ? 'user #' + s.ownerAdminUserId : 'none' }}</td>
+                    <td [attr.data-testid]="'rs-gov-owner-' + s.id">
+                      {{ personText(s.ownerDisplayName, s.ownerAdminUserId, 'none') }}
+                    </td>
                     <td>
                       @if (qBadge(s); as q) {
                         <span
@@ -487,7 +497,7 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
                       }
                     </td>
                     <td>{{ s.runCount }}</td>
-                    <td>{{ s.updatedAtUtc | date: 'd MMM y' : 'UTC' }}</td>
+                    <td>{{ s.updatedAtUtc | rsUtc: 'd MMM y' }}</td>
                     <td>
                       <button
                         type="button"
@@ -631,20 +641,18 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
       [title]="'Name the owner of ' + (claiming()?.name ?? '')"
       message="For a study created before sharing existed, or whose owner left. The new owner gets full access."
       confirmLabel="Name owner"
-      [problems]="claimId() ? [] : ['Give the new owner’s admin user id.']"
+      [problems]="claimId() ? [] : ['Choose the new owner from the members list.']"
       [busy]="busy()"
       [error]="claimError()"
       (confirmed)="claim($event)"
       (cancelled)="claiming.set(null)"
     >
-      <label class="col"
-        >New owner (admin user id)<input
-          class="input"
-          type="number"
-          min="1"
-          [ngModel]="claimId()"
-          (ngModelChange)="claimId.set(+$event || null)"
-      /></label>
+      @if (claiming(); as c) {
+        <p class="muted small">
+          Current owner: {{ personText(c.ownerDisplayName, c.ownerAdminUserId, 'none') }}.
+        </p>
+        <app-rs-owner-picker [studyId]="c.id" (picked)="onOwnerPicked($event)" />
+      }
     </app-rs-reason-dialog>
   `,
   styles: [
@@ -720,6 +728,9 @@ export class GovernancePageComponent implements OnInit {
 
   readonly claiming = signal<ResearchStudySummary | null>(null);
   readonly claimId = signal<number | null>(null);
+  /** The member picked in the owner picker (named in the confirmation message). */
+  readonly claimName = signal<string | null>(null);
+  readonly personText = personText;
   readonly claimError = signal<string | null>(null);
   readonly claimMessage = signal<string | null>(null);
 
@@ -1003,7 +1014,13 @@ export class GovernancePageComponent implements OnInit {
     this.claimError.set(null);
     this.claimMessage.set(null);
     this.claimId.set(null);
+    this.claimName.set(null);
     this.claiming.set(s);
+  }
+
+  onOwnerPicked(c: StudyOwnerCandidate | null): void {
+    this.claimId.set(c?.adminUserId ?? null);
+    this.claimName.set(c ? ownerCandidateName(c) : null);
   }
 
   claim(reason: string): void {
@@ -1019,7 +1036,9 @@ export class GovernancePageComponent implements OnInit {
           return;
         }
         this.claiming.set(null);
-        this.claimMessage.set(r.message ?? `Study #${s.id} now belongs to user #${id}.`);
+        this.claimMessage.set(
+          r.message ?? `Study #${s.id} now belongs to ${this.claimName() ?? `user #${id}`}.`,
+        );
         this.loadStudies();
       },
       error: (e: unknown) => {

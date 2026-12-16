@@ -8,14 +8,14 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { formatUtc } from '../../model/studio-format';
 
 import { ResearchStudioApiService } from '../../research-studio-api.service';
 import type { ResearchStudyRevisionSummary } from '../../research-studio.types';
 import type { DraftSnapshot } from '../../model/editor-history';
 import type { ConflictCopy } from '../../model/draft-recovery';
-import { compareSnapshots } from '../../model/draft-conflict';
+import { compareCanonical } from '../../model/draft-conflict';
 import { DiffViewComponent } from '../diff-view/diff-view.component';
 
 interface Side {
@@ -116,6 +116,22 @@ interface Side {
         </p>
       }
       <h5>Study document</h5>
+      <p class="muted small" data-testid="rs-revdiff-doc-mode">
+        @if (c.documentNormalized.from && c.documentNormalized.to) {
+          Both sides compared in canonical form — keys sorted, two-space layout — so a frozen
+          revision (stored minified by the engine) and the draft line up; comments and layout are
+          not compared here.
+        } @else {
+          Raw text compared:
+          {{
+            !c.documentNormalized.from && !c.documentNormalized.to
+              ? 'neither side parses'
+              : (!c.documentNormalized.from ? fromSide()?.label : toSide()?.label) +
+                ' does not parse'
+          }}
+          as JSON, so layout differences show as changes.
+        }
+      </p>
       <app-rs-diff-view
         [lines]="c.document"
         label="Document"
@@ -205,7 +221,6 @@ interface Side {
 })
 export class RevisionDiffComponent {
   private readonly api = inject(ResearchStudioApiService);
-  private readonly date = new DatePipe('en-GB');
 
   readonly revisions = input.required<readonly ResearchStudyRevisionSummary[]>();
   readonly draft = input.required<DraftSnapshot>();
@@ -228,7 +243,7 @@ export class RevisionDiffComponent {
     for (const r of this.revisions()) {
       out.push({
         key: `rev:${r.id}`,
-        label: `Revision ${r.revisionNumber}${r.note ? ` — ${r.note}` : ''} (${this.date.transform(r.createdAtUtc, 'd MMM y, HH:mm') ?? ''})`,
+        label: `Revision ${r.revisionNumber}${r.note ? ` — ${r.note}` : ''} (${formatUtc(r.createdAtUtc, 'd MMM y, HH:mm')})`,
         snapshot: loaded[r.id] ?? null,
         note: r.note,
       });
@@ -236,7 +251,7 @@ export class RevisionDiffComponent {
     for (const c of this.conflictCopies()) {
       out.push({
         key: `copy:${c.id}`,
-        label: `Kept copy — ${c.side === 'mine' ? 'this browser' : 'saved elsewhere'} (${this.date.transform(c.keptAtUtc, 'd MMM, HH:mm') ?? ''})`,
+        label: `Kept copy — ${c.side === 'mine' ? 'this browser' : 'saved elsewhere'} (${formatUtc(c.keptAtUtc, 'd MMM, HH:mm')})`,
         snapshot: c,
         note: c.note,
       });
@@ -250,7 +265,7 @@ export class RevisionDiffComponent {
     const a = this.fromSide()?.snapshot;
     const b = this.toSide()?.snapshot;
     if (!a || !b) return null;
-    const c = compareSnapshots(a, b);
+    const c = compareCanonical(a, b);
     // A frozen revision carries no study name of its own (the name lives on the study): never report it as changed.
     return this.from().startsWith('rev:') || this.to().startsWith('rev:')
       ? { ...c, nameChanged: false }

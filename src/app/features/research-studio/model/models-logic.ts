@@ -20,16 +20,13 @@ import type {
 } from '../types/models.types';
 import { LIMITS, PREPROCESS_IMPUTE, PREPROCESS_SCALE, isAdaptiveMode } from './study-schema';
 import type { PreprocessState, SearchState } from './study-model';
+import { engineUtcMs, foldLabel } from './studio-format';
 
 // ── Catalogue vs worker pool ─────────────────────────────────────────────────
 
 /** Where an architecture stands: what the catalogue says AND what the live research worker pool can run. */
 export type PoolStatus =
-  | 'runnable'
-  | 'catalogueOnly'
-  | 'poolRefuses'
-  | 'unavailable'
-  | 'poolUnknown';
+  'runnable' | 'catalogueOnly' | 'poolRefuses' | 'unavailable' | 'poolUnknown';
 
 export interface AdapterRow {
   adapter: AdapterCapability;
@@ -45,7 +42,7 @@ export function poolIsStale(
   nowMs = Date.now(),
 ): boolean {
   if (!pool || !pool.newestReportUtc) return true;
-  const at = Date.parse(pool.newestReportUtc);
+  const at = engineUtcMs(pool.newestReportUtc) ?? NaN;
   if (!Number.isFinite(at)) return true;
   return nowMs - at > pool.staleAfterSeconds * 1000;
 }
@@ -373,20 +370,74 @@ export function paramsText(json: string | null | undefined): string {
 
 // ── Reproduction ─────────────────────────────────────────────────────────────
 
-export type ReproductionState = 'matched' | 'diverged' | 'pending';
+export type ReproductionState = 'matched' | 'diverged' | 'pending' | 'notProduced';
 
 export function reproductionState(r: ResearchReproductionReport): ReproductionState {
   const s = (r.report?.status ?? r.status ?? '').toLowerCase();
   if (s === 'matched') return 'matched';
   if (s === 'diverged') return 'diverged';
+  if (s === 'notproduced') return 'notProduced';
   return 'pending';
+}
+
+/** The verdict badge text of one entry. */
+export function reproductionBadge(r: ResearchReproductionReport): string {
+  switch (reproductionState(r)) {
+    case 'matched':
+      return 'Matched';
+    case 'diverged':
+      return 'Diverged';
+    case 'notProduced':
+      return 'Not produced';
+    default:
+      return r.reproductionRunState
+        ? `Pending — run ${r.reproductionRunState.toLowerCase()}`
+        : 'Pending';
+  }
+}
+
+/** A `researchStudioReproduction` push as a tickle (null when it names no run). It never updates the view by itself. */
+export function reproductionTickleOf(payload: unknown): {
+  sourceRunId: number | null;
+  reproductionRunId: number | null;
+  status: string;
+  summary: string;
+} | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const p = payload as Record<string, unknown>;
+  const id = (k: string) =>
+    typeof p[k] === 'number' && Number.isFinite(p[k]) && (p[k] as number) > 0
+      ? (p[k] as number)
+      : null;
+  const sourceRunId = id('sourceRunId');
+  const reproductionRunId = id('reproductionRunId');
+  if (sourceRunId == null && reproductionRunId == null) return null;
+  return {
+    sourceRunId,
+    reproductionRunId,
+    status: typeof p['status'] === 'string' ? (p['status'] as string) : '',
+    summary: typeof p['summary'] === 'string' ? (p['summary'] as string) : '',
+  };
+}
+
+/**
+ * Whether the reproductions view of `runId` still waits for a verdict: an entry without one (`Pending`), or a
+ * reproduction this view queued that the list does not show yet. A NotProduced entry is final.
+ */
+export function reproductionsAwaitVerdict(
+  reports: readonly ResearchReproductionReport[] | null | undefined,
+  queuedRunId: number | null,
+): boolean {
+  const list = reports ?? [];
+  if (list.some((r) => reproductionState(r) === 'pending')) return true;
+  return queuedRunId != null && !list.some((r) => r.reproductionRunId === queuedRunId);
 }
 
 /** The first divergence as one sentence (stage first; then where; then what). */
 export function divergenceSentence(d: ReproductionDivergence): string {
   const where = [
     d.trialKey ? `trial ${d.trialKey}` : null,
-    d.fold != null ? `fold ${d.fold}` : null,
+    d.fold != null ? foldLabel(d.fold).toLowerCase() : null,
     d.symbol,
     d.decisionTimeUtc
       ? `decision ${d.decisionTimeUtc.replace('T', ' ').replace(/:00(\.000)?Z$/, 'Z')}`
@@ -461,9 +512,37 @@ function mbText(mb: number | null | undefined): string {
   return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(0)} MB`;
 }
 
+/**
+ * How the memory estimate was obtained (review fix 2026-12-16): measured peaks of the organisation's completed runs, or
+ * the engine's prior below 3 of them. Null on estimates stored before memory was measured (no basis recorded).
+ */
+export function memoryBasisText(a: StudioAdmissionEstimate | null | undefined): string | null {
+  if (!a?.memoryBasis) return null;
+  const parts: string[] = [];
+  const samples = a.memorySamplesObserved ?? 0;
+  if (/^prior$/i.test(a.memoryBasis.trim()))
+    parts.push(
+      samples > 0
+        ? `prior (only ${samples} completed run(s) measured; 3 are needed)`
+        : 'prior (no completed run of this organisation measured yet)',
+    );
+  else parts.push(`${a.memoryBasis} (history: measured peaks)`);
+  const terms: string[] = [];
+  if (a.memoryBaselineMb != null) terms.push(`baseline ${mbText(a.memoryBaselineMb)}`);
+  if (a.memoryMbPerMillionCells != null && a.memoryCells != null)
+    terms.push(
+      `${a.memoryMbPerMillionCells.toFixed(0)} MB per million cells × ${(a.memoryCells / 1e6).toFixed(2)} M cells`,
+    );
+  else if (a.memoryMbPerMillionCells != null)
+    terms.push(`${a.memoryMbPerMillionCells.toFixed(0)} MB per million cells`);
+  if (terms.length) parts.push(terms.join(' + '));
+  return parts.join(' — ');
+}
+
 /** The admission estimate stored at submission (`StudioAdmissionEstimate`), as table rows. */
 export function admissionRows(a: StudioAdmissionEstimate | null | undefined): ResourceRow[] {
   if (!a) return [];
+  const memoryBasis = memoryBasisText(a);
   return [
     { label: 'Estimated time', value: secondsText(a.estimatedSeconds) },
     { label: 'Estimated memory', value: mbText(a.estimatedMemoryMb) },
@@ -474,15 +553,101 @@ export function admissionRows(a: StudioAdmissionEstimate | null | undefined): Re
     { label: 'Bars to read', value: a.estimatedBars.toLocaleString('en-GB') },
     { label: 'Feature columns', value: String(a.featureColumns) },
     {
-      label: 'Basis',
+      label: 'Time basis',
       value:
         a.secondsPerFitObserved != null
           ? `${a.basis} — ${a.secondsPerFitObserved.toFixed(2)} s per fit over ${a.samplesObserved} past run(s)`
           : a.basis,
     },
+    {
+      label: 'Memory basis',
+      value: memoryBasis ?? 'not recorded (estimated before memory was measured)',
+    },
     { label: 'Queued ahead at submission', value: String(a.queuedAhead) },
     { label: 'Estimated at', value: a.estimatedAtUtc },
   ];
+}
+
+/** `2.50×`, or `—` when there is nothing to compare. */
+export function ratioText(r: number | null | undefined): string {
+  return r != null && Number.isFinite(r) ? `${r.toFixed(2)}×` : '—';
+}
+
+/**
+ * Memory's "actual ÷ estimate": the engine's figure, else peak ÷ the estimate when both are known (runs stored before the
+ * engine computed it).
+ */
+export function memoryRatio(
+  u:
+    | Pick<
+        StudioResourceUsage,
+        'peakWorkingSetMb' | 'estimatedMemoryMb' | 'memoryActualOverEstimate'
+      >
+    | null
+    | undefined,
+  estimateMb?: number | null,
+): number | null {
+  if (!u) return null;
+  if (u.memoryActualOverEstimate != null) return u.memoryActualOverEstimate;
+  const est = u.estimatedMemoryMb ?? estimateMb ?? null;
+  return est != null && est > 0 && u.peakWorkingSetMb > 0 ? u.peakWorkingSetMb / est : null;
+}
+
+/**
+ * The preflight's memory line. The preflight answer carries a time estimate only — memory is estimated at admission (from
+ * the organisation's measured peaks) — so the line says so and quotes this study's most recent run that recorded memory:
+ * its estimate, the peak it reached and the ratio, with the basis.
+ */
+export function preflightMemoryText(
+  runs: readonly {
+    id: number;
+    admission?: StudioAdmissionEstimate | null;
+    resourceUsage?: StudioResourceUsage | null;
+    listSummary?: {
+      estimatedMemoryMb?: number | null;
+      peakWorkingSetMb: number | null;
+      memoryActualOverEstimate?: number | null;
+    } | null;
+  }[],
+): string {
+  const head =
+    'estimated when the run is admitted (from measured peaks of completed runs, else a prior)';
+  for (const r of runs) {
+    const est =
+      r.admission?.estimatedMemoryMb ??
+      r.listSummary?.estimatedMemoryMb ??
+      r.resourceUsage?.estimatedMemoryMb ??
+      null;
+    const peak = r.resourceUsage?.peakWorkingSetMb ?? r.listSummary?.peakWorkingSetMb ?? null;
+    if (est == null && peak == null) continue;
+    const ratio =
+      r.resourceUsage?.memoryActualOverEstimate ??
+      r.listSummary?.memoryActualOverEstimate ??
+      memoryRatio(r.resourceUsage, est);
+    const parts = [`estimated ${mbText(est)}`];
+    if (peak != null) parts.push(`peak ${mbText(peak)}`);
+    if (ratio != null) parts.push(`${ratioText(ratio)} its estimate`);
+    const basis = memoryBasisText(r.admission);
+    return `${head}. This study's last measured run #${r.id}: ${parts.join(', ')}${basis ? ` (basis: ${basis})` : ''}.`;
+  }
+  return `${head}. No run of this study has recorded memory yet.`;
+}
+
+/**
+ * The admission notice after a submission: the engine's sentence (time only) plus the memory estimate and both bases from
+ * the queued run's stored admission.
+ */
+export function admissionNoticeText(
+  message: string,
+  a: StudioAdmissionEstimate | null | undefined,
+): string {
+  if (!a) return message;
+  const time =
+    a.secondsPerFitObserved != null
+      ? `time from ${a.samplesObserved} past run(s)`
+      : `time: ${a.basis}`;
+  const mem = memoryBasisText(a);
+  return `${message} · estimated memory ${mbText(a.estimatedMemoryMb)} (${mem ?? 'memory basis not recorded'}; ${time})`;
 }
 
 /** What a finished run actually used (`StudioResourceUsage`), as table rows. */
@@ -494,11 +659,28 @@ export function resourceRows(u: StudioResourceUsage | null | undefined): Resourc
     { label: 'Wall time', value: secondsText(u.wallSeconds) },
     { label: 'CPU time', value: secondsText(u.cpuSeconds) },
     { label: 'Peak memory', value: mbText(u.peakWorkingSetMb) },
+    {
+      label: 'Working set at start',
+      value:
+        u.workingSetAtStartMb != null
+          ? `${mbText(u.workingSetAtStartMb)} (the run's own memory is peak − this)`
+          : '—',
+    },
     { label: 'Allocated', value: mbText(u.allocatedMb) },
     { label: 'Fits', value: `${u.fitsExecuted} executed, ${u.fitsReused} reused` },
     {
-      label: 'Actual ÷ estimate',
-      value: u.actualOverEstimate != null ? `${u.actualOverEstimate.toFixed(2)}×` : '—',
+      label: 'Actual ÷ estimate (time)',
+      value:
+        u.actualOverEstimate != null
+          ? `${ratioText(u.actualOverEstimate)} (${secondsText(u.wallSeconds)} of ${secondsText(u.estimatedSeconds)})`
+          : '—',
+    },
+    {
+      label: 'Actual ÷ estimate (memory)',
+      value:
+        memoryRatio(u) != null
+          ? `${ratioText(memoryRatio(u))} (${mbText(u.peakWorkingSetMb)} of ${mbText(u.estimatedMemoryMb)})`
+          : '—',
     },
     {
       label: 'Compute slot',
@@ -528,13 +710,21 @@ export function estimateVerdict(
   if (!a && !u)
     return 'This run records no admission estimate or resource use (it predates W10 admission).';
   if (!u) return 'Estimated at submission; resource use is recorded when the run finishes.';
-  if (u.actualOverEstimate == null) return 'Resource use recorded; no estimate to compare with.';
+  const m = memoryRatio(u, a?.estimatedMemoryMb);
+  const memory =
+    m == null
+      ? ''
+      : m > 1
+        ? ` Peak memory was ${m.toFixed(2)}× its memory estimate (above it: future memory estimates rise as measured peaks accumulate).`
+        : ` Peak memory was ${m.toFixed(2)}× its memory estimate.`;
+  if (u.actualOverEstimate == null)
+    return `Resource use recorded; no time estimate to compare with.${memory}`;
   const r = u.actualOverEstimate;
   if (r > 2)
-    return `Took ${r.toFixed(1)}× its estimate: future estimates for this organisation will rise.`;
+    return `Took ${r.toFixed(1)}× its estimate: future estimates for this organisation will rise.${memory}`;
   if (r < 0.5)
-    return `Took ${r.toFixed(2)}× its estimate (much faster: reused fits or a conservative prior).`;
-  return `Took ${r.toFixed(2)}× its estimate.`;
+    return `Took ${r.toFixed(2)}× its estimate (much faster: reused fits or a conservative prior).${memory}`;
+  return `Took ${r.toFixed(2)}× its estimate.${memory}`;
 }
 
 /**

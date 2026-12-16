@@ -11,7 +11,8 @@ import { provideRouter } from '@angular/router';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 
-import { StudiesPageComponent } from './studies-page.component';
+import { realtimeStub } from '../../testing/realtime-stub';
+import { StudiesPageComponent, studyStatusText } from './studies-page.component';
 
 const BASE = 'http://test/api/v1/lascodia-trading-engine/research-studio';
 const ok = <T>(data: T, message = 'Successful') => ({
@@ -69,8 +70,10 @@ describe('StudiesPageComponent (W8 visibility, shared with me, links)', () => {
   let fixture: ComponentFixture<StudiesPageComponent>;
   let http: HttpTestingController;
   let el: HTMLElement;
+  let hub: ReturnType<typeof realtimeStub>;
 
   function setup(...permissions: string[]): void {
+    hub = realtimeStub();
     TestBed.configureTestingModule({
       imports: [StudiesPageComponent],
       providers: [
@@ -79,6 +82,7 @@ describe('StudiesPageComponent (W8 visibility, shared with me, links)', () => {
         provideRouter([]),
         provideAuthWithPermissions(...permissions),
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+        hub.provider,
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -138,6 +142,106 @@ describe('StudiesPageComponent (W8 visibility, shared with me, links)', () => {
     expect(shared.textContent).toContain('Bo’s carry study');
     expect(shared.textContent).toContain('Run #41');
     expect(shared.textContent).toContain('Source');
+  });
+
+  it('Runs: the engine count with its kind/status breakdown as the accessible name; run activity re-reads the list (review fix)', async () => {
+    setup('studio.read');
+    http.expectOne(`${BASE}/census`).flush(ok(CENSUS));
+    http.expectOne(`${BASE}/shared-with-me`).flush(ok([]));
+    const page = (runCount: number, queued: number) =>
+      ok({
+        pager: {
+          totalItemCount: 1,
+          currentPage: 1,
+          itemCountPerPage: 25,
+          pageNo: 1,
+          pageSize: 25,
+          filter: null,
+        },
+        data: [
+          {
+            ...STUDY,
+            runCount,
+            runCounts: {
+              development: runCount - 2,
+              finalEvaluation: 1,
+              reproduction: 1,
+              queued,
+              running: 0,
+              completed: runCount - queued,
+              failed: 0,
+              cancelled: 0,
+            },
+          },
+        ],
+      });
+    (await listRequest()).flush(page(6, 0));
+    await render();
+    let cell = q('rs-run-count')!;
+    expect(cell.textContent?.trim()).toBe('6');
+    expect(cell.getAttribute('aria-label')).toBe(
+      '6 runs: 4 development, 1 final evaluation, 1 reproduction · 6 completed',
+    );
+    // Another tab queued two runs: the activity push re-reads the list (debounced) and the count follows.
+    hub.push('researchStudioActivity', {
+      eventId: 9,
+      kind: 'run.queued',
+      studyId: 7,
+      summary: 'Run 8 queued',
+    });
+    hub.push('researchStudioActivity', {
+      eventId: 10,
+      kind: 'run.queued',
+      studyId: 7,
+      summary: 'Run 9 queued',
+    });
+    await settle(900);
+    http.expectOne(`${BASE}/studies/list`).flush(page(8, 2));
+    await render();
+    cell = q('rs-run-count')!;
+    expect(cell.textContent?.trim()).toBe('8');
+    expect(cell.getAttribute('aria-label')).toContain('2 queued');
+    // An unrelated kind does not re-read.
+    hub.push('researchStudioActivity', {
+      eventId: 11,
+      kind: 'data.decisionInspected',
+      studyId: 7,
+      summary: 'x',
+    });
+    await settle(900);
+    http.expectNone(`${BASE}/studies/list`);
+    fixture.destroy();
+  });
+
+  it('marks archived studies in a named Status column (pill with an accessible label), not a bare checkbox', async () => {
+    setup('studio.read');
+    http.expectOne(`${BASE}/census`).flush(ok(CENSUS));
+    http.expectOne(`${BASE}/shared-with-me`).flush(ok([]));
+    (await listRequest()).flush(
+      ok({
+        pager: {
+          totalItemCount: 2,
+          currentPage: 1,
+          itemCountPerPage: 25,
+          pageNo: 1,
+          pageSize: 25,
+          filter: null,
+        },
+        data: [STUDY, { ...STUDY, id: 8, name: 'Old idea', isArchived: true }],
+      }),
+    );
+    await render();
+    const headers = Array.from(el.querySelectorAll('.ag-header-cell-text'), (h) =>
+      h.textContent?.trim(),
+    );
+    expect(headers).toContain('Status');
+    const pills = Array.from(el.querySelectorAll('.ag-center-cols-container .pill'));
+    const labels = pills.map((p) => p.getAttribute('aria-label') ?? '');
+    expect(labels.some((l) => /Archived/.test(l))).toBe(true);
+    expect(labels.some((l) => /Active/.test(l))).toBe(true);
+    expect(el.querySelector('.ag-center-cols-container input[type="checkbox"]')).toBeNull();
+    expect(studyStatusText({ isArchived: true })).toBe('Archived');
+    expect(studyStatusText(undefined)).toBe('');
   });
 
   it('a refused study list is an error with Retry — never "No studies yet"', async () => {

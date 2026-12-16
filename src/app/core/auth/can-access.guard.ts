@@ -1,7 +1,6 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateFn, RedirectCommand, Router } from '@angular/router';
 
-import { NotificationService } from '@core/notifications/notification.service';
 import { AuthService } from './auth.service';
 import type { PermissionKey } from './permissions.generated';
 import {
@@ -9,21 +8,51 @@ import {
   landingFor,
   satisfies,
   type AccessPath,
+  type AccessSubject,
   type RouteRule,
 } from './route-access';
+
+/** The page that explains a refusal (rendered in the console layout, so the sidebar stays). */
+export const NO_ACCESS_PATH = '/no-access';
+
+/** Why a page was refused, in the order the checks apply. */
+export type NoAccessReason = 'bff' | 'staff' | 'permission';
+
+export function refusalReason(r: RouteRule, who: AccessSubject): NoAccessReason {
+  if (r.bffOnly && !who.bff) return 'bff';
+  if (r.staffOnly && !who.platformStaff) return 'staff';
+  return 'permission';
+}
+
+/** Query parameters of {@link NO_ACCESS_PATH}: the page asked for, the keys it needs (any one) and why. */
+export function noAccessParams(
+  r: RouteRule,
+  who: AccessSubject,
+  url: string,
+): Record<string, string> {
+  return { from: url, need: r.anyOf.join(','), reason: refusalReason(r, who) };
+}
 
 function guard(r: RouteRule): CanActivateFn {
   return (_route, state) => {
     const auth = inject(AuthService);
+    const router = inject(Router);
     const who = auth.accessSubject();
     if (satisfies(r, who)) return true;
 
-    const landing = landingFor(who);
-    // The default redirect ('' → dashboard) is not something the person asked for: no toast then.
-    if (!state.url.startsWith('/dashboard')) {
-      inject(NotificationService).error('You do not have access to that page.');
-    }
-    return inject(Router).createUrlTree([landing]);
+    // Not signed in: the layout's authGuard sends the person to the login page (with the return URL) and its
+    // redirect takes priority over this child guard's; answer the landing as before so nothing changes there.
+    // The default redirect ('' → dashboard, or '**') is not a page the person asked for: their landing, silently.
+    if (!auth.isAuthenticated() || state.url.startsWith('/dashboard'))
+      return router.createUrlTree([landingFor(who)]);
+
+    // Review 2026-12-16: a role-restricted page used to bounce silently (one toast) to My Profile. Now the person
+    // sees which permission the page needs and who normally holds it. The address bar shows the page they asked for
+    // (`browserUrl`), so a reload after a grant simply opens it, and Back leaves as from any page.
+    return new RedirectCommand(
+      router.createUrlTree([NO_ACCESS_PATH], { queryParams: noAccessParams(r, who, state.url) }),
+      { browserUrl: state.url },
+    );
   };
 }
 

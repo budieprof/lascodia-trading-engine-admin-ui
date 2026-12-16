@@ -10,7 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import type { Subscription } from 'rxjs';
 
 import type { ResearchStudyRun } from '../../research-studio.types';
@@ -30,21 +30,34 @@ import {
   divergenceStageIndex,
   newReproduceKey,
   num,
+  reproductionBadge,
   reproductionState,
+  reproductionsAwaitVerdict,
 } from '../../model/models-logic';
+import {
+  type ReproductionTickle,
+  ReproductionWatchService,
+} from '../../services/reproduction-watch.service';
 import { PanelStateComponent } from '../panel-state/panel-state.component';
+import { StudioFoldPipe, StudioUtcPipe } from '../studio-pipes';
 
 /**
  * Reproduction (W5, plan §7): queue a fresh execution of a COMPLETED Development run — no reuse — compared with the
  * source stage by stage (runtime → dataset hashes → trials → fold row digests / fit keys / model digests → predictions →
  * decisions → metrics) within declared tolerances; the reports list Matched / Diverged with the FIRST divergence.
  * One idempotency key per deliberate click: a retry of the same click (network) is the same reproduction.
+ *
+ * Review fix (2026-12-16): the verdict arrives LIVE — a `researchStudioReproduction` push (source or reproduction run
+ * id = this run, or the reproduction this view queued) tickles a re-read; while a verdict is awaited a safety read runs
+ * on W7's cadence (every 10 s while the hub is down — the polling fallback). On a REPRODUCTION run the same panel is the
+ * run's parity section (`role: reproduction`; before the worker writes the report one entry `Pending` / `NotProduced`).
  */
 @Component({
   selector: 'app-rs-reproduction-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, PanelStateComponent],
+  imports: [StudioUtcPipe, PanelStateComponent, StudioFoldPipe],
+  providers: [ReproductionWatchService],
   styleUrl: '../models-tab/w5-panels.scss',
   template: `
     @if (canReproduce()) {
@@ -91,9 +104,19 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
           {{ submitting() ? 'Queuing…' : 'Reproduce this run' }}
         </button>
       </div>
-    } @else if (reason(); as why) {
+    } @else if (!isReproduction() && reason(); as why) {
       <p class="muted small">{{ why }}</p>
     }
+    @if (awaiting()) {
+      <p class="muted small" data-testid="rs-reproduction-watch">
+        {{
+          watch.mode() === 'live'
+            ? 'Live: the verdict appears here as soon as the reproduction run publishes it.'
+            : 'The live connection is down: checking for the verdict every 10 seconds.'
+        }}
+      </p>
+    }
+    <p class="sr-only" role="status" aria-live="polite">{{ announcement() }}</p>
     @if (submitError(); as e) {
       <p class="err" role="alert">{{ e }}</p>
     }
@@ -102,10 +125,28 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
         Reproduction run #{{ q }} queued.
         <button type="button" class="link" (click)="openRun.emit({ runId: q })">Open it</button>
       </p>
+      @if (queuedAwaiting()) {
+        <div class="panel" data-testid="rs-reproduction-queued">
+          <div class="panel__head">
+            <h4>
+              Reproduction run #{{ q }} ·
+              <span class="badge badge--warn">Pending</span>
+            </h4>
+          </div>
+          <p class="muted small">
+            Queued for a fresh execution (no reuse); the verdict is compared stage by stage when it
+            finishes.
+          </p>
+        </div>
+      }
     }
     <app-rs-panel-state
       [state]="state()"
-      emptyText="This run has not been reproduced yet."
+      [emptyText]="
+        isReproduction()
+          ? 'The reproduction report is not available yet.'
+          : 'This run has not been reproduced yet.'
+      "
       loadingText="Loading reproductions…"
       (retry)="load()"
     />
@@ -114,36 +155,61 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
       <div class="panel" [attr.data-testid]="'rs-reproduction-' + r.id">
         <div class="panel__head">
           <h4>
-            Reproduction #{{ r.id }} ·
+            {{ r.id === 0 ? 'Reproduction run #' + r.reproductionRunId : 'Reproduction #' + r.id }}
+            ·
             <span
               class="badge"
               [class.badge--ok]="st === 'matched'"
               [class.badge--bad]="st === 'diverged'"
-              [class.badge--warn]="st === 'pending'"
+              [class.badge--warn]="st === 'pending' || st === 'notProduced'"
+              data-testid="rs-reproduction-verdict"
             >
-              {{
-                st === 'matched'
-                  ? 'Matched'
-                  : st === 'diverged'
-                    ? 'Diverged'
-                    : r.status || 'Pending'
-              }}
+              {{ badge(r) }}
             </span>
           </h4>
-          <button type="button" class="link" (click)="openRun.emit({ runId: r.reproductionRunId })">
-            Open run #{{ r.reproductionRunId }}
-          </button>
-        </div>
-        <p class="muted small">
-          {{ r.createdAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC · source worker
-          {{ r.sourceWorkerId ?? '—' }} · replay worker {{ r.replayWorkerId ?? '—' }}
-          @if (r.sameWorkerProcess) {
-            ·
-            <span
-              class="badge badge--warn"
-              title="Both executions ran in the same worker process: a match proves less"
-              >same worker process</span
+          @if (r.role === 'reproduction' || r.reproductionRunId === run().id) {
+            @if (r.sourceRunId) {
+              <button type="button" class="link" (click)="openRun.emit({ runId: r.sourceRunId })">
+                Open source run #{{ r.sourceRunId }}
+              </button>
+            }
+          } @else {
+            <button
+              type="button"
+              class="link"
+              (click)="openRun.emit({ runId: r.reproductionRunId })"
             >
+              Open run #{{ r.reproductionRunId }}
+            </button>
+          }
+        </div>
+        @if (st === 'pending' && !r.report) {
+          <p class="muted small" data-testid="rs-reproduction-pending">
+            Reproduction run #{{ r.reproductionRunId }} is
+            {{ (r.reproductionRunState || 'queued').toLowerCase() }}: the comparison with source run
+            #{{ r.sourceRunId }} is written when it finishes.
+          </p>
+        }
+        @if (st === 'notProduced') {
+          <p class="note note--bad small" role="note" data-testid="rs-reproduction-not-produced">
+            Run #{{ r.reproductionRunId }} ended ({{ r.reproductionRunState || 'not completed' }})
+            without a comparison report{{ r.errorMessage ? ': ' + r.errorMessage : '.' }}
+          </p>
+        }
+        <p class="muted small">
+          @if (r.id === 0) {
+            queued {{ r.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }}
+          } @else {
+            {{ r.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }} · source worker
+            {{ r.sourceWorkerId ?? '—' }} · replay worker {{ r.replayWorkerId ?? '—' }}
+            @if (r.sameWorkerProcess) {
+              ·
+              <span
+                class="badge badge--warn"
+                title="Both executions ran in the same worker process: a match proves less"
+                >same worker process</span
+              >
+            }
           }
         </p>
         @if (r.report?.firstDivergence ?? null; as d) {
@@ -155,16 +221,12 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
               <dt>Trial</dt>
               <dd>{{ d.trialKey ?? '—' }}</dd>
               <dt>Fold</dt>
-              <dd>{{ d.fold ?? '—' }}</dd>
+              <dd>{{ d.fold | rsFold: 'n' }}</dd>
               <dt>Symbol</dt>
               <dd>{{ d.symbol ?? '—' }}</dd>
               <dt>Decision</dt>
               <dd>
-                {{
-                  d.decisionTimeUtc
-                    ? (d.decisionTimeUtc | date: 'd MMM y, HH:mm' : 'UTC') + ' UTC'
-                    : '—'
-                }}
+                {{ d.decisionTimeUtc ? (d.decisionTimeUtc | rsUtc: 'd MMM y, HH:mm') : '—' }}
               </dd>
               <dt>Expected</dt>
               <dd>
@@ -259,6 +321,11 @@ export class ReproductionPanelComponent {
   readonly active = input(false);
   /** studio.run and an editable study (the parent decides). */
   readonly allowed = input(false);
+  /**
+   * True while some Reproduction run of the study has not finished: the run DTO does not say which run it reproduces, so
+   * a source run opened after a reload keeps its safety read while any reproduction is in flight.
+   */
+  readonly reproductionsInFlight = input(false);
   readonly openRun = output<{ runId: number; trialId?: number | null }>();
 
   readonly state = signal<PanelState<ResearchReproductionReport[]>>(IDLE);
@@ -273,6 +340,25 @@ export class ReproductionPanelComponent {
   readonly divergenceSentence = divergenceSentence;
   readonly divergenceStageIndex = divergenceStageIndex;
   readonly stateOf = reproductionState;
+  readonly badge = reproductionBadge;
+  readonly watch = inject(ReproductionWatchService);
+  readonly announcement = signal('');
+
+  readonly isReproduction = computed(() => this.run().kind === 'Reproduction');
+  /** The reproduction queued from this view, while the list does not show it yet. */
+  readonly queuedAwaiting = computed(() => {
+    const q = this.queued();
+    return q != null && !(this.state().data ?? []).some((r) => r.reproductionRunId === q);
+  });
+  /** A verdict is still awaited for this run. */
+  readonly awaiting = computed(() => {
+    const st = this.state();
+    if (st.status !== 'ready' && st.status !== 'empty') return false;
+    return (
+      reproductionsAwaitVerdict(st.data, this.queued()) ||
+      (!this.isReproduction() && this.reproductionsInFlight())
+    );
+  });
 
   /** One key per deliberate click; a re-sent request of the same click reuses it (the engine is idempotent per key). */
   private pendingKey: string | null = null;
@@ -296,23 +382,61 @@ export class ReproductionPanelComponent {
         if (on && this.loadedFor !== id) {
           this.queued.set(null);
           this.submitError.set(null);
+          this.announcement.set('');
           this.pendingKey = null;
           this.load();
+          this.watch.start({
+            accept: (t) => this.concerns(t),
+            onTickle: (t) => this.refresh(t),
+            needsSafetyPoll: () => this.awaiting(),
+          });
+        } else if (!on) {
+          this.watch.stop();
+          this.loadedFor = null;
         }
       });
+    });
+    // What the safety read depends on changed (a verdict arrived, a run finished): re-evaluate its schedule.
+    effect(() => {
+      void this.awaiting();
+      untracked(() => this.watch.schedule());
     });
     this.destroyRef.onDestroy(() => this.sub?.unsubscribe());
   }
 
-  load(): void {
+  /** A push concerns this view when it names this run (as source or reproduction) or the reproduction queued here. */
+  private concerns(t: ReproductionTickle): boolean {
+    const id = this.run().id;
+    const q = this.queued();
+    return (
+      t.sourceRunId === id || t.reproductionRunId === id || (q != null && t.reproductionRunId === q)
+    );
+  }
+
+  /** A tickle (or a safety / reconnect catch-up) re-reads the reports without blanking the ones on screen. */
+  private refresh(t: ReproductionTickle | null): void {
+    if (t?.summary) this.announcement.set(t.summary);
+    this.load(true);
+  }
+
+  /** `quiet` keeps the current reports on screen while re-reading (a live refresh never flashes "Loading"). */
+  load(quiet = false): void {
     const id = this.run().id;
     this.loadedFor = id;
     this.sub?.unsubscribe();
-    this.state.set(LOADING);
+    const shown = this.state().data;
+    if (!quiet || !shown) this.state.set(LOADING);
     this.sub = this.api.reproductions(id).subscribe({
-      next: (r) => this.state.set(envelopeState(r, 'The reproductions could not be read.')),
-      error: (e: unknown) =>
-        this.state.set(failureState(e, 'The reproductions could not be read.')),
+      next: (r) => {
+        const next = envelopeState(r, 'The reproductions could not be read.');
+        // A failed quiet refresh keeps what is shown (the next tickle or safety read tries again).
+        if (quiet && shown && next.status !== 'ready' && next.status !== 'empty') return;
+        this.state.set(next);
+      },
+      error: (e: unknown) => {
+        if (quiet && shown) return;
+        this.state.set(failureState(e, 'The reproductions could not be read.'));
+      },
     });
   }
 

@@ -104,19 +104,23 @@ type Section = 'report' | 'significance' | 'search' | 'reproduce' | 'champion' |
           <summary>Search history</summary>
           <app-rs-search-history [runId]="r.id" [active]="isOpen('search')" />
         </details>
-        <details
-          [open]="isOpen('reproduce')"
-          (toggle)="onToggle('reproduce', $event)"
-          data-testid="rs-insight-reproduce"
-        >
-          <summary>Reproduction</summary>
-          <app-rs-reproduction-panel
-            [run]="r"
-            [active]="isOpen('reproduce')"
-            [allowed]="canReproduce()"
-            (openRun)="openRun.emit($event)"
-          />
-        </details>
+        <!-- A reproduction run's parity is its own section in the run panel (review fix 2026-12-16). -->
+        @if (r.kind !== 'Reproduction') {
+          <details
+            [open]="isOpen('reproduce')"
+            (toggle)="onToggle('reproduce', $event)"
+            data-testid="rs-insight-reproduce"
+          >
+            <summary>Reproduction</summary>
+            <app-rs-reproduction-panel
+              [run]="r"
+              [active]="isOpen('reproduce')"
+              [allowed]="canReproduce()"
+              [reproductionsInFlight]="reproductionsInFlight()"
+              (openRun)="openRun.emit($event)"
+            />
+          </details>
+        }
       </section>
     }
   `,
@@ -145,6 +149,12 @@ export class RunInsightsComponent {
 
   private readonly open = signal<ReadonlySet<Section>>(new Set());
 
+  /** Some Reproduction run of this study has not finished (its verdict may concern the selected run). */
+  readonly reproductionsInFlight = computed(() =>
+    this.runs().some(
+      (r) => r.kind === 'Reproduction' && (r.status === 'Queued' || r.status === 'Running'),
+    ),
+  );
   readonly canReproduce = computed(() => !this.readOnly() && this.auth.hasPermission('studio.run'));
   readonly symbols = computed(() => {
     const s = this.run()?.summary;

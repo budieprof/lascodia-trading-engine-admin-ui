@@ -210,10 +210,89 @@ describe('QualifyPanelComponent (W6 qualification)', () => {
         problems: ['Shadow gate: 3 shadow decisions; 50 needed.'],
       }),
     );
+    // The preview names the release by id only: its trial and bundle come from the release itself.
+    req('/releases/88').flush(ok({ id: 88, trialId: 501, bundleHash: 'abcdef0123456789ffff' }));
     await render();
     expect(el.textContent).toContain('Evidence now (read-only)');
+    expect(q('rs-qrec-trial')!.textContent).toContain('trial #501');
+    expect(q('rs-qrec-bundle')!.textContent).toContain('abcdef012345');
     expect(q('rs-evidence-verdict')!.textContent).toContain('would refuse now');
     expect(q('rs-evidence-problems')!.textContent).toContain('3 shadow decisions; 50 needed');
+  });
+
+  it('review fix: reads the trial, bundle, status, market and decision counts from the preview itself — no release read', async () => {
+    setup();
+    q('rs-qualify-open')!.click();
+    await render();
+    type('rs-qualify-release', '88');
+    await render();
+    q('rs-qualify-preview')!.click();
+    await render();
+    req('/bindings/61/evidence').flush(
+      ok({
+        bindingId: 61,
+        releaseId: 88,
+        phase: 'Live',
+        evaluatedAtUtc: '2026-12-16T09:00:00Z',
+        shadow: SHADOW,
+        paper: null,
+        wouldPass: false,
+        problems: [],
+        trialId: 777,
+        trialKey: 'candidate/linear',
+        trialContentKey: 'ck',
+        bundleHash: '0123456789abcdefaaaa',
+        releaseStatus: 'Shadow',
+        symbol: 'EURUSD',
+        timeframe: 'H1',
+        shadowDecisions: 12,
+        paperDecisions: 3,
+        hasDecisions: true,
+      }),
+    );
+    await render();
+    http.expectNone((r) => r.url.includes('/releases/88'));
+    expect(q('rs-qrec-trial')!.textContent).toContain('trial #777 (candidate/linear)');
+    expect(q('rs-qrec-bundle')!.textContent).toContain('0123456789ab');
+    expect(q('rs-evidence-release')!.textContent).toContain('Shadow, EURUSD H1');
+    expect(q('rs-evidence-decisions')!.textContent).toContain(
+      '12 shadow decisions and 3 paper decisions counted.',
+    );
+  });
+
+  it('review fix: says "no decisions yet" from the engine’s hasDecisions', async () => {
+    setup();
+    q('rs-qualify-open')!.click();
+    await render();
+    type('rs-qualify-release', '88');
+    await render();
+    q('rs-qualify-preview')!.click();
+    await render();
+    req('/bindings/61/evidence').flush(
+      ok({
+        bindingId: 61,
+        releaseId: 88,
+        phase: 'Paper',
+        evaluatedAtUtc: '2026-12-16T09:00:00Z',
+        shadow: SHADOW,
+        paper: null,
+        wouldPass: false,
+        problems: [],
+        trialId: 777,
+        trialKey: 'candidate/linear',
+        bundleHash: null,
+        releaseStatus: 'Building',
+        symbol: 'EURUSD',
+        timeframe: 'H1',
+        shadowDecisions: 0,
+        paperDecisions: null,
+        hasDecisions: false,
+      }),
+    );
+    await render();
+    http.expectNone((r) => r.url.includes('/releases/88'));
+    expect(q('rs-evidence-decisions')!.textContent).toContain('No decisions recorded yet');
+    expect(q('rs-qrec-bundle')!.textContent).toContain('not reported');
   });
 
   it('shows a preview failure in the engine’s words', async () => {
@@ -225,8 +304,51 @@ describe('QualifyPanelComponent (W6 qualification)', () => {
     q('rs-qualify-preview')!.click();
     await render();
     req('/bindings/61/evidence').flush(fail('Release 88 belongs to another market.', '-11'));
+    // A refused preview reads nothing more.
+    http.expectNone((r) => r.url.includes('/releases/88'));
     await render();
     expect(el.textContent).toContain('Release 88 belongs to another market.');
+  });
+
+  it('with no shadow decisions says so — no "the rest abstained", no "trial #", no claimed contract pass', async () => {
+    setup();
+    q('rs-qualify-open')!.click();
+    await render();
+    type('rs-qualify-release', '88');
+    await render();
+    q('rs-qualify-preview')!.click();
+    await render();
+    const empty = { ...SHADOW, decisions: 0, scored: 0, coverage: null, verdict: 'Refused' };
+    empty.problems = [
+      '0 shadow decisions recorded; 48 needed.',
+      'coverage 0.0 % < 95 % (the rest abstained — see the score log).',
+    ];
+    req('/bindings/61/evidence').flush(
+      ok({
+        bindingId: 61,
+        releaseId: 88,
+        phase: 'Paper',
+        evaluatedAtUtc: '2026-12-16T11:24:00',
+        shadow: empty,
+        paper: null,
+        wouldPass: false,
+        problems: empty.problems.map((p) => 'Shadow: ' + p),
+      }),
+    );
+    // The release read fails: the record says "not reported" rather than "trial # · bundle —".
+    req('/releases/88').flush(fail('Release not found', '-14'));
+    await render();
+    const problems = q('rs-evidence-problems')!.textContent!;
+    expect(problems).toContain('Shadow: no shadow decisions yet; 48 needed.');
+    expect(problems).toContain('nothing to measure yet — no decisions recorded (≥ 95%');
+    expect(problems).not.toContain('the rest abstained');
+    expect(q('rs-evidence-verdict')!.textContent).toContain('16 Dec 11:24 UTC');
+    expect(q('rs-qrec-trial')!.textContent).toContain('trial not reported');
+    expect(q('rs-qrec-bundle')!.textContent).toContain('not reported');
+    const gates = q('rs-qualification-gates')!.textContent!;
+    expect(gates).toContain('Not checked by the preview');
+    expect(gates).not.toContain('Passed');
+    expect(el.textContent).toContain('no decisions yet (coverage not measurable)');
   });
 
   it('stages a passing release: sends the edit token, policy and reason, and reports Staged', async () => {

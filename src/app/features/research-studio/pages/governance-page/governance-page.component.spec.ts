@@ -97,6 +97,8 @@ function study(id: number) {
     lastRunQueuedAtUtc: null,
     visibility: id % 2 ? 'Private' : 'Organisation',
     ownerAdminUserId: id % 2 ? 1 : null,
+    // review fix: names, not ids — study 27 has a named owner, the other odd ones an old answer without the name
+    ownerDisplayName: id === 27 ? 'Ana Owner' : null,
     quarantineId: id === 1 ? 4 : null,
     quarantineReason: id === 1 ? 'feed outage' : null,
     openQuarantineCount: id === 1 ? 3 : id === 2 ? 1 : 0,
@@ -321,11 +323,43 @@ describe('GovernancePageComponent (W8 research governance)', () => {
     (q('rs-gov-page-next') as HTMLButtonElement).click();
     studiesReq().flush(page([26, 27], 30, 2));
     await render();
+    expect(q('rs-gov-owner-27')!.textContent!.trim()).toBe('Ana Owner');
+    expect(q('rs-gov-owner-26')!.textContent!.trim()).toBe('none');
     (q('rs-gov-claim-27') as HTMLButtonElement).click();
     await render();
-    const owner = el.querySelector<HTMLInputElement>('input[type="number"][min="1"]')!;
-    owner.value = '5';
-    owner.dispatchEvent(new Event('input'));
+    // Review fix: a member picker, not a raw admin user id.
+    expect(el.querySelector('input[type="number"][min="1"]')).toBeNull();
+    const first = http.expectOne((r) => r.url.startsWith(`${BASE}/studies/27/owner-candidates`));
+    expect(first.request.urlWithParams).not.toContain('search=');
+    first.flush(
+      ok([
+        { adminUserId: 1, displayName: 'Ana Owner', username: 'ana', isCurrentOwner: true },
+        { adminUserId: 5, displayName: 'Bea Smith', username: 'bea', isCurrentOwner: false },
+      ]),
+    );
+    await render();
+    expect(el.textContent).toContain('Current owner: Ana Owner.');
+    const combo = q('rs-owner-search') as HTMLInputElement;
+    expect(combo.getAttribute('role')).toBe('combobox');
+    combo.dispatchEvent(new Event('focus'));
+    await render();
+    expect(q('rs-owner-option-1')!.textContent).toContain('current owner');
+    combo.value = 'bea';
+    combo.dispatchEvent(new Event('input'));
+    await new Promise((r) => setTimeout(r, 350)); // debounced search
+    const searched = http.expectOne((r) =>
+      r.urlWithParams.startsWith(`${BASE}/studies/27/owner-candidates?search=bea`),
+    );
+    searched.flush(
+      ok([{ adminUserId: 5, displayName: 'Bea Smith', username: 'bea', isCurrentOwner: false }]),
+    );
+    await render();
+    combo.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    await render();
+    expect(combo.getAttribute('aria-activedescendant')).toBeTruthy();
+    combo.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await render();
+    expect(q('rs-owner-chosen')!.textContent).toContain('Bea Smith');
     const reason = q('rs-reason') as HTMLTextAreaElement;
     reason.value = 'Previous owner left';
     reason.dispatchEvent(new Event('input'));
@@ -333,11 +367,11 @@ describe('GovernancePageComponent (W8 research governance)', () => {
     (q('rs-reason-confirm') as HTMLButtonElement).click();
     const claim = http.expectOne(`${BASE}/studies/27/owner`);
     expect(claim.request.body).toEqual({ ownerAdminUserId: 5, reason: 'Previous owner left' });
-    claim.flush(ok(true, 'Owner named'));
+    claim.flush(ok(true, null as unknown as string));
     const again = studiesReq();
     expect(again.request.body).toMatchObject({ currentPage: 2 });
     again.flush(page([26, 27], 30, 2));
     await render();
-    expect(el.textContent).toContain('Owner named');
+    expect(el.textContent).toContain('Study #27 now belongs to Bea Smith.');
   });
 });

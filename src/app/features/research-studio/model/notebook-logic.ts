@@ -11,6 +11,7 @@ import type {
   NotebookManifest,
   NotebookQuota,
 } from '../types/governance.types';
+import { foldLabel } from './studio-format';
 
 // ── Quota ───────────────────────────────────────────────────────────────────
 
@@ -333,7 +334,7 @@ export function foldModelMap(rows: readonly { fold: number; importId: string }[]
     if (!r.importId.trim() || !Number.isInteger(id) || id <= 0)
       return {
         folds,
-        problem: `Fold ${r.fold}: choose the accepted model import fitted on that fold.`,
+        problem: `${foldLabel(r.fold)}: choose the accepted model import fitted on that fold.`,
       };
     folds[r.fold] = id;
   }

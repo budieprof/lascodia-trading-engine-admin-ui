@@ -166,6 +166,11 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
     input.value = value;
     input.dispatchEvent(new Event('input'));
   }
+  function choose(target: HTMLElement | null, value: string): void {
+    const select = target as HTMLSelectElement;
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+  }
   function detailRequests(b: ResearchBinding = BINDING): void {
     req(`/bindings/${b.id}`).flush(ok(b));
     req(`/bindings/${b.id}/inspector`).flush(ok(INSPECTOR));
@@ -237,6 +242,7 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
     await render();
     type(q('rs-binding-alias'), 'eurusd-trend');
     type(q('rs-binding-trial'), '501');
+    choose(q('rs-binding-scope'), 'org');
     (q('rs-binding-usage-Required') as HTMLInputElement).click();
     await render();
     q('rs-binding-create')!.click();
@@ -257,6 +263,42 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
     expect(el.textContent).toContain('It has no model until a release qualifies into it.');
   });
 
+  it('never defaults to the organisation scope: no strategy in context means an explicit choice', async () => {
+    setup();
+    req('/bindings').flush(ok([]));
+    await render();
+    q('rs-binding-new')!.click();
+    await render();
+    expect((q('rs-binding-scope') as HTMLSelectElement).value).toBe('');
+    type(q('rs-binding-alias'), 'eurusd-trend');
+    type(q('rs-binding-trial'), '501');
+    await render();
+    q('rs-binding-create')!.click();
+    await render();
+    http.expectNone((r) => r.method === 'POST');
+    expect(q('rs-binding-form')!.textContent).toContain('Choose a scope');
+  });
+
+  it('starts at one strategy when a strategy is in context (the list filter)', async () => {
+    setup();
+    req('/bindings').flush(ok([]));
+    await render();
+    type(q('rs-bindings-strategy'), '42');
+    await render();
+    q('rs-binding-new')!.click();
+    await render();
+    expect((q('rs-binding-scope') as HTMLSelectElement).value).toBe('strategy');
+    type(q('rs-binding-alias'), 'eurusd-trend');
+    type(q('rs-binding-trial'), '501');
+    await render();
+    q('rs-binding-create')!.click();
+    await render();
+    const post = req('/bindings', 'POST');
+    expect(post.request.body).toMatchObject({ strategyId: 42, trialId: 501 });
+    post.flush(fail('stop here', '-11'));
+    await render();
+  });
+
   it('shows the engine’s words when creation is refused, and keeps the form', async () => {
     setup();
     req('/bindings').flush(ok([]));
@@ -265,6 +307,7 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
     await render();
     type(q('rs-binding-alias'), 'eurusd-trend');
     type(q('rs-binding-trial'), '501');
+    choose(q('rs-binding-scope'), 'org');
     await render();
     q('rs-binding-create')!.click();
     await render();

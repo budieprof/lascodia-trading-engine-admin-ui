@@ -8,6 +8,7 @@ import type { EChartsOption } from 'echarts';
 
 import type { FoldWindow, StudyPreview } from '../research-studio.types';
 import type { BarInspection } from './bar-inspector';
+import { engineUtcMs, foldLabel, formatUtc } from './studio-format';
 
 export const OUTCOME_COLORS: Readonly<Record<string, string>> = {
   Profit: '#16a34a',
@@ -46,11 +47,14 @@ export interface TargetChartOptions {
  */
 export function targetChartOptions(p: StudyPreview, o: TargetChartOptions): EChartsOption {
   const idx = p.times.map((_, i) => i);
-  const labels = p.times.map((t) => t.slice(0, 16).replace('T', ' '));
+  // Bar opens in UTC (the axis says so), whatever zone suffix the engine wrote.
+  const labels = p.times.map((t) => formatUtc(t, 'yyyy-MM-dd HH:mm', false));
   const candles = idx.map((i) => [p.open[i], p.close[i], p.low[i], p.high[i]]);
   const byOutcome = new Map<string, [number, number][]>();
   idx.forEach((i) => {
     const out = p.outcomes[i] ?? 'Unknown';
+    // '' = a context bar with no outcome of its own (the run-decision inspector marks only its decision): no marker.
+    if (out === '') return;
     const list = byOutcome.get(out) ?? [];
     list.push([i, p.close[i]]);
     byOutcome.set(out, list);
@@ -182,7 +186,7 @@ export function targetChartOptions(p: StudyPreview, o: TargetChartOptions): ECha
         axisLabel: { show: false },
         boundaryGap: true,
       },
-      { type: 'category', data: labels, gridIndex: 1, boundaryGap: true },
+      { type: 'category', data: labels, gridIndex: 1, boundaryGap: true, name: 'UTC' },
     ],
     yAxis: [
       { type: 'value', gridIndex: 0, scale: true },
@@ -236,8 +240,8 @@ export function foldTimeline(
   folds: readonly FoldWindow[],
   holdoutFromUtc: string | null,
 ): FoldTimeline | null {
-  const a = Date.parse(fromUtc);
-  const b = Date.parse(toUtc);
+  const a = engineUtcMs(fromUtc) ?? NaN;
+  const b = engineUtcMs(toUtc) ?? NaN;
   if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return null;
   const span = b - a;
   const pct = (ms: number) => Math.min(100, Math.max(0, ((ms - a) / span) * 100));
@@ -245,11 +249,11 @@ export function foldTimeline(
     kind,
     fromUtc: f,
     toUtc: t,
-    leftPct: pct(Date.parse(f)),
-    widthPct: Math.max(0.2, pct(Date.parse(t)) - pct(Date.parse(f))),
+    leftPct: pct(engineUtcMs(f) ?? NaN),
+    widthPct: Math.max(0.2, pct(engineUtcMs(t) ?? NaN) - pct(engineUtcMs(f) ?? NaN)),
   });
   const rows: TimelineRow[] = folds.map((w) => ({
-    label: `Fold ${w.index + 1}`,
+    label: foldLabel(w.index),
     fold: w.index,
     segments: [
       seg('fit', w.fitStartUtc, w.calibrationStartUtc),
@@ -257,7 +261,8 @@ export function foldTimeline(
       seg('test', w.testStartUtc, w.testEndUtc),
     ],
   }));
-  const holdout = holdoutFromUtc && Date.parse(holdoutFromUtc) < b ? holdoutFromUtc : null;
+  const holdout =
+    holdoutFromUtc && (engineUtcMs(holdoutFromUtc) ?? NaN) < b ? holdoutFromUtc : null;
   if (holdout)
     rows.push({ label: 'Holdout', fold: null, segments: [seg('holdout', holdout, toUtc)] });
   const ticks: FoldTimeline['ticks'] = [];
@@ -269,7 +274,14 @@ export function foldTimeline(
     if (ms >= a && ms <= b) ticks.push({ label: String(y), leftPct: pct(ms) });
   }
   const cutoff = holdout ?? toUtc;
-  return { fromUtc, toUtc, rows, ticks, cutoffUtc: cutoff, cutoffPct: pct(Date.parse(cutoff)) };
+  return {
+    fromUtc,
+    toUtc,
+    rows,
+    ticks,
+    cutoffUtc: cutoff,
+    cutoffPct: pct(engineUtcMs(cutoff) ?? NaN),
+  };
 }
 
 // ── Links between charts and definitions ────────────────────────────────────

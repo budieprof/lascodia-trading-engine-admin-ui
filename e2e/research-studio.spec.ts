@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { type Page, type Request, type Route, expect, test } from '@playwright/test';
 
 import { signIn } from './support/console-session';
@@ -59,6 +60,120 @@ const PLAN = {
   stages: STAGES,
 };
 
+/** Review fix (finding 3): the engine's answer for one run decision (`GET trials/{id}/decisions/{decisionIndex}`). */
+function trialDecision(decisionIndex: number, over: Record<string, unknown> = {}) {
+  const t0 = Date.parse('2020-03-02T00:00:00Z');
+  const open = t0 + decisionIndex * 3_600_000;
+  const bars = Array.from({ length: 12 }, (_, i) => {
+    const c = 1.1 + Math.sin(i / 3) * 0.002;
+    return {
+      openUtc: new Date(open + (i - 4) * 3_600_000).toISOString(),
+      open: c - 0.0002,
+      high: c + 0.0012,
+      low: c - 0.0011,
+      close: c,
+    };
+  });
+  const decision = new Date(open + 3_600_000).toISOString();
+  return {
+    trialId: 501,
+    trialKey: 'candidate/trees',
+    runId: 41,
+    runKind: 'Development',
+    studyId: 7,
+    revisionId: 901,
+    revisionNumber: 1,
+    symbol: 'EURUSD',
+    timeframe: 'H1',
+    decisionIndex,
+    decisionTimeUtc: decision,
+    barOpenUtc: new Date(open).toISOString(),
+    bars,
+    decisionBarPosition: 4,
+    barsNote: null,
+    barsWithheldReason: null,
+    features: [
+      {
+        name: 'momentum',
+        value: 0.0021,
+        withheld: false,
+        withheldReason: null,
+        sets: ['candidate', 'control'],
+      },
+      {
+        name: 'compression',
+        value: 0.704139,
+        withheld: false,
+        withheldReason: null,
+        sets: ['candidate'],
+      },
+    ],
+    trace: {
+      decisionIndex,
+      anchorUtc: decision,
+      earliestEntryUtc: bars[5].openUtc,
+      entryPrice: 1.1012,
+      profitBarrier: 1.1052,
+      stopBarrier: 1.0992,
+      eventLevel: null,
+      expiryUtc: null,
+      path: [],
+      outcome: 'Profit',
+      label: 1,
+      className: null,
+      value: null,
+      netR: 2,
+      reason: 'profit barrier touched first',
+      finalObservationUtc: bars[8].openUtc,
+      costs: null,
+      atr: 0.002,
+      resolveIndex: 3,
+      resolveBarOpenUtc: bars[7].openUtc,
+      inputs: [
+        {
+          input: 'compression',
+          kind: 'feature',
+          feed: 'pine',
+          eventTimeUtc: new Date(open).toISOString(),
+          availableAtUtc: decision,
+          ageMinutes: 0,
+          state: 'value',
+          value: 0.704139,
+        },
+      ],
+    },
+    traceMatchesRunLabel: true,
+    traceNote: null,
+    folds: [
+      { fold: 0, role: 'test', exclusionReason: null },
+      { fold: 1, role: 'fit', exclusionReason: null },
+      { fold: 2, role: 'excluded', exclusionReason: 'fitPurged' },
+    ],
+    prediction: {
+      fold: 0,
+      raw: 0.7,
+      calibrated: 0.71,
+      threshold: 0.6,
+      decision: 'take',
+      label: 1,
+      outcome: 'Profit',
+      netR: 2,
+      target: null,
+    },
+    predictionReason: null,
+    verification: {
+      method: 'digests+storedPrediction',
+      foldRowDigestsMatched: true,
+      dataSnapshotsMatched: true,
+      runtimeMatched: true,
+      predictionRescored: true,
+      fromCache: false,
+      rebuiltAtUtc: '2026-12-16T10:00:00Z',
+    },
+    ...over,
+  };
+}
+
 function preview(sequence: number, draftVersion: number, n = 120) {
   const t0 = Date.parse('2020-03-02T00:00:00Z');
   const times = Array.from({ length: n }, (_, i) => new Date(t0 + i * 3_600_000).toISOString());
@@ -66,6 +181,8 @@ function preview(sequence: number, draftVersion: number, n = 120) {
   return ok({
     draftVersion,
     sequence,
+    historyFromUtc: new Date(t0 - 250 * 3_600_000).toISOString(),
+    dataFromUtc: new Date(t0 - 300 * 3_600_000).toISOString(),
     valid: true,
     diagnostics: [],
     dataset: {
@@ -527,6 +644,10 @@ async function mockStudio(page: Page, init: Partial<Engine> = {}): Promise<Engin
           more: false,
         }),
       );
+    {
+      const m = /^\/trials\/501\/decisions\/(\d+)$/.exec(path);
+      if (m) return json(ok(trialDecision(Number(m[1]))));
+    }
     if (path === '/trials/501/predictions')
       return json(
         ok({
@@ -784,8 +905,15 @@ test('bar inspector: a bar from the table, keyboard stepping, prediction vs nega
   await mockStudio(page);
   await openStudy(page, 'results');
   await expect(page.getByRole('button', { name: 'candidate/trees', exact: true })).toBeVisible();
-  // Prediction → its bar (linked tabs).
-  await page.getByRole('button', { name: 'Inspect bar' }).first().click();
+  // The DRAFT inspector: a bar of the draft preview, chosen from the chart's table (predictions are loaded, so the
+  // inspector shows the selected trial's prediction of that bar).
+  await page.getByRole('tab', { name: 'Features', exact: true }).click();
+  await page.getByRole('button', { name: /Preview features & target|Refresh preview/ }).click();
+  await page.getByText(/Bars as a table/).click();
+  await page
+    .getByRole('row', { name: /3 Mar 2020, 06:00/ })
+    .getByRole('button', { name: 'Inspect' })
+    .click();
   const insp = page.getByRole('region', { name: /^Bar / });
   await expect(insp).toBeVisible({ timeout: 10_000 });
   await expect(insp).toContainText('Scored');
@@ -812,10 +940,7 @@ test('a metric opens its population; Escape closes the dialog and returns focus'
 }) => {
   await mockStudio(page);
   await openStudy(page, 'results');
-  const brier = page.getByRole('button', {
-    name: 'Brier of candidate/trees: explain',
-    exact: true,
-  });
+  const brier = page.getByRole('button', { name: /— Brier of candidate\/trees: explain$/ });
   await brier.focus();
   await page.keyboard.press('Enter');
   const dlg = page.getByRole('dialog', { name: /Brier score/ });
@@ -927,10 +1052,16 @@ test('keyboard-only tabs and shortcuts work at 200% zoom without horizontal over
   await page.keyboard.press('?');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
   await page.keyboard.press('Escape');
+  // Review 2026-12-16: in a narrow editor the tabs are ONE row that scrolls inside itself (the focused tab scrolls
+  // into view; "All tabs" lists every one) — the PAGE never scrolls sideways.
+  // Measured on the editor itself: under CSS zoom the document's scroll metrics mix zoomed and unzoomed pixels
+  // (the true 720 px viewport check is "review fixes (editor shell)" › "at 200 % zoom").
   const overflow = await page
-    .getByRole('tablist', { name: 'Study workspace' })
+    .locator('app-study-editor-page')
     .evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+  const selected = page.getByRole('tab', { name: 'Runs & results' });
+  await expect(selected).toBeInViewport();
 });
 
 // ── W11: the console for the engine waves W3–W10 (every call mocked here) ─────────────────────────────
@@ -957,6 +1088,8 @@ const DATA_SOURCES = {
       coverage: { H1: { firstUtc: '2015-01-01T00:00:00Z', lastUtc: '2026-12-15T00:00:00Z' } },
     },
   ],
+  // Engine 2026-12-16: the list is searched and paged by the engine (`pager`; null only for `?symbol=`).
+  pager: { currentPage: 1, itemCountPerPage: 50, totalItemCount: 1 },
   sideInputKinds: ['economic', 'orderBook', 'tickFlow', 'cryptoDerivatives'],
   economicCountries: ['US', 'EU'],
   externalDependencies: ['Exchange depth (L2/L3 order books) for futures needs a depth vendor.'],
@@ -1501,6 +1634,8 @@ test('W6 bindings: create, a refused qualification shows its gates, rollback thr
   await page.getByTestId('rs-binding-alias').fill('eurusd-trend');
   await page.getByTestId('rs-binding-trial').fill('501');
   await page.getByTestId('rs-binding-usage-Required').check();
+  // Review fix: the scope is chosen explicitly (no silent organisation-wide default).
+  await page.getByTestId('rs-binding-scope').selectOption('org');
   await page.getByTestId('rs-binding-create').click();
   await expect(page.getByTestId('rs-binding-detail')).toBeVisible();
   expect(
@@ -2173,7 +2308,14 @@ test('W11c bar inspector: ATR, resolution bar and per-input availability come fr
     },
   });
   await openStudy(page, 'results');
-  await page.getByRole('button', { name: 'Inspect bar' }).first().click();
+  await expect(page.getByRole('button', { name: 'candidate/trees', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Features', exact: true }).click();
+  await page.getByRole('button', { name: /Preview features & target|Refresh preview/ }).click();
+  await page.getByText(/Bars as a table/).click();
+  await page
+    .getByRole('row', { name: /3 Mar 2020, 06:00/ })
+    .getByRole('button', { name: 'Inspect' })
+    .click();
   const insp = page.getByRole('region', { name: /^Bar / });
   await expect(insp).toBeVisible({ timeout: 10_000 });
   await expect(insp.getByTestId('rs-insp-trace-source')).toContainText(/Engine trace/i, {
@@ -2185,8 +2327,16 @@ test('W11c bar inspector: ATR, resolution bar and per-input availability come fr
   const trace = engine.calls.find((c) => c.path === '/studies/7/target-preview')?.body as {
     take: number;
     draftVersion: number;
+    historyFromUtc: string;
   };
-  expect(trace).toMatchObject({ take: 1, draftVersion: 3 });
+  // Review fix (finding 8): the trace runs the feature program from the preview's own first bar, so its feature values
+  // equal the chart's.
+  expect(trace).toMatchObject({
+    take: 1,
+    draftVersion: 3,
+    historyFromUtc: new Date(Date.parse('2020-03-02T00:00:00Z') - 250 * 3_600_000).toISOString(),
+    dataFromUtc: new Date(Date.parse('2020-03-02T00:00:00Z') - 300 * 3_600_000).toISOString(),
+  });
 });
 
 const INSPECTION_SUMMARY = {
@@ -2642,8 +2792,8 @@ test('a model opens its split plan, evaluation, training examples and prediction
   await examples.getByTestId('rs-ex-partition').selectOption('test');
   await expect.poll(() => examplesCalls.at(-1)?.searchParams.get('partition')).toBe('test');
   await examples.getByTestId('rs-ex-row-30').click();
-  await expect(page.getByRole('region', { name: /^Bar / })).toBeVisible({ timeout: 10_000 });
-  await page.getByRole('tab', { name: 'Runs & results' }).click();
+  // Review fix (finding 3): the run decision as the run saw it, in place (no draft preview).
+  await expect(page.getByTestId('rs-run-decision')).toContainText('row #30', { timeout: 10_000 });
   await links.getByTestId('rs-model-preds').click();
   await expect(page.locator('#rs-trial-preds')).toBeFocused();
   // Selecting an error opens its prediction and bar.
@@ -2653,7 +2803,9 @@ test('a model opens its split plan, evaluation, training examples and prediction
     .selectOption('errors');
   await expect(page.getByRole('button', { name: 'Inspect bar' })).toHaveCount(1);
   await page.getByRole('button', { name: 'Inspect bar' }).click();
-  await expect(page.getByRole('region', { name: /^Bar / })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('rs-run-decision')).toContainText(/row #3[01]\)/, {
+    timeout: 10_000,
+  });
 });
 
 test('while a run executes the previous result stays as the baseline; a draft change offers compare, cancel and run-new', async ({
@@ -2722,6 +2874,11 @@ test('while a run executes the previous result stays as the baseline; a draft ch
   await expect(banner.getByRole('button', { name: 'Compare' })).toBeVisible();
   await expect(banner.getByRole('button', { name: /Run the new revision/ })).toBeVisible();
   await banner.getByRole('button', { name: 'Cancel run #43' }).click();
+  // Cancelling asks first (review 2026-12-16): nothing is sent until the question is confirmed.
+  const ask = page.getByRole('dialog', { name: 'Cancel run #43?' });
+  await expect(ask).toContainText('Trials that already finished are kept');
+  expect(engine.calls.some((c) => c.path === '/runs/43/cancel')).toBe(false);
+  await ask.getByRole('button', { name: 'Cancel run #43' }).click();
   await expect.poll(() => engine.calls.some((c) => c.path === '/runs/43/cancel')).toBe(true);
 });
 
@@ -2770,4 +2927,1349 @@ test('training examples of an unspent holdout are sealed, in the engine’s word
   await expect(sealed).toBeVisible({ timeout: 10_000 });
   await expect(sealed).toContainText('unspent holdout [2024-01-01, 2025-01-01)');
   await expect(page.getByTestId('rs-ex-rows')).toHaveCount(0);
+});
+
+// ── Production usability review 2026-12-16: the editor shell (fork, run again, permission page, layout) ──────────
+
+test.describe('review fixes (editor shell)', () => {
+  const FORK_ID = 8;
+
+  /** Answers the fork and the forked study #8 (its editor loads exactly like #7's). */
+  function forkEngine(state: { name: string; forkBodies: unknown[]; drafts: string[] }) {
+    return ({ path, method, body }: { path: string; method: string; body: unknown }) => {
+      if (path === '/studies/7/fork' && method === 'POST') {
+        state.forkBodies.push(body);
+        state.name =
+          (body as { name?: string | null }).name || 'Compression beyond momentum (fork)';
+        return { json: ok(FORK_ID, 'Study forked') };
+      }
+      if (path === `/studies/${FORK_ID}` && method === 'GET')
+        return {
+          json: ok({
+            id: FORK_ID,
+            name: state.name,
+            description: 'Forked to try wider stops',
+            draftStudyJson: STUDY_JSON,
+            draftFeatureSource: SOURCE,
+            draftVersion: 1,
+            latestRevisionNumber: 0,
+            forkedFromStudyId: 7,
+            forkedFromRevisionId: null,
+            isArchived: false,
+            createdBy: 'e2e',
+            createdAtUtc: '2026-12-16T00:00:00Z',
+            updatedAtUtc: '2026-12-16T00:00:00Z',
+            revisions: [],
+            trialCount: 0,
+          }),
+        };
+      if (path === `/studies/${FORK_ID}/validate`)
+        return {
+          json: ok({
+            valid: true,
+            diagnostics: [],
+            featureOutputs: ['momentum', 'compression'],
+            plan: PLAN,
+            invalidation: null,
+            compareToRevisionNumber: null,
+            reusableCandidates: [],
+          }),
+        };
+      if (new RegExp(`^/studies/${FORK_ID}/(runs|trials|holdouts|releases)$`).test(path))
+        return { json: ok([]) };
+      if (path.startsWith(`/studies/${FORK_ID}/events`))
+        return { json: ok({ events: [], nextAfter: 0, more: false }) };
+      if (path.endsWith('/draft') && method === 'PUT') {
+        state.drafts.push(path);
+        if (path === `/studies/${FORK_ID}/draft`) return { json: ok(2, 'Draft saved') };
+      }
+      return undefined;
+    };
+  }
+
+  test('fork asks first with an editable name; the URL AND the editor show the new study at once', async ({
+    page,
+  }) => {
+    const state = { name: '', forkBodies: [] as unknown[], drafts: [] as string[] };
+    const engine = await mockStudio(page, { extra: forkEngine(state) });
+    await openStudy(page, 'history');
+    await expect(
+      page.getByTestId('rs-editor-header').getByRole('heading', { level: 1 }),
+    ).toHaveText('Compression beyond momentum');
+
+    await page.getByTestId('rs-fork-draft').click();
+    const dlg = page.getByRole('dialog', { name: 'Fork the saved draft?' });
+    await expect(dlg).toBeVisible();
+    await expect(dlg).toContainText('saved draft of study #7 (draft v3');
+    await expect(dlg).toContainText('Not copied: revisions, runs, trials, releases');
+    await expect(dlg.getByTestId('rs-fork-unsaved')).toHaveCount(0);
+    // Nothing was sent by opening the question; the safe button has the focus.
+    expect(engine.calls.some((c) => c.path === '/studies/7/fork')).toBe(false);
+    await expect(dlg.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    const name = dlg.getByTestId('rs-fork-name');
+    await expect(name).toHaveValue('Compression beyond momentum (fork)');
+    await name.fill('Compression — wider stops');
+    await dlg.getByRole('button', { name: 'Fork and open' }).click();
+
+    await expect
+      .poll(() => state.forkBodies)
+      .toEqual([{ revisionId: null, name: 'Compression — wider stops' }]);
+    await expect(page).toHaveURL(new RegExp(`/research-studio/${FORK_ID}(\\?|$)`));
+    // No reload: the editor already shows (and validates) the fork.
+    await expect(
+      page.getByTestId('rs-editor-header').getByRole('heading', { level: 1 }),
+    ).toHaveText('Compression — wider stops');
+    await expect(page.getByTestId('rs-study-desc')).toContainText('Forked to try wider stops');
+    await expect
+      .poll(() => engine.calls.some((c) => c.path === `/studies/${FORK_ID}/validate`))
+      .toBe(true);
+
+    // An edit now lands on the fork, never on the source study.
+    await page.getByRole('tab', { name: 'Study', exact: true }).click();
+    await page.getByRole('radio', { name: 'Visual' }).click();
+    const horizon = page.getByLabel('Horizon (bars)', { exact: true });
+    await horizon.fill('48');
+    await horizon.blur();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(() => state.drafts).toEqual([`/studies/${FORK_ID}/draft`]);
+  });
+
+  test('forking a revision says which revision is copied; unsaved draft edits are named and can be saved first', async ({
+    page,
+  }) => {
+    const state = { name: '', forkBodies: [] as unknown[], drafts: [] as string[] };
+    await mockStudio(page, { extra: forkEngine(state) });
+    await openStudy(page, 'study');
+    await page.getByRole('radio', { name: 'Visual' }).click();
+    const horizon = page.getByLabel('Horizon (bars)', { exact: true });
+    await horizon.fill('36');
+    await horizon.blur();
+    await expect(page.getByText('Unsaved changes')).toBeVisible();
+    await page.getByRole('tab', { name: 'History', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Fork revision 2…' }).click();
+    const rev = page.getByRole('dialog', { name: 'Fork revision 2?' });
+    await expect(rev).toContainText('frozen revision 2 “horizon 24” of study #7');
+    await expect(rev.getByTestId('rs-fork-unsaved')).toHaveCount(0);
+    await rev.getByRole('button', { name: 'Cancel' }).click();
+    await expect(rev).toBeHidden();
+
+    await page.getByTestId('rs-fork-draft').click();
+    const dlg = page.getByRole('dialog', { name: 'Fork the saved draft?' });
+    await expect(dlg.getByTestId('rs-fork-unsaved')).toContainText('NOT part of the fork');
+    await expect(
+      dlg.getByRole('button', { name: 'Fork the saved draft (without my edits)' }),
+    ).toBeVisible();
+    await dlg.getByTestId('rs-fork-save-first').click();
+    // Saved on #7 first, then forked, then the fork opens (nothing unsaved is left behind to ask about).
+    await expect.poll(() => state.drafts[0]).toBe('/studies/7/draft');
+    await expect.poll(() => state.forkBodies.length).toBe(1);
+    await expect(page).toHaveURL(new RegExp(`/research-studio/${FORK_ID}(\\?|$)`));
+    await expect(
+      page.getByTestId('rs-editor-header').getByRole('heading', { level: 1 }),
+    ).toHaveText('Compression beyond momentum (fork)');
+  });
+
+  test('Run again resubmits a cancelled run’s revision through preflight with a new idempotency key', async ({
+    page,
+  }) => {
+    const cancelled = {
+      ...RUN,
+      id: 44,
+      status: 'Cancelled',
+      stage: 'cancelled',
+      progressDone: 5,
+      completedAtUtc: '2026-12-15T09:04:00Z',
+      trials: [],
+    };
+    const engine = await mockStudio(page, {
+      extra: ({ path, method }) => {
+        if (path === '/studies/7/runs' && method === 'GET') return { json: ok([cancelled]) };
+        if (path === '/runs/44') return { json: ok(cancelled) };
+        if (path.startsWith('/runs/44/events'))
+          return { json: ok({ events: [], nextAfter: 0, more: false }) };
+        if (path === '/studies/7/revisions/902/preflight')
+          return {
+            json: ok({
+              revisionId: 902,
+              revisionNumber: 2,
+              plan: PLAN,
+              data: [
+                {
+                  symbol: 'EURUSD',
+                  timeframe: 'H1',
+                  barsAvailable: 40000,
+                  firstBarUtc: '2016-12-01T00:00:00Z',
+                  lastBarUtc: '2023-12-29T23:00:00Z',
+                  enough: true,
+                },
+              ],
+              holdoutReserved: false,
+              holdoutSpent: false,
+              activeRunsInOrganisation: 0,
+              maxActiveRuns: 2,
+              estimatedSecondsPerFit: 2,
+              estimatedSeconds: 24,
+              refusals: [],
+              planDigest: 'digest-902.cafe',
+              expiresAtUtc: new Date(Date.now() + 15 * 60_000).toISOString(),
+            }),
+          };
+        return undefined;
+      },
+    });
+    await openStudy(page, 'results');
+    const ended = page.getByTestId('rs-run-ended');
+    await expect(ended).toContainText('Cancelled', { timeout: 20_000 });
+
+    const submits = () =>
+      engine.calls.filter((c) => c.path === '/studies/7/runs' && c.method === 'POST');
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await ended.getByTestId('rs-run-again').click();
+      const dlg = page.getByRole('dialog', { name: 'Run again — revision 2' });
+      await expect(dlg).toBeVisible();
+      await expect(dlg.getByTestId('rs-rerun-note')).toContainText('Run #44 was cancelled');
+      // No new freeze: the run's own revision is checked again and shown before anything is sent.
+      await expect(dlg.getByText('Revision note')).toHaveCount(0);
+      await expect(dlg).toContainText('Revision 2 · plan digest');
+      expect(submits()).toHaveLength(attempt - 1);
+      await dlg.getByTestId('rs-preflight-submit').click();
+      await expect.poll(() => submits().length).toBe(attempt);
+      await expect(dlg).toBeHidden();
+    }
+    const [first, second] = submits().map(
+      (c) => c.body as { revisionId: number; idempotencyKey: string; planDigest: string },
+    );
+    expect(first).toMatchObject({ revisionId: 902, planDigest: 'digest-902.cafe' });
+    expect(second).toMatchObject({ revisionId: 902, planDigest: 'digest-902.cafe' });
+    expect(first.idempotencyKey).toMatch(/^rs-/);
+    expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
+    expect(engine.calls.some((c) => c.path === '/studies/7/revisions')).toBe(false);
+  });
+
+  test('a page the person may not open names the permission it needs instead of bouncing to My Profile', async ({
+    page,
+  }) => {
+    await signIn(page, ['platform.research.manage']);
+    await mockStudio(page);
+    await page.goto('/research-studio/ops');
+    const panel = page.getByTestId('no-access-page');
+    await expect(panel).toBeVisible({ timeout: 20_000 });
+    await expect(
+      page.getByRole('heading', { name: 'You do not have access to this page' }),
+    ).toBeVisible();
+    await expect(panel.getByTestId('no-access-key')).toContainText('platform.research.manage');
+    await expect(panel.getByTestId('no-access-from')).toHaveText('/research-studio/ops');
+    // The address bar keeps the page asked for (a reload after a grant opens it); the console shell stays.
+    await expect(page).toHaveURL(/\/research-studio\/ops$/);
+    await expect(page).not.toHaveURL(/account\/profile/);
+    await expect(page.getByRole('navigation').first()).toBeVisible();
+    await panel.getByTestId('no-access-home').click();
+    await expect(page).toHaveURL(/\/dashboard/);
+  });
+
+  test('at 200 % zoom (720 px) no tab scrolls the page sideways and the header leaves room for content', async ({
+    page,
+  }) => {
+    await mockStudio(page);
+    await page.setViewportSize({ width: 720, height: 450 });
+    await openStudy(page);
+    const tablist = page.getByRole('tablist', { name: 'Study workspace' });
+    const box = await tablist.boundingBox();
+    expect(box!.y + box!.height).toBeLessThan(450);
+    const names = await tablist.getByRole('tab').allInnerTexts();
+    expect(names).toHaveLength(14);
+    for (const name of names) {
+      await tablist.getByRole('tab', { name: name.trim(), exact: true }).click();
+      await page.waitForTimeout(150);
+      const sideways = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(sideways, `${name.trim()} scrolls the page sideways`).toBeLessThanOrEqual(1);
+      const spill = await page
+        .locator('app-study-editor-page')
+        .evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(spill, `${name.trim()} spills out of the editor`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('every tab is reachable from the keyboard: Alt+G lists all 14, and the help names them', async ({
+    page,
+  }) => {
+    await mockStudio(page);
+    await openStudy(page);
+    await page.locator('body').focus();
+    await page.keyboard.press('Alt+g');
+    const menu = page.getByRole('menu', { name: 'Go to tab' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitemradio')).toHaveCount(14);
+    await page.keyboard.press('1');
+    await page.keyboard.press('2');
+    await expect(menu.getByRole('menuitemradio', { name: /Deploy/ })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('tab', { name: 'Deploy' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(menu).toBeHidden();
+    await expect(page.getByRole('tab', { name: 'Deploy' })).toBeFocused();
+    await page.keyboard.press('?');
+    const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await expect(help.getByTestId('rs-keys-tabs').getByRole('row')).toHaveCount(15);
+    await expect(help).toContainText('14. Notebooks');
+  });
+});
+
+test.describe('review fixes (engine contracts)', () => {
+  // --- group A: decision inspector / preview history (items 2, 3) ---
+  // @@GROUP-A@@
+
+  // --- group B: data sources, side inputs, run dataset, corrections (items 1, 8, 9, 11) ---
+  // @@GROUP-B@@
+  /** 1,234 instruments; EURUSD is far past the first page (the old console's 1,000-row client filter missed it). */
+  function sourcesEngine(calls: URL[]) {
+    const all = [
+      ...Array.from({ length: 1233 }, (_, i) => `AAA${String(i).padStart(4, '0')}`),
+      'EURUSD',
+    ];
+    const norm = (x: string) => x.replace(/[^a-z0-9]/gi, '').toUpperCase();
+    return (url: URL) => {
+      calls.push(url);
+      const term = norm(url.searchParams.get('search') ?? '');
+      const page = Number(url.searchParams.get('currentPage') ?? 1);
+      const per = Number(url.searchParams.get('itemCountPerPage') ?? 50);
+      const hits = all.filter((x) => norm(x).includes(term));
+      return ok({
+        ...DATA_SOURCES,
+        instruments: hits
+          .slice((page - 1) * per, page * per)
+          .map((symbol) => ({ ...DATA_SOURCES.instruments[0], symbol, coverage: null })),
+        pager: {
+          currentPage: page,
+          itemCountPerPage: per,
+          totalItemCount: hits.length,
+          filter: term || null,
+        },
+      });
+    };
+  }
+  const CATALOG = {
+    taskTypes: ['binary'],
+    families: [],
+    binaryLearners: [],
+    valueLearners: [],
+    expressionIdentifiers: {},
+    expressionFutureOperators: {},
+    expressionFunctions: {},
+    sideInputKinds: DATA_SOURCES.sideInputKinds,
+    sideInputFields: { economic: ['CPI', 'NFP'] },
+    sideInputFieldDescriptions: {
+      economic: {
+        CPI: 'Consumer Price Index (year on year, %)',
+        NFP: 'Non Farm Payrolls (monthly change, thousands)',
+      },
+    },
+    economicCountryNames: { US: 'United States (USD)', EU: 'Euro area (EUR)' },
+    financingModes: ['engineSwap'],
+    featureTypes: ['float'],
+    notes: [],
+  };
+
+  test('data sources: the engine searches every instrument (EURUSD beyond the first page) and pages', async ({
+    page,
+  }) => {
+    const calls: URL[] = [];
+    const answer = sourcesEngine(calls);
+    await mockStudio(page, {
+      extra: ({ path, url }) => {
+        if (path === '/data-sources') return { json: answer(url) };
+        if (path === '/target-catalog') return { json: ok(CATALOG) };
+        if (path === '/runs/41/dataset')
+          return { json: ok({ runId: 41, snapshots: [], sideInputs: [] }) };
+        if (path === '/runs/41/cost-scenarios') return { json: ok([]) };
+        return undefined;
+      },
+    });
+    await openStudy(page, 'data');
+    const ds = page.getByTestId('rs-data-sources');
+    await expect(ds.getByTestId('rs-ds-count')).toContainText('1–50 of 1,234 instrument(s)');
+    await expect(ds.getByTestId('rs-ds-page')).toHaveText('Page 1 of 25');
+    await ds.getByTestId('rs-ds-next').click();
+    await expect(ds.getByTestId('rs-ds-count')).toContainText('51–100 of 1,234');
+    await expect(ds.getByTestId('rs-ds-table')).toContainText('AAA0050');
+    // Typed with a separator: the engine ignores it; one debounced request, back on page 1.
+    const before = calls.length;
+    await ds.getByTestId('rs-ds-filter').pressSequentially('EUR/USD', { delay: 20 });
+    await expect(ds.getByTestId('rs-ds-table')).toContainText('EURUSD');
+    await expect(ds.getByTestId('rs-ds-count')).toContainText('1–1 of 1 instrument(s)');
+    await expect(ds.getByTestId('rs-ds-count')).toContainText('matching “EUR/USD”');
+    await expect(ds.getByTestId('rs-ds-pager')).toHaveCount(0);
+    const searched = calls.slice(before).filter((u) => u.searchParams.get('search'));
+    expect(searched.length).toBeLessThanOrEqual(2);
+    expect(searched.at(-1)!.searchParams.get('search')).toBe('EUR/USD');
+    expect(searched.at(-1)!.searchParams.get('currentPage')).toBe('1');
+    await ds.getByTestId('rs-ds-filter').fill('NOSUCH');
+    await expect(ds.getByTestId('rs-ds-none')).toHaveText('No instrument matches “NOSUCH”.');
+  });
+
+  test('inputs editor: context-series symbols are suggested by an engine search; economic fields and countries are described', async ({
+    page,
+  }) => {
+    const calls: URL[] = [];
+    const answer = sourcesEngine(calls);
+    await mockStudio(page, {
+      extra: ({ path, url }) => {
+        if (path === '/data-sources') return { json: answer(url) };
+        if (path === '/target-catalog') return { json: ok(CATALOG) };
+        if (path === '/runs/41/dataset')
+          return { json: ok({ runId: 41, snapshots: [], sideInputs: [] }) };
+        if (path === '/runs/41/cost-scenarios') return { json: ok([]) };
+        return undefined;
+      },
+    });
+    await openStudy(page, 'data');
+    const ed = page.getByTestId('rs-inputs-editor');
+    await ed.getByTestId('rs-in-add-context').click();
+    const sym = ed.locator('input[list="rs-in-symbols"]').first();
+    await sym.pressSequentially('eurus', { delay: 20 });
+    await expect(ed.getByTestId('rs-in-symbols').locator('option')).toHaveCount(1);
+    await expect(ed.getByTestId('rs-in-symbols').locator('option')).toHaveAttribute(
+      'value',
+      'EURUSD',
+    );
+    await expect(ed.getByTestId('rs-in-symbols-status')).toContainText(
+      '1 instrument(s) match “eurus”',
+    );
+    expect(calls.some((u) => u.searchParams.get('search') === 'eurus')).toBe(true);
+
+    // Economic side input: every field is described, the chosen one below the select; countries by name.
+    await ed
+      .locator('select')
+      .filter({ has: page.locator('option[value="tickFlow"]') })
+      .last()
+      .selectOption('economic');
+    await ed.getByTestId('rs-in-add-side').click();
+    const field = ed.getByTestId('rs-in-field-0');
+    await expect(
+      field.locator('option', { hasText: 'NFP — Non Farm Payrolls (monthly change, thousands)' }),
+    ).toHaveCount(1);
+    await field.selectOption('NFP');
+    await expect(ed.getByTestId('rs-in-field-desc-0')).toContainText(
+      'NFP — Non Farm Payrolls (monthly change, thousands)',
+    );
+    await expect(ed.locator('option', { hasText: 'US — United States (USD)' })).toHaveCount(1);
+  });
+
+  test('what a run read: a fresh run shows per-session FEED coverage; corrections are engine-detected and a manager quarantines', async ({
+    page,
+  }) => {
+    const FEED = {
+      feed: 'mt5:ea',
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      calendar: 'fx-24x5',
+      warmupBars: 250,
+      present: 9800,
+      closedSlots: 120,
+      missingSlots: 12,
+      staleBars: 1,
+      presentWhileClosed: 0,
+      recordedSpreadBars: 9800,
+      sessions: [
+        { session: 'Asia', expected: 3300, present: 3290, missing: 10, stale: 0 },
+        { session: 'London', expected: 3300, present: 3298, missing: 2, stale: 1 },
+      ],
+      longestMissing: [],
+      publication: 'bar close',
+    };
+    const SNAP = {
+      id: 77,
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      source: 'engine.Candle(closed)',
+      priceBasis: 'bid',
+      feed: 'mt5/ea',
+      assetClass: 'FxMajor',
+      settlementCurrency: 'USD',
+      calendar: 'fx-24x5',
+      timeZone: 'UTC',
+      calendarDigest: null,
+      firstBarUtc: '2020-01-01T00:00:00Z',
+      lastBarUtc: '2023-12-29T23:00:00Z',
+      developmentCutoffUtc: '2024-01-01T00:00:00Z',
+      warmupBars: 250,
+      decisionBars: 9800,
+      gaps: 12,
+      weekendGaps: 200,
+      contentHash: 'contenthash0123456789',
+      sourceHash: null,
+      inputsDigest: 'digest',
+      identity: null,
+      coverage: FEED,
+      inputsCoverage: {
+        sideInputs: [],
+        context: [],
+        contextCoverage: [],
+        featureValues: [],
+        contextExcludedRows: 3,
+        costUnavailableRows: 0,
+        providerReads: 0,
+      },
+      costs: null,
+      corrections: { previousRunId: 40, changedMonths: ['2021-03'], firstChangedMonth: '2021-03' },
+      instrumentEvents: null,
+      loadedAtUtc: '2026-12-16T09:00:00Z',
+    };
+    const quarantines: unknown[] = [];
+    await mockStudio(page, {
+      extra: ({ path, method, body }) => {
+        if (path === '/data-sources') return { json: ok(DATA_SOURCES) };
+        if (path === '/target-catalog') return { json: ok(CATALOG) };
+        if (path === '/runs/41/dataset')
+          return { json: ok({ runId: 41, snapshots: [SNAP], sideInputs: [] }) };
+        if (path === '/runs/41/cost-scenarios') return { json: ok([]) };
+        if (path === '/ops/quarantines' && method === 'POST') {
+          quarantines.push(body);
+          return {
+            json: ok(
+              {
+                quarantineId: 12,
+                snapshotId: 77,
+                contentHash: SNAP.contentHash,
+                symbol: 'EURUSD',
+                timeframe: 'H1',
+                cause: 'BadData',
+                reason: 'x',
+                affected: {
+                  runIds: [41],
+                  trialIds: [5],
+                  releaseIds: [],
+                  activeBindingRevisionIds: [],
+                  spentHoldoutIds: [],
+                  studyIds: [7],
+                },
+              },
+              'Dataset snapshot quarantined',
+            ),
+          };
+        }
+        return undefined;
+      },
+    });
+    await openStudy(page, 'data');
+    const rd = page.getByTestId('rs-run-dataset');
+    await expect(rd.getByTestId('rs-feed-coverage').first()).toContainText('EURUSD H1');
+    await expect(rd.getByRole('table', { name: /By session/ })).toContainText('London');
+    await expect(rd.getByTestId('rs-rd-inputs')).toContainText(
+      '3 row(s) excluded for stale context',
+    );
+    await expect(rd.getByTestId('rs-rd-no-sessions')).toHaveCount(0);
+    await expect(rd).not.toContainText('predates per-session');
+    await expect(rd.getByTestId('rs-rd-corrections')).toContainText(
+      'Correction detected by the engine',
+    );
+    await expect(rd.getByTestId('rs-rd-declare')).toContainText('detected by the engine only');
+    await expect(
+      rd.getByTestId('rs-rd-declare').getByRole('link', { name: 'Research governance' }),
+    ).toHaveAttribute('href', '/research-studio/governance');
+    await rd.getByTestId('rs-rd-quarantine-77').click();
+    const dlg = page.getByTestId('rs-reason-dialog');
+    await expect(dlg).toBeVisible();
+    await dlg.getByTestId('rs-rd-q-cause').selectOption('badData');
+    await dlg.getByTestId('rs-reason').fill('Broker re-sent March 2021 with wrong highs');
+    await dlg.getByTestId('rs-reason-confirm').click();
+    await expect(page.getByTestId('rs-rd-notice')).toContainText('Quarantine #12');
+    expect(quarantines).toEqual([
+      { snapshotId: 77, cause: 'badData', reason: 'Broker re-sent March 2021 with wrong highs' },
+    ]);
+  });
+
+  // --- group C: reproductions, memory, runs counts, cost scenarios, usability (items 5, 6, 10, 14, 15) ---
+  // @@GROUP-C@@
+  const reproductionReport = (sourceRunId: number, reproductionRunId: number, role: string) => ({
+    id: 5,
+    sourceRunId,
+    reproductionRunId,
+    status: 'Matched',
+    firstDivergenceStage: null,
+    sourceWorkerId: 'w1',
+    replayWorkerId: 'w2',
+    sameWorkerProcess: false,
+    createdAtUtc: '2026-12-16T11:00:00Z',
+    role,
+    reproductionRunState: 'Completed',
+    errorMessage: null,
+    report: {
+      status: 'Matched',
+      tolerances: { probability: 1e-9, metric: 1e-9, requireIdenticalModels: false },
+      sourceRuntime: 'pine:1',
+      replayRuntime: 'pine:1',
+      trialsCompared: 1,
+      foldsCompared: 3,
+      rowsCompared: 12,
+      rowsMatched: 12,
+      decisionsCompared: 12,
+      decisionsMatched: 12,
+      maxRawDifference: 0,
+      maxCalibratedDifference: 0,
+      maxMetricDifference: 0,
+      modelDigestMismatches: 0,
+      firstDivergence: null,
+      notes: [],
+    },
+  });
+  const reproductionPush = (status: string) => ({
+    id: '6f1b3c1e-0000-4000-8000-000000000001',
+    tenantId: 1,
+    eventId: 91,
+    dedupeKey: 'reproduction.completed:77',
+    kind: 'reproduction.completed',
+    studyId: 7,
+    reproductionRunId: 77,
+    sourceRunId: 41,
+    status,
+    firstDivergenceStage: null,
+    rowsCompared: 12,
+    rowsMatched: 12,
+    atUtc: '2026-12-16T11:05:00Z',
+    summary: `Reproduction run 77 of run 41: ${status}`,
+  });
+
+  test('reproduction (#11): the verdict appears live on the SOURCE run from a researchStudioReproduction push — no reload', async ({
+    page,
+  }) => {
+    let published = false;
+    const engine = await mockStudio(page, {
+      extra: ({ path, method }) => {
+        if (path === '/runs/41/reproduce' && method === 'POST')
+          return { json: ok(77, 'Reproduction queued') };
+        if (path === '/runs/41/reproductions')
+          return { json: ok(published ? [reproductionReport(41, 77, 'source')] : []) };
+        return undefined;
+      },
+    });
+    const hub = await mockTradingHub(page);
+    await openStudy(page, 'results');
+    await hub.connected;
+    await page
+      .getByRole('button', { name: /candidate\/trees/ })
+      .first()
+      .click();
+    const insights = page.getByTestId('rs-run-insights');
+    await insights.getByTestId('rs-insight-reproduce').click();
+    await insights.getByTestId('rs-reproduce').click();
+    // Queued, no report yet: a pending card and the live note — never "not reproduced yet".
+    await expect(insights.getByTestId('rs-reproduction-queued')).toContainText('#77');
+    await expect(insights.getByTestId('rs-reproduction-watch')).toContainText('Live');
+    const reads = () => engine.calls.filter((c) => c.path === '/runs/41/reproductions').length;
+    await page.waitForTimeout(300);
+    const before = reads();
+    // The worker published the report: the push tickles ONE catch-up read and the verdict shows.
+    published = true;
+    hub.push('researchStudioReproduction', reproductionPush('Matched'));
+    await expect(insights.getByTestId('rs-reproduction-verdict')).toHaveText('Matched');
+    expect(reads()).toBe(before + 1);
+    await expect(insights.getByTestId('rs-reproduction-queued')).toHaveCount(0);
+    await expect(insights.getByTestId('rs-reproduction-watch')).toHaveCount(0);
+    await expect(insights.getByText('12 of 12 matched').first()).toBeVisible();
+  });
+
+  test('reproduction (#11): the REPRODUCTION run shows its parity section — Pending, then the verdict live', async ({
+    page,
+  }) => {
+    let published = false;
+    const REPRO = {
+      ...RUN,
+      id: 77,
+      kind: 'Reproduction',
+      status: 'Running',
+      stage: 'fitting',
+      progressDone: 4,
+      trials: [],
+      summary: null,
+    };
+    await mockStudio(page, {
+      extra: ({ path, method }) => {
+        if (path === '/studies/7/runs' && method === 'GET')
+          return {
+            json: ok([published ? { ...REPRO, status: 'Completed', stage: 'done' } : REPRO, RUN]),
+          };
+        if (path === '/runs/77')
+          return { json: ok(published ? { ...REPRO, status: 'Completed' } : REPRO) };
+        if (path.startsWith('/runs/77/events'))
+          return { json: ok({ events: [], nextAfter: 0, more: false }) };
+        if (path === '/runs/77/reproductions')
+          return {
+            json: ok(
+              published
+                ? [reproductionReport(41, 77, 'reproduction')]
+                : [
+                    {
+                      id: 0,
+                      sourceRunId: 41,
+                      reproductionRunId: 77,
+                      status: 'Pending',
+                      firstDivergenceStage: null,
+                      sourceWorkerId: null,
+                      replayWorkerId: null,
+                      sameWorkerProcess: false,
+                      createdAtUtc: '2026-12-16T11:00:00Z',
+                      report: null,
+                      role: 'reproduction',
+                      reproductionRunState: 'Running',
+                      errorMessage: null,
+                    },
+                  ],
+            ),
+          };
+        return undefined;
+      },
+    });
+    const hub = await mockTradingHub(page);
+    await openStudy(page, 'results');
+    await hub.connected;
+    await page.getByRole('button', { name: /#77 · rev 2/ }).click();
+    await expect(page.getByTestId('rs-run-kind-reproduction')).toBeVisible();
+    const parity = page.getByTestId('rs-reproduction-parity');
+    await expect(parity.getByTestId('rs-reproduction-verdict')).toHaveText('Pending — run running');
+    await expect(parity.getByTestId('rs-reproduction-pending')).toContainText('source run #41');
+    await expect(parity.getByRole('button', { name: 'Open source run #41' })).toBeVisible();
+    // A reproduction run is never offered "Reproduce this run".
+    await expect(parity.getByTestId('rs-reproduce')).toHaveCount(0);
+    published = true;
+    hub.push('researchStudioReproduction', reproductionPush('Matched'));
+    await expect(parity.getByTestId('rs-reproduction-verdict')).toHaveText('Matched');
+    await expect(parity.getByText('12 of 12 matched').first()).toBeVisible();
+  });
+
+  test('memory admission (#12): run details and the measured-cost table show memory next to time, with the basis', async ({
+    page,
+  }) => {
+    const MEASURED = {
+      ...RUN,
+      state: 'completed',
+      admission: {
+        outerFits: 12,
+        candidates: 4,
+        folds: 3,
+        estimatedBars: 60000,
+        featureColumns: 2,
+        estimatedSeconds: 120,
+        estimatedMemoryMb: 1100,
+        basis: 'p90 of 4 completed runs',
+        secondsPerFitObserved: 9.5,
+        samplesObserved: 4,
+        queuedAhead: 0,
+        estimatedAtUtc: '2026-12-15T09:00:00Z',
+        memoryBasis: 'p90 of 4 completed runs',
+        memoryBaselineMb: 800,
+        memoryMbPerMillionCells: 300,
+        memoryCells: 1_000_000,
+        memorySamplesObserved: 4,
+      },
+      resourceUsage: {
+        outcome: 'completed',
+        attempt: 1,
+        worker: 'w1',
+        slot: 1,
+        slotLimit: 2,
+        runningTrainingAtClaim: 0,
+        queueWaitSeconds: 1,
+        wallSeconds: 60,
+        cpuSeconds: 55,
+        allocatedMb: 400,
+        peakWorkingSetMb: 1320,
+        fitsExecuted: 12,
+        fitsReused: 0,
+        estimatedSeconds: 120,
+        actualOverEstimate: 0.5,
+        estimatedMemoryMb: 1100,
+        cancellationMilliseconds: null,
+        traceId: 'trace-1',
+        finishedAtUtc: '2026-12-15T09:10:00Z',
+        workingSetAtStartMb: 790,
+        memoryActualOverEstimate: 1.2,
+      },
+    };
+    await mockStudio(page, {
+      extra: ({ path, method }) => {
+        if (path === '/studies/7/runs' && method === 'GET') return { json: ok([MEASURED]) };
+        if (path === '/runs/41') return { json: ok(MEASURED) };
+        return undefined;
+      },
+    });
+    await openStudy(page, 'results');
+    await page
+      .getByRole('button', { name: /candidate\/trees/ })
+      .first()
+      .click();
+    const insights = page.getByTestId('rs-run-insights');
+    await insights.getByTestId('rs-insight-resources').click();
+    const used = insights.getByTestId('rs-run-resources');
+    await expect(used.getByRole('row', { name: /Actual ÷ estimate \(memory\)/ })).toContainText(
+      '1.20×',
+    );
+    await expect(used.getByRole('row', { name: /Actual ÷ estimate \(time\)/ })).toContainText(
+      '0.50×',
+    );
+    await expect(used.getByRole('row', { name: /Working set at start/ })).toContainText('790 MB');
+    await expect(
+      insights.getByTestId('rs-run-admission').getByRole('row', { name: /Memory basis/ }),
+    ).toContainText('p90 of 4 completed runs (history: measured peaks)');
+    await expect(insights.getByTestId('rs-run-state')).toContainText(
+      'Peak memory was 1.20× its memory estimate',
+    );
+    // Models tab: the measured-cost table carries estimated memory, peak and memory's actual ÷ estimate.
+    await page.getByRole('tab', { name: 'Models' }).click();
+    const measured = page.getByTestId('rs-models-measured');
+    await expect(
+      measured.getByRole('columnheader', { name: 'Actual ÷ estimate (memory)' }),
+    ).toBeVisible();
+    const row = measured.getByRole('row', { name: /#41/ });
+    await expect(row).toContainText('1100 MB');
+    await expect(row).toContainText('1.20×');
+    await expect(row.getByTestId('rs-measured-memory-basis')).toContainText(
+      'p90 of 4 completed runs',
+    );
+  });
+
+  test('studies list (#10): Runs shows the breakdown accessibly and re-reads live when runs are queued', async ({
+    page,
+  }) => {
+    let runs = 6;
+    const study = () => ({
+      id: 7,
+      name: 'Compression beyond momentum',
+      description: null,
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      latestRevisionNumber: 2,
+      isArchived: false,
+      createdBy: 'e2e',
+      createdAtUtc: '2026-12-01T00:00:00Z',
+      updatedAtUtc: '2026-12-15T00:00:00Z',
+      runCount: runs,
+      runCounts: {
+        development: runs - 2,
+        finalEvaluation: 1,
+        reproduction: 1,
+        queued: runs - 6,
+        running: 0,
+        completed: 6,
+        failed: 0,
+        cancelled: 0,
+      },
+      trialCount: 1,
+      lastRunStatus: runs > 6 ? 'Queued' : 'Completed',
+      lastRunQueuedAtUtc: null,
+    });
+    const engine = await mockStudio(page, {
+      extra: ({ path }) =>
+        path === '/studies/list'
+          ? {
+              json: ok({
+                pager: {
+                  totalItemCount: 1,
+                  currentPage: 1,
+                  itemCountPerPage: 20,
+                  pageNo: 1,
+                  pageSize: 20,
+                  filter: null,
+                },
+                data: [study()],
+              }),
+            }
+          : undefined,
+    });
+    const hub = await mockTradingHub(page);
+    await page.goto('/research-studio');
+    const cell = page.getByTestId('rs-run-count').first();
+    await expect(cell).toHaveText('6', { timeout: 20_000 });
+    await expect(cell).toHaveAttribute(
+      'aria-label',
+      '6 runs: 4 development, 1 final evaluation, 1 reproduction · 6 completed',
+    );
+    await hub.connected;
+    await page.waitForTimeout(500);
+    const reads = () => engine.calls.filter((c) => c.path === '/studies/list').length;
+    const before = reads();
+    // Two runs queued from another tab: the activity pushes are one debounced re-read, the count follows.
+    runs = 8;
+    hub.push('researchStudioActivity', {
+      tenantId: 1,
+      studyId: 7,
+      eventId: 120,
+      kind: 'run.queued',
+      subjectType: 'run',
+      subjectId: 80,
+      summary: 'Run 80 queued',
+      atUtc: '2026-12-16T12:00:00Z',
+    });
+    hub.push('researchStudioActivity', {
+      tenantId: 1,
+      studyId: 7,
+      eventId: 121,
+      kind: 'run.queued',
+      subjectType: 'run',
+      subjectId: 81,
+      summary: 'Run 81 queued',
+      atUtc: '2026-12-16T12:00:01Z',
+    });
+    await expect(cell).toHaveText('8');
+    await expect(cell).toHaveAttribute('aria-label', /2 queued/);
+    expect(reads()).toBe(before + 1);
+  });
+
+  test("cost scenarios (#14): the engine's threshold, trades and no-trades reason are shown, not derived ones", async ({
+    page,
+  }) => {
+    const replay = {
+      ...SCENARIO_REPLAY,
+      threshold: 0.65,
+      thresholdKind: 'decisionThreshold',
+      trades: 0,
+      opportunities: 12,
+      noTradesReason:
+        'No stored out-of-sample score reached the threshold 0.65 on 12 repriced decisions: the scenario took no trades.',
+      result: {
+        ...SCENARIO_REPLAY.result,
+        trials: [
+          {
+            ...SCENARIO_REPLAY.result.trials[0],
+            baseNetR: 0,
+            scenarioNetR: 0,
+            threshold: 0.65,
+            trades: 0,
+            opportunities: 12,
+            takeAllTrades: 9,
+          },
+        ],
+      },
+    };
+    let replayed = false;
+    await mockStudio(page, {
+      extra: ({ path, method }) => {
+        if (path === '/data-sources') return { json: ok(DATA_SOURCES) };
+        if (path === '/runs/41/cost-scenarios' && method === 'GET')
+          return { json: ok(replayed ? [replay] : []) };
+        if (path === '/runs/41/cost-scenarios' && method === 'POST') {
+          replayed = true;
+          return { json: ok([replay]) };
+        }
+        if (path === '/runs/41/dataset')
+          return { json: ok({ runId: 41, snapshots: [], sideInputs: [] }) };
+        return undefined;
+      },
+    });
+    await openStudy(page, 'data');
+    const cs = page.getByTestId('rs-cost-scenarios');
+    await cs.getByTestId('rs-cs-run').selectOption({ index: 1 });
+    await cs.getByTestId('rs-cs-adhoc-id').fill('wide');
+    await cs.getByTestId('rs-cs-adhoc-spread').fill('3');
+    await cs.getByTestId('rs-cs-replay').click();
+    const results = cs.getByTestId('rs-cs-results');
+    await expect(results).toContainText('0 of 12');
+    const why = cs.getByTestId('rs-cs-why-candidate/trees');
+    await expect(why).toContainText(
+      'No stored out-of-sample score reached the threshold 0.65 on 12 repriced decisions',
+    );
+    await expect(why).toContainText('Taking every opportunity would have traded 9 times.');
+    await expect(why).toContainText('Lower evaluation.decisionThreshold');
+    await expect(cs.getByTestId('rs-cs-summary-1')).toContainText(
+      '0 trade(s) of 12 repriced decision(s) at decisionThreshold 0.65.',
+    );
+  });
+
+  test('usability (#15): an abandoned task is timed to its abandonment mark, as the engine reports it', async ({
+    page,
+  }) => {
+    await mockStudio(page, {
+      extra: ({ path, method }) => {
+        if (path === '/usability/sessions' && method === 'GET')
+          return {
+            json: ok({
+              pager: {
+                totalItemCount: 1,
+                currentPage: 1,
+                itemCountPerPage: 20,
+                pageNo: 1,
+                pageSize: 20,
+                filter: null,
+              },
+              data: [
+                {
+                  sessionId: 69,
+                  protocol: 't16/v1',
+                  participant: 'p-06',
+                  assistiveTechnology: null,
+                  startedBy: 'mod',
+                  startedAtUtc: '2026-12-14T10:00:00Z',
+                  endedAtUtc: '2026-12-14T11:00:00Z',
+                  status: 'ended',
+                  marks: 4,
+                  mistakes: 0,
+                  tasksMarkedCompleted: 0,
+                },
+              ],
+            }),
+          };
+        if (path === '/usability/sessions/69/report')
+          return {
+            json: ok({
+              sessionId: 69,
+              protocol: 't16/v1',
+              participant: 'p-06',
+              assistiveTechnology: null,
+              startedAtUtc: '2026-12-14T10:00:00Z',
+              endedAtUtc: '2026-12-14T11:00:00Z',
+              tasks: [
+                {
+                  task: 'create-study',
+                  title: 'Create a study from the starter template',
+                  targetMinutes: 5,
+                  status: 'abandoned',
+                  startedAtUtc: '2026-12-14T10:00:00Z',
+                  completedAtUtc: null,
+                  elapsedSeconds: 312,
+                  withinTarget: false,
+                  completedBy: null,
+                  mistakes: 0,
+                  assists: 1,
+                  notes: [],
+                  abandonedAtUtc: '2026-12-14T10:05:12Z',
+                  elapsedUntil: 'abandoned',
+                },
+                {
+                  task: 'explain-abstention',
+                  title: 'Explain an abstention',
+                  targetMinutes: 8,
+                  status: 'open',
+                  startedAtUtc: '2026-12-14T10:05:12Z',
+                  completedAtUtc: null,
+                  elapsedSeconds: 600,
+                  withinTarget: false,
+                  completedBy: null,
+                  mistakes: 0,
+                  assists: 0,
+                  notes: [],
+                  abandonedAtUtc: null,
+                  elapsedUntil: 'sessionEnded',
+                },
+              ],
+              completed: 0,
+              mistakes: 0,
+              accessibilityFeedback: [],
+              totalSeconds: 3600,
+            }),
+          };
+        return undefined;
+      },
+    });
+    await page.goto('/research-studio/usability');
+    await page.getByRole('button', { name: 'Open session 69' }).click({ timeout: 20_000 });
+    const abandoned = page.getByTestId('rs-us-task-create-study');
+    await expect(abandoned).toContainText('5:12 of 5 min until abandoned at 10:05:12 UTC');
+    await expect(abandoned).not.toContainText('not timed');
+    await expect(abandoned).toContainText('n/a (abandoned)');
+    await expect(page.getByTestId('rs-us-task-explain-abstention')).toContainText(
+      '10:00 of 8 min until the session ended (never completed)',
+    );
+  });
+
+  // --- group D: mined features, owners, examples, qualify, release gates (items 4, 7, 12, 13, 16) ---
+  // @@GROUP-D@@
+
+  test('D: copying a mined cross-asset feature adds its context series (step 3) and a second copy is refused', async ({
+    page,
+  }) => {
+    const MINED = {
+      id: 732,
+      name: 'usdchf-lead',
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      status: 'Promoted',
+      expressionJson: '{}',
+      expressionHash: 'h',
+      expressionDigest: 'd',
+      nodeCount: 7,
+      depth: 3,
+      lookback: 20,
+      trainingIc: 0.05,
+      validationIc: 0.03,
+      liveIc: null,
+      forwardReturnHorizonBars: 24,
+      minedAt: '2026-11-01T00:00:00Z',
+      promotedAt: null,
+      retiredAt: null,
+      translatable: false,
+      translationNote: 'cross-asset leaves (USDCHF)',
+      evaluatorVersion: 'symbolic/3',
+    };
+    const copies: unknown[] = [];
+    const engine = await mockStudio(page, {
+      extra: ({ path, method, body }) => {
+        if (path === '/mined-features' && method === 'GET') return { json: ok([MINED]) };
+        if (path === '/mined-features/732/copy-as-draft' && method === 'POST') {
+          copies.push(body);
+          if (copies.length > 1)
+            return {
+              json: fail(
+                "Mined feature 'usdchf_lead' cannot be copied into a valid draft: feature usdchf_lead is already declared.",
+              ),
+            };
+          // The engine's text-preserving steps: 1 = metadata, 2 = native element, 3 = the context series.
+          const before = engine.savedDraft.studyJson;
+          const s1 = {
+            step: 1,
+            offset: before.indexOf('} },') + 1,
+            text: ', "metadata": { "usdchf_lead": { "source": "symbolic" } }',
+          };
+          const t1 = before.slice(0, s1.offset) + s1.text + before.slice(s1.offset);
+          const s2 = {
+            step: 2,
+            offset: t1.indexOf(', "metadata"'),
+            text: ', "native": [ { "name": "usdchf_lead" } ]',
+          };
+          const t2 = t1.slice(0, s2.offset) + s2.text + t1.slice(s2.offset);
+          const s3 = {
+            step: 3,
+            offset: t2.indexOf('"warmupBars": 250') + '"warmupBars": 250'.length,
+            text: ', "contextSeries": [ { "id": "usdchf", "symbol": "USDCHF", "timeframe": "H1" } ]',
+          };
+          const after = t2.slice(0, s3.offset) + s3.text + t2.slice(s3.offset);
+          engine.savedDraft = { ...engine.savedDraft, studyJson: after };
+          engine.draftVersion = 4;
+          return {
+            json: ok({
+              studyId: 7,
+              draftVersion: 4,
+              outputName: 'usdchf_lead',
+              translation: 'native',
+              reason: 'cross-asset leaves',
+              verifiedBars: 0,
+              maxRelativeError: null,
+              provenance: { source: 'symbolic', sourceId: 732 },
+              draftStudyJson: after,
+              draftFeatureSource: engine.savedDraft.featureSource,
+              textPreserving: true,
+              // wire order is not step order
+              insertions: [s3, s1, s2],
+              contextSeriesAdded: [{ id: 'usdchf', symbol: 'USDCHF', timeframe: 'H1' }],
+              contextSeriesAlreadyDeclared: [],
+            }),
+          };
+        }
+        return undefined;
+      },
+    });
+    await openStudy(page, 'featureStudio');
+    await page
+      .getByTestId('rs-feature-studio')
+      .getByRole('button', { name: 'Mined features' })
+      .click();
+    const mf = page.getByTestId('rs-mined-features');
+    await mf.getByTestId('rs-mf-load').click();
+    await mf.getByTestId('rs-mf-copy-732').click();
+    const result = mf.getByTestId('rs-mf-result');
+    await expect(result).toContainText('3 insertion(s) in 3 step(s)');
+    await expect(result).toContainText(
+      'Added context series USDCHF H1 (id “usdchf”) to dataset.contextSeries so the feature can read it.',
+    );
+    // the replay matched the engine's text: nothing "adopted"
+    await expect(result).not.toContainText('adopted');
+    // the page adopted the saved draft (with the context series), comments kept
+    await page.getByRole('tab', { name: 'Study' }).click();
+    await page.getByRole('radio', { name: 'Source' }).click();
+    const doc = page.locator('#study-json');
+    await expect(doc).toHaveValue(/"contextSeries": \[ \{ "id": "usdchf", "symbol": "USDCHF"/);
+    await expect(doc).toHaveValue(/\/\/ hand-written: this comment must survive visual edits/);
+    // copying it again is refused by the engine — shown, nothing changed
+    await page.getByRole('tab', { name: 'Feature studio' }).click();
+    await page
+      .getByTestId('rs-feature-studio')
+      .getByRole('button', { name: 'Mined features' })
+      .click();
+    // The tab was left, so the panel is new: the catalogue is read again.
+    await mf.getByTestId('rs-mf-load').click();
+    await mf.getByTestId('rs-mf-copy-732').click();
+    const refusal = mf.getByTestId('rs-mf-refusal');
+    await expect(refusal).toContainText('already declared');
+    await expect(refusal).toContainText('Nothing was changed.');
+    await expect(mf.getByTestId('rs-mf-result')).toHaveCount(0);
+    expect(copies).toHaveLength(2);
+    expect(copies[1]).toMatchObject({ studyId: 7, draftVersion: 4 });
+  });
+
+  test('D: release moves are gated by the engine’s structured transitionGates, reason beside the button', async ({
+    page,
+  }) => {
+    const release = {
+      id: 55,
+      researchStudyId: 7,
+      trialId: 501,
+      revisionNumber: 2,
+      candidateKey: 'candidate/linear',
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      status: 'Shadow',
+      statusReason: null,
+      trainingCutoffUtc: '2024-01-01T00:00:00Z',
+      bundleHash: 'abc',
+      parity: null,
+      protocol: null,
+      predecessorReleaseId: null,
+      history: [],
+      createdBy: 'e2e',
+      createdAtUtc: '2026-12-10T00:00:00Z',
+      shadowStartedAtUtc: '2026-12-11T00:00:00Z',
+      paperStartedAtUtc: null,
+      releasedAtUtc: null,
+      endedAtUtc: null,
+      version: 3,
+      scores: null,
+      pineUsage: 'lascodia.ml.score("x")',
+      // a sentence that, parsed, would allow the move: the structured gate must win
+      nextStepRequirements: ['Paper: at least 1 shadow decisions with ≥ 1% scored.'],
+      transitionGates: [
+        {
+          target: 'Paper',
+          met: false,
+          requirements: [
+            {
+              key: 'shadowDecisions',
+              label: 'Shadow decisions recorded',
+              actual: 12,
+              required: 48,
+              unit: 'decisions',
+              met: false,
+            },
+            {
+              key: 'shadowCoverage',
+              label: 'Shadow decisions scored',
+              actual: 0.97,
+              required: 0.95,
+              unit: 'ratio',
+              met: true,
+            },
+          ],
+        },
+      ],
+    };
+    await mockStudio(page, {
+      extra: ({ path }) => {
+        if (path === '/studies/7/releases') return { json: ok([release]) };
+        if (path === '/releases/55/scores') return { json: ok([]) };
+        return undefined;
+      },
+    });
+    await openStudy(page, 'releases');
+    const move = page.getByTestId('rs-rel-action-Paper');
+    await expect(move).toBeDisabled();
+    const gate = page.getByTestId('rs-rel-gate-Paper');
+    await expect(gate).toContainText('Move to paper — Not yet: 36 more shadow decisions needed.');
+    await expect(gate).toContainText('Shadow decisions recorded: 12 of 48 decisions');
+    await expect(gate).toContainText('Shadow decisions scored: 97.0% of ≥ 95% ✓');
+    await expect(move).toHaveAttribute('aria-describedby', 'rs-rel-gate-55-Paper');
+  });
+});
+
+test.describe('review fixes (run decisions, finding 3)', () => {
+  test('a prediction opens the run decision as the run saw it — any decision, its own bars, values, folds and prediction', async ({
+    page,
+  }) => {
+    const engine = await mockStudio(page);
+    await openStudy(page, 'results');
+    await expect(page.getByRole('button', { name: 'candidate/trees', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Inspect bar' }).first().click();
+    const rd = page.getByTestId('rs-run-decision');
+    await expect(rd).toContainText('row #30', { timeout: 10_000 });
+    // Never the draft preview: no preview request, no page banner.
+    expect(engine.calls.some((c) => c.path === '/studies/7/preview')).toBe(false);
+    await expect(page.getByText('not inside the preview window')).toHaveCount(0);
+    await expect(rd.getByTestId('rs-rd-title')).toContainText('development run #41 · revision 1');
+    await expect(rd.getByTestId('rs-rd-verification')).toContainText('Proven');
+    await expect(rd.getByTestId('rs-rd-prediction')).toContainText('Scored');
+    await expect(rd.getByTestId('rs-rd-prediction')).toContainText('Fold 1');
+    // The model's values ARE the trace's inputs (one source: compression 0.704139 in both).
+    await expect(rd.getByTestId('rs-rd-features')).toContainText('0.704139');
+    await expect(rd.getByTestId('rs-rd-inputs')).toContainText('0.704139');
+    await expect(rd.getByTestId('rs-rd-folds')).toContainText('purged from the fit rows');
+    await expect(rd.getByTestId('rs-rd-target')).toContainText('at the close of the bar opening');
+  });
+
+  test('a holdout decision of a final evaluation opens; a sealed one is refused IN the inspector, and the next opens cleanly', async ({
+    page,
+  }) => {
+    await mockStudio(page, {
+      extra: ({ path }) => {
+        if (path === '/trials/501/decisions/30')
+          return {
+            json: ok(
+              trialDecision(30, { runKind: 'FinalEvaluation', runId: 44, revisionNumber: 2 }),
+            ),
+          };
+        if (path === '/trials/501/decisions/31')
+          return {
+            json: fail(
+              'holdout.sealed: these rows reach the unspent holdout [2024-01-01, 2025-01-01) declared by study #7 revision 2 of the same study family; holdout rows are never served before its final evaluation.',
+              '-11',
+            ),
+          };
+        return undefined;
+      },
+    });
+    await openStudy(page, 'results');
+    await expect(page.getByRole('button', { name: 'candidate/trees', exact: true })).toBeVisible();
+    const inspect = page.getByRole('button', { name: 'Inspect bar' });
+    await inspect.nth(1).click();
+    const rd = page.getByTestId('rs-run-decision');
+    await expect(rd.getByTestId('rs-rd-refusal-holdoutSealed')).toContainText('unspent holdout', {
+      timeout: 10_000,
+    });
+    await inspect.nth(0).click();
+    await expect(rd.getByTestId('rs-rd-title')).toContainText('final evaluation #44 · revision 2');
+    await expect(rd).toContainText('Final evaluation (holdout, spent)');
+    // The earlier refusal is gone (never a stale error).
+    await expect(rd.getByTestId('rs-rd-refusal-holdoutSealed')).toHaveCount(0);
+    await rd.getByRole('button', { name: 'Close the decision inspector' }).click();
+    await expect(rd).toHaveCount(0);
+  });
+});
+
+test.describe('review fixes (axe at 200% zoom)', () => {
+  async function axe(page: Page, label: string) {
+    const results = await new AxeBuilder({ page })
+      .include('main')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      // Token colours are judged by the design review, as in e2e/a11y.spec.ts.
+      .disableRules(['color-contrast'])
+      .analyze();
+    expect
+      .soft(results.violations, `${label}: ${JSON.stringify(results.violations, null, 2)}`)
+      .toEqual([]);
+  }
+
+  test('the studies list, every editor tab and the run decision inspector have no WCAG 2.1 AA violations at 720 px', async ({
+    page,
+  }) => {
+    await mockStudio(page);
+    await page.setViewportSize({ width: 720, height: 450 });
+    await openStudy(page);
+    const tablist = page.getByRole('tablist', { name: 'Study workspace' });
+    const names = (await tablist.getByRole('tab').allInnerTexts()).map((n) => n.trim());
+    expect(names).toHaveLength(14);
+    for (const name of names) {
+      await tablist.getByRole('tab', { name, exact: true }).click();
+      await page.waitForTimeout(200);
+      await axe(page, `tab ${name}`);
+    }
+    await tablist.getByRole('tab', { name: 'Runs & results', exact: true }).click();
+    await page.getByRole('button', { name: 'Inspect bar' }).first().click();
+    await expect(page.getByTestId('rs-run-decision')).toContainText('row #30', { timeout: 10_000 });
+    await axe(page, 'run decision inspector');
+    await page.goto('/research-studio');
+    await expect(page.getByRole('heading', { name: 'Research Studio' }).first()).toBeVisible();
+    await page.waitForTimeout(500);
+    await axe(page, 'studies list');
+  });
 });

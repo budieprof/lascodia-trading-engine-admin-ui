@@ -8,6 +8,8 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
 
@@ -17,7 +19,6 @@ import { InputsEditorComponent } from '../inputs-editor/inputs-editor.component'
 import { CostModelComponent } from '../cost-model/cost-model.component';
 import { CostScenariosComponent } from '../cost-scenarios/cost-scenarios.component';
 import { RunDatasetComponent } from '../run-dataset/run-dataset.component';
-import { LOADING, envelopeState, failureState, type PanelState } from '../../model/panel-state';
 import { docValue } from '../../model/data-edits';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
 import type {
@@ -27,6 +28,11 @@ import type {
   StudioCapabilities,
 } from '../../research-studio.types';
 import type { StudyDataSources, TargetCatalog } from '../../types/data.types';
+
+/** Typeahead wait after the last keystroke in a symbol field (each new term aborts the previous search). */
+export const SYMBOL_DEBOUNCE_MS = 250;
+/** Suggestions per search (the engine's page; the status line says when there are more). */
+export const SYMBOL_SUGGESTIONS = 25;
 
 /**
  * The study's Data & costs tab (W3): the data sources it can read, its declared inputs (source assertion, context
@@ -51,9 +57,13 @@ import type { StudyDataSources, TargetCatalog } from '../../types/data.types';
           [studyJson]="studyJson()"
           [readOnly]="readOnly()"
           [sideInputFields]="catalog()?.sideInputFields ?? null"
-          [sideInputKinds]="catalog()?.sideInputKinds ?? sources().data?.sideInputKinds ?? null"
-          [countries]="sources().data?.economicCountries ?? []"
+          [sideInputFieldDescriptions]="catalog()?.sideInputFieldDescriptions ?? null"
+          [sideInputKinds]="catalog()?.sideInputKinds ?? sources()?.sideInputKinds ?? null"
+          [countries]="countries()"
+          [countryNames]="catalog()?.economicCountryNames ?? null"
           [symbols]="symbols()"
+          [symbolSearchStatus]="symbolStatus()"
+          (symbolQuery)="symbolQueries.next($event)"
           (edit)="edit.emit($event)"
         />
         <app-rs-cost-model
@@ -72,11 +82,7 @@ import type { StudyDataSources, TargetCatalog } from '../../types/data.types';
         />
       </div>
     </div>
-    <app-rs-data-sources
-      [state]="sources()"
-      [studySymbol]="studySymbol()"
-      (reload)="loadSources()"
-    />
+    <app-rs-data-sources [studySymbol]="studySymbol()" (loaded)="sourcesLoaded($event)" />
   `,
   styleUrl: './w34-panel.scss',
 })
@@ -102,9 +108,37 @@ export class DataTabComponent implements OnInit {
   readonly openRun = output<{ runId: number; trialId?: number | null }>();
   readonly studyChanged = output<void>();
 
-  readonly sources = signal<PanelState<StudyDataSources>>(LOADING);
+  /** The data-sources panel's latest answer (side-input kinds, economic countries, the first page's symbols). */
+  readonly sources = signal<StudyDataSources | null>(null);
   readonly catalog = signal<TargetCatalog | null>(null);
-  readonly symbols = computed(() => (this.sources().data?.instruments ?? []).map((i) => i.symbol));
+  /** Economic countries: the catalogue's named list, else the data-sources answer's codes. */
+  readonly countries = computed<readonly string[]>(() => {
+    const named = this.catalog()?.economicCountryNames;
+    const codes = this.sources()?.economicCountries ?? [];
+    return named ? [...new Set([...Object.keys(named), ...codes])].sort() : codes;
+  });
+  /**
+   * Symbol suggestions for the context-series / side-input symbol fields: searched BY THE ENGINE as the person types
+   * (debounced, the previous request aborted) — never a capped list filtered here. Before any typing: the first page.
+   */
+  readonly symbolQueries = new Subject<string>();
+  private readonly searched = signal<{ term: string; symbols: string[]; total: number } | null>(
+    null,
+  );
+  private readonly symbolSearching = signal(false);
+  readonly symbols = computed<readonly string[]>(
+    () => this.searched()?.symbols ?? (this.sources()?.instruments ?? []).map((i) => i.symbol),
+  );
+  readonly symbolStatus = computed(() => {
+    const s = this.searched();
+    if (this.symbolSearching()) return 'Searching instruments…';
+    if (!s) return '';
+    if (s.total < 0) return `Instruments could not be searched for “${s.term}”.`;
+    if (!s.total) return `No instrument matches “${s.term}”.`;
+    return s.total > s.symbols.length
+      ? `${s.symbols.length} of ${s.total} instruments matching “${s.term}” suggested — type more to narrow.`
+      : `${s.total} instrument(s) match “${s.term}”.`;
+  });
   readonly studySymbol = computed(() =>
     String(docValue(this.studyJson(), ['dataset', 'symbol']) ?? ''),
   );
@@ -119,27 +153,58 @@ export class DataTabComponent implements OnInit {
     );
   });
 
+  constructor() {
+    this.symbolQueries
+      .pipe(
+        map((t) => t.trim()),
+        debounceTime(SYMBOL_DEBOUNCE_MS),
+        distinctUntilChanged(),
+        switchMap((term) => {
+          if (!term) return of(null);
+          this.symbolSearching.set(true);
+          return this.api
+            .searchDataSources({
+              search: term,
+              currentPage: 1,
+              itemCountPerPage: SYMBOL_SUGGESTIONS,
+            })
+            .pipe(
+              map((r) =>
+                r.status && r.data
+                  ? {
+                      term,
+                      symbols: r.data.instruments.map((i) => i.symbol),
+                      total: r.data.pager?.totalItemCount ?? r.data.instruments.length,
+                    }
+                  : { term, symbols: [], total: -1 },
+              ),
+              catchError(() => of({ term, symbols: [], total: -1 })),
+            );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((r) => {
+        this.symbolSearching.set(false);
+        this.searched.set(r);
+      });
+  }
+
   ngOnInit(): void {
-    this.loadSources();
     this.api.targetCatalog().subscribe({
       next: (r) => this.catalog.set(r.status ? r.data : null),
       error: () => this.catalog.set(null),
     });
   }
 
-  loadSources(): void {
-    this.sources.set(LOADING);
-    this.api.dataSources().subscribe({
-      next: (r) =>
-        this.sources.set(
-          envelopeState(
-            r,
-            'The data sources could not be read.',
-            (d) => !d.instruments.length && !d.externalDependencies.length,
-          ),
-        ),
-      error: (e: unknown) =>
-        this.sources.set(failureState(e, 'The data sources could not be read.')),
-    });
+  sourcesLoaded(d: StudyDataSources): void {
+    // Kinds and countries are the same on every page; keep the first unsearched page's symbols as the default list.
+    const prev = this.sources();
+    if (!prev || (!d.pager?.filter && (d.pager?.currentPage ?? 1) === 1)) this.sources.set(d);
+    else
+      this.sources.set({
+        ...prev,
+        sideInputKinds: d.sideInputKinds,
+        economicCountries: d.economicCountries,
+      });
   }
 }

@@ -10,7 +10,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe, KeyValuePipe } from '@angular/common';
+import { KeyValuePipe } from '@angular/common';
 import type { Subscription } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
@@ -54,10 +54,13 @@ import {
   POOL_STATUS_LABEL,
   adapterRows,
   filterAdapterRows,
+  memoryBasisText,
+  memoryRatio,
   num,
   poolIsStale,
   preprocessProblems,
   preprocessSummary,
+  ratioText,
   robustnessProblems,
   searchCandidates,
   searchProblems,
@@ -67,6 +70,7 @@ import {
 } from '../../model/models-logic';
 import { PanelStateComponent } from '../panel-state/panel-state.component';
 import type { VisualEdit } from '../visual-editor/visual-editor.component';
+import { StudioUtcPipe } from '../studio-pipes';
 
 const VALIDATION_TYPE = ALL_FIELDS.find((f) => f.path.join('.') === 'validation.type')!;
 
@@ -82,7 +86,7 @@ const VALIDATION_TYPE = ALL_FIELDS.find((f) => f.path.join('.') === 'validation.
   selector: 'app-rs-models-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, KeyValuePipe, PanelStateComponent],
+  imports: [StudioUtcPipe, KeyValuePipe, PanelStateComponent],
   templateUrl: './models-tab.component.html',
   styleUrl: './w5-panels.scss',
 })
@@ -123,17 +127,32 @@ export class ModelsTabComponent {
         const sec = (v: number | null | undefined) =>
           v == null ? '—' : v < 90 ? `${v.toFixed(1)} s` : `${(v / 60).toFixed(1)} min`;
         const peak = r.resourceUsage?.peakWorkingSetMb ?? r.listSummary?.peakWorkingSetMb ?? null;
+        const estMb =
+          r.admission?.estimatedMemoryMb ??
+          r.listSummary?.estimatedMemoryMb ??
+          r.resourceUsage?.estimatedMemoryMb ??
+          null;
+        const memRatio =
+          r.resourceUsage?.memoryActualOverEstimate ??
+          r.listSummary?.memoryActualOverEstimate ??
+          memoryRatio(r.resourceUsage, estMb);
+        const timeRatio =
+          r.resourceUsage?.actualOverEstimate ??
+          (r.listSummary?.wallSeconds != null && (r.listSummary?.estimatedSeconds ?? 0) > 0
+            ? r.listSummary.wallSeconds / r.listSummary.estimatedSeconds!
+            : null);
         return {
           id: r.id,
           status: r.status,
           estimated: sec(r.admission?.estimatedSeconds ?? r.listSummary?.estimatedSeconds),
+          estimatedMemory: estMb == null ? '—' : `${estMb.toFixed(0)} MB`,
+          memoryBasis:
+            memoryBasisText(r.admission) ?? (r.admission ? 'memory basis not recorded' : null),
           wall: sec(r.resourceUsage?.wallSeconds ?? r.listSummary?.wallSeconds),
           cpu: sec(r.resourceUsage?.cpuSeconds ?? r.listSummary?.cpuSeconds),
           peak: peak == null ? '—' : `${peak.toFixed(0)} MB`,
-          ratio:
-            r.resourceUsage?.actualOverEstimate != null
-              ? `${r.resourceUsage.actualOverEstimate.toFixed(2)}×`
-              : '—',
+          ratio: ratioText(timeRatio),
+          memoryRatio: ratioText(memRatio),
         };
       }),
   );

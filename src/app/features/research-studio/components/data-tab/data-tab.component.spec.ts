@@ -12,7 +12,13 @@ import { provideRouter } from '@angular/router';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 
-import { DataTabComponent } from './data-tab.component';
+import { By } from '@angular/platform-browser';
+
+import { DataTabComponent, SYMBOL_DEBOUNCE_MS } from './data-tab.component';
+import {
+  DATA_SOURCES_DEBOUNCE_MS,
+  DataSourcesComponent,
+} from '../data-sources/data-sources.component';
 import type { ResearchStudyDetail, ResearchStudyRun } from '../../research-studio.types';
 
 const BASE = 'http://test/api/v1/lascodia-trading-engine/research-studio';
@@ -316,8 +322,12 @@ describe('DataTabComponent (W3 data & costs)', () => {
     expect(q('rs-panel-forbidden')).not.toBeNull();
     expect(q('rs-panel-forbidden')!.querySelector('button')).toBeNull();
 
-    // Retry after a disabled answer (the data-sources reload).
-    fixture.componentInstance.loadSources();
+    // Refresh after a forbidden answer (the data-sources panel's own reload).
+    (
+      fixture.debugElement.query(By.directive(DataSourcesComponent))
+        .componentInstance as DataSourcesComponent
+    ).reload();
+    await render();
     req('/data-sources').flush(
       fail("Research Studio 'previews' is disabled by a platform operator.", '-503'),
       { status: 503, statusText: 'Service Unavailable' },
@@ -461,5 +471,285 @@ describe('DataTabComponent (W3 data & costs)', () => {
     req('/runs/41/cost-scenarios').flush(ok([]));
     await render();
     expect(q('rs-cs-replay')).toBeNull();
+  });
+
+  // ── Usability review 2026-12-16 (Major #1): server-side search and paging, no 1,000 cap ──
+
+  const PAGED = (
+    symbols: string[],
+    total: number,
+    page = 1,
+    per = 50,
+    filter: string | null = null,
+  ) =>
+    ok({
+      ...SOURCES,
+      instruments: symbols.map((symbol) => ({ ...SOURCES.instruments[0], symbol, coverage: null })),
+      pager: { currentPage: page, itemCountPerPage: per, totalItemCount: total, filter },
+    });
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const sourcesReq = () =>
+    http.expectOne((r) => r.method === 'GET' && r.url.startsWith(`${BASE}/data-sources`));
+
+  it('asks the engine for the first page and shows "N of total" with a pager', async () => {
+    setup();
+    const first = sourcesReq();
+    expect(first.request.url).toContain('currentPage=1');
+    expect(first.request.url).toContain('itemCountPerPage=50');
+    expect(first.request.url).not.toContain('search=');
+    first.flush(PAGED(['AUDCAD', 'AUDCHF'], 1234));
+    catalog();
+    await render();
+    expect(q('rs-ds-count')!.textContent).toContain('1–2 of 1,234 instrument(s)');
+    expect(q('rs-ds-page')!.textContent).toContain('Page 1 of 25');
+    q('rs-ds-next')!.click();
+    const next = sourcesReq();
+    expect(next.request.url).toContain('currentPage=2');
+    next.flush(PAGED(['EURUSD'], 1234, 2));
+    await render();
+    expect(q('rs-ds-count')!.textContent).toContain('51–51 of 1,234');
+    expect(q('rs-ds-page')!.textContent).toContain('Page 2 of 25');
+  });
+
+  it('searches on the server (debounced), aborts the previous search and resets to page 1', async () => {
+    setup();
+    sourcesReq().flush(PAGED(['AUDCAD'], 1234));
+    catalog();
+    await render();
+    const box = q('rs-ds-filter') as HTMLInputElement;
+    box.value = 'EUR';
+    box.dispatchEvent(new Event('input'));
+    await wait(DATA_SOURCES_DEBOUNCE_MS + 30);
+    const firstSearch = sourcesReq();
+    expect(firstSearch.request.url).toContain('search=EUR');
+    box.value = 'EUR/USD';
+    box.dispatchEvent(new Event('input'));
+    await wait(DATA_SOURCES_DEBOUNCE_MS + 30);
+    expect(firstSearch.cancelled).toBe(true);
+    const second = sourcesReq();
+    expect(second.request.url).toContain('search=EUR%2FUSD');
+    expect(second.request.url).toContain('currentPage=1');
+    second.flush(PAGED(['EURUSD'], 1, 1, 50, 'EUR/USD'));
+    await render();
+    expect(q('rs-ds-table')!.textContent).toContain('EURUSD');
+    expect(q('rs-ds-count')!.textContent).toContain('matching “EUR/USD”');
+    expect(q('rs-ds-pager')).toBeNull();
+  });
+
+  it('says "no instrument matches" only from the engine’s answer for that search', async () => {
+    setup();
+    sourcesReq().flush(PAGED(['AUDCAD'], 3));
+    catalog();
+    await render();
+    const box = q('rs-ds-filter') as HTMLInputElement;
+    box.value = 'ZZZ';
+    box.dispatchEvent(new Event('input'));
+    await wait(DATA_SOURCES_DEBOUNCE_MS + 30);
+    sourcesReq().flush(PAGED([], 0, 1, 50, 'ZZZ'));
+    await render();
+    expect(q('rs-ds-none')!.textContent).toContain('No instrument matches “ZZZ”.');
+  });
+
+  it('keeps reading an older engine’s whole list (no pager), filtered and paged here', async () => {
+    setup();
+    sourcesReq().flush(
+      ok({
+        ...SOURCES,
+        instruments: ['EURUSD', 'GBPUSD', 'USDJPY'].map((symbol) => ({
+          ...SOURCES.instruments[0],
+          symbol,
+        })),
+      }),
+    );
+    catalog();
+    await render();
+    expect(q('rs-ds-count')!.textContent).toContain('1–3 of 3');
+    expect(q('rs-ds-count')!.textContent).toContain('filtered here');
+  });
+
+  it('suggests context-series symbols from an engine search (debounced, previous aborted, no cap)', async () => {
+    setup();
+    sourcesReq().flush(PAGED(['AUDCAD'], 1234));
+    catalog();
+    await render();
+    const editor = fixture.debugElement.query(By.css('app-rs-inputs-editor'));
+    editor.triggerEventHandler('symbolQuery', 'US');
+    await wait(SYMBOL_DEBOUNCE_MS + 30);
+    const first = http.expectOne((r) => r.url.includes('search=US'));
+    editor.triggerEventHandler('symbolQuery', 'USDCH');
+    await wait(SYMBOL_DEBOUNCE_MS + 30);
+    expect(first.cancelled).toBe(true);
+    const second = http.expectOne((r) => r.url.includes('search=USDCH'));
+    expect(second.request.url).toContain('itemCountPerPage=25');
+    second.flush(PAGED(['USDCHF'], 1, 1, 25, 'USDCH'));
+    await render();
+    const options = [...el.querySelectorAll('[data-testid="rs-in-symbols"] option')].map(
+      (o) => (o as HTMLOptionElement).value,
+    );
+    expect(options).toEqual(['USDCHF']);
+    expect(q('rs-in-symbols-status')!.textContent).toContain('1 instrument(s) match “USDCH”');
+  });
+
+  it('names economic countries and describes side-input fields from the catalogue', async () => {
+    setup();
+    sourcesReq().flush(PAGED(['EURUSD'], 1));
+    req('/target-catalog').flush(
+      ok({
+        taskTypes: ['binary'],
+        families: [],
+        binaryLearners: [],
+        valueLearners: [],
+        expressionIdentifiers: {},
+        expressionFutureOperators: {},
+        expressionFunctions: {},
+        sideInputKinds: ['economic'],
+        sideInputFields: { economic: ['NFP'] },
+        sideInputFieldDescriptions: {
+          economic: { NFP: 'Non Farm Payrolls (monthly change, thousands)' },
+        },
+        economicCountryNames: { US: 'United States (USD)', EU: 'Euro area (EUR)' },
+        financingModes: [],
+        featureTypes: [],
+        notes: [],
+      }),
+    );
+    await render();
+    const editor = fixture.debugElement.query(By.css('app-rs-inputs-editor')).componentInstance as {
+      countries: () => string[];
+      fieldLabel: (k: string, f: string) => string;
+      countryLabel: (c: string) => string;
+    };
+    expect(editor.countries()).toEqual(['EU', 'US']);
+    expect(editor.fieldLabel('economic', 'NFP')).toBe(
+      'NFP — Non Farm Payrolls (monthly change, thousands)',
+    );
+    expect(editor.countryLabel('US')).toBe('US — United States (USD)');
+  });
+
+  it('reads per-session FEED coverage from `coverage` and the rest from `inputsCoverage`', async () => {
+    setup({ runs: [run(41)] });
+    sourcesReq().flush(ok(SOURCES));
+    catalog();
+    const FEED = {
+      feed: 'mt5:ea',
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      calendar: 'fx-24x5',
+      warmupBars: 250,
+      present: 1000,
+      closedSlots: 10,
+      missingSlots: 3,
+      staleBars: 0,
+      presentWhileClosed: 0,
+      recordedSpreadBars: 0,
+      sessions: [{ session: 'London', expected: 400, present: 398, missing: 2, stale: 0 }],
+      longestMissing: [],
+      publication: 'close',
+    };
+    req('/runs/41/dataset').flush(
+      ok({
+        runId: 41,
+        snapshots: [
+          {
+            ...SNAPSHOT,
+            corrections: null,
+            coverage: FEED,
+            inputsCoverage: {
+              sideInputs: [],
+              context: [],
+              contextCoverage: [{ ...FEED, symbol: 'USDCHF', sessions: [] }],
+              featureValues: [],
+              contextExcludedRows: 4,
+              costUnavailableRows: 0,
+              providerReads: 0,
+            },
+          },
+        ],
+        sideInputs: [],
+      }),
+    );
+    req('/runs/41/cost-scenarios').flush(ok([]));
+    await render();
+    expect(q('rs-rd-no-sessions')).toBeNull();
+    expect(q('rs-run-dataset')!.textContent).toContain('London');
+    expect(q('rs-rd-inputs')!.textContent).toContain('4 row(s) excluded for stale context');
+    expect(el.querySelectorAll('[data-testid="rs-feed-coverage"]').length).toBe(2);
+  });
+
+  it('says corrections are engine-detected; a studio.manage holder declares a data problem by quarantine', async () => {
+    setup({ runs: [run(41)], permissions: ['studio.read', 'studio.manage'] });
+    sourcesReq().flush(ok(SOURCES));
+    catalog();
+    req('/runs/41/dataset').flush(ok({ runId: 41, snapshots: [SNAPSHOT], sideInputs: [] }));
+    req('/runs/41/cost-scenarios').flush(ok([]));
+    await render();
+    expect(q('rs-rd-corrections')!.textContent).toContain('Correction detected by the engine');
+    expect(q('rs-rd-declare')!.textContent).toContain('detected by the engine only');
+    expect(q('rs-rd-declare')!.querySelector('a')!.getAttribute('href')).toBe(
+      '/research-studio/governance',
+    );
+    q('rs-rd-quarantine-1')!.click();
+    await render();
+    const reason = q('rs-reason') as HTMLTextAreaElement;
+    reason.value = 'Broker re-sent March 2021 candles with wrong highs';
+    reason.dispatchEvent(new Event('input'));
+    await render();
+    q('rs-reason-confirm')!.click();
+    const post = http.expectOne(`${BASE}/ops/quarantines`);
+    expect(post.request.body).toEqual({
+      snapshotId: 1,
+      cause: 'badData',
+      reason: 'Broker re-sent March 2021 candles with wrong highs',
+    });
+    post.flush(
+      ok(
+        {
+          quarantineId: 5,
+          snapshotId: 1,
+          contentHash: 'abc',
+          symbol: 'EURUSD',
+          timeframe: 'H1',
+          cause: 'BadData',
+          reason: 'r',
+          affected: {
+            runIds: [41],
+            trialIds: [],
+            releaseIds: [],
+            activeBindingRevisionIds: [],
+            spentHoldoutIds: [],
+            studyIds: [7],
+          },
+        },
+        'Snapshot quarantined',
+      ),
+    );
+    req('/runs/41/dataset').flush(ok({ runId: 41, snapshots: [SNAPSHOT], sideInputs: [] }));
+    await render();
+    expect(q('rs-rd-notice')!.textContent).toContain('Quarantine #5');
+    expect(q('rs-rd-notice')!.textContent).toContain('1 run(s)');
+  });
+
+  it('offers no quarantine without studio.manage and says who can', async () => {
+    setup({ runs: [run(41)], permissions: ['studio.read'] });
+    sourcesReq().flush(ok(SOURCES));
+    catalog();
+    req('/runs/41/dataset').flush(ok({ runId: 41, snapshots: [SNAPSHOT], sideInputs: [] }));
+    req('/runs/41/cost-scenarios').flush(ok([]));
+    await render();
+    expect(q('rs-rd-quarantine-1')).toBeNull();
+    expect(q('rs-rd-declare')!.textContent).toContain('needs studio.manage');
+  });
+
+  it('reads the study symbol’s stored history on request (the paged list carries none)', async () => {
+    setup();
+    sourcesReq().flush(PAGED(['EURUSD'], 1));
+    catalog();
+    await render();
+    q('rs-ds-study-coverage-load')!.click();
+    const detail = http.expectOne(`${BASE}/data-sources?symbol=EURUSD`);
+    detail.flush(ok({ ...SOURCES, pager: null }));
+    await render();
+    expect(q('rs-ds-study-coverage')!.textContent).toContain('Stored history of EURUSD');
+    expect(q('rs-ds-study-coverage')!.textContent).toContain('H1');
   });
 });

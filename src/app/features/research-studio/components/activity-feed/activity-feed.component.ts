@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import { DatePipe, JsonPipe } from '@angular/common';
+import { JsonPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 import type { ResearchStudyEvent } from '../../research-studio.types';
@@ -13,6 +13,7 @@ import {
   eventTone,
   filterEvents,
 } from '../../model/activity';
+import { StudioUtcPipe } from '../studio-pipes';
 
 const PAGE = 100;
 
@@ -25,7 +26,7 @@ const PAGE = 100;
   selector: 'app-rs-activity-feed',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, JsonPipe, FormsModule],
+  imports: [StudioUtcPipe, JsonPipe, FormsModule],
   template: `
     <header class="head">
       <span [class]="'mode mode--' + mode()" role="status">
@@ -37,7 +38,7 @@ const PAGE = 100;
               : 'Offline — retrying'
         }}
         @if (lastSyncAt()) {
-          · updated {{ lastSyncAt() | date: 'HH:mm:ss' }}
+          · updated {{ lastSyncAt() | rsUtc: 'HH:mm:ss' }}
         }
         @if (loading()) {
           · reading…
@@ -72,7 +73,7 @@ const PAGE = 100;
           <div class="line">
             <span class="kind">{{ label(e.kind) }}</span>
             <span class="muted small"
-              >{{ e.atUtc | date: 'd MMM y, HH:mm:ss' }} · {{ e.actor }}</span
+              >{{ e.atUtc | rsUtc: 'd MMM y, HH:mm:ss' }} · {{ e.actor }}</span
             >
           </div>
           <div>{{ e.summary }}</div>

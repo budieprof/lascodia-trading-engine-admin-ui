@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 
 import type { PredictionRow } from '../../research-studio.types';
-import { fmt, signed } from '../../research-studio.logic';
+import { fmt } from '../../research-studio.logic';
+import { StudioFoldPipe, StudioRPipe, StudioUtcPipe } from '../studio-pipes';
 
 type Filter = 'all' | 'errors' | 'falsePositives' | 'falseNegatives' | 'taken';
 const PAGE = 100;
@@ -17,7 +18,7 @@ const PAGE = 100;
   selector: 'app-rs-predictions-table',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule],
+  imports: [StudioUtcPipe, FormsModule, StudioFoldPipe, StudioRPipe],
   template: `
     <div class="bar" role="group" aria-label="Filter predictions">
       <label
@@ -43,7 +44,7 @@ const PAGE = 100;
         >
           <option value="">all</option>
           @for (f of folds(); track f) {
-            <option [value]="f">{{ f + 1 }}</option>
+            <option [value]="f">{{ f | rsFold: 'n' }}</option>
           }
         </select>
       </label>
@@ -89,17 +90,17 @@ const PAGE = 100;
           @for (r of pageRows(); track r.decisionTimeUtc + (r.symbol ?? '')) {
             @let take = r.calibrated >= threshold();
             <tr [class.err]="take !== (r.label === 1)">
-              <th scope="row">{{ r.decisionTimeUtc | date: 'd MMM y, HH:mm' : 'UTC' }}</th>
+              <th scope="row">{{ r.decisionTimeUtc | rsUtc: 'd MMM y, HH:mm' }}</th>
               @if (pooled()) {
                 <td>{{ r.symbol ?? '—' }}</td>
               }
-              <td>{{ r.fold + 1 }}</td>
+              <td>{{ r.fold | rsFold: 'n' }}</td>
               <td>{{ fmt(r.raw, 4) }}</td>
               <td>{{ fmt(r.calibrated, 4) }}</td>
               <td>{{ take ? 'take' : 'skip' }}</td>
               <td>{{ r.label }}</td>
               <td>{{ r.outcome }}</td>
-              <td>{{ signed(r.netR, 2) }}</td>
+              <td>{{ r.netR | rsR }}</td>
               <td>
                 <button type="button" class="link" (click)="openBar.emit(r)">Inspect bar</button>
               </td>
@@ -215,7 +216,6 @@ const PAGE = 100;
 })
 export class PredictionsTableComponent {
   readonly fmt = fmt;
-  readonly signed = signed;
 
   readonly rows = input.required<readonly PredictionRow[]>();
   readonly total = input(0);

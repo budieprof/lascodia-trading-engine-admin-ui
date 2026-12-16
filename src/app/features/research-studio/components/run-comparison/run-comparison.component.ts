@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { DatePipe } from '@angular/common';
 
 import type { ResearchStudyRun } from '../../research-studio.types';
 import { fmt, pct, signed } from '../../research-studio.logic';
 import { trialDeltas } from '../../model/run-watch';
 import { STAGE_INFO, runStage } from '../../model/study-status';
+import { StudioUtcPipe } from '../studio-pipes';
 
 /**
  * The comparison panel (plan §1 "keeps the previous result visible while a new run is executing"): the baseline
@@ -15,7 +15,7 @@ import { STAGE_INFO, runStage } from '../../model/study-status';
   selector: 'app-rs-run-comparison',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [StudioUtcPipe],
   template: `
     <section class="cmp" aria-labelledby="rs-runcmp-title">
       <header class="head">
@@ -34,7 +34,7 @@ import { STAGE_INFO, runStage } from '../../model/study-status';
       </header>
       <p class="muted small">
         {{ stageLabel() }} · baseline completed
-        {{ baseline().completedAtUtc | date: 'd MMM, HH:mm' }}.
+        {{ baseline().completedAtUtc | rsUtc: 'd MMM, HH:mm' }}.
         @if (running()) {
           The baseline stays here while the new run executes; its candidates appear as they finish.
         }

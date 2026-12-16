@@ -10,9 +10,9 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
+import { formatUtc } from '../../model/studio-format';
 
 import { errorText } from '@features/iam/iam.logic';
 
@@ -244,7 +244,6 @@ const METRICS: MetricRow[] = [
 })
 export class ComparePanelComponent {
   private readonly api = inject(ResearchStudioApiService);
-  private readonly date = new DatePipe('en-GB');
   readonly signed = signed;
   readonly metrics = METRICS;
 
@@ -293,7 +292,7 @@ export class ComparePanelComponent {
   }
 
   optionLabel(t: ResearchStudyTrial): string {
-    return `#${t.id} ${t.key} — run ${t.researchStudyRunId}, rev ${t.revisionNumber}${t.reused ? ' (reused)' : ''} · ${this.date.transform(t.createdAtUtc, 'd MMM HH:mm') ?? ''}`;
+    return `#${t.id} ${t.key} — run ${t.researchStudyRunId}, rev ${t.revisionNumber}${t.reused ? ' (reused)' : ''} · ${formatUtc(t.createdAtUtc, 'd MMM HH:mm')}`;
   }
 
   swap(): void {

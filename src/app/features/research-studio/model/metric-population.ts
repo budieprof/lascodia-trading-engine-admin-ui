@@ -12,15 +12,10 @@ import type {
   ReplayResult,
   ResearchStudyTrial,
 } from '../research-studio.types';
+import { foldLabel } from './studio-format';
 
 export type TrialMetric =
-  | 'n'
-  | 'baseRate'
-  | 'brier'
-  | 'baselineBrier'
-  | 'brierSkill'
-  | 'logLoss'
-  | 'auc';
+  'n' | 'baseRate' | 'brier' | 'baselineBrier' | 'brierSkill' | 'logLoss' | 'auc';
 export type ReplayMetric =
   | 'trades'
   | 'acceptanceRate'
@@ -170,7 +165,7 @@ export function trialMetricPopulation(
     population,
     exclusions: exclusionsOf(folds),
     perFold: folds.map((f) => ({
-      fold: f.window.index + 1,
+      fold: f.window.index,
       n: f.calibratedMetrics.n,
       value: foldValue(f.calibratedMetrics, metric),
     })),
@@ -242,7 +237,7 @@ export function trialMetricPopulation(
         check: null,
         notes: folds.map(
           (f) =>
-            `Fold ${f.window.index + 1}: training event rate ${(f.trainingEventRate * 100).toFixed(2)}%`,
+            `${foldLabel(f.window.index)}: training event rate ${(f.trainingEventRate * 100).toFixed(2)}%`,
         ),
       };
     case 'brierSkill':

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 
 import {
@@ -13,6 +13,7 @@ import { writeFailure } from '../../model/panel-state';
 import { StudioGovernanceApiService } from '../../services/studio-governance-api.service';
 import { StudioDownloadRefusal, saveDownloadedFile } from '../../services/studio-http.service';
 import type { NotebookManifest } from '../../types/governance.types';
+import { StudioUtcPipe } from '../studio-pipes';
 
 /**
  * One notebook reproducibility manifest (W9, launcher protocol 2): what the kernel ACTUALLY ran — image digest against
@@ -23,7 +24,7 @@ import type { NotebookManifest } from '../../types/governance.types';
   selector: 'app-rs-manifest-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule],
+  imports: [StudioUtcPipe, FormsModule],
   styleUrls: ['../../styles/rs-ops.scss'],
   template: `
     @let m = manifest();
@@ -37,7 +38,7 @@ import type { NotebookManifest } from '../../types/governance.types';
           Manifest #{{ m.sequence }} <span class="badge">{{ m.kind }}</span>
         </h4>
         <span class="muted small"
-          >captured {{ m.capturedAtUtc | date: 'd MMM y, HH:mm:ss' }} ·
+          >captured {{ m.capturedAtUtc | rsUtc: 'd MMM y, HH:mm:ss' }} ·
           {{ formatBytes(m.sizeBytes) }}</span
         >
       </div>
@@ -175,7 +176,7 @@ import type { NotebookManifest } from '../../types/governance.types';
                   <td [class.bad]="c.ok === false">
                     {{ c.ok === null ? '—' : c.ok ? 'yes' : 'failed' }}
                   </td>
-                  <td>{{ c.atUtc ? (c.atUtc | date: 'HH:mm:ss') : '—' }}</td>
+                  <td>{{ c.atUtc ? (c.atUtc | rsUtc: 'HH:mm:ss') : '—' }}</td>
                 </tr>
               } @empty {
                 <tr>
@@ -216,7 +217,7 @@ import type { NotebookManifest } from '../../types/governance.types';
                       i.bodySha256 ? i.bodySha256.slice(0, 16) + '…' : '—'
                     }}</code>
                   </td>
-                  <td>{{ i.atUtc ? (i.atUtc | date: 'HH:mm:ss') : '—' }}</td>
+                  <td>{{ i.atUtc ? (i.atUtc | rsUtc: 'HH:mm:ss') : '—' }}</td>
                 </tr>
               } @empty {
                 <tr>

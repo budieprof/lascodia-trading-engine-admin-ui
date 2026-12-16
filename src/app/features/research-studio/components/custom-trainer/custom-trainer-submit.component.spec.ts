@@ -217,7 +217,8 @@ describe('CustomTrainerComponent — submitting a custom trial', () => {
     await type('rs-ct-trainer-version', '2.1');
     await submit();
     http.expectNone(`${RS}/runs/41/custom-trials`);
-    expect(el.textContent).toContain('Fold 1: choose the accepted model import');
+    // Index 1 (the second fold) is missing: shown 1-based like every fold in the studio.
+    expect(el.textContent).toContain('Fold 2: choose the accepted model import');
   });
 
   it('shows the engine refusal in place', async () => {

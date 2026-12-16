@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { HubConnectionState } from '@microsoft/signalr';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -11,10 +12,11 @@ import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 import { ChartCardStubComponent } from '@features/scripting/testing/stubs';
 
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 import type { Component, Type } from '@angular/core';
 
 import { PanelStateComponent } from '../panel-state/panel-state.component';
+import { StudioFoldPipe, StudioRPipe, StudioUtcPipe } from '../studio-pipes';
 import { RunInsightsComponent } from './run-insights.component';
 import { SearchHistoryComponent } from './search-history.component';
 import { SignificancePanelComponent } from './significance-panel.component';
@@ -22,6 +24,7 @@ import { RunResourcesComponent } from './run-resources.component';
 import { ChampionPanelComponent } from './champion-panel.component';
 import { TrialReportComponent } from './trial-report.component';
 import type { ResearchStudyRun, ResearchStudyTrial } from '../../research-studio.types';
+import { realtimeStub } from '../../testing/realtime-stub';
 
 const TRIAL_REPORT_HTML = readFileSync(
   resolve(
@@ -127,7 +130,18 @@ describe('RunInsightsComponent (W5 run insights)', () => {
   const testId = (id: string, root: ParentNode = el) =>
     root.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-  function setup(opts: { readOnly?: boolean; permissions?: string[]; run?: unknown } = {}): void {
+  let hub: ReturnType<typeof realtimeStub>;
+
+  function setup(
+    opts: {
+      readOnly?: boolean;
+      permissions?: string[];
+      run?: unknown;
+      hubState?: HubConnectionState;
+      runs?: unknown[];
+    } = {},
+  ): void {
+    hub = realtimeStub(opts.hubState ?? HubConnectionState.Connected);
     TestBed.configureTestingModule({
       imports: [RunInsightsComponent],
       providers: [
@@ -136,6 +150,7 @@ describe('RunInsightsComponent (W5 run insights)', () => {
         provideRouter([]),
         provideAuthWithPermissions(...(opts.permissions ?? ['studio.read', 'studio.run'])),
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+        hub.provider,
       ],
     });
     // Canvases do not exist in jsdom: the chart card is stubbed (its options are still built and bound).
@@ -150,20 +165,25 @@ describe('RunInsightsComponent (W5 run insights)', () => {
           ...(template ? { template, templateUrl: undefined } : {}),
         } as Component,
       });
-    stub(SearchHistoryComponent, [PanelStateComponent, ChartCardStubComponent]);
+    stub(SearchHistoryComponent, [PanelStateComponent, ChartCardStubComponent, StudioFoldPipe]);
     stub(ChampionPanelComponent, [PanelStateComponent, ChartCardStubComponent]);
     stub(SignificancePanelComponent, [
       NgTemplateOutlet,
       PanelStateComponent,
       ChartCardStubComponent,
     ]);
-    stub(TrialReportComponent, [DatePipe, ChartCardStubComponent], TRIAL_REPORT_HTML);
-    stub(RunResourcesComponent, [DatePipe]);
+    stub(
+      TrialReportComponent,
+      [StudioUtcPipe, StudioFoldPipe, StudioRPipe, ChartCardStubComponent],
+      TRIAL_REPORT_HTML,
+    );
+    stub(RunResourcesComponent, [StudioUtcPipe]);
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(RunInsightsComponent);
     fixture.componentRef.setInput('run', opts.run ?? RUN);
     fixture.componentRef.setInput('trial', TRIAL);
     fixture.componentRef.setInput('readOnly', opts.readOnly ?? false);
+    if (opts.runs) fixture.componentRef.setInput('runs', opts.runs);
     fixture.detectChanges();
     el = fixture.nativeElement as HTMLElement;
   }
@@ -332,6 +352,41 @@ describe('RunInsightsComponent (W5 run insights)', () => {
     http.expectOne(`${BASE}/runs/41/reproductions`).flush(ok([DIVERGED]));
     fixture.detectChanges();
     expect(testId('rs-first-divergence', d)!.textContent).toContain('predictions');
+  });
+
+  it('reproduce: the verdict arrives live from a researchStudioReproduction push (no reload) — review fix', async () => {
+    setup();
+    const d = open('reproduce');
+    http.expectOne(`${BASE}/runs/41/reproductions`).flush(ok([]));
+    fixture.detectChanges();
+    testId('rs-reproduce', d)!.click();
+    http.expectOne(`${BASE}/runs/41/reproduce`).flush(ok(77));
+    await settle();
+    http.expectOne(`${BASE}/runs/41/reproductions`).flush(ok([]));
+    fixture.detectChanges();
+    // Queued, no report yet: a pending card for run #77 and the live note.
+    expect(testId('rs-reproduction-queued', d)!.textContent).toContain('#77');
+    expect(testId('rs-reproduction-watch', d)!.textContent).toContain('Live');
+    // A push about another run is ignored.
+    hub.push('researchStudioReproduction', {
+      sourceRunId: 12,
+      reproductionRunId: 13,
+      status: 'Matched',
+      summary: 'x',
+    });
+    http.expectNone(`${BASE}/runs/41/reproductions`);
+    // The reproduction published its report: one catch-up read, the verdict shows, the pending card goes.
+    hub.push('researchStudioReproduction', {
+      sourceRunId: 41,
+      reproductionRunId: 77,
+      status: 'Diverged',
+      summary: 'Reproduction run 77 of run 41: Diverged',
+    });
+    http.expectOne(`${BASE}/runs/41/reproductions`).flush(ok([DIVERGED]));
+    fixture.detectChanges();
+    expect(testId('rs-reproduction-verdict', d)!.textContent).toContain('Diverged');
+    expect(testId('rs-reproduction-queued', d)).toBeNull();
+    expect(testId('rs-reproduction-watch', d)).toBeNull();
   });
 
   it('reproduce is not offered without studio.run', () => {

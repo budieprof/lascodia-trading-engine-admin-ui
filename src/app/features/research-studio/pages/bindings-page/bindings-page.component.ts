@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -35,10 +34,11 @@ import {
 import { BindingWatchService } from '../../services/binding-watch.service';
 import { StudioDeployApiService } from '../../services/studio-deploy-api.service';
 import type { AliasCheck, BindingRevision, ResearchBinding } from '../../types/deploy.types';
+import { StudioUtcPipe } from '../../components/studio-pipes';
 
 const EMPTY_FORM: BindingFormInput = {
   alias: '',
-  scope: 'org',
+  scope: '',
   strategyId: '',
   trialId: '',
   symbol: '',
@@ -60,7 +60,7 @@ const EMPTY_FORM: BindingFormInput = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
+    StudioUtcPipe,
     FormsModule,
     RouterLink,
     PageHeaderComponent,
@@ -111,7 +111,7 @@ const EMPTY_FORM: BindingFormInput = {
             <button
               type="button"
               class="btn btn-primary"
-              (click)="createOpen.set(!createOpen())"
+              (click)="toggleCreate()"
               [attr.aria-expanded]="createOpen()"
               data-testid="rs-binding-new"
             >
@@ -152,11 +152,15 @@ const EMPTY_FORM: BindingFormInput = {
               <select
                 class="input"
                 [ngModel]="form().scope"
+                data-testid="rs-binding-scope"
                 name="scope"
                 (ngModelChange)="patch({ scope: $event })"
               >
-                <option value="org">Organisation</option>
-                <option value="strategy">One strategy (wins over the organisation's)</option>
+                <option value="" disabled>— choose a scope —</option>
+                <option value="strategy">
+                  One strategy (narrowest; wins over the organisation's)
+                </option>
+                <option value="org">Organisation (every strategy calling the alias)</option>
               </select>
             </label>
             @if (form().scope === 'strategy') {
@@ -321,9 +325,7 @@ const EMPTY_FORM: BindingFormInput = {
                   <td>{{ revText(b.activePaper) }}</td>
                   <td>{{ revText(b.activeLive) }}</td>
                   <td>{{ stagedText(b) }}</td>
-                  <td class="small">
-                    {{ b.createdBy }} · {{ b.createdAtUtc | date: 'd MMM y' : 'UTC' }}
-                  </td>
+                  <td class="small">{{ b.createdBy }} · {{ b.createdAtUtc | rsUtc: 'd MMM y' }}</td>
                 </tr>
               }
             </tbody>
@@ -403,8 +405,7 @@ const EMPTY_FORM: BindingFormInput = {
         >
           {{ ac.valid ? 'Valid: every alias resolves.' : 'Not valid.' }}
           @if (ac.identityKey) {
-            Evidence identity <code>{{ ac.identityKey }}</code
-            >.
+            Evidence identity <code>{{ ac.identityKey }}</code>.
           }
         </p>
         @if (ac.problems.length) {
@@ -495,8 +496,10 @@ export class BindingsPageComponent implements OnInit {
     const q = this.route.snapshot.queryParamMap;
     const b = Number(q.get('binding'));
     if (positiveInt(b)) this.selectedId.set(b);
+    const strategy = q.get('strategy');
+    if (positiveInt(strategy)) this.strategyFilter.set(String(Number(strategy)));
     if (q.get('new') === '1' && this.canBind()) {
-      this.createOpen.set(true);
+      this.openCreate();
       const trial = q.get('trial');
       if (trial) this.patch({ trialId: trial });
     }
@@ -539,6 +542,23 @@ export class BindingsPageComponent implements OnInit {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
+  }
+
+  toggleCreate(): void {
+    if (this.createOpen()) this.createOpen.set(false);
+    else this.openCreate();
+  }
+
+  /**
+   * Opens the form at the narrowest sensible scope: one strategy when a strategy is in context (the list's strategy
+   * filter, or `?strategy=` on the link that opened the page); otherwise no scope, and the person chooses.
+   */
+  openCreate(): void {
+    const f = this.form();
+    const sid = this.strategyFilter().trim();
+    if (!f.scope && positiveInt(sid))
+      this.patch({ scope: 'strategy', strategyId: String(Number(sid)) });
+    this.createOpen.set(true);
   }
 
   patch(p: Partial<BindingFormInput>): void {

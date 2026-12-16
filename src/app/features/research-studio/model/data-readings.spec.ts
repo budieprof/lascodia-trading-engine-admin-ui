@@ -8,6 +8,8 @@ import {
   sessionCompleteness,
   snapshotCoverage,
   snapshotIdentity,
+  snapshotInputs,
+  sourcesPage,
 } from './data-coverage';
 import { isDataCorrected, scenarioPayload, scenarioRows, scenarioText } from './cost-scenarios';
 import {
@@ -22,7 +24,10 @@ import {
 } from './feature-diagnostics';
 import {
   applyInsertions,
+  contextSeriesSentences,
   copiedSentence,
+  copyRefusalText,
+  insertionSteps,
   copyIntoStudyBlocker,
   verifiesRoundTrip,
 } from './feature-copy';
@@ -260,6 +265,67 @@ describe('W4 feature diagnostics readings', () => {
 });
 
 describe('W4 mined-feature copy', () => {
+  it('review fix: replays any number of steps — metadata, native element and one step per context series', () => {
+    const before = '{\n  // keep\n  "dataset": { "contextSeries": [] },\n  "features": {},\n}';
+    // step 1 metadata, 2 native, 3 and 4 one context series each — offsets in the text BEFORE each step
+    const s1 = { step: 1, offset: before.indexOf('{},') + 1, text: '"metadata": {}' };
+    const t1 = applyInsertions(before, [s1])!;
+    const s2 = { step: 2, offset: t1.indexOf('"metadata"'), text: '"native": [], ' };
+    const t2 = applyInsertions(t1, [s2])!;
+    const s3 = {
+      step: 3,
+      offset: t2.indexOf('[]') + 1,
+      text: '{ "id": "usdchf", "symbol": "USDCHF", "timeframe": "H1" }',
+    };
+    const t3 = applyInsertions(t2, [s3])!;
+    const s4 = {
+      step: 4,
+      offset: t3.indexOf('} ]') + 1,
+      text: ', { "id": "gbpusd", "symbol": "GBPUSD", "timeframe": "H1" }',
+    };
+    const after = applyInsertions(t3, [s4])!;
+    const insertions = [s4, s2, s3, s1]; // order on the wire must not matter
+    expect(applyInsertions(before, insertions)).toBe(after);
+    expect(insertionSteps(insertions)).toBe(4);
+    const copied = {
+      studyId: 3,
+      draftVersion: 7,
+      outputName: 'x',
+      translation: 'native',
+      reason: 'cross-asset leaves',
+      verifiedBars: 0,
+      maxRelativeError: null,
+      provenance: {} as never,
+      draftStudyJson: after,
+      draftFeatureSource: '',
+      textPreserving: true,
+      insertions,
+      contextSeriesAdded: [
+        { id: 'usdchf', symbol: 'USDCHF', timeframe: 'H1' },
+        { id: 'gbpusd', symbol: 'GBPUSD', timeframe: 'H1' },
+      ],
+      contextSeriesAlreadyDeclared: ['EURGBP H1'],
+    };
+    expect(verifiesRoundTrip(before, copied)).toBe(true);
+    const sentence = copiedSentence({ id: 732, name: 'xa' }, copied);
+    expect(sentence).toContain('4 insertion(s) in 4 step(s)');
+    expect(sentence).toContain(
+      'Added context series USDCHF H1 (id “usdchf”), GBPUSD H1 (id “gbpusd”)',
+    );
+    expect(sentence).toContain('Already declared, nothing added: EURGBP H1.');
+    expect(contextSeriesSentences({})).toEqual([]); // old answers
+  });
+
+  it('review fix: a refused copy says nothing changed (once)', () => {
+    expect(copyRefusalText('Feature already copied.', 'x')).toBe(
+      'Feature already copied. Nothing was changed.',
+    );
+    expect(copyRefusalText('Cannot copy. Nothing was changed.', 'x')).toBe(
+      'Cannot copy. Nothing was changed.',
+    );
+    expect(copyRefusalText('', 'Not copied.')).toBe('Not copied. Nothing was changed.');
+  });
+
   it('copies into this study only with nothing unsaved — comments and trailing commas are fine (text-preserving)', () => {
     const ok = { readOnly: false, dirty: false, studyJson: '{"a":1}', studyId: 3 };
     expect(copyIntoStudyBlocker(ok)).toBeNull();
@@ -322,5 +388,92 @@ describe('W4 mined-feature copy', () => {
         { ...base, translation: 'native', reason: 'cross-asset leaf' },
       ),
     ).toContain('frozen native feature (cross-asset leaf)');
+  });
+});
+
+describe('usability review 2026-12-16: data sources page and what a run read', () => {
+  const src = (symbol: string): StudyDataSource => ({
+    symbol,
+    assetClass: 'FxMajor',
+    priceBasis: 'bid',
+    source: 'mt5:ea',
+    settlementCurrency: 'USD',
+    calendar: 'fx',
+    timeZone: 'UTC',
+    pipSize: 0.0001,
+    status: null,
+    coverage: null,
+  });
+  const base = { sideInputKinds: [], economicCountries: [], externalDependencies: [] };
+
+  it('shows the engine’s page as sent: its total, its page, from–to', () => {
+    const p = sourcesPage(
+      {
+        ...base,
+        instruments: [src('EURUSD'), src('EURGBP')],
+        pager: { currentPage: 3, itemCountPerPage: 50, totalItemCount: 1234 },
+      },
+      ' eur ',
+      3,
+      50,
+    );
+    expect(p).toMatchObject({
+      page: 3,
+      pages: 25,
+      total: 1234,
+      from: 101,
+      to: 102,
+      search: 'eur',
+      server: true,
+    });
+    expect(p.rows.map((r) => r.symbol)).toEqual(['EURUSD', 'EURGBP']);
+  });
+
+  it('an empty search answer has no rows and no range', () => {
+    const p = sourcesPage(
+      {
+        ...base,
+        instruments: [],
+        pager: { currentPage: 1, itemCountPerPage: 50, totalItemCount: 0 },
+      },
+      'zzz',
+      1,
+      50,
+    );
+    expect(p).toMatchObject({ total: 0, from: 0, to: 0, pages: 0 });
+  });
+
+  it('filters and pages an older engine’s whole list locally', () => {
+    const list = Array.from({ length: 30 }, (_, i) => src(`SYM${String(i).padStart(2, '0')}`));
+    const p = sourcesPage({ ...base, instruments: [...list, src('EURUSD')] }, 'sym', 2, 25);
+    expect(p).toMatchObject({ server: false, total: 30, pages: 2, page: 2, from: 26, to: 30 });
+  });
+
+  it('reads the FEED coverage from `coverage` and also from an older wrapper', () => {
+    expect(snapshotCoverage(snap({ coverage: COV }))?.sessions).toHaveLength(1);
+    // Before 2026-12-16 the API sent the stored wrapper as `coverage`: fresh runs looked "pre per-session".
+    const wrapped = snap({ coverage: { coverage: COV, sideInputs: [], contextExcludedRows: 2 } });
+    expect(snapshotCoverage(wrapped)?.sessions[0].session).toBe('London');
+    expect(snapshotInputs(wrapped)?.contextExcludedRows).toBe(2);
+  });
+
+  it('reads `inputsCoverage`: context coverage per series and the row counts', () => {
+    const s = snap({
+      coverage: COV,
+      inputsCoverage: {
+        sideInputs: [],
+        context: [],
+        contextCoverage: [{ ...COV, symbol: 'USDCHF' }, { nonsense: true }],
+        featureValues: [],
+        contextExcludedRows: 0,
+        costUnavailableRows: 7,
+        providerReads: 1,
+      },
+    });
+    const inp = snapshotInputs(s)!;
+    expect(inp.contextCoverage.map((c) => c.symbol)).toEqual(['USDCHF']);
+    expect(inp.costUnavailableRows).toBe(7);
+    expect(snapshotInputs(snap({ coverage: COV }))).toBeNull();
+    expect(snapshotInputs(snap({ coverage: COV, inputsCoverage: { sideInputs: [] } }))).toBeNull();
   });
 });

@@ -57,7 +57,44 @@ export function copiedSentence(
       ? `translated to Pine and verified on ${c.verifiedBars} bar(s)${c.maxRelativeError != null ? ` (max relative error ${c.maxRelativeError.toExponential(2)})` : ''}`
       : `kept as a frozen native feature${c.reason ? ` (${c.reason})` : ''}`;
   const text = c.textPreserving
-    ? ` ${c.insertions.length} insertion(s) into the saved document; everything else kept byte for byte.`
+    ? ` ${c.insertions.length} insertion(s) in ${insertionSteps(c.insertions)} step(s) into the saved document; everything else kept byte for byte.`
     : '';
-  return `Mined feature #${m.id} ${m.name} copied as output “${c.outputName}”: ${how}. Draft v${c.draftVersion}.${text}`;
+  const context = contextSeriesSentences(c);
+  return `Mined feature #${m.id} ${m.name} copied as output “${c.outputName}”: ${how}. Draft v${c.draftVersion}.${text}${context.length ? ' ' + context.join(' ') : ''}`;
+}
+
+/** How many distinct steps the engine's text-preserving edit took (1 metadata, 2 native, 3… context series). */
+export function insertionSteps(insertions: readonly DraftTextInsertion[]): number {
+  return new Set(insertions.map((i) => i.step)).size;
+}
+
+/**
+ * The context series a copy declared (a native tree reading another symbol) and the ones the draft already had —
+ * one sentence each, so the person sees why the document gained a `dataset.contextSeries` entry.
+ */
+export function contextSeriesSentences(
+  c: Pick<CopiedMinedFeature, 'contextSeriesAdded' | 'contextSeriesAlreadyDeclared'>,
+): string[] {
+  const out: string[] = [];
+  const added = c.contextSeriesAdded ?? [];
+  if (added.length)
+    out.push(
+      `Added context series ${added
+        .map((s) => `${s.symbol} ${s.timeframe} (id “${s.id}”)`)
+        .join(
+          ', ',
+        )} to dataset.contextSeries so the feature can read ${added.length === 1 ? 'it' : 'them'}.`,
+    );
+  const known = c.contextSeriesAlreadyDeclared ?? [];
+  if (known.length) out.push(`Already declared, nothing added: ${known.join(', ')}.`);
+  return out;
+}
+
+/**
+ * The engine's refusal of a copy, made explicit: a copy refused by the engine changed nothing (it is validated before it is
+ * saved), so say so when the engine's own sentence does not.
+ */
+export function copyRefusalText(message: string | null | undefined, fallback: string): string {
+  const m = (message ?? '').trim() || fallback;
+  return /nothing (was|has been) changed/i.test(m) ? m : `${m} Nothing was changed.`;
 }

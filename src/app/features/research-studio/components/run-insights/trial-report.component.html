@@ -65,7 +65,7 @@
             <td class="n">{{ num(rk.icTStat, 2) }}</td>
             <td class="n">{{ pct(rk.icPositiveShare) }}</td>
             <td class="n">{{ num(rk.meanNdcgAt1) }}</td>
-            <td class="n">{{ num(rk.topMinusBottomNetR) }}</td>
+            <td class="n">{{ rk.topMinusBottomNetR | rsR: 3 }}</td>
             <td>[{{ num(rk.topMinusBottomCiLow) }}, {{ num(rk.topMinusBottomCiHigh) }}]</td>
           </tr>
         </tbody>
@@ -90,7 +90,7 @@
         <tbody>
           @for (f of t.folds; track f.fold) {
             <tr>
-              <td class="n">{{ f.fold }}</td>
+              <td class="n">{{ f.fold | rsFold: 'n' }}</td>
               <td class="n">{{ f.n }}</td>
               <td class="n">{{ num(f.trainMean, 5) }}</td>
               <td class="n">{{ num(f.rmse, 5) }}</td>
@@ -150,7 +150,7 @@
                 <td class="n">{{ pct(p.precision) }}</td>
                 <td class="n">{{ pct(p.recall) }}</td>
                 <td class="n">{{ num(p.f1) }}</td>
-                <td class="n">{{ num(p.acceptedNetR, 2) }}</td>
+                <td class="n">{{ p.acceptedNetR | rsR }}</td>
               </tr>
             }
           </tbody>
@@ -217,9 +217,9 @@
                     <td class="n">{{ num(s.regressionMae, 5) }}</td>
                     <td class="n">{{ num(s.regressionBias, 5) }}</td>
                   }
-                  <td class="n">{{ num(s.meanNetR) }}</td>
+                  <td class="n">{{ s.meanNetR | rsR: 3 }}</td>
                   <td class="n">{{ s.accepted }}</td>
-                  <td class="n">{{ num(s.acceptedNetR, 2) }}</td>
+                  <td class="n">{{ s.acceptedNetR | rsR }}</td>
                 }
               </tr>
             }
@@ -279,8 +279,8 @@
           <td class="n">{{ num(rr.meanSpearman) }}</td>
           <td class="n">{{ pct(rr.topHitRate) }}</td>
           <td class="n">{{ num(rr.turnover) }}</td>
-          <td class="n">{{ num(rr.topMeanNetR) }}</td>
-          <td class="n">{{ num(rr.bottomMeanNetR) }}</td>
+          <td class="n">{{ rr.topMeanNetR | rsR: 3 }}</td>
+          <td class="n">{{ rr.bottomMeanNetR | rsR: 3 }}</td>
         </tr>
       </tbody>
     </table>
@@ -313,7 +313,7 @@
               <th scope="row">{{ e.policy }}</th>
               <td class="n">{{ e.opportunities }}</td>
               <td class="n">{{ e.trades }}</td>
-              <td class="n">{{ num(e.netR, 2) }}</td>
+              <td class="n">{{ e.netR | rsR }}</td>
               <td class="n">{{ num(e.expectancy) }}</td>
               <td class="n">{{ num(e.maxDrawdownR, 2) }}</td>
               <td class="n">{{ num(e.turnoverPer100Bars, 2) }}</td>
@@ -351,7 +351,7 @@
               <th scope="row">{{ c.scenario }}</th>
               <td class="n">{{ c.extraPips }}</td>
               <td class="n">{{ c.trades }}</td>
-              <td class="n">{{ num(c.netR, 2) }}</td>
+              <td class="n">{{ c.netR | rsR }}</td>
               <td class="n">{{ num(c.expectancy) }}</td>
               <td class="n">{{ c.rowsWithoutRisk }}</td>
             </tr>
@@ -378,7 +378,7 @@
             <tr>
               <td class="n">{{ d.delayBars }}</td>
               <td class="n">{{ d.trades }}</td>
-              <td class="n">{{ num(d.netR, 2) }}</td>
+              <td class="n">{{ d.netR | rsR }}</td>
               <td class="n">{{ num(d.expectancy) }}</td>
               <td class="n">{{ d.tradesWithoutDelayedLabel }}</td>
             </tr>
@@ -405,9 +405,9 @@
             <tr>
               <td class="n">{{ pct(m.dropShare) }}</td>
               <td class="n">{{ m.draws }}</td>
-              <td class="n">{{ num(m.meanNetR, 2) }}</td>
-              <td class="n">{{ num(m.p05NetR, 2) }}</td>
-              <td class="n">{{ num(m.p95NetR, 2) }}</td>
+              <td class="n">{{ m.meanNetR | rsR }}</td>
+              <td class="n">{{ m.p05NetR | rsR }}</td>
+              <td class="n">{{ m.p95NetR | rsR }}</td>
             </tr>
           }
         </tbody>
@@ -431,7 +431,7 @@
             <tr>
               <td class="n">{{ num(t.threshold, 2) }}</td>
               <td class="n">{{ t.trades }}</td>
-              <td class="n">{{ num(t.netR, 2) }}</td>
+              <td class="n">{{ t.netR | rsR }}</td>
               <td class="n">{{ num(t.expectancy) }}</td>
             </tr>
           }
@@ -478,11 +478,11 @@
         <tbody>
           @for (f of r.decay.folds; track f.fold) {
             <tr>
-              <td class="n">{{ f.fold }}</td>
-              <td>{{ f.testStartUtc | date: 'd MMM y' : 'UTC' }}</td>
+              <td class="n">{{ f.fold | rsFold: 'n' }}</td>
+              <td>{{ f.testStartUtc | rsUtc: 'd MMM y' }}</td>
               <td class="n">{{ f.rows }}</td>
               <td class="n">{{ num(f.brierSkill, 4) }}</td>
-              <td class="n">{{ num(f.netR, 2) }}</td>
+              <td class="n">{{ f.netR | rsR }}</td>
               <td class="n">{{ f.trades }}</td>
             </tr>
           }
@@ -506,8 +506,8 @@
           <tbody>
             @for (w of r.decay.rolling; track w.fromUtc) {
               <tr>
-                <td>{{ w.fromUtc | date: 'd MMM y' : 'UTC' }}</td>
-                <td>{{ w.toUtc | date: 'd MMM y' : 'UTC' }}</td>
+                <td>{{ w.fromUtc | rsUtc: 'd MMM y' }}</td>
+                <td>{{ w.toUtc | rsUtc: 'd MMM y' }}</td>
                 <td class="n">{{ w.rows }}</td>
                 <td class="n">{{ num(w.brierSkill, 4) }}</td>
               </tr>
@@ -522,9 +522,9 @@
     @let b = r.bootstrap;
     <p class="small">
       Block bootstrap of the trade sequence ({{ b.resamples }} resamples, blocks of
-      {{ b.blockTrades }} trades, {{ b.trades }} trades): net R [{{ num(b.netRLow, 2) }},
-      {{ num(b.netRHigh, 2) }}], expectancy [{{ num(b.expectancyLow) }},
-      {{ num(b.expectancyHigh) }}], P(net R ≤ 0) = {{ pct(b.probabilityNetRNotPositive) }}.
+      {{ b.blockTrades }} trades, {{ b.trades }} trades): net R [{{ b.netRLow | rsR }},
+      {{ b.netRHigh | rsR }}], expectancy [{{ num(b.expectancyLow) }}, {{ num(b.expectancyHigh) }}],
+      P(net R ≤ 0) = {{ pct(b.probabilityNetRNotPositive) }}.
     </p>
   </section>
   @for (n of r.notes; track $index) {
@@ -542,8 +542,7 @@
     <p class="muted small">
       Member trial keys:
       @for (k of st.memberTrialKeys; track k) {
-        <code>{{ k.slice(0, 12) }}</code
-        >{{ $last ? '' : ', ' }}
+        <code>{{ k.slice(0, 12) }}</code>{{ $last ? '' : ', ' }}
       }
     </p>
     <div class="scroll" tabindex="0" role="region" aria-label="Stacking folds">
@@ -564,7 +563,7 @@
         <tbody>
           @for (f of st.folds; track f.fold) {
             <tr>
-              <td class="n">{{ f.fold }}</td>
+              <td class="n">{{ f.fold | rsFold: 'n' }}</td>
               <td class="n">{{ f.fitRows }}</td>
               <td class="n">{{ f.innerFolds }}</td>
               <td class="n">{{ f.oofRows }}</td>
@@ -573,8 +572,7 @@
               <td class="n">{{ num(f.metaIntercept) }}</td>
               <td class="small">
                 @for (d of f.memberModelDigests; track $index) {
-                  <code>{{ d.slice(0, 10) }}</code
-                  >{{ $last ? '' : ' ' }}
+                  <code>{{ d.slice(0, 10) }}</code>{{ $last ? '' : ' ' }}
                 }
               </td>
               <td class="small">{{ f.fallback ?? '—' }}</td>

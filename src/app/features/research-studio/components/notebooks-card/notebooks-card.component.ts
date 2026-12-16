@@ -7,10 +7,11 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 
 import { errorText } from '@features/iam/iam.logic';
+import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 
 import { ResearchStudioApiService } from '../../research-studio-api.service';
 import {
@@ -24,9 +25,11 @@ import {
 import type { NotebookSession, RequestedNotebook } from '../../research-studio.types';
 import { NotebookTokenComponent } from '../notebook-token/notebook-token.component';
 import { quotaBlocker, quotaMeters } from '../../model/notebook-logic';
+import { type ConfirmCopy, notebookConfirm } from '../../model/editor-confirm';
 import { failureState } from '../../model/panel-state';
 import { StudioGovernanceApiService } from '../../services/studio-governance-api.service';
 import type { NotebookQuota } from '../../types/governance.types';
+import { StudioUtcPipe } from '../studio-pipes';
 
 const POLL_MS = 5000;
 
@@ -40,8 +43,25 @@ const POLL_MS = 5000;
   selector: 'app-notebooks-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, NotebookTokenComponent],
+  imports: [StudioUtcPipe, FormsModule, NotebookTokenComponent, ConfirmDialogComponent],
   template: `
+    <!-- Starting a session uses quota: asks first (review 2026-12-16). -->
+    <app-confirm-dialog
+      [open]="!!confirmStart()"
+      [title]="confirmStart()?.title ?? ''"
+      [message]="confirmStart()?.message ?? ''"
+      [confirmLabel]="confirmStart()?.confirmLabel ?? 'Start'"
+      (confirm)="startConfirmed()"
+      (cancelled)="confirmStart.set(null)"
+    >
+      @if (confirmStart(); as c) {
+        <ul class="confirm-details">
+          @for (d of c.details; track $index) {
+            <li>{{ d }}</li>
+          }
+        </ul>
+      }
+    </app-confirm-dialog>
     <section class="card p-4 mb-4 nb" aria-label="Notebooks">
       <header class="nb__head">
         <h3>Notebooks</h3>
@@ -57,8 +77,14 @@ const POLL_MS = 5000;
               placeholder="server maximum"
             />
           </label>
-          <button type="button" class="btn btn-primary" [disabled]="starting()" (click)="start()">
-            {{ starting() ? 'Starting…' : 'Start notebook' }}
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="starting()"
+            (click)="start()"
+            data-testid="rs-nb-start"
+          >
+            {{ starting() ? 'Starting…' : 'Start notebook…' }}
           </button>
           <button type="button" class="btn" [disabled]="loading()" (click)="load(); loadQuota()">
             Refresh
@@ -118,8 +144,8 @@ const POLL_MS = 5000;
                   }
                 </td>
                 <td>{{ s.researchStudyId ? '#' + s.researchStudyId : '—' }}</td>
-                <td>{{ s.requestedAtUtc | date: 'd MMM, HH:mm' }}</td>
-                <td>{{ s.expiresAtUtc | date: 'd MMM, HH:mm' }}</td>
+                <td>{{ s.requestedAtUtc | rsUtc: 'd MMM, HH:mm' }}</td>
+                <td>{{ s.expiresAtUtc | rsUtc: 'd MMM, HH:mm' }}</td>
                 <td>
                   @if (canOpen(s)) {
                     <a [href]="s.url" target="_blank" rel="noopener noreferrer">{{ s.url }}</a>
@@ -184,6 +210,14 @@ const POLL_MS = 5000;
       }
       .mins {
         width: 140px;
+      }
+      .confirm-details {
+        margin: 8px 0 0;
+        padding-left: 18px;
+        font-size: 0.85rem;
+        color: var(--text-secondary);
+        display: grid;
+        gap: 4px;
       }
       .muted {
         color: var(--text-tertiary);
@@ -311,6 +345,10 @@ export class NotebooksCardComponent implements OnInit {
     });
   }
 
+  /** The question before a session starts (null: closed). */
+  readonly confirmStart = signal<ConfirmCopy | null>(null);
+  private pendingMinutes: number | null = null;
+
   start(): void {
     const m = parseNotebookMinutes(this.minutes);
     if (!m.ok) {
@@ -319,10 +357,17 @@ export class NotebooksCardComponent implements OnInit {
       );
       return;
     }
+    this.pendingMinutes = m.minutes;
+    this.confirmStart.set(notebookConfirm(null, m.minutes));
+  }
+
+  startConfirmed(): void {
+    this.confirmStart.set(null);
+    const minutes = this.pendingMinutes;
     this.starting.set(true);
     this.error.set(null);
     this.info.set(null);
-    this.api.requestNotebook(m.minutes == null ? {} : { minutes: m.minutes }).subscribe({
+    this.api.requestNotebook(minutes == null ? {} : { minutes }).subscribe({
       next: (r) => {
         this.starting.set(false);
         if (r.status && r.data) {

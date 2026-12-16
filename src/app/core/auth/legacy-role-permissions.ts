@@ -197,3 +197,14 @@ export function permissionsForLegacyRoles(
   }
   return [...out].sort();
 }
+
+/** The ladder roles a person is usually given, in ascending order (EA is a machine role, never named to a person). */
+const LADDER = ['Viewer', 'Trader', 'Analyst', 'Operator', 'Admin'] as const;
+
+/**
+ * The engine's built-in ladder roles whose default bundle holds `key` (lowest first) — for "who normally holds this"
+ * on the no-access page. Organisation roles built from specific keys are not known here; the page says so.
+ */
+export function defaultRolesHolding(key: string): string[] {
+  return LADDER.filter((r) => (BUNDLES[r] ?? []).some((k) => k === key));
+}

@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe, DecimalPipe, PercentPipe } from '@angular/common';
+import { DecimalPipe, PercentPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
@@ -35,6 +35,8 @@ import {
 } from '../../model/panel-state';
 import type { ResearchStudyRevisionSummary } from '../../research-studio.types';
 import type { ExperimentLimits, ResearchSchedule } from '../../types/governance.types';
+import { StudioUtcPipe } from '../studio-pipes';
+import { personText, revisionByIdText } from '../../model/studio-format';
 
 const DAY = 86_400_000;
 
@@ -50,7 +52,7 @@ const DAY = 86_400_000;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
+    StudioUtcPipe,
     DecimalPipe,
     PercentPipe,
     FormsModule,
@@ -254,7 +256,11 @@ const DAY = 86_400_000;
                   <td>
                     {{ s.generator }} {{ s.generatorVersion }}
                     <div class="muted small">
-                      base revision id {{ s.baseRevisionId }} · {{ s.reason }}
+                      base {{ revisionText(s.baseRevisionId) }} · owner
+                      <span [attr.data-testid]="'rs-schedule-owner-' + s.id">{{
+                        personText(s.ownerDisplayName, s.ownerAdminUserId)
+                      }}</span>
+                      · {{ s.reason }}
                     </div>
                   </td>
                   <td>{{ s.cadenceHours }} h</td>
@@ -296,11 +302,11 @@ const DAY = 86_400_000;
                     >{{ s.firings }} / {{ s.maxFirings }}
                   </td>
                   <td>
-                    {{ s.nextDueAtUtc | date: 'd MMM, HH:mm' : 'UTC' }}
+                    {{ s.nextDueAtUtc | rsUtc: 'd MMM, HH:mm' }}
                     <div class="muted small">
-                      ends {{ s.expiresAtUtc | date: 'd MMM y' : 'UTC' }}
+                      ends {{ s.expiresAtUtc | rsUtc: 'd MMM y' }}
                       @if (s.lastFiredAtUtc) {
-                        · last {{ s.lastFiredAtUtc | date: 'd MMM' : 'UTC' }}
+                        · last {{ s.lastFiredAtUtc | rsUtc: 'd MMM' }}
                       }
                     </div>
                   </td>
@@ -361,6 +367,10 @@ export class SchedulesPanelComponent {
 
   readonly studyId = input.required<number>();
   readonly revisions = input<readonly ResearchStudyRevisionSummary[]>([]);
+  readonly personText = personText;
+  revisionText(id: number): string {
+    return revisionByIdText(this.revisions(), id);
+  }
   readonly me = input<number | null>(null);
   readonly isManager = input(false);
   readonly canRun = input(false);

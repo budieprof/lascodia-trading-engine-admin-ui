@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import {
@@ -8,6 +7,7 @@ import {
   resourceRows,
 } from '../../model/models-logic';
 import type { ResearchStudyRun } from '../../research-studio.types';
+import { StudioUtcPipe } from '../studio-pipes';
 
 /**
  * A run's execution record (W10 admission + W11a/c): the admission estimate stored at submission, the resources the
@@ -19,7 +19,7 @@ import type { ResearchStudyRun } from '../../research-studio.types';
   selector: 'app-rs-run-resources',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [StudioUtcPipe],
   styleUrl: '../models-tab/w5-panels.scss',
   template: `
     @if (run(); as r) {
@@ -103,13 +103,13 @@ import type { ResearchStudyRun } from '../../research-studio.types';
                   <th scope="row">{{ a.attempt }}</th>
                   <td>{{ a.cause }}</td>
                   <td>{{ a.workerId }}</td>
-                  <td>{{ a.claimedAtUtc | date: 'd MMM HH:mm:ss' : 'UTC' }}</td>
-                  <td>{{ a.fittingAtUtc ? (a.fittingAtUtc | date: 'HH:mm:ss' : 'UTC') : '—' }}</td>
+                  <td>{{ a.claimedAtUtc | rsUtc: 'd MMM HH:mm:ss' }}</td>
+                  <td>{{ a.fittingAtUtc ? (a.fittingAtUtc | rsUtc: 'HH:mm:ss') : '—' }}</td>
                   <td>
-                    {{ a.publishingAtUtc ? (a.publishingAtUtc | date: 'HH:mm:ss' : 'UTC') : '—' }}
+                    {{ a.publishingAtUtc ? (a.publishingAtUtc | rsUtc: 'HH:mm:ss') : '—' }}
                   </td>
                   <td>
-                    {{ a.endedAtUtc ? (a.endedAtUtc | date: 'd MMM HH:mm:ss' : 'UTC') : 'running' }}
+                    {{ a.endedAtUtc ? (a.endedAtUtc | rsUtc: 'd MMM HH:mm:ss') : 'running' }}
                   </td>
                   <td>{{ a.heartbeats }}</td>
                   <td>{{ a.fitsExecuted ?? '—' }} / {{ a.fitsReused ?? '—' }}</td>

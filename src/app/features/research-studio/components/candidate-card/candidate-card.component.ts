@@ -1,8 +1,9 @@
-import { DatePipe, JsonPipe } from '@angular/common';
+import { JsonPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import { numText, shortHash } from '../../model/binding-logic';
 import type { ResearchCandidate } from '../../types/deploy.types';
+import { StudioUtcPipe } from '../studio-pipes';
 
 /**
  * A promotion candidate's record (`POST candidates` / `GET candidates/{id}`): what the frozen release is, what it was
@@ -13,7 +14,7 @@ import type { ResearchCandidate } from '../../types/deploy.types';
   selector: 'app-rs-candidate-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, JsonPipe],
+  imports: [StudioUtcPipe, JsonPipe],
   styleUrl: '../deploy-shared/deploy.styles.scss',
   template: `
     @let c = candidate();
@@ -67,9 +68,9 @@ import type { ResearchCandidate } from '../../types/deploy.types';
         @if (c.protocol; as p) {
           <dt>Protocol</dt>
           <dd>
-            fit from {{ p.fitStartUtc | date: 'd MMM y' : 'UTC' }}, calibration from
-            {{ p.calibrationStartUtc | date: 'd MMM y' : 'UTC' }}, trained through
-            {{ p.trainingCutoffUtc | date: 'd MMM y' : 'UTC' }} ({{ p.fitRows }} fit /
+            fit from {{ p.fitStartUtc | rsUtc: 'd MMM y' }}, calibration from
+            {{ p.calibrationStartUtc | rsUtc: 'd MMM y' }}, trained through
+            {{ p.trainingCutoffUtc | rsUtc: 'd MMM y' }} ({{ p.fitRows }} fit /
             {{ p.calibrationRows }} calibration rows, seed {{ p.seed }}); {{ p.cutoffRule }}
           </dd>
         }

@@ -172,6 +172,33 @@ export interface ResearchReproductionReport {
   sameWorkerProcess: boolean;
   createdAtUtc: string;
   report: ReproductionReport | null;
+  /**
+   * Review fix (2026-12-16): `source` (the asked run is the one reproduced) or `reproduction` (the asked run IS the
+   * reproduction). Absent on older answers (= source).
+   */
+  role?: 'source' | 'reproduction' | string;
+  /** The reproduction run's status (Queued / Running / Completed / Failed / Cancelled). */
+  reproductionRunState?: string | null;
+  /** Why a reproduction run produced no report (its failure), when `status` is `NotProduced`. */
+  errorMessage?: string | null;
+}
+
+/** Realtime `researchStudioReproduction` (engine `ResearchStudioReproductionEvent`): a tickle, the report is re-read. */
+export interface ResearchStudioReproductionEvent {
+  id?: string;
+  tenantId?: number;
+  eventId?: number;
+  dedupeKey?: string;
+  kind?: string;
+  studyId: number | null;
+  reproductionRunId: number | null;
+  sourceRunId: number | null;
+  status: string | null;
+  firstDivergenceStage: string | null;
+  rowsCompared: number | null;
+  rowsMatched: number | null;
+  atUtc?: string;
+  summary: string;
 }
 
 export interface ReproduceRequest {

@@ -182,6 +182,14 @@ export interface UsabilityTaskReport {
   mistakes: number;
   assists: number;
   notes: string[];
+  /** Review fix (2026-12-16): the moderator's abandonment mark, when the task was abandoned. */
+  abandonedAtUtc?: string | null;
+  /**
+   * What `elapsedSeconds` runs until: `completed` (start → completion), `abandoned` (start → the abandonment mark) or
+   * `sessionEnded` (an open task of an ended session: start → session end); null while the task is open. Absent on
+   * old answers (they timed completed tasks only).
+   */
+  elapsedUntil?: 'completed' | 'abandoned' | 'sessionEnded' | string | null;
 }
 
 export interface UsabilitySessionReport {

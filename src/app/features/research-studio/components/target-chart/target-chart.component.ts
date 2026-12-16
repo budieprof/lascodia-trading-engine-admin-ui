@@ -7,7 +7,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { NgxEchartsDirective } from 'ngx-echarts';
 import type { ECharts } from 'echarts';
 
@@ -16,7 +16,8 @@ import { ThemeService } from '@core/theme/theme.service';
 import type { StudyPreview } from '../../research-studio.types';
 import type { BarInspection } from '../../model/bar-inspector';
 import { OUTCOME_SYMBOLS, sampleIndexes, targetChartOptions } from '../../model/studio-charts';
-import { fmt, signed } from '../../research-studio.logic';
+import { fmt } from '../../research-studio.logic';
+import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
 
 /**
  * The interactive target chart (plan §1 "interactive target chart"): BID candles with every bar's outcome, the
@@ -28,7 +29,7 @@ import { fmt, signed } from '../../research-studio.logic';
   selector: 'app-rs-target-chart',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgxEchartsDirective, DatePipe],
+  imports: [NgxEchartsDirective, StudioUtcPipe, StudioRPipe],
   template: `
     <div
       class="chart"
@@ -88,13 +89,13 @@ import { fmt, signed } from '../../research-studio.logic';
           <tbody>
             @for (i of rows(); track i) {
               <tr [class.sel]="i === selected()">
-                <th scope="row">{{ preview().times[i] | date: 'd MMM y, HH:mm' : 'UTC' }}</th>
+                <th scope="row">{{ preview().times[i] | rsUtc: 'd MMM y, HH:mm' }}</th>
                 <td>{{ fmt(preview().open[i], 5) }}</td>
                 <td>{{ fmt(preview().high[i], 5) }}</td>
                 <td>{{ fmt(preview().low[i], 5) }}</td>
                 <td>{{ fmt(preview().close[i], 5) }}</td>
                 <td>{{ preview().outcomes[i] ?? '—' }}</td>
-                <td>{{ signed(preview().netR[i], 2) }}</td>
+                <td>{{ preview().netR[i] | rsR }}</td>
                 @for (f of features(); track f) {
                   <td>{{ fmt(preview().features[f]?.[i] ?? null, 5) }}</td>
                 }
@@ -185,7 +186,6 @@ export class TargetChartComponent {
   private readonly themeService = inject(ThemeService);
   readonly helpId = `rs-target-help-${++TargetChartComponent.seq}`;
   readonly fmt = fmt;
-  readonly signed = signed;
   readonly outcomeKeys = Object.keys(OUTCOME_SYMBOLS);
 
   readonly preview = input.required<StudyPreview>();

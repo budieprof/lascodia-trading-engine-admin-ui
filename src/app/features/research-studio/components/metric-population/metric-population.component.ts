@@ -4,6 +4,7 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 
 import { type MetricPopulation, fractionText } from '../../model/metric-population';
 import { fmt } from '../../research-studio.logic';
+import { StudioFoldPipe } from '../studio-pipes';
 
 /**
  * "Clicking a metric shows the population, exclusions, numerator and denominator" (plan §1). A dialog (focus moves
@@ -13,7 +14,7 @@ import { fmt } from '../../research-studio.logic';
   selector: 'app-rs-metric-population',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ModalA11yDirective],
+  imports: [ModalA11yDirective, StudioFoldPipe],
   template: `
     @let m = metric();
     <div class="backdrop" (click)="closed.emit()" aria-hidden="true"></div>
@@ -42,8 +43,8 @@ import { fmt } from '../../research-studio.logic';
       <p>{{ m.definition }}</p>
       @if (fraction(); as f) {
         <p class="frac">
-          <span>{{ m.numerator?.label }}</span> ÷ <span>{{ m.denominator?.label }}</span
-          ><br /><code>{{ f }}</code>
+          <span>{{ m.numerator?.label }}</span> ÷
+          <span>{{ m.denominator?.label }}</span><br /><code>{{ f }}</code>
         </p>
       } @else if (m.numerator) {
         <p class="frac">
@@ -96,7 +97,7 @@ import { fmt } from '../../research-studio.logic';
           <tbody>
             @for (f of m.perFold; track f.fold) {
               <tr>
-                <td>{{ f.fold }}</td>
+                <td>{{ f.fold | rsFold: 'n' }}</td>
                 <td>{{ f.n }}</td>
                 <td>{{ fmtNum(f.value) }}</td>
               </tr>

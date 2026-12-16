@@ -10,10 +10,10 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import type { Subscription } from 'rxjs';
 
-import type { ResearchStudyTrial } from '../../research-studio.types';
+import type { ResearchStudyRevisionSummary, ResearchStudyTrial } from '../../research-studio.types';
 import { StudioModelsApiService } from '../../services/studio-models-api.service';
 import {
   EXAMPLE_PARTITIONS,
@@ -38,6 +38,9 @@ import {
   verificationBadge,
   verificationChecks,
 } from '../../model/trial-examples';
+import { StudioFoldPipe, StudioRPipe, StudioUtcPipe } from '../studio-pipes';
+import { TIMEFRAME_MS } from '../../model/bar-inspector';
+import { barOpenOf, resolvedText } from '../../model/studio-format';
 
 /** Where a row leads: its out-of-sample prediction (test rows) or its bar. */
 export interface ExampleRowLink {
@@ -60,7 +63,7 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
   selector: 'app-rs-trial-examples',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [StudioUtcPipe, StudioFoldPipe, StudioRPipe],
   template: `
     <section
       class="mt"
@@ -89,7 +92,7 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
                 <option value="">first</option>
               }
               @for (f of folds(); track f) {
-                <option [value]="f" [selected]="f === data()?.fold">Fold {{ f }}</option>
+                <option [value]="f" [selected]="f === data()?.fold">{{ f | rsFold }}</option>
               }
             </select>
           </label>
@@ -162,23 +165,22 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
                   {{ c.detail }}
                 </li>
               }
-              <li>
-                Rebuilt {{ d.verification.rebuiltAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC
-              </li>
+              <li>Rebuilt {{ d.verification.rebuiltAtUtc | rsUtc: 'd MMM y, HH:mm' }}</li>
             </ul>
           </details>
           <dl class="kv" data-testid="rs-ex-summary">
             <dt>Run</dt>
             <dd>
-              #{{ d.runId }} ({{ d.runKind }}) · revision #{{ d.revisionId }} · {{ d.featureSet }} ×
+              #{{ d.runId }} ({{ d.runKind }}) ·
+              <span data-testid="rs-ex-revision">{{ revisionText() }}</span> · {{ d.featureSet }} ×
               {{ d.learnerId }} ({{ d.learnerType }})
             </dd>
             <dt>Window</dt>
             <dd>
-              fit {{ d.window.fitStartUtc | date: 'd MMM y' : 'UTC' }} · calibration
-              {{ d.window.calibrationStartUtc | date: 'd MMM y' : 'UTC' }} · test
-              {{ d.window.testStartUtc | date: 'd MMM y' : 'UTC' }} →
-              {{ d.window.testEndUtc | date: 'd MMM y' : 'UTC' }}
+              fit {{ d.window.fitStartUtc | rsUtc: 'd MMM y' }} · calibration
+              {{ d.window.calibrationStartUtc | rsUtc: 'd MMM y' }} · test
+              {{ d.window.testStartUtc | rsUtc: 'd MMM y' }} →
+              {{ d.window.testEndUtc | rsUtc: 'd MMM y' }}
             </dd>
             <dt>Target</dt>
             <dd>
@@ -201,7 +203,7 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
             <dd>{{ d.preprocessing ?? 'none' }}</dd>
             <dt>Partition rows</dt>
             <dd>
-              {{ d.partitionRows }} {{ partitionLabel(d.partition) }} rows in fold {{ d.fold }}
+              {{ d.partitionRows }} {{ partitionLabel(d.partition) }} rows in {{ d.fold | rsFold }}
             </dd>
             <dt>Exclusions</dt>
             <dd>
@@ -232,9 +234,9 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
                   {{
                     partitionLabel(d.partition)
                   }}
-                  rows of fold
+                  rows of
                   {{
-                    d.fold
+                    d.fold | rsFold
                   }}{{
                     d.excluded ? ' excluded by the planner' : ''
                   }}
@@ -266,7 +268,7 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
                     }
                     <th scope="col">Outcome</th>
                     <th scope="col">Net R</th>
-                    <th scope="col">Resolved (UTC)</th>
+                    <th scope="col">Resolved (UTC; the resolving bar's open → close)</th>
                     @if (d.excluded) {
                       <th scope="col">Excluded because</th>
                     }
@@ -290,7 +292,7 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
                           #{{ r.rowId }}
                         </button>
                       </th>
-                      <td>{{ r.decisionTimeUtc | date: 'd MMM y HH:mm' : 'UTC' }}</td>
+                      <td>{{ r.decisionTimeUtc | rsUtc: 'd MMM y HH:mm' : false }}</td>
                       @if (multiSymbol()) {
                         <td>{{ r.symbol }}</td>
                       }
@@ -314,11 +316,9 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
                         <td>{{ r.targetValue ?? '—' }}</td>
                       }
                       <td>{{ r.outcome }}</td>
-                      <td>{{ r.netR ?? '—' }}</td>
-                      <td>
-                        {{
-                          r.resolveTimeUtc ? (r.resolveTimeUtc | date: 'd MMM HH:mm' : 'UTC') : '—'
-                        }}
+                      <td>{{ r.netR | rsR }}</td>
+                      <td [attr.data-testid]="'rs-ex-resolved-' + r.rowId">
+                        {{ resolvedOf(r) }}
                       </td>
                       @if (d.excluded) {
                         <td [attr.data-testid]="'rs-ex-reason-' + r.rowId">
@@ -374,9 +374,9 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
           } @else {
             <p class="muted small" role="status" data-testid="rs-ex-empty">
               @if (d.excluded) {
-                The planner excluded no rows from this partition of fold {{ d.fold }}.
+                The planner excluded no rows from this partition of {{ d.fold | rsFold }}.
               } @else {
-                Fold {{ d.fold }} has no {{ partitionLabel(d.partition) }} rows.
+                {{ d.fold | rsFold }} has no {{ partitionLabel(d.partition) }} rows.
               }
             </p>
           }
@@ -525,6 +525,16 @@ export class TrialExamplesComponent {
   private readonly api = inject(StudioModelsApiService);
 
   readonly trial = input.required<ResearchStudyTrial>();
+  /**
+   * The study's revisions (the page already has them): the examples DTO names its revision by id only
+   * (`revisionId`), so the revision NUMBER people see everywhere else is looked up here.
+   */
+  readonly revisions = input<readonly ResearchStudyRevisionSummary[]>([]);
+  /**
+   * The study's timeframe: the DTO's `resolveTimeUtc` is the CLOSE of the resolving bar, and its open (what the bar
+   * inspector shows first) is that close minus one bar.
+   */
+  readonly timeframe = input<string | null>(null);
   /** A row → its prediction (test rows) or its bar. */
   readonly openRow = output<ExampleRowLink>();
 
@@ -533,6 +543,17 @@ export class TrialExamplesComponent {
   readonly columnHeader = columnHeader;
   readonly columnTitle = columnTitle;
   readonly exclusionText = exclusionText;
+
+  /** The same sentence as the bar inspector: the resolving bar's open → its close (= `resolveTimeUtc`), UTC. */
+  resolvedOf(r: TrialExampleRow): string {
+    if (!r.resolveTimeUtc) return '—';
+    // The engine's own open of the resolving bar; derived from the close and the bar length only for an old answer.
+    const open =
+      r.resolveBarOpenUtc !== undefined
+        ? r.resolveBarOpenUtc
+        : barOpenOf(r.resolveTimeUtc, this.barMs());
+    return resolvedText(open, r.resolveTimeUtc);
+  }
 
   readonly fold = signal<number | null>(null);
   readonly partition = signal<ExamplePartition>('fit');
@@ -547,6 +568,21 @@ export class TrialExamplesComponent {
 
   readonly ensemble = computed(() => isEnsembleTrialKey(this.trial().key));
   readonly folds = computed(() => this.data()?.folds ?? []);
+  /** "revision 2 (id #3)" — the number from the study's revisions; the id alone, said so, when it is not listed. */
+  readonly revisionText = computed(() => {
+    const d = this.data();
+    if (!d) return '';
+    if (d.revisionNumber != null) return `revision ${d.revisionNumber}`;
+    // Old answers name the revision by id only: look the number up in the study's revisions.
+    const rev = this.revisions().find((r) => r.id === d.revisionId);
+    return rev
+      ? `revision ${rev.revisionNumber}`
+      : `revision id #${d.revisionId} (its number is not in this study's revision list)`;
+  });
+  private readonly barMs = computed(() => {
+    const tf = this.timeframe();
+    return tf ? (TIMEFRAME_MS[tf] ?? null) : null;
+  });
   readonly foldValue = computed(() => String(this.fold() ?? this.data()?.fold ?? ''));
   readonly columns = computed(() => orderedColumns(this.data()?.columns ?? []));
   readonly multiSymbol = computed(

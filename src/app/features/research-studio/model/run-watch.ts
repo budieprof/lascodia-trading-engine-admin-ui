@@ -6,6 +6,7 @@
  */
 import type { ResearchStudyRun, ResearchStudyTrial, StageHashes } from '../research-studio.types';
 import { isTerminal } from '../research-studio.logic';
+import { engineUtcMs } from './studio-format';
 
 export const STAGE_ORDER: readonly (keyof StageHashes)[] = [
   'dataset',
@@ -131,7 +132,7 @@ export function remainingEstimate(
   const left = Math.max(0, run.progressTotal - run.progressDone);
   let perFit = secondsPerFit;
   if (run.startedAtUtc && run.progressDone > 0)
-    perFit = (now - Date.parse(run.startedAtUtc)) / 1000 / run.progressDone;
+    perFit = (now - (engineUtcMs(run.startedAtUtc) ?? NaN)) / 1000 / run.progressDone;
   if (perFit == null || !Number.isFinite(perFit)) return null;
   const s = left * perFit;
   if (s < 60) return `about ${Math.max(1, Math.round(s))} s`;

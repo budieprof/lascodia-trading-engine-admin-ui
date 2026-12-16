@@ -241,6 +241,51 @@ describe('MinedFeaturesComponent (W4 copy as draft)', () => {
     expect(replaced).toHaveLength(0);
   });
 
+  it('review fix: says which context series the copy declared (step 3) and proves the round trip', async () => {
+    const before = '{\n  "dataset": { "contextSeries": [] },\n}';
+    setup({ studyJson: before });
+    await list();
+    (q('rs-mf-copy-12') as HTMLButtonElement).click();
+    const s1 = { step: 1, offset: before.indexOf('\n}'), text: '\n  "features": {},' };
+    const t1 = before.slice(0, s1.offset) + s1.text + before.slice(s1.offset);
+    const s3 = {
+      step: 3,
+      offset: t1.indexOf('[]') + 1,
+      text: '{ "id": "usdchf", "symbol": "USDCHF", "timeframe": "H1" }',
+    };
+    const after = t1.slice(0, s3.offset) + s3.text + t1.slice(s3.offset);
+    req('/mined-features/12/copy-as-draft', 'POST').flush(
+      ok({
+        ...COPIED,
+        translation: 'native',
+        draftStudyJson: after,
+        textPreserving: true,
+        insertions: [s3, s1],
+        contextSeriesAdded: [{ id: 'usdchf', symbol: 'USDCHF', timeframe: 'H1' }],
+        contextSeriesAlreadyDeclared: [],
+      }),
+    );
+    await render();
+    const text = q('rs-mf-result')!.textContent!;
+    expect(text).toContain('Added context series USDCHF H1');
+    expect(text).toContain('so the feature can read it');
+    expect(text).not.toContain('adopted');
+    expect(replaced[0]).toContain('USDCHF H1');
+  });
+
+  it('review fix: copying the same feature twice shows the engine’s refusal — nothing changed', async () => {
+    setup();
+    await list();
+    (q('rs-mf-copy-12') as HTMLButtonElement).click();
+    req('/mined-features/12/copy-as-draft', 'POST').flush(
+      fail('Mined feature #12 is already in this draft (output “sma10_close”).', '-11'),
+    );
+    await render();
+    expect(q('rs-mf-refusal')!.textContent).toContain('already in this draft');
+    expect(q('rs-mf-refusal')!.textContent).toContain('Nothing was changed.');
+    expect(replaced).toHaveLength(0);
+  });
+
   it('copies as a new study and opens it in the Feature studio', async () => {
     setup();
     const router = TestBed.inject(Router);

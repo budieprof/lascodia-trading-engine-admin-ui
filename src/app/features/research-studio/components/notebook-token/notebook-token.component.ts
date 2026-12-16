@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
 
 import type { RequestedNotebook } from '../../research-studio.types';
+import { StudioUtcPipe } from '../studio-pipes';
 
 /**
  * The one-time answer of a notebook request: the access token and (when the server has a notebook gateway) the full
@@ -11,14 +11,14 @@ import type { RequestedNotebook } from '../../research-studio.types';
   selector: 'app-notebook-token',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [StudioUtcPipe],
   template: `
     @let n = notebook();
     <div class="once" role="group" aria-label="Notebook access token">
       <p class="once__warn">
         <strong>Shown once.</strong> Copy the access token now — the engine keeps only its hash and
         cannot show it again. Anyone with it can open notebook #{{ n.id }} until it ends ({{
-          n.expiresAtUtc | date: 'd MMM y, HH:mm'
+          n.expiresAtUtc | rsUtc: 'd MMM y, HH:mm'
         }}).
       </p>
       <div class="row">

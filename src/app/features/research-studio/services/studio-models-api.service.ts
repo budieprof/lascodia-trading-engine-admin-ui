@@ -12,7 +12,12 @@ import type {
   SignificanceReport,
   StudioCapabilitiesW5,
 } from '../types/models.types';
-import type { TrialExamples, TrialExamplesQuery } from '../types/examples.types';
+import type {
+  TrialDecision,
+  TrialDecisionQuery,
+  TrialExamples,
+  TrialExamplesQuery,
+} from '../types/examples.types';
 import { STUDIO_BASE } from './studio-http.service';
 
 const BASE = STUDIO_BASE;
@@ -52,6 +57,25 @@ export class StudioModelsApiService {
   champion(trialId: number, symbol?: string | null): Observable<ResponseData<ChampionComparison>> {
     const q = symbol ? `?symbol=${encodeURIComponent(symbol)}` : '';
     return this.api.get(`${BASE}/trials/${trialId}/champion${q}`, { silent: true });
+  }
+
+  /**
+   * Review fix (2026-12-16): one decision of a run (development or final evaluation) as the run saw it — bars around it,
+   * the model's own feature values, the engine trace, fold roles and the stored prediction. Same access, rights and holdout
+   * seal as the training examples; a command (each read is a `data.decisionInspected` history event).
+   */
+  trialDecision(
+    trialId: number,
+    decisionIndex: number,
+    q: TrialDecisionQuery = {},
+  ): Observable<ResponseData<TrialDecision>> {
+    const p: string[] = [];
+    if (q.barsBefore != null) p.push(`barsBefore=${q.barsBefore}`);
+    if (q.barsAfter != null) p.push(`barsAfter=${q.barsAfter}`);
+    return this.api.get(
+      `${BASE}/trials/${trialId}/decisions/${decisionIndex}${p.length ? '?' + p.join('&') : ''}`,
+      { silent: true },
+    );
   }
 
   /**

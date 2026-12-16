@@ -355,7 +355,9 @@ export const routes: Routes = [
         canActivate: [canAccessPath('research-studio')],
         data: { breadcrumb: 'Research Studio' },
         loadChildren: () =>
-          import('@features/research-studio/research-studio.routes').then((m) => m.RESEARCH_STUDIO_ROUTES),
+          import('@features/research-studio/research-studio.routes').then(
+            (m) => m.RESEARCH_STUDIO_ROUTES,
+          ),
       },
       {
         path: 'ml-models',
@@ -800,6 +802,16 @@ export const routes: Routes = [
         loadChildren: () =>
           import('@features/scripting/pine-chart-lab/pine-chart-lab.routes').then(
             (m) => m.PINE_CHART_LAB_ROUTES,
+          ),
+      },
+      {
+        // A route guard's refusal (core/auth/can-access.guard.ts): names the permission the page needs. No guard —
+        // any signed-in person may be told why a page is closed to them.
+        path: 'no-access',
+        data: { breadcrumb: 'No access' },
+        loadComponent: () =>
+          import('@core/auth/no-access/no-access-page.component').then(
+            (m) => m.NoAccessPageComponent,
           ),
       },
       { path: '**', redirectTo: 'dashboard' },

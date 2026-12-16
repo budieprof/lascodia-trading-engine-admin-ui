@@ -7,6 +7,7 @@
 import type { Pager } from '@core/api/api.types';
 
 import type { FoldExclusions } from '../research-studio.types';
+import type { TargetTrace } from './data.types';
 
 export type ExamplePartition = 'fit' | 'calibration' | 'test';
 export const EXAMPLE_PARTITIONS: readonly ExamplePartition[] = ['fit', 'calibration', 'test'];
@@ -88,7 +89,10 @@ export interface TrialExampleRow {
   fitTarget: number | null;
   netR: number | null;
   outcome: string;
+  /** The CLOSE of the resolving bar (intrabar: the resolving minute's close) = the trace's `finalObservationUtc`. */
   resolveTimeUtc: string | null;
+  /** Review fix: the OPEN of the resolving bar (= the target preview's `resolveBarOpenUtc`); absent on old answers. */
+  resolveBarOpenUtc?: string | null;
   /** Always null: Studio fits are unweighted (`sampleWeighting` says so). */
   sampleWeight: number | null;
   /** Only when reading excluded rows: `fitPurged | calibrationPurged | calibrationEmbargoed | testEmbargoed | unlabelled | cohortSplit`. */
@@ -100,6 +104,8 @@ export interface TrialExamples {
   runId: number;
   studyId: number;
   revisionId: number;
+  /** Review fix: the revision NUMBER people see; absent on old answers (then looked up in the study's revisions). */
+  revisionNumber?: number | null;
   trialKey: string;
   featureSet: string;
   learnerId: string;
@@ -130,4 +136,92 @@ export interface TrialExamplesQuery {
   excluded: boolean;
   currentPage: number;
   itemCountPerPage: number;
+}
+
+// ── One run decision (review fix 2026-12-16: GET trials/{id}/decisions/{decisionIndex}) ─────────────────────────────
+
+/**
+ * The bar inspector for ANY decision of a run the caller may see — development or final evaluation — rebuilt from the run's
+ * frozen revision by the same machinery as the training examples (same access, rights, holdout seal, proofs). The feature
+ * values are the numbers the MODEL saw (never a draft preview's). Each read is a `data.decisionInspected` history event.
+ */
+export interface TrialDecisionBar {
+  openUtc: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
+
+export interface TrialDecisionFeature {
+  name: string;
+  /** null = na, or withheld from this caller (`withheld`). */
+  value: number | null;
+  withheld: boolean;
+  withheldReason: string | null;
+  sets: string[];
+}
+
+export type TrialDecisionFoldRole = 'fit' | 'calibration' | 'test' | 'excluded' | 'outside';
+
+export interface TrialDecisionFold {
+  fold: number;
+  role: TrialDecisionFoldRole | string;
+  exclusionReason: string | null;
+}
+
+export interface TrialDecisionPrediction {
+  fold: number;
+  raw: number;
+  calibrated: number;
+  threshold: number;
+  /** `take` | `skip` | `abstain`. */
+  decision: string;
+  label: number | null;
+  outcome: string;
+  netR: number;
+  target: number | null;
+}
+
+export interface TrialDecisionVerification {
+  method: string;
+  foldRowDigestsMatched: boolean;
+  dataSnapshotsMatched: boolean;
+  runtimeMatched: boolean;
+  predictionRescored: boolean;
+  fromCache: boolean;
+  rebuiltAtUtc: string;
+}
+
+export interface TrialDecision {
+  trialId: number;
+  trialKey: string;
+  runId: number;
+  /** `Development` | `FinalEvaluation`. */
+  runKind: string;
+  studyId: number;
+  revisionId: number;
+  revisionNumber: number;
+  symbol: string;
+  timeframe: string;
+  decisionIndex: number;
+  decisionTimeUtc: string;
+  barOpenUtc: string;
+  bars: TrialDecisionBar[];
+  decisionBarPosition: number;
+  barsNote: string | null;
+  barsWithheldReason: string | null;
+  features: TrialDecisionFeature[];
+  trace: TargetTrace | null;
+  traceMatchesRunLabel: boolean | null;
+  traceNote: string | null;
+  folds: TrialDecisionFold[];
+  prediction: TrialDecisionPrediction | null;
+  predictionReason: string | null;
+  verification: TrialDecisionVerification;
+}
+
+export interface TrialDecisionQuery {
+  barsBefore?: number | null;
+  barsAfter?: number | null;
 }

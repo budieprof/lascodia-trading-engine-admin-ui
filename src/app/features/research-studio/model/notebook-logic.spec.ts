@@ -213,7 +213,7 @@ describe('custom trainers', () => {
       folds: { 0: 11, 1: 12 },
       problem: null,
     });
-    expect(foldModelMap([{ fold: 0, importId: '' }]).problem).toMatch(/Fold 0/);
+    expect(foldModelMap([{ fold: 0, importId: '' }]).problem).toMatch(/^Fold 1:/);
     expect(foldModelMap([]).problem).toMatch(/no folds/);
   });
 

@@ -9,13 +9,19 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 
 import { AuthService } from '@core/auth/auth.service';
 
+import { of } from 'rxjs';
+import { catchError, map, switchMap } from 'rxjs/operators';
+
+import { ResearchStudioApiService } from '../../research-studio-api.service';
+import type { ResearchRelease } from '../../research-studio.types';
 import {
   OUTCOME_TEXT,
+  evidenceProblemText,
   positiveInt,
   qualificationOutcome,
   writeErrorResult,
@@ -32,6 +38,7 @@ import type {
 } from '../../types/deploy.types';
 import { QualificationRecordComponent } from '../qualification-record/qualification-record.component';
 import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component';
+import { StudioUtcPipe } from '../studio-pipes';
 
 /**
  * Qualify a release into a binding (`POST bindings/{id}/qualify`, `studio.release`): release, phase (Paper → shadow
@@ -44,7 +51,7 @@ import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component'
   selector: 'app-rs-qualify-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, ReasonDialogComponent, QualificationRecordComponent],
+  imports: [StudioUtcPipe, FormsModule, ReasonDialogComponent, QualificationRecordComponent],
   styleUrl: '../deploy-shared/deploy.styles.scss',
   template: `
     @if (canRelease()) {
@@ -137,13 +144,19 @@ import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component'
               ? 'The evidence gates would pass now'
               : 'The evidence gates would refuse now'
           }}</strong>
-          · {{ pv.phase }}, release #{{ pv.releaseId }}, evaluated
-          {{ pv.evaluatedAtUtc | date: 'd MMM HH:mm' : 'UTC' }} UTC. The contract and lifecycle
+          · {{ pv.phase }}, release #{{ pv.releaseId }}
+          @if (releaseLine(pv); as rl) {
+            <span data-testid="rs-evidence-release">({{ rl }})</span>
+          }
+          , evaluated {{ pv.evaluatedAtUtc | rsUtc: 'd MMM HH:mm' }}. The contract and lifecycle
           checks run only on qualify.
+          @if (decisionsText(pv); as dt) {
+            <p class="small" data-testid="rs-evidence-decisions">{{ dt }}</p>
+          }
           @if (pv.problems.length) {
             <ul class="list" data-testid="rs-evidence-problems">
               @for (p of pv.problems; track $index) {
-                <li>{{ p }}</li>
+                <li>{{ problemText(p, pv) }}</li>
               }
             </ul>
           }
@@ -186,6 +199,7 @@ import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component'
 })
 export class QualifyPanelComponent {
   private readonly api = inject(StudioDeployApiService);
+  private readonly studio = inject(ResearchStudioApiService);
   private readonly auth = inject(AuthService);
 
   readonly binding = input<ResearchBinding | null>(null);
@@ -202,14 +216,26 @@ export class QualifyPanelComponent {
   readonly policy = signal<'Auto' | 'HoldForReview'>('Auto');
   readonly previewing = signal(false);
   readonly preview = signal<BindingEvidencePreview | null>(null);
+  /**
+   * The release the preview is about. The engine's preview names its trial and bundle itself (review fix); only an OLD
+   * answer without them falls back to `GET releases/{id}` (null when that read fails — then the record says
+   * "not reported", never "#").
+   */
+  readonly previewRelease = signal<Pick<ResearchRelease, 'trialId' | 'bundleHash'> | null>(null);
   /** The preview's shadow/paper evidence through the record view (gates only; no refusals: nothing was attempted). */
   readonly previewRecord = computed<QualificationRecord | null>(() => {
     const pv = this.preview();
     return pv
       ? {
-          kind: 'qualification',
+          kind: 'preview',
           phase: pv.phase,
           releaseId: pv.releaseId,
+          trialId: pv.trialId !== undefined ? pv.trialId : this.previewRelease()?.trialId,
+          trialKey: pv.trialKey ?? null,
+          bundleHash:
+            pv.trialId !== undefined
+              ? (pv.bundleHash ?? null)
+              : (this.previewRelease()?.bundleHash ?? null),
           shadow: pv.shadow,
           paper: pv.paper,
         }
@@ -270,17 +296,63 @@ export class QualifyPanelComponent {
     if (!b || !this.releaseOk()) return;
     this.previewing.set(true);
     this.previewError.set(null);
-    this.api.evidence(b.id, Number(this.releaseText()), this.phase()).subscribe({
-      next: (r) => {
-        this.previewing.set(false);
-        if (r.status && r.data) this.preview.set(r.data);
-        else this.previewError.set(r.message ?? 'The evidence could not be read.');
-      },
-      error: (e: unknown) => {
-        this.previewing.set(false);
-        this.previewError.set(writeErrorResult(e, 'The evidence could not be read.').message);
-      },
-    });
+    const releaseId = Number(this.releaseText());
+    this.previewRelease.set(null);
+    this.api
+      .evidence(b.id, releaseId, this.phase())
+      .pipe(
+        // Old engines named the release by id only: read its trial and bundle from the release (fallback only).
+        switchMap((r) =>
+          r.status && r.data && r.data.trialId === undefined
+            ? this.studio.release(releaseId).pipe(
+                map((x) => ({ evidence: r, release: x.status && x.data ? x.data : null })),
+                catchError(() => of({ evidence: r, release: null })),
+              )
+            : of({ evidence: r, release: null as ResearchRelease | null }),
+        ),
+      )
+      .subscribe({
+        next: ({ evidence: r, release }) => {
+          this.previewing.set(false);
+          this.previewRelease.set(
+            release ? { trialId: release.trialId, bundleHash: release.bundleHash } : null,
+          );
+          if (r.status && r.data) this.preview.set(r.data);
+          else this.previewError.set(r.message ?? 'The evidence could not be read.');
+        },
+        error: (e: unknown) => {
+          this.previewing.set(false);
+          this.previewError.set(writeErrorResult(e, 'The evidence could not be read.').message);
+        },
+      });
+  }
+
+  /** "Shadow, EURUSD H1" — the release's status and market as the preview names them (old answers: null). */
+  releaseLine(pv: BindingEvidencePreview): string | null {
+    const parts = [
+      pv.releaseStatus,
+      pv.symbol ? `${pv.symbol} ${pv.timeframe ?? ''}`.trim() : null,
+    ];
+    const out = parts.filter((x): x is string => !!x);
+    return out.length ? out.join(', ') : null;
+  }
+
+  /** The decisions the gates counted, from the engine's own counts (absent on old answers → null). */
+  decisionsText(pv: BindingEvidencePreview): string | null {
+    if (pv.hasDecisions === false) return 'No decisions recorded yet in any gated phase.';
+    if (pv.shadowDecisions === undefined) return null;
+    const shadow = `${pv.shadowDecisions} shadow decision${pv.shadowDecisions === 1 ? '' : 's'}`;
+    return pv.paperDecisions != null
+      ? `${shadow} and ${pv.paperDecisions} paper decision${pv.paperDecisions === 1 ? '' : 's'} counted.`
+      : `${shadow} counted.`;
+  }
+
+  /** A preview problem in words that hold at zero decisions (`evidenceProblemText`). */
+  problemText(p: string, pv: BindingEvidencePreview): string {
+    const decisions = p.startsWith('Paper: ')
+      ? (pv.paperDecisions ?? pv.paper?.decisions)
+      : (pv.shadowDecisions ?? pv.shadow.decisions);
+    return evidenceProblemText(p, decisions);
   }
 
   qualify(reason: string): void {
