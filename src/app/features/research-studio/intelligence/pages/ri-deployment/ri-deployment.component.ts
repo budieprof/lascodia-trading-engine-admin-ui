@@ -23,6 +23,7 @@ import {
   type PanelState,
 } from '../../../model/panel-state';
 import { RiPendingComponent } from '../../components/ri-pending/ri-pending.component';
+import { RiDeployWaveCComponent } from './ri-deploy-wave-c.component';
 import { deploymentAutonomyChanges, humanize, pageCount } from '../../model/ri-briefing';
 import { isRouteMissing, prettyJson } from '../../model/ri-logic';
 import { RiActivityService } from '../../services/ri-activity.service';
@@ -33,11 +34,11 @@ const PAGE = 20;
 const WAVE_C = 'feat/ri-c (autonomous confirmation, handoff, risk caps, accountability)';
 
 /**
- * Autonomous deployment (plan §7.3, FR-20–FR-23; engine wave C). What exists today is shown from the engine: the loop's
- * confirmation requests (B1) and the autonomy changes that decide who may confirm (A3: every demotion, every move to or
- * from L4). Wave C — holdout-protocol confirmations, candidate handoffs, research-origin risk caps, post-deployment
- * accountability and the halt/retire override — is not published by the engine yet: each has its own "not available
- * yet" panel naming the branch it waits on. Nothing here invents a route or a shape.
+ * Autonomous deployment (plan §7.3, FR-20–FR-23): the loop's confirmation requests (B1), the autonomy changes that decide
+ * who may confirm (A3: every demotion, every move to or from L4), and wave C (`app-ri-deploy-wave-c`, engine feat/ri-c):
+ * deployment status with the research-origin risk caps, holdout-protocol confirmations, handoffs with their FR-23
+ * accountability, and the optional halt / retire overrides. A wave C route the running engine does not serve yet shows
+ * "not available yet" for its own section.
  */
 @Component({
   selector: 'app-ri-deployment',
@@ -50,6 +51,7 @@ const WAVE_C = 'feat/ri-c (autonomous confirmation, handoff, risk caps, accounta
     RefreshButtonComponent,
     PanelStateComponent,
     RiPendingComponent,
+    RiDeployWaveCComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
@@ -217,68 +219,7 @@ const WAVE_C = 'feat/ri-c (autonomous confirmation, handoff, risk caps, accounta
       }
     </section>
 
-    <section class="panel" aria-labelledby="ri-dep-strat">
-      <h3 id="ri-dep-strat">Research-origin strategies</h3>
-      <app-ri-pending
-        title="Not listed yet"
-        detail="the engine's strategy generation sources do not include ResearchIntelligence yet, so these strategies cannot be filtered. Every strategy is on the Strategies page."
-        [waitsOn]="waveC"
-      />
-      <a routerLink="/strategies" data-testid="ri-deployment-strategies-link">Open Strategies →</a>
-    </section>
-
-    <section class="panel" aria-labelledby="ri-dep-conf">
-      <h3 id="ri-dep-conf">Confirmations (holdout protocol)</h3>
-      <p class="muted small">
-        Pre-registered, frozen candidates evaluated exactly once on an Untouched window, disposed by
-        the pre-registered rule.
-      </p>
-      <app-ri-pending
-        detail="holdout-protocol confirmations are not published yet."
-        [waitsOn]="waveC"
-      />
-    </section>
-
-    <section class="panel" aria-labelledby="ri-dep-hand">
-      <h3 id="ri-dep-hand">Handoffs</h3>
-      <p class="muted small">
-        Confirmed candidates created as Draft strategies with full provenance and run through the
-        autonomous gate stack.
-      </p>
-      <app-ri-pending detail="candidate handoffs are not published yet." [waitsOn]="waveC" />
-    </section>
-
-    <section class="panel" aria-labelledby="ri-dep-caps">
-      <h3 id="ri-dep-caps">Research-origin risk caps</h3>
-      <p class="small">Defaults per plan §17.2 — not yet reported by the engine:</p>
-      <ul class="small" data-testid="ri-deployment-cap-defaults">
-        <li>All research-origin strategies combined ≤ 10 % of the account risk budget.</li>
-        <li>0.01-lot cap for the first 20 live trading days.</li>
-        <li>Automatic pause on a drawdown beyond the registered prediction interval.</li>
-      </ul>
-      <app-ri-pending detail="the caps' live status is not published yet." [waitsOn]="waveC" />
-    </section>
-
-    <section class="panel" aria-labelledby="ri-dep-acc">
-      <h3 id="ri-dep-acc">Accountability and divergence</h3>
-      <p class="muted small">
-        Live and paper results compared with the registered prediction; divergence retires the
-        strategy and demotes its programme automatically.
-      </p>
-      <app-ri-pending
-        detail="accountability and divergence records are not published yet."
-        [waitsOn]="waveC"
-      />
-    </section>
-
-    <section class="panel" aria-labelledby="ri-dep-ovr">
-      <h3 id="ri-dep-ovr">Halt or retire (optional override)</h3>
-      <p class="muted small">
-        Offered here once the engine publishes the override; until then use the strategy's own
-        lifecycle actions or the research kill switch (Admin).
-      </p>
-      <app-ri-pending detail="the halt/retire override is not published yet." [waitsOn]="waveC" />
-    </section>
+    <app-ri-deploy-wave-c />
   `,
 })
 export class RiDeploymentPageComponent implements OnInit {

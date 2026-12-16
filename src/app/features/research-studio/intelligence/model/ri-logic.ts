@@ -1100,6 +1100,8 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
     case 'exposure':
       return ['freshness'];
     case 'confirmation':
+    case 'protocol':
+    case 'deployment':
     case 'handoff':
     case 'candidate':
     case 'accountability':

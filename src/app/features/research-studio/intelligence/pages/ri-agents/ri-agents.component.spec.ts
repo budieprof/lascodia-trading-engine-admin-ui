@@ -67,21 +67,19 @@ describe('RiAgentsPageComponent (runs, action audit, identities)', () => {
           paged([riRun(), riRun({ id: 78, status: 'Stopped', stopReason: 'budget exhausted' })], 2),
         ),
       );
-    http
-      .expectOne(isActions)
-      .flush(
-        ok(
-          paged([
-            riAction(),
-            riAction({
-              id: 3002,
-              decision: 'RefusedFreshness',
-              reason: 'freshness.spent: 2024-02 is Spent',
-              tool: 'studio.run.submit',
-            }),
-          ]),
-        ),
-      );
+    http.expectOne(isActions).flush(
+      ok(
+        paged([
+          riAction(),
+          riAction({
+            id: 3002,
+            decision: 'RefusedFreshness',
+            reason: 'freshness.spent: 2024-02 is Spent',
+            tool: 'studio.run.submit',
+          }),
+        ]),
+      ),
+    );
     http.expectOne(IDS).flush(ok([riIdentity()]));
     const roles = http.expectOne(ROLES);
     if (opts.roles === 'missing') roles.flush(null, { status: 404, statusText: 'Not Found' });

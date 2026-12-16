@@ -31,6 +31,12 @@ import {
   riStatus,
   riStep,
 } from '../src/app/features/research-studio/intelligence/testing/ri-fixtures';
+import {
+  riAccountability,
+  riConfirmation,
+  riDeployStatus,
+  riHandoff,
+} from '../src/app/features/research-studio/intelligence/testing/ri-fixtures-c';
 
 /**
  * Research Intelligence console (engine module RI) end to end, against a mocked engine: every
@@ -207,6 +213,14 @@ function defaults(c: Call): { status?: number; json: unknown } | undefined {
         return { json: ok(riFreshness({ symbol: query.get('symbol') ?? 'EURUSD' })) };
       case '/exposure/list':
         return { json: ok(paged([riExposure()], 1, 1, 50)) };
+      case '/deployment/status':
+        return { json: ok(riDeployStatus()) };
+      case '/confirmations/list':
+        return { json: ok(paged([riConfirmation()])) };
+      case '/handoffs/list':
+        return { json: ok(paged([riHandoff()])) };
+      case '/accountability/list':
+        return { json: ok(paged([riAccountability()], 1, 1, 50)) };
       case '/imports/list':
         return { json: ok(paged([riImport()])) };
     }
@@ -263,6 +277,14 @@ function defaults(c: Call): { status?: number; json: unknown } | undefined {
     if (m) return { json: ok(riInvestigationDetail()) };
     m = /^\/registrations\/(\d+)$/.exec(path);
     if (m) return { json: ok(riRegistration({ id: Number(m[1]) })) };
+    m = /^\/confirmations\/(\d+)$/.exec(path);
+    if (m)
+      return {
+        json: ok(riConfirmation({ id: Number(m[1]), preconditions: { criticClear: true } })),
+      };
+    m = /^\/handoffs\/(\d+)$/.exec(path);
+    if (m)
+      return { json: ok(riHandoff({ id: Number(m[1]), accountability: [riAccountability()] })) };
     m = /^\/briefings\/(\d+)$/.exec(path);
     if (m) return { json: ok(riBriefing({ id: Number(m[1]) })) };
     // `proposals/list?source=agent` is not published by any engine branch yet: a plain 404 (no envelope).
@@ -527,10 +549,20 @@ test('proposals: the agent route is not published yet — said so — and the pe
   await expect(page.getByTestId('ri-proposals-fallback')).toBeVisible();
 });
 
-test('research performance and autonomous deployment (wave C pending, never invented)', async ({
+test('research performance; autonomous deployment: caps, confirmations, handoffs with accountability, an optional halt', async ({
   page,
 }) => {
-  await mockEngine(page);
+  const engine = await mockEngine(page, {
+    extra: (c) =>
+      c.method === 'POST' && c.path === '/handoffs/7/halt'
+        ? {
+            json: ok(
+              riHandoff({ status: 'Halted', haltReason: 'Diverging from its prediction' }),
+              'Halt requested.',
+            ),
+          }
+        : undefined,
+  });
   await open(page, '/performance');
   await expect(page.locator('[data-testid^="ri-performance-record-"]').first()).toContainText(
     /critic/i,
@@ -541,6 +573,34 @@ test('research performance and autonomous deployment (wave C pending, never inve
   await expect(page.getByTestId('ri-deployment-requests')).toContainText(
     'Development criteria passed',
   );
+  await expect(page.getByTestId('ri-deploy-caps')).toContainText('0.01 lot');
+  await expect(page.getByTestId('ri-deploy-conf-5')).toContainText('candidate/trees');
+  await page.getByTestId('ri-deploy-acc-toggle-7').click();
+  await expect(page.getByTestId('ri-deploy-acc-7')).toContainText('Diverged');
+  await page.getByTestId('ri-deploy-halt-7').click();
+  const dialog = page.getByTestId('rs-reason-dialog');
+  await dialog.getByTestId('rs-reason').fill('Diverging from its prediction');
+  await expect(dialog.getByTestId('rs-reason-confirm')).toBeDisabled();
+  await dialog.getByTestId('ri-typed-confirm').fill('HALT');
+  await dialog.getByTestId('rs-reason-confirm').click();
+  await expect.poll(() => sent(engine, 'POST', '/handoffs/7/halt').length).toBe(1);
+  expect(sent(engine, 'POST', '/handoffs/7/halt')[0].body).toEqual({
+    reason: 'Diverging from its prediction',
+  });
+  await expect(page.getByTestId('ri-deploy-notice')).toContainText('Halt requested.');
+});
+
+test('autonomous deployment against an engine without wave C: each section says it is not available yet', async ({
+  page,
+}) => {
+  await mockEngine(page, {
+    extra: (c) =>
+      ['/deployment/status', '/confirmations/list', '/handoffs/list'].includes(c.path)
+        ? { status: 404, json: '' }
+        : undefined,
+  });
+  await open(page, '/deployment');
+  await expect(page.getByTestId('ri-pending')).toHaveCount(3);
   await expect(page.getByTestId('ri-pending').first()).toContainText(/feat\/ri-c/);
 });
 

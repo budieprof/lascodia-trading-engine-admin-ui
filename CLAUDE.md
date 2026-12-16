@@ -506,11 +506,14 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `<<<UNTRUSTED:nonce>>>` and every piece of agent output (decisions, narratives, goals, briefing narrative, agent-written
   proposal reasons, extracted import records) renders through `app-ri-transcript` (boxed, labelled, text only). Consequential
   writes: reason dialog (`app-rs-reason-dialog`) and, for revoke / policy change / pause / invalidate / issue / narrow /
-  extend, a typed word (`app-ri-typed-confirm`); `-409` reloads, `-202-approval` is pending. Wave C (confirmation, handoff,
-  research-origin risk caps, accountability) has NO published contract yet: the Autonomous deployment page shows the B1/A3
-  data that exists and pending sections — never invent its routes or shapes. Entry points: `app-ri-entry` (identity-key
+  extend, a typed word (`app-ri-typed-confirm`); `-409` reloads, `-202-approval` is pending. Wave C (engine feat/ri-c 28eb1d076:
+  `types/ri-deploy.types.ts`, `services/ri-deploy-api.service.ts`, `pages/ri-deployment/ri-deploy-wave-c.component.ts`):
+  deployment status with the research-origin risk caps in effect (policy + an account's), holdout-protocol confirmations,
+  handoffs with FR-23 accountability, and the optional overrides (`intel.mandate`, reason 10–1000 + typed HALT / RETIRE /
+  HALT ALL); each section still shows "not available yet" while the running engine lacks its route. Entry points: `app-ri-entry` (identity-key
   search + links) on the study editor's Activity tab (`study:{id}`), backtest detail (`backtest:{id}`), and
-  `app-ri-strategy-provenance` on a strategy whose `generationSource` is `ResearchIntelligence`. Shared RI components used
+  `app-ri-strategy-provenance` on a strategy whose `generationSource` is `ResearchIntelligence` (or 10): its handoff
+  record (no by-strategy route — the latest 200 handoffs are scanned), latest accountability verdict, evidence backtest. Shared RI components used
   OUTSIDE the area must use inline styles (host specs do not resolve `styleUrls`). E2E: `e2e/research-intelligence.spec.ts`
   (mocked engine; fixtures `intelligence/testing/ri-fixtures.ts`).
 

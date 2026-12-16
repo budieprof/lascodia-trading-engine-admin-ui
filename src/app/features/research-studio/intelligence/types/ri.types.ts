@@ -11,8 +11,7 @@
  *  - B1 agents / briefings / investigations / critic / performance — `feat/ri-b1`
  *    `ResearchIntelligence/Api/ResearchAgentsApi.cs`, `Briefings/ResearchBriefingBuilder.cs`,
  *    `Governance/ResearchAutonomy.cs` (`ResearchPerformanceMetrics`).
- *  - C autonomous confirmation / handoff / risk caps / accountability — not published by the engine yet (`feat/ri-c` has
- *    no commits past the A3 merge): no shapes are invented here; the deployment page says what waits on it.
+ *  - C autonomous confirmation / handoff / risk caps / accountability — `feat/ri-c` (28eb1d076): `ri-deploy.types.ts`.
  */
 
 /** ISO-8601 UTC timestamp as the engine writes it. */

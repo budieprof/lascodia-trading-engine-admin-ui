@@ -196,6 +196,7 @@ import { RiStrategyProvenanceComponent } from '@features/research-studio/intelli
           <!-- Research Intelligence handoff provenance (renders only for GenerationSource = ResearchIntelligence). -->
           <app-ri-strategy-provenance
             [generationSource]="f.origin.generationSource"
+            [strategyId]="strategy().id"
             [backtestId]="strategy().lastPromotionGateBacktestRunId ?? null"
           />
         } @else {
