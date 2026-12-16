@@ -99,4 +99,22 @@ describe('ConfirmDialogComponent (template)', () => {
     expect(modal.getAttribute('aria-labelledby')).toBe(root.querySelector('h3')!.id);
     expect(modal.getAttribute('aria-describedby')).toBe(root.querySelector('.dialog-body')!.id);
   });
+
+  it('names the safe button as the caller asks, and refuses to confirm while confirmDisabled', () => {
+    const { fixture, root, confirm } = render();
+    fixture.componentRef.setInput('cancelLabel', 'Keep running');
+    fixture.componentRef.setInput('confirmLabel', 'Cancel run #10');
+    fixture.componentRef.setInput('confirmDisabled', true);
+    fixture.detectChanges();
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('.dialog-actions button')];
+    expect(buttons.map((b) => b.textContent!.trim())).toEqual(['Keep running', 'Cancel run #10']);
+    expect(buttons[1].disabled).toBe(true);
+    fixture.componentInstance.onConfirm();
+    expect(confirm).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('confirmDisabled', false);
+    fixture.detectChanges();
+    expect(buttons[1].disabled).toBe(false);
+    buttons[1].click();
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
 });

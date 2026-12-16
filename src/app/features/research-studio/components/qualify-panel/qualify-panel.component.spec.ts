@@ -255,6 +255,10 @@ describe('QualifyPanelComponent (W6 qualification)', () => {
     expect(q('rs-qrec-trial')!.textContent).toContain('trial #777 (candidate/linear)');
     expect(q('rs-qrec-bundle')!.textContent).toContain('0123456789ab');
     expect(q('rs-evidence-release')!.textContent).toContain('Shadow, EURUSD H1');
+    // Re-review B7: "(Shadow, EURUSD H1) , evaluated" had a stray space before the comma.
+    const verdict = q('rs-evidence-verdict')!.textContent!.replace(/\s+/g, ' ');
+    expect(verdict).toMatch(/EURUSD H1\), evaluated/);
+    expect(verdict).not.toMatch(/\s,/);
     expect(q('rs-evidence-decisions')!.textContent).toContain(
       '12 shadow decisions and 3 paper decisions counted.',
     );

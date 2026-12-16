@@ -682,8 +682,29 @@ export interface HoldoutVerdict {
 
 export type HoldoutStatus = 'Reserved' | 'Running' | 'Completed' | 'Failed';
 
+/**
+ * One reservation of the study FAMILY's holdout on this study's symbol/timeframe (`GET studies/{id}/holdouts`, engine
+ * `ResearchHoldoutDto`). Re-review B2: the console offers no evaluation when one overlaps the selected revision's window
+ * (`model/final-evaluation.ts`).
+ */
 export interface ResearchHoldout {
   id: number;
+  /** The study that reserved it (may be another study of the family; = `researchStudyId`). */
+  studyId: number;
+  /** The reserving study's revision (organisation-wide id; label it by `revisionNumber`). */
+  revisionId: number;
+  /** The evaluated candidate's trial key (= `candidateKey`). */
+  candidate: string;
+  /** Completed or Failed: the single evaluation has an outcome (spent for the whole family). */
+  spent: boolean;
+  /** Reserved or Running: reserved irreversibly and still being evaluated. */
+  inProgress?: boolean;
+  /** True when it belongs to the requested study itself. */
+  isThisStudy?: boolean;
+  createdBy: string;
+  createdAtUtc: string;
+  /** When the evaluation recorded its outcome; null while in progress. */
+  completedAtUtc: string | null;
   researchStudyId: number;
   lineageRootId: number;
   revisionNumber: number;

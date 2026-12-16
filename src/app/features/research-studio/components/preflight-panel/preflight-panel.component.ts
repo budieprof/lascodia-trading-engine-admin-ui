@@ -19,7 +19,7 @@ import { errorText } from '@features/iam/iam.logic';
 
 import { ResearchStudioApiService } from '../../research-studio-api.service';
 import type { ResearchPreflight, ResearchStudyRun } from '../../research-studio.types';
-import { preflightMemoryText } from '../../model/models-logic';
+import { preflightEstimateText, preflightMemoryText } from '../../model/models-logic';
 import { newIdempotencyKey } from '../../research-studio.logic';
 import { FoldTimelineComponent } from '../fold-timeline/fold-timeline.component';
 import { AdmissionNoticeComponent } from '../admission-notice/admission-notice.component';
@@ -211,7 +211,10 @@ import { engineUtcMs } from '../../model/studio-format';
           />
         }
         <div class="actions">
-          <button type="button" class="btn" (click)="close()">Close (keep the revision)</button>
+          <!-- Re-review B7: "Run again" re-runs a revision that already exists — nothing is "kept" by closing. -->
+          <button type="button" class="btn" (click)="close()" data-testid="rs-preflight-close">
+            {{ rerunOf() ? 'Cancel' : 'Close (keep the revision)' }}
+          </button>
           <button type="button" class="btn" [disabled]="loading()" (click)="load()">
             Check again
           </button>
@@ -418,16 +421,7 @@ export class PreflightPanelComponent {
   }
 
   estimateText(p: ResearchPreflight): string {
-    if (p.estimatedSeconds == null)
-      return 'no estimate yet (this study has no completed run with fits)';
-    const s = p.estimatedSeconds;
-    const t =
-      s < 90
-        ? `${Math.round(s)} s`
-        : s < 5400
-          ? `${Math.round(s / 60)} min`
-          : `${(s / 3600).toFixed(1)} h`;
-    return `about ${t} (${p.estimatedSecondsPerFit?.toFixed(1)} s per fit, from this study's recent runs; reused fits are faster)`;
+    return preflightEstimateText(p);
   }
 
   load(): void {

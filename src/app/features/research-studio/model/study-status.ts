@@ -72,6 +72,14 @@ export function runStage(run: Pick<ResearchStudyRun, 'kind'>): EvidenceStage {
   return run.kind === 'FinalEvaluation' ? 'sealedTest' : 'historical';
 }
 
+/**
+ * Re-review B7: the release status badge and the evidence-stage chip said the same word side by side ("Shadow Shadow").
+ * The chip is shown only when it adds something (Building → "Release candidate", Released → "Active release", …).
+ */
+export function releaseStageChipNeeded(status: ReleaseStatus | string): boolean {
+  return STAGE_INFO[releaseStage(status)].label.toLowerCase() !== status.toLowerCase();
+}
+
 export function releaseStage(status: ReleaseStatus | string): EvidenceStage {
   switch (status) {
     case 'Building':
@@ -89,13 +97,7 @@ export function releaseStage(status: ReleaseStatus | string): EvidenceStage {
 }
 
 export type ScoreState =
-  | 'scored'
-  | 'stale'
-  | 'missingData'
-  | 'warmingUp'
-  | 'barGap'
-  | 'unavailable'
-  | 'pending';
+  'scored' | 'stale' | 'missingData' | 'warmingUp' | 'barGap' | 'unavailable' | 'pending';
 
 export interface ScoreReading {
   state: ScoreState;

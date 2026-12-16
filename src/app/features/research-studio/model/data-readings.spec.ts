@@ -10,6 +10,7 @@ import {
   snapshotIdentity,
   snapshotInputs,
   sourcesPage,
+  storedHistory,
 } from './data-coverage';
 import { isDataCorrected, scenarioPayload, scenarioRows, scenarioText } from './cost-scenarios';
 import {
@@ -142,6 +143,34 @@ describe('W3 data readings', () => {
       coverage: { D1: { firstUtc: 'a', lastUtc: 'b' }, M5: { firstUtc: 'c', lastUtc: 'd' } },
     };
     expect(coverageSpan(s).map((x) => x.timeframe)).toEqual(['M5', 'D1']);
+    // Re-review B5: a row's stored history comes from its own coverage; "none" only when the engine says so.
+    expect(storedHistory(s)).toEqual({
+      kind: 'spans',
+      spans: [
+        { timeframe: 'M5', first: 'c', last: 'd' },
+        { timeframe: 'D1', first: 'a', last: 'b' },
+      ],
+    });
+    expect(
+      storedHistory({
+        ...s,
+        coverage: {
+          M1: { firstUtc: null, lastUtc: null },
+          H1: { firstUtc: '2017-01-02T00:00:00Z', lastUtc: '2026-12-16T09:00:00Z' },
+        },
+      }),
+    ).toEqual({
+      kind: 'spans',
+      spans: [{ timeframe: 'H1', first: '2017-01-02T00:00:00Z', last: '2026-12-16T09:00:00Z' }],
+    });
+    expect(
+      storedHistory({
+        ...s,
+        coverage: { M1: { firstUtc: null, lastUtc: null }, H1: { firstUtc: null, lastUtc: null } },
+      }),
+    ).toEqual({ kind: 'none' });
+    expect(storedHistory({ ...s, coverage: {} })).toEqual({ kind: 'none' });
+    expect(storedHistory({ ...s, coverage: null })).toEqual({ kind: 'notReported' });
     expect(filterSources([s], 'fxmaj')).toHaveLength(1);
     expect(filterSources([s], 'crypto')).toHaveLength(0);
   });
@@ -427,6 +456,21 @@ describe('usability review 2026-12-16: data sources page and what a run read', (
       server: true,
     });
     expect(p.rows.map((r) => r.symbol)).toEqual(['EURUSD', 'EURGBP']);
+  });
+
+  it('re-review B5: keeps the engine’s order (exact matches first) — no client re-sort', () => {
+    const order = ['EURUSD', 'AUDEURUSD', 'EURUSD.x', 'BEURUSD'];
+    const p = sourcesPage(
+      {
+        ...base,
+        instruments: order.map(src),
+        pager: { currentPage: 1, itemCountPerPage: 50, totalItemCount: 4 },
+      },
+      'EURUSD',
+      1,
+      50,
+    );
+    expect(p.rows.map((r) => r.symbol)).toEqual(order);
   });
 
   it('an empty search answer has no rows and no range', () => {

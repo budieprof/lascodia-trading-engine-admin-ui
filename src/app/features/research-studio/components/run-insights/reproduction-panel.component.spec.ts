@@ -191,4 +191,32 @@ describe('ReproductionPanelComponent on a reproduction run (review fix 2026-12-1
     expect(testId('rs-reproduction-verdict')!.textContent).toContain('Matched');
     expect(el.querySelector('.sr-only[role="status"]')!.textContent).toContain('Matched');
   });
+
+  it('re-review B7: the "queued" line goes once the queued reproduction’s verdict is listed', () => {
+    mount(RUN);
+    http.expectOne(`${BASE}/runs/41/reproductions`).flush(ok([]));
+    fixture.detectChanges();
+    testId('rs-reproduce')!.click();
+    http
+      .expectOne((r) => r.method === 'POST' && r.url === `${BASE}/runs/41/reproduce`)
+      .flush(ok(77));
+    http
+      .expectOne(`${BASE}/runs/41/reproductions`)
+      .flush(ok([{ ...MATCHED, id: 0, status: 'Pending', report: null, role: 'source' }]));
+    fixture.detectChanges();
+    expect(testId('rs-reproduction-queued-line')!.textContent).toContain(
+      'Reproduction run #77 queued',
+    );
+    hub.push('researchStudioReproduction', {
+      reproductionRunId: 77,
+      sourceRunId: 41,
+      status: 'Matched',
+      summary: 'Reproduction run 77 of run 41: Matched',
+    });
+    http.expectOne(`${BASE}/runs/41/reproductions`).flush(ok([{ ...MATCHED, role: 'source' }]));
+    fixture.detectChanges();
+    expect(testId('rs-reproduction-verdict')!.textContent).toContain('Matched');
+    expect(testId('rs-reproduction-queued-line')).toBeNull();
+    expect(el.textContent).not.toContain('Reproduction run #77 queued');
+  });
 });

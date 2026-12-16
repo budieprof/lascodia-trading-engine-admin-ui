@@ -41,10 +41,19 @@ h4 {
   gap: 8px;
   align-items: flex-end;
 }
+// Re-review B4: a flex item is as wide as its content by default (min-width: auto), so a select whose longest option
+// is a long revision note made a 939 px row at 200 % zoom. Every item of a row, and every labelled column, may shrink
+// to the row's width; the select inside follows (the browser truncates its closed text).
+.row > * {
+  min-width: 0;
+  max-width: 100%;
+}
 .col {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
+  max-width: 100%;
 }
 .input,
 select,
@@ -55,6 +64,11 @@ textarea {
   background: transparent;
   color: inherit;
   font: inherit;
+  max-width: 100%;
+  min-width: 0;
+}
+select {
+  text-overflow: ellipsis;
 }
 textarea {
   width: 100%;

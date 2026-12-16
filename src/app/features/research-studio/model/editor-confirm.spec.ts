@@ -29,6 +29,8 @@ describe('editor confirmations (review 2026-12-16)', () => {
     const unbound = notebookConfirm(null, 45);
     expect(unbound.message).toMatch(/not bound to a study/);
     expect(unbound.details[0]).toContain('45 minutes');
+    // Re-review B3: the confirmation reads the quota before it can be confirmed.
+    expect(unbound.notebookQuota).toBe(true);
   });
 
   it('cancelling a run is destructive and says what is kept and that it cannot be resumed', () => {
@@ -44,6 +46,9 @@ describe('editor confirmations (review 2026-12-16)', () => {
     expect(running.details.join(' ')).toMatch(/finished are kept/);
     expect(running.details.join(' ')).toMatch(/cannot be resumed/);
     expect(running.variant).toBe('destructive');
+    // Re-review B7: "Cancel" next to "Cancel run" was ambiguous.
+    expect(running.confirmLabel).toBe('Cancel run #43');
+    expect(running.cancelLabel).toBe('Keep running');
     const queued = cancelRunConfirm({
       id: 44,
       status: 'Queued',

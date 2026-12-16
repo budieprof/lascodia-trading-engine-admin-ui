@@ -41,6 +41,9 @@ import {
   memoryBasisText,
   memoryRatio,
   resourceRows,
+  admissionTimeBasis,
+  perFitText,
+  preflightEstimateText,
 } from './models-logic';
 import type {
   AdapterCapability,
@@ -572,8 +575,13 @@ describe('run admission and resource use (W10/W11c)', () => {
   it('tabulates the estimate and the measured use', () => {
     const a = admissionRows(admission);
     expect(a.find((r) => r.label === 'Estimated time')!.value).toBe('2.0 min');
-    expect(a.find((r) => r.label === 'Time basis')!.value).toContain(
-      '9.50 s per fit over 6 past run(s)',
+    expect(a.find((r) => r.label === 'Time basis')!.value).toBe(
+      'organisation p90 — 9.5 s per fit net of the 6.0 s per-run overhead, over 6 past run(s) of the organisation (estimate = 6.0 s + 12 fit(s) × 9.5 s)',
+    );
+    // Re-review B7: times in the execution panel are UTC through the studio formatter, not raw ISO.
+    expect(a.find((r) => r.label === 'Estimated at')!.value).toBe('16 Dec 2026, 09:00:00 UTC');
+    expect(resourceRows(usage).find((r) => r.label === 'Finished at')!.value).toBe(
+      '16 Dec 2026, 09:06:00 UTC',
     );
     const u = resourceRows(usage);
     expect(u.find((r) => r.label === 'Peak memory')!.value).toBe('2.00 GB');
@@ -594,6 +602,44 @@ describe('run admission and resource use (W10/W11c)', () => {
     expect(estimateVerdict(null, null)).toMatch(/predates W10/);
     expect(estimateVerdict(admission, { ...usage, actualOverEstimate: 0.3 })).toMatch(
       /much faster/,
+    );
+  });
+});
+
+describe('seconds per fit (re-review B7: "0.00 s per fit" vs the plan’s 0.5 s)', () => {
+  it('never rounds a small figure away, and uses one format everywhere', () => {
+    expect(perFitText(0.5)).toBe('0.5 s');
+    expect(perFitText(0.0042)).toBe('0.0042 s');
+    expect(perFitText(0.0004)).toBe('< 0.001 s');
+    expect(perFitText(0)).toBe('≈ 0 s');
+    expect(perFitText(9.5)).toBe('9.5 s');
+    expect(perFitText(null)).toBe('—');
+  });
+
+  it('the admission’s net-of-overhead figure and the plan’s gross figure reconcile through the overhead', () => {
+    // A study of 12 fits that each take ~0.4 ms: the engine admits it at 5 s overhead + 12 × 0.0004 s, while this
+    // study's runs took ~6 s of wall time = 0.5 s per fit including the overhead.
+    const text = admissionTimeBasis({
+      outerFits: 12,
+      candidates: 4,
+      folds: 3,
+      estimatedBars: 12000,
+      featureColumns: 2,
+      estimatedSeconds: 5,
+      estimatedMemoryMb: 400,
+      basis: 'p90 of 3 completed runs',
+      secondsPerFitObserved: 0.0004,
+      samplesObserved: 3,
+      queuedAhead: 0,
+      estimatedAtUtc: '2026-12-16T09:00:00Z',
+    });
+    expect(text).toContain('< 0.001 s per fit net of the 5.0 s per-run overhead');
+    expect(text).not.toContain('0.00 s');
+    expect(preflightEstimateText({ estimatedSeconds: 6, estimatedSecondsPerFit: 0.5 })).toBe(
+      "about 6 s (0.5 s per fit including the run's overhead, from this study's recent runs; reused fits are faster)",
+    );
+    expect(preflightEstimateText({ estimatedSeconds: null, estimatedSecondsPerFit: null })).toMatch(
+      /no estimate yet/,
     );
   });
 });

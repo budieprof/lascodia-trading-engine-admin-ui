@@ -10,8 +10,9 @@ import type {
   ManifestPackage,
   NotebookManifest,
   NotebookQuota,
+  NotebookQuotaSession,
 } from '../types/governance.types';
-import { foldLabel } from './studio-format';
+import { engineUtcMs, foldLabel, formatUtc } from './studio-format';
 
 // ── Quota ───────────────────────────────────────────────────────────────────
 
@@ -79,15 +80,90 @@ export function quotaMeters(q: NotebookQuota): QuotaMeter[] {
   ];
 }
 
-/** Why a new notebook would be refused now (or null). */
+/** Why a new notebook would be refused now (or null). The engine's `full` / `fullReason` decide the session limit. */
 export function quotaBlocker(q: NotebookQuota): string | null {
   if (!q.notebooksAllowedByPolicy)
     return 'The organisation’s research data-use policy does not allow notebooks.';
-  if (q.maxSessions > 0 && q.activeSessions >= q.maxSessions)
-    return `All ${q.maxSessions} notebook session(s) of the organisation are in use.`;
+  if (q.full)
+    return (
+      q.fullReason ||
+      `All ${q.maxActiveSessions} notebook session(s) of the organisation are in use.`
+    );
   if (q.cpuMinutesPerMonth > 0 && q.cpuMinutesThisMonth >= q.cpuMinutesPerMonth)
     return 'The organisation’s kernel CPU-minutes for this month are used up (running kernels are stopped).';
   return null;
+}
+
+// ── Quota before starting a session (re-review B3) ─────────────────────────
+
+/** Whose an active session is, in the words the confirmation uses. */
+export function sessionHolder(s: Pick<NotebookQuotaSession, 'mine' | 'ownerDisplayName'>): string {
+  if (s.mine) return 'yours';
+  if (s.ownerDisplayName) return `by ${s.ownerDisplayName}`;
+  return 'by another member (name not visible)';
+}
+
+/** "1 of 1 session in use — yours" (one holder per active session, in the engine's order). */
+export function sessionsInUseText(q: NotebookQuota): string {
+  const n = q.activeSessions;
+  const head = `${n} of ${q.maxActiveSessions} session${q.maxActiveSessions === 1 ? '' : 's'} in use`;
+  if (!q.sessions.length) return head;
+  return `${head} — ${q.sessions.map(sessionHolder).join(', ')}`;
+}
+
+/** When a session slot frees up: the earliest expiry among the active sessions (UTC), null with none. */
+export function nextSessionFreeUtc(q: NotebookQuota): string | null {
+  let best: { at: number; utc: string } | null = null;
+  for (const s of q.sessions) {
+    const at = engineUtcMs(s.expiresAtUtc);
+    if (at != null && (!best || at < best.at)) best = { at, utc: s.expiresAtUtc };
+  }
+  return best?.utc ?? null;
+}
+
+export interface QuotaSessionLine {
+  id: number;
+  holder: string;
+  status: string;
+  studyId: number | null;
+  expires: string;
+}
+
+export function quotaSessionLines(q: NotebookQuota): QuotaSessionLine[] {
+  return q.sessions.map((s) => ({
+    id: s.id,
+    holder: sessionHolder(s),
+    status: s.status,
+    studyId: s.studyId,
+    expires: formatUtc(s.expiresAtUtc, 'd MMM y, HH:mm'),
+  }));
+}
+
+/** What the start confirmation may do with the quota state it read. */
+export type QuotaGate =
+  | { kind: 'loading'; canConfirm: false; reason: string }
+  | { kind: 'error'; canConfirm: false; reason: string }
+  | { kind: 'blocked'; canConfirm: false; reason: string; quota: NotebookQuota }
+  | { kind: 'ok'; canConfirm: true; reason: null; quota: NotebookQuota };
+
+export function quotaGate(
+  state: { loading: true } | { error: string } | { quota: NotebookQuota },
+): QuotaGate {
+  if ('loading' in state)
+    return {
+      kind: 'loading',
+      canConfirm: false,
+      reason: 'Reading the organisation’s notebook quota…',
+    };
+  if ('error' in state)
+    return {
+      kind: 'error',
+      canConfirm: false,
+      reason: `The quota could not be read; retry. ${state.error}`.trim(),
+    };
+  const blocker = quotaBlocker(state.quota);
+  if (blocker) return { kind: 'blocked', canConfirm: false, reason: blocker, quota: state.quota };
+  return { kind: 'ok', canConfirm: true, reason: null, quota: state.quota };
 }
 
 // ── Manifests ───────────────────────────────────────────────────────────────

@@ -485,6 +485,19 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   development AND final-evaluation runs, under the training examples' access/rights/holdout seal. It never re-previews the
   draft; refusals show inside it and a new decision clears them. The draft bar inspector (Features tab) passes the preview's
   `historyFromUtc` / `dataFromUtc` to `target-preview`, so the trace's feature values equal the chart's.
+  **Re-review (2026-12-16).** A runtime change since a run (a deploy) no longer refuses training examples / run decisions:
+  `verification.runtimeChanged` + `runRuntime` / `currentRuntime` → "Served on a newer engine runtime — proven identical"
+  with both strings (not an error); a failed content proof refuses as `examples.unverified: <proof>: <detail>` and the
+  state names the proof (`UNVERIFIED_PROOFS`, `PROOF_LABELS`). Final evaluation decides from `GET studies/{id}/holdouts`
+  (the FAMILY's reservations on this market) + the source run's frozen revision window (`model/final-evaluation.ts`,
+  mirrors `FoldPlanner.FinalWindow` + the reserve overlap check): an overlapping reservation of any status is shown
+  (spent / in progress, its study + revision, final run link) with NO evaluate action; unreadable reservations offer nothing.
+  Starting a notebook (header "Open in notebook…" and the studies-page card) confirms only after
+  `app-rs-notebook-quota-gate` read `GET notebooks/quota` (`sessions[]` whose — yours / a name / another member —, `full`
+  with `fullReason`, earliest expiry); `app-confirm-dialog` has `confirmDisabled` and `cancelLabel`. Data-source list rows
+  carry their own `coverage` (null/null per timeframe = nothing stored; "none stored" only then) in the engine's order.
+  `:id` is a route MATCHER (positive integer only); anything else under `/research-studio` is the Studio not-found page
+  (no engine call). `rs-ops.scss` rows let items shrink (a select with a long option made a 939 px row at 720 px).
 
 ## Verifying in a browser
 

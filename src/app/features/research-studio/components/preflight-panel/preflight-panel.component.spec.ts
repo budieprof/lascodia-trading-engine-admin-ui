@@ -74,7 +74,9 @@ describe('PreflightPanelComponent — W10 retryable admission', () => {
   let el: HTMLElement;
   const submitted: { runId: number; message: string }[] = [];
 
-  async function setup(): Promise<void> {
+  async function setup(
+    rerunOf: { runId: number; status: string; revisionNumber: number } | null = null,
+  ): Promise<void> {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     submitted.length = 0;
     TestBed.configureTestingModule({
@@ -91,6 +93,7 @@ describe('PreflightPanelComponent — W10 retryable admission', () => {
     fixture = TestBed.createComponent(PreflightPanelComponent);
     fixture.componentRef.setInput('studyId', 7);
     fixture.componentRef.setInput('revisionId', 903);
+    fixture.componentRef.setInput('rerunOf', rerunOf);
     fixture.componentInstance.submitted.subscribe((s) => submitted.push(s));
     fixture.detectChanges();
     el = fixture.nativeElement as HTMLElement;
@@ -183,5 +186,16 @@ describe('PreflightPanelComponent — W10 retryable admission', () => {
     http.expectOne(`${STUDY}/runs`).flush(ok(43, 'Run queued: 4 candidates'));
     await render();
     expect(submitted).toEqual([{ runId: 43, message: 'Run queued: 4 candidates' }]);
+  });
+
+  it('re-review B7: the estimate words per fit one way; "Run again" offers Cancel, not "keep the revision"', async () => {
+    await setup();
+    expect(el.textContent).toContain("2.0 s per fit including the run's overhead");
+    expect(q('rs-preflight-close')!.textContent!.trim()).toBe('Close (keep the revision)');
+    fixture.destroy();
+    TestBed.resetTestingModule();
+    await setup({ runId: 5, status: 'Cancelled', revisionNumber: 3 });
+    expect(q('rs-preflight-close')!.textContent!.trim()).toBe('Cancel');
+    expect(el.textContent).not.toContain('keep the revision');
   });
 });

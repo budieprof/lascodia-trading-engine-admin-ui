@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ResearchModelScore } from '../research-studio.types';
-import { readQualityFlags, readScore, readScoreRecord } from './study-status';
+import {
+  readQualityFlags,
+  readScore,
+  readScoreRecord,
+  releaseStageChipNeeded,
+} from './study-status';
 
 const score = (x: Partial<ResearchModelScore>): ResearchModelScore => ({
   decisionTimeUtc: '2026-01-01T10:00:00Z',
@@ -65,5 +70,16 @@ describe('score quality (engine flags only)', () => {
     ).toBe('unavailable');
     expect(readQualityFlags(null, 0.5).state).toBe('scored');
     expect(readQualityFlags(['NewFlag'], 0.5)?.detail).toMatch(/Flags: NewFlag/);
+  });
+});
+
+describe('release status and stage chip (re-review B7: "Shadow Shadow")', () => {
+  it('shows the chip only when it says something the status does not', () => {
+    expect(releaseStageChipNeeded('Shadow')).toBe(false);
+    expect(releaseStageChipNeeded('Paper')).toBe(false);
+    expect(releaseStageChipNeeded('Building')).toBe(true);
+    expect(releaseStageChipNeeded('Validated')).toBe(true);
+    expect(releaseStageChipNeeded('Released')).toBe(true);
+    expect(releaseStageChipNeeded('Withdrawn')).toBe(true);
   });
 });

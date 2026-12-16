@@ -121,10 +121,12 @@ import { StudioFoldPipe, StudioUtcPipe } from '../studio-pipes';
       <p class="err" role="alert">{{ e }}</p>
     }
     @if (queued(); as q) {
-      <p class="note small" role="status">
-        Reproduction run #{{ q }} queued.
-        <button type="button" class="link" (click)="openRun.emit({ runId: q })">Open it</button>
-      </p>
+      @if (!queuedVerdictIn()) {
+        <p class="note small" role="status" data-testid="rs-reproduction-queued-line">
+          Reproduction run #{{ q }} queued.
+          <button type="button" class="link" (click)="openRun.emit({ runId: q })">Open it</button>
+        </p>
+      }
       @if (queuedAwaiting()) {
         <div class="panel" data-testid="rs-reproduction-queued">
           <div class="panel__head">
@@ -349,6 +351,16 @@ export class ReproductionPanelComponent {
   readonly queuedAwaiting = computed(() => {
     const q = this.queued();
     return q != null && !(this.state().data ?? []).some((r) => r.reproductionRunId === q);
+  });
+  /** Re-review B7: the queued reproduction's verdict (or its end without one) is listed — the "queued" line goes. */
+  readonly queuedVerdictIn = computed(() => {
+    const q = this.queued();
+    return (
+      q != null &&
+      (this.state().data ?? []).some(
+        (r) => r.reproductionRunId === q && reproductionState(r) !== 'pending',
+      )
+    );
   });
   /** A verdict is still awaited for this run. */
   readonly awaiting = computed(() => {

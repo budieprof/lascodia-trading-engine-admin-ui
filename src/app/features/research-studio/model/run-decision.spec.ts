@@ -93,6 +93,9 @@ function decision(over: Partial<TrialDecision> = {}): TrialDecision {
       foldRowDigestsMatched: true,
       dataSnapshotsMatched: true,
       runtimeMatched: true,
+      runtimeChanged: false,
+      runRuntime: null,
+      currentRuntime: null,
       predictionRescored: true,
       fromCache: true,
       rebuiltAtUtc: '2026-12-16T10:00:00Z',
@@ -167,6 +170,33 @@ describe('run decision (review fix, finding 3)', () => {
     });
     expect(decisionVerification(bad)).toMatchObject({ ok: false });
     expect(decisionVerification(bad).text).toContain('DIFFER');
+  });
+
+  it('re-review B1: a newer runtime proven by content is served and says so, with both runtimes', () => {
+    const rt = decision({
+      verification: {
+        ...decision().verification,
+        runtimeMatched: false,
+        runtimeChanged: true,
+        runRuntime: 'rt:1.0.0+1a82020c/710d9b',
+        currentRuntime: 'rt:1.0.0+5ee8844a/3eddec',
+      },
+    });
+    const v = decisionVerification(rt);
+    expect(v.ok).toBe(true);
+    expect(v.text).toContain('Served on a newer engine runtime — proven identical');
+    expect(v.text).not.toContain('DIFFERS');
+    expect(v.runtimeChange).toEqual({
+      run: 'rt:1.0.0+1a82020c/710d9b',
+      current: 'rt:1.0.0+5ee8844a/3eddec',
+    });
+    expect(decisionVerification(decision()).runtimeChange).toBeNull();
+    // A runtime difference the engine did not prove (no runtimeChanged) stays a failure.
+    const bad = decision({
+      verification: { ...decision().verification, runtimeMatched: false },
+    });
+    expect(decisionVerification(bad)).toMatchObject({ ok: false, runtimeChange: null });
+    expect(decisionVerification(bad).text).toContain('runtime DIFFERS');
   });
 
   it('titles development and final evaluation runs', () => {

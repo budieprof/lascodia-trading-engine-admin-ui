@@ -10,7 +10,14 @@ export interface ConfirmCopy {
   /** Consequences, one per line. */
   details: string[];
   confirmLabel: string;
+  /** The safe button's words when "Cancel" would be ambiguous (re-review B7: cancelling a run). Default "Cancel". */
+  cancelLabel?: string;
   variant: 'primary' | 'destructive';
+  /**
+   * Re-review B3: the confirmation must read the organisation's notebook quota first (`app-rs-notebook-quota-gate`);
+   * confirm stays disabled while it loads, when it is full and when it could not be read.
+   */
+  notebookQuota?: boolean;
 }
 
 export function notebookConfirm(
@@ -30,6 +37,7 @@ export function notebookConfirm(
     ],
     confirmLabel: 'Start the session',
     variant: 'primary',
+    notebookQuota: true,
   };
 }
 
@@ -54,6 +62,7 @@ export function cancelRunConfirm(run: {
       'Every configuration tried still counts toward the study’s trial history.',
     ],
     confirmLabel: `Cancel run #${run.id}`,
+    cancelLabel: 'Keep running',
     variant: 'destructive',
   };
 }

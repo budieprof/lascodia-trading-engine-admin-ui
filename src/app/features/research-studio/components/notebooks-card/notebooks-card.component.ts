@@ -24,7 +24,8 @@ import {
 } from '../../research-studio.logic';
 import type { NotebookSession, RequestedNotebook } from '../../research-studio.types';
 import { NotebookTokenComponent } from '../notebook-token/notebook-token.component';
-import { quotaBlocker, quotaMeters } from '../../model/notebook-logic';
+import { type QuotaGate, quotaBlocker, quotaMeters } from '../../model/notebook-logic';
+import { NotebookQuotaGateComponent } from '../notebook-quota-gate/notebook-quota-gate.component';
 import { type ConfirmCopy, notebookConfirm } from '../../model/editor-confirm';
 import { failureState } from '../../model/panel-state';
 import { StudioGovernanceApiService } from '../../services/studio-governance-api.service';
@@ -43,7 +44,13 @@ const POLL_MS = 5000;
   selector: 'app-notebooks-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StudioUtcPipe, FormsModule, NotebookTokenComponent, ConfirmDialogComponent],
+  imports: [
+    StudioUtcPipe,
+    FormsModule,
+    NotebookTokenComponent,
+    ConfirmDialogComponent,
+    NotebookQuotaGateComponent,
+  ],
   template: `
     <!-- Starting a session uses quota: asks first (review 2026-12-16). -->
     <app-confirm-dialog
@@ -51,6 +58,7 @@ const POLL_MS = 5000;
       [title]="confirmStart()?.title ?? ''"
       [message]="confirmStart()?.message ?? ''"
       [confirmLabel]="confirmStart()?.confirmLabel ?? 'Start'"
+      [confirmDisabled]="!startGate()?.canConfirm"
       (confirm)="startConfirmed()"
       (cancelled)="confirmStart.set(null)"
     >
@@ -60,6 +68,8 @@ const POLL_MS = 5000;
             <li>{{ d }}</li>
           }
         </ul>
+        <!-- Re-review B3: the quota is read before the session can be confirmed. -->
+        <app-rs-notebook-quota-gate (changed)="onStartGate($event)" />
       }
     </app-confirm-dialog>
     <section class="card p-4 mb-4 nb" aria-label="Notebooks">
@@ -348,6 +358,17 @@ export class NotebooksCardComponent implements OnInit {
   /** The question before a session starts (null: closed). */
   readonly confirmStart = signal<ConfirmCopy | null>(null);
   private pendingMinutes: number | null = null;
+  /** Re-review B3: the quota read inside the confirmation; confirm only when it allows a session. */
+  readonly startGate = signal<QuotaGate | null>(null);
+
+  onStartGate(g: QuotaGate): void {
+    this.startGate.set(g);
+    // The card's own quota line follows what the confirmation just read.
+    if (g.kind === 'ok' || g.kind === 'blocked') {
+      this.quota.set(g.quota);
+      this.quotaError.set(null);
+    }
+  }
 
   start(): void {
     const m = parseNotebookMinutes(this.minutes);
@@ -358,10 +379,12 @@ export class NotebooksCardComponent implements OnInit {
       return;
     }
     this.pendingMinutes = m.minutes;
+    this.startGate.set(null);
     this.confirmStart.set(notebookConfirm(null, m.minutes));
   }
 
   startConfirmed(): void {
+    if (!this.startGate()?.canConfirm) return;
     this.confirmStart.set(null);
     const minutes = this.pendingMinutes;
     this.starting.set(true);

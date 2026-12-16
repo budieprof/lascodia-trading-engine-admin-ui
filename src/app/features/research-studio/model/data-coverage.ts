@@ -183,6 +183,23 @@ export function coverageSpan(
 
 const TF_ORDER = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'];
 
+/**
+ * Re-review B5: a row's stored history from ITS OWN `coverage` (the engine sends it on every list row since 2026-12-16;
+ * every coverage timeframe is listed, null/null = nothing stored at that timeframe). `none` only when the engine says so
+ * (every timeframe null/null, or an empty map); `notReported` when the row carries no coverage at all (an older engine) —
+ * said as such, never a placeholder.
+ */
+export type StoredHistory =
+  | { kind: 'spans'; spans: { timeframe: string; first: string | null; last: string | null }[] }
+  | { kind: 'none' }
+  | { kind: 'notReported' };
+
+export function storedHistory(src: StudyDataSource): StoredHistory {
+  if (!src.coverage) return { kind: 'notReported' };
+  const spans = coverageSpan(src).filter((c) => c.first !== null || c.last !== null);
+  return spans.length ? { kind: 'spans', spans } : { kind: 'none' };
+}
+
 /** Instruments matching a free-text filter (symbol, asset class, source, settlement currency). */
 export function filterSources(list: readonly StudyDataSource[], q: string): StudyDataSource[] {
   const t = q.trim().toUpperCase();

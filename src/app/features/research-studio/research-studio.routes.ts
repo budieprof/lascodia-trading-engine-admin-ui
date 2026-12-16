@@ -1,4 +1,4 @@
-import type { Routes } from '@angular/router';
+import type { Routes, UrlMatchResult, UrlSegment } from '@angular/router';
 
 import { canAccessPath } from '@core/auth/can-access.guard';
 import { REMOUNT_ON_PARAM_CHANGE } from '@core/routing/remount-on-param-change.strategy';
@@ -10,6 +10,21 @@ import { unsavedChangesGuard } from '@features/scripting/shared/unsaved-changes'
  * operator switches (W10, `platform.research.manage`) and moderated usability sessions (W10 T16). Static paths come
  * before `:id`.
  */
+/** A study id as the engine issues it: a positive integer, no sign, no leading zero, within the safe integer range. */
+export function isStudyId(segment: string): boolean {
+  return /^[1-9]\d{0,15}$/.test(segment) && Number.isSafeInteger(Number(segment));
+}
+
+/**
+ * Re-review B6: `:id` matches only a study id. `/research-studio/operations` (or any non-numeric / non-positive segment)
+ * used to open the editor, which called `studies/NaN`, `studies/NaN/runs`, … — it now reaches the Studio's not-found
+ * page, which calls nothing.
+ */
+export function studyIdMatcher(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments.length !== 1 || !isStudyId(segments[0].path)) return null;
+  return { consumed: segments, posParams: { id: segments[0] } };
+}
+
 export const RESEARCH_STUDIO_ROUTES: Routes = [
   {
     path: '',
@@ -50,7 +65,7 @@ export const RESEARCH_STUDIO_ROUTES: Routes = [
       ),
   },
   {
-    path: ':id',
+    matcher: studyIdMatcher,
     // A fresh editor per study (review 2026-12-16): after "Fork" navigated /research-studio/2 → /3, Angular reused
     // the editor instance, whose ngOnInit had read the id once — the URL named the fork while the editor still showed
     // and SAVED to the source study. The app's RemountOnParamChangeStrategy refuses reuse for flagged routes when the
@@ -61,6 +76,15 @@ export const RESEARCH_STUDIO_ROUTES: Routes = [
     loadComponent: () =>
       import('./pages/study-editor-page/study-editor-page.component').then(
         (m) => m.StudyEditorPageComponent,
+      ),
+  },
+  {
+    // Re-review B6: anything else under /research-studio (a mistyped page, a non-numeric or non-positive id).
+    path: '**',
+    data: { breadcrumb: 'Not found' },
+    loadComponent: () =>
+      import('./pages/studio-not-found/studio-not-found.component').then(
+        (m) => m.StudioNotFoundComponent,
       ),
   },
 ];

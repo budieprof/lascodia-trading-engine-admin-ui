@@ -1,4 +1,12 @@
-import { Component, ChangeDetectionStrategy, effect, input, output, signal, untracked } from '@angular/core';
+import {
+  Component,
+  ChangeDetectionStrategy,
+  effect,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 
 @Component({
@@ -42,7 +50,7 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
               [disabled]="loading()"
               data-autofocus
             >
-              Cancel
+              {{ cancelLabel() }}
             </button>
             <button
               type="button"
@@ -50,7 +58,7 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
               [class.btn-destructive]="confirmVariant() === 'destructive'"
               [class.btn-primary]="confirmVariant() === 'primary'"
               (click)="onConfirm()"
-              [disabled]="loading() || latched()"
+              [disabled]="loading() || latched() || confirmDisabled()"
             >
               @if (loading()) {
                 <span class="spinner" aria-label="Loading"></span>
@@ -210,8 +218,15 @@ export class ConfirmDialogComponent {
   title = input('Confirm Action');
   message = input('Are you sure?');
   confirmLabel = input('Confirm');
+  /** The safe button's words (e.g. "Keep running" when the action itself is a cancel). */
+  cancelLabel = input('Cancel');
   confirmVariant = input<'primary' | 'destructive'>('primary');
   loading = input(false);
+  /**
+   * The caller cannot accept a confirmation yet (e.g. a quota it must read first is loading, full or unreadable); the
+   * reason belongs in the projected body.
+   */
+  confirmDisabled = input(false);
 
   confirm = output<void>();
   cancelled = output<void>();
@@ -248,7 +263,7 @@ export class ConfirmDialogComponent {
   }
 
   onConfirm() {
-    if (this.loading() || this.latched()) return;
+    if (this.loading() || this.latched() || this.confirmDisabled()) return;
     this.latched.set(true);
     this.latchTimer = setTimeout(() => {
       // Only for callers that never raised `loading` for this confirmation.

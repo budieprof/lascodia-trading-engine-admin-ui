@@ -17,7 +17,7 @@ import { Subject, catchError, map, of, switchMap, tap, timer } from 'rxjs';
 
 import { PanelStateComponent } from '../panel-state/panel-state.component';
 import { LOADING, envelopeState, failureState, type PanelState } from '../../model/panel-state';
-import { coverageSpan, sourcesPage } from '../../model/data-coverage';
+import { sourcesPage, storedHistory } from '../../model/data-coverage';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
 import type { StudyDataSource, StudyDataSources } from '../../types/data.types';
 import { StudioUtcPipe } from '../studio-pipes';
@@ -96,13 +96,18 @@ interface SourcesRequest {
         <p class="small" data-testid="rs-ds-study-coverage">
           @if (studyCoverage(); as c) {
             Stored history of {{ c.symbol }}:
-            @for (t of span(c); track t.timeframe) {
-              <span class="tag"
-                >{{ t.timeframe }} {{ t.first ? (t.first | rsUtc: 'MMM y') : '—' }} →
-                {{ t.last ? (t.last | rsUtc: 'd MMM y') : '—' }}</span
-              >
-            } @empty {
+            @let sh = history(c);
+            @if (sh.kind === 'spans') {
+              @for (t of sh.spans; track t.timeframe) {
+                <span class="tag"
+                  >{{ t.timeframe }} {{ t.first ? (t.first | rsUtc: 'MMM y') : '—' }} →
+                  {{ t.last ? (t.last | rsUtc: 'd MMM y') : '—' }}</span
+                >
+              }
+            } @else if (sh.kind === 'none') {
               none stored.
+            } @else {
+              not reported by this engine.
             }
           } @else {
             <button
@@ -168,14 +173,25 @@ interface SourcesRequest {
                   <td>{{ s.calendar }} ({{ s.timeZone }})</td>
                   <td>{{ s.pipSize }}</td>
                   <td>{{ s.status ?? '—' }}</td>
-                  <td>
-                    @for (c of span(s); track c.timeframe) {
-                      <div class="small">
-                        {{ c.timeframe }}: {{ c.first ? (c.first | rsUtc: 'MMM y') : '—' }} →
-                        {{ c.last ? (c.last | rsUtc: 'd MMM y') : '—' }}
-                      </div>
-                    } @empty {
-                      <span class="muted small">on the study's own symbol (above)</span>
+                  <td [attr.data-testid]="'rs-ds-history-' + s.symbol">
+                    @let h = history(s);
+                    @switch (h.kind) {
+                      @case ('spans') {
+                        @if (h.kind === 'spans') {
+                          @for (c of h.spans; track c.timeframe) {
+                            <div class="small nowrap">
+                              {{ c.timeframe }}: {{ c.first ? (c.first | rsUtc: 'MMM y') : '—' }} →
+                              {{ c.last ? (c.last | rsUtc: 'd MMM y') : '—' }}
+                            </div>
+                          }
+                        }
+                      }
+                      @case ('none') {
+                        <span class="muted small">none stored</span>
+                      }
+                      @default {
+                        <span class="muted small">not reported by this engine</span>
+                      }
                     }
                   </td>
                 </tr>
@@ -279,7 +295,8 @@ export class DataSourcesComponent implements OnInit {
       ? `No instrument matches “${this.answered().trim()}”.`
       : 'The engine lists no instruments for this organisation.',
   );
-  readonly span = coverageSpan;
+  /** Re-review B5: each row's stored history from its own coverage (server order kept: no client re-sort). */
+  readonly history = storedHistory;
   /** Stored history of the STUDY's symbol (`?symbol=` detail — the paged list carries no per-timeframe coverage). */
   readonly studyCoverage = signal<StudyDataSource | null>(null);
   readonly coverageError = signal<string | null>(null);

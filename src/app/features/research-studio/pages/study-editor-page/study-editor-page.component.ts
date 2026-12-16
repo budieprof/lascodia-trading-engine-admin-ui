@@ -6,8 +6,10 @@ import {
   HostListener,
   OnInit,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { KeyValuePipe } from '@angular/common';
@@ -130,7 +132,14 @@ import {
   pipSizeFor,
 } from '../../model/bar-inspector';
 import type { DecisionRef } from '../../model/run-decision';
+import {
+  NO_WINDOW_TEXT,
+  finalEvaluationState,
+  reservationOrigin,
+} from '../../model/final-evaluation';
 import { RunDecisionComponent } from '../../components/run-decision/run-decision.component';
+import { NotebookQuotaGateComponent } from '../../components/notebook-quota-gate/notebook-quota-gate.component';
+import type { QuotaGate } from '../../model/notebook-logic';
 import type { TargetTrace } from '../../types/data.types';
 import {
   type MetricPopulation,
@@ -143,7 +152,9 @@ import {
   type EvidenceStage,
   readPreview,
   readScore,
+  STAGE_INFO,
   releaseStage,
+  releaseStageChipNeeded,
   runStage,
 } from '../../model/study-status';
 import { combinedEffects, eventTarget, runAttempts, savedDraftVersion } from '../../model/activity';
@@ -268,6 +279,12 @@ interface TrialPredictionsState {
   total: number;
 }
 
+/** A `?run=` / `?trial=` id: a positive safe integer, else null (never NaN or a negative id). */
+function positiveIdOrNull(v: string | null): number | null {
+  const n = Number(v);
+  return v && Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
 /**
  * One study: the Pine feature program and the study document — edited visually or as source over ONE typed
  * representation — a bounded preview with an interactive target chart and bar inspector, freeze with a named note,
@@ -314,6 +331,7 @@ interface TrialPredictionsState {
     StudyGraphComponent,
     TrialExamplesComponent,
     ConfirmDialogComponent,
+    NotebookQuotaGateComponent,
     ModalA11yDirective,
     StudioFoldPipe,
     StudioRPipe,
@@ -438,6 +456,12 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly replaying = signal(false);
   readonly ledger = signal<ResearchStudyTrial[]>([]);
   readonly holdouts = signal<ResearchHoldout[]>([]);
+  /** Re-review B2: the family's reservations decide whether the holdout can be spent — never offered blind. */
+  readonly holdoutsState = signal<'loading' | 'ready' | 'error'>('loading');
+  readonly holdoutsError = signal<string | null>(null);
+  /** Revisions whose document could not be read (final evaluation window). */
+  private readonly revisionErrors = signal<Record<number, string>>({});
+  private readonly revisionsLoading = new Set<number>();
   readonly runDetails = signal<Record<number, ResearchStudyRun>>({});
   readonly runEventsOf = signal<{ runId: number; events: ResearchStudyEvent[] } | null>(null);
   readonly predictions = signal<TrialPredictionsState | null>(null);
@@ -604,6 +628,16 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   constructor() {
     warnBeforeUnload(() => this.dirty() || this.saving(), this.destroyRef);
+    // Re-review B2: the Final evaluation tab needs the source run's frozen revision (its holdout window) and candidates
+    // — also when the page OPENS on that tab, before the runs have arrived.
+    effect(() => {
+      const run = this.sourceRun();
+      if (this.tab() !== 'final' || !run) return;
+      untracked(() => {
+        this.loadFinalRevision();
+        if (this.sourceTrials()?.runId !== run.id) this.loadSourceRunTrials();
+      });
+    });
     // "?" opens THIS editor's shortcuts (with its 14 tabs). The console-wide overlay listens on the document too and
     // used to take the key first (preventDefault), so the editor's help never opened from the keyboard. Capture
     // phase, "?" only — every other shortcut keeps its bubbling order (CodeMirror owns its own keys).
@@ -632,6 +666,12 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   ngOnInit(): void {
     const id = Number(this.route.snapshot.paramMap.get('id'));
+    // Re-review B6: the route matcher admits only a study id; should anything else arrive, read nothing (no
+    // `studies/NaN`) and show the Studio's not-found page under the same address.
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      void this.router.navigate(['/research-studio', 'not-found'], { skipLocationChange: true });
+      return;
+    }
     this.id.set(id);
     const q = this.route.snapshot.queryParamMap;
     const tab = q.get('tab') as Tab | null;
@@ -640,7 +680,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.conflictCopies.set(readConflictCopies(appStorage, id));
     this.api.capabilities().subscribe((r) => this.caps.set(r.data));
     this.loadStudy(true);
-    this.loadRuns(false, Number(q.get('run')) || null, Number(q.get('trial')) || null);
+    this.loadRuns(false, positiveIdOrNull(q.get('run')), positiveIdOrNull(q.get('trial')));
     if (this.tab() === 'final') this.onTab('final');
     if (this.tab() === 'releases') this.loadReleases();
     this.edits.pipe(debounceTime(600)).subscribe(() => this.validate());
@@ -671,7 +711,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.tab.set(t);
     if (t === 'final') {
       this.loadSourceRunTrials();
-      this.api.holdouts(this.id()).subscribe((r) => this.holdouts.set(r.data ?? []));
+      this.loadHoldouts();
     }
     if (t === 'releases') this.loadReleases();
     if (t === 'compare' || t === 'history' || t === 'deploy')
@@ -858,7 +898,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       this.refreshComparisonRuns();
     });
     this.api.trials(this.id()).subscribe((r) => this.ledger.set(r.data ?? []));
-    this.api.holdouts(this.id()).subscribe((r) => this.holdouts.set(r.data ?? []));
+    this.loadHoldouts();
   }
 
   /** Keeps full details of the active run and its baseline (comparison panel) and the active run's revision. */
@@ -1655,12 +1695,20 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   readonly pendingConfirm = signal<(ConfirmCopy & { action: () => void }) | null>(null);
 
+  /** Re-review B3: the notebook quota read inside a confirmation that needs it (null = none read yet). */
+  readonly confirmQuota = signal<QuotaGate | null>(null);
+  readonly confirmBlocked = computed(
+    () => !!this.pendingConfirm()?.notebookQuota && !this.confirmQuota()?.canConfirm,
+  );
+
   private ask(copy: ConfirmCopy, action: () => void): void {
+    this.confirmQuota.set(null);
     this.pendingConfirm.set({ ...copy, action });
   }
 
   confirmPending(): void {
     const c = this.pendingConfirm();
+    if (this.confirmBlocked()) return;
     this.pendingConfirm.set(null);
     c?.action();
   }
@@ -1910,14 +1958,127 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     return run && loaded?.runId === run.id ? loaded.keys : [];
   });
 
+  /** Re-review B2: the family's holdout reservations, with their own loading and error states. */
+  loadHoldouts(): void {
+    if (!this.holdouts().length) this.holdoutsState.set('loading');
+    this.api.holdouts(this.id()).subscribe({
+      next: (r) => {
+        if (r.status && r.data) {
+          this.holdouts.set(r.data);
+          this.holdoutsState.set('ready');
+          this.holdoutsError.set(null);
+        } else {
+          this.holdoutsState.set('error');
+          this.holdoutsError.set(r.message || null);
+        }
+      },
+      error: (e: unknown) => {
+        this.holdoutsState.set('error');
+        this.holdoutsError.set(
+          errorText(e, 'The study family’s holdout reservations could not be read.'),
+        );
+      },
+    });
+  }
+
+  /** The frozen document of the final evaluation's revision (for its holdout window). */
+  private loadFinalRevision(): void {
+    const run = this.sourceRun();
+    if (!run) return;
+    const revId = run.researchStudyRevisionId;
+    if (this.revisionContent()[revId] || this.revisionsLoading.has(revId)) return;
+    this.revisionsLoading.add(revId);
+    this.revisionErrors.update((m) => {
+      const next = { ...m };
+      delete next[revId];
+      return next;
+    });
+    this.api.revision(revId).subscribe({
+      next: (rv) => {
+        this.revisionsLoading.delete(revId);
+        if (rv.data)
+          this.revisionContent.update((m) => ({
+            ...m,
+            [rv.data!.id]: {
+              studyJson: rv.data!.studyJson,
+              featureSource: rv.data!.featureSource,
+              stages: rv.data!.stages,
+            },
+          }));
+        else
+          this.revisionErrors.update((m) => ({
+            ...m,
+            [revId]: rv.message || 'The revision could not be read.',
+          }));
+      },
+      error: (e: unknown) => {
+        this.revisionsLoading.delete(revId);
+        this.revisionErrors.update((m) => ({
+          ...m,
+          [revId]: errorText(e, 'The revision could not be read.'),
+        }));
+      },
+    });
+  }
+
+  /**
+   * Re-review B2: whether the selected revision's holdout can still be spent. A reservation of the study family that
+   * overlaps its window (any status) means spent / being spent: shown, with no evaluate action.
+   */
+  readonly finalState = computed(() => {
+    const run = this.sourceRun();
+    if (!run) return null;
+    const revId = run.researchStudyRevisionId;
+    const content = this.revisionContent()[revId];
+    const err = this.revisionErrors()[revId];
+    return finalEvaluationState({
+      revisionJson: content ? content.studyJson : err ? null : undefined,
+      revisionError: err ?? null,
+      holdouts: this.holdouts(),
+      holdoutsState: this.holdoutsState(),
+      holdoutsError: this.holdoutsError(),
+    });
+  });
+  readonly noWindowText = NO_WINDOW_TEXT;
+  reservationOrigin(h: ResearchHoldout): string {
+    return reservationOrigin(h, this.id());
+  }
+
+  retryFinalState(): void {
+    this.loadFinalRevision();
+    this.loadHoldouts();
+  }
+
+  /** Opens a reservation's final run: in this page, or in the study that reserved it. */
+  openHoldoutRun(h: ResearchHoldout): void {
+    if (!h.runId) return;
+    if (h.studyId === this.id()) {
+      this.onTab('results');
+      this.selectRun(h.runId);
+    } else
+      void this.router.navigate(['/research-studio', h.studyId], {
+        queryParams: { tab: 'results', run: h.runId },
+      });
+  }
+
+  /** The source run whose candidates are being read (one request at a time). */
+  private sourceTrialsLoading: number | null = null;
+
   loadSourceRunTrials(): void {
     const run = this.sourceRun();
     if (!run) return;
-    this.api.run(run.id).subscribe((r) => {
-      if (!r.data) return;
-      const keys = r.data.trials.map((t) => t.key);
-      this.sourceTrials.set({ runId: r.data.id, keys });
-      if (!keys.includes(this.finalCandidate())) this.finalCandidate.set(keys[0] ?? '');
+    this.loadFinalRevision();
+    if (this.sourceTrialsLoading === run.id) return;
+    this.sourceTrialsLoading = run.id;
+    this.api.run(run.id).subscribe({
+      next: (r) => {
+        this.sourceTrialsLoading = null;
+        if (!r.data) return;
+        const keys = r.data.trials.map((t) => t.key);
+        this.sourceTrials.set({ runId: r.data.id, keys });
+        if (!keys.includes(this.finalCandidate())) this.finalCandidate.set(keys[0] ?? '');
+      },
+      error: () => (this.sourceTrialsLoading = null),
     });
   }
 
@@ -1926,6 +2087,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     const run = this.sourceRun();
     const key = this.finalCandidate();
     if (!run || !key || !this.spendAcknowledged()) return;
+    // Re-review B2: never spend a window the family already spent (or is spending) — the engine would refuse it.
+    if (this.finalState()?.kind !== 'open') return;
     const [featureSet, learnerId] = key.split('/');
     this.api
       .reserveHoldout(this.id(), {
@@ -1940,6 +2103,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
           this.spendAcknowledged.set(false);
           this.banner.set({ kind: r.status ? 'info' : 'error', text: r.message ?? '' });
           if (r.status) this.loadRuns(true);
+          else this.loadHoldouts();
         },
         error: (e: unknown) =>
           this.banner.set({
@@ -2125,6 +2289,13 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   stageOfRelease(status: string): EvidenceStage {
     return releaseStage(status);
+  }
+  releaseChipNeeded(status: string): boolean {
+    return releaseStageChipNeeded(status);
+  }
+  /** The stage's description stays available on the status badge when the chip is not repeated. */
+  stageDescription(status: string): string {
+    return STAGE_INFO[releaseStage(status)].description;
   }
 
   loadReleases(): void {

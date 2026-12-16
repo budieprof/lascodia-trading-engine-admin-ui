@@ -110,6 +110,9 @@ function examples(o: Partial<TrialExamples> = {}): TrialExamples {
       foldsChecked: 3,
       dataSnapshotsMatched: true,
       runtimeMatched: true,
+      runtimeChanged: false,
+      runRuntime: null,
+      currentRuntime: null,
       fitKey: 'fold-zero-fit-key',
       fitKeyNote: null,
       testRowsChecked: 12,
@@ -420,6 +423,46 @@ describe('TrialExamplesComponent (W11d training examples)', () => {
       expect(q('rs-ex-empty')).toBeNull();
     });
   }
+
+  it('re-review B1: rows served on a newer runtime say so, show both runtimes, and are not an error', async () => {
+    setup();
+    const base = examples();
+    await answer(
+      ok(
+        examples({
+          verification: {
+            ...base.verification,
+            runtimeMatched: false,
+            runtimeChanged: true,
+            runRuntime: 'rt:1.0.0+1a82020c/710d9be1bd04',
+            currentRuntime: 'rt:1.0.0+5ee8844a/3eddec9be670',
+          },
+        }),
+      ),
+    );
+    const badge = q('rs-ex-verification')!;
+    expect(badge.textContent).toContain('Served on a newer engine runtime — proven identical');
+    expect(badge.querySelector('summary')!.classList.contains('ok')).toBe(true);
+    const rc = q('rs-ex-runtime-change')!;
+    expect(rc.textContent).toContain('rt:1.0.0+1a82020c/710d9be1bd04');
+    expect(rc.textContent).toContain('rt:1.0.0+5ee8844a/3eddec9be670');
+    expect(el.querySelector('[data-testid^="rs-ex-refusal-"]')).toBeNull();
+    expect(q('rs-ex-rows')).not.toBeNull();
+  });
+
+  it('re-review B1: an unverified refusal names the failed proof', async () => {
+    setup();
+    await answer(
+      fail(
+        'examples.unverified: foldWindow: the rebuild’s fold 2 window differs from the stored one.',
+      ),
+    );
+    const state = q('rs-ex-refusal-unverified')!;
+    expect(q('rs-ex-failed-proof')!.textContent).toContain('Fold window');
+    expect(state.textContent).toContain('fold window proof failed');
+    expect(state.textContent).toContain('the rebuild’s fold 2 window differs');
+    expect(state.textContent).not.toContain('foldWindow:');
+  });
 
   it('an ensemble trial asks for a member and reads nothing', () => {
     setup({ id: 509, key: 'candidate/ens:blend' } as unknown as ResearchStudyTrial);

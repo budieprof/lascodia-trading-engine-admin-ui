@@ -249,9 +249,10 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
                 <td>
                   <button
                     type="button"
-                    class="btn btn-sm"
+                    class="btn btn-sm nowrap"
                     (click)="select(x.sessionId)"
                     [attr.aria-label]="'Open session ' + x.sessionId"
+                    data-testid="rs-us-open-row"
                   >
                     Open
                   </button>
@@ -437,6 +438,10 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
   `,
   styles: [
     `
+      /* Re-review B7: the list's "Open" broke as "Ope / n" in a narrow last column. */
+      .nowrap {
+        white-space: nowrap;
+      }
       .chip {
         display: inline-flex;
         gap: 4px;

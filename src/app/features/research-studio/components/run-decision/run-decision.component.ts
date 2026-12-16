@@ -78,6 +78,11 @@ import { TargetChartComponent } from '../target-chart/target-chart.component';
       @if (refusal(); as r) {
         <div class="state" role="alert" [attr.data-testid]="'rs-rd-refusal-' + r.kind">
           <strong>{{ r.kind === 'error' ? 'Could not open this decision' : r.title }}</strong>
+          @if (r.proof) {
+            <span class="proof" data-testid="rs-rd-failed-proof">
+              Failed proof: <strong>{{ r.proofLabel }}</strong></span
+            >
+          }
           <span> — {{ r.message }}</span>
           @if (r.kind !== 'rights' && r.kind !== 'notFound' && r.kind !== 'ensemble') {
             <button type="button" class="btn btn-sm" (click)="load()">Retry</button>
@@ -98,6 +103,16 @@ import { TargetChartComponent } from '../target-chart/target-chart.component';
         <p class="small" [class.ok]="v.ok" [class.bad]="!v.ok" data-testid="rs-rd-verification">
           {{ v.ok ? '✓' : '✕' }} {{ v.text }}
         </p>
+        @if (v.runtimeChange; as rc) {
+          <p class="small runtime-change" data-testid="rs-rd-runtime-change">
+            <span class="runtime"
+              >Run's runtime: <code>{{ rc.run }}</code></span
+            >
+            <span class="runtime"
+              >This server's runtime: <code>{{ rc.current }}</code></span
+            >
+          </p>
+        }
 
         @if (chart(); as c) {
           <app-rs-target-chart
@@ -267,6 +282,21 @@ import { TargetChartComponent } from '../target-chart/target-chart.component';
         font-size: 0.84rem;
         min-width: 0;
         max-width: 100%;
+      }
+      .proof {
+        display: block;
+        margin: 2px 0;
+      }
+      .runtime-change {
+        margin: 4px 0;
+        overflow-wrap: anywhere;
+      }
+      .runtime-change .runtime {
+        display: block;
+      }
+      .runtime-change code {
+        overflow-wrap: anywhere;
+        word-break: break-all;
       }
       .insp:focus {
         outline: none;

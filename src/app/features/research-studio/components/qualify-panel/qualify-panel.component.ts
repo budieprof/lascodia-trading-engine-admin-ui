@@ -144,12 +144,16 @@ import { StudioUtcPipe } from '../studio-pipes';
               ? 'The evidence gates would pass now'
               : 'The evidence gates would refuse now'
           }}</strong>
-          · {{ pv.phase }}, release #{{ pv.releaseId }}
+          · {{ pv.phase }}, release #{{
+            pv.releaseId
+          }}<!-- re-review B7: no whitespace before the comma -->
           @if (releaseLine(pv); as rl) {
-            <span data-testid="rs-evidence-release">({{ rl }})</span>
+            {{ ' ' }}<span data-testid="rs-evidence-release">({{ rl }})</span>
           }
-          , evaluated {{ pv.evaluatedAtUtc | rsUtc: 'd MMM HH:mm' }}. The contract and lifecycle
-          checks run only on qualify.
+          <span data-testid="rs-evidence-evaluated"
+            >, evaluated {{ pv.evaluatedAtUtc | rsUtc: 'd MMM HH:mm' }}.</span
+          >
+          The contract and lifecycle checks run only on qualify.
           @if (decisionsText(pv); as dt) {
             <p class="small" data-testid="rs-evidence-decisions">{{ dt }}</p>
           }

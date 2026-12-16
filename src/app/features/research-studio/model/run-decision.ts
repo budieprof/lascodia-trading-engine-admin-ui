@@ -19,6 +19,7 @@ import {
   type TargetInspection,
 } from './bar-inspector';
 import { foldLabel } from './studio-format';
+import { runtimeChange, type RuntimeChange } from './trial-examples';
 
 /** Default window the console asks for: 60 bars before, the engine's default after (horizon + 5). */
 export const DECISION_BARS_BEFORE = 60;
@@ -189,18 +190,29 @@ export function foldRows(d: TrialDecision): { rows: TrialDecisionFold[]; outside
 }
 
 /** What the verification badge says (every check named). */
-export function decisionVerification(d: TrialDecision): { ok: boolean; text: string } {
+export function decisionVerification(d: TrialDecision): {
+  ok: boolean;
+  text: string;
+  /** Re-review B1: served on a newer runtime, proven identical — both runtime strings (not an error). */
+  runtimeChange: RuntimeChange | null;
+} {
   const v = d.verification;
+  const change = runtimeChange(v);
+  const runtimeOk = v.runtimeMatched || change !== null;
   const checks = [
     v.dataSnapshotsMatched,
-    v.runtimeMatched,
+    runtimeOk,
     v.foldRowDigestsMatched,
     d.prediction ? v.predictionRescored : true,
   ];
   const ok = checks.every(Boolean);
   const parts = [
     `data snapshots ${v.dataSnapshotsMatched ? 'match' : 'DIFFER'}`,
-    `runtime ${v.runtimeMatched ? 'matches' : 'DIFFERS'}`,
+    v.runtimeMatched
+      ? 'runtime matches'
+      : change
+        ? 'runtime changed since the run (a newer engine runtime)'
+        : 'runtime DIFFERS',
     `every fold's row digests ${v.foldRowDigestsMatched ? 'match' : 'DIFFER'}`,
   ];
   if (d.prediction)
@@ -209,9 +221,15 @@ export function decisionVerification(d: TrialDecision): { ok: boolean; text: str
         ? 'the stored fold model re-scores this row to its stored score'
         : 'the stored score was NOT reproduced',
     );
+  const head = !ok
+    ? 'Not proven'
+    : change
+      ? 'Served on a newer engine runtime — proven identical to the run’s decision'
+      : 'Proven to be the run’s decision';
   return {
     ok,
-    text: `${ok ? 'Proven to be the run’s decision' : 'Not proven'}: ${parts.join(', ')}${v.fromCache ? ' (rebuilt earlier, from the engine cache)' : ''}.`,
+    text: `${head}: ${parts.join(', ')}${v.fromCache ? ' (rebuilt earlier, from the engine cache)' : ''}.`,
+    runtimeChange: change,
   };
 }
 

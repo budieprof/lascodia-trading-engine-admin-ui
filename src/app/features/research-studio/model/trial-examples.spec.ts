@@ -14,6 +14,8 @@ import {
   exclusionText,
   isEnsembleTrialKey,
   orderedColumns,
+  PROOF_LABELS,
+  unverifiedProof,
   rowHasPrediction,
   verificationBadge,
   verificationChecks,
@@ -42,6 +44,9 @@ const verification = (o: Partial<TrialExampleVerification> = {}): TrialExampleVe
   foldsChecked: 3,
   dataSnapshotsMatched: true,
   runtimeMatched: true,
+  runtimeChanged: false,
+  runRuntime: null,
+  currentRuntime: null,
   fitKey: 'fold-zero-fit-key',
   fitKeyNote: null,
   testRowsChecked: 120,
@@ -90,6 +95,42 @@ describe('training example refusals', () => {
     expect(examplesRefusal('-14', 'Trial not found').kind).toBe('notFound');
     expect(examplesRefusal('-503', 'previews disabled').kind).toBe('disabled');
     expect(examplesRefusal('-11', 'something else').kind).toBe('error');
+  });
+
+  it('re-review B1: names the failed content proof of an examples.unverified refusal', () => {
+    const r = examplesRefusal(
+      '-11',
+      'examples.unverified: foldRowDigests: fold 1’s rebuilt rows do not match the stored row digests.',
+    );
+    expect(r).toMatchObject({
+      kind: 'unverified',
+      proof: 'foldRowDigests',
+      proofLabel: 'Fold row digests',
+      message: 'fold 1’s rebuilt rows do not match the stored row digests.',
+    });
+    expect(r.title).toContain('fold row digests proof failed');
+    for (const proof of [
+      'dataSnapshots',
+      'foldRowCounts',
+      'foldWindow',
+      'exclusions',
+      'fitKey',
+      'storedPredictions',
+      'featureProgram',
+    ] as const) {
+      const x = examplesRefusal('-11', `examples.unverified: ${proof}: detail of ${proof}`);
+      expect(x.proof).toBe(proof);
+      expect(x.proofLabel).toBe(PROOF_LABELS[proof]);
+      expect(x.message).toBe(`detail of ${proof}`);
+    }
+    // An unknown token is not mistaken for a proof: the whole message is shown.
+    expect(examplesRefusal('-11', 'examples.unverified: fold 1: rows differ')).toMatchObject({
+      proof: null,
+      proofLabel: null,
+      message: 'fold 1: rows differ',
+    });
+    expect(unverifiedProof('runtime: x')).toEqual({ proof: null, detail: 'runtime: x' });
+    expect(examplesRefusal('-11', 'holdout.sealed: x').proof).toBeNull();
   });
 
   it('reads envelopes and transport errors', () => {
@@ -155,6 +196,32 @@ describe('verification', () => {
     expect(fk.detail).toContain('policy changed since the run');
     expect(verificationBadge(v).ok).toBe(true);
     expect(verificationBadge(verification({ runtimeMatched: false })).ok).toBe(false);
+  });
+
+  it('re-review B1: a runtime change proven by every content proof is served, not an error', () => {
+    const v = verification({
+      runtimeMatched: false,
+      runtimeChanged: true,
+      runRuntime: 'rt:1.0.0+1a82020c/710d9be1bd04|reg:a8469c87',
+      currentRuntime: 'rt:1.0.0+5ee8844a/3eddec9be670|reg:a8469c87',
+    });
+    const badge = verificationBadge(v);
+    expect(badge.ok).toBe(true);
+    expect(badge.text).toMatch(/^Served on a newer engine runtime — proven identical: /);
+    expect(badge.runtimeChange).toEqual({
+      run: 'rt:1.0.0+1a82020c/710d9be1bd04|reg:a8469c87',
+      current: 'rt:1.0.0+5ee8844a/3eddec9be670|reg:a8469c87',
+    });
+    const rt = verificationChecks(v).find((c) => c.label === 'Runtime')!;
+    expect(rt.ok).toBe(true);
+    expect(rt.detail).toContain('rt:1.0.0+1a82020c');
+    expect(rt.detail).toContain('rt:1.0.0+5ee8844a');
+    expect(verificationBadge(verification()).runtimeChange).toBeNull();
+    expect(verificationBadge(verification()).text).toMatch(/^Verified/);
+    // A changed runtime with a failed content check is still "Not verified".
+    expect(verificationBadge({ ...v, storedPredictionsMatched: false }).text).toContain(
+      'Not verified: stored predictions',
+    );
   });
 });
 

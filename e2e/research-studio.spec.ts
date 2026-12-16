@@ -166,6 +166,9 @@ function trialDecision(decisionIndex: number, over: Record<string, unknown> = {}
       foldRowDigestsMatched: true,
       dataSnapshotsMatched: true,
       runtimeMatched: true,
+      runtimeChanged: false,
+      runRuntime: null,
+      currentRuntime: null,
       predictionRescored: true,
       fromCache: false,
       rebuiltAtUtc: '2026-12-16T10:00:00Z',
@@ -2674,6 +2677,9 @@ function trialExamplesPage(partition: string, decisionTimeUtc: string) {
       foldsChecked: 3,
       dataSnapshotsMatched: true,
       runtimeMatched: true,
+      runtimeChanged: false,
+      runRuntime: null,
+      currentRuntime: null,
       fitKey: 'fold-zero-fit-key',
       fitKeyNote: null,
       testRowsChecked: 2,
@@ -3171,7 +3177,13 @@ test.describe('review fixes (editor shell)', () => {
   test('at 200 % zoom (720 px) no tab scrolls the page sideways and the header leaves room for content', async ({
     page,
   }) => {
-    await mockStudio(page);
+    // Re-review B4: this test passed while production's Notebooks tab was 939 px wide — its tabs were measured on the
+    // mock's short revision notes and with the notebook endpoints unanswered (compact error states, 150 ms after the
+    // click). Production-shaped content now: long revision notes and a populated Notebooks tab, measured once loaded.
+    await mockStudio(page, {
+      studyPatch: LONG_NOTE_REVISIONS,
+      extra: ({ path }) => populatedNotebooks(path),
+    });
     await page.setViewportSize({ width: 720, height: 450 });
     await openStudy(page);
     const tablist = page.getByRole('tablist', { name: 'Study workspace' });
@@ -3181,7 +3193,11 @@ test.describe('review fixes (editor shell)', () => {
     expect(names).toHaveLength(14);
     for (const name of names) {
       await tablist.getByRole('tab', { name: name.trim(), exact: true }).click();
-      await page.waitForTimeout(150);
+      if (name.trim() === 'Notebooks') {
+        await expect(page.getByTestId('rs-mi-revision').locator('option')).toHaveCount(3);
+        await expect(page.getByTestId('rs-nb-session-12')).toBeVisible();
+      }
+      await page.waitForTimeout(300);
       const sideways = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
@@ -4271,5 +4287,489 @@ test.describe('review fixes (axe at 200% zoom)', () => {
     await expect(page.getByRole('heading', { name: 'Research Studio' }).first()).toBeVisible();
     await page.waitForTimeout(500);
     await axe(page, 'studies list');
+  });
+  test('re-review B4: the populated Notebooks tab (quota, sessions, long revision notes) has no violations at 720 px', async ({
+    page,
+  }) => {
+    await mockStudio(page, {
+      studyPatch: LONG_NOTE_REVISIONS,
+      extra: ({ path }) => populatedNotebooks(path),
+    });
+    await page.setViewportSize({ width: 720, height: 450 });
+    await openStudy(page, 'notebooks');
+    await expect(page.getByTestId('rs-mi-revision').locator('option')).toHaveCount(3);
+    await expect(page.getByTestId('rs-nb-session-12')).toBeVisible();
+    await axe(page, 'populated Notebooks tab');
+    // The quota confirmation before a session starts (re-review B3) too.
+    await page.getByRole('button', { name: 'Open in notebook…' }).click();
+    await expect(page.getByTestId('rs-nb-quota-sessions')).toBeVisible();
+    const results = await new AxeBuilder({ page })
+      .include('[role="dialog"]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .disableRules(['color-contrast'])
+      .analyze();
+    expect(results.violations).toEqual([]);
+  });
+});
+
+// ── Production RE-review 2026-12-16 (B1–B6; engine contracts mocked as the engine agent ships them) ───────────────
+
+/** The family's holdout reservation as `GET studies/{id}/holdouts` sends it (re-review B2 contract). */
+function holdoutReservation(over: Record<string, unknown> = {}) {
+  return {
+    id: 3,
+    studyId: 12,
+    researchStudyId: 12,
+    isThisStudy: false,
+    revisionId: 1203,
+    revisionNumber: 3,
+    lineageRootId: 7,
+    symbol: 'EURUSD',
+    timeframe: 'H1',
+    holdoutFromUtc: '2024-01-01T00:00:00Z',
+    holdoutToExclusiveUtc: '2025-01-01T00:00:00Z',
+    candidate: 'candidate/linear',
+    candidateKey: 'candidate/linear',
+    controlKey: 'control/linear',
+    protocolHash: 'p',
+    status: 'Completed',
+    spent: true,
+    inProgress: false,
+    createdBy: 'Ada (u2)',
+    createdAtUtc: '2026-12-16T11:00:00Z',
+    reservedBy: 'Ada (u2)',
+    reservedAtUtc: '2026-12-16T11:00:00Z',
+    completedAtUtc: '2026-12-16T11:18:00Z',
+    consumedAtUtc: '2026-12-16T11:18:00Z',
+    errorMessage: null,
+    runId: 88,
+    result: null,
+    ...over,
+  };
+}
+
+/** `GET notebooks/quota` (re-review B3 contract: sessions[], full, fullReason beside the W9 fields). */
+function notebookQuota(over: Record<string, unknown> = {}) {
+  return {
+    activeSessions: 1,
+    maxSessions: 1,
+    maxActiveSessions: 1,
+    sessions: [
+      {
+        id: 12,
+        status: 'Running',
+        expiresAtUtc: '2026-12-16T19:30:00Z',
+        mine: false,
+        ownerDisplayName: null,
+        studyId: null,
+      },
+    ],
+    full: true,
+    fullReason: 'All 1 notebook session(s) of the organisation are in use.',
+    cpuMinutesThisMonth: 186,
+    cpuMinutesPerMonth: 12000,
+    storageBytes: 136 * 1024,
+    storageLimitBytes: 512 * 1024 * 1024,
+    notebooksAllowedByPolicy: true,
+    ...over,
+  };
+}
+
+const LONG_NOTE =
+  'Claude review — volatility compression beyond momentum on EURUSD H1, horizon 24, ATR barriers 2/1, small compute for the usability review';
+
+/** A Notebooks tab with content (the production one): quota, sessions, imports, the trainer contract, long notes. */
+function populatedNotebooks(path: string) {
+  if (path === '/notebooks/quota')
+    return {
+      json: ok(
+        notebookQuota({ full: false, fullReason: null, maxSessions: 2, maxActiveSessions: 2 }),
+      ),
+    };
+  if (path === '/notebooks')
+    return {
+      json: ok([
+        {
+          id: 12,
+          researchStudyId: 7,
+          status: 'Running',
+          requestedBy: 'e2e',
+          image: 'lascodia/studio-notebook@sha256:0123456789abcdef0123456789abcdef',
+          cpuLimit: 2,
+          memoryMb: 4096,
+          requestedAtUtc: '2026-12-16T17:30:00Z',
+          expiresAtUtc: '2026-12-16T19:30:00Z',
+          startedAtUtc: '2026-12-16T17:31:00Z',
+          endedAtUtc: null,
+          stopReason: null,
+          url: 'https://notebooks.example/sessions/12',
+        },
+      ]),
+    };
+  if (path === '/studies/7/model-imports') return { json: ok([]) };
+  if (path === '/custom-trainers/contract')
+    return {
+      json: ok({
+        version: '1.0',
+        inputs: 'fit rows',
+        outputs: 'model',
+        methods: ['fit'],
+        artifactFormats: ['onnx', 'treeEnsembleJson'],
+        formatSchemas: {},
+        limits: { maxBytes: 10_000_000 },
+        protocol: [],
+        rules: [],
+      }),
+    };
+  return undefined;
+}
+
+const LONG_NOTE_REVISIONS = {
+  revisions: [
+    {
+      id: 902,
+      revisionNumber: 2,
+      parentRevisionId: 901,
+      contentHash: 'aaaaaaaaaaaa',
+      note: LONG_NOTE,
+      createdBy: 'e2e',
+      createdAtUtc: '2026-12-15T08:00:00Z',
+    },
+    {
+      id: 901,
+      revisionNumber: 1,
+      parentRevisionId: null,
+      contentHash: 'bbbbbbbbbbbb',
+      note: `${LONG_NOTE} (first draft)`,
+      createdBy: 'e2e',
+      createdAtUtc: '2026-12-10T08:00:00Z',
+    },
+  ],
+};
+
+test.describe('re-review fixes', () => {
+  test('B1: a run decision and training examples served on a newer runtime say proven identical; a refusal names the failed proof', async ({
+    page,
+  }) => {
+    const t0 = Date.parse('2020-03-02T00:00:00Z');
+    const runtimes = {
+      runtimeMatched: false,
+      runtimeChanged: true,
+      runRuntime: 'rt:1.0.0+1a82020c/710d9be1bd04|studio-learners/3',
+      currentRuntime: 'rt:1.0.0+5ee8844a/3eddec9be670|studio-learners/3',
+    };
+    await mockStudio(page, {
+      extra: ({ path, url }) => {
+        if (path === '/trials/501/decisions/30') {
+          const d = trialDecision(30);
+          return { json: ok({ ...d, verification: { ...d.verification, ...runtimes } }) };
+        }
+        if (path === '/trials/501/decisions/31')
+          return {
+            json: fail(
+              'examples.unverified: foldRowDigests: fold 1’s rebuilt rows do not match the row digests the run stored.',
+            ),
+          };
+        if (path === '/trials/501/examples') {
+          if (url.searchParams.get('partition') === 'test')
+            return {
+              json: fail(
+                'examples.unverified: storedPredictions: fold 1’s stored model does not re-score row #30 to its stored score.',
+              ),
+            };
+          const p = trialExamplesPage('fit', new Date(t0 + 31 * 3_600_000).toISOString());
+          return { json: ok({ ...p, verification: { ...p.verification, ...runtimes } }) };
+        }
+        return undefined;
+      },
+    });
+    await openStudy(page, 'results');
+    await expect(page.getByRole('button', { name: 'candidate/trees', exact: true })).toBeVisible();
+    const inspect = page.getByRole('button', { name: 'Inspect bar' });
+    await inspect.nth(0).click();
+    const rd = page.getByTestId('rs-run-decision');
+    await expect(rd.getByTestId('rs-rd-verification')).toContainText(
+      'Served on a newer engine runtime — proven identical',
+      { timeout: 10_000 },
+    );
+    await expect(rd.getByTestId('rs-rd-runtime-change')).toContainText('rt:1.0.0+1a82020c');
+    await expect(rd.getByTestId('rs-rd-runtime-change')).toContainText('rt:1.0.0+5ee8844a');
+    await expect(rd.locator('[data-testid^="rs-rd-refusal-"]')).toHaveCount(0);
+    await inspect.nth(1).click();
+    await expect(rd.getByTestId('rs-rd-failed-proof')).toContainText('Fold row digests', {
+      timeout: 10_000,
+    });
+    await expect(rd.getByTestId('rs-rd-refusal-unverified')).toContainText(
+      'do not match the row digests the run stored',
+    );
+    await expect(rd.getByTestId('rs-rd-refusal-unverified')).not.toContainText('foldRowDigests:');
+
+    await page.getByTestId('rs-model-links').getByTestId('rs-model-examples').click();
+    const ex = page.getByTestId('rs-trial-examples');
+    await expect(ex.getByTestId('rs-ex-verification')).toContainText(
+      'Served on a newer engine runtime — proven identical',
+      { timeout: 10_000 },
+    );
+    await ex.getByTestId('rs-ex-verification').locator('summary').click();
+    await expect(ex.getByTestId('rs-ex-runtime-change')).toContainText('rt:1.0.0+1a82020c');
+    await expect(ex.getByTestId('rs-ex-rows').locator('tbody tr')).toHaveCount(2);
+    await ex.getByTestId('rs-ex-partition').selectOption('test');
+    await expect(ex.getByTestId('rs-ex-failed-proof')).toContainText('Stored predictions', {
+      timeout: 10_000,
+    });
+    await expect(ex.getByTestId('rs-ex-refusal-unverified')).toContainText(
+      'does not re-score row #30',
+    );
+  });
+
+  test('B2: a spent family holdout is shown with its reservation and final run — no evaluate action at all', async ({
+    page,
+  }) => {
+    const engine = await mockStudio(page, {
+      extra: ({ path }) =>
+        path === '/studies/7/holdouts' ? { json: ok([holdoutReservation()]) } : undefined,
+    });
+    await openStudy(page, 'final');
+    const spent = page.getByTestId('rs-final-spent');
+    await expect(spent).toContainText('This holdout is already spent for the study family', {
+      timeout: 10_000,
+    });
+    const rec = spent.getByTestId('rs-final-reservation');
+    await expect(rec).toContainText('#3 · EURUSD H1 1 Jan 2024 – 1 Jan 2025');
+    await expect(rec).toContainText('Completed');
+    await expect(rec).toContainText('candidate/linear');
+    await expect(rec).toContainText('revision 3 of study #12 (another study of this family)');
+    await expect(rec).toContainText('by Ada (u2) on 16 Dec 2026, 11:00 UTC');
+    await expect(page.getByRole('button', { name: /Evaluate on the holdout/ })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Confirm spending the holdout' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Spend holdout/ })).toHaveCount(0);
+    expect(engine.calls.some((c) => c.method === 'POST' && c.path === '/studies/7/holdouts')).toBe(
+      false,
+    );
+    // The final run of another study of the family opens in that study.
+    await spent.getByTestId('rs-final-open-run').click();
+    await expect(page).toHaveURL(/\/research-studio\/12\?tab=results&run=88$/);
+  });
+
+  test('B2: a reservation being spent (Running) is in progress — no evaluate action; an unspent window keeps the confirm path', async ({
+    page,
+  }) => {
+    let holdouts: unknown[] = [
+      holdoutReservation({
+        id: 4,
+        studyId: 7,
+        researchStudyId: 7,
+        isThisStudy: true,
+        revisionId: 902,
+        revisionNumber: 2,
+        status: 'Running',
+        spent: false,
+        inProgress: true,
+        completedAtUtc: null,
+        runId: null,
+      }),
+    ];
+    await mockStudio(page, {
+      extra: ({ path }) => (path === '/studies/7/holdouts' ? { json: ok(holdouts) } : undefined),
+    });
+    await openStudy(page, 'final');
+    const busy = page.getByTestId('rs-final-in-progress');
+    await expect(busy).toContainText('being spent now', { timeout: 10_000 });
+    await expect(busy).toContainText('revision 2 of this study');
+    await expect(busy).toContainText('The final run has not been queued yet.');
+    await expect(page.getByRole('button', { name: /Evaluate on the holdout/ })).toHaveCount(0);
+    // Another market's reservation does not spend this window: the two-step confirm is offered.
+    holdouts = [holdoutReservation({ symbol: 'GBPUSD' })];
+    await page.getByRole('tab', { name: 'Releases', exact: true }).click();
+    await page.getByRole('tab', { name: 'Final evaluation', exact: true }).click();
+    await expect(page.getByTestId('rs-final-window')).toContainText('not yet spent', {
+      timeout: 10_000,
+    });
+    await page.getByRole('button', { name: 'Evaluate on the holdout…' }).click();
+    await expect(page.getByRole('group', { name: 'Confirm spending the holdout' })).toBeVisible();
+  });
+
+  test('B2: unreadable reservations never offer the irreversible action', async ({ page }) => {
+    await mockStudio(page, {
+      extra: ({ path }) =>
+        path === '/studies/7/holdouts'
+          ? { json: { status: false, message: 'boom' }, status: 500 }
+          : undefined,
+    });
+    await openStudy(page, 'final');
+    await expect(page.getByTestId('rs-final-error')).toContainText(
+      'not known whether this window is already spent',
+      { timeout: 10_000 },
+    );
+    await expect(page.getByRole('button', { name: /Evaluate on the holdout/ })).toHaveCount(0);
+  });
+
+  test('B3: "Open in notebook" shows the organisation quota before confirming and disables confirm when full or unreadable', async ({
+    page,
+  }) => {
+    let quota: { status?: number; json: unknown } = { json: ok(notebookQuota()) };
+    const engine = await mockStudio(page, {
+      extra: ({ path }) => (path === '/notebooks/quota' ? quota : undefined),
+    });
+    await openStudy(page);
+    await page.getByRole('button', { name: 'Open in notebook…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Start a notebook session?' });
+    const gate = dialog.getByTestId('rs-nb-quota-gate');
+    await expect(gate.getByTestId('rs-nb-quota-sessions')).toContainText(
+      '1 of 1 session in use — by another member (name not visible)',
+    );
+    await expect(gate.getByTestId('rs-nb-quota-frees')).toContainText('16 Dec 2026, 19:30 UTC');
+    await expect(gate.getByTestId('rs-nb-quota-usage')).toContainText('186 of 12000');
+    await expect(gate.getByTestId('rs-nb-quota-usage')).toContainText('136 KB of 512 MB');
+    await expect(gate.getByTestId('rs-nb-quota-blocked')).toContainText('are in use');
+    const confirm = dialog.getByRole('button', { name: 'Start the session' });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    // Unreadable: disabled, with a retry that reads again.
+    quota = { status: 500, json: { status: false, message: 'boom' } };
+    await page.getByRole('button', { name: 'Open in notebook…' }).click();
+    await expect(dialog.getByTestId('rs-nb-quota-error')).toContainText(
+      'The quota could not be read; retry.',
+    );
+    await expect(confirm).toBeDisabled();
+    quota = {
+      json: ok(
+        notebookQuota({
+          full: false,
+          fullReason: null,
+          activeSessions: 1,
+          maxSessions: 2,
+          maxActiveSessions: 2,
+          sessions: [{ ...notebookQuota().sessions[0], mine: true, studyId: 7 }],
+        }),
+      ),
+    };
+    await dialog.getByTestId('rs-nb-quota-error').getByRole('button', { name: 'Retry' }).click();
+    await expect(dialog.getByTestId('rs-nb-quota-sessions')).toContainText(
+      '1 of 2 sessions in use — yours',
+    );
+    await expect(confirm).toBeEnabled();
+    expect(engine.calls.some((c) => c.method === 'POST' && c.path === '/notebooks')).toBe(false);
+  });
+
+  test('B3: the studies page "Start notebook" asks with the quota too', async ({ page }) => {
+    await mockStudio(page, {
+      extra: ({ path }) =>
+        path === '/notebooks/quota'
+          ? {
+              json: ok(
+                notebookQuota({
+                  sessions: [{ ...notebookQuota().sessions[0], ownerDisplayName: 'Ada Lovelace' }],
+                }),
+              ),
+            }
+          : undefined,
+    });
+    await page.goto('/research-studio');
+    await page.getByTestId('rs-nb-start').click();
+    const dialog = page.getByRole('dialog', { name: 'Start a notebook session?' });
+    await expect(dialog.getByTestId('rs-nb-quota-sessions')).toContainText(
+      '1 of 1 session in use — by Ada Lovelace',
+    );
+    await expect(dialog.getByRole('button', { name: 'Start the session' })).toBeDisabled();
+  });
+
+  test('B4: the populated Notebooks tab (long revision notes) does not scroll sideways at 200 % zoom', async ({
+    page,
+  }) => {
+    await mockStudio(page, {
+      studyPatch: LONG_NOTE_REVISIONS,
+      extra: ({ path }) => populatedNotebooks(path),
+    });
+    await page.setViewportSize({ width: 720, height: 450 });
+    await openStudy(page, 'notebooks');
+    // The content this check is about must be there (the old test measured error states before it loaded).
+    await expect(page.getByTestId('rs-mi-revision').locator('option')).toHaveCount(3);
+    await expect(page.getByTestId('rs-nb-session-12')).toBeVisible();
+    await expect(page.getByTestId('rs-nb-meter-sessions')).toBeVisible();
+    await page.getByTestId('rs-mi-revision').scrollIntoViewIfNeeded();
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(sideways, 'the Notebooks tab scrolls the page sideways').toBeLessThanOrEqual(1);
+    const widest = await page.evaluate(() =>
+      Math.max(
+        ...[...document.querySelectorAll('main select, main .row, main label')].map(
+          (e) => e.getBoundingClientRect().right,
+        ),
+      ),
+    );
+    expect(widest).toBeLessThanOrEqual(721);
+  });
+
+  test('B5: data sources keep the engine order and show each row’s own stored history', async ({
+    page,
+  }) => {
+    const row = DATA_SOURCES.instruments[0];
+    await mockStudio(page, {
+      extra: ({ path }) =>
+        path === '/data-sources'
+          ? {
+              json: ok({
+                ...DATA_SOURCES,
+                pager: { currentPage: 1, itemCountPerPage: 50, totalItemCount: 3 },
+                instruments: [
+                  row,
+                  {
+                    ...row,
+                    symbol: 'EURUSDm',
+                    source: 'mt5:trial9',
+                    coverage: {
+                      M1: { firstUtc: '2024-06-01T00:00:00Z', lastUtc: '2026-12-16T09:00:00Z' },
+                      H1: { firstUtc: null, lastUtc: null },
+                    },
+                  },
+                  {
+                    ...row,
+                    symbol: 'AEURUSD',
+                    coverage: {
+                      M1: { firstUtc: null, lastUtc: null },
+                      H1: { firstUtc: null, lastUtc: null },
+                    },
+                  },
+                ],
+              }),
+            }
+          : undefined,
+    });
+    await openStudy(page, 'data');
+    const table = page.getByTestId('rs-ds-table');
+    await expect(table.locator('tbody th')).toHaveText(['EURUSD', 'EURUSDm', 'AEURUSD'], {
+      timeout: 10_000,
+    });
+    await expect(table.getByTestId('rs-ds-history-EURUSD')).toContainText(
+      'H1: Jan 2015 → 15 Dec 2026',
+    );
+    await expect(table.getByTestId('rs-ds-history-EURUSDm')).toContainText(
+      'M1: Jun 2024 → 16 Dec 2026',
+    );
+    await expect(table.getByTestId('rs-ds-history-EURUSDm')).not.toContainText('H1');
+    await expect(table.getByTestId('rs-ds-history-AEURUSD')).toHaveText('none stored');
+    await expect(table).not.toContainText("on the study's own symbol");
+  });
+
+  test('B6: a non-numeric or non-positive study id is not found — and calls nothing', async ({
+    page,
+  }) => {
+    const engine = await mockStudio(page);
+    for (const bad of ['operations', '0', '-3', 'NaN']) {
+      await page.goto(`/research-studio/${bad}`);
+      const nf = page.getByTestId('rs-not-found');
+      await expect(nf).toBeVisible({ timeout: 20_000 });
+      await expect(nf.getByTestId('rs-not-found-path')).toHaveText(`/research-studio/${bad}`);
+      await expect(page.getByRole('tablist', { name: 'Study workspace' })).toHaveCount(0);
+    }
+    await page.goto('/research-studio/operations');
+    await expect(page.getByTestId('rs-not-found-suggestion')).toContainText('Studio operations');
+    expect(engine.calls.filter((c) => /NaN|^\/studies\/[^7]/.test(c.path))).toEqual([]);
+    expect(engine.calls.some((c) => c.path.startsWith('/studies/'))).toBe(false);
+    // A real id still opens the editor.
+    await openStudy(page);
   });
 });

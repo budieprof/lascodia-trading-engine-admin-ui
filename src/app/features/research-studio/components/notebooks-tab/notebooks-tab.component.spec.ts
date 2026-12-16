@@ -61,6 +61,10 @@ const MANIFEST = {
 const QUOTA = {
   activeSessions: 1,
   maxSessions: 2,
+  maxActiveSessions: 2,
+  sessions: [],
+  full: false,
+  fullReason: null,
   cpuMinutesThisMonth: 30,
   cpuMinutesPerMonth: 600,
   storageBytes: 1024,

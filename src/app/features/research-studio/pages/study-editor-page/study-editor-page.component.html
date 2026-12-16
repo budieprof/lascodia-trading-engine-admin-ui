@@ -28,55 +28,67 @@
       }
     </div>
     <div class="actions ed-head__actions">
-      <span class="status" [class.status--dirty]="dirty()" role="status" aria-live="polite">
-        {{
-          saving() ? 'Saving…' : dirty() ? 'Unsaved changes' : 'Draft v' + draftVersion() + ' saved'
-        }}
-        @if (validating()) {
-          · checking…
-        } @else if (validation(); as v) {
-          ·
-          @if (checks().programErrors && !checks().documentErrors) {
-            <button
-              type="button"
-              class="link"
-              (click)="onTab('features', true)"
-              data-testid="rs-check-status"
-              title="Open the feature program"
-            >
-              {{ checks().text }}
-            </button>
-          } @else if (checks().documentErrors) {
-            <button
-              type="button"
-              class="link"
-              (click)="onTab('study', true)"
-              data-testid="rs-check-status"
-              title="Open the study document and its Checks"
-            >
-              {{ checks().text }}
-            </button>
-          } @else {
-            <span data-testid="rs-check-status">{{ checks().text }}</span>
-          }
-        }
-        @if (peers() > 0) {
-          ·
-          <span title="This study is open in another tab of this browser"
-            >open in {{ peers() }} other tab{{ peers() === 1 ? '' : 's' }}</span
-          >
-        }
-        ·
-        <span
-          [class]="'feed feed--' + activity.mode()"
-          [title]="
-            activity.mode() === 'live'
-              ? 'Live updates connected'
-              : 'Live updates unavailable: polling'
-          "
-          >{{ activity.mode() === 'live' ? 'live' : 'polling' }}</span
+      @if (study()?.isArchived) {
+        <!-- Re-review B7: an archived study is read-only; "Draft … saved · live" read as an editable live draft. -->
+        <span class="status" role="status" data-testid="rs-archived-status"
+          >Archived · read-only (draft v{{ draftVersion() }} kept; restore it from History to
+          edit)</span
         >
-      </span>
+      } @else {
+        <span class="status" [class.status--dirty]="dirty()" role="status" aria-live="polite">
+          {{
+            saving()
+              ? 'Saving…'
+              : dirty()
+                ? 'Unsaved changes'
+                : 'Draft v' + draftVersion() + ' saved'
+          }}
+          @if (validating()) {
+            · checking…
+          } @else if (validation(); as v) {
+            ·
+            @if (checks().programErrors && !checks().documentErrors) {
+              <button
+                type="button"
+                class="link"
+                (click)="onTab('features', true)"
+                data-testid="rs-check-status"
+                title="Open the feature program"
+              >
+                {{ checks().text }}
+              </button>
+            } @else if (checks().documentErrors) {
+              <button
+                type="button"
+                class="link"
+                (click)="onTab('study', true)"
+                data-testid="rs-check-status"
+                title="Open the study document and its Checks"
+              >
+                {{ checks().text }}
+              </button>
+            } @else {
+              <span data-testid="rs-check-status">{{ checks().text }}</span>
+            }
+          }
+          @if (peers() > 0) {
+            ·
+            <span title="This study is open in another tab of this browser"
+              >open in {{ peers() }} other tab{{ peers() === 1 ? '' : 's' }}</span
+            >
+          }
+          ·
+          <span
+            [class]="'feed feed--' + activity.mode()"
+            [title]="
+              activity.mode() === 'live'
+                ? 'Live updates connected'
+                : 'Live updates unavailable: polling'
+            "
+            >{{ activity.mode() === 'live' ? 'live' : 'polling' }}</span
+          >
+        </span>
+      }
       @if (canEdit()) {
         <span class="grp" role="group" aria-label="History">
           <button
@@ -1662,12 +1674,13 @@
                             <td>—</td>
                             <td>—</td>
                           </tr>
-                          <tr>
+                          <tr data-testid="rs-replay-idle">
+                            <!-- Re-review B7: through the studio R formatter, like every other row. -->
                             <th scope="row">Stay idle</th>
                             <td>0</td>
-                            <td>0</td>
+                            <td>{{ 0 | rsR }}</td>
                             <td>—</td>
-                            <td>0</td>
+                            <td>{{ fmt(0, 2) }} R</td>
                           </tr>
                         </tbody>
                       </table>
@@ -1816,66 +1829,178 @@
             </p>
             @if (sourceRun(); as run) {
               <p>From development run #{{ run.id }} (revision {{ run.revisionNumber }}).</p>
-              @if (!candidateKeys().length) {
-                <button type="button" class="btn" (click)="loadSourceRunTrials()">
-                  Load candidates
-                </button>
-              } @else {
-                <label class="flex-col">
-                  Candidate
-                  <select
-                    class="input"
-                    [ngModel]="finalCandidate()"
-                    (ngModelChange)="finalCandidate.set($event)"
-                  >
-                    @for (k of candidateKeys(); track k) {
-                      <option [value]="k">{{ k }}</option>
+              @let fs = finalState();
+              @switch (fs?.kind) {
+                @case ('loading') {
+                  <p class="muted" role="status" aria-live="polite" data-testid="rs-final-checking">
+                    Checking the revision’s holdout window against the study family’s reservations…
+                  </p>
+                }
+                @case ('holdoutsError') {
+                  <div class="banner banner--error" role="alert" data-testid="rs-final-error">
+                    The holdout cannot be offered: the study family’s reservations could not be
+                    read, so it is not known whether this window is already spent.
+                    @if (fs?.kind === 'holdoutsError') {
+                      {{ fs.message }}
                     }
-                  </select>
-                </label>
-                @if (canEvaluate()) {
-                  @if (!confirmingSpend()) {
-                    <button
-                      type="button"
-                      class="btn btn-primary mt"
-                      [disabled]="!finalCandidate()"
-                      (click)="confirmingSpend.set(true)"
-                    >
-                      Evaluate on the holdout…
+                    <button type="button" class="btn btn-sm" (click)="retryFinalState()">
+                      Retry
                     </button>
-                  } @else {
-                    <div class="confirm mt" role="group" aria-label="Confirm spending the holdout">
-                      <label class="flex gap">
-                        <input
-                          type="checkbox"
-                          [ngModel]="spendAcknowledged()"
-                          (ngModelChange)="spendAcknowledged.set($event)"
-                        />
-                        I understand this spends the reserved dates for the whole study family and
-                        cannot be repeated.
-                      </label>
-                      <div class="flex gap mt">
+                  </div>
+                }
+                @case ('revisionError') {
+                  <div class="banner banner--error" role="alert" data-testid="rs-final-error">
+                    The revision’s holdout window could not be read.
+                    @if (fs?.kind === 'revisionError') {
+                      {{ fs.message }}
+                    }
+                    <button type="button" class="btn btn-sm" (click)="retryFinalState()">
+                      Retry
+                    </button>
+                  </div>
+                }
+                @case ('noWindow') {
+                  @if (fs?.kind === 'noWindow') {
+                    <p class="muted" data-testid="rs-final-no-window">
+                      {{ noWindowText[fs.problem] }}
+                    </p>
+                  }
+                }
+                @case ('spent') {
+                  @if (fs?.kind === 'spent') {
+                    @let h = fs.reservation;
+                    <div
+                      class="spent"
+                      role="status"
+                      [attr.data-testid]="fs.inProgress ? 'rs-final-in-progress' : 'rs-final-spent'"
+                    >
+                      <p>
+                        <strong>
+                          @if (fs.inProgress) {
+                            This holdout is being spent now — its single final evaluation is in
+                            progress.
+                          } @else {
+                            This holdout is already spent for the study family.
+                          }
+                        </strong>
+                        {{ fs.window.symbol }} {{ fs.window.timeframe }}
+                        {{ fs.window.fromUtc | rsUtc: 'd MMM y' }} –
+                        {{ fs.window.toExclusiveUtc | rsUtc: 'd MMM y' }} overlaps reservation #{{
+                          h.id
+                        }}. A window is evaluated once; a new confirmatory claim needs a genuinely
+                        unused interval (a later revision with a new holdout).
+                      </p>
+                      <dl class="kv small" data-testid="rs-final-reservation">
+                        <dt>Reservation</dt>
+                        <dd>
+                          #{{ h.id }} · {{ h.symbol }} {{ h.timeframe }}
+                          {{ h.holdoutFromUtc | rsUtc: 'd MMM y' }} –
+                          {{ h.holdoutToExclusiveUtc | rsUtc: 'd MMM y' }}
+                        </dd>
+                        <dt>Status</dt>
+                        <dd>{{ h.status }}</dd>
+                        <dt>Candidate</dt>
+                        <dd>{{ h.candidate }}</dd>
+                        <dt>From</dt>
+                        <dd>{{ reservationOrigin(h) }}</dd>
+                        <dt>Reserved</dt>
+                        <dd>
+                          by {{ h.createdBy }} on {{ h.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }}
+                          @if (h.completedAtUtc) {
+                            · finished {{ h.completedAtUtc | rsUtc: 'd MMM y, HH:mm' }}
+                          }
+                        </dd>
+                      </dl>
+                      @if (h.runId) {
                         <button
                           type="button"
-                          class="btn"
-                          data-autofocus
-                          (click)="confirmingSpend.set(false); spendAcknowledged.set(false)"
+                          class="link"
+                          data-testid="rs-final-open-run"
+                          (click)="openHoldoutRun(h)"
                         >
-                          Cancel
+                          Open final run #{{ h.runId }}
                         </button>
-                        <button
-                          type="button"
-                          class="btn btn-primary"
-                          [disabled]="!spendAcknowledged()"
-                          (click)="spendHoldout()"
-                        >
-                          Spend holdout and evaluate {{ finalCandidate() }}
-                        </button>
-                      </div>
+                      } @else {
+                        <p class="muted small">The final run has not been queued yet.</p>
+                      }
                     </div>
                   }
-                } @else {
-                  <p class="muted">Spending a holdout needs studio.evaluate.</p>
+                }
+                @case ('open') {
+                  @if (fs?.kind === 'open') {
+                    <p class="muted small" data-testid="rs-final-window">
+                      Holdout: {{ fs.window.symbol }} {{ fs.window.timeframe }}
+                      {{ fs.window.fromUtc | rsUtc: 'd MMM y' }} –
+                      {{ fs.window.toExclusiveUtc | rsUtc: 'd MMM y' }} — not yet spent by this
+                      study family.
+                    </p>
+                  }
+                  @if (!candidateKeys().length) {
+                    <button type="button" class="btn" (click)="loadSourceRunTrials()">
+                      Load candidates
+                    </button>
+                  } @else {
+                    <label class="flex-col">
+                      Candidate
+                      <select
+                        class="input"
+                        [ngModel]="finalCandidate()"
+                        (ngModelChange)="finalCandidate.set($event)"
+                      >
+                        @for (k of candidateKeys(); track k) {
+                          <option [value]="k">{{ k }}</option>
+                        }
+                      </select>
+                    </label>
+                    @if (canEvaluate()) {
+                      @if (!confirmingSpend()) {
+                        <button
+                          type="button"
+                          class="btn btn-primary mt"
+                          [disabled]="!finalCandidate()"
+                          (click)="confirmingSpend.set(true)"
+                        >
+                          Evaluate on the holdout…
+                        </button>
+                      } @else {
+                        <div
+                          class="confirm mt"
+                          role="group"
+                          aria-label="Confirm spending the holdout"
+                        >
+                          <label class="flex gap">
+                            <input
+                              type="checkbox"
+                              [ngModel]="spendAcknowledged()"
+                              (ngModelChange)="spendAcknowledged.set($event)"
+                            />
+                            I understand this spends the reserved dates for the whole study family
+                            and cannot be repeated.
+                          </label>
+                          <div class="flex gap mt">
+                            <button
+                              type="button"
+                              class="btn"
+                              data-autofocus
+                              (click)="confirmingSpend.set(false); spendAcknowledged.set(false)"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-primary"
+                              [disabled]="!spendAcknowledged()"
+                              (click)="spendHoldout()"
+                            >
+                              Spend holdout and evaluate {{ finalCandidate() }}
+                            </button>
+                          </div>
+                        </div>
+                      }
+                    } @else {
+                      <p class="muted">Spending a holdout needs studio.evaluate.</p>
+                    }
+                  }
                 }
               }
             } @else {
@@ -1966,7 +2091,7 @@
                   }
                 }
                 @if (h.runId) {
-                  <button type="button" class="link" (click)="onTab('results'); selectRun(h.runId)">
+                  <button type="button" class="link" (click)="openHoldoutRun(h)">
                     Open run #{{ h.runId }}
                   </button>
                 }
@@ -2016,7 +2141,9 @@
                     </td>
                     <td>
                       <span [class]="'badge rel rel--' + r.status">{{ r.status }}</span>
-                      <app-rs-stage-chip [stage]="stageOfRelease(r.status)" />
+                      @if (releaseChipNeeded(r.status)) {
+                        <app-rs-stage-chip [stage]="stageOfRelease(r.status)" />
+                      }
                     </td>
                     <td>{{ r.trainingCutoffUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
                     <td>
@@ -2046,9 +2173,16 @@
               <header class="panel__head">
                 <h3>Release #{{ r.id }} — {{ r.candidateKey }}</h3>
                 <span class="flex gap"
-                  ><span [class]="'badge rel rel--' + r.status">{{ r.status }}</span>
-                  <app-rs-stage-chip [stage]="stageOfRelease(r.status)"
-                /></span>
+                  ><span
+                    [class]="'badge rel rel--' + r.status"
+                    data-testid="rs-release-status"
+                    [title]="stageDescription(r.status)"
+                    >{{ r.status }}</span
+                  >
+                  @if (releaseChipNeeded(r.status)) {
+                    <app-rs-stage-chip [stage]="stageOfRelease(r.status)" />
+                  }
+                </span>
               </header>
               <p class="muted small">
                 {{ r.symbol }} {{ r.timeframe }} · trial #{{ r.trialId }} · revision
@@ -2673,7 +2807,9 @@
     [title]="pendingConfirm()?.title ?? ''"
     [message]="pendingConfirm()?.message ?? ''"
     [confirmLabel]="pendingConfirm()?.confirmLabel ?? 'Confirm'"
+    [cancelLabel]="pendingConfirm()?.cancelLabel ?? 'Cancel'"
     [confirmVariant]="pendingConfirm()?.variant ?? 'primary'"
+    [confirmDisabled]="confirmBlocked()"
     (confirm)="confirmPending()"
     (cancelled)="pendingConfirm.set(null)"
   >
@@ -2683,6 +2819,9 @@
           <li>{{ d }}</li>
         }
       </ul>
+    }
+    @if (pendingConfirm()?.notebookQuota) {
+      <app-rs-notebook-quota-gate (changed)="confirmQuota.set($event)" />
     }
   </app-confirm-dialog>
   <!-- Fork: what is copied, with an editable name. -->

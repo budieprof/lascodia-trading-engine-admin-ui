@@ -145,6 +145,11 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
             [attr.data-testid]="'rs-ex-refusal-' + r.kind"
           >
             <strong>{{ r.title }}</strong>
+            @if (r.proof) {
+              <span class="proof" data-testid="rs-ex-failed-proof">
+                Failed proof: <strong>{{ r.proofLabel }}</strong></span
+              >
+            }
             <span> — {{ r.message }}</span>
             @if (r.kind !== 'rights' && r.kind !== 'notFound' && r.kind !== 'ensemble') {
               <button type="button" class="btn btn-sm" (click)="load()">Retry</button>
@@ -158,6 +163,18 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
             <summary [class.ok]="v.ok" [class.bad]="!v.ok">
               {{ v.ok ? '✓' : '✕' }} {{ v.text }}
             </summary>
+            @if (v.runtimeChange; as rc) {
+              <p class="small runtime-change" data-testid="rs-ex-runtime-change">
+                The engine was deployed since this run. Its rows were rebuilt on the newer runtime
+                and every content proof held, so they are the rows the run used.
+                <span class="runtime"
+                  >Run's runtime: <code>{{ rc.run }}</code></span
+                >
+                <span class="runtime"
+                  >This server's runtime: <code>{{ rc.current }}</code></span
+                >
+              </p>
+            }
             <ul>
               @for (c of checks(); track c.label) {
                 <li [class.ok]="c.ok">
@@ -426,6 +443,21 @@ const PAGE_SIZES = [25, 50, 100, 200] as const;
       .state--dataCorrected,
       .state--notFound {
         border-color: var(--danger, #d33);
+      }
+      .proof {
+        display: block;
+        margin: 2px 0;
+      }
+      .runtime-change {
+        margin: 4px 0;
+        overflow-wrap: anywhere;
+      }
+      .runtime-change .runtime {
+        display: block;
+      }
+      .runtime-change code {
+        overflow-wrap: anywhere;
+        word-break: break-all;
       }
       .verify summary {
         cursor: pointer;

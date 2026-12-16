@@ -391,9 +391,30 @@ export interface CreateScheduleRequest {
 
 // ── Notebooks complete (W9) ──────────────────────────────────────────────────
 
+/** Re-review B3: one ACTIVE session of the organisation (whose and which study only to its owner or a research manager). */
+export interface NotebookQuotaSession {
+  id: number;
+  status: string;
+  expiresAtUtc: string;
+  /** The caller's own session. */
+  mine: boolean;
+  /** Null when the caller may not see whose it is (another member, and the caller is not a research manager). */
+  ownerDisplayName: string | null;
+  studyId: number | null;
+}
+
+/**
+ * `GET notebooks/quota` (engine `NotebookQuotaDto`). Re-review B3: `maxActiveSessions` (= `maxSessions`), the active
+ * `sessions[]` (`activeSessions` = their count), `full` = a new request would be refused by the session limit, with the
+ * refusal's text in `fullReason`.
+ */
 export interface NotebookQuota {
   activeSessions: number;
   maxSessions: number;
+  maxActiveSessions: number;
+  sessions: NotebookQuotaSession[];
+  full: boolean;
+  fullReason: string | null;
   cpuMinutesThisMonth: number;
   cpuMinutesPerMonth: number;
   storageBytes: number;

@@ -64,6 +64,9 @@ function decision(index: number): TrialDecision {
       foldRowDigestsMatched: true,
       dataSnapshotsMatched: true,
       runtimeMatched: true,
+      runtimeChanged: false,
+      runRuntime: null,
+      currentRuntime: null,
       predictionRescored: false,
       fromCache: false,
       rebuiltAtUtc: '2026-12-16T10:00:00Z',
@@ -139,6 +142,41 @@ describe('RunDecisionComponent (review fix, finding 3)', () => {
     await answer(30, ok(decision(30)));
     expect(q('rs-rd-refusal-holdoutSealed')).toBeNull();
     expect(q('rs-rd-title')).not.toBeNull();
+  });
+
+  it('re-review B1: a decision served on a newer runtime says proven identical and shows both runtimes', async () => {
+    setup(30);
+    const d = decision(30);
+    await answer(
+      30,
+      ok({
+        ...d,
+        verification: {
+          ...d.verification,
+          runtimeMatched: false,
+          runtimeChanged: true,
+          runRuntime: 'rt:1.0.0+1a82020c/710d9be1bd04',
+          currentRuntime: 'rt:1.0.0+5ee8844a/3eddec9be670',
+        },
+      }),
+    );
+    const v = q('rs-rd-verification')!;
+    expect(v.textContent).toContain('Served on a newer engine runtime — proven identical');
+    expect(v.classList.contains('ok')).toBe(true);
+    expect(q('rs-rd-runtime-change')!.textContent).toContain('rt:1.0.0+1a82020c/710d9be1bd04');
+    expect(q('rs-rd-runtime-change')!.textContent).toContain('rt:1.0.0+5ee8844a/3eddec9be670');
+  });
+
+  it('re-review B1: an unverified refusal names the failed proof', async () => {
+    setup(31);
+    await answer(
+      31,
+      fail(
+        'examples.unverified: storedPredictions: fold 1’s stored model does not re-score the row.',
+      ),
+    );
+    expect(q('rs-rd-failed-proof')!.textContent).toContain('Stored predictions');
+    expect(q('rs-rd-refusal-unverified')!.textContent).toContain('does not re-score the row');
   });
 
   it('classifies an invisible trial as not found (no retry offered)', async () => {

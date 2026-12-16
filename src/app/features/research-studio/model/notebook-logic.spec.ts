@@ -19,15 +19,24 @@ import {
   parseKnownVectors,
   quotaBlocker,
   quotaMeters,
+  nextSessionFreeUtc,
+  quotaGate,
+  quotaSessionLines,
+  sessionHolder,
+  sessionsInUseText,
   scriptUnavailableReason,
   sha256Hex,
   verificationRows,
 } from './notebook-logic';
-import type { NotebookQuota } from '../types/governance.types';
+import type { NotebookQuota, NotebookQuotaSession } from '../types/governance.types';
 
 const quota = (over: Partial<NotebookQuota> = {}): NotebookQuota => ({
   activeSessions: 1,
   maxSessions: 4,
+  maxActiveSessions: 4,
+  sessions: [],
+  full: false,
+  fullReason: null,
   cpuMinutesThisMonth: 850,
   cpuMinutesPerMonth: 1000,
   storageBytes: 5 * 1024 * 1024,
@@ -49,7 +58,12 @@ describe('quota meters', () => {
   it('says why a new notebook would be refused', () => {
     expect(quotaBlocker(quota())).toBeNull();
     expect(quotaBlocker(quota({ notebooksAllowedByPolicy: false }))).toMatch(/policy/);
-    expect(quotaBlocker(quota({ activeSessions: 4 }))).toMatch(/in use/);
+    expect(quotaBlocker(quota({ activeSessions: 4, full: true }))).toMatch(/in use/);
+    expect(
+      quotaBlocker(
+        quota({ activeSessions: 4, full: true, fullReason: 'All 4 notebook sessions are in use.' }),
+      ),
+    ).toBe('All 4 notebook sessions are in use.');
     expect(quotaBlocker(quota({ cpuMinutesThisMonth: 1000 }))).toMatch(/used up/);
   });
 
@@ -272,5 +286,71 @@ describe('W11c trainer-reported metrics', () => {
     );
     expect(isPooledRun({ summary: { pooledDatasets: [1] } })).toBe(true);
     expect(isPooledRun({})).toBe(false);
+  });
+});
+
+describe('quota before starting a session (re-review B3)', () => {
+  const s = (o: Partial<NotebookQuotaSession> = {}): NotebookQuotaSession => ({
+    id: 5,
+    status: 'Running',
+    expiresAtUtc: '2026-12-16T18:00:00Z',
+    mine: false,
+    ownerDisplayName: null,
+    studyId: null,
+    ...o,
+  });
+
+  it('says whose each session is: yours, by a name, or by another member', () => {
+    expect(sessionHolder(s({ mine: true }))).toBe('yours');
+    expect(sessionHolder(s({ ownerDisplayName: 'Ada Lovelace' }))).toBe('by Ada Lovelace');
+    expect(sessionHolder(s())).toBe('by another member (name not visible)');
+    const q = quota({
+      activeSessions: 1,
+      maxSessions: 1,
+      maxActiveSessions: 1,
+      sessions: [s({ mine: true })],
+      full: true,
+    });
+    expect(sessionsInUseText(q)).toBe('1 of 1 session in use — yours');
+    expect(
+      sessionsInUseText(
+        quota({ activeSessions: 2, sessions: [s(), s({ id: 6, ownerDisplayName: 'Bo' })] }),
+      ),
+    ).toBe('2 of 4 sessions in use — by another member (name not visible), by Bo');
+    expect(sessionsInUseText(quota({ activeSessions: 0 }))).toBe('0 of 4 sessions in use');
+  });
+
+  it('a session frees up at the earliest expiry (UTC)', () => {
+    const q = quota({
+      sessions: [
+        s({ id: 1, expiresAtUtc: '2026-12-16T20:00:00Z' }),
+        s({ id: 2, expiresAtUtc: '2026-12-16T18:30:00Z' }),
+      ],
+    });
+    expect(nextSessionFreeUtc(q)).toBe('2026-12-16T18:30:00Z');
+    expect(nextSessionFreeUtc(quota())).toBeNull();
+    expect(quotaSessionLines(q)[1]).toMatchObject({
+      id: 2,
+      holder: 'by another member (name not visible)',
+      expires: '16 Dec 2026, 18:30 UTC',
+    });
+  });
+
+  it('confirm only on a readable quota with room: loading, unreadable and full are disabled', () => {
+    expect(quotaGate({ loading: true })).toMatchObject({ kind: 'loading', canConfirm: false });
+    expect(quotaGate({ error: 'HTTP 500' })).toMatchObject({
+      kind: 'error',
+      canConfirm: false,
+    });
+    expect(quotaGate({ error: 'HTTP 500' }).reason).toContain('could not be read; retry');
+    expect(quotaGate({ quota: quota() })).toMatchObject({ kind: 'ok', canConfirm: true });
+    const full = quotaGate({
+      quota: quota({ full: true, fullReason: 'All 1 notebook session(s) are in use.' }),
+    });
+    expect(full).toMatchObject({
+      kind: 'blocked',
+      canConfirm: false,
+      reason: 'All 1 notebook session(s) are in use.',
+    });
   });
 });

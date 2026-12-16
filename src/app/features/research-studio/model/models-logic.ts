@@ -20,7 +20,7 @@ import type {
 } from '../types/models.types';
 import { LIMITS, PREPROCESS_IMPUTE, PREPROCESS_SCALE, isAdaptiveMode } from './study-schema';
 import type { PreprocessState, SearchState } from './study-model';
-import { engineUtcMs, foldLabel } from './studio-format';
+import { engineUtcMs, foldLabel, formatUtc } from './studio-format';
 
 // ── Catalogue vs worker pool ─────────────────────────────────────────────────
 
@@ -507,6 +507,53 @@ function secondsText(s: number | null | undefined): string {
   return `${(s / 3600).toFixed(2)} h`;
 }
 
+/**
+ * Seconds per fit, one way everywhere (re-review B7: the admission showed "0.00 s per fit" beside the plan's 0.5 s):
+ * two significant digits below one second, never a rounded-away "0.00".
+ */
+export function perFitText(s: number | null | undefined): string {
+  if (s == null || !Number.isFinite(s)) return '—';
+  if (s <= 0) return '≈ 0 s';
+  if (s < 0.001) return '< 0.001 s';
+  if (s < 1) return `${Number(s.toPrecision(2))} s`;
+  return `${s.toFixed(s < 10 ? 1 : 0)} s`;
+}
+
+/**
+ * The admission's time basis. Its per-fit figure is NOT the plan's: the engine (`StudioCapacity.EstimateAsync`) takes
+ * the p90, over the organisation's last completed runs, of (wall − a fixed per-run overhead) ÷ fits, and estimates
+ * overhead + fits × that; the preflight's figure is this study's mean wall ÷ fits WITH the overhead. On small runs the
+ * net figure is ~0 while the gross is ~0.5 s — both are right. So the overhead is shown (derived from the stored
+ * estimate) and the totals line up.
+ */
+export function admissionTimeBasis(a: StudioAdmissionEstimate): string {
+  if (a.secondsPerFitObserved == null) return a.basis;
+  const net = a.secondsPerFitObserved;
+  const overhead = Math.max(0, a.estimatedSeconds - a.outerFits * net);
+  return (
+    `${a.basis} — ${perFitText(net)} per fit net of the ${secondsText(overhead)} per-run overhead, ` +
+    `over ${a.samplesObserved} past run(s) of the organisation ` +
+    `(estimate = ${secondsText(overhead)} + ${a.outerFits} fit(s) × ${perFitText(net)})`
+  );
+}
+
+/** The preflight's estimate: this study's recent runs, wall time per executed fit including the run's overhead. */
+export function preflightEstimateText(p: {
+  estimatedSeconds: number | null | undefined;
+  estimatedSecondsPerFit: number | null | undefined;
+}): string {
+  if (p.estimatedSeconds == null)
+    return 'no estimate yet (this study has no completed run with fits)';
+  const s = p.estimatedSeconds;
+  const t =
+    s < 90
+      ? `${Math.round(s)} s`
+      : s < 5400
+        ? `${Math.round(s / 60)} min`
+        : `${(s / 3600).toFixed(1)} h`;
+  return `about ${t} (${perFitText(p.estimatedSecondsPerFit)} per fit including the run's overhead, from this study's recent runs; reused fits are faster)`;
+}
+
 function mbText(mb: number | null | undefined): string {
   if (mb == null || !Number.isFinite(mb)) return '—';
   return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(0)} MB`;
@@ -552,19 +599,13 @@ export function admissionRows(a: StudioAdmissionEstimate | null | undefined): Re
     },
     { label: 'Bars to read', value: a.estimatedBars.toLocaleString('en-GB') },
     { label: 'Feature columns', value: String(a.featureColumns) },
-    {
-      label: 'Time basis',
-      value:
-        a.secondsPerFitObserved != null
-          ? `${a.basis} — ${a.secondsPerFitObserved.toFixed(2)} s per fit over ${a.samplesObserved} past run(s)`
-          : a.basis,
-    },
+    { label: 'Time basis', value: admissionTimeBasis(a) },
     {
       label: 'Memory basis',
       value: memoryBasis ?? 'not recorded (estimated before memory was measured)',
     },
     { label: 'Queued ahead at submission', value: String(a.queuedAhead) },
-    { label: 'Estimated at', value: a.estimatedAtUtc },
+    { label: 'Estimated at', value: formatUtc(a.estimatedAtUtc, 'd MMM y, HH:mm:ss') },
   ];
 }
 
@@ -695,7 +736,7 @@ export function resourceRows(u: StudioResourceUsage | null | undefined): Resourc
           : '—',
     },
     { label: 'Trace id', value: u.traceId },
-    { label: 'Finished at', value: u.finishedAtUtc },
+    { label: 'Finished at', value: formatUtc(u.finishedAtUtc, 'd MMM y, HH:mm:ss') },
   ];
 }
 

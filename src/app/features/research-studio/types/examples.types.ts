@@ -2,6 +2,8 @@
  * W11d: a trial's training examples (engine `ResearchStudioTrialExamples.cs`, `GET trials/{id}/examples`). The run stores
  * no fit/calibration rows, so the engine REBUILDS them from the run's frozen revision and serves them only when every
  * fold's stored row digests, counts, windows, exclusions, fit key and test predictions are reproduced (`verification`).
+ * A runtime change since the run (a deploy) is not a refusal by itself (`verification.runtimeChanged`); a failed proof
+ * refuses as `examples.unverified: <proof>: <detail>` (`UNVERIFIED_PROOFS`).
  * Each page is a `data.trainingExamplesRead` history event.
  */
 import type { Pager } from '@core/api/api.types';
@@ -13,6 +15,19 @@ export type ExamplePartition = 'fit' | 'calibration' | 'test';
 export const EXAMPLE_PARTITIONS: readonly ExamplePartition[] = ['fit', 'calibration', 'test'];
 /** `ResearchStudio:ExamplesMaxPageSize`. */
 export const EXAMPLES_MAX_PAGE_SIZE = 200;
+
+/** Re-review B1: the content proofs an `examples.unverified: <proof>: <detail>` refusal names. */
+export const UNVERIFIED_PROOFS = [
+  'dataSnapshots',
+  'foldRowDigests',
+  'foldRowCounts',
+  'foldWindow',
+  'exclusions',
+  'fitKey',
+  'storedPredictions',
+  'featureProgram',
+] as const;
+export type UnverifiedProof = (typeof UNVERIFIED_PROOFS)[number];
 
 export interface TrialExampleWindow {
   fitStartUtc: string;
@@ -68,7 +83,18 @@ export interface TrialExampleVerification {
   foldRowDigestsMatched: boolean;
   foldsChecked: number;
   dataSnapshotsMatched: boolean;
+  /** This server's software runtime is the run's (false after a deploy; see `runtimeChanged`). */
   runtimeMatched: boolean;
+  /**
+   * Re-review B1: the runtime changed since the run (a deploy) — NOT a refusal by itself. The rows are served because every
+   * content proof held (snapshots, row digests and counts, windows, exclusions, fit key, stored predictions), so they are
+   * proven identical; the console says so and shows both runtime strings.
+   */
+  runtimeChanged: boolean;
+  /** The runtime the run recorded (`rt:…|reg:…|…`); null when the run recorded none. */
+  runRuntime: string | null;
+  /** This server's runtime now. */
+  currentRuntime: string | null;
   fitKey: string;
   fitKeyNote: string | null;
   testRowsChecked: number;
@@ -188,6 +214,10 @@ export interface TrialDecisionVerification {
   foldRowDigestsMatched: boolean;
   dataSnapshotsMatched: boolean;
   runtimeMatched: boolean;
+  /** Re-review B1: as `TrialExampleVerification.runtimeChanged` — a newer runtime, proven identical by content. */
+  runtimeChanged: boolean;
+  runRuntime: string | null;
+  currentRuntime: string | null;
   predictionRescored: boolean;
   fromCache: boolean;
   rebuiltAtUtc: string;

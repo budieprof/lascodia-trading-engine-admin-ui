@@ -293,6 +293,39 @@ describe('DataTabComponent (W3 data & costs)', () => {
     expect(q('rs-ds-external')!.textContent).toContain('Exchange depth needs a depth vendor.');
   });
 
+  it('re-review B5: each row shows its own stored history, "none stored" only when the engine says so, in server order', async () => {
+    setup();
+    const row = SOURCES.instruments[0];
+    req('/data-sources').flush(
+      ok({
+        ...SOURCES,
+        pager: { currentPage: 1, itemCountPerPage: 50, totalItemCount: 3 },
+        instruments: [
+          row,
+          {
+            ...row,
+            symbol: 'EURUSDm',
+            coverage: {
+              M1: { firstUtc: null, lastUtc: null },
+              H1: { firstUtc: null, lastUtc: null },
+            },
+          },
+          { ...row, symbol: 'AEURUSD', coverage: null },
+        ],
+      }),
+    );
+    catalog();
+    await render();
+    expect(q('rs-ds-history-EURUSD')!.textContent).toContain('H1: Jan 2015 → 15 Dec 2026');
+    expect(q('rs-ds-history-EURUSDm')!.textContent!.trim()).toBe('none stored');
+    expect(q('rs-ds-history-AEURUSD')!.textContent).toContain('not reported by this engine');
+    expect(el.textContent).not.toContain('on the study');
+    const symbols = [...el.querySelectorAll('[data-testid="rs-ds-table"] tbody th')].map((t) =>
+      t.textContent!.trim(),
+    );
+    expect(symbols).toEqual(['EURUSD', 'EURUSDm', 'AEURUSD']);
+  });
+
   it('says empty only for a successful answer with nothing in it', async () => {
     setup();
     req('/data-sources').flush(ok({ ...SOURCES, instruments: [], externalDependencies: [] }));
