@@ -108,6 +108,10 @@ export const ROUTE_ACCESS = {
   'research-studio/governance': rule(P.StudioRead), // GET research-studio/data-policy (changes: studio.manage)
   'research-studio/ops': rule(P.PlatformResearchManage), // GET research-studio/ops (platform key: staff / House)
   'research-studio/usability': rule(P.StudioRead), // GET usability/sessions/{id}/report (marks: studio.edit)
+  // Research Intelligence (engine module RI): GET research-intelligence/* reads need intel.read; writes are gated in the
+  // pages (intel.review / intel.mandate / intel.admin). Admin reads GET research-intelligence/admin/status (intel.admin).
+  'research-studio/intelligence': rule(P.IntelRead),
+  'research-studio/intelligence/admin': rule(P.IntelAdmin),
   'composite-ml': rule(P.MlRead),
   llm: rule(P.AccessOperator, P.StrategiesRead), // each child decides
   'llm/invocations': rule(P.AccessOperator),

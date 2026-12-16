@@ -94,6 +94,11 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'ML Models', route: '/ml-models', icon: navIcon.Brain },
       { label: 'Research Studio', route: '/research-studio', icon: navIcon.FlaskConical },
       { label: 'Model bindings', route: '/research-studio/bindings', icon: navIcon.Plug },
+      {
+        label: 'Research Intelligence',
+        route: '/research-studio/intelligence',
+        icon: navIcon.BrainCircuit,
+      },
       { label: 'Training Queue', route: '/ml-models/training-queue', icon: navIcon.Hourglass },
       { label: 'CompositeML', route: '/composite-ml', icon: navIcon.Puzzle },
       { label: 'Drift Report', route: '/drift-report', icon: navIcon.ChartSpline },

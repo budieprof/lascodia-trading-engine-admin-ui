@@ -120,6 +120,13 @@ export const REALTIME_EVENTS = [
   //    rowsMatched, atUtc, summary }` when a reproduction run publishes its report. A tickle: the source run's and the
   //    reproduction run's pages re-read `runs/{id}/reproductions` (`services/reproduction-watch.service.ts`). ──
   'researchStudioReproduction',
+  // ── Research Intelligence (engine RI A1/A3, tenant audience). `researchIntelligenceActivity` `{ tenantId, dedupeKey,
+  //    eventId, kind (mandate.issued | run.started | switch.tenantPaused | autonomy.promoted | …), subjectType, subjectId,
+  //    summary, atUtc }` from the durable outbox (at least once, deterministic id) and `researchFreshnessChanged`
+  //    `{ tenantId, source, changes[{ symbol, timeframe, periodStart, family, before, after, effectiveTrialCount }],
+  //    totalChanges, truncated, atUtc }`. Tickles: `RiActivityService` re-reads the views they concern. ──
+  'researchIntelligenceActivity',
+  'researchFreshnessChanged',
   // ── Market-data integrity (2026-12-14, platform audience only — House's group, never broadcast).
   //    `liveFallbackChanged`: a symbol entered / left the live-price fallback, its serving source changed, an unsafe
   //    secondary was refused, or an operator changed an override or the settings. `marketDataIntegrityViolation`: a

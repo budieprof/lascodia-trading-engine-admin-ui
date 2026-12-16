@@ -1,0 +1,150 @@
+import type { Routes } from '@angular/router';
+
+import { canAccessPath } from '@core/auth/can-access.guard';
+
+/**
+ * Research Intelligence (engine module RI) inside Research Studio: `/research-studio/intelligence/*`. The area needs
+ * `intel.read` (route table `research-studio/intelligence`, on top of the Studio's `studio.read`); Admin needs
+ * `intel.admin`. Writes inside each page are gated on their own keys (`intel.review`, `intel.mandate`, `intel.admin`).
+ * Static paths come before `:id` ones.
+ */
+export const RI_ROUTES: Routes = [
+  {
+    path: '',
+    loadComponent: () =>
+      import('./pages/ri-shell/ri-shell.component').then((m) => m.RiShellComponent),
+    children: [
+      {
+        path: '',
+        data: { breadcrumb: 'Briefing' },
+        loadComponent: () =>
+          import('./pages/ri-briefing/ri-briefing.component').then(
+            (m) => m.RiBriefingPageComponent,
+          ),
+      },
+      {
+        path: 'programmes',
+        data: { breadcrumb: 'Programmes & mandates' },
+        loadComponent: () =>
+          import('./pages/ri-programmes/ri-programmes.component').then(
+            (m) => m.RiProgrammesPageComponent,
+          ),
+      },
+      {
+        path: 'programmes/:id',
+        data: { breadcrumb: 'Programme' },
+        loadComponent: () =>
+          import('./pages/ri-programme-detail/ri-programme-detail.component').then(
+            (m) => m.RiProgrammeDetailPageComponent,
+          ),
+      },
+      {
+        path: 'mandates/:id',
+        data: { breadcrumb: 'Mandate' },
+        loadComponent: () =>
+          import('./pages/ri-mandate-detail/ri-mandate-detail.component').then(
+            (m) => m.RiMandateDetailPageComponent,
+          ),
+      },
+      {
+        path: 'agents',
+        data: { breadcrumb: 'Agent activity' },
+        loadComponent: () =>
+          import('./pages/ri-agents/ri-agents.component').then((m) => m.RiAgentsPageComponent),
+      },
+      {
+        path: 'agents/:id',
+        data: { breadcrumb: 'Agent run' },
+        loadComponent: () =>
+          import('./pages/ri-agent-run/ri-agent-run.component').then(
+            (m) => m.RiAgentRunPageComponent,
+          ),
+      },
+      {
+        path: 'investigations/:id',
+        data: { breadcrumb: 'Investigation' },
+        loadComponent: () =>
+          import('./pages/ri-investigation/ri-investigation.component').then(
+            (m) => m.RiInvestigationPageComponent,
+          ),
+      },
+      {
+        path: 'findings',
+        data: { breadcrumb: 'Findings' },
+        loadComponent: () =>
+          import('./pages/ri-findings/ri-findings.component').then(
+            (m) => m.RiFindingsPageComponent,
+          ),
+      },
+      {
+        path: 'findings/:id',
+        data: { breadcrumb: 'Finding' },
+        loadComponent: () =>
+          import('./pages/ri-finding-detail/ri-finding-detail.component').then(
+            (m) => m.RiFindingDetailPageComponent,
+          ),
+      },
+      {
+        path: 'questions/:id',
+        data: { breadcrumb: 'Question' },
+        loadComponent: () =>
+          import('./pages/ri-question-detail/ri-question-detail.component').then(
+            (m) => m.RiQuestionDetailPageComponent,
+          ),
+      },
+      {
+        path: 'freshness',
+        data: { breadcrumb: 'Freshness' },
+        loadComponent: () =>
+          import('./pages/ri-freshness/ri-freshness.component').then(
+            (m) => m.RiFreshnessPageComponent,
+          ),
+      },
+      {
+        path: 'dependencies',
+        data: { breadcrumb: 'Dependencies' },
+        loadComponent: () =>
+          import('./pages/ri-dependencies/ri-dependencies.component').then(
+            (m) => m.RiDependenciesPageComponent,
+          ),
+      },
+      {
+        path: 'proposals',
+        data: { breadcrumb: 'Agent proposals' },
+        loadComponent: () =>
+          import('./pages/ri-proposals/ri-proposals.component').then(
+            (m) => m.RiProposalsPageComponent,
+          ),
+      },
+      {
+        path: 'performance',
+        data: { breadcrumb: 'Research performance' },
+        loadComponent: () =>
+          import('./pages/ri-performance/ri-performance.component').then(
+            (m) => m.RiPerformancePageComponent,
+          ),
+      },
+      {
+        path: 'deployment',
+        data: { breadcrumb: 'Autonomous deployment' },
+        loadComponent: () =>
+          import('./pages/ri-deployment/ri-deployment.component').then(
+            (m) => m.RiDeploymentPageComponent,
+          ),
+      },
+      {
+        path: 'imports',
+        data: { breadcrumb: 'Imports' },
+        loadComponent: () =>
+          import('./pages/ri-imports/ri-imports.component').then((m) => m.RiImportsPageComponent),
+      },
+      {
+        path: 'admin',
+        data: { breadcrumb: 'Admin' },
+        canActivate: [canAccessPath('research-studio/intelligence/admin')],
+        loadComponent: () =>
+          import('./pages/ri-admin/ri-admin.component').then((m) => m.RiAdminPageComponent),
+      },
+    ],
+  },
+];

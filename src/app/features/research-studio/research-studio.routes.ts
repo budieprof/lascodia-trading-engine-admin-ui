@@ -7,8 +7,8 @@ import { unsavedChangesGuard } from '@features/scripting/shared/unsaved-changes'
 /**
  * Research Studio: the studies list, one study's editor (studio.read; edits and runs gated inside), the organisation's
  * model bindings (W6), research governance (W8: data-use policy, dataset rights, quarantine review), the platform
- * operator switches (W10, `platform.research.manage`) and moderated usability sessions (W10 T16). Static paths come
- * before `:id`.
+ * operator switches (W10, `platform.research.manage`), moderated usability sessions (W10 T16) and Research Intelligence
+ * (`intelligence/*`, `intel.read`). Static paths come before `:id`.
  */
 export const RESEARCH_STUDIO_ROUTES: Routes = [
   {
@@ -48,6 +48,14 @@ export const RESEARCH_STUDIO_ROUTES: Routes = [
       import('./pages/usability-page/usability-page.component').then(
         (m) => m.UsabilityPageComponent,
       ),
+  },
+  {
+    // Research Intelligence (engine module RI): autonomous research — briefing, programmes & mandates, agent activity,
+    // findings, freshness, dependencies, proposals, performance, autonomous deployment, imports, admin.
+    path: 'intelligence',
+    data: { breadcrumb: 'Research Intelligence' },
+    canActivate: [canAccessPath('research-studio/intelligence')],
+    loadChildren: () => import('./intelligence/ri.routes').then((m) => m.RI_ROUTES),
   },
   {
     path: ':id',
