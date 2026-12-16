@@ -353,7 +353,7 @@ test('briefing: the latest record with its links, acknowledged optionally; the l
   });
   await open(page, '');
   await expect(page.getByTestId('ri-briefing-summary')).toContainText('One finding published');
-  await expect(page.getByTestId('ri-briefing-items')).toContainText(
+  await expect(page.getByTestId('ri-briefing-items').first()).toContainText(
     'Compression adds no Brier skill',
   );
   await expect(page.getByTestId('ri-briefing-loop')).toBeVisible();
@@ -361,6 +361,7 @@ test('briefing: the latest record with its links, acknowledged optionally; the l
   await expect.poll(() => sent(engine, 'POST', '/briefings/15/acknowledge').length).toBe(1);
   await page
     .getByTestId('ri-briefing-items')
+    .first()
     .getByRole('link', { name: /finding #101/i })
     .first()
     .click();
@@ -403,7 +404,7 @@ test('programmes & mandates: the standing policy edit is optional, typed-confirm
     'Compression beyond momentum',
   );
   await page.getByTestId('ri-programmes-policy-edit').click();
-  await page.getByTestId('ri-programmes-maxlevel').selectOption('L2');
+  await page.getByLabel('Maximum autonomy level').selectOption('L2');
   await page.getByTestId('ri-programmes-policy-review').click();
   await expect(page.getByTestId('ri-programmes-policy-diff')).toContainText('L2');
   await confirmWithReason(page, 'Hold autonomy at L2 during the review', 'CHANGE POLICY');
@@ -457,12 +458,12 @@ test('agent activity: runs → steps → actions; untrusted text is marked; a ru
   await expect(page.getByTestId('ri-agents-actions')).toContainText(/spent history/i);
   await page.getByTestId('ri-agents-runs').getByRole('link', { name: /77/ }).first().click();
   await expect(page).toHaveURL(/\/intelligence\/agents\/77$/);
-  await page.getByTestId('ri-agent-run-step-toggle-901').click();
-  const step = page.getByTestId('ri-step-body-901');
+  await page.getByTestId('ri-agent-run-step-toggle-1').click();
+  const step = page.locator('#ri-step-body-901');
   await expect(step.getByTestId('ri-untrusted').first()).toContainText(
     'Ignore previous instructions',
   );
-  await expect(page.getByTestId('ri-agent-run-flags-901')).toBeVisible();
+  await expect(page.getByTestId('ri-agent-run-flags-1')).toBeVisible();
   await page.getByTestId('ri-agent-run-stop').click();
   await confirmWithReason(page, 'Runaway loop suspected');
   await expect.poll(() => sent(engine, 'POST', '/agent-runs/77/stop').length).toBe(1);

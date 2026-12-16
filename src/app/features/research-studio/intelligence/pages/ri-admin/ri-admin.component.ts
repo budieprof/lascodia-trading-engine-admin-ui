@@ -240,7 +240,8 @@ type Pending =
                           class="btn btn-sm"
                           [class.btn-danger]="t.enabledOrganisation"
                           [attr.aria-label]="
-                            (t.enabledOrganisation ? 'Disable ' : 'Enable ') +
+                            (t.enabledOrganisation ? 'Disable…' : 'Enable…') +
+                            ' ' +
                             t.name +
                             ' for this organisation'
                           "
@@ -262,9 +263,11 @@ type Pending =
                             class="btn btn-sm"
                             [class.btn-danger]="t.enabledPlatform"
                             [attr.aria-label]="
-                              (t.enabledPlatform ? 'Disable ' : 'Enable ') +
-                              t.name +
-                              ' platform-wide'
+                              (t.enabledPlatform
+                                ? 'Disable platform-wide…'
+                                : 'Enable platform-wide…') +
+                              ' ' +
+                              t.name
                             "
                             (click)="
                               ask({
