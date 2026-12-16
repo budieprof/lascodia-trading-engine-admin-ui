@@ -486,6 +486,34 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   draft; refusals show inside it and a new decision clears them. The draft bar inspector (Features tab) passes the preview's
   `historyFromUtc` / `dataFromUtc` to `target-preview`, so the trace's feature values equal the chart's.
 
+- **Research Intelligence (engine module RI; plan `docs/research-intelligence-implementation-plan.md` §8/§10, area doc
+  `docs/claude/research-intelligence.md`).** `features/research-studio/intelligence/` (`/research-studio/intelligence/*`,
+  sidebar "Research Intelligence"; route `intel.read` on top of `studio.read`, Admin `intel.admin`; writes gated in the pages:
+  `intel.review` optional finding / import / question overrides, `intel.mandate` policy, mandates, programmes, stop a run,
+  `intel.admin` kill switches and tools). ZERO-TOUCH: the research flow never waits for a person — every view is for an
+  optional observer and every action is an optional override or a kill switch; say so, never present one as required.
+  DTOs (exact engine shapes, enum NAMES as strings) in `types/ri.types.ts` with the engine branch each block comes from;
+  calls in `services/ri-api.service.ts` (`RiGovernanceApiService` A3, `RiExposureApiService` A1, `RiMemoryApiService` A2,
+  `RiAgentsApiService` B1, `RiPendingApiService` for routes the plan names but no branch publishes); decisions in
+  `model/ri-logic.ts` (+ `ri-briefing` / `ri-mandates` / `ri-agents` / `ri-memory`) with specs — `policyProblems`,
+  `narrowProblems`, `extendProblems`, `policyDiff` MIRROR the engine's `ResearchMandateLifecycle` and
+  `UpdateResearchPolicyCommandValidator`; keep them in step. Realtime: `researchIntelligenceActivity` and
+  `researchFreshnessChanged` (REALTIME_EVENTS) are tickles — `RiActivityService` (provided by the area shell) maps an event
+  kind to the views it concerns (`viewsOf`), drops redeliveries by id, polls 10 s while the hub is down (60 s safety poll
+  live, none while hidden) and catches every view up on reconnect. Reads go through `panel-state`; a route the engine does
+  not publish yet (HTTP 404 WITHOUT an envelope, `isRouteMissing`) is `app-ri-pending` ("not available yet — waits on
+  feat/ri-…"), never an error or empty; a `-14` envelope is not-found. Untrusted text: anything fenced
+  `<<<UNTRUSTED:nonce>>>` and every piece of agent output (decisions, narratives, goals, briefing narrative, agent-written
+  proposal reasons, extracted import records) renders through `app-ri-transcript` (boxed, labelled, text only). Consequential
+  writes: reason dialog (`app-rs-reason-dialog`) and, for revoke / policy change / pause / invalidate / issue / narrow /
+  extend, a typed word (`app-ri-typed-confirm`); `-409` reloads, `-202-approval` is pending. Wave C (confirmation, handoff,
+  research-origin risk caps, accountability) has NO published contract yet: the Autonomous deployment page shows the B1/A3
+  data that exists and pending sections — never invent its routes or shapes. Entry points: `app-ri-entry` (identity-key
+  search + links) on the study editor's Activity tab (`study:{id}`), backtest detail (`backtest:{id}`), and
+  `app-ri-strategy-provenance` on a strategy whose `generationSource` is `ResearchIntelligence`. Shared RI components used
+  OUTSIDE the area must use inline styles (host specs do not resolve `styleUrls`). E2E: `e2e/research-intelligence.spec.ts`
+  (mocked engine; fixtures `intelligence/testing/ri-fixtures.ts`).
+
 ## Verifying in a browser
 
 A green `ng build` only proves it typechecks. `.claude/skills/browser-verify` drives the app with
