@@ -317,6 +317,8 @@ interface ActivityEntry {
                 </li>
               }
             </ul>
+          } @else if (allocationsUnavailable()) {
+            <div class="empty">Allocations could not be loaded</div>
           } @else {
             <div class="empty">No active strategy holds an allocation</div>
           }
@@ -602,6 +604,8 @@ interface ActivityEntry {
                 </li>
               }
             </ul>
+          } @else if (overfitUnavailable()) {
+            <div class="empty">The overfit watchlist could not be loaded</div>
           } @else {
             <div class="empty">No models flagged — CV and live Sharpe in line</div>
           }
@@ -1873,6 +1877,10 @@ export class DashboardPageComponent implements OnInit {
   readonly alerts = signal<AlertDto[]>([]);
   /** The alert query failed, or could not reach a fired alert (see loadRecentAlerts). */
   readonly alertsUnavailable = signal(false);
+  /** The last allocation read failed: the previous rows stay, and an empty ring says so. */
+  readonly allocationsUnavailable = signal(false);
+  /** The last watchlist read failed — "no models flagged" would be a false all-clear. */
+  readonly overfitUnavailable = signal(false);
   // Owned by AccountScopeService — refresh() writes the fetched list
   // there, not into a page-local copy.  This used to be a separate
   // `signal([])` that nothing ever set, which pinned the EA Connections
@@ -2726,9 +2734,10 @@ export class DashboardPageComponent implements OnInit {
         map((r) => r.data?.data ?? []),
         catchError(() => of([] as TradingAccountDto[])),
       ),
+      // null = the read failed: the previous weights stay (a failure is not "no allocations").
       allocations: this.ensembleService.getAllocations().pipe(
-        map((r) => r.data ?? []),
-        catchError(() => of([] as StrategyAllocationDto[])),
+        map((r) => (r?.status === false ? null : (r?.data ?? []))),
+        catchError(() => of(null as StrategyAllocationDto[] | null)),
       ),
       // null = not read (no permission, or the read failed): the previous value stays. Writing []
       // on a failure emptied the account scope's live set and widened every scoped query.
@@ -2834,7 +2843,8 @@ export class DashboardPageComponent implements OnInit {
         // computed off account(), so it needs no imperative set here — it
         // re-derives reactively from the refreshed accounts + the scope.
 
-        this.allocations.set(allocations);
+        if (allocations !== null) this.allocations.set(allocations);
+        this.allocationsUnavailable.set(allocations === null);
         // eaInstances was set above (before the account/equity derivations)
         // so liveAccounts() resolves correctly on the same tick.
         if (workers !== null) this.workers.set(workers);
@@ -2847,11 +2857,18 @@ export class DashboardPageComponent implements OnInit {
 
     // Overfit watchlist runs as a fire-and-forget side fetch — not joined into the
     // main forkJoin so a slow MLModelPredictionLog aggregate (heavier query than the
-    // others) never blocks the dashboard's first paint. Empty result on failure.
+    // others) never blocks the dashboard's first paint.
+    // A failed read keeps the previous list and says it could not be loaded.
     this.mlService.getOverfitWatchlist().subscribe({
-      next: (res: { data?: MLModelOverfitFlagDto[] | null } | null) =>
-        this.overfitWatchlist.set(res?.data ?? []),
-      error: () => this.overfitWatchlist.set([]),
+      next: (res: { status?: boolean; data?: MLModelOverfitFlagDto[] | null } | null) => {
+        if (res?.status === false) {
+          this.overfitUnavailable.set(true);
+          return;
+        }
+        this.overfitWatchlist.set(res?.data ?? []);
+        this.overfitUnavailable.set(false);
+      },
+      error: () => this.overfitUnavailable.set(true),
     });
   }
 
