@@ -1,15 +1,20 @@
 /**
  * Bar inspector (plan §1, §9 "Inspect a selected bar with its price path, target window, resolution and fold
- * membership"): for one decision bar of the preview — every input value with its source and availability time,
- * the target's entry, barriers, window and price path, its resolution, the fold role it plays in every fold, and
- * the prediction of a selected trial or the exact reason there is none.
+ * membership"): for one decision bar of the preview — every feature value, the target as the ENGINE traced it (W11c
+ * `POST studies/{id}/target-preview`: entry, barriers, ATR, expiry, resolution bar, price path, costs and every input
+ * with its availability time), the fold role it plays in every fold, and the prediction of a selected trial or the exact
+ * reason there is none.
  *
- * The engine's outcome and net R (from the preview) are authoritative. The entry and barrier prices are
- * reconstructed here with the engine's own rules (`BarrierTargetBuilder`, BID convention, Wilder ATR) from the
- * preview bars; Wilder ATR is seeded at the preview window's start rather than inside the warm-up, so the
- * reconstruction is checked against the engine's outcome and flagged when they disagree.
+ * Nothing about the target is reconstructed in the browser: without the engine's trace of this decision only the
+ * preview's own outcome and net R are shown (and the window the document's rules imply), and the inspector says the
+ * trace is unavailable.
  */
 import type { FoldWindow, PredictionRow, StudyPreview } from '../research-studio.types';
+import type {
+  TargetCostBreakdown,
+  TargetInputAvailability,
+  TargetTrace,
+} from '../types/data.types';
 
 export const TIMEFRAME_MS: Readonly<Record<string, number>> = {
   M1: 60_000,
@@ -71,49 +76,56 @@ export interface InputValue {
   value: number | null;
   /** The feature sets that use this output. */
   sets: string[];
-  /** Interval of data the value is computed from: the bar itself (confirmed close). */
-  sourceFromUtc: string;
-  sourceToUtc: string;
-  /** Earliest time the value could be known. */
-  availableAtUtc: string;
-  /** Where the availability time comes from: the decision clock until the engine reports per-input times. */
-  availabilityBasis: 'decisionClock' | 'engine';
 }
 
 export interface PathBar {
-  index: number;
+  /** Preview index of the bar (null when the engine's path bar lies outside the preview window). */
+  index: number | null;
   openUtc: string;
   open: number;
   high: number;
   low: number;
   close: number;
+  /** The exit side of the bar under the BID contract (engine trace). */
+  exitHigh: number;
+  exitLow: number;
 }
 
 export interface TargetInspection {
   type: string;
+  /** `engine`: the trace of this decision; `preview`: only the preview's outcome and net R (no trace yet / refused). */
+  source: 'engine' | 'preview';
   /** Engine outcome (authoritative) and its label. */
   outcome: string;
-  label: 0 | 1 | null;
+  label: number | null;
+  className: string | null;
+  value: number | null;
   netR: number | null;
   unlabelledReason: string | null;
+  /** The engine's reason for the outcome (trace only). */
+  reason: string | null;
   entryIndex: number | null;
   entryUtc: string | null;
   entryPrice: number | null;
   profitPrice: number | null;
   stopPrice: number | null;
-  exitPrice: number | null;
+  eventLevel: number | null;
+  /** ATR at the decision — the barrier unit (engine trace). */
   atr: number | null;
+  expiryUtc: string | null;
   horizonEndIndex: number | null;
   horizonEndUtc: string | null;
+  /** Preview index of the bar that resolved the label (the engine's `resolveBarOpenUtc` placed on the preview). */
   resolveIndex: number | null;
+  /** The engine's own index of the resolution bar (in the trace's bars). */
+  engineResolveIndex: number | null;
+  resolveBarOpenUtc: string | null;
+  /** Final observation (resolution time). */
   resolveUtc: string | null;
-  /** Bars from the entry to the resolution (or the window end inside the preview). */
   path: PathBar[];
-  /** The window ends past the preview: the path is cut there. */
-  pathTruncated: boolean;
-  /** Reconstructed outcome agrees with the engine's (null when it could not be reconstructed). */
-  matchesEngine: boolean | null;
-  reconstructedOutcome: string | null;
+  costs: TargetCostBreakdown | null;
+  /** Every input the decision could read, with the instant it became available (engine trace). */
+  inputs: TargetInputAvailability[];
 }
 
 export type FoldRole = 'fit' | 'calibration' | 'test';
@@ -168,132 +180,9 @@ export interface BarInspection {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
-/** Wilder ATR exactly as the engine computes it (`ResearchIndicators.Atr`), NaN before it is warm. */
-export function wilderAtr(
-  high: readonly number[],
-  low: readonly number[],
-  close: readonly number[],
-  period: number,
-): number[] {
-  const n = high.length;
-  const atr = new Array<number>(n).fill(NaN);
-  if (period < 1) return atr;
-  let sum = 0;
-  let prev = NaN;
-  for (let i = 0; i < n; i++) {
-    const tr =
-      i === 0
-        ? high[i] - low[i]
-        : Math.max(
-            high[i] - low[i],
-            Math.abs(high[i] - close[i - 1]),
-            Math.abs(low[i] - close[i - 1]),
-          );
-    if (i < period) {
-      sum += tr;
-      if (i === period - 1) {
-        prev = sum / period;
-        atr[i] = prev;
-      }
-    } else {
-      prev = (prev * (period - 1) + tr) / period;
-      atr[i] = prev;
-    }
-  }
-  return atr;
-}
-
 /** The engine's pip size rule: explicit, else 0.01 for JPY quotes, else 0.0001. */
 export function pipSizeFor(symbol: string, explicit: number | null | undefined): number {
   return explicit ?? (symbol.toUpperCase().endsWith('JPY') ? 0.01 : 0.0001);
-}
-
-interface Reconstructed {
-  outcome: string;
-  entry: number | null;
-  profit: number | null;
-  stop: number | null;
-  exit: number | null;
-  resolve: number | null;
-  atr: number | null;
-}
-
-/** `BarrierTargetBuilder.Build` for one decision over the preview bars (readable = the preview length). */
-export function reconstructTarget(
-  p: StudyPreview,
-  i: number,
-  t: TargetSettings,
-  atr: readonly number[],
-): Reconstructed {
-  const n = p.times.length;
-  const a = atr[i];
-  if (!Number.isFinite(a) || a <= 0)
-    return {
-      outcome: 'NoAtr',
-      entry: null,
-      profit: null,
-      stop: null,
-      exit: null,
-      resolve: null,
-      atr: null,
-    };
-  if (i + 1 >= n)
-    return {
-      outcome: 'NoEntryBar',
-      entry: null,
-      profit: null,
-      stop: null,
-      exit: null,
-      resolve: null,
-      atr: a,
-    };
-  const forward = t.type === 'longForwardReturn' || t.type === 'shortForwardReturn';
-  const isLong = t.type === 'longBarrierFirst' || t.type === 'longForwardReturn';
-  const last = i + t.horizonBars;
-  const entry = isLong ? p.open[i + 1] + t.spreadPrice : p.open[i + 1];
-  if (forward) {
-    if (last >= n)
-      return {
-        outcome: 'Censored',
-        entry,
-        profit: null,
-        stop: null,
-        exit: null,
-        resolve: null,
-        atr: a,
-      };
-    const exit = isLong ? p.close[last] : p.close[last] + t.spreadPrice;
-    return { outcome: 'Horizon', entry, profit: null, stop: null, exit, resolve: last, atr: a };
-  }
-  const profit = isLong ? entry + t.profitAtr * a : entry - t.profitAtr * a;
-  const stop = isLong ? entry - t.stopAtr * a : entry + t.stopAtr * a;
-  for (let j = i + 1; j <= last; j++) {
-    if (j >= n) break;
-    const open = isLong ? p.open[j] : p.open[j] + t.spreadPrice;
-    const high = isLong ? p.high[j] : p.high[j] + t.spreadPrice;
-    const low = isLong ? p.low[j] : p.low[j] + t.spreadPrice;
-    if (j > i + 1) {
-      if (isLong ? open <= stop : open >= stop)
-        return { outcome: 'StopGap', entry, profit, stop, exit: open, resolve: j, atr: a };
-      if (isLong ? open >= profit : open <= profit)
-        return { outcome: 'Profit', entry, profit, stop, exit: profit, resolve: j, atr: a };
-    }
-    if (isLong ? low <= stop : high >= stop)
-      return { outcome: 'Stop', entry, profit, stop, exit: stop, resolve: j, atr: a };
-    if (isLong ? high >= profit : low <= profit)
-      return { outcome: 'Profit', entry, profit, stop, exit: profit, resolve: j, atr: a };
-  }
-  if (last >= n)
-    return { outcome: 'Censored', entry, profit, stop, exit: null, resolve: null, atr: a };
-  return {
-    outcome: 'Timeout',
-    entry,
-    profit,
-    stop,
-    exit: isLong ? p.close[last] : p.close[last] + t.spreadPrice,
-    resolve: last,
-    atr: a,
-  };
 }
 
 /** First preview index whose decision time is at or after `ms` (n when none is). */
@@ -499,18 +388,29 @@ function predictionFor(
   );
 }
 
-/** Everything the inspector shows for preview bar `index`. */
+/** Preview index of the bar opening at `utc`, or null. */
+function indexAtOpen(times: readonly string[], utc: string | null | undefined): number | null {
+  if (!utc) return null;
+  const ms = Date.parse(utc);
+  const i = times.findIndex((t) => Date.parse(t) === ms);
+  return i >= 0 ? i : null;
+}
+
+/**
+ * Everything the inspector shows for preview bar `index`. `trace` is the engine's target trace of THIS decision (its
+ * anchor = the decision time); a trace of another decision is ignored.
+ */
 export function inspectBar(
   ctx: InspectorContext,
   index: number,
-  atr?: readonly number[],
+  trace: TargetTrace | null = null,
 ): BarInspection | null {
   const p = ctx.preview;
   if (index < 0 || index >= p.times.length) return null;
   const dur = TIMEFRAME_MS[ctx.timeframe] ?? 3_600_000;
   const openMs = Date.parse(p.times[index]);
   const decisionMs = openMs + dur;
-  const a = atr ?? wilderAtr(p.high, p.low, p.close, ctx.target.atrPeriod);
+  const tr = trace && Date.parse(trace.anchorUtc) === decisionMs ? trace : null;
 
   const inputs: InputValue[] = Object.keys(p.features)
     .sort()
@@ -520,19 +420,13 @@ export function inspectBar(
       sets: Object.entries(ctx.featureSets)
         .filter(([, outs]) => outs.includes(name))
         .map(([s]) => s),
-      sourceFromUtc: iso(openMs),
-      sourceToUtc: iso(decisionMs),
-      availableAtUtc: iso(decisionMs),
-      availabilityBasis: 'decisionClock',
     }));
 
-  const outcome = p.outcomes[index] ?? 'Unknown';
-  const netR = p.netR[index] ?? null;
-  const r = reconstructTarget(p, index, ctx.target, a);
-  const matches = outcome === 'Unknown' ? null : r.outcome === outcome;
+  const outcome = tr?.outcome ?? p.outcomes[index] ?? 'Unknown';
+  const netR = tr ? tr.netR : (p.netR[index] ?? null);
   const forward =
     ctx.target.type === 'longForwardReturn' || ctx.target.type === 'shortForwardReturn';
-  const label: 0 | 1 | null = UNLABELLED_OUTCOMES[outcome]
+  const derivedLabel: 0 | 1 | null = UNLABELLED_OUTCOMES[outcome]
     ? null
     : forward
       ? netR != null && netR > 0 && netR >= (ctx.target.returnAtr ?? 0)
@@ -541,43 +435,45 @@ export function inspectBar(
       : outcome === 'Profit'
         ? 1
         : 0;
-  const entryIndex = index + 1 < p.times.length ? index + 1 : null;
   const lastIndex = index + ctx.target.horizonBars;
-  const resolve = matches ? r.resolve : null;
-  const pathEnd = Math.min(p.times.length - 1, resolve ?? lastIndex);
-  const path: PathBar[] = [];
-  if (entryIndex != null) {
-    for (let j = entryIndex; j <= pathEnd; j++)
-      path.push({
-        index: j,
-        openUtc: p.times[j],
-        open: p.open[j],
-        high: p.high[j],
-        low: p.low[j],
-        close: p.close[j],
-      });
-  }
+  const ruleEntry = index + 1 < p.times.length ? index + 1 : null;
+  const entryIndex = tr ? indexAtOpen(p.times, tr.earliestEntryUtc) : ruleEntry;
   const target: TargetInspection = {
     type: ctx.target.type,
+    source: tr ? 'engine' : 'preview',
     outcome,
-    label,
+    label: tr ? tr.label : derivedLabel,
+    className: tr?.className ?? null,
+    value: tr?.value ?? null,
     netR,
     unlabelledReason: UNLABELLED_OUTCOMES[outcome] ?? null,
+    reason: tr?.reason ?? null,
     entryIndex,
-    entryUtc: entryIndex != null ? p.times[entryIndex] : null,
-    entryPrice: r.entry,
-    profitPrice: r.profit,
-    stopPrice: r.stop,
-    exitPrice: matches ? r.exit : null,
-    atr: r.atr,
+    entryUtc: tr ? tr.earliestEntryUtc : ruleEntry != null ? p.times[ruleEntry] : null,
+    entryPrice: tr?.entryPrice ?? null,
+    profitPrice: tr?.profitBarrier ?? null,
+    stopPrice: tr?.stopBarrier ?? null,
+    eventLevel: tr?.eventLevel ?? null,
+    atr: tr?.atr ?? null,
+    expiryUtc: tr?.expiryUtc ?? null,
     horizonEndIndex: lastIndex < p.times.length ? lastIndex : null,
     horizonEndUtc: lastIndex < p.times.length ? iso(Date.parse(p.times[lastIndex]) + dur) : null,
-    resolveIndex: resolve,
-    resolveUtc: resolve != null ? iso(Date.parse(p.times[resolve]) + dur) : null,
-    path,
-    pathTruncated: (resolve ?? lastIndex) > p.times.length - 1,
-    matchesEngine: matches,
-    reconstructedOutcome: r.outcome,
+    resolveIndex: tr ? indexAtOpen(p.times, tr.resolveBarOpenUtc) : null,
+    engineResolveIndex: tr?.resolveIndex ?? null,
+    resolveBarOpenUtc: tr?.resolveBarOpenUtc ?? null,
+    resolveUtc: tr?.finalObservationUtc ?? null,
+    path: (tr?.path ?? []).map((b) => ({
+      index: indexAtOpen(p.times, b.openTimeUtc),
+      openUtc: b.openTimeUtc,
+      open: b.open,
+      high: b.high,
+      low: b.low,
+      close: b.close,
+      exitHigh: b.exitHigh,
+      exitLow: b.exitLow,
+    })),
+    costs: tr?.costs ?? null,
+    inputs: tr?.inputs ?? [],
   };
 
   const decisions = p.times.map((t) => Date.parse(t) + dur);
@@ -590,7 +486,7 @@ export function inspectBar(
     decisions,
     ctx.folds,
     ctx.validation,
-    label !== null,
+    target.label !== null,
     missing.length === 0,
     target.resolveUtc ? Date.parse(target.resolveUtc) : null,
   );

@@ -133,13 +133,14 @@ export function targetChartOptions(p: StudyPreview, o: TargetChartOptions): ECha
           }
         : undefined,
     });
-    if (t.resolveIndex != null && t.exitPrice != null) {
+    // The engine's resolution bar (W11c trace), marked at its close: the trace names the bar, not an exit price.
+    if (t.resolveIndex != null) {
       series.push({
-        name: 'Resolution',
+        name: 'Resolution bar',
         type: 'scatter',
         xAxisIndex: 0,
         yAxisIndex: 0,
-        data: [[t.resolveIndex, t.exitPrice]],
+        data: [[t.resolveIndex, p.close[t.resolveIndex]]],
         symbol: 'circle',
         symbolSize: 10,
         itemStyle: {

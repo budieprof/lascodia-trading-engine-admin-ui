@@ -88,6 +88,16 @@ describe('StudioOpsApiService', () => {
     expect(api.get).toHaveBeenLastCalledWith('/research-studio/usability/sessions/9/report', {
       silent: true,
     });
+    svc.usabilitySessions();
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/research-studio/usability/sessions?currentPage=1&itemCountPerPage=20',
+      { silent: true },
+    );
+    svc.usabilitySessions({ status: 'ended', currentPage: 3, itemCountPerPage: 50 });
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/research-studio/usability/sessions?currentPage=3&itemCountPerPage=50&status=ended',
+      { silent: true },
+    );
   });
 
   it('submitRun: queued', async () => {

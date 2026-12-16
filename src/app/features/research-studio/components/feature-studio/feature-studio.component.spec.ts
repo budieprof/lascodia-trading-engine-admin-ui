@@ -105,5 +105,31 @@ describe('FeatureStudioComponent (W4 shell)', () => {
     http.expectNone(
       (r) => r.url.includes('/feature-diagnostics') || r.url.includes('/mined-features'),
     );
+    // The stored-inspections panel is created on its first visit and reads the engine then.
+    expect(q('rs-inspections')).toBeNull();
+    http.expectNone((r) => r.url.includes('/inspections'));
+    q('rs-fs-inspections')!.click();
+    await render();
+    expect(visible('rs-inspections')).toBe(true);
+    http
+      .expectOne((r) => r.url.includes('/studies/7/inspections'))
+      .flush({
+        status: true,
+        message: 'ok',
+        responseCode: '00',
+        data: {
+          pager: {
+            totalItemCount: 0,
+            currentPage: 1,
+            itemCountPerPage: 10,
+            pageNo: 1,
+            pageSize: 10,
+            filter: null,
+          },
+          data: [],
+        },
+      });
+    await render();
+    expect(q('rs-panel-empty')).not.toBeNull();
   });
 });

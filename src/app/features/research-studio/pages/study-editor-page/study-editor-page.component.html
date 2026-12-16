@@ -418,6 +418,8 @@
                   [studyId]="id()"
                   [studyJson]="studyJson()"
                   [featureSource]="source()"
+                  [draftVersion]="draftVersion()"
+                  (traceLoaded)="engineTrace.set($event)"
                   (step)="stepBar($event)"
                   (closed)="selectBar(null)"
                   (openFeature)="openFeature($event)"
@@ -1499,9 +1501,11 @@
           [studyJson]="studyJson()"
           [readOnly]="!canEdit()"
           [caps]="caps()"
+          [runs]="runs()"
           [plan]="validation()?.plan ?? null"
           [featureOutputs]="validation()?.featureOutputs ?? []"
           (edit)="onVisualEdit($event)"
+          (openRun)="openRunFromTab($event)"
         />
       }
 
@@ -2001,12 +2005,15 @@
                     <th>Calibrated</th>
                     <th>Label</th>
                     <th>Net R</th>
+                    <th>Inference delay</th>
+                    <th>Features available</th>
+                    <th>Expires</th>
                     <th>Source</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (sc of releaseScores(); track sc.decisionTimeUtc) {
-                    @let rd = readScore(sc, r.timeframe);
+                    @let rd = readScore(sc);
                     <tr>
                       <td>{{ sc.decisionTimeUtc | date: 'd MMM, HH:mm' }}</td>
                       <td>{{ sc.phase }}</td>
@@ -2028,11 +2035,32 @@
                       </td>
                       <td>{{ sc.label ?? '—' }}</td>
                       <td>{{ signed(sc.netR, 2) }}</td>
+                      <td>
+                        {{
+                          sc.inferenceDelayMilliseconds !== null &&
+                          sc.inferenceDelayMilliseconds !== undefined
+                            ? sc.inferenceDelayMilliseconds + ' ms'
+                            : '—'
+                        }}
+                      </td>
+                      <td>
+                        @if (sc.featureAvailableAtUtc) {
+                          {{ sc.featuresAvailable ?? '—' }} at
+                          {{ sc.featureAvailableAtUtc | date: 'd MMM HH:mm' : 'UTC' }}
+                        } @else {
+                          —
+                        }
+                      </td>
+                      <td>
+                        {{
+                          sc.expiresAtUtc ? (sc.expiresAtUtc | date: 'd MMM HH:mm' : 'UTC') : '—'
+                        }}
+                      </td>
                       <td class="muted small">{{ sc.source }}</td>
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="8" class="muted">No scores recorded.</td>
+                      <td colspan="11" class="muted">No scores recorded.</td>
                     </tr>
                   }
                 </tbody>

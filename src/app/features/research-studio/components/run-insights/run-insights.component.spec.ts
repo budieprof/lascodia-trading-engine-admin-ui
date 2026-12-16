@@ -18,6 +18,7 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
 import { RunInsightsComponent } from './run-insights.component';
 import { SearchHistoryComponent } from './search-history.component';
 import { SignificancePanelComponent } from './significance-panel.component';
+import { RunResourcesComponent } from './run-resources.component';
 import { ChampionPanelComponent } from './champion-panel.component';
 import { TrialReportComponent } from './trial-report.component';
 import type { ResearchStudyRun, ResearchStudyTrial } from '../../research-studio.types';
@@ -126,7 +127,7 @@ describe('RunInsightsComponent (W5 run insights)', () => {
   const testId = (id: string, root: ParentNode = el) =>
     root.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-  function setup(opts: { readOnly?: boolean; permissions?: string[] } = {}): void {
+  function setup(opts: { readOnly?: boolean; permissions?: string[]; run?: unknown } = {}): void {
     TestBed.configureTestingModule({
       imports: [RunInsightsComponent],
       providers: [
@@ -157,9 +158,10 @@ describe('RunInsightsComponent (W5 run insights)', () => {
       ChartCardStubComponent,
     ]);
     stub(TrialReportComponent, [DatePipe, ChartCardStubComponent], TRIAL_REPORT_HTML);
+    stub(RunResourcesComponent, [DatePipe]);
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(RunInsightsComponent);
-    fixture.componentRef.setInput('run', RUN);
+    fixture.componentRef.setInput('run', opts.run ?? RUN);
     fixture.componentRef.setInput('trial', TRIAL);
     fixture.componentRef.setInput('readOnly', opts.readOnly ?? false);
     fixture.detectChanges();
@@ -180,8 +182,100 @@ describe('RunInsightsComponent (W5 run insights)', () => {
   it('renders a closed disclosure per section and reads nothing until one opens', () => {
     setup();
     expect(testId('rs-run-insights')).not.toBeNull();
-    for (const s of ['report', 'champion', 'significance', 'search', 'reproduce'])
+    for (const s of ['resources', 'report', 'champion', 'significance', 'search', 'reproduce'])
       expect(testId(`rs-insight-${s}`)).not.toBeNull();
+    http.expectNone(() => true);
+  });
+
+  it('execution: the admission estimate, the measured use and every attempt, read from the run itself', () => {
+    setup({
+      run: {
+        ...RUN,
+        state: 'completed',
+        admission: {
+          outerFits: 12,
+          candidates: 4,
+          folds: 3,
+          estimatedBars: 60000,
+          featureColumns: 2,
+          estimatedSeconds: 120,
+          estimatedMemoryMb: 512,
+          basis: 'organisation p90',
+          secondsPerFitObserved: null,
+          samplesObserved: 0,
+          queuedAhead: 2,
+          estimatedAtUtc: '2026-12-16T09:00:00Z',
+        },
+        resourceUsage: {
+          outcome: 'completed',
+          attempt: 2,
+          worker: 'w1',
+          slot: 1,
+          slotLimit: 4,
+          runningTrainingAtClaim: 0,
+          queueWaitSeconds: 3,
+          wallSeconds: 60,
+          cpuSeconds: 50,
+          allocatedMb: 100,
+          peakWorkingSetMb: 300,
+          fitsExecuted: 12,
+          fitsReused: 0,
+          estimatedSeconds: 120,
+          actualOverEstimate: 0.5,
+          estimatedMemoryMb: 512,
+          cancellationMilliseconds: null,
+          traceId: 'trace-1',
+          finishedAtUtc: '2026-12-16T09:02:00Z',
+        },
+        attempts: [
+          {
+            attempt: 1,
+            cause: 'initial',
+            workerId: 'w0',
+            state: 'expired',
+            outcome: 'leaseLost',
+            claimedAtUtc: '2026-12-16T09:00:00Z',
+            preparingAtUtc: null,
+            fittingAtUtc: null,
+            evaluatingAtUtc: null,
+            publishingAtUtc: null,
+            endedAtUtc: '2026-12-16T09:00:30Z',
+            lastHeartbeatAtUtc: null,
+            heartbeats: 1,
+            fitsExecuted: 0,
+            fitsReused: 0,
+            errorCode: 'worker.lost',
+            errorMessage: 'lease expired',
+            durationSeconds: 30,
+          },
+          {
+            attempt: 2,
+            cause: 'leaseExpired',
+            workerId: 'w1',
+            state: 'completed',
+            outcome: 'completed',
+            claimedAtUtc: '2026-12-16T09:01:00Z',
+            preparingAtUtc: null,
+            fittingAtUtc: null,
+            evaluatingAtUtc: null,
+            publishingAtUtc: null,
+            endedAtUtc: '2026-12-16T09:02:00Z',
+            lastHeartbeatAtUtc: null,
+            heartbeats: 6,
+            fitsExecuted: 12,
+            fitsReused: 0,
+            errorCode: null,
+            errorMessage: null,
+            durationSeconds: 60,
+          },
+        ],
+      },
+    });
+    const d = open('resources');
+    expect(testId('rs-run-admission', d)!.textContent).toContain('Queued ahead at submission');
+    expect(testId('rs-run-resources', d)!.textContent).toContain('trace-1');
+    expect(testId('rs-run-attempts', d)!.textContent).toContain('worker.lost');
+    expect(testId('rs-run-state', d)!.textContent).toContain('0.50× its estimate');
     http.expectNone(() => true);
   });
 

@@ -24,8 +24,9 @@ import { ReproductionPanelComponent } from './reproduction-panel.component';
 import { SignificancePanelComponent } from './significance-panel.component';
 import { TrialReportComponent } from './trial-report.component';
 import { ChampionPanelComponent } from './champion-panel.component';
+import { RunResourcesComponent } from './run-resources.component';
 
-type Section = 'report' | 'significance' | 'search' | 'reproduce' | 'champion';
+type Section = 'report' | 'significance' | 'search' | 'reproduce' | 'champion' | 'resources';
 
 /**
  * W5 insights of the selected run and trial (Runs & results): the trial report, multiple-testing significance now and
@@ -43,11 +44,22 @@ type Section = 'report' | 'significance' | 'search' | 'reproduce' | 'champion';
     SignificancePanelComponent,
     TrialReportComponent,
     ChampionPanelComponent,
+    RunResourcesComponent,
   ],
   styleUrl: '../models-tab/w5-panels.scss',
   template: `
     @if (run(); as r) {
       <section class="mt" aria-label="Run insights (W5)" data-testid="rs-run-insights">
+        <details
+          [open]="isOpen('resources')"
+          (toggle)="onToggle('resources', $event)"
+          data-testid="rs-insight-resources"
+        >
+          <summary>Execution — admission estimate, resources used, attempts</summary>
+          @if (isOpen('resources')) {
+            <app-rs-run-resources [run]="r" />
+          }
+        </details>
         @if (trial(); as t) {
           <details
             [open]="isOpen('report')"

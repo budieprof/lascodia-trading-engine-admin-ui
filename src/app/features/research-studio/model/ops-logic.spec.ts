@@ -2,16 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CAPABILITY_EFFECT,
-  USABILITY_SESSIONS_KEY,
   capabilityList,
   elapsedText,
-  forgetSession,
   formatAge,
   isStaleVersion,
   opsHeadline,
   pseudonymProblem,
-  readRememberedSessions,
-  rememberSession,
   slotSentence,
   taskTone,
 } from './ops-logic';
@@ -43,15 +39,6 @@ function ops(
     oldestQueuedSeconds: null,
     activeNotebooks: 0,
     activeQuarantines: 0,
-  };
-}
-
-function memStore() {
-  const m = new Map<string, string>();
-  return {
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => void m.set(k, v),
-    m,
   };
 }
 
@@ -104,28 +91,7 @@ describe('operator switches', () => {
   });
 });
 
-describe('usability sessions remembered in this browser', () => {
-  it('remembers newest first, de-duplicates, forgets, survives junk', () => {
-    const s = memStore();
-    expect(readRememberedSessions(s)).toEqual([]);
-    rememberSession(s, { id: 1, participant: 'P01', startedAtUtc: '2026-12-16T09:00:00Z' });
-    rememberSession(s, { id: 2, participant: 'P02', startedAtUtc: '2026-12-16T10:00:00Z' });
-    const again = rememberSession(s, {
-      id: 1,
-      participant: 'P01',
-      startedAtUtc: '2026-12-16T09:00:00Z',
-    });
-    expect(again.map((x) => x.id)).toEqual([1, 2]);
-    expect(forgetSession(s, 1).map((x) => x.id)).toEqual([2]);
-    s.m.set(USABILITY_SESSIONS_KEY, '{nope');
-    expect(readRememberedSessions(s)).toEqual([]);
-    s.m.set(
-      USABILITY_SESSIONS_KEY,
-      JSON.stringify([{ id: -1 }, { id: 3, participant: 'P3', startedAtUtc: 'x' }, 'z']),
-    );
-    expect(readRememberedSessions(s).map((x) => x.id)).toEqual([3]);
-  });
-
+describe('usability sessions', () => {
   it('asks for a pseudonym, never personal data', () => {
     expect(pseudonymProblem('')).toMatch(/pseudonym/);
     expect(pseudonymProblem('Jane Smith')).toMatch(/real name/);

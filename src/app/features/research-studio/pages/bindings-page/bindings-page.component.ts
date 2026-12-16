@@ -32,6 +32,7 @@ import {
   failureState,
   type PanelState,
 } from '../../model/panel-state';
+import { BindingWatchService } from '../../services/binding-watch.service';
 import { StudioDeployApiService } from '../../services/studio-deploy-api.service';
 import type { AliasCheck, BindingRevision, ResearchBinding } from '../../types/deploy.types';
 
@@ -55,6 +56,7 @@ const EMPTY_FORM: BindingFormInput = {
  */
 @Component({
   selector: 'app-bindings-page',
+  providers: [BindingWatchService],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
@@ -461,6 +463,8 @@ export class BindingsPageComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  /** W11c: binding-revision / replica-report pushes tickle a quiet list re-read (the Staged column). */
+  private readonly watch = inject(BindingWatchService);
 
   readonly usages = USAGES;
   readonly meaning = USAGE_MEANING;
@@ -497,6 +501,12 @@ export class BindingsPageComponent implements OnInit {
       if (trial) this.patch({ trialId: trial });
     }
     this.load();
+    this.watch.start({
+      accept: () => true,
+      onTickle: () => this.load(true),
+      needsSafetyPoll: () =>
+        this.bindings().some((x) => x.revisions.some((r) => r.status === 'Staged')),
+    });
   }
 
   load(quiet = false): void {
@@ -508,9 +518,16 @@ export class BindingsPageComponent implements OnInit {
         strategyId: positiveInt(sid) ? Number(sid) : null,
       })
       .subscribe({
-        next: (r) => this.listState.set(envelopeState(r, 'The bindings could not be read.')),
-        error: (e: unknown) =>
-          this.listState.set(failureState(e, 'The bindings could not be read.')),
+        next: (r) => {
+          const s = envelopeState(r, 'The bindings could not be read.');
+          // A quiet (tickle) read that fails keeps the last answer.
+          if (quiet && s.status !== 'ready' && s.status !== 'empty') return;
+          this.listState.set(s);
+          this.watch.schedule();
+        },
+        error: (e: unknown) => {
+          if (!quiet) this.listState.set(failureState(e, 'The bindings could not be read.'));
+        },
       });
   }
 

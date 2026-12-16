@@ -25,6 +25,7 @@ import {
   stability,
 } from '../../model/feature-diagnostics';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
+import { isLateAnswer, overBudgetText } from '../../model/target-trace';
 import { fmt, pct } from '../../research-studio.logic';
 import type { FeatureDiagnostic, FeatureDiagnostics } from '../../types/data.types';
 
@@ -43,67 +44,77 @@ import type { FeatureDiagnostic, FeatureDiagnostics } from '../../types/data.typ
     <section class="panel" aria-labelledby="rs-fd-title" data-testid="rs-feature-diagnostics">
       <header class="panel__head">
         <h3 id="rs-fd-title">Feature diagnostics</h3>
-        <span class="row">
-          <label class="field"
-            ><span>Horizons (bars)</span>
-            <input
-              class="input"
-              [ngModel]="horizonsText()"
-              (ngModelChange)="horizonsText.set($event)"
-              placeholder="e.g. 1, 6, 24"
-              data-testid="rs-fd-horizons"
-            />
-          </label>
-          <label class="field"
-            ><span>Max bars</span>
-            <input
-              class="input num"
-              type="number"
-              min="100"
-              step="100"
-              [ngModel]="maxBars()"
-              (ngModelChange)="maxBars.set($event)"
-            />
-          </label>
-          @if (canRun()) {
-            @if (state().status === 'loading') {
-              <button type="button" class="btn btn-sm" (click)="cancel()">Cancel</button>
+        @if (!stored()) {
+          <span class="row">
+            <label class="field"
+              ><span>Horizons (bars)</span>
+              <input
+                class="input"
+                [ngModel]="horizonsText()"
+                (ngModelChange)="horizonsText.set($event)"
+                placeholder="e.g. 1, 6, 24"
+                data-testid="rs-fd-horizons"
+              />
+            </label>
+            <label class="field"
+              ><span>Max bars</span>
+              <input
+                class="input num"
+                type="number"
+                min="100"
+                step="100"
+                [ngModel]="maxBars()"
+                (ngModelChange)="maxBars.set($event)"
+              />
+            </label>
+            @if (canRun()) {
+              @if (state().status === 'loading') {
+                <button type="button" class="btn btn-sm" (click)="cancel()">Cancel</button>
+              }
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                [disabled]="state().status === 'loading' || horizons() === null"
+                (click)="run()"
+                data-testid="rs-fd-run"
+              >
+                {{ state().status === 'loading' ? 'Diagnosing…' : 'Diagnose features' }}
+              </button>
             }
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              [disabled]="state().status === 'loading' || horizons() === null"
-              (click)="run()"
-              data-testid="rs-fd-run"
-            >
-              {{ state().status === 'loading' ? 'Diagnosing…' : 'Diagnose features' }}
-            </button>
-          }
-        </span>
+          </span>
+        }
       </header>
       @if (horizons() === null) {
         <p class="problems">
           Horizons are positive whole numbers of bars (1–2000), separated by commas.
         </p>
       }
-      @if (!canRun()) {
+      @if (!canRun() && !stored()) {
         <p class="small muted">
           Diagnostics are an audited command: they need studio.edit on a study you can write.
         </p>
       }
-      @if (state().status === 'idle') {
+      @if (view().status === 'idle') {
         <p class="small muted" role="status">
           Runs the feature program and the target on development data only and reports each
           feature's quality and predictive evidence. Nothing is fitted.
         </p>
       }
       <app-rs-panel-state
-        [state]="state()"
+        [state]="view()"
         loadingText="Diagnosing features on development data…"
         emptyText="The engine returned no report."
         (retry)="run()"
       />
-      @if (state().data; as d) {
+      @if (overBudget(); as ob) {
+        <p class="small warn" role="status" data-testid="rs-fd-over-budget">{{ ob }}</p>
+      }
+      @if (view().data; as d) {
+        @if (d.inspectionId) {
+          <p class="small muted">
+            Stored as inspection #{{ d.inspectionId }} (read it back under Past inspections).
+          </p>
+        }
         @if (d.diagnostics.length) {
           <ul class="small" [class.problems]="!d.valid">
             @for (x of d.diagnostics; track $index) {
@@ -434,6 +445,16 @@ export class FeatureDiagnosticsComponent {
   readonly studyJson = input('');
   readonly featureSource = input('');
   readonly readOnly = input(true);
+  /** The editor's draft version (echoed by the engine). */
+  readonly draftVersion = input<number | null>(null);
+  /** A stored answer to show read-only (the inspections read-back); no run controls then. */
+  readonly stored = input<FeatureDiagnostics | null>(null);
+  /** What is shown: the stored answer, else this component's own run. */
+  readonly view = computed<PanelState<FeatureDiagnostics>>(() => {
+    const st = this.stored();
+    return st ? { status: 'ready', data: st, message: null } : this.state();
+  });
+  readonly overBudget = computed(() => overBudgetText(this.view().data?.timing, 'The diagnostics'));
 
   readonly fmt = fmt;
   readonly pct = pct;
@@ -448,9 +469,9 @@ export class FeatureDiagnosticsComponent {
     () => !this.readOnly() && this.auth.hasPermission('studio.edit') && this.studyId() > 0,
   );
   readonly current = computed(
-    () => this.state().data?.report?.features.find((f) => f.name === this.selected()) ?? null,
+    () => this.view().data?.report?.features.find((f) => f.name === this.selected()) ?? null,
   );
-  readonly redundancy = computed(() => sortRedundancy(this.state().data?.report?.redundancy ?? []));
+  readonly redundancy = computed(() => sortRedundancy(this.view().data?.report?.redundancy ?? []));
   private sub: Subscription | null = null;
 
   verdict(c: Parameters<typeof correlationVerdict>[0]): string {
@@ -498,9 +519,17 @@ export class FeatureDiagnosticsComponent {
         featureSource: this.featureSource(),
         horizons: h,
         maxBars: this.maxBars() || null,
+        draftVersion: this.draftVersion(),
       })
       .subscribe({
         next: (r) => {
+          // A late answer for an older draft (the engine echoes `draftVersion`) never replaces a newer one.
+          if (
+            r.status &&
+            this.draftVersion() !== null &&
+            isLateAnswer(r.data?.draftVersion, this.draftVersion()!)
+          )
+            return;
           if (!r.status) {
             this.state.set({
               status: failureStatus(r.responseCode),

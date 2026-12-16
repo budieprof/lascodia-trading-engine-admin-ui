@@ -14,36 +14,38 @@ const score = (x: Partial<ResearchModelScore>): ResearchModelScore => ({
   label: null,
   netR: null,
   resolvedAtUtc: null,
+  qualityFlags: [],
   ...x,
 });
 
-describe('score quality (W6 engine flags replace the W7 inference)', () => {
+describe('score quality (engine flags only)', () => {
   it('prefers the engine flags, most severe first', () => {
-    const r = readScore(score({ qualityFlags: ['Late', 'FeatureNa'], calibrated: null }), 'H1');
+    const r = readScore(score({ qualityFlags: ['Late', 'FeatureNa'], calibrated: null }));
     expect(r).toMatchObject({
       state: 'missingData',
       source: 'engine',
       flags: ['Late', 'FeatureNa'],
     });
     expect(r.detail).toMatch(/Also flagged: Late/);
-    expect(readScore(score({ qualityFlags: ['ShortHistory'] }), 'H1').state).toBe('warmingUp');
-    expect(readScore(score({ qualityFlags: ['BarGap'] }), 'H1')).toMatchObject({
+    expect(readScore(score({ qualityFlags: ['ShortHistory'] })).state).toBe('warmingUp');
+    expect(readScore(score({ qualityFlags: ['BarGap'] }))).toMatchObject({
       state: 'barGap',
       label: 'Bar gap',
     });
-    expect(readScore(score({ qualityFlags: ['Late'] }), 'H1').state).toBe('stale');
+    expect(readScore(score({ qualityFlags: ['Late'] })).state).toBe('stale');
   });
 
   it('an EMPTY flag list is the engine saying "no problem" — even with a late compute time', () => {
-    const r = readScore(score({ qualityFlags: [], computedAtUtc: '2026-01-01T15:00:00Z' }), 'H1');
+    const r = readScore(score({ qualityFlags: [], computedAtUtc: '2026-01-01T15:00:00Z' }));
     expect(r).toMatchObject({ state: 'scored', source: 'engine', label: 'Scored' });
   });
 
-  it('falls back to the W7 inference only without flags, and says so', () => {
-    const r = readScore(score({ computedAtUtc: '2026-01-01T15:00:00Z' }), 'H1');
-    expect(r).toMatchObject({ state: 'stale', source: 'inferred', label: 'Stale (inferred)' });
-    expect(r.detail).toMatch(/no engine quality flags/);
-    expect(readScore(score({}), 'H1').label).toBe('Scored (inferred)');
+  it('never infers from timings or reason text (W11c: release scores carry the engine flags)', () => {
+    const r = readScore(score({ computedAtUtc: '2026-01-01T15:00:00Z' }));
+    expect(r).toMatchObject({ state: 'scored', source: 'engine', label: 'Scored' });
+    expect(readScore(score({ abstainReason: 'a feature is na', calibrated: null })).state).toBe(
+      'unavailable',
+    );
   });
 
   it('reads binding score records from flags only', () => {
@@ -61,7 +63,7 @@ describe('score quality (W6 engine flags replace the W7 inference)', () => {
       readScoreRecord({ qualityFlags: [], calibrated: null, abstainReason: 'release unavailable' })
         .state,
     ).toBe('unavailable');
-    expect(readQualityFlags(null, 0.5)).toBeNull();
+    expect(readQualityFlags(null, 0.5).state).toBe('scored');
     expect(readQualityFlags(['NewFlag'], 0.5)?.detail).toMatch(/Flags: NewFlag/);
   });
 });

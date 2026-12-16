@@ -14,10 +14,9 @@ import {
   foldMembership,
   inspectBar,
   pipSizeFor,
-  reconstructTarget,
-  wilderAtr,
   windowStartFor,
 } from './bar-inspector';
+import type { TargetTrace } from '../types/data.types';
 import {
   aucParts,
   brierSum,
@@ -93,9 +92,18 @@ const target = {
   commissionPrice: 0,
 };
 
+/** The preview's own (engine) outcomes for the fixture: warm-up, flat timeouts, the rally's profits, then censored. */
+const ENGINE_OUTCOMES = [
+  'NoAtr',
+  ...Array<string>(16).fill('Timeout'),
+  ...Array<string>(20).fill('Profit'),
+  'Censored',
+  'Censored',
+  'NoEntryBar',
+];
+
 function withEngineOutcomes(p: StudyPreview): StudyPreview {
-  const atr = wilderAtr(p.high, p.low, p.close, target.atrPeriod);
-  const outcomes = p.times.map((_, i) => reconstructTarget(p, i, target, atr).outcome);
+  const outcomes = ENGINE_OUTCOMES;
   return {
     ...p,
     outcomes,
@@ -133,41 +141,134 @@ function ctx(p: StudyPreview, rows: PredictionRow[] | null = null): InspectorCon
   };
 }
 
+/** An engine trace of decision `i` (anchor = the bar's close) resolving three bars after the entry. */
+function traceAt(p: StudyPreview, i: number): TargetTrace {
+  const close = (k: number) => new Date(Date.parse(p.times[k]) + H).toISOString();
+  return {
+    decisionIndex: i,
+    anchorUtc: close(i),
+    earliestEntryUtc: p.times[i + 1],
+    entryPrice: 1.1021,
+    profitBarrier: 1.1061,
+    stopBarrier: 1.1001,
+    eventLevel: null,
+    expiryUtc: close(i + 4),
+    path: [i + 1, i + 2, i + 3].map((k) => ({
+      openTimeUtc: p.times[k],
+      open: p.open[k],
+      high: p.high[k],
+      low: p.low[k],
+      close: p.close[k],
+      exitHigh: p.high[k],
+      exitLow: p.low[k],
+    })),
+    outcome: 'Profit',
+    label: 1,
+    className: 'profit first',
+    value: null,
+    netR: 2,
+    reason: 'profit barrier touched first',
+    finalObservationUtc: close(i + 3),
+    costs: { entrySpread: 0.05, slippage: 0, commission: 0, financing: 0 },
+    atr: 0.002,
+    resolveIndex: 3,
+    resolveBarOpenUtc: p.times[i + 3],
+    inputs: [
+      {
+        input: 'EURUSD',
+        kind: 'bar',
+        feed: 'mt5:ea',
+        eventTimeUtc: p.times[i],
+        availableAtUtc: close(i),
+        ageMinutes: 0,
+        state: 'closed',
+        value: p.close[i],
+      },
+      {
+        input: 'momentum',
+        kind: 'feature',
+        feed: 'pine',
+        eventTimeUtc: p.times[i],
+        availableAtUtc: close(i),
+        ageMinutes: 0,
+        state: 'value',
+        value: 1.9,
+      },
+      {
+        input: 'cpi',
+        kind: 'sideInput',
+        feed: 'econ',
+        eventTimeUtc: '2024-01-01T12:30:00Z',
+        availableAtUtc: '2024-01-01T12:30:05Z',
+        ageMinutes: 449.9,
+        state: 'Value',
+        value: 3.1,
+      },
+    ],
+  };
+}
+
 describe('bar inspector', () => {
-  it('computes Wilder ATR like the engine', () => {
-    const atr = wilderAtr([2, 3, 4], [1, 1, 2], [1.5, 2, 3], 2);
-    expect(Number.isNaN(atr[0])).toBe(true);
-    expect(atr[1]).toBeCloseTo((1 + 2) / 2);
-    expect(atr[2]).toBeCloseTo((1.5 * 1 + 2) / 2);
+  it('applies the engine pip size rule', () => {
     expect(pipSizeFor('USDJPY', null)).toBe(0.01);
     expect(pipSizeFor('EURUSD', 0.001)).toBe(0.001);
   });
 
-  it('shows inputs with source and availability times at the decision clock', () => {
+  it('lists feature values without inventing availability times', () => {
     const p = withEngineOutcomes(preview());
     const ins = inspectBar(ctx(p), 5)!;
     expect(ins.decisionUtc).toBe('2024-01-01T06:00:00.000Z');
-    expect(ins.inputs.find((x) => x.name === 'momentum')).toMatchObject({
+    expect(ins.inputs.find((x) => x.name === 'momentum')).toEqual({
+      name: 'momentum',
       value: 0.5,
       sets: ['control', 'candidate'],
-      sourceFromUtc: '2024-01-01T05:00:00.000Z',
-      availableAtUtc: '2024-01-01T06:00:00.000Z',
-      availabilityBasis: 'decisionClock',
     });
+    // Availability comes only from the engine's trace.
+    expect(ins.target.inputs).toEqual([]);
   });
 
-  it('reconstructs the target window, barriers and resolution and checks them against the engine', () => {
+  it('shows only the preview outcome without a trace — never a reconstruction', () => {
     const p = withEngineOutcomes(preview());
-    const ins = inspectBar(ctx(p), 19)!;
-    expect(ins.target.outcome).toBe('Profit');
-    expect(ins.target.matchesEngine).toBe(true);
-    expect(ins.target.entryPrice).toBeCloseTo(p.open[20] + 0.0001);
-    expect(ins.target.profitPrice! - ins.target.entryPrice!).toBeCloseTo(2 * ins.target.atr!);
-    expect(ins.target.resolveIndex).not.toBeNull();
-    expect(ins.target.path[0].index).toBe(20);
-    // A disagreement is flagged, never hidden.
-    const lying = { ...p, outcomes: p.outcomes.map((o, i) => (i === 19 ? 'Stop' : o)) };
-    expect(inspectBar(ctx(lying), 19)!.target.matchesEngine).toBe(false);
+    const t = inspectBar(ctx(p), 19)!.target;
+    expect(t.source).toBe('preview');
+    expect(t.outcome).toBe('Profit');
+    expect(t.netR).toBe(2);
+    expect(t.label).toBe(1);
+    expect([t.entryPrice, t.profitPrice, t.stopPrice, t.atr, t.resolveIndex, t.resolveUtc]).toEqual(
+      [null, null, null, null, null, null],
+    );
+    expect(t.path).toEqual([]);
+    // The window the document's rules imply stays (entry = next bar, horizon end).
+    expect(t.entryIndex).toBe(20);
+    expect(t.horizonEndIndex).toBe(23);
+  });
+
+  it('merges the engine trace of THIS decision: entry, barriers, ATR, resolution bar, path and inputs', () => {
+    const p = withEngineOutcomes(preview());
+    const tr = traceAt(p, 19);
+    const t = inspectBar(ctx(p), 19, tr)!.target;
+    expect(t.source).toBe('engine');
+    expect(t.entryIndex).toBe(20);
+    expect(t.entryPrice).toBe(1.1021);
+    expect(t.profitPrice).toBe(1.1061);
+    expect(t.stopPrice).toBe(1.1001);
+    expect(t.atr).toBe(0.002);
+    expect(t.resolveIndex).toBe(22);
+    expect(t.engineResolveIndex).toBe(3);
+    expect(t.resolveUtc).toBe(tr.finalObservationUtc);
+    expect(t.path.map((b) => b.index)).toEqual([20, 21, 22]);
+    expect(t.inputs.map((i) => i.kind)).toEqual(['bar', 'feature', 'sideInput']);
+    expect(t.reason).toBe('profit barrier touched first');
+    // A trace of another decision is ignored.
+    expect(inspectBar(ctx(p), 18, tr)!.target.source).toBe('preview');
+  });
+
+  it('places a resolution bar outside the preview window as unknown, never guessed', () => {
+    const p = withEngineOutcomes(preview());
+    const tr = { ...traceAt(p, 19), resolveBarOpenUtc: '2030-01-01T00:00:00Z' };
+    const t = inspectBar(ctx(p), 19, tr)!.target;
+    expect(t.resolveIndex).toBeNull();
+    expect(t.resolveBarOpenUtc).toBe('2030-01-01T00:00:00Z');
   });
 
   it('explains unlabelled bars', () => {
@@ -510,20 +611,30 @@ describe('status vocabulary', () => {
       label: null,
       netR: null,
       resolvedAtUtc: null,
+      qualityFlags: [],
       ...x,
     });
-    expect(readScore(s({}), 'H1').state).toBe('scored');
+    // W11c: the engine's quality flags decide; the reason text is only shown.
+    expect(readScore(s({ qualityFlags: [] })).state).toBe('scored');
     expect(
-      readScore(s({ abstainReason: 'a feature is na on this bar', calibrated: null }), 'H1').state,
+      readScore(
+        s({
+          qualityFlags: ['FeatureNa'],
+          abstainReason: 'a feature is na on this bar',
+          calibrated: null,
+        }),
+      ).state,
     ).toBe('missingData');
+    expect(readScore(s({ qualityFlags: ['ShortHistory'], calibrated: null })).state).toBe(
+      'warmingUp',
+    );
     expect(
-      readScore(s({ abstainReason: 'only 3 bars of history (needs 50)', calibrated: null }), 'H1')
+      readScore(s({ qualityFlags: [], abstainReason: 'release unavailable', calibrated: null }))
         .state,
-    ).toBe('warmingUp');
-    expect(
-      readScore(s({ abstainReason: 'release unavailable', calibrated: null }), 'H1').state,
     ).toBe('unavailable');
-    expect(readScore(s({ computedAtUtc: '2026-01-01T12:00:00Z' }), 'H1')).toMatchObject({
+    expect(
+      readScore(s({ qualityFlags: ['Late'], computedAtUtc: '2026-01-01T12:00:00Z' })),
+    ).toMatchObject({
       state: 'stale',
     });
     expect(predictionSign(0.2, 0.6)).toBe('negative');
@@ -637,15 +748,24 @@ describe('charts', () => {
     expect(plotLineOf(src, 'missing')).toBeNull();
   });
 
-  it('builds the target chart with the selected bar’s barriers', () => {
+  it('builds the target chart with the selected bar’s engine barriers and resolution bar', () => {
     const p = withEngineOutcomes(preview());
-    const ins = inspectBar(ctx(p), 19)!;
+    const ins = inspectBar(ctx(p), 19, traceAt(p, 19))!;
     const o = targetChartOptions(p, { features: ['momentum'], selected: 19, inspection: ins });
     const names = (o.series as { name: string }[]).map((s) => s.name);
     expect(names).toContain('Price (BID)');
     expect(names).toContain('Selected bar');
     expect(names).toContain('momentum');
     expect(names.some((n) => n.startsWith('Outcome: Profit'))).toBe(true);
+    expect(names).toContain('Resolution bar');
+    const sel = (o.series as { name: string; markLine?: { data: { name: string }[] } }[]).find(
+      (s) => s.name === 'Selected bar',
+    );
+    expect(sel?.markLine?.data.map((d) => d.name)).toEqual([
+      'Entry',
+      'Profit barrier',
+      'Stop barrier',
+    ]);
   });
 
   it('samples rows for tables, always keeping requested ones', () => {

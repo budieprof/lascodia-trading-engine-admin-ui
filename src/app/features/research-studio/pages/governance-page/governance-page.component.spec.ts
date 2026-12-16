@@ -97,6 +97,10 @@ function study(id: number) {
     lastRunQueuedAtUtc: null,
     visibility: id % 2 ? 'Private' : 'Organisation',
     ownerAdminUserId: id % 2 ? 1 : null,
+    quarantineId: id === 1 ? 4 : null,
+    quarantineReason: id === 1 ? 'feed outage' : null,
+    openQuarantineCount: id === 1 ? 3 : id === 2 ? 1 : 0,
+    quarantineStatus: id === 1 ? 'Quarantined' : id === 2 ? 'PartiallyQuarantined' : 'Clear',
   };
 }
 
@@ -171,6 +175,9 @@ describe('GovernancePageComponent (W8 research governance)', () => {
     expect(q('rs-gov-quarantines')!.textContent).toContain('feed outage');
     expect(q('rs-gov-study-1')!.textContent).toContain('Private');
     expect(q('rs-gov-study-2')!.textContent).toContain('Organisation');
+    expect(q('rs-gov-study-quarantine-1')!.textContent).toContain('Quarantined');
+    expect(q('rs-gov-study-quarantine-1')!.getAttribute('title')).toContain('feed outage');
+    expect(q('rs-gov-study-quarantine-2')!.textContent).toContain('Partly quarantined (1)');
     expect(q('rs-gov-page-text')!.textContent).toContain('Studies 1–2 of 2');
   });
 

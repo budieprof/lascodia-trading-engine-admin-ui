@@ -7,6 +7,7 @@
 import type {
   BindingPhase,
   BindingQualification,
+  BindingReplicaSummary,
   BindingRevision,
   BindingUsage,
   QualificationRecord,
@@ -324,17 +325,19 @@ export const OUTCOME_TEXT: Record<QualificationOutcome, string> = {
   unknown: 'The engine answered without a qualification status.',
 };
 
-/** Parses a revision's qualification JSON (the engine sends it already parsed; tolerate a string). */
-export function asRecord(v: unknown): QualificationRecord | null {
-  if (v == null) return null;
-  if (typeof v === 'string') {
-    try {
-      return JSON.parse(v) as QualificationRecord;
-    } catch {
-      return null;
-    }
-  }
-  return typeof v === 'object' ? (v as QualificationRecord) : null;
+/** A record's kind (pre-W11 rows without `kind` are qualifications). */
+export function recordKind(
+  rec: QualificationRecord | null | undefined,
+): 'qualification' | 'rollback' {
+  return rec?.kind === 'rollback' ? 'rollback' : 'qualification';
+}
+
+/** One sentence for a revision's replica check (engine `BindingReplicaSummary`). */
+export function replicaSummaryText(sum: BindingReplicaSummary | null | undefined): string {
+  if (!sum) return 'No replica check recorded for this revision.';
+  const loaded = sum.reports.filter((r) => r.state === 'Loaded').length;
+  const failed = sum.reports.filter((r) => r.state === 'Failed').length;
+  return `${sum.outcome || 'Pending'}: ${loaded} of ${sum.expected.length} expected replica(s) loaded${failed ? `, ${failed} failed` : ''}.`;
 }
 
 /** What a rollback of `phase` will do (from the binding's revisions; the engine decides). */
@@ -427,4 +430,36 @@ export function writeErrorResult(
     (err instanceof Error && !/^Http failure/.test(err.message) ? err.message : '') ||
     (e?.status === 503 ? 'Bindings are disabled by a platform operator.' : fallback);
   return { kind: 'refused', code, message, data: null };
+}
+
+// ── W11c realtime tickles (`researchStudioBindingRevision`, `researchStudioReplicaReport`) ──────────────────────
+
+/** The fields of a binding push the console reads (both events carry them; everything else is in the catch-up read). */
+export interface BindingTickle {
+  kind: 'revision' | 'replica';
+  bindingId: number;
+  revisionId: number | null;
+  state: string;
+  summary: string;
+}
+
+/**
+ * A push as a tickle, or null when it is not one (unknown shape, no binding id). A tickle never updates the view by
+ * itself: the receiver re-reads `GET bindings/{id}` (the durable record is the history row).
+ */
+export function bindingTickleOf(
+  event: 'researchStudioBindingRevision' | 'researchStudioReplicaReport',
+  payload: unknown,
+): BindingTickle | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const p = payload as Record<string, unknown>;
+  const id = p['bindingId'];
+  if (typeof id !== 'number' || !Number.isFinite(id) || id <= 0) return null;
+  return {
+    kind: event === 'researchStudioBindingRevision' ? 'revision' : 'replica',
+    bindingId: id,
+    revisionId: typeof p['revisionId'] === 'number' ? (p['revisionId'] as number) : null,
+    state: typeof p['state'] === 'string' ? (p['state'] as string) : '',
+    summary: typeof p['summary'] === 'string' ? (p['summary'] as string) : '',
+  };
 }

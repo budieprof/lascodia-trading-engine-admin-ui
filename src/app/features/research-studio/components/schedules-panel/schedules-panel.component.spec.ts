@@ -83,6 +83,7 @@ interface Opts {
   canEdit?: boolean;
   writable?: boolean;
   policyRefusal?: string | null;
+  limits?: unknown;
 }
 
 describe('SchedulesPanelComponent — generated revisions under explicit budgets', () => {
@@ -112,6 +113,7 @@ describe('SchedulesPanelComponent — generated revisions under explicit budgets
     r.setInput('canEdit', o.canEdit ?? true);
     r.setInput('writable', o.writable ?? true);
     r.setInput('policyRefusal', o.policyRefusal ?? null);
+    r.setInput('limits', o.limits ?? null);
     fixture.detectChanges();
     el = fixture.nativeElement as HTMLElement;
   }
@@ -324,5 +326,39 @@ describe('SchedulesPanelComponent — generated revisions under explicit budgets
     expect(el.querySelector('form')).toBeNull();
     await loaded([schedule({ id: 31 })]);
     expect(q('rs-schedule-31')).not.toBeNull();
+  });
+
+  it('shows the engine’s limits, offers only its generators and refuses a form outside them', async () => {
+    setup({
+      limits: {
+        experimentsEnabled: true,
+        proposalExpiryHours: 72,
+        maxOpenProposalsPerStudy: 3,
+        minTrialBudget: 1,
+        maxTrialBudget: 16,
+        minComputeBudgetSeconds: 60,
+        maxComputeBudgetSeconds: 3600,
+        minScheduleCadenceHours: 6,
+        maxScheduleCadenceHours: 720,
+        minScheduleFirings: 1,
+        maxScheduleFirings: 30,
+        maxScheduleTotalTrialBudget: 200,
+        maxScheduleLifetimeDays: 90,
+        scheduleGenerators: ['rerun'],
+        workerPollSeconds: 30,
+      },
+    });
+    await loaded();
+    q('rs-schedule-new')!.click();
+    await render();
+    expect(q('rs-schedule-limits')!.textContent).toContain('every 6–720 h');
+    const gens = Array.from(input('gen').querySelectorAll('option')).map((o) => o.value);
+    expect(gens).toEqual(['rerun']);
+    set('cad', '1');
+    await render();
+    q('rs-schedule-create')!.click();
+    await render();
+    expect(el.textContent).toContain('The cadence must be 6–720 hours.');
+    http.expectNone((r) => r.method === 'POST');
   });
 });

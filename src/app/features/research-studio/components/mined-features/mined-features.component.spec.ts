@@ -82,6 +82,10 @@ const COPIED = {
     statusAtCopy: 'Promoted',
     copiedAtUtc: '2026-12-15T00:00:00Z',
   },
+  draftStudyJson: '{}',
+  draftFeatureSource: '',
+  textPreserving: false,
+  insertions: [] as { step: number; offset: number; text: string }[],
 };
 
 describe('MinedFeaturesComponent (W4 copy as draft)', () => {
@@ -186,10 +190,43 @@ describe('MinedFeaturesComponent (W4 copy as draft)', () => {
     expect((q('rs-mf-copy-new-12') as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('does not copy into a document with comments (the engine would drop them)', async () => {
-    setup({ studyJson: '{ // kept\n "schemaVersion": 1 }' });
+  it('copies into a document with comments (text-preserving) and proves the round trip', async () => {
+    const before = '{\n  // kept\n  "schemaVersion": 1,\n}';
+    setup({ studyJson: before });
     await list();
-    expect((q('rs-mf-copy-12') as HTMLButtonElement).disabled).toBe(true);
+    const copy = q('rs-mf-copy-12') as HTMLButtonElement;
+    expect(copy.disabled).toBe(false);
+    copy.click();
+    const insertion = {
+      step: 1,
+      offset: before.indexOf('\n}'),
+      text: '\n  "features": { "metadata": {} },',
+    };
+    const after =
+      before.slice(0, insertion.offset) + insertion.text + before.slice(insertion.offset);
+    req('/mined-features/12/copy-as-draft', 'POST').flush(
+      ok({ ...COPIED, draftStudyJson: after, textPreserving: true, insertions: [insertion] }),
+    );
+    await render();
+    expect(q('rs-mf-result')!.textContent).toContain('1 insertion(s)');
+    expect(q('rs-mf-result')!.textContent).not.toContain('adopted');
+    expect(replaced).toHaveLength(1);
+  });
+
+  it('says so when the engine text is not the local text plus its insertions', async () => {
+    setup({ studyJson: '{ "a": 1 }' });
+    await list();
+    (q('rs-mf-copy-12') as HTMLButtonElement).click();
+    req('/mined-features/12/copy-as-draft', 'POST').flush(
+      ok({
+        ...COPIED,
+        draftStudyJson: '{ "b": 2 }',
+        textPreserving: true,
+        insertions: [{ step: 1, offset: 1, text: 'x' }],
+      }),
+    );
+    await render();
+    expect(q('rs-mf-result')!.textContent).toContain('engine’s saved text is adopted');
   });
 
   it('shows the engine’s refusal and replaces nothing', async () => {

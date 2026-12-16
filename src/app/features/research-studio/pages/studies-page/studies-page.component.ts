@@ -28,6 +28,7 @@ import type { SharedWithMe } from '../../types/governance.types';
 
 import { ResearchStudioApiService } from '../../research-studio-api.service';
 import { MAX_LEDGER_BYTES, fmt } from '../../research-studio.logic';
+import { quarantineBadge } from '../../model/governance';
 import { setJsonValue } from '../../model/json-source';
 import type { ResearchStudySummary, ResearchTrialCensus } from '../../research-studio.types';
 import {
@@ -592,6 +593,15 @@ export class StudiesPageComponent implements OnInit {
       headerName: 'Owner',
       width: 110,
       valueFormatter: (p) => (p.value ? `user #${p.value}` : '—'),
+    },
+    {
+      headerName: 'Quarantine',
+      width: 170,
+      headerTooltip:
+        'Quarantined: the study is held for a research manager’s review. Partly: only some runs or releases are.',
+      valueGetter: (p) => (p.data ? (quarantineBadge(p.data)?.text ?? '—') : ''),
+      tooltipValueGetter: (p) =>
+        p.data ? (quarantineBadge(p.data)?.title ?? 'No open quarantine.') : '',
     },
     { field: 'latestRevisionNumber', headerName: 'Revisions', width: 110 },
     { field: 'runCount', headerName: 'Runs', width: 90 },

@@ -33,6 +33,7 @@ import {
   policyChange,
   policyRequest,
   ruleSpecificity,
+  quarantineBadge,
   visibilityText,
   type PolicyFlag,
 } from '../../model/governance';
@@ -446,6 +447,7 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
                   <th scope="col">Market</th>
                   <th scope="col">Visibility</th>
                   <th scope="col">Owner</th>
+                  <th scope="col">Quarantine</th>
                   <th scope="col">Runs</th>
                   <th scope="col">Updated</th>
                   <th scope="col"><span class="sr-only">Actions</span></th>
@@ -470,6 +472,20 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
                       >
                     </td>
                     <td>{{ s.ownerAdminUserId ? 'user #' + s.ownerAdminUserId : 'none' }}</td>
+                    <td>
+                      @if (qBadge(s); as q) {
+                        <span
+                          class="badge"
+                          [class.badge--bad]="q.tone === 'bad'"
+                          [class.badge--warn]="q.tone === 'warn'"
+                          [title]="q.title"
+                          [attr.data-testid]="'rs-gov-study-quarantine-' + s.id"
+                          >{{ q.text }}<span class="sr-only"> — {{ q.title }}</span></span
+                        >
+                      } @else {
+                        <span class="muted">clear</span>
+                      }
+                    </td>
                     <td>{{ s.runCount }}</td>
                     <td>{{ s.updatedAtUtc | date: 'd MMM y' : 'UTC' }}</td>
                     <td>
@@ -658,6 +674,7 @@ export class GovernancePageComponent implements OnInit {
   readonly timeframes = DATASET_TIMEFRAMES;
   readonly withdrawWord = CONSENT_WITHDRAWAL_WORD;
   readonly visText = visibilityText;
+  readonly qBadge = quarantineBadge;
 
   readonly isManager = computed(() => this.auth.hasPermission('studio.manage'));
   readonly policy = signal<PanelState<ResearchDataPolicy>>(LOADING);

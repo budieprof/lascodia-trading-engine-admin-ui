@@ -5,6 +5,7 @@ import { FeatureDiagnosticsComponent } from '../feature-diagnostics/feature-diag
 import { FeatureMetadataComponent } from '../feature-metadata/feature-metadata.component';
 import { MinedFeaturesComponent } from '../mined-features/mined-features.component';
 import { TargetEditorComponent } from '../target-editor/target-editor.component';
+import { InspectionsPanelComponent } from '../inspections-panel/inspections-panel.component';
 import type {
   ResearchStudyDetail,
   ResearchStudyRun,
@@ -12,7 +13,7 @@ import type {
   StudioCapabilities,
 } from '../../research-studio.types';
 
-type Section = 'target' | 'diagnostics' | 'metadata' | 'mined';
+type Section = 'target' | 'diagnostics' | 'metadata' | 'mined' | 'inspections';
 
 /**
  * The study's Feature studio tab (W4): the target editor and preview, feature diagnostics, feature metadata and
@@ -28,6 +29,7 @@ type Section = 'target' | 'diagnostics' | 'metadata' | 'mined';
     FeatureMetadataComponent,
     MinedFeaturesComponent,
     TargetEditorComponent,
+    InspectionsPanelComponent,
   ],
   template: `
     <nav class="seg" aria-label="Feature studio sections" data-testid="rs-feature-studio">
@@ -37,7 +39,7 @@ type Section = 'target' | 'diagnostics' | 'metadata' | 'mined';
           class="btn btn-sm"
           [class.on]="section() === s.value"
           [attr.aria-current]="section() === s.value ? 'true' : null"
-          (click)="section.set(s.value)"
+          (click)="show(s.value)"
           [attr.data-testid]="'rs-fs-' + s.value"
         >
           {{ s.label }}
@@ -64,6 +66,7 @@ type Section = 'target' | 'diagnostics' | 'metadata' | 'mined';
         [studyJson]="studyJson()"
         [featureSource]="featureSource()"
         [readOnly]="readOnly()"
+        [draftVersion]="draftVersion()"
       />
     </div>
     <div [hidden]="section() !== 'metadata'">
@@ -85,6 +88,12 @@ type Section = 'target' | 'diagnostics' | 'metadata' | 'mined';
         (draftReplaced)="draftReplaced.emit($event)"
       />
     </div>
+    <!-- Created on first visit (it reads the engine), then kept alive like the others. -->
+    @if (visited().has('inspections')) {
+      <div [hidden]="section() !== 'inspections'">
+        <app-rs-inspections-panel [studyId]="studyId()" />
+      </div>
+    }
   `,
   styles: [
     `
@@ -111,8 +120,15 @@ export class FeatureStudioComponent {
     { value: 'diagnostics', label: 'Diagnostics' },
     { value: 'metadata', label: 'Metadata & ablation' },
     { value: 'mined', label: 'Mined features' },
+    { value: 'inspections', label: 'Past inspections' },
   ];
   readonly section = signal<Section>('target');
+  readonly visited = signal<ReadonlySet<Section>>(new Set<Section>(['target']));
+
+  show(s: Section): void {
+    this.section.set(s);
+    if (!this.visited().has(s)) this.visited.update((v) => new Set([...v, s]));
+  }
 
   readonly studyId = input(0);
   readonly study = input<ResearchStudyDetail | null>(null);

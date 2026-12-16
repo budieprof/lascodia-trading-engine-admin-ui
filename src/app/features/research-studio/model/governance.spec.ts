@@ -3,12 +3,19 @@ import { describe, expect, it } from 'vitest';
 import type { ResearchStudyDetail } from '../research-studio.types';
 import type {
   EffectiveDataUsePolicy,
+  ExperimentLimits,
   ResearchDatasetRight,
   ResearchProposal,
   ResearchSchedule,
   ResearchStudyShare,
 } from '../types/governance.types';
 import {
+  acceptanceReading,
+  candidateRightRefusal,
+  limitsText,
+  proposalLimitProblems,
+  quarantineBadge,
+  scheduleLimitProblems,
   pageWindow,
   pageWindowText,
   studiesRequest,
@@ -549,5 +556,163 @@ describe('governance paging (research manager: every study)', () => {
     });
     expect(pageWindowText(pageWindow(0, 1, 25, 0))).toBe('No studies');
     expect(pageWindow(10, 9, 25, 10).page).toBe(1);
+  });
+});
+
+describe('W11c engine answers', () => {
+  const POLICY: EffectiveDataUsePolicy = {
+    allowResearchUse: true,
+    allowSharing: true,
+    allowRowLevelExport: true,
+    allowWeightsExport: false,
+    allowInputExport: true,
+    allowAssistantProposals: true,
+    allowScheduledExperiments: true,
+    allowNotebooks: true,
+    version: 1,
+    consentWithdrawnAtUtc: null,
+    updatedBy: null,
+    updatedAtUtc: null,
+    reason: null,
+  };
+  const L: ExperimentLimits = {
+    experimentsEnabled: true,
+    proposalExpiryHours: 72,
+    maxOpenProposalsPerStudy: 3,
+    minTrialBudget: 1,
+    maxTrialBudget: 16,
+    minComputeBudgetSeconds: 60,
+    maxComputeBudgetSeconds: 3600,
+    minScheduleCadenceHours: 6,
+    maxScheduleCadenceHours: 720,
+    minScheduleFirings: 1,
+    maxScheduleFirings: 30,
+    maxScheduleTotalTrialBudget: 200,
+    maxScheduleLifetimeDays: 90,
+    scheduleGenerators: ['rerun'],
+    workerPollSeconds: 30,
+  };
+
+  it('quarantine badges follow quarantineStatus, never guessed', () => {
+    expect(quarantineBadge({ quarantineStatus: 'Clear', openQuarantineCount: 0 })).toBeNull();
+    expect(quarantineBadge({})).toBeNull();
+    const q = quarantineBadge({
+      quarantineStatus: 'Quarantined',
+      openQuarantineCount: 3,
+      quarantineId: 4,
+      quarantineReason: 'feed outage',
+    })!;
+    expect(q.tone).toBe('bad');
+    expect(q.title).toContain('#4');
+    expect(q.title).toContain('feed outage');
+    expect(q.title).toContain('3 open quarantine rows');
+    const p = quarantineBadge({
+      quarantineStatus: 'PartiallyQuarantined',
+      openQuarantineCount: 1,
+    })!;
+    expect(p).toMatchObject({ tone: 'warn', text: 'Partly quarantined (1)' });
+    expect(p.title).toContain('1 open quarantine row.');
+  });
+
+  it('a right is grantable only when the engine says so; the policy words explain a withheld one', () => {
+    const c = {
+      grantableRights: ['Source', 'Predictions'],
+      withheldRights: ['Weights', 'LicensedInputs'],
+    };
+    expect(candidateRightRefusal(POLICY, c, 'Source')).toBeNull();
+    expect(candidateRightRefusal(POLICY, c, 'Weights')).toContain(
+      'forbids exporting model weights',
+    );
+    expect(candidateRightRefusal(POLICY, c, 'LicensedInputs')).toContain('dataset rule');
+    expect(candidateRightRefusal(POLICY, null, 'Weights')).toContain('weights');
+    expect(
+      candidateRightRefusal(null, { grantableRights: [], withheldRights: [] }, 'Source'),
+    ).toContain('does not offer');
+  });
+
+  it('reads each acceptance outcome', () => {
+    const base = {
+      proposalId: 31,
+      revisionId: 903,
+      revisionNumber: 2,
+      revisionExisted: false,
+      proposalVersion: 2,
+      runRefusal: null,
+      runRefusalCode: null,
+    };
+    expect(acceptanceReading({ ...base, outcome: 'RunQueued', runId: 77 })).toEqual({
+      tone: 'ok',
+      text: 'Proposal #31 accepted: revision 2 frozen and run #77 queued.',
+      runId: 77,
+    });
+    const nq = acceptanceReading({
+      ...base,
+      outcome: 'RunNotQueued',
+      runId: null,
+      runRefusal: 'paused',
+      runRefusalCode: '-429',
+    });
+    expect(nq.tone).toBe('warn');
+    expect(nq.text).toContain('the run was not queued — paused (-429)');
+    expect(nq.runId).toBeNull();
+    expect(
+      acceptanceReading({ ...base, outcome: 'RevisionFrozen', runId: null, revisionExisted: true })
+        .text,
+    ).toContain('identical to an existing revision, reused');
+  });
+
+  it('enforces the engine’s proposal and schedule limits', () => {
+    expect(proposalLimitProblems({ trialBudget: 4, computeBudgetSeconds: 600 }, null)).toEqual([]);
+    expect(proposalLimitProblems({ trialBudget: 40, computeBudgetSeconds: 30 }, L, 3)).toEqual([
+      'The trial budget must be 1–16.',
+      'The compute budget must be 60–3600 s.',
+      'This study already has 3 open proposals (at most 3).',
+    ]);
+    expect(
+      proposalLimitProblems(
+        { trialBudget: 4, computeBudgetSeconds: 600 },
+        { ...L, experimentsEnabled: false },
+      ),
+    ).toContain('Automated experiments are switched off on this engine.');
+    const now = Date.parse('2026-12-16T00:00:00Z');
+    expect(
+      scheduleLimitProblems(
+        {
+          generator: 'rollForward',
+          cadenceHours: 1,
+          maxFirings: 50,
+          totalTrialBudget: 500,
+          trialBudgetPerFiring: 20,
+          computeBudgetSeconds: 10,
+          expiresAtUtc: '2027-12-01T00:00:00Z',
+        },
+        L,
+        now,
+      ),
+    ).toEqual([
+      'The generator must be one of: rerun.',
+      'The cadence must be 6–720 hours.',
+      'Firings must be 1–30.',
+      'The total trial budget is at most 200.',
+      'Trials per firing must be 1–16.',
+      'The compute budget must be 60–3600 s.',
+      'A schedule lives at most 90 days.',
+    ]);
+    expect(
+      scheduleLimitProblems(
+        {
+          generator: 'rerun',
+          cadenceHours: 24,
+          maxFirings: 10,
+          totalTrialBudget: 40,
+          trialBudgetPerFiring: 4,
+          computeBudgetSeconds: 600,
+          expiresAtUtc: '2027-01-10T00:00:00Z',
+        },
+        L,
+        now,
+      ),
+    ).toEqual([]);
+    expect(limitsText(L)).toContain('Trials 1–16');
   });
 });

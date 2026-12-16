@@ -23,7 +23,6 @@ import {
 } from '../../model/panel-state';
 import { correctionNotices, snapshotCoverage, snapshotIdentity } from '../../model/data-coverage';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
-import { ResearchStudioApiService } from '../../research-studio-api.service';
 import { fmt } from '../../research-studio.logic';
 import type { ResearchStudyRun } from '../../research-studio.types';
 import type { RunDataset, StreamInputsReport } from '../../types/data.types';
@@ -177,6 +176,37 @@ import type { RunDataset, StreamInputsReport } from '../../types/data.types';
           </div>
         }
       }
+      @if (!streams().length && listStreams().length) {
+        <div class="tbl-wrap">
+          <table class="tbl" data-testid="rs-rd-stream-keys">
+            <caption>
+              Streams of the run (data key
+              <code>{{ listDataKey()?.slice(0, 12) ?? '—' }}</code
+              >) — open the run in Runs &amp; results for each stream's full input report
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Symbol</th>
+                <th scope="col">Bars content hash</th>
+                <th scope="col">Inputs digest</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (k of listStreams(); track k.symbol) {
+                <tr>
+                  <th scope="row">{{ k.symbol }}</th>
+                  <td>
+                    <code>{{ k.barsContentHash?.slice(0, 16) ?? '—' }}</code>
+                  </td>
+                  <td>
+                    <code>{{ k.inputsDigest?.slice(0, 16) ?? '—' }}</code>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
       @if (streams().length) {
         <h4>Inputs per stream (run summary)</h4>
         @for (st of streams(); track st.symbol) {
@@ -226,9 +256,7 @@ import type { RunDataset, StreamInputsReport } from '../../types/data.types';
                         <td>{{ j.badQuality }}</td>
                         <td>{{ fmt(j.medianAgeMinutes, 1) }}</td>
                         <td>
-                          {{ fmt(j.medianPublicationDelayMinutes, 1) }} ({{
-                            j.delayedPublications
-                          }}
+                          {{ fmt(j.medianPublicationDelayMinutes, 1) }} ({{ j.delayedPublications }}
                           delayed)
                         </td>
                         <td>{{ j.factsAfterCutoff }}</td>
@@ -363,14 +391,21 @@ export class RunDatasetComponent {
   readonly coverage = snapshotCoverage;
   readonly corrections = correctionNotices;
 
-  private readonly studio = inject(ResearchStudioApiService);
-  /** The run with its summary (the runs list carries none): `GET runs/{id}`. */
-  private readonly detail = signal<ResearchStudyRun | null>(null);
-  private detailSub: Subscription | null = null;
+  /**
+   * The full per-stream input reports come with the run the page has open (its summary); otherwise the runs list's
+   * `listSummary` (W11c) gives each stream's content hash and inputs digest — no per-run read.
+   */
+  private readonly detail = computed<ResearchStudyRun | null>(() => {
+    const r = this.run();
+    return r && r.id === this.runId() && r.summary ? r : null;
+  });
   readonly streams = computed<StreamInputsReport[]>(
     () => this.detail()?.summary?.data?.streams ?? [],
   );
   readonly dataKey = computed(() => this.detail()?.summary?.data?.dataKey ?? null);
+  private readonly listed = computed(() => this.runs().find((r) => r.id === this.runId()) ?? null);
+  readonly listStreams = computed(() => this.listed()?.listSummary?.streams ?? []);
+  readonly listDataKey = computed(() => this.listed()?.listSummary?.dataKey ?? null);
 
   constructor() {
     effect(() => {
@@ -391,20 +426,11 @@ export class RunDatasetComponent {
 
   load(): void {
     this.sub?.unsubscribe();
-    this.detailSub?.unsubscribe();
     const id = this.runId();
-    this.detail.set(null);
     if (id === null) {
       this.state.set(IDLE);
       return;
     }
-    const given = this.run();
-    if (given?.id === id && given.summary) this.detail.set(given);
-    else
-      this.detailSub = this.studio.run(id).subscribe({
-        next: (r) => this.detail.set(r.status ? r.data : null),
-        error: () => this.detail.set(null),
-      });
     this.state.set(LOADING);
     this.sub = this.api.runDataset(id).subscribe({
       next: (r) =>

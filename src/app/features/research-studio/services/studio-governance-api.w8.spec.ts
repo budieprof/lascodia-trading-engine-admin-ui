@@ -60,6 +60,23 @@ describe('StudioGovernanceApiService (W8)', () => {
     expect(api.get).toHaveBeenLastCalledWith('/research-studio/shared-with-me', S);
   });
 
+  it('W11c: share candidates by kind and search; acceptance on the proposal route', () => {
+    const { svc, api } = make();
+    svc.shareCandidates(7, { search: ' bo & co ', kind: 'user', take: 20 });
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/research-studio/studies/7/share-candidates?search=bo%20%26%20co&kind=user&take=20',
+      S,
+    );
+    svc.shareCandidates(7);
+    expect(api.get).toHaveBeenLastCalledWith('/research-studio/studies/7/share-candidates', S);
+    svc.acceptProposal(31, { expectedVersion: 2, queueRun: true });
+    expect(api.post).toHaveBeenLastCalledWith(
+      '/research-studio/proposals/31/accept',
+      { expectedVersion: 2, queueRun: true },
+      S,
+    );
+  });
+
   it('reads and changes the data-use policy, dataset rules and quarantines', () => {
     const { svc, api } = make();
     svc.dataPolicy();

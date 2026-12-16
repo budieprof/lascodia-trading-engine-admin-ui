@@ -5,6 +5,10 @@
  * `Notebooks/*.cs`). The ONE access decision is the engine's: a study it hides answers `-14`, like a missing row.
  */
 import type {
+  PairedDelta,
+  PlattCalibrator,
+  ProbabilityMetrics,
+  ReplayResult,
   StageHashes,
   ResearchStudyRevision,
   ResearchStudyRun,
@@ -490,6 +494,10 @@ export interface CustomTrainerContract {
   limits: Record<string, number>;
   protocol: string[];
   rules: string[];
+  /** W11c: the engine's own metric names → meaning (a trainer may never report one of these). */
+  knownMetrics?: Record<string, string> | null;
+  /** W11c: the rules a `reportedMetrics` map must meet. */
+  reportedMetricRules?: string[] | null;
 }
 
 export interface TrainingFold {
@@ -522,6 +530,34 @@ export interface SubmitCustomTrialRequest {
   folds: Record<number, number>;
   notebookSessionId?: number | null;
   notebookManifestId?: number | null;
+  /** W11c: trainer-reported extras (≤ 32 identifier → finite number, never an engine metric name); informational only. */
+  reportedMetrics?: Record<string, number> | null;
+}
+
+export interface CustomTrialFoldMetrics {
+  fold: number;
+  importId: number;
+  trainingEventRate: number;
+  calibrator: PlattCalibrator;
+  calibrated: ProbabilityMetrics;
+  testRowsDigest: string;
+}
+
+export interface CustomTrialComparison {
+  studioTrial: string;
+  studioTrialId: number;
+  common: number;
+  brierDelta: PairedDelta;
+}
+
+/** W11c typed custom-trial metrics: the engine's own calibration + scoring of the imported fold models. */
+export interface CustomTrialMetrics {
+  folds: CustomTrialFoldMetrics[];
+  pooled: ProbabilityMetrics;
+  replay: ReplayResult;
+  comparisons: CustomTrialComparison[];
+  note: string;
+  trainerReported: Record<string, number>;
 }
 
 export interface CustomTrial {
@@ -536,8 +572,67 @@ export interface CustomTrial {
   pooledBrier: number | null;
   pooledBrierSkill: number | null;
   testRows: number;
-  metrics: unknown;
+  metrics: CustomTrialMetrics | null;
   submittedBy: string;
   createdAtUtc: string;
   completedAtUtc: string | null;
+  /** Trainer-reported extras, stored apart from the engine's metrics (informational only). */
+  trainerReported: Record<string, number>;
+}
+
+// ── W11c: share candidates, proposal acceptance, experiment limits ─────────────
+
+export interface ShareCandidate {
+  principalType: SharePrincipal | string;
+  principalId: number;
+  name: string;
+  username: string | null;
+  /** Teams: member count. */
+  members: number | null;
+  alreadyShared: boolean;
+  currentRights: string[];
+}
+
+/** `GET studies/{id}/share-candidates` (owner only): who may receive a share and which rights may be granted. */
+export interface ShareCandidates {
+  canShare: boolean;
+  /** The engine's refusal (visibility, quarantine, data policy) when `canShare` is false. */
+  refusal: string | null;
+  grantableRights: string[];
+  withheldRights: string[];
+  candidates: ShareCandidate[];
+}
+
+export type ProposalAcceptanceOutcome = 'RunQueued' | 'RevisionFrozen' | 'RunNotQueued';
+
+/** `POST proposals/{id}/accept` (W11c): the frozen revision and, when requested, the run (or why it was not queued). */
+export interface ProposalAcceptance {
+  proposalId: number;
+  outcome: ProposalAcceptanceOutcome | string;
+  revisionId: number;
+  revisionNumber: number;
+  revisionExisted: boolean;
+  runId: number | null;
+  runRefusal: string | null;
+  runRefusalCode: string | null;
+  proposalVersion: number;
+}
+
+/** `GET capabilities` → `experimentLimits`: the bounds the proposal and schedule validators enforce. */
+export interface ExperimentLimits {
+  experimentsEnabled: boolean;
+  proposalExpiryHours: number;
+  maxOpenProposalsPerStudy: number;
+  minTrialBudget: number;
+  maxTrialBudget: number;
+  minComputeBudgetSeconds: number;
+  maxComputeBudgetSeconds: number;
+  minScheduleCadenceHours: number;
+  maxScheduleCadenceHours: number;
+  minScheduleFirings: number;
+  maxScheduleFirings: number;
+  maxScheduleTotalTrialBudget: number;
+  maxScheduleLifetimeDays: number;
+  scheduleGenerators: string[];
+  workerPollSeconds: number;
 }

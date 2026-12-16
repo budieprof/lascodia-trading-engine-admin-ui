@@ -39,7 +39,8 @@ export interface BindingRevision {
   predecessorRevisionId: number | null;
   /** The full qualification record (JSON as the engine wrote it). */
   qualification: QualificationRecord | null;
-  replicaSummary: unknown;
+  /** W11c typed: who was expected to load the bundle, what each reported, and the outcome. */
+  replicaSummary: BindingReplicaSummary | null;
   reason: string | null;
   createdBy: string;
   createdAtUtc: string;
@@ -226,9 +227,14 @@ export interface QualificationStrategy {
   evidence: string;
 }
 
-/** The record the engine writes for each qualification attempt (`binding.staged` / `qualificationRefused` / `held`). */
+/**
+ * Engine `BindingQualificationRecord` (W11c, typed): the record of a qualification attempt (`kind: qualification` —
+ * `binding.staged` / `qualificationRefused` / `held`) or of a rollback revision (`kind: rollback`, with the revision it
+ * rolled back, the revision it restores and that revision's own qualification). Pre-W11 rows without `kind` are qualifications.
+ */
 export interface QualificationRecord {
-  phase?: string;
+  kind?: 'qualification' | 'rollback' | string;
+  phase?: string | null;
   releaseId?: number;
   trialId?: number;
   bundleHash?: string | null;
@@ -241,9 +247,30 @@ export interface QualificationRecord {
   platformLifecycle?: { action: string; championRevisionId: number | null } | null;
   shadow?: ShadowReport | null;
   paper?: PaperReport | null;
-  strategies?: QualificationStrategy[];
-  refusals?: string[];
-  [extra: string]: unknown;
+  strategies?: QualificationStrategy[] | null;
+  refusals?: string[] | null;
+  /** Rollback revisions only. */
+  rolledBackRevisionId?: number | null;
+  restoresRevisionId?: number | null;
+  restoredQualification?: QualificationRecord | null;
+}
+
+/** Engine `BindingReplicaSummary`: the replica check of one revision. */
+export interface BindingReplicaSummary {
+  expected: { processKey: string; role: string; hostName: string; lastSeenAtUtc: string | null }[];
+  reports: {
+    processKey: string;
+    role: string;
+    hostName: string;
+    state: string;
+    loadedBundleHash: string | null;
+    loadMilliseconds: number | null;
+    maxVectorDifference: number | null;
+    error: string | null;
+    reportedAtUtc: string;
+  }[];
+  /** e.g. `Switched`, `Failed`, `TimedOut` (engine words). */
+  outcome: string;
 }
 
 export interface BindingQualification {
@@ -264,10 +291,17 @@ export interface QualifyRequest {
   promotionPolicy?: 'Auto' | 'HoldForReview' | null;
 }
 
-/** `GET bindings/{id}/evidence?releaseId=&phase=` (read-only preview of the gates). */
+/** `GET bindings/{id}/evidence?releaseId=&phase=` (engine `BindingEvidencePreviewDto`, read-only preview of the gates). */
 export interface BindingEvidencePreview {
-  shadow: ShadowReport | null;
+  bindingId: number;
+  releaseId: number;
+  phase: string;
+  evaluatedAtUtc: string;
+  shadow: ShadowReport;
   paper: PaperReport | null;
+  /** Whether a qualification now would pass the evidence gates (contract and lifecycle checks are the qualify call's). */
+  wouldPass: boolean;
+  problems: string[];
 }
 
 // ── Rollback (POST bindings/{id}/rollback) ───────────────────────────────────

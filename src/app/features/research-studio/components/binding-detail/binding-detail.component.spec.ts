@@ -12,6 +12,9 @@ import { provideRouter } from '@angular/router';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 
+import { HubConnectionState } from '@microsoft/signalr';
+
+import { realtimeStub } from '../../testing/realtime-stub';
 import { BindingDetailComponent } from './binding-detail.component';
 import type { BindingRevision, ResearchBinding } from '../../types/deploy.types';
 
@@ -28,7 +31,16 @@ const fail = (message: string, responseCode: string, data: unknown = null) => ({
   message,
   responseCode,
 });
-const settle = () => new Promise((r) => setTimeout(r, 0));
+/** Lets pending work run; under fake timers (the safety-read tests) the 0 ms timer is advanced, not awaited. */
+const settle = async (): Promise<void> => {
+  if (vi.isFakeTimers()) {
+    vi.advanceTimersByTime(0);
+    await Promise.resolve();
+    await Promise.resolve();
+    return;
+  }
+  await new Promise((r) => setTimeout(r, 0));
+};
 
 function revision(extra: Partial<BindingRevision> = {}): BindingRevision {
   return {
@@ -106,8 +118,10 @@ describe('BindingDetailComponent (W6)', () => {
   let fixture: ComponentFixture<BindingDetailComponent>;
   let http: HttpTestingController;
   let el: HTMLElement;
+  let rt: ReturnType<typeof realtimeStub>;
 
   function setup(...permissions: string[]): void {
+    rt = realtimeStub(HubConnectionState.Connected);
     TestBed.configureTestingModule({
       imports: [BindingDetailComponent],
       providers: [
@@ -118,6 +132,7 @@ describe('BindingDetailComponent (W6)', () => {
           ...(permissions.length ? permissions : ['studio.read', 'studio.bind', 'studio.release']),
         ),
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+        rt.provider,
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -237,8 +252,8 @@ describe('BindingDetailComponent (W6)', () => {
     expect(q('rs-rollback-paper')).toBeNull();
   });
 
-  it('a staged revision shows what the switch waits for, and is followed by catch-up reads', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  it('a staged revision shows what the switch waits for; a realtime push for THIS binding tickles a catch-up read', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     setup();
     const staged = revision({
       id: 10,
@@ -277,7 +292,19 @@ describe('BindingDetailComponent (W6)', () => {
     flushAll({ ...BINDING, revisions: [LIVE, staged] });
     await render();
     expect(q('rs-binding-staged')!.textContent).toContain('Waiting for 1 of 2 replica(s)');
+    expect(q('rs-binding-watch')!.textContent).toContain('Live');
+    // No fixed 5 s poll any more: nothing is read until a push arrives.
     vi.advanceTimersByTime(5000);
+    http.expectNone((r) => r.url.endsWith('/bindings/61'));
+    // A push for ANOTHER binding is ignored; one for this binding tickles a catch-up read.
+    rt.push('researchStudioReplicaReport', { bindingId: 62, revisionId: 1, state: 'Loaded' });
+    http.expectNone((r) => r.url.endsWith('/bindings/61'));
+    rt.push('researchStudioBindingRevision', {
+      bindingId: 61,
+      revisionId: 10,
+      state: 'Active',
+      summary: 'switched',
+    });
     const poll = req('/bindings/61');
     // The switch completed: the staged revision is Active now.
     poll.flush(
@@ -292,8 +319,78 @@ describe('BindingDetailComponent (W6)', () => {
     await render();
     expect(q('rs-binding-staged')).toBeNull();
     expect(el.textContent).toContain('Revision 2 is now effective on Paper.');
-    // No more polling once nothing is staged.
-    vi.advanceTimersByTime(10000);
+    // Nothing staged: no safety read either.
+    vi.advanceTimersByTime(120_000);
     http.expectNone((r) => r.url.endsWith('/bindings/61'));
+  });
+
+  it('without the hub a staged revision gets W7 safety reads, and a reconnect catches up at once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    setup();
+    rt.state.set(HubConnectionState.Reconnecting);
+    const staged = revision({
+      id: 10,
+      revisionNumber: 2,
+      phase: 'Paper',
+      status: 'Staged',
+      effectiveFromUtc: null,
+    });
+    flushAll({ ...BINDING, revisions: [LIVE, staged] });
+    await render();
+    expect(q('rs-binding-watch')!.textContent).toContain('Live updates unavailable');
+    vi.advanceTimersByTime(10_000);
+    req('/bindings/61').flush(ok({ ...BINDING, revisions: [LIVE, staged] }));
+    await render();
+    rt.state.set(HubConnectionState.Connected);
+    await render();
+    req('/bindings/61').flush(ok({ ...BINDING, revisions: [LIVE, staged] }));
+    await render();
+  });
+
+  it('renders a typed rollback record and the revision replica summary', async () => {
+    setup();
+    const rolled = revision({
+      id: 11,
+      revisionNumber: 3,
+      kind: 'Rollback',
+      status: 'Active',
+      reason: 'incident 42',
+      qualification: {
+        kind: 'rollback',
+        phase: 'Live',
+        releaseId: 80,
+        rolledBackRevisionId: 10,
+        restoresRevisionId: 9,
+        restoredQualification: {
+          kind: 'qualification',
+          phase: 'Live',
+          releaseId: 80,
+          refusals: [],
+        },
+      },
+      replicaSummary: {
+        outcome: 'Switched',
+        expected: [{ processKey: 'p1', role: 'money-path', hostName: 'h1', lastSeenAtUtc: null }],
+        reports: [
+          {
+            processKey: 'p1',
+            role: 'money-path',
+            hostName: 'h1',
+            state: 'Loaded',
+            loadedBundleHash: 'b'.repeat(64),
+            loadMilliseconds: 31,
+            maxVectorDifference: 0,
+            error: null,
+            reportedAtUtc: '2026-12-16T00:00:00Z',
+          },
+        ],
+      },
+    });
+    flushAll({ ...BINDING, activeLive: rolled, revisions: [rolled, LIVE] });
+    await render();
+    expect(q('rs-replica-summary-11')!.textContent).toContain(
+      'Switched: 1 of 1 expected replica(s) loaded.',
+    );
+    expect(q('rs-rollback-record')!.textContent).toContain('restores revision #9');
   });
 });

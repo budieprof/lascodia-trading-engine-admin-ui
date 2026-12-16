@@ -15,17 +15,21 @@ import type { Subscription } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
 import { DatePipe } from '@angular/common';
 
-import { TIMEFRAME_MS, type BarInspection, type PredictionState } from '../../model/bar-inspector';
+import { type BarInspection, type PredictionState } from '../../model/bar-inspector';
 import { fmt, signed } from '../../research-studio.logic';
 import {
-  ENGINE_TRACE_GAPS,
   type TraceStatus,
-  inspectTarget,
+  availableAfterDecision,
+  inputKindLabel,
+  inputUsable,
+  isLateAnswer,
+  overBudgetText,
   traceForDecision,
+  traceUnavailableText,
 } from '../../model/target-trace';
 import { failureState } from '../../model/panel-state';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
-import type { TargetTrace } from '../../types/data.types';
+import type { StudioTiming, TargetInputAvailability, TargetTrace } from '../../types/data.types';
 
 const PREDICTION_LABEL: Record<PredictionState, string> = {
   scored: 'Scored',
@@ -40,8 +44,10 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
 
 /**
  * Everything about one decision bar (plan §1 bar inspector, §9 "Inspect a selected bar with its price path, target
- * window, resolution and fold membership"): inputs with their source and availability times, the target with its
- * entry, barriers and price path, its fold roles, and the selected trial's prediction or the exact reason for none.
+ * window, resolution and fold membership"): feature values, the ENGINE's trace of the target (entry, barriers, ATR,
+ * resolution bar, path, costs, every input with its availability time — W11c), its fold roles, and the selected trial's
+ * prediction or the exact reason for none. The component reads the trace and emits it (`traceLoaded`); the page merges
+ * it into the inspection so the chart draws the same engine values. Nothing is reconstructed.
  */
 @Component({
   selector: 'app-rs-bar-inspector',
@@ -90,18 +96,16 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
       </p>
       <p class="small">{{ pr.reason }}</p>
 
-      <h5>Inputs</h5>
+      <h5>Feature values</h5>
       <table class="tbl">
         <caption class="sr-only">
-          Feature values on this bar, with source and availability times
+          Feature values on this bar
         </caption>
         <thead>
           <tr>
             <th scope="col">Output</th>
             <th scope="col">Value</th>
             <th scope="col">Sets</th>
-            <th scope="col">Source (UTC)</th>
-            <th scope="col">Available (UTC)</th>
             <th scope="col"><span class="sr-only">Definition</span></th>
           </tr>
         </thead>
@@ -120,11 +124,6 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
               </td>
               <td>{{ x.sets.join(', ') || '—' }}</td>
               <td>
-                {{ x.sourceFromUtc | date: 'd MMM HH:mm' : 'UTC' }} –
-                {{ x.sourceToUtc | date: 'HH:mm' : 'UTC' }}
-              </td>
-              <td>{{ x.availableAtUtc | date: 'd MMM HH:mm' : 'UTC' }}</td>
-              <td>
                 <button type="button" class="link" (click)="openFeature.emit(x.name)">
                   Definition
                 </button>
@@ -133,15 +132,12 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
           }
         </tbody>
       </table>
-      @if (availabilityNote()) {
-        <p class="muted small">{{ availabilityNote() }}</p>
-      }
 
       <h5>Target</h5>
-      @let t = target();
+      @let t = b.target;
       <p
         class="small src"
-        [class.warn]="t.source === 'reconstruction'"
+        [class.warn]="t.source !== 'engine' && traceStatus() !== 'loading'"
         role="status"
         data-testid="rs-insp-trace-source"
       >
@@ -153,10 +149,13 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
             <strong>Engine trace</strong> (target preview of this decision) — authoritative.
           }
           @default {
-            <strong>Reconstructed in the browser</strong> — {{ t.fallbackReason }}
+            {{ unavailableText() }}
           }
         }
       </p>
+      @if (overBudget(); as ob) {
+        <p class="small warn" role="status" data-testid="rs-insp-over-budget">{{ ob }}</p>
+      }
       <dl class="kv">
         <div>
           <dt>Outcome</dt>
@@ -181,97 +180,127 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
             <dt>Reason</dt>
             <dd>{{ t.reason }}</dd>
           </div>
+        } @else if (t.unlabelledReason) {
+          <div>
+            <dt>No label</dt>
+            <dd>{{ t.unlabelledReason }}</dd>
+          </div>
         }
-        @if (t.entryPrice !== null) {
+        @if (t.source === 'engine') {
           <div>
             <dt>Entry</dt>
             <dd>
-              {{ fmt(t.entryPrice, 5) }}
+              {{ t.entryPrice === null ? '—' : fmt(t.entryPrice, 5) }}
               @if (t.entryUtc) {
                 at the open of {{ t.entryUtc | date: 'd MMM HH:mm' : 'UTC' }}
               }
-              (ask = bid + spread for a long)
             </dd>
           </div>
-        }
-        @if (t.profitBarrier !== null) {
-          <div>
-            <dt>Profit barrier</dt>
-            <dd>{{ fmt(t.profitBarrier, 5) }}</dd>
-          </div>
-        }
-        @if (t.stopBarrier !== null) {
-          <div>
-            <dt>Stop barrier</dt>
-            <dd>{{ fmt(t.stopBarrier, 5) }}</dd>
-          </div>
-        }
-        @if (t.eventLevel !== null) {
-          <div>
-            <dt>Event level</dt>
-            <dd>{{ fmt(t.eventLevel, 5) }}</dd>
-          </div>
-        }
-        @if (t.atr !== null) {
+          @if (t.profitPrice !== null) {
+            <div>
+              <dt>Profit barrier</dt>
+              <dd>{{ fmt(t.profitPrice, 5) }}</dd>
+            </div>
+          }
+          @if (t.stopPrice !== null) {
+            <div>
+              <dt>Stop barrier</dt>
+              <dd>{{ fmt(t.stopPrice, 5) }}</dd>
+            </div>
+          }
+          @if (t.eventLevel !== null) {
+            <div>
+              <dt>Event level</dt>
+              <dd>{{ fmt(t.eventLevel, 5) }}</dd>
+            </div>
+          }
           <div>
             <dt>ATR at decision</dt>
-            <dd>
-              {{ fmt(t.atr, 6) }} <span class="flag">not sent by this engine; reconstructed</span>
-            </dd>
+            <dd data-testid="rs-insp-atr">{{ t.atr === null ? '—' : fmt(t.atr, 6) }}</dd>
           </div>
-        }
-        <div>
-          <dt>Expiry</dt>
-          <dd>
-            @if (t.expiryUtc) {
-              {{ t.expiryUtc | date: 'd MMM HH:mm' : 'UTC' }}
-            } @else {
-              past the preview window
-            }
-          </dd>
-        </div>
-        <div>
-          <dt>Final observation</dt>
-          <dd>
-            @if (t.resolveUtc) {
-              {{ t.resolveUtc | date: 'd MMM HH:mm' : 'UTC' }}
-              @if (t.resolveIndexProvenance === 'reconstructed') {
-                <span class="flag">bar index reconstructed</span>
-              }
-            } @else {
-              —
-            }
-          </dd>
-        </div>
-        @if (t.costs; as c) {
           <div>
-            <dt>Costs (R)</dt>
+            <dt>Expiry</dt>
             <dd>
-              spread {{ fmt(c.entrySpread, 4) }} · slippage {{ fmt(c.slippage, 4) }} · commission
-              {{ fmt(c.commission, 4) }} · financing {{ fmt(c.financing, 4) }}
+              @if (t.expiryUtc) {
+                {{ t.expiryUtc | date: 'd MMM HH:mm' : 'UTC' }}
+              } @else {
+                —
+              }
             </dd>
           </div>
+          <div>
+            <dt>Resolved on</dt>
+            <dd data-testid="rs-insp-resolve">
+              @if (t.resolveBarOpenUtc) {
+                the bar opening {{ t.resolveBarOpenUtc | date: 'd MMM HH:mm' : 'UTC' }}
+                @if (t.resolveIndex === null) {
+                  (outside the preview window)
+                }
+                @if (t.resolveUtc) {
+                  · final observation {{ t.resolveUtc | date: 'd MMM HH:mm' : 'UTC' }}
+                }
+              } @else {
+                not resolved
+              }
+            </dd>
+          </div>
+          @if (t.costs; as c) {
+            <div>
+              <dt>Costs (R)</dt>
+              <dd>
+                spread {{ fmt(c.entrySpread, 4) }} · slippage {{ fmt(c.slippage, 4) }} · commission
+                {{ fmt(c.commission, 4) }} · financing {{ fmt(c.financing, 4) }}
+              </dd>
+            </div>
+          }
         }
       </dl>
-      @if (t.source === 'reconstruction' && t.reconstructionDisagrees) {
-        <p class="warn small" role="note">
-          The browser's reconstruction ({{ b.target.reconstructedOutcome }}) differs from the
-          engine's outcome ({{ b.target.outcome }}): the engine's ATR is warmed inside the warm-up
-          bars, the reconstruction only from the preview window. The engine's outcome and net R are
-          authoritative; the barrier prices shown are approximate.
-        </p>
+      @if (t.inputs.length) {
+        <h5>Inputs and their availability</h5>
+        <table class="tbl" data-testid="rs-insp-inputs">
+          <caption class="sr-only">
+            Every input this decision could read, with the instant it became available (engine
+            trace)
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Input</th>
+              <th scope="col">Kind</th>
+              <th scope="col">Feed</th>
+              <th scope="col">Event (UTC)</th>
+              <th scope="col">Available (UTC)</th>
+              <th scope="col">Age</th>
+              <th scope="col">State</th>
+              <th scope="col">Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (x of t.inputs; track x.kind + x.input) {
+              <tr [class.na-row]="!usable(x)">
+                <th scope="row">
+                  <code>{{ x.input }}</code>
+                </th>
+                <td>{{ kindLabel(x.kind) }}</td>
+                <td>{{ x.feed ?? '—' }}</td>
+                <td>{{ x.eventTimeUtc ? (x.eventTimeUtc | date: 'd MMM HH:mm' : 'UTC') : '—' }}</td>
+                <td>
+                  {{ x.availableAtUtc ? (x.availableAtUtc | date: 'd MMM HH:mm' : 'UTC') : '—' }}
+                  @if (late(x)) {
+                    <span class="flag" role="alert">after the decision</span>
+                  }
+                </td>
+                <td>{{ x.ageMinutes === null ? '—' : fmt(x.ageMinutes, 1) + ' min' }}</td>
+                <td>{{ x.state }}</td>
+                <td>{{ x.value === null ? '—' : fmt(x.value, 6) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
       }
-      <p class="muted small">{{ gaps }}</p>
       @if (t.path.length) {
         <details>
           <summary>
-            Price path ({{ t.path.length }} bar{{ t.path.length === 1 ? '' : 's' }},
-            {{ t.source === 'engine' ? 'engine' : 'reconstructed'
-            }}{{
-              t.source === 'reconstruction' && b.target.pathTruncated
-                ? ', cut at the preview end'
-                : ''
-            }})
+            Price path ({{ t.path.length }} bar{{ t.path.length === 1 ? '' : 's' }}, engine)
           </summary>
           <table class="tbl">
             <caption class="sr-only">
@@ -284,24 +313,20 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
                 <th scope="col">High</th>
                 <th scope="col">Low</th>
                 <th scope="col">Close</th>
-                @if (t.source === 'engine') {
-                  <th scope="col">Exit high</th>
-                  <th scope="col">Exit low</th>
-                }
+                <th scope="col">Exit high</th>
+                <th scope="col">Exit low</th>
               </tr>
             </thead>
             <tbody>
               @for (p of t.path; track p.openUtc) {
-                <tr [class.sel]="isResolveBar(p.openUtc)">
+                <tr [class.sel]="p.openUtc === t.resolveBarOpenUtc">
                   <th scope="row">{{ p.openUtc | date: 'd MMM HH:mm' : 'UTC' }}</th>
                   <td>{{ fmt(p.open, 5) }}</td>
                   <td>{{ fmt(p.high, 5) }}</td>
                   <td>{{ fmt(p.low, 5) }}</td>
                   <td>{{ fmt(p.close, 5) }}</td>
-                  @if (t.source === 'engine') {
-                    <td>{{ fmt(p.exitHigh, 5) }}</td>
-                    <td>{{ fmt(p.exitLow, 5) }}</td>
-                  }
+                  <td>{{ fmt(p.exitHigh, 5) }}</td>
+                  <td>{{ fmt(p.exitLow, 5) }}</td>
                 </tr>
               }
             </tbody>
@@ -434,6 +459,9 @@ const PREDICTION_LABEL: Record<PredictionState, string> = {
         border-bottom: 1px solid var(--border);
         vertical-align: top;
       }
+      .tbl tr.na-row {
+        color: var(--text-tertiary);
+      }
       .tbl tr.sel {
         background: color-mix(in srgb, var(--accent, #0071e3) 12%, transparent);
       }
@@ -498,47 +526,53 @@ export class BarInspectorComponent {
   private readonly auth = inject(AuthService);
   readonly fmt = fmt;
   readonly signed = signed;
-  readonly gaps = ENGINE_TRACE_GAPS;
+  readonly kindLabel = inputKindLabel;
+  readonly usable = inputUsable;
   readonly inspection = input.required<BarInspection>();
-  /** W4: the study and draft the engine trace of the selected bar is read for (`POST target-preview`); 0 = none. */
+  /** The study and draft the engine trace of the selected bar is read for (`POST target-preview`); 0 = none. */
   readonly studyId = input(0);
   readonly studyJson = input('');
   readonly featureSource = input('');
-  /** The preview bars and timeframe (to place the engine's final observation on a bar); optional. */
-  readonly times = input<readonly string[]>([]);
+  /** The editor's draft version (echoed by the engine: a late answer for an older draft is dropped). */
+  readonly draftVersion = input<number | null>(null);
   readonly step = output<-1 | 1>();
   readonly closed = output<void>();
   readonly openFeature = output<string>();
+  /** The engine trace of the inspected decision (null while none): the page merges it into the inspection. */
+  readonly traceLoaded = output<TargetTrace | null>();
 
-  private readonly trace = signal<{
-    decisionUtc: string;
-    trace: TargetTrace | null;
-    error: string | null;
-  } | null>(null);
   readonly traceStatus = signal<TraceStatus>('idle');
+  private readonly traceError = signal<string | null>(null);
+  private readonly timing = signal<StudioTiming | null>(null);
   private sub: Subscription | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
-  readonly target = computed(() => {
+  /** What identifies one trace request: the decision and the draft it is read for (not the inspection object). */
+  private readonly requestKey = computed(() => {
     const b = this.inspection();
-    const tr = this.trace();
-    const mine = tr && tr.decisionUtc === b.decisionUtc ? tr : null;
-    return inspectTarget(
-      b,
-      mine?.trace ?? null,
-      { times: this.times(), timeframe: this.barTimeframe() },
-      mine?.error ?? this.noTraceReason(),
-    );
+    return JSON.stringify([
+      b.barOpenUtc,
+      b.decisionUtc,
+      this.studyId(),
+      this.studyJson(),
+      this.featureSource(),
+      this.draftVersion(),
+    ]);
   });
+
+  readonly unavailableText = computed(() =>
+    traceUnavailableText(this.traceError() ?? this.noTraceReason()),
+  );
+  readonly overBudget = computed(() => overBudgetText(this.timing(), 'The trace'));
 
   constructor() {
     // A new selection (or a changed draft) aborts the previous trace call: a late answer never overwrites a newer bar.
     effect(() => {
-      const b = this.inspection();
-      const id = this.studyId();
-      const json = this.studyJson();
-      const src = this.featureSource();
-      untracked(() => this.requestTrace(b.barOpenUtc, b.decisionUtc, id, json, src));
+      this.requestKey();
+      untracked(() => {
+        const b = this.inspection();
+        this.requestTrace(b.barOpenUtc, b.decisionUtc);
+      });
     });
     inject(DestroyRef).onDestroy(() => this.cancel());
   }
@@ -557,74 +591,59 @@ export class BarInspectorComponent {
     this.timer = null;
   }
 
-  private requestTrace(
-    barOpenUtc: string,
-    decisionUtc: string,
-    id: number,
-    json: string,
-    src: string,
-  ): void {
+  private settle(status: TraceStatus, trace: TargetTrace | null, error: string | null): void {
+    this.traceError.set(error);
+    this.traceStatus.set(status);
+    this.traceLoaded.emit(trace);
+  }
+
+  private requestTrace(barOpenUtc: string, decisionUtc: string): void {
     this.cancel();
+    const id = this.studyId();
+    const json = this.studyJson();
     if (id <= 0 || !json || !this.auth.hasPermission('studio.edit')) {
-      this.traceStatus.set('unavailable');
+      this.settle('unavailable', null, null);
       return;
     }
     this.traceStatus.set('loading');
+    this.traceError.set(null);
+    const draftVersion = this.draftVersion();
     this.timer = setTimeout(() => {
       this.sub = this.dataApi
-        .targetPreview(id, { studyJson: json, featureSource: src, fromUtc: barOpenUtc, take: 1 })
+        .targetPreview(id, {
+          studyJson: json,
+          featureSource: this.featureSource(),
+          fromUtc: barOpenUtc,
+          take: 1,
+          draftVersion,
+        })
         .subscribe({
           next: (r) => {
             if (!r.status || !r.data) {
-              this.trace.set({ decisionUtc, trace: null, error: r.message ?? 'refused' });
-              this.traceStatus.set('unavailable');
+              this.settle('unavailable', null, r.message ?? 'refused');
               return;
             }
+            if (draftVersion != null && isLateAnswer(r.data.draftVersion, draftVersion)) return;
+            this.timing.set(r.data.timing ?? null);
             const row = traceForDecision(r.data.rows, decisionUtc);
-            const err = row
-              ? null
-              : r.data.rows.length
-                ? null
-                : (r.data.diagnostics.find((d) => d.severity === 'Error')?.message ??
-                  'no row for this decision');
-            this.trace.set({ decisionUtc, trace: row ?? r.data.rows[0] ?? null, error: err });
-            this.traceStatus.set(row ? 'engine' : 'unavailable');
+            if (row) this.settle('engine', row, null);
+            else
+              this.settle(
+                'unavailable',
+                null,
+                r.data.diagnostics.find((d) => d.severity === 'Error')?.message ??
+                  'no row for this decision',
+              );
           },
-          error: (e: unknown) => {
-            this.trace.set({
-              decisionUtc,
-              trace: null,
-              error: failureState(e, 'the call failed').message,
-            });
-            this.traceStatus.set('unavailable');
-          },
+          error: (e: unknown) =>
+            this.settle('unavailable', null, failureState(e, 'the call failed').message),
         });
     }, 250);
   }
 
-  /** The bar duration, read off the inspection itself (decision = the bar's close). */
-  private readonly barMs = computed(() => {
-    const b = this.inspection();
-    return Date.parse(b.decisionUtc) - Date.parse(b.barOpenUtc);
-  });
-  readonly barTimeframe = computed(
-    () => Object.entries(TIMEFRAME_MS).find(([, ms]) => ms === this.barMs())?.[0] ?? 'H1',
-  );
-
-  /** The path bar the target resolved on (its close, or its open for a gap fill, is the final observation). */
-  isResolveBar(openUtc: string): boolean {
-    const r = this.target().resolveUtc;
-    if (!r) return false;
-    const o = Date.parse(openUtc);
-    const at = Date.parse(r);
-    return o + this.barMs() === at || o === at;
+  late(x: TargetInputAvailability): boolean {
+    return availableAfterDecision(x, this.inspection().decisionUtc);
   }
-
-  readonly availabilityNote = computed(() =>
-    this.inspection().inputs.some((i) => i.availabilityBasis === 'decisionClock')
-      ? 'Availability follows the decision clock (a value is known at its bar’s close): per-input availability times are not sent by this engine; reconstructed.'
-      : null,
-  );
 
   predictionLabel(s: PredictionState): string {
     return PREDICTION_LABEL[s];

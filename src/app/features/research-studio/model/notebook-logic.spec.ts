@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 
 import {
+  isPooledRun,
+  parseReportedMetrics,
   binaryKind,
   cellSummary,
   contractLimit,
@@ -229,5 +231,46 @@ describe('featureSetsOf', () => {
     expect(featureSetsOf(doc)).toEqual({ control: ['a'], candidate: ['a', 'b'] });
     expect(featureSetsOf('{')).toEqual({});
     expect(featureSetsOf(null)).toEqual({});
+  });
+});
+
+describe('W11c trainer-reported metrics', () => {
+  const known = { brier: 'Pooled Brier', auc: 'AUC' };
+
+  it('parses name = number lines (comments and blanks ignored)', () => {
+    expect(parseReportedMetrics('# extras\noob_auc = 0.61\n\nfit_seconds: 12', known)).toEqual({
+      metrics: { oob_auc: 0.61, fit_seconds: 12 },
+      problems: [],
+    });
+  });
+
+  it('refuses engine metric names, repeats, non-identifiers, non-finite values and malformed lines', () => {
+    const r = parseReportedMetrics(
+      'Brier = 0.2\nx = 1\nx = 2\n1bad = 3\ny = NaN\nz = Infinity\njust text',
+      known,
+    );
+    expect(r.metrics).toEqual({});
+    expect(r.problems).toEqual([
+      'Line 1: "Brier" is an engine metric; a trainer may not report it.',
+      'Line 3: "x" repeats.',
+      'Line 4: "1bad" is not an identifier.',
+      'Line 5: "NaN" is not a finite number.',
+      'Line 6: "Infinity" is not a finite number.',
+      'Line 7: write "name = number".',
+    ]);
+  });
+
+  it('caps the map at 32 metrics', () => {
+    const lines = Array.from({ length: 33 }, (_, i) => `m${i} = ${i}`).join('\n');
+    expect(parseReportedMetrics(lines, null).problems).toEqual(['At most 32 reported metrics.']);
+  });
+
+  it('a pooled run is read from the list summary streams, else the full summary', () => {
+    expect(isPooledRun({ listSummary: { streams: [1, 2] } })).toBe(true);
+    expect(isPooledRun({ listSummary: { streams: [1] }, summary: { pooledDatasets: [1] } })).toBe(
+      false,
+    );
+    expect(isPooledRun({ summary: { pooledDatasets: [1] } })).toBe(true);
+    expect(isPooledRun({})).toBe(false);
   });
 });

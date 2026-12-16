@@ -24,9 +24,13 @@ import { ProposalCardComponent } from '../proposal-card/proposal-card.component'
 import { SchedulesPanelComponent } from '../schedules-panel/schedules-panel.component';
 import { QuarantineReviewComponent } from '../quarantine-review/quarantine-review.component';
 import { StudioGovernanceApiService } from '../../services/studio-governance-api.service';
+import { StudioModelsApiService } from '../../services/studio-models-api.service';
 import {
   ROLE_TEXT,
   acceptOffer,
+  acceptanceReading,
+  limitsText,
+  proposalLimitProblems,
   personIdFromUserKey,
   proposalProblems,
   shareRefusal,
@@ -51,6 +55,7 @@ import type {
 } from '../../research-studio.types';
 import type {
   EffectiveDataUsePolicy,
+  ExperimentLimits,
   ResearchProposal,
   ResearchQuarantine,
   ResearchStudyShare,
@@ -319,6 +324,9 @@ type ReasonAction =
               Proposes the CURRENT draft{{ dirty() ? ' (including your unsaved edits)' : '' }}
               against the latest revision, for someone (you included) to accept.
             </p>
+            @if (limitsLine(); as ll) {
+              <p class="muted small" data-testid="rs-propose-limits">Engine limits: {{ ll }}.</p>
+            }
             <label class="col"
               >Why<input
                 class="input"
@@ -402,7 +410,13 @@ type ReasonAction =
           </details>
         }
         @if (proposalMessage(); as m) {
-          <p class="ok" role="status" data-testid="rs-proposal-message">{{ m }}</p>
+          <p
+            [class]="proposalTone() === 'warn' ? 'err' : 'ok'"
+            role="status"
+            data-testid="rs-proposal-message"
+          >
+            {{ m }}
+          </p>
         }
       </section>
 
@@ -413,6 +427,7 @@ type ReasonAction =
         [isManager]="s.access?.canManage ?? false"
         [canRun]="hasRun()"
         [canEdit]="hasEdit()"
+        [limits]="limits()"
         [writable]="!readOnly() && role() !== 'recipient'"
         [policyRefusal]="
           policy() && !policy()!.allowScheduledExperiments
@@ -503,6 +518,7 @@ type ReasonAction =
 })
 export class SharingTabComponent {
   private readonly gov = inject(StudioGovernanceApiService);
+  private readonly models = inject(StudioModelsApiService);
   private readonly auth = inject(AuthService);
 
   // The editor page binds these (keep every one; unused ones stay for the page's contract).
@@ -560,6 +576,7 @@ export class SharingTabComponent {
   readonly acceptNote = signal('');
   readonly acceptError = signal<string | null>(null);
   readonly proposalMessage = signal<string | null>(null);
+  readonly proposalTone = signal<'ok' | 'warn'>('ok');
   readonly proposeOpen = signal(false);
   readonly proposeTouched = signal(false);
   readonly proposeError = signal<string | null>(null);
@@ -595,15 +612,26 @@ export class SharingTabComponent {
       (p) => !(p.status === 'Proposed' && Date.parse(p.expiresAtUtc) > Date.now()),
     ),
   );
-  readonly proposeProblems = computed(() =>
-    proposalProblems({
+  /** The engine's experiment limits (`GET capabilities` → `experimentLimits`); null until read. */
+  readonly limits = signal<ExperimentLimits | null>(null);
+  readonly limitsLine = computed(() => {
+    const l = this.limits();
+    return l ? limitsText(l) : null;
+  });
+  readonly proposeProblems = computed(() => [
+    ...proposalProblems({
       reason: this.pReason(),
       generatorName: 'person',
       generatorVersion: '1',
       trialBudget: this.pTrials(),
       computeBudgetSeconds: this.pCompute(),
     }),
-  );
+    ...proposalLimitProblems(
+      { trialBudget: this.pTrials(), computeBudgetSeconds: this.pCompute() },
+      this.limits(),
+      this.openProposals().length,
+    ),
+  ]);
 
   readonly reasonTitle = computed(() => {
     const a = this.reasonAction();
@@ -659,7 +687,16 @@ export class SharingTabComponent {
         if (role === 'owner' || role === 'manager') this.loadShares();
         this.loadQuarantines();
         this.loadProposals();
+        this.loadLimits();
       });
+    });
+  }
+
+  /** The engine's limits; a failed read leaves the engine to refuse out-of-range values (its message is shown). */
+  loadLimits(): void {
+    this.models.capabilities().subscribe({
+      next: (r) => this.limits.set(r.data?.experimentLimits ?? null),
+      error: () => this.limits.set(null),
     });
   }
 
@@ -797,6 +834,7 @@ export class SharingTabComponent {
           .subscribe({
             next: (r) =>
               done(r.status, r.message, 'The proposal was not rejected.', () => {
+                this.proposalTone.set('ok');
                 this.proposalMessage.set(r.message ?? `Proposal #${a.proposal.id} rejected.`);
                 this.loadProposals();
               }),
@@ -831,18 +869,16 @@ export class SharingTabComponent {
             return;
           }
           this.accepting.set(null);
-          this.proposalMessage.set(r.message ?? `Proposal #${p.id} accepted.`);
+          if (!r.data) {
+            this.proposalMessage.set(r.message ?? `Proposal #${p.id} accepted.`);
+          } else {
+            const reading = acceptanceReading(r.data);
+            this.proposalMessage.set(reading.text);
+            this.proposalTone.set(reading.tone);
+            if (reading.runId) this.openRun.emit({ runId: reading.runId });
+          }
           this.studyChanged.emit();
-          // `data` is the run id when a run was queued, else the revision id: read the proposal back for which.
-          this.gov.proposals(this.studyId()).subscribe({
-            next: (pr) => {
-              this.proposals.set(envelopeState(pr, 'The proposals could not be loaded.'));
-              const fresh = pr.data?.find((x) => x.id === p.id);
-              if (fresh?.runId) this.openRun.emit({ runId: fresh.runId });
-            },
-            error: (e: unknown) =>
-              this.proposals.set(failureState(e, 'The proposals could not be loaded.')),
-          });
+          this.loadProposals();
         },
         error: (e: unknown) => {
           this.busy.set(false);
@@ -879,6 +915,7 @@ export class SharingTabComponent {
           this.proposeOpen.set(false);
           this.proposeTouched.set(false);
           this.pReason.set('');
+          this.proposalTone.set('ok');
           this.proposalMessage.set(r.message ?? `Proposal #${r.data} recorded.`);
           this.loadProposals();
         },

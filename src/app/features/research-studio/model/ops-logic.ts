@@ -85,53 +85,6 @@ export function opsHeadline(o: StudioOperations): { tone: 'ok' | 'warn' | 'bad';
 
 // ── T16 usability ─────────────────────────────────────────────────────────────
 
-export const USABILITY_SESSIONS_KEY = 'lascodia.researchStudio.usabilitySessions';
-
-export interface RememberedSession {
-  id: number;
-  participant: string;
-  startedAtUtc: string;
-}
-
-/** Sessions started in this browser (the engine has no list endpoint). Newest first, at most 50, junk dropped. */
-export function readRememberedSessions(store: Pick<Storage, 'getItem'>): RememberedSession[] {
-  try {
-    const raw = JSON.parse(store.getItem(USABILITY_SESSIONS_KEY) ?? '[]') as unknown;
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .filter(
-        (x): x is RememberedSession =>
-          !!x &&
-          typeof x === 'object' &&
-          Number.isInteger((x as RememberedSession).id) &&
-          (x as RememberedSession).id > 0 &&
-          typeof (x as RememberedSession).participant === 'string' &&
-          typeof (x as RememberedSession).startedAtUtc === 'string',
-      )
-      .slice(0, 50);
-  } catch {
-    return [];
-  }
-}
-
-export function rememberSession(
-  store: Pick<Storage, 'getItem' | 'setItem'>,
-  s: RememberedSession,
-): RememberedSession[] {
-  const next = [s, ...readRememberedSessions(store).filter((x) => x.id !== s.id)].slice(0, 50);
-  store.setItem(USABILITY_SESSIONS_KEY, JSON.stringify(next));
-  return next;
-}
-
-export function forgetSession(
-  store: Pick<Storage, 'getItem' | 'setItem'>,
-  id: number,
-): RememberedSession[] {
-  const next = readRememberedSessions(store).filter((x) => x.id !== id);
-  store.setItem(USABILITY_SESSIONS_KEY, JSON.stringify(next));
-  return next;
-}
-
 /**
  * A pseudonym check mirroring the engine's validator (1–40 of `A-Z a-z 0-9 _ -`, so no spaces) and refusing what looks
  * like an e-mail or a real name — participants are pseudonymous (usability protocol).

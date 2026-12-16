@@ -115,9 +115,9 @@ import {
   barIndexForDecision,
   inspectBar,
   pipSizeFor,
-  wilderAtr,
   windowStartFor,
 } from '../../model/bar-inspector';
+import type { TargetTrace } from '../../types/data.types';
 import {
   type MetricPopulation,
   type ReplayMetric,
@@ -502,11 +502,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       ? (ds['timeframe'] as string)
       : (this.preview()?.dataset?.timeframe ?? 'H1');
   });
-  private readonly atrCache = computed(() => {
-    const p = this.preview();
-    const t = this.normalized()?.['target'] as Record<string, number> | undefined;
-    return p ? wilderAtr(p.high, p.low, p.close, Number(t?.['atrPeriod'] ?? 14)) : [];
-  });
+  /** W11c: the engine's trace of the selected decision (read by the bar inspector), merged into the inspection. */
+  readonly engineTrace = signal<TargetTrace | null>(null);
   readonly inspectorContext = computed<InspectorContext | null>(() => {
     const p = this.preview();
     const doc = this.normalized();
@@ -556,7 +553,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly inspection = computed<BarInspection | null>(() => {
     const ctx = this.inspectorContext();
     const i = this.selectedBar();
-    return ctx && i != null ? inspectBar(ctx, i, this.atrCache()) : null;
+    return ctx && i != null ? inspectBar(ctx, i, this.engineTrace()) : null;
   });
 
   private readonly edits = new Subject<void>();
@@ -1771,8 +1768,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly copiedReleaseId = signal<number | null>(null);
   private releasePollTimer: ReturnType<typeof setInterval> | null = null;
 
-  readScore(s: ResearchModelScore, timeframe: string) {
-    return readScore(s, timeframe);
+  readScore(s: ResearchModelScore) {
+    return readScore(s);
   }
 
   stageOfRelease(status: string): EvidenceStage {

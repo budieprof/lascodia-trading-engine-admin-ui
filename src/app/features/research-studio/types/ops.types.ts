@@ -197,3 +197,20 @@ export interface UsabilitySessionReport {
   accessibilityFeedback: string[];
   totalSeconds: number | null;
 }
+
+/** `GET usability/sessions` row (W11c): newest first, paged. */
+export interface UsabilitySessionSummary {
+  sessionId: number;
+  protocol: string;
+  /** A pseudonym. */
+  participant: string;
+  assistiveTechnology: string | null;
+  startedBy: string;
+  startedAtUtc: string;
+  endedAtUtc: string | null;
+  /** `open` | `ended`. */
+  status: string;
+  marks: number;
+  mistakes: number;
+  tasksMarkedCompleted: number;
+}

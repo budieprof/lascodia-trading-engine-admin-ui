@@ -23,7 +23,7 @@ import {
   writeFailure,
   type PanelState,
 } from '../../model/panel-state';
-import { copiedSentence, copyIntoStudyBlocker } from '../../model/feature-copy';
+import { copiedSentence, copyIntoStudyBlocker, verifiesRoundTrip } from '../../model/feature-copy';
 import { docValue } from '../../model/data-edits';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
 import { fmt } from '../../research-studio.logic';
@@ -84,9 +84,9 @@ import type { MinedFeature } from '../../types/data.types';
           <p class="small warn" role="note">Copy into this study: {{ b }}</p>
         }
         <p class="note">
-          Copying into this study: the engine rewrites the saved study document as plain JSON
-          (comments and layout of the document are not kept) and appends the translated plot to the
-          feature program.
+          Copying into this study inserts only the feature's metadata (and a frozen native feature
+          when it cannot be translated) into the saved study document — comments, trailing commas,
+          key order and layout are kept — and appends the translated plot to the feature program.
         </p>
         <div class="tbl-wrap">
           <table class="tbl">
@@ -255,7 +255,12 @@ export class MinedFeaturesComponent {
             this.failure.set(r.message ?? 'The feature was not copied.');
             return;
           }
-          const text = copiedSentence(m, r.data);
+          const proved = verifiesRoundTrip(this.studyJson(), r.data);
+          const text =
+            copiedSentence(m, r.data) +
+            (r.data.textPreserving && !proved
+              ? ' The draft changed elsewhere since this editor loaded it: the engine’s saved text is adopted.'
+              : '');
           this.result.set(text);
           this.draftReplaced.emit(text);
         },

@@ -16,7 +16,10 @@ import type {
   ResearchStudyShare,
   SetDataPolicyRequest,
   SetDatasetRightRequest,
+  ShareCandidates,
   ShareRight,
+  ProposalAcceptance,
+  ExperimentLimits,
 } from '../types/governance.types';
 import type { DiffLine } from './text-diff';
 
@@ -667,4 +670,191 @@ export function pageWindow(
 export function pageWindowText(w: PageWindow): string {
   if (w.total === 0) return 'No studies';
   return `Studies ${w.from}–${w.to} of ${w.total} · page ${w.page} of ${w.pages}`;
+}
+
+// ── W11c: quarantine status on the studies list ───────────────────────────────
+
+export interface QuarantineBadge {
+  /** Short label for a badge or a grid cell. */
+  text: string;
+  /** `bad` for the study itself, `warn` for part of it (a run or release). */
+  tone: 'bad' | 'warn';
+  /** The full sentence (title / tooltip / screen readers). */
+  title: string;
+}
+
+/**
+ * The list row's quarantine as the engine reports it (`quarantineStatus` + `openQuarantineCount` + the study's own reason):
+ * `Quarantined` = the study itself is held; `PartiallyQuarantined` = only descendants (runs, releases) are; `Clear` = none.
+ */
+export function quarantineBadge(s: {
+  quarantineStatus?: string | null;
+  openQuarantineCount?: number | null;
+  quarantineId?: number | null;
+  quarantineReason?: string | null;
+}): QuarantineBadge | null {
+  const n = s.openQuarantineCount ?? 0;
+  const rows = `${n} open quarantine row${n === 1 ? '' : 's'}`;
+  if (s.quarantineStatus === 'Quarantined')
+    return {
+      text: 'Quarantined',
+      tone: 'bad',
+      title: `Quarantined${s.quarantineId ? ` (#${s.quarantineId})` : ''}: ${s.quarantineReason ?? 'awaiting a research manager’s review'} — ${rows}.`,
+    };
+  if (s.quarantineStatus === 'PartiallyQuarantined')
+    return {
+      text: `Partly quarantined (${n})`,
+      tone: 'warn',
+      title: `Part of this study (a run or a release) is quarantined — ${rows}. The study itself is not.`,
+    };
+  return null;
+}
+
+// ── W11c: share candidates ────────────────────────────────────────────────────
+
+/**
+ * Why a right cannot be granted, from the engine's share-candidates answer first (`withheldRights` — policy AND dataset
+ * rules, the engine's own decision), then the policy wording for a clearer sentence. Null = grantable.
+ */
+export function candidateRightRefusal(
+  policy: EffectiveDataUsePolicy | null,
+  candidates: Pick<ShareCandidates, 'grantableRights' | 'withheldRights'> | null,
+  right: ShareRight,
+): string | null {
+  const byPolicy = rightRefusal(policy, right);
+  if (!candidates) return byPolicy;
+  if (candidates.grantableRights.includes(right)) return null;
+  if (candidates.withheldRights.includes(right))
+    return byPolicy ?? 'Withheld by the organisation’s data policy or a dataset rule.';
+  return byPolicy ?? 'The engine does not offer this right for this study.';
+}
+
+// ── W11c: proposal acceptance ─────────────────────────────────────────────────
+
+export interface AcceptanceReading {
+  /** `ok` = run queued or freeze-only as requested; `warn` = frozen but the run was refused. */
+  tone: 'ok' | 'warn';
+  text: string;
+  /** The run to open, when one was queued. */
+  runId: number | null;
+}
+
+/** One sentence per engine outcome of `POST proposals/{id}/accept` (`ProposalAcceptanceDto`). */
+export function acceptanceReading(a: ProposalAcceptance): AcceptanceReading {
+  const rev = `revision ${a.revisionNumber}${a.revisionExisted ? ' (identical to an existing revision, reused)' : ''}`;
+  switch (a.outcome) {
+    case 'RunQueued':
+      return {
+        tone: 'ok',
+        text: `Proposal #${a.proposalId} accepted: ${rev} frozen and run #${a.runId} queued.`,
+        runId: a.runId,
+      };
+    case 'RunNotQueued':
+      return {
+        tone: 'warn',
+        text: `Proposal #${a.proposalId} accepted: ${rev} frozen, but the run was not queued — ${a.runRefusal ?? 'the submission was refused'}${a.runRefusalCode ? ` (${a.runRefusalCode})` : ''}.`,
+        runId: null,
+      };
+    default:
+      return {
+        tone: 'ok',
+        text: `Proposal #${a.proposalId} accepted: ${rev} frozen; no run was requested.`,
+        runId: null,
+      };
+  }
+}
+
+// ── W11c: experiment limits (GET capabilities → experimentLimits) ─────────────
+
+/** Problems of a proposal's budgets against the engine's limits (null limits = only the fixed bounds apply). */
+export function proposalLimitProblems(
+  v: { trialBudget: number | null; computeBudgetSeconds: number | null },
+  l: ExperimentLimits | null,
+  openProposals = 0,
+): string[] {
+  const out: string[] = [];
+  if (!l) return out;
+  if (!l.experimentsEnabled) out.push('Automated experiments are switched off on this engine.');
+  if (
+    v.trialBudget != null &&
+    (v.trialBudget < l.minTrialBudget || v.trialBudget > l.maxTrialBudget)
+  )
+    out.push(`The trial budget must be ${l.minTrialBudget}–${l.maxTrialBudget}.`);
+  if (
+    v.computeBudgetSeconds != null &&
+    (v.computeBudgetSeconds < l.minComputeBudgetSeconds ||
+      v.computeBudgetSeconds > l.maxComputeBudgetSeconds)
+  )
+    out.push(
+      `The compute budget must be ${l.minComputeBudgetSeconds}–${l.maxComputeBudgetSeconds} s.`,
+    );
+  if (openProposals >= l.maxOpenProposalsPerStudy)
+    out.push(
+      `This study already has ${openProposals} open proposals (at most ${l.maxOpenProposalsPerStudy}).`,
+    );
+  return out;
+}
+
+/** Problems of a schedule against the engine's limits. */
+export function scheduleLimitProblems(
+  v: {
+    generator: string;
+    cadenceHours: number | null;
+    maxFirings: number | null;
+    totalTrialBudget: number | null;
+    trialBudgetPerFiring: number | null;
+    computeBudgetSeconds: number | null;
+    expiresAtUtc: string | null;
+  },
+  l: ExperimentLimits | null,
+  nowMs = Date.now(),
+): string[] {
+  const out: string[] = [];
+  if (!l) return out;
+  if (!l.experimentsEnabled) out.push('Automated experiments are switched off on this engine.');
+  if (l.scheduleGenerators.length && !l.scheduleGenerators.includes(v.generator))
+    out.push(`The generator must be one of: ${l.scheduleGenerators.join(', ')}.`);
+  if (
+    v.cadenceHours != null &&
+    (v.cadenceHours < l.minScheduleCadenceHours || v.cadenceHours > l.maxScheduleCadenceHours)
+  )
+    out.push(
+      `The cadence must be ${l.minScheduleCadenceHours}–${l.maxScheduleCadenceHours} hours.`,
+    );
+  if (
+    v.maxFirings != null &&
+    (v.maxFirings < l.minScheduleFirings || v.maxFirings > l.maxScheduleFirings)
+  )
+    out.push(`Firings must be ${l.minScheduleFirings}–${l.maxScheduleFirings}.`);
+  if (v.totalTrialBudget != null && v.totalTrialBudget > l.maxScheduleTotalTrialBudget)
+    out.push(`The total trial budget is at most ${l.maxScheduleTotalTrialBudget}.`);
+  if (
+    v.trialBudgetPerFiring != null &&
+    (v.trialBudgetPerFiring < l.minTrialBudget || v.trialBudgetPerFiring > l.maxTrialBudget)
+  )
+    out.push(`Trials per firing must be ${l.minTrialBudget}–${l.maxTrialBudget}.`);
+  if (
+    v.computeBudgetSeconds != null &&
+    (v.computeBudgetSeconds < l.minComputeBudgetSeconds ||
+      v.computeBudgetSeconds > l.maxComputeBudgetSeconds)
+  )
+    out.push(
+      `The compute budget must be ${l.minComputeBudgetSeconds}–${l.maxComputeBudgetSeconds} s.`,
+    );
+  if (v.expiresAtUtc) {
+    const t = Date.parse(v.expiresAtUtc);
+    if (Number.isFinite(t) && t - nowMs > l.maxScheduleLifetimeDays * 86_400_000)
+      out.push(`A schedule lives at most ${l.maxScheduleLifetimeDays} days.`);
+  }
+  return out;
+}
+
+/** One line describing the limits (shown beside the forms). */
+export function limitsText(l: ExperimentLimits): string {
+  return (
+    `Trials ${l.minTrialBudget}–${l.maxTrialBudget} · compute ${l.minComputeBudgetSeconds}–${l.maxComputeBudgetSeconds} s · ` +
+    `≤ ${l.maxOpenProposalsPerStudy} open proposals per study, expiring after ${l.proposalExpiryHours} h · schedules every ` +
+    `${l.minScheduleCadenceHours}–${l.maxScheduleCadenceHours} h, ${l.minScheduleFirings}–${l.maxScheduleFirings} firings, ≤ ` +
+    `${l.maxScheduleTotalTrialBudget} trials, ≤ ${l.maxScheduleLifetimeDays} days`
+  );
 }

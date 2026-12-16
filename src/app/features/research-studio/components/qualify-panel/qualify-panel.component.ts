@@ -9,6 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 import { AuthService } from '@core/auth/auth.service';
@@ -23,6 +24,7 @@ import {
 } from '../../model/binding-logic';
 import { StudioDeployApiService } from '../../services/studio-deploy-api.service';
 import type {
+  BindingEvidencePreview,
   BindingPhase,
   BindingQualification,
   QualificationRecord,
@@ -42,7 +44,7 @@ import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component'
   selector: 'app-rs-qualify-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ReasonDialogComponent, QualificationRecordComponent],
+  imports: [DatePipe, FormsModule, ReasonDialogComponent, QualificationRecordComponent],
   styleUrl: '../deploy-shared/deploy.styles.scss',
   template: `
     @if (canRelease()) {
@@ -125,9 +127,30 @@ import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component'
         <p class="banner banner--error" role="alert">{{ previewError() }}</p>
       }
       @if (preview(); as pv) {
+        <div
+          [class]="'banner mt banner--' + (pv.wouldPass ? 'ok' : 'warn')"
+          role="status"
+          data-testid="rs-evidence-verdict"
+        >
+          <strong>{{
+            pv.wouldPass
+              ? 'The evidence gates would pass now'
+              : 'The evidence gates would refuse now'
+          }}</strong>
+          · {{ pv.phase }}, release #{{ pv.releaseId }}, evaluated
+          {{ pv.evaluatedAtUtc | date: 'd MMM HH:mm' : 'UTC' }} UTC. The contract and lifecycle
+          checks run only on qualify.
+          @if (pv.problems.length) {
+            <ul class="list" data-testid="rs-evidence-problems">
+              @for (p of pv.problems; track $index) {
+                <li>{{ p }}</li>
+              }
+            </ul>
+          }
+        </div>
         <details open>
           <summary>Evidence now (read-only)</summary>
-          <app-rs-qualification-record [record]="pv" />
+          <app-rs-qualification-record [record]="previewRecord()" />
         </details>
       }
     </app-rs-reason-dialog>
@@ -178,7 +201,20 @@ export class QualifyPanelComponent {
   readonly phase = signal<BindingPhase>('Paper');
   readonly policy = signal<'Auto' | 'HoldForReview'>('Auto');
   readonly previewing = signal(false);
-  readonly preview = signal<QualificationRecord | null>(null);
+  readonly preview = signal<BindingEvidencePreview | null>(null);
+  /** The preview's shadow/paper evidence through the record view (gates only; no refusals: nothing was attempted). */
+  readonly previewRecord = computed<QualificationRecord | null>(() => {
+    const pv = this.preview();
+    return pv
+      ? {
+          kind: 'qualification',
+          phase: pv.phase,
+          releaseId: pv.releaseId,
+          shadow: pv.shadow,
+          paper: pv.paper,
+        }
+      : null;
+  });
   readonly previewError = signal<string | null>(null);
   readonly result = signal<{
     outcome: QualificationOutcome | 'pending' | 'stepup';
@@ -237,13 +273,7 @@ export class QualifyPanelComponent {
     this.api.evidence(b.id, Number(this.releaseText()), this.phase()).subscribe({
       next: (r) => {
         this.previewing.set(false);
-        if (r.status && r.data)
-          this.preview.set({
-            phase: this.phase(),
-            releaseId: Number(this.releaseText()),
-            shadow: r.data.shadow,
-            paper: r.data.paper,
-          });
+        if (r.status && r.data) this.preview.set(r.data);
         else this.previewError.set(r.message ?? 'The evidence could not be read.');
       },
       error: (e: unknown) => {

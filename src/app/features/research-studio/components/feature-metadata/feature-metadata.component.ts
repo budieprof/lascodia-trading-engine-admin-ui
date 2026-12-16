@@ -3,7 +3,6 @@ import {
   Component,
   computed,
   effect,
-  inject,
   input,
   output,
   signal,
@@ -29,7 +28,6 @@ import {
   type MetaKey,
 } from '../../model/feature-edits';
 import { fmt, signed } from '../../research-studio.logic';
-import { ResearchStudioApiService } from '../../research-studio-api.service';
 import type { ResearchStudyRun } from '../../research-studio.types';
 
 /**
@@ -256,9 +254,6 @@ import type { ResearchStudyRun } from '../../research-studio.types';
           </select>
         </label>
       }
-      @if (resultError()) {
-        <p class="banner banner--error" role="alert">{{ resultError() }}</p>
-      }
       @if (ablationRun(); as run) {
         <div class="tbl-wrap">
           <table class="tbl" data-testid="rs-fm-ablation-results">
@@ -266,46 +261,52 @@ import type { ResearchStudyRun } from '../../research-studio.types';
               Ablation results of run #{{
                 run.id
               }}
-              (paired Brier delta variant − base; above 0 = the dropped feature helped)
+              (Brier skill of the base set and of each variant; the paired delta with its interval
+              is in Runs &amp; results)
             </caption>
             <thead>
               <tr>
                 <th scope="col">Dropped</th>
+                <th scope="col">Variant set</th>
                 <th scope="col">Learner</th>
                 <th scope="col">Rows</th>
                 <th scope="col">Base skill</th>
                 <th scope="col">Variant skill</th>
-                <th scope="col">Δ Brier (95% CI)</th>
-                <th scope="col">Folds improved</th>
+                <th scope="col">Variant − base</th>
               </tr>
             </thead>
             <tbody>
-              @for (r of run.summary!.ablations!; track r.variantSet + r.learnerId) {
+              @for (r of run.listSummary!.ablations; track r.variantSet + r.learnerId) {
                 <tr>
                   <th scope="row">
                     <code>{{ r.dropped }}</code>
                   </th>
+                  <td>
+                    <code>{{ r.variantSet }}</code>
+                  </td>
                   <td>{{ r.learnerId }}</td>
                   <td>{{ r.rows }}</td>
                   <td>{{ fmt(r.baseSkill, 4) }}</td>
                   <td>{{ fmt(r.variantSkill, 4) }}</td>
                   <td>
-                    {{ signed(r.delta.pooledDelta, 5) }} [{{ signed(r.delta.ciLow, 5) }},
-                    {{ signed(r.delta.ciHigh, 5) }}]
+                    {{
+                      r.baseSkill === null || r.variantSkill === null
+                        ? '—'
+                        : signed(r.variantSkill - r.baseSkill, 4)
+                    }}
                   </td>
-                  <td>{{ r.delta.foldsImproved }}/{{ r.delta.folds }}</td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
       } @else {
-        <p class="small muted" role="status">
+        <p class="small muted" role="status" data-testid="rs-fm-ablation-none">
           {{
             completed().length
-              ? resultRun()
+              ? resultRun()?.listSummary
                 ? 'This run has no ablation results.'
-                : 'Loading the run…'
+                : 'This run’s list entry carries no summary yet.'
               : 'No completed run yet.'
           }}
         </p>
@@ -349,15 +350,15 @@ export class FeatureMetadataComponent {
   readonly ablationIssues = computed(() =>
     this.ablation() ? ablationProblems(this.ablation()!, this.sl().sets, this.sl().learners) : [],
   );
-  private readonly studio = inject(ResearchStudioApiService);
   readonly completed = computed(() => this.runs().filter((r) => r.status === 'Completed'));
   readonly resultRunId = signal<number | null>(null);
-  /** The chosen run WITH its summary (`GET runs/{id}`: the runs list carries no summary). */
-  readonly resultRun = signal<ResearchStudyRun | null>(null);
-  readonly resultError = signal<string | null>(null);
+  /** The chosen run from the runs list (W11c: its `listSummary` carries the ablations — no per-run read). */
+  readonly resultRun = computed(
+    () => this.completed().find((r) => r.id === this.resultRunId()) ?? null,
+  );
   readonly ablationRun = computed(() => {
     const r = this.resultRun();
-    return r && (r.summary?.ablations?.length ?? 0) > 0 ? r : null;
+    return r && (r.listSummary?.ablations.length ?? 0) > 0 ? r : null;
   });
 
   constructor() {
@@ -371,17 +372,6 @@ export class FeatureMetadataComponent {
 
   pickRun(id: number | null): void {
     this.resultRunId.set(id);
-    this.resultRun.set(null);
-    this.resultError.set(null);
-    if (id === null) return;
-    this.studio.run(id).subscribe({
-      next: (r) => {
-        if (r.status && r.data) this.resultRun.set(r.data);
-        else this.resultError.set(r.message ?? 'The run could not be read.');
-      },
-      error: (e: unknown) =>
-        this.resultError.set(e instanceof Error ? e.message : 'The run could not be read.'),
-    });
   }
 
   list(v: string): string[] {

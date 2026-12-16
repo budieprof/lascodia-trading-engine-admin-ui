@@ -5,7 +5,6 @@
  */
 import type { ReleaseStatus, ResearchModelScore, ResearchStudyRun } from '../research-studio.types';
 import type { ScoreRecord } from '../types/deploy.types';
-import { TIMEFRAME_MS } from './bar-inspector';
 
 export type EvidenceStage =
   | 'preview'
@@ -102,11 +101,8 @@ export interface ScoreReading {
   state: ScoreState;
   label: string;
   detail: string;
-  /**
-   * `engine` = read from the engine's own quality flags; `inferred` = the console's reading of the abstain reason and
-   * timings (the W7 fallback, used only when the answer carries no flags — `GET releases/{id}/scores` does not yet).
-   */
-  source: 'engine' | 'inferred';
+  /** Always the engine's own quality flags (W11c: release scores and decision records both carry them). */
+  source: 'engine';
   /** Every engine flag on the score (a score can be late AND have a gap). */
   flags: string[];
 }
@@ -143,16 +139,15 @@ export const QUALITY_FLAG_STATE: Readonly<Record<string, { state: ScoreState; de
 const FLAG_ORDER = ['FeatureNa', 'ShortHistory', 'BarGap', 'Late'] as const;
 
 /**
- * Reads engine quality flags. Null when the answer carries no flags at all (then the caller infers); an EMPTY list is
- * the engine saying "no quality problem".
+ * Reads engine quality flags (an EMPTY list is the engine saying "no quality problem"). The console never infers a
+ * state from timings or reason text any more: the engine flags every recorded score (W11c).
  */
 export function readQualityFlags(
   flags: readonly string[] | null | undefined,
   calibrated: number | null,
   abstainReason?: string | null,
-): ScoreReading | null {
-  if (flags == null) return null;
-  const list = [...flags];
+): ScoreReading {
+  const list = [...(flags ?? [])];
   const first = FLAG_ORDER.find((f) => list.includes(f));
   const unknown = list.filter((f) => !(f in QUALITY_FLAG_STATE));
   if (first) {
@@ -194,64 +189,15 @@ export function readQualityFlags(
 export function readScoreRecord(
   r: Pick<ScoreRecord, 'qualityFlags' | 'calibrated' | 'abstainReason'>,
 ): ScoreReading {
-  return readQualityFlags(r.qualityFlags ?? [], r.calibrated, r.abstainReason)!;
+  return readQualityFlags(r.qualityFlags, r.calibrated, r.abstainReason);
 }
 
 /**
- * How to read one recorded score. An abstention is never shown as a low probability: missing data (a feature
- * was na), insufficient history (the release's window not filled) and other unavailability are their own
- * states; a score computed more than one bar after its decision is STALE (it could not have been acted on).
+ * How to read one recorded release score: the engine's quality flags decide the state. An abstention is never shown as
+ * a low probability — missing data, insufficient history, a bar gap and a late score are their own states.
  */
-export function readScore(s: ResearchModelScore, timeframe: string): ScoreReading {
-  const engine = readQualityFlags(s.qualityFlags, s.calibrated, s.abstainReason);
-  if (engine) return engine;
-  const r = inferScore(s, timeframe);
-  return {
-    ...r,
-    label: `${r.label} (inferred)`,
-    detail: `${r.detail} Inferred by the console: this read carries no engine quality flags.`,
-  };
-}
-
-/** The W7 inference from the abstain reason and the compute delay (fallback only). */
-function inferScore(s: ResearchModelScore, timeframe: string): ScoreReading {
-  const base = { source: 'inferred' as const, flags: [] as string[] };
-  const reason = s.abstainReason?.trim() ?? '';
-  if (reason) {
-    if (/\bna\b|missing|not available on this bar/i.test(reason))
-      return {
-        ...base,
-        state: 'missingData',
-        label: SCORE_STATE_LABEL.missingData,
-        detail: reason,
-      };
-    if (/bars of history|warm/i.test(reason))
-      return { ...base, state: 'warmingUp', label: SCORE_STATE_LABEL.warmingUp, detail: reason };
-    return { ...base, state: 'unavailable', label: SCORE_STATE_LABEL.unavailable, detail: reason };
-  }
-  if (s.calibrated == null)
-    return {
-      ...base,
-      state: 'unavailable',
-      label: SCORE_STATE_LABEL.unavailable,
-      detail: 'No probability was recorded for this decision.',
-    };
-  const bar = TIMEFRAME_MS[timeframe] ?? 3_600_000;
-  const delay = Date.parse(s.computedAtUtc) - Date.parse(s.decisionTimeUtc);
-  if (Number.isFinite(delay) && delay > bar) {
-    return {
-      ...base,
-      state: 'stale',
-      label: SCORE_STATE_LABEL.stale,
-      detail: `Computed ${formatDelay(delay)} after the decision (more than one ${timeframe} bar): too late to act on.`,
-    };
-  }
-  return {
-    ...base,
-    state: 'scored',
-    label: SCORE_STATE_LABEL.scored,
-    detail: `Probability ${s.calibrated.toFixed(4)}.`,
-  };
+export function readScore(s: ResearchModelScore): ScoreReading {
+  return readQualityFlags(s.qualityFlags, s.calibrated, s.abstainReason);
 }
 
 export function formatDelay(ms: number): string {

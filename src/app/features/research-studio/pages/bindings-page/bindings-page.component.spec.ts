@@ -12,6 +12,7 @@ import { provideRouter } from '@angular/router';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 
+import { realtimeStub } from '../../testing/realtime-stub';
 import { BindingsPageComponent } from './bindings-page.component';
 import type { ResearchBinding } from '../../types/deploy.types';
 
@@ -128,8 +129,10 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
   let fixture: ComponentFixture<BindingsPageComponent>;
   let http: HttpTestingController;
   let el: HTMLElement;
+  let rt: ReturnType<typeof realtimeStub>;
 
   function setup(...permissions: string[]): void {
+    rt = realtimeStub();
     TestBed.configureTestingModule({
       imports: [BindingsPageComponent],
       providers: [
@@ -140,6 +143,7 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
           ...(permissions.length ? permissions : ['studio.read', 'studio.bind', 'studio.release']),
         ),
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+        rt.provider,
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -182,6 +186,24 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
     expect(table.textContent).toContain('binding:eurusd-trend');
     expect(table.textContent).toContain('Required');
     expect(q('rs-binding-new')).not.toBeNull();
+  });
+
+  it('a binding push tickles a quiet list re-read (Staged column); a failed re-read keeps the list', async () => {
+    setup();
+    req('/bindings').flush(ok([BINDING]));
+    await render();
+    rt.push('researchStudioBindingRevision', {
+      bindingId: BINDING.id,
+      revisionId: 10,
+      state: 'Staged',
+      summary: 'staged',
+    });
+    req('/bindings').flush(fail('busy', '-11'));
+    await render();
+    expect(q('rs-bindings-table')).not.toBeNull();
+    expect(q('rs-panel-error')).toBeNull();
+    rt.push('researchStudioBindingRevision', { nothing: true });
+    http.expectNone((r) => r.url.endsWith('/bindings'));
   });
 
   it('says empty only for an empty list, and shows a refusal as an error', async () => {

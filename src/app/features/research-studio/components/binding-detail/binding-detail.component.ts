@@ -2,7 +2,6 @@ import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   computed,
   effect,
   inject,
@@ -18,7 +17,7 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
 
 import {
   USAGES,
-  asRecord,
+  replicaSummaryText,
   numText,
   outputsText,
   parseOutputs,
@@ -44,6 +43,7 @@ import {
   type PanelState,
 } from '../../model/panel-state';
 import { readScoreRecord } from '../../model/study-status';
+import { BindingWatchService } from '../../services/binding-watch.service';
 import { StudioDeployApiService } from '../../services/studio-deploy-api.service';
 import type {
   BindingDecision,
@@ -58,18 +58,18 @@ import { QualificationRecordComponent } from '../qualification-record/qualificat
 import { QualifyPanelComponent } from '../qualify-panel/qualify-panel.component';
 import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component';
 
-const POLL_MS = 5000;
 const DECISIONS_PAGE = 50;
 
 /**
  * One model binding (W6): its contract and Pine usage, edits (`studio.bind`, edit token), revisions with their
  * Paper/Live EFFECTIVE INTERVALS (timeline + table, qualification records), the replica-checked switch of a staged
- * revision (polled with catch-up reads until it resolves), qualify and rollback (`studio.release`, reason dialog),
+ * revision (followed through `researchStudioBindingRevision` / `researchStudioReplicaReport` tickles + catch-up reads), qualify and rollback (`studio.release`, reason dialog),
  * the inspector (output meanings, confidence definition, calibration error, coverage) and the decision records with
  * the engine's score quality flags. A binding never activates a strategy.
  */
 @Component({
   selector: 'app-rs-binding-detail',
+  providers: [BindingWatchService],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
@@ -297,7 +297,11 @@ const DECISIONS_PAGE = 50;
               Deadline {{ st.stageDeadlineUtc | date: 'd MMM HH:mm:ss' : 'UTC' }} UTC: past it the
               switch fails and the previous revision stays effective.
             }
-            <span class="muted small">Checking every {{ pollSeconds }} s.</span>
+            <span class="muted small" data-testid="rs-binding-watch">{{
+              watch.mode() === 'live'
+                ? 'Live: the switch and each replica report update this view as they happen.'
+                : 'Live updates unavailable: checking periodically until they are back.'
+            }}</span>
           </div>
         }
         @for (ph of phases; track ph) {
@@ -400,6 +404,45 @@ const DECISIONS_PAGE = 50;
                             }
                           </summary>
                           <app-rs-qualification-record [record]="recordOf(r)" />
+                          <p class="small" [attr.data-testid]="'rs-replica-summary-' + r.id">
+                            {{ replicaSummaryText(r.replicaSummary) }}
+                          </p>
+                          @if (r.replicaSummary?.reports?.length) {
+                            <table class="tbl">
+                              <caption class="sr-only">
+                                Replica reports recorded for revision
+                                {{
+                                  r.revisionNumber
+                                }}
+                              </caption>
+                              <thead>
+                                <tr>
+                                  <th scope="col">Process</th>
+                                  <th scope="col">State</th>
+                                  <th scope="col">Bundle</th>
+                                  <th scope="col">Load ms</th>
+                                  <th scope="col">Max vector Δ</th>
+                                  <th scope="col">Error</th>
+                                  <th scope="col">Reported</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                @for (x of r.replicaSummary!.reports; track x.processKey) {
+                                  <tr>
+                                    <th scope="row">{{ x.role }} · {{ x.hostName }}</th>
+                                    <td>{{ x.state }}</td>
+                                    <td>
+                                      <code>{{ short(x.loadedBundleHash) }}</code>
+                                    </td>
+                                    <td>{{ num(x.loadMilliseconds, 1) }}</td>
+                                    <td>{{ num(x.maxVectorDifference, 12) }}</td>
+                                    <td>{{ x.error ?? '—' }}</td>
+                                    <td>{{ x.reportedAtUtc | date: 'd MMM HH:mm:ss' : 'UTC' }}</td>
+                                  </tr>
+                                }
+                              </tbody>
+                            </table>
+                          }
                           @if (r.replicas.length) {
                             <ng-container
                               [ngTemplateOutlet]="replicaTable"
@@ -760,7 +803,6 @@ export class BindingDetailComponent {
   readonly usages = USAGES;
   readonly phases = ['Paper', 'Live'] as const;
   readonly pageSize = DECISIONS_PAGE;
-  readonly pollSeconds = POLL_MS / 1000;
   readonly usageMeaning = usageMeaning;
   readonly short = (h: string | null | undefined) => shortHash(h);
   readonly num = numText;
@@ -830,7 +872,7 @@ export class BindingDetailComponent {
     return replicaWait(st?.replicas.length ? st.replicas : (b?.replicas ?? []), st?.bundleHash);
   });
 
-  private poll: ReturnType<typeof setInterval> | null = null;
+  readonly watch = inject(BindingWatchService);
 
   constructor() {
     effect(() => {
@@ -842,19 +884,21 @@ export class BindingDetailComponent {
         this.loadDecisions(0);
       });
     });
-    // Catch-up reads while a revision is staged (no realtime event exists for the switch).
+    // W11c: a binding-revision / replica-report push for this binding tickles a catch-up read; a safety read runs
+    // (W7 schedule) only while a revision is staged.
     effect(() => {
-      const st = this.staged();
-      untracked(() => {
-        if (st && !this.poll) this.poll = setInterval(() => this.load(true), POLL_MS);
-        if (!st && this.poll) {
-          clearInterval(this.poll);
-          this.poll = null;
-        }
-      });
+      const id = this.bindingId();
+      untracked(() =>
+        this.watch.start({
+          accept: (t) => t.bindingId === id,
+          onTickle: () => this.load(true),
+          needsSafetyPoll: () => !!this.staged(),
+        }),
+      );
     });
-    inject(DestroyRef).onDestroy(() => {
-      if (this.poll) clearInterval(this.poll);
+    effect(() => {
+      this.staged();
+      untracked(() => this.watch.schedule());
     });
   }
 
@@ -925,8 +969,10 @@ export class BindingDetailComponent {
   }
 
   recordOf(r: BindingRevision) {
-    return asRecord(r.qualification);
+    return r.qualification;
   }
+
+  readonly replicaSummaryText = replicaSummaryText;
 
   spanOf(list: RevisionInterval[]) {
     return timelineSpan(list);

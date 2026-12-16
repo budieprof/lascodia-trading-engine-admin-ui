@@ -4,6 +4,7 @@
  * `Core/StudySignificance.cs`, `Core/StudyReproduction.cs`, `Core/StudyStacking.cs`, `Core/TaskLearners.cs`).
  */
 import type { LearnerParameterSpec, LearnerSpec } from '../research-studio.types';
+import type { ExperimentLimits } from './governance.types';
 
 export interface AdapterResources {
   device: string;
@@ -70,6 +71,8 @@ export interface StudioCapabilitiesW5 {
   maxActiveRunsPerTenant: number;
   runWorkerEnabled: boolean;
   notes: string[];
+  /** W11c: bounds of proposals and schedules (`ExperimentLimitsDto`). */
+  experimentLimits?: ExperimentLimits | null;
 }
 
 // ── Searches (GET runs/{id}/searches) ────────────────────────────────────────

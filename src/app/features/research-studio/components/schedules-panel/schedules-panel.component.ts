@@ -20,6 +20,7 @@ import { StudioGovernanceApiService } from '../../services/studio-governance-api
 import {
   documentHasHoldout,
   scheduleActions,
+  scheduleLimitProblems,
   scheduleProblems,
   scheduleUsage,
   type ScheduleAction,
@@ -33,7 +34,7 @@ import {
   type PanelState,
 } from '../../model/panel-state';
 import type { ResearchStudyRevisionSummary } from '../../research-studio.types';
-import type { ResearchSchedule } from '../../types/governance.types';
+import type { ExperimentLimits, ResearchSchedule } from '../../types/governance.types';
 
 const DAY = 86_400_000;
 
@@ -83,6 +84,18 @@ const DAY = 86_400_000;
 
       @if (formOpen() && canCreate()) {
         <form class="sform" (ngSubmit)="create()" aria-label="New schedule">
+          @if (limits(); as l) {
+            <p class="muted small" data-testid="rs-schedule-limits">
+              Engine limits: every {{ l.minScheduleCadenceHours }}–{{
+                l.maxScheduleCadenceHours
+              }}
+              h, {{ l.minScheduleFirings }}–{{ l.maxScheduleFirings }} firings,
+              {{ l.minTrialBudget }}–{{ l.maxTrialBudget }} trials per firing, ≤
+              {{ l.maxScheduleTotalTrialBudget }} trials in all, compute
+              {{ l.minComputeBudgetSeconds }}–{{ l.maxComputeBudgetSeconds }} s, lifetime ≤
+              {{ l.maxScheduleLifetimeDays }} days.
+            </p>
+          }
           <div class="row">
             <label class="col">
               Base revision
@@ -110,8 +123,14 @@ const DAY = 86_400_000;
                 (ngModelChange)="patch({ generator: $event })"
                 data-testid="rs-schedule-generator"
               >
-                <option value="rerun">Rerun the base revision</option>
-                <option value="rollForward">Roll forward (dataset end → newest closed bar)</option>
+                @if (generators().includes('rerun')) {
+                  <option value="rerun">Rerun the base revision</option>
+                }
+                @if (generators().includes('rollForward')) {
+                  <option value="rollForward">
+                    Roll forward (dataset end → newest closed bar)
+                  </option>
+                }
               </select>
             </label>
             <label class="col"
@@ -349,6 +368,8 @@ export class SchedulesPanelComponent {
   readonly writable = input(false);
   /** Why the organisation's policy forbids scheduled experiments (null = allowed). */
   readonly policyRefusal = input<string | null>(null);
+  /** The engine's experiment limits (`capabilities.experimentLimits`); null = not read (the engine still refuses). */
+  readonly limits = input<ExperimentLimits | null>(null);
 
   readonly state = signal<PanelState<ResearchSchedule[]>>(LOADING);
   readonly formOpen = signal(false);
@@ -381,8 +402,15 @@ export class SchedulesPanelComponent {
   readonly expiresDate = computed(() => this.form().expiresAtUtc.slice(0, 10));
   readonly problems = computed(() => {
     const id = this.form().baseRevisionId;
-    return scheduleProblems(this.form(), { holdoutRevision: id != null && !!this.holdoutOf()[id] });
+    return [
+      ...scheduleProblems(this.form(), { holdoutRevision: id != null && !!this.holdoutOf()[id] }),
+      ...scheduleLimitProblems(this.form(), this.limits()),
+    ];
   });
+  /** Generators offered: the engine's list when known. */
+  readonly generators = computed(
+    () => this.limits()?.scheduleGenerators ?? ['rerun', 'rollForward'],
+  );
   readonly pendingMessage = computed(() => {
     const p = this.pending();
     if (!p) return '';

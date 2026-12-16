@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  OnDestroy,
   OnInit,
   computed,
   inject,
@@ -10,18 +11,25 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import { AuthService } from '@core/auth/auth.service';
-import { IamApiService } from '@features/iam/iam-api.service';
-import type { IamMember, IamTeam } from '@features/iam/iam.types';
+import { Subject, type Subscription, debounceTime } from 'rxjs';
 
 import { GOVERNANCE_STYLES } from '../governance-styles';
 import { StudioGovernanceApiService } from '../../services/studio-governance-api.service';
-import { RIGHT_TEXT, rightRefusal, shareFormProblems } from '../../model/governance';
-import { writeFailure } from '../../model/panel-state';
+import { RIGHT_TEXT, candidateRightRefusal, shareFormProblems } from '../../model/governance';
+import {
+  LOADING,
+  envelopeState,
+  failureState,
+  writeFailure,
+  type PanelState,
+} from '../../model/panel-state';
+import { PanelStateComponent } from '../panel-state/panel-state.component';
 import type { ResearchStudyRevisionSummary, ResearchStudyRun } from '../../research-studio.types';
 import {
   SHARE_RIGHTS,
   type EffectiveDataUsePolicy,
+  type ShareCandidate,
+  type ShareCandidates,
   type SharePrincipal,
   type ShareRight,
   type ShareScope,
@@ -34,14 +42,15 @@ let nextId = 0;
  * organisation, of the whole study, one revision or one run, with the data rights the organisation's policy allows
  * (each right explained; a forbidden right is disabled with the policy's reason — dataset rules may still refuse one,
  * and the engine says so). Sharing the same principal again CHANGES that share (narrowing revokes the dropped rights).
- * Members and teams come from the organisation's IAM lists when the person may read them (`iam.members.read`);
- * otherwise the id is typed (there is no Studio member-search endpoint).
+ * Who may receive it comes from the engine (`GET studies/{id}/share-candidates`, W11c): active members holding studio.read
+ * (never the owner) or teams with member counts, each with any existing share and its rights; the same answer says
+ * whether the study can be shared at all and which rights may be granted (`grantableRights` / `withheldRights`).
  */
 @Component({
   selector: 'app-rs-share-form',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule],
+  imports: [FormsModule, PanelStateComponent],
   template: `
     <form
       class="share"
@@ -64,56 +73,89 @@ let nextId = 0;
             <option value="Team">A team</option>
           </select>
         </label>
-        @if (directory()) {
-          <label class="col grow">
-            {{ principalType() === 'User' ? 'Member' : 'Team' }}
-            <select
-              class="input"
-              name="pid"
-              [ngModel]="principalId()"
-              (ngModelChange)="principalId.set(+$event || null)"
-              data-testid="rs-share-principal"
-            >
-              <option [ngValue]="null">Choose…</option>
-              @if (principalType() === 'User') {
-                @for (m of activeMembers(); track m.userId) {
-                  <option [ngValue]="m.userId">
-                    {{ m.displayName || m.username }}{{ m.email ? ' — ' + m.email : '' }} (#{{
-                      m.userId
-                    }})
-                  </option>
-                }
-              } @else {
-                @for (t of teams(); track t.id) {
-                  <option [ngValue]="t.id">
-                    {{ t.name
-                    }}{{
-                      t.memberCount !== null && t.memberCount !== undefined
-                        ? ' (' + t.memberCount + ' members)'
-                        : ''
-                    }}
-                    (#{{ t.id }})
-                  </option>
-                }
-              }
-            </select>
-          </label>
-        } @else {
-          <label class="col">
-            {{ principalType() === 'User' ? 'Member (admin user) id' : 'Team id' }}
-            <input
-              class="input"
-              type="number"
-              min="1"
-              name="pid"
-              [ngModel]="principalId()"
-              (ngModelChange)="principalId.set(+$event || null)"
-              data-testid="rs-share-principal"
-            />
-          </label>
-          <p class="muted small grow">{{ directoryNote() }}</p>
-        }
+        <label class="col grow">
+          Search {{ principalType() === 'User' ? 'members' : 'teams' }}
+          <input
+            class="input"
+            type="search"
+            name="q"
+            maxlength="100"
+            autocomplete="off"
+            [ngModel]="search()"
+            (ngModelChange)="onSearch($event)"
+            [placeholder]="principalType() === 'User' ? 'name or username' : 'team name'"
+            data-testid="rs-share-search"
+          />
+        </label>
       </div>
+      @if (candidates().status !== 'ready') {
+        <app-rs-panel-state
+          [state]="candidates()"
+          [emptyText]="
+            search().trim()
+              ? 'No ' +
+                (principalType() === 'User' ? 'member' : 'team') +
+                ' matches “' +
+                search().trim() +
+                '”.'
+              : principalType() === 'User'
+                ? 'No other active member holds studio.read.'
+                : 'The organisation has no team.'
+          "
+          loadingText="Finding who you can share with…"
+          (retry)="loadCandidates()"
+        />
+      }
+      @if (candidates().data; as c) {
+        @if (!c.canShare) {
+          <p class="err" role="alert" data-testid="rs-share-refused">
+            This study cannot be shared: {{ c.refusal ?? 'the engine refused.' }}
+          </p>
+        } @else if (c.candidates.length) {
+          <fieldset class="cands" data-testid="rs-share-candidates">
+            <legend>
+              {{ principalType() === 'User' ? 'Member' : 'Team' }} (active members holding
+              studio.read; never you)
+            </legend>
+            @for (x of c.candidates; track x.principalType + x.principalId) {
+              <label class="check" [attr.data-testid]="'rs-share-cand-' + x.principalId">
+                <input
+                  type="radio"
+                  name="pid"
+                  [value]="x.principalId"
+                  [checked]="principalId() === x.principalId"
+                  (change)="pick(x)"
+                />
+                <span>
+                  {{ x.name }}
+                  @if (x.username && x.username !== x.name) {
+                    <span class="muted small">({{ x.username }})</span>
+                  }
+                  @if (x.members !== null) {
+                    <span class="muted small"
+                      >· {{ x.members }} member{{ x.members === 1 ? '' : 's' }}</span
+                    >
+                  }
+                  @if (x.alreadyShared) {
+                    <span class="badge"
+                      >already shared{{
+                        x.currentRights.length
+                          ? ': ' + x.currentRights.join(', ')
+                          : ' (summary only)'
+                      }}</span
+                    >
+                  }
+                </span>
+              </label>
+            }
+          </fieldset>
+          @if (chosen()?.alreadyShared) {
+            <p class="muted small" role="status">
+              Sharing again CHANGES the existing share: rights you untick are revoked.
+            </p>
+          }
+        }
+      }
       <div class="row">
         <label class="col">
           Covers
@@ -234,7 +276,7 @@ let nextId = 0;
         <button
           type="submit"
           class="btn btn-primary"
-          [disabled]="busy()"
+          [disabled]="busy() || !canShare()"
           data-testid="rs-share-submit"
         >
           {{ busy() ? 'Sharing…' : 'Share' }}
@@ -257,10 +299,8 @@ let nextId = 0;
     `,
   ],
 })
-export class ShareFormComponent implements OnInit {
+export class ShareFormComponent implements OnInit, OnDestroy {
   private readonly gov = inject(StudioGovernanceApiService);
-  private readonly iam = inject(IamApiService);
-  private readonly auth = inject(AuthService);
 
   readonly studyId = input.required<number>();
   readonly policy = input<EffectiveDataUsePolicy | null>(null);
@@ -284,18 +324,18 @@ export class ShareFormComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly done = signal<string | null>(null);
 
-  readonly members = signal<IamMember[] | null>(null);
-  readonly teams = signal<IamTeam[]>([]);
-  readonly directoryError = signal<string | null>(null);
-  readonly directory = computed(() => this.members() !== null);
-  readonly activeMembers = computed(() =>
-    (this.members() ?? []).filter((m) => m.status === 'Active'),
-  );
-  readonly directoryNote = computed(
+  readonly search = signal('');
+  readonly candidates = signal<PanelState<ShareCandidates>>(LOADING);
+  readonly chosen = computed<ShareCandidate | null>(
     () =>
-      this.directoryError() ??
-      'The member and team lists need iam.members.read; type the id instead (the engine checks the person is an active member holding studio.read).',
+      this.candidates().data?.candidates.find((c) => c.principalId === this.principalId()) ?? null,
   );
+  readonly canShare = computed(() => this.candidates().data?.canShare === true);
+  private readonly searches = new Subject<void>();
+  private candidateSub: Subscription | null = null;
+  private readonly searchSub = this.searches
+    .pipe(debounceTime(300))
+    .subscribe(() => this.loadCandidates());
 
   readonly expiresUtc = computed(() => (this.expires() ? `${this.expires()}T23:59:59Z` : null));
   readonly problems = computed(() =>
@@ -309,22 +349,57 @@ export class ShareFormComponent implements OnInit {
   );
 
   ngOnInit(): void {
-    if (!this.auth.hasPermission('iam.members.read')) return;
-    this.iam.members().subscribe({
-      next: (m) => this.members.set(m),
-      error: () =>
-        this.directoryError.set('The member list could not be read; type the id instead.'),
-    });
-    this.iam.teams().subscribe({ next: (t) => this.teams.set(t), error: () => this.teams.set([]) });
+    this.loadCandidates();
+  }
+
+  ngOnDestroy(): void {
+    this.searchSub.unsubscribe();
+    this.candidateSub?.unsubscribe();
+  }
+
+  loadCandidates(): void {
+    this.candidateSub?.unsubscribe();
+    this.candidates.set(LOADING);
+    this.candidateSub = this.gov
+      .shareCandidates(this.studyId(), {
+        search: this.search(),
+        kind: this.principalType() === 'User' ? 'user' : 'team',
+        take: 20,
+      })
+      .subscribe({
+        next: (r) =>
+          this.candidates.set(
+            envelopeState(
+              r,
+              'Who you can share with could not be read.',
+              (d) => d.canShare && !d.candidates.length,
+            ),
+          ),
+        error: (e: unknown) =>
+          this.candidates.set(failureState(e, 'Who you can share with could not be read.')),
+      });
+  }
+
+  onSearch(v: string): void {
+    this.search.set(v);
+    this.searches.next();
+  }
+
+  /** Picks a candidate; an existing share's rights are preselected (sharing again changes that share). */
+  pick(c: ShareCandidate): void {
+    this.principalId.set(c.principalId);
+    if (c.alreadyShared)
+      this.rights.set(SHARE_RIGHTS.filter((r) => c.currentRights.includes(r) && !this.refusal(r)));
   }
 
   refusal(r: ShareRight): string | null {
-    return rightRefusal(this.policy(), r);
+    return candidateRightRefusal(this.policy(), this.candidates().data, r);
   }
 
   setPrincipalType(t: SharePrincipal): void {
     this.principalType.set(t);
     this.principalId.set(null);
+    this.loadCandidates();
   }
 
   setScope(s: ShareScope): void {
@@ -340,7 +415,7 @@ export class ShareFormComponent implements OnInit {
     this.touched.set(true);
     this.done.set(null);
     this.error.set(null);
-    if (this.problems().length || this.busy()) return;
+    if (this.problems().length || this.busy() || !this.canShare()) return;
     this.busy.set(true);
     const rights = this.rights().filter((r) => !this.refusal(r));
     this.gov
@@ -366,6 +441,7 @@ export class ShareFormComponent implements OnInit {
           this.rights.set([]);
           this.note.set('');
           this.shared.emit(res.data);
+          this.loadCandidates();
         },
         error: (e: unknown) => {
           this.busy.set(false);

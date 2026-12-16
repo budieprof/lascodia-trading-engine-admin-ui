@@ -396,6 +396,12 @@ export interface FeatureContract {
 }
 
 export interface FeatureDiagnostics {
+  /** W11c §5 timing against the warm inspector budget. */
+  timing?: StudioTiming | null;
+  /** W11c: the stored copy of this answer (read back with `GET inspections/{id}`); null when not stored. */
+  inspectionId?: number | null;
+  /** Echo of the request's draft version (a late answer for an older draft is dropped). */
+  draftVersion?: number | null;
   valid: boolean;
   diagnostics: StudyDiagnostic[];
   dataset: DatasetSummary | null;
@@ -411,6 +417,8 @@ export interface FeatureDiagnosticsRequest {
   fromUtc?: string | null;
   maxBars?: number | null;
   horizons?: number[] | null;
+  /** The editor's draft version, echoed back. */
+  draftVersion?: number | null;
 }
 
 // ── Mined features (GET mined-features, POST mined-features/{id}/copy-as-draft) ──
@@ -465,6 +473,19 @@ export interface CopiedMinedFeature {
   verifiedBars: number;
   maxRelativeError: number | null;
   provenance: StudyFeatureProvenance;
+  /** W11c: the saved draft after the copy, text-preserving (comments, commas, key order and layout kept). */
+  draftStudyJson: string;
+  draftFeatureSource: string;
+  /** True for a copy into an existing draft (only members were inserted). */
+  textPreserving: boolean;
+  /** Each insertion: step (1 = metadata, 2 = native element), offset in the text BEFORE that step, the inserted text. */
+  insertions: DraftTextInsertion[];
+}
+
+export interface DraftTextInsertion {
+  step: number;
+  offset: number;
+  text: string;
 }
 
 export interface CopyMinedFeatureRequest {
@@ -588,9 +609,35 @@ export interface TargetTrace {
   reason: string;
   finalObservationUtc: string | null;
   costs: TargetCostBreakdown | null;
+  /** W11c: the ATR at the decision — the barrier unit. */
+  atr?: number | null;
+  /** W11c: index of the bar that resolved the label in the trace's own bars, and its open time (null = unresolved). */
+  resolveIndex?: number | null;
+  resolveBarOpenUtc?: string | null;
+  /** W11c: every input the decision could read, with the instant it became available (none later than the decision). */
+  inputs?: TargetInputAvailability[];
+}
+
+/** Engine `TargetInputAvailability` (computed with the run's own point-in-time rules). */
+export interface TargetInputAvailability {
+  input: string;
+  /** `bar` | `feature` | `sideInput` | `context`. */
+  kind: string;
+  feed: string | null;
+  eventTimeUtc: string | null;
+  availableAtUtc: string | null;
+  ageMinutes: number | null;
+  /** `closed`, `value`, `na`, or the side-input / context state (`Value`, `NoFactYet`, `Stale`, `Fresh`, …). */
+  state: string;
+  value: number | null;
 }
 
 export interface TargetPreview {
+  /** W11c §5 timing (`StudioBudgets.PreviewRefreshMs`). */
+  timing?: StudioTiming | null;
+  /** W11c: the stored copy of this answer; null when not stored (e.g. over `InspectionMaxBytes`). */
+  inspectionId?: number | null;
+  draftVersion?: number | null;
   valid: boolean;
   diagnostics: StudyDiagnostic[];
   symbol: string | null;
@@ -612,6 +659,37 @@ export interface TargetPreviewRequest {
   /** Decisions to trace (engine default 100). */
   take?: number | null;
   maxPathBars?: number | null;
+  draftVersion?: number | null;
+}
+
+// ── Stored inspections (W11c: GET studies/{id}/inspections, GET inspections/{id}) ──
+
+export type InspectionKind = 'FeatureDiagnostics' | 'TargetPreview';
+
+export interface ResearchInspectionSummary {
+  id: number;
+  studyId: number;
+  kind: InspectionKind | string;
+  draftVersion: number | null;
+  symbol: string;
+  inputDigest: string;
+  dataDigest: string;
+  summary: string;
+  rowCount: number;
+  serverMilliseconds: number;
+  sizeBytes: number;
+  /** SHA-256 of the stored response (verified by the engine on every read). */
+  resultDigest: string;
+  createdBy: string;
+  createdAtUtc: string;
+  expiresAtUtc: string;
+}
+
+/** One stored answer: exactly one of the two is set, by `inspection.kind`. */
+export interface ResearchInspection {
+  inspection: ResearchInspectionSummary;
+  featureDiagnostics: FeatureDiagnostics | null;
+  targetPreview: TargetPreview | null;
 }
 
 // ── Ablation (run summary `ablations`) ───────────────────────────────────────

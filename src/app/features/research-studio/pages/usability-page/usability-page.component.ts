@@ -10,7 +10,6 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 import { AuthService } from '@core/auth/auth.service';
-import { appStorage } from '@core/storage/app-storage';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 
@@ -23,22 +22,16 @@ import {
   writeFailure,
   type PanelState,
 } from '../../model/panel-state';
-import {
-  elapsedText,
-  forgetSession,
-  pseudonymProblem,
-  readRememberedSessions,
-  rememberSession,
-  taskTone,
-  type RememberedSession,
-} from '../../model/ops-logic';
+import { elapsedText, pseudonymProblem, taskTone } from '../../model/ops-logic';
 import { StudioOpsApiService } from '../../services/studio-ops-api.service';
 import {
   USABILITY_MARKS,
   USABILITY_TASKS,
   type UsabilityMark,
   type UsabilitySessionReport,
+  type UsabilitySessionSummary,
 } from '../../types/ops.types';
+import type { PagedData } from '@core/api/api.types';
 
 const MARK_LABEL: Record<UsabilityMark, string> = {
   started: 'Started',
@@ -62,8 +55,8 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
  * Moderated T16 usability sessions (W10; engine `ResearchStudioUsability.cs`, protocol
  * `docs/research-studio/usability-protocol.md`): a moderator starts a session for a PSEUDONYMOUS participant, marks the
  * six protocol tasks (started / completed / mistake / assisted / abandoned, plus accessibility feedback) and reads the
- * report, whose task times come from the participant's own audit events or the marks. The engine has no list of
- * sessions: ids started in this browser are remembered (`appStorage`), and any report can be opened by id.
+ * report, whose task times come from the participant's own audit events or the marks. Sessions are listed by the engine
+ * (`GET usability/sessions`, paged, newest first; W11c) and any report can also be opened by id.
  */
 @Component({
   selector: 'app-usability-page',
@@ -185,44 +178,102 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
           Open
         </button>
       </div>
-      @if (remembered().length) {
+    </section>
+
+    <section class="panel" aria-labelledby="rs-us-list" data-testid="rs-us-sessions">
+      <div class="row">
+        <h3 id="rs-us-list">Sessions</h3>
+        <label class="col"
+          >Status
+          <select
+            class="input"
+            [ngModel]="listStatus()"
+            (ngModelChange)="listStatus.set($event); loadSessions(1)"
+            data-testid="rs-us-status"
+          >
+            <option value="">All</option>
+            <option value="open">Open</option>
+            <option value="ended">Ended</option>
+          </select>
+        </label>
+        <button type="button" class="btn btn-sm" (click)="loadSessions(listPage())">Refresh</button>
+      </div>
+      <app-rs-panel-state
+        [state]="sessions()"
+        emptyText="No usability session yet."
+        loadingText="Loading sessions…"
+        (retry)="loadSessions(listPage())"
+      />
+      @if (sessions().data?.data?.length) {
         <table class="tbl mt">
-          <caption>
-            Started in this browser
+          <caption class="sr-only">
+            Usability sessions, newest first
           </caption>
           <thead>
             <tr>
               <th scope="col">Session</th>
               <th scope="col">Participant</th>
+              <th scope="col">Status</th>
+              <th scope="col">Tasks completed</th>
+              <th scope="col">Marks</th>
+              <th scope="col">Mistakes</th>
               <th scope="col">Started</th>
               <th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
-            @for (s of remembered(); track s.id) {
-              <tr [class.ok]="s.id === sessionId()">
-                <th scope="row">#{{ s.id }}</th>
-                <td>{{ s.participant }}</td>
-                <td>{{ s.startedAtUtc | date: 'd MMM y, HH:mm' }}</td>
-                <td class="row">
-                  <button type="button" class="btn btn-sm" (click)="select(s.id)">Open</button>
+            @for (x of sessions().data!.data; track x.sessionId) {
+              <tr
+                [class.ok]="x.sessionId === sessionId()"
+                [attr.data-testid]="'rs-us-session-' + x.sessionId"
+              >
+                <th scope="row">#{{ x.sessionId }}</th>
+                <td>
+                  {{ x.participant }}
+                  @if (x.assistiveTechnology) {
+                    <span class="muted small">· {{ x.assistiveTechnology }}</span>
+                  }
+                </td>
+                <td>{{ x.status }}</td>
+                <td>{{ x.tasksMarkedCompleted }} / {{ tasks.length }}</td>
+                <td>{{ x.marks }}</td>
+                <td>{{ x.mistakes }}</td>
+                <td>{{ x.startedAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} · {{ x.startedBy }}</td>
+                <td>
                   <button
                     type="button"
                     class="btn btn-sm"
-                    (click)="forget(s.id)"
-                    [attr.aria-label]="'Forget session ' + s.id + ' in this browser'"
+                    (click)="select(x.sessionId)"
+                    [attr.aria-label]="'Open session ' + x.sessionId"
                   >
-                    Forget
+                    Open
                   </button>
                 </td>
               </tr>
             }
           </tbody>
         </table>
-      } @else {
-        <p class="muted small">
-          No session started in this browser. The engine keeps every session; open one by its id.
-        </p>
+        <nav class="row" aria-label="Pages of sessions">
+          <button
+            type="button"
+            class="btn btn-sm"
+            [disabled]="listPage() <= 1"
+            (click)="loadSessions(listPage() - 1)"
+          >
+            Previous
+          </button>
+          <span role="status" data-testid="rs-us-page"
+            >Page {{ listPage() }} of {{ pageCount() }} · {{ total() }} session(s)</span
+          >
+          <button
+            type="button"
+            class="btn btn-sm"
+            [disabled]="listPage() >= pageCount()"
+            (click)="loadSessions(listPage() + 1)"
+          >
+            Next
+          </button>
+        </nav>
       }
     </section>
 
@@ -421,7 +472,12 @@ export class UsabilityPageComponent implements OnInit {
   readonly starting = signal(false);
   readonly startError = signal<string | null>(null);
 
-  readonly remembered = signal<RememberedSession[]>([]);
+  readonly sessions = signal<PanelState<PagedData<UsabilitySessionSummary>>>(LOADING);
+  readonly listStatus = signal<'' | 'open' | 'ended'>('');
+  readonly listPage = signal(1);
+  readonly pageSize = 20;
+  readonly total = computed(() => this.sessions().data?.pager?.totalItemCount ?? 0);
+  readonly pageCount = computed(() => Math.max(1, Math.ceil(this.total() / this.pageSize)));
   readonly openId = signal<number | null>(null);
   readonly sessionId = signal<number | null>(null);
   readonly report = signal<PanelState<UsabilitySessionReport>>(IDLE);
@@ -433,7 +489,26 @@ export class UsabilityPageComponent implements OnInit {
   readonly markStatus = signal('');
 
   ngOnInit(): void {
-    this.remembered.set(readRememberedSessions(appStorage));
+    this.loadSessions(1);
+  }
+
+  loadSessions(page: number): void {
+    this.listPage.set(page);
+    this.sessions.set(LOADING);
+    this.api
+      .usabilitySessions({
+        status: this.listStatus() || null,
+        currentPage: page,
+        itemCountPerPage: this.pageSize,
+      })
+      .subscribe({
+        next: (r) =>
+          this.sessions.set(
+            envelopeState(r, 'The sessions could not be read.', (d) => !d.data?.length),
+          ),
+        error: (e: unknown) =>
+          this.sessions.set(failureState(e, 'The sessions could not be read.')),
+      });
   }
 
   start(): void {
@@ -455,13 +530,7 @@ export class UsabilityPageComponent implements OnInit {
             this.startError.set(r.message ?? 'The session was not started.');
             return;
           }
-          this.remembered.set(
-            rememberSession(appStorage, {
-              id: r.data,
-              participant,
-              startedAtUtc: new Date().toISOString(),
-            }),
-          );
+          this.loadSessions(1);
           this.participant.set('');
           this.actor.set('');
           this.assistive.set('');
@@ -484,14 +553,6 @@ export class UsabilityPageComponent implements OnInit {
     this.sessionId.set(id);
     this.markStatus.set('');
     this.loadReport();
-  }
-
-  forget(id: number): void {
-    this.remembered.set(forgetSession(appStorage, id));
-    if (this.sessionId() === id) {
-      this.sessionId.set(null);
-      this.report.set(IDLE);
-    }
   }
 
   loadReport(): void {

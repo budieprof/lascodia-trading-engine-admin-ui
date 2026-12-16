@@ -261,12 +261,7 @@ interface Engine {
    * W11: answers for the W3–W10 routes a test needs (checked before the W7 routes). Return undefined to fall through.
    * `status`/`headers` let a test send e.g. the retryable `-429` with `Retry-After`.
    */
-  extra?: (r: {
-    path: string;
-    method: string;
-    body: unknown;
-    url: URL;
-  }) =>
+  extra?: (r: { path: string; method: string; body: unknown; url: URL }) =>
     | {
         json?: unknown;
         status?: number;
@@ -798,7 +793,10 @@ test('bar inspector: a bar from the table, keyboard stepping, prediction vs nega
   await insp.getByRole('button', { name: 'Next bar' }).click();
   await expect(insp).toContainText('Negative prediction');
   await expect(insp).toContainText('not missing data');
-  await expect(insp.getByRole('columnheader', { name: 'Available (UTC)' })).toBeVisible();
+  // W11c: input availability comes only from the engine trace; this engine answers none, so the inspector says the
+  // trace is unavailable and never reconstructs it in the browser.
+  await expect(insp.getByTestId('rs-insp-trace-source')).toBeVisible();
+  await expect(insp).not.toContainText(/reconstructed/i);
   // Keyboard on the chart.
   const chart = page.getByRole('group', { name: 'Target chart: price, outcomes and features' });
   await chart.focus();
@@ -1679,8 +1677,40 @@ test('W8 sharing: the owner shares with rights and revokes through a reason; a p
             },
           ]),
         };
-      if (path === '/proposals/31/accept') return { json: ok(903, 'Accepted') };
-      if (path.startsWith('/iam/')) return undefined;
+      if (path === '/studies/7/share-candidates')
+        return {
+          json: ok({
+            canShare: true,
+            refusal: null,
+            grantableRights: ['Source', 'Predictions', 'LicensedInputs'],
+            withheldRights: ['Weights'],
+            candidates: [
+              {
+                principalType: 'User',
+                principalId: 2,
+                name: 'Bo Lind',
+                username: 'bo',
+                members: null,
+                alreadyShared: false,
+                currentRights: [],
+              },
+            ],
+          }),
+        };
+      if (path === '/proposals/31/accept')
+        return {
+          json: ok({
+            proposalId: 31,
+            outcome: 'RunQueued',
+            revisionId: 903,
+            revisionNumber: 3,
+            revisionExisted: false,
+            runId: 42,
+            runRefusal: null,
+            runRefusalCode: null,
+            proposalVersion: 2,
+          }),
+        };
       return undefined;
     },
   });
@@ -1688,10 +1718,8 @@ test('W8 sharing: the owner shares with rights and revokes through a reason; a p
   const form = page.getByTestId('rs-share-form');
   await expect(form).toBeVisible({ timeout: 20_000 });
   await expect(form.getByTestId('rs-share-right-Weights')).toBeDisabled();
-  const principal = form.getByTestId('rs-share-principal');
-  if ((await principal.evaluate((el) => el.tagName)) === 'SELECT')
-    await principal.selectOption({ index: 1 });
-  else await principal.fill('2');
+  // W11c: recipients come from the engine's share candidates (active members holding studio.read, never the owner).
+  await form.getByTestId('rs-share-cand-2').locator('input').check();
   await form.getByTestId('rs-share-right-Source').check();
   await form.getByTestId('rs-share-submit').click();
   await expect(page.getByTestId('rs-share-15')).toBeVisible();
@@ -1719,6 +1747,14 @@ test('W8 sharing: the owner shares with rights and revokes through a reason; a p
     .toMatchObject({
       expectedVersion: 1,
     });
+  // The typed acceptance names the queued run: Runs & results opens it, no re-read of the proposal needed.
+  await expect(page.getByRole('tab', { name: 'Runs & results' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  expect(
+    engine.calls.find((c) => c.path === '/studies/7/shares' && c.method === 'POST')?.body,
+  ).toMatchObject({ principalType: 'User', principalId: 2 });
 });
 
 test('W8 recipients are read-only; export names withheld parts; the PDF report keeps its SHA-256', async ({
@@ -1992,6 +2028,34 @@ test('W10 usability: a moderator starts a session, marks a task and reads the re
 }) => {
   const engine = await mockStudio(page, {
     extra: ({ path, method }) => {
+      if (path === '/usability/sessions' && method === 'GET')
+        return {
+          json: ok({
+            pager: {
+              totalItemCount: 1,
+              currentPage: 1,
+              itemCountPerPage: 20,
+              pageNo: 1,
+              pageSize: 20,
+              filter: null,
+            },
+            data: [
+              {
+                sessionId: 69,
+                protocol: 't16/v1',
+                participant: 'p-06',
+                assistiveTechnology: null,
+                startedBy: 'mod',
+                startedAtUtc: '2026-12-14T10:00:00Z',
+                endedAtUtc: '2026-12-14T11:00:00Z',
+                status: 'ended',
+                marks: 12,
+                mistakes: 1,
+                tasksMarkedCompleted: 6,
+              },
+            ],
+          }),
+        };
       if (path === '/usability/sessions' && method === 'POST')
         return { json: ok(70, 'Session started') };
       if (path === '/usability/sessions/70/marks') return { json: ok(1, 'Marked') };
@@ -2030,7 +2094,9 @@ test('W10 usability: a moderator starts a session, marks a task and reads the re
     },
   });
   await page.goto('/research-studio/usability');
-  await page.getByTestId('rs-us-participant').fill('p-07', { timeout: 20_000 });
+  // W11c: past sessions come from the engine (nothing is remembered in the browser).
+  await expect(page.getByTestId('rs-us-session-69')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('rs-us-participant').fill('p-07');
   await page.getByTestId('rs-us-start').click();
   await expect(page.getByTestId('rs-us-marking')).toBeVisible();
   await page.getByTestId('rs-us-mark-started').first().click();
@@ -2042,4 +2108,152 @@ test('W10 usability: a moderator starts a session, marks a task and reads the re
   await expect(page.getByTestId('rs-us-report')).toContainText(
     'Create a study from the starter template',
   );
+});
+
+test('W11c bar inspector: ATR, resolution bar and per-input availability come from the engine trace', async ({
+  page,
+}) => {
+  const decision = new Date(Date.parse('2020-03-02T00:00:00Z') + 31 * 3_600_000).toISOString();
+  const engine = await mockStudio(page, {
+    extra: ({ path }) => {
+      if (path !== '/studies/7/target-preview') return undefined;
+      return {
+        json: ok({
+          valid: true,
+          diagnostics: [],
+          symbol: 'EURUSD',
+          taskType: 'binary',
+          classMap: null,
+          labels: null,
+          rows: [
+            {
+              decisionIndex: 30,
+              anchorUtc: decision,
+              earliestEntryUtc: new Date(Date.parse(decision) + 3_600_000).toISOString(),
+              entryPrice: 1.1012,
+              profitBarrier: 1.1052,
+              stopBarrier: 1.0992,
+              eventLevel: null,
+              expiryUtc: null,
+              path: [],
+              outcome: 'Profit',
+              label: 1,
+              className: null,
+              value: null,
+              netR: 2,
+              reason: 'profit barrier touched first',
+              finalObservationUtc: new Date(Date.parse(decision) + 4 * 3_600_000).toISOString(),
+              costs: null,
+              atr: 0.002,
+              resolveIndex: 33,
+              resolveBarOpenUtc: new Date(Date.parse(decision) + 3 * 3_600_000).toISOString(),
+              inputs: [
+                {
+                  input: 'momentum',
+                  kind: 'feature',
+                  feed: 'mt5:ea',
+                  eventTimeUtc: decision,
+                  availableAtUtc: decision,
+                  ageMinutes: 0,
+                  state: 'value',
+                  value: 0.001,
+                },
+              ],
+            },
+          ],
+          separation: null,
+          costs: null,
+          truncated: false,
+          note: 'n',
+          timing: null,
+          inspectionId: 5,
+          draftVersion: 3,
+        }),
+      };
+    },
+  });
+  await openStudy(page, 'results');
+  await page.getByRole('button', { name: 'Inspect bar' }).first().click();
+  const insp = page.getByRole('region', { name: /^Bar / });
+  await expect(insp).toBeVisible({ timeout: 10_000 });
+  await expect(insp.getByTestId('rs-insp-trace-source')).toContainText(/Engine trace/i, {
+    timeout: 10_000,
+  });
+  await expect(insp.getByTestId('rs-insp-atr')).toContainText('0.002');
+  await expect(insp.getByTestId('rs-insp-inputs')).toContainText('momentum');
+  await expect(insp).not.toContainText(/reconstructed/i);
+  const trace = engine.calls.find((c) => c.path === '/studies/7/target-preview')?.body as {
+    take: number;
+    draftVersion: number;
+  };
+  expect(trace).toMatchObject({ take: 1, draftVersion: 3 });
+});
+
+const INSPECTION_SUMMARY = {
+  id: 5,
+  studyId: 7,
+  kind: 'TargetPreview',
+  draftVersion: 3,
+  symbol: 'EURUSD',
+  inputDigest: 'in',
+  dataDigest: 'data',
+  summary: '1 decision traced',
+  rowCount: 1,
+  serverMilliseconds: 120,
+  sizeBytes: 900,
+  resultDigest: 'ab'.repeat(32),
+  createdBy: 'e2e',
+  createdAtUtc: '2026-12-15T10:00:00Z',
+  expiresAtUtc: '2027-01-14T10:00:00Z',
+};
+
+test('W11c feature studio: past inspections are read back from the engine', async ({ page }) => {
+  const engine = await mockStudio(page, {
+    extra: ({ path }) => {
+      if (path === '/studies/7/inspections')
+        return {
+          json: ok({
+            pager: {
+              totalItemCount: 1,
+              currentPage: 1,
+              itemCountPerPage: 10,
+              pageNo: 1,
+              pageSize: 10,
+              filter: null,
+            },
+            data: [INSPECTION_SUMMARY],
+          }),
+        };
+      if (path === '/inspections/5')
+        return {
+          json: ok({
+            inspection: INSPECTION_SUMMARY,
+            featureDiagnostics: null,
+            targetPreview: {
+              valid: true,
+              diagnostics: [],
+              symbol: 'EURUSD',
+              taskType: 'binary',
+              classMap: null,
+              labels: null,
+              rows: [],
+              separation: null,
+              costs: null,
+              truncated: false,
+              note: 'stored',
+              timing: null,
+              inspectionId: 5,
+              draftVersion: 3,
+            },
+          }),
+        };
+      return undefined;
+    },
+  });
+  await openStudy(page, 'featureStudio');
+  await page.getByTestId('rs-fs-inspections').click({ timeout: 20_000 });
+  await expect(page.getByTestId('rs-ins-table')).toBeVisible();
+  await page.getByTestId('rs-ins-open-5').click();
+  await expect(page.getByTestId('rs-ins-detail')).toBeVisible();
+  expect(engine.calls.some((c) => c.path === '/inspections/5')).toBe(true);
 });

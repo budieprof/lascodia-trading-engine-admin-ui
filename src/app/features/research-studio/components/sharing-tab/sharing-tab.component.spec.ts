@@ -95,6 +95,48 @@ const PROPOSAL = {
   proposedFeatureSource: null,
 };
 
+const LIMITS = {
+  experimentsEnabled: true,
+  proposalExpiryHours: 72,
+  maxOpenProposalsPerStudy: 5,
+  minTrialBudget: 1,
+  maxTrialBudget: 16,
+  minComputeBudgetSeconds: 60,
+  maxComputeBudgetSeconds: 3600,
+  minScheduleCadenceHours: 6,
+  maxScheduleCadenceHours: 720,
+  minScheduleFirings: 1,
+  maxScheduleFirings: 30,
+  maxScheduleTotalTrialBudget: 200,
+  maxScheduleLifetimeDays: 90,
+  scheduleGenerators: ['rollForward', 'rerun'],
+  workerPollSeconds: 30,
+};
+const CAPS = {
+  schemaVersion: 1,
+  learners: [],
+  timeframes: [],
+  targetTypes: [],
+  experimentLimits: LIMITS,
+};
+const CANDIDATES = {
+  canShare: true,
+  refusal: null,
+  grantableRights: ['Source', 'Predictions', 'LicensedInputs'],
+  withheldRights: ['Weights'],
+  candidates: [
+    {
+      principalType: 'User',
+      principalId: 2,
+      name: 'Bo',
+      username: 'bo',
+      members: null,
+      alreadyShared: false,
+      currentRights: [],
+    },
+  ],
+};
+
 function study(
   access: Partial<NonNullable<ResearchStudyDetail['access']>>,
   extra: Partial<ResearchStudyDetail> = {},
@@ -191,6 +233,8 @@ describe('SharingTabComponent (W8 sharing, visibility and experiments)', () => {
   }
   async function ownerReady(shares: unknown[] = [SHARE], proposals: unknown[] = []): Promise<void> {
     answer('/data-policy', ok(POLICY));
+    answer('/capabilities', ok(CAPS));
+    answer('/studies/7/share-candidates', ok(CANDIDATES));
     answer('/studies/7/shares', ok(shares));
     answer('/quarantines', ok([]));
     answer('/studies/7/proposals', ok(proposals));
@@ -216,7 +260,8 @@ describe('SharingTabComponent (W8 sharing, visibility and experiments)', () => {
     setup(study({}), false, 'studio.read', 'studio.share');
     await ownerReady([]);
     expect(q('rs-shares')!.querySelector('[data-testid="rs-panel-empty"]')).not.toBeNull();
-    type('rs-share-principal', '2');
+    (q('rs-share-cand-2')!.querySelector('input') as HTMLInputElement).click();
+    await render();
     const source = q('rs-share-right-Source') as HTMLInputElement;
     source.checked = true;
     source.dispatchEvent(new Event('change'));
@@ -235,6 +280,7 @@ describe('SharingTabComponent (W8 sharing, visibility and experiments)', () => {
     });
     post.flush(ok(15, 'Shared'));
     await render();
+    answer('/studies/7/share-candidates', ok(CANDIDATES));
     answer('/studies/7/shares', ok([SHARE]));
     await render();
     expect(q('rs-share-15')).not.toBeNull();
@@ -271,6 +317,7 @@ describe('SharingTabComponent (W8 sharing, visibility and experiments)', () => {
       'studio.propose',
     );
     answer('/data-policy', ok(POLICY));
+    answer('/capabilities', ok(CAPS));
     answer('/quarantines', ok([]));
     answer('/studies/7/proposals', ok([PROPOSAL]));
     answer('/studies/7/schedules', ok([]));
@@ -287,6 +334,8 @@ describe('SharingTabComponent (W8 sharing, visibility and experiments)', () => {
   it('forbidden and not-found reads are their own states, never empty', async () => {
     setup(study({}), false, 'studio.read', 'studio.share');
     answer('/data-policy', ok(POLICY));
+    answer('/capabilities', ok(CAPS));
+    answer('/studies/7/share-candidates', ok(CANDIDATES));
     answer(
       '/studies/7/shares',
       { data: null, status: false, message: 'Forbidden', responseCode: '-403' },
@@ -308,11 +357,9 @@ describe('SharingTabComponent (W8 sharing, visibility and experiments)', () => {
     expect(q('rs-shares')!.querySelector('[data-testid="rs-panel-empty"]')).toBeNull();
   });
 
-  it('accepts a proposal card with its edit token and opens the queued run', async () => {
-    setup(study({}), false, 'studio.read', 'studio.share', 'studio.edit', 'studio.run');
-    await ownerReady([], [PROPOSAL]);
-    let opened: { runId: number } | null = null;
-    fixture.componentInstance.openRun.subscribe((e) => (opened = e));
+  async function acceptWith(acceptance: unknown): Promise<{ opened: { runId: number } | null }> {
+    const out = { opened: null as { runId: number } | null };
+    fixture.componentInstance.openRun.subscribe((e) => (out.opened = e));
     (q('rs-proposal-accept-31') as HTMLButtonElement).click();
     await render();
     const confirm = Array.from(
@@ -322,14 +369,74 @@ describe('SharingTabComponent (W8 sharing, visibility and experiments)', () => {
     confirm.click();
     const acc = http.expectOne(`${BASE}/proposals/31/accept`);
     expect(acc.request.body).toEqual({ expectedVersion: 1, note: null, queueRun: true });
-    acc.flush(ok(77, 'Accepted; run #77 queued'));
+    acc.flush(ok(acceptance, 'Accepted'));
     await render();
-    answer(
-      '/studies/7/proposals',
-      ok([{ ...PROPOSAL, status: 'Accepted', runId: 77, revisionId: 903 }]),
+    answer('/studies/7/proposals', ok([{ ...PROPOSAL, status: 'Accepted' }]));
+    await render();
+    return out;
+  }
+
+  it('accepts a proposal card with its edit token; RunQueued opens the run from the acceptance (no re-read needed)', async () => {
+    setup(study({}), false, 'studio.read', 'studio.share', 'studio.edit', 'studio.run');
+    await ownerReady([], [PROPOSAL]);
+    const r = await acceptWith({
+      proposalId: 31,
+      outcome: 'RunQueued',
+      revisionId: 903,
+      revisionNumber: 2,
+      revisionExisted: false,
+      runId: 77,
+      runRefusal: null,
+      runRefusalCode: null,
+      proposalVersion: 2,
+    });
+    expect(r.opened).toEqual({ runId: 77 });
+    expect(q('rs-proposal-message')!.textContent).toContain('revision 2 frozen and run #77 queued');
+  });
+
+  it('RunNotQueued says the revision was frozen and why the run was refused, and opens nothing', async () => {
+    setup(study({}), false, 'studio.read', 'studio.share', 'studio.edit', 'studio.run');
+    await ownerReady([], [PROPOSAL]);
+    const r = await acceptWith({
+      proposalId: 31,
+      outcome: 'RunNotQueued',
+      revisionId: 903,
+      revisionNumber: 2,
+      revisionExisted: true,
+      runId: null,
+      runRefusal: 'Studio admissions are paused',
+      runRefusalCode: '-429',
+      proposalVersion: 2,
+    });
+    expect(r.opened).toBeNull();
+    const m = q('rs-proposal-message')!;
+    expect(m.className).toContain('err');
+    expect(m.textContent).toContain('the run was not queued — Studio admissions are paused (-429)');
+    expect(m.textContent).toContain('reused');
+  });
+
+  it('the proposal form shows and enforces the engine’s experiment limits', async () => {
+    setup(
+      study({}),
+      false,
+      'studio.read',
+      'studio.share',
+      'studio.edit',
+      'studio.run',
+      'studio.propose',
     );
+    await ownerReady([], []);
+    (q('rs-propose-open') as HTMLButtonElement).click();
     await render();
-    expect(opened).toEqual({ runId: 77 });
-    expect(el.textContent).toContain('Accepted; run #77 queued');
+    expect(q('rs-propose-limits')!.textContent).toContain('Trials 1–16');
+    type('rs-propose-reason', 'Try a longer horizon');
+    const trials = el.querySelector<HTMLInputElement>('input[name="ptb"]')!;
+    trials.value = '40';
+    trials.dispatchEvent(new Event('input'));
+    await render();
+    (q('rs-propose-submit') as HTMLButtonElement).click();
+    await render();
+    expect(el.textContent).toContain('The trial budget must be 1–16.');
+    http.expectNone(`${BASE}/studies/7/proposals`);
   });
 });

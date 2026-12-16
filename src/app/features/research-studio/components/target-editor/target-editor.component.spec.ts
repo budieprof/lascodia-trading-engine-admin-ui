@@ -248,12 +248,46 @@ describe('TargetEditorComponent (W4 targets)', () => {
     await stageHorizon('48');
     (q('rs-te-preview') as HTMLButtonElement).click();
     const post = req('/studies/7/target-preview', 'POST');
-    const body = post.request.body as { studyJson: string; take: number };
+    const body = post.request.body as { studyJson: string; take: number; draftVersion: number };
     expect(body.studyJson).toMatch(/"horizonBars":\s*48/);
     expect(body.take).toBe(20);
-    post.flush(ok(PREVIEW));
+    expect(body.draftVersion).toBe(3);
+    post.flush(
+      ok({
+        ...PREVIEW,
+        draftVersion: 3,
+        timing: {
+          serverMilliseconds: 900,
+          budgetMilliseconds: 250,
+          overBudget: true,
+          ifOverBudget: 'asynchronousPreview',
+          traceId: 't1',
+        },
+        rows: [
+          {
+            ...PREVIEW.rows[0],
+            atr: 0.0021,
+            resolveIndex: 3,
+            resolveBarOpenUtc: '2020-03-03T10:00:00Z',
+            inputs: [],
+          },
+        ],
+      }),
+    );
     await render();
     expect(q('rs-te-rows')!.textContent).toContain('Profit');
+    expect(q('rs-te-rows')!.textContent).toContain('0.002100');
+    expect(q('rs-te-over-budget')!.textContent).toContain('900 ms against a 250 ms budget');
+  });
+
+  it('drops a late preview answer for an older draft', async () => {
+    setup();
+    req('/target-catalog').flush(ok(CATALOG));
+    await render();
+    (q('rs-te-preview') as HTMLButtonElement).click();
+    req('/studies/7/target-preview', 'POST').flush(ok({ ...PREVIEW, draftVersion: 2 }));
+    await render();
+    expect(q('rs-te-rows')).toBeNull();
   });
 
   it('is read-only for a share recipient: no apply, save or edit', async () => {

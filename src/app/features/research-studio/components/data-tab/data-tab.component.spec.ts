@@ -326,23 +326,57 @@ describe('DataTabComponent (W3 data & costs)', () => {
     expect(q('rs-panel-disabled')!.textContent).toContain('disabled by a platform operator');
   });
 
-  it('reads the selected run’s dataset: identity, coverage and correction notices', async () => {
-    setup({ runs: [run(41)] });
+  it('reads the selected run’s dataset: identity, coverage and correction notices — no per-run read', async () => {
+    setup({
+      runs: [
+        {
+          ...run(41),
+          listSummary: {
+            taskType: 'binary',
+            trials: 2,
+            bestTrialKey: 'a/b',
+            bestTrialId: 9,
+            bestBrierSkill: 0.02,
+            bestPooledBrier: 0.2,
+            usableRowsCommon: 100,
+            labelledRows: 90,
+            eventRate: 0.4,
+            comparisons: 1,
+            warnings: 0,
+            dataKey: 'datakey0123456789',
+            streams: [
+              {
+                symbol: 'EURUSD',
+                barsContentHash: 'barshash0123456789',
+                inputsDigest: 'inputs0123456789',
+              },
+            ],
+            ablations: [],
+            ablationVariantSets: [],
+            estimatedSeconds: null,
+            wallSeconds: null,
+            cpuSeconds: null,
+            peakWorkingSetMb: null,
+          },
+        },
+      ],
+    });
     req('/data-sources').flush(ok(SOURCES));
     catalog();
-    req('/runs/41').flush(ok(run(41)));
     req('/runs/41/dataset').flush(ok({ runId: 41, snapshots: [SNAPSHOT], sideInputs: [] }));
     req('/runs/41/cost-scenarios').flush(ok([]));
     await render();
     expect(q('rs-run-dataset')!.textContent).toContain('EURUSD H1');
     expect(q('rs-rd-corrections')!.textContent).toContain('candle content changed');
+    // W11c: the runs list's listSummary carries the stream keys; GET runs/{id} is never read.
+    expect(q('rs-rd-stream-keys')!.textContent).toContain('barshash01234567');
+    http.expectNone((r) => r.url.endsWith('/runs/41'));
   });
 
   it('replays an ad-hoc cost scenario over the stored scores and lists the result', async () => {
     setup({ runs: [run(41)] });
     req('/data-sources').flush(ok(SOURCES));
     catalog();
-    req('/runs/41').flush(ok(run(41)));
     req('/runs/41/dataset').flush(ok({ runId: 41, snapshots: [], sideInputs: [] }));
     req('/runs/41/cost-scenarios').flush(ok([]));
     await render();
@@ -372,7 +406,6 @@ describe('DataTabComponent (W3 data & costs)', () => {
     setup({ runs: [run(41)] });
     req('/data-sources').flush(ok(SOURCES));
     catalog();
-    req('/runs/41').flush(ok(run(41)));
     req('/runs/41/dataset').flush(ok({ runId: 41, snapshots: [], sideInputs: [] }));
     req('/runs/41/cost-scenarios').flush(ok([]));
     await render();
@@ -401,7 +434,6 @@ describe('DataTabComponent (W3 data & costs)', () => {
     setup({ runs: [run(41)], permissions: ['studio.read'] });
     req('/data-sources').flush(ok(SOURCES));
     catalog();
-    req('/runs/41').flush(ok(run(41)));
     req('/runs/41/dataset').flush(ok({ runId: 41, snapshots: [], sideInputs: [] }));
     req('/runs/41/cost-scenarios').flush(ok([]));
     await render();
@@ -425,7 +457,6 @@ describe('DataTabComponent (W3 data & costs)', () => {
     });
     req('/data-sources').flush(ok(SOURCES));
     catalog();
-    req('/runs/41').flush(ok(run(41)));
     req('/runs/41/dataset').flush(ok({ runId: 41, snapshots: [], sideInputs: [] }));
     req('/runs/41/cost-scenarios').flush(ok([]));
     await render();

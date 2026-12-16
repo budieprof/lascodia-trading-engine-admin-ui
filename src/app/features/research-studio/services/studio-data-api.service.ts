@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 
 import { ApiService } from '@core/api/api.service';
-import type { ResponseData } from '@core/api/api.types';
+import type { PagedData, ResponseData } from '@core/api/api.types';
 
 import type {
   CopiedMinedFeature,
@@ -10,8 +10,11 @@ import type {
   CostScenarioReplay,
   FeatureDiagnostics,
   FeatureDiagnosticsRequest,
+  InspectionKind,
   MinedFeature,
   MinedFeatureQuery,
+  ResearchInspection,
+  ResearchInspectionSummary,
   RunDataset,
   StudyCostScenario,
   StudyDataSources,
@@ -74,6 +77,7 @@ export class StudioDataApiService {
     if (body.fromUtc) payload['fromUtc'] = body.fromUtc;
     if (body.maxBars != null) payload['maxBars'] = body.maxBars;
     if (body.horizons?.length) payload['horizons'] = body.horizons;
+    if (body.draftVersion != null) payload['draftVersion'] = body.draftVersion;
     return this.api.post(`${BASE}/studies/${studyId}/feature-diagnostics`, payload, {
       silent: true,
     });
@@ -96,6 +100,22 @@ export class StudioDataApiService {
     });
   }
 
+  /** W11c: the study's stored diagnostics and target previews (summaries, newest first; no bytes). */
+  inspections(
+    studyId: number,
+    q: { kind?: InspectionKind | null; currentPage?: number; itemCountPerPage?: number } = {},
+  ): Observable<ResponseData<PagedData<ResearchInspectionSummary>>> {
+    return this.api.get(
+      `${BASE}/studies/${studyId}/inspections${query({ kind: q.kind, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
+      { silent: true },
+    );
+  }
+
+  /** W11c: one stored answer, SHA-256 verified by the engine (a mismatch is refused). */
+  inspection(id: number): Observable<ResponseData<ResearchInspection>> {
+    return this.api.get(`${BASE}/inspections/${id}`, { silent: true });
+  }
+
   targetCatalog(): Observable<ResponseData<TargetCatalog>> {
     return this.api.get(`${BASE}/target-catalog`, { silent: true });
   }
@@ -112,6 +132,7 @@ export class StudioDataApiService {
     if (body.fromUtc) payload['fromUtc'] = body.fromUtc;
     if (body.take != null) payload['take'] = body.take;
     if (body.maxPathBars != null) payload['maxPathBars'] = body.maxPathBars;
+    if (body.draftVersion != null) payload['draftVersion'] = body.draftVersion;
     return this.api.post(`${BASE}/studies/${studyId}/target-preview`, payload, { silent: true });
   }
 

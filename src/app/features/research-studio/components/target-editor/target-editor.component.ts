@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe, KeyValuePipe } from '@angular/common';
+import { KeyValuePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
 
@@ -17,6 +17,8 @@ import { AuthService } from '@core/auth/auth.service';
 
 import type { VisualEdit } from '../visual-editor/visual-editor.component';
 import { PanelStateComponent } from '../panel-state/panel-state.component';
+import { TargetPreviewViewComponent } from '../target-preview-view/target-preview-view.component';
+import { isLateAnswer } from '../../model/target-trace';
 import {
   IDLE,
   LOADING,
@@ -50,7 +52,6 @@ import type {
   StudyTargetDoc,
   TargetCatalog,
   TargetPreview,
-  TargetTrace,
   TaskType,
 } from '../../types/data.types';
 
@@ -66,7 +67,7 @@ import type {
   selector: 'app-rs-target-editor',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, KeyValuePipe, FormsModule, PanelStateComponent],
+  imports: [KeyValuePipe, FormsModule, PanelStateComponent, TargetPreviewViewComponent],
   template: `
     <section class="panel" aria-labelledby="rs-te-title" data-testid="rs-target-editor">
       <header class="panel__head">
@@ -445,154 +446,7 @@ import type {
         (retry)="runPreview()"
       />
       @if (preview().data; as p) {
-        @if (p.diagnostics.length) {
-          <ul class="small" [class.problems]="!p.valid">
-            @for (d of p.diagnostics; track $index) {
-              <li>{{ d.severity }} · {{ d.path }} — {{ d.message }}</li>
-            }
-          </ul>
-        }
-        <p class="small">
-          {{ p.symbol ?? '' }} · task {{ p.taskType }}
-          @if (p.classMap) {
-            · classes 0 = {{ p.classMap['0'] }}, 1 = {{ p.classMap['1'] }}
-          }
-          @if (p.labels; as l) {
-            · {{ l.labelled }} labelled · event rate {{ pct(l.eventRate) }} · mean net
-            {{ signed(l.meanNetR, 3) }}R
-          }
-          @if (p.truncated) {
-            · window capped
-          }
-        </p>
-        <p class="note">{{ p.note }}</p>
-        @if (p.rows.length) {
-          <div class="tbl-wrap">
-            <table class="tbl" data-testid="rs-te-rows">
-              <caption>
-                {{
-                  p.rows.length
-                }}
-                decision(s) as the engine labels them (select one for its path)
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Decision (UTC)</th>
-                  <th scope="col">Entry</th>
-                  <th scope="col">Profit</th>
-                  <th scope="col">Stop</th>
-                  <th scope="col">Expiry</th>
-                  <th scope="col">Outcome</th>
-                  <th scope="col">Label / class</th>
-                  <th scope="col">Value</th>
-                  <th scope="col">Net R</th>
-                  <th scope="col">Final observation</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of p.rows; track r.decisionIndex) {
-                  <tr [class.sel]="selectedRow()?.decisionIndex === r.decisionIndex">
-                    <th scope="row">
-                      <button
-                        type="button"
-                        class="link"
-                        (click)="selectRow(r)"
-                        [attr.aria-pressed]="selectedRow()?.decisionIndex === r.decisionIndex"
-                      >
-                        {{ r.anchorUtc | date: 'd MMM y HH:mm' : 'UTC' }}
-                      </button>
-                    </th>
-                    <td>{{ fmt(r.entryPrice, 5) }}</td>
-                    <td>{{ fmt(r.profitBarrier, 5) }}</td>
-                    <td>{{ fmt(r.stopBarrier, 5) }}</td>
-                    <td>{{ r.expiryUtc | date: 'd MMM HH:mm' : 'UTC' }}</td>
-                    <td>{{ r.outcome }}</td>
-                    <td>
-                      {{ r.label ?? '—' }}
-                      @if (r.className) {
-                        ({{ r.className }})
-                      }
-                    </td>
-                    <td>{{ fmt(r.value, 4) }}</td>
-                    <td>{{ signed(r.netR, 3) }}</td>
-                    <td>{{ r.finalObservationUtc | date: 'd MMM HH:mm' : 'UTC' }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        }
-        @if (selectedRow(); as r) {
-          <article class="item" aria-label="Selected decision" data-testid="rs-te-row-detail">
-            <h5>{{ r.anchorUtc | date: 'd MMM y HH:mm' : 'UTC' }} — {{ r.outcome }}</h5>
-            <p class="small">{{ r.reason }}</p>
-            <p class="small">
-              Earliest entry {{ r.earliestEntryUtc | date: 'd MMM HH:mm' : 'UTC' }} at
-              {{ fmt(r.entryPrice, 5) }}
-              @if (r.eventLevel !== null) {
-                · event level {{ fmt(r.eventLevel, 5) }}
-              }
-              @if (r.costs; as c) {
-                · costs (R): spread {{ fmt(c.entrySpread, 4) }}, slippage {{ fmt(c.slippage, 4) }},
-                commission {{ fmt(c.commission, 4) }}, financing {{ fmt(c.financing, 4) }}
-              }
-            </p>
-            @if (r.path.length) {
-              <table class="tbl">
-                <caption>
-                  Price path ({{
-                    r.path.length
-                  }}
-                  bar(s))
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Bar (UTC)</th>
-                    <th scope="col">Open</th>
-                    <th scope="col">High</th>
-                    <th scope="col">Low</th>
-                    <th scope="col">Close</th>
-                    <th scope="col">Exit high</th>
-                    <th scope="col">Exit low</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (b of r.path; track b.openTimeUtc) {
-                    <tr>
-                      <th scope="row">{{ b.openTimeUtc | date: 'd MMM HH:mm' : 'UTC' }}</th>
-                      <td>{{ fmt(b.open, 5) }}</td>
-                      <td>{{ fmt(b.high, 5) }}</td>
-                      <td>{{ fmt(b.low, 5) }}</td>
-                      <td>{{ fmt(b.close, 5) }}</td>
-                      <td>{{ fmt(b.exitHigh, 5) }}</td>
-                      <td>{{ fmt(b.exitLow, 5) }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            }
-          </article>
-        }
-        @if (p.separation; as s) {
-          <details class="item">
-            <summary>
-              Separation proof: the target reads {{ s.targetReads.join(', ') }}; feature inputs it
-              reads: {{ s.intersection.length ? s.intersection.join(', ') : 'none' }}
-            </summary>
-            <p class="small">
-              Future operators {{ s.futureOperators.join(', ') || '—' }} · max future offset
-              {{ s.maxFutureOffset }} · feature outputs {{ s.featureInputs.join(', ') || '—' }}
-            </p>
-            <p class="note">{{ s.enforcement }}</p>
-          </details>
-        }
-        @if (p.costs; as c) {
-          <p class="small">
-            Costs: spread {{ c.spreadPips }} pips ({{ c.spreadSource }}) · slippage
-            {{ c.slippagePips }} pips · commission {{ c.commissionPips }} pips · financing
-            {{ c.financing }}
-          </p>
-        }
+        <app-rs-target-preview-view [preview]="p" />
       }
     </section>
   `,
@@ -623,7 +477,6 @@ export class TargetEditorComponent {
   readonly staged = signal<StudyTargetDoc>({ type: 'longBarrierFirst' });
   readonly valueThreshold = signal<number | null>(null);
   readonly preview = signal<PanelState<TargetPreview>>(IDLE);
-  readonly selectedRow = signal<TargetTrace | null>(null);
   readonly saving = signal(false);
   readonly message = signal<{ text: string; error: boolean } | null>(null);
   fromLocal = '';
@@ -795,7 +648,6 @@ export class TargetEditorComponent {
     if (!this.canPreview()) return;
     this.previewSub?.unsubscribe();
     this.preview.set(LOADING);
-    this.selectedRow.set(null);
     let json = writeTarget(this.studyJson(), this.staged());
     if (this.task() !== 'binary' && this.valueThreshold() !== null)
       json = setJsonValue(json, ['evaluation', 'valueThreshold'], this.valueThreshold());
@@ -807,9 +659,12 @@ export class TargetEditorComponent {
         fromUtc: from,
         take: Math.max(1, Math.min(500, Number(this.take) || 20)),
         symbol: this.symbol || null,
+        draftVersion: this.draftVersion(),
       })
       .subscribe({
         next: (r) => {
+          // A late answer for an older draft (the engine echoes `draftVersion`) never replaces a newer one.
+          if (r.status && isLateAnswer(r.data?.draftVersion, this.draftVersion())) return;
           if (!r.status) {
             this.preview.set({
               status: failureStatus(r.responseCode),
@@ -832,9 +687,5 @@ export class TargetEditorComponent {
         },
         error: (e: unknown) => this.preview.set(failureState(e, 'The preview failed.')),
       });
-  }
-
-  selectRow(r: TargetTrace): void {
-    this.selectedRow.set(this.selectedRow()?.decisionIndex === r.decisionIndex ? null : r);
   }
 }

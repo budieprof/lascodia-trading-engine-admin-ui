@@ -7,7 +7,9 @@ import type {
   ResearchBinding,
 } from '../types/deploy.types';
 import {
-  asRecord,
+  bindingTickleOf,
+  recordKind,
+  replicaSummaryText,
   bindingFormProblems,
   parseOutputs,
   pineUsage,
@@ -261,13 +263,80 @@ describe('qualification records', () => {
     ).toBe('pass');
   });
 
-  it('reads the outcome and a record sent as a string', () => {
+  it('reads the outcome and the typed record kind (pre-W11 rows without kind are qualifications)', () => {
     expect(qualificationOutcome({ status: 'Staged' })).toBe('staged');
     expect(qualificationOutcome({ status: 'Held' })).toBe('held');
     expect(qualificationOutcome({ status: 'Refused' })).toBe('refused');
     expect(qualificationOutcome(null)).toBe('unknown');
-    expect(asRecord('{"phase":"Paper"}')).toEqual({ phase: 'Paper' });
-    expect(asRecord('not json')).toBeNull();
+    expect(recordKind({ phase: 'Paper' })).toBe('qualification');
+    expect(recordKind({ kind: 'rollback', rolledBackRevisionId: 9 })).toBe('rollback');
+    expect(recordKind(null)).toBe('qualification');
+  });
+
+  it('words a revision replica check', () => {
+    expect(replicaSummaryText(null)).toMatch(/No replica check/);
+    expect(
+      replicaSummaryText({
+        outcome: 'Switched',
+        expected: [
+          { processKey: 'a', role: 'money-path', hostName: 'h1', lastSeenAtUtc: null },
+          { processKey: 'b', role: 'research', hostName: 'h2', lastSeenAtUtc: null },
+        ],
+        reports: [
+          {
+            processKey: 'a',
+            role: 'money-path',
+            hostName: 'h1',
+            state: 'Loaded',
+            loadedBundleHash: 'x',
+            loadMilliseconds: 12,
+            maxVectorDifference: 0,
+            error: null,
+            reportedAtUtc: '2026-12-16T00:00:00Z',
+          },
+          {
+            processKey: 'b',
+            role: 'research',
+            hostName: 'h2',
+            state: 'Failed',
+            loadedBundleHash: null,
+            loadMilliseconds: null,
+            maxVectorDifference: null,
+            error: 'hash',
+            reportedAtUtc: '2026-12-16T00:00:00Z',
+          },
+        ],
+      }),
+    ).toBe('Switched: 1 of 2 expected replica(s) loaded, 1 failed.');
+  });
+});
+
+describe('binding realtime tickles (W11c)', () => {
+  it('reads both pushes by binding id and refuses anything else', () => {
+    expect(
+      bindingTickleOf('researchStudioBindingRevision', {
+        bindingId: 61,
+        revisionId: 9,
+        state: 'Active',
+        summary: 'switched',
+      }),
+    ).toEqual({
+      kind: 'revision',
+      bindingId: 61,
+      revisionId: 9,
+      state: 'Active',
+      summary: 'switched',
+    });
+    expect(
+      bindingTickleOf('researchStudioReplicaReport', { bindingId: 61, state: 'Loaded' }),
+    ).toMatchObject({
+      kind: 'replica',
+      bindingId: 61,
+      revisionId: null,
+    });
+    expect(bindingTickleOf('researchStudioReplicaReport', { bindingId: null })).toBeNull();
+    expect(bindingTickleOf('researchStudioBindingRevision', 'x')).toBeNull();
+    expect(bindingTickleOf('researchStudioBindingRevision', { bindingId: -1 })).toBeNull();
   });
 });
 

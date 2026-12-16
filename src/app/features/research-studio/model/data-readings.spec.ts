@@ -20,7 +20,12 @@ import {
   sortRedundancy,
   stability,
 } from './feature-diagnostics';
-import { copiedSentence, copyIntoStudyBlocker, isStrictJson } from './feature-copy';
+import {
+  applyInsertions,
+  copiedSentence,
+  copyIntoStudyBlocker,
+  verifiesRoundTrip,
+} from './feature-copy';
 import type {
   CostScenarioReplay,
   DatasetSnapshot,
@@ -255,13 +260,43 @@ describe('W4 feature diagnostics readings', () => {
 });
 
 describe('W4 mined-feature copy', () => {
-  it('copies into this study only with nothing unsaved and a plain-JSON document', () => {
+  it('copies into this study only with nothing unsaved — comments and trailing commas are fine (text-preserving)', () => {
     const ok = { readOnly: false, dirty: false, studyJson: '{"a":1}', studyId: 3 };
     expect(copyIntoStudyBlocker(ok)).toBeNull();
     expect(copyIntoStudyBlocker({ ...ok, dirty: true })).toContain('unsaved');
     expect(copyIntoStudyBlocker({ ...ok, readOnly: true })).toContain('cannot write');
-    expect(copyIntoStudyBlocker({ ...ok, studyJson: '{ // c\n "a": 1 }' })).toContain('comments');
-    expect(isStrictJson('{"a":1,}')).toBe(false);
+    expect(copyIntoStudyBlocker({ ...ok, studyJson: '{ // c\n "a": 1, }' })).toBeNull();
+  });
+
+  it('replays the engine insertions step by step and proves the round trip', () => {
+    const before = '{\n  // keep me\n  "features": { "sets": {} },\n}';
+    const at = before.indexOf('} },') + 2; // inside the features object, after its sets
+    const insertions = [
+      { step: 1, offset: at, text: ', "metadata": { "m": {} } ' },
+      { step: 2, offset: 1, text: ' ' },
+    ];
+    const after = applyInsertions(before, insertions)!;
+    expect(after).toContain('// keep me');
+    expect(after.indexOf('"metadata"')).toBeGreaterThan(0);
+    const copied = {
+      studyId: 3,
+      draftVersion: 6,
+      outputName: 'm',
+      translation: 'pine',
+      reason: null,
+      verifiedBars: 1,
+      maxRelativeError: null,
+      provenance: {} as never,
+      draftStudyJson: after,
+      draftFeatureSource: '',
+      textPreserving: true,
+      insertions,
+    };
+    expect(verifiesRoundTrip(before, copied)).toBe(true);
+    expect(verifiesRoundTrip(before + ' ', copied)).toBe(false);
+    expect(verifiesRoundTrip(before, { ...copied, textPreserving: false })).toBe(false);
+    expect(applyInsertions('ab', [{ step: 1, offset: 9, text: 'x' }])).toBeNull();
+    expect(copiedSentence({ id: 1, name: 'f' }, copied)).toContain('2 insertion(s)');
   });
 
   it('describes a verified Pine copy and a native fallback', () => {
@@ -273,6 +308,10 @@ describe('W4 mined-feature copy', () => {
       verifiedBars: 500,
       maxRelativeError: 1.2e-12,
       provenance: {} as never,
+      draftStudyJson: '{}',
+      draftFeatureSource: '',
+      textPreserving: false,
+      insertions: [],
     };
     expect(copiedSentence({ id: 12, name: 'f' }, { ...base, translation: 'pine' })).toContain(
       'verified on 500 bar(s)',

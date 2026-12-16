@@ -198,10 +198,22 @@ describe('QualifyPanelComponent (W6 qualification)', () => {
     const r = req('/bindings/61/evidence');
     expect(r.request.urlWithParams).toContain('releaseId=88');
     expect(r.request.urlWithParams).toContain('phase=Paper');
-    r.flush(ok({ shadow: SHADOW, paper: null }));
+    r.flush(
+      ok({
+        bindingId: 61,
+        releaseId: 88,
+        phase: 'Paper',
+        evaluatedAtUtc: '2026-12-16T09:00:00Z',
+        shadow: SHADOW,
+        paper: null,
+        wouldPass: false,
+        problems: ['Shadow gate: 3 shadow decisions; 50 needed.'],
+      }),
+    );
     await render();
     expect(el.textContent).toContain('Evidence now (read-only)');
-    expect(el.textContent).toContain('3 shadow decisions; 50 needed');
+    expect(q('rs-evidence-verdict')!.textContent).toContain('would refuse now');
+    expect(q('rs-evidence-problems')!.textContent).toContain('3 shadow decisions; 50 needed');
   });
 
   it('shows a preview failure in the engine’s words', async () => {

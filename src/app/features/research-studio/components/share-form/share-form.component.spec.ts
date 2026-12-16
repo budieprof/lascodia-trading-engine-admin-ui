@@ -8,7 +8,7 @@ import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 
 import type { ResearchStudyRevisionSummary, ResearchStudyRun } from '../../research-studio.types';
-import type { EffectiveDataUsePolicy } from '../../types/governance.types';
+import type { EffectiveDataUsePolicy, ShareCandidates } from '../../types/governance.types';
 import { ShareFormComponent } from './share-form.component';
 
 const API = 'http://test/api/v1/lascodia-trading-engine';
@@ -49,13 +49,54 @@ const REVISIONS: ResearchStudyRevisionSummary[] = [
 ];
 const RUNS = [{ id: 41, revisionNumber: 2, status: 'Completed' }] as unknown as ResearchStudyRun[];
 
-describe('ShareFormComponent — a read-only share with the rights the policy allows', () => {
+const CANDIDATES: ShareCandidates = {
+  canShare: true,
+  refusal: null,
+  grantableRights: ['Source', 'Predictions', 'LicensedInputs'],
+  withheldRights: ['Weights'],
+  candidates: [
+    {
+      principalType: 'User',
+      principalId: 2,
+      name: 'Bo Analyst',
+      username: 'bo',
+      members: null,
+      alreadyShared: false,
+      currentRights: [],
+    },
+    {
+      principalType: 'User',
+      principalId: 3,
+      name: 'Cy',
+      username: 'cy',
+      members: null,
+      alreadyShared: true,
+      currentRights: ['Source'],
+    },
+  ],
+};
+const TEAMS: ShareCandidates = {
+  ...CANDIDATES,
+  candidates: [
+    {
+      principalType: 'Team',
+      principalId: 9,
+      name: 'Quant desk',
+      username: null,
+      members: 4,
+      alreadyShared: false,
+      currentRights: [],
+    },
+  ],
+};
+
+describe('ShareFormComponent — engine share candidates and grantable rights (W11c)', () => {
   let fixture: ComponentFixture<ShareFormComponent>;
   let http: HttpTestingController;
   let el: HTMLElement;
   let shared: number[] = [];
 
-  function setup(policy: EffectiveDataUsePolicy | null, ...permissions: string[]): void {
+  function setup(policy: EffectiveDataUsePolicy | null = POLICY): void {
     shared = [];
     TestBed.configureTestingModule({
       imports: [ShareFormComponent],
@@ -63,7 +104,7 @@ describe('ShareFormComponent — a read-only share with the rights the policy al
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        provideAuthWithPermissions('studio.read', 'studio.share', ...permissions),
+        provideAuthWithPermissions('studio.read', 'studio.share'),
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
       ],
     });
@@ -85,149 +126,133 @@ describe('ShareFormComponent — a read-only share with the rights the policy al
     await settle();
     fixture.detectChanges();
   };
-  function choose(id: string, index: number): void {
-    const s = q<HTMLSelectElement>(id)!;
-    s.value = s.options[index].value;
-    s.dispatchEvent(new Event('change'));
-  }
-  function type(id: string, value: string): void {
-    const i = q<HTMLInputElement>(id)!;
-    i.value = value;
-    i.dispatchEvent(new Event('input'));
-  }
-  function check(id: string): void {
-    const c = q<HTMLInputElement>(id)!;
-    c.checked = true;
-    c.dispatchEvent(new Event('change'));
-  }
+  const candidatesReq = () =>
+    http.expectOne((r) => r.url.startsWith(`${STUDIO}/studies/7/share-candidates`));
 
-  afterEach(() => {
-    http.verify();
-    TestBed.resetTestingModule();
+  afterEach(() => http.verify());
+
+  it('loads the candidates from the engine (loading first), people never include the owner, existing shares shown', async () => {
+    setup();
+    expect(q('rs-panel-loading')).not.toBeNull();
+    const r = candidatesReq();
+    expect(r.request.urlWithParams).toContain('kind=user');
+    expect(r.request.urlWithParams).toContain('take=20');
+    r.flush(ok(CANDIDATES));
+    await render();
+    expect(q('rs-share-candidates')!.textContent).toContain('Bo Analyst');
+    expect(q('rs-share-cand-3')!.textContent).toContain('already shared: Source');
+    expect(el.textContent).not.toContain('iam.members.read');
   });
 
-  it('without iam.members.read: asks for a numeric id, reads no directory, explains why', async () => {
-    setup(POLICY);
-    await render();
-    http.expectNone(`${API}/iam/members`);
-    expect(q('rs-share-principal')!.tagName).toBe('INPUT');
-    expect(el.textContent).toContain('need iam.members.read');
-  });
-
-  it('with iam.members.read: picks active members (not suspended ones) or teams from the directory', async () => {
-    setup(POLICY, 'iam.members.read');
-    http.expectOne(`${API}/iam/members`).flush(
-      ok([
-        { userId: 2, username: 'bo', displayName: 'Bo', email: 'bo@x.test', status: 'Active' },
-        { userId: 3, username: 'cy', displayName: 'Cy', status: 'Suspended' },
-      ]),
-    );
-    http
-      .expectOne(`${API}/iam/teams`)
-      .flush(ok([{ id: 5, name: 'Quants', memberAdminUserIds: [2, 4] }]));
-    await render();
-    const members = q<HTMLSelectElement>('rs-share-principal')!;
-    expect(members.tagName).toBe('SELECT');
-    expect(members.textContent).toContain('Bo — bo@x.test (#2)');
-    expect(members.textContent).not.toContain('Cy');
-    choose('rs-share-ptype', 1);
-    await render();
-    expect(q('rs-share-principal')!.textContent).toContain('Quants (2 members) (#5)');
-  });
-
-  it('falls back to a typed id when the member list cannot be read', async () => {
-    setup(POLICY, 'iam.members.read');
-    http
-      .expectOne(`${API}/iam/members`)
-      .flush(
-        { status: false, message: 'nope', responseCode: '-403' },
-        { status: 403, statusText: 'Forbidden' },
-      );
-    http
-      .expectOne(`${API}/iam/teams`)
-      .flush(
-        { status: false, message: 'nope', responseCode: '-403' },
-        { status: 403, statusText: 'Forbidden' },
-      );
-    await render();
-    expect(q('rs-share-principal')!.tagName).toBe('INPUT');
-    expect(el.textContent).toContain('The member list could not be read; type the id instead.');
-  });
-
-  it('disables each right the policy forbids, with the policy’s reason; consent withdrawn disables all', async () => {
-    setup(POLICY);
+  it('withheld rights (policy or dataset rule) are disabled; picking an existing share preselects its rights', async () => {
+    setup();
+    candidatesReq().flush(ok(CANDIDATES));
     await render();
     expect(q<HTMLInputElement>('rs-share-right-Weights')!.disabled).toBe(true);
-    expect(el.textContent).toContain('forbids exporting model weights');
     expect(q<HTMLInputElement>('rs-share-right-Source')!.disabled).toBe(false);
-    TestBed.resetTestingModule();
-    setup({ ...POLICY, allowResearchUse: false });
+    (q('rs-share-cand-3')!.querySelector('input') as HTMLInputElement).click();
     await render();
-    for (const r of ['Predictions', 'Weights', 'LicensedInputs'])
-      expect(q<HTMLInputElement>(`rs-share-right-${r}`)!.disabled).toBe(true);
-    expect(el.textContent).toContain('consent is withdrawn');
+    expect(q<HTMLInputElement>('rs-share-right-Source')!.checked).toBe(true);
+    expect(el.textContent).toContain('Sharing again CHANGES the existing share');
   });
 
-  it('blocks a share without a principal, or a revision share without its revision', async () => {
-    setup(POLICY);
+  it('teams come from the same endpoint (kind=team) with member counts; search is debounced and sent', async () => {
+    setup();
+    candidatesReq().flush(ok(CANDIDATES));
     await render();
-    q('rs-share-submit')!.click();
+    const t = q<HTMLSelectElement>('rs-share-ptype')!;
+    t.value = t.options[1].value;
+    t.dispatchEvent(new Event('change'));
     await render();
-    expect(el.textContent).toContain('Choose the member or team to share with.');
-    type('rs-share-principal', '2');
-    choose('rs-share-scope', 1);
+    const tr = candidatesReq();
+    expect(tr.request.urlWithParams).toContain('kind=team');
+    tr.flush(ok(TEAMS));
     await render();
-    expect(q('rs-share-subject')!.textContent).toContain('Revision 2 — horizon 24');
-    q('rs-share-submit')!.click();
+    expect(q('rs-share-cand-9')!.textContent).toContain('4 members');
+    const s = q<HTMLInputElement>('rs-share-search')!;
+    s.value = 'quant';
+    s.dispatchEvent(new Event('input'));
+    await new Promise((r) => setTimeout(r, 350));
+    const sr = candidatesReq();
+    expect(sr.request.urlWithParams).toContain('search=quant');
+    sr.flush(ok({ ...TEAMS, candidates: [] }));
     await render();
-    expect(el.textContent).toContain('Choose the revision to share.');
-    http.expectNone(`${STUDIO}/studies/7/shares`);
+    expect(q('rs-panel-empty')!.textContent).toContain('No team matches “quant”');
   });
 
-  it('shares one run with the chosen rights and an expiry, then resets and tells the caller', async () => {
-    setup(POLICY);
+  it('a study that cannot be shared shows the engine refusal and blocks the share', async () => {
+    setup();
+    candidatesReq().flush(
+      ok({ ...CANDIDATES, canShare: false, refusal: 'The study is quarantined.', candidates: [] }),
+    );
     await render();
-    type('rs-share-principal', '2');
-    choose('rs-share-scope', 2);
-    await render();
-    choose('rs-share-subject', 1);
-    check('rs-share-right-Source');
-    check('rs-share-right-Predictions');
-    type('rs-share-expires', '2027-06-30');
-    await render();
-    q('rs-share-submit')!.click();
-    const req = http.expectOne(`${STUDIO}/studies/7/shares`);
-    expect(req.request.body).toEqual({
-      scope: 'Run',
-      subjectId: 41,
-      principalType: 'User',
-      principalId: 2,
-      rights: ['Source', 'Predictions'],
-      expiresAtUtc: '2027-06-30T23:59:59Z',
-      note: null,
-    });
-    req.flush(ok(15, 'Shared with Bo.'));
-    await render();
-    expect(shared).toEqual([15]);
-    expect(el.textContent).toContain('Shared with Bo.');
-    expect(q<HTMLInputElement>('rs-share-right-Source')!.checked).toBe(false);
+    expect(q('rs-share-refused')!.textContent).toContain('The study is quarantined.');
+    expect(q<HTMLButtonElement>('rs-share-submit')!.disabled).toBe(true);
   });
 
-  it('shows the engine’s refusal (e.g. a dataset rule) in place and emits nothing', async () => {
-    setup(POLICY);
-    await render();
-    type('rs-share-principal', '2');
-    check('rs-share-right-LicensedInputs');
-    await render();
-    q('rs-share-submit')!.click();
-    http.expectOne(`${STUDIO}/studies/7/shares`).flush({
-      data: 0,
+  it('forbidden and not-found candidate reads are their own states', async () => {
+    setup();
+    candidatesReq().flush({
       status: false,
-      message: 'EURUSD H1 is licensed: input rows never leave the organisation.',
+      data: null,
+      message: 'Only the owner shares.',
       responseCode: '-403',
     });
     await render();
-    expect(q('rs-share-error')!.textContent).toContain('input rows never leave');
+    expect(q('rs-panel-forbidden')!.textContent).toContain('Only the owner shares.');
+    TestBed.resetTestingModule();
+    setup();
+    candidatesReq().flush({
+      status: false,
+      data: null,
+      message: 'Study not found',
+      responseCode: '-14',
+    });
+    await render();
+    expect(q('rs-panel-notFound')).not.toBeNull();
+  });
+
+  it('shares with the chosen candidate and rights (engine body), then reloads the candidates and tells the caller', async () => {
+    setup();
+    candidatesReq().flush(ok(CANDIDATES));
+    await render();
+    (q('rs-share-cand-2')!.querySelector('input') as HTMLInputElement).click();
+    q<HTMLInputElement>('rs-share-right-Predictions')!.click();
+    await render();
+    (q('rs-share-form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await render();
+    const post = http.expectOne(`${STUDIO}/studies/7/shares`);
+    expect(post.request.body).toMatchObject({
+      scope: 'Study',
+      principalType: 'User',
+      principalId: 2,
+      rights: ['Predictions'],
+    });
+    post.flush(ok(15, 'Shared'));
+    await render();
+    expect(shared).toEqual([15]);
+    candidatesReq().flush(ok(CANDIDATES));
+  });
+
+  it('blocks a share without a principal and shows an engine refusal in place', async () => {
+    setup();
+    candidatesReq().flush(ok(CANDIDATES));
+    await render();
+    (q('rs-share-form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await render();
+    http.expectNone(`${STUDIO}/studies/7/shares`);
+    (q('rs-share-cand-2')!.querySelector('input') as HTMLInputElement).click();
+    await render();
+    (q('rs-share-form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await render();
+    http.expectOne(`${STUDIO}/studies/7/shares`).flush({
+      status: false,
+      data: null,
+      message: 'A dataset rule forbids this right.',
+      responseCode: '-11',
+    });
+    await render();
+    expect(q('rs-share-error')!.textContent).toContain('A dataset rule forbids this right.');
     expect(shared).toEqual([]);
   });
 });

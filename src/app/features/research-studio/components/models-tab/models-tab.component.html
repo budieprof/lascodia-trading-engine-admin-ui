@@ -655,4 +655,54 @@
       </p>
     }
   </section>
+
+  <section class="panel" aria-labelledby="rs-models-cost-title" data-testid="rs-models-measured">
+    <h3 id="rs-models-cost-title">Measured cost of this study's runs</h3>
+    <p class="muted small">
+      The admission estimate stored at submission next to what each finished run used (engine
+      W10/W11c). Open a run's "Execution" section in Runs &amp; results for the full record and its
+      attempts.
+    </p>
+    @if (measuredRuns().length) {
+      <div class="scroll" tabindex="0" role="region" aria-label="Measured run cost">
+        <table class="tbl">
+          <caption class="sr-only">
+            Estimated and measured cost per run
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Run</th>
+              <th scope="col">Status</th>
+              <th scope="col">Estimated</th>
+              <th scope="col">Wall</th>
+              <th scope="col">CPU</th>
+              <th scope="col">Peak memory</th>
+              <th scope="col">Actual ÷ estimate</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (m of measuredRuns(); track m.id) {
+              <tr>
+                <th scope="row">
+                  <button type="button" class="link" (click)="openRun.emit({ runId: m.id })">
+                    #{{ m.id }}
+                  </button>
+                </th>
+                <td>{{ m.status }}</td>
+                <td>{{ m.estimated }}</td>
+                <td>{{ m.wall }}</td>
+                <td>{{ m.cpu }}</td>
+                <td>{{ m.peak }}</td>
+                <td>{{ m.ratio }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="muted" role="status">
+        No run of this study records an estimate or resource use yet.
+      </p>
+    }
+  </section>
 }

@@ -32,6 +32,9 @@ import {
   searchWithMode,
   stackingProblems,
   studyTaskType,
+  admissionRows,
+  estimateVerdict,
+  resourceRows,
 } from './models-logic';
 import type {
   AdapterCapability,
@@ -519,6 +522,87 @@ describe('run insights wording', () => {
     ).toMatch(/no difference/);
     expect(comparisonVerdict({ ...c, pooledDelta: null, significantAfterAdjustment: false })).toBe(
       'not estimable',
+    );
+  });
+});
+
+describe('run admission and resource use (W10/W11c)', () => {
+  const admission = {
+    outerFits: 12,
+    candidates: 4,
+    folds: 3,
+    estimatedBars: 60000,
+    featureColumns: 2,
+    estimatedSeconds: 120,
+    estimatedMemoryMb: 512,
+    basis: 'organisation p90',
+    secondsPerFitObserved: 9.5,
+    samplesObserved: 6,
+    queuedAhead: 1,
+    estimatedAtUtc: '2026-12-16T09:00:00Z',
+  };
+  const usage = {
+    outcome: 'completed',
+    attempt: 1,
+    worker: 'w1',
+    slot: 2,
+    slotLimit: 5,
+    runningTrainingAtClaim: 1,
+    queueWaitSeconds: 4,
+    wallSeconds: 300,
+    cpuSeconds: 280,
+    allocatedMb: 900,
+    peakWorkingSetMb: 2048,
+    fitsExecuted: 12,
+    fitsReused: 0,
+    estimatedSeconds: 120,
+    actualOverEstimate: 2.5,
+    estimatedMemoryMb: 512,
+    cancellationMilliseconds: null,
+    traceId: 'abc',
+    finishedAtUtc: '2026-12-16T09:06:00Z',
+  };
+
+  it('tabulates the estimate and the measured use', () => {
+    const a = admissionRows(admission);
+    expect(a.find((r) => r.label === 'Estimated time')!.value).toBe('2.0 min');
+    expect(a.find((r) => r.label === 'Basis')!.value).toContain(
+      '9.50 s per fit over 6 past run(s)',
+    );
+    const u = resourceRows(usage);
+    expect(u.find((r) => r.label === 'Peak memory')!.value).toBe('2.00 GB');
+    expect(u.find((r) => r.label === 'Actual ÷ estimate')!.value).toBe('2.50×');
+    expect(u.find((r) => r.label === 'Compute slot')!.value).toContain('2 of 5');
+    expect(admissionRows(null)).toEqual([]);
+    expect(resourceRows(undefined)).toEqual([]);
+  });
+
+  it('words the estimate against what was used', () => {
+    expect(estimateVerdict(admission, usage)).toMatch(/2.5× its estimate/);
+    expect(estimateVerdict(admission, null)).toMatch(/recorded when the run finishes/);
+    expect(estimateVerdict(null, null)).toMatch(/predates W10/);
+    expect(estimateVerdict(admission, { ...usage, actualOverEstimate: 0.3 })).toMatch(
+      /much faster/,
+    );
+  });
+});
+
+describe('W11a attempts and resource use', () => {
+  it('says an expired run has no resource use and names the attempt the figures belong to', async () => {
+    const { estimateVerdict, attemptUsageNote } = await import('./models-logic');
+    expect(estimateVerdict(null, null, 'expired')).toMatch(/expired/);
+    expect(attemptUsageNote({ attemptCount: 1, attemptsLost: 0, usageAttempt: 1 })).toBeNull();
+    const note = attemptUsageNote({
+      attemptCount: 3,
+      attemptsLost: 2,
+      allAttemptsWallSeconds: 95.5,
+      usageAttempt: 3,
+    });
+    expect(note).toContain("attempt 3's");
+    expect(note).toContain('2 lost');
+    expect(note).toContain('95.5 s');
+    expect(attemptUsageNote({ attemptCount: 2, attemptsLost: 2, usageAttempt: null })).toMatch(
+      /No attempt finished/,
     );
   });
 });

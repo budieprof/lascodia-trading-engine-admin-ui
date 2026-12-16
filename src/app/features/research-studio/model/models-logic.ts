@@ -3,7 +3,11 @@
  * against the live worker pool, which learner types a study may use, adaptive-search and preprocessing checks that
  * mirror the engine's validators, search-history grouping, reproduction and significance wording.
  */
-import type { LearnerSpec } from '../research-studio.types';
+import type {
+  LearnerSpec,
+  StudioAdmissionEstimate,
+  StudioResourceUsage,
+} from '../research-studio.types';
 import type {
   AdapterCapability,
   ComparisonSignificance,
@@ -435,4 +439,130 @@ export function num(v: number | null | undefined, digits = 3): string {
 
 export function pctText(v: number | null | undefined, digits = 1): string {
   return v == null || !Number.isFinite(v) ? '—' : `${(v * 100).toFixed(digits)}%`;
+}
+
+// ── W10/W11c run admission, resource use, state and attempts ────────────────────────────────────────────────────
+
+/** One labelled value of the admission / resource tables. */
+export interface ResourceRow {
+  label: string;
+  value: string;
+}
+
+function secondsText(s: number | null | undefined): string {
+  if (s == null || !Number.isFinite(s)) return '—';
+  if (s < 90) return `${s.toFixed(s < 10 ? 1 : 0)} s`;
+  if (s < 5400) return `${(s / 60).toFixed(1)} min`;
+  return `${(s / 3600).toFixed(2)} h`;
+}
+
+function mbText(mb: number | null | undefined): string {
+  if (mb == null || !Number.isFinite(mb)) return '—';
+  return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(0)} MB`;
+}
+
+/** The admission estimate stored at submission (`StudioAdmissionEstimate`), as table rows. */
+export function admissionRows(a: StudioAdmissionEstimate | null | undefined): ResourceRow[] {
+  if (!a) return [];
+  return [
+    { label: 'Estimated time', value: secondsText(a.estimatedSeconds) },
+    { label: 'Estimated memory', value: mbText(a.estimatedMemoryMb) },
+    {
+      label: 'Outer fits',
+      value: `${a.outerFits} (${a.candidates} candidate(s) × ${a.folds} fold(s))`,
+    },
+    { label: 'Bars to read', value: a.estimatedBars.toLocaleString('en-GB') },
+    { label: 'Feature columns', value: String(a.featureColumns) },
+    {
+      label: 'Basis',
+      value:
+        a.secondsPerFitObserved != null
+          ? `${a.basis} — ${a.secondsPerFitObserved.toFixed(2)} s per fit over ${a.samplesObserved} past run(s)`
+          : a.basis,
+    },
+    { label: 'Queued ahead at submission', value: String(a.queuedAhead) },
+    { label: 'Estimated at', value: a.estimatedAtUtc },
+  ];
+}
+
+/** What a finished run actually used (`StudioResourceUsage`), as table rows. */
+export function resourceRows(u: StudioResourceUsage | null | undefined): ResourceRow[] {
+  if (!u) return [];
+  return [
+    { label: 'Outcome', value: `${u.outcome} (attempt ${u.attempt})` },
+    { label: 'Queue wait', value: secondsText(u.queueWaitSeconds) },
+    { label: 'Wall time', value: secondsText(u.wallSeconds) },
+    { label: 'CPU time', value: secondsText(u.cpuSeconds) },
+    { label: 'Peak memory', value: mbText(u.peakWorkingSetMb) },
+    { label: 'Allocated', value: mbText(u.allocatedMb) },
+    { label: 'Fits', value: `${u.fitsExecuted} executed, ${u.fitsReused} reused` },
+    {
+      label: 'Actual ÷ estimate',
+      value: u.actualOverEstimate != null ? `${u.actualOverEstimate.toFixed(2)}×` : '—',
+    },
+    {
+      label: 'Compute slot',
+      value: `${u.slot} of ${u.slotLimit} (${u.runningTrainingAtClaim} platform training run(s) at claim)`,
+    },
+    { label: 'Worker', value: u.worker },
+    {
+      label: 'Cancellation',
+      value:
+        u.cancellationMilliseconds != null
+          ? `${u.cancellationMilliseconds.toFixed(0)} ms to stop`
+          : '—',
+    },
+    { label: 'Trace id', value: u.traceId },
+    { label: 'Finished at', value: u.finishedAtUtc },
+  ];
+}
+
+/** One sentence comparing the estimate with what was used. */
+export function estimateVerdict(
+  a: StudioAdmissionEstimate | null | undefined,
+  u: StudioResourceUsage | null | undefined,
+  state?: string | null,
+): string {
+  if (!u && state === 'expired')
+    return 'The run expired: no attempt finished, so no resource use is recorded (lost attempts record none).';
+  if (!a && !u)
+    return 'This run records no admission estimate or resource use (it predates W10 admission).';
+  if (!u) return 'Estimated at submission; resource use is recorded when the run finishes.';
+  if (u.actualOverEstimate == null) return 'Resource use recorded; no estimate to compare with.';
+  const r = u.actualOverEstimate;
+  if (r > 2)
+    return `Took ${r.toFixed(1)}× its estimate: future estimates for this organisation will rise.`;
+  if (r < 0.5)
+    return `Took ${r.toFixed(2)}× its estimate (much faster: reused fits or a conservative prior).`;
+  return `Took ${r.toFixed(2)}× its estimate.`;
+}
+
+/**
+ * Which attempt the resource figures belong to (W11a: `resourceUsage` is the FINAL attempt's; a lost attempt records no
+ * use, its wall time appears only in `allAttemptsWallSeconds`). Null when the run had a single attempt and nothing was lost.
+ */
+export function attemptUsageNote(
+  s:
+    | {
+        attemptCount?: number;
+        attemptsLost?: number;
+        allAttemptsWallSeconds?: number | null;
+        usageAttempt?: number | null;
+      }
+    | null
+    | undefined,
+): string | null {
+  if (!s) return null;
+  const count = s.attemptCount ?? 0;
+  const lost = s.attemptsLost ?? 0;
+  if (count <= 1 && lost === 0) return null;
+  const parts = [
+    s.usageAttempt != null
+      ? `Resource use is attempt ${s.usageAttempt}'s (the one that finished the run).`
+      : 'No attempt finished the run, so no resource use is recorded.',
+    `${count} attempt(s), ${lost} lost (lease lost or expired; lost attempts record no resource use).`,
+  ];
+  if (s.allAttemptsWallSeconds != null)
+    parts.push(`Wall time across every attempt: ${s.allAttemptsWallSeconds.toFixed(1)} s.`);
+  return parts.join(' ');
 }

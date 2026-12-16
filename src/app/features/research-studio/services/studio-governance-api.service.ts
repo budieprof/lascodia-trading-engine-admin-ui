@@ -14,6 +14,7 @@ import type {
   ModelImportResult,
   NotebookManifest,
   NotebookQuota,
+  ProposalAcceptance,
   ProposeRequest,
   ResearchDataPolicy,
   ResearchModelImport,
@@ -25,6 +26,7 @@ import type {
   ReviewQuarantineRequest,
   SetDataPolicyRequest,
   SetDatasetRightRequest,
+  ShareCandidates,
   ShareRequest,
   SharedWithMe,
   StudyVisibility,
@@ -78,6 +80,23 @@ export class StudioGovernanceApiService {
       `${BASE}/studies/${studyId}/owner`,
       { ownerAdminUserId, reason },
       { silent: true },
+    );
+  }
+
+  /** People and teams the owner may share with, plus grantable / withheld rights (owner only, `studio.share`). */
+  shareCandidates(
+    studyId: number,
+    q: { search?: string | null; kind?: 'user' | 'team' | null; take?: number | null } = {},
+  ): Observable<ResponseData<ShareCandidates>> {
+    const p: string[] = [];
+    if (q.search?.trim()) p.push(`search=${encodeURIComponent(q.search.trim())}`);
+    if (q.kind) p.push(`kind=${q.kind}`);
+    if (q.take != null) p.push(`take=${q.take}`);
+    return this.api.get(
+      `${BASE}/studies/${studyId}/share-candidates${p.length ? `?${p.join('&')}` : ''}`,
+      {
+        silent: true,
+      },
     );
   }
 
@@ -156,11 +175,11 @@ export class StudioGovernanceApiService {
     return this.api.post(`${BASE}/studies/${studyId}/proposals`, body, { silent: true });
   }
 
-  /** A person accepts (`studio.edit`; with `studio.run` it queues the run): `data` = the revision id. */
+  /** A person accepts (`studio.edit`; with `studio.run` it queues the run): the frozen revision and the run outcome. */
   acceptProposal(
     id: number,
     body: { expectedVersion: number; note?: string | null; queueRun?: boolean | null },
-  ): Observable<ResponseData<number>> {
+  ): Observable<ResponseData<ProposalAcceptance>> {
     return this.api.post(`${BASE}/proposals/${id}/accept`, body, { silent: true });
   }
 

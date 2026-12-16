@@ -9,11 +9,17 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DatePipe, JsonPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 import type { NotebookSession, ResearchStudyRun } from '../../research-studio.types';
-import { foldModelMap, isTrainingDataPending, isTrialPending } from '../../model/notebook-logic';
+import {
+  foldModelMap,
+  isPooledRun,
+  isTrainingDataPending,
+  isTrialPending,
+  parseReportedMetrics,
+} from '../../model/notebook-logic';
 import {
   IDLE,
   LOADING,
@@ -44,7 +50,7 @@ const PREVIEW_ROWS = 20;
   selector: 'app-rs-custom-trainer',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, JsonPipe, FormsModule, PanelStateComponent],
+  imports: [DatePipe, FormsModule, PanelStateComponent],
   styleUrls: ['../../styles/rs-ops.scss'],
   template: `
     <section class="panel" aria-labelledby="rs-ct-title" data-testid="rs-custom-trainer">
@@ -96,6 +102,25 @@ const PREVIEW_ROWS = 20;
               <li>{{ r }}</li>
             }
           </ul>
+          @if (knownRows().length) {
+            <h4>Engine metrics (computed by the engine; a trainer may not report these names)</h4>
+            <dl class="kv small" data-testid="rs-ct-known-metrics">
+              @for (k of knownRows(); track k.k) {
+                <dt>
+                  <code>{{ k.k }}</code>
+                </dt>
+                <dd>{{ k.v }}</dd>
+              }
+            </dl>
+          }
+          @if (c.reportedMetricRules?.length) {
+            <h4>Trainer-reported metrics</h4>
+            <ul class="small">
+              @for (r of c.reportedMetricRules!; track $index) {
+                <li>{{ r }}</li>
+              }
+            </ul>
+          }
         </details>
       }
 
@@ -319,6 +344,18 @@ const PREVIEW_ROWS = 20;
               (ngModelChange)="manifestId.set($event)"
           /></label>
         </div>
+        <label class="col">
+          Trainer-reported metrics (optional, informational — one <code>name = number</code> per
+          line, at most 32, never an engine metric name)
+          <textarea
+            class="input mono"
+            rows="3"
+            [ngModel]="reportedText()"
+            (ngModelChange)="reportedText.set($event)"
+            placeholder="oob_auc = 0.61"
+            data-testid="rs-ct-reported"
+          ></textarea>
+        </label>
         @if (submitProblem() && submitTouched()) {
           <p class="err small" role="alert">{{ submitProblem() }}</p>
         }
@@ -393,13 +430,95 @@ const PREVIEW_ROWS = 20;
                     <td class="num">{{ t.testRows }}</td>
                     <td>{{ t.createdAtUtc | date: 'd MMM, HH:mm' }} · {{ t.submittedBy }}</td>
                     <td>
-                      @if (t.metrics) {
-                        <details>
+                      @if (t.metrics; as m) {
+                        <details [attr.data-testid]="'rs-ct-metrics-' + t.id">
                           <summary>show</summary>
-                          <pre class="small">{{ t.metrics | json }}</pre>
+                          <p class="small">
+                            Pooled (engine): Brier {{ num(m.pooled.brier, 4) }} · skill
+                            {{ pct(m.pooled.brierSkill) }} · AUC {{ num(m.pooled.auc, 3) }} · log
+                            loss {{ num(m.pooled.logLoss, 4) }} · n {{ m.pooled.n }}
+                          </p>
+                          <table class="tbl">
+                            <caption class="small">
+                              Per fold (engine calibration and scoring)
+                            </caption>
+                            <thead>
+                              <tr>
+                                <th scope="col">Fold</th>
+                                <th scope="col">Import</th>
+                                <th scope="col">Event rate</th>
+                                <th scope="col">Brier</th>
+                                <th scope="col">Skill</th>
+                                <th scope="col">AUC</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              @for (f of m.folds; track f.fold) {
+                                <tr>
+                                  <th scope="row">{{ f.fold }}</th>
+                                  <td>#{{ f.importId }}</td>
+                                  <td>{{ pct(f.trainingEventRate) }}</td>
+                                  <td>{{ num(f.calibrated.brier, 4) }}</td>
+                                  <td>{{ pct(f.calibrated.brierSkill) }}</td>
+                                  <td>{{ num(f.calibrated.auc, 3) }}</td>
+                                </tr>
+                              }
+                            </tbody>
+                          </table>
+                          @if (m.comparisons.length) {
+                            <table class="tbl">
+                              <caption class="small">
+                                Paired against the run's Studio trials (Brier, candidate − Studio)
+                              </caption>
+                              <thead>
+                                <tr>
+                                  <th scope="col">Studio trial</th>
+                                  <th scope="col">Common rows</th>
+                                  <th scope="col">Δ Brier</th>
+                                  <th scope="col">95% CI</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                @for (c of m.comparisons; track c.studioTrialId) {
+                                  <tr>
+                                    <th scope="row">{{ c.studioTrial }}</th>
+                                    <td>{{ c.common }}</td>
+                                    <td>{{ num(c.brierDelta.pooledDelta, 4) }}</td>
+                                    <td>
+                                      [{{ num(c.brierDelta.ciLow, 4) }},
+                                      {{ num(c.brierDelta.ciHigh, 4) }}]
+                                    </td>
+                                  </tr>
+                                }
+                              </tbody>
+                            </table>
+                          }
+                          <p class="small">
+                            Replay at {{ m.replay.threshold }}: {{ m.replay.model.trades }} trades,
+                            net {{ num(m.replay.model.netR, 2) }} R (take-all
+                            {{ num(m.replay.takeAll.netR, 2) }} R).
+                          </p>
+                          @if (m.note) {
+                            <p class="muted small">{{ m.note }}</p>
+                          }
                         </details>
                       } @else {
                         —
+                      }
+                      @if (reportedOf(t).length) {
+                        <details [attr.data-testid]="'rs-ct-reported-' + t.id">
+                          <summary>trainer-reported ({{ reportedOf(t).length }})</summary>
+                          <p class="muted small">
+                            Informational only: reported by the trainer, not computed or checked by
+                            the engine.
+                          </p>
+                          <dl class="small">
+                            @for (r of reportedOf(t); track r.k) {
+                              <dt>{{ r.k }}</dt>
+                              <dd>{{ r.v }}</dd>
+                            }
+                          </dl>
+                        </details>
                       }
                     </td>
                   </tr>
@@ -447,7 +566,17 @@ export class CustomTrainerComponent {
     this.runs().filter((r) => r.status === 'Completed' && (r.kind === 'Development' || !r.kind)),
   );
   readonly run = computed(() => this.runs().find((r) => r.id === this.runId()) ?? null);
-  readonly pooled = computed(() => !!this.run()?.summary?.pooledDatasets?.length);
+  readonly pooled = computed(() => {
+    const r = this.run();
+    return !!r && isPooledRun(r);
+  });
+  readonly knownRows = computed(() =>
+    Object.entries(this.contract()?.knownMetrics ?? {}).map(([k, v]) => ({ k, v })),
+  );
+  readonly reportedText = signal('');
+  readonly reported = computed(() =>
+    parseReportedMetrics(this.reportedText(), this.contract()?.knownMetrics),
+  );
   readonly runSets = computed(() => {
     const r = this.run();
     if (!r) return [];
@@ -476,6 +605,7 @@ export class CustomTrainerComponent {
     if (!this.featureSet()) return 'Choose the feature set.';
     if (!this.trainerName().trim() || !this.trainerVersion().trim())
       return 'Name the trainer and its version.';
+    if (this.reported().problems.length) return this.reported().problems[0];
     return null;
   });
 
@@ -491,6 +621,22 @@ export class CustomTrainerComponent {
         if (this.runId() == null && runs.length) this.onRun(runs[0].id);
       });
     });
+  }
+
+  num(v: number | null | undefined, digits: number): string {
+    return v === null || v === undefined || !Number.isFinite(v) ? '—' : v.toFixed(digits);
+  }
+
+  pct(v: number | null | undefined): string {
+    return v === null || v === undefined || !Number.isFinite(v) ? '—' : `${(v * 100).toFixed(2)} %`;
+  }
+
+  /** Trainer-reported extras of a trial (the DTO's own map; the metrics copy is the same data). */
+  reportedOf(t: CustomTrial): { k: string; v: number }[] {
+    const src = Object.keys(t.trainerReported ?? {}).length
+      ? t.trainerReported
+      : (t.metrics?.trainerReported ?? {});
+    return Object.entries(src).map(([k, v]) => ({ k, v }));
   }
 
   positives(y: readonly number[]): number {
@@ -593,6 +739,9 @@ export class CustomTrainerComponent {
         folds: map.folds,
         notebookSessionId: this.sessionId(),
         notebookManifestId: Number.isInteger(manifest) && manifest > 0 ? manifest : null,
+        reportedMetrics: Object.keys(this.reported().metrics).length
+          ? this.reported().metrics
+          : null,
       })
       .subscribe({
         next: (r) => {

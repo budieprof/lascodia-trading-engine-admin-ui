@@ -113,6 +113,30 @@ export class ModelsTabComponent {
   readonly studyChanged = output<void>();
 
   readonly limits = LIMITS;
+
+  /** W10/W11c: estimate vs measured cost per run (from the runs list: `admission`, `resourceUsage`, `listSummary`). */
+  readonly measuredRuns = computed(() =>
+    this.runs()
+      .filter((r) => r.admission || r.resourceUsage || r.listSummary?.wallSeconds != null)
+      .slice(0, 20)
+      .map((r) => {
+        const sec = (v: number | null | undefined) =>
+          v == null ? '—' : v < 90 ? `${v.toFixed(1)} s` : `${(v / 60).toFixed(1)} min`;
+        const peak = r.resourceUsage?.peakWorkingSetMb ?? r.listSummary?.peakWorkingSetMb ?? null;
+        return {
+          id: r.id,
+          status: r.status,
+          estimated: sec(r.admission?.estimatedSeconds ?? r.listSummary?.estimatedSeconds),
+          wall: sec(r.resourceUsage?.wallSeconds ?? r.listSummary?.wallSeconds),
+          cpu: sec(r.resourceUsage?.cpuSeconds ?? r.listSummary?.cpuSeconds),
+          peak: peak == null ? '—' : `${peak.toFixed(0)} MB`,
+          ratio:
+            r.resourceUsage?.actualOverEstimate != null
+              ? `${r.resourceUsage.actualOverEstimate.toFixed(2)}×`
+              : '—',
+        };
+      }),
+  );
   readonly searchModes = SEARCH_MODES;
   readonly imputeOptions = PREPROCESS_IMPUTE;
   readonly scaleOptions = PREPROCESS_SCALE;

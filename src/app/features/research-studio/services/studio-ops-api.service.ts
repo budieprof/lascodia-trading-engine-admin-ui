@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { type Observable, catchError, map, of, throwError } from 'rxjs';
 
 import { ApiService } from '@core/api/api.service';
-import type { ResponseData } from '@core/api/api.types';
+import type { PagedData, ResponseData } from '@core/api/api.types';
 
 import { admissionOf, admissionOfError } from '../model/admission';
 import type {
@@ -18,6 +18,7 @@ import type {
   StudioOperations,
   StudioOperationsState,
   UsabilitySessionReport,
+  UsabilitySessionSummary,
 } from '../types/ops.types';
 import { STUDIO_BASE, StudioHttpService } from './studio-http.service';
 
@@ -95,6 +96,15 @@ export class StudioOpsApiService {
     body: MarkUsabilityTaskRequest,
   ): Observable<ResponseData<number>> {
     return this.api.post(`${BASE}/usability/sessions/${sessionId}/marks`, body, { silent: true });
+  }
+
+  /** Moderated sessions, newest first (`status` open | ended; omitted = both). */
+  usabilitySessions(
+    q: { status?: 'open' | 'ended' | null; currentPage?: number; itemCountPerPage?: number } = {},
+  ): Observable<ResponseData<PagedData<UsabilitySessionSummary>>> {
+    const p = [`currentPage=${q.currentPage ?? 1}`, `itemCountPerPage=${q.itemCountPerPage ?? 20}`];
+    if (q.status) p.push(`status=${q.status}`);
+    return this.api.get(`${BASE}/usability/sessions?${p.join('&')}`, { silent: true });
   }
 
   usabilityReport(sessionId: number): Observable<ResponseData<UsabilitySessionReport>> {

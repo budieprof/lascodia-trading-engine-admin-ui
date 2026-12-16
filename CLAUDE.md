@@ -456,6 +456,17 @@ localhost rather than a blank page.
   flags only. The bar inspector shows the engine's `target-preview` trace for the selected bar; ATR, resolve index and
   per-input availability are not in the preview DTO and stay "reconstructed" (flagged). `lascodia.ml.*` help lives in
   `scripting/pine/pine-lexicon.ts` (confidence definition copied from the engine verbatim).
+  **W11c (engine API completion, c74e6d9c).** No console fallbacks remain: the bar inspector shows the engine trace's ATR,
+  resolution bar and per-input availability (`target-preview` rows `atr`, `resolveIndex`, `inputs[]`) — without a trace it
+  says "unavailable", it never reconstructs; release scores read the engine's `qualityFlags` only; mined-feature copies
+  adopt the engine's text-preserving `draftStudyJson` (`insertions[]` replayed and checked); lists read `run.listSummary`
+  (never one `GET runs/{id}` per run; W11a `state` / `attemptCount` / `attemptsLost` / `usageAttempt` — `resourceUsage` is the
+  FINAL attempt's and absent on expired runs); share recipients come from `GET studies/{id}/share-candidates`; accepting a
+  proposal reads `ProposalAcceptanceDto.outcome` / `.runId`; proposal and schedule forms enforce `capabilities.experimentLimits`;
+  usability sessions are listed by the engine (nothing remembered in the browser); diagnostics / target previews are read back
+  through `studies/{id}/inspections` + `inspections/{id}` (feature studio "Past inspections"). Binding switches and replica
+  reports arrive as `researchStudioBindingRevision` / `researchStudioReplicaReport` (REALTIME_EVENTS): a tickle followed by a
+  catch-up `GET bindings/{id}` (`services/binding-watch.service.ts`, W7's safety cadence) — no 5 s polling.
 
 ## Verifying in a browser
 

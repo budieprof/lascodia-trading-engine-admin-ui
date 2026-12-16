@@ -53,7 +53,15 @@ export interface ResearchStudySummary {
   /** W8: `Private` studies are visible to their owner, recipients of a share and research managers only. */
   visibility?: 'Organisation' | 'Private' | string;
   ownerAdminUserId?: number | null;
+  /** W11c: the study's own quarantine and how many open rows hold it or its descendants. */
+  quarantineId?: number | null;
+  quarantineReason?: string | null;
+  openQuarantineCount?: number;
+  quarantineStatus?: StudyQuarantineStatus;
 }
+
+/** Engine `StudyQuarantineStatus`. */
+export type StudyQuarantineStatus = 'Quarantined' | 'PartiallyQuarantined' | 'Clear' | string;
 
 export interface ResearchStudyRevisionSummary {
   id: number;
@@ -88,6 +96,8 @@ export interface ResearchStudyDetail {
   access?: StudyAccess | null;
   quarantineId?: number | null;
   quarantineReason?: string | null;
+  openQuarantineCount?: number;
+  quarantineStatus?: StudyQuarantineStatus;
 }
 
 export interface ResearchStudyRevision {
@@ -438,8 +448,114 @@ export interface ResearchStudyRun {
   errorMessage: string | null;
   fitsExecuted: number;
   fitsReused: number;
+  /** W10/W11c: the admission estimate stored at submission. */
+  admission?: StudioAdmissionEstimate | null;
+  /** W10/W11c: what the FINAL attempt used (absent on expired runs: no attempt finished). */
+  resourceUsage?: StudioResourceUsage | null;
   summary: StudyRunSummary | null;
+  /** W11c: what a list row needs (the runs list carries no full summary). */
+  listSummary?: ResearchRunListSummary | null;
   trials: ResearchStudyTrial[];
+  /** W11a: fine-grained state (`queued → leased → preparing → fitting → evaluating → publishing → completed`, …). */
+  state?: string;
+  attempts?: ResearchStudyRunAttempt[] | null;
+}
+
+export interface StudioAdmissionEstimate {
+  outerFits: number;
+  candidates: number;
+  folds: number;
+  estimatedBars: number;
+  featureColumns: number;
+  estimatedSeconds: number;
+  estimatedMemoryMb: number;
+  basis: string;
+  secondsPerFitObserved: number | null;
+  samplesObserved: number;
+  queuedAhead: number;
+  estimatedAtUtc: string;
+}
+
+export interface StudioResourceUsage {
+  outcome: string;
+  attempt: number;
+  worker: string;
+  slot: number;
+  slotLimit: number;
+  runningTrainingAtClaim: number;
+  queueWaitSeconds: number;
+  wallSeconds: number;
+  cpuSeconds: number;
+  allocatedMb: number;
+  peakWorkingSetMb: number;
+  fitsExecuted: number;
+  fitsReused: number;
+  estimatedSeconds: number | null;
+  actualOverEstimate: number | null;
+  estimatedMemoryMb: number | null;
+  cancellationMilliseconds: number | null;
+  traceId: string;
+  finishedAtUtc: string;
+}
+
+export interface ResearchRunListSummary {
+  taskType: string | null;
+  trials: number;
+  bestTrialKey: string | null;
+  bestTrialId: number | null;
+  bestBrierSkill: number | null;
+  bestPooledBrier: number | null;
+  usableRowsCommon: number | null;
+  labelledRows: number | null;
+  eventRate: number | null;
+  comparisons: number;
+  warnings: number;
+  dataKey: string | null;
+  streams: { symbol: string; barsContentHash: string | null; inputsDigest: string | null }[];
+  ablations: {
+    baseSet: string;
+    variantSet: string;
+    dropped: string;
+    learnerId: string;
+    rows: number;
+    baseSkill: number | null;
+    variantSkill: number | null;
+  }[];
+  ablationVariantSets: string[];
+  estimatedSeconds: number | null;
+  wallSeconds: number | null;
+  cpuSeconds: number | null;
+  peakWorkingSetMb: number | null;
+  /** W11a state (same as the run's `state`). */
+  state?: string;
+  attemptCount?: number;
+  /** Attempts that ended without finishing (lease lost / expired): they record no resource use. */
+  attemptsLost?: number;
+  /** Wall time across every attempt, lost ones included. */
+  allAttemptsWallSeconds?: number | null;
+  /** The attempt the run's `resourceUsage` belongs to (the one that finished it); null when there is none. */
+  usageAttempt?: number | null;
+}
+
+export interface ResearchStudyRunAttempt {
+  attempt: number;
+  cause: string;
+  workerId: string;
+  state: string;
+  outcome: string;
+  claimedAtUtc: string;
+  preparingAtUtc: string | null;
+  fittingAtUtc: string | null;
+  evaluatingAtUtc: string | null;
+  publishingAtUtc: string | null;
+  endedAtUtc: string | null;
+  lastHeartbeatAtUtc: string | null;
+  heartbeats: number;
+  fitsExecuted: number | null;
+  fitsReused: number | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  durationSeconds: number | null;
 }
 
 export interface PredictionRow {
@@ -647,11 +763,12 @@ export interface ResearchModelScore {
   label: number | null;
   netR: number | null;
   resolvedAtUtc: string | null;
-  /**
-   * Engine score quality flags (`Late`, `ShortHistory`, `FeatureNa`, `BarGap`). `GET releases/{id}/scores` does not send
-   * them yet (engine gap); binding decision records do. When present they replace the console's inference.
-   */
-  qualityFlags?: string[] | null;
+  /** Engine score quality flags (`Late`, `ShortHistory`, `FeatureNa`, `BarGap`; W11c sends them on release scores). */
+  qualityFlags: string[];
+  inferenceDelayMilliseconds?: number | null;
+  expiresAtUtc?: string | null;
+  featureAvailableAtUtc?: string | null;
+  featuresAvailable?: number | null;
 }
 
 // ── Trial census and imported ledgers (engine `ResearchStudio/ResearchStudioLedgers.cs`) ──

@@ -363,3 +363,54 @@ export function featureSetsOf(studyJson: string | null | undefined): Record<stri
     if (Array.isArray(cols)) out[k] = cols.filter((c): c is string => typeof c === 'string');
   return out;
 }
+
+// ── W11c: trainer-reported metrics ────────────────────────────────────────────
+
+export const MAX_REPORTED_METRICS = 32;
+
+/**
+ * Parses `name = value` lines into the `reportedMetrics` map the engine accepts (W11c): at most 32, identifiers
+ * (`[A-Za-z_][A-Za-z0-9_]{0,63}`), finite numbers, never one of the engine's own metric names (`knownMetrics`), no repeats.
+ * Blank lines and `#` comments are ignored. Problems are sentences; the map is empty while any exists.
+ */
+export function parseReportedMetrics(
+  text: string,
+  knownMetrics: Readonly<Record<string, string>> | null | undefined,
+): { metrics: Record<string, number>; problems: string[] } {
+  const metrics: Record<string, number> = {};
+  const problems: string[] = [];
+  const known = new Set(Object.keys(knownMetrics ?? {}).map((k) => k.toLowerCase()));
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line || line.startsWith('#')) continue;
+    const m = /^([^=:\s]+)\s*[=:]\s*(\S+)$/.exec(line);
+    if (!m) {
+      problems.push(`Line ${i + 1}: write "name = number".`);
+      continue;
+    }
+    const [, name, raw] = m;
+    const value = Number(raw);
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(name))
+      problems.push(`Line ${i + 1}: "${name}" is not an identifier.`);
+    else if (known.has(name.toLowerCase()))
+      problems.push(`Line ${i + 1}: "${name}" is an engine metric; a trainer may not report it.`);
+    else if (Object.prototype.hasOwnProperty.call(metrics, name))
+      problems.push(`Line ${i + 1}: "${name}" repeats.`);
+    else if (!Number.isFinite(value) || raw.trim() === '')
+      problems.push(`Line ${i + 1}: "${raw}" is not a finite number.`);
+    else metrics[name] = value;
+  }
+  if (Object.keys(metrics).length > MAX_REPORTED_METRICS)
+    problems.push(`At most ${MAX_REPORTED_METRICS} reported metrics.`);
+  return { metrics: problems.length ? {} : metrics, problems };
+}
+
+/** A run is pooled (several symbols) — read from the list summary's streams (W11c) or, for a full run, its summary. */
+export function isPooledRun(r: {
+  listSummary?: { streams: readonly unknown[] } | null;
+  summary?: { pooledDatasets?: readonly unknown[] | null } | null;
+}): boolean {
+  if (r.listSummary) return r.listSummary.streams.length > 1;
+  return !!r.summary?.pooledDatasets?.length;
+}

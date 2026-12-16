@@ -59,6 +59,10 @@ const STUDY = {
   lastRunQueuedAtUtc: null,
   visibility: 'Private',
   ownerAdminUserId: 1,
+  quarantineId: null,
+  quarantineReason: null,
+  openQuarantineCount: 2,
+  quarantineStatus: 'PartiallyQuarantined',
 };
 
 describe('StudiesPageComponent (W8 visibility, shared with me, links)', () => {
@@ -126,6 +130,10 @@ describe('StudiesPageComponent (W8 visibility, shared with me, links)', () => {
     );
     expect(headers).toContain('Visibility');
     expect(headers).toContain('Owner');
+    expect(headers).toContain('Quarantine');
+    expect(el.querySelector('.ag-center-cols-container')!.textContent).toContain(
+      'Partly quarantined (2)',
+    );
     const shared = q('rs-shared-11')!;
     expect(shared.textContent).toContain('Bo’s carry study');
     expect(shared.textContent).toContain('Run #41');
