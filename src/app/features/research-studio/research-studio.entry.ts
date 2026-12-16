@@ -11,7 +11,12 @@
 import { setJsonValue } from './model/json-source';
 import { TIMEFRAMES } from './model/study-schema';
 
-export type StudioEntrySource = 'ml-models' | 'training-queue' | 'symbolic-features';
+export type StudioEntrySource =
+  | 'ml-models'
+  | 'training-queue'
+  | 'symbolic-features'
+  | 'pine-strategy'
+  | 'trial-report';
 
 export interface StudioEntry {
   source: StudioEntrySource;
@@ -25,9 +30,23 @@ export interface StudioEntry {
   trainingRunId?: number | null;
   /** Learner architecture of that run. */
   architecture?: string | null;
+  /** Pine strategy id (strategy detail page). */
+  strategyId?: number | null;
+  /** Backtest run id (an existing trial report). */
+  backtestId?: number | null;
+  /** The report's window (backtest from / to, UTC ISO dates). */
+  fromUtc?: string | null;
+  toUtc?: string | null;
 }
 
-const SOURCES: readonly StudioEntrySource[] = ['ml-models', 'training-queue', 'symbolic-features'];
+const SOURCES: readonly StudioEntrySource[] = [
+  'ml-models',
+  'training-queue',
+  'symbolic-features',
+  'pine-strategy',
+  'trial-report',
+];
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?$/;
 const MAX_FORMULA = 2000;
 
 /** Query parameters for a link into a prefilled new study. */
@@ -39,6 +58,10 @@ export function entryQueryParams(e: StudioEntry): Record<string, string> {
   if (e.formula) q['formula'] = e.formula.slice(0, MAX_FORMULA);
   if (e.trainingRunId != null) q['run'] = String(e.trainingRunId);
   if (e.architecture) q['arch'] = e.architecture;
+  if (e.strategyId != null) q['strategy'] = String(e.strategyId);
+  if (e.backtestId != null) q['backtest'] = String(e.backtestId);
+  if (e.fromUtc) q['fromUtc'] = e.fromUtc;
+  if (e.toUtc) q['toUtc'] = e.toUtc;
   return q;
 }
 
@@ -62,7 +85,17 @@ export function parseEntry(get: (key: string) => string | null): StudioEntry | n
     formula: get('formula')?.slice(0, MAX_FORMULA) ?? null,
     trainingRunId: id('run'),
     architecture: get('arch')?.slice(0, 80) ?? null,
+    strategyId: id('strategy'),
+    backtestId: id('backtest'),
+    fromUtc: dateOf(get('fromUtc')),
+    toUtc: dateOf(get('toUtc')),
   };
+}
+
+function dateOf(v: string | null): string | null {
+  if (!v || !ISO_DATE.test(v)) return null;
+  const ms = Date.parse(v.length === 10 ? `${v}T00:00:00Z` : v);
+  return Number.isFinite(ms) ? new Date(ms).toISOString().replace('.000Z', 'Z') : null;
 }
 
 /** What Create does for an entry: the engine's mined-feature copy, or a prefilled worked example. */
@@ -98,6 +131,11 @@ export function entryDraft(
     try {
       if (e.symbol) studyJson = setJsonValue(studyJson, ['dataset', 'symbol'], e.symbol);
       if (e.timeframe) studyJson = setJsonValue(studyJson, ['dataset', 'timeframe'], e.timeframe);
+      // A trial report's window becomes the study's data range (the holdout default stays as the template has it).
+      if (e.fromUtc && e.toUtc && Date.parse(e.fromUtc) < Date.parse(e.toUtc)) {
+        studyJson = setJsonValue(studyJson, ['dataset', 'fromUtc'], e.fromUtc);
+        studyJson = setJsonValue(studyJson, ['dataset', 'toExclusiveUtc'], e.toUtc);
+      }
     } catch {
       studyJson = templateStudyJson;
     }
@@ -121,6 +159,14 @@ export function entryDraft(
     case 'training-queue':
       name = `${market || 'Training run'} — private study`;
       description = `Opened from training run${e.trainingRunId ? ` #${e.trainingRunId}` : ''}${e.architecture ? ` (${e.architecture})` : ''}: study its features and target privately, on chronological folds, without touching the platform model.`;
+      break;
+    case 'pine-strategy':
+      name = `${market || 'Strategy'} — model filter study${e.strategyId ? ` (strategy #${e.strategyId})` : ''}`;
+      description = `Opened from Pine strategy${e.strategyId ? ` #${e.strategyId}` : ''}: can a privately fitted model tell its good entries from its bad ones on ${market || 'its market'}? A qualified release is read through binding:<alias> with lascodia.ml.predict; nothing changes the strategy until you edit it.`;
+      break;
+    case 'trial-report':
+      name = `${market || 'Backtest'} — study of backtest #${e.backtestId ?? ''}`.trim();
+      description = `Opened from backtest #${e.backtestId ?? '?'}${e.fromUtc && e.toUtc ? ` (${e.fromUtc.slice(0, 10)} → ${e.toUtc.slice(0, 10)})` : ''}: study the same market and window privately, on chronological folds with a reserved holdout.`;
       break;
     default:
       name = market ? `${market} — private study` : '';

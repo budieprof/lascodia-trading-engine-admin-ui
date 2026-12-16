@@ -2575,3 +2575,24 @@ test('while a run executes the previous result stays as the baseline; a draft ch
   await banner.getByRole('button', { name: 'Cancel run #43' }).click();
   await expect.poll(() => engine.calls.some((c) => c.path === '/runs/43/cancel')).toBe(true);
 });
+
+test('entry from a backtest report prefills its market and window', async ({ page }) => {
+  const engine = await mockStudio(page);
+  await page.goto(
+    '/research-studio?new=1&from=trial-report&backtest=812&symbol=GBPUSD&timeframe=H4&fromUtc=2024-01-01T00:00:00Z&toUtc=2025-01-01T00:00:00Z',
+  );
+  await expect(page.getByText(/Prefilled from backtest report #812/)).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.getByRole('button', { name: 'Create' }).click();
+  await expect
+    .poll(() => engine.calls.some((c) => c.path === '/studies' && c.method === 'POST'))
+    .toBe(true);
+  const create = engine.calls.find((c) => c.path === '/studies' && c.method === 'POST')?.body as {
+    studyJson: string;
+    description: string;
+  };
+  expect(create.studyJson).toContain('"symbol": "GBPUSD"');
+  expect(create.studyJson).toContain('"fromUtc": "2024-01-01T00:00:00Z"');
+  expect(create.description).toContain('backtest #812');
+});

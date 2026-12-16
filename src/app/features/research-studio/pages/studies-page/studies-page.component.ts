@@ -483,7 +483,11 @@ export class StudiesPageComponent implements OnInit {
       ? `Symbolic Features${e.featureId ? ` (feature #${e.featureId})` : ''}`
       : e.source === 'training-queue'
         ? `the Training Queue${e.trainingRunId ? ` (run #${e.trainingRunId})` : ''}`
-        : 'ML Models';
+        : e.source === 'pine-strategy'
+          ? `Pine strategy${e.strategyId ? ` #${e.strategyId}` : ''}`
+          : e.source === 'trial-report'
+            ? `backtest report${e.backtestId ? ` #${e.backtestId}` : ''}`
+            : 'ML Models';
   }
 
   canSee(path: string): boolean {
