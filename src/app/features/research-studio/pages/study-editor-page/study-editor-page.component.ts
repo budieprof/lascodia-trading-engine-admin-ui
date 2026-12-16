@@ -911,9 +911,6 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.afterChange();
   }
 
-  /** Custom-trainer training data (the fit rows themselves) needs studio.import. */
-  readonly canImport = computed(() => this.auth.hasPermission('studio.import'));
-
   /** Moves focus to one part of the selected model (split plan, evaluation, training examples, predictions). */
   jumpTo(id: string): void {
     const el = this.host.nativeElement.querySelector<HTMLElement>(`[id="${attrValue(id)}"]`);
@@ -1415,7 +1412,28 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   }
 
   /** Prediction (or an error) → its bar in the chart and inspector, loading the preview window around it if needed. */
+  /**
+   * W11d: a training example → its out-of-sample prediction (test rows: the stored prediction with that decision index,
+   * shown in the bar inspector) or, for fit / calibration rows that have none, its bar.
+   */
+  openExampleRow(e: { rowId: number; decisionTimeUtc: string; prediction: boolean }): void {
+    const stored = e.prediction
+      ? (this.predictions()?.rows.find((r) => r.decisionIndex === e.rowId) ?? null)
+      : null;
+    if (e.prediction && !stored)
+      this.banner.set({
+        kind: 'info',
+        text: `Row #${e.rowId}: its prediction is not in the loaded page of predictions; the bar inspector shows it once loaded (Load more in Predictions).`,
+      });
+    this.openDecisionBar(stored?.decisionTimeUtc ?? e.decisionTimeUtc);
+  }
+
   openPredictionBar(row: PredictionRow): void {
+    this.openDecisionBar(row.decisionTimeUtc);
+  }
+
+  private openDecisionBar(decisionTimeUtc: string): void {
+    const row = { decisionTimeUtc };
     this.onTab('features');
     const p = this.preview();
     const i = p ? barIndexForDecision(p, this.timeframe(), row.decisionTimeUtc) : -1;

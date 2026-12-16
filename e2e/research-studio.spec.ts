@@ -2436,13 +2436,150 @@ test('study graph: keyboard to a learner, Enter opens its form; adding a learner
   await expect(json).toHaveValue(/"id": "logistic"|"id": "baggedlogistic"|"id": "gbm"/);
 });
 
+function trialExamplesPage(partition: string, decisionTimeUtc: string) {
+  return {
+    trialId: 501,
+    runId: 41,
+    studyId: 7,
+    revisionId: 902,
+    trialKey: 'tk1',
+    featureSet: 'candidate',
+    learnerId: 'trees',
+    learnerType: 'Gbm',
+    runKind: 'Development',
+    fold: 0,
+    folds: [0, 1, 2],
+    partition,
+    excluded: false,
+    window: {
+      fitStartUtc: '2017-01-01T00:00:00Z',
+      calibrationStartUtc: '2019-07-01T00:00:00Z',
+      testStartUtc: '2020-01-01T00:00:00Z',
+      testEndUtc: '2020-07-01T00:00:00Z',
+    },
+    columns: [
+      {
+        index: 0,
+        name: 'momentum',
+        id: 'f.momentum',
+        type: 'float',
+        unit: 'price',
+        min: null,
+        max: null,
+        origin: 'pine',
+        dependsOn: [],
+        datasets: ['EURUSD H1'],
+        withheld: false,
+        withheldReason: null,
+      },
+      {
+        index: 1,
+        name: 'compression',
+        id: 'f.compression',
+        type: 'float',
+        unit: 'none',
+        min: null,
+        max: null,
+        origin: 'pine',
+        dependsOn: [],
+        datasets: ['CME 6E'],
+        withheld: true,
+        withheldReason: 'licensed input: CME 6E (rule #4)',
+      },
+    ],
+    withheldColumns: [{ name: 'compression', reason: 'licensed input: CME 6E (rule #4)' }],
+    target: {
+      taskType: 'binary',
+      fitTarget: 'label',
+      targetType: 'longBarrierFirst',
+      horizonBars: 24,
+      labelsShuffled: false,
+      classMap: null,
+    },
+    sampleWeighting: 'unweighted',
+    lookback: null,
+    preprocessing: null,
+    partitionRows: 2,
+    exclusions: {
+      stored: {
+        fitPurged: 24,
+        calibrationPurged: 0,
+        calibrationEmbargoed: 0,
+        testEmbargoed: 24,
+        unlabelled: 3,
+      },
+      recomputed: {
+        fitPurged: 24,
+        calibrationPurged: 0,
+        calibrationEmbargoed: 0,
+        testEmbargoed: 24,
+        unlabelled: 3,
+      },
+      cohortSplitRows: 0,
+    },
+    verification: {
+      method: 'digests+fitKey+storedPredictions',
+      partitionRowsDigest: 'abcdef0123456789',
+      foldRowDigestsMatched: true,
+      foldsChecked: 3,
+      dataSnapshotsMatched: true,
+      runtimeMatched: true,
+      fitKey: 'fold-zero-fit-key',
+      fitKeyNote: null,
+      testRowsChecked: 2,
+      storedPredictionsMatched: true,
+      rebuiltAtUtc: '2026-12-16T10:00:00Z',
+      fromCache: true,
+    },
+    pager: { currentPage: 1, itemCountPerPage: 50, totalItemCount: 2 },
+    rows: [
+      {
+        rowId: 30,
+        decisionTimeUtc,
+        symbol: 'EURUSD',
+        values: [0.0021, null],
+        label: 0,
+        targetValue: null,
+        fitTarget: 0,
+        netR: -1,
+        outcome: 'Stop',
+        resolveTimeUtc: null,
+        sampleWeight: null,
+        exclusionReason: null,
+      },
+      {
+        rowId: 32,
+        decisionTimeUtc,
+        symbol: 'EURUSD',
+        values: [null, null],
+        label: 1,
+        targetValue: null,
+        fitTarget: 1,
+        netR: 2,
+        outcome: 'Profit',
+        resolveTimeUtc: null,
+        sampleWeight: null,
+        exclusionReason: null,
+      },
+    ],
+  };
+}
+
 test('a model opens its split plan, evaluation, training examples and predictions', async ({
   page,
 }) => {
   const t0 = Date.parse('2020-03-02T00:00:00Z');
+  const examplesCalls: URL[] = [];
   await mockStudio(page, {
-    extra: ({ path }) =>
-      path === '/trials/501/predictions'
+    extra: ({ path, url }) => {
+      if (path === '/trials/501/examples') {
+        examplesCalls.push(url);
+        const partition = url.searchParams.get('partition') ?? 'fit';
+        return {
+          json: ok(trialExamplesPage(partition, new Date(t0 + 31 * 3_600_000).toISOString())),
+        };
+      }
+      return path === '/trials/501/predictions'
         ? {
             json: ok({
               trialId: 501,
@@ -2475,7 +2612,8 @@ test('a model opens its split plan, evaluation, training examples and prediction
               ],
             }),
           }
-        : undefined,
+        : undefined;
+    },
   });
   await openStudy(page, 'history');
   await page.getByRole('button', { name: 'Open', exact: true }).first().click();
@@ -2493,8 +2631,19 @@ test('a model opens its split plan, evaluation, training examples and prediction
   await links.getByTestId('rs-model-examples').click();
   const examples = page.getByTestId('rs-trial-examples');
   await expect(examples).toBeFocused();
-  await expect(examples.locator('tbody tr')).toHaveCount(3);
+  // W11d: the engine's rebuilt, verified rows of fold 0's fit partition.
+  await expect(examples.getByTestId('rs-ex-rows').locator('tbody tr')).toHaveCount(2);
+  await expect(examples.getByTestId('rs-ex-verification')).toContainText('Verified');
+  await expect(examples.getByTestId('rs-ex-col-1')).toContainText('withheld');
+  await expect(examples.getByTestId('rs-ex-withheld')).toContainText('licensed input');
   await expect(examples).toContainText('fit purged 24');
+  expect(examplesCalls[0].searchParams.get('partition')).toBe('fit');
+  // The test partition's row #30 opens its out-of-sample prediction and bar.
+  await examples.getByTestId('rs-ex-partition').selectOption('test');
+  await expect.poll(() => examplesCalls.at(-1)?.searchParams.get('partition')).toBe('test');
+  await examples.getByTestId('rs-ex-row-30').click();
+  await expect(page.getByRole('region', { name: /^Bar / })).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('tab', { name: 'Runs & results' }).click();
   await links.getByTestId('rs-model-preds').click();
   await expect(page.locator('#rs-trial-preds')).toBeFocused();
   // Selecting an error opens its prediction and bar.
@@ -2595,4 +2744,30 @@ test('entry from a backtest report prefills its market and window', async ({ pag
   expect(create.studyJson).toContain('"symbol": "GBPUSD"');
   expect(create.studyJson).toContain('"fromUtc": "2024-01-01T00:00:00Z"');
   expect(create.description).toContain('backtest #812');
+});
+
+test('training examples of an unspent holdout are sealed, in the engine’s words', async ({
+  page,
+}) => {
+  await mockStudio(page, {
+    extra: ({ path }) =>
+      path === '/trials/501/examples'
+        ? {
+            json: {
+              status: false,
+              data: null,
+              message:
+                'holdout.sealed: these rows reach the unspent holdout [2024-01-01, 2025-01-01) declared by study #7',
+              responseCode: '-11',
+            },
+          }
+        : undefined,
+  });
+  await openStudy(page, 'history');
+  await page.getByRole('button', { name: 'Open', exact: true }).first().click();
+  await page.getByTestId('rs-model-links').getByTestId('rs-model-examples').click();
+  const sealed = page.getByTestId('rs-ex-refusal-holdoutSealed');
+  await expect(sealed).toBeVisible({ timeout: 10_000 });
+  await expect(sealed).toContainText('unspent holdout [2024-01-01, 2025-01-01)');
+  await expect(page.getByTestId('rs-ex-rows')).toHaveCount(0);
 });

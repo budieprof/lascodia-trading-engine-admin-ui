@@ -470,8 +470,15 @@ localhost rather than a blank page.
   The Study tab has an editable **study graph** (`components/study-graph`, layout in `model/study-graph.ts`): the one typed
   model as a pipeline (data → feature sets → target → learners → ensembles → validation → evaluation, source-only nodes
   dashed), keyboard-navigable with a table view; its edits go through `study-edits.ts` like every other editor. In Runs &
-  results a selected model links to its split plan, evaluation, training examples (`components/trial-examples`; the rows
-  themselves only through the custom-trainer route, `studio.import`) and predictions/errors.
+  results a selected model links to its split plan, evaluation, training examples and predictions/errors.
+  **Training examples (W11d)** (`components/trial-examples`, decisions in `model/trial-examples.ts`): `GET
+trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test rows from the run's frozen revision and
+  serves them only when proven (the verification badge lists every check). Fold / partition pickers, excluded rows with
+  their reason, ≤ 200 rows a page, columns from `columns[]` (withheld licensed columns named with their rule, never
+  blank), each row → its prediction (test) or bar (fit / calibration) by `rowId` = `decisionIndex`. Every refusal has its
+  own state (`examples.unverified`, `holdout.sealed`, `run.quarantined`, `data.corrected`, data rights, rights `-403`,
+  `-14`, `-503`); ensembles are per member. Each page is a data-access event; a cold rebuild can take a while (the
+  previous request is aborted on every change).
 
 ## Verifying in a browser
 

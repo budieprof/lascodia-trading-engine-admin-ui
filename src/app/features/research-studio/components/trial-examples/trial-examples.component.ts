@@ -1,15 +1,60 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
+import type { Subscription } from 'rxjs';
 
 import type { ResearchStudyTrial } from '../../research-studio.types';
-import { trialExampleRows } from '../../model/study-graph';
+import { StudioModelsApiService } from '../../services/studio-models-api.service';
+import {
+  EXAMPLE_PARTITIONS,
+  type ExamplePartition,
+  type TrialExampleColumn,
+  type TrialExampleRow,
+  type TrialExamples,
+} from '../../types/examples.types';
+import {
+  type ExamplesRefusal,
+  clampPageSize,
+  columnHeader,
+  columnTitle,
+  exampleCell,
+  examplesPager,
+  examplesRefusalOfEnvelope,
+  examplesRefusalOfError,
+  exclusionText,
+  isEnsembleTrialKey,
+  orderedColumns,
+  rowHasPrediction,
+  verificationBadge,
+  verificationChecks,
+} from '../../model/trial-examples';
+
+/** Where a row leads: its out-of-sample prediction (test rows) or its bar. */
+export interface ExampleRowLink {
+  rowId: number;
+  decisionTimeUtc: string;
+  prediction: boolean;
+}
+
+const PAGE_SIZES = [25, 50, 100, 200] as const;
 
 /**
- * A model's training examples (plan §1 "Selecting a model opens its training examples, split plan and evaluation"):
- * per fold, the windows its fit / calibration / test rows came from, how many rows each partition held and what was
- * excluded (purge, embargo, unlabelled), from the trial's stored fold results. The rows themselves (feature values of
- * the FIT partition) are served only by the custom-trainer training-data route — `studio.import` and the data rights —
- * so the link to them is offered only when the person holds that key.
+ * A model's training examples (plan §1 "Selecting a model opens its training examples"; engine W11d
+ * `GET trials/{id}/examples`): the rows one fold's model was fitted, calibrated or tested on — feature values in the
+ * model's column order, label / fit target, outcome — REBUILT by the engine from the run's frozen revision and served
+ * only when proven (the verification badge lists every check). Fold and partition pickers, the planner's excluded rows
+ * with their reasons, paging (≤ 200 rows), withheld (licensed) columns named with their rule, and every refusal in its
+ * own state. Each page is a data-access event in the study's history.
  */
 @Component({
   selector: 'app-rs-trial-examples',
@@ -25,86 +70,421 @@ import { trialExampleRows } from '../../model/study-graph';
       tabindex="-1"
     >
       <h4 id="rs-examples-title">Training examples of {{ trial().key }}</h4>
-      @if (rows().length) {
-        <table class="tbl">
-          <caption class="small">
-            Rows each fold's model was fitted on, calibrated on and tested on (out-of-sample). Purge
-            and embargo drop rows whose label horizon overlaps a boundary.
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Fold</th>
-              <th scope="col">Fit window</th>
-              <th scope="col">Fit rows</th>
-              <th scope="col">Calibration window</th>
-              <th scope="col">Calibration rows</th>
-              <th scope="col">Test window</th>
-              <th scope="col">Test rows</th>
-              <th scope="col">Excluded</th>
-              <th scope="col">Training event rate</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of rows(); track r.fold) {
-              <tr>
-                <th scope="row">{{ r.fold }}</th>
-                <td>
-                  {{ r.fitFrom | date: 'd MMM y' : 'UTC' }} →
-                  {{ r.fitTo | date: 'd MMM y' : 'UTC' }}
-                </td>
-                <td>{{ r.fitRows }}</td>
-                <td>
-                  {{ r.calFrom | date: 'd MMM y' : 'UTC' }} →
-                  {{ r.calTo | date: 'd MMM y' : 'UTC' }}
-                </td>
-                <td>{{ r.calibrationRows }}</td>
-                <td>
-                  {{ r.testFrom | date: 'd MMM y' : 'UTC' }} →
-                  {{ r.testTo | date: 'd MMM y' : 'UTC' }}
-                </td>
-                <td>{{ r.testRows }}</td>
-                <td>{{ r.excluded }}</td>
-                <td>{{ r.eventRate }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      } @else {
-        <p class="muted small" role="status">
-          This trial stores no fold results (an ensemble blend or a legacy trial).
+      @if (ensemble()) {
+        <p class="note" role="status" data-testid="rs-ex-ensemble">
+          An ensemble blends its members' out-of-sample scores and fits no model on rows of its own:
+          open a member's training examples.
         </p>
-      }
-      <p class="small">
-        @if (canImport()) {
-          The FIT rows themselves (feature values and labels, per fold) are served for custom
-          trainers:
-          <button
-            type="button"
-            class="link"
-            (click)="openTrainingData.emit()"
-            data-testid="rs-examples-rows"
-          >
-            prepare them in Notebooks
-          </button>
-          (a data-access event; needs the row-level and input export rights).
-        } @else {
-          The fit rows themselves are served only with <code>studio.import</code> (custom trainers).
+      } @else {
+        <div class="controls" role="group" aria-label="Which rows">
+          <label>
+            Fold
+            <select
+              [value]="foldValue()"
+              (change)="setFold($any($event.target).value)"
+              [disabled]="!folds().length"
+              data-testid="rs-ex-fold"
+            >
+              @if (!folds().length) {
+                <option value="">first</option>
+              }
+              @for (f of folds(); track f) {
+                <option [value]="f" [selected]="f === data()?.fold">Fold {{ f }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Partition
+            <select
+              [value]="partition()"
+              (change)="setPartition($any($event.target).value)"
+              data-testid="rs-ex-partition"
+            >
+              @for (p of partitions; track p) {
+                <option [value]="p" [selected]="p === partition()">{{ partitionLabel(p) }}</option>
+              }
+            </select>
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="excluded()"
+              (change)="setExcluded($any($event.target).checked)"
+              data-testid="rs-ex-excluded"
+            />
+            Excluded rows (purged, embargoed, unlabelled)
+          </label>
+          <label>
+            Rows per page
+            <select
+              [value]="pageSize()"
+              (change)="setPageSize($any($event.target).value)"
+              data-testid="rs-ex-size"
+            >
+              @for (n of pageSizes; track n) {
+                <option [value]="n" [selected]="n === pageSize()">{{ n }}</option>
+              }
+            </select>
+          </label>
+        </div>
+
+        @if (loading()) {
+          <p class="state" role="status" aria-live="polite" data-testid="rs-ex-loading">
+            Rebuilding fold rows from the run's frozen revision and proving them against what the
+            run stored… The first read of a run can take a while; later pages come from the engine's
+            cache.
+          </p>
         }
-      </p>
+        @if (refusal(); as r) {
+          <div
+            [class]="'state state--' + r.kind"
+            role="alert"
+            [attr.data-testid]="'rs-ex-refusal-' + r.kind"
+          >
+            <strong>{{ r.title }}</strong>
+            <span> — {{ r.message }}</span>
+            @if (r.kind !== 'rights' && r.kind !== 'notFound' && r.kind !== 'ensemble') {
+              <button type="button" class="btn btn-sm" (click)="load()">Retry</button>
+            }
+          </div>
+        }
+
+        @if (data(); as d) {
+          @let v = badge();
+          <details class="verify" data-testid="rs-ex-verification">
+            <summary [class.ok]="v.ok" [class.bad]="!v.ok">
+              {{ v.ok ? '✓' : '✕' }} {{ v.text }}
+            </summary>
+            <ul>
+              @for (c of checks(); track c.label) {
+                <li [class.ok]="c.ok">
+                  <strong>{{ c.label }}</strong> {{ c.ok ? 'matched' : 'see note' }} —
+                  {{ c.detail }}
+                </li>
+              }
+              <li>
+                Rebuilt {{ d.verification.rebuiltAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC
+              </li>
+            </ul>
+          </details>
+          <dl class="kv" data-testid="rs-ex-summary">
+            <dt>Run</dt>
+            <dd>
+              #{{ d.runId }} ({{ d.runKind }}) · revision #{{ d.revisionId }} · {{ d.featureSet }} ×
+              {{ d.learnerId }} ({{ d.learnerType }})
+            </dd>
+            <dt>Window</dt>
+            <dd>
+              fit {{ d.window.fitStartUtc | date: 'd MMM y' : 'UTC' }} · calibration
+              {{ d.window.calibrationStartUtc | date: 'd MMM y' : 'UTC' }} · test
+              {{ d.window.testStartUtc | date: 'd MMM y' : 'UTC' }} →
+              {{ d.window.testEndUtc | date: 'd MMM y' : 'UTC' }}
+            </dd>
+            <dt>Target</dt>
+            <dd>
+              {{ d.target.targetType }} · {{ d.target.taskType }} · horizon
+              {{ d.target.horizonBars }} bars · fit target =
+              {{ d.target.fitTarget }}
+              @if (d.target.labelsShuffled) {
+                · <strong>labels shuffled</strong> (negative control: the fit target is what the
+                learner saw)
+              }
+              @if (classMapText(); as cm) {
+                · classes {{ cm }}
+              }
+            </dd>
+            <dt>Weighting</dt>
+            <dd>{{ d.sampleWeighting }}</dd>
+            <dt>Lookback</dt>
+            <dd>{{ d.lookback ?? 'none (one row per decision)' }}</dd>
+            <dt>Preprocessing</dt>
+            <dd>{{ d.preprocessing ?? 'none' }}</dd>
+            <dt>Partition rows</dt>
+            <dd>
+              {{ d.partitionRows }} {{ partitionLabel(d.partition) }} rows in fold {{ d.fold }}
+            </dd>
+            <dt>Exclusions</dt>
+            <dd>
+              fit purged {{ d.exclusions.recomputed.fitPurged }}, calibration purged
+              {{ d.exclusions.recomputed.calibrationPurged }}, calibration embargoed
+              {{ d.exclusions.recomputed.calibrationEmbargoed }}, test embargoed
+              {{ d.exclusions.recomputed.testEmbargoed }}, unlabelled
+              {{ d.exclusions.recomputed.unlabelled }}
+              @if (d.exclusions.cohortSplitRows) {
+                , cohort split {{ d.exclusions.cohortSplitRows }}
+              }
+              (equal to the run's stored counts)
+            </dd>
+          </dl>
+          @if (d.withheldColumns.length) {
+            <ul class="withheld" data-testid="rs-ex-withheld">
+              @for (w of d.withheldColumns; track w.name) {
+                <li>
+                  <strong>{{ w.name }}</strong> withheld — {{ w.reason }}
+                </li>
+              }
+            </ul>
+          }
+          @if (d.rows.length) {
+            <div class="scroll">
+              <table class="tbl" data-testid="rs-ex-rows">
+                <caption class="sr-only">
+                  {{
+                    partitionLabel(d.partition)
+                  }}
+                  rows of fold
+                  {{
+                    d.fold
+                  }}{{
+                    d.excluded ? ' excluded by the planner' : ''
+                  }}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Row</th>
+                    <th scope="col">Decision (UTC)</th>
+                    @if (multiSymbol()) {
+                      <th scope="col">Symbol</th>
+                    }
+                    @for (c of columns(); track c.index) {
+                      <th
+                        scope="col"
+                        [title]="columnTitle(c)"
+                        [class.withheld-col]="c.withheld"
+                        [attr.data-testid]="'rs-ex-col-' + c.index"
+                      >
+                        {{ columnHeader(c) }}
+                        @if (c.withheld) {
+                          <span class="tag">withheld</span>
+                        }
+                      </th>
+                    }
+                    <th scope="col">Label</th>
+                    <th scope="col">Fit target</th>
+                    @if (d.target.fitTarget === 'value') {
+                      <th scope="col">Target value</th>
+                    }
+                    <th scope="col">Outcome</th>
+                    <th scope="col">Net R</th>
+                    <th scope="col">Resolved (UTC)</th>
+                    @if (d.excluded) {
+                      <th scope="col">Excluded because</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of d.rows; track r.rowId) {
+                    <tr>
+                      <th scope="row">
+                        <button
+                          type="button"
+                          class="link"
+                          (click)="open(r)"
+                          [attr.data-testid]="'rs-ex-row-' + r.rowId"
+                          [title]="
+                            hasPrediction()
+                              ? 'Open its out-of-sample prediction and bar'
+                              : 'Open its bar (fit and calibration rows have no out-of-sample prediction)'
+                          "
+                        >
+                          #{{ r.rowId }}
+                        </button>
+                      </th>
+                      <td>{{ r.decisionTimeUtc | date: 'd MMM y HH:mm' : 'UTC' }}</td>
+                      @if (multiSymbol()) {
+                        <td>{{ r.symbol }}</td>
+                      }
+                      @for (c of columns(); track c.index) {
+                        @let cell = cellOf(r, c);
+                        @switch (cell.kind) {
+                          @case ('withheld') {
+                            <td class="withheld-cell" [title]="cell.reason">withheld</td>
+                          }
+                          @case ('na') {
+                            <td class="muted">na</td>
+                          }
+                          @default {
+                            <td>{{ cell.kind === 'value' ? cell.text : '' }}</td>
+                          }
+                        }
+                      }
+                      <td>{{ r.label ?? '—' }}</td>
+                      <td>{{ r.fitTarget ?? '—' }}</td>
+                      @if (d.target.fitTarget === 'value') {
+                        <td>{{ r.targetValue ?? '—' }}</td>
+                      }
+                      <td>{{ r.outcome }}</td>
+                      <td>{{ r.netR ?? '—' }}</td>
+                      <td>
+                        {{
+                          r.resolveTimeUtc ? (r.resolveTimeUtc | date: 'd MMM HH:mm' : 'UTC') : '—'
+                        }}
+                      </td>
+                      @if (d.excluded) {
+                        <td [attr.data-testid]="'rs-ex-reason-' + r.rowId">
+                          {{ exclusionText(r.exclusionReason) }}
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @let pg = pager();
+            <nav class="pager" aria-label="Training example pages" data-testid="rs-ex-pager">
+              <button
+                type="button"
+                class="btn btn-sm"
+                [disabled]="pg.page <= 1 || loading()"
+                (click)="goPage(1)"
+              >
+                First
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                [disabled]="pg.page <= 1 || loading()"
+                (click)="goPage(pg.page - 1)"
+                data-testid="rs-ex-prev"
+              >
+                Previous
+              </button>
+              <span role="status" data-testid="rs-ex-page"
+                >Rows {{ pg.first }}–{{ pg.last }} of {{ pg.total }} · page {{ pg.page }} of
+                {{ pg.pages }}</span
+              >
+              <button
+                type="button"
+                class="btn btn-sm"
+                [disabled]="pg.page >= pg.pages || loading()"
+                (click)="goPage(pg.page + 1)"
+                data-testid="rs-ex-next"
+              >
+                Next
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                [disabled]="pg.page >= pg.pages || loading()"
+                (click)="goPage(pg.pages)"
+              >
+                Last
+              </button>
+            </nav>
+          } @else {
+            <p class="muted small" role="status" data-testid="rs-ex-empty">
+              @if (d.excluded) {
+                The planner excluded no rows from this partition of fold {{ d.fold }}.
+              } @else {
+                Fold {{ d.fold }} has no {{ partitionLabel(d.partition) }} rows.
+              }
+            </p>
+          }
+          <p class="muted small">
+            Each page you read is recorded in the study's history (a data-access event).
+          </p>
+        }
+      }
     </section>
   `,
   styles: [
     `
-      .tbl {
-        width: 100%;
-        border-collapse: collapse;
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: end;
+        margin: 6px 0;
         font-size: 0.8rem;
+      }
+      .controls label {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .controls .check {
+        flex-direction: row;
+        align-items: center;
+        gap: 4px;
+      }
+      .state {
+        padding: 6px 8px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-size: 0.85rem;
+        margin: 6px 0;
+      }
+      .state--holdoutSealed,
+      .state--rights,
+      .state--disabled,
+      .state--dataRights {
+        border-color: var(--warning, #c80);
+      }
+      .state--unverified,
+      .state--error,
+      .state--quarantined,
+      .state--dataCorrected,
+      .state--notFound {
+        border-color: var(--danger, #d33);
+      }
+      .verify summary {
+        cursor: pointer;
+        font-size: 0.85rem;
+      }
+      .verify .ok,
+      .verify summary.ok {
+        color: var(--profit, #1a7f37);
+      }
+      .verify summary.bad {
+        color: var(--loss, #d33);
+      }
+      .kv {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 2px 10px;
+        font-size: 0.8rem;
+        margin: 6px 0;
+      }
+      .kv dt {
+        color: var(--text-secondary);
+      }
+      .kv dd {
+        margin: 0;
+      }
+      .scroll {
+        overflow-x: auto;
+        max-width: 100%;
+      }
+      .tbl {
+        border-collapse: collapse;
+        font-size: 0.78rem;
+        white-space: nowrap;
       }
       .tbl th,
       .tbl td {
         border-bottom: 1px solid var(--border);
-        padding: 2px 4px;
+        padding: 2px 6px;
         text-align: left;
+      }
+      .withheld-col,
+      .withheld-cell {
+        background: var(--bg-secondary);
+        font-style: italic;
+      }
+      .tag {
+        font-size: 0.7rem;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 0 4px;
+        margin-left: 4px;
+      }
+      .pager {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        margin-top: 6px;
+        font-size: 0.8rem;
       }
       .link {
         background: none;
@@ -121,19 +501,175 @@ import { trialExampleRows } from '../../model/study-graph';
       .small {
         font-size: 0.8rem;
       }
+      .note {
+        font-size: 0.85rem;
+      }
       .mt {
         margin-top: 10px;
       }
-      section:focus-visible {
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+      }
+      section:focus-visible,
+      .link:focus-visible {
         outline: 2px solid var(--accent, #0071e3);
       }
     `,
   ],
 })
 export class TrialExamplesComponent {
-  readonly trial = input.required<ResearchStudyTrial>();
-  readonly canImport = input(false);
-  readonly openTrainingData = output<void>();
+  private readonly api = inject(StudioModelsApiService);
 
-  readonly rows = computed(() => trialExampleRows(this.trial()));
+  readonly trial = input.required<ResearchStudyTrial>();
+  /** A row → its prediction (test rows) or its bar. */
+  readonly openRow = output<ExampleRowLink>();
+
+  readonly partitions = EXAMPLE_PARTITIONS;
+  readonly pageSizes = PAGE_SIZES;
+  readonly columnHeader = columnHeader;
+  readonly columnTitle = columnTitle;
+  readonly exclusionText = exclusionText;
+
+  readonly fold = signal<number | null>(null);
+  readonly partition = signal<ExamplePartition>('fit');
+  readonly excluded = signal(false);
+  readonly page = signal(1);
+  readonly pageSize = signal(50);
+
+  readonly data = signal<TrialExamples | null>(null);
+  readonly loading = signal(false);
+  readonly refusal = signal<ExamplesRefusal | null>(null);
+  private sub: Subscription | null = null;
+
+  readonly ensemble = computed(() => isEnsembleTrialKey(this.trial().key));
+  readonly folds = computed(() => this.data()?.folds ?? []);
+  readonly foldValue = computed(() => String(this.fold() ?? this.data()?.fold ?? ''));
+  readonly columns = computed(() => orderedColumns(this.data()?.columns ?? []));
+  readonly multiSymbol = computed(
+    () => new Set((this.data()?.rows ?? []).map((r) => r.symbol)).size > 1,
+  );
+  readonly hasPrediction = computed(() =>
+    rowHasPrediction(this.data()?.partition ?? this.partition()),
+  );
+  readonly badge = computed(() => verificationBadge(this.data()!.verification));
+  readonly checks = computed(() =>
+    this.data() ? verificationChecks(this.data()!.verification) : [],
+  );
+  readonly pager = computed(() => {
+    const d = this.data();
+    return examplesPager(
+      d?.pager ?? { currentPage: 1, itemCountPerPage: this.pageSize(), totalItemCount: 0 },
+      d?.rows.length ?? 0,
+    );
+  });
+  readonly classMapText = computed(() => {
+    const m = this.data()?.target.classMap;
+    return m
+      ? Object.entries(m)
+          .map(([k, v]) => `${k} = ${v}`)
+          .join(', ')
+      : null;
+  });
+
+  constructor() {
+    effect(() => {
+      const trialId = this.trial().id;
+      untracked(() => {
+        if (trialId <= 0) return;
+        this.fold.set(null);
+        this.partition.set('fit');
+        this.excluded.set(false);
+        this.page.set(1);
+        this.data.set(null);
+        this.load();
+      });
+    });
+    inject(DestroyRef).onDestroy(() => this.sub?.unsubscribe());
+  }
+
+  partitionLabel(p: string): string {
+    return p === 'calibration' ? 'calibration' : p === 'test' ? 'test (out-of-sample)' : 'fit';
+  }
+
+  cellOf(row: TrialExampleRow, col: TrialExampleColumn) {
+    return exampleCell(row, col);
+  }
+
+  setFold(v: string): void {
+    const n = Number(v);
+    this.fold.set(Number.isInteger(n) ? n : null);
+    this.page.set(1);
+    this.load();
+  }
+
+  setPartition(v: string): void {
+    this.partition.set(
+      (EXAMPLE_PARTITIONS as readonly string[]).includes(v) ? (v as ExamplePartition) : 'fit',
+    );
+    this.page.set(1);
+    this.load();
+  }
+
+  setExcluded(on: boolean): void {
+    this.excluded.set(on);
+    this.page.set(1);
+    this.load();
+  }
+
+  setPageSize(v: string): void {
+    this.pageSize.set(clampPageSize(Number(v)));
+    this.page.set(1);
+    this.load();
+  }
+
+  goPage(p: number): void {
+    this.page.set(Math.max(1, p));
+    this.load();
+  }
+
+  open(r: TrialExampleRow): void {
+    this.openRow.emit({
+      rowId: r.rowId,
+      decisionTimeUtc: r.decisionTimeUtc,
+      prediction: this.hasPrediction(),
+    });
+  }
+
+  /** Reads the current page; a newer request aborts the previous one (a cold rebuild can take a while). */
+  load(): void {
+    if (this.ensemble()) return;
+    this.sub?.unsubscribe();
+    this.loading.set(true);
+    this.refusal.set(null);
+    this.sub = this.api
+      .trialExamples(this.trial().id, {
+        fold: this.fold(),
+        partition: this.partition(),
+        excluded: this.excluded(),
+        currentPage: this.page(),
+        itemCountPerPage: this.pageSize(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.loading.set(false);
+          const refused = examplesRefusalOfEnvelope(res);
+          if (refused) {
+            this.refusal.set(refused);
+            this.data.set(null);
+            return;
+          }
+          this.data.set(res.data);
+          if (this.fold() === null) this.fold.set(res.data!.fold);
+        },
+        error: (e: unknown) => {
+          this.loading.set(false);
+          this.data.set(null);
+          this.refusal.set(examplesRefusalOfError(e));
+        },
+      });
+  }
 }

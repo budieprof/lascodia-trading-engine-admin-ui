@@ -12,6 +12,7 @@ import type {
   SignificanceReport,
   StudioCapabilitiesW5,
 } from '../types/models.types';
+import type { TrialExamples, TrialExamplesQuery } from '../types/examples.types';
 import { STUDIO_BASE } from './studio-http.service';
 
 const BASE = STUDIO_BASE;
@@ -51,5 +52,20 @@ export class StudioModelsApiService {
   champion(trialId: number, symbol?: string | null): Observable<ResponseData<ChampionComparison>> {
     const q = symbol ? `?symbol=${encodeURIComponent(symbol)}` : '';
     return this.api.get(`${BASE}/trials/${trialId}/champion${q}`, { silent: true });
+  }
+
+  /**
+   * W11d: one page of a trial's training examples, REBUILT by the engine from the run's frozen revision and served only
+   * when proven (`verification`). A command: every page is a `data.trainingExamplesRead` history event; a cold rebuild
+   * can take a while. Page size is capped by the engine (200).
+   */
+  trialExamples(trialId: number, q: TrialExamplesQuery): Observable<ResponseData<TrialExamples>> {
+    const p: string[] = [];
+    if (q.fold != null) p.push(`fold=${q.fold}`);
+    p.push(`partition=${q.partition}`);
+    p.push(`excluded=${q.excluded}`);
+    p.push(`currentPage=${q.currentPage}`);
+    p.push(`itemCountPerPage=${q.itemCountPerPage}`);
+    return this.api.get(`${BASE}/trials/${trialId}/examples?${p.join('&')}`, { silent: true });
   }
 }

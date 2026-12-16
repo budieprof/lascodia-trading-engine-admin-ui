@@ -1504,11 +1504,7 @@
                     }
                   </section>
                 </div>
-                <app-rs-trial-examples
-                  [trial]="t"
-                  [canImport]="canImport()"
-                  (openTrainingData)="onTab('notebooks', true)"
-                />
+                <app-rs-trial-examples [trial]="t" (openRow)="openExampleRow($event)" />
                 <app-rs-run-insights
                   [studyId]="id()"
                   [study]="study()"

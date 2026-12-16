@@ -64,4 +64,30 @@ describe('StudioModelsApiService', () => {
       { silent: true },
     );
   });
+
+  it('reads a page of training examples with fold, partition, excluded and paging (W11d)', () => {
+    const { svc, api } = make();
+    svc.trialExamples(501, {
+      fold: 2,
+      partition: 'calibration',
+      excluded: true,
+      currentPage: 3,
+      itemCountPerPage: 200,
+    });
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/research-studio/trials/501/examples?fold=2&partition=calibration&excluded=true&currentPage=3&itemCountPerPage=200',
+      { silent: true },
+    );
+    svc.trialExamples(501, {
+      fold: null,
+      partition: 'fit',
+      excluded: false,
+      currentPage: 1,
+      itemCountPerPage: 50,
+    });
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/research-studio/trials/501/examples?partition=fit&excluded=false&currentPage=1&itemCountPerPage=50',
+      { silent: true },
+    );
+  });
 });
