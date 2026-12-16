@@ -2257,3 +2257,152 @@ test('W11c feature studio: past inspections are read back from the engine', asyn
   await expect(page.getByTestId('rs-ins-detail')).toBeVisible();
   expect(engine.calls.some((c) => c.path === '/inspections/5')).toBe(true);
 });
+
+/**
+ * A SignalR hub for one spec (JSON protocol over WebSockets, as the console connects in BFF mode: a single-use
+ * `?ticket=`, negotiation skipped — `core/realtime/hub-auth.ts`). Answers the handshake, completes any invocation the
+ * console makes (standing subscriptions), and lets the spec push server events.
+ */
+const RS = '\u001e';
+async function mockTradingHub(page: Page): Promise<{
+  connected: Promise<void>;
+  push: (target: string, payload: unknown) => void;
+}> {
+  // The fixture answers every other /bff/* call with 204 (no ticket → the console never connects).
+  await page.route('http://localhost:5081/bff/ws-ticket', (route) =>
+    route.fulfill({ json: { ticket: 'e2e-ticket', expiresInSeconds: 30 } }),
+  );
+  let socket: { send: (m: string) => void } | null = null;
+  let ready: () => void = () => undefined;
+  const connected = new Promise<void>((r) => (ready = r));
+  await page.routeWebSocket(/^wss?:\/\/localhost:5081\/api\/hubs\/trading/, (ws) => {
+    ws.onMessage((raw) => {
+      for (const frame of String(raw).split(RS).filter(Boolean)) {
+        const msg = JSON.parse(frame) as {
+          protocol?: string;
+          type?: number;
+          invocationId?: string;
+        };
+        if (msg.protocol) {
+          ws.send(`{}${RS}`);
+          socket = ws;
+          ready();
+        } else if (msg.type === 1 && msg.invocationId) {
+          ws.send(
+            `${JSON.stringify({ type: 3, invocationId: msg.invocationId, result: null })}${RS}`,
+          );
+        }
+      }
+    });
+  });
+  return {
+    connected,
+    push: (target, payload) => {
+      if (!socket) throw new Error('the console has not connected to the hub');
+      socket.send(`${JSON.stringify({ type: 1, target, arguments: [payload] })}${RS}`);
+    },
+  };
+}
+
+test('W11c realtime: a binding revision push re-reads that binding (no polling); a push for another binding does not', async ({
+  page,
+}) => {
+  const STAGED = {
+    ...LIVE_REVISION,
+    id: 10,
+    revisionNumber: 2,
+    phase: 'Paper',
+    status: 'Staged',
+    releaseId: 88,
+    effectiveFromUtc: null,
+    effectiveToUtc: null,
+    resolvedAtUtc: null,
+    stageDeadlineUtc: '2099-01-01T00:00:00Z',
+  };
+  let switched = false;
+  const engine = await mockStudio(page, {
+    extra: ({ path, method }) => {
+      if (path === '/bindings' && method === 'GET') return { json: ok([BINDING]) };
+      if (path === '/bindings/61' && method === 'GET') {
+        const rev = switched
+          ? {
+              ...STAGED,
+              status: 'Active',
+              effectiveFromUtc: '2026-12-16T10:00:00Z',
+              resolvedAtUtc: '2026-12-16T10:00:00Z',
+            }
+          : STAGED;
+        return {
+          json: ok({ ...BINDING, activePaper: switched ? rev : null, revisions: [rev] }),
+        };
+      }
+      if (path === '/bindings/61/inspector')
+        return {
+          json: ok({
+            bindingId: 61,
+            pineAlias: BINDING.pineAlias,
+            usage: 'Required',
+            usageMeaning: 'm',
+            outputs: {},
+            outputMeanings: {},
+            confidenceDefinition: 'max(p, 1 − p)',
+            estimator: 'Gbm',
+            calibration: 'Platt',
+            decisionThreshold: 0.6,
+            calibrationWindowEce: null,
+            calibrationWindowBrier: null,
+            calibrationRows: null,
+            liveResolved: 0,
+            liveEce: null,
+            coverage: {},
+            effectiveLive: null,
+            effectivePaper: null,
+            availabilityRule: 'r',
+          }),
+        };
+      if (path === '/bindings/61/decisions') return { json: ok([]) };
+      return undefined;
+    },
+  });
+  const hub = await mockTradingHub(page);
+  await page.goto('/research-studio/bindings?binding=61');
+  await expect(page.getByTestId('rs-binding-staged')).toBeVisible({ timeout: 20_000 });
+  await hub.connected;
+  await expect(page.getByTestId('rs-binding-watch')).toContainText(/^Live/);
+  const reads = () =>
+    engine.calls.filter((c) => c.path === '/bindings/61' && c.method === 'GET').length;
+  // Settle: the reconnect catch-up has happened; with the hub live the safety read is 60 s away.
+  await page.waitForTimeout(500);
+  const before = reads();
+
+  // Another binding's switch concerns neither this view's binding nor its staged banner.
+  hub.push('researchStudioBindingRevision', {
+    bindingId: 99,
+    revisionId: 77,
+    state: 'switched',
+    summary: 'binding:other switched',
+  });
+  await page.waitForTimeout(700);
+  expect(reads()).toBe(before);
+
+  // This binding's revision switched (every replica loaded it): one catch-up read, and the view shows it Active.
+  switched = true;
+  hub.push('researchStudioBindingRevision', {
+    bindingId: 61,
+    revisionId: 10,
+    state: 'switched',
+    summary: 'binding:eurusd-trend Paper revision 2 active',
+  });
+  await expect.poll(reads).toBe(before + 1);
+  await expect(page.getByTestId('rs-binding-staged')).toHaveCount(0);
+  await expect(page.getByTestId('rs-binding-revisions-Paper')).toContainText('Active');
+
+  // A replica report for this binding is a tickle too.
+  hub.push('researchStudioReplicaReport', {
+    bindingId: 61,
+    revisionId: 10,
+    state: 'Loaded',
+    summary: 'process money-path loaded',
+  });
+  await expect.poll(reads).toBe(before + 2);
+});
