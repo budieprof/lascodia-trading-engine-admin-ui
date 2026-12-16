@@ -66,7 +66,7 @@ import { NotificationService } from '@core/notifications/notification.service';
         type="button"
         class="fab"
         (click)="openDock()"
-        aria-label="Open assistant"
+        aria-label="Ask the assistant"
         [attr.aria-expanded]="false"
         title="Ask the assistant about this page (⌘/)"
       >

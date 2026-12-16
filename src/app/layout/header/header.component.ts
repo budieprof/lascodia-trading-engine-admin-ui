@@ -60,7 +60,6 @@ import { navIcon } from '../sidebar/nav-icons';
           type="button"
           class="search-trigger"
           (click)="onSearch()"
-          aria-label="Open command palette"
           aria-keyshortcuts="Meta+K Control+K"
         >
           <svg
@@ -72,8 +71,7 @@ import { navIcon } from '../sidebar/nav-icons';
           ></svg>
           <span class="search-text">Search…</span>
           <span class="search-shortcut" aria-hidden="true">
-            <kbd>{{ modKey }}</kbd
-            ><kbd>K</kbd>
+            <kbd>{{ modKey }}</kbd><kbd>K</kbd>
           </span>
         </button>
       </div>
@@ -372,9 +370,18 @@ import { navIcon } from '../sidebar/nav-icons';
           min-width: auto;
           padding: 0 11px;
         }
-        .search-text,
         .search-shortcut {
           display: none;
+        }
+        /* Visually hidden, not display:none: it is the button's accessible name (its label must contain the
+           visible text — axe label-content-name-mismatch — so the button carries no aria-label). */
+        .search-text {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
         }
       }
 
