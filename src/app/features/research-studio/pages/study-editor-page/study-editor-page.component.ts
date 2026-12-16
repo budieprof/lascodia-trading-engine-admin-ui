@@ -176,6 +176,9 @@ import { RunExportComponent } from '../../components/run-export/run-export.compo
 import { DeployTabComponent } from '../../components/deploy-tab/deploy-tab.component';
 import { SharingTabComponent } from '../../components/sharing-tab/sharing-tab.component';
 import { NotebooksTabComponent } from '../../components/notebooks-tab/notebooks-tab.component';
+import { StudyGraphComponent, attrValue } from '../../components/study-graph/study-graph.component';
+import { TrialExamplesComponent } from '../../components/trial-examples/trial-examples.component';
+import type { GraphOpen } from '../../model/study-graph';
 
 export type Tab =
   | 'features'
@@ -217,6 +220,7 @@ export const TABS: readonly { label: string; value: Tab }[] = [
 ];
 
 const MODE_KEY = 'lascodia.researchStudio.editorMode';
+const GRAPH_KEY = 'lascodia.researchStudio.graphOpen';
 const pinKey = (studyId: number) => `lascodia.researchStudio.pins.${studyId}`;
 const PREVIEW_BARS = 2000;
 
@@ -280,6 +284,8 @@ interface TrialPredictionsState {
     DeployTabComponent,
     SharingTabComponent,
     NotebooksTabComponent,
+    StudyGraphComponent,
+    TrialExamplesComponent,
   ],
   providers: [StudyActivityService],
   templateUrl: './study-editor-page.component.html',
@@ -903,6 +909,50 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.source.set(s.featureSource);
     this.name.set(s.name);
     this.afterChange();
+  }
+
+  /** Custom-trainer training data (the fit rows themselves) needs studio.import. */
+  readonly canImport = computed(() => this.auth.hasPermission('studio.import'));
+
+  /** Moves focus to one part of the selected model (split plan, evaluation, training examples, predictions). */
+  jumpTo(id: string): void {
+    const el = this.host.nativeElement.querySelector<HTMLElement>(`[id="${attrValue(id)}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'start' });
+    el.focus();
+  }
+
+  /** The study graph above the visual editor (plan §1 "editable graph"); remembered per person. */
+  readonly graphOpen = signal(appStorage.getItem(GRAPH_KEY) === '1');
+
+  toggleGraph(): void {
+    const next = !this.graphOpen();
+    this.graphOpen.set(next);
+    appStorage.setItem(GRAPH_KEY, next ? '1' : '0');
+  }
+
+  /** A graph node opened: its visual-editor form, another tab's editor, or its source line (source-only nodes). */
+  openGraphNode(o: GraphOpen): void {
+    if (o.kind === 'source') {
+      this.revealSourceLine(o.line);
+      return;
+    }
+    if (o.kind === 'tab') {
+      this.onTab(o.tab, true);
+      return;
+    }
+    if (this.mode() !== 'visual') this.setMode('visual');
+    setTimeout(() => {
+      const el = this.host.nativeElement.querySelector<HTMLElement>(
+        `[data-node="${attrValue(o.node)}"]`,
+      );
+      if (!el) return;
+      el.scrollIntoView({ block: 'nearest' });
+      const target =
+        el.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea, button') ?? el;
+      if (target === el && !el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+      target.focus();
+    });
   }
 
   /** Puts the caret of the document editor on `line` (from a source-only node or a JSON error). */

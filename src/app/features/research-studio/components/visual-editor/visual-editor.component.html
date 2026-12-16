@@ -26,7 +26,11 @@
 
   <!-- ── Scalar sections (study, dataset, target, validation, evaluation) ── -->
   @for (s of sections; track s.id) {
-    <fieldset class="sec" [attr.aria-describedby]="'rs-sec-' + s.id + '-d'">
+    <fieldset
+      class="sec"
+      [attr.aria-describedby]="'rs-sec-' + s.id + '-d'"
+      [attr.data-node]="'section:' + s.id"
+    >
       <legend>
         {{ s.label }}
         @if (sectionHasProblems(s)) {
@@ -211,7 +215,12 @@
           </p>
         } @else {
           @for (set of m.featureSets; track set.id) {
-            <div class="item" role="group" [attr.aria-label]="'Feature set ' + set.name">
+            <div
+              class="item"
+              role="group"
+              [attr.aria-label]="'Feature set ' + set.name"
+              [attr.data-node]="set.id"
+            >
               <div class="row">
                 <label class="inline">
                   Name
@@ -321,6 +330,7 @@
               class="item"
               role="group"
               [attr.aria-label]="'Learner ' + (l.learnerId || l.index + 1)"
+              [attr.data-node]="l.id"
             >
               <div class="row">
                 <label class="inline"
@@ -726,7 +736,12 @@
           </p>
         } @else {
           @for (e of m.ensembles; track e.id) {
-            <div class="item" role="group" [attr.aria-label]="'Ensemble ' + e.ensembleId">
+            <div
+              class="item"
+              role="group"
+              [attr.aria-label]="'Ensemble ' + e.ensembleId"
+              [attr.data-node]="e.id"
+            >
               @if (!e.representable) {
                 <p class="so">Written in a form the editor cannot show (kept as written).</p>
               } @else {

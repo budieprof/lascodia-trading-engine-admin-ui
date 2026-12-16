@@ -467,6 +467,11 @@ localhost rather than a blank page.
   through `studies/{id}/inspections` + `inspections/{id}` (feature studio "Past inspections"). Binding switches and replica
   reports arrive as `researchStudioBindingRevision` / `researchStudioReplicaReport` (REALTIME_EVENTS): a tickle followed by a
   catch-up `GET bindings/{id}` (`services/binding-watch.service.ts`, W7's safety cadence) — no 5 s polling.
+  The Study tab has an editable **study graph** (`components/study-graph`, layout in `model/study-graph.ts`): the one typed
+  model as a pipeline (data → feature sets → target → learners → ensembles → validation → evaluation, source-only nodes
+  dashed), keyboard-navigable with a table view; its edits go through `study-edits.ts` like every other editor. In Runs &
+  results a selected model links to its split plan, evaluation, training examples (`components/trial-examples`; the rows
+  themselves only through the custom-trainer route, `studio.import`) and predictions/errors.
 
 ## Verifying in a browser
 

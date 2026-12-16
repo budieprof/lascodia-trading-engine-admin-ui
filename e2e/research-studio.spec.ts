@@ -2406,3 +2406,172 @@ test('W11c realtime: a binding revision push re-reads that binding (no polling);
   });
   await expect.poll(reads).toBe(before + 2);
 });
+
+test('study graph: keyboard to a learner, Enter opens its form; adding a learner keeps the hand-written comment', async ({
+  page,
+}) => {
+  await mockStudio(page);
+  await openStudy(page, 'study');
+  await page.getByRole('radio', { name: 'Visual' }).click();
+  await page.getByTestId('rs-graph-toggle').click();
+  const graph = page.getByTestId('rs-study-graph');
+  await expect(graph).toBeVisible();
+  await expect(graph.getByTestId('rs-graph-node-learner-linear')).toBeVisible();
+  // The source-only node of the worked document is drawn and kept.
+  await expect(graph.locator('[data-kind="sourceOnly"]')).toHaveCount(1);
+  // Keyboard: from the first node to a learner, then Enter opens the learner's form in the visual editor.
+  await graph.getByTestId('rs-graph-node-learner-linear').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(graph.getByTestId('rs-graph-node-learner-trees')).toBeFocused();
+  await page.keyboard.press('Enter');
+  const form = page.getByRole('group', { name: 'Learner trees' });
+  await expect(form).toBeVisible();
+  await expect(form.locator(':focus')).toHaveCount(1);
+  // An edit from the graph is one byte-preserving document edit.
+  await graph.getByTestId('rs-graph-add-learner').click();
+  await page.getByRole('radio', { name: 'Source' }).click();
+  const json = page.locator('#study-json');
+  await expect(json).toHaveValue(/hand-written: this comment must survive visual edits/);
+  await expect(json).toHaveValue(/"experimentalCalendar": \{ "session": "london" \}/);
+  await expect(json).toHaveValue(/"id": "logistic"|"id": "baggedlogistic"|"id": "gbm"/);
+});
+
+test('a model opens its split plan, evaluation, training examples and predictions', async ({
+  page,
+}) => {
+  const t0 = Date.parse('2020-03-02T00:00:00Z');
+  await mockStudio(page, {
+    extra: ({ path }) =>
+      path === '/trials/501/predictions'
+        ? {
+            json: ok({
+              trialId: 501,
+              key: 'candidate/trees',
+              total: 2,
+              rows: [
+                // A false positive at the 0.6 threshold (the error) and a correct negative.
+                {
+                  decisionIndex: 30,
+                  decisionTimeUtc: new Date(t0 + 31 * 3_600_000).toISOString(),
+                  fold: 0,
+                  raw: 0.7,
+                  calibrated: 0.71,
+                  label: 0,
+                  netR: -1,
+                  resolveIndex: 33,
+                  outcome: 'Stop',
+                },
+                {
+                  decisionIndex: 31,
+                  decisionTimeUtc: new Date(t0 + 32 * 3_600_000).toISOString(),
+                  fold: 0,
+                  raw: 0.2,
+                  calibrated: 0.22,
+                  label: 0,
+                  netR: -1,
+                  resolveIndex: 33,
+                  outcome: 'Stop',
+                },
+              ],
+            }),
+          }
+        : undefined,
+  });
+  await openStudy(page, 'history');
+  await page.getByRole('button', { name: 'Open', exact: true }).first().click();
+  await expect(page.getByRole('tab', { name: 'Runs & results' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const links = page.getByTestId('rs-model-links');
+  await expect(links).toContainText('candidate/trees');
+  await links.getByTestId('rs-model-split').click();
+  await expect(page.locator('#rs-trial-split')).toBeFocused();
+  await expect(page.locator('#rs-trial-split')).toContainText('split plan and calibration');
+  await links.getByTestId('rs-model-eval').click();
+  await expect(page.locator('#rs-trial-eval')).toBeFocused();
+  await links.getByTestId('rs-model-examples').click();
+  const examples = page.getByTestId('rs-trial-examples');
+  await expect(examples).toBeFocused();
+  await expect(examples.locator('tbody tr')).toHaveCount(3);
+  await expect(examples).toContainText('fit purged 24');
+  await links.getByTestId('rs-model-preds').click();
+  await expect(page.locator('#rs-trial-preds')).toBeFocused();
+  // Selecting an error opens its prediction and bar.
+  await page
+    .getByRole('group', { name: 'Filter predictions' })
+    .getByLabel('Show')
+    .selectOption('errors');
+  await expect(page.getByRole('button', { name: 'Inspect bar' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Inspect bar' }).click();
+  await expect(page.getByRole('region', { name: /^Bar / })).toBeVisible({ timeout: 10_000 });
+});
+
+test('while a run executes the previous result stays as the baseline; a draft change offers compare, cancel and run-new', async ({
+  page,
+}) => {
+  const running = {
+    ...RUN,
+    id: 43,
+    researchStudyRevisionId: 902,
+    revisionNumber: 2,
+    status: 'Running',
+    stage: 'fitting',
+    state: 'fitting',
+    progressDone: 3,
+    progressTotal: 12,
+    startedAtUtc: '2026-12-15T11:00:00Z',
+    completedAtUtc: null,
+    summary: null,
+    trials: [],
+  };
+  const engine = await mockStudio(page, {
+    extra: ({ path, method, body }) => {
+      if (path === '/studies/7/runs' && method === 'GET') return { json: ok([running, RUN]) };
+      if (path === '/runs/43') return { json: ok(running) };
+      if (path === '/runs/43/cancel') return { json: ok(true, 'Cancel requested') };
+      if (path.startsWith('/runs/43/events'))
+        return { json: ok({ events: [], nextAfter: 0, more: false }) };
+      // The engine hashes stages: a horizon change moves the target stage (and everything after it).
+      if (
+        path === '/studies/7/validate' &&
+        /"horizonBars":\s*36/.test((body as { studyJson: string }).studyJson)
+      )
+        return {
+          json: ok({
+            valid: true,
+            diagnostics: [],
+            featureOutputs: ['momentum', 'compression'],
+            plan: { ...PLAN, stages: { ...STAGES, target: 't36' } },
+            invalidation: {
+              changedStages: ['target'],
+              recompute: ['target', 'learners', 'evaluation'],
+              requiresFits: true,
+            },
+            compareToRevisionNumber: 2,
+            reusableCandidates: [],
+          }),
+        };
+      return undefined;
+    },
+  });
+  await openStudy(page, 'results');
+  // The comparison panel keeps the completed run #41 visible while #43 executes.
+  const cmp = page.getByRole('region', { name: /Baseline run #41 .* vs run #43/ });
+  await expect(cmp).toBeVisible({ timeout: 20_000 });
+  await expect(cmp).toContainText('The baseline stays here while the new run executes');
+  // Edit the draft: the running revision (horizon 12 in revision 902) differs from the draft (24 → 36).
+  await page.getByRole('tab', { name: 'Study', exact: true }).click();
+  await page.getByRole('radio', { name: 'Visual' }).click();
+  const horizon = page.getByLabel('Horizon (bars)', { exact: true });
+  await horizon.fill('36');
+  await horizon.blur();
+  const banner = page.getByRole('status', { name: 'Draft changed while a run executes' });
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText('target');
+  await expect(banner).toContainText('new fits needed');
+  await expect(banner.getByRole('button', { name: 'Compare' })).toBeVisible();
+  await expect(banner.getByRole('button', { name: /Run the new revision/ })).toBeVisible();
+  await banner.getByRole('button', { name: 'Cancel run #43' }).click();
+  await expect.poll(() => engine.calls.some((c) => c.path === '/runs/43/cancel')).toBe(true);
+});

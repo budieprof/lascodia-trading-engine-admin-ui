@@ -547,6 +547,32 @@
               />
             </label>
             @if (mode() === 'visual') {
+              <p class="mb">
+                <button
+                  type="button"
+                  class="btn"
+                  [attr.aria-expanded]="graphOpen()"
+                  aria-controls="rs-study-graph"
+                  (click)="toggleGraph()"
+                  data-testid="rs-graph-toggle"
+                >
+                  {{ graphOpen() ? 'Hide the study graph' : 'Show the study graph' }}
+                </button>
+              </p>
+              @if (graphOpen()) {
+                <div id="rs-study-graph">
+                  <app-rs-study-graph
+                    [model]="model()"
+                    [plan]="validation()?.plan ?? null"
+                    [featureOutputs]="validation()?.featureOutputs ?? []"
+                    [learnerSpecs]="caps()?.learners ?? null"
+                    [adapters]="caps()?.adapters ?? null"
+                    [readOnly]="!canEdit()"
+                    (edit)="onVisualEdit($event)"
+                    (openNode)="openGraphNode($event)"
+                  />
+                </div>
+              }
               <app-rs-visual-editor
                 [model]="model()"
                 [learnerSpecs]="caps()?.learners ?? null"
@@ -1160,8 +1186,55 @@
               }
 
               @if (selectedTrial(); as t) {
+                <nav
+                  class="mt small"
+                  [attr.aria-label]="'Model ' + t.key"
+                  data-testid="rs-model-links"
+                >
+                  Model <strong>{{ t.key }}</strong
+                  >:
+                  <button
+                    type="button"
+                    class="link"
+                    (click)="jumpTo('rs-trial-split')"
+                    data-testid="rs-model-split"
+                  >
+                    split plan
+                  </button>
+                  ·
+                  <button
+                    type="button"
+                    class="link"
+                    (click)="jumpTo('rs-trial-eval')"
+                    data-testid="rs-model-eval"
+                  >
+                    evaluation
+                  </button>
+                  ·
+                  <button
+                    type="button"
+                    class="link"
+                    (click)="jumpTo('rs-trial-examples')"
+                    data-testid="rs-model-examples"
+                  >
+                    training examples
+                  </button>
+                  ·
+                  <button
+                    type="button"
+                    class="link"
+                    (click)="jumpTo('rs-trial-preds')"
+                    data-testid="rs-model-preds"
+                  >
+                    predictions and errors
+                  </button>
+                </nav>
                 <div class="grid2 mt">
-                  <section aria-label="Split plan and calibration">
+                  <section
+                    aria-label="Split plan and calibration"
+                    id="rs-trial-split"
+                    tabindex="-1"
+                  >
                     <h4>{{ t.key }} — split plan and calibration (out-of-sample)</h4>
                     <p class="muted small">
                       Plot these dated out-of-sample scores on a {{ run.summary?.dataset?.symbol }}
@@ -1267,7 +1340,7 @@
                       </p>
                     }
                   </section>
-                  <section aria-label="Decision replay">
+                  <section aria-label="Decision replay" id="rs-trial-eval" tabindex="-1">
                     <h4>Decision replay (stored predictions, zero fits)</h4>
                     <div class="flex gap items-end">
                       <label class="flex-col">
@@ -1431,6 +1504,11 @@
                     }
                   </section>
                 </div>
+                <app-rs-trial-examples
+                  [trial]="t"
+                  [canImport]="canImport()"
+                  (openTrainingData)="onTab('notebooks', true)"
+                />
                 <app-rs-run-insights
                   [studyId]="id()"
                   [study]="study()"
@@ -1440,7 +1518,12 @@
                   [readOnly]="!canRun()"
                   (openRun)="openRunFromTab($event)"
                 />
-                <section class="mt" aria-labelledby="rs-preds-title">
+                <section
+                  class="mt"
+                  aria-labelledby="rs-preds-title"
+                  id="rs-trial-preds"
+                  tabindex="-1"
+                >
                   <h4 id="rs-preds-title">Predictions of {{ t.key }}</h4>
                   <app-rs-predictions-table
                     [rows]="predictions()?.trialId === t.id ? predictions()!.rows : []"
