@@ -9,6 +9,9 @@ import type {
   ResearchStudyShare,
 } from '../types/governance.types';
 import {
+  pageWindow,
+  pageWindowText,
+  studiesRequest,
   acceptOffer,
   datasetRuleConsequence,
   datasetRuleProblems,
@@ -499,5 +502,52 @@ describe('governance: export and report', () => {
     expect(o.included).toEqual(['Source']);
     expect(o.withheld[0].reason).toBe('policy forbids');
     expect(o.unaccounted).toEqual(['Inputs']);
+  });
+});
+
+describe('governance paging (research manager: every study)', () => {
+  it('builds a nested-filter request with an explicit newest-first sort', () => {
+    expect(
+      studiesRequest({ page: 2, pageSize: 50, search: '  momentum ', includeArchived: true }),
+    ).toEqual({
+      currentPage: 2,
+      itemCountPerPage: 50,
+      filter: { includeArchived: true, search: 'momentum' },
+      sortBy: 'UpdatedAtUtc',
+      sortDirection: 'desc',
+    });
+    expect(
+      studiesRequest({ page: 0, pageSize: 25, search: ' ', includeArchived: false }).filter,
+    ).toEqual({
+      includeArchived: false,
+    });
+    expect(
+      studiesRequest({ page: 0, pageSize: 25, search: '', includeArchived: false }).currentPage,
+    ).toBe(1);
+  });
+
+  it('places a page in the whole list', () => {
+    const w = pageWindow(230, 2, 100, 100);
+    expect(w).toEqual({
+      page: 2,
+      pages: 3,
+      from: 101,
+      to: 200,
+      total: 230,
+      hasPrev: true,
+      hasNext: true,
+    });
+    expect(pageWindowText(w)).toBe('Studies 101–200 of 230 · page 2 of 3');
+    const last = pageWindow(230, 3, 100, 30);
+    expect([last.from, last.to, last.hasNext]).toEqual([201, 230, false]);
+    expect(pageWindow(0, 1, 25, 0)).toMatchObject({
+      pages: 1,
+      from: 0,
+      to: 0,
+      hasPrev: false,
+      hasNext: false,
+    });
+    expect(pageWindowText(pageWindow(0, 1, 25, 0))).toBe('No studies');
+    expect(pageWindow(10, 9, 25, 10).page).toBe(1);
   });
 });

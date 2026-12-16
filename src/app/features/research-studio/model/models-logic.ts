@@ -127,6 +127,41 @@ export function learnersForTask(
   });
 }
 
+/**
+ * The learner types the Study tab's pickers offer (W11): with the adapter catalogue, only adapters that are AVAILABLE
+ * and serve the study's task; without a catalogue (older engine, capabilities not loaded) every spec given.
+ */
+export function learnerTypeOptions(
+  specs: readonly LearnerSpec[],
+  adapters: readonly AdapterCapability[] | null | undefined,
+  task: string | null,
+): LearnerSpec[] {
+  if (!adapters?.length) return [...specs];
+  return specs.filter((l) => {
+    const a = adapters.find((x) => x.architecture === l.type);
+    return !!a && a.available && (!task || a.taskTypes.includes(task));
+  });
+}
+
+/**
+ * Why a learner already in the document is not offered for the study's task (shown beside it; the document is never
+ * changed for it), or null when it is fine or unknown to the catalogue's absence.
+ */
+export function learnerTaskWarning(
+  type: string,
+  adapters: readonly AdapterCapability[] | null | undefined,
+  task: string | null,
+): string | null {
+  if (!adapters?.length || !type) return null;
+  const a = adapters.find((x) => x.architecture === type);
+  if (!a) return `${type} is not in the engine's adapter catalogue: the engine will refuse it.`;
+  if (!a.available)
+    return `${type} is unavailable on this engine${a.unavailableReason ? `: ${a.unavailableReason}` : ''}.`;
+  if (task && !a.taskTypes.includes(task))
+    return `${type} does not serve ${task} targets (it serves ${a.taskTypes.join(', ') || 'no task'}): the engine will refuse it — choose another type.`;
+  return null;
+}
+
 /** The study's task type: declared `target.taskType`, else implied by the target type (engine `StudyTaskTypes.Of`). */
 export function studyTaskType(doc: Readonly<Record<string, unknown>> | null): string {
   const t = (doc?.['target'] ?? {}) as Record<string, unknown>;

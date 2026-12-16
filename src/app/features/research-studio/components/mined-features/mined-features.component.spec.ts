@@ -1,0 +1,231 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ɵresolveComponentResources as resolveComponentResources } from '@angular/core';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  type TestRequest,
+} from '@angular/common/http/testing';
+import { Router, provideRouter } from '@angular/router';
+
+import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
+
+import { MinedFeaturesComponent } from './mined-features.component';
+
+const BASE = 'http://test/api/v1/lascodia-trading-engine/research-studio';
+const ok = <T>(data: T, message = 'Successful') => ({
+  data,
+  status: true,
+  message,
+  responseCode: '00',
+});
+const fail = (message: string, responseCode: string, data: unknown = null) => ({
+  data,
+  status: false,
+  message,
+  responseCode,
+});
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+/** Copy-as-draft rewrites the saved document as plain JSON: the console only offers it for strict JSON. */
+const STRICT_JSON = JSON.stringify(
+  { schemaVersion: 1, name: 's', dataset: { symbol: 'EURUSD', timeframe: 'H1' } },
+  null,
+  2,
+);
+
+const FEATURE = {
+  id: 12,
+  name: 'sma10-close',
+  symbol: 'EURUSD',
+  timeframe: 'H1',
+  status: 'Promoted',
+  expressionJson: '{}',
+  expressionHash: 'h',
+  expressionDigest: 'd',
+  nodeCount: 5,
+  depth: 3,
+  lookback: 10,
+  trainingIc: 0.05,
+  validationIc: 0.03,
+  liveIc: null,
+  forwardReturnHorizonBars: 24,
+  minedAt: '2026-11-01T00:00:00Z',
+  promotedAt: null,
+  retiredAt: null,
+  translatable: true,
+  translationNote: null,
+  evaluatorVersion: 'symbolic/3',
+};
+
+const COPIED = {
+  studyId: 7,
+  draftVersion: 4,
+  outputName: 'sma10_close',
+  translation: 'pine',
+  reason: null,
+  verifiedBars: 2000,
+  maxRelativeError: 1e-12,
+  provenance: {
+    source: 'symbolic',
+    sourceId: 12,
+    sourceName: 'sma10-close',
+    sourceSymbol: 'EURUSD',
+    sourceTimeframe: 'H1',
+    originalHash: 'h',
+    expressionDigest: 'd',
+    expressionJson: '{}',
+    evaluatorVersion: 'symbolic/3',
+    translation: 'pine',
+    statusAtCopy: 'Promoted',
+    copiedAtUtc: '2026-12-15T00:00:00Z',
+  },
+};
+
+describe('MinedFeaturesComponent (W4 copy as draft)', () => {
+  let fixture: ComponentFixture<MinedFeaturesComponent>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+  let replaced: string[];
+
+  function setup(
+    opts: { dirty?: boolean; readOnly?: boolean; studyJson?: string; permissions?: string[] } = {},
+  ): void {
+    TestBed.configureTestingModule({
+      imports: [MinedFeaturesComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideAuthWithPermissions(...(opts.permissions ?? ['studio.read', 'studio.edit'])),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(MinedFeaturesComponent);
+    fixture.componentRef.setInput('studyId', 7);
+    fixture.componentRef.setInput('studyJson', opts.studyJson ?? STRICT_JSON);
+    fixture.componentRef.setInput('draftVersion', 3);
+    fixture.componentRef.setInput('dirty', opts.dirty ?? false);
+    fixture.componentRef.setInput('readOnly', opts.readOnly ?? false);
+    replaced = [];
+    fixture.componentInstance.draftReplaced.subscribe((t) => replaced.push(t));
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+  }
+
+  const req = (path: string, method = 'GET'): TestRequest =>
+    http.expectOne((r) => r.method === method && r.url.split('?')[0] === `${BASE}${path}`);
+  const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+  async function render(): Promise<void> {
+    await settle();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+  async function list(
+    answer: unknown = ok([FEATURE]),
+    init?: { status: number; statusText: string },
+  ): Promise<TestRequest> {
+    q('rs-mf-load')!.click();
+    await render();
+    const r = req('/mined-features');
+    r.flush(answer as object, init);
+    await render();
+    return r;
+  }
+
+  // JIT serves `styleUrl` SCSS unresolved: resolve it as empty (the specs check behaviour, not styles).
+  beforeEach(() => resolveComponentResources(() => Promise.resolve('')));
+  afterEach(() => http.verify());
+
+  it('lists mined features of the study’s market, filtered on the engine', async () => {
+    setup();
+    const r = await list();
+    expect(r.request.urlWithParams).toContain('symbol=EURUSD');
+    expect(r.request.urlWithParams).toContain('timeframe=H1');
+    expect(q('rs-mined-features')!.textContent).toContain('#12 sma10-close');
+    expect(el.textContent).toContain('Pine (verified on copy)');
+  });
+
+  it('distinguishes empty, error and forbidden', async () => {
+    setup();
+    await list(ok([]));
+    expect(q('rs-panel-empty')).not.toBeNull();
+    await list(fail('Symbolic features are unavailable.', '-11'));
+    expect(q('rs-panel-error')!.textContent).toContain('unavailable');
+    await list(
+      { status: false, message: 'denied', responseCode: '-403', data: null },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    expect(q('rs-panel-forbidden')).not.toBeNull();
+  });
+
+  it('copies into this study with the draft version and asks the page to adopt the new draft', async () => {
+    setup();
+    await list();
+    const copy = q('rs-mf-copy-12') as HTMLButtonElement;
+    expect(copy.disabled).toBe(false);
+    copy.click();
+    const post = req('/mined-features/12/copy-as-draft', 'POST');
+    expect(post.request.body).toEqual({ studyId: 7, draftVersion: 3, outputName: null });
+    post.flush(ok(COPIED));
+    await render();
+    expect(replaced).toHaveLength(1);
+    expect(q('rs-mf-result')!.textContent).toMatch(/2000|2,000/);
+  });
+
+  it('does not copy into the study while the draft has unsaved edits', async () => {
+    setup({ dirty: true });
+    await list();
+    expect((q('rs-mf-copy-12') as HTMLButtonElement).disabled).toBe(true);
+    expect(el.textContent).toContain('Copy into this study:');
+    // Copying as a new study does not touch this draft.
+    expect((q('rs-mf-copy-new-12') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('does not copy into a document with comments (the engine would drop them)', async () => {
+    setup({ studyJson: '{ // kept\n "schemaVersion": 1 }' });
+    await list();
+    expect((q('rs-mf-copy-12') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shows the engine’s refusal and replaces nothing', async () => {
+    setup();
+    await list();
+    (q('rs-mf-copy-12') as HTMLButtonElement).click();
+    req('/mined-features/12/copy-as-draft', 'POST').flush(
+      fail('The draft changed since you opened it.', '-11', 5),
+    );
+    await render();
+    expect(q('rs-mf-refusal')!.textContent).toContain('The draft changed');
+    expect(replaced).toHaveLength(0);
+  });
+
+  it('copies as a new study and opens it in the Feature studio', async () => {
+    setup();
+    const router = TestBed.inject(Router);
+    const nav: unknown[] = [];
+    router.navigate = ((commands: unknown[], extras: unknown) => {
+      nav.push(commands, extras);
+      return Promise.resolve(true);
+    }) as Router['navigate'];
+    await list();
+    (q('rs-mf-copy-new-12') as HTMLButtonElement).click();
+    const post = req('/mined-features/12/copy-as-draft', 'POST');
+    expect(post.request.body).toEqual({ name: 'Mined feature sma10-close', outputName: null });
+    post.flush(ok({ ...COPIED, studyId: 99 }));
+    await render();
+    expect(nav[0]).toEqual(['/research-studio', 99]);
+    expect(nav[1]).toEqual({ queryParams: { tab: 'featureStudio' } });
+  });
+
+  it('offers no copy without studio.edit', async () => {
+    setup({ permissions: ['studio.read'] });
+    await list();
+    expect(q('rs-mf-copy-12')).toBeNull();
+    expect(el.textContent).toContain('Copying needs studio.edit.');
+  });
+});

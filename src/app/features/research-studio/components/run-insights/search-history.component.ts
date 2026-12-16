@@ -10,6 +10,7 @@ import {
   untracked,
 } from '@angular/core';
 import type { Subscription } from 'rxjs';
+import type { EChartsOption } from 'echarts';
 
 import type { ResearchSearchSession } from '../../types/models.types';
 import { StudioModelsApiService } from '../../services/studio-models-api.service';
@@ -21,6 +22,8 @@ import {
   failureState,
 } from '../../model/panel-state';
 import { num, paramsText, proposalsByFold } from '../../model/models-logic';
+import { prefersReducedMotion, searchHistoryChart } from '../../model/w5-charts';
+import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import { PanelStateComponent } from '../panel-state/panel-state.component';
 
 /**
@@ -32,7 +35,7 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
   selector: 'app-rs-search-history',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelStateComponent],
+  imports: [PanelStateComponent, ChartCardComponent],
   styleUrl: '../models-tab/w5-panels.scss',
   template: `
     <app-rs-panel-state
@@ -64,6 +67,16 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
             <code>{{ paramsText(s.reportedWinnerJson) }}</code>
           </dd>
         </dl>
+        @if (chartOf()[s.id]; as o) {
+          <app-chart-card
+            [title]="'Proposals of ' + s.candidateKey"
+            alt="Each proposal's inner-validation score in order (fold, rung, sequence; lower is better); winners as pins, failed proposals as crosses on the axis floor. The tables below list every proposal."
+            [options]="o"
+            height="260px"
+            [flush]="true"
+            [attr.data-testid]="'rs-chart-search-' + s.id"
+          />
+        }
         @for (f of byFold()[s.id] ?? []; track f.fold) {
           <div
             class="scroll"
@@ -150,6 +163,13 @@ export class SearchHistoryComponent {
   readonly byFold = computed(() => {
     const out: Record<number, ReturnType<typeof proposalsByFold>> = {};
     for (const s of this.state().data ?? []) out[s.id] = proposalsByFold(s);
+    return out;
+  });
+  private readonly animate = !prefersReducedMotion();
+  readonly chartOf = computed(() => {
+    const out: Record<number, EChartsOption | null> = {};
+    for (const s of this.state().data ?? [])
+      out[s.id] = searchHistoryChart(s, { animate: this.animate });
     return out;
   });
   readonly num = num;

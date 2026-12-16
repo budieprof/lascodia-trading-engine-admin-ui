@@ -115,6 +115,16 @@
 @if (r) {
   @if (!isValueTask()) {
     <section aria-label="Precision and recall at thresholds">
+      @if (thresholdOptions(); as o) {
+        <app-chart-card
+          title="Precision, recall and F1 by threshold"
+          alt="Precision, recall and F1 of the calibrated scores at each decision threshold; the table below has every value."
+          [options]="o"
+          height="240px"
+          [flush]="true"
+          data-testid="rs-chart-thresholds"
+        />
+      }
       <div class="scroll" tabindex="0" role="region" aria-label="Thresholds table">
         <table class="tbl" data-testid="rs-report-thresholds">
           <caption>
@@ -440,6 +450,16 @@
         <span class="badge badge--warn">skill decays</span>
       }
     </p>
+    @if (decayOptions(); as o) {
+      <app-chart-card
+        title="Brier skill per fold and over rolling windows"
+        alt="Out-of-sample Brier skill per fold and per rolling window, with the zero line; the tables below have every value."
+        [options]="o"
+        height="240px"
+        [flush]="true"
+        data-testid="rs-chart-decay"
+      />
+    }
     <div class="scroll" tabindex="0" role="region" aria-label="Decay per fold">
       <table class="tbl">
         <caption>

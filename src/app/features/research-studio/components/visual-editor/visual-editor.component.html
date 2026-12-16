@@ -342,8 +342,12 @@
                       <option [value]="l.type" selected>
                         {{ l.type || '(missing)' }} — unknown
                       </option>
+                    } @else if (!isOffered(l.type)) {
+                      <option [value]="l.type" selected>
+                        {{ l.type }} — not for {{ taskType() }} targets
+                      </option>
                     }
-                    @for (sp of specs(); track sp.type) {
+                    @for (sp of offered(); track sp.type) {
                       <option [value]="sp.type" [selected]="sp.type === l.type">
                         {{ sp.type }}
                       </option>
@@ -649,6 +653,15 @@
                   Unknown learner type “{{ l.type }}”: choose one of {{ specTypes() }}.
                 </p>
               }
+              @if (ls && taskWarning(l.type); as tw) {
+                <p
+                  class="warn small"
+                  role="status"
+                  [attr.data-testid]="'rs-ve-task-warning-' + l.learnerId"
+                >
+                  {{ tw }}
+                </p>
+              }
               @if (formErrors()[l.id]) {
                 <p class="err" role="alert">{{ formErrors()[l.id] }}</p>
               }
@@ -663,9 +676,20 @@
             <div class="row add">
               <label class="inline">
                 New learner
-                <select class="input" (change)="newLearnerType.set($any($event.target).value)">
-                  @for (sp of specs(); track sp.type) {
-                    <option [value]="sp.type" [selected]="sp.type === newLearnerType()">
+                <span class="muted small" data-testid="rs-ve-task-filter"
+                  >({{
+                    adapters()?.length
+                      ? 'types that serve ' + taskType() + ' targets'
+                      : 'every type: no adapter catalogue'
+                  }})</span
+                >
+                <select
+                  class="input"
+                  (change)="newLearnerType.set($any($event.target).value)"
+                  data-testid="rs-ve-new-learner-type"
+                >
+                  @for (sp of offered(); track sp.type) {
+                    <option [value]="sp.type" [selected]="sp.type === newType()">
                       {{ sp.type }}
                     </option>
                   }
@@ -675,7 +699,7 @@
                 type="button"
                 class="btn"
                 (click)="addLearnerOfType()"
-                [disabled]="m.learners.length >= limits.learners"
+                [disabled]="m.learners.length >= limits.learners || !newType()"
               >
                 Add learner
               </button>

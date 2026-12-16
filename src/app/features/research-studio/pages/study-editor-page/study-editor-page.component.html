@@ -548,6 +548,7 @@
               <app-rs-visual-editor
                 [model]="model()"
                 [learnerSpecs]="caps()?.learners ?? null"
+                [adapters]="caps()?.adapters ?? null"
                 [timeframes]="caps()?.timeframes ?? null"
                 [featureOutputs]="validation()?.featureOutputs ?? []"
                 [diagnostics]="docDiags()"

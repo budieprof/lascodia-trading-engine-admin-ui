@@ -24,6 +24,10 @@ import {
   CONSENT_WITHDRAWAL_WORD,
   DATASET_TIMEFRAMES,
   POLICY_FLAGS,
+  STUDY_PAGE_SIZES,
+  pageWindow,
+  pageWindowText,
+  studiesRequest,
   datasetRuleConsequence,
   datasetRuleProblems,
   policyChange,
@@ -393,9 +397,41 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
           <h3 id="rs-ms-title">Every study (research manager)</h3>
           <button type="button" class="btn btn-sm" (click)="loadStudies()">Refresh</button>
         </header>
+        <form
+          class="row"
+          role="search"
+          aria-label="Find studies"
+          (submit)="$event.preventDefault(); searchStudies()"
+        >
+          <label class="col grow">
+            <span>Name or description</span>
+            <input
+              class="input"
+              type="search"
+              maxlength="200"
+              [ngModel]="studySearchInput()"
+              (ngModelChange)="studySearchInput.set($event)"
+              name="studySearch"
+              data-testid="rs-gov-study-search"
+            />
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="includeArchived()"
+              (change)="setIncludeArchived($any($event.target).checked)"
+              data-testid="rs-gov-study-archived"
+            />
+            include archived
+          </label>
+          <button type="submit" class="btn btn-sm" data-testid="rs-gov-study-find">Find</button>
+          @if (studySearch()) {
+            <button type="button" class="btn btn-sm" (click)="clearStudySearch()">Clear</button>
+          }
+        </form>
         <app-rs-panel-state
           [state]="studies()"
-          emptyText="The organisation has no studies."
+          [emptyText]="studiesEmptyText()"
           (retry)="loadStudies()"
         />
         @if (studies().data?.length) {
@@ -451,12 +487,67 @@ type PolicyDraft = Record<PolicyFlag, boolean>;
               </tbody>
             </table>
           </div>
-          @if (studiesTotal() > studies().data!.length) {
-            <p class="muted small">
-              Showing the {{ studies().data!.length }} most recently updated of
-              {{ studiesTotal() }} studies.
-            </p>
-          }
+        }
+        @if (studies().status === 'ready' || studiesTotal() > 0) {
+          @let w = studiesWindow();
+          @let busyPage = studies().status === 'loading';
+          <nav class="row" aria-label="Pages of studies" data-testid="rs-gov-pager">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="!w.hasPrev || busyPage"
+              (click)="goStudies(1)"
+              aria-label="First page"
+            >
+              «
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="!w.hasPrev || busyPage"
+              (click)="goStudies(w.page - 1)"
+              aria-label="Previous page"
+              data-testid="rs-gov-page-prev"
+            >
+              ‹ Prev
+            </button>
+            <span class="small" role="status" aria-live="polite" data-testid="rs-gov-page-text">{{
+              studiesWindowText()
+            }}</span>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="!w.hasNext || busyPage"
+              (click)="goStudies(w.page + 1)"
+              aria-label="Next page"
+              data-testid="rs-gov-page-next"
+            >
+              Next ›
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="!w.hasNext || busyPage"
+              (click)="goStudies(w.pages)"
+              aria-label="Last page"
+            >
+              »
+            </button>
+            <label class="col">
+              <span>Per page</span>
+              <select
+                class="input"
+                [ngModel]="studyPageSize()"
+                (ngModelChange)="setStudyPageSize($event)"
+                name="studyPageSize"
+                data-testid="rs-gov-page-size"
+              >
+                @for (n of pageSizes; track n) {
+                  <option [ngValue]="n">{{ n }}</option>
+                }
+              </select>
+            </label>
+          </nav>
         }
         @if (claimMessage()) {
           <p class="ok" role="status">{{ claimMessage() }}</p>
@@ -573,6 +664,28 @@ export class GovernancePageComponent implements OnInit {
   readonly quarantines = signal<PanelState<ResearchQuarantine[]>>(LOADING);
   readonly studies = signal<PanelState<ResearchStudySummary[]>>(IDLE);
   readonly studiesTotal = signal(0);
+  readonly pageSizes = STUDY_PAGE_SIZES;
+  readonly studyPage = signal(1);
+  readonly studyPageSize = signal<number>(STUDY_PAGE_SIZES[0]);
+  /** The applied search (`ResearchStudyFilter.Search`) and what is typed. */
+  readonly studySearch = signal('');
+  readonly studySearchInput = signal('');
+  readonly includeArchived = signal(true);
+  readonly studiesWindow = computed(() =>
+    pageWindow(
+      this.studiesTotal(),
+      this.studyPage(),
+      this.studyPageSize(),
+      this.studies().data?.length ?? 0,
+    ),
+  );
+  readonly studiesWindowText = computed(() => pageWindowText(this.studiesWindow()));
+  readonly studiesEmptyText = computed(() =>
+    this.studySearch()
+      ? `No study matches “${this.studySearch()}”.`
+      : 'The organisation has no studies.',
+  );
+  private studiesSub: { unsubscribe(): void } | null = null;
   readonly openOnly = signal(true);
   readonly busy = signal(false);
 
@@ -661,16 +774,19 @@ export class GovernancePageComponent implements OnInit {
     });
   }
 
+  /** One page of every study the manager can open (a new page cancels the previous request). */
   loadStudies(): void {
+    this.studiesSub?.unsubscribe();
     this.studies.set(LOADING);
-    this.studio
-      .list({
-        currentPage: 1,
-        itemCountPerPage: 200,
-        filter: { includeArchived: true },
-        sortBy: 'UpdatedAtUtc',
-        sortDirection: 'desc',
-      })
+    this.studiesSub = this.studio
+      .list(
+        studiesRequest({
+          page: this.studyPage(),
+          pageSize: this.studyPageSize(),
+          search: this.studySearch(),
+          includeArchived: this.includeArchived(),
+        }),
+      )
       .subscribe({
         next: (r) => {
           if (!r.status || !r.data) {
@@ -678,7 +794,15 @@ export class GovernancePageComponent implements OnInit {
             this.studies.set({ status: failed.status, data: null, message: failed.message });
             return;
           }
-          this.studiesTotal.set(r.data.pager?.totalItemCount ?? r.data.data.length);
+          const total = r.data.pager?.totalItemCount ?? r.data.data.length;
+          this.studiesTotal.set(total);
+          // A page past the end (rows removed since): go to the last page that exists.
+          const pages = Math.max(1, Math.ceil(total / this.studyPageSize()));
+          if (!r.data.data.length && total > 0 && this.studyPage() > pages) {
+            this.studyPage.set(pages);
+            this.loadStudies();
+            return;
+          }
           this.studies.set(
             r.data.data.length
               ? { status: 'ready', data: r.data.data, message: null }
@@ -688,6 +812,36 @@ export class GovernancePageComponent implements OnInit {
         error: (e: unknown) =>
           this.studies.set(failureState(e, 'The studies could not be loaded.')),
       });
+  }
+
+  goStudies(page: number): void {
+    const p = Math.min(Math.max(1, page), this.studiesWindow().pages);
+    if (p === this.studyPage() && this.studies().status === 'ready') return;
+    this.studyPage.set(p);
+    this.loadStudies();
+  }
+
+  setStudyPageSize(n: number): void {
+    this.studyPageSize.set(Number(n));
+    this.studyPage.set(1);
+    this.loadStudies();
+  }
+
+  searchStudies(): void {
+    this.studySearch.set(this.studySearchInput().trim());
+    this.studyPage.set(1);
+    this.loadStudies();
+  }
+
+  clearStudySearch(): void {
+    this.studySearchInput.set('');
+    this.searchStudies();
+  }
+
+  setIncludeArchived(on: boolean): void {
+    this.includeArchived.set(on);
+    this.studyPage.set(1);
+    this.loadStudies();
   }
 
   resetDraft(): void {

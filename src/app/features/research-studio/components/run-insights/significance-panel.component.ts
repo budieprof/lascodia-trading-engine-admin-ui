@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  computed,
   effect,
   inject,
   input,
@@ -10,6 +11,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import type { Subscription } from 'rxjs';
+import type { EChartsOption } from 'echarts';
 
 import type { ResearchStudyRun } from '../../research-studio.types';
 import type { SignificanceReport } from '../../types/models.types';
@@ -22,6 +24,12 @@ import {
   failureState,
 } from '../../model/panel-state';
 import { comparisonVerdict, num } from '../../model/models-logic';
+import {
+  prefersReducedMotion,
+  significanceComparisonsChart,
+  significanceTrialsChart,
+} from '../../model/w5-charts';
+import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import { PanelStateComponent } from '../panel-state/panel-state.component';
 
 /**
@@ -34,7 +42,7 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
   selector: 'app-rs-significance-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, PanelStateComponent],
+  imports: [NgTemplateOutlet, PanelStateComponent, ChartCardComponent],
   styleUrl: '../models-tab/w5-panels.scss',
   template: `
     <app-rs-panel-state
@@ -72,6 +80,17 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
           <dt>Method</dt>
           <dd class="small">{{ s.method }}</dd>
         </dl>
+        @let ch = chartsFor(s);
+        @if (ch?.trials; as o) {
+          <app-chart-card
+            [title]="label + ': deflated and probabilistic Sharpe'"
+            alt="Deflated Sharpe and probabilistic Sharpe per candidate, with the 0.95 line; the table below has every value."
+            [options]="o"
+            height="240px"
+            [flush]="true"
+            [attr.data-testid]="label.startsWith('Now') ? 'rs-chart-dsr-now' : 'rs-chart-dsr-run'"
+          />
+        }
         <div
           class="scroll"
           tabindex="0"
@@ -120,6 +139,16 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
             </tbody>
           </table>
         </div>
+        @if (ch?.comparisons; as o) {
+          <app-chart-card
+            [title]="label + ': Holm-adjusted intervals'"
+            alt="Brier delta of each comparison with its Holm-adjusted interval and the zero line (an interval crossing zero is no evidence); the table below has every value."
+            [options]="o"
+            height="200px"
+            [flush]="true"
+            [attr.data-testid]="label.startsWith('Now') ? 'rs-chart-holm-now' : 'rs-chart-holm-run'"
+          />
+        }
         <div
           class="scroll"
           tabindex="0"
@@ -182,6 +211,28 @@ export class SignificancePanelComponent {
   readonly state = signal<PanelState<SignificanceReport>>(IDLE);
   readonly num = num;
   readonly verdict = comparisonVerdict;
+  private readonly animate = !prefersReducedMotion();
+  /** Chart options per report (now and at run time), built once per report object so the charts keep their identity. */
+  private readonly charts = computed(() => {
+    const m = new Map<
+      SignificanceReport,
+      { trials: EChartsOption | null; comparisons: EChartsOption | null }
+    >();
+    for (const r of [this.state().data, this.run().summary?.significance ?? null]) {
+      if (r && !m.has(r))
+        m.set(r, {
+          trials: significanceTrialsChart(r, { animate: this.animate }),
+          comparisons: significanceComparisonsChart(r, { animate: this.animate }),
+        });
+    }
+    return m;
+  });
+
+  chartsFor(
+    r: SignificanceReport,
+  ): { trials: EChartsOption | null; comparisons: EChartsOption | null } | null {
+    return this.charts().get(r) ?? null;
+  }
   private sub: Subscription | null = null;
   private loadedFor: number | null = null;
 

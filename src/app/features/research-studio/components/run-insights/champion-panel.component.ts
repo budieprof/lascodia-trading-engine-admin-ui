@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  computed,
   effect,
   inject,
   input,
@@ -21,6 +22,12 @@ import {
   failureState,
 } from '../../model/panel-state';
 import { num } from '../../model/models-logic';
+import {
+  championBrierChart,
+  championDeltaChart,
+  prefersReducedMotion,
+} from '../../model/w5-charts';
+import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import { PanelStateComponent } from '../panel-state/panel-state.component';
 
 /**
@@ -32,7 +39,7 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
   selector: 'app-rs-champion-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelStateComponent],
+  imports: [PanelStateComponent, ChartCardComponent],
   styleUrl: '../models-tab/w5-panels.scss',
   template: `
     @if (symbols().length > 1) {
@@ -69,6 +76,28 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
             <dt>Matched decisions</dt>
             <dd>{{ c.matchedDecisions }}</dd>
           </dl>
+          <div class="charts2">
+            @if (brierOptions(); as o) {
+              <app-chart-card
+                title="Brier on the matched decisions"
+                alt="Brier of this trial and of the platform champion on the same decisions (lower is better); the table below has the values."
+                [options]="o"
+                height="200px"
+                [flush]="true"
+                data-testid="rs-chart-champion-brier"
+              />
+            }
+            @if (deltaOptions(); as o) {
+              <app-chart-card
+                title="Delta with its interval"
+                alt="Brier delta, this trial minus the champion, with its 95% interval and the zero line; below zero means this trial is better."
+                [options]="o"
+                height="200px"
+                [flush]="true"
+                data-testid="rs-chart-champion-delta"
+              />
+            }
+          </div>
           <table class="tbl">
             <caption>
               Brier on the matched decisions (lower is better)
@@ -112,6 +141,15 @@ export class ChampionPanelComponent {
   readonly state = signal<PanelState<ChampionComparison>>(IDLE);
   readonly symbol = signal<string | null>(null);
   readonly num = num;
+  private readonly animate = !prefersReducedMotion();
+  readonly brierOptions = computed(() => {
+    const c = this.state().data;
+    return c ? championBrierChart(c, { animate: this.animate }) : null;
+  });
+  readonly deltaOptions = computed(() => {
+    const c = this.state().data;
+    return c ? championDeltaChart(c, { animate: this.animate }) : null;
+  });
   private sub: Subscription | null = null;
   private loadedFor: string | null = null;
 

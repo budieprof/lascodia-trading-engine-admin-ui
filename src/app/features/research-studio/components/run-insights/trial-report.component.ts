@@ -4,6 +4,8 @@ import { DatePipe } from '@angular/common';
 import type { ResearchStudyTrial } from '../../research-studio.types';
 import type { SliceMetrics } from '../../types/models.types';
 import { num, pctText } from '../../model/models-logic';
+import { decayChart, prefersReducedMotion, thresholdsChart } from '../../model/w5-charts';
+import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 
 const DIMENSIONS = ['instrument', 'volatility', 'regime', 'session'] as const;
 
@@ -12,13 +14,14 @@ const DIMENSIONS = ['instrument', 'volatility', 'regime', 'session'] as const;
  * thresholds, slices by instrument / volatility / regime / session (with each slice's unavailable reason and the regime
  * source), regression and ranking metrics, the value-task metrics, economics of the model vs take-all with fill
  * assumptions, cost stress, delayed entry, missing bars, threshold sensitivity, decay (per fold and rolling, slope
- * t-stat), the block bootstrap of the trade sequence and the stacking folds. Every figure is a table.
+ * t-stat), the block bootstrap of the trade sequence and the stacking folds. Thresholds and decay are also charted;
+ * every figure stays a table (the accessible fallback).
  */
 @Component({
   selector: 'app-rs-trial-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [DatePipe, ChartCardComponent],
   styleUrl: '../models-tab/w5-panels.scss',
   templateUrl: './trial-report.component.html',
 })
@@ -30,6 +33,15 @@ export class TrialReportComponent {
   readonly report = computed(() => this.trial().metrics?.report ?? null);
   readonly task = computed(() => this.trial().metrics?.task ?? null);
   readonly stacking = computed(() => this.trial().metrics?.stacking ?? null);
+  private readonly animate = !prefersReducedMotion();
+  readonly thresholdOptions = computed(() => {
+    const r = this.report();
+    return r ? thresholdsChart(r.thresholds, { animate: this.animate }) : null;
+  });
+  readonly decayOptions = computed(() => {
+    const r = this.report();
+    return r ? decayChart(r.decay, { animate: this.animate }) : null;
+  });
   readonly slicesByDimension = computed(() => {
     const out: { dimension: string; rows: SliceMetrics[] }[] = [];
     const slices = this.report()?.slices ?? [];

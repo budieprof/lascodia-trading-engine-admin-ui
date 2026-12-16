@@ -604,3 +604,67 @@ export function exportOutcome(
 export function exportFileName(studyId: number, runId: number): string {
   return `research-study-${studyId}-run-${runId}.json`;
 }
+
+// ── Research manager: every study, paged (POST studies/list) ─────────────────
+
+export const STUDY_PAGE_SIZES = [25, 50, 100] as const;
+
+export interface StudiesQuery {
+  page: number;
+  pageSize: number;
+  /** `ResearchStudyFilter.Search`: name or description, case-insensitive. */
+  search: string;
+  includeArchived: boolean;
+}
+
+/**
+ * The list request for one page. Criteria go in the NESTED `filter` (`ResearchStudyFilter`: search, includeArchived —
+ * a flat filter field is refused `-12`), and the sort is explicit (newest update first), never the ascending default.
+ */
+export function studiesRequest(q: StudiesQuery): {
+  currentPage: number;
+  itemCountPerPage: number;
+  filter: { includeArchived: boolean; search?: string };
+  sortBy: string;
+  sortDirection: 'desc';
+} {
+  const search = q.search.trim();
+  return {
+    currentPage: Math.max(1, Math.floor(q.page)),
+    itemCountPerPage: q.pageSize,
+    filter: { includeArchived: q.includeArchived, ...(search ? { search } : {}) },
+    sortBy: 'UpdatedAtUtc',
+    sortDirection: 'desc',
+  };
+}
+
+export interface PageWindow {
+  page: number;
+  pages: number;
+  /** 1-based index of the first and last row shown (0 when nothing). */
+  from: number;
+  to: number;
+  total: number;
+  hasPrev: boolean;
+  hasNext: boolean;
+}
+
+/** Where a page sits in the whole list (page clamped into 1…pages). */
+export function pageWindow(
+  total: number,
+  page: number,
+  pageSize: number,
+  rowsOnPage: number,
+): PageWindow {
+  const t = Math.max(0, Math.floor(total));
+  const pages = Math.max(1, Math.ceil(t / Math.max(1, pageSize)));
+  const p = Math.min(Math.max(1, Math.floor(page)), pages);
+  const from = t === 0 || rowsOnPage === 0 ? 0 : (p - 1) * pageSize + 1;
+  const to = from === 0 ? 0 : from + rowsOnPage - 1;
+  return { page: p, pages, from, to, total: t, hasPrev: p > 1, hasNext: p < pages };
+}
+
+export function pageWindowText(w: PageWindow): string {
+  if (w.total === 0) return 'No studies';
+  return `Studies ${w.from}–${w.to} of ${w.total} · page ${w.page} of ${w.pages}`;
+}

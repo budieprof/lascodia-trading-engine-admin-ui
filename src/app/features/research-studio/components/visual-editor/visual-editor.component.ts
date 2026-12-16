@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
 import type { LearnerSpec, StudyDiagnostic, StudyPlan } from '../../research-studio.types';
+import type { AdapterCapability } from '../../types/models.types';
 import { fromEnginePath } from '../../model/json-source';
 import {
   type EnsembleState,
@@ -58,6 +59,9 @@ import {
   searchCandidates,
   searchProblems,
   searchWithMode,
+  learnerTaskWarning,
+  learnerTypeOptions,
+  studyTaskType,
 } from '../../model/models-logic';
 import { FoldTimelineComponent } from '../fold-timeline/fold-timeline.component';
 
@@ -93,6 +97,8 @@ export class VisualEditorComponent {
   readonly diagnostics = input<readonly StudyDiagnostic[]>([]);
   readonly plan = input<StudyPlan | null>(null);
   readonly readOnly = input(false);
+  /** W11: the adapter catalogue (capabilities `adapters`): the pickers offer only types that serve the study's task. */
+  readonly adapters = input<readonly AdapterCapability[] | null>(null);
 
   readonly edit = output<VisualEdit>();
   readonly revealSource = output<number>();
@@ -108,8 +114,21 @@ export class VisualEditorComponent {
   readonly specs = computed(() =>
     this.learnerSpecs()?.length ? this.learnerSpecs()! : FALLBACK_LEARNERS,
   );
+  /** The study's task type (declared `target.taskType`, else implied by the target type). */
+  readonly taskType = computed(() => studyTaskType(this.docValue()));
+  /** Learner types offered for this task (available adapters that serve it; every spec without a catalogue). */
+  readonly offered = computed(() =>
+    learnerTypeOptions(this.specs(), this.adapters(), this.taskType()),
+  );
+  /** The type "Add learner" uses: the chosen one while offered, else the first offered. */
+  readonly newType = computed(() => {
+    const o = this.offered();
+    return o.some((s) => s.type === this.newLearnerType())
+      ? this.newLearnerType()
+      : (o[0]?.type ?? '');
+  });
   readonly specTypes = computed(() =>
-    this.specs()
+    this.offered()
       .map((s) => s.type)
       .join(', '),
   );
@@ -324,10 +343,24 @@ export class VisualEditorComponent {
     return v === undefined ? '' : String(v);
   }
 
+  /** Why a learner in the document does not fit the task (never changed for it), or null. */
+  taskWarning(type: string): string | null {
+    return learnerTaskWarning(type, this.adapters(), this.taskType());
+  }
+
+  isOffered(type: string): boolean {
+    return this.offered().some((s) => s.type === type);
+  }
+
   addLearnerOfType(): void {
     if (this.model().learners.length >= LIMITS.learners)
       return this.formError('learners.new', `At most ${LIMITS.learners} learners.`);
-    const type = this.newLearnerType();
+    const type = this.newType();
+    if (!type)
+      return this.formError(
+        'learners.new',
+        `No learner serves ${this.taskType()} targets on this engine.`,
+      );
     const id = uniqueId(type.toLowerCase(), this.learnerIds());
     this.clearError('learners.new');
     this.emit(addLearner(this.model().text, { id, type }), `Add learner ${id} (${type})`);

@@ -131,7 +131,13 @@ const PART_RIGHT: Record<ExportPart, string> = {
               A report never carries weights or input rows (asked for, they are named as withheld).
             </p>
             @if (error()) {
-              <p class="err" role="alert" data-testid="rs-export-error">{{ error() }}</p>
+              @if (disabled()) {
+                <p class="err" role="alert" data-testid="rs-export-disabled">
+                  <strong>Disabled by a platform operator</strong> — {{ error() }}
+                </p>
+              } @else {
+                <p class="err" role="alert" data-testid="rs-export-error">{{ error() }}</p>
+              }
             }
             @if (outcome(); as o) {
               <div class="out" role="status" data-testid="rs-export-outcome">
@@ -255,6 +261,8 @@ export class RunExportComponent {
   readonly chosen = signal<ExportPart[]>([]);
   readonly busy = signal<false | 'export' | 'html' | 'pdf'>(false);
   readonly error = signal<string | null>(null);
+  /** The failure is an operator's capability switch (HTTP 503 `-503`), not a refusal of this run. */
+  readonly disabled = signal(false);
   readonly outcome = signal<ExportOutcome | null>(null);
   readonly manifestSha = signal<string | null>(null);
   readonly savedName = signal('');
@@ -279,6 +287,7 @@ export class RunExportComponent {
 
   private clear(): void {
     this.error.set(null);
+    this.disabled.set(false);
     this.outcome.set(null);
     this.manifestSha.set(null);
     this.file.set(null);
@@ -294,6 +303,7 @@ export class RunExportComponent {
       next: (res) => {
         this.busy.set(false);
         if (!res.status || !res.data) {
+          this.disabled.set(res.responseCode === '-503');
           this.error.set(res.message ?? 'The export was refused.');
           return;
         }
@@ -312,7 +322,9 @@ export class RunExportComponent {
       },
       error: (e: unknown) => {
         this.busy.set(false);
-        this.error.set(writeFailure(e, 'The export failed.').message);
+        const f = writeFailure(e, 'The export failed.');
+        this.disabled.set(f.status === 'disabled');
+        this.error.set(f.message);
       },
     });
   }
@@ -331,21 +343,25 @@ export class RunExportComponent {
       error: (e: unknown) => {
         this.busy.set(false);
         if (e instanceof StudioDownloadRefusal) {
-          void e.message$().then((m) => this.error.set(m.message ?? 'The report was refused.'));
+          void e.message$().then((m) => {
+            this.disabled.set(m.code === '-503');
+            this.error.set(m.message ?? 'The report was refused.');
+          });
           return;
         }
         // An error status with a blob body: the body is still the engine's envelope.
         if (e instanceof HttpErrorResponse && e.error instanceof Blob) {
-          void new StudioDownloadRefusal(e.error)
-            .message$()
-            .then((m) =>
-              this.error.set(
-                m.message ?? writeFailure(e, 'The report could not be downloaded.').message,
-              ),
+          void new StudioDownloadRefusal(e.error).message$().then((m) => {
+            this.disabled.set(e.status === 503 || m.code === '-503');
+            this.error.set(
+              m.message ?? writeFailure(e, 'The report could not be downloaded.').message,
             );
+          });
           return;
         }
-        this.error.set(writeFailure(e, 'The report could not be downloaded.').message);
+        const f = writeFailure(e, 'The report could not be downloaded.');
+        this.disabled.set(f.status === 'disabled');
+        this.error.set(f.message);
       },
     });
   }
