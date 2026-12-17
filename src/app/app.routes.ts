@@ -394,6 +394,15 @@ export const routes: Routes = [
           import('@features/walk-forward/walk-forward.routes').then((m) => m.WALK_FORWARD_ROUTES),
       },
       {
+        // Portfolio Intelligence (engine module PI): the account as the unit of decision — objectives, timelines,
+        // the opportunity stream, cost models, reconciliation, statistics with provenance and comparisons.
+        path: 'portfolio-intelligence',
+        canActivate: [canAccessPath('portfolio-intelligence')],
+        data: { breadcrumb: 'Portfolio Intelligence' },
+        loadChildren: () =>
+          import('@features/portfolio-intelligence/pi.routes').then((m) => m.PI_ROUTES),
+      },
+      {
         // Portfolio backtests (BT-I12 / BX-5): several script strategies on one account and one bar clock.
         path: 'portfolio-backtests',
         canActivate: [canAccessPath('portfolio-backtests')],

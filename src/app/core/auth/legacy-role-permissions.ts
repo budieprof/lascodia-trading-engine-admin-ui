@@ -74,6 +74,8 @@ const ANALYST: readonly PermissionKey[] = [
   P.StudioShare,
   P.StudioPropose,
   P.StudioImport,
+  // Portfolio Intelligence (plan §17.2): analysts read objectives, timelines, statistics and reconciliations.
+  P.PortfolioRead,
 ];
 
 const OPERATOR: readonly PermissionKey[] = [
@@ -156,6 +158,11 @@ const ADMIN: readonly PermissionKey[] = [
   P.PropPayoutsApprove,
   // Research Studio governance (W8): research manager — data-use consent, dataset rights, quarantine review.
   P.StudioManage,
+  // Portfolio Intelligence (plan §17.2: Owner/Admin get every portfolio.* key): optional objective edits and
+  // comparisons (portfolio.manage), capture / stream status and later the kill switches (portfolio.admin).
+  P.PortfolioRead,
+  P.PortfolioManage,
+  P.PortfolioAdmin,
 ];
 
 const EA: readonly PermissionKey[] = [

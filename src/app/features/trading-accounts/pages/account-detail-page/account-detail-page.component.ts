@@ -1,3 +1,4 @@
+import { PiWhatAddedComponent } from '@features/portfolio-intelligence/components/pi-what-added/pi-what-added.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -8,7 +9,8 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { LscCanDirective } from '@core/auth/can.directive';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Subject, catchError, forkJoin, of, takeUntil, timer } from 'rxjs';
 
@@ -42,6 +44,9 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
     ErrorStateComponent,
     RelativeTimePipe,
     ConfirmDialogComponent,
+    PiWhatAddedComponent,
+    RouterLink,
+    LscCanDirective,
   ],
   template: `
     <div class="page">
@@ -546,6 +551,20 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
             </div>
           }
         </section>
+
+        <!-- Portfolio Intelligence (FR-P05): what each strategy added to this account (portfolio.read only). -->
+        <app-pi-what-added
+          [ctx]="{ kind: 'account', accountId: a.id }"
+          title="What did each strategy add to this account?"
+        />
+        <p class="pi-link">
+          <a
+            [routerLink]="['/portfolio-intelligence/accounts', a.id, 'timeline']"
+            *lscCan="'portfolio.read'"
+            >Portfolio Intelligence: timeline, objective, opportunity stream, cost model,
+            reconciliation</a
+          >
+        </p>
       }
 
       <app-confirm-dialog

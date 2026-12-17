@@ -116,6 +116,11 @@ export const ROUTE_ACCESS = {
   backtests: rule(P.AccessAnalyst),
   'walk-forward': rule(P.AccessAnalyst),
   'portfolio-backtests': rule(P.AccessAnalyst),
+  // Portfolio Intelligence (engine module PI): GET portfolio-intelligence/* reads need portfolio.read; the optional
+  // objective edit and queueing a comparison are gated in the pages (portfolio.manage). Admin reads GET
+  // portfolio-intelligence/admin/status (portfolio.admin).
+  'portfolio-intelligence': rule(P.PortfolioRead),
+  'portfolio-intelligence/admin': rule(P.PortfolioAdmin),
   'pine-screener': rule(P.AccessAnalyst),
   'strategy-ensemble': rule(P.StrategiesRead),
   'strategy-portfolio': rule(P.AccessOperator),

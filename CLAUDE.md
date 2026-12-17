@@ -499,6 +499,31 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `:id` is a route MATCHER (positive integer only); anything else under `/research-studio` is the Studio not-found page
   (no engine call). `rs-ops.scss` rows let items shrink (a select with a long option made a 939 px row at 720 px).
 
+- **Portfolio Intelligence (engine module PI; plan `docs/portfolio-intelligence-implementation-plan.md` §7/§9, area docs
+  `docs/claude/portfolio-intelligence.md` (PI-1, feat/ri d9b92af83) and `docs/claude/portfolio-intelligence-compare.md`
+  (PI-2, feat/pi2 39c134ee2)).** `features/portfolio-intelligence/` (`/portfolio-intelligence/*`, sidebar Analysis →
+  "Portfolio Intelligence"; route `portfolio.read`, Admin `portfolio.admin`; `portfolio.manage` gates the optional
+  objective edit and queueing a comparison in the pages). ZERO-TOUCH: objectives are derived, timelines /
+  reconciliations / comparisons are built by workers — every view is for an optional observer; say so. Account views
+  (`accounts/:accountId/{timeline|objective|opportunities|cost-model|reconciliation|comparisons}`, context in
+  `PiAccountContext`), `statistics/:id`, `comparisons/:id?view=alternatives|divergence|attribution`, `admin` (status only:
+  the engine exposes no pause/resume yet). DTOs (exact engine shapes, enum NAMES) in `types/pi.types.ts` (PI-1) and
+  `types/pi-compare.types.ts` (PI-2 DTOs carry JSON STRINGS — `model/pi-compare.ts` parses them defensively: unparsable =
+  unavailable, never guessed); calls in `services/pi-api.service.ts` (`PiApiService`, `PiCompareApiService`), decisions in
+  `model/pi-logic.ts` — `objectiveProblems`, `costMismatchLabel`, `canCompareStatistics` MIRROR the engine's
+  `AccountObjectiveService.Validate`, `AccountCostModelService.Label` and `StatisticProvenance.CanCompare`; keep them in
+  step. The timeline is drawn on ONE declared clock (named over every chart); a missing balance / equity is a gap, never
+  zero. **PI-2 availability:** a plain 404 with no envelope = the engine does not serve the route yet → `unavailable`
+  ("not available yet", re-probed every 60 s, becomes the real view on its own; `model/pi-availability.ts`), distinct
+  from `-14` not-found. "What did this strategy add?" = `app-pi-what-added` (inline styles; rendered only for
+  `portfolio.read`) on strategy detail (Research tab), account detail and portfolio backtest detail; host specs swap it for
+  `testing/pi-what-added.stub.ts`. Queueing (`POST comparisons`) is confirmed first (it charges a look at history to the
+  trial family) and carries an idempotency key. Realtime: `portfolioIntelligenceActivity` (REALTIME_EVENTS) is a tickle
+  (`PiActivityService`, provided by the area shell; `viewsOf` maps kinds → views). The objective edit needs a reason AND
+  the typed word `CHANGE` (`app-pi-typed-confirm`, same behaviour as RI's `app-ri-typed-confirm` — fold them together when
+  feat/ri-console merges); `-409` reloads, `-202-approval` is pending. Specs: `testing/pi-testbed.ts` (`setupPiAsync`
+  stubs charts); E2E `e2e/portfolio-intelligence.spec.ts` (mocked engine, fixtures `testing/pi-fixtures.ts`).
+
 ## Verifying in a browser
 
 A green `ng build` only proves it typechecks. `.claude/skills/browser-verify` drives the app with

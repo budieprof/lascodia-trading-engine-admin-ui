@@ -1,0 +1,191 @@
+import { Injectable, inject } from '@angular/core';
+import type { Observable } from 'rxjs';
+
+import { ApiService } from '@core/api/api.service';
+import type { PagedData, ResponseData } from '@core/api/api.types';
+
+import type {
+  ComparisonListQuery,
+  DivergenceQuery,
+  PortfolioAttributionDto,
+  PortfolioComparisonDto,
+  PortfolioDivergenceDto,
+  QueueComparisonRequest,
+} from '../types/pi-compare.types';
+import type {
+  AccountCostModelView,
+  AccountObjectiveView,
+  AccountOpportunitiesDto,
+  AccountReconciliationDto,
+  AccountRuleSetView,
+  AccountRulesDto,
+  AccountTimelineView,
+  OpportunityStage,
+  PortfolioIntelligenceStatusDto,
+  PortfolioStatisticDto,
+  UpdateAccountObjectiveRequest,
+} from '../types/pi.types';
+
+/** Base of every Portfolio Intelligence route (`api/v1/lascodia-trading-engine/portfolio-intelligence`). */
+export const PI_BASE = '/portfolio-intelligence';
+
+/** Query string from defined, non-empty values (engine `[FromQuery]` binding: flat parameters, camelCase). */
+export function piQuery(
+  params: Record<string, string | number | boolean | null | undefined>,
+): string {
+  const parts: string[] = [];
+  for (const [k, v] of Object.entries(params)) {
+    if (v === null || v === undefined || v === '') continue;
+    parts.push(`${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`);
+  }
+  return parts.length ? `?${parts.join('&')}` : '';
+}
+
+const SILENT = { silent: true } as const;
+
+/**
+ * PI-1 "Explain" (engine `PortfolioIntelligenceController`, feat/ri d9b92af83): objectives and rule sets, the account
+ * timeline, the opportunity stream, the per-account cost model, reconciliation, statistics and the admin status. Reads
+ * `portfolio.read`; the optional objective / rules edit `portfolio.manage`; the status `portfolio.admin`. Every call is
+ * silent: the page shows the engine's own words in place (no toast over the page).
+ */
+@Injectable({ providedIn: 'root' })
+export class PiApiService {
+  private readonly api = inject(ApiService);
+
+  private account(id: number, rest: string): string {
+    return `${PI_BASE}/accounts/${id}/${rest}`;
+  }
+
+  objective(accountId: number): Observable<ResponseData<AccountObjectiveView>> {
+    return this.api.get(this.account(accountId, 'objective'), SILENT);
+  }
+
+  objectiveHistory(accountId: number): Observable<ResponseData<AccountObjectiveView[]>> {
+    return this.api.get(this.account(accountId, 'objective/history'), SILENT);
+  }
+
+  /** Optional human edit (portfolio.manage): the next version; `-409` on a stale `expectedVersion`. */
+  updateObjective(
+    accountId: number,
+    body: UpdateAccountObjectiveRequest,
+  ): Observable<ResponseData<AccountObjectiveView>> {
+    return this.api.put(this.account(accountId, 'objective'), body, SILENT);
+  }
+
+  rules(accountId: number): Observable<ResponseData<AccountRulesDto>> {
+    return this.api.get(this.account(accountId, 'rules'), SILENT);
+  }
+
+  /** Not offered by the console yet (the plan's edit is the objective); kept typed for the contract. */
+  updateRules(
+    accountId: number,
+    body: { rules: unknown; clockZoneId: string; reason: string | null; expectedVersion: number },
+  ): Observable<ResponseData<AccountRuleSetView>> {
+    return this.api.put(this.account(accountId, 'rules'), body, SILENT);
+  }
+
+  timeline(
+    accountId: number,
+    window: { from?: string | null; to?: string | null } = {},
+  ): Observable<ResponseData<AccountTimelineView>> {
+    return this.api.get(
+      this.account(accountId, 'timeline') + piQuery({ from: window.from, to: window.to }),
+      SILENT,
+    );
+  }
+
+  opportunities(
+    accountId: number,
+    q: {
+      from?: string | null;
+      to?: string | null;
+      stage?: OpportunityStage | null;
+      limit?: number;
+    },
+  ): Observable<ResponseData<AccountOpportunitiesDto>> {
+    return this.api.get(
+      this.account(accountId, 'opportunities') +
+        piQuery({ from: q.from, to: q.to, stage: q.stage, limit: q.limit }),
+      SILENT,
+    );
+  }
+
+  costModel(accountId: number): Observable<ResponseData<AccountCostModelView>> {
+    return this.api.get(this.account(accountId, 'cost-model'), SILENT);
+  }
+
+  /** The stored reconciliation, or (`fresh` / a window) one computed now — read-only on the engine. */
+  reconciliation(
+    accountId: number,
+    q: { fresh?: boolean; from?: string | null; to?: string | null } = {},
+  ): Observable<ResponseData<AccountReconciliationDto>> {
+    return this.api.get(
+      this.account(accountId, 'reconciliation') +
+        piQuery({ fresh: q.fresh ? true : null, from: q.from, to: q.to }),
+      SILENT,
+    );
+  }
+
+  statistic(id: number): Observable<ResponseData<PortfolioStatisticDto>> {
+    return this.api.get(`${PI_BASE}/statistics/${id}`, SILENT);
+  }
+
+  status(): Observable<ResponseData<PortfolioIntelligenceStatusDto>> {
+    return this.api.get(`${PI_BASE}/admin/status`, SILENT);
+  }
+}
+
+/**
+ * PI-2 "Compare" (engine `PortfolioComparisonsController`, feat/pi2 39c134ee2): queue a comparison (portfolio.manage)
+ * and read comparisons, their divergences and attribution (portfolio.read). Until an engine serves these routes they
+ * answer a plain 404 with no envelope — `model/pi-availability.ts` reads that as "not available yet", never as an error.
+ */
+@Injectable({ providedIn: 'root' })
+export class PiCompareApiService {
+  private readonly api = inject(ApiService);
+
+  list(q: ComparisonListQuery = {}): Observable<ResponseData<PagedData<PortfolioComparisonDto>>> {
+    return this.api.get(
+      `${PI_BASE}/comparisons/list` +
+        piQuery({
+          accountId: q.accountId,
+          strategyId: q.strategyId,
+          status: q.status,
+          currentPage: q.currentPage,
+          itemCountPerPage: q.itemCountPerPage,
+        }),
+      SILENT,
+    );
+  }
+
+  get(id: number): Observable<ResponseData<PortfolioComparisonDto>> {
+    return this.api.get(`${PI_BASE}/comparisons/${id}`, SILENT);
+  }
+
+  divergences(
+    id: number,
+    q: DivergenceQuery = {},
+  ): Observable<ResponseData<PagedData<PortfolioDivergenceDto>>> {
+    return this.api.get(
+      `${PI_BASE}/comparisons/${id}/divergences` +
+        piQuery({
+          alternativeId: q.alternativeId,
+          baselineAlternativeId: q.baselineAlternativeId,
+          firstOnly: q.firstOnly ? true : null,
+          kind: q.kind,
+          currentPage: q.currentPage,
+          itemCountPerPage: q.itemCountPerPage,
+        }),
+      SILENT,
+    );
+  }
+
+  attribution(id: number): Observable<ResponseData<PortfolioAttributionDto[]>> {
+    return this.api.get(`${PI_BASE}/comparisons/${id}/attribution`, SILENT);
+  }
+
+  queue(body: QueueComparisonRequest): Observable<ResponseData<number>> {
+    return this.api.post(`${PI_BASE}/comparisons`, body, SILENT);
+  }
+}

@@ -120,6 +120,13 @@ export const REALTIME_EVENTS = [
   //    rowsMatched, atUtc, summary }` when a reproduction run publishes its report. A tickle: the source run's and the
   //    reproduction run's pages re-read `runs/{id}/reproductions` (`services/reproduction-watch.service.ts`). ──
   'researchStudioReproduction',
+  // ── Portfolio Intelligence (engine PI-1/PI-2, tenant audience). `portfolioIntelligenceActivity` — PI-1 history
+  //    `{ tenantId, dedupeKey, eventId, kind (objective.versioned | rules.versioned | member.changed | timeline.updated |
+  //    reconciliation.completed | costModel.changed), subjectType, subjectId, tradingAccountId, summary, atUtc }` and PI-2
+  //    comparisons `{ kind: comparison.queued|running|completed|deferred|refused|stale|failed, subjectType:
+  //    'PortfolioComparison', subjectId, tradingAccountId, status, summary, atUtc }` (at least once, deterministic ids).
+  //    Tickles: `PiActivityService` re-reads the views they concern. ──
+  'portfolioIntelligenceActivity',
   // ── Market-data integrity (2026-12-14, platform audience only — House's group, never broadcast).
   //    `liveFallbackChanged`: a symbol entered / left the live-price fallback, its serving source changed, an unsafe
   //    secondary was refused, or an operator changed an override or the settings. `marketDataIntegrityViolation`: a

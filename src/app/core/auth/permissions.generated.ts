@@ -761,6 +761,36 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'portfolio.admin',
+    category: 'Portfolio Intelligence',
+    description:
+      'Portfolio intelligence operations: the opportunity-capture and stream status of the organisation (and, from later phases, the pause and level controls).',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'portfolio.manage',
+    category: 'Portfolio Intelligence',
+    description:
+      "Optional human edits to portfolio intelligence: write a new version of an account's objective or rule set. The module never waits for it — the derived defaults apply until a person changes them.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'portfolio.read',
+    category: 'Portfolio Intelligence',
+    description:
+      "Read the organisation's portfolio intelligence: account objectives and rule sets (every version), account timelines (members, balances, exposure, costs, the opportunity stream, allocation), statistics with their provenance, cost models and reconciliations.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'positions.flatten',
     category: 'Positions',
     description:
@@ -1281,6 +1311,9 @@ export const Permission = {
   PlatformTenantsManage: 'platform.tenants.manage',
   PlatformTenantsPurge: 'platform.tenants.purge',
   PlatformUsageRead: 'platform.usage.read',
+  PortfolioAdmin: 'portfolio.admin',
+  PortfolioManage: 'portfolio.manage',
+  PortfolioRead: 'portfolio.read',
   PositionsFlatten: 'positions.flatten',
   PositionsManage: 'positions.manage',
   PrompttemplateEdit: 'prompttemplate.edit',

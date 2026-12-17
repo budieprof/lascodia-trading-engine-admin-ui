@@ -1,3 +1,4 @@
+import { PiWhatAddedComponent } from '@features/portfolio-intelligence/components/pi-what-added/pi-what-added.component';
 import { StudioEntryLinkComponent } from '@features/research-studio/components/entry-link/studio-entry-link.component';
 import {
   Component,
@@ -91,6 +92,7 @@ import {
   standalone: true,
   imports: [
     StudioEntryLinkComponent,
+    PiWhatAddedComponent,
     StrategyExecutionCardComponent,
     PageHeaderComponent,
     PresenceBadgeComponent,
@@ -475,6 +477,8 @@ import {
                 [symbol]="strategy()?.symbol ?? null"
                 [currentHash]="$any(strategy())?.strategyConfigHash ?? null"
               />
+              <!-- Portfolio Intelligence (FR-P05): what this strategy added to the accounts it trades (portfolio.read only). -->
+              <app-pi-what-added [ctx]="{ kind: 'strategy', strategyId: strategyId }" />
             } @loading (minimum 150ms) {
               <p class="muted small"><span class="spinner"></span> Loading the research cockpit…</p>
             }
