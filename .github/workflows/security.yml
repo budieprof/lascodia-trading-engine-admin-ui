@@ -50,7 +50,7 @@ jobs:
         run: |
           curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" | tar -xz -C /tmp trivy
           /tmp/trivy fs --quiet --format cyclonedx -o out/sbom-ui-deps.cdx.json package-lock.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: scan-dependencies
           path: out/
@@ -76,7 +76,7 @@ jobs:
             semgrep scan "${args[@]}" --json -o out/semgrep.json
           fi
           semgrep scan "${args[@]}" --sarif -o out/semgrep.sarif || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: scan-sast
@@ -103,7 +103,7 @@ jobs:
           curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C /tmp gitleaks
           mkdir -p out
           /tmp/gitleaks git . --no-banner --redact -f json -r out/gitleaks.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: scan-secrets
@@ -135,7 +135,7 @@ jobs:
           /tmp/trivy image --quiet --scanners vuln --ignorefile .trivyignore.yaml --format json -o out/trivy-image-all.json lascodia-admin-ui:scan
           /tmp/trivy image --quiet --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --ignorefile .trivyignore.yaml --format json -o out/trivy-image.json lascodia-admin-ui:scan
           /tmp/trivy config --quiet --severity HIGH,CRITICAL --ignorefile .trivyignore.yaml --format json -o out/trivy-config.json .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: scan-image
@@ -161,7 +161,7 @@ jobs:
             --gitleaks scans/gitleaks.json --trivy-image scans/trivy-image.json --trivy-fs scans/trivy-config.json \
             --sbom scans/sbom-ui-deps.cdx.json --sbom scans/sbom-ui-image.cdx.json \
             --out out/security-summary.json --markdown "$GITHUB_STEP_SUMMARY" --fail-on high
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: security-summary
