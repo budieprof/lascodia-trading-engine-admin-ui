@@ -175,7 +175,10 @@ Reused, not duplicated: `app-data-table`, `app-metric-card`, `app-chart-card`, `
   columns are never narrower than their header). Chips, KPI labels and captions wrap rather than ellipsise. A table
   wider than its card scrolls inside its own labelled region; the page never scrolls sideways. The compact
   `app-data-table` sizes columns to their content (headers included), fills spare width, caps a column at 440 px and
-  adds the tooltip on its own.
+  adds the tooltip on its own. When the columns are a little too wide it squeezes them to fit (never below a
+  header); far wider, the grid scrolls inside the card. The record's NAME column (and any free-text column such as
+  a quarantine reason) wraps instead (`wrapText` + `autoHeight` + `cellClass: 'rk-wrap'`). A landing list may hide
+  secondary columns by default (`hide: true`) to fit 1440 px; the column chooser brings them back.
 - Static lists (≤ 200 rows the engine sent at once): `<table class="rk-table">` inside
   `<div class="rk-table-wrap" tabindex="0" role="region" aria-label="… table">`; `<caption>` (visually hidden when the
   section title says it); `th scope`; `.num` on numeric cells AND their header; units in the header ("Valid (UTC)",

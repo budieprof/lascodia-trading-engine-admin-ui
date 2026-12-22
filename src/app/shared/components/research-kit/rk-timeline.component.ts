@@ -71,6 +71,7 @@ export interface RkTimelineItem {
     `
       :host {
         display: block;
+        container-type: inline-size;
       }
       .tl {
         list-style: none;
@@ -177,7 +178,8 @@ export interface RkTimelineItem {
         color: var(--text-secondary);
         font-size: 13px;
       }
-      @media (max-width: 720px) {
+      /* In a narrow card (a paired section, 200 % zoom) the time sits above its entry. */
+      @container (max-width: 520px) {
         .it {
           grid-template-columns: minmax(0, 1fr);
         }

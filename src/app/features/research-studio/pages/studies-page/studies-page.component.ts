@@ -809,9 +809,13 @@ export class StudiesPageComponent implements OnInit {
       headerName: 'Study',
       flex: 2,
       minWidth: 200,
-      maxWidth: 260,
+      maxWidth: 220,
       sortable: true,
       tooltipField: 'name',
+      // Kit v2 "no clipped data": a long name wraps onto a second line rather than being cut.
+      wrapText: true,
+      autoHeight: true,
+      cellClass: 'rk-wrap',
     },
     {
       // Review 2026-12-16: archived studies were marked only by an unlabeled checkbox in the last column (ag-grid's
@@ -820,7 +824,8 @@ export class StudiesPageComponent implements OnInit {
       colId: 'isArchived',
       field: 'isArchived',
       headerName: 'Status',
-      width: 120,
+      width: 96,
+      maxWidth: 100,
       sortable: true,
       cellDataType: false,
       headerTooltip:
@@ -836,6 +841,7 @@ export class StudiesPageComponent implements OnInit {
       headerName: 'Market',
       valueGetter: (p) => (p.data?.symbol ? `${p.data.symbol} ${p.data.timeframe ?? ''}` : '—'),
       width: 112,
+      maxWidth: 112,
     },
     {
       field: 'visibility',
@@ -856,7 +862,10 @@ export class StudiesPageComponent implements OnInit {
     {
       headerName: 'Quarantine',
       width: 140,
-      maxWidth: 160,
+      maxWidth: 150,
+      wrapText: true,
+      autoHeight: true,
+      cellClass: 'rk-wrap',
       headerTooltip:
         'Quarantined: the study is held for a research manager’s review. Partly: only some runs or releases are.',
       valueGetter: (p) => (p.data ? (quarantineBadge(p.data)?.text ?? '—') : ''),
@@ -878,6 +887,7 @@ export class StudiesPageComponent implements OnInit {
       field: 'runCount',
       headerName: 'Runs',
       width: 72,
+      maxWidth: 72,
       type: 'rightAligned',
       headerTooltip:
         'Every run you can see: development, final evaluation and reproduction, any status.',
@@ -888,6 +898,9 @@ export class StudiesPageComponent implements OnInit {
       field: 'trialCount',
       header: 'Trials',
       width: 76,
+      maxWidth: 80,
+      // Hidden by default with Revisions so the table fits 1440px (kit v2); the chooser and the census carry it.
+      hide: true,
       tooltip: 'Every candidate ever run counts toward the trial history.',
     }),
     {

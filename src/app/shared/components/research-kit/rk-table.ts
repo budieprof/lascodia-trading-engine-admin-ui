@@ -25,6 +25,7 @@ interface ColBase<T> {
   readonly colId?: string;
   readonly width?: number;
   readonly minWidth?: number;
+  readonly maxWidth?: number;
   readonly flex?: number;
   readonly sortable?: boolean;
   readonly tooltip?: string;
@@ -43,6 +44,7 @@ function base<T>(c: ColBase<T>): ColDef<T> {
   if (c.colId) def.colId = c.colId;
   if (c.width) def.width = c.width;
   if (c.minWidth) def.minWidth = c.minWidth;
+  if (c.maxWidth) def.maxWidth = c.maxWidth;
   if (c.flex) def.flex = c.flex;
   if (c.get) {
     const get = c.get;

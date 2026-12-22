@@ -101,3 +101,11 @@
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 11.5px;
 }
+// A wrapped grid cell (wrapText + autoHeight): dense line height, words never broken mid-word.
+.ag-theme-alpine .rk-wrap {
+  line-height: 1.35;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  word-break: normal;
+  overflow-wrap: break-word;
+}

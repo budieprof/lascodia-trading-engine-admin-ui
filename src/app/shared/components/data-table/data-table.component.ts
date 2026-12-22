@@ -176,6 +176,7 @@ type SortDir = 'asc' | 'desc';
           (gridReady)="onGridReady($event)"
           (firstDataRendered)="fitToContent()"
           (rowDataUpdated)="fitToContent()"
+          (gridSizeChanged)="fitToContent()"
           [tooltipShowDelay]="400"
           (sortChanged)="onSortChanged($event)"
           (rowClicked)="onRowClicked($event)"
@@ -686,14 +687,20 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
   fitToContent(): void {
     if (this.density() !== 'compact' || !this.gridApi) return;
     const api = this.gridApi;
-    queueMicrotask(() => {
+    // After the rows have painted (autosize measures rendered cells).
+    setTimeout(() => {
+      if (api.isDestroyed?.()) return;
       const range = api.getHorizontalPixelRange();
       const avail = range.right - range.left;
       if (avail <= 0) return;
       api.autoSizeAllColumns(false);
       const used = (api.getAllDisplayedColumns() ?? []).reduce((n, col) => n + col.getActualWidth(), 0);
-      if (used < avail) api.sizeColumnsToFit();
-    });
+      // Room to spare: fill the card. A little short (≤ 20 %): squeeze to fit — no column goes below its header, and a
+      // cut cell keeps its tooltip and its full DOM text. Far wider: the grid scrolls inside the card instead.
+      if (used <= avail * 1.2) api.sizeColumnsToFit();
+      // Wrapped columns (wrapText + autoHeight) measured their rows at the old widths.
+      api.resetRowHeights();
+    }, 0);
   }
 
   toggleColumn(key: string): void {

@@ -624,7 +624,6 @@ function triggerState(status: string): RkState {
           }
         </rk-section>
 
-        <div class="pair">
         <rk-section
           title="Director's forecasts vs actuals"
           [count]="d.forecasts.length"
@@ -666,6 +665,10 @@ function triggerState(status: string): RkState {
             <rk-state status="empty" [compact]="true" title="No forecasts" message="The Director forecasts when it ranks this investigation." />
           }
         </rk-section>
+
+        <app-ri-timeline [investigationId]="d.investigation.id" [refresh]="reads()" />
+
+        <div class="pair">
         <rk-section
           title="Triggers"
           [count]="d.triggers.length"
@@ -674,10 +677,6 @@ function triggerState(status: string): RkState {
         >
           <rk-timeline [items]="triggerItems()" emptyText="No triggers recorded." />
         </rk-section>
-        </div>
-
-        <app-ri-timeline [investigationId]="d.investigation.id" [refresh]="reads()" />
-
         <rk-section
           title="Confirmation requests"
           [count]="d.confirmationRequests.length"
@@ -712,6 +711,7 @@ function triggerState(status: string): RkState {
             </p>
           }
         </rk-section>
+        </div>
 
         <ng-container rkRail>
           <rk-section title="Related records" [count]="links().length" countNoun="links">
