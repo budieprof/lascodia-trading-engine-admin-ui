@@ -54,4 +54,39 @@ describe('SdRetirementPageComponent (FR-X15/X16)', () => {
     expect(s.el.textContent).toContain('diagnosed only once its protection is in effect');
     expect(s.q('sd-ret-propose-501')).toBeNull();
   });
+
+  it('SX-2: the regime-detector check links its decline flag; an unknown outcome says untested and links the list', async () => {
+    s = setupPi(SdRetirementPageComponent, { permissions: ['smx.read'], params: { id: '501' } });
+    const base = sdRetirement();
+    s.http.expectOne(`${SD_URL}/retirements/501`).flush(
+      ok({
+        ...base,
+        checks: [
+          ...(base.checks as unknown[]),
+          {
+            id: 'regime-detector',
+            question: 'Was the regime detector wrong?',
+            outcome: 'passed',
+            numbers: { declineFlagId: 3, errorRateRise: 0.24 },
+            detail: 'SX-2 decline flag',
+          },
+        ],
+      }),
+    );
+    await s.render();
+    expect(s.q('sd-ret-decline-3')!.getAttribute('href')).toBe('/strategy-intelligence/market/declines/3');
+    teardown(s);
+    s = setupPi(SdRetirementPageComponent, { permissions: ['smx.read'], params: { id: '501' } });
+    s.http.expectOne(`${SD_URL}/retirements/501`).flush(
+      ok({
+        ...base,
+        checks: [{ id: 'regime-detector', question: 'Was the regime detector wrong?', outcome: 'unknown', numbers: {}, detail: '' }],
+      }),
+    );
+    await s.render();
+    expect(s.q('sd-ret-decline-untested')!.textContent).toContain('untested: no SX-2 decline flag');
+    expect(s.q('sd-ret-decline-untested')!.querySelector('a')!.getAttribute('href')).toContain(
+      '/strategy-intelligence/market/declines?strategyId=',
+    );
+  });
 });

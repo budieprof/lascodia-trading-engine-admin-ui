@@ -158,6 +158,23 @@ import type { StrategyRetirement } from '../../types/dossier.types';
                     @for (n of c.numbers; track n.key) {
                       {{ n.key }} {{ n.value }}{{ $last ? '' : ' · ' }}
                     }
+                    @if (c.id === 'regime-detector') {
+                      <!-- SX-2: the decline flag this check read (or none for the window). -->
+                      @if (declineFlagOf(c); as flag) {
+                        <a
+                          [routerLink]="[market, 'declines', flag]"
+                          [attr.data-testid]="'sd-ret-decline-' + flag"
+                          >Decline flag #{{ flag }}</a
+                        >
+                      } @else if (c.outcome === 'unknown') {
+                        <span data-testid="sd-ret-decline-untested"
+                          >untested: no SX-2 decline flag for this window ·
+                          <a [routerLink]="[market, 'declines']" [queryParams]="{ strategyId: r.strategyId }"
+                            >decline flags</a
+                          ></span
+                        >
+                      }
+                    }
                   </td>
                   <td class="small">{{ c.detail || '—' }}</td>
                 </tr>
@@ -267,6 +284,8 @@ export class SdRetirementViewComponent {
   readonly canPropose = input(false);
   readonly area = DOSSIER_AREA;
   readonly execution = EXECUTION_AREA;
+  /** SX-2 market intelligence (the regime-detector check links its decline flag). */
+  readonly market = '/strategy-intelligence/market';
   readonly stop = RI_STOP;
   readonly utc = utc;
   readonly words = words;
@@ -283,4 +302,9 @@ export class SdRetirementViewComponent {
   readonly stops = computed(() => idsOf(this.review().researchStopIds));
   readonly limits = computed(() => stringsOf(this.review().dataLimits));
   readonly affected = computed(() => entriesOf(this.review().affected));
+  /** `numbers.declineFlagId` of the regime-detector check, when it is a positive whole number. */
+  declineFlagOf(c: { numbers: { key: string; value: string }[] }): number | null {
+    const v = Number(c.numbers.find((n) => n.key === 'declineFlagId')?.value);
+    return Number.isInteger(v) && v > 0 ? v : null;
+  }
 }

@@ -8,6 +8,7 @@ import { mockDiscoveryEngine } from '../../../e2e/support/discovery-engine';
 import { mockDossierEngine } from '../../../e2e/support/strategy-dossier-engine';
 import { mockExecutionEngine } from '../../../e2e/support/execution-intelligence-engine';
 import { mockInvestigationEngine } from '../../../e2e/support/cross-investigations-engine';
+import { mockMarketEngine } from '../../../e2e/support/market-intelligence-engine';
 import { mockAuthorEngine } from '../../../e2e/support/pi-author-engine';
 import { mockObserveEngine } from '../../../e2e/support/pi-observe-engine';
 import { mockEngine as mockPi } from '../../../e2e/support/pi-engine';
@@ -393,6 +394,22 @@ const SHOTS: Shot[] = [
     url: '/strategy-intelligence/investigations/ask?strategyId=1209',
     mock: (p) => mockInvestigationEngine(p),
   },
+  // ── SMX SX-2 market intelligence (new area): off (production) first, then every view on ──
+  { name: 'mi01-overview-off', url: '/strategy-intelligence/market', mock: (p) => mockMarketEngine(p, { enabled: false }) },
+  { name: 'mi02-overview', url: '/strategy-intelligence/market', mock: (p) => mockMarketEngine(p) },
+  { name: 'mi03-records', url: '/strategy-intelligence/market/records?symbol=EURUSD&timeframe=H1', mock: (p) => mockMarketEngine(p) },
+  { name: 'mi04-record', url: '/strategy-intelligence/market/records/9', mock: (p) => mockMarketEngine(p) },
+  { name: 'mi05-classifiers', url: '/strategy-intelligence/market/classifiers', mock: (p) => mockMarketEngine(p) },
+  {
+    name: 'mi06-detector-errors',
+    url: '/strategy-intelligence/market/classifiers/errors?version=Configurable%2F3%23a1b2c3d4&symbol=EURUSD',
+    mock: (p) => mockMarketEngine(p),
+  },
+  { name: 'mi07-declines', url: '/strategy-intelligence/market/declines', mock: (p) => mockMarketEngine(p) },
+  { name: 'mi08-decline', url: '/strategy-intelligence/market/declines/3', mock: (p) => mockMarketEngine(p) },
+  { name: 'mi09-comparisons', url: '/strategy-intelligence/market/comparisons', mock: (p) => mockMarketEngine(p) },
+  { name: 'mi10-comparison', url: '/strategy-intelligence/market/comparisons/4', mock: (p) => mockMarketEngine(p) },
+  { name: 'mi11-queue-off', url: '/strategy-intelligence/market/comparisons/new', mock: (p) => mockMarketEngine(p, { enabled: false }) },
 ];
 
 /** Aborts anything that leaves localhost (registered first, so it only sees what no mock answered). */

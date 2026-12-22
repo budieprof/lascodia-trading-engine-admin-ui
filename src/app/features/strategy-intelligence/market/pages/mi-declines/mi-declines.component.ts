@@ -1,0 +1,293 @@
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+
+import type { PagedData } from '@core/api/api.types';
+import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
+import {
+  RkChipComponent,
+  RkKpiStripComponent,
+  RkSectionComponent,
+  RkSkeletonComponent,
+  RkStateComponent,
+  num,
+  utcStamp,
+  type RkKpi,
+} from '@shared/components/research-kit';
+import {
+  LOADING,
+  envelopeState,
+  failureState,
+  type PanelState,
+} from '@features/research-studio/model/panel-state';
+import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
+
+import { MiAsofComponent } from '../../components/mi-asof/mi-asof.component';
+import { MiOffNoticeComponent } from '../../components/mi-off-notice/mi-off-notice.component';
+import {
+  MARKET_AREA,
+  declineState,
+  emptyWords,
+  pct,
+  ppDelta,
+  rText,
+  shortVersion,
+} from '../../model/market-logic';
+import { MarketApiService } from '../../services/market-api.service';
+import { MarketStatusStore } from '../../services/market-status.store';
+import { MiStrategyNames } from '../../services/strategy-names.service';
+import { REGIME_DECLINE_DIAGNOSES, type RegimeDeclineFlag } from '../../types/market.types';
+
+/**
+ * Decline attribution (`GET decline-flags/list`): which strategy declines were the detector's fault rather than the
+ * strategy's, and which coincided with a classifier version change. The engine takes ONE diagnosis, has NO as-of and
+ * no date window (gap G2): the list is "as known now". A decline flag is evidence, never an error: no red.
+ */
+@Component({
+  selector: 'app-mi-declines',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    FormsModule,
+    RouterLink,
+    RefreshButtonComponent,
+    RkChipComponent,
+    RkKpiStripComponent,
+    RkSectionComponent,
+    RkSkeletonComponent,
+    RkStateComponent,
+    MiAsofComponent,
+    MiOffNoticeComponent,
+  ],
+  styleUrls: ['../../styles/mi.scss'],
+  template: `
+    <div class="stack" data-testid="mi-declines">
+      <mi-off-notice subject="decline flags" />
+      <rk-section
+        title="Decline attribution"
+        [count]="total()"
+        countNoun="decline flags"
+        hint="Each strategy's last 30 days against its previous 90, told apart: a wrong detector, a failing strategy, or both."
+      >
+        <div rkToolbar class="toolbar">
+          <app-refresh-button [refreshing]="state().status === 'loading'" (refresh)="load()" />
+        </div>
+        <form class="toolbar" (submit)="$event.preventDefault(); apply()" aria-label="Filter the decline flags">
+          <label class="f">Strategy id<input class="input input-sm" name="sid" inputmode="numeric" [(ngModel)]="f.strategyId" data-testid="mi-dec-strategy" /></label>
+          <label class="f"
+            >Diagnosis
+            <select class="input input-sm" name="dg" [(ngModel)]="f.diagnosis" data-testid="mi-dec-diagnosis">
+              <option value="">any</option>
+              @for (d of diagnoses; track d) {
+                <option [value]="d">{{ dlabel(d) }}</option>
+              }
+            </select>
+          </label>
+          <label class="f check"
+            ><input type="checkbox" name="vc" [(ngModel)]="f.versionChangeOnly" data-testid="mi-dec-version" /> Coincides with a version change</label
+          >
+          <button type="submit" class="btn btn-sm btn-primary" data-testid="mi-dec-apply">Apply</button>
+          @if (problem()) {
+            <span class="err" role="alert">{{ problem() }}</span>
+          }
+        </form>
+        <mi-asof [supported]="false" what="list" [asOf]="carriedAsOf()" />
+      </rk-section>
+
+      @if (state().status === 'loading') {
+        <rk-skeleton shape="kpis" [count]="5" />
+        <rk-skeleton shape="table" [count]="6" />
+      } @else if (state().status === 'ready') {
+        <rk-kpi-strip
+          [kpis]="kpis()"
+          [asOf]="readAt()"
+          source="derived from the decline flags on this page · as known now"
+          label="Diagnoses on this page"
+        />
+        <rk-section title="Decline flags" [count]="rows().length" countNoun="flags on this page" [flush]="true">
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Decline flags table — scrolls sideways">
+            <table class="rk-table" data-testid="mi-dec-table">
+              <caption class="sr-only">Decline flags, newest decline first</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Flag</th>
+                  <th scope="col">Strategy</th>
+                  <th scope="col">Decline window (UTC)</th>
+                  <th scope="col">Baseline from (UTC)</th>
+                  <th scope="col">Diagnosis</th>
+                  <th scope="col" class="num" [attr.title]="rUnit">Mean R baseline → decline</th>
+                  <th scope="col" class="num">Error rate baseline → decline</th>
+                  <th scope="col">Version change</th>
+                  <th scope="col">Known at (UTC)</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (d of rows(); track d.id) {
+                  <tr [attr.data-testid]="'mi-dec-row-' + d.id">
+                    <td><a [routerLink]="[area, 'declines', d.id]" [attr.data-testid]="'mi-dec-link-' + d.id">#{{ d.id }}</a></td>
+                    <td class="wrap"><a [routerLink]="['/strategies', d.strategyId]">{{ names.label(d.strategyId) }}</a></td>
+                    <td>{{ day(d.declineFromUtc) }} – {{ day(d.declineToUtc) }}</td>
+                    <td>{{ day(d.baselineFromUtc) }}</td>
+                    <td [attr.data-testid]="'mi-dec-diag-' + d.id"><rk-chip [state]="diag(d.diagnosis)" size="sm" /></td>
+                    <td class="num">
+                      {{ r(d.baselineMeanR) }} → {{ r(d.declineMeanR) }}
+                      <span class="muted small">({{ deltaR(d) }})</span>
+                    </td>
+                    <td class="num">
+                      {{ pct(d.baselineErrorRate) }} → {{ pct(d.declineErrorRate) }}
+                      <span class="muted small">({{ pp(d.baselineErrorRate, d.declineErrorRate) }})</span>
+                    </td>
+                    <td>
+                      @if (d.coincidesWithVersionChange) {
+                        <span class="chips">
+                          <rk-chip tone="warn" size="sm" label="version change" />
+                          <span class="mono small">{{ short(d.versionBefore) }} → {{ short(d.versionAfter) }}</span>
+                          <span class="small muted">{{ day(d.versionChangedAtUtc) }}</span>
+                        </span>
+                      } @else {
+                        <span class="muted">none</span>
+                      }
+                    </td>
+                    <td>{{ stamp(d.knownAtUtc).replace(' UTC', '') }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="pager" style="padding: 8px 14px 10px">
+            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">Previous</button>
+            <span>Page {{ page() }} of {{ pages() }} · {{ num(total()) }} flags</span>
+            <button type="button" class="btn btn-sm" [disabled]="page() >= pages()" (click)="go(page() + 1)">Next</button>
+          </div>
+        </rk-section>
+      } @else if (state().status === 'empty') {
+        <rk-state status="empty" [title]="emptyText().title" [message]="emptyText().message" data-testid="mi-dec-empty" />
+      } @else {
+        <rk-state [panel]="state()" permission="smx.read" why="reading decline flags needs it" (retry)="load()" />
+      }
+    </div>
+  `,
+})
+export class MiDeclinesPageComponent implements OnInit {
+  private readonly api = inject(MarketApiService);
+  private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router);
+  readonly store = inject(MarketStatusStore, { optional: true });
+  readonly names = inject(MiStrategyNames);
+
+  readonly area = MARKET_AREA;
+  readonly diagnoses = REGIME_DECLINE_DIAGNOSES;
+  readonly stamp = utcStamp;
+  readonly num = num;
+  readonly pct = pct;
+  readonly pp = ppDelta;
+  readonly r = rText;
+  readonly short = shortVersion;
+  readonly diag = declineState;
+  readonly size = 20;
+  readonly rUnit = 'R = gross price move in multiples of the initial stop distance (no costs)';
+  dlabel(d: string): string {
+    return declineState(d).label;
+  }
+  day(iso: string | null | undefined): string {
+    return utcStamp(iso, false);
+  }
+  deltaR(d: RegimeDeclineFlag): string {
+    return d.baselineMeanR == null || d.declineMeanR == null ? '—' : rText(d.declineMeanR - d.baselineMeanR);
+  }
+
+  f = { strategyId: '', diagnosis: '', versionChangeOnly: false };
+  readonly carriedAsOf = signal<string | null>(null);
+  readonly page = signal(1);
+  readonly problem = signal<string | null>(null);
+  readonly state = signal<PanelState<PagedData<RegimeDeclineFlag>>>(LOADING);
+  readonly readAt = signal<string | null | undefined>(undefined);
+  readonly rows = computed(() => this.state().data?.data ?? []);
+  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
+  readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / this.size)));
+  readonly emptyText = computed(() =>
+    emptyWords(
+      this.store?.off() ?? null,
+      'No decline flags. The analysis pass compares each strategy’s last 30 days with its previous 90 days and writes a flag only on a material decline or a version change.',
+    ),
+  );
+
+  readonly kpis = computed<RkKpi[]>(() => {
+    const rows = this.rows();
+    const n = (d: string) => rows.filter((r) => r.diagnosis === d).length;
+    const of = `of ${rows.length} on this page`;
+    return [
+      { label: 'The detector', value: n('DetectorError'), caption: of, tone: 'info', testId: 'mi-dec-kpi-detector' },
+      { label: 'The strategy', value: n('StrategyFailure'), caption: of, tone: 'warn' },
+      { label: 'Both', value: n('Both'), caption: of, tone: 'warn' },
+      { label: 'Insufficient', value: n('Indeterminate'), caption: of, tone: 'warn' },
+      {
+        label: 'With a version change',
+        value: rows.filter((r) => r.coincidesWithVersionChange).length,
+        caption: of,
+      },
+    ];
+  });
+
+  ngOnInit(): void {
+    this.store?.ensure();
+    const q = this.route?.snapshot.queryParamMap;
+    this.f = {
+      strategyId: q?.get('strategyId') ?? '',
+      diagnosis: (REGIME_DECLINE_DIAGNOSES as readonly string[]).includes(q?.get('diagnosis') ?? '')
+        ? q!.get('diagnosis')!
+        : '',
+      versionChangeOnly: q?.get('versionChangeOnly') === 'true',
+    };
+    this.carriedAsOf.set(q?.get('asOf') ?? null);
+    this.load();
+  }
+
+  apply(): void {
+    this.page.set(1);
+    if (!this.load()) return;
+    void this.router.navigate([], {
+      relativeTo: this.route ?? undefined,
+      replaceUrl: true,
+      queryParams: {
+        strategyId: this.f.strategyId.trim() || null,
+        diagnosis: this.f.diagnosis || null,
+        versionChangeOnly: this.f.versionChangeOnly ? true : null,
+        asOf: this.carriedAsOf(),
+      },
+    });
+  }
+
+  go(p: number): void {
+    this.page.set(p);
+    this.load();
+  }
+
+  load(): boolean {
+    const sid = this.f.strategyId.trim();
+    if (sid && positiveId(sid) === null) {
+      this.problem.set('The strategy id is a positive whole number.');
+      return false;
+    }
+    this.problem.set(null);
+    this.state.set(LOADING);
+    this.api
+      .declines({
+        strategyId: sid ? positiveId(sid) : null,
+        diagnosis: this.f.diagnosis || null,
+        versionChangeOnly: this.f.versionChangeOnly,
+        currentPage: this.page(),
+        itemCountPerPage: this.size,
+      })
+      .subscribe({
+        next: (r) => {
+          const s = envelopeState(r, 'The engine refused the decline flags.', (d) => !d?.data?.length);
+          this.state.set(s);
+          this.readAt.set(new Date().toISOString());
+          this.names.want((s.data?.data ?? []).map((d) => d.strategyId));
+        },
+        error: (e) => this.state.set(failureState(e, 'Could not load the decline flags.')),
+      });
+    return true;
+  }
+}

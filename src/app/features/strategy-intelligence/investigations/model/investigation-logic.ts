@@ -366,6 +366,9 @@ export function refRoute(ref: string | null | undefined): (string | number)[] | 
       return [INVESTIGATION_AREA, id];
     case 'comparison':
       return ['/portfolio-intelligence/comparisons', id];
+    case 'regime-decline-flag':
+      // SX-6 timeline `regime.decline` (area `market`): the SX-2 decline flag.
+      return ['/strategy-intelligence/market/declines', id];
     case 'strategy':
       return ['/strategies', id];
     default:

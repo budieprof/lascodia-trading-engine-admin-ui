@@ -1,0 +1,79 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+
+import { resolveJitResources } from '@shared/testing/jit-resources';
+import { ok, refused, typeInto } from '@features/portfolio-intelligence/testing/pi-fixtures';
+import { teardown, type PiSetup } from '@features/portfolio-intelligence/testing/pi-testbed';
+
+import { MiQueuePageComponent } from './mi-queue.component';
+import { MI_URL, miStatus, miStatusOrgOff } from '../../testing/market-fixtures';
+import { dialogButton, setupMi } from '../../testing/market-testbed';
+
+const perms = ['smx.read', 'smx.manage'];
+
+async function fill(s: PiSetup<MiQueuePageComponent>) {
+  typeInto(s.q('mi-queue-account'), '7');
+  typeInto(s.q('mi-queue-from'), '2026-12-01T00:00');
+  typeInto(s.q('mi-queue-to'), '2026-12-21T00:00');
+  await s.render();
+}
+
+describe('MiQueuePageComponent (SX-2 queue a comparison)', () => {
+  beforeAll(async () => resolveJitResources());
+  let s: PiSetup<MiQueuePageComponent> | null = null;
+  afterEach(() => {
+    teardown(s);
+    s = null;
+  });
+
+  it('switched off BEFORE submit: the form is read-only behind the disabled state; nothing is sent', async () => {
+    s = await setupMi(MiQueuePageComponent, { status: miStatusOrgOff(), permissions: perms });
+    await s.render();
+    expect(s.q('mi-queue-off')!.textContent).toContain('Smx:MarketIntelligence:Enabled');
+    expect((s.q('mi-queue-submit') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('on: no error before typing; the 400-day check inline; one POST, then the comparison page', async () => {
+    s = await setupMi(MiQueuePageComponent, { status: miStatus(), permissions: perms });
+    await s.render();
+    expect(s.el.querySelector('.err')).toBeNull();
+    typeInto(s.q('mi-queue-account'), '7');
+    typeInto(s.q('mi-queue-from'), '2025-01-01T00:00');
+    typeInto(s.q('mi-queue-to'), '2026-12-21T00:00');
+    await s.render();
+    expect(s.q('mi-queue-window')!.textContent).toContain('400 days');
+    await fill(s);
+    const submit = s.q('mi-queue-submit') as HTMLButtonElement;
+    expect(submit.disabled).toBe(false);
+    submit.click();
+    await s.render();
+    dialogButton(s.el, 'Queue it')!.click();
+    await s.render();
+    const post = s.http.expectOne(`${MI_URL}/regime-comparisons`);
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body.tradingAccountId).toBe(7);
+    expect(post.request.body.portfolioBacktestRunId).toBeNull();
+    expect(post.request.body.allowed).toBeNull();
+    post.flush(ok(41));
+    await s.render();
+  });
+
+  it('a -403 answer is "switched off", not a missing permission; -11 shows the engine’s words', async () => {
+    s = await setupMi(MiQueuePageComponent, { status: miStatus(), permissions: perms });
+    await fill(s);
+    (s.q('mi-queue-submit') as HTMLButtonElement).click();
+    await s.render();
+    dialogButton(s.el, 'Queue it')!.click();
+    await s.render();
+    s.http
+      .expectOne(`${MI_URL}/regime-comparisons`)
+      .flush(refused('Market Intelligence is not enabled for the organisation (Smx:MarketIntelligence:Enabled).', '-403'));
+    await s.render();
+    const f = s.q('mi-queue-failure')!;
+    expect(f.textContent).toContain('Switched off by an operator');
+    expect(f.textContent).not.toContain('You do not have access');
+    // the store re-reads the status after a switched-off answer
+    s.http.expectOne(`${MI_URL}/status`).flush(ok(miStatusOrgOff()));
+    await s.render();
+    expect(s.q('mi-queue-off')).not.toBeNull();
+  });
+});

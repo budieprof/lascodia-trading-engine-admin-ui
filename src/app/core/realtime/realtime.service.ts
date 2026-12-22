@@ -156,6 +156,9 @@ export const REALTIME_EVENTS = [
   //    admissionRecorded|retirementDiagnosed|rehabilitationProposed|rehabilitationProgressed`, to smx.read holders only.
   //    Tickles: `DossierActivityService` re-reads the dossier views. ──
   'smxStrategyActivity',
+  // ── SMX SX-2 market intelligence has NO hub event (engine gap G1: no `smxMarketActivity`, no SX-2 history kind). Do
+  //    not add one here until the engine pushes it: the SX-2 pages read on open / Refresh and poll comparisons only while
+  //    one is Queued or Running (`strategy-intelligence/market/services/market-poll.ts`). ──
   // ── Market-data integrity (2026-12-14, platform audience only — House's group, never broadcast).
   //    `liveFallbackChanged`: a symbol entered / left the live-price fallback, its serving source changed, an unsafe
   //    secondary was refused, or an operator changed an override or the settings. `marketDataIntegrityViolation`: a

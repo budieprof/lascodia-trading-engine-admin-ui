@@ -396,6 +396,13 @@ export const PAGE_CATALOG: readonly PageCommand[] = [
   },
   { group: 'Analysis', label: 'Sentiment', route: '/sentiment', keywords: 'regime cot' },
   {
+    group: 'Analysis',
+    label: 'Market intelligence',
+    route: '/strategy-intelligence/market',
+    keywords:
+      'smx sx-2 regime history decision records consumer label classifier version detector error confusion hindsight reclassified revised operator interpretation staleness dimensions decline attribution detector vs strategy aware blind comparison switching cost episode delayed recognition reversals switched off',
+  },
+  {
     group: 'LLM',
     label: 'Analysis Monitors',
     route: '/analysis-monitors',

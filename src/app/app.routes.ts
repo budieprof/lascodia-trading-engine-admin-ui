@@ -461,6 +461,18 @@ export const routes: Routes = [
           ),
       },
       {
+        // SMX SX-2 market intelligence (engine MarketIntelligenceController): regime decision records with their later
+        // views, classifier versions and detector errors, decline attribution and aware-vs-blind comparisons (smx.read;
+        // an Operator view and queueing a comparison smx.manage). SX-2 ships OFF in production — every page leads with it.
+        path: 'strategy-intelligence/market',
+        canActivate: [canAccessPath('strategy-intelligence/market')],
+        data: { breadcrumb: 'Market intelligence' },
+        loadChildren: () =>
+          import('@features/strategy-intelligence/market/market.routes').then(
+            (m) => m.MARKET_INTELLIGENCE_ROUTES,
+          ),
+      },
+      {
         // Portfolio backtests (BT-I12 / BX-5): several script strategies on one account and one bar clock.
         path: 'portfolio-backtests',
         canActivate: [canAccessPath('portfolio-backtests')],

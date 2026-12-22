@@ -8,6 +8,8 @@ import { EXECUTION_INTELLIGENCE_ROUTES } from './execution/execution.routes';
 import { FEATURE_CATALOGUE_ROUTES } from './features/features.routes';
 import { STRATEGY_DOSSIER_ROUTES } from './dossier/dossier.routes';
 import { CROSS_INVESTIGATION_ROUTES } from './investigations/investigations.routes';
+import { MARKET_INTELLIGENCE_ROUTES } from './market/market.routes';
+import { findPage } from '@shared/navigation/page-catalog';
 
 /** SX-3 feature catalogue and SX-5 execution intelligence: routes, permissions, sidebar entries and hub methods. */
 const who = (keys: readonly string[]): AccessSubject => ({
@@ -89,5 +91,38 @@ describe('SX-3 / SX-5 access', () => {
     expect(REALTIME_EVENTS as readonly string[]).toContain('smxExecutionActivity');
     expect(REALTIME_EVENTS as readonly string[]).toContain('smxStrategyActivity');
     expect(STRATEGY_DOSSIER_ROUTES[0].children?.length).toBeGreaterThan(0);
+  });
+
+  it('SX-2 market intelligence: every read is smx.read; queueing a comparison needs smx.manage; sidebar, catalogue, no hub event', () => {
+    for (const p of [
+      '/strategy-intelligence/market',
+      '/strategy-intelligence/market/records',
+      '/strategy-intelligence/market/records/9',
+      '/strategy-intelligence/market/classifiers',
+      '/strategy-intelligence/market/classifiers/errors',
+      '/strategy-intelligence/market/declines/3',
+      '/strategy-intelligence/market/comparisons/4',
+    ]) {
+      expect(canSee(p, who(['smx.read'])), p).toBe(true);
+      expect(canSee(p, who(['intel.read', 'portfolio.read'])), p).toBe(false);
+    }
+    expect(canSee('/strategy-intelligence/market/comparisons/new', who(['smx.read']))).toBe(false);
+    expect(
+      canSee('/strategy-intelligence/market/comparisons/new', who(['smx.read', 'smx.manage'])),
+    ).toBe(true);
+    const items = NAV_GROUPS.flatMap((g) => g.items);
+    expect(items.find((i) => i.route === '/strategy-intelligence/market')?.label).toBe(
+      'Market intelligence',
+    );
+    expect(MARKET_INTELLIGENCE_ROUTES[0].children?.length).toBeGreaterThan(0);
+    // comparisons/new is matched before comparisons/:id, classifiers/errors before classifiers.
+    const paths = (MARKET_INTELLIGENCE_ROUTES[0].children ?? []).map((r) => r.path);
+    expect(paths.indexOf('comparisons/new')).toBeLessThan(paths.indexOf('comparisons/:id'));
+    expect(paths.indexOf('classifiers/errors')).toBeLessThan(paths.indexOf('classifiers'));
+    expect(findPage('/strategy-intelligence/market/records/9')?.label).toBe('Market intelligence');
+    // SX-2 has no realtime event (engine gap G1): nothing may be invented for it.
+    expect(
+      (REALTIME_EVENTS as readonly string[]).some((e) => /market/i.test(e) && /smx|activity/i.test(e)),
+    ).toBe(false);
   });
 });
