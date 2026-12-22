@@ -311,6 +311,13 @@ describe('SchedulesPanelComponent — generated revisions under explicit budgets
     set('mf', '6');
     await render();
     q('rs-schedule-create')!.click();
+    await render();
+    // Kit §10: nothing is created before the confirmation, which says it spends compute on a cadence.
+    http.expectNone(`${BASE}/studies/7/schedules`);
+    expect(q('rs-schedule-confirm')!.textContent).toContain('spends worker compute');
+    Array.from(el.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+      .find((b) => b.textContent?.trim() === 'Create schedule')!
+      .click();
     const first = http.expectOne(
       (r) => r.method === 'POST' && r.url === `${BASE}/studies/7/schedules`,
     );
@@ -332,6 +339,10 @@ describe('SchedulesPanelComponent — generated revisions under explicit budgets
     set('mf', '5');
     await render();
     q('rs-schedule-create')!.click();
+    await render();
+    Array.from(el.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+      .find((b) => b.textContent?.trim() === 'Create schedule')!
+      .click();
     http
       .expectOne((r) => r.method === 'POST' && r.url === `${BASE}/studies/7/schedules`)
       .flush(ok(31));

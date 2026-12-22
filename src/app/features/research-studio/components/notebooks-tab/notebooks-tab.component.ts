@@ -11,6 +11,15 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+
+import {
+  RkChipComponent,
+  RkKpiStripComponent,
+  progressState,
+  utcStamp,
+  type RkKpi,
+} from '@shared/components/research-kit';
 
 import { AuthService } from '@core/auth/auth.service';
 
@@ -66,9 +75,17 @@ import { StudioUtcPipe } from '../studio-pipes';
     ManifestViewComponent,
     ModelImportComponent,
     CustomTrainerComponent,
+    RouterLink,
+    RkChipComponent,
+    RkKpiStripComponent,
   ],
   styleUrls: ['../../styles/rs-ops.scss'],
   template: `
+    @if (readOnlyReason()) {
+      <p class="notice notice--warn small" role="status" data-testid="rs-nb-readonly">
+        {{ readOnlyReason() }}
+      </p>
+    }
     @if (canNotebook()) {
       <div class="grid2">
         <section class="panel" aria-labelledby="rs-nb-quota" data-testid="rs-nb-quota">
@@ -78,28 +95,13 @@ import { StudioUtcPipe } from '../studio-pipes';
           </div>
           <app-rs-panel-state [state]="quota()" (retry)="loadQuota()" />
           @if (quota().data; as q) {
-            @for (m of meters(); track m.id) {
-              <div class="meter" [attr.data-testid]="'rs-nb-meter-' + m.id">
-                <span>{{ m.label }}</span>
-                <span
-                  class="meter__bar"
-                  role="meter"
-                  [attr.aria-label]="m.label"
-                  [attr.aria-valuenow]="m.used"
-                  aria-valuemin="0"
-                  [attr.aria-valuemax]="m.limit"
-                  [attr.aria-valuetext]="m.text"
-                >
-                  <span
-                    class="meter__fill"
-                    [class.meter__fill--warn]="m.tone === 'warn'"
-                    [class.meter__fill--bad]="m.tone === 'bad'"
-                    [style.width.%]="(m.ratio ?? 0) * 100"
-                  ></span>
-                </span>
-                <span [class]="m.tone">{{ m.text }}</span>
-              </div>
-            }
+            <!-- Kit KPI strip: each quota with its denominator and unit; one as-of (when the engine answered). -->
+            <rk-kpi-strip
+              [kpis]="quotaKpis()"
+              [asOf]="quotaReadAt()"
+              source="read from the engine when this tab opened or refreshed"
+              label="Organisation notebook quota"
+            />
             <p
               class="small"
               [class.ok]="q.notebooksAllowedByPolicy"
@@ -143,27 +145,84 @@ import { StudioUtcPipe } from '../studio-pipes';
             (retry)="loadSessions()"
           />
           @if (visibleSessions().length) {
-            <ul class="plain">
-              @for (s of visibleSessions(); track s.id) {
-                <li class="row" [attr.data-testid]="'rs-nb-session-' + s.id">
-                  <button
-                    type="button"
-                    class="btn btn-sm"
-                    [class.btn-primary]="selectedSession() === s.id"
-                    [attr.aria-pressed]="selectedSession() === s.id"
-                    (click)="selectSession(s.id)"
-                  >
-                    #{{ s.id }}
-                  </button>
-                  <span
-                    >{{ s.status }} · {{ s.image }} · {{ s.requestedAtUtc | rsUtc: 'd MMM, HH:mm' }}
-                    @if (s.researchStudyId !== studyId()) {
-                      · <span class="muted">study {{ s.researchStudyId ?? 'none' }}</span>
-                    }
-                  </span>
-                </li>
-              }
-            </ul>
+            <div class="tbl-wrap" tabindex="0" role="region" aria-label="Notebook sessions table">
+              <table class="tbl">
+                <caption class="sr-only">
+                  Notebook sessions
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Session</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Image</th>
+                    <th scope="col">Requested (UTC)</th>
+                    <th scope="col">Started (UTC)</th>
+                    <th scope="col">Expires (UTC)</th>
+                    <th scope="col" class="num">CPU (cores)</th>
+                    <th scope="col" class="num">Memory (MB)</th>
+                    <th scope="col"><span class="sr-only">Open</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (s of visibleSessions(); track s.id) {
+                    <tr [attr.data-testid]="'rs-nb-session-' + s.id">
+                      <th scope="row">
+                        <button
+                          type="button"
+                          class="btn btn-sm"
+                          [class.btn-primary]="selectedSession() === s.id"
+                          [attr.aria-pressed]="selectedSession() === s.id"
+                          (click)="selectSession(s.id)"
+                        >
+                          #{{ s.id }}
+                        </button>
+                        <div class="muted small">by {{ s.requestedBy || 'unknown' }}</div>
+                        @if (s.researchStudyId !== studyId()) {
+                          <div class="small">
+                            @if (s.researchStudyId) {
+                              <a [routerLink]="['/research-studio', s.researchStudyId]"
+                                >study #{{ s.researchStudyId }}</a
+                              >
+                            } @else {
+                              <span class="muted">no study</span>
+                            }
+                          </div>
+                        }
+                      </th>
+                      <td>
+                        <rk-chip [state]="sessionState(s.status)" size="sm" />
+                        @if (s.stopReason) {
+                          <div class="muted small">{{ s.stopReason }}</div>
+                        }
+                      </td>
+                      <td><code>{{ s.image }}</code></td>
+                      <td>{{ stamp(s.requestedAtUtc) }}</td>
+                      <td>{{ s.startedAtUtc ? stamp(s.startedAtUtc) : 'not started' }}</td>
+                      <td>
+                        {{ s.endedAtUtc ? 'ended ' + stamp(s.endedAtUtc) : stamp(s.expiresAtUtc) }}
+                      </td>
+                      <td class="num">{{ s.cpuLimit ?? 'unknown' }}</td>
+                      <td class="num">{{ s.memoryMb ?? 'unknown' }}</td>
+                      <td>
+                        @if (s.url && !s.endedAtUtc) {
+                          <a
+                            [href]="s.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            [attr.data-testid]="'rs-nb-open-' + s.id"
+                            >Open session</a
+                          >
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <p class="muted small">
+              “Open session” opens the gateway without its access token (shown once, when the
+              session was requested). Stop a session from the Research Studio list.
+            </p>
           }
         </section>
       </div>
@@ -217,7 +276,7 @@ import { StudioUtcPipe } from '../studio-pipes';
         (retry)="loadImports()"
       />
       @if (imports().data?.length) {
-        <div class="tbl-wrap">
+        <div class="tbl-wrap" tabindex="0" role="region" aria-label="Model imports table">
           <table class="tbl">
             <caption class="sr-only">
               Model imports
@@ -247,7 +306,17 @@ import { StudioUtcPipe } from '../studio-pipes';
                   </td>
                   <td>{{ i.format }}</td>
                   <td>
-                    {{ i.revisionId ? 'rev. id ' + i.revisionId : '—' }} {{ i.featureSet ?? '' }}
+                    @if (i.revisionId) {
+                      <a
+                        [routerLink]="['/research-studio', studyId()]"
+                        [queryParams]="{ tab: 'history' }"
+                        [attr.data-testid]="'rs-nb-import-rev-' + i.id"
+                        >{{ revisionText(i.revisionId) }}</a
+                      >
+                    } @else {
+                      not bound
+                    }
+                    {{ i.featureSet ?? '' }}
                     <div class="muted small">{{ i.featureNames.join(', ') }}</div>
                   </td>
                   <td>
@@ -312,6 +381,8 @@ export class NotebooksTabComponent {
   readonly trial = input<ResearchStudyTrial | null>(null);
   readonly caps = input<StudioCapabilities | null>(null);
   readonly featureOutputs = input<readonly string[]>([]);
+  /** The study's own block in words (archived / shared read-only / quarantined); empty when it is open to writes. */
+  readonly readOnlyReason = input<string>('');
   readonly edit = output<VisualEdit>();
   readonly draftReplaced = output<string>();
   readonly openRun = output<{ runId: number; trialId?: number | null }>();
@@ -322,6 +393,30 @@ export class NotebooksTabComponent {
 
   readonly quota = signal<PanelState<NotebookQuota>>(IDLE);
   readonly meters = computed(() => (this.quota().data ? quotaMeters(this.quota().data!) : []));
+  /** When the quota answer arrived (the DTO carries no time of its own). */
+  readonly quotaReadAt = signal<string | null | undefined>(undefined);
+  readonly quotaKpis = computed<RkKpi[]>(() =>
+    this.meters().map((m) => ({
+      label: m.label,
+      value: m.text,
+      unit: m.id === 'sessions' ? 'sessions' : m.id === 'cpu' ? 'CPU-min' : undefined,
+      caption:
+        m.ratio == null
+          ? 'no limit sent'
+          : `${Math.round(m.ratio * 100)} % used${m.id === 'cpu' ? ' this month (UTC)' : ''}`,
+      tone: m.tone,
+      testId: 'rs-nb-meter-' + m.id,
+    })),
+  );
+  readonly stamp = utcStamp;
+  sessionState(status: string) {
+    return progressState(status);
+  }
+  /** "revision 2" for a revision id this study lists; else the raw id, said as an id. */
+  revisionText(id: number): string {
+    const r = this.study()?.revisions.find((x) => x.id === id);
+    return r ? `revision ${r.revisionNumber}` : `revision id ${id}`;
+  }
   readonly blocker = computed(() => (this.quota().data ? quotaBlocker(this.quota().data!) : null));
 
   readonly sessionsState = signal<PanelState<NotebookSession[]>>(IDLE);
@@ -373,7 +468,10 @@ export class NotebooksTabComponent {
   loadQuota(): void {
     this.quota.set(LOADING);
     this.gov.notebookQuota().subscribe({
-      next: (r) => this.quota.set(envelopeState(r, 'The notebook quota could not be read.')),
+      next: (r) => {
+        this.quota.set(envelopeState(r, 'The notebook quota could not be read.'));
+        this.quotaReadAt.set(new Date().toISOString());
+      },
       error: (e: unknown) =>
         this.quota.set(failureState(e, 'The notebook quota could not be read.')),
     });

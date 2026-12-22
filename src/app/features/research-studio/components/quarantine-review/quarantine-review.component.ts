@@ -71,7 +71,12 @@ import { RkChipComponent } from '@shared/components/research-kit';
               <td class="num">{{ q.id }}</td>
               <td>
                 @if (subjectLink(q); as l) {
-                  <a [routerLink]="l.commands" [queryParams]="l.queryParams">{{ subject(q) }}</a>
+                  <a
+                    [routerLink]="l.commands"
+                    [queryParams]="l.queryParams"
+                    [attr.data-testid]="'rs-quarantine-subject-' + q.id"
+                    >{{ subject(q) }}</a
+                  >
                 } @else {
                   {{ subject(q) }}
                   @if (q.subjectType === 'DatasetSnapshot') {

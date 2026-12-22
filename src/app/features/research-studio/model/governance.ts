@@ -956,7 +956,7 @@ export function quarantineSubjectLink(q: ResearchQuarantine): SubjectLink | null
     case 'Run':
       return { commands: base, queryParams: { tab: 'results', run: q.subjectId } };
     case 'Release':
-      return { commands: base, queryParams: { tab: 'releases' } };
+      return { commands: base, queryParams: { tab: 'releases', release: q.subjectId } };
     case 'Proposal':
     case 'Schedule':
       return { commands: base, queryParams: { tab: 'sharing' } };

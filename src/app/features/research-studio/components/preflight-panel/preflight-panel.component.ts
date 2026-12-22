@@ -66,6 +66,16 @@ import { engineUtcMs } from '../../model/studio-format';
         </h3>
         <button type="button" class="btn" (click)="close()" aria-label="Close">×</button>
       </header>
+      <!-- Where the person is: freeze the draft → check the resolved plan → run it. -->
+      <ol class="steps" aria-label="Steps" data-testid="rs-pf-steps">
+        @for (st of steps(); track st.n) {
+          <li [class.on]="st.state === 'current'" [class.done]="st.state === 'done'"
+            [attr.aria-current]="st.state === 'current' ? 'step' : null">
+            <span class="n" aria-hidden="true">{{ st.state === 'done' ? '✓' : st.n }}</span>
+            {{ st.label }}
+          </li>
+        }
+      </ol>
 
       @if (rerunOf(); as rr) {
         <p class="rerun" data-testid="rs-rerun-note">
@@ -116,7 +126,7 @@ import { engineUtcMs } from '../../model/studio-format';
         @if (preflight(); as p) {
           <p class="muted small">
             Revision {{ p.revisionNumber }} · plan digest <code>{{ digestShort() }}</code> valid
-            until {{ p.expiresAtUtc | rsUtc: 'HH:mm:ss' }}
+            until <span data-testid="rs-pf-expires">{{ p.expiresAtUtc | rsUtc: 'd MMM y, HH:mm:ss' }}</span>
             @if (expired()) {
               — <strong class="warn">expired</strong>
             }
@@ -144,9 +154,9 @@ import { engineUtcMs } from '../../model/studio-format';
               <thead>
                 <tr>
                   <th scope="col">Symbol</th>
-                  <th scope="col">Bars</th>
-                  <th scope="col">First</th>
-                  <th scope="col">Last</th>
+                  <th scope="col" class="num">Bars</th>
+                  <th scope="col">First (UTC)</th>
+                  <th scope="col">Last (UTC)</th>
                   <th scope="col">Enough?</th>
                 </tr>
               </thead>
@@ -154,7 +164,7 @@ import { engineUtcMs } from '../../model/studio-format';
                 @for (d of p.data; track d.symbol) {
                   <tr>
                     <th scope="row">{{ d.symbol }} {{ d.timeframe }}</th>
-                    <td>{{ d.barsAvailable }}</td>
+                    <td class="num">{{ d.barsAvailable }}</td>
                     <td>{{ d.firstBarUtc ? (d.firstBarUtc | rsUtc: 'd MMM y') : '—' }}</td>
                     <td>
                       {{ d.lastBarUtc ? (d.lastBarUtc | rsUtc: 'd MMM y, HH:mm') : '—' }}
@@ -212,7 +222,14 @@ import { engineUtcMs } from '../../model/studio-format';
         }
         <div class="actions">
           <!-- Re-review B7: "Run again" re-runs a revision that already exists — nothing is "kept" by closing. -->
-          <button type="button" class="btn" (click)="close()" data-testid="rs-preflight-close">
+          <!-- CLAUDE.md: a confirmation of a consequential action puts the initial focus on the SAFE button. -->
+          <button
+            type="button"
+            class="btn"
+            data-autofocus
+            (click)="close()"
+            data-testid="rs-preflight-close"
+          >
             {{ rerunOf() ? 'Cancel' : 'Close (keep the revision)' }}
           </button>
           <button type="button" class="btn" [disabled]="loading()" (click)="load()">
@@ -221,7 +238,6 @@ import { engineUtcMs } from '../../model/studio-format';
           <button
             type="button"
             class="btn btn-primary"
-            data-autofocus
             [disabled]="!canSubmit() || deferredPending()"
             data-testid="rs-preflight-submit"
             (click)="submit()"
@@ -335,6 +351,46 @@ import { engineUtcMs } from '../../model/studio-format';
         display: grid;
         gap: 3px;
       }
+      .steps {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        margin: 6px 0 10px;
+        padding: 0;
+        list-style: none;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .steps li {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .steps .n {
+        display: inline-grid;
+        place-items: center;
+        width: 18px;
+        height: 18px;
+        border-radius: 999px;
+        border: 1px solid var(--rk-hairline-strong, var(--border));
+        font-size: 11px;
+      }
+      .steps li.on {
+        color: var(--text-primary);
+        font-weight: 600;
+      }
+      .steps li.on .n {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-contrast, #fff);
+      }
+      .steps li.done .n {
+        color: var(--rk-tone-ok, var(--profit));
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
       .tbl {
         width: 100%;
         border-collapse: collapse;
@@ -381,6 +437,20 @@ export class PreflightPanelComponent {
   /** While a deferred request waits, the main button stays off: the retry resends the SAME request. */
   readonly deferredPending = computed(() => this.admission()?.kind === 'deferred');
   private readonly now = signal(Date.now());
+  /** Freeze → check → run: the step the dialog is on (a re-run starts at "check": its revision exists). */
+  readonly steps = computed(() => {
+    const frozen = this.revisionId() !== null;
+    const checked = !!this.preflight();
+    const at = !frozen ? 1 : checked ? 3 : 2;
+    return [
+      { n: 1, label: 'Freeze the draft' },
+      { n: 2, label: 'Check the plan' },
+      { n: 3, label: 'Run' },
+    ].map((st) => ({
+      ...st,
+      state: st.n < at ? 'done' : st.n === at ? 'current' : 'todo',
+    }));
+  });
   /** One key per deliberate submission of one revision: a retry of the same click is the same run. */
   private idempotency: { revisionId: number; key: string } | null = null;
   private sub: Subscription | null = null;

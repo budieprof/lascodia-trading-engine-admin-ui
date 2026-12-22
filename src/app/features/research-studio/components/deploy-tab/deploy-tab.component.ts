@@ -9,6 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
@@ -49,6 +50,7 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
+    NgTemplateOutlet,
     RouterLink,
     ConfirmDialogComponent,
     CandidateCardComponent,
@@ -56,6 +58,14 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
     QualifyPanelComponent,
   ],
   styleUrl: '../deploy-shared/deploy.styles.scss',
+  styles: [
+    `
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+    `,
+  ],
   template: `
     <section class="panel" aria-labelledby="rs-dt-flow">
       <h3 id="rs-dt-flow">From a trial to a strategy</h3>
@@ -84,8 +94,10 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
       </p>
       @if (readOnly()) {
         <p class="banner banner--info" role="status">
-          Read-only here (a shared or quarantined study): candidates and qualification are not
-          offered.
+          {{
+            readOnlyReason() ||
+              'Read-only here (a shared, quarantined or archived study): candidates and qualification are not offered.'
+          }}
         </p>
       }
     </section>
@@ -95,8 +107,28 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
       @if (!canRelease()) {
         <p class="muted small">Freezing a candidate needs the studio.release permission.</p>
       }
-      @if (releasable().length) {
-        <div class="scroll">
+      <p class="muted small" data-testid="rs-deploy-xref">
+        A trial can also be released from
+        <a
+          [routerLink]="['/research-studio', studyId()]"
+          [queryParams]="{ tab: 'results' }"
+          >Runs &amp; results</a
+        >
+        (“Release this trial…”); its releases are listed under
+        <a [routerLink]="['/research-studio', studyId()]" [queryParams]="{ tab: 'releases' }"
+          >Releases</a
+        >.
+      </p>
+      @if (trialsLoading()) {
+        <!-- Never "no releasable trial" while the ledger is still being read or could not be read. -->
+        <app-rs-panel-state
+          data-testid="rs-deploy-trials-state"
+          [state]="trialsState()!"
+          loadingText="Reading the trial ledger…"
+          (retry)="retryTrials.emit()"
+        />
+      } @else if (releasable().length) {
+        <div class="scroll" tabindex="0" role="region" aria-label="Releasable trials table">
           <table class="tbl" data-testid="rs-deploy-trials">
             <caption class="sr-only">
               Releasable trials of this study
@@ -106,8 +138,8 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
                 <th scope="col">Trial</th>
                 <th scope="col">Run</th>
                 <th scope="col">Learner</th>
-                <th scope="col">Brier skill</th>
-                <th scope="col">Test rows</th>
+                <th scope="col" class="num">Brier skill vs baseline (%)</th>
+                <th scope="col" class="num">Test rows</th>
                 <th scope="col"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -126,8 +158,10 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
                     (rev {{ t.revisionNumber }})
                   </td>
                   <td>{{ t.learnerType }}</td>
-                  <td>{{ t.pooledBrierSkill === null ? '—' : t.pooledBrierSkill.toFixed(4) }}</td>
-                  <td>{{ t.testRows }}</td>
+                  <td class="num" [attr.data-testid]="'rs-deploy-skill-' + t.id">
+                    {{ skillText(t.pooledBrierSkill) }}
+                  </td>
+                  <td class="num">{{ t.testRows ?? 'unknown' }}</td>
                   <td class="row">
                     @if (canRelease() && !readOnly()) {
                       <button
@@ -228,6 +262,7 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
       />
       @if (bindingsState().status === 'ready') {
         @if (serving().length) {
+          <div class="scroll" tabindex="0" role="region" aria-label="Bindings serving table">
           <table class="tbl" data-testid="rs-deploy-serving">
             <thead>
               <tr>
@@ -245,18 +280,53 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
                       >binding:{{ b.alias }}</a
                     >
                   </th>
-                  <td>{{ revText(b.activePaper) }}</td>
-                  <td>{{ revText(b.activeLive) }}</td>
+                  <td>
+                    <ng-container
+                      *ngTemplateOutlet="revCell; context: { $implicit: b.activePaper, b: b, ph: 'paper' }"
+                    />
+                  </td>
+                  <td>
+                    <ng-container
+                      *ngTemplateOutlet="revCell; context: { $implicit: b.activeLive, b: b, ph: 'live' }"
+                    />
+                  </td>
                   <td>{{ stagedText(b) }}</td>
                 </tr>
               }
             </tbody>
           </table>
+          </div>
         } @else {
           <p class="muted small" role="status">No binding has ever served a trial of this study.</p>
         }
       }
     </section>
+
+    <!-- One serving revision: rev N · release #X (→ Releases) · trial #Y (→ its run in Runs & results). -->
+    <ng-template #revCell let-r let-b="b" let-ph="ph">
+      @if (r) {
+        rev {{ r.revisionNumber }} ·
+        <a
+          [routerLink]="['/research-studio', studyId()]"
+          [queryParams]="{ tab: 'releases', release: r.releaseId }"
+          [attr.data-testid]="'rs-deploy-' + ph + '-release-' + b.id"
+          >release #{{ r.releaseId }}</a
+        >
+        ·
+        @if (runOfTrial(r.trialId); as runId) {
+          <a
+            [routerLink]="['/research-studio', studyId()]"
+            [queryParams]="{ tab: 'results', run: runId, trial: r.trialId }"
+            [attr.data-testid]="'rs-deploy-' + ph + '-trial-' + b.id"
+            >trial #{{ r.trialId }}</a
+          >
+        } @else {
+          trial #{{ r.trialId }}
+        }
+      } @else {
+        —
+      }
+    </ng-template>
 
     <app-confirm-dialog
       [open]="freezeTrial() !== null"
@@ -312,10 +382,23 @@ export class DeployTabComponent {
   readonly trial = input<ResearchStudyTrial | null>(null);
   readonly caps = input<StudioCapabilities | null>(null);
   readonly featureOutputs = input<readonly string[]>([]);
+  /** The study's own block in words (archived / shared read-only / quarantined); empty when it is open to writes. */
+  readonly readOnlyReason = input<string>('');
+  /**
+   * The trial ledger's read state (the page's `ledgerState`). Null = not bound: the trials are taken as read. While it
+   * loads or after a failure the releasable list says so — never "no releasable trial yet".
+   */
+  readonly trialsState = input<PanelState<unknown> | null>(null);
+  readonly trialsLoading = computed(() => {
+    const st = this.trialsState()?.status;
+    return !!st && st !== 'ready' && st !== 'empty' && st !== 'idle' && !this.trials().length;
+  });
   readonly edit = output<VisualEdit>();
   readonly draftReplaced = output<string>();
   readonly openRun = output<{ runId: number; trialId?: number | null }>();
   readonly studyChanged = output<void>();
+  /** Asks the page to read the trial ledger again (after a failed read). */
+  readonly retryTrials = output<void>();
 
   readonly canRelease = computed(() => this.auth.hasPermission('studio.release'));
   readonly canBind = computed(() => this.auth.hasPermission('studio.bind'));
@@ -437,6 +520,18 @@ export class DeployTabComponent {
       error: (e: unknown) =>
         this.recheckState.set(failureState(e, 'The candidate could not be read.')),
     });
+  }
+
+  /** Brier skill vs the baseline as a percentage (the same unit as Runs & results and Compare). */
+  skillText(v: number | null | undefined): string {
+    if (v === null || v === undefined || !Number.isFinite(v)) return 'unknown';
+    const pct = v * 100;
+    return `${pct > 0 ? '+' : pct < 0 ? '−' : '±'}${Math.abs(pct).toFixed(1)} %`;
+  }
+
+  /** The run a trial of this study came from (from the ledger the page passes in). */
+  runOfTrial(trialId: number): number | null {
+    return this.trials().find((t) => t.id === trialId)?.researchStudyRunId ?? null;
   }
 
   revText(r: BindingRevision | null): string {

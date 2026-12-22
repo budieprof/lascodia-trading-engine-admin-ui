@@ -257,4 +257,45 @@ describe('DeployTabComponent (W6 candidates → bindings)', () => {
     expect(q('rs-deploy-no-trials')).not.toBeNull();
     expect(q('rs-panel-error')!.textContent).toContain('could not be listed');
   });
+
+  it('shows Brier skill as a percentage vs the baseline, like Runs & results', async () => {
+    setup();
+    req('/bindings').flush(ok([]));
+    await render();
+    expect(q('rs-deploy-trials')!.textContent).toContain('Brier skill vs baseline (%)');
+    expect(q('rs-deploy-skill-501')!.textContent!.trim()).toBe('+3.0 %');
+  });
+
+  it('never says "no releasable trial" while the ledger loads or after it failed', async () => {
+    setup({ trials: [] });
+    fixture.componentRef.setInput('trialsState', { status: 'loading', data: null, message: null });
+    req('/bindings').flush(ok([]));
+    await render();
+    expect(q('rs-deploy-no-trials')).toBeNull();
+    expect(q('rs-deploy-trials-state')).not.toBeNull();
+    fixture.componentRef.setInput('trialsState', {
+      status: 'error',
+      data: null,
+      message: 'The trial ledger could not be read.',
+    });
+    await render();
+    expect(q('rs-deploy-no-trials')).toBeNull();
+    expect(q('rs-deploy-trials-state')!.textContent).toContain('could not be read');
+    fixture.componentRef.setInput('trialsState', { status: 'empty', data: null, message: null });
+    await render();
+    expect(q('rs-deploy-no-trials')).not.toBeNull();
+  });
+
+  it('a serving revision links its release to Releases and its trial to the run in Runs & results', async () => {
+    setup();
+    const rev = SERVING.revisions[0];
+    req('/bindings').flush(ok([{ ...SERVING, activePaper: rev }]));
+    await render();
+    const release = q('rs-deploy-paper-release-61') as HTMLAnchorElement;
+    expect(release.textContent).toContain('release #80');
+    expect(release.getAttribute('href')).toContain('release=80');
+    const trialLink = q('rs-deploy-paper-trial-61') as HTMLAnchorElement;
+    expect(trialLink.getAttribute('href')).toContain('run=41');
+    expect(trialLink.getAttribute('href')).toContain('trial=501');
+  });
 });

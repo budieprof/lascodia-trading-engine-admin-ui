@@ -212,16 +212,24 @@ export function calibrationChartOptions(
         return `predicted ${pct(v[0])}<br/>observed ${pct(v[1])}<br/>n = ${v[2]}`;
       },
     },
-    grid: { left: 50, right: 20, top: 20, bottom: 40 },
+    // The y-axis title sits on the left middle (it was clipped at the top-left corner as a plain `name`).
+    grid: { left: 56, right: 20, top: 16, bottom: 44 },
     xAxis: {
       type: 'value',
       min: 0,
       max: 1,
-      name: 'predicted',
+      name: 'predicted probability (0–1)',
       nameLocation: 'middle',
       nameGap: 25,
     },
-    yAxis: { type: 'value', min: 0, max: 1, name: 'observed' },
+    yAxis: {
+      type: 'value',
+      min: 0,
+      max: 1,
+      name: 'observed rate (0–1)',
+      nameLocation: 'middle',
+      nameGap: 36,
+    },
     series: [
       {
         type: 'line',

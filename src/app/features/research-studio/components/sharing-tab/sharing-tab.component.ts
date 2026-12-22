@@ -11,9 +11,11 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
 import { AuthService } from '@core/auth/auth.service';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
+import { RkChipComponent, type RkState } from '@shared/components/research-kit';
 
 import type { VisualEdit } from '../visual-editor/visual-editor.component';
 import { GOVERNANCE_STYLES } from '../governance-styles';
@@ -23,6 +25,7 @@ import { ShareFormComponent } from '../share-form/share-form.component';
 import { ProposalCardComponent } from '../proposal-card/proposal-card.component';
 import { SchedulesPanelComponent } from '../schedules-panel/schedules-panel.component';
 import { QuarantineReviewComponent } from '../quarantine-review/quarantine-review.component';
+import { OwnerPickerComponent } from '../owner-picker/owner-picker.component';
 import { StudioGovernanceApiService } from '../../services/studio-governance-api.service';
 import { StudioModelsApiService } from '../../services/studio-models-api.service';
 import {
@@ -59,6 +62,7 @@ import type {
   ResearchProposal,
   ResearchQuarantine,
   ResearchStudyShare,
+  StudyOwnerCandidate,
 } from '../../types/governance.types';
 import { StudioUtcPipe } from '../studio-pipes';
 import { engineUtcMs, personText } from '../../model/studio-format';
@@ -90,19 +94,28 @@ type ReasonAction =
     ProposalCardComponent,
     SchedulesPanelComponent,
     QuarantineReviewComponent,
+    OwnerPickerComponent,
+    RouterLink,
+    RkChipComponent,
   ],
   template: `
     @if (study(); as s) {
+      @if (readOnlyReason()) {
+        <p class="note note--warn" role="status" data-testid="rs-sharing-readonly">
+          {{ readOnlyReason() }}
+        </p>
+      }
+      <!-- Two groups (2026-12-22 redesign): who can see the study, then the experiments proposed or scheduled on it. -->
+      <div class="grp" role="group" aria-labelledby="rs-grp-access" data-testid="rs-sharing-access">
+      <p class="grp-title" id="rs-grp-access">Access</p>
       <!-- Access and visibility -->
       <section class="gv-card" aria-labelledby="rs-vis-title" data-testid="rs-visibility">
         <header class="gv-head">
           <h3 id="rs-vis-title">Who sees this study</h3>
-          <span
-            class="badge"
-            [class.badge--warn]="s.visibility === 'Private'"
-            data-testid="rs-visibility-badge"
-            >{{ s.visibility ?? 'Organisation' }}</span
-          >
+          <!-- Private is the normal state of a study: a neutral chip, never the error tone. -->
+          <span data-testid="rs-visibility-badge"
+            ><rk-chip [state]="visibilityState()" size="sm"
+          /></span>
         </header>
         <p data-testid="rs-role">{{ roleText() }}</p>
         <p class="muted small">
@@ -127,7 +140,11 @@ type ReasonAction =
             You cannot edit, run, fork, release, export beyond those rights, or share it on.
           </p>
         }
-        @if (canChangeVisibility()) {
+        @if (s.isArchived && role() === 'owner') {
+          <p class="muted small" data-testid="rs-visibility-archived">
+            The study is archived: restore it from History before changing who sees it.
+          </p>
+        } @else if (canChangeVisibility()) {
           <button
             type="button"
             class="btn"
@@ -164,7 +181,7 @@ type ReasonAction =
             (retry)="loadShares()"
           />
           @if (visibleShares().length) {
-            <div class="tbl-wrap">
+            <div class="tbl-wrap" tabindex="0" role="region" aria-label="Shares table">
               <table class="tbl">
                 <caption class="sr-only">
                   Shares of this study
@@ -191,7 +208,27 @@ type ReasonAction =
                           <div class="muted small">{{ sh.note }}</div>
                         }
                       </td>
-                      <td>{{ sh.scope }}{{ sh.subjectId ? ' #' + sh.subjectId : '' }}</td>
+                      <td>
+                        @if (sh.scope === 'Revision' && sh.subjectId) {
+                          Revision
+                          <a
+                            [routerLink]="['/research-studio', studyId()]"
+                            [queryParams]="{ tab: 'history' }"
+                            [attr.data-testid]="'rs-share-subject-' + sh.id"
+                            >{{ revisionLabel(sh.subjectId) }}</a
+                          >
+                        } @else if (sh.scope === 'Run' && sh.subjectId) {
+                          <a
+                            [routerLink]="['/research-studio', studyId()]"
+                            [queryParams]="{ tab: 'results', run: sh.subjectId }"
+                            [attr.data-testid]="'rs-share-subject-' + sh.id"
+                            >Run #{{ sh.subjectId }}</a
+                          >
+                        } @else {
+                          {{ sh.scope === 'Study' ? 'Whole study' : sh.scope
+                          }}{{ sh.subjectId ? ' #' + sh.subjectId : '' }}
+                        }
+                      </td>
                       <td>{{ sh.rights.length ? sh.rights.join(', ') : 'summary only' }}</td>
                       <td>
                         {{ sh.expiresAtUtc ? (sh.expiresAtUtc | rsUtc: 'd MMM y') : 'never' }}
@@ -203,12 +240,7 @@ type ReasonAction =
                         </div>
                       </td>
                       <td>
-                        <span
-                          class="badge"
-                          [class.badge--ok]="st === 'live'"
-                          [class.badge--bad]="st === 'revoked'"
-                          >{{ st }}</span
-                        >
+                        <rk-chip [state]="shareChip(st)" size="sm" />
                         @if (sh.revokedAtUtc) {
                           <div class="muted small">
                             by {{ sh.revokedBy }} · {{ sh.revokedAtUtc | rsUtc: 'd MMM y' }}
@@ -295,7 +327,10 @@ type ReasonAction =
           <p class="ok" role="status">{{ managerMessage() }}</p>
         }
       </section>
+      </div>
 
+      <div class="grp" role="group" aria-labelledby="rs-grp-exp" data-testid="rs-sharing-experiments">
+      <p class="grp-title" id="rs-grp-exp">Experiments</p>
       <!-- Proposals -->
       <section class="gv-card" aria-labelledby="rs-props-title" data-testid="rs-proposals">
         <header class="gv-head">
@@ -381,7 +416,7 @@ type ReasonAction =
               [disabled]="busy()"
               data-testid="rs-propose-submit"
             >
-              Propose
+              Propose…
             </button>
           </form>
         }
@@ -439,6 +474,7 @@ type ReasonAction =
             : null
         "
       />
+      </div>
     } @else {
       <p class="muted" role="status">Loading the study…</p>
     }
@@ -456,6 +492,26 @@ type ReasonAction =
       (confirm)="changeVisibility()"
       (cancelled)="visibilityConfirm.set(false)"
     />
+
+    <!-- Kit §10: proposing is recorded for someone to accept — it asks first. -->
+    <app-confirm-dialog
+      [open]="proposeConfirm()"
+      title="Propose this experiment?"
+      message="Records a proposal from the current draft for a person (you included) to accept."
+      confirmLabel="Propose"
+      [loading]="busy()"
+      (confirm)="sendProposal()"
+      (cancelled)="proposeConfirm.set(false)"
+    >
+      <dl class="cons" data-testid="rs-propose-confirm">
+        <dt>What changes</dt>
+        <dd>A proposal card is added to this study: trial budget {{ pTrials() }} trials, compute budget {{ pCompute() }} s{{ pQueue() ? ', a run is requested on acceptance' : '' }}.</dd>
+        <dt>What does not change</dt>
+        <dd>Nothing is frozen, run or spent until a person accepts it; the saved draft is untouched.</dd>
+        <dt>Undo</dt>
+        <dd>Reject the proposal, or let it expire.</dd>
+      </dl>
+    </app-confirm-dialog>
 
     <app-confirm-dialog
       [open]="!!accepting()"
@@ -494,23 +550,46 @@ type ReasonAction =
       (cancelled)="reasonAction.set(null)"
     >
       @if (reasonAction()?.kind === 'claim') {
-        <label class="col"
-          >New owner (admin user id)
-          <input
-            class="input"
-            type="number"
-            min="1"
-            [ngModel]="claimId()"
-            (ngModelChange)="claimId.set(+$event || null)"
-            data-testid="rs-claim-owner-id"
-          />
-        </label>
+        <!-- The same member picker as the governance page (never a raw admin user id). -->
+        <app-rs-owner-picker [studyId]="studyId()" (picked)="onOwnerPicked($event)" />
       }
     </app-rs-reason-dialog>
   `,
   styles: [
     GOVERNANCE_STYLES,
     `
+      .grp {
+        display: block;
+        min-width: 0;
+      }
+      .grp + .grp {
+        margin-top: 1.25rem;
+      }
+      .grp-title {
+        margin: 0 0 0.5rem;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .cons {
+        margin: 8px 0 0;
+        display: grid;
+        gap: 2px;
+        font-size: 13px;
+      }
+      .cons dt {
+        margin-top: 6px;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .cons dd {
+        margin: 0;
+      }
       .pform {
         border: 1px solid var(--border);
         border-radius: 8px;
@@ -540,6 +619,8 @@ export class SharingTabComponent {
   readonly trial = input<ResearchStudyTrial | null>(null);
   readonly caps = input<StudioCapabilities | null>(null);
   readonly featureOutputs = input<readonly string[]>([]);
+  /** The study's own block in words (archived / shared read-only / quarantined); empty when it is open to writes. */
+  readonly readOnlyReason = input<string>('');
   readonly edit = output<VisualEdit>();
   readonly draftReplaced = output<string>();
   readonly openRun = output<{ runId: number; trialId?: number | null }>();
@@ -554,7 +635,21 @@ export class SharingTabComponent {
   readonly hasRun = computed(() => this.auth.hasPermission('studio.run'));
   readonly isManager = computed(() => this.auth.hasPermission('studio.manage'));
   readonly canChangeVisibility = computed(
-    () => this.role() === 'owner' && this.hasShare() && !this.study()?.quarantineId,
+    () =>
+      this.role() === 'owner' &&
+      this.hasShare() &&
+      !this.study()?.quarantineId &&
+      !this.study()?.isArchived,
+  );
+  /** Private is a study's normal state (neutral); visible to the organisation is informational. */
+  readonly visibilityState = computed<RkState>(() =>
+    (this.study()?.visibility ?? 'Organisation') === 'Private'
+      ? { tone: 'neutral', label: 'Private', hint: 'Only its owner and the people it is shared with.' }
+      : {
+          tone: 'info',
+          label: this.study()?.visibility ?? 'Organisation',
+          hint: 'Every member holding studio.read sees it.',
+        },
   );
   readonly canRevoke = computed(
     () => this.hasShare() && (this.role() === 'owner' || this.isManager()),
@@ -583,6 +678,7 @@ export class SharingTabComponent {
   readonly proposalMessage = signal<string | null>(null);
   readonly proposalTone = signal<'ok' | 'warn'>('ok');
   readonly proposeOpen = signal(false);
+  readonly proposeConfirm = signal(false);
   readonly proposeTouched = signal(false);
   readonly proposeError = signal<string | null>(null);
   readonly pReason = signal('');
@@ -678,7 +774,7 @@ export class SharingTabComponent {
   });
   readonly reasonProblems = computed(() =>
     this.reasonAction()?.kind === 'claim' && !this.claimId()
-      ? ['Give the new owner’s admin user id.']
+      ? ['Pick the new owner.']
       : [],
   );
 
@@ -707,6 +803,23 @@ export class SharingTabComponent {
 
   shareStateOf(s: ResearchStudyShare): string {
     return shareState(s);
+  }
+
+  shareChip(st: string): RkState {
+    return {
+      tone: st === 'live' ? 'ok' : st === 'revoked' ? 'neutral' : 'warn',
+      label: st,
+    };
+  }
+
+  /** "2" for revision id 902 when the study lists it; else the id, said as an id. */
+  revisionLabel(revisionId: number): string {
+    const r = this.study()?.revisions.find((x) => x.id === revisionId);
+    return r ? String(r.revisionNumber) : `id ${revisionId}`;
+  }
+
+  onOwnerPicked(c: StudyOwnerCandidate | null): void {
+    this.claimId.set(c?.adminUserId ?? null);
   }
 
   offerFor(p: ResearchProposal) {
@@ -892,9 +1005,15 @@ export class SharingTabComponent {
       });
   }
 
+  /** Checks the form, then asks first (kit §10); `sendProposal` writes. */
   propose(): void {
     this.proposeTouched.set(true);
     this.proposeError.set(null);
+    if (this.proposeProblems().length || this.busy()) return;
+    this.proposeConfirm.set(true);
+  }
+
+  sendProposal(): void {
     if (this.proposeProblems().length || this.busy()) return;
     const base = this.study()?.revisions[0]?.id ?? null;
     this.busy.set(true);
@@ -913,6 +1032,7 @@ export class SharingTabComponent {
       .subscribe({
         next: (r) => {
           this.busy.set(false);
+          this.proposeConfirm.set(false);
           if (!r.status) {
             this.proposeError.set(r.message ?? 'The proposal was refused.');
             return;
@@ -926,6 +1046,7 @@ export class SharingTabComponent {
         },
         error: (e: unknown) => {
           this.busy.set(false);
+          this.proposeConfirm.set(false);
           this.proposeError.set(writeFailure(e, 'The proposal was refused.').message);
         },
       });

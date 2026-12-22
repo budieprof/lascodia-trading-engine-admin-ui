@@ -34,7 +34,7 @@ import {
   template: `
     <section class="panel" aria-labelledby="rs-cm-title" data-testid="rs-cost-model">
       <h3 id="rs-cm-title">Cost model</h3>
-      <p class="note">
+      <p class="hint">
         Changing any cost re-labels the target (target stage): fits that read the labels are
         recomputed.
       </p>
@@ -86,6 +86,7 @@ import {
             step="0.1"
             [value]="c().slippagePips ?? ''"
             [readOnly]="locked()"
+            placeholder="not set (engine default)"
             (change)="setScalar('slippagePips', num($any($event.target).value), 'Set the slippage')"
             data-testid="rs-cm-slippage"
           />
@@ -99,6 +100,7 @@ import {
             step="0.1"
             [value]="c().commissionPips ?? ''"
             [readOnly]="locked()"
+            placeholder="not set"
             (change)="
               setScalar(
                 'commissionPips',
@@ -126,7 +128,7 @@ import {
       @if (c().commission; as cm) {
         <div class="row">
           <label class="field"
-            ><span>Per lot, round trip</span>
+            ><span>Per lot, round trip (in the currency)</span>
             <input
               class="input num"
               type="number"
@@ -145,10 +147,11 @@ import {
             />
           </label>
           <label class="field"
-            ><span>Currency</span>
+            ><span>Currency (ISO code)</span>
             <input
               class="input num"
               maxlength="3"
+              placeholder="e.g. USD"
               [value]="cm.currency"
               [readOnly]="locked()"
               (change)="
@@ -161,7 +164,7 @@ import {
             />
           </label>
           <label class="field"
-            ><span>Contract size (optional)</span>
+            ><span>Contract size (units per lot, optional)</span>
             <input
               class="input num"
               type="number"
@@ -292,12 +295,12 @@ import {
         Cost scenarios
         <span class="muted small">({{ scenarios().length }}/{{ maxScenarios }})</span>
       </h4>
-      <p class="note">
+      <p class="hint">
         Evaluation only: each run replays its stored scores with these costs on the same bars — no
         refit, no new fits.
       </p>
       @if (scenarios().length) {
-        <div class="tbl-wrap">
+        <div class="tbl-wrap" tabindex="0" role="region" aria-label="Cost scenarios table">
           <table class="tbl">
             <caption class="sr-only">
               Cost scenarios of the study
@@ -305,10 +308,10 @@ import {
             <thead>
               <tr>
                 <th scope="col">Id</th>
-                <th scope="col">Spread</th>
-                <th scope="col">Slippage</th>
-                <th scope="col">Commission</th>
-                <th scope="col">Financing ×</th>
+                <th scope="col" class="num">Spread (pips)</th>
+                <th scope="col" class="num">Slippage (pips)</th>
+                <th scope="col" class="num">Commission (pips)</th>
+                <th scope="col" class="num">Financing (× multiplier)</th>
                 <th scope="col"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -333,6 +336,7 @@ import {
                         step="0.1"
                         [value]="$any(s)[k] ?? ''"
                         [readOnly]="locked()"
+                        placeholder="unchanged"
                         [attr.aria-label]="'Scenario ' + (s.id || i + 1) + ' ' + k"
                         (change)="setScenario(i, k, num($any($event.target).value))"
                       />

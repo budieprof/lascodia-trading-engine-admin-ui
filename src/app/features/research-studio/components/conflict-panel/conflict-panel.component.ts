@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+
+import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 
 import type { DraftConflictState } from '../../model/draft-conflict';
 import { DiffViewComponent } from '../diff-view/diff-view.component';
@@ -27,7 +29,7 @@ const CAUSE: Record<DraftConflictState['cause'], string> = {
   selector: 'app-rs-conflict-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StudioUtcPipe, DiffViewComponent],
+  imports: [StudioUtcPipe, DiffViewComponent, ConfirmDialogComponent],
   template: `
     @let c = conflict();
     <section class="conflict" role="region" aria-labelledby="rs-conflict-title">
@@ -72,12 +74,12 @@ const CAUSE: Record<DraftConflictState['cause'], string> = {
             type="button"
             class="btn btn-primary"
             [disabled]="busy()"
-            (click)="choose.emit('merged')"
+            (click)="ask('merged')"
           >
             Use the merge (both edits)
           </button>
         }
-        <button type="button" class="btn" [disabled]="busy()" (click)="choose.emit('mine')">
+        <button type="button" class="btn" [disabled]="busy()" (click)="ask('mine')">
           Keep this tab’s version
         </button>
         <button
@@ -85,7 +87,7 @@ const CAUSE: Record<DraftConflictState['cause'], string> = {
           class="btn"
           data-autofocus
           [disabled]="busy()"
-          (click)="choose.emit('theirs')"
+          (click)="ask('theirs')"
         >
           Take the saved version
         </button>
@@ -143,9 +145,44 @@ const CAUSE: Record<DraftConflictState['cause'], string> = {
         />
       }
     </section>
+
+    <!-- Kit §10: each choice saves or replaces the editor — it asks first; focus starts on Cancel. -->
+    <app-confirm-dialog
+      [open]="pending() !== null"
+      [title]="confirmText().title"
+      [message]="confirmText().message"
+      [confirmLabel]="confirmText().confirm"
+      [loading]="busy()"
+      (confirm)="confirmChoice()"
+      (cancelled)="pending.set(null)"
+    >
+      <dl class="cons" data-testid="rs-conflict-confirm">
+        <dt>What does not change</dt>
+        <dd>Both sides are kept as copies under History (this browser) until you drop them.</dd>
+        <dt>Undo</dt>
+        <dd>Load either copy from History into the draft.</dd>
+      </dl>
+    </app-confirm-dialog>
   `,
   styles: [
     `
+      .cons {
+        margin: 8px 0 0;
+        display: grid;
+        gap: 2px;
+        font-size: 13px;
+      }
+      .cons dt {
+        margin-top: 6px;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .cons dd {
+        margin: 0;
+      }
       .conflict {
         border: 1px solid var(--warning, #ff9500);
         border-radius: 10px;
@@ -225,6 +262,44 @@ export class ConflictPanelComponent {
   readonly busy = input(false);
   readonly choose = output<ConflictChoice>();
   readonly details = signal(true);
+  /** The choice awaiting confirmation (null = none). `choose` fires only after it is confirmed. */
+  readonly pending = signal<ConflictChoice | null>(null);
+  readonly confirmText = computed(() => {
+    const v = this.conflict().theirsVersion;
+    switch (this.pending()) {
+      case 'merged':
+        return {
+          title: 'Save the merge?',
+          message: `Saves both edits, merged, as the new draft (against version ${v}).`,
+          confirm: 'Save the merge',
+        };
+      case 'mine':
+        return {
+          title: 'Save this tab’s version?',
+          message: `Saves this tab’s edits over the saved draft version ${v}; the other edits are dropped from the draft.`,
+          confirm: 'Save this tab’s version',
+        };
+      case 'theirs':
+        return {
+          title: 'Take the saved version?',
+          message: `Replaces this tab’s edits with the saved draft version ${v}.`,
+          confirm: 'Take the saved version',
+        };
+      default:
+        return { title: '', message: '', confirm: 'Confirm' };
+    }
+  });
+
+  ask(c: ConflictChoice): void {
+    this.pending.set(c);
+  }
+
+  confirmChoice(): void {
+    const c = this.pending();
+    if (!c) return;
+    this.pending.set(null);
+    this.choose.emit(c);
+  }
 
   cause(c: DraftConflictState['cause']): string {
     return CAUSE[c];

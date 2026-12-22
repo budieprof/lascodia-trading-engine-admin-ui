@@ -37,7 +37,7 @@ import { StudioUtcPipe } from '../studio-pipes';
           </button>
         </div>
         <p class="muted small">
-          The URL opens once the session is Running (the list below follows it).
+          The URL opens once the session is Running (the Notebooks tab shows its status and expiry).
         </p>
       } @else {
         <p class="muted small">

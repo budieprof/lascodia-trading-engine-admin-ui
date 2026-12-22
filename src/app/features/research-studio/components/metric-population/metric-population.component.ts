@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
+import { ofTotal } from '@shared/components/research-kit';
 
 import { type MetricPopulation, fractionText } from '../../model/metric-population';
 import { fmt } from '../../research-studio.logic';
@@ -37,12 +38,19 @@ import { StudioFoldPipe } from '../studio-pipes';
           ×
         </button>
       </header>
-      <p class="val">
+      <!-- The value with its unit (skill and rates as %, Brier on its 0–1 scale), never a bare 6-decimal figure. -->
+      <p class="val" data-testid="rs-metric-value">
         <strong>{{ value() }}</strong>
+        @if (unit().note) {
+          <span class="unit">{{ unit().note }}</span>
+        }
       </p>
       <p>{{ m.definition }}</p>
       @if (fraction(); as f) {
-        <p class="frac">
+        <p class="frac" data-testid="rs-metric-fraction">
+          @if (counts(); as c) {
+            <strong>{{ c }}</strong> ·
+          }
           <span>{{ m.numerator?.label }}</span> ÷
           <span>{{ m.denominator?.label }}</span><br /><code>{{ f }}</code>
         </p>
@@ -53,7 +61,7 @@ import { StudioFoldPipe } from '../studio-pipes';
       }
       @if (m.check; as c) {
         <p [class]="c.matches ? 'ok' : 'warn'" role="status">
-          Recomputed from {{ c.rows }} stored predictions: {{ fmtNum(c.value) }} —
+          ✓ Recomputed from {{ c.rows }} stored predictions: {{ show(c.value) }} —
           {{
             c.matches
               ? 'matches the engine.'
@@ -70,7 +78,7 @@ import { StudioFoldPipe } from '../studio-pipes';
             <tr>
               <th scope="col">Reason</th>
               <th scope="col">Partition</th>
-              <th scope="col">Rows</th>
+              <th scope="col" class="num">Rows</th>
             </tr>
           </thead>
           <tbody>
@@ -78,7 +86,7 @@ import { StudioFoldPipe } from '../studio-pipes';
               <tr>
                 <td>{{ e.reason }}</td>
                 <td>{{ e.partition }}</td>
-                <td>{{ e.count }}</td>
+                <td class="num">{{ e.count }}</td>
               </tr>
             }
           </tbody>
@@ -90,16 +98,16 @@ import { StudioFoldPipe } from '../studio-pipes';
           <thead>
             <tr>
               <th scope="col">Fold</th>
-              <th scope="col">Rows</th>
-              <th scope="col">{{ m.title }}</th>
+              <th scope="col" class="num">Rows</th>
+              <th scope="col" class="num">{{ m.title }}{{ unit().header }}</th>
             </tr>
           </thead>
           <tbody>
             @for (f of m.perFold; track f.fold) {
               <tr>
                 <td>{{ f.fold | rsFold: 'n' }}</td>
-                <td>{{ f.n }}</td>
-                <td>{{ fmtNum(f.value) }}</td>
+                <td class="num">{{ f.n }}</td>
+                <td class="num">{{ show(f.value) }}</td>
               </tr>
             }
           </tbody>
@@ -154,6 +162,14 @@ import { StudioFoldPipe } from '../studio-pipes';
         margin: 6px 0;
         font-variant-numeric: tabular-nums;
       }
+      .unit {
+        margin-left: 6px;
+        font-size: 0.8rem;
+        color: var(--text-secondary);
+      }
+      .num {
+        text-align: right;
+      }
       .frac code {
         font-size: 0.95rem;
       }
@@ -198,12 +214,61 @@ export class MetricPopulationComponent {
   readonly closed = output<void>();
 
   readonly fraction = computed(() =>
-    fractionText(this.metric().numerator, this.metric().denominator, 6),
+    fractionText(this.metric().numerator, this.metric().denominator, 4),
   );
-  readonly value = computed(() => this.fmtNum(this.metric().value));
+  /** How the metric is read: its scale and decimals, from its title (presentation only; the value is the engine's). */
+  readonly unit = computed(() => metricUnit(this.metric().title));
+  readonly value = computed(() => this.show(this.metric().value));
+  /** "27 of 90" when the numerator and denominator are counts. */
+  readonly counts = computed(() => {
+    const n = this.metric().numerator?.value;
+    const d = this.metric().denominator?.value;
+    return n != null && d != null && Number.isInteger(n) && Number.isInteger(d)
+      ? ofTotal(n, d)
+      : null;
+  });
+
+  /** The value in the metric's unit: a percentage for rates and skill, the stated decimals otherwise. */
+  show(v: number | null | undefined): string {
+    if (v == null || !Number.isFinite(v)) return '—';
+    const u = this.unit();
+    if (u.percent) return `${(v * 100).toFixed(2)} %`;
+    if (u.digits === 0 || Number.isInteger(v)) return String(v);
+    return `${fmt(v, u.digits)}${u.suffix}`;
+  }
 
   fmtNum(v: number | null | undefined): string {
     if (v == null || !Number.isFinite(v)) return '—';
     return Number.isInteger(v) ? String(v) : fmt(v, 6);
   }
 }
+
+/** The reading of a metric by its title: percent, decimals, a unit suffix and the note beside the value. */
+export function metricUnit(title: string): {
+  percent: boolean;
+  digits: number;
+  suffix: string;
+  note: string;
+  header: string;
+} {
+  const t = title.toLowerCase();
+  if (/rate|skill/.test(t))
+    return {
+      percent: true,
+      digits: 2,
+      suffix: '',
+      note: t.includes('skill') ? 'vs the baseline' : '',
+      header: ' (%)',
+    };
+  if (t.includes('brier'))
+    return { percent: false, digits: 4, suffix: '', note: '0–1, lower is better', header: '' };
+  if (t.includes('log loss'))
+    return { percent: false, digits: 4, suffix: '', note: 'nats, lower is better', header: '' };
+  if (t === 'auc')
+    return { percent: false, digits: 3, suffix: '', note: '0–1, 0.5 = chance', header: '' };
+  if (/\br\b|net r/.test(t))
+    return { percent: false, digits: 2, suffix: ' R', note: '', header: t.includes('(r)') ? '' : ' (R)' };
+  if (/rows|trades/.test(t)) return { percent: false, digits: 0, suffix: '', note: '', header: '' };
+  return { percent: false, digits: 4, suffix: '', note: '', header: '' };
+}
+

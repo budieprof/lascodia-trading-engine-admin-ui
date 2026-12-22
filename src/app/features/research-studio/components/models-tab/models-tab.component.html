@@ -11,17 +11,30 @@
       {{ capsState().status === 'loading' ? 'Refreshing…' : 'Refresh' }}
     </button>
   </header>
-  <p class="muted small">
-    The catalogue says what each architecture is (engine declaration); the pool says what the live
-    research workers can actually fit right now (each worker probe-fits every adapter). A study
-    learner is only useful when both agree.
+  <p class="hint">
+    The catalogue says what each architecture is; the pool says what the live research workers can
+    fit right now. A study learner is only useful when both agree.
   </p>
+  @if (readOnly()) {
+    <!-- Brief §11: the tab says why its controls are read-only (archived, shared read-only, quarantined, or no key). -->
+    <p class="note note--warn small" role="note" data-testid="rs-models-readonly">
+      Read-only here: the learners, validation and search settings below are shown, not editable.
+    </p>
+  }
   <app-rs-panel-state
     [state]="capsState()"
     emptyText="The engine sent no adapter catalogue (an engine before W5)."
     (retry)="load()"
   />
   @if (capabilities(); as c) {
+    <!-- The pool at a glance (kit KPI strip, one as-of: the newest worker report). -->
+    <rk-kpi-strip
+      class="pool-kpis"
+      [kpis]="poolKpis()"
+      [asOf]="pool()?.newestReportUtc ?? null"
+      source="research worker pool"
+      label="Worker pool"
+    />
     @if (pool(); as p) {
       <dl class="kv" data-testid="rs-worker-pool">
         <dt>Live research workers</dt>
@@ -86,6 +99,12 @@
         show unavailable architectures</label
       >
     </div>
+    @if (!visibleRows().length) {
+      <!-- No empty 12-column header above "nothing matches" (brief §11): the empty state alone. -->
+      <p class="empty" role="status" data-testid="rs-models-cat-empty">
+        No architecture matches the filters ({{ rows().length }} in the catalogue).
+      </p>
+    } @else {
     <div class="scroll" tabindex="0" role="region" aria-label="Adapter catalogue table">
       <table class="tbl">
         <caption>
@@ -168,14 +187,11 @@
                 }
               </td>
             </tr>
-          } @empty {
-            <tr>
-              <td colspan="12" class="muted">No architecture matches the filters.</td>
-            </tr>
           }
         </tbody>
       </table>
     </div>
+    }
   }
 </section>
 
@@ -203,24 +219,27 @@
         </label>
       }
     </div>
-    <p class="muted small">
+    <details class="hint">
+      <summary>Rolling fits on a fixed window; expanding fits from the dataset start.</summary>
       <strong>Rolling</strong>: every fold fits on the last fit-months window before its calibration
       window. <strong>Expanding</strong>: every fold fits from the dataset start up to its
       calibration window, so later folds fit on more data; the final window and a release refit
       expand too. Inner splits (searches, early stopping) purge max(purge, horizon) rows before
       their validation tail.
-    </p>
+    </details>
   </section>
 
   <section class="panel" aria-labelledby="rs-models-l-title" data-testid="rs-models-learners">
     <h3 id="rs-models-l-title">Learners: preprocessing and search</h3>
-    <p class="muted small">
-      This study’s task is <strong>{{ task() }}</strong>. Preprocessing is fitted on each fold’s FIT
-      rows only and frozen into the fold’s pipeline (a release applies it too). Grid / random
-      searches expand into variants scored on the outer test folds (exploratory); halving / tpe stay
-      ONE candidate whose proposals are scored on inner chronological folds of the fit rows only.
-      Parameters and search values are edited in the Study tab.
-    </p>
+    <p class="hint">This study’s task is <strong>{{ task() }}</strong>.</p>
+    <details class="hint">
+      <summary>How preprocessing and searches are fitted</summary>
+      Preprocessing is fitted on each fold’s FIT rows only and frozen into the fold’s pipeline (a
+      release applies it too). Grid / random searches expand into variants scored on the outer test
+      folds (exploratory); halving / tpe stay ONE candidate whose proposals are scored on inner
+      chronological folds of the fit rows only. Parameters and search values are edited in the Study
+      tab.
+    </details>
     @if (!m.learnersRepresentable) {
       <p class="note note--warn">
         The learners list is written in a form the editor cannot show — edit it in the source.
@@ -501,12 +520,14 @@
 
   <section class="panel" aria-labelledby="rs-models-st-title" data-testid="rs-models-stacking">
     <h3 id="rs-models-st-title">Ensembles and stacking</h3>
-    <p class="muted small">
+    <p class="hint">Research only (not releasable). Edited in the Study tab’s ensembles.</p>
+    <details class="hint">
+      <summary>How a stacking ensemble is fitted</summary>
       A stacking ensemble fits a meta-logistic on the members’ log-odds using ONLY inner out-of-fold
       predictions inside each fold’s fit rows; the outer members are the members’ own fold models,
-      aligned by identical fold row digests. Research only (not releasable). Method, inner folds and
-      the missing-member rule are edited in the Study tab’s ensembles.
-    </p>
+      aligned by identical fold row digests. Method, inner folds and the missing-member rule are
+      edited in the Study tab’s ensembles.
+    </details>
     <div class="scroll" tabindex="0" role="region" aria-label="Ensembles table">
       <table class="tbl">
         <thead>
@@ -653,10 +674,9 @@
 
   <section class="panel" aria-labelledby="rs-models-cost-title" data-testid="rs-models-measured">
     <h3 id="rs-models-cost-title">Measured cost of this study's runs</h3>
-    <p class="muted small">
-      The admission estimate stored at submission next to what each finished run used (engine
-      W10/W11c). Open a run's "Execution" section in Runs &amp; results for the full record and its
-      attempts.
+    <p class="hint">
+      The admission estimate stored at submission next to what each finished run used. A ratio is
+      actual ÷ estimate (×): above 1 means the run used more than estimated.
     </p>
     @if (measuredRuns().length) {
       <div class="scroll" tabindex="0" role="region" aria-label="Measured run cost">
@@ -668,29 +688,34 @@
             <tr>
               <th scope="col">Run</th>
               <th scope="col">Status</th>
-              <th scope="col">Estimated time</th>
-              <th scope="col">Wall</th>
-              <th scope="col">CPU</th>
-              <th scope="col">Actual ÷ estimate (time)</th>
-              <th scope="col">Estimated memory</th>
-              <th scope="col">Peak memory</th>
-              <th scope="col">Actual ÷ estimate (memory)</th>
+              <th scope="col" class="n">Estimated time</th>
+              <th scope="col" class="n">Wall time</th>
+              <th scope="col" class="n">CPU time</th>
+              <th scope="col" class="n">Actual ÷ estimate (time), ×</th>
+              <th scope="col" class="n">Estimated memory (MB)</th>
+              <th scope="col" class="n">Peak memory (MB)</th>
+              <th scope="col" class="n">Actual ÷ estimate (memory), ×</th>
             </tr>
           </thead>
           <tbody>
             @for (m of measuredRuns(); track m.id) {
               <tr>
                 <th scope="row">
-                  <button type="button" class="link" (click)="openRun.emit({ runId: m.id })">
+                  <button
+                    type="button"
+                    class="link"
+                    (click)="openRun.emit({ runId: m.id })"
+                    [attr.aria-label]="'#' + m.id + ' — open run ' + m.id + ' in Runs & results'"
+                  >
                     #{{ m.id }}
                   </button>
                 </th>
                 <td>{{ m.status }}</td>
-                <td>{{ m.estimated }}</td>
-                <td>{{ m.wall }}</td>
-                <td>{{ m.cpu }}</td>
-                <td>{{ m.ratio }}</td>
-                <td>
+                <td class="n">{{ m.estimated }}</td>
+                <td class="n">{{ m.wall }}</td>
+                <td class="n">{{ m.cpu }}</td>
+                <td class="n">{{ m.ratio }}</td>
+                <td class="n">
                   {{ m.estimatedMemory }}
                   @if (m.memoryBasis; as b) {
                     <br /><span class="muted small" data-testid="rs-measured-memory-basis">{{
@@ -698,8 +723,8 @@
                     }}</span>
                   }
                 </td>
-                <td>{{ m.peak }}</td>
-                <td>{{ m.memoryRatio }}</td>
+                <td class="n">{{ m.peak }}</td>
+                <td class="n">{{ m.memoryRatio }}</td>
               </tr>
             }
           </tbody>

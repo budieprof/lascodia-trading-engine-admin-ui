@@ -14,6 +14,8 @@ import {
 import { FormsModule } from '@angular/forms';
 
 import { AuthService } from '@core/auth/auth.service';
+import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
+import { typedMatches } from '@shared/components/typed-confirm/typed-matches';
 
 import { of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
@@ -66,6 +68,7 @@ const AUTO_PREVIEW_MS = 500;
     ReasonDialogComponent,
     QualificationRecordComponent,
     RkChipComponent,
+    TypedConfirmComponent,
   ],
   styleUrl: '../deploy-shared/deploy.styles.scss',
   styles: [
@@ -183,6 +186,14 @@ const AUTO_PREVIEW_MS = 500;
           </select>
         </label>
       </div>
+      @if (phase() === 'Live') {
+        <!-- Live sessions read a Live revision: the typed word on top of the reason (kit §10, live-affecting). -->
+        <p class="small" data-testid="rs-qualify-live-note">
+          Live qualification lets live trading sessions read this model once every replica loads
+          it.
+        </p>
+        <app-typed-confirm word="LIVE" [(typed)]="liveTyped" data-testid="rs-qualify-live-word" />
+      }
       <p class="muted small">
         Binding version {{ binding()?.version }} (stale versions are refused). The switch never
         changes a strategy: it makes their model-reading evidence stale.
@@ -357,9 +368,14 @@ export class QualifyPanelComponent {
   private autoTimer: ReturnType<typeof setTimeout> | null = null;
   private lastPreviewKey: string | null = null;
   readonly releaseOk = computed(() => positiveInt(this.releaseText()));
-  readonly problems = computed(() =>
-    this.releaseOk() ? [] : ['Enter the release id to qualify.'],
-  );
+  /** The typed word a Live qualification needs (Paper needs none). */
+  readonly liveTyped = signal('');
+  readonly problems = computed(() => [
+    ...(this.releaseOk() ? [] : ['Enter the release id to qualify.']),
+    ...(this.phase() === 'Live' && !typedMatches(this.liveTyped(), 'LIVE')
+      ? ['Type LIVE to qualify for Live.']
+      : []),
+  ]);
   readonly outcomeTitle: Record<string, string> = {
     staged: 'Staged',
     held: 'Held',
@@ -438,6 +454,7 @@ export class QualifyPanelComponent {
 
   openDialog(): void {
     this.dialogError.set(null);
+    this.liveTyped.set('');
     this.preview.set(null);
     this.previewError.set(null);
     this.lastPreviewKey = null;

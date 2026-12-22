@@ -219,7 +219,7 @@ const DAY = 86_400_000;
             [disabled]="busy()"
             data-testid="rs-schedule-create"
           >
-            {{ busy() ? 'Creating…' : 'Create schedule' }}
+            {{ busy() ? 'Creating…' : 'Create schedule…' }}
           </button>
         </form>
       }
@@ -230,7 +230,7 @@ const DAY = 86_400_000;
         (retry)="load()"
       />
       @if (state().data?.length) {
-        <div class="tbl-wrap">
+        <div class="tbl-wrap" tabindex="0" role="region" aria-label="Schedules table">
           <table class="tbl">
             <caption class="sr-only">
               Schedules of this study
@@ -332,6 +332,32 @@ const DAY = 86_400_000;
         <p class="err" role="alert">{{ actionError() }}</p>
       }
     </section>
+    <!-- Kit §10: a schedule spends compute again and again — it never starts from one click. -->
+    <app-confirm-dialog
+      [open]="createConfirm()"
+      title="Create this schedule?"
+      message="Fires a generated revision of this study on a cadence and runs it under the owner's authority."
+      confirmLabel="Create schedule"
+      [loading]="busy()"
+      (confirm)="sendCreate()"
+      (cancelled)="createConfirm.set(false)"
+    >
+      <dl class="cons" data-testid="rs-schedule-confirm">
+        <dt>What changes</dt>
+        <dd>
+          Every {{ form().cadenceHours }} h, up to {{ form().maxFirings }} firings until
+          {{ form().expiresAtUtc ? (form().expiresAtUtc | rsUtc: 'd MMM y') : 'no end date' }}:
+          each firing spends worker compute (≤ {{ form().computeBudgetSeconds }} s) and up to
+          {{ form().trialBudgetPerFiring }} trials ({{ form().totalTrialBudget }} trials in total).
+        </dd>
+        <dd>Base: {{ form().baseRevisionId ? revisionText(form().baseRevisionId!) : 'not chosen' }} ({{ form().generator }}).</dd>
+        <dt>What does not change</dt>
+        <dd>The draft, the existing revisions and runs, and anything live.</dd>
+        <dt>Undo</dt>
+        <dd>Pause or cancel the schedule at any time; firings already run stay recorded.</dd>
+      </dl>
+    </app-confirm-dialog>
+
     <app-confirm-dialog
       [open]="!!pending()"
       [title]="pending() ? actionLabel[pending()!.action] + ' schedule #' + pending()!.s.id : ''"
@@ -346,6 +372,23 @@ const DAY = 86_400_000;
   styles: [
     GOVERNANCE_STYLES,
     `
+      .cons {
+        margin: 8px 0 0;
+        display: grid;
+        gap: 2px;
+        font-size: 13px;
+      }
+      .cons dt {
+        margin-top: 6px;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .cons dd {
+        margin: 0;
+      }
       .sform {
         border: 1px solid var(--border);
         border-radius: 8px;
@@ -496,9 +539,17 @@ export class SchedulesPanelComponent {
     });
   }
 
+  readonly createConfirm = signal(false);
+
+  /** Checks the form, then asks first (kit §10): a schedule spends compute on every firing. */
   create(): void {
     this.touched.set(true);
     this.formError.set(null);
+    if (this.problems().length || this.busy()) return;
+    this.createConfirm.set(true);
+  }
+
+  sendCreate(): void {
     if (this.problems().length || this.busy()) return;
     const f = this.form();
     this.busy.set(true);
@@ -517,6 +568,7 @@ export class SchedulesPanelComponent {
       .subscribe({
         next: (r) => {
           this.busy.set(false);
+          this.createConfirm.set(false);
           if (!r.status) {
             this.formError.set(r.message ?? 'The schedule was refused.');
             return;
@@ -528,6 +580,7 @@ export class SchedulesPanelComponent {
         },
         error: (e: unknown) => {
           this.busy.set(false);
+          this.createConfirm.set(false);
           this.formError.set(writeFailure(e, 'The schedule was refused.').message);
         },
       });

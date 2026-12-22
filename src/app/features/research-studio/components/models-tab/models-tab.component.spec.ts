@@ -220,4 +220,36 @@ describe('ModelsTabComponent (W5 adapter catalogue, worker pool, validation)', (
     render();
     expect((testId('rs-val-expanding') as HTMLInputElement).disabled).toBe(true);
   });
+
+  it('says why it is read-only', () => {
+    setup({ readOnly: true });
+    http.expectOne(CAPS).flush(ok(CAPABILITIES));
+    render();
+    expect(testId('rs-models-readonly')!.textContent).toContain('Read-only here');
+  });
+
+  it('shows the pool at a glance with units and an as-of, and no empty table when nothing matches', () => {
+    setup();
+    http.expectOne(CAPS).flush(ok(CAPABILITIES));
+    render();
+    const strip = el.querySelector('rk-kpi-strip')!;
+    expect(strip.textContent).toContain('Live workers');
+    expect(strip.textContent).toContain('Runnable architectures');
+    expect(strip.textContent).toMatch(/of \d+ in the catalogue/);
+    expect(strip.textContent).toContain('as of');
+    fixture.componentInstance.taskFilter.set('no-such-task');
+    render();
+    expect(testId('rs-models-cat-empty')!.textContent).toContain('No architecture matches');
+    expect(el.querySelector('[aria-label="Adapter catalogue table"]')).toBeNull();
+  });
+
+  it('labels the measured-cost ratios as actual ÷ estimate (×)', () => {
+    setup();
+    http.expectOne(CAPS).flush(ok(CAPABILITIES));
+    render();
+    const headers = [...el.querySelectorAll('[data-testid="rs-models-measured"] th[scope="col"]')].map(
+      (h) => h.textContent!.trim(),
+    );
+    if (headers.length) expect(headers).toContain('Actual ÷ estimate (time), ×');
+  });
 });

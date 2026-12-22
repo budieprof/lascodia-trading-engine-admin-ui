@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { JsonPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+
+import { RkFactGridComponent, spaced, type RkFact } from '@shared/components/research-kit';
 
 import type { ResearchStudyEvent } from '../../research-studio.types';
 import {
@@ -27,7 +30,7 @@ const PAGE = 100;
   selector: 'app-rs-activity-feed',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StudioUtcPipe, JsonPipe, FormsModule],
+  imports: [StudioUtcPipe, JsonPipe, FormsModule, RouterLink, RkFactGridComponent],
   template: `
     <header class="head">
       <span [class]="'mode mode--' + mode()" role="status">
@@ -100,6 +103,16 @@ const PAGE = 100;
               </p>
             }
           }
+          @if (facts(e); as f) {
+            @if (f.length) {
+              <rk-fact-grid
+                class="facts"
+                [facts]="f"
+                [columns]="3"
+                [attr.data-testid]="'rs-act-facts-' + e.id"
+              />
+            }
+          }
           <div class="row">
             @if (target(e); as t) {
               <button type="button" class="link" (click)="open.emit(e)">
@@ -108,10 +121,20 @@ const PAGE = 100;
                   #{{ t.id }}
                 }
               </button>
+            } @else if (link(e); as l) {
+              <!-- Every event that names a record links to it (shares, proposals, schedules, quarantines,
+                   notebooks in this study; bindings on the bindings page). -->
+              <a
+                class="link"
+                [routerLink]="l.route"
+                [queryParams]="l.query"
+                [attr.data-testid]="'rs-act-open-' + e.id"
+                >Open {{ e.subjectType }}{{ e.subjectId ? ' #' + e.subjectId : '' }}</a
+              >
             }
             @if (e.details) {
               <details>
-                <summary class="small">Details</summary>
+                <summary class="small">Raw</summary>
                 <pre>{{ e.details | json }}</pre>
               </details>
             }
@@ -169,13 +192,27 @@ const PAGE = 100;
         padding: 5px 8px;
         background: transparent;
         color: inherit;
-        min-width: 240px;
+        min-width: min(100%, 160px);
+        max-width: 100%;
       }
       .chip {
         display: inline-flex;
         gap: 4px;
         align-items: center;
         font-size: 0.8rem;
+      }
+      .search {
+        flex: 1 1 160px;
+        min-width: 0;
+        max-width: 320px;
+      }
+      .search .input {
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .facts {
+        display: block;
+        margin: 4px 0;
       }
       .list {
         list-style: none;
@@ -314,5 +351,50 @@ export class ActivityFeedComponent {
 
   target(e: ResearchStudyEvent) {
     return eventTarget(e);
+  }
+
+  /**
+   * A link for the subjects the editor's "Open" does not select (it handles runs, releases, revisions and holdouts):
+   * governance records open the Sharing tab, notebook records the Notebooks tab, a binding the bindings page.
+   */
+  link(
+    e: ResearchStudyEvent,
+  ): { route: (string | number)[]; query: Record<string, string | number> } | null {
+    const type = (e.subjectType ?? '').toLowerCase();
+    const study = e.studyId;
+    if (type === 'binding' || e.kind.startsWith('binding.'))
+      return e.subjectId
+        ? { route: ['/research-studio', 'bindings'], query: { binding: e.subjectId } }
+        : null;
+    if (!study) return null;
+    if (/^(share|proposal|schedule|quarantine|visibility|owner)/.test(type) ||
+      /^(share|proposal|schedule|quarantine)\./.test(e.kind))
+      return { route: ['/research-studio', study], query: { tab: 'sharing' } };
+    if (/^(notebook|modelimport|import|customtrainer)/.test(type) || e.kind.startsWith('notebook.'))
+      return { route: ['/research-studio', study], query: { tab: 'notebooks' } };
+    return null;
+  }
+
+  /**
+   * The event's details as labelled facts (scalar fields only; nested values stay in "Raw"). The draft-saved impact has
+   * its own line above, so it is not repeated.
+   */
+  facts(e: ResearchStudyEvent): RkFact[] {
+    const d = e.details;
+    if (!d) return [];
+    const out: RkFact[] = [];
+    for (const [k, v] of Object.entries(d)) {
+      if (k === 'impact') continue;
+      if (v === null || ['string', 'number', 'boolean'].includes(typeof v)) {
+        out.push({
+          label: spaced(k),
+          value: v === null ? null : typeof v === 'boolean' ? (v ? 'yes' : 'no') : (v as string | number),
+          mono: typeof v === 'string' && /^[0-9a-f]{16,}$/i.test(v),
+          empty: 'not recorded',
+        });
+      }
+      if (out.length >= 9) break;
+    }
+    return out;
   }
 }

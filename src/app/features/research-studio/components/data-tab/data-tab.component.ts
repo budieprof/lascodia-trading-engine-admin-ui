@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   OnInit,
   computed,
   inject,
@@ -51,42 +52,76 @@ export const SYMBOL_SUGGESTIONS = 25;
     RunDatasetComponent,
   ],
   template: `
-    <div class="grid2" data-testid="rs-data-tab">
-      <div>
-        <app-rs-inputs-editor
-          [studyJson]="studyJson()"
-          [readOnly]="readOnly()"
-          [sideInputFields]="catalog()?.sideInputFields ?? null"
-          [sideInputFieldDescriptions]="catalog()?.sideInputFieldDescriptions ?? null"
-          [sideInputKinds]="catalog()?.sideInputKinds ?? sources()?.sideInputKinds ?? null"
-          [countries]="countries()"
-          [countryNames]="catalog()?.economicCountryNames ?? null"
-          [symbols]="symbols()"
-          [symbolSearchStatus]="symbolStatus()"
-          (symbolQuery)="symbolQueries.next($event)"
-          (edit)="edit.emit($event)"
-        />
-        <app-rs-cost-model
-          [studyJson]="studyJson()"
-          [readOnly]="readOnly()"
-          (edit)="edit.emit($event)"
-        />
+    <div data-testid="rs-data-tab">
+      <!-- Sub-sections in the order a person checks data (brief §9): what the study reads, at what cost, how a
+           cost replay changes a run, what a run actually read, then the instrument catalogue. The in-page nav
+           scrolls to a section and moves focus to it (plain #fragments would leave the Angular route). -->
+      <nav class="secnav" aria-label="Data and costs sections">
+        @for (s of sections; track s.id) {
+          <button
+            type="button"
+            class="secnav__btn"
+            [attr.data-testid]="'rs-data-nav-' + s.id"
+            (click)="jump(s.id)"
+          >
+            {{ s.label }}
+          </button>
+        }
+      </nav>
+      <div class="grid2">
+        <div class="sec" id="rs-data-sec-inputs" tabindex="-1">
+          <app-rs-inputs-editor
+            [studyJson]="studyJson()"
+            [readOnly]="readOnly()"
+            [sideInputFields]="catalog()?.sideInputFields ?? null"
+            [sideInputFieldDescriptions]="catalog()?.sideInputFieldDescriptions ?? null"
+            [sideInputKinds]="catalog()?.sideInputKinds ?? sources()?.sideInputKinds ?? null"
+            [countries]="countries()"
+            [countryNames]="catalog()?.economicCountryNames ?? null"
+            [symbols]="symbols()"
+            [symbolSearchStatus]="symbolStatus()"
+            (symbolQuery)="symbolQueries.next($event)"
+            (edit)="edit.emit($event)"
+          />
+        </div>
+        <div class="sec" id="rs-data-sec-costs" tabindex="-1">
+          <app-rs-cost-model
+            [studyJson]="studyJson()"
+            [readOnly]="readOnly()"
+            (edit)="edit.emit($event)"
+          />
+        </div>
       </div>
-      <div>
-        <app-rs-run-dataset [runs]="runs()" [run]="run()" />
+      <!-- Full width: the replay results table has 11 columns (it was clipped in a half-width card). -->
+      <div class="sec" id="rs-data-sec-replay" tabindex="-1">
         <app-rs-cost-scenarios
           [runs]="runs()"
           [run]="run()"
           [studyJson]="studyJson()"
           [canReplay]="canReplay()"
+          (openRun)="openRun.emit($event)"
         />
       </div>
+      <div class="sec" id="rs-data-sec-read" tabindex="-1">
+        <app-rs-run-dataset [runs]="runs()" [run]="run()" (openRun)="openRun.emit($event)" />
+      </div>
+      <div class="sec" id="rs-data-sec-instruments" tabindex="-1">
+        <app-rs-data-sources [studySymbol]="studySymbol()" (loaded)="sourcesLoaded($event)" />
+      </div>
     </div>
-    <app-rs-data-sources [studySymbol]="studySymbol()" (loaded)="sourcesLoaded($event)" />
   `,
   styleUrl: './w34-panel.scss',
 })
 export class DataTabComponent implements OnInit {
+  readonly sections = [
+    { id: 'inputs', label: 'Inputs' },
+    { id: 'costs', label: 'Costs' },
+    { id: 'replay', label: 'Cost replay' },
+    { id: 'read', label: 'What a run read' },
+    { id: 'instruments', label: 'Instruments' },
+  ] as const;
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+
   private readonly api = inject(StudioDataApiService);
   private readonly auth = inject(AuthService);
 
@@ -142,12 +177,16 @@ export class DataTabComponent implements OnInit {
   readonly studySymbol = computed(() =>
     String(docValue(this.studyJson(), ['dataset', 'symbol']) ?? ''),
   );
-  /** Cost replays need studio.run on a study the person may write (a read-only share recipient never replays). */
+  /**
+   * Cost replays need studio.run on a study the person may write (a read-only share recipient never replays) — and,
+   * like every other write in the editor, not on an archived study.
+   */
   readonly canReplay = computed(() => {
     const s = this.study();
     return (
       this.auth.hasPermission('studio.run') &&
       !!s &&
+      !s.isArchived &&
       s.access?.canWrite !== false &&
       !s.quarantineId
     );
@@ -194,6 +233,14 @@ export class DataTabComponent implements OnInit {
       next: (r) => this.catalog.set(r.status ? r.data : null),
       error: () => this.catalog.set(null),
     });
+  }
+
+  /** Scrolls a sub-section into view and moves focus to it (keyboard users land where they asked). */
+  jump(id: string): void {
+    const el = this.host.nativeElement.querySelector<HTMLElement>(`#rs-data-sec-${id}`);
+    if (!el) return;
+    el.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    el.focus({ preventScroll: true });
   }
 
   sourcesLoaded(d: StudyDataSources): void {

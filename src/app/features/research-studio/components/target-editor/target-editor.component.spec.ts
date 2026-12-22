@@ -149,6 +149,14 @@ describe('TargetEditorComponent (W4 targets)', () => {
     await fixture.whenStable();
     fixture.detectChanges();
   }
+  function confirmSave(): void {
+    const btn = [...el.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (b) => b.textContent?.trim() === 'Save the target',
+    );
+    expect(btn, 'the save confirmation').toBeTruthy();
+    btn!.click();
+    fixture.detectChanges();
+  }
   async function stageHorizon(v: string): Promise<void> {
     const h = q('rs-te-horizon') as HTMLInputElement;
     h.value = v;
@@ -201,6 +209,11 @@ describe('TargetEditorComponent (W4 targets)', () => {
     const save = q('rs-te-save-only') as HTMLButtonElement;
     expect(save.disabled).toBe(false);
     save.click();
+    await render();
+    // Kit §10: saving the server draft is confirmed first — the click alone sends nothing.
+    http.expectNone((r) => r.method === 'PUT');
+    expect(el.querySelector('[role="dialog"]')!.textContent).toContain('target.edited');
+    confirmSave();
     const put = req('/studies/7/draft/target', 'PUT');
     expect(put.request.body).toEqual({
       draftVersion: 3,
@@ -241,6 +254,8 @@ describe('TargetEditorComponent (W4 targets)', () => {
     await render();
     await stageHorizon('48');
     (q('rs-te-save-only') as HTMLButtonElement).click();
+    await render();
+    confirmSave();
     req('/studies/7/draft/target', 'PUT').flush(
       fail('The draft changed since you opened it.', '-11', 5),
     );
@@ -320,5 +335,25 @@ describe('TargetEditorComponent (W4 targets)', () => {
     expect(q('rs-te-apply')).toBeNull();
     expect(q('rs-te-save-only')).toBeNull();
     expect((q('rs-te-horizon') as HTMLInputElement).readOnly).toBe(true);
+    // Target previews are audited commands: not offered on a read-only study either.
+    expect(q('rs-te-preview')).toBeNull();
+    expect(q('rs-te-preview-refusal')!.textContent).toContain('read-only');
+  });
+
+  it('labels the preview columns with their units and links the stored inspection', async () => {
+    setup();
+    req('/target-catalog').flush(ok(CATALOG));
+    await render();
+    const opened: number[] = [];
+    fixture.componentInstance.openInspection.subscribe((id) => opened.push(id));
+    (q('rs-te-preview') as HTMLButtonElement).click();
+    req('/studies/7/target-preview', 'POST').flush(
+      ok({ ...PREVIEW, draftVersion: 3, inspectionId: 12 }),
+    );
+    await render();
+    expect(q('rs-te-rows')!.textContent).toContain('ATR (price)');
+    expect(q('rs-te-rows')!.textContent).toContain('Entry (price)');
+    (q('rs-te-open-inspection') as HTMLButtonElement).click();
+    expect(opened).toEqual([12]);
   });
 });

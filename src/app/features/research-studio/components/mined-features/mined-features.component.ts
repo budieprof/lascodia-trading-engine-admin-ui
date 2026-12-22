@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 
 import { HttpErrorResponse } from '@angular/common/http';
@@ -15,6 +17,7 @@ import type { Subscription } from 'rxjs';
 
 import { ApiError } from '@core/api/api.types';
 import { AuthService } from '@core/auth/auth.service';
+import { RkConfirmActionComponent } from '@shared/components/research-kit';
 
 import { PanelStateComponent } from '../panel-state/panel-state.component';
 import {
@@ -48,7 +51,7 @@ import { StudioUtcPipe } from '../studio-pipes';
   selector: 'app-rs-mined-features',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StudioUtcPipe, FormsModule, PanelStateComponent],
+  imports: [StudioUtcPipe, FormsModule, PanelStateComponent, RkConfirmActionComponent],
   template: `
     <section class="panel" aria-labelledby="rs-mf-title" data-testid="rs-mined-features">
       <header class="panel__head">
@@ -92,12 +95,12 @@ import { StudioUtcPipe } from '../studio-pipes';
         @if (blocker(); as b) {
           <p class="small warn" role="note">Copy into this study: {{ b }}</p>
         }
-        <p class="note">
-          Copying into this study inserts only the feature's metadata (and a frozen native feature
-          when it cannot be translated) into the saved study document — comments, trailing commas,
-          key order and layout are kept — and appends the translated plot to the feature program.
+        <p class="hint">
+          Copying into this study inserts the feature's metadata (and a frozen native feature when it
+          cannot be translated) into the SAVED document, keeping its layout, and appends the plot to
+          the feature program.
         </p>
-        <div class="tbl-wrap">
+        <div class="tbl-wrap" tabindex="0" role="region" aria-label="Mined features table">
           <table class="tbl">
             <caption>
               {{
@@ -110,9 +113,9 @@ import { StudioUtcPipe } from '../studio-pipes';
                 <th scope="col">Feature</th>
                 <th scope="col">Market</th>
                 <th scope="col">Status</th>
-                <th scope="col">IC train / valid / live</th>
+                <th scope="col" class="num">IC train / valid / live</th>
                 <th scope="col">Shape</th>
-                <th scope="col">Horizon</th>
+                <th scope="col" class="num">Horizon (bars)</th>
                 <th scope="col">Translation</th>
                 <th scope="col"><span class="sr-only">Actions</span></th>
               </tr>
@@ -126,12 +129,14 @@ import { StudioUtcPipe } from '../studio-pipes';
                   </th>
                   <td>{{ m.symbol }} {{ m.timeframe }}</td>
                   <td>{{ m.status }}</td>
-                  <td>
+                  <td class="num nowrap">
                     {{ fmt(m.trainingIc, 3) }} / {{ fmt(m.validationIc, 3) }} /
                     {{ fmt(m.liveIc, 3) }}
                   </td>
-                  <td>{{ m.nodeCount }} nodes · depth {{ m.depth }} · lookback {{ m.lookback }}</td>
-                  <td>{{ m.forwardReturnHorizonBars }}</td>
+                  <td>
+                    {{ m.nodeCount }} nodes · depth {{ m.depth }} · lookback {{ m.lookback }} bars
+                  </td>
+                  <td class="num">{{ m.forwardReturnHorizonBars }}</td>
                   <td>
                     {{ m.translatable ? 'Pine (verified on copy)' : 'native (frozen tree)' }}
                     @if (m.translationNote) {
@@ -150,24 +155,47 @@ import { StudioUtcPipe } from '../studio-pipes';
                             (ngModelChange)="setName(m.id, $event)"
                           />
                         </label>
-                        <button
-                          type="button"
-                          class="btn btn-sm"
+                        <!-- Kit §10: both copies write on the server — each is confirmed first; the row's test ids
+                             stay on the buttons that open the confirmations. -->
+                        <rk-confirm-action
+                          label="Copy into this study…"
+                          [title]="'Copy mined feature #' + m.id + ' into this study'"
+                          [summary]="
+                            'Insert ' + m.name + ' into this study’s SAVED draft on the server and reload the editor from it.'
+                          "
+                          [changes]="[
+                            'The saved draft gets the feature’s metadata (or a frozen native feature) and the plot appended to the feature program, as a new draft version.'
+                          ]"
+                          [unchanged]="[
+                            'Frozen revisions and runs are not changed.',
+                            'The mined feature itself is not changed.'
+                          ]"
+                          undo="Undo by removing the feature from the draft (Undo in the editor does not reach the server save)."
+                          confirmLabel="Copy into the saved draft"
+                          variant="secondary"
+                          [busy]="busy() === m.id"
+                          busyLabel="Copying…"
                           [disabled]="busy() !== null || !!blocker()"
-                          (click)="copyInto(m)"
-                          [attr.data-testid]="'rs-mf-copy-' + m.id"
-                        >
-                          {{ busy() === m.id ? 'Copying…' : 'Copy into this study' }}
-                        </button>
-                        <button
-                          type="button"
-                          class="btn btn-sm"
-                          [disabled]="busy() !== null"
-                          (click)="copyNew(m)"
-                          [attr.data-testid]="'rs-mf-copy-new-' + m.id"
-                        >
-                          Copy as a new study
-                        </button>
+                          [testId]="'rs-mf-copy-' + m.id"
+                          (confirmed)="copyInto(m)"
+                        />
+                        @if (!readOnly()) {
+                          <rk-confirm-action
+                            label="Copy as a new study…"
+                            [title]="'Copy mined feature #' + m.id + ' as a new study'"
+                            [summary]="
+                              'Create a new private study, “Mined feature ' + m.name + '”, holding this feature, and open it.'
+                            "
+                            [changes]="['A new study is created in your organisation, private to you.']"
+                            [unchanged]="['This study and its draft are not changed.']"
+                            undo="Archive the new study from its History tab if you do not want it."
+                            confirmLabel="Create the study"
+                            variant="secondary"
+                            [disabled]="busy() !== null"
+                            [testId]="'rs-mf-copy-new-' + m.id"
+                            (confirmed)="copyNew(m)"
+                          />
+                        }
                       </span>
                     }
                   </td>
@@ -193,6 +221,8 @@ export class MinedFeaturesComponent {
   readonly draftVersion = input(0);
   readonly dirty = input(false);
   readonly readOnly = input(true);
+  /** True while the section is on screen: the list is read on the first visit (no "List" click needed). */
+  readonly active = input(false);
   /** The saved draft changed on the server: the page reloads it. */
   readonly draftReplaced = output<string>();
 
@@ -217,6 +247,15 @@ export class MinedFeaturesComponent {
       studyId: this.studyId(),
     }),
   );
+
+  constructor() {
+    effect(() => {
+      if (!this.active()) return;
+      untracked(() => {
+        if (this.state().status === 'idle') this.load();
+      });
+    });
+  }
 
   setName(id: number, v: string): void {
     this.names.update((n) => ({ ...n, [id]: v }));
@@ -287,7 +326,8 @@ export class MinedFeaturesComponent {
   }
 
   copyNew(m: MinedFeature): void {
-    if (!this.canCopy()) return;
+    // A read-only study offers no write — creating a study from here included (brief §10).
+    if (!this.canCopy() || this.readOnly()) return;
     this.busy.set(m.id);
     this.result.set(null);
     this.failure.set(null);

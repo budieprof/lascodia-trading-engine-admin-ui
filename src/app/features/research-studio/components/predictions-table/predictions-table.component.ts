@@ -76,13 +76,13 @@ const PAGE = 100;
             @if (pooled()) {
               <th scope="col">Symbol</th>
             }
-            <th scope="col">Fold</th>
-            <th scope="col">Raw</th>
-            <th scope="col">Calibrated</th>
-            <th scope="col">Decision</th>
+            <th scope="col" class="num">Fold</th>
+            <th scope="col" class="num">Raw (probability 0–1)</th>
+            <th scope="col" class="num">Calibrated (probability 0–1)</th>
+            <th scope="col">Decision (at {{ threshold() }})</th>
             <th scope="col">Label</th>
             <th scope="col">Outcome</th>
-            <th scope="col">Net R</th>
+            <th scope="col" class="num">Net R (R)</th>
             <th scope="col"><span class="sr-only">Bar</span></th>
           </tr>
         </thead>
@@ -94,13 +94,13 @@ const PAGE = 100;
               @if (pooled()) {
                 <td>{{ r.symbol ?? '—' }}</td>
               }
-              <td>{{ r.fold | rsFold: 'n' }}</td>
-              <td>{{ fmt(r.raw, 4) }}</td>
-              <td>{{ fmt(r.calibrated, 4) }}</td>
+              <td class="num">{{ r.fold | rsFold: 'n' }}</td>
+              <td class="num">{{ fmt(r.raw, 4) }}</td>
+              <td class="num">{{ fmt(r.calibrated, 4) }}</td>
               <td>{{ take ? 'take' : 'skip' }}</td>
               <td>{{ r.label }}</td>
               <td>{{ r.outcome }}</td>
-              <td>{{ r.netR | rsR }}</td>
+              <td class="num">{{ r.netR | rsR }}</td>
               <td>
                 <button type="button" class="link" (click)="openBar.emit(r)">Inspect bar</button>
               </td>
@@ -136,7 +136,21 @@ const PAGE = 100;
     `
       :host {
         display: block;
+        min-width: 0;
         font-size: 0.82rem;
+      }
+      .num {
+        text-align: right;
+      }
+      .tbl thead th {
+        position: sticky;
+        top: 0;
+        background: var(--rk-surface-sunken, var(--bg-secondary));
+        word-break: keep-all;
+      }
+      .scroll:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: 2px;
       }
       .bar {
         display: flex;
@@ -160,7 +174,9 @@ const PAGE = 100;
       }
       .scroll {
         max-height: 360px;
+        max-width: 100%;
         overflow: auto;
+        contain: inline-size;
       }
       .tbl {
         width: 100%;

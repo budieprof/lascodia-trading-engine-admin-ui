@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import type { VisualEdit } from '../visual-editor/visual-editor.component';
 import { FeatureDiagnosticsComponent } from '../feature-diagnostics/feature-diagnostics.component';
@@ -14,6 +23,7 @@ import type {
 } from '../../research-studio.types';
 
 type Section = 'target' | 'diagnostics' | 'metadata' | 'mined' | 'inspections';
+const SECTIONS: readonly Section[] = ['target', 'diagnostics', 'metadata', 'mined', 'inspections'];
 
 /**
  * The study's Feature studio tab (W4): the target editor and preview, feature diagnostics, feature metadata and
@@ -58,6 +68,7 @@ type Section = 'target' | 'diagnostics' | 'metadata' | 'mined' | 'inspections';
         [featureOutputs]="featureOutputs()"
         (edit)="edit.emit($event)"
         (draftReplaced)="draftReplaced.emit($event)"
+        (openInspection)="openInspection($event)"
       />
     </div>
     <div [hidden]="section() !== 'diagnostics'">
@@ -67,6 +78,7 @@ type Section = 'target' | 'diagnostics' | 'metadata' | 'mined' | 'inspections';
         [featureSource]="featureSource()"
         [readOnly]="readOnly()"
         [draftVersion]="draftVersion()"
+        (openInspection)="openInspection($event)"
       />
     </div>
     <div [hidden]="section() !== 'metadata'">
@@ -76,6 +88,7 @@ type Section = 'target' | 'diagnostics' | 'metadata' | 'mined' | 'inspections';
         [featureOutputs]="featureOutputs()"
         [runs]="runs()"
         (edit)="edit.emit($event)"
+        (openRun)="openRun.emit($event)"
       />
     </div>
     <div [hidden]="section() !== 'mined'">
@@ -85,13 +98,14 @@ type Section = 'target' | 'diagnostics' | 'metadata' | 'mined' | 'inspections';
         [draftVersion]="draftVersion()"
         [dirty]="dirty()"
         [readOnly]="readOnly()"
+        [active]="section() === 'mined'"
         (draftReplaced)="draftReplaced.emit($event)"
       />
     </div>
     <!-- Created on first visit (it reads the engine), then kept alive like the others. -->
     @if (visited().has('inspections')) {
       <div [hidden]="section() !== 'inspections'">
-        <app-rs-inspections-panel [studyId]="studyId()" />
+        <app-rs-inspections-panel [studyId]="studyId()" [focusId]="inspectionFocus()" />
       </div>
     }
   `,
@@ -114,7 +128,9 @@ type Section = 'target' | 'diagnostics' | 'metadata' | 'mined' | 'inspections';
     `,
   ],
 })
-export class FeatureStudioComponent {
+export class FeatureStudioComponent implements OnInit {
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   readonly sections: readonly { value: Section; label: string }[] = [
     { value: 'target', label: 'Target' },
     { value: 'diagnostics', label: 'Diagnostics' },
@@ -124,10 +140,30 @@ export class FeatureStudioComponent {
   ];
   readonly section = signal<Section>('target');
   readonly visited = signal<ReadonlySet<Section>>(new Set<Section>(['target']));
+  /** The stored inspection to open in Past inspections ("stored as inspection #N" links here). */
+  readonly inspectionFocus = signal<number | null>(null);
 
-  show(s: Section): void {
+  /** The section is kept in the URL (`?section=`), so a reload or a shared link opens the same section. */
+  ngOnInit(): void {
+    const s = this.route.snapshot?.queryParamMap?.get('section') as Section | null;
+    if (s && SECTIONS.includes(s)) this.show(s, false);
+  }
+
+  show(s: Section, writeUrl = true): void {
     this.section.set(s);
     if (!this.visited().has(s)) this.visited.update((v) => new Set([...v, s]));
+    if (writeUrl)
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { section: s },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+  }
+
+  openInspection(id: number): void {
+    this.inspectionFocus.set(id);
+    this.show('inspections');
   }
 
   readonly studyId = input(0);

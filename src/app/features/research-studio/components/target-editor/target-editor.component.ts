@@ -14,6 +14,7 @@ import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
+import { RkConfirmActionComponent } from '@shared/components/research-kit';
 
 import type { VisualEdit } from '../visual-editor/visual-editor.component';
 import { PanelStateComponent } from '../panel-state/panel-state.component';
@@ -67,7 +68,7 @@ import type {
   selector: 'app-rs-target-editor',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [KeyValuePipe, FormsModule, PanelStateComponent, TargetPreviewViewComponent],
+  imports: [KeyValuePipe, FormsModule, PanelStateComponent, TargetPreviewViewComponent, RkConfirmActionComponent],
   template: `
     <section class="panel" aria-labelledby="rs-te-title" data-testid="rs-target-editor">
       <header class="panel__head">
@@ -377,16 +378,28 @@ import type {
           >
             Apply to the draft
           </button>
-          <button
-            type="button"
-            class="btn btn-sm"
-            [disabled]="!changed() || problems().length > 0 || saveBlocked() !== null || saving()"
-            (click)="saveOnly()"
-            [title]="saveBlocked() ?? 'Save the target alone on the server (target.edited)'"
-            data-testid="rs-te-save-only"
-          >
-            {{ saving() ? 'Saving…' : 'Save target only' }}
-          </button>
+          <!-- Kit §10: this saves the SERVER draft at once (target.edited) — confirmed first; rs-te-save-only opens it. -->
+          <rk-confirm-action
+            label="Save target only…"
+            title="Save the target only"
+            summary="Save the staged target to the study's saved draft on the server, without the rest of the editor's content."
+            [changes]="[
+              'The saved draft gets the new target and a new draft version (recorded as target.edited).',
+              'Fits that read the labels are recomputed on the next run.'
+            ]"
+            [unchanged]="[
+              'Frozen revisions, runs and their results are not changed.',
+              'Nothing else in the document is sent.'
+            ]"
+            undo="Undo by saving the previous target again; earlier revisions keep their target."
+            confirmLabel="Save the target"
+            variant="secondary"
+            [busy]="saving()"
+            busyLabel="Saving…"
+            [disabled]="!changed() || problems().length > 0 || saveBlocked() !== null"
+            testId="rs-te-save-only"
+            (confirmed)="saveOnly()"
+          />
           <button type="button" class="btn btn-sm" [disabled]="!changed()" (click)="revert()">
             Revert
           </button>
@@ -434,9 +447,11 @@ import type {
             {{ preview().status === 'loading' ? 'Tracing…' : 'Preview the staged target' }}
           </button>
         } @else {
-          <span class="small muted"
-            >Target previews are audited commands: they need studio.edit.</span
-          >
+          <span class="small muted" data-testid="rs-te-preview-refusal">{{
+            readOnly()
+              ? 'This study is read-only here: target previews are audited commands and are not offered.'
+              : 'Target previews are audited commands: they need studio.edit.'
+          }}</span>
         }
       </div>
       <app-rs-panel-state
@@ -446,7 +461,7 @@ import type {
         (retry)="runPreview()"
       />
       @if (preview().data; as p) {
-        <app-rs-target-preview-view [preview]="p" />
+        <app-rs-target-preview-view [preview]="p" (openInspection)="openInspection.emit($event)" />
       }
     </section>
   `,
@@ -464,6 +479,8 @@ export class TargetEditorComponent {
   readonly featureOutputs = input<readonly string[]>([]);
   readonly edit = output<VisualEdit>();
   readonly draftReplaced = output<string>();
+  /** "stored as inspection #N" on the preview opens it under Past inspections. */
+  readonly openInspection = output<number>();
 
   readonly fmt = fmt;
   readonly pct = pct;
@@ -489,7 +506,11 @@ export class TargetEditorComponent {
     () => this.readOnly() || !this.parses() || !this.auth.hasPermission('studio.edit'),
   );
   readonly canPreview = computed(
-    () => this.auth.hasPermission('studio.edit') && this.studyId() > 0 && this.parses(),
+    () =>
+      !this.readOnly() &&
+      this.auth.hasPermission('studio.edit') &&
+      this.studyId() > 0 &&
+      this.parses(),
   );
   readonly family = computed(() => familyOf(this.catalog(), this.staged().type));
   readonly task = computed<TaskType>(() => effectiveTask(this.staged(), this.family()));

@@ -129,6 +129,18 @@ describe('MinedFeaturesComponent (W4 copy as draft)', () => {
     await fixture.whenStable();
     fixture.detectChanges();
   }
+  /** Kit §10: a copy writes on the server — open the confirmation, check nothing was sent, then confirm. */
+  async function confirmCopy(testId: string, confirmLabel: string): Promise<void> {
+    (q(testId) as HTMLButtonElement).click();
+    await render();
+    http.expectNone((r) => r.method === 'POST');
+    const btn = [...el.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (b) => b.textContent?.trim() === confirmLabel,
+    );
+    expect(btn, confirmLabel).toBeTruthy();
+    btn!.click();
+    await render();
+  }
   async function list(
     answer: unknown = ok([FEATURE]),
     init?: { status: number; statusText: string },
@@ -172,7 +184,7 @@ describe('MinedFeaturesComponent (W4 copy as draft)', () => {
     await list();
     const copy = q('rs-mf-copy-12') as HTMLButtonElement;
     expect(copy.disabled).toBe(false);
-    copy.click();
+    await confirmCopy('rs-mf-copy-12', 'Copy into the saved draft');
     const post = req('/mined-features/12/copy-as-draft', 'POST');
     expect(post.request.body).toEqual({ studyId: 7, draftVersion: 3, outputName: null });
     post.flush(ok(COPIED));
@@ -196,7 +208,7 @@ describe('MinedFeaturesComponent (W4 copy as draft)', () => {
     await list();
     const copy = q('rs-mf-copy-12') as HTMLButtonElement;
     expect(copy.disabled).toBe(false);
-    copy.click();
+    await confirmCopy('rs-mf-copy-12', 'Copy into the saved draft');
     const insertion = {
       step: 1,
       offset: before.indexOf('\n}'),
@@ -216,7 +228,7 @@ describe('MinedFeaturesComponent (W4 copy as draft)', () => {
   it('says so when the engine text is not the local text plus its insertions', async () => {
     setup({ studyJson: '{ "a": 1 }' });
     await list();
-    (q('rs-mf-copy-12') as HTMLButtonElement).click();
+    await confirmCopy('rs-mf-copy-12', 'Copy into the saved draft');
     req('/mined-features/12/copy-as-draft', 'POST').flush(
       ok({
         ...COPIED,
@@ -232,7 +244,7 @@ describe('MinedFeaturesComponent (W4 copy as draft)', () => {
   it('shows the engine’s refusal and replaces nothing', async () => {
     setup();
     await list();
-    (q('rs-mf-copy-12') as HTMLButtonElement).click();
+    await confirmCopy('rs-mf-copy-12', 'Copy into the saved draft');
     req('/mined-features/12/copy-as-draft', 'POST').flush(
       fail('The draft changed since you opened it.', '-11', 5),
     );
@@ -245,7 +257,7 @@ describe('MinedFeaturesComponent (W4 copy as draft)', () => {
     const before = '{\n  "dataset": { "contextSeries": [] },\n}';
     setup({ studyJson: before });
     await list();
-    (q('rs-mf-copy-12') as HTMLButtonElement).click();
+    await confirmCopy('rs-mf-copy-12', 'Copy into the saved draft');
     const s1 = { step: 1, offset: before.indexOf('\n}'), text: '\n  "features": {},' };
     const t1 = before.slice(0, s1.offset) + s1.text + before.slice(s1.offset);
     const s3 = {
@@ -276,7 +288,7 @@ describe('MinedFeaturesComponent (W4 copy as draft)', () => {
   it('review fix: copying the same feature twice shows the engine’s refusal — nothing changed', async () => {
     setup();
     await list();
-    (q('rs-mf-copy-12') as HTMLButtonElement).click();
+    await confirmCopy('rs-mf-copy-12', 'Copy into the saved draft');
     req('/mined-features/12/copy-as-draft', 'POST').flush(
       fail('Mined feature #12 is already in this draft (output “sma10_close”).', '-11'),
     );
@@ -295,7 +307,7 @@ describe('MinedFeaturesComponent (W4 copy as draft)', () => {
       return Promise.resolve(true);
     }) as Router['navigate'];
     await list();
-    (q('rs-mf-copy-new-12') as HTMLButtonElement).click();
+    await confirmCopy('rs-mf-copy-new-12', 'Create the study');
     const post = req('/mined-features/12/copy-as-draft', 'POST');
     expect(post.request.body).toEqual({ name: 'Mined feature sma10-close', outputName: null });
     post.flush(ok({ ...COPIED, studyId: 99 }));
@@ -309,5 +321,22 @@ describe('MinedFeaturesComponent (W4 copy as draft)', () => {
     await list();
     expect(q('rs-mf-copy-12')).toBeNull();
     expect(el.textContent).toContain('Copying needs studio.edit.');
+  });
+
+  it('lists on its first visit (active), not before', async () => {
+    setup();
+    http.expectNone((r) => r.url.includes('/mined-features'));
+    fixture.componentRef.setInput('active', true);
+    fixture.detectChanges();
+    await render();
+    req('/mined-features').flush(ok([FEATURE]));
+    await render();
+    expect(q('rs-mined-features')!.textContent).toContain('#12 sma10-close');
+  });
+
+  it('a read-only study offers no "Copy as a new study"', async () => {
+    setup({ readOnly: true });
+    await list();
+    expect(q('rs-mf-copy-new-12')).toBeNull();
   });
 });

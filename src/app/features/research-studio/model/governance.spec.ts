@@ -840,6 +840,7 @@ describe('governance page helpers', () => {
       quarantineSubjectLink(quarantine({ subjectType: 'Release', subjectId: 4 }))!.queryParams,
     ).toEqual({
       tab: 'releases',
+      release: 4,
     });
     expect(
       quarantineSubjectLink(quarantine({ subjectType: 'DatasetSnapshot', subjectId: 12 })),
