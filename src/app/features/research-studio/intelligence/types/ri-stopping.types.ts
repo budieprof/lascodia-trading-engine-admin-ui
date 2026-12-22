@@ -84,8 +84,10 @@ export interface ResearchStopSummary {
   lastEventKey: string | null;
   lastEventAtUtc: string | null;
   reopenedByEventKey: string | null;
-  /** Null when hidden from the viewer (I3) as well as when nothing was woken. */
+  /** Null when hidden from the viewer (I3) as well as when nothing was woken — `reopenedInvestigationLink` tells which. */
   reopenedInvestigationId: number | null;
+  /** `linked` | `withheld` (the woken investigation is hidden from you) | `none` (never reopened) — engine 5381633de. */
+  reopenedInvestigationLink?: 'linked' | 'withheld' | 'none' | string;
   /** SHA-256 of the facts the stop rests on. */
   evidenceVersion: string;
   stoppedAtUtc: string;
@@ -100,6 +102,8 @@ export interface ResearchStopEvent {
   decision: ReopenDecision | string;
   reason: string;
   wokenInvestigationId: number | null;
+  /** `linked` | `withheld` | `none` for `wokenInvestigationId` — engine 5381633de. */
+  wokenInvestigationLink?: 'linked' | 'withheld' | 'none' | string;
   eventAtUtc: string;
   processedAtUtc: string;
 }

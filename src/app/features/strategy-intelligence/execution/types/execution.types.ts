@@ -160,6 +160,8 @@ export interface ExecutionDivergence {
   thresholds?: MaterialityBars | null;
   /** The comparable fills' order ids (`GET chains/{orderId}` reads each). */
   chainOrderIds?: number[] | null;
+  /** `routed` | `withheld` (a route exists but rests on research hidden from you) | `none` (no route written yet). */
+  routeState?: 'routed' | 'withheld' | 'none' | string;
 }
 
 /** One materiality bar in effect (`MaterialityBar`). `value` for the excess is a RATIO (0.25 = 25 %). */

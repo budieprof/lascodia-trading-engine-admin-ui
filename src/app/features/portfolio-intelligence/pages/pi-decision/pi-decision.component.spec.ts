@@ -161,4 +161,24 @@ describe('PiDecisionPageComponent (PI-5 decision memory, shadow, score)', () => 
       'hidden from you or does not exist',
     );
   });
+
+  it('engine 5381633de: a WITHHELD link reads "hidden from you"; none reads "none"', async () => {
+    open();
+    s!.http.expectOne(D).flush(
+      ok(
+        piDecision({
+          proposalId: null,
+          proposalLink: 'withheld',
+          commissionId: null,
+          commissionLink: 'none',
+        }),
+      ),
+    );
+    s!.http.expectOne(FU).flush(ok([]));
+    await s!.render();
+    expect(s!.q('pi-d-proposal-hidden')!.textContent).toContain('proposal: hidden from you');
+    expect(s!.q('pi-d-proposal-hidden')!.textContent).not.toContain('or does not exist');
+    expect(s!.q('pi-d-commission-hidden')).toBeNull();
+    expect(s!.q('pi-d-commission-none')!.textContent).toContain('commission: none');
+  });
 });
