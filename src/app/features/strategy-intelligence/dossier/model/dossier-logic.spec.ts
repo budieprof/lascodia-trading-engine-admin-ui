@@ -9,6 +9,7 @@ import {
   sdRetirement,
 } from '../testing/dossier-fixtures';
 import {
+  countText,
   admissionVersions,
   hiddenMessage,
   rehabilitationFilterProblem,
@@ -83,6 +84,15 @@ describe('SX-4 dossier model', () => {
     expect(envelopeOf(sdBackfilledAdmission())!.usable).toBe(false);
     expect(envelopeOf({ envelope: null, envelopeBasis: 'None' })).toBeNull();
     expect(stringsOf(sdAdmission().evidenceGaps)).toHaveLength(1);
+  });
+
+  it('a count the record does not carry is unknown with its reason, never 0', () => {
+    expect(countText(240, 'evidence trades')).toBe('240 evidence trades');
+    expect(countText(0, 'evidence trades')).toBe('0 evidence trades');
+    expect(countText(null, 'evidence trades')).toBe('evidence trades unknown — not recorded');
+    expect(countText(undefined, 'inherited trials', 'the trial count is not recorded')).toBe(
+      'inherited trials unknown — the trial count is not recorded',
+    );
   });
 
   it('admission versions newest first', () => {

@@ -249,11 +249,17 @@ const onOff = (on: boolean): RkState =>
               busyLabel="Running the pass…"
               [busy]="busy()"
               [disabled]="!!blocked()"
+              [describedBy]="offReason() ? 'ei-st-analyse-off' : blocked() ? 'ei-st-analyse-why' : null"
               testId="ei-st-analyse-start"
               (confirmed)="analyse()"
             />
             @if (blocked(); as why) {
-              <p class="why" data-testid="ei-st-analyse-why">{{ why }}</p>
+              <p class="why" id="ei-st-analyse-why" data-testid="ei-st-analyse-why">
+                {{ why }}
+                @if (offReason(); as o) {
+                  <span id="ei-st-analyse-off" data-testid="ei-st-analyse-off">{{ o }}</span>
+                }
+              </p>
             }
             @if (notice(); as n) {
               <p
@@ -299,6 +305,19 @@ export class EiStatusPageComponent implements OnInit {
   readonly busy = signal(false);
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
   readonly result = signal<ExecutionPassResult | null>(null);
+  /**
+   * The organisation's effective switch (`enabled`) in detail — where it was set and which other switches are off — shown
+   * beside `blocked()` while the engine would refuse the pass (`-11`). Null = it is on (or the status is not known yet —
+   * the engine still decides).
+   */
+  readonly offReason = computed(() => {
+    const s = this.state().data;
+    if (!s || s.enabled) return null;
+    const parts = [!s.platformEnabled && 'platform off', !s.workerEnabled && 'worker off'].filter(
+      Boolean,
+    );
+    return `Execution intelligence is off for the organisation (${s.source}${parts.length ? '; ' + parts.join(', ') : ''}).`;
+  });
 
   readonly off = computed(() => offSwitches(this.state().data));
 
@@ -455,6 +474,8 @@ export class EiStatusPageComponent implements OnInit {
             tone: 'warn',
             text: r?.message || 'The engine refused to run the pass.',
           });
+          // `-11`: switched off since the status was read — re-read it so the action shows why it is unavailable
+          if (r?.responseCode === '-11') this.load(true);
         }
       },
       error: (e) => {

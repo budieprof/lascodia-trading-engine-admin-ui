@@ -84,6 +84,9 @@ import { StudioUtcPipe } from '../studio-pipes';
     @if (readOnlyReason()) {
       <p class="notice notice--warn small" role="status" data-testid="rs-nb-readonly">
         {{ readOnlyReason() }}
+        @if (readOnly()) {
+          Model imports are not offered.
+        }
       </p>
     }
     @if (canNotebook()) {
@@ -388,6 +391,7 @@ export class NotebooksTabComponent {
   readonly openRun = output<{ runId: number; trialId?: number | null }>();
   readonly studyChanged = output<void>();
 
+  /** Reading quota / sessions / manifests needs studio.notebook; STARTING one is the editor header's gate (write-gate). */
   readonly canNotebook = computed(() => this.auth.hasPermission('studio.notebook'));
   readonly canImport = computed(() => this.auth.hasPermission('studio.import') && !this.readOnly());
 

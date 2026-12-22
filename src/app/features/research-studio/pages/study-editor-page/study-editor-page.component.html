@@ -1034,10 +1034,23 @@
         <div class="runs">
           <section class="panel" aria-labelledby="rs-runs-title">
             <header class="panel__head">
-              <h3 id="rs-runs-title">Runs <span class="muted small">· {{ plural(runs().length, 'run') }}</span></h3>
+              <h3 id="rs-runs-title">
+                Runs
+                @if (runsRead()) {
+                  <span class="muted small">· {{ plural(runs().length, 'run') }}</span>
+                }
+              </h3>
               <span class="muted small">Best candidate and skill come from each run's list summary; select a run to open it.</span>
             </header>
-            @if (!runs().length) {
+            @if (runsState().status !== 'empty') {
+              <app-rs-panel-state
+                data-testid="rs-runs-state"
+                [state]="runsState()"
+                loadingText="Loading runs…"
+                (retry)="loadRuns()"
+              />
+            }
+            @if (runsState().status === 'empty' && !runs().length) {
               <p class="muted">
                 No runs yet. “Freeze &amp; run” queues a private run of the current draft after a
                 preflight.
@@ -1973,9 +1986,15 @@
                   />
                 </section>
               }
-            } @else {
+            } @else if (runState().status === 'idle') {
               <p class="muted">Select a run.</p>
             }
+            <app-rs-panel-state
+              data-testid="rs-run-state"
+              [state]="runState()"
+              loadingText="Loading the run…"
+              (retry)="retryRun()"
+            />
           </section>
         </div>
       }
@@ -2234,7 +2253,9 @@
                         Evaluate on the holdout…
                       </button>
                     } @else {
-                      <p class="muted">Spending a holdout needs studio.evaluate.</p>
+                      <p class="muted" data-testid="rs-evaluate-refusal">
+                        {{ refusal('evaluate') }}
+                      </p>
                     }
                   }
                 }
@@ -2253,6 +2274,14 @@
                 <span class="muted small">{{ plural(holdouts().length, 'reservation') }}</span>
               }
             </header>
+            @if (holdoutsPanel().status !== 'empty') {
+              <app-rs-panel-state
+                data-testid="rs-holdouts-state"
+                [state]="holdoutsPanel()"
+                loadingText="Loading the family’s holdout reservations…"
+                (retry)="loadHoldouts()"
+              />
+            }
             @for (h of holdouts(); track h.id) {
               @let hs = holdoutState(h.status);
               <article class="holdout">
@@ -2349,14 +2378,7 @@
                 }
               </article>
             } @empty {
-              @if (holdoutsState() === 'loading') {
-                <p class="muted" role="status">Reading the family’s reservations…</p>
-              } @else if (holdoutsState() === 'error') {
-                <p class="notice notice--bad" role="alert">
-                  The reservations could not be read{{ holdoutsError() ? ': ' + holdoutsError() : '.' }}
-                  <button type="button" class="btn btn-sm" (click)="loadHoldouts()">Retry</button>
-                </p>
-              } @else {
+              @if (holdoutsPanel().status === 'empty') {
                 <p class="muted">No holdout has been spent by this study family.</p>
               }
             }
@@ -2435,7 +2457,16 @@
                   } @empty {
                     <tr>
                       <td colspan="7" class="muted">
-                        {{ releasesLoaded() ? 'No release of this study yet.' : 'Loading…' }}
+                        @if (releasesState().status === 'empty') {
+                          No release of this study yet.
+                        } @else {
+                          <app-rs-panel-state
+                            data-testid="rs-releases-state"
+                            [state]="releasesState()"
+                            loadingText="Loading releases…"
+                            (retry)="loadReleases()"
+                          />
+                        }
                       </td>
                     </tr>
                   }
@@ -2619,6 +2650,10 @@
                         </div>
                       }
                     }
+                  } @else if (releaseActions(r.status).length) {
+                    <p class="muted small" data-testid="rs-release-actions-refusal">
+                      {{ refusal('release') }}
+                    </p>
                   }
 
                   @if (releaseRefusal(); as rf) {
@@ -2649,7 +2684,9 @@
               <header class="panel__head">
                 <h3 id="rs-rel-scores-title">
                   Recent scores of #{{ r.id }}
-                  <span class="muted small">· {{ releaseScores().length }} shown (newest 200 at most)</span>
+                  @if (releaseScoresState().status === 'ready' || releaseScoresState().status === 'empty') {
+                    <span class="muted small">· {{ releaseScores().length }} shown (newest 200 at most)</span>
+                  }
                 </h3>
               </header>
               <!-- Full width in its own scroll region: the 11 columns used to push the page 147 px sideways. -->
@@ -2723,7 +2760,18 @@
                       </tr>
                     } @empty {
                       <tr>
-                        <td colspan="12" class="muted">No scores recorded.</td>
+                        <td colspan="12" class="muted">
+                          @if (releaseScoresState().status === 'empty') {
+                            No scores recorded.
+                          } @else {
+                            <app-rs-panel-state
+                              data-testid="rs-release-scores-state"
+                              [state]="releaseScoresState()"
+                              loadingText="Loading scores…"
+                              (retry)="retryReleaseScores()"
+                            />
+                          }
+                        </td>
                       </tr>
                     }
                   </tbody>
@@ -2938,7 +2986,19 @@
           />
         </section>
         <section class="panel mt" aria-labelledby="rs-ledger-title">
-          <h3 id="rs-ledger-title">Trial ledger · {{ plural(ledger().length, 'trial') }}</h3>
+          <h3 id="rs-ledger-title">
+            Trial ledger
+            @if (ledgerState().status === 'ready' || ledgerState().status === 'empty') {
+              · {{ plural(ledger().length, 'trial') }}
+            }
+          </h3>
+          <app-rs-panel-state
+            data-testid="rs-ledger-state"
+            [state]="ledgerState()"
+            emptyText="No trial has been run in this study yet."
+            loadingText="Loading the trial ledger…"
+            (retry)="loadLedger()"
+          />
           <p class="muted small">
             Every candidate ever run in this study, including reused and superseded ones. A result
             selected from many trials is weaker evidence than one chosen in advance.

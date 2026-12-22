@@ -9,7 +9,9 @@ import {
   emptyDeclaration,
   emptyEvaluation,
   equivalenceText,
+  equivalentsCountText,
   evaluationBody,
+  evaluationIntent,
   evaluationOutcome,
   evaluationProblems,
   evaluationResultOf,
@@ -61,6 +63,33 @@ describe('SX-3 feature catalogue model', () => {
       }),
     )!;
     expect(big[0].missingTruncated).toBe(true);
+    // a kind the coverage document omits is kept as UNKNOWN — never dropped, never complete
+    expect(big.map((r) => [r.kind, r.recorded, r.complete])).toEqual([
+      ['Vector', true, false],
+      ['Symbolic', false, false],
+      ['Studio', false, false],
+    ]);
+    expect(coverageOf(fcStatus({ coverage: { enumerated: 0 } }))).toBeNull();
+  });
+
+  it('the list count: 0 is "none found or not scanned" (the summary cannot tell them apart)', () => {
+    expect(equivalentsCountText(2)).toBe('2');
+    expect(equivalentsCountText(0)).toBe('none found or not scanned');
+    expect(equivalentsCountText(null)).toBe('unknown');
+  });
+
+  it('one idempotency key per evaluation intent: kept for the same body, new for an edited one', () => {
+    let n = 0;
+    const key = () => `k${++n}`;
+    const d = { ...emptyEvaluation(), revisionId: '3' };
+    const a = evaluationIntent(null, evaluationBody(41, d), key);
+    expect(a.key).toBe('k1');
+    expect(evaluationIntent(a, evaluationBody(41, d), key)).toBe(a);
+    // the key already in the body never changes the intent
+    expect(evaluationIntent(a, { ...evaluationBody(41, d), idempotencyKey: 'x' }, key)).toBe(a);
+    const b = evaluationIntent(a, evaluationBody(41, { ...d, windows: 6 }), key);
+    expect(b.key).toBe('k2');
+    expect(evaluationIntent(null, evaluationBody(41, d), key).key).toBe('k3');
   });
 
   it('timing reasons and lineage are read defensively', () => {

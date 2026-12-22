@@ -15,6 +15,7 @@ import {
 
 import {
   DOSSIER_AREA,
+  countText,
   envelopeOf,
   figure,
   kvRows,
@@ -126,6 +127,10 @@ import type { StrategyAdmission } from '../../types/dossier.types';
             @if (e.source) {
               <span class="muted"> · {{ e.source }}</span>
             }
+            ·
+            <span [attr.data-testid]="'sd-adm-evidence-' + a.id">{{
+              count(e.evidenceTrades, 'evidence trades', 'the envelope does not record how many trades it rests on')
+            }}</span>
           </p>
           <rk-kpi-strip [kpis]="envKpis()" label="Behaviour envelope figures" />
           @if (!e.usable) {
@@ -236,6 +241,7 @@ export class SdAdmissionViewComponent {
   readonly area = DOSSIER_AREA;
   readonly words = words;
   readonly json = machineJson;
+  readonly count = countText;
   readonly env = computed(() => envelopeOf(this.admission()));
   readonly gaps = computed(() => stringsOf(this.admission().evidenceGaps));
   readonly reopen = computed(() => stringsOf(this.admission().reopenConditions));
@@ -268,6 +274,7 @@ export class SdAdmissionViewComponent {
         unit: 'trials',
         empty: 'unknown',
         hint: 'Trials of the lineage that count against the deflated-Sharpe / PBO gates.',
+        testId: 'sd-adm-lineage-trials-' + a.id,
       },
       ...(a.rehabilitationId
         ? [

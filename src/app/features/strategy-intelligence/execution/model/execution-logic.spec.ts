@@ -26,6 +26,7 @@ import {
   routeAbsence,
   barsOf,
   materialityRows,
+  materialityVerdict,
   rateRows,
   reconcile,
   replayBody,
@@ -138,6 +139,22 @@ describe('divergence', () => {
     expect(reconcile(doc.components, 0.0003, 0.00015).exact).toBe(false);
     expect(analysisReconciliation(eiAnalysis()).exact).toBe(true);
     expect(divergenceDocument(eiDivergence({ components: 'garbled' })).components).toEqual([]);
+  });
+
+  it('the headline materiality comes from the table rows (#42: material flag vs a missed fills bar)', () => {
+    const a = eiAnalysis();
+    const rows = materialityRows(a, a.bars ?? null);
+    const v = materialityVerdict(rows, a.material);
+    expect(v.material).toBe(false);
+    expect(v.fromTable).toBe(true);
+    expect(v.missed.map((r) => r.key)).toEqual(['fills']);
+    expect(v.disagrees).toBe(true);
+    const met = materialityRows({ ...a, comparableFills: 40 }, a.bars ?? null);
+    expect(materialityVerdict(met, true)).toMatchObject({ material: true, disagrees: false });
+    expect(materialityVerdict(met, false)).toMatchObject({ material: true, disagrees: true });
+    // no bars recorded: the table cannot judge; the engine's flag is shown as the engine's
+    const none = materialityRows(a, null);
+    expect(materialityVerdict(none, true)).toMatchObject({ material: true, fromTable: false });
   });
 
   it('materiality: excess, comparable fills and sessions against the bars THAT analysis used, with their source', () => {

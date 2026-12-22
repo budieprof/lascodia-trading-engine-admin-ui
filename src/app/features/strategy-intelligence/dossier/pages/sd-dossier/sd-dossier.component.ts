@@ -50,6 +50,7 @@ import {
   asOfParams,
   canProposeFrom,
   claimCounts,
+  countText,
   eligibilityOf,
   envelopeOf,
   excerpt,
@@ -380,6 +381,9 @@ import type {
                               [label]="usable(a) ? 'Usable' : 'Not usable'"
                               size="sm"
                             />
+                            <span class="sd-sub" [attr.data-testid]="'sd-adm-evidence-' + a.id">{{
+                              evidenceOf(a)
+                            }}</span>
                           </td>
                           <td class="num">{{ gapsOf(a) }}</td>
                         </tr>
@@ -956,6 +960,12 @@ export class SdDossierPageComponent implements OnInit {
   }
   usable(a: StrategyAdmission): boolean {
     return !!envelopeOf(a)?.usable;
+  }
+  /** The envelope's evidence-trade count; unknown reads unknown, never 0 (release fix). */
+  evidenceOf(a: StrategyAdmission): string {
+    const e = envelopeOf(a);
+    if (!e) return 'no envelope recorded';
+    return countText(e.evidenceTrades, 'evidence trades', 'the envelope does not record how many trades it rests on');
   }
   gapsOf(a: StrategyAdmission): string {
     return num(stringsOf(a.evidenceGaps).length);

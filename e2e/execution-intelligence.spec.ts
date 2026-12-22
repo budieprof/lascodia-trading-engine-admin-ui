@@ -41,6 +41,23 @@ test('status: switches, backlog and limitations; smx.admin runs the pass after t
   expect(eiSent(engine, 'POST', '/admin/analyse')).toHaveLength(1);
 });
 
+test('while the module is off "Run the pass" is disabled with the reason; nothing is sent', async ({
+  page,
+}) => {
+  const engine = await mockExecutionEngine(page, {
+    extra: (c) =>
+      c.method === 'GET' && c.path === '/status'
+        ? { json: ok(eiStatus({ enabled: false, source: 'default' })) }
+        : undefined,
+  });
+  await open(page, '');
+  await expect(page.getByTestId('ei-st-analyse-start')).toBeDisabled();
+  await expect(page.getByTestId('ei-st-analyse-off')).toContainText(
+    'off for the organisation (default)',
+  );
+  expect(eiSent(engine, 'POST', '/admin/analyse')).toHaveLength(0);
+});
+
 test('without smx.admin the pass control is shown disabled with the key it needs', async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await signIn(page, ['smx.admin']);
@@ -102,6 +119,12 @@ test('strategy decomposition: exact sum, materiality bars, hypothetical rates, t
   await expect(page.getByTestId('ei-dec-reconciliation')).toContainText('add up exactly');
   await expect(page.getByTestId('ei-dec-mat-sessions')).toContainText('≥ 5 (platform setting)');
   await expect(page.getByTestId('ei-dec-mat-fills')).toContainText('≥ 40 (your organisation)');
+  // #42: the headline is derived from the same rows — 34 comparable fills against ≥ 40 is not material
+  await expect(page.getByTestId('ei-dec-material')).toContainText('not material on these bars');
+  await expect(page.getByTestId('ei-dec-verdict-source')).toContainText(
+    'comparable fills 34 against ≥ 40',
+  );
+  await expect(page.getByTestId('ei-dec-verdict-disagrees')).toBeVisible();
   await expect(page.getByTestId('ei-dec-rate-Rejection')).toContainText('hypothetical');
   await expect(page.getByTestId('ei-sg-health-61')).toContainText('execution deterioration');
   // the headline is reconciled with the evidence (release fix): which bar decided, and the engine floor

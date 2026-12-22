@@ -361,7 +361,15 @@ const PAGE = 50;
                       <td><rk-chip [state]="timing$(e.timingClass)" size="sm" /></td>
                       <td><rk-chip [state]="predictor$(e.predictorStatus)" size="sm" /></td>
                       <td><rk-chip [state]="parity$(e.servingParity)" size="sm" /></td>
-                      <td class="num">
+                      <td
+                        class="num"
+                        [attr.data-testid]="'fc-ent-eq-' + e.id"
+                        [attr.title]="
+                          e.equivalents > 0
+                            ? null
+                            : 'The engine sends 0 for a feature never scanned too: open the feature to see whether a scan ran.'
+                        "
+                      >
                         @if (e.equivalents > 0) {
                           <a
                             [routerLink]="[area, 'equivalences']"

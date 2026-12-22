@@ -68,9 +68,13 @@ describe('PiCommissionPageComponent', () => {
     expect(t.q('pi-cm-first-test-buckets')!.textContent).toContain('not recorded');
     expect(t.q('pi-cm-first-test')!.textContent).not.toContain(' 0 ');
     expect(t.q('pi-cm-fc-tokens')!.textContent).toContain('tokens: not recorded');
+    // The release fix's "change probability not recorded", pointed at the redesign's fact cell.
     expect(t.q('pi-cm-fc-change')!.textContent).toContain('not recorded');
     expect(t.q('pi-cm-forecast')!.textContent).not.toContain('undefined');
     expect(t.q('pi-cm-forecast')!.textContent).not.toContain('NaN');
+    const f = t.q('pi-cm-forecast')!.textContent!.replace(/\s+/g, ' ');
+    expect(f).toContain('tokens: not recorded');
+    expect(f).not.toContain('undefined');
   });
 
   it('an unavailable pre-registration is shown as such, never fetched another way', async () => {

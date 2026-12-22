@@ -49,6 +49,9 @@ test('dossier: admission versions, reviews with negative knowledge and RI-10 sto
   await page.getByTestId('sd-d-open').click();
   await expect(page).toHaveURL(/\/strategy-intelligence\/dossier\/strategies\/42\?asOf=/);
   await expect(page.getByTestId('sd-adm-backfilled')).toBeVisible();
+  // unknown is unknown, never 0: the backfilled envelope records no evidence-trade count
+  await expect(page.getByTestId('sd-adm-evidence-300')).toContainText('evidence trades unknown');
+  await expect(page.getByTestId('sd-adm-evidence-301')).toContainText('240 evidence trades');
   await expect(page.getByTestId('sd-ret-negative-501')).toContainText('does not precede expansion');
   await expect(page.getByTestId('sd-ret-awaiting-502')).toBeVisible();
   await expect(page.getByTestId('sd-ret-stop-7')).toHaveAttribute(

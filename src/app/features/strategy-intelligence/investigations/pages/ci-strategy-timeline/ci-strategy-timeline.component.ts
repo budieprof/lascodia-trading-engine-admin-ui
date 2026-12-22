@@ -216,6 +216,7 @@ const RECENT = 50;
                 <a
                   [routerLink]="['/strategy-intelligence/dossier/strategies', strategyId()]"
                   [queryParams]="asOfLink()"
+                  data-testid="ci-st-dossier"
                   >Dossier</a
                 >
               </li>
@@ -277,7 +278,9 @@ const RECENT = 50;
               @for (r of state().data?.researchInvestigations ?? []; track r) {
                 <li>
                   <span class="k">RI investigation</span>
-                  <a [routerLink]="['/research-studio/intelligence/investigations', r]"
+                  <a
+                    [routerLink]="['/research-studio/intelligence/investigations', r]"
+                    [queryParams]="asOfLink()"
                     >RI investigation #{{ r }}</a
                   >
                 </li>

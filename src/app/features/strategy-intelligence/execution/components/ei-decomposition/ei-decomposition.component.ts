@@ -11,7 +11,14 @@ import {
 } from '@shared/components/research-kit';
 
 import { pairedComponentsChart, waterfallChart, type WaterfallStep } from '../../model/execution-charts';
-import { barSourceText, materialityRows, pctText, rateRows, reconcile } from '../../model/execution-logic';
+import {
+  barSourceText,
+  materialityRows,
+  materialityVerdict,
+  pctText,
+  rateRows,
+  reconcile,
+} from '../../model/execution-logic';
 import {
   COMPONENT_SLOT,
   ENGINE_FLOOR,
@@ -89,6 +96,11 @@ interface Meter {
         display: flex;
         flex-direction: column;
         gap: 8px;
+      }
+      .disagrees {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--rk-tone-warn, var(--text-secondary));
       }
       .reason {
         margin: 0;
@@ -209,8 +221,9 @@ interface Meter {
         <div class="verdict">
           <p class="chips">
             <span data-testid="ei-dec-class"><rk-chip [state]="cls()" /></span>
-            <rk-chip [state]="materialChip()" />
-            <rk-chip [state]="persistentChip()" />
+            <!-- the headline "material" comes from the SAME rows as the evidence below (materialityVerdict) -->
+            <span data-testid="ei-dec-material"><rk-chip [state]="materialChip()" /></span>
+            <span data-testid="ei-dec-persistent"><rk-chip [state]="persistentChip()" /></span>
             @if (routableChip(); as r) {
               <rk-chip [state]="r" />
             }
@@ -218,6 +231,29 @@ interface Meter {
               <rk-chip kind="fact" key="dominant" [label]="d.dominant" />
             }
           </p>
+          @let v = verdict();
+          @if (!v.fromTable) {
+            <p class="hint" data-testid="ei-dec-verdict-source">
+              Materiality as the engine recorded it: the bars it was judged against were not recorded with this
+              analysis.
+            </p>
+          } @else if (v.missed.length) {
+            <p class="hint" data-testid="ei-dec-verdict-source">
+              Decided by the evidence below:
+              @for (m of v.missed; track m.key; let last = $last) {
+                {{ m.label.toLowerCase() }} {{ m.value }} against {{ m.bar }}{{ last ? '' : ';' }}
+              }
+              — not met.
+            </p>
+          }
+          @if (v.disagrees) {
+            <p class="disagrees" role="note" data-testid="ei-dec-verdict-disagrees">
+              <rk-chip tone="warn" size="sm" label="engine disagrees" />
+              The engine recorded this analysis as {{ d.material ? 'material' : 'not material' }}; on the bars shown
+              with it the evidence says {{ v.material ? 'material' : 'not material' }}. The bars in effect now (and
+              the engine's floors) are on the status page.
+            </p>
+          }
           <p class="reason">{{ d.reason }}</p>
           <ul class="checks" data-testid="ei-dec-verdict-check">
             @for (v of checks(); track v.key) {
@@ -430,9 +466,15 @@ export class EiDecompositionComponent {
   private readonly dark = computed(() => this.theme.theme() === 'dark');
 
   readonly cls = computed<RkState>(() => classState(this.data().classification));
-  readonly materialChip = computed<RkState>(() =>
-    this.data().material ? { tone: 'warn', label: 'material' } : { tone: 'neutral', label: 'not material' },
+  /** The headline verdict from the materiality rows (release fix #42): never "material" above a missed bar. */
+  readonly verdict = computed(() =>
+    materialityVerdict(materialityRows(this.data(), this.data().thresholds), this.data().material),
   );
+  readonly materialChip = computed<RkState>(() => {
+    const v = this.verdict();
+    if (v.material) return { tone: 'warn', label: 'material' };
+    return { tone: 'neutral', label: v.fromTable ? 'not material on these bars' : 'not material' };
+  });
   readonly persistentChip = computed<RkState>(() =>
     this.data().persistent
       ? { tone: 'info', label: 'persistent' }

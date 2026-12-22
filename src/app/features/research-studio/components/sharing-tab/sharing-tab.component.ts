@@ -140,7 +140,10 @@ type ReasonAction =
             You cannot edit, run, fork, release, export beyond those rights, or share it on.
           </p>
         }
-        @if (s.isArchived && role() === 'owner') {
+        @if (role() === 'owner' && readOnly() && readOnlyReason()) {
+          <!-- The page's one write gate names the actual block (archived / read-only share / quarantine). -->
+          <p class="muted small" data-testid="rs-visibility-readonly">{{ readOnlyReason() }}</p>
+        } @else if (s.isArchived && role() === 'owner') {
           <p class="muted small" data-testid="rs-visibility-archived">
             The study is archived: restore it from History before changing who sees it.
           </p>
@@ -638,6 +641,7 @@ export class SharingTabComponent {
     () =>
       this.role() === 'owner' &&
       this.hasShare() &&
+      !this.readOnly() &&
       !this.study()?.quarantineId &&
       !this.study()?.isArchived,
   );
@@ -688,6 +692,9 @@ export class SharingTabComponent {
 
   readonly shareBlocked = computed(() => {
     if (!this.hasShare()) return this.role() === 'owner' ? 'Sharing needs studio.share.' : null;
+    // Release review: the page's one write gate (archived / read-only share / quarantine) names the block first.
+    if (this.role() === 'owner' && this.readOnly() && this.readOnlyReason())
+      return this.readOnlyReason();
     return shareRefusal(this.study(), this.role(), this.policy());
   });
   readonly visibleShares = computed(() => {

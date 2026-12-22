@@ -111,11 +111,19 @@ test('monthly reports: zero admissions is a valid outcome; versions by month; mo
   await expect(page.getByTestId('dq-rep-meta')).toContainText('NOT stored');
   await open(page, '/reports');
   // the list's Month filter is NOT the regeneration target: Regenerate has its own finished-month field
+  // (in the redesign it lives in the dialog — dq-rep-gen-month — and offers finished months only)
   await page.getByTestId('dq-rep-month').fill('2026-10');
   await page.getByTestId('dq-rep-generate').click();
   await page.getByTestId('dq-rep-gen-month').selectOption('2026-11');
   expect(dqSent(engine, 'POST', '/reports/generate')).toHaveLength(0);
-  await page.getByRole('button', { name: 'Regenerate', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Regenerate the report for November 2026 (2026-11)?');
+  // the dialog's own month picker lists every finished month, 2026-10 among them: the TITLE and the consequences
+  // name only the month to be rewritten, never the list filter's
+  await expect(dialog.getByRole('heading')).not.toContainText('2026-10');
+  await expect(dialog.locator('dl.cons')).not.toContainText('2026-10');
+  await expect(dialog.getByTestId('dq-rep-gen-month')).toHaveValue('2026-11');
+  await dialog.getByRole('button', { name: 'Regenerate', exact: true }).click();
   await expect(page.getByTestId('dq-rep-notice')).toContainText('version 3');
   expect(dqSent(engine, 'POST', '/reports/generate')[0].body).toEqual({ month: '2026-11' });
 });

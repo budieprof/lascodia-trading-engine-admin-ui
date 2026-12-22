@@ -298,4 +298,22 @@ describe('DeployTabComponent (W6 candidates → bindings)', () => {
     expect(trialLink.getAttribute('href')).toContain('run=41');
     expect(trialLink.getAttribute('href')).toContain('trial=501');
   });
+
+  it('read-only names the page gate’s ACTUAL block (archived / shared read-only / quarantined), not a permission', async () => {
+    for (const reason of [
+      'The study is archived: restore it from History before changing it.',
+      'This study is shared with you read-only: only its owner (or a full share) can change it.',
+      'The study is quarantined for review: nothing can be changed until a research manager clears it.',
+    ]) {
+      TestBed.resetTestingModule();
+      setup({ readOnly: true });
+      fixture.componentRef.setInput('readOnlyReason', reason);
+      req('/bindings').flush(ok([]));
+      await render();
+      expect(q('rs-deploy-readonly')!.textContent).toContain(reason);
+      expect(q('rs-candidate-freeze-501')).toBeNull();
+      // the permission sentence is not shown while the study state is the block
+      expect(el.textContent).not.toContain('needs the studio.release permission');
+    }
+  });
 });

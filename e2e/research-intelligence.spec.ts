@@ -133,6 +133,9 @@ test('mandate: budgets spent vs remaining; revoking needs a reason and the typed
     .first()
     .click();
   const dialog = page.getByTestId('rs-reason-dialog');
+  // Focus starts on the safe button, and nothing is reported wrong before anything is typed.
+  await expect(dialog.getByTestId('rs-reason-cancel')).toBeFocused();
+  await expect(dialog).not.toContainText('Type REVOKE to confirm.');
   await dialog.getByTestId('rs-reason').fill('The question was answered elsewhere');
   await expect(dialog.getByTestId('rs-reason-confirm')).toBeDisabled();
   await dialog.getByTestId('typed-confirm').fill('REVOKE');
@@ -142,6 +145,57 @@ test('mandate: budgets spent vs remaining; revoking needs a reason and the typed
     expectedVersion: 4,
     reason: 'The question was answered elsewhere',
   });
+});
+
+test('mandate: pausing needs a reason and the typed word PAUSE', async ({ page }) => {
+  const engine = await mockEngine(page, {
+    extra: (c) =>
+      c.method === 'POST' && c.path === '/mandates/12/pause'
+        ? { json: ok(riMandate({ status: 'Paused', version: 5 }), 'Paused.') }
+        : undefined,
+  });
+  await open(page, '/mandates/12');
+  await page.getByTestId('ri-mandate-pause').click();
+  const dialog = page.getByTestId('rs-reason-dialog');
+  await dialog.getByTestId('rs-reason').fill('Budget review first');
+  await expect(dialog.getByTestId('rs-reason-confirm')).toBeDisabled();
+  await dialog.getByTestId('typed-confirm').fill('PAUSE');
+  await dialog.getByTestId('rs-reason-confirm').click();
+  await expect.poll(() => sent(engine, 'POST', '/mandates/12/pause').length).toBe(1);
+  expect(sent(engine, 'POST', '/mandates/12/pause')[0].body).toEqual({
+    expectedVersion: 4,
+    reason: 'Budget review first',
+  });
+});
+
+test('briefing: "Brief me now" is confirmed first because it spends LLM budget', async ({
+  page,
+}) => {
+  const engine = await mockEngine(page, {
+    extra: (c) =>
+      c.method === 'POST' && c.path === '/briefings/request'
+        ? {
+            json: ok(
+              riBriefing({
+                id: 16,
+                kind: 'OnDemand',
+                status: 'Requested',
+                sections: [],
+                itemCount: 0,
+                narrative: null,
+              }),
+            ),
+          }
+        : undefined,
+  });
+  await open(page, '');
+  await page.getByTestId('ri-briefing-request').click();
+  const dialog = page.getByRole('dialog', { name: 'Build a briefing now?' });
+  await expect(dialog).toContainText('spends LLM budget');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  expect(sent(engine, 'POST', '/briefings/request')).toHaveLength(0);
+  await dialog.getByRole('button', { name: 'Brief me now' }).click();
+  await expect.poll(() => sent(engine, 'POST', '/briefings/request').length).toBe(1);
 });
 
 test('agent activity: runs → steps → actions; untrusted text is marked; a run is stopped with a reason', async ({
@@ -168,6 +222,9 @@ test('agent activity: runs → steps → actions; untrusted text is marked; a ru
   );
   await expect(page.getByTestId('ri-agent-run-flags-1')).toBeVisible();
   await page.getByTestId('ri-agent-run-stop').click();
+  // The same 5-character minimum as every other RI dialog.
+  await page.getByTestId('rs-reason').fill('stop');
+  await expect(page.getByTestId('rs-reason-confirm')).toBeDisabled();
   await confirmWithReason(page, 'Runaway loop suspected');
   await expect.poll(() => sent(engine, 'POST', '/agent-runs/77/stop').length).toBe(1);
   expect(sent(engine, 'POST', '/agent-runs/77/stop')[0].body).toEqual({

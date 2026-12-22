@@ -16,7 +16,6 @@ import {
   filterEntries,
   refKnown,
   refLabel,
-  refQuery,
   refRoute,
 } from '../../model/investigation-logic';
 import type { StrategyTimeline } from '../../types/investigation.types';
@@ -99,6 +98,14 @@ const AREA_SLOTS = rkAssignSlots([...TIMELINE_AREAS]);
       }
       .reset {
         min-height: 24px;
+      }
+      .ri-link {
+        text-decoration: none;
+      }
+      .ri-link:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: 2px;
+        border-radius: 999px;
       }
       .asof {
         font-size: 11.5px;
@@ -284,11 +291,13 @@ const AREA_SLOTS = rkAssignSlots([...TIMELINE_AREAS]);
       <p class="stitched" data-testid="ci-tl-stitched">
         <span class="k">Research investigations stitched in</span>
         @for (r of t.researchInvestigations; track r) {
-          <rk-chip
-            kind="fact"
-            [label]="'RI investigation #' + r"
-            [route]="['/research-studio/intelligence/investigations', r]"
-          />
+          <a
+            class="ri-link"
+            [routerLink]="['/research-studio/intelligence/investigations', r]"
+            [queryParams]="asOfParams()"
+            [attr.aria-label]="'RI investigation #' + r"
+            ><rk-chip kind="fact" [label]="'RI investigation #' + r"
+          /></a>
         }
       </p>
     }
@@ -310,7 +319,7 @@ const AREA_SLOTS = rkAssignSlots([...TIMELINE_AREAS]);
             <div>
               <div class="line">
                 @if (route(e.ref); as link) {
-                  <a class="title" [routerLink]="link" [queryParams]="query(e.ref)">{{
+                  <a class="title" [routerLink]="link" [queryParams]="asOfParams()">{{
                     e.summary
                   }}</a>
                 } @else {
@@ -333,7 +342,7 @@ const AREA_SLOTS = rkAssignSlots([...TIMELINE_AREAS]);
                 <p class="detail">
                   <span class="k">Concerns</span>
                   @if (route(e.concerns); as c) {
-                    <a [routerLink]="c" [queryParams]="query(e.concerns)">{{ label(e.concerns) }}</a>
+                    <a [routerLink]="c" [queryParams]="asOfParams()">{{ label(e.concerns) }}</a>
                   } @else {
                     <code>{{ e.concerns }}</code>
                   }
@@ -343,7 +352,7 @@ const AREA_SLOTS = rkAssignSlots([...TIMELINE_AREAS]);
                 <p class="corrected">
                   <span aria-hidden="true">▲ </span>Later corrected by
                   @if (route(e.correctedBy); as c) {
-                    <a [routerLink]="c" [queryParams]="query(e.correctedBy)">{{
+                    <a [routerLink]="c" [queryParams]="asOfParams()">{{
                       label(e.correctedBy)
                     }}</a>
                   } @else {
@@ -364,8 +373,15 @@ const AREA_SLOTS = rkAssignSlots([...TIMELINE_AREAS]);
 })
 export class CiTimelineComponent {
   readonly timeline = input.required<StrategyTimeline>();
-  /** The page's as-of (from `?asOf`), carried on links into SMX pages that read it. */
+  /**
+   * The as-of the timeline was read at (ISO UTC, from the page's `?asOf`): EVERY link out of the timeline keeps it, so a
+   * record opens as it stood then; none without one.
+   */
   readonly asOf = input<string | null>(null);
+  readonly asOfParams = computed(() => {
+    const a = this.asOf();
+    return a ? { asOf: a } : {};
+  });
   readonly selected = signal<string[]>([]);
   readonly areaText = areaText;
   readonly route = refRoute;
@@ -385,10 +401,6 @@ export class CiTimelineComponent {
 
   kindText(kind: string): string {
     return kind ? spaced(kind) : 'record';
-  }
-
-  query(ref: string): Record<string, string> | null {
-    return refQuery(ref, this.asOf());
   }
 
   /** The area's series colour (an area past the eighth shares the last slot; the name is always written beside it). */

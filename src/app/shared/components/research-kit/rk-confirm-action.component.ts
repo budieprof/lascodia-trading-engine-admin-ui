@@ -26,6 +26,7 @@ import { typedMatches } from '../typed-confirm/typed-matches';
       [class.btn-danger]="variant() === 'destructive'"
       [disabled]="disabled() || busy()"
       [attr.data-testid]="testId()"
+      [attr.aria-describedby]="describedBy()"
       (click)="open.set(true)"
     >
       {{ busy() ? busyLabel() : label() }}
@@ -112,6 +113,8 @@ export class RkConfirmActionComponent {
   readonly busyLabel = input('Working…');
   readonly disabled = input(false);
   readonly testId = input<string | null>(null);
+  /** Id of the element that says why the button is disabled (or anything else describing it); null = none. */
+  readonly describedBy = input<string | null>(null);
   readonly confirmed = output<void>();
 
   readonly open = signal(false);

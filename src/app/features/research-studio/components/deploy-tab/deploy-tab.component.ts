@@ -93,18 +93,20 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
         <a routerLink="/research-studio/bindings">Open the bindings page</a>.
       </p>
       @if (readOnly()) {
-        <p class="banner banner--info" role="status">
-          {{
-            readOnlyReason() ||
-              'Read-only here (a shared, quarantined or archived study): candidates and qualification are not offered.'
-          }}
+        <p class="banner banner--info" role="status" data-testid="rs-deploy-readonly">
+          @if (readOnlyReason()) {
+            {{ readOnlyReason() }} Candidates and qualification are not offered.
+          } @else {
+            Read-only here (a shared, quarantined or archived study): candidates and qualification
+            are not offered.
+          }
         </p>
       }
     </section>
 
     <section class="panel" aria-labelledby="rs-dt-trials">
       <h3 id="rs-dt-trials">Releasable trials</h3>
-      @if (!canRelease()) {
+      @if (!readOnly() && !canRelease()) {
         <p class="muted small">Freezing a candidate needs the studio.release permission.</p>
       }
       <p class="muted small" data-testid="rs-deploy-xref">
@@ -382,7 +384,10 @@ export class DeployTabComponent {
   readonly trial = input<ResearchStudyTrial | null>(null);
   readonly caps = input<StudioCapabilities | null>(null);
   readonly featureOutputs = input<readonly string[]>([]);
-  /** The study's own block in words (archived / shared read-only / quarantined); empty when it is open to writes. */
+  /**
+   * The study's own block in words (archived / shared read-only / quarantined), in the editor's words —
+   * `model/write-gate.ts`; empty when it is open to writes.
+   */
   readonly readOnlyReason = input<string>('');
   /**
    * The trial ledger's read state (the page's `ledgerState`). Null = not bound: the trials are taken as read. While it

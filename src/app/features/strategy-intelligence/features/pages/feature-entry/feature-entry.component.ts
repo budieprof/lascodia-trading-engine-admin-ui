@@ -54,6 +54,7 @@ import {
   equivalentsText,
   evaluationBody,
   evaluationKeyPrefix,
+  evaluationIntent,
   evaluationOutcome,
   evaluationProblems,
   evaluationResultOf,
@@ -73,6 +74,7 @@ import {
   valueText,
   windowsImprovedText,
   type EvaluationDraft,
+  type EvaluationIntent,
   type EvaluationOutcome,
 } from '../../model/feature-logic';
 import { FeatureActivityService } from '../../services/feature-activity.service';
@@ -522,8 +524,8 @@ interface EvidenceRow {
         >
           @if (s.timingClass === 'Diagnostic') {
             <p class="note note--warn" role="note" data-testid="fc-e-diagnostic-note">
-              This feature is a diagnostic: the engine refuses to evaluate it as a predictor (FR-X12).
-              Evaluate its predictor variant instead.
+              No evaluation can be queued: this feature is a diagnostic and the engine refuses to evaluate it
+              as a predictor (FR-X12). Evaluate its predictor variant instead.
               @if (d.counterpartFeatureKey) {
                 <a
                   [routerLink]="[area, 'entries']"
@@ -982,8 +984,8 @@ export class FeatureEntryPageComponent implements OnInit {
   readonly evalProblems = signal<string[]>([]);
   readonly notice = signal<EvaluationOutcome | null>(null);
   draft: EvaluationDraft = emptyEvaluation();
-  /** The pick the current idempotency key was first sent for: a different pick gets a fresh key. */
-  private keyFor: string | null = null;
+  /** The queueing intent in flight or last refused/failed: its key is reused until the body changes or it succeeds. */
+  private intent: EvaluationIntent | null = null;
   revisionSearch = '';
   readonly revisions = signal<PanelState<PagedData<FeatureEvaluableRevision>>>(IDLE);
 
@@ -1352,12 +1354,10 @@ export class FeatureEntryPageComponent implements OnInit {
     });
   }
 
-  /** Open the queue form: a fresh draft and ONE idempotency key for this opening (kept across retries of the same pick). */
+  /** Open the queue form with a fresh draft; the idempotency key belongs to the queueing intent (see `start`). */
   openComposer(): void {
     if (this.queueBlocked()) return;
     this.draft = emptyEvaluation();
-    this.draft.idempotencyKey = idempotencyKey(evaluationKeyPrefix(this.id()));
-    this.keyFor = null;
     this.baselinePick.set([]);
     this.evalProblems.set([]);
     this.studyOnly.set(this.studyId() !== null);
@@ -1402,29 +1402,26 @@ export class FeatureEntryPageComponent implements OnInit {
     if (!p.length) this.confirming.set(true);
   }
 
-  /** What the key protects: the same pick re-sent (a retry) keeps it; a different pick gets a new one. */
-  private pickSignature(): string {
-    const d = this.draft;
-    return JSON.stringify([d.revisionId, d.symbol.trim().toUpperCase(), d.windows, d.baseline]);
-  }
-
   start(): void {
-    const sig = this.pickSignature();
-    if (this.keyFor !== null && this.keyFor !== sig)
-      this.draft.idempotencyKey = idempotencyKey(evaluationKeyPrefix(this.id()));
-    this.keyFor = sig;
+    if (this.busy()) return;
+    const body = evaluationBody(this.id(), this.draft);
+    // one key per intent: a double click or a retry of the same pick charges once; an edited pick is a new intent
+    this.intent = evaluationIntent(this.intent, body, () =>
+      idempotencyKey(evaluationKeyPrefix(this.id())),
+    );
     this.busy.set(true);
-    this.api.requestEvaluation(evaluationBody(this.id(), this.draft)).subscribe({
+    this.api.requestEvaluation({ ...body, idempotencyKey: this.intent.key }).subscribe({
       next: (r) => {
         this.busy.set(false);
         this.confirming.set(false);
         const outcome = evaluationOutcome(r);
         this.notice.set(outcome);
-        // queued, or refused and stored as Refused: a record exists — the next request is a new one
+        // a success: the intent is spent, so a deliberate repeat is a new one (a refusal or failure keeps its key)
+        if (r?.status) this.intent = null;
+        // queued, or refused and stored as Refused: a record exists — the form closes and starts afresh
         if (r?.status || outcome.evaluationId) {
           this.composerOpen.set(false);
           this.draft = emptyEvaluation();
-          this.keyFor = null;
         }
         if (outcome.evaluationId) this.load(true);
       },

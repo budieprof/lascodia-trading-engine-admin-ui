@@ -150,6 +150,7 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
       baseline: null,
       symbol: null,
       windows: null,
+      // one key per intent (the engine is idempotent by it): a double click charges the 2 trials once
       idempotencyKey: expect.stringMatching(/^console:feature-eval:e41:/),
     });
     expect(post.request.body.idempotencyKey.length).toBeLessThanOrEqual(120);
@@ -162,21 +163,25 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
     expect(s!.q('fc-e-eval-form')).toBeNull();
   });
 
-  it('a diagnostic feature: the queue action is not offered, with the reason and the predictor variant', async () => {
+  it('a diagnostic feature: the engine refuses it, so the queue action is not offered and nothing is sent', async () => {
     open('44', ['smx.read', 'smx.manage']);
     s!.http.expectOne(`${FC_URL}/entries/44`).flush(ok(fcDiagnosticEntry()));
     await s!.render();
+    expect(s!.q('fc-e-diagnostic-note')!.textContent).toContain('No evaluation can be queued');
     expect(s!.q('fc-e-diagnostic-note')!.textContent).toContain(
       'refuses to evaluate it as a predictor',
     );
     expect(s!.q('fc-e-predictor')!.textContent).toContain('not applicable');
     expect((s!.q('fc-e-eval-open') as HTMLButtonElement).disabled).toBe(true);
     expect(s!.q('fc-e-eval-reason')!.textContent).toContain('never evaluated as a predictor');
-    // no picker read, no form
+    // no picker read, no form, nothing sent
     expect(s!.q('fc-e-eval-form')).toBeNull();
+    expect(s!.q('fc-e-eval-start')).toBeNull();
+    s!.http.expectNone((r) => r.url.startsWith(`${FC_URL}/revisions`));
+    s!.http.expectNone((r) => r.method === 'POST');
   });
 
-  it('the engine’s typed refusal is shown in its own words and links the stored Refused evaluation', async () => {
+  it('a diagnosticCandidate refusal (reclassified since the read) is shown in the engine’s words and links the stored Refused evaluation', async () => {
     open('41', ['smx.read', 'smx.manage']);
     s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
     await s!.render();
@@ -206,6 +211,52 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
     expect(n.querySelector('a')!.getAttribute('href')).toBe(
       '/strategy-intelligence/features/evaluations/84',
     );
+  });
+
+  it('the idempotency key: reused on a retry of the same pick, new after an edit and after a success', async () => {
+    open('41', ['smx.read', 'smx.manage']);
+    s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
+    await s!.render();
+    await openComposer();
+    const queue = async () => {
+      s!.q('fc-e-eval-start')!.click();
+      await s!.render();
+      dialogButton('Queue evaluation').click();
+      await s!.render();
+      return s!.http.expectOne((r) => r.method === 'POST');
+    };
+    typeInto(s!.q('fc-e-eval-rev'), '3');
+    await s!.render();
+    const a = await queue();
+    const k1 = (a.request.body as { idempotencyKey: string }).idempotencyKey;
+    a.flush({}, { status: 503, statusText: 'Service Unavailable' });
+    await s!.render();
+    // retry of the same intent: the same key (the engine answers the evaluation it stored, never charges twice)
+    const b = await queue();
+    expect((b.request.body as { idempotencyKey: string }).idempotencyKey).toBe(k1);
+    b.flush(refused('The feature catalogue is off for this organisation.', '-11'));
+    await s!.render();
+    // an edited pick is a new intent
+    typeInto(s!.q('fc-e-eval-windows'), '6');
+    await s!.render();
+    const c = await queue();
+    const k2 = (c.request.body as { idempotencyKey: string }).idempotencyKey;
+    expect(k2).not.toBe(k1);
+    c.flush(ok(85, 'Evaluation Queued'));
+    await s!.render();
+    s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
+    await s!.render();
+    // after a success the form closed; the same pick again is a deliberate new evaluation: a new key
+    expect(s!.q('fc-e-eval-form')).toBeNull();
+    await openComposer();
+    typeInto(s!.q('fc-e-eval-rev'), '3');
+    typeInto(s!.q('fc-e-eval-windows'), '6');
+    await s!.render();
+    const d = await queue();
+    expect((d.request.body as { idempotencyKey: string }).idempotencyKey).not.toBe(k2);
+    d.flush(ok(86, 'Evaluation Queued'));
+    await s!.render();
+    s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
   });
 
   it('-11 and a 400 with field errors are shown, not swallowed; a retry of the same pick keeps its key', async () => {

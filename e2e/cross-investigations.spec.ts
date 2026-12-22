@@ -109,6 +109,37 @@ test('as-of lives in the URL: it survives opening another strategy and rides on 
     .toBe(true);
 });
 
+test('the strategy timeline keeps its as-of: on every row link, and when another strategy is opened', async ({
+  page,
+}) => {
+  const engine = await mockInvestigationEngine(page);
+  const AT = '2026-12-15T09:00:00.000Z';
+  await open(page, `/strategies/1209?asOf=${encodeURIComponent(AT)}`);
+  await expect(page.getByTestId('ci-tl-entries')).toBeVisible();
+  await expect
+    .poll(() =>
+      ciSent(engine, 'GET', '/strategies/1209/timeline').some((c) => c.query.get('asOf') === AT),
+    )
+    .toBe(true);
+  await expect(page.getByTestId('ci-st-asof')).toHaveValue('2026-12-15T09:00');
+  // every link in the view carries the as-of
+  const links = page.getByTestId('ci-tl-entries').locator('a[href]');
+  expect(await links.count()).toBeGreaterThan(0);
+  for (const href of await links.evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? '')))
+    expect(href, href).toContain(`asOf=${AT}`);
+  await expect(page.getByTestId('ci-st-dossier')).toHaveAttribute('href', /asOf=/);
+  await expect(page.getByTestId('ci-st-investigations')).toHaveAttribute('href', /asOf=/);
+  // opening another strategy keeps the as-of (in the URL and in the request)
+  await page.getByTestId('ci-st-strategy').fill('1208');
+  await page.getByTestId('ci-st-open').click();
+  await expect(page).toHaveURL(/\/investigations\/strategies\/1208\?asOf=/);
+  await expect
+    .poll(() =>
+      ciSent(engine, 'GET', '/strategies/1208/timeline').some((c) => c.query.get('asOf') === AT),
+    )
+    .toBe(true);
+});
+
 test('smx.manage asks a question typed INVESTIGATE; the stored decision answers the same inputs; refusals in the engine words', async ({
   page,
 }) => {

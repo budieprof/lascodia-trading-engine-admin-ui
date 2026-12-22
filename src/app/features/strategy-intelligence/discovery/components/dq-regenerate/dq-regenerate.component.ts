@@ -55,7 +55,7 @@ export interface DqNotice {
     </span>
     <app-confirm-dialog
       [open]="open()"
-      [title]="'Regenerate the ' + monthName(month()) + ' report?'"
+      [title]="'Regenerate the report for ' + monthName(month()) + ' (' + month() + ')?'"
       message="Rebuilds a finished month's report from the stored ledgers and writes a new version only when the content changed."
       confirmLabel="Regenerate"
       [confirmDisabled]="!month()"

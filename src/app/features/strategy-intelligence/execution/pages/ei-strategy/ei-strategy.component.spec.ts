@@ -82,6 +82,43 @@ describe('EiStrategyPageComponent (decomposition + health input; ids ei-sg-*)', 
     await s.render();
   });
 
+  it('#42: the headline never contradicts the evidence table — 34 comparable fills against ≥ 40 is not material', async () => {
+    s = await setupPiAsync(
+      EiStrategyPageComponent,
+      { permissions: ['smx.read'], query: { strategyId: '42', symbol: 'EURUSD' } },
+      KIT_CHARTS,
+    );
+    s.http.expectOne(isDec(42)).flush(ok(eiAnalysis()));
+    s.http.expectOne(`${EI_URL}/strategies/42/health-input`).flush(ok([eiHealthInput()]));
+    await s.render();
+    // the evidence (meters, kit markup): fills bar NOT met
+    expect(s.q('ei-dec-mat-fills')!.textContent).toContain('Not met');
+    // the headline comes from the same rows: no "material" chip above a missed bar
+    expect(s.q('ei-dec-material')!.textContent).toContain('not material on these bars');
+    expect(s.q('ei-dec-verdict-source')!.textContent).toContain('comparable fills 34 against ≥ 40');
+    // the engine's recorded flag (material: true) is not hidden — the disagreement is said
+    expect(s.q('ei-dec-verdict-disagrees')!.textContent).toContain(
+      'recorded this analysis as material',
+    );
+  });
+
+  it('#42 with every bar met: material in the headline and the table alike, no disagreement', async () => {
+    s = await setupPiAsync(
+      EiStrategyPageComponent,
+      { permissions: ['smx.read'], query: { strategyId: '42', symbol: 'EURUSD' } },
+      KIT_CHARTS,
+    );
+    s.http.expectOne(isDec(42)).flush(ok(eiAnalysis({ comparableFills: 45 })));
+    s.http.expectOne(`${EI_URL}/strategies/42/health-input`).flush(ok([]));
+    await s.render();
+    const fills = s.q('ei-dec-mat-fills')!.textContent!;
+    expect(fills).toContain('Met');
+    expect(fills).not.toContain('Not met');
+    // the chip's visible word (rk-chip also carries a glyph and a screen-reader tone word)
+    expect(s.q('ei-dec-material')!.querySelector('.v')!.textContent!.trim()).toBe('material');
+    expect(s.q('ei-dec-verdict-disagrees')).toBeNull();
+  });
+
   it('a strategy outside the organisation (-14) reads hidden; the health input is its own panel', async () => {
     s = await setupPiAsync(
       EiStrategyPageComponent,

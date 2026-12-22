@@ -12,7 +12,7 @@ import {
 
 import { DiscoveryReportsPageComponent } from './discovery-reports.component';
 import { DqRegenerateComponent } from '../../components/dq-regenerate/dq-regenerate.component';
-import { finishedMonths } from '../../model/discovery-view';
+import { finishedMonths, monthName } from '../../model/discovery-view';
 import { DQ_URL, dqReportSummary } from '../../testing/discovery-fixtures';
 
 const isList = (r: { url: string }) => r.url.startsWith(`${DQ_URL}/reports/list`);
@@ -65,13 +65,26 @@ describe('DiscoveryReportsPageComponent', () => {
     const current = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
     expect(g.months).not.toContain(current);
     expect(g.months[0]).toBe(finishedMonths()[0]);
+    // a valid list filter (another finished month) is still not the month regenerated
+    const filter = g.months[2];
+    page.month = filter;
     (s.q('dq-rep-generate') as HTMLButtonElement).click();
     await s.render();
     expect(g.open()).toBe(true);
-    // the dialog's month is its own (the filter still says 2026-1)
+    // the dialog's month is its own (the filter says another month)
     expect(g.month()).toBe(g.months[0]);
     const target = g.months[1];
     g.month.set(target);
+    await s.render();
+    // the confirmation names the month in words and as sent (release fix), never the filter's month
+    const dialog = s.el.ownerDocument.querySelector('.dialog')!;
+    const title = dialog.querySelector('.dialog-title')!.textContent!;
+    expect(title).toContain(`Regenerate the report for ${monthName(target)} (${target})?`);
+    expect(dialog.textContent).toContain(`${monthName(target)} (${target})`);
+    expect(title).not.toContain(filter);
+    expect(dialog.querySelector('.cons')!.textContent).not.toContain(filter);
+    // editing the list filter while the confirmation is open does not change what is sent
+    page.month = g.months[3];
     g.generate();
     const post = s.http.expectOne(`${DQ_URL}/reports/generate`);
     expect(post.request.body).toEqual({ month: target });
@@ -79,7 +92,7 @@ describe('DiscoveryReportsPageComponent', () => {
     s.http.match(isList).forEach((r) => r.flush(ok(paged([]))));
     await s.render();
     expect(g.open()).toBe(false);
-    expect(s.q('dq-rep-notice')!.textContent).toContain('version 3');
+    expect(s.q('dq-rep-notice')!.textContent).toContain(`${target} is at version 3`);
     expect(s.q('dq-rep-notice')!.querySelector('a')!.getAttribute('href')).toContain('/reports/62');
   });
 

@@ -223,4 +223,17 @@ describe('NotebooksTabComponent (W9)', () => {
     expect(q('rs-nb-import-rev-5')!.textContent).toContain('revision 2');
     expect(q('rs-nb-import-rev-5')!.getAttribute('href')).toContain('tab=history');
   });
+
+  it('read-only (archived / shared read-only / quarantined) names the block and offers no model import', async () => {
+    const reason = 'The study is archived: restore it from History before changing it.';
+    setup('studio.read', 'studio.import');
+    fixture.componentRef.setInput('readOnly', true);
+    fixture.componentRef.setInput('readOnlyReason', reason);
+    http.expectOne(`${RS}/studies/7/model-imports`).flush(ok([]));
+    contract();
+    await render();
+    expect(q('rs-nb-readonly')!.textContent).toContain(reason);
+    const submit = q('rs-mi-submit') as HTMLButtonElement | null;
+    expect(submit === null || submit.disabled).toBe(true);
+  });
 });

@@ -43,6 +43,7 @@ describe('PiDecisionsPageComponent (PI-5 list: which decisions changed a live ac
     const applied = s.q('pi-dec-live-42')!.textContent!;
     expect(applied).toContain('Applied to the live account');
     expect(applied).toContain('2026-12-22 09:00 UTC');
+    expect(s.q('pi-dec-live-42')!.querySelector('strong')).not.toBeNull();
     expect(s.q('pi-dec-live-42')!.querySelector('strong.live-chip')).not.toBeNull();
     expect(s.q('pi-dec-row-42')!.classList.contains('live-row')).toBe(true);
     expect(s.q('pi-dec-live-43')!.textContent).toContain('Halted — not applied');
