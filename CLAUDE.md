@@ -566,6 +566,31 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   the typed word `CHANGE` (`app-typed-confirm`); `-409` reloads, `-202-approval` is pending. Specs:
   `testing/pi-testbed.ts` (`setupPiAsync` stubs charts); E2E `e2e/portfolio-intelligence.spec.ts` (mocked engine
   `e2e/support/pi-engine.ts`, fixtures `testing/pi-fixtures.ts`).
+  **PI-3 Author (engine `PortfolioAuthorController`, feat/ri 112c19860; area doc §"PI-3 · Author").** Shell tabs
+  **Policies** (`policies`, `policies/new` — route `portfolio.manage` —, `policies/:id?version=`) and **Stress lab**
+  (`stress-runs`, `stress-runs/:id`); account views `dependencies` and `capacity`. DTOs `types/pi-author.types.ts`
+  (exact shapes; `JsonElement` payloads read defensively), calls `services/pi-author-api.service.ts`, decisions
+  `model/pi-author.ts` (`stressProblems` MIRRORS `StressLaboratory.Validate`; `MEMBER_KEY` / `IDENTIFIER_KEY` mirror
+  `PolicySchema`). Policy workspace: the source TEXT is the truth (textarea, Studio document format); the visual pane
+  (`components/pi-policy-visual`) is built only from the engine's `visual` model and emits `set|unset|add|remove|rename`
+  to `POST policies/visual` (registry sent back as received); the answer is adopted only when `proveRoundTrip` holds
+  (splices replay to the engine's text, undo gives the sent text, `sourceOnlyPreserved`) — never re-serialise. Source-only
+  nodes are read-only with a jump to their span. `POST policies/validate` (debounced, previous cancelled,
+  `againstPolicyId` → "what this change invalidates") feeds diagnostics (code, path, line, column → caret) and the
+  unsafe-rule banner (`unsafeRule`: `policy.forbidden.*`, `policy.input.*`, `policy.window.future`, `policy.bounds.*`).
+  Saves (`expectedVersion`) classify through `saveOutcome`: `-409` opens the conflict panel (both texts, three-way merge
+  via the Studio's `mergeThreeWay`, the choice only changes the editor — never re-sent), `-202-approval` pending; local
+  recovery `lascodia.portfolioIntelligence.policyDraft.<id|new>` via `appStorage`. Every page says saving never changes
+  the live account. Freeze / Retire need a reason and the typed word `FREEZE` / `RETIRE`; Frozen/Retired fork; "Run a
+  comparison from vN" queues `ExplicitAlternatives` with `policyId`/`policyVersion` (idempotency key). Comparisons gain
+  `app-pi-comparison-author` (policy provenance, stale reason, DiagnoseFirst + playbook findings, reproduce →
+  digests). Stress runs: refusals verbatim, freshness gate (only a refusal is stored — a completed run passed), exposure
+  keys derived from the comparison's freshness looks, binding constraint = most refusals in `refusalsByConstraint` with
+  `CONSTRAINT_WHY`. Capacity shows all five reasons and the engine's not-a-score sentence — never add a total or grade.
+  Realtime kinds `policy.saved|statusChanged`, `comparison.invalidated`, `groups.updated`, `capacity.updated`,
+  `stress.queued|completed` map to views `policies|stress|groups|capacity` in `viewsOf`. E2E
+  `e2e/portfolio-intelligence-author.spec.ts` (mock `e2e/support/pi-author-engine.ts`, fixtures
+  `testing/pi-author-fixtures.ts` — a deterministic stand-in for the engine's visual model / splices).
 - **Research Intelligence RI-8 (engine `ResearchIntelligenceJudgmentController`, feat/ri 0e5820bac; area doc §"Decision
   benchmark and experiment understanding").** Tabs Descriptors, Related work, Benchmark, Sealing (`intel.admin`, route
   `research-studio/intelligence/sealing`). DTOs `types/ri-judgment.types.ts`, calls `services/ri-judgment-api.service.ts`,

@@ -6,7 +6,9 @@ import { REMOUNT_ON_PARAM_CHANGE } from '@core/routing/remount-on-param-change.s
 /**
  * Portfolio Intelligence (engine module PI): `/portfolio-intelligence/*`. The area needs `portfolio.read` (route table
  * `portfolio-intelligence`); Admin needs `portfolio.admin`. Writes are gated in the pages (`portfolio.manage`: the
- * optional objective edit and queueing a comparison). Ids are validated by the pages (a non-numeric / non-positive id is
+ * optional objective edit, queueing a comparison, saving / freezing a policy, starting a stress run, reproducing).
+ * PI-3 Author: `policies` (list, `new` — portfolio.manage —, `:id?version=`), `stress-runs` (lab, `:id`) and the account
+ * views `dependencies` / `capacity`. Ids are validated by the pages (a non-numeric / non-positive id is
  * the not-found state with no engine call). Static paths come before `:id` ones.
  */
 export const PI_ROUTES: Routes = [
@@ -27,6 +29,59 @@ export const PI_ROUTES: Routes = [
         canActivate: [canAccessPath('portfolio-intelligence/admin')],
         loadComponent: () =>
           import('./pages/pi-admin/pi-admin.component').then((m) => m.PiAdminPageComponent),
+      },
+      {
+        path: 'policies',
+        canActivate: [canAccessPath('portfolio-intelligence/policies')],
+        children: [
+          {
+            path: '',
+            data: { breadcrumb: 'Policies' },
+            loadComponent: () =>
+              import('./pages/pi-policies/pi-policies.component').then(
+                (m) => m.PiPoliciesPageComponent,
+              ),
+          },
+          {
+            path: 'new',
+            data: { breadcrumb: 'New policy', isNew: true },
+            canActivate: [canAccessPath('portfolio-intelligence/policies/new')],
+            loadComponent: () =>
+              import('./pages/pi-policy-editor/pi-policy-editor.component').then(
+                (m) => m.PiPolicyEditorPageComponent,
+              ),
+          },
+          {
+            path: ':id',
+            data: { breadcrumb: 'Policy', [REMOUNT_ON_PARAM_CHANGE]: true },
+            loadComponent: () =>
+              import('./pages/pi-policy-editor/pi-policy-editor.component').then(
+                (m) => m.PiPolicyEditorPageComponent,
+              ),
+          },
+        ],
+      },
+      {
+        path: 'stress-runs',
+        canActivate: [canAccessPath('portfolio-intelligence/stress-runs')],
+        children: [
+          {
+            path: '',
+            data: { breadcrumb: 'Stress lab' },
+            loadComponent: () =>
+              import('./pages/pi-stress-lab/pi-stress-lab.component').then(
+                (m) => m.PiStressLabPageComponent,
+              ),
+          },
+          {
+            path: ':id',
+            data: { breadcrumb: 'Stress run', [REMOUNT_ON_PARAM_CHANGE]: true },
+            loadComponent: () =>
+              import('./pages/pi-stress-run/pi-stress-run.component').then(
+                (m) => m.PiStressRunPageComponent,
+              ),
+          },
+        ],
       },
       {
         path: 'statistics/:id',
@@ -99,6 +154,22 @@ export const PI_ROUTES: Routes = [
             loadComponent: () =>
               import('./pages/pi-account-comparisons/pi-account-comparisons.component').then(
                 (m) => m.PiAccountComparisonsPageComponent,
+              ),
+          },
+          {
+            path: 'dependencies',
+            data: { breadcrumb: 'Dependencies' },
+            loadComponent: () =>
+              import('./pages/pi-dependencies/pi-dependencies.component').then(
+                (m) => m.PiDependenciesPageComponent,
+              ),
+          },
+          {
+            path: 'capacity',
+            data: { breadcrumb: 'Unused capacity' },
+            loadComponent: () =>
+              import('./pages/pi-capacity/pi-capacity.component').then(
+                (m) => m.PiCapacityPageComponent,
               ),
           },
           {

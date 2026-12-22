@@ -87,6 +87,18 @@ export interface PortfolioComparisonDto {
   elapsedMs: number | null;
   engineVersion: string | null;
   alternatives: PortfolioAlternativeDto[];
+  /** PI-3 (engine feat/ri 112c19860): the policy revision the comparison was saved from (absent on older engines). */
+  policyId?: number | null;
+  policyVersion?: number | null;
+  policyHash?: string | null;
+  /** `pi-result-digest/1` stored at completion (what `POST comparisons/{id}/reproduce` checks). */
+  resultDigest?: string | null;
+  /** Set when a later policy revision changed a stage this result ran on (the result is stale). */
+  invalidatedAtUtc?: string | null;
+  invalidatedByPolicyVersion?: number | null;
+  invalidationReason?: string | null;
+  /** Detail only: the diagnose-before-reallocating report (`DiagnosisReport`) as a JSON string. */
+  diagnosisJson?: string | null;
 }
 
 export interface PortfolioDivergenceDto {
@@ -159,6 +171,9 @@ export interface QueueComparisonRequest {
   purpose?: 'Exploratory' | 'Confirmation';
   objectiveVersion?: number | null;
   idempotencyKey?: string | null;
+  /** PI-3: save the comparison from a policy revision (kind `ExplicitAlternatives`; default its current version). */
+  policyId?: number | null;
+  policyVersion?: number | null;
 }
 
 // ── Parsed JSON payloads (camelCase, nulls omitted → every field optional) ──

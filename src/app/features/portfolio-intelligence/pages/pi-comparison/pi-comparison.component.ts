@@ -15,6 +15,7 @@ import { LOADING } from '@features/research-studio/model/panel-state';
 
 import { PiAlternativesComponent } from '../../components/pi-alternatives/pi-alternatives.component';
 import { PiAttributionComponent } from '../../components/pi-attribution/pi-attribution.component';
+import { PiComparisonAuthorComponent } from '../../components/pi-comparison-author/pi-comparison-author.component';
 import { PiDivergenceComponent } from '../../components/pi-divergence/pi-divergence.component';
 import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
 import {
@@ -56,6 +57,7 @@ export const COMPARISON_POLL_MS = 10_000;
     PiAlternativesComponent,
     PiDivergenceComponent,
     PiAttributionComponent,
+    PiComparisonAuthorComponent,
   ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
   template: `
@@ -144,6 +146,7 @@ export const COMPARISON_POLL_MS = 10_000;
               {{ c.failureReason }}
             </p>
           }
+          <app-pi-comparison-author [comparison]="c" />
           <dl class="kv" data-testid="pi-cmp-facts-list">
             <dt>Entry point</dt>
             <dd>{{ c.entryPoint }}</dd>

@@ -625,7 +625,11 @@ export type PiView =
   | 'costModel'
   | 'reconciliation'
   | 'comparisons'
-  | 'admin';
+  | 'admin'
+  | 'policies'
+  | 'stress'
+  | 'groups'
+  | 'capacity';
 
 export const ALL_PI_VIEWS: PiView[] = [
   'objective',
@@ -635,11 +639,17 @@ export const ALL_PI_VIEWS: PiView[] = [
   'reconciliation',
   'comparisons',
   'admin',
+  'policies',
+  'stress',
+  'groups',
+  'capacity',
 ];
 
 /** The views a `portfolioIntelligenceActivity` kind concerns (unknown kinds refresh everything — safe). */
 export function viewsOf(e: PortfolioActivityEvent): PiView[] {
   const k = e.kind ?? '';
+  // PI-3: a policy revision made a saved comparison stale — both the comparison and the policy's counts move.
+  if (k === 'comparison.invalidated') return ['comparisons', 'policies'];
   if (k.startsWith('comparison.')) return ['comparisons'];
   switch (k) {
     case 'objective.versioned':
@@ -657,6 +667,17 @@ export function viewsOf(e: PortfolioActivityEvent): PiView[] {
     case 'admin.resumed':
       // The kill switch: the admin page re-reads its state (every view re-reads anyway on the next poll).
       return ['admin'];
+    // PI-3 Author kinds (engine feat/ri 112c19860, PI-1's history outbox).
+    case 'policy.saved':
+    case 'policy.statusChanged':
+      return ['policies'];
+    case 'groups.updated':
+      return ['groups'];
+    case 'capacity.updated':
+      return ['capacity'];
+    case 'stress.queued':
+    case 'stress.completed':
+      return ['stress'];
     case 'stream.captureStarted':
       // The organisation's first captured opportunity: coverage changes (history before it is unavailable).
       return ['opportunities', 'reconciliation', 'admin'];

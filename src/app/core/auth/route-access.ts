@@ -128,6 +128,12 @@ export const ROUTE_ACCESS = {
   // portfolio-intelligence/admin/status (portfolio.admin).
   'portfolio-intelligence': rule(P.PortfolioRead),
   'portfolio-intelligence/admin': rule(P.PortfolioAdmin),
+  // PI-3 Author (engine PortfolioAuthorController, feat/ri 112c19860): GET policies / stress-runs/list / groups / capacity
+  // read portfolio.read; a NEW policy can only be saved with portfolio.manage (POST policies), so the editor for one is
+  // gated on it. Saving a revision, freezing, starting a stress run and reproducing are gated in the pages.
+  'portfolio-intelligence/policies': rule(P.PortfolioRead),
+  'portfolio-intelligence/policies/new': rule(P.PortfolioManage),
+  'portfolio-intelligence/stress-runs': rule(P.PortfolioRead),
   'pine-screener': rule(P.AccessAnalyst),
   'strategy-ensemble': rule(P.StrategiesRead),
   'strategy-portfolio': rule(P.AccessOperator),

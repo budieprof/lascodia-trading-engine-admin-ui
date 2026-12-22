@@ -14,6 +14,8 @@ const TABS = [
   { path: 'cost-model', label: 'Cost model' },
   { path: 'reconciliation', label: 'Reconciliation' },
   { path: 'comparisons', label: 'What did it add?' },
+  { path: 'dependencies', label: 'Dependencies' },
+  { path: 'capacity', label: 'Unused capacity' },
 ];
 
 /**

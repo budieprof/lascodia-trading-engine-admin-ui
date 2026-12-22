@@ -16,6 +16,8 @@ interface Tab {
 
 const TABS: Tab[] = [
   { path: '.', label: 'Accounts', exact: true },
+  { path: 'policies', label: 'Policies', permission: Permission.PortfolioRead },
+  { path: 'stress-runs', label: 'Stress lab', permission: Permission.PortfolioRead },
   { path: 'admin', label: 'Admin', permission: Permission.PortfolioAdmin },
 ];
 
