@@ -545,8 +545,12 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   (`accounts/:accountId/{timeline|objective|opportunities|cost-model|reconciliation|comparisons}`, context in
   `PiAccountContext`), `statistics/:id`, `comparisons/:id?view=alternatives|divergence|attribution`, `admin` (status + the
   kill switch: `POST admin/pause|resume` `{ scope: tenant|global, reason }`, reason AND the typed word `PAUSE` / `RESUME`,
-  platform-wide only while acting in House; PROVISIONAL until the engine SHA lands — the switch is "not available yet"
-  until `GET admin/status` reports `paused`, or a write answers a plain 404; `admin.paused` / `admin.resumed` re-read it). DTOs (exact engine shapes, enum NAMES) in `types/pi.types.ts` (PI-1) and
+  platform-wide only while acting in House; engine feat/ri 18c6f1aa8 — an older engine without the switch stays "not
+  available yet" (no `paused` in `GET admin/status`, or a write answers a plain 404); `admin.paused` / `admin.resumed`
+  re-read it). `paused` / `paused*` are the organisation's OWN switch; work is stopped when `paused` OR `globalPaused` —
+  the page leads with the EFFECTIVE state (`pauseSwitch` / `pauseHeadline`, from the engine's `pause {paused, scope}` when
+  sent), and the platform-wide state is shown to every organisation (operated from House). `-409` (the switch changed at
+  the same time) closes the dialog and re-reads; `-403` for global outside House stays in the dialog. DTOs (exact engine shapes, enum NAMES) in `types/pi.types.ts` (PI-1) and
   `types/pi-compare.types.ts` (PI-2 DTOs carry JSON STRINGS — `model/pi-compare.ts` parses them defensively: unparsable =
   unavailable, never guessed); calls in `services/pi-api.service.ts` (`PiApiService`, `PiCompareApiService`), decisions in
   `model/pi-logic.ts` — `objectiveProblems`, `costMismatchLabel`, `canCompareStatistics` MIRROR the engine's

@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { signal } from '@angular/core';
+import type { TestRequest } from '@angular/common/http/testing';
 
 import { AuthService } from '@core/auth/auth.service';
 import { resolveJitResources } from '@shared/testing/jit-resources';
@@ -132,7 +133,106 @@ describe('PiAdminPageComponent (portfolio.admin: status and kill switch)', () =>
     await openWith(piStatus({ paused: false, globalPaused: false }), { providers: [notHouse] });
     expect(s!.q('pi-admin-tenant-toggle')).not.toBeNull();
     expect(s!.q('pi-admin-global-toggle')).toBeNull();
-    expect(s!.q('pi-admin-global-paused')).toBeNull();
+    // the platform-wide STATE is shown to every organisation (read-only outside House)
+    expect(s!.q('pi-admin-global-paused')!.textContent).toContain('operated from House');
+  });
+
+  it('the EFFECTIVE state: a platform-wide pause is shown to every organisation and never as "running"', async () => {
+    // engine contract: `paused` is this organisation's own switch only; `pause` carries the effective state
+    await openWith(
+      piStatus({
+        paused: false,
+        globalPaused: true,
+        globalPausedReason: 'Platform drill',
+        pause: {
+          paused: true,
+          scope: 'global',
+          tenantPaused: false,
+          tenantReason: null,
+          tenantPausedBy: null,
+          tenantPausedAtUtc: null,
+          globalPaused: true,
+          globalReason: 'Platform drill',
+          globalChangedBy: 'person:1',
+          globalChangedAtUtc: '2026-12-22T09:00:00Z',
+        },
+      }),
+      { providers: [notHouse] },
+    );
+    const eff = s!.q('pi-admin-effective')!;
+    expect(eff.textContent).toContain('PAUSED platform-wide');
+    expect(eff.textContent).toContain('Platform drill');
+    expect(eff.className).toContain('bad');
+    expect(s!.q('pi-admin-tenant-paused')!.textContent).toContain('Running');
+    expect(s!.q('pi-admin-global-paused')!.textContent).toContain('PAUSED for every organisation');
+    expect(s!.q('pi-admin-global-note')!.textContent).toContain('stays stopped');
+    expect(s!.q('pi-admin-global-toggle')).toBeNull();
+    teardown(s);
+    s = null;
+    // the same without `pause` (older payload): derived as paused OR globalPaused
+    await openWith(piStatus({ paused: false, globalPaused: true }), { providers: [notHouse] });
+    expect(s!.q('pi-admin-effective')!.textContent).toContain('PAUSED platform-wide');
+    teardown(s);
+    s = null;
+    await openWith(piStatus({ paused: true, globalPaused: false, pausedReason: 'Org incident' }));
+    expect(s!.q('pi-admin-effective')!.textContent).toContain('PAUSED for this organisation');
+    teardown(s);
+    s = null;
+    await openWith();
+    expect(s!.q('pi-admin-effective')!.textContent).toContain('Running');
+  });
+
+  for (const [how, flush] of [
+    [
+      'an envelope',
+      (r: TestRequest) =>
+        r.flush(
+          refused('The switch changed at the same time; read admin/status and retry.', '-409'),
+        ),
+    ],
+    [
+      'HTTP 409',
+      (r: TestRequest) =>
+        r.flush(
+          refused('The switch changed at the same time; read admin/status and retry.', '-409'),
+          { status: 409, statusText: 'Conflict' },
+        ),
+    ],
+  ] as const) {
+    it(`a concurrent change (-409 as ${how}) closes the dialog, says so and re-reads the switch`, async () => {
+      await openWith();
+      s!.q('pi-admin-tenant-toggle')!.click();
+      await s!.render();
+      typeInto(s!.q('rs-reason'), 'Org incident');
+      typeInto(s!.q('typed-confirm'), 'PAUSE');
+      await s!.render();
+      (s!.q('rs-reason-confirm') as HTMLButtonElement).click();
+      await s!.render();
+      flush(s!.http.expectOne(`${PI_URL}/admin/pause`));
+      await s!.render();
+      expect(s!.q('rs-reason-dialog')).toBeNull();
+      expect(s!.q('pi-admin-notice')!.textContent).toContain('changed at the same time');
+      s!.http.expectOne(STATUS).flush(ok(piStatus({ paused: true, pausedReason: 'someone else' })));
+      await s!.render();
+      expect(s!.q('pi-admin-tenant-paused')!.textContent).toContain('PAUSED');
+    });
+  }
+
+  it('-403 for platform-wide outside House (envelope) stays in the dialog with the engine’s words', async () => {
+    await openWith();
+    s!.q('pi-admin-global-toggle')!.click();
+    await s!.render();
+    typeInto(s!.q('rs-reason'), 'Platform incident 42');
+    typeInto(s!.q('typed-confirm'), 'PAUSE');
+    await s!.render();
+    (s!.q('rs-reason-confirm') as HTMLButtonElement).click();
+    await s!.render();
+    s!.http
+      .expectOne(`${PI_URL}/admin/pause`)
+      .flush(refused('The platform-wide pause is operated from House.', '-403'));
+    await s!.render();
+    expect(s!.q('rs-reason-error')!.textContent).toContain('operated from House');
+    expect(s!.q('rs-reason-dialog')).not.toBeNull();
   });
 
   it('a write answering a plain 404 means the route is not served: not available yet, nothing changed', async () => {

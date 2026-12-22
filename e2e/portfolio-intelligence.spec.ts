@@ -206,6 +206,68 @@ test('admin: until the engine has the kill switch it says "not available yet" an
   await expect(page.getByRole('button', { name: /pause|resume/i })).toHaveCount(0);
 });
 
+test('admin: a platform-wide pause is the EFFECTIVE state for every organisation; a concurrent change re-reads the switch', async ({
+  page,
+}) => {
+  let pausedNow = false;
+  const globalPause = {
+    paused: true,
+    scope: 'global' as const,
+    tenantPaused: false,
+    tenantReason: null,
+    tenantPausedBy: null,
+    tenantPausedAtUtc: null,
+    globalPaused: true,
+    globalReason: 'Platform drill',
+    globalChangedBy: 'person:1',
+    globalChangedAtUtc: '2026-12-22T09:00:00Z',
+  };
+  const engine = await mockEngine(page, {
+    extra: (c) => {
+      if (c.method === 'GET' && c.path === '/admin/status')
+        return {
+          json: ok(
+            piStatus({
+              // `paused` is this organisation's OWN switch: off here, yet work is stopped platform-wide
+              paused: pausedNow,
+              pausedReason: pausedNow ? 'someone else' : null,
+              globalPaused: true,
+              globalPausedReason: 'Platform drill',
+              pause: { ...globalPause, tenantPaused: pausedNow },
+            }),
+          ),
+        };
+      if (c.method === 'POST' && c.path === '/admin/pause') {
+        pausedNow = true; // another admin won the race
+        return {
+          json: {
+            status: false,
+            data: null,
+            message: 'The switch changed at the same time; read admin/status and retry.',
+            responseCode: '-409',
+          },
+        };
+      }
+      return undefined;
+    },
+  });
+  await open(page, '/admin');
+  await expect(page.getByTestId('pi-admin-effective')).toContainText('PAUSED platform-wide');
+  await expect(page.getByTestId('pi-admin-effective')).toContainText('Platform drill');
+  await expect(page.getByTestId('pi-admin-tenant-paused')).toContainText('Running');
+  await expect(page.getByTestId('pi-admin-global-note')).toBeVisible();
+  await page.getByTestId('pi-admin-tenant-toggle').click();
+  const dialog = page.getByTestId('rs-reason-dialog');
+  await dialog.getByTestId('rs-reason').fill('Org incident');
+  await dialog.getByTestId('typed-confirm').fill('PAUSE');
+  await dialog.getByTestId('rs-reason-confirm').click();
+  await expect(page.getByTestId('pi-admin-notice')).toContainText('changed at the same time');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('pi-admin-tenant-paused')).toContainText('PAUSED');
+  expect(sent(engine, 'GET', '/admin/status').length).toBeGreaterThanOrEqual(2);
+  expect(await axeViolations(page)).toEqual([]);
+});
+
 test('admin: pausing needs a reason and PAUSE; platform-wide is offered in House; the state follows', async ({
   page,
 }) => {

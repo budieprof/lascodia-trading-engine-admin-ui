@@ -686,7 +686,7 @@ export function positiveId(value: string | null | undefined): number | null {
   return Number.isSafeInteger(n) ? n : null;
 }
 
-// ── Kill switch (PROVISIONAL engine pause / resume) ──
+// ── Kill switch (engine pause / resume, feat/ri 18c6f1aa8) ──
 
 export const PAUSE_CONFIRM_WORD = 'PAUSE';
 export const RESUME_CONFIRM_WORD = 'RESUME';
@@ -694,16 +694,48 @@ export const RESUME_CONFIRM_WORD = 'RESUME';
 export interface PauseSwitch {
   /** The engine reports a paused state, so it has the switch. */
   available: boolean;
+  /** The EFFECTIVE state: work is stopped (this organisation's switch OR the platform-wide one). */
+  paused: boolean;
+  /** Why it is stopped: `global` wins over `tenant`; null while running. */
+  scope: 'tenant' | 'global' | null;
+  /** This organisation's own switch. */
   tenantPaused: boolean;
+  /** The platform-wide switch. */
   globalPaused: boolean;
 }
 
-/** Whether this engine has the pause switch (it sends `paused`) and its state. */
+/**
+ * Whether this engine has the pause switch (it sends `paused`) and its EFFECTIVE state. The engine's `paused` is the
+ * organisation's own switch only; work stops when it OR `globalPaused` is on. `pause` (the effective state with its scope)
+ * is authoritative when sent; without it the same rule is applied here — a platform-wide pause is never shown as running.
+ */
 export function pauseSwitch(s: PortfolioIntelligenceStatusDto | null | undefined): PauseSwitch {
-  const available = !!s && typeof s.paused === 'boolean';
+  const available = !!s && (typeof s.paused === 'boolean' || !!s.pause);
+  if (!available)
+    return {
+      available: false,
+      paused: false,
+      scope: null,
+      tenantPaused: false,
+      globalPaused: false,
+    };
+  const p = s!.pause;
+  const tenantPaused = p ? p.tenantPaused === true : s!.paused === true;
+  const globalPaused = p ? p.globalPaused === true : s!.globalPaused === true;
+  const scope: PauseSwitch['scope'] = globalPaused ? 'global' : tenantPaused ? 'tenant' : null;
   return {
-    available,
-    tenantPaused: available && s!.paused === true,
-    globalPaused: available && s!.globalPaused === true,
+    available: true,
+    paused: p ? p.paused === true || scope !== null : scope !== null,
+    scope: p?.scope ?? scope,
+    tenantPaused,
+    globalPaused,
   };
+}
+
+/** The effective state in words, for every organisation (a platform-wide pause is visible to all). */
+export function pauseHeadline(sw: PauseSwitch): string {
+  if (!sw.paused) return 'Running';
+  return sw.scope === 'global'
+    ? 'PAUSED platform-wide — work is stopped for every organisation'
+    : 'PAUSED for this organisation';
 }

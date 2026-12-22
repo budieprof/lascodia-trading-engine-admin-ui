@@ -8,6 +8,8 @@ import {
   signal,
 } from '@angular/core';
 
+import { HttpErrorResponse } from '@angular/common/http';
+
 import { AuthService } from '@core/auth/auth.service';
 import { HOUSE_TENANT_ID } from '@core/storage/app-storage';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
@@ -26,6 +28,7 @@ import { routeNotServed } from '../../model/pi-availability';
 import {
   PAUSE_CONFIRM_WORD,
   RESUME_CONFIRM_WORD,
+  pauseHeadline,
   pauseSwitch,
   typedMatches,
   utc,
@@ -36,6 +39,10 @@ import type { PiPauseScope, PortfolioIntelligenceStatusDto } from '../../types/p
 
 export const PAUSE_NOT_SERVED =
   'This engine does not serve pause / resume for Portfolio Intelligence yet — nothing was changed. The switch appears on its own once it does.';
+
+export const CONCURRENT_CHANGE =
+  'The switch changed at the same time — nothing was saved. Its current state is shown; decide again.';
+export const GLOBAL_OUTSIDE_HOUSE = 'The platform-wide pause is operated from House.';
 
 interface PendingSwitch {
   pause: boolean;
@@ -113,8 +120,19 @@ interface PendingSwitch {
               its next step. Opportunity capture, orders, allocations and bindings are never
               touched. Resume continues from the recorded state.
             </p>
+            <p
+              class="effective"
+              [class.bad]="switchState().paused"
+              role="status"
+              data-testid="pi-admin-effective"
+            >
+              <strong>{{ headline() }}</strong>
+              @if (switchState().scope === 'global' && globalReason()) {
+                — “{{ globalReason() }}”
+              }
+            </p>
             <dl class="kv">
-              <dt>This organisation</dt>
+              <dt>This organisation’s switch</dt>
               <dd [class.bad]="switchState().tenantPaused" data-testid="pi-admin-tenant-paused">
                 {{ switchState().tenantPaused ? 'PAUSED' : 'Running' }}
                 @if (switchState().tenantPaused && s.pausedReason) {
@@ -127,16 +145,23 @@ interface PendingSwitch {
                   </span>
                 }
               </dd>
-              @if (isHouse()) {
-                <dt>Platform-wide</dt>
-                <dd [class.bad]="switchState().globalPaused" data-testid="pi-admin-global-paused">
-                  {{ switchState().globalPaused ? 'PAUSED for every organisation' : 'Running' }}
-                  @if (switchState().globalPaused && s.globalPausedReason) {
-                    — “{{ s.globalPausedReason }}”
-                  }
-                </dd>
-              }
+              <dt>Platform-wide</dt>
+              <dd [class.bad]="switchState().globalPaused" data-testid="pi-admin-global-paused">
+                {{ switchState().globalPaused ? 'PAUSED for every organisation' : 'Running' }}
+                @if (switchState().globalPaused && globalReason()) {
+                  — “{{ globalReason() }}”
+                }
+                @if (!isHouse()) {
+                  <span class="muted small">(operated from House)</span>
+                }
+              </dd>
             </dl>
+            @if (switchState().globalPaused && !switchState().tenantPaused) {
+              <p class="muted small" data-testid="pi-admin-global-note">
+                Work stays stopped while the platform-wide pause is on, whatever this organisation’s
+                own switch says.
+              </p>
+            }
             <div class="row">
               <button
                 type="button"
@@ -240,6 +265,12 @@ export class PiAdminPageComponent implements OnInit {
     const s = pauseSwitch(this.state().data);
     return this.notServed() ? { ...s, available: false } : s;
   });
+  /** The EFFECTIVE state (this organisation's switch OR the platform-wide one), shown to every organisation. */
+  readonly headline = computed(() => pauseHeadline(this.switchState()));
+  readonly globalReason = computed(() => {
+    const s = this.state().data;
+    return s?.pause?.globalReason ?? s?.globalPausedReason ?? null;
+  });
   /** Platform-wide is a House switch: shown only while acting in House (the engine refuses it elsewhere). */
   readonly isHouse = computed(
     () => (this.auth.activeTenant()?.id ?? HOUSE_TENANT_ID) === HOUSE_TENANT_ID,
@@ -307,6 +338,13 @@ export class PiAdminPageComponent implements OnInit {
     this.pending.set(null);
   }
 
+  /** `-409`: the switch changed at the same time — close, say so, re-read the status (the person decides again). */
+  private concurrentChange(message: string | null | undefined): void {
+    this.pending.set(null);
+    this.notice.set({ tone: 'warn', text: message || CONCURRENT_CHANGE });
+    this.load(true);
+  }
+
   send(reason: string): void {
     const p = this.pending();
     if (!p || this.busy() || this.confirmProblems().length) return;
@@ -328,6 +366,11 @@ export class PiAdminPageComponent implements OnInit {
           });
           if (r.data) this.state.set({ status: 'ready', data: r.data, message: null });
           this.load(true);
+        } else if (r?.responseCode === '-409') {
+          // Someone changed the switch at the same moment: nothing was saved. Show the switch as it is now.
+          this.concurrentChange(r.message);
+        } else if (r?.responseCode === '-403' && p.scope === 'global') {
+          this.error.set(r.message || GLOBAL_OUTSIDE_HOUSE);
         } else if (r?.responseCode === '-202-approval') {
           this.pending.set(null);
           this.notice.set({
@@ -340,6 +383,10 @@ export class PiAdminPageComponent implements OnInit {
       },
       error: (e) => {
         this.busy.set(false);
+        if (e instanceof HttpErrorResponse && e.status === 409) {
+          this.concurrentChange((e.error as { message?: string } | null)?.message ?? null);
+          return;
+        }
         if (routeNotServed(e)) {
           this.pending.set(null);
           this.notServed.set(true);

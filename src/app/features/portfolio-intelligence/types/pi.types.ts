@@ -440,21 +440,41 @@ export interface PortfolioIntelligenceStatusDto {
   records: number;
   accountsWithTimeline: number;
   lastTimelineBuildUtc: string | null;
-  // ── PROVISIONAL (engine pause / resume, announced 2026-12-22, not landed yet): the paused state. Every field is
-  //    optional — an engine without the switch omits them, and the console reads that as "not available yet"
-  //    (`pauseSwitch` in model/pi-logic.ts). Names mirror the Research Intelligence kill switch; re-check against the
-  //    engine SHA when it lands. ──
-  /** The organisation's Portfolio Intelligence work is paused (absent = this engine has no switch yet). */
+  // ── Admin pause (engine feat/ri 18c6f1aa8, `PortfolioIntelligencePause.cs`). Every field is optional: an engine
+  //    without the switch omits them and the console says "not available yet" (`pauseSwitch` in model/pi-logic.ts).
+  //    `paused` / `paused*` are THIS ORGANISATION'S OWN switch only; work is stopped when `paused` OR `globalPaused`;
+  //    `pause` carries the EFFECTIVE state and its scope. ──
+  /** This organisation's own switch (NOT the effective state — see `pause`). */
   paused?: boolean;
   pausedReason?: string | null;
   pausedAtUtc?: string | null;
   pausedBy?: string | null;
-  /** The platform-wide switch (set from House only). */
+  /** The platform-wide switch (set from House only; it stops every organisation's work). */
   globalPaused?: boolean;
+  /** Reported only while the platform-wide pause is on. */
   globalPausedReason?: string | null;
+  /** The effective state (`PortfolioIntelligencePauseState`). */
+  pause?: PortfolioIntelligencePauseState | null;
 }
 
-/** PROVISIONAL `POST admin/pause` / `POST admin/resume` body (portfolio.admin); answers the status DTO. */
+/** `PortfolioIntelligencePauseState` (record): `paused` = effective; `scope` = `global` (wins) | `tenant` | null. */
+export interface PortfolioIntelligencePauseState {
+  paused: boolean;
+  scope: 'tenant' | 'global' | null;
+  tenantPaused: boolean;
+  tenantReason: string | null;
+  tenantPausedBy: string | null;
+  tenantPausedAtUtc: string | null;
+  globalPaused: boolean;
+  globalReason: string | null;
+  globalChangedBy: string | null;
+  globalChangedAtUtc: string | null;
+}
+
+/**
+ * `POST admin/pause` / `POST admin/resume` body (portfolio.admin; `SetPortfolioIntelligencePauseCommand`); answers the
+ * status DTO. `-403` for `global` outside House; `-409` when the switch changed at the same time (re-read and retry).
+ */
 export type PiPauseScope = 'tenant' | 'global';
 export interface PiPauseRequest {
   scope: PiPauseScope;

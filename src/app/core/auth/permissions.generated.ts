@@ -814,7 +814,7 @@ export const PERMISSION_CATALOG = [
     key: 'portfolio.admin',
     category: 'Portfolio Intelligence',
     description:
-      'Portfolio intelligence operations: the opportunity-capture and stream status of the organisation (and, from later phases, the pause and level controls).',
+      'Portfolio intelligence operations: the opportunity-capture and stream status of the organisation, and the admin pause / resume of its comparison, timeline, shadow and decision work (platform-wide only from House; capture is never paused).',
     scopeable: false,
     stepUp: false,
     twoPerson: false,

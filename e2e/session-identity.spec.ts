@@ -59,6 +59,7 @@ async function asAliceOnAdmin(page: Page, who: { current: SessionIdentity }) {
 test('sign out as Alice, sign in as Bob in the same tab: nothing of Alice’s session survives', async ({
   page,
 }) => {
+  test.setTimeout(90_000); // sign-in, sign-out and a forced reload
   const who = { current: ALICE };
   await asAliceOnAdmin(page, who);
   await page.getByRole('button', { name: 'Sign out' }).click();
@@ -77,6 +78,7 @@ test('sign out as Alice, sign in as Bob in the same tab: nothing of Alice’s se
 test('Bob signs in elsewhere while Alice’s tab is open: the first re-read of the session reloads her tab for Bob', async ({
   page,
 }) => {
+  test.setTimeout(90_000); // sign-in, sign-out and a forced reload
   const who = { current: ALICE };
   const ri = await asAliceOnAdmin(page, who);
   who.current = BOB;
@@ -98,6 +100,7 @@ test('Bob signs in elsewhere while Alice’s tab is open: the first re-read of t
 test('another tab signed in as Bob: Alice’s open tab reloads at once (same organisation)', async ({
   context,
 }) => {
+  test.setTimeout(90_000); // sign-in, sign-out and a forced reload
   const who = { current: ALICE };
   const alice = await context.newPage();
   await asAliceOnAdmin(alice, who);

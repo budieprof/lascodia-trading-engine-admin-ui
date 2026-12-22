@@ -13,6 +13,7 @@ import {
   isVersionConflict,
   maxUnderwater,
   memberMismatch,
+  pauseHeadline,
   pauseSwitch,
   money,
   objectiveDiff,
@@ -322,22 +323,55 @@ describe('realtime tickles', () => {
   });
 });
 
-describe('kill switch (PROVISIONAL engine pause / resume)', () => {
-  it('available only when the engine reports a paused state', () => {
-    expect(pauseSwitch(piStatus())).toEqual({
-      available: false,
-      tenantPaused: false,
-      globalPaused: false,
-    });
+describe('kill switch (engine pause / resume, feat/ri 18c6f1aa8)', () => {
+  const running = {
+    available: true,
+    paused: false,
+    scope: null,
+    tenantPaused: false,
+    globalPaused: false,
+  };
+
+  it('available only when the engine reports a paused state (an older engine: "not available yet")', () => {
+    expect(pauseSwitch(piStatus())).toEqual({ ...running, available: false });
     expect(pauseSwitch(null).available).toBe(false);
-    expect(pauseSwitch(piStatus({ paused: false }))).toEqual({
-      available: true,
-      tenantPaused: false,
-      globalPaused: false,
-    });
-    expect(pauseSwitch(piStatus({ paused: true, globalPaused: true }))).toEqual({
-      available: true,
+    expect(pauseSwitch(piStatus({ paused: false }))).toEqual(running);
+  });
+
+  it('`paused` is the organisation’s own switch; the EFFECTIVE state is paused OR globalPaused, global wins the scope', () => {
+    expect(pauseSwitch(piStatus({ paused: true, globalPaused: false }))).toEqual({
+      ...running,
+      paused: true,
+      scope: 'tenant',
       tenantPaused: true,
+    });
+    // a platform-wide pause stops this organisation even though its own switch is off — never "running"
+    const global = pauseSwitch(
+      piStatus({ paused: false, globalPaused: true, globalPausedReason: 'drill' }),
+    );
+    expect(global).toEqual({ ...running, paused: true, scope: 'global', globalPaused: true });
+    expect(pauseHeadline(global)).toMatch(/PAUSED platform-wide/);
+    expect(pauseSwitch(piStatus({ paused: true, globalPaused: true })).scope).toBe('global');
+    expect(pauseHeadline(running)).toBe('Running');
+  });
+
+  it('`pause` (the engine’s effective state) is authoritative when sent', () => {
+    const pause = {
+      paused: true,
+      scope: 'global' as const,
+      tenantPaused: false,
+      tenantReason: null,
+      tenantPausedBy: null,
+      tenantPausedAtUtc: null,
+      globalPaused: true,
+      globalReason: 'platform drill',
+      globalChangedBy: 'person:1',
+      globalChangedAtUtc: '2026-12-22T09:00:00Z',
+    };
+    expect(pauseSwitch(piStatus({ paused: false, globalPaused: false, pause }))).toEqual({
+      ...running,
+      paused: true,
+      scope: 'global',
       globalPaused: true,
     });
   });
