@@ -33,6 +33,7 @@ import type { PagedData, PagerRequest } from '@core/api/api.types';
 import { structuralEqual } from '@core/signals/structural-equal';
 import { loadErrorMessage } from '@core/api/load-error';
 import { ErrorStateComponent } from '@shared/components/feedback/error-state.component';
+import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 import { TableStateService } from './table-state.service';
 
 type SortDir = 'asc' | 'desc';
@@ -40,12 +41,20 @@ type SortDir = 'asc' | 'desc';
 @Component({
   selector: 'app-data-table',
   standalone: true,
-  imports: [AgGridAngular, FormsModule, NgTemplateOutlet, DecimalPipe, ErrorStateComponent],
+  imports: [
+    AgGridAngular,
+    FormsModule,
+    NgTemplateOutlet,
+    DecimalPipe,
+    ErrorStateComponent,
+    ModalA11yDirective,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="data-table-wrapper">
-      @if (searchable()) {
+    <div class="data-table-wrapper" [class.dense]="density() === 'compact'">
+      @if (searchable() || columnChooser()) {
         <div class="table-toolbar">
+          @if (searchable()) {
           <label class="search-box">
             <span class="search-icon" aria-hidden="true">⌕</span>
             <span class="sr-only">Search within table</span>
@@ -59,8 +68,48 @@ type SortDir = 'asc' | 'desc';
               autocomplete="off"
             />
           </label>
+          } @else {
+            <span></span>
+          }
           <div class="toolbar-actions">
             <ng-content select="[toolbar]" />
+            @if (columnChooser()) {
+              <div class="col-chooser">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [attr.aria-expanded]="chooserOpen()"
+                  aria-haspopup="true"
+                  data-testid="table-columns"
+                  (click)="chooserOpen.set(!chooserOpen())"
+                >
+                  Columns
+                  <span class="col-count">{{ visibleColumnCount() }}/{{ chooserColumns().length }}</span>
+                </button>
+                @if (chooserOpen()) {
+                  <div
+                    class="col-menu"
+                    role="group"
+                    aria-label="Show columns"
+                    appModalA11y
+                    [appModalA11yTrap]="false"
+                    (dismiss)="chooserOpen.set(false)"
+                  >
+                    @for (c of chooserColumns(); track c.key) {
+                      <label class="col-opt">
+                        <input
+                          type="checkbox"
+                          [checked]="!hiddenColumns().has(c.key)"
+                          [disabled]="!hiddenColumns().has(c.key) && visibleColumnCount() === 1"
+                          (change)="toggleColumn(c.key)"
+                        />
+                        {{ c.label }}
+                      </label>
+                    }
+                  </div>
+                }
+              </div>
+            }
           </div>
         </div>
       }
@@ -105,14 +154,21 @@ type SortDir = 'asc' | 'desc';
         }
       }
 
-      <div class="grid-wrapper" [class.hidden]="!loading() && totalItems() === 0">
+      <div
+        class="grid-wrapper"
+        [class.hidden]="!loading() && totalItems() === 0"
+        [attr.role]="gridLabel() ? 'region' : null"
+        [attr.aria-label]="gridLabel()"
+      >
         <ag-grid-angular
           class="ag-theme-alpine"
           [theme]="'legacy'"
           [rowData]="rowData()"
           [columnDefs]="columnDefs()"
           [defaultColDef]="defaultColDef"
-          [domLayout]="'autoHeight'"
+          [domLayout]="maxHeight() ? 'normal' : 'autoHeight'"
+          [rowHeight]="density() === 'compact' ? 30 : undefined"
+          [headerHeight]="density() === 'compact' ? 32 : undefined"
           [suppressMovableColumns]="true"
           [animateRows]="true"
           [loading]="loading()"
@@ -122,7 +178,8 @@ type SortDir = 'asc' | 'desc';
           (rowClicked)="onRowClicked($event)"
           (rowSelected)="onRowSelected($event)"
           (selectionChanged)="onSelectionChanged($event)"
-          style="width: 100%; height: 100%;"
+          [style.width]="'100%'"
+          [style.height]="gridHeight()"
         />
       </div>
       @if (!loading() && totalItems() === 0 && shownError(); as err) {
@@ -250,6 +307,73 @@ type SortDir = 'asc' | 'desc';
       .toolbar-actions {
         display: flex;
         gap: var(--space-2);
+        align-items: center;
+      }
+
+      /* Research kit dense preset (docs/design/research-ui-kit.md §6.4). */
+      .data-table-wrapper.dense {
+        background: var(--rk-surface, var(--bg-secondary));
+        border-color: var(--rk-hairline, var(--border));
+        border-radius: var(--rk-radius, 10px);
+        box-shadow: var(--rk-shadow, none);
+      }
+      .dense .table-toolbar {
+        padding: 8px 10px;
+      }
+      .dense .search-box {
+        height: 30px;
+        min-width: min(240px, 100%);
+      }
+      .dense :is(.pagination) {
+        padding-block: 6px;
+      }
+      :host ::ng-deep .dense .ag-theme-alpine {
+        --ag-font-size: 12.5px;
+        --ag-cell-horizontal-padding: 10px;
+        --ag-header-background-color: var(--rk-surface-sunken, var(--bg-tertiary));
+        --ag-background-color: var(--rk-surface, var(--bg-primary));
+        --ag-row-hover-color: var(--rk-surface-hover, var(--bg-secondary));
+      }
+      :host ::ng-deep .dense .ag-header-cell-label {
+        font-size: 10.5px;
+      }
+      .col-chooser {
+        position: relative;
+      }
+      .col-count {
+        margin-left: 4px;
+        font-size: 11px;
+        color: var(--text-secondary);
+        font-variant-numeric: tabular-nums;
+      }
+      .col-menu {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 4px);
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 200px;
+        max-height: 320px;
+        overflow: auto;
+        padding: 6px;
+        background: var(--bg-primary);
+        border: 1px solid var(--rk-hairline-strong, var(--border));
+        border-radius: 8px;
+        box-shadow: var(--shadow-lg);
+      }
+      .col-opt {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 6px;
+        border-radius: 5px;
+        font-size: 12.5px;
+        cursor: pointer;
+      }
+      .col-opt:hover {
+        background: var(--rk-surface-hover, var(--bg-secondary));
       }
 
       .selection-toolbar {
@@ -491,6 +615,45 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
 
   rowClick = output<T>();
   selectionChange = output<T[]>();
+
+  /** Research kit: `compact` = 30 px rows / 32 px header on the kit surface (docs/design/research-ui-kit.md §6.4). */
+  density = input<'comfortable' | 'compact'>('comfortable');
+  /** A "Columns" menu in the toolbar that shows / hides columns (for this visit; nothing is stored). */
+  columnChooser = input(false);
+  /**
+   * Bound the grid's height (CSS length, e.g. `'560px'`): the grid then scrolls inside and its header stays in view.
+   * The grid is never taller than its rows; null (default) keeps today's auto-height layout.
+   */
+  maxHeight = input<string | null>(null);
+  /** Accessible name of the grid ("Studies"). */
+  gridLabel = input<string | null>(null);
+
+  readonly chooserOpen = signal(false);
+  readonly hiddenColumns = signal<ReadonlySet<string>>(new Set());
+  readonly chooserColumns = computed(() =>
+    this.columnDefs()
+      .map((c) => ({ key: (c.colId ?? c.field ?? '') as string, label: c.headerName ?? '' }))
+      .filter((c) => c.key && c.label),
+  );
+  readonly visibleColumnCount = computed(
+    () => this.chooserColumns().filter((c) => !this.hiddenColumns().has(c.key)).length,
+  );
+  readonly gridHeight = computed(() => {
+    const max = this.maxHeight();
+    if (!max) return '100%';
+    const row = this.density() === 'compact' ? 30 : 44;
+    const head = this.density() === 'compact' ? 32 : 44;
+    const rows = Math.max(3, this.rowData().length);
+    return `min(${max}, ${head + rows * row + 2}px)`;
+  });
+
+  toggleColumn(key: string): void {
+    const next = new Set(this.hiddenColumns());
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    this.hiddenColumns.set(next);
+    this.gridApi?.setColumnsVisible([key], !next.has(key));
+  }
 
   /**
    * Row clicks are the table's primary "open this" gesture, but a click that

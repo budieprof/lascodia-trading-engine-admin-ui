@@ -8,15 +8,30 @@ import { Component, input, computed, ChangeDetectionStrategy } from '@angular/co
     <div
       class="metric-card"
       [class.toned]="!!dotColor()"
+      [class.compact]="compact()"
       [style.--tone]="dotColor() || null"
       [attr.title]="caption() ? label() + ' — ' + caption() : label()"
     >
       <span class="metric-label">{{ label() }}</span>
       <div class="metric-body">
         <div class="metric-value" [class.profit]="isPositive()" [class.loss]="isNegative()">
-          {{ formattedValue() }}
+          <span class="metric-figure" [attr.data-testid]="valueTestId()">{{
+            formattedValue()
+          }}</span>
+          @if (unit()) {
+            <span class="metric-unit">{{ unit() }}</span>
+          }
         </div>
-        @if (delta() !== undefined) {
+        @if (deltaText(); as dt) {
+          <div
+            class="metric-delta"
+            [class.profit]="deltaTone() === 'good'"
+            [class.loss]="deltaTone() === 'bad'"
+            [class.flat]="deltaTone() === 'neutral'"
+          >
+            {{ dt }}
+          </div>
+        } @else if (delta() !== undefined) {
           <div
             class="metric-delta"
             [class.profit]="(delta() ?? 0) >= 0"
@@ -125,6 +140,42 @@ import { Component, input, computed, ChangeDetectionStrategy } from '@angular/co
         color: var(--loss);
       }
 
+      .metric-unit {
+        margin-left: 3px;
+        font-size: 0.6em;
+        font-weight: var(--font-medium);
+        color: var(--text-secondary);
+        letter-spacing: 0;
+      }
+      .metric-delta.flat {
+        color: var(--text-secondary);
+      }
+      /* Research kit KPI strip (docs/design/research-ui-kit.md §6.2): a denser tile on the kit surface. */
+      .metric-card.compact {
+        background: var(--rk-surface, var(--bg-secondary));
+        border-color: var(--rk-hairline, var(--border));
+        box-shadow: var(--rk-shadow, var(--shadow-sm));
+        border-radius: var(--rk-radius, 10px);
+        padding: 8px 10px 8px 12px;
+        gap: 4px;
+      }
+      .metric-card.compact .metric-label {
+        font-size: 10px;
+      }
+      /* Figures line up across a strip under one-line labels; captions may run to two lines below. */
+      .metric-card.compact .metric-body {
+        margin-top: 0;
+      }
+      .metric-card.compact .metric-value {
+        font-size: 18px;
+      }
+      .metric-card.compact .metric-caption {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        line-height: 1.35;
+      }
       .metric-caption {
         font-size: var(--text-xs);
         color: var(--text-secondary);
@@ -144,6 +195,16 @@ export class MetricCardComponent {
   /** Optional one-line context under the figure ("of 30 total", "latest 3 days ago"). */
   caption = input<string | null>(null);
   colorByValue = input(false);
+  /** Research kit: the denser tile of a KPI strip. */
+  compact = input(false);
+  /** A test id on the figure itself (without its unit or caption). */
+  valueTestId = input<string | null>(null);
+  /** A unit printed after the figure, smaller ("USD", "%", "days"). */
+  unit = input<string | null>(null);
+  /** A delta already worded with its sign and unit ("+12.4 USD"); wins over `delta`. */
+  deltaText = input<string | null>(null);
+  /** Whether `deltaText` is good news, bad news or neither. */
+  deltaTone = input<'good' | 'bad' | 'neutral'>('neutral');
 
   /**
    * For metrics where a POSITIVE number is the bad direction — drawdown, loss streaks, error

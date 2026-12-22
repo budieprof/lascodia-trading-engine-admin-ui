@@ -89,6 +89,42 @@
   --dur-fast: 0.15s;
   --dur-base: 0.2s;
   --dur-slow: 0.3s;
+
+  // ── Research kit roles (docs/design/research-ui-kit.md §4–5). Built ON the brand tokens above, never a fork:
+  // surfaces and hairlines for dense cards, the eight state tones as tints, density and the chart palette slots
+  // (validated with the dataviz validator on #ffffff / #1c1c1e — §8).
+  --rk-surface: #ffffff;
+  --rk-surface-sunken: #f7f7f9;
+  --rk-surface-hover: #f2f2f5;
+  --rk-hairline: rgba(0, 0, 0, 0.08);
+  --rk-hairline-strong: rgba(0, 0, 0, 0.14);
+  --rk-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.02);
+  --rk-focus: var(--accent);
+  --rk-row-h: 30px;
+  --rk-row-h-comfy: 36px;
+  --rk-gap: 12px;
+  --rk-radius: 10px;
+  --rk-tone-ok: var(--tone-green);
+  // A true amber for 'needs a look' (the brand's #b52a00 reads as red beside --tone-red): 5.7:1 on white.
+  --rk-tone-warn: #8f5300;
+  --rk-tone-bad: var(--tone-red);
+  --rk-tone-info: var(--tone-blue);
+  --rk-tone-neutral: var(--tone-grey);
+  --rk-tone-external: var(--tone-purple);
+  --rk-tone-hidden: var(--tone-grey);
+  --rk-tone-accent: var(--accent);
+  --rk-tint: 11%;
+  --rk-series-1: #257de0;
+  --rk-series-2: #f47230;
+  --rk-series-3: #00b894;
+  --rk-series-4: #f2a600;
+  --rk-series-5: #ee7fac;
+  --rk-series-6: #008a17;
+  --rk-series-7: #6a4ce2;
+  --rk-series-8: #ec4647;
+  --rk-grid: #e7e7e7;
+  --rk-axis: #c2c2c2;
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
 }
 
 [data-theme='dark'] {
@@ -127,4 +163,24 @@
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.2);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
+
+  // Research kit roles (see :root) — dark steps selected, not flipped.
+  --rk-surface: #141416;
+  --rk-surface-sunken: #0c0c0d;
+  --rk-surface-hover: #1d1d20;
+  --rk-hairline: rgba(255, 255, 255, 0.09);
+  --rk-hairline-strong: rgba(255, 255, 255, 0.16);
+  --rk-shadow: 0 0 0 1px rgba(255, 255, 255, 0.02);
+  --rk-tint: 16%;
+  --rk-tone-warn: var(--tone-amber);
+  --rk-series-1: #338ced;
+  --rk-series-2: #e76624;
+  --rk-series-3: #00a888;
+  --rk-series-4: #d28e05;
+  --rk-series-5: #e24d8b;
+  --rk-series-6: #0aac23;
+  --rk-series-7: #9887ef;
+  --rk-series-8: #eb6263;
+  --rk-grid: #303030;
+  --rk-axis: #474747;
 }

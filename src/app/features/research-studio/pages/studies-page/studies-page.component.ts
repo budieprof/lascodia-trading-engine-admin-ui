@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   DestroyRef,
   OnInit,
   inject,
@@ -24,7 +25,17 @@ import type { PagedData, PagerRequest } from '@core/api/api.types';
 import { pagedOrThrow } from '@core/api/load-error';
 import { AuthService } from '@core/auth/auth.service';
 import { LscCanDirective } from '@core/auth/can.directive';
-import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
+import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
+import {
+  RkPageShellComponent,
+  RkSectionComponent,
+  RkSkeletonComponent,
+  RkStateComponent,
+  num,
+  rkDateCol,
+  rkNumberCol,
+  type RkKpi,
+} from '@shared/components/research-kit';
 import { DataTableComponent } from '@shared/components/data-table/data-table.component';
 
 import { NotebooksCardComponent } from '../../components/notebooks-card/notebooks-card.component';
@@ -70,46 +81,31 @@ import { formatUtc } from '../../model/studio-format';
   imports: [
     FormsModule,
     StudioUtcPipe,
-    PageHeaderComponent,
     DataTableComponent,
+    RefreshButtonComponent,
+    RkPageShellComponent,
+    RkSectionComponent,
+    RkSkeletonComponent,
+    RkStateComponent,
     LscCanDirective,
     NotebooksCardComponent,
     RouterLink,
     PanelStateComponent,
   ],
   template: `
-    <app-page-header
+    <rk-page-shell
+      [level]="1"
+      eyebrow="Research"
       title="Research Studio"
-      subtitle="Private studies: Pine features, barrier targets, chronological folds and model comparisons on development data"
+      lede="Private studies: Pine features, barrier targets, chronological folds and model comparisons on development data. Research only — nothing here changes a platform model, live score, setting or order."
+      [kpis]="kpis()"
+      kpiLabel="Studio at a glance"
+      [asOf]="readAt()"
+      source="read from the studies list and the trial census"
+      testId="rs-studies-shell"
     >
-      <div class="flex gap-2 items-center flex-wrap">
-        <nav
-          class="flex gap-2 flex-wrap"
-          aria-label="Research Studio pages"
-          data-testid="rs-studio-links"
-        >
-          @if (canSee('/research-studio/bindings')) {
-            <a class="btn" routerLink="/research-studio/bindings" data-testid="rs-link-bindings"
-              >Model bindings</a
-            >
-          }
-          @if (canSee('/research-studio/governance')) {
-            <a class="btn" routerLink="/research-studio/governance" data-testid="rs-link-governance"
-              >Research governance</a
-            >
-          }
-          @if (canSee('/research-studio/ops') && auth.hasPermission('platform.research.manage')) {
-            <a class="btn" routerLink="/research-studio/ops" data-testid="rs-link-ops"
-              >Studio operations</a
-            >
-          }
-          @if (canSee('/research-studio/usability')) {
-            <a class="btn" routerLink="/research-studio/usability" data-testid="rs-link-usability"
-              >Usability sessions</a
-            >
-          }
-        </nav>
-        <label class="text-sm flex items-center gap-1">
+      <ng-container rkActions>
+        <label class="switch">
           <input
             type="checkbox"
             [ngModel]="includeArchived()"
@@ -120,317 +116,467 @@ import { formatUtc } from '../../model/studio-format';
         <button
           *lscCan="'studio.edit'"
           type="button"
-          class="btn btn-primary"
-          (click)="creating.set(!creating())"
-        >
-          New study
-        </button>
-      </div>
-    </app-page-header>
-
-    @if (creating()) {
-      <section class="card p-4 mb-4 create" aria-label="New study">
-        @if (entry(); as e) {
-          <p class="text-sm mb-3" role="status">
-            Prefilled from {{ entrySourceLabel(e) }}
-            @if (e.symbol || e.timeframe) {
-              for {{ e.symbol }} {{ e.timeframe }}
-            }
-            : the worked example with this market written in. Nothing is created until you press
-            Create.
-          </p>
-        }
-        <p class="text-sm mb-3 muted">
-          A new study starts from the worked example — EURUSD H1, momentum vs momentum + volatility
-          compression, a 2-ATR / 1-ATR long barrier over 24 bars, eight rolling folds and 2024
-          reserved. Change anything in the editor.
-        </p>
-        <div class="flex gap-2 items-end flex-wrap">
-          <label class="flex flex-col text-sm">
-            Name
-            <input
-              class="input"
-              [(ngModel)]="name"
-              maxlength="200"
-              placeholder="Compression beyond momentum"
-            />
-          </label>
-          <label class="flex flex-col text-sm grow">
-            Question (optional)
-            <input
-              class="input"
-              [(ngModel)]="description"
-              maxlength="4000"
-              placeholder="Does volatility compression add information beyond momentum?"
-            />
-          </label>
-          <button
-            type="button"
-            class="btn btn-primary"
-            [disabled]="!name.trim() || busy()"
-            (click)="create()"
-          >
-            Create
-          </button>
-          <button type="button" class="btn" (click)="creating.set(false)">Cancel</button>
-        </div>
-        @if (error()) {
-          <p class="error mt-2" role="alert">{{ error() }}</p>
-        }
-      </section>
-    }
-
-    <section class="card p-4 mb-4 census" aria-label="Trial census">
-      <header class="census__head">
-        <h3>Trial census</h3>
-        <button
-          *lscCan="'studio.edit'"
-          type="button"
-          class="btn"
+          class="btn btn-sm"
+          [attr.aria-expanded]="importing()"
           (click)="importing.set(!importing())"
         >
           Import ledger
         </button>
-      </header>
-      @if (census(); as c) {
-        <div class="tiles">
-          <div>
-            <strong>{{ c.studioTrials }}</strong><span>studio trials</span>
-          </div>
-          <div>
-            <strong>{{ c.studioSearchVariants }}</strong><span>search variants</span>
-          </div>
-          <div>
-            <strong>{{ c.importedTrials }}</strong><span>imported trials</span>
-          </div>
-          <div>
-            <strong>{{ c.families }}</strong><span>families</span>
-          </div>
-          <div>
-            <strong>{{ c.studioTrials + c.importedTrials }}</strong><span>combined N</span>
-          </div>
-        </div>
-        <p class="muted text-sm">{{ c.note }}</p>
-        @if (c.ledgers.length) {
-          <table class="tbl">
-            <thead>
-              <tr>
-                <th>Ledger</th>
-                <th>Rows</th>
-                <th>Imported by</th>
-                <th>When</th>
-                <th>Top families</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (l of c.ledgers; track l.id) {
-                <tr>
-                  <td>
-                    {{ l.name }}
-                    @if (l.description) {
-                      <span class="muted">— {{ l.description }}</span>
-                    }
-                  </td>
-                  <td>{{ l.rowCount }}</td>
-                  <td>{{ l.importedBy }}</td>
-                  <td>{{ l.importedAtUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
-                  <td>
-                    @for (f of l.families.slice(0, 3); track f.family) {
-                      <span class="fam"
-                        >{{ f.family }} ({{ f.trials }}
-                        @if (f.bestTStat !== null) {
-                          , best t {{ fmt(f.bestTStat, 2) }}
-                        }
-                        )</span
-                      >
-                    }
-                    @if (l.families.length > 3) {
-                      <span class="muted">+{{ l.families.length - 3 }} more</span>
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
+        <button
+          *lscCan="'studio.edit'"
+          type="button"
+          class="btn btn-sm btn-primary"
+          [attr.aria-expanded]="creating()"
+          (click)="creating.set(!creating())"
+        >
+          New study
+        </button>
+      </ng-container>
+
+      <nav
+        rkNotice
+        class="related"
+        aria-label="Research Studio pages"
+        data-testid="rs-studio-links"
+      >
+        <span class="related__label">Related</span>
+        @if (canSee('/research-studio/bindings')) {
+          <a class="related__link" routerLink="/research-studio/bindings" data-testid="rs-link-bindings"
+            >Model bindings</a
+          >
         }
-      } @else if (censusError()) {
-        <p class="error text-sm" role="alert">{{ censusError() }}</p>
-      } @else {
-        <p class="muted text-sm">Loading…</p>
+        @if (canSee('/research-studio/governance')) {
+          <a
+            class="related__link"
+            routerLink="/research-studio/governance"
+            data-testid="rs-link-governance"
+            >Research governance</a
+          >
+        }
+        @if (canSee('/research-studio/ops') && auth.hasPermission('platform.research.manage')) {
+          <a class="related__link" routerLink="/research-studio/ops" data-testid="rs-link-ops"
+            >Studio operations</a
+          >
+        }
+        @if (canSee('/research-studio/usability')) {
+          <a
+            class="related__link"
+            routerLink="/research-studio/usability"
+            data-testid="rs-link-usability"
+            >Usability sessions</a
+          >
+        }
+        @if (canSee('/research-studio/intelligence')) {
+          <a
+            class="related__link"
+            routerLink="/research-studio/intelligence"
+            data-testid="rs-link-intelligence"
+            >Research Intelligence</a
+          >
+        }
+      </nav>
+
+      @if (creating()) {
+        <rk-section title="New study" class="create" testId="rs-new-study">
+          @if (entry(); as e) {
+            <p class="note" role="status">
+              Prefilled from {{ entrySourceLabel(e) }}
+              @if (e.symbol || e.timeframe) {
+                for {{ e.symbol }} {{ e.timeframe }}
+              }
+              : the worked example with this market written in. Nothing is created until you press
+              Create.
+            </p>
+          }
+          <p class="note muted">
+            A new study starts from the worked example — EURUSD H1, momentum vs momentum + volatility
+            compression, a 2-ATR / 1-ATR long barrier over 24 bars, eight rolling folds and 2024
+            reserved. Change anything in the editor.
+          </p>
+          <div class="form-row">
+            <label class="field">
+              <span>Name</span>
+              <input
+                class="input"
+                [(ngModel)]="name"
+                maxlength="200"
+                placeholder="Compression beyond momentum"
+              />
+            </label>
+            <label class="field grow">
+              <span>Question (optional)</span>
+              <input
+                class="input"
+                [(ngModel)]="description"
+                maxlength="4000"
+                placeholder="Does volatility compression add information beyond momentum?"
+              />
+            </label>
+            <div class="form-actions">
+              <button type="button" class="btn btn-sm" (click)="creating.set(false)">Cancel</button>
+              <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                [disabled]="!name.trim() || busy()"
+                (click)="create()"
+              >
+                Create
+              </button>
+            </div>
+          </div>
+          @if (error()) {
+            <p class="error" role="alert">{{ error() }}</p>
+          }
+        </rk-section>
       }
 
       @if (importing()) {
-        <div class="import mt-3" aria-label="Import ledger">
-          <p class="text-sm muted mb-2">
-            A TRIALS.csv-style ledger (columns <code>trial_id</code> and
-            <code>family</code> required; RFC 4180 quoting), at most 8 MB. Imported trials are
-            exploratory and count toward the census; the same file twice is refused.
-          </p>
-          <div class="flex gap-2 items-end flex-wrap">
-            <label class="flex flex-col text-sm">
-              Name
-              <input
-                class="input"
-                [(ngModel)]="ledgerName"
-                maxlength="200"
-                placeholder="EURUSD H1 sweep 2026-12"
-              />
-            </label>
-            <label class="flex flex-col text-sm grow">
-              Description (optional)
-              <input class="input" [(ngModel)]="ledgerDescription" maxlength="2000" />
-            </label>
-            <label class="flex flex-col text-sm">
-              CSV file
-              <input type="file" accept=".csv,text/csv" (change)="onLedgerFile($event)" />
-            </label>
-            <button
-              type="button"
-              class="btn btn-primary"
-              [disabled]="!ledgerName.trim() || !ledgerFile() || importBusy()"
-              (click)="importLedger()"
-            >
-              {{ importBusy() ? 'Importing…' : 'Import' }}
-            </button>
-            <button type="button" class="btn" (click)="importing.set(false)">Cancel</button>
-          </div>
-          @if (importMessage(); as m) {
-            <p class="text-sm mt-2" [class.error]="m.kind === 'error'" role="status">
-              {{ m.text }}
+        <rk-section
+          title="Import a trial ledger"
+          hint="Imported trials are exploratory and count toward the census N. The same file twice is refused."
+          testId="rs-import-ledger"
+        >
+          <div class="import" aria-label="Import ledger">
+            <p class="note muted">
+              A TRIALS.csv-style ledger (columns <code>trial_id</code> and
+              <code>family</code> required; RFC 4180 quoting), at most 8 MB.
             </p>
-          }
-        </div>
-      }
-    </section>
-
-    <app-notebooks-card *lscCan="'studio.notebook'" />
-
-    <section
-      class="card p-4 mb-4 shared"
-      aria-labelledby="rs-shared-title"
-      data-testid="rs-shared-with-me"
-    >
-      <header class="census__head">
-        <h3 id="rs-shared-title">Shared with me</h3>
-        <button type="button" class="btn" (click)="loadShared()">Refresh</button>
-      </header>
-      <p class="muted text-sm">
-        Private studies shared with you (directly or through a team), read-only: you cannot edit,
-        run, fork, release or share them on, and you read only what each share's rights allow.
-      </p>
-      <app-rs-panel-state
-        [state]="shared()"
-        emptyText="Nothing is shared with you."
-        (retry)="loadShared()"
-      />
-      @if (shared().data?.length) {
-        <table class="tbl">
-          <caption class="sr-only">
-            Studies shared with you
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Study</th>
-              <th scope="col">Covers</th>
-              <th scope="col">Rights</th>
-              <th scope="col">Shared by</th>
-              <th scope="col">Expires</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (x of shared().data!; track x.studyId + ':' + x.scope + ':' + (x.subjectId ?? 0)) {
-              <tr [attr.data-testid]="'rs-shared-' + x.studyId">
-                <td>
-                  <a [routerLink]="['/research-studio', x.studyId]">{{ x.studyName }}</a>
-                </td>
-                <td>{{ x.scope }}{{ x.subjectId ? ' #' + x.subjectId : '' }}</td>
-                <td>{{ x.rights.length ? x.rights.join(', ') : 'summary only' }}</td>
-                <td>{{ x.grantedBy }} · {{ x.grantedAtUtc | rsUtc: 'd MMM y' }}</td>
-                <td>{{ x.expiresAtUtc ? (x.expiresAtUtc | rsUtc: 'd MMM y') : 'never' }}</td>
-              </tr>
+            <div class="form-row">
+              <label class="field">
+                <span>Name</span>
+                <input
+                  class="input"
+                  [(ngModel)]="ledgerName"
+                  maxlength="200"
+                  placeholder="EURUSD H1 sweep 2026-12"
+                />
+              </label>
+              <label class="field grow">
+                <span>Description (optional)</span>
+                <input class="input" [(ngModel)]="ledgerDescription" maxlength="2000" />
+              </label>
+              <label class="field">
+                <span>CSV file</span>
+                <input type="file" accept=".csv,text/csv" (change)="onLedgerFile($event)" />
+              </label>
+              <div class="form-actions">
+                <button type="button" class="btn btn-sm" (click)="importing.set(false)">Cancel</button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  [disabled]="!ledgerName.trim() || !ledgerFile() || importBusy()"
+                  (click)="importLedger()"
+                >
+                  {{ importBusy() ? 'Importing…' : 'Import' }}
+                </button>
+              </div>
+            </div>
+            @if (importMessage(); as m) {
+              <p class="note" [class.error]="m.kind === 'error'" role="status">
+                {{ m.text }}
+              </p>
             }
-          </tbody>
-        </table>
+          </div>
+        </rk-section>
       }
-    </section>
 
-    <app-data-table
-      [columnDefs]="columnDefs"
-      [fetchData]="fetch"
-      [searchable]="true"
-      emptyTitle="No studies yet"
-      emptyDescription="Create a study to test whether a feature adds predictive information."
-      (rowClick)="open($event)"
-    />
+      <rk-section
+        title="Studies"
+        [count]="listTotal()"
+        countNoun="studies"
+        [hint]="
+          includeArchived()
+            ? 'Every study you can see, archived ones included. Open a row for its editor, runs and history.'
+            : 'Every study you can see, newest change first. Open a row for its editor, runs and history.'
+        "
+        [flush]="true"
+        testId="rs-studies"
+      >
+        <app-data-table
+          [columnDefs]="columnDefs"
+          [fetchData]="fetch"
+          [searchable]="true"
+          density="compact"
+          [columnChooser]="true"
+          gridLabel="Studies"
+          emptyTitle="No studies yet"
+          emptyDescription="Create a study to test whether a feature adds predictive information."
+          (rowClick)="open($event)"
+        />
+      </rk-section>
+
+      <div class="below">
+        <rk-section title="Trial census" class="census" testId="rs-census">
+          @if (census(); as c) {
+            <p class="note muted">{{ c.note }}</p>
+            <h4 class="sub">Imported ledgers</h4>
+            @for (l of c.ledgers; track l.id) {
+              <article class="ledger">
+                <div class="ledger__head">
+                  <strong>{{ l.name }}</strong>
+                  <span class="num">{{ fmtCount(l.rowCount) }} rows</span>
+                </div>
+                @if (l.description) {
+                  <p class="muted ledger__desc">{{ l.description }}</p>
+                }
+                <p class="muted ledger__meta">
+                  {{ l.importedBy }} · {{ l.importedAtUtc | rsUtc: 'd MMM y, HH:mm' }}
+                </p>
+                <ul class="fams">
+                  @for (f of l.families.slice(0, 3); track f.family) {
+                    <li class="fam">
+                      {{ f.family }} <span class="num">{{ fmtCount(f.trials) }}</span>
+                      @if (f.bestTStat !== null) {
+                        <span class="muted">best t {{ fmt(f.bestTStat, 2) }}</span>
+                      }
+                    </li>
+                  }
+                  @if (l.families.length > 3) {
+                    <li class="muted">+{{ l.families.length - 3 }} more</li>
+                  }
+                </ul>
+              </article>
+            } @empty {
+              <p class="note muted">No ledger imported: N counts Studio trials only.</p>
+            }
+          } @else if (censusError()) {
+            <rk-state status="error" [message]="censusError()" [compact]="true" (retry)="loadCensus()" />
+          } @else {
+            <rk-skeleton shape="facts" [count]="4" label="Loading the trial census…" />
+          }
+        </rk-section>
+
+        <rk-section
+          title="Shared with me"
+          [count]="shared().data?.length ?? null"
+          countNoun="shares"
+          hint="Read-only: you cannot edit, run, fork, release or share these on, and you read only what each share's rights allow."
+          testId="rs-shared-with-me"
+        >
+          <app-refresh-button rkToolbar [refreshing]="shared().status === 'loading'" (refresh)="loadShared()" />
+          <app-rs-panel-state
+            [state]="shared()"
+            emptyText="Nothing is shared with you."
+            (retry)="loadShared()"
+          />
+          @if (shared().data?.length) {
+            <ul class="shares">
+              @for (x of shared().data!; track x.studyId + ':' + x.scope + ':' + (x.subjectId ?? 0)) {
+                <li class="share" [attr.data-testid]="'rs-shared-' + x.studyId">
+                  <a [routerLink]="['/research-studio', x.studyId]">{{ x.studyName }}</a>
+                  <span class="muted share__meta">
+                    {{ x.scope }}{{ x.subjectId ? ' #' + x.subjectId : '' }} ·
+                    {{ x.rights.length ? x.rights.join(', ') : 'summary only' }}
+                  </span>
+                  <span class="muted share__meta">
+                    {{ x.grantedBy }} · {{ x.grantedAtUtc | rsUtc: 'd MMM y' }} · expires
+                    {{ x.expiresAtUtc ? (x.expiresAtUtc | rsUtc: 'd MMM y') : 'never' }}
+                  </span>
+                </li>
+              }
+            </ul>
+          }
+        </rk-section>
+      </div>
+
+      <app-notebooks-card *lscCan="'studio.notebook'" />
+    </rk-page-shell>
   `,
   styles: [
     `
+      :host {
+        display: block;
+      }
+      /* Phase 1 bridge: the notebooks card keeps its markup and takes the kit's card on this page only. */
+      :host ::ng-deep app-notebooks-card .nb {
+        margin: 0;
+        padding: 10px 14px 12px;
+        background: var(--rk-surface);
+        border: 1px solid var(--rk-hairline);
+        border-radius: var(--rk-radius);
+        box-shadow: var(--rk-shadow);
+        font-size: 13px;
+      }
+      :host ::ng-deep app-notebooks-card .nb h3 {
+        font-size: 13.5px;
+        font-weight: 650;
+        margin: 0;
+      }
       .muted {
-        color: var(--text-tertiary);
+        color: var(--text-secondary);
+      }
+      .below {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+        gap: 12px;
+        align-items: start;
       }
       .error {
         color: var(--loss);
+        font-size: 13px;
+        margin: 8px 0 0;
       }
-      .input {
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 6px 8px;
-        background: transparent;
+      .note {
+        margin: 0 0 8px;
+        font-size: 12.5px;
+        line-height: 1.5;
       }
-      .create,
-      .census,
-      .shared {
-        border: 1px solid var(--border);
-        border-radius: 10px;
+      code {
+        font-family: var(--font-mono, ui-monospace, monospace);
+        font-size: 11.5px;
       }
-      .census__head {
-        display: flex;
-        justify-content: space-between;
+      .switch {
+        display: inline-flex;
         align-items: center;
-        margin-bottom: 8px;
+        gap: 6px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        margin-right: 4px;
       }
-      .census__head h3 {
-        font-size: 1rem;
-        font-weight: 600;
-        margin: 0;
-      }
-      .tiles {
+      .related {
         display: flex;
-        gap: 20px;
         flex-wrap: wrap;
-        margin-bottom: 6px;
+        align-items: center;
+        gap: 6px;
+        font-size: 12.5px;
       }
-      .tiles div {
+      .related__label {
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+        margin-right: 2px;
+      }
+      .related__link {
+        padding: 2px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--rk-hairline, var(--border));
+        background: var(--rk-surface, transparent);
+        color: var(--text-primary);
+        text-decoration: none;
+      }
+      .related__link:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .related__link:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .form-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: flex-end;
+      }
+      .form-row > * {
+        min-width: 0;
+        max-width: 100%;
+      }
+      .field {
         display: flex;
         flex-direction: column;
-      }
-      .tiles strong {
-        font-size: 1.25rem;
-        font-variant-numeric: tabular-nums;
-      }
-      .tiles span {
-        font-size: 0.78rem;
-        color: var(--text-tertiary);
-      }
-      .tbl {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 0.82rem;
-        margin-top: 6px;
-      }
-      .tbl th,
-      .tbl td {
-        text-align: left;
-        padding: 4px 6px;
-        border-bottom: 1px solid var(--border);
-        vertical-align: top;
-      }
-      .fam {
-        margin-right: 8px;
+        gap: 3px;
+        font-size: 12px;
+        color: var(--text-secondary);
       }
       .grow {
-        flex: 1;
-        min-width: 0;
+        flex: 1 1 260px;
+      }
+      .form-actions {
+        display: flex;
+        gap: 6px;
+        margin-left: auto;
+      }
+      .input {
+        height: 30px;
+        border: 1px solid var(--rk-hairline-strong, var(--border));
+        border-radius: 6px;
+        padding: 0 8px;
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font: inherit;
+        font-size: 13px;
+        max-width: 100%;
+      }
+      .input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      .sub {
+        margin: 10px 0 6px;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .ledger {
+        padding: 8px 0;
+        border-top: 1px solid var(--rk-hairline, var(--border));
+      }
+      .ledger__head {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+      }
+      .ledger__desc,
+      .ledger__meta {
+        margin: 2px 0 0;
+        font-size: 12px;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+        color: var(--text-secondary);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .fams {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        list-style: none;
+        margin: 6px 0 0;
+        padding: 0;
+      }
+      .fam {
+        display: inline-flex;
+        gap: 4px;
+        align-items: baseline;
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: var(--rk-surface-sunken, var(--bg-secondary));
+        border: 1px solid var(--rk-hairline, var(--border));
+        font-size: 11.5px;
+      }
+      .shares {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .share {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        padding: 7px 0;
+        border-top: 1px solid var(--rk-hairline, var(--border));
+        font-size: 13px;
+      }
+      .share:first-child {
+        border-top: 0;
+      }
+      .share a {
+        color: var(--accent);
+        text-decoration: none;
+        font-weight: 600;
+      }
+      .share a:hover {
+        text-decoration: underline;
+      }
+      .share__meta {
+        font-size: 12px;
       }
     `,
   ],
@@ -455,6 +601,74 @@ export class StudiesPageComponent implements OnInit {
   description = '';
 
   readonly fmt = fmt;
+  readonly fmtCount = (n: number) => num(n);
+
+  // ── The KPI strip: every figure from the census answer or from the list page as returned ─────────────────────────
+  /** When the list was last read (the browser's clock at the answer; the engine sends no timestamp). */
+  readonly readAt = signal<string | null | undefined>(undefined);
+  /** `pager.totalItemCount` of the last list answer. */
+  readonly listTotal = signal<number | null>(null);
+  /** Queued + running runs over the studies on the shown page (`runCounts`, else `lastRunStatus`). */
+  readonly listedInFlight = signal<number | null>(null);
+  /** Listed studies whose last run failed. */
+  readonly listedFailed = signal<number | null>(null);
+  readonly listedShown = signal(0);
+
+  readonly kpis = computed<RkKpi[]>(() => {
+    const c = this.census();
+    const shown = this.listedShown();
+    const pageNote = shown ? `over the ${shown} shown` : 'over the studies shown';
+    const failed = this.listedFailed();
+    return [
+      {
+        label: 'Studies',
+        value: this.listTotal() === null ? null : num(this.listTotal()),
+        caption: this.includeArchived() ? 'archived included' : 'active · archived hidden',
+        testId: 'rs-kpi-studies',
+      },
+      {
+        label: 'Runs in flight',
+        value: this.listedInFlight() === null ? null : num(this.listedInFlight()),
+        unit: 'runs',
+        caption: `queued + running, ${pageNote}`,
+        tone: (this.listedInFlight() ?? 0) > 0 ? 'info' : undefined,
+        testId: 'rs-kpi-in-flight',
+      },
+      {
+        label: 'Last run failed',
+        value: failed === null ? null : num(failed),
+        unit: failed === 1 ? 'study' : 'studies',
+        caption: pageNote,
+        tone: (failed ?? 0) > 0 ? 'warn' : undefined,
+        testId: 'rs-kpi-failed',
+      },
+      {
+        label: 'Studio trials',
+        value: c ? num(c.studioTrials) : null,
+        unit: 'trials',
+        caption: c ? `${num(c.studioSearchVariants)} search variants` : 'census not read',
+      },
+      {
+        label: 'Imported trials',
+        value: c ? num(c.importedTrials) : null,
+        unit: 'trials',
+        caption: c ? `${num(c.ledgers.length)} ledger${c.ledgers.length === 1 ? '' : 's'}` : 'census not read',
+      },
+      {
+        label: 'Families',
+        value: c ? num(c.families) : null,
+        caption: 'hypothesis families in the census',
+      },
+      {
+        label: 'Combined N',
+        value: c ? num(c.studioTrials + c.importedTrials) : null,
+        unit: 'trials',
+        caption: 'studio + imported: the N behind any claim',
+        tone: 'accent',
+        testId: 'rs-kpi-combined',
+      },
+    ];
+  });
   readonly census = signal<ResearchTrialCensus | null>(null);
   readonly censusError = signal<string | null>(null);
   readonly importing = signal(false);
@@ -590,7 +804,7 @@ export class StudiesPageComponent implements OnInit {
   }
 
   readonly columnDefs: ColDef<ResearchStudySummary>[] = [
-    { field: 'name', headerName: 'Study', flex: 2, minWidth: 180, sortable: true },
+    { field: 'name', headerName: 'Study', flex: 2, minWidth: 230, sortable: true, tooltipField: 'name' },
     {
       // Review 2026-12-16: archived studies were marked only by an unlabeled checkbox in the last column (ag-grid's
       // boolean renderer), cut off on most screens. A named, sortable status column next to the name instead;
@@ -613,12 +827,12 @@ export class StudiesPageComponent implements OnInit {
     {
       headerName: 'Market',
       valueGetter: (p) => (p.data?.symbol ? `${p.data.symbol} ${p.data.timeframe ?? ''}` : '—'),
-      width: 130,
+      width: 112,
     },
     {
       field: 'visibility',
       headerName: 'Visibility',
-      width: 120,
+      width: 112,
       headerTooltip:
         'Private: its owner, the people it is shared with and research managers. Organisation: every studio.read holder.',
       valueFormatter: (p) => (p.value === 'Private' ? 'Private' : 'Organisation'),
@@ -626,50 +840,75 @@ export class StudiesPageComponent implements OnInit {
     {
       colId: 'owner',
       headerName: 'Owner',
-      width: 150,
+      width: 130,
       // Review fix: the owner's name (engine `ownerDisplayName`); "user #id" only for an old answer without one.
       valueGetter: (p) =>
         p.data ? personText(p.data.ownerDisplayName, p.data.ownerAdminUserId) : '',
     },
     {
       headerName: 'Quarantine',
-      width: 170,
+      width: 140,
       headerTooltip:
         'Quarantined: the study is held for a research manager’s review. Partly: only some runs or releases are.',
       valueGetter: (p) => (p.data ? (quarantineBadge(p.data)?.text ?? '—') : ''),
       tooltipValueGetter: (p) =>
         p.data ? (quarantineBadge(p.data)?.title ?? 'No open quarantine.') : '',
     },
-    { field: 'latestRevisionNumber', headerName: 'Revisions', width: 110 },
+    rkNumberCol<ResearchStudySummary>({
+      field: 'latestRevisionNumber',
+      header: 'Revisions',
+      width: 96,
+      tooltip: 'Frozen revisions of the study document; runs are made from a revision.',
+    }),
     {
       // Review fix (2026-12-16): every run the caller can see, every kind and status; the breakdown is the tooltip and
       // the cell's accessible name. The list re-reads on run activity (see `watchRuns`), so it no longer goes stale.
       field: 'runCount',
       headerName: 'Runs',
-      width: 90,
+      width: 72,
+      type: 'rightAligned',
       headerTooltip:
         'Every run you can see: development, final evaluation and reproduction, any status.',
       cellRenderer: RunCountCellComponent,
       tooltipValueGetter: (p) => (p.data ? runCountsText(p.data) : ''),
     },
-    {
+    rkNumberCol<ResearchStudySummary>({
       field: 'trialCount',
-      headerName: 'Trials',
-      width: 90,
-      headerTooltip: 'Every candidate ever run counts toward the trial history.',
-    },
+      header: 'Trials',
+      width: 76,
+      tooltip: 'Every candidate ever run counts toward the trial history.',
+    }),
     {
+      colId: 'lastRunStatus',
       field: 'lastRunStatus',
       headerName: 'Last run',
-      width: 120,
-      valueFormatter: (p) => p.value ?? '—',
+      width: 124,
+      headerTooltip: 'The status of the newest run you can see.',
+      valueGetter: (p) => p.data?.lastRunStatus ?? 'No runs',
+      cellRenderer: StatusPillCellComponent,
+      cellRendererParams: {
+        label: 'Last run',
+        palette: { 'No runs': 'neutral' },
+      } satisfies StatusPillRendererParams,
     },
     {
-      field: 'updatedAtUtc',
-      headerName: 'Updated',
-      width: 160,
+      ...rkDateCol<ResearchStudySummary>({ field: 'updatedAtUtc', header: 'Updated', width: 150 }),
       sortable: true,
-      valueFormatter: (p) => formatUtc(p.value, 'd MMM y, HH:mm'),
+    },
+    rkDateCol<ResearchStudySummary>({
+      field: 'createdAtUtc',
+      header: 'Created',
+      width: 150,
+      hide: true,
+    }),
+    {
+      colId: 'description',
+      field: 'description',
+      headerName: 'Question',
+      flex: 2,
+      minWidth: 200,
+      hide: true,
+      valueFormatter: (p) => p.value ?? '—',
     },
   ];
 
@@ -688,6 +927,22 @@ export class StudiesPageComponent implements OnInit {
       .pipe(
         map((res) => pagedOrThrow(res, 'The studies could not be listed.')),
         tap((page) => {
+          this.listTotal.set(page.pager?.totalItemCount ?? page.data.length);
+          this.listedShown.set(page.data.length);
+          this.listedInFlight.set(
+            page.data.reduce(
+              (n, s) =>
+                n +
+                (s.runCounts
+                  ? s.runCounts.queued + s.runCounts.running
+                  : s.lastRunStatus === 'Queued' || s.lastRunStatus === 'Running'
+                    ? 1
+                    : 0),
+              0,
+            ),
+          );
+          this.listedFailed.set(page.data.filter((s) => s.lastRunStatus === 'Failed').length);
+          this.readAt.set(new Date().toISOString());
           this.listedActive = page.data.some(studyHasActiveRuns);
           this.scheduleListRefresh();
         }),

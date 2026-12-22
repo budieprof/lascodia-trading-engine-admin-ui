@@ -1,12 +1,15 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { resolveJitResources } from '@shared/testing/jit-resources';
+import { RkMiniChartComponent } from '@shared/components/research-kit';
 
 import { PiTimelinePageComponent } from './pi-timeline.component';
 import { PI_URL, ok, piTimeline, refused } from '../../testing/pi-fixtures';
 import { setupPiAsync, teardown, type PiSetup } from '../../testing/pi-testbed';
 
 const TL = `${PI_URL}/accounts/7/timeline`;
+/** The research kit's mini-chart wraps the chart card: stub it there too (no canvas in jsdom). */
+const KIT_CHARTS = [RkMiniChartComponent];
 const isTimeline = (r: { url: string }) => r.url.startsWith(TL);
 
 describe('PiTimelinePageComponent (FR-P02, one declared clock)', () => {
@@ -18,7 +21,7 @@ describe('PiTimelinePageComponent (FR-P02, one declared clock)', () => {
   });
 
   it('labels the one clock and shows every series with gaps as gaps', async () => {
-    s = await setupPiAsync(PiTimelinePageComponent, { stubCharts: true });
+    s = await setupPiAsync(PiTimelinePageComponent, { stubCharts: true }, KIT_CHARTS);
     expect(s.q('rs-panel-loading')).not.toBeNull();
     const req = s.http.expectOne(isTimeline);
     expect(req.request.urlWithParams).toContain('from=');
@@ -39,7 +42,7 @@ describe('PiTimelinePageComponent (FR-P02, one declared clock)', () => {
   });
 
   it('a window of no days is empty (not an error); refusals are errors', async () => {
-    s = await setupPiAsync(PiTimelinePageComponent, { stubCharts: true });
+    s = await setupPiAsync(PiTimelinePageComponent, { stubCharts: true }, KIT_CHARTS);
     s.http.expectOne(isTimeline).flush(ok(piTimeline({ days: [] })));
     await s.render();
     expect(s.q('rs-panel-empty')).not.toBeNull();
@@ -50,7 +53,11 @@ describe('PiTimelinePageComponent (FR-P02, one declared clock)', () => {
   });
 
   it('reloads on a timeline push for its account only', async () => {
-    s = await setupPiAsync(PiTimelinePageComponent, { stubCharts: true, withActivity: true });
+    s = await setupPiAsync(
+      PiTimelinePageComponent,
+      { stubCharts: true, withActivity: true },
+      KIT_CHARTS,
+    );
     s.http.expectOne(isTimeline).flush(ok(piTimeline()));
     await s.render();
     s.activity.tickles.next({

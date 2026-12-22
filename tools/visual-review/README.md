@@ -11,6 +11,7 @@ page.
 | `interact.js`   | Every distinct, safe-labelled button in each page body is clicked. Records whether it opened a dialog/menu (and whether that is clipped or ignores Escape), navigated, **would have written** to the engine, or changed nothing at all → `interact.json`. |
 | `modals.js`     | A fixed list of known-safe dialog triggers, with the dialog's offset from centre.                                                                                                                                                                         |
 | `login-shot.js` | The login page with no session, both themes, desktop + phone.                                                                                                                                                                                             |
+| `ux-shots/`     | Research UI kit before/after driver (Playwright test runner): the RS / RI / PI / SMX pages against the e2e MOCKED engines, both themes at 1440 px and light at 720 px; logs `[overflow]` for sideways scroll. `UX_BASE`, `UX_OUT`, `UX_ONLY=pilot\|audit\|<shot>`. Never touches a live engine. See `docs/design/research-ui-kit.md`. |
 | `serve-dist.js` | Serves a production build on :4300 with the Caddy routing, so a fix can be crawled before it is published.                                                                                                                                                |
 
 ```bash
