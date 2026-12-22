@@ -506,6 +506,19 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `:id` is a route MATCHER (positive integer only); anything else under `/research-studio` is the Studio not-found page
   (no engine call). `rs-ops.scss` rows let items shrink (a select with a long option made a 939 px row at 720 px).
 
+- **Engine release E console (2026-12-22).** Risk profiles: daily / total drawdown and risk per trade of 100 or more
+  mean "No limit" (engine `RiskProfileLimits`; flags `…NoLimit`, `limitProblems`) — `features/risk-profiles/risk-profile-limits.ts`;
+  the editor's "No limit" toggle sends exactly 100; an invalid profile (Tier 2 refuses every account, alert
+  `risk-profile-invalid:{id}`) is bannered and badged. Feed health: `staleSkipped` rows (`MarketData:StaleSymbolSkipDays`)
+  are their own neutral state "Stale, skipped" (status stays `idle`; the summary subtracts them from idle), live symbols
+  list `staleSeries`. Candle source (`PUT admin/ea/candle-source`, `platform.data.manage`): the engine's pre-flight refusal
+  stays inside the confirmation, "Force" needs a reason of 10–500 characters (`candle-source.logic.ts`), and the panel lists
+  designation changes from `GET config/history?prefix=MarketData:CandleStreamInstanceId`. `/trading-accounts/swap-policy`
+  (`features/trading-accounts/swap-policy/`, `accounts.read`; Detect / Edit / Confirm / Dismiss `accounts.manage`):
+  Standard / SwapFree / Custom per account, detection evidence, suggestions (never applied without a confirm);
+  `swap-policy.logic.ts` mirrors `AccountSwapPolicies.Validate`. EA sub-stages `Retry.*` / `GiveUp.*` (EA 8.47.318+)
+  carry a "Retrying n/m" / "Gave up" chip on the rejection views (`features/signal-rejections/sub-stage.ts`).
+
 ## Verifying in a browser
 
 A green `ng build` only proves it typechecks. `.claude/skills/browser-verify` drives the app with
