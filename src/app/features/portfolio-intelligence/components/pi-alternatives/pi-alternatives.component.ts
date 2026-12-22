@@ -5,13 +5,16 @@ import { ChartCardComponent } from '@shared/components/chart-card/chart-card.com
 
 import { barsChart, overlayChart } from '../../model/pi-charts';
 import {
+  FILL_RULE,
   alternativeRows,
+  fillCountsText,
   intervalText,
   memberMatrix,
   overlaySeries,
   statisticVerdicts,
   uncertaintyFor,
   uncertaintyOf,
+  type AlternativeRow,
 } from '../../model/pi-compare';
 import { money, pct, signedMoney, utc } from '../../model/pi-logic';
 import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
@@ -59,6 +62,7 @@ import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
                 <th scope="col">Peak concentration</th>
                 <th scope="col">Missed signals</th>
                 <th scope="col">Unused budget</th>
+                <th scope="col">Fills (recorded · hypothetical)</th>
                 <th scope="col">Status</th>
               </tr>
             </thead>
@@ -93,6 +97,9 @@ import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
                     }}{{ r.collisions !== null ? ' (' + r.collisions + ' collisions)' : '' }}
                   </td>
                   <td>{{ share(r.unusedBudgetShare) }}</td>
+                  <td class="small" [attr.data-testid]="'pi-alt-fills-' + r.kind">
+                    {{ fills(r) ?? 'not labelled' }}
+                  </td>
                   <td class="small">
                     @if (r.ruledOut) {
                       <span class="pill tone-bad">Ruled out</span> {{ r.ruledOut }}
@@ -112,6 +119,7 @@ import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
             </tbody>
           </table>
         </div>
+        <p class="small muted" data-testid="pi-alt-fill-rule">Fills: {{ fillRule }}.</p>
 
         <div class="grid2">
           <app-chart-card
@@ -328,6 +336,16 @@ export class PiAlternativesComponent {
   readonly rows = computed(() => alternativeRows(this.comparison()));
   readonly overlay = computed(() => overlaySeries(this.rows()));
   readonly uncertainty = computed(() => uncertaintyOf(this.comparison()));
+  /** Roadmap P2: hypothetical fills are labelled distinctly from recorded ones (counts from the DTO, else the stored result). */
+  readonly fillRule = FILL_RULE;
+
+  fills(r: AlternativeRow): string | null {
+    return fillCountsText(
+      r.dto.recordedFills ?? r.result?.fills?.recorded ?? null,
+      r.dto.hypotheticalFills ?? r.result?.fills?.hypothetical ?? null,
+    );
+  }
+
   readonly verdicts = computed(() => statisticVerdicts(this.uncertainty()));
   readonly matrix = computed(() => memberMatrix(this.rows()));
   readonly compliance = computed(() => this.rows().filter((r) => !!r.compliance));

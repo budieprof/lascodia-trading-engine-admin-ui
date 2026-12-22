@@ -626,6 +626,30 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   decisions `model/pi-investigate.ts`; a plain 404 is "not available yet". Kinds `commission.*`, `proposal.*`,
   `benchmark.*` map to views `commissions|observations`, `proposals|commissions`, `benchmark`. E2E
   `e2e/portfolio-intelligence-investigate.spec.ts` (mock `e2e/support/pi-investigate-engine.ts`).
+- **PI-5 Observe / PI-6 Govern (engine `PortfolioObserveController` / `PortfolioGovernController`, final on feat/ri
+  2da30212e).** Org tabs Decisions (`decisions`, `:id`: frozen state, every alternative with the constraint that ruled it
+  out, prediction, disposition, follow-ups with the live account's ACTUAL (recorded) result apart from the HYPOTHETICAL
+  shadow paths, score at the horizon — retrieval / numbers / interpretation / action separately and "would doing nothing
+  have been better"; halt = portfolio.manage, typed HALT — it also revokes a queued application / queues the revert of an
+  applied one), Scorecard (population incl. unresolved, every measure with its denominator, by objective and by market
+  environment; also per account), Authority (P2 verdict, criteria with bars, demotion, the evaluation history; tighten-only
+  org level `PUT admin/level` = portfolio.admin, typed TIGHTEN), Applications (`:id`: multipliers from → target, never
+  above 1.0 — outside [0, 1] flagged, never clamped —, every recheck at apply time with its FR-P22 response, attempts; a
+  refusal in the engine's words, incl. "comparison not Completed / verdict not ShadowCandidate"; revoke = portfolio.manage,
+  typed REVOKE) and Failure behaviours. Account tabs Allocation (live; revert = portfolio.admin, typed REVERT) and Authority
+  (P3: 60 trading days / 20 episodes progress, scorecard comparisons, demotion reasons, evaluations). Everything that
+  affects a live account says so. DTOs `types/pi-observe.types.ts` / `pi-govern.types.ts`, calls
+  `services/pi-observe-api.service.ts`, logic `model/pi-observe.ts` / `pi-govern.ts`, E2E
+  `e2e/portfolio-intelligence-observe.spec.ts` / `-govern.spec.ts`.
+- **PI roadmap P2 + stress re-simulation (final on feat/ri 2da30212e).** Comparison view "Frozen start & account bridge"
+  (`components/pi-p2-evidence`): frozen terms (a path not run from them blocks the decision), the account bridge per
+  alternative (Keep + gain + funding cost + displacement + residual = result, re-added in cents by `bridgeCheck`; a non-zero
+  residual is flagged), the joint-removal interaction (never adding singles) and evidence sufficiency; `InsufficientEvidence`
+  is its own verdict and a Deferred comparison names the smallest next observation. Fills read Recorded vs Hypothetical
+  everywhere (alternatives, divergence inspector and table, the divergence CSV export `divergenceCsv`, decision shadow
+  paths). Stress runs: each scenario's mode — re-simulated / stored-stream fallback / no bar source (`scenarioModeLabel`,
+  the last from the engine's reason) — and which capacity bound (`Capacity:MaxOpenRisk`, `Capacity:Margin`,
+  `capacityBound`). E2E `e2e/portfolio-intelligence-p2.spec.ts`.
 - **SMX SX-1 discovery queues (engine `StrategyIntelligenceController`, feat/sx1 83b3a22ae; engine `docs/claude/smx.md`
   "Discovery queues").** `features/strategy-intelligence/discovery/` (`/strategy-intelligence/discovery/*`, sidebar
   Analysis → "Discovery queues"; route `smx.read`, report regeneration `smx.admin`; `smx.*` keys in the catalog copy and
@@ -656,6 +680,14 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   manifest, ≤ 200 a page, searchable; a typed refusal is `status:false`, `-11`, data = the stored Refused evaluation id,
   message `features.diagnosticCandidate: …` — shown as a REFUSAL linking that evaluation, `evaluationOutcome`), rebuild (`smx.admin`, typed REBUILD). A private study's features read `-14` and are in no
   count. Realtime `smxFeatureActivity` (neutral `features.changed`, smx.read holders). E2E `e2e/feature-catalogue.spec.ts`.
+- **SMX SX-4 strategy dossier (engine `StrategyDossierController`, feat/ri 548e89e6d; `docs/claude/smx.md` "SX-4").**
+  `features/strategy-intelligence/dossier/` (`/strategy-intelligence/dossier/*`, route `smx.read`; propose `smx.manage`;
+  linked from the strategy detail page for smx.read). Status, the per-strategy dossier (`dossier/{id}?asOf`), admission
+  records (versions, hypothesis as stated, behaviour envelope, evidence gaps), retirement reviews (mandatory response first;
+  five situations or insufficient evidence; checks in contract order, claims, negative knowledge, `ri-reopen/1` triggers
+  linked to RI-10 stops; SX-5 divergence and route linked) and rehabilitations with every eligibility check. Proposing
+  (`POST rehabilitations`, typed PROPOSE) creates a NEW Draft + Paused candidate and never reactivates; a `-11` refusal
+  carries its checks. Realtime `smxStrategyActivity` (`strategy.*`). E2E `e2e/strategy-dossier.spec.ts`.
 - **SMX SX-5 Execution Intelligence (engine `ExecutionIntelligenceController`, feat/sx5 51ada99af; `docs/claude/smx.md`
   "SX-5").** `features/strategy-intelligence/execution/` (`/strategy-intelligence/execution/*`, route `smx.read`; "Run the
   pass now" `POST admin/analyse` is `smx.admin`, typed ANALYSE, `-11` while off). Chains per order (six stages, each with
@@ -716,6 +748,18 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   decision" (`decisionItem`); `decision:{subjectKey}` links open `/decisions/:subject`. All reads intel.read; view
   `stopping` (`stop.*`, `decision.*`). DTOs `types/ri-stopping.types.ts`, calls `services/ri-stopping-api.service.ts`,
   decisions `model/ri-stopping.ts`, fixtures `testing/ri-fixtures-stopping.ts`, E2E `e2e/research-intelligence-stopping.spec.ts`.
+- **Research Intelligence RI-11 method learning and RI-12 decision boundary (engine feat/ri 548e89e6d; area doc RI-11 /
+  RI-12).** Tab "Method learning" (`/method`): the protocol with its digest, switches and EXTERNAL exit status ("starts with
+  the first House run", never backdated), the three-forecast scorecard (`components/ri-scorecard`: Brier vs prequential base
+  rate with skill, coverage with denominators, Wilson calibration bands, Missing reasons never 0, by family / market /
+  method), Director comparisons (`method/comparisons/:id`: digest verification, arms, assignments with logged probabilities
+  and draw, shadow cycles, evaluations), the policy with its reversions, published scorecards, and the intel.admin
+  registration (reason + typed REGISTER, `-11` while off). `method/decisions` and `method/decisions/:id`: the L1 population
+  (digest validity, scores, follow-ups with Missing apart, pending reason). Tab "Decision boundary" (`/boundary-checks`,
+  `:id`): Crossed / Stopped / Replayed with the six rechecks in order (`boundaryRows`: the failed premise flagged, the rest
+  "not reached"), linked from the investigation inspector. Views `method` (`methodLearning.*`) and `boundary`
+  (`boundary.*`). DTOs `types/ri-method.types.ts`, calls `services/ri-method-api.service.ts`, logic `model/ri-method.ts`,
+  E2E `e2e/research-intelligence-method.spec.ts`.
 - **Realtime audiences (engine F-3).** RI pushes reach the organisation's `intel.read` holders (loop / memory events:
   their question's audience — sealed dropped, private study → its readers); PI pushes reach `portfolio.read` holders.
   The engine never emits `descriptor.*`, `exposure.*`, PI `costModel.changed` or `comparison.running`: no case for them

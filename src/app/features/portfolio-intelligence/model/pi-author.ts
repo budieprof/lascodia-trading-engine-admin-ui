@@ -44,6 +44,7 @@ import type {
   StressScenario,
   StressScenarioBinding,
   StressScenarioResultPayload,
+  StressScenarioSimulationPayload,
   UnclassifiedRefusal,
 } from '../types/pi-author.types';
 import { CAPACITY_REASONS, STRESS_SCENARIO_KINDS } from '../types/pi-author.types';
@@ -1109,4 +1110,87 @@ export function diagnoseFirst(d: ComparisonDecisionPayload | null): AlternativeJ
 
 export function digestShort(d: string | null | undefined): string {
   return d ? d.slice(0, 12) : '—';
+}
+
+// ── PI-3 stress re-simulation and roadmap P2 fill origin on stress runs (engine feat/pi-p2) ──
+
+export const SIMULATION_MODE_TEXT: Record<string, string> = {
+  ReSimulated: 're-simulated under the stress on the comparison\u2019s replay engine',
+  StoredStream: 'replayed on the stored opportunity stream (fallback)',
+  Mixed: 'some scenarios re-simulated, the others on the stored stream',
+};
+
+export const SIMULATION_MODE_TONE: Record<string, 'ok' | 'warn' | 'info' | 'muted'> = {
+  ReSimulated: 'ok',
+  StoredStream: 'warn',
+  Mixed: 'info',
+};
+
+export function simulationModeText(mode: string | null | undefined): string {
+  if (!mode) return 'not recorded (the run predates re-simulation or has not completed)';
+  return SIMULATION_MODE_TEXT[mode] ?? mode;
+}
+
+/**
+ * A scenario's simulation record: the scenario row's own `simulation`, else the run's detail `simulation[]` by index (the
+ * engine's ordinal is the scenario's position), else the report's `simulation.scenarios`. Null when none is recorded.
+ */
+export function scenarioSimulation(
+  run: Pick<PortfolioStressRunDto, 'simulation'> | null | undefined,
+  report: StressReportPayload | null | undefined,
+  scenario: StressScenarioResultPayload,
+  index: number,
+): StressScenarioSimulationPayload | null {
+  if (scenario.simulation) return scenario.simulation;
+  const lists = [run?.simulation ?? [], report?.simulation?.scenarios ?? []];
+  for (const list of lists) {
+    const hit =
+      list.find((x) => x.scenario === scenario.scenario && x.kind === scenario.kind) ??
+      list.find((x) => x.ordinal === index) ??
+      null;
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** "0 recorded · 12 hypothetical" for a stressed row (every stressed fill is hypothetical); null when not labelled. */
+export function stressFillsText(a: StressAlternativeResultPayload): string | null {
+  if (a.recordedFills === undefined && a.hypotheticalFills === undefined) return null;
+  return `${a.recordedFills ?? 0} recorded · ${a.hypotheticalFills ?? 0} hypothetical`;
+}
+
+/**
+ * A scenario's mode as one of the three the engine can produce (feat/ri 2da30212e): `re-simulated`, `stored-stream fallback`, or
+ * `no bar source` — a delayed-fill stress whose re-simulation had no bar to step entries to (engine reason "no bar source for
+ * the delayed-fill model…"). The engine's reason is shown beside it, verbatim.
+ */
+export type ScenarioModeLabel = 're-simulated' | 'stored-stream fallback' | 'no bar source';
+
+export function scenarioModeLabel(
+  sim: Pick<StressScenarioSimulationPayload, 'mode' | 'reason'>,
+): ScenarioModeLabel {
+  if (sim.mode === 'ReSimulated') return 're-simulated';
+  return /^no bar source/i.test((sim.reason ?? '').trim())
+    ? 'no bar source'
+    : 'stored-stream fallback';
+}
+
+export const SCENARIO_MODE_TONE: Record<ScenarioModeLabel, 'ok' | 'warn' | 'bad'> = {
+  're-simulated': 'ok',
+  'stored-stream fallback': 'warn',
+  'no bar source': 'bad',
+};
+
+/** Which capacity bound, for a `Capacity:*` binding key (PI-3: slots, open risk, margin); null for any other key. */
+export function capacityBound(key: string | null | undefined): string | null {
+  switch (key) {
+    case 'Capacity:MaxConcurrentPositions':
+      return 'position slots';
+    case 'Capacity:MaxOpenRisk':
+      return 'open risk';
+    case 'Capacity:Margin':
+      return 'margin use';
+    default:
+      return key && key.startsWith('Capacity:') ? key.slice('Capacity:'.length) : null;
+  }
 }

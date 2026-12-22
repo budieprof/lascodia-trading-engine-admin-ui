@@ -1079,7 +1079,9 @@ export type RiView =
   | 'admin'
   | 'judgment'
   | 'design'
-  | 'stopping';
+  | 'stopping'
+  | 'method'
+  | 'boundary';
 
 /** Which views an activity event concerns (by its kind / subject type). Unknown kinds concern every view (safe). */
 export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>): RiView[] {
@@ -1118,6 +1120,12 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
     case 'trigger':
     case 'forecast':
       return ['briefing', 'performance', 'findings'];
+    case 'methodlearning':
+      // RI-11: methodLearning.registered|phase|concluded|reverted|prospectiveRanked|policyReverted.
+      return ['method', 'performance'];
+    case 'boundary':
+      // RI-12: boundary.crossed|stopped|replayed (the investigation inspector lists them too).
+      return ['boundary', 'deployment', 'design'];
     case 'stop':
     case 'decision':
       // RI-10: stop.recorded|redirected|reopened|invalidated, decision.summaryRecomputed — stops, decision summaries, the
@@ -1147,6 +1155,8 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
         'judgment',
         'design',
         'stopping',
+        'method',
+        'boundary',
       ];
     case 'briefing':
       return ['briefing'];
@@ -1174,6 +1184,8 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
         'judgment',
         'design',
         'stopping',
+        'method',
+        'boundary',
       ];
   }
 }

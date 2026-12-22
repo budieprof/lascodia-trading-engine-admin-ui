@@ -12,6 +12,7 @@ import {
   refused,
 } from '../../testing/pi-fixtures';
 import { setupPiAsync, teardown, type PiSetup } from '../../testing/pi-testbed';
+import { p2Comparison } from '../../testing/pi-p2-fixtures';
 
 const GET = `${PI_URL}/comparisons/91`;
 
@@ -134,5 +135,21 @@ describe('PiComparisonPageComponent (PI-2 comparison detail)', () => {
     ]);
     await s.render();
     expect(s.q('pi-cmp-invalid')).not.toBeNull();
+  });
+
+  it('roadmap P2: a comparison deferred for want of evidence names the smallest next observation; InsufficientEvidence is its own verdict', async () => {
+    s = await open();
+    s.http.expectOne(GET).flush(ok(p2Comparison()));
+    await s.render();
+    expect(s.q('pi-cmp-deferred-evidence')!.textContent).toContain('Deferred for want of evidence');
+    expect(s.q('pi-cmp-deferred-evidence')!.textContent).toContain('1 more needed');
+    expect(s.q('pi-cmp-insufficient')!.textContent).toContain('insufficient evidence');
+    expect(s.q('pi-cmp-verdicts')!.textContent).toContain('chosen');
+    // the fill counts are labelled in the alternatives table
+    expect(s.q('pi-alt-fill-rule')!.textContent).toContain('Hypothetical');
+    // the P2 evidence view
+    (s.q('pi-cmp-view-evidence') as HTMLButtonElement).click();
+    await s.render();
+    expect(s.q('pi-p2-bridges')).not.toBeNull();
   });
 });

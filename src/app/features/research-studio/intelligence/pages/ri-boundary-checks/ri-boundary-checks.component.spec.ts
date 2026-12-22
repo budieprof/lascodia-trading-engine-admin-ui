@@ -1,0 +1,60 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+
+import { resolveJitResources } from '@shared/testing/jit-resources';
+
+import { RiBoundaryChecksPageComponent } from './ri-boundary-checks.component';
+import { RI_URL, ok, paged, refused, typeInto } from '../../testing/ri-fixtures';
+import { routedPage, type RoutedPage } from '../../testing/ri-fixtures-f4';
+import { riBoundaryCrossed, riBoundaryStopped } from '../../testing/ri-fixtures-method';
+
+const LIST = (r: { urlWithParams: string }) =>
+  r.urlWithParams.startsWith(`${RI_URL}/boundary-checks/list?`);
+
+describe('RiBoundaryChecksPageComponent (RI-12 list)', () => {
+  beforeAll(async () => resolveJitResources());
+  let p: RoutedPage;
+
+  afterEach(() => {
+    p?.http.verify();
+    TestBed.resetTestingModule();
+  });
+
+  it('lists Crossed / Stopped with their verdicts; filters by outcome and agent run (deep link too)', async () => {
+    p = await routedPage(
+      RiBoundaryChecksPageComponent,
+      'boundary-checks',
+      '/ri/boundary-checks?agentRunId=77',
+      ['intel.read'],
+    );
+    const first = p.http.expectOne(LIST);
+    expect(first.request.urlWithParams).toContain('agentRunId=77');
+    first.flush(ok(paged([riBoundaryStopped(), riBoundaryCrossed()])));
+    await p.render();
+    expect(p.q('ri-bc-row-71')!.textContent).toContain('Stopped at objections');
+    expect(p.q('ri-bc-row-70')!.textContent).toContain('Crossed');
+    const sel = p.q('ri-bc-outcome') as HTMLSelectElement;
+    sel.value = 'Stopped';
+    sel.dispatchEvent(new Event('change'));
+    await p.render();
+    (p.el().querySelector('form.filters button[type="submit"]') as HTMLButtonElement).click();
+    const next = p.http.expectOne(LIST);
+    expect(next.request.urlWithParams).toContain('outcome=Stopped');
+    next.flush(ok(paged([riBoundaryStopped()])));
+    await p.render();
+  });
+
+  it('a malformed id is refused without a call; the engine -11 is shown', async () => {
+    p = await routedPage(RiBoundaryChecksPageComponent, 'boundary-checks', '/ri/boundary-checks', [
+      'intel.read',
+    ]);
+    p.http.expectOne(LIST).flush(refused('Unknown outcome (Crossed | Stopped | Replayed).', '-11'));
+    await p.render();
+    expect(p.el().textContent).toContain('Unknown outcome');
+    typeInto(p.q('ri-bc-run'), 'x');
+    await p.render();
+    (p.el().querySelector('form.filters button[type="submit"]') as HTMLButtonElement).click();
+    await p.render();
+    expect(p.el().textContent).toContain('positive whole number');
+  });
+});

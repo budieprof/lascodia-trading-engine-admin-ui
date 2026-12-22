@@ -6,6 +6,7 @@ import { NAV_GROUPS } from '../../layout/sidebar/nav-items';
 
 import { EXECUTION_INTELLIGENCE_ROUTES } from './execution/execution.routes';
 import { FEATURE_CATALOGUE_ROUTES } from './features/features.routes';
+import { STRATEGY_DOSSIER_ROUTES } from './dossier/dossier.routes';
 
 /** SX-3 feature catalogue and SX-5 execution intelligence: routes, permissions, sidebar entries and hub methods. */
 const who = (keys: readonly string[]): AccessSubject => ({
@@ -23,6 +24,9 @@ describe('SX-3 / SX-5 access', () => {
       '/strategy-intelligence/execution',
       '/strategy-intelligence/execution/chains/900',
       '/strategy-intelligence/execution/divergences/3',
+      '/strategy-intelligence/dossier',
+      '/strategy-intelligence/dossier/strategies/42',
+      '/strategy-intelligence/dossier/rehabilitations/5',
     ]) {
       expect(canSee(p, who(['smx.read'])), p).toBe(true);
       expect(canSee(p, who(['intel.read', 'portfolio.read'])), p).toBe(false);
@@ -31,6 +35,24 @@ describe('SX-3 / SX-5 access', () => {
     expect(canSee('/strategy-intelligence/features/declare', who(['smx.read', 'smx.manage']))).toBe(
       true,
     );
+  });
+
+  it('SX-4: proposing a rehabilitation (a NEW paused draft) needs smx.manage; the dossier has its sidebar entry and hub method', () => {
+    expect(
+      canSee('/strategy-intelligence/dossier/rehabilitations/propose', who(['smx.read'])),
+    ).toBe(false);
+    expect(
+      canSee(
+        '/strategy-intelligence/dossier/rehabilitations/propose',
+        who(['smx.read', 'smx.manage']),
+      ),
+    ).toBe(true);
+    const items = NAV_GROUPS.flatMap((g) => g.items);
+    expect(items.find((i) => i.route === '/strategy-intelligence/dossier')?.label).toBe(
+      'Strategy dossier',
+    );
+    expect(REALTIME_EVENTS as readonly string[]).toContain('smxStrategyActivity');
+    expect(STRATEGY_DOSSIER_ROUTES[0].children?.length).toBeGreaterThan(0);
   });
 
   it('the sidebar offers both areas', () => {
@@ -48,5 +70,7 @@ describe('SX-3 / SX-5 access', () => {
     expect(EXECUTION_INTELLIGENCE_ROUTES[0].children?.length).toBeGreaterThan(0);
     expect(REALTIME_EVENTS as readonly string[]).toContain('smxFeatureActivity');
     expect(REALTIME_EVENTS as readonly string[]).toContain('smxExecutionActivity');
+    expect(REALTIME_EVENTS as readonly string[]).toContain('smxStrategyActivity');
+    expect(STRATEGY_DOSSIER_ROUTES[0].children?.length).toBeGreaterThan(0);
   });
 });

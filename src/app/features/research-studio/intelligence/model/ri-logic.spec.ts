@@ -648,6 +648,19 @@ describe('realtime', () => {
       'judgment',
       'design',
     ]);
+    // RI-11 / RI-12 kinds
+    expect(viewsOf({ kind: 'methodLearning.registered', subjectType: 'comparison' })).toEqual([
+      'method',
+      'performance',
+    ]);
+    expect(viewsOf({ kind: 'methodLearning.policyReverted', subjectType: 'policy' })).toContain(
+      'method',
+    );
+    expect(viewsOf({ kind: 'boundary.stopped', subjectType: 'boundary' })).toEqual([
+      'boundary',
+      'deployment',
+      'design',
+    ]);
     // RI-10 kinds: stops, decision summaries, the timeline and the briefing.
     expect(viewsOf({ kind: 'stop.recorded', subjectType: 'investigation' })).toEqual([
       'stopping',
@@ -677,11 +690,11 @@ describe('realtime', () => {
     expect(viewsOf({ kind: 'trigger.detected', subjectType: 'trigger' })).toContain('briefing');
     expect(viewsOf({ kind: 'forecast.settled', subjectType: 'forecast' })).toContain('performance');
     // Kinds the engine never emits (descriptor.*, exposure.*) have no case of their own: they re-read everything.
-    expect(viewsOf({ kind: 'descriptor.written', subjectType: 'descriptor' })).toHaveLength(13);
-    expect(viewsOf({ kind: 'exposure.recorded', subjectType: 'exposure' })).toHaveLength(13);
+    expect(viewsOf({ kind: 'descriptor.written', subjectType: 'descriptor' })).toHaveLength(15);
+    expect(viewsOf({ kind: 'exposure.recorded', subjectType: 'exposure' })).toHaveLength(15);
     // The sealing event is neutral (no id, no text): visibility may have changed anywhere, so everything re-reads.
     const all = viewsOf({ kind: 'evaluation.sealingChanged', subjectType: 'evaluation' });
-    expect(all).toHaveLength(13);
+    expect(all).toHaveLength(15);
     expect(all).toContain('design');
     expect(all).toContain('findings');
     expect(all).toContain('judgment');

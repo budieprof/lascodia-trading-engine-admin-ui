@@ -11,6 +11,7 @@ import {
   piStressRun,
 } from '../../testing/pi-author-fixtures';
 import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
+import { P2_NO_BAR_SIM, p2CapacityRun, p2StressRun } from '../../testing/pi-p2-fixtures';
 import type { PortfolioStressRunDto } from '../../types/pi-author.types';
 
 describe('PiStressRunPageComponent (the engine’s stress records)', () => {
@@ -95,5 +96,43 @@ describe('PiStressRunPageComponent (the engine’s stress records)', () => {
     expect(t.q('pi-sr-refused-by')!.textContent).toContain('EURUSD H1');
     expect(t.q('pi-sr-look-EURUSD-H1')!.textContent).toContain('holdout.spent');
     expect(t.q('pi-sr-look-EURUSD-H1')!.textContent).toContain('Spent');
+  });
+
+  it('PI-3 re-simulation: the run’s mode and fallback reason, each scenario’s mode and reason, stressed fills hypothetical', async () => {
+    const t = await open(p2StressRun());
+    expect(t.q('pi-sr-sim-mode')!.textContent).toContain('StoredStream');
+    expect(t.q('pi-sr-sim-reason')!.textContent).toContain('nothing to re-simulate');
+    expect(t.q('pi-sr-scenario-mode-ReducedCapacity')!.textContent).toContain(
+      'stored-stream fallback',
+    );
+    expect(t.q('pi-sr-scenario-sim-ReducedCapacity')!.textContent).toContain(
+      'nothing to re-simulate',
+    );
+    expect(t.q('pi-sr-fills-ReducedCapacity-1')!.textContent).toContain(
+      '0 recorded · 4 hypothetical',
+    );
+    expect(t.q('pi-sr-fills-ReducedCapacity-1')!.textContent).toContain('StoredPrediction');
+  });
+
+  it('a run before re-simulation says the mode is not recorded', async () => {
+    const t = await open();
+    expect(t.q('pi-sr-sim-mode')!.textContent).toContain('not recorded');
+    expect(t.q('pi-sr-scenario-sim-ReducedCapacity')!.textContent).toContain('not recorded');
+  });
+
+  it('a delayed-fill stress without a bar source reads "no bar source" with the engine’s reason', async () => {
+    const t = await open(p2StressRun({ simulation: [P2_NO_BAR_SIM] }));
+    expect(t.q('pi-sr-scenario-mode-ReducedCapacity')!.textContent).toContain('no bar source');
+    expect(t.q('pi-sr-scenario-sim-ReducedCapacity')!.textContent).toContain(
+      'no bar source for the delayed-fill model',
+    );
+  });
+
+  it('reduced capacity names which capacity bound: open risk, margin', async () => {
+    const t = await open(p2CapacityRun());
+    expect(t.q('pi-sr-scenario-mode-ReducedCapacity')!.textContent).toContain('re-simulated');
+    expect(t.q('pi-sr-scenario-capacity-ReducedCapacity')!.textContent).toContain('open risk');
+    expect(t.q('pi-sr-capacity-ReducedCapacity-1')!.textContent).toContain('open risk');
+    expect(t.q('pi-sr-capacity-ReducedCapacity-2')!.textContent).toContain('margin use');
   });
 });

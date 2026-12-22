@@ -23,6 +23,12 @@ import type {
   PortfolioDivergenceDto,
   QueueComparisonRequest,
   UnreconstructableItemPayload,
+  AccountBridgePayload,
+  ComparisonResidualsPayload,
+  EvidenceSufficiencyPayload,
+  FrozenTermsEnvelopePayload,
+  JointInteractionPayload,
+  NextObservationPayload,
 } from '../types/pi-compare.types';
 
 /** `JSON.parse` that never throws: null for null / blank / malformed input. */
@@ -381,4 +387,205 @@ export function whatAddedProblems(
   if (input.fromUtc && input.toUtc && input.fromUtc >= input.toUtc)
     p.push('fromUtc must be before toUtc.');
   return p;
+}
+
+// ── Roadmap P2 · Compare from a frozen start (engine feat/pi-p2) ──
+
+/** The fill-origin rule (`pi-fill-origin/1`), as the engine words it. */
+export const FILL_RULE =
+  'Recorded = the record filled this opportunity at exactly this size and the path closes it as recorded; every other fill (refused or unseen in the record, resized, closed early, re-executed, stressed) is Hypothetical';
+
+/** A fill's label, everywhere fills appear: "recorded" or "hypothetical"; null = not filled on that path. */
+export function fillLabel(origin: string | null | undefined): 'recorded' | 'hypothetical' | null {
+  if (origin === null || origin === undefined || origin === '') return null;
+  return origin === 'Recorded' ? 'recorded' : 'hypothetical';
+}
+
+/** "12 recorded · 3 hypothetical" — null when the engine predates the counts. */
+export function fillCountsText(
+  recorded: number | null | undefined,
+  hypothetical: number | null | undefined,
+): string | null {
+  if (
+    (recorded === null || recorded === undefined) &&
+    (hypothetical === null || hypothetical === undefined)
+  )
+    return null;
+  return `${recorded ?? 0} recorded · ${hypothetical ?? 0} hypothetical`;
+}
+
+export function frozenTermsOf(
+  c: Pick<PortfolioComparisonDto, 'frozenTermsJson'>,
+): FrozenTermsEnvelopePayload | null {
+  const f = parseJson<FrozenTermsEnvelopePayload>(c.frozenTermsJson);
+  return f && typeof f === 'object' && f.terms ? f : null;
+}
+
+export function residualsOf(
+  c: Pick<PortfolioComparisonDto, 'residualsJson'>,
+): ComparisonResidualsPayload | null {
+  const r = parseJson<ComparisonResidualsPayload>(c.residualsJson);
+  return r && typeof r === 'object' && !Array.isArray(r) ? r : null;
+}
+
+const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+
+/** The account bridge per alternative, in ordinal order. */
+export function bridgesOf(
+  c: Pick<PortfolioComparisonDto, 'residualsJson'>,
+): AccountBridgePayload[] {
+  return arr<AccountBridgePayload>(residualsOf(c)?.bridges).sort((a, b) => a.ordinal - b.ordinal);
+}
+
+export function interactionsOf(
+  c: Pick<PortfolioComparisonDto, 'residualsJson'>,
+): JointInteractionPayload[] {
+  return arr<JointInteractionPayload>(residualsOf(c)?.interactions);
+}
+
+export function sufficiencyOf(
+  c: Pick<PortfolioComparisonDto, 'residualsJson'>,
+): EvidenceSufficiencyPayload[] {
+  return arr<EvidenceSufficiencyPayload>(residualsOf(c)?.sufficiency).sort(
+    (a, b) => a.ordinal - b.ordinal,
+  );
+}
+
+/** Money to the cent: the engine's decimals summed in integer cents so 0.1 + 0.2 never reads 0.30000000000000004. */
+const cents = (v: number | null | undefined) => Math.round((v ?? 0) * 100);
+
+export interface BridgeCheck {
+  /** The residual the engine states (must be 0). */
+  residual: number;
+  /** Keep + gain + funding + displacement + residual re-added here, in cents, against the stated result. */
+  sumsToResult: boolean;
+  /** The inspector's decomposition of the displacement left something unexplained. */
+  displacementResidual: number | null;
+  /** The bridge stands: residual 0, the terms add up, the displacement explained. */
+  stands: boolean;
+  problems: string[];
+}
+
+/** A bridge's own check: the residual MUST be 0 (flagged otherwise) and the terms must add up to the result. */
+export function bridgeCheck(b: AccountBridgePayload): BridgeCheck {
+  const sum =
+    cents(b.keep) +
+    cents(b.candidateGain) +
+    cents(b.fundingCost) +
+    cents(b.displacement) +
+    cents(b.residual);
+  const sumsToResult = sum === cents(b.result);
+  const dr =
+    b.displacementExplained && typeof b.displacementExplained.residual === 'number'
+      ? b.displacementExplained.residual
+      : null;
+  const problems: string[] = [];
+  if (cents(b.residual) !== 0)
+    problems.push(`residual ${b.residual} — the bridge does not rebuild the total`);
+  if (!sumsToResult)
+    problems.push('Keep + gain + funding cost + displacement + residual does not equal the result');
+  if (dr !== null && cents(dr) !== 0) problems.push(`the displacement leaves ${dr} unexplained`);
+  if (b.reconstructed === false && !problems.length)
+    problems.push('the engine marks this bridge not reconstructed');
+  return {
+    residual: b.residual,
+    sumsToResult,
+    displacementResidual: dr,
+    stands: problems.length === 0,
+    problems,
+  };
+}
+
+/** The joint interaction's own check: total = joint − Σ singles, and what no decision explains (the residual) must be 0. */
+export function interactionCheck(i: JointInteractionPayload): {
+  totalAddsUp: boolean;
+  explained: number;
+  residualFlag: boolean;
+} {
+  const totalAddsUp =
+    cents(i.jointRemovalEffect) - cents(i.sumOfSingleRemovals) === cents(i.interaction);
+  const explained =
+    arr<{ interaction: number }>(i.decisions).reduce((t, d) => t + cents(d.interaction), 0) / 100;
+  return { totalAddsUp, explained, residualFlag: cents(i.residual) !== 0 };
+}
+
+/** The verdicts after P2: `InsufficientEvidence` is its own outcome, never a spurious verdict. */
+export const VERDICT_TONE: Record<string, 'ok' | 'warn' | 'bad' | 'info' | 'muted'> = {
+  Chosen: 'ok',
+  ShadowCandidate: 'info',
+  Declined: 'muted',
+  NotWorthwhile: 'muted',
+  PreserveForStudy: 'info',
+  NoIncrementalBenefit: 'muted',
+  InsufficientEvidence: 'warn',
+  RuledOut: 'bad',
+  EvidenceRejected: 'bad',
+  NotRun: 'muted',
+};
+
+export function verdictText(v: string): string {
+  return v === 'InsufficientEvidence'
+    ? 'insufficient evidence'
+    : v.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+}
+
+/** "1 of 2 episodes observed · 1 more needed · expected within about 9 day(s) after 2026-12-31". */
+export function nextObservationText(n: NextObservationPayload): string {
+  const after = n.notBeforeUtc ? n.notBeforeUtc.slice(0, 10) : 'the window';
+  const when =
+    n.expectedDays === null || n.expectedDays === undefined
+      ? 'no opportunity of these members in the window: the first one is the next observation'
+      : `expected within about ${n.expectedDays} day(s) after ${after}`;
+  return `${n.episodesObserved} of ${n.episodesRequired} independent episode(s) observed · ${n.additionalEpisodes} more needed · ${when}`;
+}
+
+/** Whether the comparison deferred for want of evidence (status Deferred + a next observation). */
+export function deferredForEvidence(
+  c: Pick<PortfolioComparisonDto, 'status' | 'decisionJson'>,
+): NextObservationPayload | null {
+  const d = parseJson<ComparisonDecisionPayload>(c.decisionJson);
+  return d?.nextObservation ?? null;
+}
+
+const csvCell = (v: unknown): string => {
+  const t = v === null || v === undefined ? '' : String(v);
+  return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
+
+/**
+ * The divergence rows as CSV — with the fill origin of both paths and its basis, so an export never presents a hypothetical
+ * fill as a recorded one (roadmap P2). A missing fill reads "not filled".
+ */
+export function divergenceCsv(rows: readonly PortfolioDivergenceDto[]): string {
+  const head = [
+    'sequence',
+    'kind',
+    'atUtc',
+    'opportunityId',
+    'strategyId',
+    'netEffect',
+    'bindingConstraint',
+    'baselineFill',
+    'alternativeFill',
+    'alternativeFillBasis',
+    'label',
+  ];
+  const lines = rows.map((r) =>
+    [
+      r.sequence,
+      r.kind,
+      r.atUtc,
+      r.opportunityId,
+      r.strategyId,
+      r.netEffect,
+      r.bindingConstraint,
+      fillLabel(r.baselineFill) ?? 'not filled',
+      fillLabel(r.alternativeFill) ?? 'not filled',
+      r.alternativeFillBasis,
+      r.label,
+    ]
+      .map(csvCell)
+      .join(','),
+  );
+  return [head.join(','), ...lines].join('\r\n') + '\r\n';
 }

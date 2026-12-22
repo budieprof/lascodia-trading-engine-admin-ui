@@ -633,7 +633,13 @@ export type PiView =
   | 'observations'
   | 'commissions'
   | 'proposals'
-  | 'benchmark';
+  | 'benchmark'
+  | 'decisions'
+  | 'scorecard'
+  | 'authority'
+  | 'applications'
+  | 'allocation'
+  | 'p3';
 
 export const ALL_PI_VIEWS: PiView[] = [
   'objective',
@@ -651,6 +657,12 @@ export const ALL_PI_VIEWS: PiView[] = [
   'commissions',
   'proposals',
   'benchmark',
+  'decisions',
+  'scorecard',
+  'authority',
+  'applications',
+  'allocation',
+  'p3',
 ];
 
 /** The views a `portfolioIntelligenceActivity` kind concerns (unknown kinds refresh everything — safe). */
@@ -662,6 +674,12 @@ export function viewsOf(e: PortfolioActivityEvent): PiView[] {
   if (k.startsWith('commission.')) return ['commissions', 'observations'];
   if (k.startsWith('proposal.')) return ['proposals', 'commissions'];
   if (k.startsWith('benchmark.')) return ['benchmark'];
+  // PI-5 Observe: decisions, follow-ups and scores move the decision views and the scorecard; the P2 evaluator its view.
+  if (k.startsWith('decision.')) return ['decisions', 'scorecard'];
+  if (k === 'authority.evaluated') return ['authority'];
+  // PI-6 Govern: an application changes a live account's allocation (and stamps the decision's AppliedAtUtc).
+  if (k.startsWith('application.')) return ['applications', 'allocation', 'decisions'];
+  if (k === 'authority.accountEvaluated') return ['p3'];
   if (k.startsWith('comparison.')) return ['comparisons'];
   switch (k) {
     case 'objective.versioned':

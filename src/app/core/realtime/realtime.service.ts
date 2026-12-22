@@ -152,6 +152,10 @@ export const REALTIME_EVENTS = [
   //    chainsRecorded|divergenceRecorded|routed|stopped|reopened`, to smx.read holders only. Tickles:
   //    `ExecutionActivityService` re-reads the execution views. ──
   'smxExecutionActivity',
+  // ── SMX SX-4 strategy dossier (engine feat/ri 548e89e6d): `smxStrategyActivity` (RI activity shape) with `strategy.
+  //    admissionRecorded|retirementDiagnosed|rehabilitationProposed|rehabilitationProgressed`, to smx.read holders only.
+  //    Tickles: `DossierActivityService` re-reads the dossier views. ──
+  'smxStrategyActivity',
   // ── Market-data integrity (2026-12-14, platform audience only — House's group, never broadcast).
   //    `liveFallbackChanged`: a symbol entered / left the live-price fallback, its serving source changed, an unsafe
   //    secondary was refused, or an operator changed an override or the settings. `marketDataIntegrityViolation`: a

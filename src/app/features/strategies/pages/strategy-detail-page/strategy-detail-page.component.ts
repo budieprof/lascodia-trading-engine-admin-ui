@@ -13,7 +13,7 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { distinctUntilChanged, filter, map, of, throttleTime } from 'rxjs';
 
 import { StrategiesService } from '@core/services/strategies.service';
@@ -91,6 +91,7 @@ import {
   selector: 'app-strategy-detail-page',
   standalone: true,
   imports: [
+    RouterLink,
     StudioEntryLinkComponent,
     PiWhatAddedComponent,
     StrategyExecutionCardComponent,
@@ -156,6 +157,15 @@ import {
                eight buttons pushed the page to 1,608px at a 1,440px window and squeezed the title
                and description into a 160px column. They wrap here instead. -->
           <div class="detail-actions">
+            <!-- SX-4: the strategy's dossier (admission, retirement reviews, negative knowledge, rehabilitations) — read only. -->
+            @if (canReadDossier) {
+              <a
+                class="btn btn-outline"
+                [routerLink]="['/strategy-intelligence/dossier/strategies', strategyId]"
+                data-testid="strategy-dossier-link"
+                >Strategy dossier</a
+              >
+            }
             <!-- Every write here (submit, paper trading, activate / pause, edit, clone, delete) is access.operator
                  on the engine: without it they are not offered at all (UI5 / A09 pre-screen), not left to fail. -->
             @if (canOperate() && canSubmitForApproval()) {
@@ -1186,6 +1196,8 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
   private readonly dialogs = inject(ScriptDialogService);
   /** The engine requires operator access to edit a strategy (and to change its execution). */
   readonly canOperate = computed(() => this.auth.hasPermission(OPERATOR_PERMISSION));
+  /** SX-4: the dossier is smx.read (route `strategy-intelligence/dossier`). */
+  readonly canReadDossier = this.auth.hasPermission('smx.read');
 
   @ViewChild(TabsComponent) private tabsBar?: TabsComponent;
   @ViewChild(StrategyFormComponent) private editForm?: StrategyFormComponent;

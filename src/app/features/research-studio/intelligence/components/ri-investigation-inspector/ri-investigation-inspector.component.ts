@@ -26,6 +26,9 @@ import {
   spendOf,
 } from '../../model/ri-design';
 import { RiDesignApiService } from '../../services/ri-design-api.service';
+import { RiMethodApiService } from '../../services/ri-method-api.service';
+import { BOUNDARY_OUTCOME_TONE, boundaryVerdict } from '../../model/ri-method';
+import type { BoundaryCheck } from '../../types/ri-method.types';
 import type { ResearchInvestigationDetail } from '../../types/ri.types';
 import type {
   ResearchCriticPass,
@@ -135,6 +138,41 @@ import type {
         }
         <p class="small muted">Evaluated {{ reg.evaluatedAtUtc }} (UTC).</p>
       }
+    </section>
+
+    <section class="panel" aria-labelledby="ri-insp-bnd" data-testid="ri-insp-boundary">
+      <h3 id="ri-insp-bnd">Decision boundary</h3>
+      <p class="small muted">
+        The rechecks before each irreversible step of this question (a holdout confirmation, a
+        candidate handoff).
+      </p>
+      <app-rs-panel-state
+        [state]="boundary()"
+        (retry)="loadBoundary()"
+        emptyText="No boundary check for this question."
+      />
+      @if (boundaryRows().length) {
+        <ul class="plain">
+          @for (b of boundaryRows(); track b.id) {
+            <li [attr.data-testid]="'ri-insp-boundary-' + b.id">
+              <span class="pill" [class]="'pill tone-' + (boundaryTone[b.outcome] ?? 'muted')">{{
+                b.outcome
+              }}</span>
+              <a [routerLink]="['/research-studio/intelligence/boundary-checks', b.id]"
+                >{{ b.boundary }} #{{ b.id }}</a
+              >
+              <span class="small">{{ boundaryVerdict(b) }}</span>
+            </li>
+          }
+        </ul>
+      } @else if (boundary().status === 'ready') {
+        <p class="small" data-testid="ri-insp-boundary-none">
+          No boundary check for this question yet.
+        </p>
+      }
+      <p class="small">
+        <a routerLink="/research-studio/intelligence/boundary-checks">Every boundary check</a>
+      </p>
     </section>
 
     <section class="panel" aria-labelledby="ri-insp-alt" data-testid="ri-insp-alternatives">
@@ -291,6 +329,7 @@ import type {
 })
 export class RiInvestigationInspectorComponent implements OnChanges {
   private readonly api = inject(RiDesignApiService);
+  private readonly methodApi = inject(RiMethodApiService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly detail = input.required<ResearchInvestigationDetail>();
@@ -301,6 +340,17 @@ export class RiInvestigationInspectorComponent implements OnChanges {
   readonly resolutions = signal<PanelState<PagedData<ResearchCriticResolution>>>(LOADING);
   readonly latest = signal<ResearchDesign | null>(null);
   readonly registerState = signal<PanelState<ResearchObjectionRegister>>(LOADING);
+  readonly boundary = signal<PanelState<PagedData<BoundaryCheck>>>(LOADING);
+  readonly boundaryTone = BOUNDARY_OUTCOME_TONE;
+  readonly boundaryVerdict = boundaryVerdict;
+  /**
+   * The boundary checks of THIS question. The engine's list filters by registration / confirmation / agent run only (no
+   * question or investigation filter), so the newest page is read and narrowed by `questionId` here — only rows it sent.
+   */
+  readonly boundaryRows = computed(() => {
+    const q = this.detail().investigation.questionId;
+    return q == null ? [] : (this.boundary().data?.data ?? []).filter((b) => b.questionId === q);
+  });
   private lastFor: number | null = null;
   private alive = true;
 
@@ -349,6 +399,7 @@ export class RiInvestigationInspectorComponent implements OnChanges {
       this.registerState.set(LOADING);
     }
     this.loadRegister();
+    this.loadBoundary();
     const empty = (d: PagedData<unknown>) => !d?.data?.length;
     this.api.designs({ investigationId, itemCountPerPage: 20 }).subscribe({
       next: (r) => {
@@ -374,6 +425,16 @@ export class RiInvestigationInspectorComponent implements OnChanges {
         this.resolutions.set(envelopeState(r, 'The engine refused the resolutions.', empty)),
       error: (e) =>
         this.alive && this.resolutions.set(failureState(e, 'Could not load the resolutions.')),
+    });
+  }
+
+  loadBoundary(): void {
+    this.methodApi.boundaryChecks({ itemCountPerPage: 100 }).subscribe({
+      next: (r) =>
+        this.alive &&
+        this.boundary.set(envelopeState(r, 'The engine refused the boundary checks.', () => false)),
+      error: (e) =>
+        this.alive && this.boundary.set(failureState(e, 'Could not load the boundary checks.')),
     });
   }
 

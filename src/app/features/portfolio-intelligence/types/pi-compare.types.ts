@@ -45,6 +45,10 @@ export interface PortfolioAlternativeDto {
   maxDrawdownPct: number | null;
   ruledOutByConstraint: string | null;
   evidenceRejected: boolean;
+  /** Roadmap P2 (feat/pi-p2): fills of this path that exist in the record at this size. Null / absent on older rows. */
+  recordedFills?: number | null;
+  /** Roadmap P2: fills only the replay produces (labelled distinctly from recorded fills). */
+  hypotheticalFills?: number | null;
 }
 
 /** `GET comparisons/{id}` (detail: every JSON field) and the rows of `GET comparisons/list` (summary: detail JSON null). */
@@ -99,6 +103,11 @@ export interface PortfolioComparisonDto {
   invalidationReason?: string | null;
   /** Detail only: the diagnose-before-reallocating report (`DiagnosisReport`) as a JSON string. */
   diagnosisJson?: string | null;
+  /**
+   * Roadmap P2, detail only: `{version: 'pi-frozen-terms/1', digest, terms: ComparisonFrozenTerms}` as a JSON string — the frozen
+   * start plus each alternative's funding source and collision priority.
+   */
+  frozenTermsJson?: string | null;
 }
 
 export interface PortfolioDivergenceDto {
@@ -120,7 +129,16 @@ export interface PortfolioDivergenceDto {
   netEffect: number;
   causeSequence: number | null;
   label: string | null;
+  /** Roadmap P2: the baseline path's fill of this opportunity — `Recorded` | `Hypothetical` (null = not filled there). */
+  baselineFill?: FillOrigin | string | null;
+  /** Roadmap P2: the alternative path's fill — `Recorded` | `Hypothetical` (null = not filled there). */
+  alternativeFill?: FillOrigin | string | null;
+  /** Why the alternative's fill has that origin (e.g. "resized: recorded 10 lots, replayed 5"). */
+  alternativeFillBasis?: string | null;
 }
+
+/** `PortfolioFillOrigin` (`pi-fill-origin/1`): Recorded only when the record filled it at exactly this size. */
+export type FillOrigin = 'Recorded' | 'Hypothetical';
 
 export interface PortfolioAttributionDto {
   id: number;
@@ -281,6 +299,23 @@ export interface AlternativeResultPayload {
   blockClock?: string;
   curve?: ReplayEquityPointPayload[];
   dailyPnl?: Record<string, number>;
+  /** Roadmap P2: hypothetical fills labelled distinctly from recorded ones in the stored result. */
+  fills?: FillsPayload;
+}
+
+export interface FillsPayload {
+  recorded?: number;
+  hypothetical?: number;
+  rule?: string;
+  ruleVersion?: string;
+  /** At most 500 taken decisions. */
+  byOpportunity?: {
+    opportunityId?: string;
+    memberKey?: string;
+    lots?: number;
+    origin?: FillOrigin | string;
+    basis?: string | null;
+  }[];
 }
 
 export interface AlternativeJudgementPayload {
@@ -310,6 +345,25 @@ export interface ComparisonDecisionPayload {
   withdrawnConclusions?: string[];
   firstUnavailableObservation?: InformationViolationPayload;
   summary: string;
+  /** Roadmap P2: the alternatives judged `InsufficientEvidence`, each with its smallest useful next observation. */
+  insufficientEvidence?: NextObservationPayload[];
+  /** Roadmap P2: set when the comparison DEFERRED for want of evidence — the smallest useful next observation across it. */
+  nextObservation?: NextObservationPayload | null;
+}
+
+/** `NextObservation` (roadmap P2): never a verdict. */
+export interface NextObservationPayload {
+  alternative: string;
+  episodesObserved: number;
+  episodesRequired: number;
+  additionalEpisodes: number;
+  members?: string[];
+  memberOpportunitiesInWindow?: number;
+  windowDays?: number;
+  /** Null when the members had no opportunity in the window. */
+  expectedDays?: number | null;
+  notBeforeUtc?: string;
+  what: string;
 }
 
 export interface IntervalResultPayload {
@@ -485,4 +539,130 @@ export interface DivergenceCapacityPayload {
   baseline?: CapacitySnapshotPayload;
   alternative?: CapacitySnapshotPayload;
   holders?: string[];
+}
+
+// ── Roadmap P2 · Compare from a frozen start (engine feat/pi-p2 f6b1c4020, `Comparisons/FrozenStartEvidence.cs`) ──
+
+export interface FundingCutPayload {
+  memberKey?: string;
+  [k: string]: unknown;
+}
+
+/** `FrozenAlternativeTerms`: what one alternative ran under besides the frozen start. */
+export interface FrozenAlternativeTermsPayload {
+  ordinal: number;
+  label: string;
+  kind: string;
+  role: string;
+  fundingKind?: string | null;
+  fundingCuts?: FundingCutPayload[];
+  fundingDescription?: string | null;
+  /** `CollisionPriority` (object or name — shown as written). */
+  collisionPriority?: unknown;
+  policyHash?: string | null;
+  startEquity?: number | null;
+  ruleSetVersion?: number | null;
+  costModelKey?: string | null;
+}
+
+/** `ComparisonFrozenTerms` (`pi-frozen-terms/1`). */
+export interface ComparisonFrozenTermsPayload {
+  startStateDigest: string;
+  atUtc: string;
+  currency: string;
+  balance: number;
+  positionKeys?: string[];
+  pendingOrderKeys?: string[];
+  rulesVersion?: number | null;
+  informationCutoffUtc: string;
+  costModelKey: string;
+  costModelIsAccounts?: boolean;
+  objectiveVersion?: number | null;
+  alternatives?: FrozenAlternativeTermsPayload[];
+  /** Every alternative path that did not run from the frozen terms (blocking: the comparison defers). */
+  problems?: string[];
+}
+
+/** `frozenTermsJson`. */
+export interface FrozenTermsEnvelopePayload {
+  version?: string;
+  digest?: string;
+  terms?: ComparisonFrozenTermsPayload;
+}
+
+/** The inspector's decomposition of a difference (missed entries, added entries, sizing, exits, residual). */
+export interface DifferenceDecompositionPayload {
+  residual?: number;
+  [k: string]: unknown;
+}
+
+/** `ResidualsJson.bridges[]` (`pi-account-bridge/1`): Keep + candidates + funding cost + displacement + residual = result. */
+export interface AccountBridgePayload {
+  ordinal: number;
+  alternative: string;
+  role: string;
+  control?: string | null;
+  keep: number;
+  candidateGain: number;
+  fundingCost: number;
+  displacement: number;
+  /** Must be 0 for the bridge to stand. */
+  residual: number;
+  result: number;
+  differenceFromKeep?: number;
+  /** "−800 = +4,800 − 1,300 − 4,300". */
+  equation?: string;
+  reconstructed?: boolean;
+  displacementExplained?: DifferenceDecompositionPayload | null;
+  firstCollision?: string | null;
+  firstCollisionAtUtc?: string | null;
+  displacedTrades?: string[];
+  chains?: string[];
+  version?: string;
+}
+
+export interface InteractionDecisionPayload {
+  opportunityId: string;
+  memberKey: string;
+  atUtc: string;
+  jointEffect: number;
+  sumOfSingleEffects: number;
+  singleEffects?: Record<string, number>;
+  interaction: number;
+  explanation: string;
+}
+
+/** `ResidualsJson.interactions[]`: a joint removal's non-additive interaction, decision by decision. */
+export interface JointInteractionPayload {
+  jointGroupKey: string;
+  members: string[];
+  jointRemovalEffect: number;
+  singleRemovalEffects?: Record<string, number>;
+  sumOfSingleRemovals: number;
+  interaction: number;
+  additive?: boolean;
+  decisions?: InteractionDecisionPayload[];
+  /** The part no decision explains. */
+  residual: number;
+  note: string;
+}
+
+/** `ResidualsJson.sufficiency[]` (`pi-evidence-sufficiency/1`). */
+export interface EvidenceSufficiencyPayload {
+  ordinal: number;
+  alternative: string;
+  keepEpisodes: number;
+  controlEpisodes?: number | null;
+  required: number;
+  basis?: string;
+  next?: NextObservationPayload | null;
+  version?: string;
+}
+
+/** `residualsJson` — the P2 keys; older keys are kept as written. */
+export interface ComparisonResidualsPayload {
+  bridges?: AccountBridgePayload[];
+  interactions?: JointInteractionPayload[];
+  sufficiency?: EvidenceSufficiencyPayload[];
+  [k: string]: unknown;
 }

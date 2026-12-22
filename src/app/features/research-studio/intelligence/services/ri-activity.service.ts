@@ -31,6 +31,8 @@ const ALL_VIEWS: RiView[] = [
   'judgment',
   'design',
   'stopping',
+  'method',
+  'boundary',
 ];
 
 /** One refresh request: the views it concerns and why (`push` = a realtime event, `poll` = the safety poll, …). */

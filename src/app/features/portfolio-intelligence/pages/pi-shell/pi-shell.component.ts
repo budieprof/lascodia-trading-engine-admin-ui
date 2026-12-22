@@ -22,6 +22,11 @@ const TABS: Tab[] = [
   { path: 'commissions', label: 'Commissions', permission: Permission.PortfolioRead },
   { path: 'proposals', label: 'Proposals', permission: Permission.PortfolioRead },
   { path: 'benchmark', label: 'Benchmark', permission: Permission.PortfolioRead },
+  { path: 'decisions', label: 'Decisions', permission: Permission.PortfolioRead },
+  { path: 'scorecard', label: 'Scorecard', permission: Permission.PortfolioRead },
+  { path: 'authority', label: 'Authority', permission: Permission.PortfolioRead },
+  { path: 'applications', label: 'Applications', permission: Permission.PortfolioRead },
+  { path: 'failure-behaviours', label: 'Failure behaviours', permission: Permission.PortfolioRead },
   { path: 'admin', label: 'Admin', permission: Permission.PortfolioAdmin },
 ];
 

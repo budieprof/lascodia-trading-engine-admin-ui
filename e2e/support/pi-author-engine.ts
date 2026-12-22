@@ -31,6 +31,11 @@ import type {
   PolicyValidationRequest,
 } from '../../src/app/features/portfolio-intelligence/types/pi-author.types';
 import { type Call, type Engine, type Reply, mockEngine } from './pi-engine';
+import {
+  P2_NO_BAR_SIM,
+  p2CapacityRun,
+  p2StressRun,
+} from '../../src/app/features/portfolio-intelligence/testing/pi-p2-fixtures';
 
 /**
  * The PI-3 "Author" half of the mocked Portfolio Intelligence engine: policies (with a version that another editor can
@@ -168,6 +173,12 @@ function answer(c: Call, a: AuthorEngine['author']): Reply | undefined {
       ),
     };
   if (method === 'GET' && path === '/stress-runs/61') return { json: ok(piStressRun()) };
+  // Roadmap P2 / PI-3: a run with its simulation mode and reason per scenario; stressed fills hypothetical.
+  if (method === 'GET' && path === '/stress-runs/66') return { json: ok(p2StressRun({ id: 66 })) };
+  // feat/ri 2da30212e: a delayed-fill stress without a bar source; a reduced-capacity run bound by open risk / margin.
+  if (method === 'GET' && path === '/stress-runs/68')
+    return { json: ok(p2StressRun({ id: 68, simulation: [P2_NO_BAR_SIM] })) };
+  if (method === 'GET' && path === '/stress-runs/67') return { json: ok(p2CapacityRun()) };
   if (method === 'GET' && path === '/stress-runs/62') return { json: ok(piRefusedStressRun()) };
   if (method === 'GET' && path === '/stress-runs/64') return { json: ok(piLegacyStressRun()) };
   if (method === 'GET' && path === '/stress-runs/65')

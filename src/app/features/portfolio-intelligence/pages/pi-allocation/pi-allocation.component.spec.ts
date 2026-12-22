@@ -1,0 +1,76 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+
+import { resolveJitResources } from '@shared/testing/jit-resources';
+
+import { PiAllocationPageComponent } from './pi-allocation.component';
+import { PI_URL, ok, refused, typeInto } from '../../testing/pi-fixtures';
+import { piAllocation } from '../../testing/pi-observe-fixtures';
+import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
+
+const AL = `${PI_URL}/accounts/7/allocation`;
+
+describe('PiAllocationPageComponent (PI-6 per-account allocation)', () => {
+  beforeAll(async () => resolveJitResources());
+  let s: PiSetup<PiAllocationPageComponent> | null = null;
+  afterEach(() => {
+    teardown(s);
+    s = null;
+  });
+
+  it('multipliers never above 1.0, the claim against capacity, the live change in effect; no revert without portfolio.admin', async () => {
+    s = setupPi(PiAllocationPageComponent, { permissions: ['portfolio.read', 'portfolio.manage'] });
+    s.http.expectOne(AL).flush(ok(piAllocation()));
+    await s.render();
+    expect(s.q('pi-al-live')).not.toBeNull();
+    expect(s.q('pi-al-claim')!.textContent).toContain('0.8667 of 1.0000');
+    expect(s.q('pi-al-ov-31')!.textContent).toContain('× 0.6');
+    expect(s.q('pi-al-revert')).toBeNull();
+  });
+
+  it('a multiplier outside [0, 1] is flagged as a broken invariant; a suspended expansion is shown', async () => {
+    s = setupPi(PiAllocationPageComponent, { permissions: ['portfolio.read'] });
+    s.http.expectOne(AL).flush(
+      ok(
+        piAllocation({
+          overlay: [
+            {
+              strategyId: 31,
+              memberKey: 'm',
+              lotMultiplier: 1.2,
+              applicationId: 81,
+              stateVersion: 5,
+              effectiveFromUtc: '2026-12-22T09:00:00Z',
+            },
+          ],
+          expansionSuspendedAtUtc: '2026-12-22T10:00:00Z',
+          expansionSuspendedReason: 'out-of-bounds revert',
+        }),
+      ),
+    );
+    await s.render();
+    expect(s.q('pi-al-ov-31')!.textContent).toContain('engine invariant is broken');
+    expect(s.q('pi-al-suspended')!.textContent).toContain('out-of-bounds revert');
+  });
+
+  it('portfolio.admin reverts with a reason and REVERT; nothing in effect (-409) reloads', async () => {
+    s = setupPi(PiAllocationPageComponent, { permissions: ['portfolio.read', 'portfolio.admin'] });
+    s.http.expectOne(AL).flush(ok(piAllocation()));
+    await s.render();
+    s.q('pi-al-revert')!.click();
+    await s.render();
+    typeInto(s.q('rs-reason'), 'Back out the change');
+    typeInto(s.q('typed-confirm'), 'REVERT');
+    await s.render();
+    (s.q('rs-reason-confirm') as HTMLButtonElement).click();
+    await s.render();
+    const post = s.http.expectOne((r) => r.method === 'POST' && r.url === `${AL}/revert`);
+    expect(post.request.body).toEqual({ reason: 'Back out the change' });
+    post.flush(refused('No Portfolio Intelligence change is in effect on this account.', '-409'));
+    await s.render();
+    s.http.expectOne(AL).flush(ok(piAllocation({ activeApplicationId: null })));
+    await s.render();
+    expect(s.q('pi-al-notice')!.textContent).toContain(
+      'No Portfolio Intelligence change is in effect',
+    );
+  });
+});

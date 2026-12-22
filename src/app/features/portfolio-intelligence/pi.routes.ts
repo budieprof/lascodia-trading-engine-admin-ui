@@ -160,6 +160,77 @@ export const PI_ROUTES: Routes = [
         ],
       },
       {
+        path: 'decisions',
+        canActivate: [canAccessPath('portfolio-intelligence/decisions')],
+        children: [
+          {
+            path: '',
+            data: { breadcrumb: 'Decisions' },
+            loadComponent: () =>
+              import('./pages/pi-decisions/pi-decisions.component').then(
+                (m) => m.PiDecisionsPageComponent,
+              ),
+          },
+          {
+            path: ':id',
+            data: { breadcrumb: 'Decision', [REMOUNT_ON_PARAM_CHANGE]: true },
+            loadComponent: () =>
+              import('./pages/pi-decision/pi-decision.component').then(
+                (m) => m.PiDecisionPageComponent,
+              ),
+          },
+        ],
+      },
+      {
+        path: 'scorecard',
+        data: { breadcrumb: 'Scorecard' },
+        canActivate: [canAccessPath('portfolio-intelligence/scorecard')],
+        loadComponent: () =>
+          import('./pages/pi-scorecard/pi-scorecard.component').then(
+            (m) => m.PiScorecardPageComponent,
+          ),
+      },
+      {
+        path: 'authority',
+        data: { breadcrumb: 'Authority' },
+        canActivate: [canAccessPath('portfolio-intelligence/authority')],
+        loadComponent: () =>
+          import('./pages/pi-authority/pi-authority.component').then(
+            (m) => m.PiAuthorityPageComponent,
+          ),
+      },
+      {
+        path: 'applications',
+        canActivate: [canAccessPath('portfolio-intelligence/applications')],
+        children: [
+          {
+            path: '',
+            data: { breadcrumb: 'Applications' },
+            loadComponent: () =>
+              import('./pages/pi-applications/pi-applications.component').then(
+                (m) => m.PiApplicationsPageComponent,
+              ),
+          },
+          {
+            path: ':id',
+            data: { breadcrumb: 'Application', [REMOUNT_ON_PARAM_CHANGE]: true },
+            loadComponent: () =>
+              import('./pages/pi-application/pi-application.component').then(
+                (m) => m.PiApplicationPageComponent,
+              ),
+          },
+        ],
+      },
+      {
+        path: 'failure-behaviours',
+        data: { breadcrumb: 'Failure behaviours' },
+        canActivate: [canAccessPath('portfolio-intelligence/failure-behaviours')],
+        loadComponent: () =>
+          import('./pages/pi-failure-behaviours/pi-failure-behaviours.component').then(
+            (m) => m.PiFailureBehavioursPageComponent,
+          ),
+      },
+      {
         path: 'statistics/:id',
         data: { breadcrumb: 'Statistic', [REMOUNT_ON_PARAM_CHANGE]: true },
         loadComponent: () =>
@@ -246,6 +317,30 @@ export const PI_ROUTES: Routes = [
             loadComponent: () =>
               import('./pages/pi-capacity/pi-capacity.component').then(
                 (m) => m.PiCapacityPageComponent,
+              ),
+          },
+          {
+            path: 'scorecard',
+            data: { breadcrumb: 'Scorecard' },
+            loadComponent: () =>
+              import('./pages/pi-account-scorecard/pi-account-scorecard.component').then(
+                (m) => m.PiAccountScorecardPageComponent,
+              ),
+          },
+          {
+            path: 'allocation',
+            data: { breadcrumb: 'Allocation' },
+            loadComponent: () =>
+              import('./pages/pi-allocation/pi-allocation.component').then(
+                (m) => m.PiAllocationPageComponent,
+              ),
+          },
+          {
+            path: 'authority',
+            data: { breadcrumb: 'Authority (P3)' },
+            loadComponent: () =>
+              import('./pages/pi-account-authority/pi-account-authority.component').then(
+                (m) => m.PiAccountAuthorityPageComponent,
               ),
           },
           {

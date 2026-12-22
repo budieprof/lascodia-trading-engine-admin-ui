@@ -1,0 +1,75 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+
+import { resolveJitResources } from '@shared/testing/jit-resources';
+import { ok, refused } from '@features/portfolio-intelligence/testing/pi-fixtures';
+import {
+  setupPi,
+  teardown,
+  type PiSetup,
+} from '@features/portfolio-intelligence/testing/pi-testbed';
+
+import { SdDossierPageComponent } from './sd-dossier.component';
+import { SD_URL, sdDossier } from '../../testing/dossier-fixtures';
+
+describe('SdDossierPageComponent (SX-4 per-strategy dossier)', () => {
+  beforeAll(async () => resolveJitResources());
+  let s: PiSetup<SdDossierPageComponent> | null = null;
+  afterEach(() => {
+    teardown(s);
+    s = null;
+  });
+
+  it('admission versions newest first, reviews with negative knowledge and RI-10 stop links, rehabilitations', async () => {
+    s = setupPi(SdDossierPageComponent, {
+      permissions: ['smx.read'],
+      params: { strategyId: '42' },
+    });
+    s.http.expectOne(`${SD_URL}/dossier/42`).flush(ok(sdDossier()));
+    await s.render();
+    const versions = [...s.el.querySelectorAll('[data-testid^="sd-admission-"]')].map((a) =>
+      a.getAttribute('data-testid'),
+    );
+    expect(versions).toEqual(['sd-admission-301', 'sd-admission-300']);
+    expect(s.q('sd-adm-backfilled')).not.toBeNull();
+    expect(s.q('sd-adm-hypothesis-300')!.textContent).toContain('Not stated');
+    expect(s.q('sd-adm-envelope-301')!.textContent).toContain('registered prediction');
+    expect(s.q('sd-adm-gaps-301')!.textContent).toContain('funding');
+    expect(s.q('sd-ret-situation-501')!.textContent).toContain('Mechanism failed');
+    expect(s.q('sd-ret-negative-501')!.textContent).toContain('does not precede expansion');
+    expect(s.q('sd-ret-stop-7')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/stops/7',
+    );
+    expect(s.q('sd-ret-awaiting-502')).not.toBeNull();
+    expect(s.q('sd-d-rehab-71')!.textContent).toContain('New paused draft');
+    // smx.read only: no proposal action
+    expect(s.q('sd-ret-propose-501')).toBeNull();
+  });
+
+  it('smx.manage is offered a proposal from a diagnosed review only; as-of is sent and shown', async () => {
+    s = setupPi(SdDossierPageComponent, {
+      permissions: ['smx.read', 'smx.manage'],
+      params: { strategyId: '42' },
+      query: { asOf: '2026-12-20T12:00:00.000Z' },
+    });
+    const req = s.http.expectOne((r) => r.url.startsWith(`${SD_URL}/dossier/42?`));
+    expect(req.request.url).toContain('asOf=2026-12-20T12%3A00%3A00.000Z');
+    req.flush(ok(sdDossier({ asOf: '2026-12-20T12:00:00Z' })));
+    await s.render();
+    expect(s.q('sd-d-asof-shown')!.textContent).toContain('only what was known then');
+    expect(s.q('sd-ret-propose-501')!.getAttribute('href')).toContain(
+      '/strategy-intelligence/dossier/rehabilitations/propose?retirementId=501',
+    );
+    expect(s.q('sd-ret-propose-502')).toBeNull();
+  });
+
+  it('another organisation’s strategy (-14) is not found; a malformed id never calls', async () => {
+    s = setupPi(SdDossierPageComponent, { permissions: ['smx.read'], params: { strategyId: '9' } });
+    s.http.expectOne(`${SD_URL}/dossier/9`).flush(refused('Strategy not found', '-14'));
+    await s.render();
+    expect(s.q('rs-panel-notFound')).not.toBeNull();
+    teardown(s);
+    s = setupPi(SdDossierPageComponent, { permissions: ['smx.read'], params: { strategyId: 'x' } });
+    await s.render();
+    expect(s.q('rs-panel-notFound')).not.toBeNull();
+  });
+});

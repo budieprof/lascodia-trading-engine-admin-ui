@@ -673,7 +673,25 @@ export interface StressAlternativeResultPayload {
   beatsKeepUnstressed?: boolean;
   beatsKeepStressed?: boolean;
   provenance?: StatisticDeclarationPayload;
+  /** Roadmap P2: every stressed fill is hypothetical (recorded = 0 by construction). */
+  recordedFills?: number;
+  hypotheticalFills?: number;
+  /** PI-3: the simulator behind this row's baseline and stressed paths (`StoredPrediction` | `ReExecution` | `Mixed`). */
+  simulator?: string;
 }
+
+/** `StressScenarioSimulation` (PI-3 stress re-simulation, engine feat/pi-p2). `mode`: `ReSimulated` | `StoredStream`. */
+export interface StressScenarioSimulationPayload {
+  ordinal: number;
+  scenario: string;
+  kind: PortfolioStressScenarioKind | string;
+  mode: string;
+  reason?: string | null;
+  engineChanges?: string[];
+}
+
+/** `PortfolioStressSimulationMode`. */
+export type StressSimulationMode = 'StoredStream' | 'ReSimulated' | 'Mixed';
 
 export interface StressScenarioResultPayload {
   scenario: string;
@@ -685,6 +703,8 @@ export interface StressScenarioResultPayload {
   rankFlips?: string[];
   /** Engine 5727b9b3d: the scenario's binding constraint (same as `bindingConstraints[].binding`). */
   binding?: StressScenarioBinding | null;
+  /** PI-3 (feat/pi-p2): re-simulated on the comparison's replay engine or replayed on the stored stream, and why. */
+  simulation?: StressScenarioSimulationPayload | null;
 }
 
 // ── Stress-run detail (engine 5727b9b3d, "Stress runs and capacity detail — console contract") ──
@@ -883,6 +903,14 @@ export interface StressReportPayload {
   simulator?: string;
   scenarios?: StressScenarioResultPayload[];
   notes?: string[];
+  /** PI-3 (feat/pi-p2): `StressSimulationRecord` — how the run simulated, with the fallback reason. */
+  simulation?: {
+    version?: string;
+    mode?: StressSimulationMode | string;
+    comparisonSimulator?: string;
+    reason?: string | null;
+    scenarios?: StressScenarioSimulationPayload[];
+  } | null;
 }
 
 /** The run's `provenance` payload: one row per scenario × alternative. */
@@ -926,6 +954,12 @@ export interface PortfolioStressRunDto {
   exposure?: StressExposureRecord | null;
   /** Detail only: per scenario, the deterministic binding constraint (`pi-stress-binding/1`). */
   bindingConstraints?: StressScenarioBindingEntry[] | null;
+  /** PI-3 (feat/pi-p2): `ReSimulated` | `StoredStream` | `Mixed`; null before the run completes. Also on list rows. */
+  simulationMode?: StressSimulationMode | string | null;
+  /** Why the stored-stream fallback was used (whole run or the scenarios that fell back); null when none did. */
+  simulationReason?: string | null;
+  /** Detail only: per scenario, re-simulated or stored stream, why, and what the re-simulation changed on the engine. */
+  simulation?: StressScenarioSimulationPayload[] | null;
 }
 
 // ── Diagnose before reallocating (`Diagnosis/DiagnosisPlaybook.cs`, `diagnosisJson`) ──

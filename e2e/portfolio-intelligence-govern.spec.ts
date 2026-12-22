@@ -1,0 +1,173 @@
+import { type Page, expect, test } from '@playwright/test';
+
+import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
+import { signIn } from './support/console-session';
+import { AREA, sent } from './support/pi-engine';
+import { mockObserveEngine } from './support/pi-observe-engine';
+
+/**
+ * PI-6 Govern end to end against the mocked engine: applications (list, detail, attempts, every recheck at apply time, the
+ * failure-behaviour outcome), the per-account allocation (multipliers never above 1.0), the per-account P3 authority (60
+ * trading days and 20 episodes, scorecard comparisons, demotion reasons), the failure-behaviours catalogue, and the
+ * live-affecting actions — revoke (portfolio.manage), allocation revert and the tighten-only ceiling (portfolio.admin) —
+ * each with its typed word and its "affects a live account" text. axe, keyboard and 200% zoom.
+ */
+
+async function open(page: Page, path: string): Promise<void> {
+  await page.goto(`${AREA}${path}`, { waitUntil: 'commit' });
+  await expect(page.locator('main#main-content')).toBeVisible({ timeout: 30_000 });
+}
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
+
+test('applications → one application: live label, multipliers ≤ 1.0, rechecks at apply time, attempts', async ({
+  page,
+}) => {
+  await mockObserveEngine(page);
+  await open(page, '/applications');
+  await expect(page.getByTestId('pi-apps-live')).toContainText('Live accounts');
+  await expect(page.getByTestId('pi-apps-row-81')).toContainText('live');
+  await page.getByTestId('pi-apps-row-81').getByRole('link', { name: /#81/ }).click();
+  await expect(page.getByTestId('pi-app-live')).toContainText('IN EFFECT');
+  await expect(page.getByTestId('pi-app-member-31')).toContainText('× 0.6');
+  await expect(page.getByTestId('pi-app-recheck-costModel')).toBeVisible();
+  await expect(page.getByTestId('pi-app-attempt-1')).toContainText('Applied');
+});
+
+test('a refusal by the source comparison is shown in the engine’s words on the list, the detail and the attempt', async ({
+  page,
+}) => {
+  await mockObserveEngine(page);
+  await open(page, '/applications');
+  await expect(page.getByTestId('pi-apps-refusal-83')).toContainText('not ShadowCandidate');
+  await expect(page.getByTestId('pi-apps-refusal-83')).toContainText('source comparison');
+  await open(page, '/applications/83');
+  await expect(page.getByTestId('pi-app-refusal')).toContainText('by its source comparison');
+  await expect(page.getByTestId('pi-app-refusal')).toContainText(
+    'insufficient evidence never becomes an application',
+  );
+  await expect(page.getByTestId('pi-app-attempt-reason-1')).toContainText('not ShadowCandidate');
+});
+
+test('revoke (portfolio.manage, REVOKE) states it affects a live account; without the key there is no revoke', async ({
+  page,
+}) => {
+  const engine = await mockObserveEngine(page);
+  await open(page, '/applications/81');
+  await page.getByTestId('pi-app-revoke').click();
+  const dialog = page.getByTestId('rs-reason-dialog');
+  await expect(dialog).toContainText('Affects a LIVE account');
+  await dialog.getByTestId('rs-reason').fill('Objective changed; back out');
+  await dialog.getByTestId('typed-confirm').fill('REVOKE');
+  await dialog.getByTestId('rs-reason-confirm').click();
+  await expect(page.getByTestId('pi-app-notice')).toContainText('its revert is queued');
+  expect(sent(engine, 'POST', '/applications/81/revoke')[0].body).toEqual({
+    reason: 'Objective changed; back out',
+  });
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await signIn(page, ['portfolio.manage']);
+  await mockObserveEngine(page);
+  await open(page, '/applications/81');
+  await expect(page.getByTestId('pi-app-summary')).toBeVisible();
+  await expect(page.getByTestId('pi-app-revoke')).toHaveCount(0);
+});
+
+test('allocation: the claim and multipliers; portfolio.admin reverts with REVERT', async ({
+  page,
+}) => {
+  const engine = await mockObserveEngine(page);
+  await open(page, '/accounts/7/allocation');
+  await expect(page.getByTestId('pi-al-live')).toBeVisible();
+  await expect(page.getByTestId('pi-al-ov-31')).toContainText('× 0.6');
+  await page.getByTestId('pi-al-revert').click();
+  const dialog = page.getByTestId('rs-reason-dialog');
+  await expect(dialog).toContainText('Affects this LIVE account');
+  await dialog.getByTestId('rs-reason').fill('Back out the change');
+  await dialog.getByTestId('typed-confirm').fill('REVERT');
+  await dialog.getByTestId('rs-reason-confirm').click();
+  await expect(page.getByTestId('pi-al-notice')).toContainText('application #82');
+  expect(sent(engine, 'POST', '/accounts/7/allocation/revert')).toHaveLength(1);
+});
+
+test('P3 authority: 60 days / 20 episodes progress, scorecard comparisons, demotion reasons and the evaluations', async ({
+  page,
+}) => {
+  await mockObserveEngine(page);
+  await open(page, '/accounts/7/authority');
+  await expect(page.getByTestId('pi-p3-days')).toContainText('42 of 60');
+  await expect(page.getByTestId('pi-p3-episodes')).toContainText('21 of 20');
+  await expect(page.getByTestId('pi-p3-c-p3.beatsIncumbent')).toBeVisible();
+  await expect(page.getByTestId('pi-p3-demotion')).toContainText('outside its registered bounds');
+  await expect(page.getByTestId('pi-p3-eval-15')).toContainText('demoted');
+});
+
+test('the failure-behaviours catalogue, and the tighten-only ceiling (portfolio.admin, TIGHTEN)', async ({
+  page,
+}) => {
+  const engine = await mockObserveEngine(page);
+  await open(page, '/failure-behaviours');
+  await expect(page.getByTestId('pi-fb-OutOfBounds')).toContainText(
+    'Revert, suspend expansion, demote P3',
+  );
+  await open(page, '/authority');
+  await expect(page.getByTestId('pi-au-ceiling')).toContainText('Affects live accounts');
+  await page.getByTestId('pi-au-level').selectOption('P3');
+  await page.getByTestId('pi-au-level-open').click();
+  await expect(page.getByTestId('pi-au-ceiling')).toContainText('can only tighten');
+  await page.getByTestId('pi-au-level').selectOption('P1');
+  await page.getByTestId('pi-au-level-open').click();
+  const dialog = page.getByTestId('rs-reason-dialog');
+  await dialog.getByTestId('rs-reason').fill('Pause live changes for the review');
+  await dialog.getByTestId('typed-confirm').fill('TIGHTEN');
+  await dialog.getByTestId('rs-reason-confirm').click();
+  await expect(page.getByTestId('pi-au-notice')).toContainText('now P1');
+  expect(sent(engine, 'PUT', '/admin/level')[0].body).toEqual({
+    level: 'P1',
+    reason: 'Pause live changes for the review',
+  });
+});
+
+const VIEWS = [
+  '/applications',
+  '/applications/81',
+  '/failure-behaviours',
+  '/accounts/7/allocation',
+  '/accounts/7/authority',
+];
+
+test('every PI-6 view: no WCAG 2.1 AA violations', async ({ page }) => {
+  test.setTimeout(180_000);
+  await mockObserveEngine(page);
+  for (const v of VIEWS) {
+    await open(page, v);
+    await page.waitForLoadState('networkidle');
+    const violations = await axeViolations(page);
+    expect(violations, `${v}: ${JSON.stringify(violations, null, 1)}`).toEqual([]);
+  }
+});
+
+test('every PI-6 view at 200% zoom: no horizontal scroll; the account tabs by keyboard', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const context = await browser.newContext(VIEWPORTS.zoom200);
+  const page = await context.newPage();
+  await signIn(page);
+  await mockObserveEngine(page);
+  for (const v of VIEWS) {
+    await open(page, v);
+    await page.waitForLoadState('networkidle');
+    expect(await pageOverflow(page), `${v} scrolls sideways at 200%`).toBeLessThanOrEqual(0);
+  }
+  await open(page, '/accounts/7/timeline');
+  for (const t of ['allocation', 'authority']) {
+    const tab = page.getByTestId(`pi-acct-tab-${t}`);
+    await tab.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/accounts/7/${t}$`));
+  }
+  await context.close();
+});

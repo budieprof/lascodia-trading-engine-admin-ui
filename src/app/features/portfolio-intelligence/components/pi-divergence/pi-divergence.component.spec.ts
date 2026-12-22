@@ -5,6 +5,7 @@ import { resolveJitResources } from '@shared/testing/jit-resources';
 import { PiDivergenceComponent } from './pi-divergence.component';
 import { PI_URL, ok, paged, piComparison, piDivergence, refused } from '../../testing/pi-fixtures';
 import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
+import { p2Divergence } from '../../testing/pi-p2-fixtures';
 
 const DIV = `${PI_URL}/comparisons/91/divergences`;
 
@@ -91,5 +92,46 @@ describe('PiDivergenceComponent (first-divergence inspector, FR-P07)', () => {
       .flush(ok(paged([piDivergence()])));
     await s.render();
     expect(s.q('pi-div-first')).not.toBeNull();
+  });
+
+  it('roadmap P2: every fill is labelled recorded / hypothetical with its basis, in the inspector, the table and the CSV export', async () => {
+    s = setup();
+    s.http
+      .expectOne((r) => r.url.startsWith(DIV + '?') && r.url.includes('firstOnly=true'))
+      .flush(ok(paged([p2Divergence({ alternativeId: 402 })])));
+    s.http
+      .expectOne((r) => r.url.startsWith(DIV + '?') && !r.url.includes('firstOnly='))
+      .flush(
+        ok(
+          paged([
+            p2Divergence(),
+            p2Divergence({
+              id: 602,
+              sequence: 2,
+              alternativeFill: null,
+              alternativeFillBasis: null,
+            }),
+          ]),
+        ),
+      );
+    await s.render();
+    expect(s.q('pi-div-fills')!.textContent).toContain(
+      'baseline: recorded · alternative: hypothetical',
+    );
+    expect(s.q('pi-div-fills')!.textContent).toContain('resized: recorded 10 lots, replayed 5');
+    expect(s.q('pi-div-fill-1')!.textContent).toContain('recorded · hypothetical');
+    expect(s.q('pi-div-fill-2')!.textContent).toContain('recorded · not filled');
+    const created: Blob[] = [];
+    const orig = URL.createObjectURL;
+    URL.createObjectURL = ((b: Blob) => (created.push(b), 'blob:x')) as typeof URL.createObjectURL;
+    try {
+      (s.q('pi-div-export') as HTMLButtonElement).click();
+    } finally {
+      URL.createObjectURL = orig;
+    }
+    expect(created).toHaveLength(1);
+    const text = await created[0].text();
+    expect(text).toContain('baselineFill,alternativeFill,alternativeFillBasis');
+    expect(text).toContain('recorded,hypothetical');
   });
 });

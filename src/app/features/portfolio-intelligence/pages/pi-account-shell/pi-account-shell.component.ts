@@ -16,6 +16,9 @@ const TABS = [
   { path: 'comparisons', label: 'What did it add?' },
   { path: 'dependencies', label: 'Dependencies' },
   { path: 'capacity', label: 'Unused capacity' },
+  { path: 'scorecard', label: 'Scorecard' },
+  { path: 'allocation', label: 'Allocation (live)' },
+  { path: 'authority', label: 'Authority (P3)' },
 ];
 
 /**

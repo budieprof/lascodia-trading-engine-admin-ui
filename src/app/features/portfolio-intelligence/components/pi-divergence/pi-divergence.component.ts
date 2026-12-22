@@ -20,7 +20,13 @@ import {
   type PanelState,
 } from '@features/research-studio/model/panel-state';
 
-import { DIVERGENCE_KIND_LABEL, divergenceView, type DivergenceView } from '../../model/pi-compare';
+import {
+  DIVERGENCE_KIND_LABEL,
+  divergenceCsv,
+  divergenceView,
+  fillLabel,
+  type DivergenceView,
+} from '../../model/pi-compare';
 import { money, signedMoney, utc } from '../../model/pi-logic';
 import { PiCompareApiService } from '../../services/pi-api.service';
 import {
@@ -94,6 +100,14 @@ const PAGE_SIZE = 50;
             <dt>Binding constraint</dt>
             <dd data-testid="pi-div-binding">
               {{ d.dto.bindingConstraint ?? 'none (not a capacity refusal)' }}
+            </dd>
+            <dt>Fills</dt>
+            <dd data-testid="pi-div-fills">
+              baseline: {{ fill(d.dto.baselineFill) }} · alternative:
+              {{ fill(d.dto.alternativeFill) }}
+              @if (d.dto.alternativeFillBasis) {
+                <span class="small muted">— {{ d.dto.alternativeFillBasis }}</span>
+              }
             </dd>
             <dt>Effect on the account</dt>
             <dd>{{ signedMoney(d.dto.netEffect) }}</dd>
@@ -234,6 +248,15 @@ const PAGE_SIZE = 50;
             }
           </select>
         </label>
+        <button
+          type="button"
+          class="btn btn-sm"
+          [disabled]="!all().data?.data?.length"
+          (click)="exportCsv()"
+          data-testid="pi-div-export"
+        >
+          Export this page (CSV, with fill origin)
+        </button>
       </form>
       <app-rs-panel-state
         [state]="all()"
@@ -260,6 +283,7 @@ const PAGE_SIZE = 50;
                   <th scope="col">Opportunity</th>
                   <th scope="col">Binding constraint</th>
                   <th scope="col">Effect</th>
+                  <th scope="col">Fill (baseline · alternative)</th>
                   <th scope="col">Caused by</th>
                   <th scope="col">Label</th>
                 </tr>
@@ -280,6 +304,13 @@ const PAGE_SIZE = 50;
                     </td>
                     <td>{{ r.bindingConstraint ?? '—' }}</td>
                     <td>{{ signedMoney(r.netEffect) }}</td>
+                    <td
+                      class="small"
+                      [attr.data-testid]="'pi-div-fill-' + r.sequence"
+                      [attr.title]="r.alternativeFillBasis ?? null"
+                    >
+                      {{ fill(r.baselineFill) }} · {{ fill(r.alternativeFill) }}
+                    </td>
                     <td>{{ r.causeSequence ? '#' + r.causeSequence : '—' }}</td>
                     <td class="small clip">{{ r.label ?? '' }}</td>
                   </tr>
@@ -324,6 +355,24 @@ export class PiDivergenceComponent implements OnInit {
   readonly money = money;
   readonly signedMoney = signedMoney;
   readonly kinds = DIVERGENCE_KINDS;
+
+  /** Roadmap P2: "recorded" / "hypothetical" / "not filled" — a hypothetical fill is never shown as a recorded one. */
+  fill(origin: string | null | undefined): string {
+    return fillLabel(origin) ?? 'not filled';
+  }
+
+  /** The shown page as CSV, with both paths' fill origin and the basis (nothing leaves the browser). */
+  exportCsv(): void {
+    const rows = this.all().data?.data ?? [];
+    if (!rows.length || typeof document === 'undefined') return;
+    const blob = new Blob([divergenceCsv(rows)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `comparison-${this.comparisonId()}-divergences-p${this.pageNo()}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
 
   readonly candidates = computed(() =>
     [...this.alternatives()]

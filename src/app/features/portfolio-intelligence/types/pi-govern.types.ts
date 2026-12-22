@@ -1,0 +1,196 @@
+/**
+ * PI-6 "Govern" — the FINAL engine shapes (feat/ri 2da30212e; unchanged from feat/pi6 cf803ffdf except the source-comparison
+ * refusal: `ApplicationEligibility.SourceComparisonRefusal` — a decision whose comparison is not Completed, or whose proposal's
+ * verdict is not ShadowCandidate, is refused NotEligible; `PortfolioIntelligence/Govern/PortfolioGovernApi.cs`, enums
+ * `PortfolioIntelligenceGovernEnums.cs`). PI-6 changes ALLOCATIONS of a live
+ * account (a lot multiplier in [0, 1] per account × strategy), never orders. Stored JSON is `ReplayJson` (camelCase, enum
+ * names, nulls omitted) and read defensively by `model/pi-govern.ts`.
+ */
+import type { AuthorityCriterion, AuthorityLevel } from './pi-observe.types';
+
+export type ApplicationKind = 'Apply' | 'Revert';
+export type ApplicationStatus =
+  'Proposed' | 'Applied' | 'Refused' | 'Expired' | 'Superseded' | 'Revoked' | 'Reverted';
+export const APPLICATION_STATUSES: readonly ApplicationStatus[] = [
+  'Proposed',
+  'Applied',
+  'Refused',
+  'Expired',
+  'Superseded',
+  'Revoked',
+  'Reverted',
+];
+export type AttemptOutcome =
+  | 'Proposed'
+  | 'Applied'
+  | 'Deferred'
+  | 'Refused'
+  | 'Expired'
+  | 'Superseded'
+  | 'Revoked'
+  | 'Duplicate'
+  | 'Recovered'
+  | 'Failed'
+  | 'Reverted';
+export type FailureKind =
+  | 'None'
+  | 'StaleEvidence'
+  | 'ChangedBinding'
+  | 'ConcurrentCapacityClaim'
+  | 'FeedFailure'
+  | 'ExternalPositions'
+  | 'WorkerUnavailable'
+  | 'OutOfBounds'
+  | 'Halt'
+  | 'Revocation'
+  | 'DuplicateDelivery'
+  | 'CostModelMismatch'
+  | 'NotEligible'
+  | 'AllocationNotEnforced'
+  | 'CapacityExceeded';
+
+/** `PortfolioApplicationAttemptDto`: one append-only attempt, with the rechecks it read. */
+export interface PortfolioApplicationAttempt {
+  id: number;
+  sequence: number;
+  atUtc: string;
+  outcome: AttemptOutcome | string;
+  failureKind: FailureKind | string;
+  reason: string;
+  stateVersionSeen: number | null;
+  worker: string;
+  rechecks: unknown;
+}
+
+/** `PortfolioApplicationDto` (detail adds the members, eligibility, rechecks, reconciliation and the attempt log). */
+export interface PortfolioApplication {
+  id: number;
+  tradingAccountId: number;
+  kind: ApplicationKind | string;
+  decisionId: number | null;
+  revertsApplicationId: number | null;
+  revertedByApplicationId: number | null;
+  trigger: string;
+  status: ApplicationStatus | string;
+  statusReason: string | null;
+  failureKind: FailureKind | string;
+  proposedAtUtc: string;
+  expiresAtUtc: string;
+  appliedAtUtc: string | null;
+  revokedAtUtc: string | null;
+  revokedBy: string | null;
+  closedAtUtc: string | null;
+  fromStateVersion: number;
+  toStateVersion: number | null;
+  claimBefore: number;
+  claimAfter: number;
+  increasesExposure: boolean;
+  attempts: number;
+  version: number;
+  fromMembers?: unknown;
+  targetMembers?: unknown;
+  eligibility?: unknown;
+  rechecks?: unknown;
+  reconciliation?: unknown;
+  attemptLog?: PortfolioApplicationAttempt[] | null;
+}
+
+export interface PortfolioAllocationOverlay {
+  strategyId: number;
+  memberKey: string;
+  /** In [0, 1]: never above 1.0 (a 0 is a zero target — entries refused under Enforce). */
+  lotMultiplier: number;
+  applicationId: number;
+  stateVersion: number;
+  effectiveFromUtc: string;
+}
+
+/** `PortfolioAllocationDto`: the account's managed allocation state and current overlay. */
+export interface PortfolioAllocation {
+  tradingAccountId: number;
+  managed: boolean;
+  version: number;
+  capacity: number;
+  claimed: number;
+  activeApplicationId: number | null;
+  lastChangedAtUtc: string | null;
+  expansionSuspendedAtUtc: string | null;
+  expansionSuspendedReason: string | null;
+  baselinePolicyHash: string;
+  members: unknown;
+  overlay: PortfolioAllocationOverlay[];
+  note: string;
+}
+
+export interface PortfolioAccountAuthorityEvaluation {
+  id: number;
+  tradingAccountId: number;
+  earnedLevel: AuthorityLevel | string;
+  previousLevel: AuthorityLevel | string | null;
+  promoted: boolean;
+  demoted: boolean;
+  p3Eligible: boolean;
+  shadowTradingDays: number;
+  independentEpisodes: number;
+  scoredProposals: number;
+  incrementalNet: number | null;
+  criteriaVersion: string;
+  evaluatedAtUtc: string;
+  criteria: unknown;
+  demotion: unknown;
+  reasons: unknown;
+}
+
+export interface P3Verdict {
+  version: string;
+  earnedLevel: AuthorityLevel | string;
+  p3Eligible: boolean;
+  demoted: boolean;
+  shadowTradingDays: number;
+  independentEpisodes: number;
+  scoredProposals: number;
+  incrementalNet: number | null;
+  criteria: AuthorityCriterion[];
+  demotion: AuthorityCriterion[];
+  reasons: string[];
+}
+
+/** `GET accounts/{id}/authority`: the latest P3 evaluation, the verdict now, the ceilings and the Govern switch. */
+export interface PortfolioAccountAuthority {
+  latest: PortfolioAccountAuthorityEvaluation | null;
+  current: P3Verdict;
+  platformCeiling: AuthorityLevel | string;
+  organisationCeiling: AuthorityLevel | string;
+  governEnabled: boolean;
+  governDetail: string;
+  note: string;
+}
+
+/** FR-P22 `FailureResponse`: one defined, tested response per failure kind. */
+export interface FailureResponse {
+  kind: FailureKind | string;
+  vision: string;
+  response: string;
+  outcome: AttemptOutcome | string;
+  status: ApplicationStatus | string | null;
+  protectiveUnaffected: boolean;
+  test: string;
+}
+
+export interface ApplicationListQuery {
+  accountId?: number | null;
+  decisionId?: number | null;
+  status?: string | null;
+  kind?: string | null;
+  currentPage?: number;
+  itemCountPerPage?: number;
+}
+
+export interface ReasonRequest {
+  reason: string;
+}
+
+export interface SetCeilingRequest {
+  level: AuthorityLevel;
+  reason: string;
+}

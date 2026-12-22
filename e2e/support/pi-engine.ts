@@ -26,6 +26,11 @@ export const ENGINE = 'http://localhost:5081/api/v1/lascodia-trading-engine';
 export const PI = `${ENGINE}/portfolio-intelligence`;
 export const AREA = '/portfolio-intelligence';
 
+import {
+  p2Comparison,
+  p2Divergence,
+} from '../../src/app/features/portfolio-intelligence/testing/pi-p2-fixtures';
+
 export interface Call {
   method: string;
   path: string;
@@ -48,6 +53,20 @@ export interface Engine {
 export function defaults(c: Call, e: Engine): Reply | undefined {
   const { method, path } = c;
   if (path.startsWith('/comparisons') && !e.compareServed) return { notServed: true };
+  // Roadmap P2: comparison 95 — deferred for want of evidence, with frozen terms, account bridges, a joint interaction and
+  // fill origins on every divergence.
+  if (c.method === 'GET' && path === '/comparisons/95')
+    return { json: ok(p2Comparison({ id: 95 })) };
+  if (c.method === 'GET' && path === '/comparisons/95/divergences')
+    return {
+      json: ok(
+        paged([
+          p2Divergence(),
+          p2Divergence({ id: 602, sequence: 2, alternativeFill: null, alternativeFillBasis: null }),
+        ]),
+      ),
+    };
+  if (c.method === 'GET' && path === '/comparisons/95/attribution') return { json: ok([]) };
   if (method === 'GET') {
     switch (path) {
       case '/accounts/7/objective':

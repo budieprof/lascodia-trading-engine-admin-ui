@@ -48,6 +48,20 @@ import {
   riHandoff,
 } from '../../src/app/features/research-studio/intelligence/testing/ri-fixtures-c';
 import {
+  riAssignment,
+  riBoundaryCrossed,
+  riBoundaryStopped,
+  riComparison,
+  riComparisonProtocol,
+  riDirectorPolicy,
+  riEvaluation,
+  riMethodDecision,
+  riMethodDecisionDetail,
+  riScorecard,
+  riScorecardSummary,
+  riShadowCycle,
+} from '../../src/app/features/research-studio/intelligence/testing/ri-fixtures-method';
+import {
   riDecisionSummary,
   riOperationalStop,
   riStop,
@@ -332,6 +346,47 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
     if (path === '/director/forecast-history')
       return { json: ok(paged([riForecastRecord()], 1, 1, 50)) };
     if (path === '/handoffs' && query.get('strategyId')) return { json: ok(riHandoff()) };
+    // RI-11 method learning and RI-12 boundary checks.
+    if (path === '/method-learning/protocol') return { json: ok(riComparisonProtocol()) };
+    if (path === '/method-learning/scorecard') return { json: ok(riScorecard()) };
+    if (path === '/method-learning/scorecards/list')
+      return { json: ok(paged([riScorecardSummary()])) };
+    m = /^\/method-learning\/scorecards\/(\d+)$/.exec(path);
+    if (m)
+      return {
+        json: ok({ summary: riScorecardSummary({ id: Number(m[1]) }), document: riScorecard() }),
+      };
+    if (path === '/method-learning/policy') return { json: ok(riDirectorPolicy()) };
+    if (path === '/method-learning/comparisons/list')
+      return { json: ok(paged([riComparison().summary])) };
+    m = /^\/method-learning\/comparisons\/(\d+)\/assignments$/.exec(path);
+    if (m) return { json: ok(paged([riAssignment()])) };
+    m = /^\/method-learning\/comparisons\/(\d+)\/shadow-cycles$/.exec(path);
+    if (m) return { json: ok(paged([riShadowCycle()])) };
+    m = /^\/method-learning\/comparisons\/(\d+)\/evaluations$/.exec(path);
+    if (m) return { json: ok(paged([riEvaluation()])) };
+    m = /^\/method-learning\/comparisons\/(\d+)$/.exec(path);
+    if (m) return { json: ok(riComparison()) };
+    if (path === '/method-learning/decisions/list')
+      return {
+        json: ok(
+          paged([
+            riMethodDecision(),
+            riMethodDecision({ id: 302, kind: 'Deferred', arm: null, assignmentProbability: null }),
+          ]),
+        ),
+      };
+    m = /^\/method-learning\/decisions\/(\d+)$/.exec(path);
+    if (m) return { json: ok(riMethodDecisionDetail()) };
+    if (path === '/boundary-checks/list')
+      return { json: ok(paged([riBoundaryStopped(), riBoundaryCrossed()])) };
+    m = /^\/boundary-checks\/(\d+)$/.exec(path);
+    if (m)
+      return {
+        json: ok(
+          Number(m[1]) === 70 ? riBoundaryCrossed() : riBoundaryStopped({ id: Number(m[1]) }),
+        ),
+      };
     // RI-10 stops, decision summaries and the timeline.
     if (path === '/stops/list') return { json: ok(paged([riStopSummary(), riOperationalStop()])) };
     if (path === '/stops/table') return { json: ok(riStopTable()) };

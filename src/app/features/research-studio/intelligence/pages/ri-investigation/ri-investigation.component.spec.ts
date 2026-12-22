@@ -19,6 +19,7 @@ import {
   settle,
 } from '../../testing/ri-fixtures';
 import { riTimeline } from '../../testing/ri-fixtures-stopping';
+import { riBoundaryCrossed, riBoundaryStopped } from '../../testing/ri-fixtures-method';
 import {
   riBlindPass,
   riChallengePass,
@@ -29,9 +30,9 @@ import {
   riResolution,
 } from '../../testing/ri-fixtures-design';
 
-// RI-9 inspector and RI-10 timeline reads, answered empty unless a test asserts them.
+// RI-9 inspector, RI-10 timeline and RI-12 boundary reads, answered empty unless a test asserts them.
 const RI9 =
-  /\/(designs|critic-passes|critic-resolutions)\/|\/investigations\/\d+\/(objections|timeline)$/;
+  /\/(designs|critic-passes|critic-resolutions|boundary-checks)\/|\/investigations\/\d+\/(objections|timeline)$/;
 
 const URL = `${RI_URL}/investigations/21`;
 
@@ -212,6 +213,21 @@ describe('RiInvestigationPageComponent', () => {
     expect(
       finding.querySelector('[data-testid="ri-tl-correction-invalidation of finding:101"]'),
     ).not.toBeNull();
+  });
+
+  it('embeds the RI-12 decision boundary: this question’s checks only, each linked', async () => {
+    setup();
+    http.expectOne(URL).flush(ok(riInvestigationDetail()));
+    await render();
+    http
+      .expectOne((r) => r.urlWithParams.startsWith(`${RI_URL}/boundary-checks/list?`))
+      .flush(ok(paged([riBoundaryStopped(), riBoundaryCrossed({ id: 72, questionId: 999 })])));
+    await render();
+    expect(q('ri-insp-boundary-71')!.textContent).toContain('Stopped at objections');
+    expect(q('ri-insp-boundary-71')!.querySelector('a')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/boundary-checks/71',
+    );
+    expect(q('ri-insp-boundary-72')).toBeNull(); // another question's check
   });
 
   it('not found / not visible is its own state', async () => {

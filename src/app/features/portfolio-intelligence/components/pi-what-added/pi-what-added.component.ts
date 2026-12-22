@@ -23,6 +23,7 @@ import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-ava
 import {
   STATUS_TONE,
   decisionOf,
+  nextObservationText,
   isTerminal,
   listQueryFor,
   whatAddedProblems,
@@ -565,9 +566,11 @@ export class PiWhatAddedComponent implements OnInit {
   }
 
   summary(c: PortfolioComparisonDto): string {
-    return (
-      decisionOf(c)?.summary ?? c.failureReason ?? (isTerminal(c.status) ? '—' : 'In progress')
-    );
+    const d = decisionOf(c);
+    // Roadmap P2: a comparison deferred for want of evidence names the smallest useful next observation.
+    if (d?.nextObservation)
+      return `${d.summary} — insufficient evidence; next: ${nextObservationText(d.nextObservation)}`;
+    return d?.summary ?? c.failureReason ?? (isTerminal(c.status) ? '—' : 'In progress');
   }
 
   day(iso: string): string {

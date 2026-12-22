@@ -428,6 +428,17 @@ export const routes: Routes = [
           ),
       },
       {
+        // SMX SX-4 strategy dossier (engine feat/ri 548e89e6d): admission records, retirement reviews, negative knowledge,
+        // reopen triggers and rehabilitations (smx.read; proposing a rehabilitation — a NEW paused draft — smx.manage).
+        path: 'strategy-intelligence/dossier',
+        canActivate: [canAccessPath('strategy-intelligence/dossier')],
+        data: { breadcrumb: 'Strategy dossier' },
+        loadChildren: () =>
+          import('@features/strategy-intelligence/dossier/dossier.routes').then(
+            (m) => m.STRATEGY_DOSSIER_ROUTES,
+          ),
+      },
+      {
         // SMX SX-5 execution intelligence (engine feat/sx5): order chains, per-strategy cost decomposition, divergences,
         // research routes, the health input and the cost-assumption replay (smx.read; analyse smx.admin).
         path: 'strategy-intelligence/execution',

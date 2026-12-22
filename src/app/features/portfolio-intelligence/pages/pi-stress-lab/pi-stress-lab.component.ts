@@ -251,7 +251,7 @@ interface ScenarioRow {
                 <th scope="col">Run</th>
                 <th scope="col">Status</th>
                 <th scope="col">Comparison</th>
-                <th scope="col">Scenarios</th>
+                <th scope="col">Scenarios · simulation</th>
                 <th scope="col">Instruments</th>
                 <th scope="col">Trials charged · ledger keys</th>
                 <th scope="col">Queued (UTC)</th>
@@ -280,7 +280,17 @@ interface ScenarioRow {
                       >
                     }
                   </td>
-                  <td>{{ scenarioCount(r) }}</td>
+                  <td>
+                    {{ scenarioCount(r) }}
+                    <div
+                      class="small"
+                      [attr.data-testid]="'pi-stress-sim-' + r.id"
+                      [attr.title]="r.simulationReason ?? null"
+                    >
+                      {{ r.simulationMode ?? 'mode not recorded'
+                      }}{{ r.simulationReason ? ' — fallback: ' + r.simulationReason : '' }}
+                    </div>
+                  </td>
                   <td class="small" [attr.data-testid]="'pi-stress-instruments-' + r.id">
                     @if (r.instruments; as ins) {
                       {{ instrumentsText(r) || 'none' }}

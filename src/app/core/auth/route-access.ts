@@ -149,6 +149,13 @@ export const ROUTE_ACCESS = {
   'portfolio-intelligence/commissions': rule(P.PortfolioRead),
   'portfolio-intelligence/proposals': rule(P.PortfolioRead),
   'portfolio-intelligence/benchmark': rule(P.PortfolioRead),
+  // PI-5 Observe (decisions, scorecards, authority) and PI-6 Govern (applications, failure behaviours): portfolio.read;
+  // halt / revoke (portfolio.manage) and revert / the tighten-only level (portfolio.admin) are gated in the pages.
+  'portfolio-intelligence/decisions': rule(P.PortfolioRead),
+  'portfolio-intelligence/scorecard': rule(P.PortfolioRead),
+  'portfolio-intelligence/authority': rule(P.PortfolioRead),
+  'portfolio-intelligence/applications': rule(P.PortfolioRead),
+  'portfolio-intelligence/failure-behaviours': rule(P.PortfolioRead),
   // SMX SX-1 discovery queues (engine StrategyIntelligenceController, feat/sx1 83b3a22ae): every GET smx.read; regenerating
   // a monthly report smx.admin (gated in the page). The split is edited on the RI programmes page (intel.mandate).
   'strategy-intelligence/discovery': rule(P.SmxRead),
@@ -157,6 +164,9 @@ export const ROUTE_ACCESS = {
   'strategy-intelligence/features/declare': rule(P.SmxManage),
   // SMX SX-5 execution intelligence: GET execution-intelligence/* (smx.read); analyse (smx.admin) is gated in the page.
   'strategy-intelligence/execution': rule(P.SmxRead),
+  // SMX SX-4 strategy dossier: GET strategy-intelligence/dossier/* (smx.read); proposing a rehabilitation is smx.manage.
+  'strategy-intelligence/dossier': rule(P.SmxRead),
+  'strategy-intelligence/dossier/rehabilitations/propose': rule(P.SmxManage),
   'pine-screener': rule(P.AccessAnalyst),
   'strategy-ensemble': rule(P.StrategiesRead),
   'strategy-portfolio': rule(P.AccessOperator),

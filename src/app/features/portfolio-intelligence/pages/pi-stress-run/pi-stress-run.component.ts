@@ -31,7 +31,14 @@ import {
   provenanceFor,
   queuedScenarios,
   reExecutionNote,
+  SCENARIO_MODE_TONE,
+  SIMULATION_MODE_TONE,
+  capacityBound,
   scenarioBinding,
+  scenarioModeLabel,
+  scenarioSimulation,
+  simulationModeText,
+  stressFillsText,
   stressStatusTone,
   verdictTone,
 } from '../../model/pi-author';
@@ -43,6 +50,7 @@ import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
 import type {
   PortfolioStressRunDto,
   StressAlternativeResultPayload,
+  StressReportPayload,
   StressScenarioResultPayload,
 } from '../../types/pi-author.types';
 
@@ -389,6 +397,28 @@ export const STRESS_POLL_MS = 10_000;
           }
         </section>
 
+        @if (run(); as rr) {
+          <section class="panel" aria-labelledby="pi-sr-sim-h" data-testid="pi-sr-simulation">
+            <h3 id="pi-sr-sim-h">How the stressed paths were simulated</h3>
+            <p>
+              <span
+                class="pill"
+                [class]="'pill tone-' + (simTone[rr.simulationMode ?? ''] ?? 'muted')"
+                data-testid="pi-sr-sim-mode"
+                >{{ rr.simulationMode ?? 'not recorded' }}</span
+              >
+              {{ simText(rr.simulationMode) }}
+            </p>
+            @if (rr.simulationReason) {
+              <p class="small" data-testid="pi-sr-sim-reason">
+                Fallback: {{ rr.simulationReason }}
+              </p>
+            }
+            <p class="small muted">
+              Every stressed fill is hypothetical: a stress changes what the record shows.
+            </p>
+          </section>
+        }
         @if (report(); as rep) {
           @if (reExec(); as note) {
             <p class="reexec small" role="note" data-testid="pi-sr-reexec">
@@ -413,6 +443,25 @@ export const STRESS_POLL_MS = 10_000;
               [attr.data-testid]="'pi-sr-scenario-' + s.kind"
             >
               <h3 [id]="'pi-sr-s-' + si">{{ s.scenario }}</h3>
+              @if (simOf(rep, s, si); as sim) {
+                @let ml = modeLabel(sim);
+                <p class="small" [attr.data-testid]="'pi-sr-scenario-sim-' + s.kind">
+                  <span
+                    class="pill"
+                    [class]="'pill tone-' + modeTone[ml]"
+                    [attr.data-testid]="'pi-sr-scenario-mode-' + s.kind"
+                    >{{ ml }}</span
+                  >
+                  {{ sim.reason ? sim.reason : simText(sim.mode) }}
+                  @if (sim.engineChanges?.length) {
+                    <span class="muted"> · on the engine: {{ sim.engineChanges!.join('; ') }}</span>
+                  }
+                </p>
+              } @else {
+                <p class="small muted" [attr.data-testid]="'pi-sr-scenario-sim-' + s.kind">
+                  Simulation mode not recorded for this scenario.
+                </p>
+              }
               <ul class="small">
                 @for (n of s.notes ?? []; track $index) {
                   <li>{{ n }}</li>
@@ -437,7 +486,15 @@ export const STRESS_POLL_MS = 10_000;
                   <p>
                     <strong>Binding constraint:</strong>
                     @if (sb.binds) {
-                      <code>{{ sb.constraintKey ?? sb.constraint }}</code> ({{ sb.family }}) —
+                      <code>{{ sb.constraintKey ?? sb.constraint }}</code> ({{ sb.family }})
+                      @if (bound(sb.constraintKey); as cb) {
+                        <span
+                          class="pill tone-info"
+                          [attr.data-testid]="'pi-sr-scenario-capacity-' + s.kind"
+                          >capacity bound: {{ cb }}</span
+                        >
+                      }
+                      —
                       {{ of(sb.refusals, sb.offered, sb.share) }} offered entries refused ({{
                         sb.unstressedRefusals
                       }}
@@ -522,6 +579,7 @@ export const STRESS_POLL_MS = 10_000;
                       <th scope="col">Change</th>
                       <th scope="col">Max drawdown</th>
                       <th scope="col">Taken / refused</th>
+                      <th scope="col">Fills (recorded · hypothetical) · simulator</th>
                       <th scope="col">Binding constraint</th>
                       <th scope="col">Rules / data</th>
                       <th scope="col">vs Keep (stressed)</th>
@@ -573,10 +631,24 @@ export const STRESS_POLL_MS = 10_000;
                         <td>{{ signed(a.netChange, currency()) }}</td>
                         <td>{{ pct(a.baselineDrawdownPct) }} → {{ pct(a.stressedDrawdownPct) }}</td>
                         <td>{{ a.taken ?? '—' }} / {{ a.refused ?? '—' }}</td>
+                        <td
+                          class="small"
+                          [attr.data-testid]="'pi-sr-fills-' + s.kind + '-' + a.ordinal"
+                        >
+                          {{ fillsText(a) ?? 'not labelled'
+                          }}{{ a.simulator ? ' · ' + a.simulator : '' }}
+                        </td>
                         <td [attr.data-testid]="'pi-sr-binding-' + s.kind + '-' + a.ordinal">
                           @if (ab) {
                             @if (ab.binds) {
                               <code>{{ ab.constraintKey ?? ab.constraint }}</code>
+                              @if (bound(ab.constraintKey); as cb) {
+                                <span
+                                  class="pill tone-info"
+                                  [attr.data-testid]="'pi-sr-capacity-' + s.kind + '-' + a.ordinal"
+                                  >capacity bound: {{ cb }}</span
+                                >
+                              }
                               @if (ab.introducedByStress) {
                                 <span class="pill tone-warn">introduced by the stress</span>
                               }
@@ -676,6 +748,16 @@ export class PiStressRunPageComponent implements OnInit {
   readonly run = computed(() => (this.state().status === 'ready' ? this.state().data : null));
   readonly terminal = computed(() => isStressTerminal(this.run()?.status ?? 'Queued'));
   readonly report = computed(() => parseStressReport(this.run()?.result));
+  readonly simTone = SIMULATION_MODE_TONE;
+  readonly simText = simulationModeText;
+  readonly fillsText = stressFillsText;
+  readonly modeLabel = scenarioModeLabel;
+  readonly modeTone = SCENARIO_MODE_TONE;
+  readonly bound = capacityBound;
+
+  simOf(rep: StressReportPayload, s: StressScenarioResultPayload, i: number) {
+    return scenarioSimulation(this.run(), rep, s, i);
+  }
   readonly provenance = computed(() => parseStressProvenance(this.run()?.provenance));
   readonly reExec = computed(() => reExecutionNote(this.report()));
   readonly scenarioLabels = computed(() => {

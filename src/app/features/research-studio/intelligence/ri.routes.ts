@@ -235,6 +235,60 @@ export const RI_ROUTES: Routes = [
           ),
       },
       {
+        path: 'method',
+        data: { breadcrumb: 'Method learning' },
+        loadComponent: () =>
+          import('./pages/ri-method/ri-method.component').then((m) => m.RiMethodPageComponent),
+      },
+      {
+        path: 'method/decisions',
+        data: { breadcrumb: 'Decision population' },
+        loadComponent: () =>
+          import('./pages/ri-method-decisions/ri-method-decisions.component').then(
+            (m) => m.RiMethodDecisionsPageComponent,
+          ),
+      },
+      {
+        path: 'method/decisions/:id',
+        data: { breadcrumb: 'Recorded decision' },
+        loadComponent: () =>
+          import('./pages/ri-method-decision/ri-method-decision.component').then(
+            (m) => m.RiMethodDecisionPageComponent,
+          ),
+      },
+      {
+        path: 'method/comparisons/:id',
+        data: { breadcrumb: 'Director comparison' },
+        loadComponent: () =>
+          import('./pages/ri-method-comparison/ri-method-comparison.component').then(
+            (m) => m.RiMethodComparisonPageComponent,
+          ),
+      },
+      {
+        path: 'method/scorecards/:id',
+        data: { breadcrumb: 'Published scorecard' },
+        loadComponent: () =>
+          import('./pages/ri-method-scorecard/ri-method-scorecard.component').then(
+            (m) => m.RiMethodScorecardPageComponent,
+          ),
+      },
+      {
+        path: 'boundary-checks',
+        data: { breadcrumb: 'Decision boundary' },
+        loadComponent: () =>
+          import('./pages/ri-boundary-checks/ri-boundary-checks.component').then(
+            (m) => m.RiBoundaryChecksPageComponent,
+          ),
+      },
+      {
+        path: 'boundary-checks/:id',
+        data: { breadcrumb: 'Boundary check' },
+        loadComponent: () =>
+          import('./pages/ri-boundary-check/ri-boundary-check.component').then(
+            (m) => m.RiBoundaryCheckPageComponent,
+          ),
+      },
+      {
         path: 'sealing',
         data: { breadcrumb: 'Evaluation sealing' },
         canActivate: [canAccessPath('research-studio/intelligence/sealing')],

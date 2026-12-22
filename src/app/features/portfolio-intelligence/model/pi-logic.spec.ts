@@ -295,6 +295,17 @@ describe('statistics (FR-P03, MIRRORS StatisticProvenance.CanCompare)', () => {
 describe('realtime tickles', () => {
   it('maps kinds to views', () => {
     expect(viewsOf({ kind: 'comparison.completed' })).toEqual(['comparisons']);
+    // PI-5 Observe / PI-6 Govern
+    expect(viewsOf({ kind: 'decision.scored' })).toEqual(['decisions', 'scorecard']);
+    expect(viewsOf({ kind: 'decision.halted' })).toContain('decisions');
+    expect(viewsOf({ kind: 'authority.evaluated' })).toEqual(['authority']);
+    expect(viewsOf({ kind: 'application.applied' })).toEqual([
+      'applications',
+      'allocation',
+      'decisions',
+    ]);
+    expect(viewsOf({ kind: 'application.reverted' })).toContain('allocation');
+    expect(viewsOf({ kind: 'authority.accountEvaluated' })).toEqual(['p3']);
     expect(viewsOf({ kind: 'objective.versioned' })).toEqual(['objective']);
     expect(viewsOf({ kind: 'reconciliation.completed' })).toEqual(['reconciliation']);
     // The engine never emits `costModel.changed` (ri-pi-api-recheck §7): an unknown kind re-reads everything.

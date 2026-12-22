@@ -14,13 +14,17 @@ import { PanelStateComponent } from '@features/research-studio/components/panel-
 import { LOADING } from '@features/research-studio/model/panel-state';
 
 import { PiAlternativesComponent } from '../../components/pi-alternatives/pi-alternatives.component';
+import { PiP2EvidenceComponent } from '../../components/pi-p2-evidence/pi-p2-evidence.component';
 import { PiAttributionComponent } from '../../components/pi-attribution/pi-attribution.component';
 import { PiComparisonAuthorComponent } from '../../components/pi-comparison-author/pi-comparison-author.component';
 import { PiDivergenceComponent } from '../../components/pi-divergence/pi-divergence.component';
 import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
 import {
   STATUS_TONE,
+  VERDICT_TONE,
   decisionOf,
+  nextObservationText,
+  verdictText,
   freshnessOf,
   isTerminal,
   parseJson,
@@ -31,9 +35,10 @@ import { PiActivityService } from '../../services/pi-activity.service';
 import { PiCompareApiService } from '../../services/pi-api.service';
 import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
 
-type View = 'alternatives' | 'divergence' | 'attribution';
+type View = 'alternatives' | 'evidence' | 'divergence' | 'attribution';
 const VIEWS: { key: View; label: string }[] = [
   { key: 'alternatives', label: 'Alternatives' },
+  { key: 'evidence', label: 'Frozen start & account bridge' },
   { key: 'divergence', label: 'First divergence' },
   { key: 'attribution', label: 'Attribution' },
 ];
@@ -57,6 +62,7 @@ export const COMPARISON_POLL_MS = 10_000;
     PiAlternativesComponent,
     PiDivergenceComponent,
     PiAttributionComponent,
+    PiP2EvidenceComponent,
     PiComparisonAuthorComponent,
   ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
@@ -111,6 +117,41 @@ export const COMPARISON_POLL_MS = 10_000;
                 — {{ d.summary }}
               </span>
             </p>
+            @if (d.nextObservation; as n) {
+              <div class="notice notice--warn" role="status" data-testid="pi-cmp-deferred-evidence">
+                <span>
+                  <strong>Deferred for want of evidence.</strong> No alternative has the independent
+                  episodes a verdict needs. Smallest useful next observation ({{ n.alternative }}):
+                  {{ n.what }}
+                  <span class="small">— {{ nextText(n) }}</span>
+                </span>
+              </div>
+            }
+            @if (d.insufficientEvidence?.length) {
+              <ul class="small" data-testid="pi-cmp-insufficient">
+                @for (n of d.insufficientEvidence; track n.alternative) {
+                  <li>
+                    <span class="pill tone-warn">insufficient evidence</span>
+                    <strong>{{ n.alternative }}</strong> —
+                    {{ nextText(n) }}
+                  </li>
+                }
+              </ul>
+            }
+            @if (d.alternatives?.length) {
+              <ul class="small" data-testid="pi-cmp-verdicts">
+                @for (j of d.alternatives; track j.ordinal) {
+                  <li>
+                    {{ j.label }}:
+                    <span
+                      class="pill"
+                      [class]="'pill tone-' + (verdictTone[j.verdict] ?? 'muted')"
+                      >{{ verdictText(j.verdict) }}</span
+                    >
+                  </li>
+                }
+              </ul>
+            }
             @if (d.reasons?.length) {
               <ul class="small">
                 @for (r of d.reasons; track $index) {
@@ -271,6 +312,9 @@ export const COMPARISON_POLL_MS = 10_000;
             @case ('attribution') {
               <app-pi-attribution [comparisonId]="c.id" />
             }
+            @case ('evidence') {
+              <app-pi-p2-evidence [comparison]="c" [currency]="currency()" />
+            }
           }
         } @else if (!terminal()) {
           <p class="muted" role="status" data-testid="pi-cmp-running">
@@ -290,6 +334,9 @@ export class PiComparisonPageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly views = VIEWS;
+  readonly nextText = nextObservationText;
+  readonly verdictTone = VERDICT_TONE;
+  readonly verdictText = verdictText;
   readonly utc = utc;
   raw = '';
   id: number | null = null;
