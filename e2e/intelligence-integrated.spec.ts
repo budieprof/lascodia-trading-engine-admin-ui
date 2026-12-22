@@ -31,11 +31,20 @@ async function go(page: Page, url: string): Promise<void> {
 const navLink = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name, exact: true });
 
-test('permission sets: every key → both panes with their admin tabs and RI sealing', async ({
+test('permission sets, one tab, four sign-ins: every key → RI only → PI only → readers of both', async ({
   page,
 }) => {
-  await signIn(page);
-  await both(page);
+  // One page on purpose: each re-sign-in reloads the same URLs the previous identity was refused or allowed on. Before
+  // the security review of 2026-12-22 a refusal's history entry re-opened the refusal on reload (Angular restored
+  // `ɵrouterUrl`), so this sequence failed; the refusal page now forgets it and every load re-checks.
+  const as = async (denied: readonly string[], admin = true) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await signIn(page, denied);
+    return both(page, admin);
+  };
+
+  // every key
+  await as([]);
   await go(page, RI);
   await expect(navLink(page, 'Research Intelligence')).toBeVisible();
   await expect(navLink(page, 'Portfolio Intelligence')).toBeVisible();
@@ -43,46 +52,40 @@ test('permission sets: every key → both panes with their admin tabs and RI sea
   await expect(page.getByTestId('ri-tab-sealing')).toBeVisible();
   await go(page, PI);
   await expect(page.getByTestId('pi-tab-admin')).toBeVisible();
-});
 
-test('permission sets: intel.* without portfolio.* opens Research Intelligence only', async ({
-  page,
-}) => {
-  await signIn(page, PORTFOLIO);
-  const riOnly = await both(page);
+  // Research Intelligence only (no portfolio.* key)
+  const riOnly = await as(PORTFOLIO);
   await go(page, `${RI}/descriptors`);
   await expect(page.getByTestId('ri-descriptors-table')).toBeVisible();
   await expect(navLink(page, 'Portfolio Intelligence')).toHaveCount(0);
   await go(page, `${PI}/accounts/7/timeline`);
   await expect(page.getByRole('heading', { name: NO_ACCESS })).toBeVisible();
   expect(riOnly.pi.calls).toHaveLength(0);
-});
 
-test('permission sets: portfolio.* without intel.* opens Portfolio Intelligence only', async ({
-  page,
-}) => {
-  await signIn(page, INTEL);
-  const piOnly = await both(page);
+  // Portfolio Intelligence only (no intel.* key) — the SAME refused URL now opens
+  const piOnly = await as(INTEL);
   await go(page, `${PI}/accounts/7/timeline`);
+  await expect(page.getByRole('heading', { name: NO_ACCESS })).toHaveCount(0);
   await expect(page.getByTestId('pi-tab-admin')).toBeVisible();
   await expect(navLink(page, 'Research Intelligence')).toHaveCount(0);
   await go(page, `${RI}/benchmark`);
   await expect(page.getByRole('heading', { name: NO_ACCESS })).toBeVisible();
   expect(piOnly.ri.calls).toHaveLength(0);
-});
 
-test('permission sets: readers of both (the Analyst bundle) see both panes, neither admin tab, no sealing', async ({
-  page,
-}) => {
-  await signIn(page, [
-    'intel.review',
-    'intel.mandate',
-    'intel.admin',
-    'intel.register',
-    'portfolio.manage',
-    'portfolio.admin',
-  ]);
-  const readers = await both(page, false);
+  // Readers of both (the Analyst bundle): both panes, neither admin tab, no sealing, no admin routes.
+  const readers = await as(
+    [
+      'intel.review',
+      'intel.mandate',
+      'intel.admin',
+      'intel.register',
+      'portfolio.manage',
+      'portfolio.admin',
+    ],
+    false,
+  );
+  await go(page, `${RI}/benchmark`);
+  await expect(page.getByRole('heading', { name: NO_ACCESS })).toHaveCount(0);
   await go(page, RI);
   await expect(page.getByTestId('ri-tab-briefing')).toBeVisible();
   await expect(page.getByTestId('ri-tab-admin')).toHaveCount(0);
