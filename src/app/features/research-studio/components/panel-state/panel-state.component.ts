@@ -43,31 +43,44 @@ import { FAILURE_HEADLINE, type PanelState } from '../../model/panel-state';
   `,
   styles: [
     `
+      /* Research kit v2: the same family as rk-state — empty is dashed, refusals carry a tone rule. */
       .ps {
-        margin: 0.5rem 0;
-        padding: 0.5rem 0.75rem;
-        border-radius: 6px;
-        font-size: 0.875rem;
+        margin: 6px 0;
+        padding: 8px 12px;
+        border-radius: 8px;
+        font-size: 13px;
         display: flex;
         flex-wrap: wrap;
-        gap: 0.5rem;
+        gap: 6px 8px;
         align-items: center;
       }
-      .ps--loading,
+      .ps--loading {
+        color: var(--text-secondary);
+        padding-left: 0;
+      }
       .ps--empty {
         color: var(--text-secondary);
+        border: 1px dashed var(--rk-hairline-strong, var(--border));
+        background: var(--rk-surface-sunken, transparent);
       }
       .ps--fail {
-        border: 1px solid var(--border);
-        background: var(--bg-secondary);
+        border: 1px solid var(--rk-hairline, var(--border));
+        border-left-width: 3px;
+        background: var(--rk-surface-sunken, var(--bg-secondary));
       }
-      .ps--error,
+      .ps--error {
+        border-left-color: var(--rk-tone-bad, var(--loss));
+        background: color-mix(in srgb, var(--rk-tone-bad, var(--loss)) 6%, transparent);
+      }
       .ps--notFound {
-        border-color: var(--danger, #d33);
+        border-style: dashed;
+        border-left-style: solid;
+        border-left-color: var(--rk-tone-hidden, var(--text-tertiary));
       }
       .ps--forbidden,
       .ps--disabled {
-        border-color: var(--warning, #c80);
+        border-left-color: var(--rk-tone-warn, var(--warning));
+        background: color-mix(in srgb, var(--rk-tone-warn, var(--warning)) 6%, transparent);
       }
       .spin {
         width: 0.8rem;

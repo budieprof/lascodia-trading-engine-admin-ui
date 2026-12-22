@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { RouterOutlet } from '@angular/router';
+import { RkTabNavComponent, type RkTab } from '@shared/components/research-kit';
 
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 
@@ -26,7 +27,7 @@ const TABS = [
   selector: 'app-ci-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, PageHeaderComponent],
+  imports: [RouterOutlet, RkTabNavComponent, PageHeaderComponent],
   providers: [InvestigationActivityService],
   styleUrls: [
     '../../../../research-studio/styles/rs-ops.scss',
@@ -34,27 +35,6 @@ const TABS = [
   ],
   styles: [
     `
-      .tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        border-bottom: 1px solid var(--border);
-        margin: 4px 0 12px;
-        padding: 0;
-        list-style: none;
-      }
-      .tabs a {
-        display: inline-block;
-        padding: 6px 10px;
-        color: var(--text-secondary);
-        text-decoration: none;
-        border-bottom: 2px solid transparent;
-      }
-      .tabs a.active {
-        color: var(--text-primary, inherit);
-        border-bottom-color: var(--accent, #2563eb);
-        font-weight: 600;
-      }
     `,
   ],
   template: `
@@ -66,26 +46,15 @@ const TABS = [
         feedText()
       }}</span>
     </app-page-header>
-    <nav aria-label="Cross-capability investigations">
-      <ul class="tabs">
-        @for (t of visibleTabs; track t.id) {
-          <li>
-            <a
-              [routerLink]="t.path"
-              routerLinkActive="active"
-              [routerLinkActiveOptions]="{ exact: !!t.exact }"
-              ariaCurrentWhenActive="page"
-              [attr.data-testid]="'ci-tab-' + t.id"
-              >{{ t.label }}</a
-            >
-          </li>
-        }
-      </ul>
-    </nav>
+    <rk-tab-nav label="Cross-capability investigations" [tabs]="navTabs()" testIdPrefix="ci-tab-" />
     <router-outlet />
   `,
 })
 export class CiShellComponent {
+  /** The area's tabs for the compact row (research kit v2): same routes, labels and test ids. */
+  readonly navTabs = computed<RkTab[]>(() =>
+    this.visibleTabs.map((t) => ({ path: t.path, label: t.label, exact: !!t.exact, testId: 'ci-tab-' + t.id })),
+  );
   readonly activity = inject(InvestigationActivityService);
   private readonly auth = inject(AuthService);
   /** "Ask a question" is offered only with smx.manage (the route is guarded too). */

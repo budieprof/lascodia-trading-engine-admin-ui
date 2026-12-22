@@ -59,12 +59,12 @@ import { RK_TONES, type RkState, type RkTone } from './rk-states';
         font-size: 11.5px;
         font-weight: 600;
         line-height: 1.4;
-        white-space: nowrap;
+        /* No clipped text (§6.4): a chip stays on one line while it fits and wraps rather than cut its words. */
+        white-space: normal;
         color: var(--c);
         background: color-mix(in srgb, var(--c) var(--rk-tint, 11%), transparent);
         border: 1px solid color-mix(in srgb, var(--c) 26%, transparent);
         text-decoration: none;
-        overflow: hidden;
       }
       a.chip:hover {
         border-color: var(--c);
@@ -78,8 +78,9 @@ import { RK_TONES, type RkState, type RkTone } from './rk-states';
         line-height: 1;
       }
       .v {
-        overflow: hidden;
-        text-overflow: ellipsis;
+        /* Wrap between words only — a chip never breaks a word into letters. */
+        overflow-wrap: normal;
+        word-break: normal;
       }
       .k {
         font-weight: 500;

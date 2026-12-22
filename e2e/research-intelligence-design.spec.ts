@@ -5,6 +5,7 @@ import { signIn, signInAs } from './support/console-session';
 import { AREA as PI_AREA, mockEngine as mockPi, sent as sentPi } from './support/pi-engine';
 import { AREA, mockEngine, ok, sent } from './support/ri-engine';
 import { piRuleSet } from '../src/app/features/portfolio-intelligence/testing/pi-fixtures';
+import { revealTab } from './support/area-tabs';
 
 /**
  * I3 follow-ups (engine ri-pi-api-recheck §7, feat/ri 40d239e87) end to end against mocked engines: the RI-9 design and
@@ -187,7 +188,7 @@ test('a custom intel.read-only role reaches every RI view (the engine’s key) a
       page.getByRole('heading', { name: 'You do not have access to this page' }),
     ).toHaveCount(0);
   }
-  await expect(page.getByTestId('ri-tab-design')).toBeVisible();
+  await expect(page.getByTestId('ri-tab-design')).toBeAttached();
   await go(page, '/research-studio/bindings');
   await expect(
     page.getByRole('heading', { name: 'You do not have access to this page' }),
@@ -295,6 +296,7 @@ test('every RI-9 view at 200% zoom: no horizontal scroll; the tab and the run fo
     expect(await pageOverflow(page), `${v} scrolls sideways at 200%`).toBeLessThanOrEqual(0);
   }
   await open(page, '/findings');
+  await revealTab(page, 'ri-tab-design');
   const tab = page.getByTestId('ri-tab-design');
   await tab.focus();
   const ring = await tab.evaluate((el) => {

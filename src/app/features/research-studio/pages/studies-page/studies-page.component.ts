@@ -804,7 +804,15 @@ export class StudiesPageComponent implements OnInit {
   }
 
   readonly columnDefs: ColDef<ResearchStudySummary>[] = [
-    { field: 'name', headerName: 'Study', flex: 2, minWidth: 230, sortable: true, tooltipField: 'name' },
+    {
+      field: 'name',
+      headerName: 'Study',
+      flex: 2,
+      minWidth: 200,
+      maxWidth: 260,
+      sortable: true,
+      tooltipField: 'name',
+    },
     {
       // Review 2026-12-16: archived studies were marked only by an unlabeled checkbox in the last column (ag-grid's
       // boolean renderer), cut off on most screens. A named, sortable status column next to the name instead;
@@ -848,6 +856,7 @@ export class StudiesPageComponent implements OnInit {
     {
       headerName: 'Quarantine',
       width: 140,
+      maxWidth: 160,
       headerTooltip:
         'Quarantined: the study is held for a research manager’s review. Partly: only some runs or releases are.',
       valueGetter: (p) => (p.data ? (quarantineBadge(p.data)?.text ?? '—') : ''),
@@ -858,6 +867,9 @@ export class StudiesPageComponent implements OnInit {
       field: 'latestRevisionNumber',
       header: 'Revisions',
       width: 96,
+      // Hidden by default so the landing table fits a 1440px window without sideways scroll (kit v2); the column
+      // chooser shows it, and the study's own History tab lists every revision.
+      hide: true,
       tooltip: 'Frozen revisions of the study document; runs are made from a revision.',
     }),
     {

@@ -52,10 +52,11 @@ test('permission sets, one tab, four sign-ins: every key → RI only → PI only
   await go(page, RI);
   await expect(navLink(page, 'Research Intelligence')).toBeVisible();
   await expect(navLink(page, 'Portfolio Intelligence')).toBeVisible();
-  await expect(page.getByTestId('ri-tab-admin')).toBeVisible();
-  await expect(page.getByTestId('ri-tab-sealing')).toBeVisible();
+  // One compact tab row since the research kit v2: Admin and Sealing may sit in its More menu (attached, offered).
+  await expect(page.getByTestId('ri-tab-admin')).toBeAttached();
+  await expect(page.getByTestId('ri-tab-sealing')).toBeAttached();
   await go(page, PI);
-  await expect(page.getByTestId('pi-tab-admin')).toBeVisible();
+  await expect(page.getByTestId('pi-tab-admin')).toBeAttached();
 
   // Research Intelligence only (no portfolio.* key)
   const riOnly = await as(PORTFOLIO);
@@ -70,7 +71,7 @@ test('permission sets, one tab, four sign-ins: every key → RI only → PI only
   const piOnly = await as(INTEL);
   await go(page, `${PI}/accounts/7/timeline`);
   await expect(page.getByRole('heading', { name: NO_ACCESS })).toHaveCount(0);
-  await expect(page.getByTestId('pi-tab-admin')).toBeVisible();
+  await expect(page.getByTestId('pi-tab-admin')).toBeAttached();
   await expect(navLink(page, 'Research Intelligence')).toHaveCount(0);
   await go(page, `${RI}/benchmark`);
   await expect(page.getByRole('heading', { name: NO_ACCESS })).toBeVisible();

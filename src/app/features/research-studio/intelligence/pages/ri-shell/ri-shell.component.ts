@@ -7,7 +7,8 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { RouterOutlet } from '@angular/router';
+import { RkTabNavComponent, type RkTab } from '@shared/components/research-kit';
 
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
@@ -59,33 +60,11 @@ const TABS: Tab[] = [
   selector: 'app-ri-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, PageHeaderComponent, RiFeedStatusComponent],
+  imports: [RouterOutlet, RkTabNavComponent, PageHeaderComponent, RiFeedStatusComponent],
   providers: [RiActivityService],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   styles: [
     `
-      .tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        border-bottom: 1px solid var(--border);
-        margin: 4px 0 12px;
-        padding: 0;
-        list-style: none;
-      }
-      .tabs a {
-        display: inline-block;
-        padding: 6px 10px;
-        border-radius: 6px 6px 0 0;
-        color: var(--text-secondary);
-        text-decoration: none;
-        border-bottom: 2px solid transparent;
-      }
-      .tabs a.active {
-        color: var(--text-primary, inherit);
-        border-bottom-color: var(--accent, #2563eb);
-        font-weight: 600;
-      }
     `,
   ],
   template: `
@@ -107,27 +86,16 @@ const TABS: Tab[] = [
       </p>
     }
 
-    <nav aria-label="Research Intelligence">
-      <ul class="tabs">
-        @for (t of tabs(); track t.path) {
-          <li>
-            <a
-              [routerLink]="t.path"
-              routerLinkActive="active"
-              [routerLinkActiveOptions]="{ exact: !!t.exact }"
-              ariaCurrentWhenActive="page"
-              [attr.data-testid]="'ri-tab-' + (t.path === '.' ? 'briefing' : t.path)"
-              >{{ t.label }}</a
-            >
-          </li>
-        }
-      </ul>
-    </nav>
+    <rk-tab-nav label="Research Intelligence" [tabs]="navTabs()" testIdPrefix="ri-tab-" />
 
     <router-outlet />
   `,
 })
 export class RiShellComponent implements OnInit {
+  /** The area's tabs for the compact row (research kit v2): same routes, labels and test ids. */
+  readonly navTabs = computed<RkTab[]>(() =>
+    this.tabs().map((t) => ({ path: t.path, label: t.label, exact: !!t.exact, testId: 'ri-tab-' + (t.path === '.' ? 'briefing' : t.path) })),
+  );
   readonly activity = inject(RiActivityService);
   private readonly api = inject(RiGovernanceApiService);
   private readonly auth = inject(AuthService);

@@ -1,6 +1,6 @@
 # Research UI kit — the design language of Studio, RI, PI and SMX
 
-Status: **phase 1** (kit + three pilots, awaiting the owner's approval of the direction). Every later agent that touches
+Status: **v2** — the owner approved the direction on 22 Dec 2026; the area agents now migrate their pages with §13. Every later agent that touches
 a page under `features/research-studio` (Studio, `intelligence/` = RI), `features/portfolio-intelligence` (PI) or
 `features/strategy-intelligence/{discovery,dossier,execution,features,investigations}` (SMX) follows this document.
 The owner's bar: _every page comprehensive, dense, intuitive and very beautiful_.
@@ -61,7 +61,18 @@ notices (zero-touch, warnings, live-account banners)
   them. Every button is a real `.btn` (the 16 Dec review found unstyled buttons) at `btn-sm` in headers and toolbars.
 - **Eyebrow** = area · record kind · the two facts that identify it. **Title** = the record's own name, never the id
   alone.
-- **Rail** order: Related records → What this means (derived hints) → Provenance (chips) → secondary lists.
+- **Rail** order: Related records → What this means (derived hints) → Provenance (chips) → secondary lists. The rail is
+  **standard on a detail record that has related links** and is **omitted on a simple record** (a record with no related
+  links, a list, a form). "What this means" holds **at most three** hints, most consequential first, each saying only
+  what the record on screen shows.
+- **Facts:** one to three facts ride **inline in the header** (`rk-page-shell` does this on its own); a full-width
+  panel is for four or more. Never a full-width panel for a single fact.
+- **Area navigation** (`rk-tab-nav`): one compact row of links (34 px); what does not fit goes into a **More** menu;
+  the active tab is always in the row. Links keep their routes, `aria-current="page"`, names and test ids (a tab in
+  the menu is the same link, hidden until More opens). Record views inside an area (PI account views) may keep a
+  wrapping segmented row when every view must stay one keystroke away.
+- **The assistant launcher** is the **Ask** button in the console header (⌘/ too). Nothing floats over page content;
+  sticky bottom bars need no clearance (`--assistant-fab-clearance` is 0).
 - Record pages inside an account/area shell (PI account tabs) put the shell's header once; tabs are a segmented
   control (`nav` + links with `aria-current="page"`), and the tab's page starts with an `rk-section`.
 
@@ -102,7 +113,10 @@ action, selected tab). P&L stays `--profit` / `--loss` — used for money signs 
 
 ## 5. State colours (`rk-states.ts`, `rk-chip`)
 
-Eight tones, each = glyph + word + 11 % tint (16 % in dark) of the brand's AA `--tone-*` ink:
+Eight tones, each = glyph + word + 11 % tint (16 % in dark) of the brand's AA `--tone-*` ink. **Warning is a true
+amber brand-wide** (owner 2026-12-22): `--warning` / `--tone-amber` light `#8f5300` (6.2:1 on white, 5.7:1 on
+`--bg-secondary`, 5.1:1 on `--bg-tertiary`, white text on it 6.2:1), dark `#ff9f0a` (8.3:1 on `--bg-secondary`,
+6.8:1 on `--bg-tertiary`). The old `#b52a00` read as red beside `--loss`.
 
 | Tone       | Glyph | Token              | Means                                                         |
 | ---------- | ----- | ------------------ | ------------------------------------------------------------- |
@@ -147,6 +161,7 @@ Screen readers hear the label, then the tone word in brackets ("Stale (attention
 | 10 | `rk-state`                        | loading / empty / hidden / notFound / noPermission (names the key and why) / disabled / error; accepts a Studio `PanelState`, keeps the `rs-panel-*` test ids |
 | 11 | `rk-skeleton`                     | first paint in the shape of what comes: `kpis`, `facts`, `table`, `chart`                      |
 | 12 | `rk-confirm-action`               | consequential action: `app-confirm-dialog` + what changes / what does not / undo + optional `app-typed-confirm` word |
+| 13 | `rk-tab-nav`                      | compact area tab row: one line, overflow into More, active tab always in the row; same links and test ids |
 |    | `rk-format.ts`                    | `num`, `count`, `ofTotal`, `ratioPct` (0/0 = "—"), `money`, `signed`, `utcStamp`, `asOfText`, `age`, `duration`, `shortSha` |
 
 Reused, not duplicated: `app-data-table`, `app-metric-card`, `app-chart-card`, `ui-skeleton`, `app-confirm-dialog`,
@@ -155,6 +170,12 @@ Reused, not duplicated: `app-data-table`, `app-metric-card`, `app-chart-card`, `
 
 ### Tables
 
+- **No clipped data, anywhere.** A cell either wraps or — in a grid — truncates with its full text in a tooltip AND
+  in the DOM (screen readers read the whole value). Headers never wrap mid-word (`word-break: keep-all`, compact grid
+  columns are never narrower than their header). Chips, KPI labels and captions wrap rather than ellipsise. A table
+  wider than its card scrolls inside its own labelled region; the page never scrolls sideways. The compact
+  `app-data-table` sizes columns to their content (headers included), fills spare width, caps a column at 440 px and
+  adds the tooltip on its own.
 - Static lists (≤ 200 rows the engine sent at once): `<table class="rk-table">` inside
   `<div class="rk-table-wrap" tabindex="0" role="region" aria-label="… table">`; `<caption>` (visually hidden when the
   section title says it); `th scope`; `.num` on numeric cells AND their header; units in the header ("Valid (UTC)",
@@ -229,11 +250,40 @@ none is a failure. First clicks must land: no control may move or re-render unde
 - Reflow: no sideways scroll at 720 px (the 200 % proxy) — checked by the screenshot driver (`[overflow]` lines).
 - Dialogs/drawers: `appModalA11y`; Escape closes the topmost; focus returns to the trigger.
 
-## 12. Rolling out (phase 2+)
+## 12. Shared styles first (done in v2)
 
-Per page: replace the header with `rk-page-shell`; group panels into `rk-section`s in investigation order; move counts
-into a KPI strip with an as-of; replace `.tbl` with `.rk-table`; swap `app-rs-panel-state` for `rk-state [panel]`;
-restyle charts with `rkStyleChart` and wrap them in `rk-mini-chart`; add the related-records rail. Keep every route,
-role, `data-testid` and accessible name; capture before/after with `tools/visual-review/ux-shots`. Then migrate the
-embedded components (inspector, timeline, transcript) off `rs-ops.scss`'s `.panel` and retire the page-level
-`::ng-deep` bridge the RI pilot uses.
+Every research page already improved at once, because the area stylesheets carry the kit: `rs-ops.scss` (`.panel` is
+the kit card with a hairline header row, a nested `.panel` is a sunken well, `.tbl` is the dense table with uppercase
+headers that never break a word, `.notice` is a tinted band with a tone rule, inputs are 28 px), `ri.scss` / `pi.scss`
+(`.pill` is the tinted state chip, `.tile` the compact KPI tile), `app-rs-panel-state` (the `rk-state` family look),
+the ag-grid status-pill renderer (theme tone tokens), the brand amber, the compact area tab rows and the header Ask
+launcher. A page migration (§13) now restructures; it does not restyle.
+
+## 13. How to migrate a page (checklist for the area agents)
+
+1. **Shoot before:** add the page to `tools/visual-review/ux-shots/ux-shots.spec.ts` (mocked engine; light + dark at
+   1440 px, light at 720 px) and capture through `/tmp/lascodia-ux.sh`. Dev server outside the locks.
+2. **Header:** replace the page's head with `rk-page-shell` (`level` 2 inside an area shell). Title = the record's name;
+   eyebrow = kind + identifying facts; state chips from `rk-states.ts` resolvers; ≤ 1 primary and ≤ 3 secondary actions;
+   one-sentence lede (zero-touch areas say nothing waits for the reader).
+3. **Trail:** related records the DTO names (programme › question › …); a withheld one is a dashed chip, never a guess.
+4. **Facts:** ≤ 3 → inline (automatic); ≥ 4 → the fact grid. Units in `unit`, owners/versions in `aside`.
+5. **KPI strip:** 4–8 figures, each with a unit or a denominator and a caption saying what it is derived from; ONE
+   as-of (the read time) and source. Derive only from rows the engine sent; never count what it withholds.
+6. **Body in reading order:** where it is → what is tested → what holds it → evidence → history. Pair short sections
+   side by side (`repeat(auto-fit, minmax(min(100%, 380px), 1fr))`). Long agent output and per-item detail collapse
+   into `<details>` with a one-line summary (kind, state chip, time, counts) — untrusted text stays in `app-ri-transcript`
+   and never in a summary line.
+7. **Tables:** `.tbl` / `.rk-table` with `.num` on numeric cells and their headers, units in headers, records as links;
+   grids use `density="compact"` + `[columnChooser]`. Re-check §6.4 "No clipped data".
+8. **States:** `rk-state [panel]` (or keep `app-rs-panel-state`; both share the look and the `rs-panel-*` test ids);
+   first paint `rk-skeleton`; no-permission names its key.
+9. **Rail:** only on a detail record with related links — Related records, What this means (≤ 3), Provenance.
+10. **Charts:** keep the area's builder, wrap in `rk-mini-chart` with unit + clock note + Table toggle, style with
+    `rkStyleChart`.
+11. **Writes:** `rk-confirm-action` or `app-rs-reason-dialog`; nothing consequential on one click.
+12. **Keep** every route, permission, API call, `data-testid` and accessible name. Update the unit/component specs and
+    e2e selectors your change breaks (write them; the combined gate runs them).
+13. **Shoot after** (same three views); the page must be no longer than before at 1440 px unless it now shows more
+    data, and must not scroll sideways at 720 px (the driver logs `[overflow]`).
+14. Remove any page-level `::ng-deep` bridge you added; restyle embedded components in their own files.

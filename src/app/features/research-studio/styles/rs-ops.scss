@@ -2,32 +2,64 @@
 // pages. Nothing here is global: each component that lists it gets its own encapsulated copy.
 :host {
   display: block;
-  font-size: 0.875rem;
+  font-size: 13px;
 }
+// Research kit v2 (docs/design/research-ui-kit.md §6, "shared styles first"): the panel is the kit's card — surface,
+// hairline, soft shadow — and a panel inside a panel is a sunken well, never grey on grey.
 .panel {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px 14px;
+  border: 1px solid var(--rk-hairline, var(--border));
+  border-radius: var(--rk-radius, 10px);
+  padding: 10px 14px 12px;
   margin-bottom: 12px;
-  background: var(--bg-secondary, transparent);
+  background: var(--rk-surface, var(--bg-secondary));
+  box-shadow: var(--rk-shadow, none);
+  min-width: 0;
+}
+.panel .panel {
+  background: var(--rk-surface-sunken, var(--bg-secondary));
+  box-shadow: none;
+  margin-bottom: 8px;
 }
 .panel__head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   flex-wrap: wrap;
+  min-width: 0;
+}
+// A card's first heading row is its header: a hairline under it, edge to edge.
+.panel > .panel__head:first-child,
+.panel > h3:first-child {
+  margin: 0 -14px 10px;
+  padding: 0 14px 8px;
+  border-bottom: 1px solid var(--rk-hairline, var(--border));
+}
+.panel .panel > .panel__head:first-child,
+.panel .panel > h3:first-child,
+.panel .panel > h4:first-child {
+  margin: 0 0 6px;
+  padding: 0;
+  border-bottom: 0;
 }
 h2,
 h3,
 h4 {
   margin: 0 0 6px;
+  color: var(--text-primary);
+  letter-spacing: -0.005em;
+}
+h2 {
+  font-size: 15px;
+  font-weight: 650;
 }
 h3 {
-  font-size: 1rem;
+  font-size: 13.5px;
+  font-weight: 650;
 }
 h4 {
-  font-size: 0.9rem;
+  font-size: 12.5px;
+  font-weight: 650;
   margin-top: 10px;
 }
 .grid2 {
@@ -58,10 +90,11 @@ h4 {
 .input,
 select,
 textarea {
-  border: 1px solid var(--border);
+  border: 1px solid var(--rk-hairline-strong, var(--border));
   border-radius: 6px;
-  padding: 5px 8px;
-  background: transparent;
+  padding: 4px 8px;
+  min-height: 28px;
+  background: var(--bg-primary);
   color: inherit;
   font: inherit;
   max-width: 100%;
@@ -85,10 +118,10 @@ textarea {
   color: var(--loss, #d33);
 }
 .muted {
-  color: var(--text-tertiary, var(--text-secondary));
+  color: var(--text-secondary);
 }
 .small {
-  font-size: 0.78rem;
+  font-size: 12px;
 }
 .ok {
   color: var(--profit, #1a7f37);
@@ -102,11 +135,13 @@ textarea {
 }
 .badge {
   display: inline-block;
-  border: 1px solid currentColor;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  background: color-mix(in srgb, currentColor 10%, transparent);
   border-radius: 999px;
-  padding: 0 7px;
-  font-size: 0.72rem;
-  line-height: 1.5;
+  padding: 0 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.55;
   white-space: nowrap;
 }
 .badge--research {
@@ -115,12 +150,13 @@ textarea {
 }
 .kv {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 2px 12px;
+  grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+  gap: 4px 16px;
   margin: 6px 0;
 }
 .kv dt {
   color: var(--text-secondary);
+  font-size: 12px;
 }
 .kv dd {
   margin: 0;
@@ -136,10 +172,13 @@ code,
   overflow-x: auto;
   max-width: 100%;
 }
+// The kit's dense table (same metrics as the global .rk-table): uppercase sunken header that never breaks a word,
+// 12.5px tabular cells, hairlines, hover. Cells WRAP — nothing is clipped (kit §6.4).
 .tbl {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.8rem;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 .tbl caption {
   text-align: left;
@@ -149,9 +188,32 @@ code,
 .tbl th,
 .tbl td {
   text-align: left;
-  padding: 3px 6px;
-  border-bottom: 1px solid var(--border);
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--rk-hairline, var(--border));
   vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.tbl thead th {
+  background: var(--rk-surface-sunken, var(--bg-secondary));
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  overflow-wrap: normal;
+  word-break: keep-all;
+  hyphens: none;
+}
+.tbl tbody tr:hover > * {
+  background: var(--rk-surface-hover, transparent);
+}
+.tbl tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.tbl .num,
+.tbl th.num {
+  text-align: right;
+  white-space: nowrap;
 }
 .meter {
   display: grid;
@@ -176,20 +238,30 @@ code,
 .meter__fill--bad {
   background: var(--loss, #d33);
 }
+// A notice is a tinted band with a tone rule on its left (kit §9): readable, not alarming.
 .notice {
-  border: 1px solid var(--border);
+  border: 1px solid var(--rk-hairline, var(--border));
+  border-left-width: 3px;
   border-radius: 8px;
-  padding: 8px 12px;
+  padding: 7px 12px;
   margin: 8px 0;
+  background: var(--rk-surface-sunken, transparent);
 }
 .notice--warn {
-  border-color: var(--warning, #b26a00);
+  border-left-color: var(--rk-tone-warn, var(--warning));
+  background: color-mix(in srgb, var(--rk-tone-warn, var(--warning)) 7%, transparent);
 }
 .notice--bad {
-  border-color: var(--loss, #d33);
+  border-left-color: var(--rk-tone-bad, var(--loss));
+  background: color-mix(in srgb, var(--rk-tone-bad, var(--loss)) 7%, transparent);
 }
 .notice--ok {
-  border-color: var(--profit, #1a7f37);
+  border-left-color: var(--rk-tone-ok, var(--profit));
+  background: color-mix(in srgb, var(--rk-tone-ok, var(--profit)) 7%, transparent);
+}
+.notice--info {
+  border-left-color: var(--rk-tone-info, var(--accent));
+  background: color-mix(in srgb, var(--rk-tone-info, var(--accent)) 7%, transparent);
 }
 .plain {
   list-style: none;

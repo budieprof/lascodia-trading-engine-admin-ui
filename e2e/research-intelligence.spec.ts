@@ -10,6 +10,7 @@ import {
 } from '../src/app/features/research-studio/intelligence/testing/ri-fixtures';
 import { riHandoff } from '../src/app/features/research-studio/intelligence/testing/ri-fixtures-c';
 import { AREA, ok, mockEngine, sent } from './support/ri-engine';
+import { revealTab } from './support/area-tabs';
 
 /**
  * Research Intelligence console (engine module RI) end to end, against a mocked engine: every
@@ -441,6 +442,7 @@ test('every view at 200% zoom: no horizontal scroll; the keyboard reaches the ar
     expect(await pageOverflow(page), `${v || '/'} scrolls sideways at 200%`).toBeLessThanOrEqual(0);
   }
   await open(page, '/agents');
+  await revealTab(page, 'ri-tab-findings');
   const tab = page.getByTestId('ri-tab-findings');
   await tab.focus();
   await expect(tab).toBeFocused();

@@ -17,3 +17,4 @@ export * from './rk-states';
 export * from './rk-format';
 export * from './rk-chart';
 export * from './rk-table';
+export { RkTabNavComponent, type RkTab } from './rk-tab-nav.component';

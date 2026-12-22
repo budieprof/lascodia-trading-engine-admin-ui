@@ -20,12 +20,15 @@
   // The dark theme keeps the bright ones (below).
   --profit: #187030;
   --loss: #c00013;
-  --warning: #b52a00;
+  // Warning = a true amber (owner 2026-12-22, research kit): #b52a00 read as red beside --loss. #8f5300 is 6.2:1 on
+  // white, 5.7:1 on --bg-secondary, 5.1:1 on --bg-tertiary, and white text on it is 6.2:1. Dark keeps #ff9f0a (8.3:1 on
+  // --bg-secondary, 6.8:1 on --bg-tertiary).
+  --warning: #8f5300;
 
   // Status text tones — readable ON a 12% tint of the same hue. The light values were hard-coded
   // in status-badge and read at ~2.2-3:1 on the dark theme; dark overrides below.
   --tone-green: #187030;
-  --tone-amber: #b52a00;
+  --tone-amber: #8f5300;
   --tone-red: #c00013;
   --tone-blue: #0040dd;
   --tone-grey: #636366;
@@ -55,7 +58,7 @@
   // pill (shared/components/assistant-dock .fab: ~100px wide at right: --space-5, z-index 90),
   // which otherwise sits over the bar's last button (Save, on /spread-reactive). The pill
   // collapses to a 48px circle under 560px.
-  --assistant-fab-clearance: 132px;
+  --assistant-fab-clearance: 0px; // the Ask launcher is docked in the header since 2026-12-22 (research kit)
   --space-11: 44px;
   --space-12: 48px;
   --space-13: 52px;
@@ -105,8 +108,7 @@
   --rk-gap: 12px;
   --rk-radius: 10px;
   --rk-tone-ok: var(--tone-green);
-  // A true amber for 'needs a look' (the brand's #b52a00 reads as red beside --tone-red): 5.7:1 on white.
-  --rk-tone-warn: #8f5300;
+  --rk-tone-warn: var(--tone-amber);
   --rk-tone-bad: var(--tone-red);
   --rk-tone-info: var(--tone-blue);
   --rk-tone-neutral: var(--tone-grey);
@@ -172,7 +174,6 @@
   --rk-hairline-strong: rgba(255, 255, 255, 0.16);
   --rk-shadow: 0 0 0 1px rgba(255, 255, 255, 0.02);
   --rk-tint: 16%;
-  --rk-tone-warn: var(--tone-amber);
   --rk-series-1: #338ced;
   --rk-series-2: #e76624;
   --rk-series-3: #00a888;

@@ -61,6 +61,15 @@ export class AssistantDockService {
     this.state.update((s) => ({ ...s, open: true }));
   }
 
+  /**
+   * A launch from outside the dock (the header's Ask button, research kit 2026-12-22: the floating bubble covered
+   * page content). Counted, so the dock component runs its own open path — it starts a session when none is open.
+   */
+  readonly launches = signal(0);
+  requestOpen(): void {
+    this.launches.update((n) => n + 1);
+  }
+
   close(): void {
     this.state.update((s) => ({ ...s, open: false }));
   }

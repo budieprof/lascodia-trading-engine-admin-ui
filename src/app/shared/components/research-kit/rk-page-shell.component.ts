@@ -92,13 +92,27 @@ export interface RkCrumb {
             <p class="lede">{{ lede() }}</p>
           }
           <ng-content select="[rkLede]" />
+          @if (inlineFacts()) {
+            <!-- Kit §3: a fact or three is not worth a panel — they ride in the header. -->
+            <dl class="inline-facts">
+              @for (f of facts(); track f.label) {
+                <div [attr.data-testid]="f.testId ?? null">
+                  <dt>{{ f.label }}</dt>
+                  <dd>
+                    {{ f.value === null || f.value === undefined || f.value === '' ? (f.empty ?? 'not sent') : f.value
+                    }}{{ f.unit ? ' ' + f.unit : '' }}{{ f.aside ? ' · ' + f.aside : '' }}
+                  </dd>
+                </div>
+              }
+            </dl>
+          }
         </div>
         <div class="actions">
           <ng-content select="[rkActions]" />
         </div>
       </header>
 
-      @if (facts().length) {
+      @if (facts().length && !inlineFacts()) {
         <div class="facts">
           <rk-fact-grid [facts]="facts()" [columns]="factColumns()" />
         </div>
@@ -233,6 +247,30 @@ export interface RkCrumb {
         line-height: 1.5;
         color: var(--text-secondary);
       }
+      .inline-facts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 18px;
+        margin: 6px 0 0;
+        font-size: 12.5px;
+      }
+      .inline-facts > div {
+        display: flex;
+        gap: 6px;
+        align-items: baseline;
+      }
+      .inline-facts dt {
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .inline-facts dd {
+        margin: 0;
+        color: var(--text-primary);
+        font-variant-numeric: tabular-nums;
+      }
       .actions {
         display: flex;
         flex-wrap: wrap;
@@ -295,4 +333,6 @@ export class RkPageShellComponent {
   readonly testId = input<string | null>(null);
   readonly titleTestId = input<string | null>(null);
   readonly asOfLine = computed(() => asOfText(this.asOf()));
+  /** Three facts or fewer sit inline in the header instead of a full-width panel (kit §3). */
+  readonly inlineFacts = computed(() => this.facts().length > 0 && this.facts().length <= 3);
 }

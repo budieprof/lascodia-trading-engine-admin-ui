@@ -94,47 +94,29 @@ function triggerState(status: string): RkState {
         display: block;
         font-size: 13px;
       }
-      /* Phase 1 of the research kit: the embedded inspector and timeline keep their own markup; on this page their
-         panels take the kit's card (scoped to this page's host — nothing leaks elsewhere). */
-      :host ::ng-deep app-ri-investigation-inspector .panel,
-      :host ::ng-deep app-ri-timeline .panel {
-        background: var(--rk-surface);
-        border: 1px solid var(--rk-hairline);
-        border-radius: var(--rk-radius);
-        box-shadow: var(--rk-shadow);
-        padding: 10px 14px 12px;
-        margin: 0 0 12px;
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+        gap: 12px;
+        align-items: start;
       }
-      :host ::ng-deep app-ri-investigation-inspector .panel > h3,
-      :host ::ng-deep app-ri-timeline .panel > h3 {
-        font-size: 13.5px;
-        font-weight: 650;
-        margin: 0 0 8px;
-        padding-bottom: 8px;
-        border-bottom: 1px solid var(--rk-hairline);
+      .push {
+        margin-left: auto;
       }
-      :host ::ng-deep app-ri-investigation-inspector .tbl,
-      :host ::ng-deep app-ri-timeline .tbl {
-        font-size: 12.5px;
-        font-variant-numeric: tabular-nums;
+      .deliv summary {
+        cursor: pointer;
+        list-style: none;
       }
-      :host ::ng-deep app-ri-investigation-inspector .tbl th,
-      :host ::ng-deep app-ri-timeline .tbl th {
-        font-size: 10.5px;
-        font-weight: 600;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
+      .deliv summary::-webkit-details-marker {
+        display: none;
+      }
+      .deliv > details > summary::before {
+        content: '▸';
+        font-size: 11px;
         color: var(--text-secondary);
-        background: var(--rk-surface-sunken);
       }
-      :host ::ng-deep app-ri-investigation-inspector .tbl td,
-      :host ::ng-deep app-ri-investigation-inspector .tbl th,
-      :host ::ng-deep app-ri-timeline .tbl td {
-        padding: 5px 8px;
-        border-bottom-color: var(--rk-hairline);
-      }
-      .embedded {
-        display: block;
+      .deliv > details[open] > summary::before {
+        content: '▾';
       }
       .stepper {
         display: flex;
@@ -218,7 +200,7 @@ function triggerState(status: string): RkState {
         overflow-wrap: anywhere;
       }
       .deliv {
-        padding: 10px 0;
+        padding: 6px 0;
         border-top: 1px solid var(--rk-hairline);
       }
       .deliv:first-child {
@@ -353,8 +335,10 @@ function triggerState(status: string): RkState {
         width: 110px;
       }
       .w-obj {
-        min-width: 300px;
-        width: 45%;
+        min-width: 220px;
+      }
+      .rk-table td:has(rk-chip) {
+        white-space: nowrap;
       }
       td.clip {
         max-width: none;
@@ -445,7 +429,8 @@ function triggerState(status: string): RkState {
           — research never waits for an observer; every action is the loop's own.
         </p>
 
-        <rk-section
+        <div class="pair">
+          <rk-section
           title="Where the loop is"
           [hint]="stageHint()"
           testId="ri-investigation-progress"
@@ -469,7 +454,6 @@ function triggerState(status: string): RkState {
             </p>
           }
         </rk-section>
-
         <rk-section title="What is being tested" hint="As the loop declared them before results.">
           <div class="rules">
             <div class="rule">
@@ -502,58 +486,9 @@ function triggerState(status: string): RkState {
             </div>
           </div>
         </rk-section>
+        </div>
 
-        <app-ri-investigation-inspector class="embedded" [detail]="d" />
-
-        <app-ri-timeline class="embedded" [investigationId]="d.investigation.id" [refresh]="reads()" />
-
-        <rk-section
-          title="Deliverables"
-          [count]="d.deliverables.length"
-          countNoun="deliverables"
-          hint="What each agent handed in. Agent output is untrusted text; claims the engine could not verify are suppressed."
-        >
-          @for (x of d.deliverables; track x.id) {
-            <article class="deliv" [attr.data-testid]="'ri-investigation-deliverable-' + x.id">
-              <div class="deliv__head">
-                <h4>{{ humanize(x.kind) }}</h4>
-                <rk-chip kind="fact" key="role" [label]="x.role" size="sm" />
-                <rk-chip kind="fact" key="prompt" [label]="x.promptVersion" [mono]="true" size="sm" />
-                <span class="muted small">{{ stamp(x.atUtc) }}</span>
-              </div>
-              <app-ri-transcript [text]="x.summary" [allUntrusted]="true" />
-              <p class="deliv__meta">
-                <rk-chip tone="ok" [label]="x.claims - x.suppressedClaims + ' of ' + x.claims + ' claims verified'" size="sm" />
-                <span [class.bad]="x.suppressedClaims > 0">
-                  <rk-chip
-                    [tone]="x.suppressedClaims > 0 ? 'warn' : 'neutral'"
-                    [label]="x.suppressedClaims + ' suppressed (unverified)'"
-                    size="sm"
-                  />
-                </span>
-                @if (x.agentRunId) {
-                  <a [routerLink]="['/research-studio/intelligence/agents', x.agentRunId]"
-                    >run #{{ x.agentRunId }}</a
-                  >
-                }
-              </p>
-              @if (x.payload) {
-                <details>
-                  <summary>Payload (agent output — untrusted)</summary>
-                  <pre class="pre untrusted">{{ pretty(x.payload) }}</pre>
-                </details>
-              }
-              @if (x.verification) {
-                <details>
-                  <summary>Verification (engine)</summary>
-                  <pre class="pre">{{ pretty(x.verification) }}</pre>
-                </details>
-              }
-            </article>
-          } @empty {
-            <rk-state status="empty" [compact]="true" title="No deliverables yet" message="An agent hands one in when its step ends." />
-          }
-        </rk-section>
+        <app-ri-investigation-inspector [detail]="d" />
 
         <rk-section
           title="Critic"
@@ -640,6 +575,57 @@ function triggerState(status: string): RkState {
         </rk-section>
 
         <rk-section
+          title="Deliverables"
+          [count]="d.deliverables.length"
+          countNoun="deliverables"
+          hint="What each agent handed in. Open one for its output (untrusted text), payload and the engine's verification; claims the engine could not verify are suppressed."
+        >
+          @for (x of d.deliverables; track x.id) {
+            <article class="deliv" [attr.data-testid]="'ri-investigation-deliverable-' + x.id">
+              <details>
+                <summary class="deliv__head">
+                  <h4>{{ humanize(x.kind) }}</h4>
+                  <rk-chip kind="fact" key="role" [label]="x.role" size="sm" />
+                  <rk-chip
+                    [tone]="x.suppressedClaims > 0 ? 'warn' : 'ok'"
+                    [label]="x.claims - x.suppressedClaims + ' of ' + x.claims + ' claims verified'"
+                    size="sm"
+                  />
+                  @if (x.suppressedClaims > 0) {
+                    <span class="bad small">{{ x.suppressedClaims }} suppressed (unverified)</span>
+                  }
+                  <span class="muted small push">{{ stamp(x.atUtc) }}</span>
+                </summary>
+                <app-ri-transcript [text]="x.summary" [allUntrusted]="true" />
+                <p class="deliv__meta">
+                  <rk-chip kind="fact" key="prompt" [label]="x.promptVersion" [mono]="true" size="sm" />
+                  @if (x.agentRunId) {
+                    <a [routerLink]="['/research-studio/intelligence/agents', x.agentRunId]"
+                      >run #{{ x.agentRunId }}</a
+                    >
+                  }
+                </p>
+                @if (x.payload) {
+                  <details>
+                    <summary>Payload (agent output — untrusted)</summary>
+                    <pre class="pre untrusted">{{ pretty(x.payload) }}</pre>
+                  </details>
+                }
+                @if (x.verification) {
+                  <details>
+                    <summary>Verification (engine)</summary>
+                    <pre class="pre">{{ pretty(x.verification) }}</pre>
+                  </details>
+                }
+              </details>
+            </article>
+          } @empty {
+            <rk-state status="empty" [compact]="true" title="No deliverables yet" message="An agent hands one in when its step ends." />
+          }
+        </rk-section>
+
+        <div class="pair">
+        <rk-section
           title="Director's forecasts vs actuals"
           [count]="d.forecasts.length"
           countNoun="forecasts"
@@ -680,7 +666,6 @@ function triggerState(status: string): RkState {
             <rk-state status="empty" [compact]="true" title="No forecasts" message="The Director forecasts when it ranks this investigation." />
           }
         </rk-section>
-
         <rk-section
           title="Triggers"
           [count]="d.triggers.length"
@@ -689,6 +674,9 @@ function triggerState(status: string): RkState {
         >
           <rk-timeline [items]="triggerItems()" emptyText="No triggers recorded." />
         </rk-section>
+        </div>
+
+        <app-ri-timeline [investigationId]="d.investigation.id" [refresh]="reads()" />
 
         <rk-section
           title="Confirmation requests"
@@ -1015,7 +1003,8 @@ export class RiInvestigationPageComponent implements OnInit {
         tone: 'neutral',
         text: `Latest finding #${i.lastFindingId}: ${evidenceLabel(i.lastFindingEvidenceState)}.`,
       });
-    return out;
+    // Owner 2026-12-22: at most three hints, the most consequential first (the order above).
+    return out.slice(0, 3);
   });
   readonly links = computed(() => {
     const i = this.state().data?.investigation;

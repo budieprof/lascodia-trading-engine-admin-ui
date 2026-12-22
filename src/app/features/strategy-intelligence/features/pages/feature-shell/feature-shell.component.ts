@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { RouterOutlet } from '@angular/router';
+import { RkTabNavComponent, type RkTab } from '@shared/components/research-kit';
 
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
@@ -34,7 +35,7 @@ const TABS: Tab[] = [
   selector: 'app-feature-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, PageHeaderComponent],
+  imports: [RouterOutlet, RkTabNavComponent, PageHeaderComponent],
   providers: [FeatureActivityService],
   styleUrls: [
     '../../../../research-studio/styles/rs-ops.scss',
@@ -42,27 +43,6 @@ const TABS: Tab[] = [
   ],
   styles: [
     `
-      .tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        border-bottom: 1px solid var(--border);
-        margin: 4px 0 12px;
-        padding: 0;
-        list-style: none;
-      }
-      .tabs a {
-        display: inline-block;
-        padding: 6px 10px;
-        color: var(--text-secondary);
-        text-decoration: none;
-        border-bottom: 2px solid transparent;
-      }
-      .tabs a.active {
-        color: var(--text-primary, inherit);
-        border-bottom-color: var(--accent, #2563eb);
-        font-weight: 600;
-      }
     `,
   ],
   template: `
@@ -74,26 +54,15 @@ const TABS: Tab[] = [
         feedText()
       }}</span>
     </app-page-header>
-    <nav aria-label="Feature catalogue">
-      <ul class="tabs">
-        @for (t of tabs; track t.id) {
-          <li>
-            <a
-              [routerLink]="t.path"
-              routerLinkActive="active"
-              [routerLinkActiveOptions]="{ exact: !!t.exact }"
-              ariaCurrentWhenActive="page"
-              [attr.data-testid]="'fc-tab-' + t.id"
-              >{{ t.label }}</a
-            >
-          </li>
-        }
-      </ul>
-    </nav>
+    <rk-tab-nav label="Feature catalogue" [tabs]="navTabs()" testIdPrefix="fc-tab-" />
     <router-outlet />
   `,
 })
 export class FeatureShellComponent {
+  /** The area's tabs for the compact row (research kit v2): same routes, labels and test ids. */
+  readonly navTabs = computed<RkTab[]>(() =>
+    this.tabs.map((t) => ({ path: t.path, label: t.label, exact: !!t.exact, testId: 'fc-tab-' + t.id })),
+  );
   readonly activity = inject(FeatureActivityService);
   private readonly auth = inject(AuthService);
   readonly tabs = TABS.filter((t) => !t.manage || this.auth.hasPermission(Permission.SmxManage));

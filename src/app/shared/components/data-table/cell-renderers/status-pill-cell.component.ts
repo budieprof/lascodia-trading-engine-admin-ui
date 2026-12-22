@@ -51,13 +51,15 @@ const DEFAULT_PALETTE: Record<string, Variant> = {
   Inconclusive: 'warning',
 };
 
+// Theme tone tokens (research kit 2026-12-22): the hard-coded light hexes read at ~3:1 on the dark theme.
+const tint = (v: string) => `color-mix(in srgb, var(${v}) 12%, transparent)`;
 const STYLES: Record<Variant, { bg: string; color: string }> = {
-  success: { bg: 'rgba(52, 199, 89, 0.12)', color: '#248A3D' },
-  warning: { bg: 'rgba(255, 149, 0, 0.12)', color: '#C93400' },
-  error: { bg: 'rgba(255, 59, 48, 0.12)', color: '#D70015' },
-  info: { bg: 'rgba(0, 113, 227, 0.12)', color: '#0040DD' },
-  neutral: { bg: 'rgba(142, 142, 147, 0.12)', color: '#636366' },
-  accent: { bg: 'rgba(175, 82, 222, 0.12)', color: '#8944AB' },
+  success: { bg: tint('--tone-green'), color: 'var(--tone-green)' },
+  warning: { bg: tint('--tone-amber'), color: 'var(--tone-amber)' },
+  error: { bg: tint('--tone-red'), color: 'var(--tone-red)' },
+  info: { bg: tint('--tone-blue'), color: 'var(--tone-blue)' },
+  neutral: { bg: tint('--tone-grey'), color: 'var(--tone-grey)' },
+  accent: { bg: tint('--tone-purple'), color: 'var(--tone-purple)' },
 };
 
 /**

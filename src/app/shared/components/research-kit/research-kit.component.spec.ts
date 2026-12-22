@@ -11,6 +11,7 @@ import { RkFactGridComponent } from './rk-fact-grid.component';
 import { RkPageShellComponent } from './rk-page-shell.component';
 import { RkSplitViewComponent } from './rk-split-view.component';
 import { RkStateComponent } from './rk-state.component';
+import { RkTabNavComponent } from './rk-tab-nav.component';
 import { linkState } from './rk-states';
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -201,5 +202,25 @@ describe('Research kit components', () => {
     confirm.click();
     f.detectChanges();
     expect(f.componentInstance.fired()).toBe(1);
+  });
+
+  it('tab nav: every tab keeps its link and test id; without layout all sit in the row and More is absent', async () => {
+    TestBed.configureTestingModule({ imports: [RkTabNavComponent], providers: [provideRouter([])] });
+    const f = TestBed.createComponent(RkTabNavComponent);
+    f.componentRef.setInput('label', 'Research Intelligence');
+    f.componentRef.setInput('testIdPrefix', 'ri-tab-');
+    f.componentRef.setInput('tabs', [
+      { path: '.', label: 'Briefing', exact: true, testId: 'ri-tab-briefing' },
+      { path: 'findings', label: 'Findings', testId: 'ri-tab-findings' },
+      { path: 'admin', label: 'Admin', testId: 'ri-tab-admin', marker: '●' },
+    ]);
+    f.detectChanges();
+    await settle();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('nav')!.getAttribute('aria-label')).toBe('Research Intelligence');
+    expect(el.querySelector('[data-testid="ri-tab-findings"]')!.getAttribute('href')).toBe('/findings');
+    expect(el.querySelectorAll('.row a')).toHaveLength(3);
+    expect(el.querySelector('[data-testid="ri-tab-more"]')).toBeNull();
+    expect(el.querySelector('[data-testid="ri-tab-admin"]')!.textContent).toContain('Admin');
   });
 });

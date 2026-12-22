@@ -14,6 +14,7 @@ import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { CommandPaletteService } from '@shared/components/command-palette/command-palette.service';
 import { WallModeService } from '@core/wall-mode/wall-mode.service';
+import { AssistantDockService } from '@core/assistant/assistant-dock.service';
 import { AccountScopePillComponent } from '@core/scope/account-scope-pill.component';
 import { NotificationBellComponent } from './notification-bell.component';
 import { OrgSwitcherComponent } from './org-switcher.component';
@@ -83,6 +84,19 @@ import { navIcon } from '../sidebar/nav-icons';
         @if (canSeeNotifications()) {
           <app-notification-bell />
         }
+        <!-- The assistant's launcher, docked here (research kit 2026-12-22): the floating bubble it replaces covered
+             page content in the bottom-right corner of every page. ⌘/ toggles it too. -->
+        <button
+          type="button"
+          class="ask-btn"
+          data-testid="header-ask"
+          (click)="assistantDock.requestOpen()"
+          [attr.aria-expanded]="assistantDock.open()"
+          aria-label="Ask the assistant"
+          title="Ask the assistant about this page (⌘/)"
+        >
+          <span class="ask-glyph" aria-hidden="true">✦</span><span class="ask-label">Ask</span>
+        </button>
         @if (auth.user(); as user) {
           <!-- No aria-label: a plain div has no role that may carry one (axe aria-prohibited-attr), so a
                reader could skip it. The visible name follows a visually hidden "Signed in as". -->
@@ -293,6 +307,37 @@ import { navIcon } from '../sidebar/nav-icons';
       }
 
       .icon-btn,
+      .ask-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 32px;
+        padding: 0 12px 0 10px;
+        border-radius: 16px;
+        border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+        background: color-mix(in srgb, var(--accent) 10%, transparent);
+        color: var(--accent);
+        font: inherit;
+        font-size: var(--text-sm);
+        font-weight: var(--font-semibold);
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .ask-btn:hover {
+        background: color-mix(in srgb, var(--accent) 16%, transparent);
+      }
+      .ask-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .ask-btn[aria-expanded='true'] {
+        background: var(--accent);
+        color: #fff;
+      }
+      .ask-glyph {
+        font-size: 15px;
+        line-height: 1;
+      }
       .logout-btn {
         width: 36px;
         height: 36px;
@@ -408,6 +453,9 @@ import { navIcon } from '../sidebar/nav-icons';
         .header-right > .icon-btn {
           flex-shrink: 0;
         }
+        .ask-label {
+          display: none;
+        }
         .back-btn,
         .header-title,
         .wall-btn,
@@ -423,6 +471,7 @@ export class HeaderComponent {
   /** The organisation's display name replaces the title when it set its branding (multi-tenancy Phase 7, LC.4). */
   protected readonly branding = inject(TenantBrandingService);
   readonly wallMode = inject(WallModeService);
+  protected readonly assistantDock = inject(AssistantDockService);
   private router = inject(Router);
   private location = inject(Location);
   private palette = inject(CommandPaletteService);

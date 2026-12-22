@@ -169,12 +169,17 @@ import { Component, input, computed, ChangeDetectionStrategy } from '@angular/co
       .metric-card.compact .metric-value {
         font-size: 18px;
       }
+      /* No clipped text in the kit (§6.4): a compact tile's label and caption wrap in full. */
       .metric-card.compact .metric-caption {
         white-space: normal;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
+        overflow: visible;
+        text-overflow: clip;
         line-height: 1.35;
+      }
+      .metric-card.compact .metric-label {
+        display: block;
+        -webkit-line-clamp: unset;
+        overflow: visible;
       }
       .metric-caption {
         font-size: var(--text-xs);

@@ -4,6 +4,7 @@ import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
 import { signIn } from './support/console-session';
 import { CI_AREA, ciSent, mockInvestigationEngine } from './support/cross-investigations-engine';
 import { mockDossierEngine } from './support/strategy-dossier-engine';
+import { revealTab } from './support/area-tabs';
 
 /**
  * SMX SX-6 cross-capability investigations end to end against a mocked engine: the list with its filters, one
@@ -164,6 +165,7 @@ test('every SX-6 view at 200% zoom: no horizontal scroll; tabs and area filters 
     expect(await pageOverflow(page), `${v} scrolls sideways at 200%`).toBeLessThanOrEqual(0);
   }
   await open(page, '');
+  await revealTab(page, 'ci-tab-timeline');
   const tab = page.getByTestId('ci-tab-timeline');
   await tab.focus();
   const ring = await tab.evaluate((el) => {

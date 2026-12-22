@@ -164,7 +164,7 @@ type SortDir = 'asc' | 'desc';
           class="ag-theme-alpine"
           [theme]="'legacy'"
           [rowData]="rowData()"
-          [columnDefs]="columnDefs()"
+          [columnDefs]="effectiveColumnDefs()"
           [defaultColDef]="defaultColDef"
           [domLayout]="maxHeight() ? 'normal' : 'autoHeight'"
           [rowHeight]="density() === 'compact' ? 30 : undefined"
@@ -174,6 +174,9 @@ type SortDir = 'asc' | 'desc';
           [loading]="loading()"
           [rowSelection]="rowSelectionOptions()"
           (gridReady)="onGridReady($event)"
+          (firstDataRendered)="fitToContent()"
+          (rowDataUpdated)="fitToContent()"
+          [tooltipShowDelay]="400"
           (sortChanged)="onSortChanged($event)"
           (rowClicked)="onRowClicked($event)"
           (rowSelected)="onRowSelected($event)"
@@ -329,7 +332,7 @@ type SortDir = 'asc' | 'desc';
       }
       :host ::ng-deep .dense .ag-theme-alpine {
         --ag-font-size: 12.5px;
-        --ag-cell-horizontal-padding: 10px;
+        --ag-cell-horizontal-padding: 8px;
         --ag-header-background-color: var(--rk-surface-sunken, var(--bg-tertiary));
         --ag-background-color: var(--rk-surface, var(--bg-primary));
         --ag-row-hover-color: var(--rk-surface-hover, var(--bg-secondary));
@@ -647,12 +650,59 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
     return `min(${max}, ${head + rows * row + 2}px)`;
   });
 
+  /**
+   * Research kit "no clipped data" (docs/design/research-ui-kit.md §6.4): in the compact preset a column is never
+   * narrower than its header (headers do not wrap mid-word), sizes to its content, and any cell still cut by its
+   * column (a long name) carries its full text as a tooltip; the cell text itself stays whole in the DOM for screen
+   * readers. Wider than the card, the grid scrolls inside it. The comfortable preset is unchanged.
+   */
+  readonly effectiveColumnDefs = computed<ColDef[]>(() => {
+    const defs = this.columnDefs();
+    if (this.density() !== 'compact') return defs;
+    return defs.map((c) => {
+      const header = c.headerName ?? '';
+      // 10.5px uppercase semibold with 0.05em tracking ≈ 7px a character, + the cell padding (2 × 8px) and the sort icon.
+      const headerMin = Math.ceil(header.length * 7 + 32);
+      const tooltip =
+        c.tooltipValueGetter || c.tooltipField || c.cellRenderer
+          ? {}
+          : {
+              tooltipValueGetter: (p: { valueFormatted?: string | null; value?: unknown }) =>
+                p.valueFormatted ?? (p.value == null ? null : String(p.value)),
+            };
+      return {
+        ...c,
+        flex: undefined,
+        wrapHeaderText: false,
+        autoHeaderHeight: false,
+        minWidth: Math.max(c.minWidth ?? 0, headerMin),
+        maxWidth: c.maxWidth ?? 440,
+        ...tooltip,
+      } as ColDef;
+    });
+  });
+
+  /** Compact preset: size columns to their content (headers included), then fill the card if there is room. */
+  fitToContent(): void {
+    if (this.density() !== 'compact' || !this.gridApi) return;
+    const api = this.gridApi;
+    queueMicrotask(() => {
+      const range = api.getHorizontalPixelRange();
+      const avail = range.right - range.left;
+      if (avail <= 0) return;
+      api.autoSizeAllColumns(false);
+      const used = (api.getAllDisplayedColumns() ?? []).reduce((n, col) => n + col.getActualWidth(), 0);
+      if (used < avail) api.sizeColumnsToFit();
+    });
+  }
+
   toggleColumn(key: string): void {
     const next = new Set(this.hiddenColumns());
     if (next.has(key)) next.delete(key);
     else next.add(key);
     this.hiddenColumns.set(next);
     this.gridApi?.setColumnsVisible([key], !next.has(key));
+    this.fitToContent();
   }
 
   /**
@@ -741,6 +791,15 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
   });
 
   ngOnInit() {
+    // Columns a page hides by default (`hide: true`) start unticked in the column chooser.
+    this.hiddenColumns.set(
+      new Set(
+        this.columnDefs()
+          .filter((c) => c.hide)
+          .map((c) => (c.colId ?? c.field ?? '') as string)
+          .filter(Boolean),
+      ),
+    );
     this.restoreState();
 
     this.search$
@@ -885,7 +944,8 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
     queueMicrotask(() => {
       if (!this.gridApi) return;
       const range = this.gridApi.getHorizontalPixelRange();
-      if (range.right - range.left > 0) this.gridApi.sizeColumnsToFit();
+      if (this.density() === 'compact') this.fitToContent();
+      else if (range.right - range.left > 0) this.gridApi.sizeColumnsToFit();
     });
     // Re-apply a restored sort model, if any.
     if (this.sortBy()) {

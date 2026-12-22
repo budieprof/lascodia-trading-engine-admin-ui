@@ -8,6 +8,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { Router, type Routes } from '@angular/router';
@@ -61,19 +62,9 @@ import { NotificationService } from '@core/notifications/notification.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AnalysisChatComponent, AssistantTaskBarComponent, AssistantUsageMeterComponent],
   template: `
-    @if (!dock.open()) {
-      <button
-        type="button"
-        class="fab"
-        (click)="openDock()"
-        aria-label="Ask the assistant"
-        [attr.aria-expanded]="false"
-        title="Ask the assistant about this page (⌘/)"
-      >
-        <span class="fab-glyph" aria-hidden="true">✦</span>
-        <span class="fab-label">Ask</span>
-      </button>
-    } @else {
+    <!-- The launcher is the header's "Ask" button (research kit 2026-12-22): the floating bubble that used to sit
+         here covered the bottom-right corner of every page. ⌘/ still toggles the dock. -->
+    @if (dock.open()) {
       <aside
         class="dock"
         role="dialog"
@@ -539,6 +530,14 @@ export class AssistantDockComponent {
       ],
       inject(DestroyRef),
     );
+
+    // A launch from the header's Ask button runs the same open path as ⌘/ (starts a session when none is open).
+    effect(() => {
+      if (this.dock.launches() === 0) return;
+      untracked(() => {
+        if (!this.dock.open()) this.openDock();
+      });
+    });
 
     // Keep the page chip current.
     effect(() => {
