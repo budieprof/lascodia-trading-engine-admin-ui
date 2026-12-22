@@ -5004,3 +5004,66 @@ test.describe('the 10/10 Studio journey (roadmap S1–S4)', () => {
     expect(axe.violations, JSON.stringify(axe.violations.map((v) => v.id))).toEqual([]);
   });
 });
+
+// ── Console UX review 2026-12-22 §0: danger buttons had red text on their red fill (rs-ops.scss) — the kill switch could not
+//    be read. The REAL cascade decides this (CSS variables, component vs global rules), so it is checked in the browser. ──
+
+/** WCAG contrast of two computed `rgb(...)` colours. */
+function contrastOf(fg: string, bg: string): number {
+  const rgb = (c: string) => (c.match(/[\d.]+/g) ?? ['0', '0', '0']).slice(0, 3).map(Number);
+  const lum = (c: number[]) => {
+    const [r, g, b] = c.map((v) => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [a, b] = [lum(rgb(fg)), lum(rgb(bg))].sort((p, q) => q - p);
+  return (a + 0.05) / (b + 0.05);
+}
+
+test('danger buttons (kill switch, Disable…) have a readable label in both themes', async ({
+  page,
+}) => {
+  await mockStudio(page, {
+    extra: ({ path, method }) =>
+      path === '/ops' && method === 'GET'
+        ? {
+            json: ok({
+              state: OPS_STATE,
+              capabilities: ['authoring', 'previews', 'runs', 'exports'],
+              computeBudgetSlots: 8,
+              reservedTrainingSlots: 2,
+              runningPlatformTraining: 1,
+              studioSlotLimitNow: 5,
+              queuedRuns: 3,
+              runningRuns: 2,
+              oldestQueuedSeconds: 140,
+              activeNotebooks: 1,
+              activeQuarantines: 0,
+            }),
+          }
+        : undefined,
+  });
+  await page.goto('/research-studio/ops', { waitUntil: 'commit' });
+  await expect(page.locator('main#main-content')).toBeVisible({ timeout: 30_000 });
+  const danger = page.locator('main button.btn-danger');
+  await expect(danger.first()).toBeVisible({ timeout: 20_000 });
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+    const colours = await danger.evaluateAll((els) =>
+      els.map((el) => {
+        const s = getComputedStyle(el);
+        return { label: el.textContent?.trim() ?? '', fg: s.color, bg: s.backgroundColor };
+      }),
+    );
+    expect(colours.length, `${theme}: danger buttons found`).toBeGreaterThan(0);
+    for (const c of colours) {
+      expect(c.fg, `${theme} "${c.label}": text colour must differ from its fill`).not.toBe(c.bg);
+      expect(
+        contrastOf(c.fg, c.bg),
+        `${theme} "${c.label}": WCAG AA (4.5:1)`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});

@@ -25,6 +25,8 @@ import {
   piFailure,
   type PiState,
   HIDDEN_OR_MISSING,
+  WITHHELD,
+  linkStateOf,
   hiddenOrMissing,
 } from '../../model/pi-availability';
 import {
@@ -163,27 +165,45 @@ import type {
                   >finding #{{ c.findingId }}</a
                 >
               }
-              @if (c.duplicateOfInvestigationId) {
-                · duplicate of
-                <a
-                  [routerLink]="[
-                    '/research-studio/intelligence/investigations',
-                    c.duplicateOfInvestigationId,
-                  ]"
-                  >investigation #{{ c.duplicateOfInvestigationId }}</a
-                >
-              } @else if (c.status === 'RefusedDuplicate') {
-                · duplicate of an investigation
-                <span class="muted" data-testid="pi-cm-duplicate-hidden">{{ hidden }}</span>
+              @switch (link(c.duplicateOfInvestigationId, c.duplicateOfInvestigationLink)) {
+                @case ('linked') {
+                  · duplicate of
+                  <a
+                    [routerLink]="[
+                      '/research-studio/intelligence/investigations',
+                      c.duplicateOfInvestigationId,
+                    ]"
+                    >investigation #{{ c.duplicateOfInvestigationId }}</a
+                  >
+                }
+                @case ('withheld') {
+                  · duplicate of an investigation
+                  <span class="muted" data-testid="pi-cm-duplicate-hidden">{{ withheld }}</span>
+                }
+                @case ('unknown') {
+                  @if (c.status === 'RefusedDuplicate') {
+                    · duplicate of an investigation
+                    <span class="muted" data-testid="pi-cm-duplicate-hidden">{{ hidden }}</span>
+                  }
+                }
               }
-              @if (c.relatedCommissionId) {
-                · related
-                <a [routerLink]="['/portfolio-intelligence/commissions', c.relatedCommissionId]"
-                  >commission #{{ c.relatedCommissionId }}</a
-                >
-              } @else if (c.replayCount > 0 || c.status === 'RefusedLoop') {
-                · related commission
-                <span class="muted" data-testid="pi-cm-related-hidden">{{ hidden }}</span>
+              @switch (link(c.relatedCommissionId, c.relatedCommissionLink)) {
+                @case ('linked') {
+                  · related
+                  <a [routerLink]="['/portfolio-intelligence/commissions', c.relatedCommissionId]"
+                    >commission #{{ c.relatedCommissionId }}</a
+                  >
+                }
+                @case ('withheld') {
+                  · related commission
+                  <span class="muted" data-testid="pi-cm-related-hidden">{{ withheld }}</span>
+                }
+                @case ('unknown') {
+                  @if (c.replayCount > 0 || c.status === 'RefusedLoop') {
+                    · related commission
+                    <span class="muted" data-testid="pi-cm-related-hidden">{{ hidden }}</span>
+                  }
+                }
               }
               @if (!c.researchQuestionId && !c.investigationId) {
                 none — no research was commissioned for this outcome
@@ -455,6 +475,8 @@ import type {
 export class PiCommissionPageComponent implements OnInit {
   /** I3 F-4: a withheld link reads the same as a missing one. */
   readonly hidden = HIDDEN_OR_MISSING;
+  readonly withheld = WITHHELD;
+  readonly link = linkStateOf;
   private readonly api = inject(PiInvestigateApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly activity = inject(PiActivityService, { optional: true });

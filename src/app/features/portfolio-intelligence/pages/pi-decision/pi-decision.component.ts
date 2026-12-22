@@ -24,6 +24,8 @@ import {
   piFailure,
   type PiState,
   HIDDEN_OR_MISSING,
+  WITHHELD,
+  linkStateOf,
 } from '../../model/pi-availability';
 import { isVersionConflict, positiveId, typedMatches, utc } from '../../model/pi-logic';
 import {
@@ -138,23 +140,45 @@ import type { PortfolioDecision, PortfolioDecisionFollowUp } from '../../types/p
             <a [routerLink]="['/portfolio-intelligence/comparisons', d.comparisonId]"
               >comparison #{{ d.comparisonId }}</a
             >
-            @if (d.proposalId) {
-              <a [routerLink]="['/portfolio-intelligence/proposals', d.proposalId]"
-                >proposal #{{ d.proposalId }}</a
-              >
-            } @else {
-              <span class="small muted" data-testid="pi-d-proposal-hidden"
-                >proposal: {{ hidden }}</span
-              >
+            @switch (link(d.proposalId, d.proposalLink)) {
+              @case ('linked') {
+                <a [routerLink]="['/portfolio-intelligence/proposals', d.proposalId]"
+                  >proposal #{{ d.proposalId }}</a
+                >
+              }
+              @case ('withheld') {
+                <span class="small muted" data-testid="pi-d-proposal-hidden"
+                  >proposal: {{ withheld }}</span
+                >
+              }
+              @case ('none') {
+                <span class="small muted" data-testid="pi-d-proposal-none">proposal: none</span>
+              }
+              @default {
+                <span class="small muted" data-testid="pi-d-proposal-hidden"
+                  >proposal: {{ hidden }}</span
+                >
+              }
             }
-            @if (d.commissionId) {
-              <a [routerLink]="['/portfolio-intelligence/commissions', d.commissionId]"
-                >commission #{{ d.commissionId }}</a
-              >
-            } @else {
-              <span class="small muted" data-testid="pi-d-commission-hidden"
-                >commission: {{ hidden }}</span
-              >
+            @switch (link(d.commissionId, d.commissionLink)) {
+              @case ('linked') {
+                <a [routerLink]="['/portfolio-intelligence/commissions', d.commissionId]"
+                  >commission #{{ d.commissionId }}</a
+                >
+              }
+              @case ('withheld') {
+                <span class="small muted" data-testid="pi-d-commission-hidden"
+                  >commission: {{ withheld }}</span
+                >
+              }
+              @case ('none') {
+                <span class="small muted" data-testid="pi-d-commission-none">commission: none</span>
+              }
+              @default {
+                <span class="small muted" data-testid="pi-d-commission-hidden"
+                  >commission: {{ hidden }}</span
+                >
+              }
             }
           </dd>
           <dt>Authority at decision</dt>
@@ -530,6 +554,8 @@ import type { PortfolioDecision, PortfolioDecisionFollowUp } from '../../types/p
 export class PiDecisionPageComponent implements OnInit {
   /** I3 F-4: a withheld link reads the same as a missing one. */
   readonly hidden = HIDDEN_OR_MISSING;
+  readonly withheld = WITHHELD;
+  readonly link = linkStateOf;
   private readonly api = inject(PiObserveApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthService);

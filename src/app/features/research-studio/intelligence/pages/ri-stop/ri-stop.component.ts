@@ -24,6 +24,7 @@ import {
   STOP_STATUS_TONE,
   conclusionView,
   documentRows,
+  linkOf,
   refRoute,
   words,
 } from '../../model/ri-stopping';
@@ -124,15 +125,23 @@ import type { ResearchStop } from '../../types/ri-stopping.types';
           <dd data-testid="ri-stop-reopen">
             @if (s.reopenedByEventKey) {
               Reopened by <code>{{ s.reopenedByEventKey }}</code>
-              @if (s.reopenedInvestigationId) {
-                →
-                <a
-                  [routerLink]="[
-                    '/research-studio/intelligence/investigations',
-                    s.reopenedInvestigationId,
-                  ]"
-                  >investigation #{{ s.reopenedInvestigationId }}</a
-                >
+              @switch (link(s.reopenedInvestigationId, s.reopenedInvestigationLink)) {
+                @case ('linked') {
+                  →
+                  <a
+                    [routerLink]="[
+                      '/research-studio/intelligence/investigations',
+                      s.reopenedInvestigationId,
+                    ]"
+                    >investigation #{{ s.reopenedInvestigationId }}</a
+                  >
+                }
+                @case ('withheld') {
+                  →
+                  <span class="muted" data-testid="ri-stop-reopened-withheld"
+                    >an investigation hidden from you</span
+                  >
+                }
               }
             } @else if (d.supersededByStopId) {
               Superseded by
@@ -290,17 +299,27 @@ import type { ResearchStop } from '../../types/ri-stopping.types';
                         [class]="'pill tone-' + (decisionTone[e.decision] ?? 'muted')"
                         >{{ words(e.decision) }}</span
                       >
-                      @if (e.wokenInvestigationId) {
-                        <div class="small">
-                          woke
-                          <a
-                            [routerLink]="[
-                              '/research-studio/intelligence/investigations',
-                              e.wokenInvestigationId,
-                            ]"
-                            >#{{ e.wokenInvestigationId }}</a
+                      @switch (link(e.wokenInvestigationId, e.wokenInvestigationLink)) {
+                        @case ('linked') {
+                          <div class="small">
+                            woke
+                            <a
+                              [routerLink]="[
+                                '/research-studio/intelligence/investigations',
+                                e.wokenInvestigationId,
+                              ]"
+                              >#{{ e.wokenInvestigationId }}</a
+                            >
+                          </div>
+                        }
+                        @case ('withheld') {
+                          <div
+                            class="small muted"
+                            [attr.data-testid]="'ri-stop-woke-withheld-' + e.id"
                           >
-                        </div>
+                            woke an investigation hidden from you
+                          </div>
+                        }
                       }
                     </td>
                     <td class="small">{{ e.reason }}</td>
@@ -327,6 +346,7 @@ export class RiStopPageComponent implements OnInit {
   readonly statusTone = STOP_STATUS_TONE;
   readonly decisionTone = REOPEN_DECISION_TONE;
   readonly route = refRoute;
+  readonly link = linkOf;
   readonly id = signal(0);
   readonly state = signal<PanelState<ResearchStop>>(IDLE);
   readonly loading = signal(false);

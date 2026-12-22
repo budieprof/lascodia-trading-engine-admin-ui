@@ -171,7 +171,11 @@ import { DIVERGENCE_CLASSES, type ExecutionDivergence } from '../../types/execut
   `,
 })
 export class EiDivergencesPageComponent implements OnInit {
-  readonly absent = (d: { classification: string; routeId: number | null }) => routeAbsence(d);
+  readonly absent = (d: {
+    classification: string;
+    routeId: number | null;
+    routeState?: string | null;
+  }) => routeAbsence(d);
   private readonly api = inject(ExecutionApiService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly activity = inject(ExecutionActivityService, { optional: true });
