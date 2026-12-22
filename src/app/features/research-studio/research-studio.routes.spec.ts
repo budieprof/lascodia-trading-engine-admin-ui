@@ -53,7 +53,16 @@ describe('re-review B6: only a study id opens the editor', () => {
 
   it('static pages come first and anything else reaches the not-found page (no editor, no API call)', () => {
     const paths = RESEARCH_STUDIO_ROUTES.map((r) => r.path ?? (r.matcher ? '<study id>' : '?'));
-    expect(paths).toEqual(['', 'bindings', 'governance', 'ops', 'usability', '<study id>', '**']);
+    expect(paths).toEqual([
+      '',
+      'bindings',
+      'governance',
+      'ops',
+      'usability',
+      'intelligence',
+      '<study id>',
+      '**',
+    ]);
     expect(RESEARCH_STUDIO_ROUTES.every((r) => r.path !== ':id')).toBe(true);
   });
 });

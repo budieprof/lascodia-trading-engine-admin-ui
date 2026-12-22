@@ -1,47 +1,15 @@
-import { type Page, type Route, expect, test } from '@playwright/test';
-
+import { type Page, expect, test } from '@playwright/test';
 import { VIEWPORTS, axeViolations, pageOverflow, settled } from './support/a11y';
 import { signIn } from './support/console-session';
 import {
-  FENCED_USER,
-  paged,
-  riAction,
-  riAutonomyChange,
   riBriefing,
-  riComputation,
-  riConfirmationRequest,
-  riExposure,
-  riFinding,
-  riFindingSummary,
-  riFreshness,
-  riIdentity,
-  riImport,
-  riInvestigation,
-  riInvestigationDetail,
-  riLink,
   riMandate,
-  riPerformance,
   riPolicy,
-  riProgramme,
-  riQuestion,
-  riQuestionSummary,
-  riRegistration,
   riRun,
-  riSearch,
   riStatus,
-  riStep,
 } from '../src/app/features/research-studio/intelligence/testing/ri-fixtures';
-import {
-  riAccountability,
-  riConfirmation,
-  riDeployStatus,
-  riHandoff,
-} from '../src/app/features/research-studio/intelligence/testing/ri-fixtures-c';
-import {
-  riAgentProposal,
-  riDependents,
-  riForecastRecord,
-} from '../src/app/features/research-studio/intelligence/testing/ri-fixtures-final';
+import { riHandoff } from '../src/app/features/research-studio/intelligence/testing/ri-fixtures-c';
+import { AREA, ok, mockEngine, sent } from './support/ri-engine';
 
 /**
  * Research Intelligence console (engine module RI) end to end, against a mocked engine: every
@@ -50,283 +18,6 @@ import {
  * view's optional override with its confirmation and the exact request it sends — plus axe (WCAG 2.1 AA), keyboard
  * reach with visible focus and 200% zoom without horizontal scroll across every view, and permission gating.
  */
-
-const RI = 'http://localhost:5081/api/v1/lascodia-trading-engine/research-intelligence';
-const AREA = '/research-studio/intelligence';
-const ok = <T>(data: T, message = 'Successful') => ({
-  status: true,
-  data,
-  message,
-  responseCode: '00',
-});
-
-interface Call {
-  method: string;
-  path: string;
-  query: URLSearchParams;
-  body: unknown;
-}
-
-interface Engine {
-  calls: Call[];
-  /** Per-test overrides: return a response to short-circuit the defaults. */
-  extra?: (c: Call) => { status?: number; json: unknown } | undefined;
-}
-
-const LINK_ROWS = [
-  riLink(),
-  riLink({
-    id: 2,
-    fromKind: 'Finding',
-    fromId: 102,
-    toKind: 'Finding',
-    toId: 101,
-    relation: 'Contradicts',
-  }),
-];
-
-function defaults(c: Call): { status?: number; json: unknown } | undefined {
-  const { method, path, query } = c;
-  if (method === 'GET') {
-    switch (path) {
-      case '/policy':
-        return { json: ok(riPolicy()) };
-      case '/admin/status':
-        return { json: ok(riStatus()) };
-      case '/briefings/latest':
-        return { json: ok(riBriefing()) };
-      case '/briefings/list':
-        return { json: ok(paged([{ ...riBriefing(), sections: null }])) };
-      case '/investigations/status':
-        return {
-          json: ok({
-            byStage: { Analysing: 1, Critiquing: 1 },
-            openBlockingObjections: 1,
-            pendingTriggers: 0,
-            openConfirmationRequests: 1,
-            latestRanking: null,
-            latestRankingAtUtc: null,
-            queue: [riInvestigation()],
-          }),
-        };
-      case '/investigations/list':
-        return { json: ok(paged([riInvestigation()])) };
-      case '/programmes/list':
-        return { json: ok(paged([riProgramme()])) };
-      case '/programme-definitions':
-        return {
-          json: ok([
-            {
-              key: 'eurusd-h1',
-              name: 'EURUSD H1 edge',
-              question: 'Is there an edge?',
-              description: 'Built in',
-              autoInstallForHouse: true,
-              watches: null,
-              installedProgrammeId: 3,
-            },
-          ]),
-        };
-      case '/mandates/list':
-        return { json: ok(paged([riMandate()])) };
-      case '/agent-identities':
-        return { json: ok([riIdentity()]) };
-      case '/agent-roles':
-        return {
-          json: ok([
-            {
-              role: 'Researcher',
-              templateId: 'ri-researcher-v1',
-              promptVersion: 'v1',
-              llmPurpose: 'ResearchAnalyst',
-              deepTier: true,
-              deliverableTools: [],
-              allowedTools: ['memory.search'],
-              identityLevel: 'L2',
-            },
-          ]),
-        };
-      case '/autonomy/changes':
-        return {
-          json: ok([
-            riAutonomyChange(),
-            riAutonomyChange({ id: 6, kind: 'Demoted', fromLevel: 'L4', toLevel: 'L3' }),
-          ]),
-        };
-      case '/agent-runs/list':
-        return {
-          json: ok(
-            paged([
-              riRun(),
-              riRun({ id: 78, status: 'Completed', endedAtUtc: '2026-12-16T09:00:00Z' }),
-            ]),
-          ),
-        };
-      case '/agent-actions/list':
-        return {
-          json: ok(
-            paged(
-              [
-                riAction(),
-                riAction({
-                  id: 3002,
-                  callIndex: 1,
-                  tool: 'studio.run.submit',
-                  riskClass: 'Execute',
-                  decision: 'RefusedFreshness',
-                  reason: 'freshness.spent: 2024-02 is Spent for direction:intraday.',
-                }),
-              ],
-              2,
-              1,
-              50,
-            ),
-          ),
-        };
-      case '/performance':
-        return {
-          json: ok([
-            riPerformance(),
-            riPerformance({ id: 2, subject: 'Programme', subjectKey: '3' }),
-          ]),
-        };
-      case '/director/forecasts':
-        return { json: ok(paged([])) };
-      case '/confirmation-requests/list':
-        return { json: ok(paged([riConfirmationRequest()])) };
-      case '/critiques/list':
-      case '/triggers/list':
-        return { json: ok(paged([])) };
-      case '/findings/list':
-        return query.get('flagged') === 'true'
-          ? { json: ok(paged([riFindingSummary({ id: 102, dependencyStatus: 'Flagged' })])) }
-          : {
-              json: ok(
-                paged([
-                  riFindingSummary(),
-                  riFindingSummary({ id: 102, evidenceState: 'Inconclusive' }),
-                ]),
-              ),
-            };
-      case '/questions/list':
-        return { json: ok(paged([riQuestionSummary()])) };
-      case '/search':
-        return { json: ok(riSearch({ query: query.get('q') ?? '' })) };
-      case '/links':
-        return { json: ok(LINK_ROWS) };
-      case '/freshness':
-        return { json: ok(riFreshness({ symbol: query.get('symbol') ?? 'EURUSD' })) };
-      case '/exposure/list':
-        return { json: ok(paged([riExposure()], 1, 1, 50)) };
-      case '/deployment/status':
-        return { json: ok(riDeployStatus()) };
-      case '/confirmations/list':
-        return { json: ok(paged([riConfirmation()])) };
-      case '/handoffs/list':
-        return { json: ok(paged([riHandoff()])) };
-      case '/accountability/list':
-        return { json: ok(paged([riAccountability()], 1, 1, 50)) };
-      case '/imports/list':
-        return { json: ok(paged([riImport()])) };
-    }
-    let m = /^\/mandates\/(\d+)$/.exec(path);
-    if (m) return { json: ok(riMandate({ id: Number(m[1]) })) };
-    m = /^\/programmes\/(\d+)$/.exec(path);
-    if (m) return { json: ok(riProgramme({ id: Number(m[1]) })) };
-    m = /^\/agent-runs\/(\d+)\/steps$/.exec(path);
-    if (m)
-      return {
-        json: ok([
-          riStep(),
-          riStep({
-            id: 902,
-            sequence: 2,
-            state: 'PendingLlm',
-            outcome: 'None',
-            transcriptJson: null,
-            responseJson: null,
-          }),
-        ]),
-      };
-    m = /^\/agent-runs\/(\d+)$/.exec(path);
-    if (m) return { json: ok(riRun({ id: Number(m[1]), goal: FENCED_USER })) };
-    m = /^\/findings\/(\d+)$/.exec(path);
-    if (m)
-      return {
-        json: ok(
-          Number(m[1]) === 102
-            ? riFinding({
-                id: 102,
-                dependencyStatus: 'Flagged',
-                flags: [
-                  {
-                    id: 1,
-                    sourceKind: 'DataCorrection',
-                    sourceKey: 'dataset:eurusd/h1',
-                    path: 'run:41 → finding:102',
-                    reason: 'EURUSD H1 candles corrected for 2024-02.',
-                    raisedAtUtc: '2026-12-16T08:00:00Z',
-                    clearedAtUtc: null,
-                    clearedReason: null,
-                  },
-                ],
-              })
-            : riFinding({ id: Number(m[1]) }),
-        ),
-      };
-    m = /^\/questions\/(\d+)$/.exec(path);
-    if (m) return { json: ok(riQuestion({ id: Number(m[1]) })) };
-    m = /^\/computations\/(\d+)$/.exec(path);
-    if (m) return { json: ok(riComputation({ id: Number(m[1]) })) };
-    m = /^\/investigations\/(\d+)$/.exec(path);
-    if (m) return { json: ok(riInvestigationDetail()) };
-    m = /^\/registrations\/(\d+)$/.exec(path);
-    if (m) return { json: ok(riRegistration({ id: Number(m[1]) })) };
-    m = /^\/confirmations\/(\d+)$/.exec(path);
-    if (m)
-      return {
-        json: ok(riConfirmation({ id: Number(m[1]), preconditions: { criticClear: true } })),
-      };
-    m = /^\/handoffs\/(\d+)$/.exec(path);
-    if (m)
-      return { json: ok(riHandoff({ id: Number(m[1]), accountability: [riAccountability()] })) };
-    m = /^\/briefings\/(\d+)$/.exec(path);
-    if (m) return { json: ok(riBriefing({ id: Number(m[1]) })) };
-    if (path === '/proposals/list') return { json: ok(paged([riAgentProposal()])) };
-    if (path === '/dependents') return { json: ok(riDependents()) };
-    if (path === '/director/forecast-history')
-      return { json: ok(paged([riForecastRecord()], 1, 1, 50)) };
-    if (path === '/handoffs' && query.get('strategyId')) return { json: ok(riHandoff()) };
-  }
-  return undefined;
-}
-
-async function mockEngine(page: Page, init: Partial<Engine> = {}): Promise<Engine> {
-  const engine: Engine = { calls: [], ...init };
-  await page.route(`${RI}/**`, async (route: Route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    const call: Call = {
-      method: req.method(),
-      path: url.pathname.replace('/api/v1/lascodia-trading-engine/research-intelligence', ''),
-      query: url.searchParams,
-      body: req.postDataJSON?.() ?? null,
-    };
-    engine.calls.push(call);
-    const r = engine.extra?.(call) ?? defaults(call);
-    if (!r)
-      return route.fulfill({
-        status: 404,
-        json: { status: false, message: 'not mocked', responseCode: '-14' },
-      });
-    if (r.status === 404 && r.json === '') return route.fulfill({ status: 404, body: '' });
-    return route.fulfill({ status: r.status ?? 200, json: r.json });
-  });
-  return engine;
-}
-
-const sent = (engine: Engine, method: string, path: string) =>
-  engine.calls.filter((c) => c.method === method && c.path === path);
 
 async function open(page: Page, path: string): Promise<void> {
   await page.goto(`${AREA}${path}`);
@@ -715,6 +406,13 @@ const VIEWS = [
   '/deployment',
   '/imports',
   '/admin',
+  '/descriptors',
+  '/descriptors/31',
+  '/related?q=compression%20EURUSD',
+  '/related?q=lunar%20phases',
+  '/benchmark',
+  '/benchmark/runs/4',
+  '/sealing',
 ];
 
 test('every view: no WCAG 2.1 AA violations, and live updates fall back to polling when the hub is refused', async ({
@@ -777,4 +475,238 @@ test('a refused write is shown in place and leaves no stale message behind', asy
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('rs-reason-dialog')).toHaveCount(0);
   await expect(page.locator('app-toast, .toast')).toHaveCount(0);
+});
+
+// ─────────────────────────────── RI-8: descriptors, related work, benchmark, sealing (I3) ───────────────────────────────
+
+test('descriptors: list with the Ambiguous flag → one descriptor’s seven dimensions with provenance per fact and unknowns', async ({
+  page,
+}) => {
+  const engine = await mockEngine(page);
+  await open(page, '/descriptors');
+  await expect(page.getByTestId('ri-descriptors-row-31')).toContainText(
+    'local symmetric gradient boosting',
+  );
+  await expect(page.getByTestId('ri-descriptors-row-32')).toContainText('extractions disagreed');
+  await expect(
+    page.getByTestId('ri-descriptors-row-33').getByTestId('ri-sealed-badge'),
+  ).toBeVisible();
+  await page.getByTestId('ri-descriptors-status').selectOption('Ambiguous');
+  await expect
+    .poll(() =>
+      engine.calls.some(
+        (c) => c.path === '/descriptors/list' && c.query.get('status') === 'Ambiguous',
+      ),
+    )
+    .toBe(true);
+  await page.getByTestId('ri-descriptors-status').selectOption('');
+  await page.getByTestId('ri-descriptors-row-31').getByRole('link', { name: '#31' }).click();
+  await expect(page).toHaveURL(/\/intelligence\/descriptors\/31$/);
+  await expect(page.getByTestId('ri-fact-decision.statement')).toContainText('extracted');
+  await expect(
+    page.getByTestId('ri-fact-decision.statement').getByTestId('ri-untrusted').first(),
+  ).toContainText('enter long when the squeeze resolves up');
+  await expect(
+    page.getByTestId('ri-fact-population.session').getByTestId('ri-fact-unknown'),
+  ).toBeVisible();
+  await expect(page.getByTestId('ri-descriptor-plan')).toContainText('Amended');
+  await page.getByTestId('ri-descriptor-related').click();
+  await expect(page).toHaveURL(/\/intelligence\/related\?subjectKind=descriptor&subjectId=31/);
+  await expect(page.getByTestId('ri-related-answer')).toBeVisible();
+  expect(engine.calls.some((c) => c.path === '/related' && c.query.get('subjectId') === '31')).toBe(
+    true,
+  );
+});
+
+test('related work: channels, classification, what matches / differs / is reusable; "No relevant precedent" is its own answer', async ({
+  page,
+}) => {
+  const engine = await mockEngine(page);
+  await open(page, '/related');
+  await page.getByTestId('ri-related-q').fill('Does compression predict EURUSD H1 entries?');
+  await page.getByTestId('ri-related-submit').click();
+  const first = page.getByTestId('ri-related-item-ledger:TRIALS.md#T33');
+  await expect(first.getByTestId('ri-related-class')).toHaveText(/Likely duplicate/);
+  await expect(first.getByTestId('ri-related-reusable')).toContainText(
+    'local symmetric gradient boosting',
+  );
+  await expect(first.getByTestId('ri-related-impl')).toContainText('not what ran');
+  await expect(page.getByTestId('ri-related-contradictions')).toContainText('Adopted vs Rejected');
+  await expect(page).toHaveURL(/q=Does/);
+  await page.getByTestId('ri-related-q').fill('Do lunar phases move EURUSD?');
+  await page.getByTestId('ri-related-submit').click();
+  await expect(page.getByTestId('ri-related-none')).toContainText('No relevant precedent');
+  expect(sent(engine, 'GET', '/related').length).toBeGreaterThanOrEqual(2);
+});
+
+test('benchmark: suites, runs with denominators, a run’s scored cases; starting an offline run is confirmed and sends the command', async ({
+  page,
+}) => {
+  const engine = await mockEngine(page, {
+    extra: (c) =>
+      c.method === 'POST' && c.path === '/benchmark/runs'
+        ? { json: ok(9, 'Benchmark run queued.') }
+        : undefined,
+  });
+  await open(page, '/benchmark');
+  await expect(page.getByTestId('ri-bench-sealed')).toContainText('322 sealed');
+  await expect(page.getByTestId('ri-bench-run-4')).toContainText('261/289');
+  await expect(page.getByTestId('ri-bench-evals')).toContainText('designer.differentiate.01');
+  await page.getByTestId('ri-bench-label').fill('nightly');
+  await page.getByTestId('ri-bench-start-open').click();
+  await page.getByRole('button', { name: 'Start run' }).click();
+  await expect.poll(() => sent(engine, 'POST', '/benchmark/runs').length).toBe(1);
+  expect(sent(engine, 'POST', '/benchmark/runs')[0].body).toEqual({
+    mode: 'offline',
+    retrieval: 'relatedWork',
+    label: 'nightly',
+    mandateId: null,
+  });
+  await expect(page.getByTestId('ri-benchmark-notice')).toContainText('#9 queued');
+  await page.getByTestId('ri-bench-run-4').getByRole('link', { name: '#4' }).click();
+  await expect(page.getByTestId('ri-brun-metrics')).toContainText('86/94');
+  await expect(page.getByTestId('ri-brun-detail-901')).toBeVisible();
+});
+
+test('sealing (intel.admin): sealing a record needs a reason and SEAL; benchmark cases stay sealed', async ({
+  page,
+}) => {
+  const engine = await mockEngine(page, {
+    extra: (c) =>
+      c.method === 'POST' && c.path === '/sealing/seal'
+        ? { json: ok(3, '3 record(s) sealed for evaluation.') }
+        : undefined,
+  });
+  await open(page, '/sealing');
+  await expect(page.getByTestId('ri-sealing-row-benchmarkCase-3')).toContainText('always sealed');
+  await page.getByTestId('ri-sealing-new-kind').selectOption('question');
+  await page.getByTestId('ri-sealing-new-id').fill('41');
+  await page.getByTestId('ri-sealing-new-open').click();
+  await expect(page.getByTestId('rs-reason-dialog')).toContainText(
+    'decision records and descriptors are sealed with it',
+  );
+  await confirmWithReason(page, 'Held out for the decision benchmark', 'SEAL');
+  await expect.poll(() => sent(engine, 'POST', '/sealing/seal').length).toBe(1);
+  expect(sent(engine, 'POST', '/sealing/seal')[0].body).toEqual({
+    kind: 'question',
+    id: 41,
+    reason: 'Held out for the decision benchmark',
+  });
+  await expect(page.getByTestId('ri-sealing-notice')).toContainText('3 record(s) sealed');
+});
+
+const SEALED_WORDS = [
+  'SEALED-DESCRIPTOR-TITLE',
+  'SEALED-QUESTION-TITLE',
+  'SEALED-FINDING',
+  'SEALED-CASE-QUESTION',
+];
+
+test('LEAK CHECK: without intel.admin no sealed record reaches any view — lists, totals, related work, links, deep links, benchmark details, realtime', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await signIn(page, ['intel.admin']);
+  const engine = await mockEngine(page, { admin: false });
+  const leaks: string[] = [];
+  const check = async (where: string) => {
+    const text = (await page.locator('main, body').first().innerText()).toUpperCase();
+    for (const w of SEALED_WORDS) if (text.includes(w)) leaks.push(`${where}: ${w}`);
+    const hrefs = await page
+      .locator('a[href]')
+      .evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
+    for (const h of hrefs)
+      if (/\/(questions\/77|findings\/105|descriptors\/33)\b/.test(h))
+        leaks.push(`${where}: link ${h}`);
+    if (await page.getByTestId('ri-sealed-badge').count()) leaks.push(`${where}: sealed badge`);
+  };
+  for (const v of [
+    '/descriptors',
+    '/findings?q=T19',
+    '/related?q=compression%20EURUSD',
+    '/benchmark/runs/4',
+    '',
+  ]) {
+    await open(page, v);
+    await check(v || '/');
+  }
+  // Totals come from the engine's own (scrubbed) pager: nothing is counted that is not shown.
+  await open(page, '/descriptors');
+  await expect(page.getByTestId('ri-descriptors-total')).toContainText('2 descriptors');
+  await expect(page.getByTestId('ri-brun-admin-only')).toHaveCount(0);
+  await open(page, '/benchmark/runs/4');
+  await expect(page.getByTestId('ri-brun-admin-only').first()).toBeVisible();
+  // Deep links to sealed ids read exactly like a missing id.
+  for (const v of ['/descriptors/33', '/questions/77']) {
+    await open(page, v);
+    await expect(page.getByTestId('rs-panel-notFound')).toBeVisible();
+    await check(v);
+  }
+  // No Sealing tab and the route is refused.
+  await expect(page.getByTestId('ri-tab-sealing')).toHaveCount(0);
+  await page.goto(`${AREA}/sealing`);
+  await expect(
+    page.getByRole('heading', { name: 'You do not have access to this page' }),
+  ).toBeVisible();
+  expect(sent(engine, 'GET', '/sealing/list')).toHaveLength(0);
+  expect(leaks).toEqual([]);
+});
+
+test('LEAK CHECK (control): with intel.admin the same sealed records are listed and marked', async ({
+  page,
+}) => {
+  await mockEngine(page, { admin: true });
+  await open(page, '/descriptors');
+  await expect(
+    page.getByTestId('ri-descriptors-row-33').getByTestId('ri-sealed-badge'),
+  ).toBeVisible();
+  await expect(page.getByTestId('ri-descriptors-total')).toContainText('3 descriptors');
+  await open(page, '/questions/77');
+  await expect(page.getByTestId('ri-sealed-badge')).toBeVisible();
+  await open(page, '/related?q=compression%20EURUSD');
+  await expect(
+    page.getByTestId('ri-related-item-question:77').getByTestId('ri-sealed-badge'),
+  ).toBeVisible();
+});
+
+test('optional ledger and memory writes close the route gaps: register a trial plan, declare exposure, record a question', async ({
+  page,
+}) => {
+  const engine = await mockEngine(page, {
+    extra: (c) => {
+      if (c.method === 'POST' && c.path === '/registrations')
+        return { json: ok(14, 'Registered.') };
+      if (c.method === 'POST' && c.path === '/exposure')
+        return { json: ok(88, 'Declared UNREGISTERED: no open registration covers the window.') };
+      if (c.method === 'POST' && c.path === '/questions')
+        return { json: ok(52, 'Question recorded.') };
+      return undefined;
+    },
+  });
+  await open(page, '/freshness');
+  await page.getByTestId('ri-ledger-hypothesis').fill('Compression predicts direction');
+  await page.getByTestId('ri-ledger-from').fill('2024-01-01');
+  await page.getByTestId('ri-ledger-to').fill('2024-02-01');
+  await page.getByTestId('ri-ledger-register-open').click();
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect.poll(() => sent(engine, 'POST', '/registrations').length).toBe(1);
+  await expect(page.getByTestId('ri-ledger-result')).toContainText('Registration #14');
+  await expect.poll(() => engine.calls.some((c) => c.path === '/registrations/14')).toBe(true);
+  await page.getByTestId('ri-ledger-producer').fill('notebook:alice/eurusd');
+  await page.getByTestId('ri-ledger-exp-from').fill('2024-01-01');
+  await page.getByTestId('ri-ledger-exp-to').fill('2024-01-31');
+  await page.getByTestId('ri-ledger-exposure-open').click();
+  await page.getByRole('button', { name: 'Declare', exact: true }).click();
+  await expect(page.getByTestId('ri-ledger-result')).toContainText('UNREGISTERED');
+  await open(page, '/findings');
+  await page.getByTestId('ri-qform-title').fill('Does compression add skill beyond momentum?');
+  await page.getByTestId('ri-qform-decision').fill('Keep compression features or not');
+  await page.getByTestId('ri-qform-open').click();
+  await page.getByRole('button', { name: 'Record question' }).click();
+  await expect(page.getByTestId('ri-qform-result')).toContainText('Question recorded.');
+  expect(sent(engine, 'POST', '/questions')[0].body).toMatchObject({
+    title: 'Does compression add skill beyond momentum?',
+    priority: 0,
+  });
 });

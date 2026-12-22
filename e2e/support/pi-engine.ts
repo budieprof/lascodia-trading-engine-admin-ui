@@ -1,0 +1,168 @@
+import { type Page, type Route } from '@playwright/test';
+import {
+  ok,
+  paged,
+  piAttribution,
+  piComparison,
+  piCostModel,
+  piDivergence,
+  piObjective,
+  piOpportunities,
+  piOpportunity,
+  piReconciliation,
+  piRules,
+  piStatistic,
+  piStatus,
+  piTimeline,
+} from '../../src/app/features/portfolio-intelligence/testing/pi-fixtures';
+
+/**
+ * The mocked Portfolio Intelligence engine shared by its own E2E suite and the integrated certification suite
+ * (`intelligence-integrated.spec.ts`): every call to the area's routes is answered here and recorded; nothing reaches a
+ * real engine.
+ */
+
+export const ENGINE = 'http://localhost:5081/api/v1/lascodia-trading-engine';
+export const PI = `${ENGINE}/portfolio-intelligence`;
+export const AREA = '/portfolio-intelligence';
+
+export interface Call {
+  method: string;
+  path: string;
+  query: URLSearchParams;
+  body: unknown;
+}
+export interface Reply {
+  status?: number;
+  json?: unknown;
+  /** A plain 404 with no envelope: the route does not exist in this engine build. */
+  notServed?: boolean;
+}
+export interface Engine {
+  calls: Call[];
+  /** PI-2 comparison routes served? (false = plain 404, the engine has no PI-2 yet). */
+  compareServed: boolean;
+  extra?: (c: Call) => Reply | undefined;
+}
+
+export function defaults(c: Call, e: Engine): Reply | undefined {
+  const { method, path } = c;
+  if (path.startsWith('/comparisons') && !e.compareServed) return { notServed: true };
+  if (method === 'GET') {
+    switch (path) {
+      case '/accounts/7/objective':
+        return { json: ok(piObjective()) };
+      case '/accounts/7/objective/history':
+        return {
+          json: ok([
+            piObjective(),
+            piObjective({ id: 10, version: 1, effectiveFromUtc: '2026-12-10T00:00:00Z' }),
+          ]),
+        };
+      case '/accounts/7/rules':
+        return { json: ok(piRules()) };
+      case '/accounts/7/timeline':
+        return { json: ok(piTimeline()) };
+      case '/accounts/7/opportunities': {
+        const stage = c.query.get('stage');
+        const many = Array.from({ length: 75 }, (_, i) =>
+          piOpportunity({ id: 1000 + i, opportunityId: `sig:${2000 + i}:acct:7` }),
+        );
+        const all = [...piOpportunities().records, ...many];
+        return {
+          json: ok(
+            piOpportunities({ records: stage ? all.filter((r) => r.stage === stage) : all }),
+          ),
+        };
+      }
+      case '/accounts/7/cost-model':
+        return { json: ok(piCostModel()) };
+      case '/accounts/7/reconciliation':
+        return {
+          json: ok(
+            c.query.get('fresh')
+              ? piReconciliation({ stored: false, id: null })
+              : piReconciliation(),
+          ),
+        };
+      case '/statistics/301':
+        return { json: ok(piStatistic()) };
+      case '/statistics/302':
+        return {
+          json: ok(
+            piStatistic({ id: 302, name: 'optimizer daily R', clock: 'UtcDay', units: 'R' }),
+          ),
+        };
+      case '/admin/status':
+        return { json: ok(piStatus()) };
+      case '/comparisons/list':
+        return { json: ok(paged([piComparison()])) };
+      case '/comparisons/91':
+        return { json: ok(piComparison()) };
+      case '/comparisons/91/divergences':
+        return {
+          json: ok(
+            paged([piDivergence({ alternativeId: Number(c.query.get('alternativeId') ?? 403) })]),
+          ),
+        };
+      case '/comparisons/91/attribution':
+        return { json: ok([piAttribution()]) };
+    }
+  }
+  if (method === 'PUT' && path === '/accounts/7/objective')
+    return { json: ok(piObjective({ version: 3, source: 'Person' })) };
+  if (method === 'POST' && path === '/comparisons') return { json: ok(92, 'Comparison queued.') };
+  return undefined;
+}
+
+export async function mockEngine(page: Page, init: Partial<Engine> = {}): Promise<Engine> {
+  const engine: Engine = { calls: [], compareServed: true, ...init };
+  await page.route(`${PI}/**`, async (route: Route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const call: Call = {
+      method: req.method(),
+      path: url.pathname.replace('/api/v1/lascodia-trading-engine/portfolio-intelligence', ''),
+      query: url.searchParams,
+      body: req.postDataJSON?.() ?? null,
+    };
+    engine.calls.push(call);
+    const r = engine.extra?.(call) ?? defaults(call, engine);
+    if (!r)
+      return route.fulfill({
+        status: 404,
+        json: { status: false, message: 'not mocked', responseCode: '-14' },
+      });
+    if (r.notServed) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ status: r.status ?? 200, json: r.json });
+  });
+  await page.route(`${ENGINE}/trading-account/**`, async (route: Route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/trading-account/list'))
+      return route.fulfill({
+        json: ok(
+          paged([
+            {
+              id: 7,
+              accountName: 'Exness Real9',
+              accountType: 'Demo',
+              currency: 'USD',
+              brokerName: 'Exness',
+            },
+          ]),
+        ),
+      });
+    if (url.pathname.endsWith('/trading-account/7'))
+      return route.fulfill({
+        json: ok({ id: 7, accountName: 'Exness Real9', accountType: 'Demo', currency: 'USD' }),
+      });
+    return route.fulfill({
+      status: 404,
+      json: { status: false, message: 'not mocked', responseCode: '-14' },
+    });
+  });
+  return engine;
+}
+
+export const sent = (engine: Engine, method: string, path: string) =>
+  engine.calls.filter((c) => c.method === method && c.path === path);

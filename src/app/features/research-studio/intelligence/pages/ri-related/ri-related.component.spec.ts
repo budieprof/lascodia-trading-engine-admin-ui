@@ -170,16 +170,14 @@ describe('RiRelatedPageComponent (GET related)', () => {
 
   it('LEAK CHECK: when only sealed results came back, a viewer without intel.admin sees "No relevant precedent"', async () => {
     await open('/ri/related?q=x');
-    p.http
-      .expectOne(`${RI_URL}/related?q=x&take=10`)
-      .flush(
-        ok(
-          riRelated({
-            results: [riRelatedItem({ sealed: true, title: 'SEALED-DESCRIPTOR-TITLE' })],
-            contradictions: [],
-          }),
-        ),
-      );
+    p.http.expectOne(`${RI_URL}/related?q=x&take=10`).flush(
+      ok(
+        riRelated({
+          results: [riRelatedItem({ sealed: true, title: 'SEALED-DESCRIPTOR-TITLE' })],
+          contradictions: [],
+        }),
+      ),
+    );
     await p.render();
     expect(p.q('ri-related-none')).not.toBeNull();
     expect(p.el().textContent).not.toContain('SEALED-DESCRIPTOR-TITLE');

@@ -83,17 +83,15 @@ describe('RiDescriptorDetailPageComponent (GET descriptors/{id})', () => {
 
   it('a registration source links to its registration in Freshness', async () => {
     await open();
-    p.http
-      .expectOne(`${RI_URL}/descriptors/31`)
-      .flush(
-        ok(
-          riDescriptor({
-            sourceKind: 'TrialRegistration',
-            sourceId: 9,
-            sourceRef: 'registration:9',
-          }),
-        ),
-      );
+    p.http.expectOne(`${RI_URL}/descriptors/31`).flush(
+      ok(
+        riDescriptor({
+          sourceKind: 'TrialRegistration',
+          sourceId: 9,
+          sourceRef: 'registration:9',
+        }),
+      ),
+    );
     await p.render();
     const a = [...p.el().querySelectorAll('a')].find((x) =>
       x.textContent?.includes('registration:9'),

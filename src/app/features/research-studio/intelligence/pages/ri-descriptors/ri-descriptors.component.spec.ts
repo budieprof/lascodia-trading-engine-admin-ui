@@ -30,24 +30,22 @@ describe('RiDescriptorsPageComponent (GET descriptors/list, POST descriptors/bac
   it('lists descriptors: executed implementation, known/unknown facts, the Ambiguous flag; total from the engine', async () => {
     await open();
     expect(p.q('rs-panel-loading')).not.toBeNull();
-    p.http
-      .expectOne(LIST())
-      .flush(
-        ok(
-          paged(
-            [
-              riDescriptorSummary(),
-              riDescriptorSummary({
-                id: 32,
-                status: 'Ambiguous',
-                title: 'Prose ledger unit',
-                unknownFacts: 30,
-              }),
-            ],
-            41,
-          ),
+    p.http.expectOne(LIST()).flush(
+      ok(
+        paged(
+          [
+            riDescriptorSummary(),
+            riDescriptorSummary({
+              id: 32,
+              status: 'Ambiguous',
+              title: 'Prose ledger unit',
+              unknownFacts: 30,
+            }),
+          ],
+          41,
         ),
-      );
+      ),
+    );
     await p.render();
     const row = p.q('ri-descriptors-row-31')!;
     expect(row.textContent).toContain('local symmetric gradient boosting');
@@ -115,23 +113,21 @@ describe('RiDescriptorsPageComponent (GET descriptors/list, POST descriptors/bac
 
   it('LEAK CHECK: sealed rows are marked for intel.admin, and never rendered for anyone else', async () => {
     await open(['intel.read', 'intel.admin']);
-    p.http
-      .expectOne(LIST())
-      .flush(
-        ok(
-          paged(
-            [
-              riDescriptorSummary(),
-              riDescriptorSummary({
-                id: 33,
-                title: 'SEALED-DESCRIPTOR-TITLE',
-                sealedForEvaluation: true,
-              }),
-            ],
-            2,
-          ),
+    p.http.expectOne(LIST()).flush(
+      ok(
+        paged(
+          [
+            riDescriptorSummary(),
+            riDescriptorSummary({
+              id: 33,
+              title: 'SEALED-DESCRIPTOR-TITLE',
+              sealedForEvaluation: true,
+            }),
+          ],
+          2,
         ),
-      );
+      ),
+    );
     await p.render();
     expect(
       p.q('ri-descriptors-row-33')!.querySelector('[data-testid="ri-sealed-badge"]'),
@@ -139,23 +135,21 @@ describe('RiDescriptorsPageComponent (GET descriptors/list, POST descriptors/bac
     TestBed.resetTestingModule();
     // Without intel.admin the engine removes sealed rows BEFORE paging (total 1); even if one slipped through it is dropped.
     await open();
-    p.http
-      .expectOne(LIST())
-      .flush(
-        ok(
-          paged(
-            [
-              riDescriptorSummary(),
-              riDescriptorSummary({
-                id: 33,
-                title: 'SEALED-DESCRIPTOR-TITLE',
-                sealedForEvaluation: true,
-              }),
-            ],
-            1,
-          ),
+    p.http.expectOne(LIST()).flush(
+      ok(
+        paged(
+          [
+            riDescriptorSummary(),
+            riDescriptorSummary({
+              id: 33,
+              title: 'SEALED-DESCRIPTOR-TITLE',
+              sealedForEvaluation: true,
+            }),
+          ],
+          1,
         ),
-      );
+      ),
+    );
     await p.render();
     expect(p.q('ri-descriptors-row-33')).toBeNull();
     expect(p.el().textContent).not.toContain('SEALED-DESCRIPTOR-TITLE');

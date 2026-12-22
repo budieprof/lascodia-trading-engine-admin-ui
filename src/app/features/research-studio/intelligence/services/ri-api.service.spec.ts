@@ -108,6 +108,13 @@ describe('Research Intelligence API services (routes, verbs, bodies)', () => {
       url: '/mandates/12/revoke',
       body: { expectedVersion: 4, reason: 'done' },
     },
+    ...(['pause', 'resume'] as const).map((a): Case => ({
+      name: `${a} mandate`,
+      call: () => gov.changeMandate(12, a, { expectedVersion: 4, reason: 'r' }),
+      method: 'POST',
+      url: `/mandates/12/${a}`,
+      body: { expectedVersion: 4, reason: 'r' },
+    })),
     {
       name: 'programmes',
       call: () => gov.programmes({ status: 'Dormant' }),
@@ -137,6 +144,13 @@ describe('Research Intelligence API services (routes, verbs, bodies)', () => {
       url: '/programmes/3/pause',
       body: { reason: 'r' },
     },
+    ...(['resume', 'revoke'] as const).map((a): Case => ({
+      name: `${a} programme`,
+      call: () => gov.changeProgramme(3, a, { reason: 'r' }),
+      method: 'POST',
+      url: `/programmes/3/${a}`,
+      body: { reason: 'r' },
+    })),
     {
       name: 'agentRuns',
       call: () => gov.agentRuns({ status: 'Running', role: 'Critic', mandateId: null }),

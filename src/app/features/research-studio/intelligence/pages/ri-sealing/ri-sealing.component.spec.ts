@@ -27,19 +27,17 @@ describe('RiSealingPageComponent (intel.admin: sealing/list, seal, unseal)', () 
 
   it('lists sealed records by kind; benchmark cases are always sealed (no unseal)', async () => {
     await open();
-    p.http
-      .expectOne(LIST)
-      .flush(
-        ok([
-          riSealedItem(),
-          riSealedItem({
-            kind: 'benchmarkCase',
-            id: 3,
-            title: 'f01.paraphrase',
-            sealedBy: 'system:benchmark',
-          }),
-        ]),
-      );
+    p.http.expectOne(LIST).flush(
+      ok([
+        riSealedItem(),
+        riSealedItem({
+          kind: 'benchmarkCase',
+          id: 3,
+          title: 'f01.paraphrase',
+          sealedBy: 'system:benchmark',
+        }),
+      ]),
+    );
     await p.render();
     const row = p.q('ri-sealing-row-question-77')!;
     expect(row.textContent).toContain('held out for the decision benchmark');

@@ -102,18 +102,16 @@ describe('RiBenchmarkRunPageComponent (GET benchmark/runs/{id} + results)', () =
   it('intel.admin sees the sealed details (question as untrusted text, failures, expectation)', async () => {
     await open(['intel.read', 'intel.admin']);
     p.http.expectOne(RUN).flush(ok(riBenchRun()));
-    p.http
-      .expectOne(RESULTS())
-      .flush(
-        ok(
-          paged([
-            riBenchResult({
-              passed: false,
-              failures: ['harness: said differentiate, registered nothing'],
-            }),
-          ]),
-        ),
-      );
+    p.http.expectOne(RESULTS()).flush(
+      ok(
+        paged([
+          riBenchResult({
+            passed: false,
+            failures: ['harness: said differentiate, registered nothing'],
+          }),
+        ]),
+      ),
+    );
     await p.render();
     const d = p.q('ri-brun-detail-901')!;
     expect(d.querySelector('[data-testid="ri-untrusted"]')!.textContent).toContain(
