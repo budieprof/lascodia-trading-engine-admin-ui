@@ -5,6 +5,9 @@ import {
   riChallengePass,
   riDesign,
   riDesignSummary,
+  riObjectionEntry,
+  riObjectionLookupFailed,
+  riObjectionRegister,
   riResolution,
 } from '../testing/ri-fixtures-design';
 import {

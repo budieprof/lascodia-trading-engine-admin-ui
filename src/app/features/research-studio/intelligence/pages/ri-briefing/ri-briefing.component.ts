@@ -26,6 +26,7 @@ import {
 import { RiTranscriptComponent } from '../../components/ri-transcript/ri-transcript.component';
 import { briefingHeadline, humanize, pageCount, stageEntries } from '../../model/ri-briefing';
 import { parseReference } from '../../model/ri-logic';
+import { decisionItem } from '../../model/ri-stopping';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService } from '../../services/ri-api.service';
 import type { ResearchBriefing, ResearchLoopStatus } from '../../types/ri.types';
@@ -141,7 +142,17 @@ const PAGE = 20;
               <ul data-testid="ri-briefing-items">
                 @for (item of s.items; track item.key) {
                   <li>
-                    {{ item.text }}
+                    @if (s.title === 'Decisions') {
+                      @let di = decision(item.text);
+                      <span data-testid="ri-briefing-decision">{{ di.decision }}</span>
+                      @if (di.whatWouldChange) {
+                        <div class="small" data-testid="ri-briefing-would-change">
+                          <strong>What would change this decision:</strong> {{ di.whatWouldChange }}
+                        </div>
+                      }
+                    } @else {
+                      {{ item.text }}
+                    }
                     @for (l of item.links; track l) {
                       @let t = ref(l);
                       @if (t.route) {
@@ -384,6 +395,11 @@ export class RiBriefingPageComponent implements OnInit {
 
   ref(link: string) {
     return parseReference(link);
+  }
+
+  /** RI-10 Decisions item: the decision apart from "what would change this decision". */
+  decision(text: string) {
+    return decisionItem(text);
   }
 
   loadAll(quiet = false): void {

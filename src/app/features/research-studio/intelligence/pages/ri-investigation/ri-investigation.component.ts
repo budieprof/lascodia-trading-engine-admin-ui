@@ -22,6 +22,7 @@ import {
   type PanelState,
 } from '../../../model/panel-state';
 import { RiInvestigationInspectorComponent } from '../../components/ri-investigation-inspector/ri-investigation-inspector.component';
+import { RiTimelineComponent } from '../../components/ri-timeline/ri-timeline.component';
 import { RiTranscriptComponent } from '../../components/ri-transcript/ri-transcript.component';
 import { forecastRow, humanize, jsonLines } from '../../model/ri-briefing';
 import {
@@ -53,6 +54,7 @@ import type { ResearchInvestigationDetail } from '../../types/ri.types';
     PanelStateComponent,
     RiTranscriptComponent,
     RiInvestigationInspectorComponent,
+    RiTimelineComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
@@ -137,6 +139,8 @@ import type { ResearchInvestigationDetail } from '../../types/ri.types';
       </section>
 
       <app-ri-investigation-inspector [detail]="d" />
+
+      <app-ri-timeline [investigationId]="d.investigation.id" [refresh]="reads()" />
 
       <section class="panel" aria-labelledby="ri-inv-del">
         <h3 id="ri-inv-del">Deliverables</h3>
@@ -331,6 +335,8 @@ export class RiInvestigationPageComponent implements OnInit {
   readonly id = signal(0);
   readonly state = signal<PanelState<ResearchInvestigationDetail>>(IDLE);
   readonly loading = signal(false);
+  /** Counts the detail reads, so the embedded timeline re-reads with every push / poll / refresh. */
+  readonly reads = signal(0);
   readonly forecasts = computed(() => (this.state().data?.forecasts ?? []).map(forecastRow));
   readonly links = computed(() => {
     const i = this.state().data?.investigation;
@@ -366,11 +372,13 @@ export class RiInvestigationPageComponent implements OnInit {
     this.destroyRef.onDestroy(() => sub.unsubscribe());
     if (this.activity) {
       // Agent runs, and the loop's investigation / critique / design / Critic kinds (the RI-9 inspector re-reads with it).
-      const t = merge(this.activity.changes('agents'), this.activity.changes('design')).subscribe(
-        () => {
-          if (!this.loading()) this.load(true);
-        },
-      );
+      const t = merge(
+        this.activity.changes('agents'),
+        this.activity.changes('design'),
+        this.activity.changes('stopping'),
+      ).subscribe(() => {
+        if (!this.loading()) this.load(true);
+      });
       this.destroyRef.onDestroy(() => t.unsubscribe());
     }
   }
@@ -397,6 +405,7 @@ export class RiInvestigationPageComponent implements OnInit {
         const s = envelopeState(r, 'The investigation could not be read.');
         if (quiet && s.status !== 'ready' && this.state().data) return;
         this.state.set(s);
+        this.reads.update((n) => n + 1);
       },
       error: (e: unknown) => {
         this.loading.set(false);

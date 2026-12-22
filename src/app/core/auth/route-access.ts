@@ -152,6 +152,11 @@ export const ROUTE_ACCESS = {
   // SMX SX-1 discovery queues (engine StrategyIntelligenceController, feat/sx1 83b3a22ae): every GET smx.read; regenerating
   // a monthly report smx.admin (gated in the page). The split is edited on the RI programmes page (intel.mandate).
   'strategy-intelligence/discovery': rule(P.SmxRead),
+  // SMX SX-3 feature catalogue: GET strategy-intelligence/features/* (smx.read); declaring is smx.manage.
+  'strategy-intelligence/features': rule(P.SmxRead),
+  'strategy-intelligence/features/declare': rule(P.SmxManage),
+  // SMX SX-5 execution intelligence: GET execution-intelligence/* (smx.read); analyse (smx.admin) is gated in the page.
+  'strategy-intelligence/execution': rule(P.SmxRead),
   'pine-screener': rule(P.AccessAnalyst),
   'strategy-ensemble': rule(P.StrategiesRead),
   'strategy-portfolio': rule(P.AccessOperator),

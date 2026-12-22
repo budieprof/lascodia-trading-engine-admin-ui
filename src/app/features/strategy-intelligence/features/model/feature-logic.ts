@@ -1,0 +1,672 @@
+/**
+ * SX-3 feature catalogue decisions, pure (specs drive them). Every engine document is read defensively; a payload that is
+ * not the expected shape is shown as "not recorded", never guessed. The declaration / evaluation validators MIRROR the
+ * engine's (`DeclareFeatureCommandValidator`, `RequestFeatureEvaluationCommandValidator`, `FeatureCataloguePass.DeclareAsync`);
+ * the timing preview MIRRORS `FeatureTimingClassifier.Classify` (timing-v1) and is labelled a preview — the engine decides.
+ */
+import type {
+  FeatureCatalogueStatus,
+  FeatureDeclaration,
+  FeatureEvaluation,
+  FeatureEvaluationWindow,
+  FeatureInput,
+  FeatureLineageDocument,
+  RequestFeatureEvaluation,
+} from '../types/feature.types';
+
+type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'muted';
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
+const strings = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+/** A number as written — the engine writes an undefined metric as "NaN". */
+export function num(v: unknown): number | null {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  return null;
+}
+const int = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+export const NOT_RECORDED = 'not recorded';
+
+// ── timing (FR-X12) ──
+
+export const TIMING_TEXT: Record<string, string> = {
+  Predictor: 'Predictor — every input is known at or before the decision.',
+  Diagnostic:
+    'Diagnostic — depends on something observed after the decision (or of unknown availability); never evaluated as a predictor.',
+};
+export const TIMING_TONE: Record<string, Tone> = { Predictor: 'ok', Diagnostic: 'warn' };
+
+export const PREDICTOR_STATUS_TEXT: Record<string, string> = {
+  NotApplicable: 'not applicable (diagnostic)',
+  Untested: 'untested',
+  Passed: 'passed an add/remove test',
+  Failed: 'failed its add/remove test',
+};
+
+export const PARITY_TEXT: Record<string, string> = {
+  NotServed: 'not served',
+  Agreed: 'serving agrees with research',
+  Disagreed: 'serving DISAGREES with research',
+  Unverified: 'served, parity unverified',
+};
+export const PARITY_TONE: Record<string, Tone> = {
+  NotServed: 'muted',
+  Agreed: 'ok',
+  Disagreed: 'bad',
+  Unverified: 'warn',
+};
+
+export function timingReasonsOf(v: unknown): string[] {
+  return strings(v);
+}
+
+export const PRE_DECISION_ANCHORS = [
+  'barClose',
+  'decision',
+  'scheduled',
+  'release',
+  'priorExecution',
+] as const;
+export const POST_DECISION_ANCHORS = [
+  'firstExecutableQuote',
+  'submission',
+  'acknowledgement',
+  'fill',
+  'exit',
+  'horizonEnd',
+] as const;
+export const ANCHORS = [...PRE_DECISION_ANCHORS, ...POST_DECISION_ANCHORS];
+
+const fmt = (n: number) => String(Number(n.toPrecision(12)));
+
+/** MIRRORS `FeatureTimingClassifier.Classify` (timing-v1). A preview: the engine classifies on submit. */
+export function timingPreview(lineage: FeatureLineageDocument): {
+  timingClass: 'Predictor' | 'Diagnostic';
+  reasons: string[];
+} {
+  const reasons: string[] = [];
+  let diagnostic = false;
+  if (!lineage.inputs.length)
+    return {
+      timingClass: 'Diagnostic',
+      reasons: [
+        'no inputs declared: availability cannot be established (treated as after the decision)',
+      ],
+    };
+  for (const i of lineage.inputs) {
+    const label = `${i.source}.${i.field}` + (i.symbol ? `[${i.symbol}]` : '');
+    const pre = (PRE_DECISION_ANCHORS as readonly string[]).includes(i.anchor);
+    const post = (POST_DECISION_ANCHORS as readonly string[]).includes(i.anchor);
+    if (!pre && !post) {
+      diagnostic = true;
+      reasons.push(
+        `${label}: availability anchor '${i.anchor}' is unknown — treated as after the decision`,
+      );
+      continue;
+    }
+    if (post) {
+      diagnostic = true;
+      reasons.push(`${label}: observed at the ${i.anchor}, which is after the decision time`);
+      continue;
+    }
+    if ((i.revision ?? '').toLowerCase() === 'latest') {
+      diagnostic = true;
+      reasons.push(
+        `${label}: reads the latest revision, which has no availability time at the decision`,
+      );
+      continue;
+    }
+    const delay = i.publicationDelayMinutes ?? null;
+    if (delay === null && i.anchor === 'release' && i.offsetMinutes > 0) {
+      diagnostic = true;
+      reasons.push(
+        `${label}: a released fact referenced after the decision with no availability time`,
+      );
+      continue;
+    }
+    const knownAt =
+      i.anchor === 'scheduled'
+        ? Math.min(0, i.offsetMinutes) + (delay ?? 0)
+        : i.offsetMinutes + (delay ?? 0);
+    if (knownAt > 0) {
+      diagnostic = true;
+      reasons.push(`${label}: known ${fmt(knownAt)} min after the decision`);
+    } else reasons.push(`${label}: known ${fmt(-knownAt)} min before the decision (${i.anchor})`);
+  }
+  return { timingClass: diagnostic ? 'Diagnostic' : 'Predictor', reasons };
+}
+
+// ── lineage ──
+
+export interface LineageView {
+  version: string;
+  inputs: FeatureInput[];
+  transforms: string[];
+  calendars: string[];
+  versions: { key: string; value: string }[];
+  caveats: string[];
+  sourceLoss: string;
+  fittedOn: string | null;
+}
+
+export function lineageOf(v: unknown): LineageView | null {
+  if (!isObj(v)) return null;
+  const inputs = (Array.isArray(v['inputs']) ? v['inputs'] : [])
+    .filter(isObj)
+    .map((i): FeatureInput => ({
+      source: String(i['source'] ?? '—'),
+      field: String(i['field'] ?? '—'),
+      symbol: str(i['symbol']),
+      timeframe: str(i['timeframe']),
+      anchor: String(i['anchor'] ?? 'barClose'),
+      offsetMinutes: int(i['offsetMinutes']),
+      lookbackBars: num(i['lookbackBars']),
+      publicationDelayMinutes: num(i['publicationDelayMinutes']),
+      revision: str(i['revision']),
+      note: str(i['note']),
+    }));
+  const versions = isObj(v['versions'])
+    ? Object.entries(v['versions']).map(([key, x]) => ({ key, value: String(x) }))
+    : [];
+  return {
+    version: str(v['version']) ?? 'lineage-v1',
+    inputs,
+    transforms: strings(v['transforms']),
+    calendars: strings(v['calendars']),
+    versions,
+    caveats: strings(v['caveats']),
+    sourceLoss: str(v['sourceLoss']) ?? 'unknown',
+    fittedOn: str(v['fittedOn']),
+  };
+}
+
+// ── coverage (status) ──
+
+export interface CoverageRow {
+  kind: string;
+  enumerated: number;
+  catalogued: number;
+  /** enumerated − catalogued (the "every feature catalogued" gap). */
+  gap: number;
+  complete: boolean;
+  /** The first missing keys (the engine sends at most 50). */
+  missing: string[];
+  missingTruncated: boolean;
+}
+
+/** The last build's coverage per kind; null = no build recorded yet. */
+export function coverageOf(s: FeatureCatalogueStatus | null): CoverageRow[] | null {
+  const c = s?.coverage;
+  if (!isObj(c)) return null;
+  const out: CoverageRow[] = [];
+  for (const kind of ['vector', 'symbolic', 'studio']) {
+    const k = c[kind];
+    if (!isObj(k)) continue;
+    const enumerated = int(k['enumerated']);
+    const catalogued = int(k['catalogued']);
+    const missing = strings(k['missing']);
+    const gap = Math.max(0, enumerated - catalogued);
+    out.push({
+      kind: kind[0].toUpperCase() + kind.slice(1),
+      enumerated,
+      catalogued,
+      gap,
+      complete: typeof k['complete'] === 'boolean' ? (k['complete'] as boolean) : gap === 0,
+      missing,
+      missingTruncated: gap > missing.length,
+    });
+  }
+  return out.length ? out : null;
+}
+
+// ── novelty / equivalence (reported, never merged) ──
+
+export interface NoveltyItem {
+  featureKey: string;
+  name: string | null;
+  method: string;
+  statistic: number | null;
+  inverse: boolean;
+  renamed: boolean;
+  rows: number;
+  population: string;
+  equivalenceId: number | null;
+}
+
+export interface NoveltyView {
+  scanned: boolean;
+  novel: boolean;
+  equivalents: number;
+  items: NoveltyItem[];
+}
+
+export function noveltyOf(v: unknown): NoveltyView {
+  if (!isObj(v) || !('equivalents' in v))
+    return { scanned: false, novel: false, equivalents: 0, items: [] };
+  const items = (Array.isArray(v['items']) ? v['items'] : []).filter(isObj).map((x) => ({
+    featureKey: String(x['featureKey'] ?? '—'),
+    name: str(x['name']),
+    method: String(x['method'] ?? '—'),
+    statistic: num(x['statistic']),
+    inverse: x['inverse'] === true,
+    renamed: x['renamed'] === true,
+    rows: int(x['rows']),
+    population: String(x['population'] ?? '—'),
+    equivalenceId: num(x['equivalenceId']),
+  }));
+  return { scanned: true, novel: v['novel'] === true, equivalents: int(v['equivalents']), items };
+}
+
+/** One equivalence in words: never "merged" (FR-X11: equivalence is reported, the features stay separate). */
+export function equivalenceText(
+  method: string,
+  statistic: number | null,
+  inverse: boolean,
+): string {
+  if (method === 'Definition') return 'identical definition (name-free canonical form)';
+  const s = statistic === null ? '—' : statistic.toFixed(3);
+  return `${inverse ? 'mirror image' : 'same ranking'} — Spearman ρ ${s}`;
+}
+
+// ── search accounting (FR-X13) ──
+
+export interface SearchView {
+  trials: number | null;
+  trialFamily: string | null;
+  producerKey: string | null;
+  how: string;
+  lowerBound: boolean;
+  backfilled: boolean;
+  windowFromUtc: string | null;
+  windowToUtc: string | null;
+  unknownReason: string | null;
+}
+
+export function searchOf(v: unknown): SearchView | null {
+  if (!isObj(v)) return null;
+  return {
+    trials: num(v['trials']),
+    trialFamily: str(v['trialFamily']),
+    producerKey: str(v['producerKey']),
+    how: str(v['how']) ?? NOT_RECORDED,
+    lowerBound: v['lowerBound'] === true,
+    backfilled: v['backfilled'] === true,
+    windowFromUtc: str(v['windowFromUtc']),
+    windowToUtc: str(v['windowToUtc']),
+    unknownReason: str(v['unknownReason']),
+  };
+}
+
+/** Trials in words: unknown is "unknown" with its reason, never 0; a lower bound says so. */
+export function trialsText(
+  trials: number | null,
+  lowerBound = false,
+  unknownReason: string | null = null,
+): string {
+  if (trials === null) return unknownReason ? `unknown — ${unknownReason}` : 'unknown';
+  return `${trials}${lowerBound ? ' (at least — a lower bound)' : ''}`;
+}
+
+// ── generic documents (usage, parity, detail) ──
+
+export function entriesOf(v: unknown): { key: string; value: string }[] {
+  if (Array.isArray(v))
+    return v.map((x, i) => ({
+      key: String(i + 1),
+      value: typeof x === 'string' ? x : JSON.stringify(x),
+    }));
+  if (isObj(v))
+    return Object.entries(v).map(([key, x]) => ({
+      key,
+      value: typeof x === 'string' ? x : JSON.stringify(x),
+    }));
+  return [];
+}
+
+// ── evaluations (FR-X11 incremental evidence) ──
+
+export const VERDICT_TEXT: Record<string, string> = {
+  AddsValue:
+    'Adds value — forecasts improve on most windows and decisions change at the study’s registered threshold.',
+  ForecastOnly:
+    'Forecast only — the forecasts improve, but no decision changes at the registered threshold: the trading claim is unresolved.',
+  NoIncrementalValue: 'No incremental value — the forecasts do not change.',
+  Inconclusive: 'Inconclusive — the interval spans zero or too few windows improved.',
+  None: 'No verdict (refused, failed or not run yet).',
+};
+export const VERDICT_TONE: Record<string, Tone> = {
+  AddsValue: 'ok',
+  ForecastOnly: 'info',
+  NoIncrementalValue: 'muted',
+  Inconclusive: 'warn',
+  None: 'muted',
+};
+export const STATUS_TONE: Record<string, Tone> = {
+  Queued: 'info',
+  Running: 'info',
+  Completed: 'ok',
+  Refused: 'warn',
+  Failed: 'bad',
+};
+export const TRADING_CLAIM_TEXT: Record<string, string> = {
+  supported: 'supported — mean net R is higher with the feature where decisions changed',
+  notSupported: 'not supported — mean net R is not higher with the feature',
+  unresolved: 'unresolved — no decision changed (or no net result), so no trading claim',
+};
+
+export interface WindowRow {
+  index: number;
+  fit: string;
+  test: string;
+  fitRows: number;
+  testRows: number;
+  brierWithout: number | null;
+  brierWith: number | null;
+  /** with − without (negative = the feature helps); null when either is undefined. */
+  brierDelta: number | null;
+  improved: boolean | null;
+  decisionsChanged: number;
+  tradesWithout: number;
+  tradesWith: number;
+  netWithout: number | null;
+  netWith: number | null;
+}
+
+export interface EvaluationResultView {
+  verdict: string;
+  direction: string;
+  reason: string;
+  refusal: string | null;
+  tradingClaim: string;
+  decisionsChanged: number;
+  rows: number;
+  fromUtc: string | null;
+  toUtc: string | null;
+  trials: number;
+  delta: {
+    folds: number;
+    foldsImproved: number;
+    pooledDelta: number | null;
+    meanFoldDelta: number | null;
+    ciLow: number | null;
+    ciHigh: number | null;
+    blockBars: number;
+    resamples: number;
+  } | null;
+  windows: WindowRow[];
+}
+
+const day = (iso: unknown) => (typeof iso === 'string' ? iso.slice(0, 10) : '—');
+
+export function evaluationResultOf(e: FeatureEvaluation | null): EvaluationResultView | null {
+  const r = e?.result;
+  if (!isObj(r)) return null;
+  const d = r['brierDelta'];
+  const windows = (Array.isArray(r['windows']) ? r['windows'] : []).filter(isObj).map((w) => {
+    const x = w as unknown as FeatureEvaluationWindow;
+    const without = num(x.brierWithout);
+    const withF = num(x.brierWith);
+    const delta = without !== null && withF !== null ? withF - without : null;
+    return {
+      index: int(x.index),
+      fit: `${day(x.fitFromUtc)} → ${day(x.fitToUtc)}`,
+      test: `${day(x.testFromUtc)} → ${day(x.testToUtc)}`,
+      fitRows: int(x.fitRows),
+      testRows: int(x.testRows),
+      brierWithout: without,
+      brierWith: withF,
+      brierDelta: delta,
+      improved: delta === null ? null : delta < 0,
+      decisionsChanged: int(x.decisionsChanged),
+      tradesWithout: int(x.tradesWithout),
+      tradesWith: int(x.tradesWith),
+      netWithout: num(x.meanNetRWithout),
+      netWith: num(x.meanNetRWith),
+    };
+  });
+  return {
+    verdict: String(r['verdict'] ?? e!.verdict),
+    direction: String(r['direction'] ?? e!.direction),
+    reason: String(r['reason'] ?? ''),
+    refusal: str(r['refusal']),
+    tradingClaim: String(r['tradingClaim'] ?? 'unresolved'),
+    decisionsChanged: int(r['decisionsChanged']),
+    rows: int(r['rows']),
+    fromUtc: str(r['fromUtc']),
+    toUtc: str(r['toUtc']),
+    trials: int(r['trials']),
+    delta: isObj(d)
+      ? {
+          folds: int(d['folds']),
+          foldsImproved: int(d['foldsImproved']),
+          pooledDelta: num(d['pooledDelta']),
+          meanFoldDelta: num(d['meanFoldDelta']),
+          ciLow: num(d['ciLow']),
+          ciHigh: num(d['ciHigh']),
+          blockBars: int(d['blockBars']),
+          resamples: int(d['resamples']),
+        }
+      : null,
+    windows,
+  };
+}
+
+export function baselineOf(e: FeatureEvaluation): string[] {
+  return strings(e.baseline);
+}
+
+/** A number for display; null / NaN is "—" (never 0). */
+export function show(v: number | null, digits = 6): string {
+  return v === null ? '—' : v.toFixed(digits);
+}
+
+// ── declare (mirrors DeclareFeatureCommandValidator + DeclareAsync) ──
+
+export interface DeclarationDraft {
+  key: string;
+  name: string;
+  meaning: string;
+  falsifiedBy: string;
+  symbol: string;
+  timeframe: string;
+  counterpartFeatureKey: string;
+  implementationFeatureKey: string;
+  searchTrials: number | null;
+  searchFromUtc: string;
+  searchToUtc: string;
+  searchHorizonBars: number | null;
+  inputs: FeatureInput[];
+  transforms: string;
+  caveats: string;
+  sourceLoss: string;
+  fittedOn: string;
+}
+
+export function emptyDeclaration(): DeclarationDraft {
+  return {
+    key: '',
+    name: '',
+    meaning: '',
+    falsifiedBy: '',
+    symbol: '',
+    timeframe: '',
+    counterpartFeatureKey: '',
+    implementationFeatureKey: '',
+    searchTrials: 0,
+    searchFromUtc: '',
+    searchToUtc: '',
+    searchHorizonBars: null,
+    inputs: [{ source: 'candle', field: 'close', anchor: 'barClose', offsetMinutes: 0 }],
+    transforms: '',
+    caveats: '',
+    sourceLoss: '',
+    fittedOn: '',
+  };
+}
+
+const lines = (t: string) =>
+  t
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/** `datetime-local` (UTC) → ISO, or null. */
+export function isoOf(local: string): string | null {
+  const t = local.trim();
+  if (!t) return null;
+  const d = new Date(/[zZ]|[+-]\d{2}:\d{2}$/.test(t) ? t : `${t}Z`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+export function declarationProblems(d: DeclarationDraft): string[] {
+  const p: string[] = [];
+  if (!d.name.trim()) p.push('Name is required.');
+  else if (d.name.trim().length > 200) p.push('Name is at most 200 characters.');
+  if (d.key.trim().length > 200) p.push('Key is at most 200 characters.');
+  if (!d.meaning.trim()) p.push('Meaning is required (the mechanism that motivates the feature).');
+  else if (d.meaning.trim().length > 4000) p.push('Meaning is at most 4000 characters.');
+  if (d.falsifiedBy.trim().length > 2000) p.push('"Falsified by" is at most 2000 characters.');
+  if (d.inputs.length < 1 || d.inputs.length > 100) p.push('1–100 lineage inputs.');
+  d.inputs.forEach((i, n) => {
+    if (!i.source.trim() || !i.field.trim())
+      p.push(`Input ${n + 1}: source and field are required.`);
+    if (!Number.isFinite(i.offsetMinutes))
+      p.push(`Input ${n + 1}: the offset is a number of minutes.`);
+    if (
+      i.publicationDelayMinutes !== null &&
+      i.publicationDelayMinutes !== undefined &&
+      !Number.isFinite(i.publicationDelayMinutes)
+    )
+      p.push(`Input ${n + 1}: the publication delay is a number of minutes (or empty).`);
+  });
+  const trials = d.searchTrials ?? 0;
+  if (!Number.isInteger(trials) || trials < 0 || trials > 10_000_000)
+    p.push('Search trials: a whole number from 0 to 10,000,000.');
+  else if (trials > 0) {
+    const from = isoOf(d.searchFromUtc);
+    const to = isoOf(d.searchToUtc);
+    if (!d.symbol.trim() || !d.timeframe.trim() || !from || !to || from >= to)
+      p.push('A declared search needs symbol, timeframe and search from < search to.');
+  }
+  if (
+    d.searchHorizonBars !== null &&
+    (!Number.isInteger(d.searchHorizonBars) || d.searchHorizonBars < 1)
+  )
+    p.push('Search horizon: a whole number of bars (or empty: 20 bars).');
+  return p;
+}
+
+const opt = (s: string) => (s.trim() ? s.trim() : null);
+
+export function lineageOfDraft(d: DeclarationDraft): FeatureLineageDocument {
+  return {
+    version: 'lineage-v1',
+    inputs: d.inputs.map((i) => ({
+      source: i.source.trim(),
+      field: i.field.trim(),
+      symbol: i.symbol?.trim() || null,
+      timeframe: i.timeframe?.trim() || null,
+      anchor: i.anchor,
+      offsetMinutes: i.offsetMinutes,
+      lookbackBars: i.lookbackBars ?? null,
+      publicationDelayMinutes: i.publicationDelayMinutes ?? null,
+      revision: i.revision?.trim() || null,
+      note: i.note?.trim() || null,
+    })),
+    transforms: lines(d.transforms),
+    calendars: [],
+    versions: {},
+    caveats: lines(d.caveats),
+    sourceLoss: d.sourceLoss.trim() || 'unknown',
+    fittedOn: opt(d.fittedOn),
+  };
+}
+
+export function declarationBody(d: DeclarationDraft): FeatureDeclaration {
+  const trials = d.searchTrials ?? 0;
+  return {
+    key: opt(d.key),
+    name: d.name.trim(),
+    meaning: d.meaning.trim(),
+    falsifiedBy: opt(d.falsifiedBy),
+    lineage: lineageOfDraft(d),
+    symbol: opt(d.symbol)?.toUpperCase() ?? null,
+    timeframe: opt(d.timeframe),
+    counterpartFeatureKey: opt(d.counterpartFeatureKey),
+    implementationFeatureKey: opt(d.implementationFeatureKey),
+    searchTrials: trials,
+    searchFromUtc: trials > 0 ? isoOf(d.searchFromUtc) : null,
+    searchToUtc: trials > 0 ? isoOf(d.searchToUtc) : null,
+    searchHorizonBars: d.searchHorizonBars,
+  };
+}
+
+// ── request an evaluation (mirrors RequestFeatureEvaluationCommandValidator) ──
+
+export interface EvaluationDraft {
+  revisionId: string;
+  symbol: string;
+  windows: number | null;
+  baseline: string;
+  idempotencyKey: string;
+}
+
+export function emptyEvaluation(): EvaluationDraft {
+  return { revisionId: '', symbol: '', windows: null, baseline: '', idempotencyKey: '' };
+}
+
+export function evaluationProblems(candidateEntryId: number, d: EvaluationDraft): string[] {
+  const p: string[] = [];
+  if (!(candidateEntryId > 0)) p.push('Pick a catalogued feature.');
+  if (!/^[1-9]\d*$/.test(d.revisionId.trim()))
+    p.push('The Studio revision id is a positive whole number.');
+  if (d.windows !== null && (!Number.isInteger(d.windows) || d.windows < 2 || d.windows > 20))
+    p.push('Windows: 2 to 20 (or empty: the default 5).');
+  if (lines(d.baseline.replace(/,/g, '\n')).length > 100) p.push('At most 100 baseline outputs.');
+  if (d.idempotencyKey.trim().length > 120)
+    p.push('The idempotency key is at most 120 characters.');
+  return p;
+}
+
+export function evaluationBody(
+  candidateEntryId: number,
+  d: EvaluationDraft,
+): RequestFeatureEvaluation {
+  const baseline = lines(d.baseline.replace(/,/g, '\n'));
+  return {
+    candidateEntryId,
+    researchStudyRevisionId: Number(d.revisionId.trim()),
+    baseline: baseline.length ? baseline : null,
+    symbol: opt(d.symbol)?.toUpperCase() ?? null,
+    windows: d.windows,
+    idempotencyKey: opt(d.idempotencyKey),
+  };
+}
+
+/**
+ * The engine answers a queued request with `Evaluation Queued` and a diagnostic candidate with `Evaluation Refused: …` — both
+ * as success envelopes. The tone follows what was said: a refusal is a warning in the engine's own words.
+ */
+export function evaluationNotice(
+  message: string | null | undefined,
+  id: number | null,
+): { tone: 'ok' | 'warn'; text: string } {
+  const m = (message ?? '').trim() || 'Evaluation requested.';
+  return { tone: /refused/i.test(m) ? 'warn' : 'ok', text: id ? `${m} (evaluation #${id})` : m };
+}
+
+/** The declare answer states the timing class the code decided. */
+export function declareNotice(
+  message: string | null | undefined,
+  id: number | null,
+): { tone: 'ok' | 'warn'; text: string } {
+  const m = (message ?? '').trim() || 'Declared.';
+  return { tone: /diagnostic/i.test(m) ? 'warn' : 'ok', text: id ? `${m} (entry #${id})` : m };
+}
+
+export const REBUILD_WORD = 'REBUILD';
+
+/** The console area (`/strategy-intelligence/features`). */
+export const FC_AREA = '/strategy-intelligence/features';

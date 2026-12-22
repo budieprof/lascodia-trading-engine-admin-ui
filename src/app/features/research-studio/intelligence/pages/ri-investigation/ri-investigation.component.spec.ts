@@ -18,15 +18,20 @@ import {
   riInvestigationDetail,
   settle,
 } from '../../testing/ri-fixtures';
+import { riTimeline } from '../../testing/ri-fixtures-stopping';
 import {
   riBlindPass,
   riChallengePass,
   riDesign,
   riDesignSummary,
+  riObjectionLookupFailed,
+  riObjectionRegister,
   riResolution,
 } from '../../testing/ri-fixtures-design';
 
-const RI9 = /\/(designs|critic-passes|critic-resolutions)\/|\/investigations\/\d+\/objections$/;
+// RI-9 inspector and RI-10 timeline reads, answered empty unless a test asserts them.
+const RI9 =
+  /\/(designs|critic-passes|critic-resolutions)\/|\/investigations\/\d+\/(objections|timeline)$/;
 
 const URL = `${RI_URL}/investigations/21`;
 
@@ -188,6 +193,25 @@ describe('RiInvestigationPageComponent', () => {
     expect(
       q('ri-insp-register')!.querySelector('[data-testid="rs-panel-notFound"]')!.textContent,
     ).toContain('hidden from you or does not exist');
+  });
+
+  it('embeds the RI-10 timeline: engine order, the correction beside its finding, the current decision', async () => {
+    setup();
+    http.expectOne(URL).flush(ok(riInvestigationDetail()));
+    await render();
+    http.expectOne(`${RI_URL}/investigations/21/timeline`).flush(ok(riTimeline()));
+    await render();
+    expect(q('ri-tl-summary')!.textContent).toContain('what would change it');
+    const refs = [...el.querySelectorAll('[data-testid="ri-tl-entries"] > li')].map((li) =>
+      li.getAttribute('data-ref'),
+    );
+    expect(refs.indexOf('design:4')).toBeLessThan(refs.indexOf('action:5'));
+    expect(refs.indexOf('critique:8')).toBeLessThan(refs.indexOf('critique:8:resolution'));
+    expect(refs).not.toContain('invalidation of finding:101');
+    const finding = el.querySelector('[data-ref="finding:101"]')!;
+    expect(
+      finding.querySelector('[data-testid="ri-tl-correction-invalidation of finding:101"]'),
+    ).not.toBeNull();
   });
 
   it('not found / not visible is its own state', async () => {

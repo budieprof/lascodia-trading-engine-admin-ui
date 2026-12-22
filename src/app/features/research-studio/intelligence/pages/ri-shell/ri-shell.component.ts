@@ -40,6 +40,8 @@ const TABS: Tab[] = [
   { path: 'related', label: 'Related work' },
   { path: 'benchmark', label: 'Benchmark' },
   { path: 'design', label: 'Design & critique' },
+  { path: 'stops', label: 'Stops & reopening' },
+  { path: 'decisions', label: 'Decisions' },
   { path: 'sealing', label: 'Sealing', permission: Permission.IntelAdmin },
   { path: 'admin', label: 'Admin', permission: Permission.IntelAdmin },
 ];

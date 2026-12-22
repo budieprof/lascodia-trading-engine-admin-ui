@@ -553,12 +553,22 @@ export function linkTarget(kind: string, id: number | string): LinkTarget {
       return { text, route: [INTEL, 'descriptors', id] };
     case 'benchmarkrun':
       return { text, route: [INTEL, 'benchmark', 'runs', id] };
+    case 'design':
+      return { text, route: [INTEL, 'designs', id] };
+    case 'stop':
+      return { text, route: [INTEL, 'stops', id] };
+    case 'decision':
+      // `decision:{subjectKey}` (e.g. decision:investigation:21) — the subject's versioned summaries.
+      return { text: `decision on ${id}`, route: [INTEL, 'decisions', String(id)] };
     default:
       return { text, route: null };
   }
 }
 
 export function parseReference(ref: string): LinkTarget {
+  // RI-10 briefing Decisions: `decision:{subjectKey}` — the subject key itself holds a colon (investigation:21).
+  const d = /^decision:(.+)$/.exec(ref.trim());
+  if (d) return linkTarget('decision', d[1]);
   const m = /^([A-Za-z-]+)[:#/](\d+)$/.exec(ref.trim());
   if (!m) return { text: ref, route: null };
   return linkTarget(m[1].replace(/-/g, ''), Number(m[2]));
@@ -1068,7 +1078,8 @@ export type RiView =
   | 'imports'
   | 'admin'
   | 'judgment'
-  | 'design';
+  | 'design'
+  | 'stopping';
 
 /** Which views an activity event concerns (by its kind / subject type). Unknown kinds concern every view (safe). */
 export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>): RiView[] {
@@ -1107,6 +1118,11 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
     case 'trigger':
     case 'forecast':
       return ['briefing', 'performance', 'findings'];
+    case 'stop':
+    case 'decision':
+      // RI-10: stop.recorded|redirected|reopened|invalidated, decision.summaryRecomputed — stops, decision summaries, the
+      // timeline (investigation page), the briefing's Decisions.
+      return ['stopping', 'briefing', 'design'];
     case 'design':
     case 'critic':
       // RI-9 design records, blind / challenge Critic passes and critique resolutions (audience: as the question, F-1).
@@ -1130,6 +1146,7 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
         'admin',
         'judgment',
         'design',
+        'stopping',
       ];
     case 'briefing':
       return ['briefing'];
@@ -1156,6 +1173,7 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
         'admin',
         'judgment',
         'design',
+        'stopping',
       ];
   }
 }

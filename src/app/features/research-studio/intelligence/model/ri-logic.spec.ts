@@ -347,6 +347,18 @@ describe('links', () => {
     expect(parseReference('agent-run#77').route![1]).toBe('agents');
     expect(parseReference('study/7').route).toEqual(['/research-studio', 7]);
     expect(parseReference('free text')).toEqual({ text: 'free text', route: null });
+    // RI-10 briefing Decisions: the subject key itself holds a colon
+    expect(parseReference('decision:investigation:21').route).toEqual([
+      '/research-studio/intelligence',
+      'decisions',
+      'investigation:21',
+    ]);
+    expect(parseReference('stop:7').route).toEqual(['/research-studio/intelligence', 'stops', 7]);
+    expect(parseReference('design:3').route).toEqual([
+      '/research-studio/intelligence',
+      'designs',
+      3,
+    ]);
   });
 });
 
@@ -636,6 +648,17 @@ describe('realtime', () => {
       'judgment',
       'design',
     ]);
+    // RI-10 kinds: stops, decision summaries, the timeline and the briefing.
+    expect(viewsOf({ kind: 'stop.recorded', subjectType: 'investigation' })).toEqual([
+      'stopping',
+      'briefing',
+      'design',
+    ]);
+    expect(viewsOf({ kind: 'stop.reopened', subjectType: 'investigation' })).toContain('stopping');
+    expect(viewsOf({ kind: 'decision.summaryRecomputed', subjectType: 'decision' })).toContain(
+      'briefing',
+    );
+    expect(viewsOf({ kind: 'design.dormant', subjectType: 'design' })).toContain('design');
     // RI-9 kinds (ri-pi-api-recheck §4): the design & critique view, not every view.
     expect(viewsOf({ kind: 'design.recorded', subjectType: 'design' })).toEqual([
       'design',
@@ -654,11 +677,11 @@ describe('realtime', () => {
     expect(viewsOf({ kind: 'trigger.detected', subjectType: 'trigger' })).toContain('briefing');
     expect(viewsOf({ kind: 'forecast.settled', subjectType: 'forecast' })).toContain('performance');
     // Kinds the engine never emits (descriptor.*, exposure.*) have no case of their own: they re-read everything.
-    expect(viewsOf({ kind: 'descriptor.written', subjectType: 'descriptor' })).toHaveLength(12);
-    expect(viewsOf({ kind: 'exposure.recorded', subjectType: 'exposure' })).toHaveLength(12);
+    expect(viewsOf({ kind: 'descriptor.written', subjectType: 'descriptor' })).toHaveLength(13);
+    expect(viewsOf({ kind: 'exposure.recorded', subjectType: 'exposure' })).toHaveLength(13);
     // The sealing event is neutral (no id, no text): visibility may have changed anywhere, so everything re-reads.
     const all = viewsOf({ kind: 'evaluation.sealingChanged', subjectType: 'evaluation' });
-    expect(all).toHaveLength(12);
+    expect(all).toHaveLength(13);
     expect(all).toContain('design');
     expect(all).toContain('findings');
     expect(all).toContain('judgment');

@@ -207,6 +207,34 @@ export const RI_ROUTES: Routes = [
           ),
       },
       {
+        path: 'stops',
+        data: { breadcrumb: 'Stops & reopening' },
+        loadComponent: () =>
+          import('./pages/ri-stops/ri-stops.component').then((m) => m.RiStopsPageComponent),
+      },
+      {
+        path: 'stops/:id',
+        data: { breadcrumb: 'Stop' },
+        loadComponent: () =>
+          import('./pages/ri-stop/ri-stop.component').then((m) => m.RiStopPageComponent),
+      },
+      {
+        path: 'decisions',
+        data: { breadcrumb: 'Decision summaries' },
+        loadComponent: () =>
+          import('./pages/ri-decisions/ri-decisions.component').then(
+            (m) => m.RiDecisionsPageComponent,
+          ),
+      },
+      {
+        path: 'decisions/:subject',
+        data: { breadcrumb: 'Decision' },
+        loadComponent: () =>
+          import('./pages/ri-decisions/ri-decisions.component').then(
+            (m) => m.RiDecisionsPageComponent,
+          ),
+      },
+      {
         path: 'sealing',
         data: { breadcrumb: 'Evaluation sealing' },
         canActivate: [canAccessPath('research-studio/intelligence/sealing')],

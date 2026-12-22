@@ -632,6 +632,26 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `intel.mandate`): the three shares together, summing to 1 (`sharesProblem` MIRRORS `DiscoveryQueueRules.SharesRefusal`),
   monthly totals (0 = derived), reason + typed `CHANGE POLICY`, `-409` re-reads. E2E `e2e/discovery-queues.spec.ts`
   (mock `e2e/support/discovery-engine.ts`, fixtures `discovery/testing/discovery-fixtures.ts`).
+- **SMX SX-3 feature catalogue (engine `FeatureCatalogueController`, feat/sx3 48805af81; `docs/claude/smx.md` "Feature
+  catalogue").** `features/strategy-intelligence/features/` (`/strategy-intelligence/features/*`, route `smx.read`; Declare
+  `smx.manage`). Tabs: Status & coverage (per-kind enumerated vs catalogued with the missing keys; no build = unknown, never
+  complete), Catalogue (kind / timing / symbol / timeframe / text / every version / `asOf`), entry detail (meaning,
+  falsifier, lineage, timing class with every reason, search accounting — unknown trials are "unknown", never 0 —,
+  versions, equivalents REPORTED never merged, evaluations, operational history), Equivalences, Evaluations (every window,
+  Brier without / with, NaN as "—", the decision comparison, "forecast only" as its own outcome). Writes: declare
+  (`smx.manage`; the timing preview mirrors `FeatureTimingClassifier` timing-v1, the engine states the class it decided),
+  queue an evaluation (`smx.manage`; a diagnostic is refused in a SUCCESS envelope `Evaluation Refused: …`, shown as a
+  warning in the engine's words), rebuild (`smx.admin`, typed REBUILD). A private study's features read `-14` and are in no
+  count. Realtime `smxFeatureActivity` (neutral `features.changed`, smx.read holders). E2E `e2e/feature-catalogue.spec.ts`.
+- **SMX SX-5 Execution Intelligence (engine `ExecutionIntelligenceController`, feat/sx5 51ada99af; `docs/claude/smx.md`
+  "SX-5").** `features/strategy-intelligence/execution/` (`/strategy-intelligence/execution/*`, route `smx.read`; "Run the
+  pass now" `POST admin/analyse` is `smx.admin`, typed ANALYSE, `-11` while off). Chains per order (six stages, each with
+  its clock; an unknown stage or delay is "unknown", never 0), the strategy decomposition (`strategies/{id}/decomposition`;
+  spread + delay + slippage + commission re-added EXACTLY in BigInt decimals beside the engine's `exactlyReconciled`),
+  rejection / partial-fill rates apart and labelled hypothetical, divergences with materiality (excess, comparable fills,
+  sessions against the plan §13 default bars — the API does not serve the configured bars), routes → RI question, the
+  health input and the cost replay (a dry run that writes nothing). Realtime `smxExecutionActivity` (`execution.*`).
+  SX-3 and SX-5 route names may still shift as they merge into feat/ri. E2E `e2e/execution-intelligence.spec.ts`.
 - **Research Intelligence RI-8 (engine `ResearchIntelligenceJudgmentController`, feat/ri 0e5820bac; area doc §"Decision
   benchmark and experiment understanding").** Tabs Descriptors, Related work, Benchmark, Sealing (`intel.admin`, route
   `research-studio/intelligence/sealing`). DTOs `types/ri-judgment.types.ts`, calls `services/ri-judgment-api.service.ts`,
@@ -667,6 +687,19 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   you" and never says the action is unblocked; `-14` = hidden or missing. DTOs `types/ri-design.types.ts`, calls
   `services/ri-design-api.service.ts`, decisions `model/ri-design.ts`, fixtures `testing/ri-fixtures-design.ts`, view
   `design` (`design.*` / `critic.*` kinds). E2E `e2e/research-intelligence-design.spec.ts`.
+- **Research Intelligence RI-10 stopping and the timeline (engine `ResearchIntelligenceStoppingController`, feat/ri
+  b7b089312; area doc §"Scoped stopping, reopening and the investigation timeline").** Tabs "Stops & reopening" (`/stops`:
+  stops with filters, the seven-row stop table, the `stop-reopen` exit suite, the T14 readiness; `POST stops/events` for
+  intel.admin with a reason + typed REOPEN, `-11` while stopping is off) and "Decisions" (`/decisions`, `/decisions/:subject`
+  — every version of a subject's decision summary, current by default, "what would change this decision"); detail
+  `stops/:id`. The SCIENTIFIC conclusion is always shown apart from the OPERATIONAL reason (`conclusionView`: an operational
+  stop reads "not assessed", never a rejection), with the narrowest conclusion, the machine-readable `ri-reopen/1`
+  trigger and its progress, the evidence version, the last event, the event log and the reopen history. The investigation
+  page embeds `components/ri-timeline` (engine order — amendment before execution, objection before resolution — and each
+  finding's corrections BESIDE it, `timelineRows`). The briefing's Decisions items split off "What would change this
+  decision" (`decisionItem`); `decision:{subjectKey}` links open `/decisions/:subject`. All reads intel.read; view
+  `stopping` (`stop.*`, `decision.*`). DTOs `types/ri-stopping.types.ts`, calls `services/ri-stopping-api.service.ts`,
+  decisions `model/ri-stopping.ts`, fixtures `testing/ri-fixtures-stopping.ts`, E2E `e2e/research-intelligence-stopping.spec.ts`.
 - **Realtime audiences (engine F-3).** RI pushes reach the organisation's `intel.read` holders (loop / memory events:
   their question's audience — sealed dropped, private study → its readers); PI pushes reach `portfolio.read` holders.
   The engine never emits `descriptor.*`, `exposure.*`, PI `costModel.changed` or `comparison.running`: no case for them

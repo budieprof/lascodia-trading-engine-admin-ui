@@ -154,6 +154,16 @@ export const NAV_GROUPS: NavGroup[] = [
         route: '/strategy-intelligence/discovery',
         icon: navIcon.Binoculars,
       },
+      {
+        label: 'Feature catalogue',
+        route: '/strategy-intelligence/features',
+        icon: navIcon.Library,
+      },
+      {
+        label: 'Execution intelligence',
+        route: '/strategy-intelligence/execution',
+        icon: navIcon.Gauge,
+      },
       { label: 'Compare', route: '/strategies/compare', icon: navIcon.Columns2 },
       { label: 'Generation', route: '/strategy-generation', icon: navIcon.Dna },
       { label: 'Pine Screener', route: '/pine-screener', icon: navIcon.ListFilter },

@@ -48,6 +48,16 @@ import {
   riHandoff,
 } from '../../src/app/features/research-studio/intelligence/testing/ri-fixtures-c';
 import {
+  riDecisionSummary,
+  riOperationalStop,
+  riStop,
+  riStopSuite,
+  riStopSummary,
+  riStopTable,
+  riT14Readiness,
+  riTimeline,
+} from '../../src/app/features/research-studio/intelligence/testing/ri-fixtures-stopping';
+import {
   riBlindPass,
   riChallengePass,
   riDesign,
@@ -322,6 +332,56 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
     if (path === '/director/forecast-history')
       return { json: ok(paged([riForecastRecord()], 1, 1, 50)) };
     if (path === '/handoffs' && query.get('strategyId')) return { json: ok(riHandoff()) };
+    // RI-10 stops, decision summaries and the timeline.
+    if (path === '/stops/list') return { json: ok(paged([riStopSummary(), riOperationalStop()])) };
+    if (path === '/stops/table') return { json: ok(riStopTable()) };
+    if (path === '/stops/t14/readiness') return { json: ok(riT14Readiness()) };
+    if (path === '/stop-benchmark/suite') return { json: ok(riStopSuite()) };
+    m = /^\/stops\/(\d+)$/.exec(path);
+    if (m)
+      return {
+        json: ok(
+          Number(m[1]) === 8
+            ? riStop({
+                summary: riOperationalStop(),
+                operationalDetail: 'mandate #12 spent its compute',
+                events: [],
+              })
+            : riStop(),
+        ),
+      };
+    if (path === '/decision-summaries/list')
+      return {
+        json: ok(
+          paged(
+            query.get('currentOnly') === 'false'
+              ? [
+                  riDecisionSummary(),
+                  riDecisionSummary({
+                    id: 30,
+                    version: 1,
+                    isCurrent: false,
+                    decision: 'Adopt compression',
+                    supersedesSummaryId: null,
+                  }),
+                ]
+              : [riDecisionSummary()],
+          ),
+        ),
+      };
+    m = /^\/investigations\/(\d+)\/timeline$/.exec(path);
+    if (m)
+      return {
+        json:
+          m[1] === '21'
+            ? ok(riTimeline())
+            : {
+                status: false,
+                data: null,
+                message: 'Investigation not found',
+                responseCode: '-14',
+              },
+      };
     // RI-9 design records, Critic passes, resolutions and the design / critic suites.
     if (path === '/designs/list') return { json: ok(paged([riDesignSummary()])) };
     // The objection register (b7b089312): investigation 21's, any other id is hidden or missing (-14).

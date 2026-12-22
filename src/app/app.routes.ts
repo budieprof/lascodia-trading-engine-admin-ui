@@ -416,6 +416,29 @@ export const routes: Routes = [
           ),
       },
       {
+        // SMX SX-3 feature catalogue (engine feat/sx3): status and coverage, entries with versions / lineage / timing
+        // class / equivalences / search accounting, incremental evaluations (smx.read; declare and evaluate smx.manage,
+        // rebuild smx.admin).
+        path: 'strategy-intelligence/features',
+        canActivate: [canAccessPath('strategy-intelligence/features')],
+        data: { breadcrumb: 'Feature catalogue' },
+        loadChildren: () =>
+          import('@features/strategy-intelligence/features/features.routes').then(
+            (m) => m.FEATURE_CATALOGUE_ROUTES,
+          ),
+      },
+      {
+        // SMX SX-5 execution intelligence (engine feat/sx5): order chains, per-strategy cost decomposition, divergences,
+        // research routes, the health input and the cost-assumption replay (smx.read; analyse smx.admin).
+        path: 'strategy-intelligence/execution',
+        canActivate: [canAccessPath('strategy-intelligence/execution')],
+        data: { breadcrumb: 'Execution intelligence' },
+        loadChildren: () =>
+          import('@features/strategy-intelligence/execution/execution.routes').then(
+            (m) => m.EXECUTION_INTELLIGENCE_ROUTES,
+          ),
+      },
+      {
         // Portfolio backtests (BT-I12 / BX-5): several script strategies on one account and one bar clock.
         path: 'portfolio-backtests',
         canActivate: [canAccessPath('portfolio-backtests')],

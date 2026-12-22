@@ -144,6 +144,14 @@ export const REALTIME_EVENTS = [
   //    summary, atUtc }`; discovery.* no longer rides researchIntelligenceActivity.
   //    Tickles: `DiscoveryActivityService` re-reads the discovery views. ──
   'smxDiscoveryActivity',
+  // ── SMX SX-3 feature catalogue (engine feat/sx3): `smxFeatureActivity` `{ …RI activity shape, kind: features.changed }`
+  //    — NEUTRAL (no feature, study or count), to the organisation's active members holding smx.read. A tickle:
+  //    `FeatureActivityService` re-reads the catalogue views. ──
+  'smxFeatureActivity',
+  // ── SMX SX-5 execution intelligence (engine feat/sx5): `smxExecutionActivity` (RI activity shape) with `execution.
+  //    chainsRecorded|divergenceRecorded|routed|stopped|reopened`, to smx.read holders only. Tickles:
+  //    `ExecutionActivityService` re-reads the execution views. ──
+  'smxExecutionActivity',
   // ── Market-data integrity (2026-12-14, platform audience only — House's group, never broadcast).
   //    `liveFallbackChanged`: a symbol entered / left the live-price fallback, its serving source changed, an unsafe
   //    secondary was refused, or an operator changed an override or the settings. `marketDataIntegrityViolation`: a
