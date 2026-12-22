@@ -584,9 +584,13 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   the live account. Freeze / Retire need a reason and the typed word `FREEZE` / `RETIRE`; Frozen/Retired fork; "Run a
   comparison from vN" queues `ExplicitAlternatives` with `policyId`/`policyVersion` (idempotency key). Comparisons gain
   `app-pi-comparison-author` (policy provenance, stale reason, DiagnoseFirst + playbook findings, reproduce →
-  digests). Stress runs: refusals verbatim, freshness gate (only a refusal is stored — a completed run passed), exposure
-  keys derived from the comparison's freshness looks, binding constraint = most refusals in `refusalsByConstraint` with
-  `CONSTRAINT_WHY`. Capacity shows all five reasons and the engine's not-a-score sentence — never add a total or grade.
+  digests). Stress runs read ONLY the engine's records (feat/ri 5727b9b3d, area doc "Stress runs and capacity detail —
+  console contract"): `instruments[]`, `exposureKeys[]`, `freshness` (every look + buckets, policy mode, `refusedBy`),
+  `exposure` (ledger entries with `ledgerState` Recorded / Pending / NotStaged), `bindingConstraints[]` (or
+  `result.scenarios[].binding`: typed key, counts with denominators, `firstEvent`, the engine's `why`) — refusals
+  verbatim; a record an older run lacks reads `NOT_RECORDED` ("not recorded for this run"), never a derived value.
+  Capacity shows all five reasons, the stored `analysis` header and `unclassified[]` with why (truncation flagged, a set
+  without a header = not recorded), and the engine's not-a-score sentence — never add a total or grade.
   Realtime kinds `policy.saved|statusChanged`, `comparison.invalidated`, `groups.updated`, `capacity.updated`,
   `stress.queued|completed` map to views `policies|stress|groups|capacity` in `viewsOf`. E2E
   `e2e/portfolio-intelligence-author.spec.ts` (mock `e2e/support/pi-author-engine.ts`, fixtures

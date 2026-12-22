@@ -27,6 +27,8 @@ describe('PiStressLabPageComponent', () => {
   it('starts a run with all seven scenarios after a confirmation, idempotent by key', async () => {
     const t = await open();
     expect(t.q('pi-stress-row-61')).not.toBeNull();
+    expect(t.q('pi-stress-instruments-61')!.textContent).toContain('EURUSD H1');
+    expect(t.q('pi-stress-row-61')!.textContent).toContain('portfolio-stress:61:EURUSD:H1');
     t.fixture.componentInstance.review();
     t.fixture.componentInstance.start();
     const post = t.http.expectOne(`${PI_URL}/stress-runs`);

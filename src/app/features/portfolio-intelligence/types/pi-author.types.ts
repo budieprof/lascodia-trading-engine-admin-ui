@@ -548,6 +548,39 @@ export interface CapacityReport {
   units: string;
   notAScore: string;
   notes: string[];
+  unclassified?: UnclassifiedRefusal[] | null;
+  classificationVersion?: string | null;
+}
+
+/** One refusal the engine could not classify, with why (`UnclassifiedRefusal`, `pi-capacity-classification/1`). */
+export interface UnclassifiedRefusal {
+  opportunityId: string;
+  strategyId: number | null;
+  stage: string;
+  reasonKey: string | null;
+  normalisedKey: string | null;
+  decisionAtUtc: string;
+  why: string;
+}
+
+/** The stored analysis header (`CapacityAnalysisDto`, engine 5727b9b3d). */
+export interface CapacityAnalysisDto {
+  id: number;
+  computationKey: string;
+  classificationVersion: string;
+  opportunities: number;
+  demand: number;
+  used: number;
+  unusedShare: number;
+  units: string;
+  unclassifiedOpportunities: number;
+  unclassifiedByReasonKey: Record<string, number>;
+  unclassifiedTruncated: boolean;
+  unresolvedOpportunities: number;
+  notes: string[];
+  windowFromUtc: string;
+  windowToUtc: string;
+  computedAtUtc: string;
 }
 
 export interface AccountCapacityDto {
@@ -557,6 +590,13 @@ export interface AccountCapacityDto {
   reserves: CapacityReserveDto[];
   report: CapacityReport | null;
   notAScore: string;
+  /** Stored reads only; null for a set stored before the header existed (or an older engine). */
+  analysis?: CapacityAnalysisDto | null;
+  /** The stored analysis's (or the fresh report's) unclassified refusals; at most 10,000 (`unclassifiedTruncated`). */
+  unclassified?: UnclassifiedRefusal[] | null;
+  /** Complete even when the list is truncated. */
+  unclassifiedOpportunities?: number | null;
+  unclassifiedTruncated?: boolean | null;
 }
 
 export interface AuthorWindowQuery {
@@ -643,6 +683,198 @@ export interface StressScenarioResultPayload {
   dropped?: string[];
   alternatives?: StressAlternativeResultPayload[];
   rankFlips?: string[];
+  /** Engine 5727b9b3d: the scenario's binding constraint (same as `bindingConstraints[].binding`). */
+  binding?: StressScenarioBinding | null;
+}
+
+// ── Stress-run detail (engine 5727b9b3d, "Stress runs and capacity detail — console contract") ──
+
+/** `StressConstraint`. */
+export type StressConstraint =
+  | 'None'
+  | 'ScenarioNoQuote'
+  | 'ScenarioFillMissed'
+  | 'InformationUnavailable'
+  | 'InvalidOpportunity'
+  | 'AccountRuleBreached'
+  | 'AccountRuleTradingWindow'
+  | 'MaxConcurrentPositions'
+  | 'MaxPositionsPerSymbol'
+  | 'CurrencyExposure'
+  | 'BelowMinLot'
+  | 'MaxOpenRisk'
+  | 'Margin'
+  | 'Other';
+
+export interface StressInstrument {
+  symbol: string;
+  timeframe: string;
+  outcomeFamily: string;
+  opportunities: number;
+}
+
+export interface StressFreshnessBucket {
+  periodStartUtc: string;
+  outcomeFamily: string;
+  state: string;
+  trialCount: number;
+}
+
+export interface StressFreshnessLook {
+  symbol: string;
+  timeframe: string;
+  outcomeFamily: string;
+  fromUtc: string;
+  toUtc: string;
+  purpose: string;
+  plannedTrials: number;
+  allowed: boolean;
+  verdict: string | null;
+  policyMode: string;
+  enforced: boolean;
+  wouldRefuse: boolean;
+  refusalCode: string | null;
+  reason: string | null;
+  inheritedTrialCount: number;
+  newlyTouchedBuckets: number;
+  buckets: StressFreshnessBucket[];
+}
+
+export interface StressFreshnessRecord {
+  version: string;
+  purpose: string;
+  /** `Enforce` | `ReportOnly`. */
+  policyMode: string;
+  enforced: boolean;
+  allowed: boolean;
+  /** Worst of the looks: `Untouched` | `DevelopmentUsed` | `Spent` | null. */
+  verdict: string | null;
+  plannedTrials: number;
+  judgedAtUtc: string;
+  looks: StressFreshnessLook[];
+  reused: string[];
+  /** The first refused look ("EURUSD H1"), or null. */
+  refusedBy: string | null;
+}
+
+export interface StressExposureEntry {
+  producerKey: string;
+  producerKind: string;
+  actorKind: string;
+  actorId: string;
+  symbol: string;
+  timeframe: string;
+  fromUtc: string;
+  toUtc: string;
+  outcomeFamily: string;
+  trialCount: number;
+  outcomesVisible: boolean;
+  purpose: string;
+  occurredAtUtc: string;
+  sourceRef: string | null;
+  ledgerExposureId: number | null;
+  ledgerRecordedAtUtc: string | null;
+  /** Resolved on read: `Recorded` | `Pending` | `NotStaged`. */
+  ledgerState: string;
+}
+
+export interface StressExposureRecord {
+  version: string;
+  producerKind: string;
+  keys: string[];
+  trialCount: number;
+  trialRule: string;
+  scenarios: number;
+  alternatives: number;
+  instruments: StressInstrument[];
+  staged: boolean;
+  stagedCount: number;
+  outboxIds: number[];
+  entries: StressExposureEntry[];
+  dropped: { producerKey: string; problem: string }[];
+  note: string | null;
+}
+
+export interface StressBindingEvent {
+  seq: number | null;
+  atUtc: string;
+  opportunityId: string;
+  memberKey: string | null;
+  symbol: string | null;
+  detail: string | null;
+  holders: string[];
+  openPositions: number | null;
+  maxPositions: number | null;
+  openRisk: number | null;
+  openRiskLimit: number | null;
+  marginUsed: number | null;
+  marginLimit: number | null;
+  equity: number | null;
+  triggeringRule: string | null;
+}
+
+export interface StressConstraintCount {
+  constraint: StressConstraint | string;
+  constraintKey: string;
+  family: string;
+  precedence: number;
+  stressed: number;
+  unstressed: number;
+  change: number;
+  offered: number;
+  unstressedOffered: number;
+  share: number;
+  unstressedShare: number;
+  firstEvent: StressBindingEvent | null;
+}
+
+export interface StressAlternativeBinding {
+  ordinal: number;
+  label: string;
+  constraint: StressConstraint | string;
+  constraintKey: string | null;
+  family: string | null;
+  binds: boolean;
+  introducedByStress: boolean;
+  refusals: number;
+  unstressedRefusals: number;
+  offered: number;
+  unstressedOffered: number;
+  share: number;
+  taken: number;
+  firstEvent: StressBindingEvent | null;
+  firstUnstressedEvent: StressBindingEvent | null;
+  runnerUp: string | null;
+  tieBreak: string | null;
+  counts: StressConstraintCount[];
+  why: string;
+}
+
+export interface StressScenarioBinding {
+  ruleVersion: string;
+  rule: string;
+  constraint: StressConstraint | string;
+  constraintKey: string | null;
+  family: string | null;
+  binds: boolean;
+  refusals: number;
+  unstressedRefusals: number;
+  offered: number;
+  share: number;
+  boundAlternatives: number[];
+  firstEvent: StressBindingEvent | null;
+  firstEventAlternative: number | null;
+  tieBreak: string | null;
+  counts: StressConstraintCount[];
+  alternatives: StressAlternativeBinding[];
+  why: string;
+}
+
+export interface StressScenarioBindingEntry {
+  ordinal: number;
+  scenario: string;
+  kind: PortfolioStressScenarioKind | string;
+  binding: StressScenarioBinding;
 }
 
 export interface StressReportPayload {
@@ -684,6 +916,16 @@ export interface PortfolioStressRunDto {
   attempts: number;
   elapsedMs: number | null;
   engineVersion: string | null;
+  /** Engine 5727b9b3d (null on older runs, or a run refused before its inputs resolved): the run's stream. Also on list rows. */
+  instruments?: StressInstrument[] | null;
+  /** The exact producer keys charged (null = nothing charged). Also on list rows. */
+  exposureKeys?: string[] | null;
+  /** Detail only: every RI freshness verdict of the run. */
+  freshness?: StressFreshnessRecord | null;
+  /** Detail only: the exposure-ledger entries charged, each with its ledger state. */
+  exposure?: StressExposureRecord | null;
+  /** Detail only: per scenario, the deterministic binding constraint (`pi-stress-binding/1`). */
+  bindingConstraints?: StressScenarioBindingEntry[] | null;
 }
 
 // ── Diagnose before reallocating (`Diagnosis/DiagnosisPlaybook.cs`, `diagnosisJson`) ──

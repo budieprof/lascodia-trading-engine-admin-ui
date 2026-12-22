@@ -177,7 +177,7 @@ test('policy workspace: revisions, a diff with what it invalidates, freeze needs
   });
 });
 
-test('stress lab: all seven scenarios on a comparison, confirmed; refusals shown verbatim; provenance, binding constraint, re-execution note', async ({
+test('stress lab: all seven scenarios, confirmed; refusals verbatim; the engine’s freshness, ledger entries, binding constraint and provenance; older runs not recorded', async ({
   page,
 }) => {
   const engine = await mockAuthorEngine(page);
@@ -208,13 +208,22 @@ test('stress lab: all seven scenarios on a comparison, confirmed; refusals shown
   );
 
   await open(page, '/stress-runs/61');
-  await expect(page.getByTestId('pi-sr-freshness')).toContainText('passed');
-  await expect(page.getByTestId('pi-sr-exposure')).toContainText('portfolio-stress:61:EURUSD:H1');
-  await expect(page.getByTestId('pi-sr-reexec')).toContainText('stored stream');
-  await expect(page.getByTestId('pi-sr-binding-ReducedCapacity-2')).toContainText(
-    'Capacity:MaxConcurrentPositions',
+  await expect(page.getByTestId('pi-sr-instruments')).toContainText('EURUSD H1');
+  await expect(page.getByTestId('pi-sr-freshness')).toContainText('DevelopmentUsed');
+  await expect(page.getByTestId('pi-sr-freshness')).toContainText('Enforce');
+  await page.getByTestId('pi-sr-look-EURUSD-H1').locator('summary').click();
+  await expect(page.getByTestId('pi-sr-look-EURUSD-H1')).toContainText('Untouched');
+  await expect(page.getByTestId('pi-sr-entry-portfolio-stress:61:EURUSD:H1')).toContainText(
+    'Recorded',
   );
-  await expect(page.getByTestId('pi-sr-binding-ReducedCapacity-2')).toContainText('Binds because');
+  await expect(page.getByTestId('pi-sr-reexec')).toContainText('stored stream');
+  const sb = page.getByTestId('pi-sr-sbinding-ReducedCapacity');
+  await expect(sb).toContainText('Capacity:MaxConcurrentPositions');
+  await expect(sb).toContainText('15 of 24');
+  await expect(sb).toContainText('slots 1 of 1');
+  await expect(page.getByTestId('pi-sr-binding-ReducedCapacity-1')).toContainText(
+    'introduced by the stress',
+  );
   await page.getByTestId('pi-sr-prov-ReducedCapacity-1').locator('summary').click();
   await expect(page.getByTestId('pi-sr-prov-ReducedCapacity-1')).toContainText(
     'account (not per trade, not per strategy)',
@@ -224,6 +233,20 @@ test('stress lab: all seven scenarios on a comparison, confirmed; refusals shown
   await expect(page.getByTestId('pi-sr-refusal')).toContainText(
     'the frozen start cannot be reproduced (comparison abc123def456, now 999888777666): a stress runs only from the SAME frozen start',
   );
+  await expect(page.getByTestId('pi-sr-exposure')).toContainText('charged nothing');
+
+  await open(page, '/stress-runs/65');
+  await expect(page.getByTestId('pi-sr-refusal')).toContainText('policy mode Enforce');
+  await expect(page.getByTestId('pi-sr-refused-by')).toContainText('EURUSD H1');
+
+  // an older run: every record reads "not recorded for this run" — nothing derived
+  await open(page, '/stress-runs/64');
+  await expect(page.getByTestId('pi-sr-freshness-none')).toContainText('not recorded for this run');
+  await expect(page.getByTestId('pi-sr-exposure-none')).toContainText('not recorded for this run');
+  await expect(page.getByTestId('pi-sr-sbinding-ReducedCapacity')).toContainText(
+    'not recorded for this run',
+  );
+  await expect(page.locator('main')).not.toContainText('portfolio-stress:64');
 });
 
 test('dependencies and capacity: four kinds with split conditions and provisional samples; five reasons, never a score', async ({
@@ -260,8 +283,13 @@ test('dependencies and capacity: four kinds with split conditions and provisiona
     await expect(page.getByTestId(`pi-cap-reason-${r}`)).toBeVisible();
   await expect(page.getByTestId('pi-cap-revisit-71')).toContainText('objective horizon');
   await expect(page.getByTestId('pi-cap-expiry-72')).toContainText('expired');
+  await expect(page.getByTestId('pi-cap-unclassified-sig:43:acct:7')).toContainText(
+    'no reason key',
+  );
   await page.getByTestId('pi-cap-analyse').click();
-  await expect(page.getByTestId('pi-cap-unclassified')).toContainText('ea.unknown_code_77');
+  await expect(page.getByTestId('pi-cap-unclassified-sig:51:acct:7')).toBeVisible();
+  await open(page, '/accounts/8/capacity');
+  await expect(page.getByTestId('pi-cap-unclassified-none')).toContainText('not recorded');
   expect(engine.calls.every((c) => c.method === 'GET')).toBe(true);
 });
 
@@ -330,6 +358,8 @@ const VIEWS = [
   '/stress-runs',
   '/stress-runs/61',
   '/stress-runs/62',
+  '/stress-runs/64',
+  '/stress-runs/65',
   '/accounts/7/dependencies',
   '/accounts/7/capacity',
   '/comparisons/91',

@@ -2,14 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applySplices,
-  bindingConstraint,
+  alternativeBinding,
   capacityView,
   clearDraft,
   defaultScenarios,
   diagnoseFirst,
-  exposureKeys,
+  eventText,
   exposureText,
-  freshnessGate,
   groupViews,
   hunkLines,
   keyProblem,
@@ -20,9 +19,11 @@ import {
   positionOf,
   proveRoundTrip,
   readDraft,
+  ofText,
   reExecutionNote,
   saveDraft,
   saveOutcome,
+  scenarioBinding,
   sortDiagnostics,
   sourceOnlyIn,
   stressProblems,
@@ -39,6 +40,8 @@ import {
   piCapacity,
   piFreshCapacity,
   piFreshGroups,
+  piLegacyCapacity,
+  piLegacyStressRun,
   piGroups,
   piPolicyDiff,
   piRefusedStressRun,
@@ -341,35 +344,48 @@ describe('stress laboratory', () => {
     ).toContain('At most 12 scenarios per run.');
   });
 
-  it('names the binding constraint and why it binds', () => {
-    const rep = piStressRun().result as StressReportPayload;
-    const b = bindingConstraint(rep.scenarios![0].alternatives![1])!;
-    expect(b.key).toBe('Capacity:MaxConcurrentPositions');
-    expect(b.refused).toBe(7);
-    expect(b.ofEntries).toBe(12);
-    expect(b.why).toContain('position slot');
-    expect(bindingConstraint({ ordinal: 1, label: 'x', refusalsByConstraint: {} })).toBeNull();
+  it('reads the ENGINE’s binding constraint per scenario and alternative (never computed here)', () => {
+    const run = piStressRun();
+    const rep = run.result as StressReportPayload;
+    const sb = scenarioBinding(run, 0, rep.scenarios![0])!;
+    expect(sb.constraintKey).toBe('Capacity:MaxConcurrentPositions');
+    expect(sb.why).toContain('15 of 24');
+    const ab = alternativeBinding(sb, 2)!;
+    expect(ab.refusals).toBe(7);
+    expect(ab.offered).toBe(12);
+    expect(ab.runnerUp).toContain('MaxOpenRisk');
+    expect(ofText(ab.refusals, ab.offered, ab.share)).toBe('7 of 12 (58 %)');
+    expect(eventText(ab.firstEvent)).toContain('slots 1 of 1');
+    expect(eventText(ab.firstEvent)).toContain('held by s1208');
   });
 
-  it('the freshness gate: passed for a completed run, the refusal verbatim, nothing for a digest refusal', () => {
-    expect(freshnessGate(piStressRun()).state).toBe('passed');
-    const refused = freshnessGate(
-      piStressRun({
-        status: 'Refused',
-        failureReason:
-          'freshness: holdout.sealed — the window is sealed (EURUSD H1; enforcement on)',
-      }),
-    );
-    expect(refused).toMatchObject({ state: 'refused', code: 'holdout.sealed' });
-    expect(refused.text).toContain('the window is sealed');
-    expect(freshnessGate(piRefusedStressRun()).state).toBe('notReached');
-    expect(freshnessGate(piStressRun({ status: 'Queued' })).state).toBe('pending');
+  it('falls back only to the result’s own binding; an older run has none (no guess)', () => {
+    const legacy = piLegacyStressRun();
+    const rep = legacy.result as StressReportPayload;
+    expect(scenarioBinding(legacy, 0, rep.scenarios![0])).toBeNull();
+    const own = { ...rep.scenarios![0], binding: piStressRun().bindingConstraints![0].binding };
+    expect(scenarioBinding(legacy, 0, own)?.refusals).toBe(15);
+    expect(alternativeBinding(null, 1)).toBeNull();
+    expect(eventText(null)).toBeNull();
   });
 
-  it('the exposure keys and the re-execution note', () => {
-    expect(exposureKeys(61, [{ symbol: 'eurusd', timeframe: 'H1' }])).toEqual([
-      'portfolio-stress:61:EURUSD:H1',
-    ]);
+  it('the run carries its own freshness, exposure and instruments; an older run carries none', () => {
+    const r = piStressRun();
+    expect(r.freshness!.looks[0].buckets).toHaveLength(2);
+    expect(r.exposure!.entries[0].ledgerState).toBe('Recorded');
+    expect(r.exposureKeys).toEqual(['portfolio-stress:61:EURUSD:H1']);
+    const old = piLegacyStressRun();
+    expect([
+      old.freshness,
+      old.exposure,
+      old.instruments,
+      old.exposureKeys,
+      old.bindingConstraints,
+    ]).toEqual([null, null, null, null, null]);
+    expect(piRefusedStressRun().exposureKeys).toBeNull();
+  });
+
+  it('the re-execution note is the engine’s own words', () => {
     expect(reExecutionNote(piStressRun().result as StressReportPayload)).toContain('re-executed');
     expect(reExecutionNote({ notes: ['nothing'] })).toBeNull();
   });
@@ -428,16 +444,41 @@ describe('capacity', () => {
     expect(v.byReason.find((b) => b.reason === 'DeliberateReserve')!.reserves[0].expired).toBe(
       true,
     );
-    expect(v.unclassifiedTotal).toBeNull();
+    expect(v.unclassifiedRecorded).toBe(true);
+    expect(v.unclassifiedTotal).toBe(3);
+    expect(v.unclassified.map((u) => u.opportunityId)).toEqual([
+      'sig:41:acct:7',
+      'sig:42:acct:7',
+      'sig:43:acct:7',
+    ]);
+    expect(v.unclassified[2].why).toContain('no reason key');
+    expect(v.unclassifiedByKey[0]).toEqual({ key: 'ea.unknown_code_77', count: 2 });
+    expect(v.classificationVersion).toBe('pi-capacity-classification/1');
     expect(v.notAScore).toContain('never scored');
     expect(Object.keys(v)).not.toContain('score');
   });
 
-  it('a fresh report lists the unclassifiable refusals', () => {
+  it('a fresh report lists the unclassifiable refusals with why', () => {
     const v = capacityView(piFreshCapacity(), new Date('2026-12-22T00:00:00Z'))!;
-    expect(v.unclassified).toEqual([{ key: 'ea.unknown_code_77', count: 2 }]);
+    expect(v.unclassifiedRecorded).toBe(true);
+    expect(v.unclassified).toHaveLength(2);
+    expect(v.unclassifiedByKey).toEqual([{ key: 'ea.unknown_code_77', count: 2 }]);
     expect(v.unclassifiedTotal).toBe(2);
     expect(v.byReason.find((b) => b.reason === 'Liquidity')!.reserves).toHaveLength(1);
+  });
+
+  it('a set stored before the analysis header: not recorded, never an empty list presented as none', () => {
+    const v = capacityView(piLegacyCapacity())!;
+    expect(v.unclassifiedRecorded).toBe(false);
+    expect(v.unclassifiedTotal).toBeNull();
+  });
+
+  it('a truncated list says so; the count stays complete', () => {
+    const v = capacityView(
+      piCapacity({ unclassifiedTruncated: true, unclassifiedOpportunities: 12000 }),
+    )!;
+    expect(v.unclassifiedTruncated).toBe(true);
+    expect(v.unclassifiedTotal).toBe(12000);
   });
 });
 

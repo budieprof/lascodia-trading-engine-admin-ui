@@ -252,7 +252,8 @@ interface ScenarioRow {
                 <th scope="col">Status</th>
                 <th scope="col">Comparison</th>
                 <th scope="col">Scenarios</th>
-                <th scope="col">Trials charged</th>
+                <th scope="col">Instruments</th>
+                <th scope="col">Trials charged · ledger keys</th>
                 <th scope="col">Queued (UTC)</th>
                 <th scope="col">Reason</th>
               </tr>
@@ -280,7 +281,25 @@ interface ScenarioRow {
                     }
                   </td>
                   <td>{{ scenarioCount(r) }}</td>
-                  <td>{{ r.trialCount }}</td>
+                  <td class="small" [attr.data-testid]="'pi-stress-instruments-' + r.id">
+                    @if (r.instruments; as ins) {
+                      {{ instrumentsText(r) || 'none' }}
+                    } @else {
+                      <span class="muted">not recorded for this run</span>
+                    }
+                  </td>
+                  <td class="small">
+                    {{ r.trialCount }}
+                    @if (r.exposureKeys; as keys) {
+                      @for (k of keys; track k) {
+                        <div>
+                          <code>{{ k }}</code>
+                        </div>
+                      } @empty {
+                        <div class="muted">nothing charged</div>
+                      }
+                    }
+                  </td>
                   <td>{{ utc(r.queuedAtUtc) }}</td>
                   <td class="small">{{ r.failureReason ?? '—' }}</td>
                 </tr>
@@ -417,6 +436,10 @@ export class PiStressLabPageComponent implements OnInit {
       else s[p.key] = String(v).trim();
     }
     return compactScenario(s as unknown as StressScenario);
+  }
+
+  instrumentsText(r: PortfolioStressRunDto): string {
+    return (r.instruments ?? []).map((i) => `${i.symbol} ${i.timeframe}`).join(', ');
   }
 
   scenarioCount(r: PortfolioStressRunDto): number {

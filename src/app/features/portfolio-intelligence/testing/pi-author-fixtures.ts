@@ -27,6 +27,9 @@ import type {
   PortfolioPolicyDto,
   PortfolioPolicyRevisionDto,
   PortfolioStressRunDto,
+  StressExposureRecord,
+  StressFreshnessRecord,
+  StressScenarioBinding,
 } from '../types/pi-author.types';
 
 export const POLICY_SOURCE = [
@@ -1064,8 +1067,67 @@ export function piCapacity(p: Partial<AccountCapacityDto> = {}): AccountCapacity
     ],
     report: null,
     notAScore: NOT,
+    analysis: {
+      id: 9,
+      computationKey: 'cap-key-1',
+      classificationVersion: 'pi-capacity-classification/1',
+      opportunities: 100,
+      demand: 100,
+      used: 83,
+      unusedShare: 0.17,
+      units: 'shareOfRiskDemand',
+      unclassifiedOpportunities: 3,
+      unclassifiedByReasonKey: { 'ea.unknown_code_77': 2, '(none)': 1 },
+      unclassifiedTruncated: false,
+      unresolvedOpportunities: 1,
+      notes: [NOT],
+      windowFromUtc: '2026-09-21T00:00:00Z',
+      windowToUtc: T0,
+      computedAtUtc: T0,
+    },
+    unclassified: [
+      {
+        opportunityId: 'sig:41:acct:7',
+        strategyId: 1300,
+        stage: 'Rejected',
+        reasonKey: 'ea.unknown_code_77',
+        normalisedKey: 'ea.unknown_code_77',
+        decisionAtUtc: '2026-12-10T09:00:00Z',
+        why: "key 'ea.unknown_code_77' (prefix 'ea.') is in none of the pi-capacity-classification/1 lists",
+      },
+      {
+        opportunityId: 'sig:42:acct:7',
+        strategyId: 1300,
+        stage: 'Rejected',
+        reasonKey: 'ea.unknown_code_77',
+        normalisedKey: 'ea.unknown_code_77',
+        decisionAtUtc: '2026-12-11T09:00:00Z',
+        why: "key 'ea.unknown_code_77' (prefix 'ea.') is in none of the pi-capacity-classification/1 lists",
+      },
+      {
+        opportunityId: 'sig:43:acct:7',
+        strategyId: null,
+        stage: 'Blocked',
+        reasonKey: null,
+        normalisedKey: null,
+        decisionAtUtc: '2026-12-12T09:00:00Z',
+        why: 'the refusal carries no reason key',
+      },
+    ],
+    unclassifiedOpportunities: 3,
+    unclassifiedTruncated: false,
     ...p,
   };
+}
+
+/** A set stored before the engine kept the analysis header (5727b9b3d): unclassified refusals are not recorded. */
+export function piLegacyCapacity(): AccountCapacityDto {
+  return piCapacity({
+    analysis: null,
+    unclassified: [],
+    unclassifiedOpportunities: 0,
+    unclassifiedTruncated: false,
+  });
 }
 
 export function piFreshCapacity(): AccountCapacityDto {
@@ -1103,6 +1165,27 @@ export function piFreshCapacity(): AccountCapacityDto {
       ],
       unclassifiedOpportunities: 2,
       unclassifiedByReasonKey: { 'ea.unknown_code_77': 2 },
+      classificationVersion: 'pi-capacity-classification/1',
+      unclassified: [
+        {
+          opportunityId: 'sig:51:acct:7',
+          strategyId: 1300,
+          stage: 'Rejected',
+          reasonKey: 'ea.unknown_code_77',
+          normalisedKey: 'ea.unknown_code_77',
+          decisionAtUtc: '2026-12-15T09:00:00Z',
+          why: "key 'ea.unknown_code_77' (prefix 'ea.') is in none of the pi-capacity-classification/1 lists",
+        },
+        {
+          opportunityId: 'sig:52:acct:7',
+          strategyId: 1300,
+          stage: 'Rejected',
+          reasonKey: 'ea.unknown_code_77',
+          normalisedKey: 'ea.unknown_code_77',
+          decisionAtUtc: '2026-12-16T09:00:00Z',
+          why: "key 'ea.unknown_code_77' (prefix 'ea.') is in none of the pi-capacity-classification/1 lists",
+        },
+      ],
       unresolvedOpportunities: 1,
       units: 'shareOfRiskDemand',
       notAScore: NOT,
@@ -1112,10 +1195,200 @@ export function piFreshCapacity(): AccountCapacityDto {
       ],
     },
     notAScore: NOT,
+    unclassified: null,
+    unclassifiedOpportunities: 2,
+    unclassifiedTruncated: false,
   };
 }
 
 // ── Stress laboratory ──
+
+const STRESS_INSTRUMENT = {
+  symbol: 'EURUSD',
+  timeframe: 'H1',
+  outcomeFamily: 'strategy-backtest:H1',
+  opportunities: 12,
+};
+
+const STRESS_FRESHNESS: StressFreshnessRecord = {
+  version: 'pi-stress-freshness/1',
+  purpose: 'Development',
+  policyMode: 'Enforce',
+  enforced: true,
+  allowed: true,
+  verdict: 'DevelopmentUsed',
+  plannedTrials: 1,
+  judgedAtUtc: '2026-12-20T10:00:30Z',
+  looks: [
+    {
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      outcomeFamily: 'strategy-backtest:H1',
+      fromUtc: '2026-09-01T00:00:00Z',
+      toUtc: '2026-12-01T00:00:00Z',
+      purpose: 'Development',
+      plannedTrials: 1,
+      allowed: true,
+      verdict: 'DevelopmentUsed',
+      policyMode: 'Enforce',
+      enforced: true,
+      wouldRefuse: false,
+      refusalCode: null,
+      reason: null,
+      inheritedTrialCount: 4,
+      newlyTouchedBuckets: 0,
+      buckets: [
+        {
+          periodStartUtc: '2026-09-01T00:00:00Z',
+          outcomeFamily: 'strategy-backtest:H1',
+          state: 'DevelopmentUsed',
+          trialCount: 4,
+        },
+        {
+          periodStartUtc: '2026-10-01T00:00:00Z',
+          outcomeFamily: 'strategy-backtest:H1',
+          state: 'Untouched',
+          trialCount: 0,
+        },
+      ],
+    },
+  ],
+  reused: [],
+  refusedBy: null,
+};
+
+const STRESS_EXPOSURE: StressExposureRecord = {
+  version: 'pi-stress-exposure/1',
+  producerKind: 'PortfolioBacktest',
+  keys: ['portfolio-stress:61:EURUSD:H1'],
+  trialCount: 1,
+  trialRule: 'scenarios × alternatives besides Keep',
+  scenarios: 1,
+  alternatives: 1,
+  instruments: [STRESS_INSTRUMENT],
+  staged: true,
+  stagedCount: 1,
+  outboxIds: [8801],
+  entries: [
+    {
+      producerKey: 'portfolio-stress:61:EURUSD:H1',
+      producerKind: 'PortfolioBacktest',
+      actorKind: 'Person',
+      actorId: 'Person:1',
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      fromUtc: '2026-09-01T00:00:00Z',
+      toUtc: '2026-12-01T00:00:00Z',
+      outcomeFamily: 'strategy-backtest:H1',
+      trialCount: 1,
+      outcomesVisible: true,
+      purpose: 'Development',
+      occurredAtUtc: '2026-12-20T10:01:00Z',
+      sourceRef: 'PortfolioStressRun:61',
+      ledgerExposureId: 7001,
+      ledgerRecordedAtUtc: '2026-12-20T10:01:05Z',
+      ledgerState: 'Recorded',
+    },
+  ],
+  dropped: [],
+  note: null,
+};
+
+const FIRST_EVENT = {
+  seq: 14,
+  atUtc: '2026-10-03T08:00:00Z',
+  opportunityId: 'sig:77:acct:7',
+  memberKey: 's1300',
+  symbol: 'EURUSD',
+  detail: 'Open position count 1 reached the limit 1',
+  holders: ['s1208'],
+  openPositions: 1,
+  maxPositions: 1,
+  openRisk: null,
+  openRiskLimit: null,
+  marginUsed: null,
+  marginLimit: null,
+  equity: 10000,
+  triggeringRule: null,
+};
+
+const SLOT_COUNT = (stressed: number, unstressed: number, offered: number) => ({
+  constraint: 'MaxConcurrentPositions',
+  constraintKey: 'Capacity:MaxConcurrentPositions',
+  family: 'Capacity',
+  precedence: 5,
+  stressed,
+  unstressed,
+  change: stressed - unstressed,
+  offered,
+  unstressedOffered: offered,
+  share: stressed / offered,
+  unstressedShare: unstressed / offered,
+  firstEvent: FIRST_EVENT,
+});
+
+const STRESS_BINDING: StressScenarioBinding = {
+  ruleVersion: 'pi-stress-binding/1',
+  rule: 'the constraint that refused the most entries in the stressed path; ties → larger increase → check order → key',
+  constraint: 'MaxConcurrentPositions',
+  constraintKey: 'Capacity:MaxConcurrentPositions',
+  family: 'Capacity',
+  binds: true,
+  refusals: 15,
+  unstressedRefusals: 2,
+  offered: 24,
+  share: 0.625,
+  boundAlternatives: [1, 2],
+  firstEvent: FIRST_EVENT,
+  firstEventAlternative: 2,
+  tieBreak: null,
+  counts: [SLOT_COUNT(15, 2, 24)],
+  alternatives: [
+    {
+      ordinal: 1,
+      label: 'Keep',
+      constraint: 'MaxConcurrentPositions',
+      constraintKey: 'Capacity:MaxConcurrentPositions',
+      family: 'Capacity',
+      binds: true,
+      introducedByStress: true,
+      refusals: 8,
+      unstressedRefusals: 0,
+      offered: 12,
+      unstressedOffered: 12,
+      share: 0.667,
+      taken: 4,
+      firstEvent: FIRST_EVENT,
+      firstUnstressedEvent: null,
+      runnerUp: null,
+      tieBreak: null,
+      counts: [SLOT_COUNT(8, 0, 12)],
+      why: 'Capacity:MaxConcurrentPositions refused 8 of 12 offered entries under capacity × 0.5 (0 without the stress): slots 1 of 1 held by s1208 at the first refusal.',
+    },
+    {
+      ordinal: 2,
+      label: "Policy 'Fund the candidate'",
+      constraint: 'MaxConcurrentPositions',
+      constraintKey: 'Capacity:MaxConcurrentPositions',
+      family: 'Capacity',
+      binds: true,
+      introducedByStress: false,
+      refusals: 7,
+      unstressedRefusals: 2,
+      offered: 12,
+      unstressedOffered: 12,
+      share: 0.583,
+      taken: 3,
+      firstEvent: FIRST_EVENT,
+      firstUnstressedEvent: FIRST_EVENT,
+      runnerUp: 'Capacity:MaxOpenRisk (2)',
+      tieBreak: null,
+      counts: [SLOT_COUNT(7, 2, 12)],
+      why: 'Capacity:MaxConcurrentPositions refused 7 of 12 offered entries under capacity × 0.5 (2 without the stress); runner-up Capacity:MaxOpenRisk with 2.',
+    },
+  ],
+  why: 'Capacity:MaxConcurrentPositions binds: it refused 15 of 24 offered entries across the alternatives under capacity × 0.5 (2 without the stress).',
+};
 
 const STRESS_RESULT = {
   version: 'pi-stress/1',
@@ -1220,8 +1493,27 @@ export function piStressRun(p: Partial<PortfolioStressRunDto> = {}): PortfolioSt
     attempts: 1,
     elapsedMs: 900,
     engineVersion: 'pi-stress/1',
+    instruments: [STRESS_INSTRUMENT],
+    exposureKeys: ['portfolio-stress:61:EURUSD:H1'],
+    freshness: STRESS_FRESHNESS,
+    exposure: STRESS_EXPOSURE,
+    bindingConstraints: [
+      { ordinal: 1, scenario: 'capacity × 0.5', kind: 'ReducedCapacity', binding: STRESS_BINDING },
+    ],
     ...p,
   };
+}
+
+/** A run stored before engine 5727b9b3d: no instruments, keys, freshness, exposure or binding records. */
+export function piLegacyStressRun(): PortfolioStressRunDto {
+  return piStressRun({
+    id: 64,
+    instruments: null,
+    exposureKeys: null,
+    freshness: null,
+    exposure: null,
+    bindingConstraints: null,
+  });
 }
 
 export function piRefusedStressRun(): PortfolioStressRunDto {
@@ -1232,8 +1524,52 @@ export function piRefusedStressRun(): PortfolioStressRunDto {
     provenance: null,
     startStateDigest: null,
     trialCount: 0,
+    exposureKeys: null,
+    exposure: null,
+    bindingConstraints: null,
+    freshness: null,
     failureReason:
       'the frozen start cannot be reproduced (comparison abc123def456, now 999888777666): a stress runs only from the SAME frozen start',
+  });
+}
+
+/** Refused by the RI freshness gate: every look stored, the refused one named, with its policy mode. */
+export function piFreshnessRefusedStressRun(): PortfolioStressRunDto {
+  return piStressRun({
+    id: 65,
+    status: 'Refused',
+    result: null,
+    provenance: null,
+    trialCount: 0,
+    exposureKeys: null,
+    exposure: null,
+    bindingConstraints: null,
+    freshness: {
+      ...STRESS_FRESHNESS,
+      allowed: false,
+      verdict: 'Spent',
+      refusedBy: 'EURUSD H1',
+      looks: [
+        {
+          ...STRESS_FRESHNESS.looks[0],
+          allowed: false,
+          verdict: 'Spent',
+          wouldRefuse: true,
+          refusalCode: 'holdout.spent',
+          reason: 'the window overlaps a spent holdout',
+          buckets: [
+            {
+              periodStartUtc: '2026-11-01T00:00:00Z',
+              outcomeFamily: 'strategy-backtest:H1',
+              state: 'Spent',
+              trialCount: 12,
+            },
+          ],
+        },
+      ],
+    },
+    failureReason:
+      'freshness: holdout.spent — the window overlaps a spent holdout (EURUSD H1; policy mode Enforce)',
   });
 }
 

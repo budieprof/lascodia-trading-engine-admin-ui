@@ -19,19 +19,22 @@ import {
 } from '@features/research-studio/model/panel-state';
 
 import {
-  bindingConstraint,
+  NOT_RECORDED,
+  alternativeBinding,
   digestShort,
-  exposureKeys,
-  freshnessGate,
+  eventText,
   isStressTerminal,
+  ledgerTone,
+  ofText,
   parseStressProvenance,
   parseStressReport,
   provenanceFor,
   queuedScenarios,
   reExecutionNote,
+  scenarioBinding,
   stressStatusTone,
+  verdictTone,
 } from '../../model/pi-author';
-import { freshnessOf } from '../../model/pi-compare';
 import { money, pct, positiveId, signedMoney, utc } from '../../model/pi-logic';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiCompareApiService } from '../../services/pi-api.service';
@@ -46,12 +49,14 @@ import type {
 export const STRESS_POLL_MS = 10_000;
 
 /**
- * One stress run (FR-P16): its status and — when refused — the engine's reason VERBATIM (a start digest that no longer
- * reproduces, a freshness refusal, a comparison without a Keep); the RI freshness gate's result; the exposure-ledger
- * charge (trials = scenarios × alternatives besides Keep, one producer key per instrument); the frozen start it ran
- * from; and per scenario every alternative's baseline and stressed result with its statistic provenance, the binding
- * constraint and why it binds, rank flips against Keep, and the engine's notes — including that re-executed members
- * are stressed on their stored stream. A queued / running run refreshes itself (push, else every 10 s).
+ * One stress run (FR-P16), read from the engine's own records (engine feat/ri 5727b9b3d, "Stress runs and capacity
+ * detail"): its status and — when refused — the engine's reason VERBATIM (a start digest that no longer reproduces, a
+ * freshness refusal with its policy mode, a comparison without a Keep); the instruments of its stream; EVERY freshness
+ * verdict with its buckets; the exposure-ledger entries actually charged with their ledger state; the frozen start it
+ * ran from; and per scenario every alternative's baseline and stressed result with its statistic provenance, the
+ * engine's binding constraint (typed key, counts with denominators, first event, its own `why`), rank flips against Keep,
+ * and the engine's notes — including that re-executed members are stressed on their stored stream. Nothing is derived
+ * here: a record an older run does not carry reads "not recorded for this run". A queued / running run refreshes itself.
  */
 @Component({
   selector: 'app-pi-stress-run',
@@ -70,9 +75,14 @@ export const STRESS_POLL_MS = 10_000;
       .prov dt {
         font-weight: 600;
       }
-      .reexec {
+      .reexec,
+      .binding {
         border-left: 4px solid var(--warning, #b45309);
         padding: 6px 10px;
+        margin: 6px 0;
+      }
+      .binding {
+        border-left-color: var(--accent, #2563eb);
       }
     `,
   ],
@@ -162,6 +172,21 @@ export const STRESS_POLL_MS = 10_000;
             </dd>
             <dt>Scenarios queued</dt>
             <dd>{{ scenarioLabels() }}</dd>
+            <dt>Instruments</dt>
+            <dd data-testid="pi-sr-instruments">
+              @if (r.instruments; as ins) {
+                @for (i of ins; track i.symbol + i.timeframe) {
+                  <span class="pill"
+                    >{{ i.symbol }} {{ i.timeframe }} · {{ i.outcomeFamily }} ·
+                    {{ i.opportunities }} opportunity(ies)</span
+                  >
+                } @empty {
+                  none
+                }
+              } @else {
+                <span class="muted">{{ notRecorded }}</span>
+              }
+            </dd>
             <dt>Queued</dt>
             <dd>
               {{ utc(r.queuedAtUtc) }} by {{ r.requestedByKind }}
@@ -174,60 +199,194 @@ export const STRESS_POLL_MS = 10_000;
           </dl>
         </section>
 
-        <section class="panel" aria-labelledby="pi-sr-gate-h">
-          <h3 id="pi-sr-gate-h">Freshness gate and exposure</h3>
-          <p class="small" data-testid="pi-sr-freshness">
-            <span class="pill" [class]="'pill tone-' + gateTone()"
-              >freshness: {{ gate().state }}</span
-            >
-            @if (gate().code) {
-              <code>{{ gate().code }}</code>
+        <section class="panel" aria-labelledby="pi-sr-fresh-h" data-testid="pi-sr-freshness">
+          <h3 id="pi-sr-fresh-h">Freshness gate</h3>
+          @if (r.freshness; as f) {
+            <p class="small">
+              <span class="pill" [class]="'pill tone-' + (f.allowed ? 'ok' : 'bad')">{{
+                f.allowed ? 'allowed' : 'refused'
+              }}</span>
+              <span class="pill" [class]="'pill tone-' + vtone(f.verdict)"
+                >worst verdict: {{ f.verdict ?? '—' }}</span
+              >
+              policy mode <strong>{{ f.policyMode }}</strong>{{
+                f.enforced ? ' (enforced)' : ' (report only)'
+              }}
+              · purpose {{ f.purpose }} · {{ f.plannedTrials }} planned trial(s) · judged
+              {{ utc(f.judgedAtUtc) }} · {{ f.version }}
+              @if (f.refusedBy) {
+                · refused by <strong data-testid="pi-sr-refused-by">{{ f.refusedBy }}</strong>
+              }
+            </p>
+            @for (l of f.looks; track $index) {
+              <details
+                class="small"
+                [attr.data-testid]="'pi-sr-look-' + l.symbol + '-' + l.timeframe"
+                [open]="!l.allowed"
+              >
+                <summary>
+                  {{ l.symbol }} {{ l.timeframe }} ({{ l.outcomeFamily }}) —
+                  {{ l.allowed ? 'allowed' : 'refused' }}, verdict {{ l.verdict ?? '—' }},
+                  {{ l.policyMode
+                  }}{{ l.wouldRefuse && l.allowed ? ', would refuse under Enforce' : '' }}
+                </summary>
+                <p>
+                  {{ utc(l.fromUtc) }} → {{ utc(l.toUtc) }} · purpose {{ l.purpose }} ·
+                  {{ l.plannedTrials }} planned trial(s) · {{ l.inheritedTrialCount }} inherited ·
+                  {{ l.newlyTouchedBuckets }} newly touched bucket(s)
+                  @if (l.refusalCode) {
+                    · <code>{{ l.refusalCode }}</code>
+                  }
+                  @if (l.reason) {
+                    — {{ l.reason }}
+                  }
+                </p>
+                <div
+                  class="tbl-wrap"
+                  tabindex="0"
+                  [attr.aria-label]="'Buckets of ' + l.symbol + ' ' + l.timeframe"
+                >
+                  <table class="tbl">
+                    <caption class="sr-only">
+                      Freshness buckets of
+                      {{
+                        l.symbol
+                      }}
+                      {{
+                        l.timeframe
+                      }}
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Period start (UTC)</th>
+                        <th scope="col">Outcome family</th>
+                        <th scope="col">State</th>
+                        <th scope="col">Trials</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (b of l.buckets; track $index) {
+                        <tr>
+                          <td>{{ utc(b.periodStartUtc) }}</td>
+                          <td>{{ b.outcomeFamily }}</td>
+                          <td>
+                            <span class="pill" [class]="'pill tone-' + vtone(b.state)">{{
+                              b.state
+                            }}</span>
+                          </td>
+                          <td>{{ b.trialCount }}</td>
+                        </tr>
+                      } @empty {
+                        <tr>
+                          <td colspan="4" class="muted">No bucket recorded.</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </details>
             }
-            {{ gate().text }}
-          </p>
-          @if (instruments().length) {
-            <p class="small muted">
-              Instruments × window looked at (from the comparison):
-              {{ instrumentText()
-              }}{{
-                comparison()
-                  ? ' · ' +
-                    utc(comparison()!.windowFromUtc) +
-                    ' → ' +
-                    utc(comparison()!.windowToUtc)
-                  : ''
+            @if (f.reused.length) {
+              <p class="small muted">Reused: {{ f.reused.join(', ') }}</p>
+            }
+          } @else {
+            <p class="small muted" data-testid="pi-sr-freshness-none">
+              {{
+                terminal()
+                  ? 'Freshness verdicts: ' + notRecorded + '.'
+                  : 'Judged when the worker runs it.'
               }}
             </p>
           }
-          <div class="small" data-testid="pi-sr-exposure">
-            <strong>Exposure ledger charge:</strong>
-            @if (r.status === 'Completed') {
-              {{ r.trialCount }} trial(s) (scenarios × alternatives besides Keep), purpose
-              Development, outcomes visible — staged in the same transaction as the result, one
-              entry per instrument:
-              <ul>
-                @for (k of exposure(); track k) {
+        </section>
+
+        <section class="panel" aria-labelledby="pi-sr-exp-h" data-testid="pi-sr-exposure">
+          <h3 id="pi-sr-exp-h">Exposure ledger charge</h3>
+          @if (r.exposure; as x) {
+            <p class="small">
+              {{ x.trialCount }} trial(s) — {{ x.trialRule }} ({{ x.scenarios }} scenario(s) ×
+              {{ x.alternatives }} alternative(s)) · {{ x.producerKind }} ·
+              {{ x.staged ? x.stagedCount + ' staged' : 'not staged' }} · {{ x.version }}
+              @if (x.outboxIds.length) {
+                · outbox {{ x.outboxIds.join(', ') }}
+              }
+            </p>
+            @if (x.note) {
+              <p class="small notice notice--warn">{{ x.note }}</p>
+            }
+            <div class="tbl-wrap" tabindex="0" aria-label="Ledger entries">
+              <table class="tbl" data-testid="pi-sr-ledger">
+                <caption class="sr-only">
+                  Exposure-ledger entries charged by this run
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Producer key</th>
+                    <th scope="col">Instrument · window (UTC)</th>
+                    <th scope="col">Trials · purpose</th>
+                    <th scope="col">Ledger state</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (e of x.entries; track e.producerKey) {
+                    <tr [attr.data-testid]="'pi-sr-entry-' + e.producerKey">
+                      <td>
+                        <code>{{ e.producerKey }}</code>
+                      </td>
+                      <td>
+                        {{ e.symbol }} {{ e.timeframe }} · {{ e.outcomeFamily }} ·
+                        {{ utc(e.fromUtc) }} → {{ utc(e.toUtc) }}
+                      </td>
+                      <td>
+                        {{ e.trialCount }} · {{ e.purpose
+                        }}{{ e.outcomesVisible ? ' · outcomes visible' : '' }}
+                      </td>
+                      <td>
+                        <span class="pill" [class]="'pill tone-' + ltone(e.ledgerState)">{{
+                          e.ledgerState
+                        }}</span>
+                        @if (e.ledgerExposureId) {
+                          <span class="small">
+                            #{{ e.ledgerExposureId }} {{ utc(e.ledgerRecordedAtUtc) }}</span
+                          >
+                        }
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="4" class="muted">No entry.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (x.dropped.length) {
+              <ul class="small" data-testid="pi-sr-dropped-keys">
+                @for (d of x.dropped; track d.producerKey) {
                   <li>
-                    <code>{{ k }}</code>
-                  </li>
-                } @empty {
-                  <li class="muted">
-                    producer key
-                    <code
-                      >portfolio-stress:{{ r.id }}:{{ '{' }}SYMBOL{{ '}' }}:{{ '{' }}TF{{
-                        '}'
-                      }}</code
-                    >
-                    per instrument (the comparison's instruments could not be read)
+                    <code>{{ d.producerKey }}</code> dropped — {{ d.problem }}
                   </li>
                 }
               </ul>
-            } @else if (r.status === 'Refused' || r.status === 'Failed') {
-              none — a refused or failed run charges nothing.
-            } @else {
-              charged when it completes.
             }
-          </div>
+          } @else if (r.exposureKeys) {
+            <ul class="small">
+              @for (k of r.exposureKeys; track k) {
+                <li>
+                  <code>{{ k }}</code>
+                </li>
+              }
+            </ul>
+            <p class="small muted">Ledger entries: {{ notRecorded }}.</p>
+          } @else if (r.status === 'Refused' || r.status === 'Failed') {
+            <p class="small">None — a refused or failed run is charged nothing.</p>
+          } @else if (!terminal()) {
+            <p class="small muted">Charged when it completes.</p>
+          } @else {
+            <p class="small muted" data-testid="pi-sr-exposure-none">
+              Exposure entries: {{ notRecorded }}.
+            </p>
+          }
         </section>
 
         @if (report(); as rep) {
@@ -246,13 +405,14 @@ export const STRESS_POLL_MS = 10_000;
             </li>
           </ul>
 
-          @for (s of rep.scenarios ?? []; track $index) {
+          @for (s of rep.scenarios ?? []; track $index; let si = $index) {
+            @let sb = binding(si, s);
             <section
               class="scenario"
-              [attr.aria-labelledby]="'pi-sr-s-' + $index"
+              [attr.aria-labelledby]="'pi-sr-s-' + si"
               [attr.data-testid]="'pi-sr-scenario-' + s.kind"
             >
-              <h3 [id]="'pi-sr-s-' + $index">{{ s.scenario }}</h3>
+              <h3 [id]="'pi-sr-s-' + si">{{ s.scenario }}</h3>
               <ul class="small">
                 @for (n of s.notes ?? []; track $index) {
                   <li>{{ n }}</li>
@@ -271,6 +431,76 @@ export const STRESS_POLL_MS = 10_000;
                   </p>
                 </details>
               }
+
+              <div class="binding small" [attr.data-testid]="'pi-sr-sbinding-' + s.kind">
+                @if (sb) {
+                  <p>
+                    <strong>Binding constraint:</strong>
+                    @if (sb.binds) {
+                      <code>{{ sb.constraintKey ?? sb.constraint }}</code> ({{ sb.family }}) —
+                      {{ of(sb.refusals, sb.offered, sb.share) }} offered entries refused ({{
+                        sb.unstressedRefusals
+                      }}
+                      without the stress)
+                    } @else {
+                      none — nothing was refused
+                    }
+                  </p>
+                  <p>{{ sb.why }}</p>
+                  @if (event(sb.firstEvent); as fe) {
+                    <p>
+                      First event{{
+                        sb.firstEventAlternative
+                          ? ' (alternative ' + sb.firstEventAlternative + ')'
+                          : ''
+                      }}: {{ utc(sb.firstEvent!.atUtc) }} · {{ fe }}
+                    </p>
+                  }
+                  @if (sb.tieBreak) {
+                    <p class="muted">Tie broken by {{ sb.tieBreak }}.</p>
+                  }
+                  @if (sb.counts.length) {
+                    <div
+                      class="tbl-wrap"
+                      tabindex="0"
+                      [attr.aria-label]="s.scenario + ' refusal counts'"
+                    >
+                      <table class="tbl" [attr.data-testid]="'pi-sr-counts-' + s.kind">
+                        <caption class="sr-only">
+                          Refusals by constraint, stressed and unstressed, with their denominators
+                        </caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">Constraint</th>
+                            <th scope="col">Stressed</th>
+                            <th scope="col">Unstressed</th>
+                            <th scope="col">Change</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (c of sb.counts; track c.constraintKey) {
+                            <tr>
+                              <td>
+                                <code>{{ c.constraintKey }}</code>
+                                <span class="muted">{{ c.family }}</span>
+                              </td>
+                              <td>{{ of(c.stressed, c.offered, c.share) }}</td>
+                              <td>
+                                {{ of(c.unstressed, c.unstressedOffered, c.unstressedShare) }}
+                              </td>
+                              <td>{{ c.change > 0 ? '+' : '' }}{{ c.change }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  }
+                  <p class="muted">{{ sb.ruleVersion }}: {{ sb.rule }}</p>
+                } @else {
+                  <p class="muted">Binding constraint: {{ notRecorded }}.</p>
+                }
+              </div>
+
               @if (s.rankFlips?.length) {
                 <p class="notice notice--warn small" data-testid="pi-sr-flips">
                   <span>Rank flips against Keep: {{ s.rankFlips!.join('; ') }}</span>
@@ -299,6 +529,7 @@ export const STRESS_POLL_MS = 10_000;
                   </thead>
                   <tbody>
                     @for (a of s.alternatives ?? []; track a.ordinal) {
+                      @let ab = altBinding(sb, a.ordinal);
                       <tr [attr.data-testid]="'pi-sr-alt-' + s.kind + '-' + a.ordinal">
                         <th scope="row">
                           {{ a.label }} <span class="small muted">{{ a.role }}</span>
@@ -343,15 +574,35 @@ export const STRESS_POLL_MS = 10_000;
                         <td>{{ pct(a.baselineDrawdownPct) }} → {{ pct(a.stressedDrawdownPct) }}</td>
                         <td>{{ a.taken ?? '—' }} / {{ a.refused ?? '—' }}</td>
                         <td [attr.data-testid]="'pi-sr-binding-' + s.kind + '-' + a.ordinal">
-                          @if (binding(a); as b) {
-                            <code>{{ b.key }}</code>
-                            <div class="small">
-                              Binds because {{ b.why }}: it refused {{ b.refused }} of
-                              {{ b.ofEntries }} entr(ies) ({{ pct(b.share * 100, 0) }}) under this
-                              scenario.
-                            </div>
+                          @if (ab) {
+                            @if (ab.binds) {
+                              <code>{{ ab.constraintKey ?? ab.constraint }}</code>
+                              @if (ab.introducedByStress) {
+                                <span class="pill tone-warn">introduced by the stress</span>
+                              }
+                              <div class="small">
+                                {{ of(ab.refusals, ab.offered, ab.share) }} refused ({{
+                                  ab.unstressedRefusals
+                                }}
+                                of {{ ab.unstressedOffered }} without the stress)
+                              </div>
+                            } @else {
+                              <span class="small muted">none — nothing refused</span>
+                            }
+                            <div class="small">{{ ab.why }}</div>
+                            @if (event(ab.firstEvent); as fe) {
+                              <div class="small muted">
+                                First: {{ utc(ab.firstEvent!.atUtc) }} · {{ fe }}
+                              </div>
+                            }
+                            @if (ab.runnerUp) {
+                              <div class="small muted">
+                                Runner-up: {{ ab.runnerUp
+                                }}{{ ab.tieBreak ? ' (tie broken by ' + ab.tieBreak + ')' : '' }}
+                              </div>
+                            }
                           } @else {
-                            <span class="small muted">no entry refused — nothing binds</span>
+                            <span class="small muted">{{ notRecorded }}</span>
                           }
                         </td>
                         <td class="small">
@@ -405,6 +656,12 @@ export class PiStressRunPageComponent implements OnInit {
   readonly pct = pct;
   readonly short = digestShort;
   readonly tone = stressStatusTone;
+  readonly ltone = ledgerTone;
+  readonly vtone = verdictTone;
+  readonly of = ofText;
+  readonly event = eventText;
+  readonly altBinding = alternativeBinding;
+  readonly notRecorded = NOT_RECORDED;
   raw = '';
   id: number | null = null;
 
@@ -421,33 +678,6 @@ export class PiStressRunPageComponent implements OnInit {
   readonly report = computed(() => parseStressReport(this.run()?.result));
   readonly provenance = computed(() => parseStressProvenance(this.run()?.provenance));
   readonly reExec = computed(() => reExecutionNote(this.report()));
-  readonly gate = computed(() => freshnessGate(this.run()!));
-  readonly gateTone = computed(() => {
-    const s = this.gate().state;
-    return s === 'passed' ? 'ok' : s === 'refused' ? 'bad' : 'muted';
-  });
-  readonly instruments = computed(() => {
-    const c = this.comparison();
-    const looks = c ? (freshnessOf(c)?.looks ?? []) : [];
-    const seen = new Set<string>();
-    const out: { symbol: string; timeframe: string }[] = [];
-    for (const l of looks) {
-      if (!l.symbol || !l.timeframe) continue;
-      const k = `${l.symbol.toUpperCase()}:${l.timeframe}`;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      out.push({ symbol: l.symbol, timeframe: l.timeframe });
-    }
-    return out;
-  });
-  readonly instrumentText = computed(() =>
-    this.instruments()
-      .map((i) => `${i.symbol} ${i.timeframe}`)
-      .join(', '),
-  );
-  readonly exposure = computed(() =>
-    this.run() ? exposureKeys(this.run()!.id, this.instruments()) : [],
-  );
   readonly scenarioLabels = computed(() => {
     const r = this.run();
     return r
@@ -456,10 +686,7 @@ export class PiStressRunPageComponent implements OnInit {
           .join(', ') || '—'
       : '—';
   });
-  readonly currency = computed(() => {
-    const p = this.provenance()[0]?.provenance?.currency;
-    return p ?? null;
-  });
+  readonly currency = computed(() => this.provenance()[0]?.provenance?.currency ?? null);
 
   private timer: ReturnType<typeof setTimeout> | null = null;
   private comparisonFor: number | null = null;
@@ -480,8 +707,8 @@ export class PiStressRunPageComponent implements OnInit {
     this.destroyRef.onDestroy(() => this.clearTimer());
   }
 
-  binding(a: StressAlternativeResultPayload) {
-    return bindingConstraint(a);
+  binding(index: number, s: StressScenarioResultPayload) {
+    return scenarioBinding(this.run(), index, s);
   }
 
   prov(s: StressScenarioResultPayload, a: StressAlternativeResultPayload) {
@@ -508,6 +735,7 @@ export class PiStressRunPageComponent implements OnInit {
     });
   }
 
+  /** Only for the "same frozen start as the comparison" check (both digests are the engine's). */
   private loadComparison(id: number): void {
     this.comparisonFor = id;
     this.compareApi.get(id).subscribe({

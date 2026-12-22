@@ -17,6 +17,9 @@ import {
   piPolicy,
   piPolicyDiff,
   piPolicyListRow,
+  piFreshnessRefusedStressRun,
+  piLegacyCapacity,
+  piLegacyStressRun,
   piRefusedStressRun,
   piReproduction,
   piRevisions,
@@ -154,9 +157,23 @@ function answer(c: Call, a: AuthorEngine['author']): Reply | undefined {
   if (method === 'GET' && path === '/accounts/7/capacity')
     return { json: ok(c.query.get('fresh') ? piFreshCapacity() : piCapacity()) };
   if (method === 'GET' && path === '/stress-runs/list')
-    return { json: ok(paged([piStressRun(), piRefusedStressRun()])) };
+    return {
+      json: ok(
+        paged([
+          piStressRun(),
+          piRefusedStressRun(),
+          piLegacyStressRun(),
+          piFreshnessRefusedStressRun(),
+        ]),
+      ),
+    };
   if (method === 'GET' && path === '/stress-runs/61') return { json: ok(piStressRun()) };
   if (method === 'GET' && path === '/stress-runs/62') return { json: ok(piRefusedStressRun()) };
+  if (method === 'GET' && path === '/stress-runs/64') return { json: ok(piLegacyStressRun()) };
+  if (method === 'GET' && path === '/stress-runs/65')
+    return { json: ok(piFreshnessRefusedStressRun()) };
+  if (method === 'GET' && path === '/accounts/8/capacity')
+    return { json: ok({ ...piLegacyCapacity(), tradingAccountId: 8 }) };
   if (method === 'POST' && path === '/stress-runs') {
     if (Number(body?.['comparisonId']) === 93)
       return {

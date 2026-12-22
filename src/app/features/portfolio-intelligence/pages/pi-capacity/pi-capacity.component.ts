@@ -89,8 +89,14 @@ import type { AccountCapacityDto, CapacityReserveReason } from '../../types/pi-a
           Computed now, not stored — {{ utc(rep.windowFromUtc) }} → {{ utc(rep.windowToUtc) }}:
           {{ rep.opportunities }} resolved opportunity(ies) of risk demand (each = 1),
           {{ rep.unresolvedOpportunities }} unresolved.
-        } @else if (d.stored) {
-          Stored by the dependency worker, computed {{ utc(d.computedAtUtc) }}.
+        } @else if (d.stored || d.analysis) {
+          Stored by the dependency worker, computed
+          {{ utc(d.analysis?.computedAtUtc ?? d.computedAtUtc) }}
+          @if (d.analysis; as an) {
+            — {{ utc(an.windowFromUtc) }} → {{ utc(an.windowToUtc) }}:
+            {{ an.opportunities }} resolved opportunity(ies) of risk demand (each = 1),
+            {{ an.unresolvedOpportunities }} unresolved.
+          }
         } @else {
           No reserves are stored for this account yet — the worker computes them on its own;
           “Analyse now” shows a read-only result.
@@ -179,25 +185,67 @@ import type { AccountCapacityDto, CapacityReserveReason } from '../../types/pi-a
           data-testid="pi-cap-unclassified"
         >
           <h4 id="pi-cap-unclassified-h">Unclassifiable refusals</h4>
-          @if (v.unclassifiedTotal === null) {
-            <p class="small muted">
-              The stored set keeps the five reasons only; “Analyse now” lists the refusals the
-              engine could not classify.
+          @if (!v.unclassifiedRecorded) {
+            <p class="small muted" data-testid="pi-cap-unclassified-none">
+              Unclassified refusals: not recorded for this set (stored before the engine kept them).
+              The next computation stores them; “Analyse now” lists them read-only.
             </p>
-          } @else if (v.unclassified.length === 0) {
+          } @else if (v.unclassifiedTotal === 0) {
             <p class="small">None: every refusal in the window had a classifiable reason key.</p>
           } @else {
             <p class="small">
               {{ v.unclassifiedTotal }} refusal(s) without a classifiable reason — listed, never
-              assigned a reason:
-            </p>
-            <ul class="small">
-              @for (u of v.unclassified; track u.key) {
-                <li>
-                  <code>{{ u.key }}</code> × {{ u.count }}
-                </li>
+              assigned a reason{{
+                v.classificationVersion ? ' (' + v.classificationVersion + ')' : ''
+              }}:
+              @for (k of v.unclassifiedByKey; track k.key) {
+                <code>{{ k.key }}</code> × {{ k.count }}{{ $last ? '' : ', ' }}
               }
-            </ul>
+            </p>
+            @if (v.unclassifiedTruncated) {
+              <p class="small notice notice--warn" data-testid="pi-cap-unclassified-truncated">
+                The engine lists the first {{ v.unclassified.length }} of {{ v.unclassifiedTotal }};
+                the counts are complete.
+              </p>
+            }
+            <div class="tbl-wrap" tabindex="0" aria-label="Unclassified refusals">
+              <table class="tbl" data-testid="pi-cap-unclassified-table">
+                <caption class="sr-only">
+                  Refusals the engine could not classify, with why
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Opportunity</th>
+                    <th scope="col">Strategy · stage</th>
+                    <th scope="col">Reason key</th>
+                    <th scope="col">Decision (UTC)</th>
+                    <th scope="col">Why unclassified</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (u of v.unclassified; track u.opportunityId) {
+                    <tr [attr.data-testid]="'pi-cap-unclassified-' + u.opportunityId">
+                      <td>
+                        <code>{{ u.opportunityId }}</code>
+                      </td>
+                      <td>
+                        {{ u.strategyId ? 'Strategy #' + u.strategyId : '—' }} · {{ u.stage }}
+                      </td>
+                      <td>
+                        <code>{{ u.reasonKey ?? 'none' }}</code>
+                        @if (u.normalisedKey && u.normalisedKey !== u.reasonKey) {
+                          <span class="muted">
+                            → <code>{{ u.normalisedKey }}</code></span
+                          >
+                        }
+                      </td>
+                      <td>{{ utc(u.decisionAtUtc) }}</td>
+                      <td class="small">{{ u.why }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           }
         </section>
         @if (v.notes.length) {

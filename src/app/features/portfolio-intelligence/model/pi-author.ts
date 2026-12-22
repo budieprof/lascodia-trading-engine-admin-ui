@@ -38,9 +38,13 @@ import type {
   StrategyGroupKind,
   StressAlternativeResultPayload,
   StressProvenancePayload,
+  StressAlternativeBinding,
+  StressBindingEvent,
   StressReportPayload,
   StressScenario,
+  StressScenarioBinding,
   StressScenarioResultPayload,
+  UnclassifiedRefusal,
 } from '../types/pi-author.types';
 import { CAPACITY_REASONS, STRESS_SCENARIO_KINDS } from '../types/pi-author.types';
 
@@ -715,87 +719,79 @@ export function queuedScenarios(run: PortfolioStressRunDto): StressScenario[] {
   return Array.isArray(s) ? (s.filter(isObj) as unknown as StressScenario[]) : [];
 }
 
-/** Why a binding constraint binds (the engine's constraint keys, `ReplayDecision.BindingConstraint`). */
-export const CONSTRAINT_WHY: Record<string, string> = {
-  'Capacity:MaxConcurrentPositions': 'every position slot was taken (caps.maxConcurrentPositions)',
-  'Capacity:MaxPositionsPerSymbol':
-    'the symbol already held its maximum positions (caps.maxPositionsPerSymbol)',
-  'Capacity:MaxOpenRisk': 'the open-risk budget was used up (caps.maxOpenRiskPct)',
-  'Capacity:Margin': 'the entry would have exceeded the margin limit (caps.maxMarginUsePct)',
-  'Exposure:CurrencyRule': 'the account’s live currency-exposure rule refused it',
-  'Sizing:BelowMinLot': 'the allocated size rounded below the broker’s minimum lot',
-  'Sizing:Weight': 'the member’s weight is zero',
-  'Information:InputUnavailableAtDecision':
-    'the ranking input was not known at the decision (information guard)',
-  'AccountRule:TradingWindow': 'the entry fell outside the account rule’s trading window',
-  'AccountRule:Breached': 'an account loss rule was breached, so entries stopped',
-  'Rule:NewsBlackout': 'a news blackout rule refused it',
-  'Broker:Constraint': 'a broker constraint refused it',
-  'Emulator:Other': 'the emulator refused it for another reason',
-};
+/** Words shown when an older run (before engine 5727b9b3d) carries no stored record. Never a guess in its place. */
+export const NOT_RECORDED = 'not recorded for this run';
 
-export interface BindingConstraint {
-  key: string;
-  refused: number;
-  ofEntries: number;
-  share: number;
-  why: string;
-}
-
-/** The constraint that refused the most entries of this alternative under the scenario (ties by key), with why. */
-export function bindingConstraint(a: StressAlternativeResultPayload): BindingConstraint | null {
-  const by = numRecord(a.refusalsByConstraint);
-  const entries = Object.entries(by)
-    .filter(([, n]) => n > 0)
-    .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
-  if (!entries.length) return null;
-  const [key, refused] = entries[0];
-  const ofEntries = (a.taken ?? 0) + (a.refused ?? 0);
-  return {
-    key,
-    refused,
-    ofEntries,
-    share: ofEntries > 0 ? refused / ofEntries : 0,
-    why: CONSTRAINT_WHY[key] ?? 'the engine named this constraint (no description in this console)',
-  };
-}
-
-export interface FreshnessGate {
-  state: 'passed' | 'refused' | 'pending' | 'notReached';
-  text: string;
-  code: string | null;
-}
-
-/** The RI freshness gate's result for a run: a completed run passed it for every instrument; a refusal is verbatim. */
-export function freshnessGate(run: PortfolioStressRunDto): FreshnessGate {
-  const reason = run.failureReason ?? '';
-  if (run.status === 'Refused' && reason.startsWith('freshness:')) {
-    const m = /^freshness:\s*([^\s—]+)/.exec(reason);
-    return { state: 'refused', text: reason, code: m ? m[1] : null };
+/**
+ * The engine's binding constraint of scenario `index` (0-based, in `result.scenarios` order): `bindingConstraints[]`
+ * (ordinal = index + 1, else the same scenario label), else the result's own `scenarios[].binding`; null when the run
+ * recorded none. The console never computes one.
+ */
+export function scenarioBinding(
+  run: Pick<PortfolioStressRunDto, 'bindingConstraints'> | null,
+  index: number,
+  s: StressScenarioResultPayload,
+): StressScenarioBinding | null {
+  const entries = run?.bindingConstraints ?? null;
+  if (entries?.length) {
+    const hit =
+      entries.find((e) => e.ordinal === index + 1 && (!e.scenario || e.scenario === s.scenario)) ??
+      entries.find((e) => e.scenario === s.scenario);
+    if (hit?.binding) return hit.binding;
   }
-  if (run.status === 'Completed')
-    return {
-      state: 'passed',
-      text: 'Allowed for every instrument × window of the comparison (a refusal would have stopped the run before any number).',
-      code: null,
-    };
-  if (run.status === 'Queued' || run.status === 'Running')
-    return { state: 'pending', text: 'Asked when the worker runs it.', code: null };
-  return {
-    state: 'notReached',
-    text: 'Not reached: the run stopped before the freshness look.',
-    code: null,
-  };
+  return s.binding ?? null;
 }
 
-/** The exposure-ledger producer keys a completed run staged (`portfolio-stress:{id}:{SYMBOL}:{TF}`), from its instruments. */
-export function exposureKeys(
-  runId: number,
-  instruments: readonly { symbol: string; timeframe: string }[],
-): string[] {
-  return instruments.map(
-    (i) => `portfolio-stress:${runId}:${i.symbol.toUpperCase()}:${i.timeframe}`,
-  );
+/** One alternative's binding constraint inside a scenario's binding (by ordinal), or null. */
+export function alternativeBinding(
+  b: StressScenarioBinding | null,
+  ordinal: number,
+): StressAlternativeBinding | null {
+  return b?.alternatives?.find((a) => a.ordinal === ordinal) ?? null;
+}
+
+/** "7 of 12" with the share, from the engine's own counts and denominator. */
+export function ofText(n: number, offered: number, share: number | null | undefined): string {
+  const pctText =
+    typeof share === 'number' && Number.isFinite(share) ? ` (${(share * 100).toFixed(0)} %)` : '';
+  return `${n} of ${offered}${pctText}`;
+}
+
+/** The first binding event in one line (what was refused, when, and the capacity it met). */
+export function eventText(e: StressBindingEvent | null | undefined): string | null {
+  if (!e) return null;
+  const parts = [`#${e.seq ?? '—'} ${e.opportunityId}`];
+  if (e.memberKey) parts.push(e.memberKey);
+  if (e.symbol) parts.push(e.symbol);
+  if (e.openPositions !== null && e.maxPositions !== null)
+    parts.push(`slots ${e.openPositions} of ${e.maxPositions}`);
+  if (e.openRisk !== null && e.openRiskLimit !== null)
+    parts.push(`open risk ${e.openRisk} of ${e.openRiskLimit}`);
+  if (e.marginUsed !== null && e.marginLimit !== null)
+    parts.push(`margin ${e.marginUsed} of ${e.marginLimit}`);
+  if (e.holders?.length) parts.push(`held by ${e.holders.join(', ')}`);
+  if (e.triggeringRule) parts.push(`rule ${e.triggeringRule}`);
+  return parts.join(' · ') + (e.detail ? ` — ${e.detail}` : '');
+}
+
+export function ledgerTone(state: string): 'ok' | 'warn' | 'bad' | 'muted' {
+  return state === 'Recorded'
+    ? 'ok'
+    : state === 'Pending'
+      ? 'warn'
+      : state === 'NotStaged'
+        ? 'bad'
+        : 'muted';
+}
+
+export function verdictTone(v: string | null | undefined): 'ok' | 'warn' | 'bad' | 'muted' {
+  return v === 'Untouched'
+    ? 'ok'
+    : v === 'DevelopmentUsed'
+      ? 'warn'
+      : v === 'Spent'
+        ? 'bad'
+        : 'muted';
 }
 
 /** The report's note that re-executed members are stressed on their stored stream (the engine's own words), if any. */
@@ -1000,9 +996,15 @@ export interface CapacityView {
   byReason: { reason: CapacityReserveReason; reserves: ReserveView[] }[];
   /** Reasons the console does not know (an engine addition) — listed, never folded into one of the five. */
   otherReasons: ReserveView[];
-  unclassified: { key: string; count: number }[];
+  /** False = the read carries no stored record of them (a set stored before the analysis header): "not recorded". */
+  unclassifiedRecorded: boolean;
+  unclassified: UnclassifiedRefusal[];
+  /** Refusal keys with their counts (complete even when the list is truncated). */
+  unclassifiedByKey: { key: string; count: number }[];
   unclassifiedTotal: number | null;
+  unclassifiedTruncated: boolean;
   unresolved: number | null;
+  classificationVersion: string | null;
   notes: string[];
   notAScore: string;
 }
@@ -1054,20 +1056,34 @@ export function capacityView(
         };
       });
   const known = new Set<string>(CAPACITY_REASONS);
+  // Recorded = the fresh report's list, or a stored read WITH its analysis header (engine 5727b9b3d).
+  const recorded = dto.report
+    ? Array.isArray(dto.report.unclassified) || Array.isArray(dto.unclassified)
+    : !!dto.analysis && Array.isArray(dto.unclassified);
+  const byKey = dto.report?.unclassifiedByReasonKey ?? dto.analysis?.unclassifiedByReasonKey ?? {};
   return {
     byReason: CAPACITY_REASONS.map((reason) => ({
       reason,
       reserves: rows.filter((r) => r.reason === reason),
     })),
     otherReasons: rows.filter((r) => !known.has(r.reason)),
-    unclassified: dto.report
-      ? Object.entries(numRecord(dto.report.unclassifiedByReasonKey))
-          .map(([key, count]) => ({ key, count }))
-          .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
-      : [],
-    unclassifiedTotal: dto.report ? dto.report.unclassifiedOpportunities : null,
-    unresolved: dto.report ? dto.report.unresolvedOpportunities : null,
-    notes: dto.report?.notes ?? [],
+    unclassifiedRecorded: recorded,
+    unclassified: recorded ? (dto.unclassified ?? dto.report?.unclassified ?? []) : [],
+    unclassifiedByKey: Object.entries(numRecord(byKey))
+      .map(([key, count]) => ({ key, count }))
+      .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key)),
+    unclassifiedTotal: recorded
+      ? (dto.unclassifiedOpportunities ??
+        dto.analysis?.unclassifiedOpportunities ??
+        dto.report?.unclassifiedOpportunities ??
+        null)
+      : null,
+    unclassifiedTruncated: !!(dto.unclassifiedTruncated ?? dto.analysis?.unclassifiedTruncated),
+    unresolved:
+      dto.report?.unresolvedOpportunities ?? dto.analysis?.unresolvedOpportunities ?? null,
+    classificationVersion:
+      dto.report?.classificationVersion ?? dto.analysis?.classificationVersion ?? null,
+    notes: dto.report?.notes ?? dto.analysis?.notes ?? [],
     notAScore: dto.notAScore || dto.report?.notAScore || '',
   };
 }
