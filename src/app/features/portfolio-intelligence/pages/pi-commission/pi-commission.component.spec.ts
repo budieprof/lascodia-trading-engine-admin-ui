@@ -1,0 +1,90 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+
+import { resolveJitResources } from '@shared/testing/jit-resources';
+
+import { PiCommissionPageComponent } from './pi-commission.component';
+import { PI_URL, ok, paged } from '../../testing/pi-fixtures';
+import { piCommission, piProposal } from '../../testing/pi-investigate-fixtures';
+import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
+
+const RI_URL = 'http://test/api/v1/lascodia-trading-engine/research-intelligence';
+
+describe('PiCommissionPageComponent', () => {
+  beforeAll(async () => resolveJitResources());
+  let s: PiSetup<PiCommissionPageComponent> | null = null;
+  afterEach(() => {
+    teardown(s);
+    s = null;
+  });
+
+  function open(permissions: string[], c = piCommission()) {
+    s = setupPi(PiCommissionPageComponent, { permissions, params: { id: String(c.id) } });
+    s.http.expectOne(`${PI_URL}/commissions/${c.id}`).flush(ok(c));
+    return s;
+  }
+
+  it('the bounded question: rivals, alternatives with Keep and the reduce-only control, test, stopping rule, return, forecast', async () => {
+    const t = open(['portfolio.read']);
+    await t.render();
+    t.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/proposals/list`))
+      .flush(ok(paged([piProposal()])));
+    await t.render();
+    expect(t.q('pi-cm-question')!.textContent).toContain('strategy 1300');
+    expect(t.q('pi-cm-outcome')!.textContent).toContain('Commissioned');
+    expect(t.q('pi-cm-alt-keep')!.textContent).toContain('Keep (the incumbent)');
+    expect(t.q('pi-cm-alt-reduce')!.textContent).toContain('Reduce-only control');
+    expect(t.q('pi-cm-rivals')!.textContent).toContain('minimum lot rounding');
+    expect(t.q('pi-cm-first-test')!.textContent).toContain('0 new freshness bucket(s)');
+    expect(t.q('pi-cm-stopping-rule')!.textContent).toContain('at most 3 iteration(s)');
+    expect(t.q('pi-cm-forecast')!.textContent).toContain('decision value 0.42');
+    expect(t.q('pi-cm-ri10')!.textContent).toContain('RI-10');
+    expect(t.q('pi-cm-comparison-link')!.textContent).toContain('#95');
+    expect(t.q('pi-cm-applied')!.textContent).toContain('applied: false');
+    expect(t.q('pi-cm-investigation-link')).not.toBeNull();
+    // Without intel.read the decision rule is linked, not fetched.
+    expect(t.q('pi-cm-decision-rule')!.textContent).toContain('needs intel.read');
+    expect(t.q('pi-cm-proposals')!.textContent).toContain('Held');
+  });
+
+  it('with intel.read the pre-registered decision rule is read from the RI question', async () => {
+    const t = open(['portfolio.read', 'intel.read']);
+    await t.render();
+    t.http.expectOne((r) => r.url.startsWith(`${PI_URL}/proposals/list`)).flush(ok(paged([])));
+    t.http.expectOne(`${RI_URL}/questions/701`).flush(
+      ok({
+        id: 701,
+        decision: 'Fund strategy 1300 more, or keep the incumbent',
+        decisionRule: {
+          criteria: [{ label: 'incrementalNetPctOfEquity', op: '>=', threshold: 0.5 }],
+          combine: 'all',
+          declaredBeforeResults: true,
+        },
+        decisionRuleDeclaredAtUtc: '2026-12-20T09:00:00Z',
+      }),
+    );
+    await t.render();
+    expect(t.q('pi-cm-decision-rule')!.textContent).toContain('incrementalNetPctOfEquity >= 0.5');
+    expect(t.q('pi-cm-decision-rule')!.textContent).toContain('declared before results');
+  });
+
+  it('a refused duplicate names no research it did not commission', async () => {
+    const t = open(
+      ['portfolio.read'],
+      piCommission({
+        status: 'RefusedDuplicate',
+        researchQuestionId: null,
+        investigationId: null,
+        findingId: null,
+        duplicateOfInvestigationId: 790,
+        returnVerdict: null,
+        returnComparisonId: null,
+      }),
+    );
+    await t.render();
+    t.http.expectOne((r) => r.url.startsWith(`${PI_URL}/proposals/list`)).flush(ok(paged([])));
+    await t.render();
+    expect(t.q('pi-cm-outcome')!.textContent).toContain('Duplicate refused');
+    expect(t.q('pi-cm-links')!.textContent).toContain('duplicate of');
+  });
+});

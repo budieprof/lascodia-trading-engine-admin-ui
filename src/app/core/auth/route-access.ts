@@ -134,6 +134,15 @@ export const ROUTE_ACCESS = {
   'portfolio-intelligence/policies': rule(P.PortfolioRead),
   'portfolio-intelligence/policies/new': rule(P.PortfolioManage),
   'portfolio-intelligence/stress-runs': rule(P.PortfolioRead),
+  // PI-4 Investigate (engine PortfolioCommissionController, feat/pi4 2be6cf64b): every GET is portfolio.read; commissioning
+  // (portfolio.manage) and a benchmark run (portfolio.admin) are gated in the pages.
+  'portfolio-intelligence/observations': rule(P.PortfolioRead),
+  'portfolio-intelligence/commissions': rule(P.PortfolioRead),
+  'portfolio-intelligence/proposals': rule(P.PortfolioRead),
+  'portfolio-intelligence/benchmark': rule(P.PortfolioRead),
+  // SMX SX-1 discovery queues (engine StrategyIntelligenceController, feat/sx1 83b3a22ae): every GET smx.read; regenerating
+  // a monthly report smx.admin (gated in the page). The split is edited on the RI programmes page (intel.mandate).
+  'strategy-intelligence/discovery': rule(P.SmxRead),
   'pine-screener': rule(P.AccessAnalyst),
   'strategy-ensemble': rule(P.StrategiesRead),
   'strategy-portfolio': rule(P.AccessOperator),

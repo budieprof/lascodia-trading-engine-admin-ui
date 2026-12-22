@@ -1,0 +1,108 @@
+import { Injectable, inject } from '@angular/core';
+import type { Observable } from 'rxjs';
+
+import { ApiService } from '@core/api/api.service';
+import type { PagedData, ResponseData } from '@core/api/api.types';
+
+import type {
+  CommissionListQuery,
+  CommissionOutcome,
+  CommissionRequest,
+  ObservationQuery,
+  PortfolioBenchmarkRunDto,
+  PortfolioBenchmarkSuiteDto,
+  PortfolioCommissionDto,
+  PortfolioObservationDto,
+  PortfolioProposalDto,
+  ProposalListQuery,
+  QueueBenchmarkRunRequest,
+} from '../types/pi-investigate.types';
+import { PI_BASE, piQuery } from './pi-api.service';
+
+const SILENT = { silent: true } as const;
+
+/**
+ * PI-4 "Investigate" (engine `PortfolioCommissionController`, feat/pi4 2be6cf64b). Reads `portfolio.read`; commissioning
+ * an observation `portfolio.manage`; queueing a benchmark run `portfolio.admin` (it may spend model budget). Silent: the
+ * page shows the engine's words in place. A plain 404 (an engine without PI-4) is "not available yet".
+ */
+@Injectable({ providedIn: 'root' })
+export class PiInvestigateApiService {
+  private readonly api = inject(ApiService);
+
+  observations(q: ObservationQuery = {}): Observable<ResponseData<PortfolioObservationDto[]>> {
+    return this.api.get(
+      `${PI_BASE}/observations` +
+        piQuery({
+          tradingAccountId: q.tradingAccountId,
+          portfolioBacktestRunId: q.portfolioBacktestRunId,
+        }),
+      SILENT,
+    );
+  }
+
+  commission(body: CommissionRequest): Observable<ResponseData<CommissionOutcome>> {
+    return this.api.post(`${PI_BASE}/commissions`, body, SILENT);
+  }
+
+  commissions(
+    q: CommissionListQuery = {},
+  ): Observable<ResponseData<PagedData<PortfolioCommissionDto>>> {
+    return this.api.get(
+      `${PI_BASE}/commissions/list` +
+        piQuery({
+          accountId: q.accountId,
+          status: q.status,
+          kind: q.kind,
+          currentPage: q.currentPage,
+          itemCountPerPage: q.itemCountPerPage,
+        }),
+      SILENT,
+    );
+  }
+
+  commissionDetail(id: number): Observable<ResponseData<PortfolioCommissionDto>> {
+    return this.api.get(`${PI_BASE}/commissions/${id}`, SILENT);
+  }
+
+  proposals(q: ProposalListQuery = {}): Observable<ResponseData<PagedData<PortfolioProposalDto>>> {
+    return this.api.get(
+      `${PI_BASE}/proposals/list` +
+        piQuery({
+          comparisonId: q.comparisonId,
+          investigationId: q.investigationId,
+          commissionId: q.commissionId,
+          status: q.status,
+          currentPage: q.currentPage,
+          itemCountPerPage: q.itemCountPerPage,
+        }),
+      SILENT,
+    );
+  }
+
+  proposal(id: number): Observable<ResponseData<PortfolioProposalDto>> {
+    return this.api.get(`${PI_BASE}/proposals/${id}`, SILENT);
+  }
+
+  suite(): Observable<ResponseData<PortfolioBenchmarkSuiteDto>> {
+    return this.api.get(`${PI_BASE}/benchmark/suite`, SILENT);
+  }
+
+  runs(
+    currentPage = 1,
+    itemCountPerPage = 20,
+  ): Observable<ResponseData<PagedData<PortfolioBenchmarkRunDto>>> {
+    return this.api.get(
+      `${PI_BASE}/benchmark/runs` + piQuery({ currentPage, itemCountPerPage }),
+      SILENT,
+    );
+  }
+
+  run(id: number): Observable<ResponseData<PortfolioBenchmarkRunDto>> {
+    return this.api.get(`${PI_BASE}/benchmark/runs/${id}`, SILENT);
+  }
+
+  queueRun(body: QueueBenchmarkRunRequest): Observable<ResponseData<number>> {
+    return this.api.post(`${PI_BASE}/benchmark/runs`, body, SILENT);
+  }
+}

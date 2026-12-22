@@ -1,0 +1,231 @@
+import { type Page, expect, test } from '@playwright/test';
+
+import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
+import { signIn } from './support/console-session';
+import { DQ_AREA, dqSent, mockDiscoveryEngine } from './support/discovery-engine';
+import { mockEngine as mockRi } from './support/ri-engine';
+import { riPolicy } from '../src/app/features/research-studio/intelligence/testing/ri-fixtures';
+import { ok } from '../src/app/features/portfolio-intelligence/testing/pi-fixtures';
+
+/**
+ * SMX SX-1 discovery queues end to end against a mocked engine: status and budgets (headroom per queue and policy
+ * version, `asOf`), admissions (a refused revisit with every basis failed and its evidence), charges with their ledger
+ * key, outcomes with negative results kept, reopens, the revisit dry run, monthly reports (zero admissions = a valid
+ * outcome, versions by month, the month to date, an admin regeneration confirmed), the split edited on the RI programmes
+ * page (sum = 1, sent together), permission gating, axe and 200% zoom.
+ */
+async function open(page: Page, path: string): Promise<void> {
+  await page.goto(`${DQ_AREA}${path}`, { waitUntil: 'commit' });
+  await expect(page.locator('main#main-content')).toBeVisible({ timeout: 30_000 });
+}
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
+
+test('status & budgets: allotment, charges, reservations and headroom per queue; budget rows as of an instant', async ({
+  page,
+}) => {
+  const engine = await mockDiscoveryEngine(page);
+  await open(page, '');
+  await expect(page.getByTestId('dq-mode')).toContainText('Enforce');
+  await expect(page.getByTestId('dq-queue-Revisit')).toContainText('exhausted');
+  await expect(page.getByTestId('dq-budget-12')).toContainText('v6');
+  await page.getByTestId('dq-bud-period').fill('2026-12');
+  await page.getByTestId('dq-bud-asof').fill('2026-11-15T00:00');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect
+    .poll(() => dqSent(engine, 'GET', '/budgets').at(-1)?.query.get('asOf'))
+    .toBe('2026-11-15T00:00:00.000Z');
+});
+
+test('admissions: a refused revisit — every basis failed with its evidence, nothing spent; charges, outcomes, reopens', async ({
+  page,
+}) => {
+  await mockDiscoveryEngine(page);
+  await open(page, '/admissions');
+  await expect(page.getByTestId('dq-adm-row-22')).toContainText('Admitted');
+  await page.getByTestId('dq-adm-row-21').getByRole('link').first().click();
+  await expect(page.getByTestId('dq-ad-basis-newData')).toContainText('failed');
+  await expect(page.getByTestId('dq-ad-basis-materialControl')).toContainText('0.71');
+  await expect(page.getByTestId('dq-ad-refusal')).toContainText('unchanged revisit');
+  await open(page, '/charges');
+  await expect(page.getByTestId('dq-ch-row-31')).toContainText('exposure:9001');
+  await expect(page.getByTestId('dq-ch-row-32')).toContainText('RefusedAttempt');
+  await open(page, '/outcomes');
+  await expect(page.getByTestId('dq-out-row-41')).toContainText('RuledOut');
+  await expect(page.getByTestId('dq-out-row-42')).toContainText('Inconclusive');
+  await open(page, '/reopens');
+  await expect(page.getByTestId('dq-ro-row-51')).toContainText('Reopened');
+  await expect(page.getByTestId('dq-ro-row-52')).toContainText('NotMaterial');
+});
+
+test('revisit check: a dry run — each basis verified or failed, nothing written', async ({
+  page,
+}) => {
+  const engine = await mockDiscoveryEngine(page);
+  await open(page, '/revisit-check');
+  await page.getByTestId('dq-rv-prior').fill('801');
+  await page.getByTestId('dq-rv-check').click();
+  await expect(page.getByTestId('dq-rv-verdict')).toContainText('would be admitted');
+  await expect(page.getByTestId('dq-rv-basis-newData')).toContainText('verified');
+  await expect(page.getByTestId('dq-rv-basis-correctedAssumption')).toContainText('failed');
+  expect(engine.calls.every((c) => c.method === 'GET')).toBe(true);
+});
+
+test('monthly reports: zero admissions is a valid outcome; versions by month; month to date; admin regeneration is confirmed', async ({
+  page,
+}) => {
+  const engine = await mockDiscoveryEngine(page);
+  await open(page, '/reports');
+  await expect(page.getByTestId('dq-rep-version-61')).toContainText(
+    'zero admissions — a valid outcome',
+  );
+  await expect(page.getByTestId('dq-rep-group-2026-11')).toContainText('version 1');
+  await page.getByTestId('dq-rep-version-61').getByRole('link').click();
+  await expect(page.getByTestId('dq-rep-admissions')).toContainText('a valid outcome');
+  await expect(page.getByTestId('dq-rep-ruled-out')).toContainText('cost ×2');
+  await open(page, '/reports/current');
+  await expect(page.getByTestId('dq-rep-meta')).toContainText('NOT stored');
+  await open(page, '/reports');
+  await page.getByTestId('dq-rep-month').fill('2026-11');
+  await page.getByTestId('dq-rep-generate').click();
+  expect(dqSent(engine, 'POST', '/reports/generate')).toHaveLength(0);
+  await page.getByRole('button', { name: 'Regenerate', exact: true }).click();
+  await expect(page.getByTestId('dq-rep-notice')).toContainText('version 3');
+  expect(dqSent(engine, 'POST', '/reports/generate')[0].body).toEqual({ month: '2026-11' });
+});
+
+test('the split on the RI programmes page: the three shares must sum to 1 and are sent together', async ({
+  page,
+}) => {
+  const sentPuts: unknown[] = [];
+  await mockRi(page, {
+    extra: (c) => {
+      if (c.method === 'GET' && c.path === '/policy')
+        return {
+          json: ok({
+            ...riPolicy(),
+            discoveryExploreShare: 0.2,
+            discoveryChallengeShare: 0.5,
+            discoveryRevisitShare: 0.3,
+          }),
+        };
+      if (c.method === 'PUT' && c.path === '/policy') {
+        sentPuts.push(c.body);
+        return {
+          json: ok(
+            {
+              ...riPolicy(),
+              discoveryExploreShare: 0.3,
+              discoveryChallengeShare: 0.4,
+              discoveryRevisitShare: 0.3,
+            },
+            'Policy changed.',
+          ),
+        };
+      }
+      return undefined;
+    },
+  });
+  await page.goto('/research-studio/intelligence/programmes', { waitUntil: 'commit' });
+  await expect(page.locator('main#main-content')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('ri-dq-current')).toContainText('Explore 20.0 %');
+  await page.getByTestId('ri-dq-edit').click();
+  await page.getByTestId('ri-dq-explore').fill('0.3');
+  await expect(page.getByTestId('ri-dq-problem')).toContainText('sum to 1');
+  await expect(page.getByTestId('ri-dq-review')).toBeDisabled();
+  await page.getByTestId('ri-dq-challenge').fill('0.4');
+  await page.getByTestId('ri-dq-review').click();
+  const dialog = page.getByTestId('rs-reason-dialog');
+  await dialog.getByTestId('rs-reason').fill('Explore more this quarter');
+  await dialog.getByTestId('typed-confirm').fill('CHANGE POLICY');
+  await dialog.getByTestId('rs-reason-confirm').click();
+  await expect(page.getByTestId('ri-dq-notice')).toContainText('Policy changed.');
+  expect(sentPuts[0]).toMatchObject({
+    discoveryExploreShare: 0.3,
+    discoveryChallengeShare: 0.4,
+    discoveryRevisitShare: 0.3,
+    reason: 'Explore more this quarter',
+  });
+});
+
+test('permissions: smx.read only — no regeneration; without smx.read no area and no sidebar entry', async ({
+  page,
+}) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await signIn(page, ['smx.admin', 'smx.manage']);
+  const engine = await mockDiscoveryEngine(page);
+  await open(page, '/reports');
+  await expect(page.getByTestId('dq-rep-version-61')).toBeVisible();
+  await expect(page.getByTestId('dq-rep-generate')).toHaveCount(0);
+  expect(engine.calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await signIn(page, ['smx.read', 'smx.manage', 'smx.admin']);
+  const none = await mockDiscoveryEngine(page);
+  await page.goto('/dashboard', { waitUntil: 'commit' });
+  await expect(page.locator('main#main-content')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('nav').getByRole('link', { name: 'Discovery queues' })).toHaveCount(0);
+  await page.goto(DQ_AREA, { waitUntil: 'commit' });
+  await expect(
+    page.getByRole('heading', { name: 'You do not have access to this page' }),
+  ).toBeVisible();
+  expect(none.calls).toHaveLength(0);
+});
+
+const VIEWS = [
+  '',
+  '/admissions',
+  '/admissions/21',
+  '/charges',
+  '/outcomes',
+  '/reopens',
+  '/revisit-check',
+  '/reports',
+  '/reports/61',
+  '/reports/current',
+];
+
+test('every discovery view: no WCAG 2.1 AA violations; times labelled UTC', async ({ page }) => {
+  test.setTimeout(180_000);
+  await mockDiscoveryEngine(page);
+  for (const v of VIEWS) {
+    await open(page, v);
+    await page.waitForLoadState('networkidle');
+    const violations = await axeViolations(page);
+    expect(violations, `${v || '/'}: ${JSON.stringify(violations, null, 1)}`).toEqual([]);
+    const unlabelled = await page.evaluate(() =>
+      (
+        (document.querySelector('main')?.innerText ?? '').match(
+          /\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?! UTC)/g,
+        ) ?? []
+      ).slice(0, 3),
+    );
+    expect(unlabelled, `${v}: times without UTC`).toEqual([]);
+  }
+});
+
+test('every discovery view at 200% zoom: no horizontal scroll; the tabs are reachable by keyboard', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const context = await browser.newContext(VIEWPORTS.zoom200);
+  const page = await context.newPage();
+  await signIn(page);
+  await mockDiscoveryEngine(page);
+  for (const v of VIEWS) {
+    await open(page, v);
+    await page.waitForLoadState('networkidle');
+    expect(await pageOverflow(page), `${v || '/'} scrolls sideways at 200%`).toBeLessThanOrEqual(0);
+  }
+  await open(page, '');
+  for (const t of ['admissions', 'charges', 'outcomes', 'reopens', 'revisit-check', 'reports']) {
+    const tab = page.getByTestId(`dq-tab-${t}`);
+    await tab.focus();
+    await expect(tab).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/strategy-intelligence/discovery/${t}$`));
+  }
+  await context.close();
+});

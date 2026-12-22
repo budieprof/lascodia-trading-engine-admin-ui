@@ -1,0 +1,364 @@
+/**
+ * Portfolio Intelligence PI-4 "Investigate" DTOs — the EXACT engine shapes (engine `feat/pi4` 2be6cf64b:
+ * `Commissioning/PortfolioCommissionApi.cs`, `Commissioning/CommissionPlanning.cs`, `Commissioning/PortfolioCommissionReturn.cs`,
+ * `Commissioning/ResearchStoppingSeam.cs`, `Benchmark/PortfolioBenchmarkV3.cs`, `Benchmark/PortfolioRealModelBenchmark.cs`).
+ * camelCase with enum NAMES. The commission's `JsonElement` members were written with `ReplayJson.Options` (camelCase,
+ * nulls omitted) — `model/pi-investigate.ts` reads them defensively; an unreadable payload is unavailable, never guessed.
+ */
+
+export type PortfolioObservationKind =
+  | 'ContributionFell'
+  | 'DrawdownImprovedAfterAdmission'
+  | 'DeteriorateTogether'
+  | 'LittleCapital'
+  | 'AllocationKeepsChanging'
+  | 'SharedExposureConcentration'
+  | 'InsufficientEvidence';
+
+export type PortfolioCommissionStatus =
+  | 'Commissioned'
+  | 'Returning'
+  | 'AnsweredFromMemory'
+  | 'RefusedDuplicate'
+  | 'RefusedLoop'
+  | 'Settled'
+  | 'Stopped'
+  | 'Declined';
+
+export type PortfolioCommissionConclusion =
+  'None' | 'Supported' | 'Rejected' | 'Unresolved' | 'Operational' | 'PriorEvidence';
+
+/** `CommissionAction` (the decision of one `POST commissions`). */
+export type CommissionAction =
+  | 'Replay'
+  | 'AnswerFromMemory'
+  | 'RefuseDuplicate'
+  | 'RefuseLoop'
+  | 'Commission'
+  | 'CommissionReopen';
+
+export type PortfolioProposalStatus = 'AwaitingCritique' | 'Cleared' | 'Held' | 'Lapsed';
+
+export const COMMISSION_STATUSES: readonly PortfolioCommissionStatus[] = [
+  'Commissioned',
+  'Returning',
+  'AnsweredFromMemory',
+  'RefusedDuplicate',
+  'RefusedLoop',
+  'Settled',
+  'Stopped',
+  'Declined',
+];
+
+export const PROPOSAL_STATUSES: readonly PortfolioProposalStatus[] = [
+  'AwaitingCritique',
+  'Cleared',
+  'Held',
+  'Lapsed',
+];
+
+/** `GET observations` row. */
+export interface PortfolioObservationDto {
+  kind: PortfolioObservationKind | string;
+  scope: string;
+  tradingAccountId: number | null;
+  portfolioBacktestRunId: number | null;
+  subjectStrategyIds: number[];
+  summary: string;
+  numbers: Record<string, number>;
+  evidenceVolume: number;
+  evidenceRefs: string[];
+  rivals: string[];
+  firstCheck: string;
+  supported: string | null;
+  blocksReallocation: boolean;
+  fingerprint: string;
+  classKey: string;
+  commissionId: number | null;
+  commissionStatus: PortfolioCommissionStatus | string | null;
+}
+
+export interface ObservationQuery {
+  tradingAccountId?: number | null;
+  portfolioBacktestRunId?: number | null;
+}
+
+export interface CommissionRequest {
+  tradingAccountId?: number | null;
+  portfolioBacktestRunId?: number | null;
+  observationFingerprint: string;
+}
+
+/** `CommissionOutcome` — the answer of `POST commissions`. */
+export interface CommissionOutcome {
+  commissionId: number;
+  action: CommissionAction | string;
+  status: PortfolioCommissionStatus | string;
+  reason: string;
+  created: boolean;
+  investigationId: number | null;
+  researchQuestionId: number | null;
+  findingId: number | null;
+}
+
+/** `PortfolioCommissionDto` (detail carries every payload; list rows only `subjectStrategyIds` and `returnVerdict`). */
+export interface PortfolioCommissionDto {
+  id: number;
+  tradingAccountId: number | null;
+  portfolioBacktestRunId: number | null;
+  observationKind: PortfolioObservationKind | string;
+  observationFingerprint: string;
+  observationClassKey: string;
+  evidenceVolume: number;
+  question: string;
+  status: PortfolioCommissionStatus | string;
+  conclusion: PortfolioCommissionConclusion | string;
+  statusReason: string | null;
+  researchQuestionId: number | null;
+  investigationId: number | null;
+  programmeId: number | null;
+  findingId: number | null;
+  relatedCommissionId: number | null;
+  duplicateOfInvestigationId: number | null;
+  returnComparisonId: number | null;
+  replayCount: number;
+  lastReplayAtUtc: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+  closedAtUtc: string | null;
+  subjectStrategyIds: unknown;
+  observation?: unknown;
+  evidenceRefs?: unknown;
+  rivals?: unknown;
+  alternatives?: unknown;
+  firstTest?: unknown;
+  stoppingRule?: unknown;
+  returnPath?: unknown;
+  forecast?: unknown;
+  memoryCheck?: unknown;
+  returnVerdict?: unknown;
+  stoppingOutcome?: unknown;
+}
+
+export interface CommissionListQuery {
+  accountId?: number | null;
+  status?: string | null;
+  kind?: string | null;
+  currentPage?: number;
+  itemCountPerPage?: number;
+}
+
+// ── Commission payloads (camelCase, nulls omitted) ──
+
+export interface CommissionObservationPayload {
+  kind?: string;
+  summary?: string;
+  numbers?: Record<string, number>;
+  evidenceVolume?: number;
+  sourceKey?: string;
+  sourceComparisonId?: number;
+  supported?: string;
+  blocksReallocation?: boolean;
+  text?: string;
+  version?: string;
+}
+
+export interface CommissionAlternativePayload {
+  key: string;
+  label: string;
+  /** `keep` | `reduce-control` | `proposal` | `research-candidate`. */
+  role: string;
+  proposal?: Record<string, unknown>;
+  rationale?: string;
+}
+
+export interface CommissionFirstTestPayload {
+  description?: string;
+  method?: string;
+  history?: string;
+  computeSeconds?: number;
+  exposureBuckets?: number;
+}
+
+export interface CommissionStoppingRulePayload {
+  criterion?: string;
+  closeIf?: string[];
+  waitIf?: string[];
+  maxIterations?: number;
+  maxComputeSeconds?: number;
+}
+
+export interface CommissionReturnPathPayload {
+  scope?: string;
+  tradingAccountId?: number;
+  portfolioBacktestRunId?: number;
+  incumbent?: string;
+  comparison?: string;
+  alternativeKeys?: string[];
+  objectiveVersion?: number;
+  purpose?: string;
+  destination?: string;
+}
+
+export interface CommissionForecastPayload {
+  decisionValue?: number;
+  decisionChangeProbability?: number;
+  computeSeconds?: number;
+  llmTokens?: number;
+  exposureBuckets?: number;
+  familiarity?: number;
+  resolutionProbability?: number;
+  horizonDays?: number;
+  difficulty?: number;
+}
+
+export interface CommissionMemoryCheckPayload {
+  retrieval?: string;
+  noRelevantPrecedent?: boolean;
+  embeddingsUsed?: boolean;
+  reason?: string;
+  results?: {
+    key?: string;
+    kind?: string;
+    questionId?: number;
+    classification?: string;
+    rank?: number;
+  }[];
+}
+
+/** The returned comparison's deterministic verdict (`applied` is always false at P1). */
+export interface CommissionReturnVerdictPayload {
+  comparisonId?: number;
+  comparisonStatus?: string;
+  disposition?: string;
+  shadowCandidate?: string;
+  alternatives?: { label?: string; verdict?: string; kind?: string; role?: string }[];
+  summary?: string;
+  reason?: string;
+  resultDigest?: string;
+  applied?: boolean;
+}
+
+/** The stopping outcome: RI-10's scoped stop record, or the interim split with the "RI-10 pending" note. */
+export interface CommissionStoppingOutcomePayload {
+  scientificConclusion?: string;
+  operationalReason?: string;
+  narrowestConclusion?: string;
+  reopeningConditionJson?: string;
+  evidenceVersion?: string;
+  lastProcessedEvent?: string;
+  fromRi10?: boolean;
+  note?: string;
+  investigationStage?: string;
+  investigationOutcome?: string;
+  /** Written at commissioning for a reopen / loop decision. */
+  reopenRule?: string;
+  evidenceGrowth?: number;
+  ri10?: string;
+}
+
+// ── Proposals ──
+
+export interface PortfolioProposalDto {
+  id: number;
+  comparisonId: number;
+  alternativeId: number;
+  tradingAccountId: number | null;
+  commissionId: number | null;
+  investigationId: number | null;
+  alternativeLabel: string;
+  computedVerdict: string;
+  computedDisposition: string;
+  effectiveDisposition: string;
+  status: PortfolioProposalStatus | string;
+  rationale: string;
+  /** JSON string: the objection-register entry (`{register, blocking[{id,kind,summary}], portfolio, unresolved}`) or `{reason}`. */
+  critiqueJson: string | null;
+  createdBy: string;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface ProposalListQuery {
+  comparisonId?: number | null;
+  investigationId?: number | null;
+  commissionId?: number | null;
+  status?: string | null;
+  currentPage?: number;
+  itemCountPerPage?: number;
+}
+
+export interface ProposalCritiquePayload {
+  register?: string;
+  reviewed?: boolean;
+  blocking?: { id?: number | string; kind?: string; summary?: string }[] | number;
+  portfolio?: number;
+  unresolved?: number;
+  reason?: string;
+}
+
+// ── Benchmark ──
+
+export interface PortfolioBenchmarkSuiteDto {
+  version: string;
+  catalogueDigest: string;
+  cases: number;
+  casesPassed: number;
+  variants: number;
+  variantsPassed: number;
+  checks: number;
+  checksPassed: number;
+  declineEveryChangeVariants: number;
+  genuineImprovementVariants: number;
+  sealedCases: number;
+  retiredCases: number;
+  needsReplenishing: boolean;
+  newCases: string[];
+  /** `{id, challenge, dependency, scored: false}` — blocked on RI-10, never scored. */
+  ri10Dependent: { id?: string; challenge?: string; dependency?: string; scored?: boolean }[];
+}
+
+export interface PortfolioBenchmarkRunDto {
+  id: number;
+  suiteVersion: number;
+  suiteDigest: string;
+  mode: string;
+  label: string;
+  status: string;
+  statusReason: string | null;
+  mandateId: number | null;
+  provider: string | null;
+  modelId: string | null;
+  promptVersion: string;
+  tokensUsed: number;
+  caseCount: number;
+  casesScored: number;
+  exitCriteriaMet: boolean;
+  /** `PortfolioJudgmentMetrics` (camelCase). */
+  metrics: unknown;
+  startedAtUtc: string;
+  completedAtUtc: string | null;
+}
+
+export interface PortfolioJudgmentMetricsPayload {
+  cases?: number;
+  scored?: number;
+  passed?: number;
+  actionCorrect?: number;
+  provisionalChecked?: number;
+  provisionalCorrect?: number;
+  outOfVocabulary?: number;
+  blockedOnRi10?: number;
+  blockedCases?: string[];
+  /** family → "passed/scored". */
+  byFamily?: Record<string, string>;
+  passRate?: number;
+  exitCriteriaMet?: boolean;
+  note?: string;
+}
+
+export interface QueueBenchmarkRunRequest {
+  mode: 'offline' | 'realModel';
+  mandateId?: number | null;
+  label?: string | null;
+}

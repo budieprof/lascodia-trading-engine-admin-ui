@@ -78,6 +78,8 @@ const ANALYST: readonly PermissionKey[] = [
   P.IntelRead,
   // Portfolio Intelligence (plan §17.2): analysts read objectives, timelines, statistics and reconciliations.
   P.PortfolioRead,
+  // SMX (plan §6): analysts read the discovery queues, outcomes and monthly reports.
+  P.SmxRead,
 ];
 
 const OPERATOR: readonly PermissionKey[] = [
@@ -172,6 +174,10 @@ const ADMIN: readonly PermissionKey[] = [
   P.PortfolioRead,
   P.PortfolioManage,
   P.PortfolioAdmin,
+  // SMX (plan §6: Owner/Admin get every smx.* key; engine feat/sx1 83b3a22ae DefaultRoles).
+  P.SmxRead,
+  P.SmxManage,
+  P.SmxAdmin,
 ];
 
 const EA: readonly PermissionKey[] = [

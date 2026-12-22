@@ -595,6 +595,36 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `stress.queued|completed` map to views `policies|stress|groups|capacity` in `viewsOf`. E2E
   `e2e/portfolio-intelligence-author.spec.ts` (mock `e2e/support/pi-author-engine.ts`, fixtures
   `testing/pi-author-fixtures.ts` — a deterministic stand-in for the engine's visual model / splices).
+  **PI-4 Investigate (engine `PortfolioCommissionController`, feat/pi4 2be6cf64b; area doc §"PI-4 · Investigate").** Shell
+  tabs **Observations** (computed weaknesses with numbers, evidence refs, rivals, first check, FINGERPRINT; "Commission
+  now" is an optional `portfolio.manage` override, confirmed — the engine decides the outcome), **Commissions**
+  (`commissions(/:id)`: outcome kind via `outcomeOfAction` / `outcomeOfCommission` — replay, answer from memory, duplicate
+  / loop refused, commissioned, reopened — the bounded question's rivals, alternatives incl. Keep and the reduce-only
+  control, cheapest test, stopping rule, return path, Director's forecast; the decision fixed in advance is read from the
+  RI question (`questions/{id}`) only for `intel.read`, else linked; links to the RI investigation / finding and the
+  returned comparison with its verdict and `applied: false`; the engine's "RI-10 pending" note), **Proposals**
+  (`proposals(/:id)`: a Held proposal lists the blocking objection-register entries; every status says nothing is
+  applied) and **Benchmark** (`benchmark(/runs/:id)`: suite counts with denominators, RI-10 cases blocked, per-family
+  "passed/scored"; the 90 % bar is labelled a PLAN DEFAULT; a new run is `portfolio.admin` + typed `RUN`, and a real-model
+  run names the mandate it spends). DTOs `types/pi-investigate.types.ts`, calls `services/pi-investigate-api.service.ts`,
+  decisions `model/pi-investigate.ts`; a plain 404 is "not available yet". Kinds `commission.*`, `proposal.*`,
+  `benchmark.*` map to views `commissions|observations`, `proposals|commissions`, `benchmark`. E2E
+  `e2e/portfolio-intelligence-investigate.spec.ts` (mock `e2e/support/pi-investigate-engine.ts`).
+- **SMX SX-1 discovery queues (engine `StrategyIntelligenceController`, feat/sx1 83b3a22ae; engine `docs/claude/smx.md`
+  "Discovery queues").** `features/strategy-intelligence/discovery/` (`/strategy-intelligence/discovery/*`, sidebar
+  Analysis → "Discovery queues"; route `smx.read`, report regeneration `smx.admin`; `smx.*` keys in the catalog copy and
+  in `legacy-role-permissions.ts` — Analyst `smx.read`, Admin every key). Tabs: Status & budgets (switches, mode, policy
+  version, shares, monthly budget; per queue allotted / charged / open reserved / headroom — the engine's numbers; budget
+  rows by month × queue × policy version with `asOf`), Admissions (+ detail: classification reason, Revisit bases each
+  verified / failed with evidence, refusal, reservation), Charges (ledger source key, attribution, report-only flags),
+  Outcomes (negative / inconclusive kept), Reopens, Revisit check (`revisits/check`, a dry run), Monthly reports
+  (versions by month, `asOf`, month to date — "NOT stored" —, `reports/month/:month`; ZERO admissions is presented as a
+  valid outcome; regenerate = confirmed POST `reports/generate`). Realtime: SX-1 history rides `researchIntelligenceActivity`
+  with kinds `discovery.*` (+ `policy.changed`) — `DiscoveryActivityService` (area shell) tickles the pages, polls while the
+  hub is down. The split is edited on the RI programmes page by `app-ri-discovery-shares` (`PUT research-intelligence/policy`,
+  `intel.mandate`): the three shares together, summing to 1 (`sharesProblem` MIRRORS `DiscoveryQueueRules.SharesRefusal`),
+  monthly totals (0 = derived), reason + typed `CHANGE POLICY`, `-409` re-reads. E2E `e2e/discovery-queues.spec.ts`
+  (mock `e2e/support/discovery-engine.ts`, fixtures `discovery/testing/discovery-fixtures.ts`).
 - **Research Intelligence RI-8 (engine `ResearchIntelligenceJudgmentController`, feat/ri 0e5820bac; area doc §"Decision
   benchmark and experiment understanding").** Tabs Descriptors, Related work, Benchmark, Sealing (`intel.admin`, route
   `research-studio/intelligence/sealing`). DTOs `types/ri-judgment.types.ts`, calls `services/ri-judgment-api.service.ts`,

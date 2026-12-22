@@ -8,7 +8,8 @@ import { REMOUNT_ON_PARAM_CHANGE } from '@core/routing/remount-on-param-change.s
  * `portfolio-intelligence`); Admin needs `portfolio.admin`. Writes are gated in the pages (`portfolio.manage`: the
  * optional objective edit, queueing a comparison, saving / freezing a policy, starting a stress run, reproducing).
  * PI-3 Author: `policies` (list, `new` — portfolio.manage —, `:id?version=`), `stress-runs` (lab, `:id`) and the account
- * views `dependencies` / `capacity`. Ids are validated by the pages (a non-numeric / non-positive id is
+ * views `dependencies` / `capacity`. PI-4 Investigate: `observations`, `commissions(/:id)`, `proposals(/:id)`,
+ * `benchmark(/runs/:id)` (reads portfolio.read; commission portfolio.manage; a benchmark run portfolio.admin). Ids are validated by the pages (a non-numeric / non-positive id is
  * the not-found state with no engine call). Static paths come before `:id` ones.
  */
 export const PI_ROUTES: Routes = [
@@ -79,6 +80,81 @@ export const PI_ROUTES: Routes = [
             loadComponent: () =>
               import('./pages/pi-stress-run/pi-stress-run.component').then(
                 (m) => m.PiStressRunPageComponent,
+              ),
+          },
+        ],
+      },
+      {
+        path: 'observations',
+        data: { breadcrumb: 'Observations' },
+        canActivate: [canAccessPath('portfolio-intelligence/observations')],
+        loadComponent: () =>
+          import('./pages/pi-observations/pi-observations.component').then(
+            (m) => m.PiObservationsPageComponent,
+          ),
+      },
+      {
+        path: 'commissions',
+        canActivate: [canAccessPath('portfolio-intelligence/commissions')],
+        children: [
+          {
+            path: '',
+            data: { breadcrumb: 'Commissions' },
+            loadComponent: () =>
+              import('./pages/pi-commissions/pi-commissions.component').then(
+                (m) => m.PiCommissionsPageComponent,
+              ),
+          },
+          {
+            path: ':id',
+            data: { breadcrumb: 'Commission', [REMOUNT_ON_PARAM_CHANGE]: true },
+            loadComponent: () =>
+              import('./pages/pi-commission/pi-commission.component').then(
+                (m) => m.PiCommissionPageComponent,
+              ),
+          },
+        ],
+      },
+      {
+        path: 'proposals',
+        canActivate: [canAccessPath('portfolio-intelligence/proposals')],
+        children: [
+          {
+            path: '',
+            data: { breadcrumb: 'Proposals' },
+            loadComponent: () =>
+              import('./pages/pi-proposals/pi-proposals.component').then(
+                (m) => m.PiProposalsPageComponent,
+              ),
+          },
+          {
+            path: ':id',
+            data: { breadcrumb: 'Proposal', [REMOUNT_ON_PARAM_CHANGE]: true },
+            loadComponent: () =>
+              import('./pages/pi-proposal/pi-proposal.component').then(
+                (m) => m.PiProposalPageComponent,
+              ),
+          },
+        ],
+      },
+      {
+        path: 'benchmark',
+        canActivate: [canAccessPath('portfolio-intelligence/benchmark')],
+        children: [
+          {
+            path: '',
+            data: { breadcrumb: 'Benchmark' },
+            loadComponent: () =>
+              import('./pages/pi-benchmark/pi-benchmark.component').then(
+                (m) => m.PiBenchmarkPageComponent,
+              ),
+          },
+          {
+            path: 'runs/:id',
+            data: { breadcrumb: 'Benchmark run', [REMOUNT_ON_PARAM_CHANGE]: true },
+            loadComponent: () =>
+              import('./pages/pi-benchmark-run/pi-benchmark-run.component').then(
+                (m) => m.PiBenchmarkRunPageComponent,
               ),
           },
         ],

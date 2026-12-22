@@ -376,6 +376,14 @@ export interface ResearchPolicy {
   researchInitialLotCapDays: number;
   researchDrawdownAutoPause: boolean;
   deploymentHalted: boolean;
+  /** SMX SX-1 (engine feat/sx1 83b3a22ae): the discovery-queue split of the monthly research budget (sum = 1) and its totals (null = derived). */
+  discoveryExploreShare?: number;
+  discoveryChallengeShare?: number;
+  discoveryRevisitShare?: number;
+  discoveryMonthlyComputeSeconds?: number | null;
+  discoveryMonthlyLlmTokens?: number | null;
+  discoveryMonthlyTrials?: number | null;
+  discoveryMonthlyExposureBuckets?: number | null;
 }
 
 /** `PUT policy` body (`UpdateResearchPolicyCommand`): every field optional except the version and the reason. */
@@ -417,6 +425,15 @@ export interface UpdatePolicyRequest {
   /** 0–3650. */
   researchInitialLotCapDays?: number;
   researchDrawdownAutoPause?: boolean;
+  /** SMX SX-1: the three shares change TOGETHER and sum to 1. */
+  discoveryExploreShare?: number;
+  discoveryChallengeShare?: number;
+  discoveryRevisitShare?: number;
+  /** 0 = back to the derived default. */
+  discoveryMonthlyComputeSeconds?: number;
+  discoveryMonthlyLlmTokens?: number;
+  discoveryMonthlyTrials?: number;
+  discoveryMonthlyExposureBuckets?: number;
 }
 
 /** `ResearchToolCatalogDto` (record). */

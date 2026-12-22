@@ -1014,6 +1014,36 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'smx.admin',
+    category: 'Strategy, Market and Execution Intelligence',
+    description:
+      'Strategy, market and execution intelligence operations: regenerate a monthly discovery report (a new version; earlier versions are kept).',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'smx.manage',
+    category: 'Strategy, Market and Execution Intelligence',
+    description:
+      'Optional human edits to strategy, market and execution intelligence records. The module never waits for them; SMX proposes and never applies.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'smx.read',
+    category: 'Strategy, Market and Execution Intelligence',
+    description:
+      "Read the organisation's strategy, market and execution intelligence: the discovery queues (Explore / Challenge / Revisit budgets, admissions and refused revisits, charges, outcomes with negative results, reopen decisions) and the monthly discovery reports.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'strategies.edit',
     category: 'Strategies',
     description: 'Edit strategy parameters and settings.',
@@ -1387,6 +1417,9 @@ export const Permission = {
   SignalsApprove: 'signals.approve',
   SignalsRead: 'signals.read',
   SignalsReject: 'signals.reject',
+  SmxAdmin: 'smx.admin',
+  SmxManage: 'smx.manage',
+  SmxRead: 'smx.read',
   StrategiesEdit: 'strategies.edit',
   StrategiesImport: 'strategies.import',
   StrategiesLifecycle: 'strategies.lifecycle',

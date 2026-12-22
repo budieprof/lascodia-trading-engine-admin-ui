@@ -45,6 +45,7 @@ import {
 import { allowedLevels, budgetSummary, specSummary } from '../../model/ri-mandates';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService, RiGovernanceApiService } from '../../services/ri-api.service';
+import { RiDiscoverySharesComponent } from '../../components/ri-discovery-shares/ri-discovery-shares.component';
 import {
   AUTONOMY_LEVELS,
   MANDATE_STATUSES,
@@ -91,6 +92,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
     RiWatchesEditorComponent,
     TypedConfirmComponent,
     RiMandateFormComponent,
+    RiDiscoverySharesComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
@@ -438,6 +440,14 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
             </div>
           </div>
         }
+      }
+      @if (policy(); as dp) {
+        <app-ri-discovery-shares
+          [policy]="dp"
+          [canEdit]="canMandate()"
+          (changedPolicy)="policyState.set({ status: 'ready', data: $event, message: null })"
+          (conflict)="loadPolicy()"
+        />
       }
     </section>
 

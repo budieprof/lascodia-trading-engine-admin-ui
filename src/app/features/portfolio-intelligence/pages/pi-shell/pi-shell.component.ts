@@ -18,6 +18,10 @@ const TABS: Tab[] = [
   { path: '.', label: 'Accounts', exact: true },
   { path: 'policies', label: 'Policies', permission: Permission.PortfolioRead },
   { path: 'stress-runs', label: 'Stress lab', permission: Permission.PortfolioRead },
+  { path: 'observations', label: 'Observations', permission: Permission.PortfolioRead },
+  { path: 'commissions', label: 'Commissions', permission: Permission.PortfolioRead },
+  { path: 'proposals', label: 'Proposals', permission: Permission.PortfolioRead },
+  { path: 'benchmark', label: 'Benchmark', permission: Permission.PortfolioRead },
   { path: 'admin', label: 'Admin', permission: Permission.PortfolioAdmin },
 ];
 

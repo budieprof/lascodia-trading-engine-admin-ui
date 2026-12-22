@@ -629,7 +629,11 @@ export type PiView =
   | 'policies'
   | 'stress'
   | 'groups'
-  | 'capacity';
+  | 'capacity'
+  | 'observations'
+  | 'commissions'
+  | 'proposals'
+  | 'benchmark';
 
 export const ALL_PI_VIEWS: PiView[] = [
   'objective',
@@ -643,6 +647,10 @@ export const ALL_PI_VIEWS: PiView[] = [
   'stress',
   'groups',
   'capacity',
+  'observations',
+  'commissions',
+  'proposals',
+  'benchmark',
 ];
 
 /** The views a `portfolioIntelligenceActivity` kind concerns (unknown kinds refresh everything — safe). */
@@ -650,6 +658,10 @@ export function viewsOf(e: PortfolioActivityEvent): PiView[] {
   const k = e.kind ?? '';
   // PI-3: a policy revision made a saved comparison stale — both the comparison and the policy's counts move.
   if (k === 'comparison.invalidated') return ['comparisons', 'policies'];
+  // PI-4 (engine feat/pi4 2be6cf64b): commission outcomes change the observation's "existing commission" too.
+  if (k.startsWith('commission.')) return ['commissions', 'observations'];
+  if (k.startsWith('proposal.')) return ['proposals', 'commissions'];
+  if (k.startsWith('benchmark.')) return ['benchmark'];
   if (k.startsWith('comparison.')) return ['comparisons'];
   switch (k) {
     case 'objective.versioned':

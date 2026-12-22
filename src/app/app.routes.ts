@@ -403,6 +403,17 @@ export const routes: Routes = [
           import('@features/portfolio-intelligence/pi.routes').then((m) => m.PI_ROUTES),
       },
       {
+        // SMX SX-1 discovery queues (engine feat/sx1 83b3a22ae): Explore / Challenge / Revisit budgets, admissions, charges,
+        // outcomes, reopens, the revisit dry run and the monthly report (smx.read; regenerating a report smx.admin).
+        path: 'strategy-intelligence/discovery',
+        canActivate: [canAccessPath('strategy-intelligence/discovery')],
+        data: { breadcrumb: 'Discovery queues' },
+        loadChildren: () =>
+          import('@features/strategy-intelligence/discovery/discovery.routes').then(
+            (m) => m.DISCOVERY_ROUTES,
+          ),
+      },
+      {
         // Portfolio backtests (BT-I12 / BX-5): several script strategies on one account and one bar clock.
         path: 'portfolio-backtests',
         canActivate: [canAccessPath('portfolio-backtests')],

@@ -149,6 +149,11 @@ export const NAV_GROUPS: NavGroup[] = [
         route: '/portfolio-intelligence',
         icon: navIcon.BrainCircuit,
       },
+      {
+        label: 'Discovery queues',
+        route: '/strategy-intelligence/discovery',
+        icon: navIcon.Binoculars,
+      },
       { label: 'Compare', route: '/strategies/compare', icon: navIcon.Columns2 },
       { label: 'Generation', route: '/strategy-generation', icon: navIcon.Dna },
       { label: 'Pine Screener', route: '/pine-screener', icon: navIcon.ListFilter },

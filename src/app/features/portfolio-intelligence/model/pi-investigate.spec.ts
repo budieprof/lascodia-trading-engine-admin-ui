@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  PASS_RATE_LABEL,
+  PASS_RATE_TARGET,
+  appliedText,
+  blockingEntries,
+  commissionView,
+  critiqueOf,
+  familyScores,
+  outcomeOfAction,
+  outcomeOfCommission,
+  proposalAppliedText,
+  ratioText,
+  ri10Note,
+} from './pi-investigate';
+import { viewsOf } from './pi-logic';
+import {
+  RI10_NOTE,
+  piCommission,
+  piProposal,
+  piBenchmarkRun,
+} from '../testing/pi-investigate-fixtures';
+import type { PortfolioJudgmentMetricsPayload } from '../types/pi-investigate.types';
+
+describe('PI-4 commissions', () => {
+  it('reads every payload of the bounded question', () => {
+    const v = commissionView(piCommission());
+    expect(v.alternatives.map((a) => a.role)).toEqual([
+      'keep',
+      'reduce-control',
+      'proposal',
+      'research-candidate',
+    ]);
+    expect(v.firstTest?.exposureBuckets).toBe(0);
+    expect(v.stoppingRule?.maxIterations).toBe(3);
+    expect(v.returnPath?.destination).toContain('account 7');
+    expect(v.forecast?.decisionValue).toBe(0.42);
+    expect(v.returnVerdict?.applied).toBe(false);
+    expect(v.subjects).toEqual([1300]);
+  });
+
+  it('an unreadable payload is unavailable, never invented', () => {
+    const v = commissionView(
+      piCommission({ alternatives: 'x', forecast: [1], firstTest: null, rivals: 5 }),
+    );
+    expect(v.alternatives).toEqual([]);
+    expect(v.forecast).toBeNull();
+    expect(v.firstTest).toBeNull();
+    expect(v.rivals).toEqual([]);
+  });
+
+  it('every outcome kind: from the POST action and from a stored row', () => {
+    expect(
+      [
+        'Replay',
+        'AnswerFromMemory',
+        'RefuseDuplicate',
+        'RefuseLoop',
+        'Commission',
+        'CommissionReopen',
+      ].map(outcomeOfAction),
+    ).toEqual([
+      'replay',
+      'answerFromMemory',
+      'duplicateRefused',
+      'loopRefused',
+      'commissioned',
+      'reopened',
+    ]);
+    expect(outcomeOfAction('Other')).toBeNull();
+    expect(outcomeOfCommission(piCommission({ status: 'AnsweredFromMemory' }))).toBe(
+      'answerFromMemory',
+    );
+    expect(outcomeOfCommission(piCommission({ status: 'RefusedDuplicate' }))).toBe(
+      'duplicateRefused',
+    );
+    expect(outcomeOfCommission(piCommission({ status: 'RefusedLoop' }))).toBe('loopRefused');
+    expect(
+      outcomeOfCommission(
+        piCommission({
+          status: 'Commissioned',
+          relatedCommissionId: 400,
+          stoppingOutcome: { reopenRule: 'evidence-growth', evidenceGrowth: 0.6 },
+        }),
+      ),
+    ).toBe('reopened');
+    expect(outcomeOfCommission(piCommission())).toBe('commissioned');
+  });
+
+  it('the RI-10 pending note is the engine’s own words', () => {
+    expect(ri10Note(commissionView(piCommission()))).toBe(RI10_NOTE);
+    expect(ri10Note(commissionView(piCommission({ stoppingOutcome: null })))).toBeNull();
+  });
+
+  it('a returned verdict says it is not applied only from the engine flag', () => {
+    expect(appliedText({ applied: false })).toContain('applied: false');
+    expect(appliedText({})).toContain('did not state');
+  });
+});
+
+describe('PI-4 proposals', () => {
+  it('a held proposal shows the blocking objection-register entries', () => {
+    const p = piProposal();
+    const entries = blockingEntries(critiqueOf(p));
+    expect(entries).toEqual([
+      { id: '77', kind: 'Portfolio', summary: 'the gain disappears under the cost ×2 rerun' },
+    ]);
+    expect(proposalAppliedText(p)).toContain('Held at Keep');
+    expect(proposalAppliedText(p)).toContain('nothing is applied');
+  });
+
+  it('every status says nothing is applied', () => {
+    for (const status of ['AwaitingCritique', 'Cleared', 'Held', 'Lapsed'])
+      expect(proposalAppliedText(piProposal({ status }))).toMatch(/nothing is applied/);
+    expect(critiqueOf(piProposal({ critiqueJson: '{bad' }))).toBeNull();
+    expect(blockingEntries({ blocking: 0 })).toEqual([]);
+  });
+});
+
+describe('PI-4 benchmark', () => {
+  it('per-family scores keep their denominators', () => {
+    const f = familyScores(piBenchmarkRun().metrics as PortfolioJudgmentMetricsPayload);
+    expect(f.find((x) => x.family === 'commission-from-memory')).toEqual({
+      family: 'commission-from-memory',
+      passed: 4,
+      scored: 5,
+      raw: '4/5',
+    });
+    expect(familyScores({ byFamily: { odd: 'n/a' } })[0]).toEqual({
+      family: 'odd',
+      passed: null,
+      scored: null,
+      raw: 'n/a',
+    });
+  });
+
+  it('0/0 is "no cases", never 0 %; the bar is labelled a plan default', () => {
+    expect(ratioText(0, 0)).toBe('no cases');
+    expect(ratioText(24, 26)).toBe('24 / 26 (92.3 %)');
+    expect(PASS_RATE_TARGET).toBe(0.9);
+    expect(PASS_RATE_LABEL).toContain('plan default');
+  });
+});
+
+describe('PI-4 realtime kinds', () => {
+  it('commission / proposal / benchmark kinds reach their views', () => {
+    expect(viewsOf({ kind: 'commission.settled' })).toEqual(['commissions', 'observations']);
+    expect(viewsOf({ kind: 'commission.refusedLoop' })).toEqual(['commissions', 'observations']);
+    expect(viewsOf({ kind: 'proposal.reviewed' })).toEqual(['proposals', 'commissions']);
+    expect(viewsOf({ kind: 'benchmark.completed' })).toEqual(['benchmark']);
+    // the PI-3 invalidation kind still wins over the generic comparison prefix
+    expect(viewsOf({ kind: 'comparison.invalidated' })).toEqual(['comparisons', 'policies']);
+  });
+});
