@@ -1021,7 +1021,7 @@ export class BindingsPageComponent implements OnInit {
         },
         error: (e: unknown) => {
           this.refreshing.set(false);
-          const s = failureState(e, 'The bindings could not be read.');
+          const s = failureState<ResearchBinding[]>(e, 'The bindings could not be read.');
           if (quiet) this.staleError.set(s.message ?? 'The bindings could not be read.');
           else this.listState.set(s);
         },

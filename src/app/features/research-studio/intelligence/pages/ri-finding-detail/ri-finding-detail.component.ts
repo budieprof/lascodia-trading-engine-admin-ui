@@ -109,6 +109,12 @@ const DISPOSE_TEXT: Record<DisposeAction, { title: string; message: string; conf
     confirm: 'Dispute',
   },
   reaffirm: {
+    title: 'Reaffirm this finding',
+    message:
+      'Records that you checked the finding and agree with it. Its evidence state is unchanged.',
+    confirm: 'Reaffirm',
+  },
+};
 
 /** A rule criterion's outcome as a kit state (pass / fail / anything else = not decided). */
 function outcomeState(o: string): RkState {

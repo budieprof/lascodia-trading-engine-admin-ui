@@ -717,7 +717,7 @@ const FIELD_LABEL: Record<EventField, string> = {
       @switch (f) {
         @case ('materialDifference') {
           <label class="wide">
-            {{ fieldLabel[f] }}
+            {{ labelOf(f) }}
             <textarea
               class="input"
               name="md"
@@ -730,7 +730,7 @@ const FIELD_LABEL: Record<EventField, string> = {
         }
         @case ('mechanism') {
           <label>
-            {{ fieldLabel[f] }}
+            {{ labelOf(f) }}
             <input
               class="input"
               name="mech"
@@ -742,7 +742,7 @@ const FIELD_LABEL: Record<EventField, string> = {
         }
         @case ('registrationId') {
           <label>
-            {{ fieldLabel[f] }}
+            {{ labelOf(f) }}
             <input
               class="input"
               name="reg"
@@ -754,7 +754,7 @@ const FIELD_LABEL: Record<EventField, string> = {
         }
         @case ('assumption') {
           <label>
-            {{ fieldLabel[f] }}
+            {{ labelOf(f) }}
             <input
               class="input"
               name="assumption"
@@ -766,7 +766,7 @@ const FIELD_LABEL: Record<EventField, string> = {
         }
         @case ('newIndependentEvents') {
           <label>
-            {{ fieldLabel[f] }}
+            {{ labelOf(f) }}
             <input
               class="input"
               name="nie"
@@ -778,7 +778,7 @@ const FIELD_LABEL: Record<EventField, string> = {
         }
         @case ('capability') {
           <label>
-            {{ fieldLabel[f] }}
+            {{ labelOf(f) }}
             <input
               class="input"
               name="cap"
@@ -796,7 +796,7 @@ const FIELD_LABEL: Record<EventField, string> = {
               [(ngModel)]="draft.correctedEvidence"
               data-testid="ri-ev-corrected"
             />
-            {{ fieldLabel[f] }}</label
+            {{ labelOf(f) }}</label
           >
         }
         @case ('succeeded') {
@@ -807,12 +807,12 @@ const FIELD_LABEL: Record<EventField, string> = {
               [(ngModel)]="draft.succeeded"
               data-testid="ri-ev-succeeded"
             />
-            {{ fieldLabel[f] }}</label
+            {{ labelOf(f) }}</label
           >
         }
         @case ('detail') {
           <label class="wide">
-            {{ fieldLabel[f] }}
+            {{ labelOf(f) }}
             <input
               class="input"
               name="detail"
@@ -870,7 +870,10 @@ export class RiStopsPageComponent implements OnInit {
   readonly eventKinds = REOPEN_EVENT_KINDS;
   readonly words = words;
   readonly word = EVENT_WORD;
-  readonly fieldLabel = FIELD_LABEL;
+  /** The label of a form field (the `#field` template's context is untyped, so it goes through here). */
+  labelOf(f: EventField): string {
+    return FIELD_LABEL[f];
+  }
   readonly pageSize = PAGE;
   readonly state = riState;
 

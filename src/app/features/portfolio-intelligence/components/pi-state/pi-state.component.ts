@@ -81,7 +81,7 @@ export interface PiStateLike {
       }
       @case ('other') {
         <rk-state
-          [panel]="state()"
+          [panel]="state() ?? null"
           [emptyText]="emptyText()"
           [permission]="permission()"
           [why]="why()"

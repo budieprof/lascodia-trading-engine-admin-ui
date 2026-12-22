@@ -946,7 +946,8 @@ export const EVALUATION_REFUSALS: Record<string, string> = {
 };
 
 export interface EvaluationOutcome {
-  tone: 'ok' | 'warn' | 'bad';
+  /** `info` = a typed refusal: the engine's answer, not a failure. */
+  tone: 'ok' | 'warn' | 'bad' | 'info';
   text: string;
   /** The typed refusal reason (`features.diagnosticCandidate`), when refused. */
   refusal: string | null;
