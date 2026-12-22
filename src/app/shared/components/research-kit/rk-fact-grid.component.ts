@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { RkChipComponent } from './rk-chip.component';
-import type { RkState } from './rk-states';
+import type { RkState, RkTone } from './rk-states';
 
 /** One labelled fact. `value` null/'' reads `empty` ("not sent" by default) — never a blank cell, never 0. */
 export interface RkFact {
@@ -18,6 +18,10 @@ export interface RkFact {
   readonly mono?: boolean;
   /** Link the value to the record it names. */
   readonly route?: string | readonly (string | number)[];
+  /** Kit v3: query parameters kept on the link (`?asOf`, `?version=`). */
+  readonly queryParams?: Record<string, string | number | boolean | null>;
+  /** Kit v3: the aside's tone (a warning beside a value: "stale", "not recorded"). */
+  readonly asideTone?: RkTone;
   /** Tooltip: what the fact means. */
   readonly hint?: string;
   /** Words for a missing value (default "not sent"). */
@@ -43,11 +47,17 @@ export interface RkFact {
           <dt [attr.title]="f.hint ?? null">{{ f.label }}</dt>
           <dd>
             @if (f.state) {
-              <rk-chip [state]="f.state" />
+              <rk-chip
+                [state]="f.state"
+                [route]="f.route ?? null"
+                [queryParams]="f.queryParams ?? null"
+              />
             } @else if (isEmpty(f.value)) {
               <span class="empty">{{ f.empty ?? 'not sent' }}</span>
             } @else if (f.route) {
-              <a [routerLink]="f.route" [class.mono]="f.mono">{{ f.value }}</a>
+              <a [routerLink]="f.route" [queryParams]="f.queryParams ?? null" [class.mono]="f.mono">{{
+                f.value
+              }}</a>
             } @else {
               <span class="val" [class.mono]="f.mono" [class.num]="isNumber(f.value)">{{
                 f.value
@@ -57,7 +67,9 @@ export interface RkFact {
               <span class="unit">{{ f.unit }}</span>
             }
             @if (f.aside) {
-              <span class="aside">{{ f.aside }}</span>
+              <span class="aside" [class]="'aside' + (f.asideTone ? ' t-' + f.asideTone : '')">{{
+                f.aside
+              }}</span>
             }
           </dd>
         </div>
@@ -117,6 +129,18 @@ export interface RkFact {
         margin-left: 6px;
         font-size: 12px;
         color: var(--text-secondary);
+      }
+      .aside.t-ok {
+        color: var(--rk-tone-ok);
+      }
+      .aside.t-warn {
+        color: var(--rk-tone-warn);
+      }
+      .aside.t-bad {
+        color: var(--rk-tone-bad);
+      }
+      .aside.t-info {
+        color: var(--rk-tone-info);
       }
       .empty {
         color: var(--text-tertiary);

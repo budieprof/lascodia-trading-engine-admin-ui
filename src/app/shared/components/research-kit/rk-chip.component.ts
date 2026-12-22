@@ -31,11 +31,16 @@ import { RK_TONES, type RkState, type RkTone } from './rk-states';
       }
     </ng-template>
     @if (route()) {
-      <a [class]="classes()" [routerLink]="route()" [attr.title]="title()"
+      <a
+        [class]="classes()"
+        [routerLink]="route()"
+        [queryParams]="queryParams()"
+        [attr.title]="title()"
+        [attr.data-testid]="testId()"
         ><ng-container [ngTemplateOutlet]="body"
       /></a>
     } @else {
-      <span [class]="classes()" [attr.title]="title()"
+      <span [class]="classes()" [attr.title]="title()" [attr.data-testid]="testId()"
         ><ng-container [ngTemplateOutlet]="body"
       /></span>
     }
@@ -112,6 +117,14 @@ import { RK_TONES, type RkState, type RkTone } from './rk-states';
       .t-accent {
         --c: var(--rk-tone-accent);
       }
+      .t-off {
+        --c: var(--rk-tone-off, var(--tone-grey));
+        background: repeating-linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--c) 10%, transparent) 0 4px,
+          transparent 4px 8px
+        );
+      }
       .t-hidden {
         --c: var(--rk-tone-hidden);
         background: transparent;
@@ -160,9 +173,17 @@ export class RkChipComponent {
   /** A tooltip: the state's hint, a full sha, the full timestamp. */
   readonly hint = input<string | null>(null);
   readonly route = input<string | readonly (string | number)[] | null>(null);
+  /** Kit v3: query parameters kept on the link (`?asOf`, filters, `?version=`). */
+  readonly queryParams = input<Record<string, string | number | boolean | null> | null>(null);
+  /** Kit v3: a test id on the chip itself. */
+  readonly testId = input<string | null>(null);
+  /** Kit v3: words to show instead of the state's own label (the tone, glyph and hint still come from the state). */
+  readonly customLabel = input<string | null>(null);
 
   readonly resolvedTone = computed<RkTone>(() => this.state()?.tone ?? this.tone());
-  readonly text = computed(() => String(this.state()?.label ?? this.label() ?? '—'));
+  readonly text = computed(() =>
+    String(this.customLabel() ?? this.state()?.label ?? this.label() ?? '—'),
+  );
   readonly glyph = computed(() => RK_TONES[this.resolvedTone()].glyph);
   readonly showGlyph = computed(() => this.kind() === 'state');
   readonly title = computed(() => this.hint() ?? this.state()?.hint ?? null);

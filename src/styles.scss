@@ -89,11 +89,13 @@
   padding: 3px 8px;
   font-size: 0.8125rem;
 }
-// Disabled must read as disabled in both themes: dashed border, muted text, no fill, no pointer, no hover.
+// Disabled must read as disabled in both themes — and never as a ghost button (research kit v3): a dashed border, a
+// faint sunken fill, muted text, no pointer, no hover. A ghost is borderless and transparent; a disabled ghost still
+// gets the dashed border and fill, so the two never look alike.
 :is(button, a, input, label, summary):where(.btn:disabled, .btn[aria-disabled='true']) {
-  background: transparent;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   border-style: dashed;
-  border-color: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  border-color: color-mix(in srgb, var(--text-primary) 26%, transparent);
   color: var(--text-tertiary);
   background-image: none;
   box-shadow: none;

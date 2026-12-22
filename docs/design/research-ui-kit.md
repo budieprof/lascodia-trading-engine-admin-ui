@@ -1,6 +1,7 @@
 # Research UI kit — the design language of Studio, RI, PI and SMX
 
-Status: **v2** — the owner approved the direction on 22 Dec 2026; the area agents now migrate their pages with §13. Every later agent that touches
+Status: **v3** — the owner approved the direction on 22 Dec 2026; the area agents migrate their pages with §13.
+v3 (23 Dec) adds what the six area agents asked for (§14). Every v3 change is additive: existing bindings keep working. Every later agent that touches
 a page under `features/research-studio` (Studio, `intelligence/` = RI), `features/portfolio-intelligence` (PI) or
 `features/strategy-intelligence/{discovery,dossier,execution,features,investigations}` (SMX) follows this document.
 The owner's bar: _every page comprehensive, dense, intuitive and very beautiful_.
@@ -161,7 +162,15 @@ Screen readers hear the label, then the tone word in brackets ("Stale (attention
 | 10 | `rk-state`                        | loading / empty / hidden / notFound / noPermission (names the key and why) / disabled / error; accepts a Studio `PanelState`, keeps the `rs-panel-*` test ids |
 | 11 | `rk-skeleton`                     | first paint in the shape of what comes: `kpis`, `facts`, `table`, `chart`                      |
 | 12 | `rk-confirm-action`               | consequential action: `app-confirm-dialog` + what changes / what does not / undo + optional `app-typed-confirm` word |
-| 13 | `rk-tab-nav`                      | compact area tab row: one line, overflow into More, active tab always in the row; same links and test ids |
+| 13 | `rk-tab-nav`                      | compact area tab row: one line, overflow into More, active tab always in the row; same links and test ids; v3: `group`, `queryParams` tabs |
+| 14 | `rk-tab-list`                     | v3: in-page ARIA tabs (switch a view, no routing), arrows/Home/End, groups, counts |
+| 15 | `rk-segmented`                    | v3: one choice of 2–6 short options (window, view, filter) — `aria-pressed` group |
+| 16 | `rk-switch`                       | v3: on/off (`role="switch"`); `controlled` = the caller flips it after its write |
+| 17 | `rk-pager`                        | v3: engine-paged lists: "26–50 of 88 studies", previous / next, page of pages, optional size |
+| 18 | `rk-notice`                       | v3: tinted band with tone rule, title, message, actions; status unless `urgent` |
+| 19 | `rk-stacked-bar`                  | v3: part-to-whole ≤ 6 parts on one line, legend with value + unit + share; negatives listed, not drawn |
+| 20 | `rk-consequences`                 | v3: the one "what changes / what does not / undo" list (used by `rk-confirm-action`) |
+| 21 | `RkLinkCellComponent`             | v3: ag-grid router-link cell (route, queryParams, text, per-link test id); `app-data-table [rowId]` puts `row-id` on rows |
 |    | `rk-format.ts`                    | `num`, `count`, `ofTotal`, `ratioPct` (0/0 = "—"), `money`, `signed`, `utcStamp`, `asOfText`, `age`, `duration`, `shortSha` |
 
 Reused, not duplicated: `app-data-table`, `app-metric-card`, `app-chart-card`, `ui-skeleton`, `app-confirm-dialog`,
@@ -280,13 +289,61 @@ launcher. A page migration (§13) now restructures; it does not restyle.
 7. **Tables:** `.tbl` / `.rk-table` with `.num` on numeric cells and their headers, units in headers, records as links;
    grids use `density="compact"` + `[columnChooser]`. Re-check §6.4 "No clipped data".
 8. **States:** `rk-state [panel]` (or keep `app-rs-panel-state`; both share the look and the `rs-panel-*` test ids);
-   first paint `rk-skeleton`; no-permission names its key.
+   first paint `rk-skeleton`; no-permission names its key; a route the engine does not serve yet is `unavailable`,
+   an answered refusal `refused`; no Retry where nothing can change (v3).
+9a. **Links:** pass `queryParams` wherever the target needs the page's `?asOf` / filter / `?version=` (v3, §14);
+   records in grids use `RkLinkCellComponent`, rows get `[rowId]`.
+9b. **Controls:** use the kit's `rk-tab-list`, `rk-segmented`, `rk-switch`, `rk-pager`, `rk-notice`,
+   `rk-stacked-bar` — never a page-local copy.
 9. **Rail:** only on a detail record with related links — Related records, What this means (≤ 3), Provenance.
 10. **Charts:** keep the area's builder, wrap in `rk-mini-chart` with unit + clock note + Table toggle, style with
     `rkStyleChart`.
-11. **Writes:** `rk-confirm-action` or `app-rs-reason-dialog`; nothing consequential on one click.
+11. **Writes:** `rk-confirm-action` (v3: `reason`, projected fields, `keepOpen` + `busy` + `error`, `openDialog()`)
+    or `app-rs-reason-dialog`; nothing consequential on one click; list consequences with `rk-consequences`.
 12. **Keep** every route, permission, API call, `data-testid` and accessible name. Update the unit/component specs and
     e2e selectors your change breaks (write them; the combined gate runs them).
 13. **Shoot after** (same three views); the page must be no longer than before at 1440 px unless it now shows more
     data, and must not scroll sideways at 720 px (the driver logs `[overflow]`).
 14. Remove any page-level `::ng-deep` bridge you added; restyle embedded components in their own files.
+
+## 14. Kit v3 (23 Dec 2026) — what the area agents asked for
+
+**Links keep their query.** Every kit link takes `queryParams` beside `route`: `rk-chip`, `RkFact`, `RkCrumb`,
+`RkTimelineItem` (and its new `links[]`), `RkKpi` (a KPI tile with a `route` is a link to the records it counts),
+`rk-tab-nav` tabs and `RkLinkCellComponent`. A link that loses `?asOf`, a filter or `?version=` is a bug.
+
+**Test ids.** `rk-chip [testId]`, `rk-kpi-strip [testId]` (the strip; tiles keep `RkKpi.testId` on the figure),
+`RkFact.testId`, `rk-state [testId]`, `rk-section [anchor]` (a stable `id` for fragments), `app-confirm-dialog
+[confirmTestId]` and `rk-confirm-action` (`<testId>-confirm`, `-reason`, `-error`), `rk-mini-chart` table
+(`<testId>-table`, rows `<rowTestIdPrefix>-<i>`), `app-data-table [rowId]` (`row-id` attribute on each row).
+
+**States.** `rk-state` adds `unavailable` ("Not available yet" — the engine does not serve the route; the page
+re-probes) and `refused` (the engine answered with a refusal, in its words). `notFound` now reads "Hidden from you or
+does not exist" like `hidden`. Retry shows only where it can help (error, disabled); `[showRetry]` overrides. Chips add
+the `off` tone ("Switched off", ⏻, hatched) via `switchState()` — an operator's choice, never a failure — and
+`[customLabel]` to word a state chip differently without losing its tone. `RkFact.asideTone` colours an aside; a fact
+with a `state` AND a `route` is a linked chip.
+
+**Confirmations.** `rk-confirm-action` keeps its v2 behaviour by default and adds: `reason` (an audit-reason field,
+5–1000 by default, `confirmedWith` carries it), projected form fields (with `confirmDisabled` while invalid), `openDialog()`
+from code (`showButton: false` for a trigger elsewhere), `beforeOpen` (a refusal sentence shown beside the button),
+`keepOpen` (the dialog stays while `busy`, shows `error` and closes by itself when `busy` settles with no error),
+`describedBy` (why the trigger is disabled) and `dismissed`. `app-rs-reason-dialog` remains for the Studio's own flows.
+
+**Navigation and controls.** `rk-tab-nav` tabs take `group` (a divider in the row, a heading in More) and `queryParams`
+(an in-page view kept in the URL; active when its query matches). `rk-tab-list` switches a view without routing (ARIA
+tabs). `rk-segmented` for a short choice, `rk-switch` for on/off, `rk-pager` for engine-paged lists, `rk-notice` for a
+standing fact or a warning. `rk-page-shell [moreActions]` puts `[rkMore]` content behind "More actions".
+
+**Charts.** `rk-mini-chart [startOnTable]` opens on the table (the numbers first); `rkStyleChart(option, dark,
+{ legend: 'bottom' | 'none' })`; `rkIntervalSeries()` draws interval whiskers (low–high with caps, a dot at the
+estimate; a missing end is not drawn — never zero); `rk-stacked-bar` for part-to-whole.
+
+**Layout.** `rk-split-view [width]="'wide' | 'xwide'"` (560 / 720 px beside the list) and `[narrowMode]="'page'"`
+(below 1180 px the detail replaces the list with "‹ Back to the list" — no drawer, not modal).
+
+**Buttons.** A disabled `.btn` has a dashed border AND a faint sunken fill, so it never reads as a ghost button (which
+is borderless and transparent).
+
+**Not in the kit (engine-gated or area-owned):** run-state rows (RI deployment halt, PI pause banner) — compose them from
+`rk-notice` + `rk-chip` + `rk-confirm-action` once the engine sends the state.

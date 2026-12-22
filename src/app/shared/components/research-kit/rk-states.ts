@@ -5,7 +5,17 @@
  * word — colour is never the only signal. Pure: specs drive it.
  */
 
-export type RkTone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral' | 'external' | 'hidden' | 'accent';
+export type RkTone =
+  | 'ok'
+  | 'warn'
+  | 'bad'
+  | 'info'
+  | 'neutral'
+  | 'external'
+  | 'hidden'
+  | 'accent'
+  /** Kit v3: switched off by an operator (a capability, a worker, a kill switch engaged) — not a failure. */
+  | 'off';
 
 export interface RkToneSpec {
   /** Glyph shown before the word (aria-hidden; the word carries the meaning). */
@@ -23,6 +33,7 @@ export const RK_TONES: Readonly<Record<RkTone, RkToneSpec>> = {
   external: { glyph: '◇', aria: 'external' },
   hidden: { glyph: '⊘', aria: 'hidden' },
   accent: { glyph: '◆', aria: 'note' },
+  off: { glyph: '⏻', aria: 'switched off' },
 };
 
 export interface RkState {
@@ -163,6 +174,14 @@ export function progressState(v: string | null | undefined): RkState {
     default:
       return { tone: 'neutral', label: v ? spaced(v) : 'Unknown' };
   }
+}
+
+/** A capability switch (kit v3): on → ok "On", off → off "Switched off" (an operator's choice, never an error). */
+export function switchState(on: boolean | null | undefined, onLabel = 'On', offLabel = 'Switched off'): RkState {
+  if (on === null || on === undefined) return { tone: 'neutral', label: 'Unknown' };
+  return on
+    ? { tone: 'ok', label: onLabel }
+    : { tone: 'off', label: offLabel, hint: 'Switched off by an operator — nothing runs until it is switched on.' };
 }
 
 /** "RejectedInScope" → "Rejected in scope"; "FeedUnavailable" → "Feed unavailable". */

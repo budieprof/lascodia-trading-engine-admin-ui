@@ -7,6 +7,7 @@ import {
   progressState,
   requirementState,
   spaced,
+  switchState,
   verdictState,
 } from './rk-states';
 
@@ -55,5 +56,12 @@ describe('rk-states (one tone per meaning, glyph + word, never colour alone)', (
     expect(progressState('Completed').tone).toBe('ok');
     expect(progressState('Failed').tone).toBe('bad');
     expect(spaced('AwaitingAutonomy')).toBe('Awaiting autonomy');
+  });
+
+  it('kit v3: a switch that is off is its own tone, not a failure', () => {
+    expect(switchState(false)).toMatchObject({ tone: 'off', label: 'Switched off' });
+    expect(switchState(true).tone).toBe('ok');
+    expect(switchState(null).label).toBe('Unknown');
+    expect(RK_TONES.off.glyph).toBe('⏻');
   });
 });

@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
+import { NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
+
 import { MetricCardComponent } from '../metric-card/metric-card.component';
 
 import { asOfText } from './rk-format';
@@ -20,6 +23,9 @@ export interface RkKpi {
   /** Left stripe tone — only when the figure carries a state (gaps > 0 → warn). */
   readonly tone?: RkTone;
   readonly hint?: string;
+  /** Kit v3: the tile is a link to the records it counts. */
+  readonly route?: string | readonly (string | number)[];
+  readonly queryParams?: Record<string, string | number | boolean | null>;
   /** A test id on the FIGURE (its text is the value alone, without unit or caption). */
   readonly testId?: string;
 }
@@ -33,6 +39,7 @@ const STRIPE: Record<RkTone, string> = {
   external: 'var(--rk-tone-external)',
   hidden: 'var(--rk-tone-hidden)',
   accent: 'var(--rk-tone-accent)',
+  off: 'var(--rk-tone-off)',
 };
 
 /**
@@ -43,12 +50,13 @@ const STRIPE: Record<RkTone, string> = {
   selector: 'rk-kpi-strip',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MetricCardComponent],
+  imports: [MetricCardComponent, RouterLink, NgTemplateOutlet],
   template: `
-    <section class="strip" [attr.aria-label]="label()">
+    <section class="strip" [attr.aria-label]="label()" [attr.data-testid]="testId()">
       <ul class="tiles" role="list">
         @for (k of kpis(); track k.label) {
           <li [attr.title]="k.hint ?? null">
+            <ng-template #tile>
             <app-metric-card
               [label]="k.label"
               [displayValue]="k.value === null ? '—' : '' + k.value"
@@ -60,14 +68,27 @@ const STRIPE: Record<RkTone, string> = {
               [compact]="true"
               [valueTestId]="k.testId ?? null"
             />
+            </ng-template>
+            @if (k.route) {
+              <a class="tile-link" [routerLink]="k.route" [queryParams]="k.queryParams ?? null"
+                ><ng-container [ngTemplateOutlet]="tile"
+              /></a>
+            } @else {
+              <ng-container [ngTemplateOutlet]="tile" />
+            }
           </li>
         }
       </ul>
       @if (asOf() !== undefined || source()) {
         <p class="prov">
-          <span>{{ asOfLine() }}</span>
+          @if (asOf() !== undefined) {
+            <span>{{ asOfLine() }}</span>
+          }
+          @if (asOf() !== undefined && source()) {
+            <span aria-hidden="true">·</span>
+          }
           @if (source()) {
-            <span aria-hidden="true">·</span><span>{{ source() }}</span>
+            <span>{{ source() }}</span>
           }
         </p>
       }
@@ -93,6 +114,20 @@ const STRIPE: Record<RkTone, string> = {
       .tiles > li {
         min-width: 0;
       }
+      .tile-link {
+        display: block;
+        height: 100%;
+        color: inherit;
+        text-decoration: none;
+        border-radius: var(--rk-radius, 10px);
+      }
+      .tile-link:hover ::ng-deep .metric-card {
+        border-color: var(--accent);
+      }
+      .tile-link:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: 2px;
+      }
       .prov {
         display: flex;
         flex-wrap: wrap;
@@ -112,6 +147,8 @@ export class RkKpiStripComponent {
   /** Where the figures come from ("engine GET …/timeline", "derived from the rows shown"). */
   readonly source = input<string | null>(null);
   readonly label = input('Key figures');
+  /** Kit v3: a test id on the strip. */
+  readonly testId = input<string | null>(null);
   readonly stripe = STRIPE;
   readonly asOfLine = computed(() => asOfText(this.asOf()));
 }

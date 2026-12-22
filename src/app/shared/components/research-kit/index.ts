@@ -8,11 +8,26 @@ export { RkFactGridComponent, type RkFact } from './rk-fact-grid.component';
 export { RkChipComponent } from './rk-chip.component';
 export { RkSectionComponent } from './rk-section.component';
 export { RkSplitViewComponent } from './rk-split-view.component';
-export { RkTimelineComponent, type RkTimelineItem } from './rk-timeline.component';
+export { RkTimelineComponent, type RkTimelineItem, type RkTimelineLink } from './rk-timeline.component';
 export { RkMiniChartComponent, type RkChartTable } from './rk-mini-chart.component';
 export { RkStateComponent, type RkStatus } from './rk-state.component';
 export { RkSkeletonComponent } from './rk-skeleton.component';
-export { RkConfirmActionComponent } from './rk-confirm-action.component';
+export {
+  RkConfirmActionComponent,
+  type RkConfirmation,
+  type RkReasonSpec,
+} from './rk-confirm-action.component';
+export { RkConsequencesComponent } from './rk-consequences.component';
+export { RkTabListComponent, type RkTabItem } from './rk-tab-list.component';
+export {
+  RkNoticeComponent,
+  RkPagerComponent,
+  RkSegmentedComponent,
+  RkSwitchComponent,
+  type RkSegment,
+} from './rk-controls.component';
+export { RkStackedBarComponent, type RkStackPart } from './rk-stacked-bar.component';
+export { RkLinkCellComponent, type RkLinkCellParams } from './rk-link-cell.component';
 export * from './rk-states';
 export * from './rk-format';
 export * from './rk-chart';

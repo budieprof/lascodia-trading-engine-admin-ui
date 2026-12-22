@@ -120,7 +120,12 @@ export function rkBaseOption(dark: boolean, unit = '') {
  * ends and a 1 px surface gap between stacked segments, a compact legend. A feature's own chart builders stay the truth
  * for what is plotted; this is how a page adopts the kit's look in phase 1.
  */
-export function rkStyleChart<T extends object>(option: T, dark: boolean): T {
+export interface RkStyleOptions {
+  /** Kit v3: the legend under the plot (long series names, narrow cards) instead of above it. */
+  readonly legend?: 'top' | 'bottom' | 'none';
+}
+
+export function rkStyleChart<T extends object>(option: T, dark: boolean, opts: RkStyleOptions = {}): T {
   const o = option as Record<string, unknown>;
   const c = rkChrome(dark);
   const axis = (a: unknown) => {
@@ -142,10 +147,17 @@ export function rkStyleChart<T extends object>(option: T, dark: boolean): T {
     ...o,
     color: [...(dark ? RK_SERIES_DARK : RK_SERIES_LIGHT)],
     textStyle: { color: c.ink, fontSize: 11 },
-    grid: { left: 16, right: 14, top: 30, bottom: 6, containLabel: true },
+    grid: {
+      left: 16,
+      right: 14,
+      top: opts.legend === 'bottom' || opts.legend === 'none' ? 10 : 30,
+      bottom: opts.legend === 'bottom' ? 30 : 6,
+      containLabel: true,
+    },
     legend: {
       ...((o['legend'] as object) ?? {}),
-      top: 0,
+      ...(opts.legend === 'bottom' ? { bottom: 0, top: 'auto' } : { top: 0 }),
+      ...(opts.legend === 'none' ? { show: false } : {}),
       left: 0,
       itemWidth: 10,
       itemHeight: 10,
@@ -181,4 +193,64 @@ export function rkStyleChart<T extends object>(option: T, dark: boolean): T {
           },
     ),
   } as T;
+}
+
+/** One interval: x, the low and high ends, and the point estimate (null = none drawn). */
+export interface RkInterval {
+  readonly x: string | number;
+  readonly low: number | null;
+  readonly high: number | null;
+  readonly mid?: number | null;
+}
+
+/**
+ * Kit v3: interval whiskers (a confidence or Wilson band per category) as an ECharts `custom` series on the category
+ * axis: a vertical 1.5 px line from low to high, 8 px caps, and a 3.5 px dot at the estimate. A null end is not drawn
+ * (missing, never zero). Pair it with the estimate's own series or use `mid`. The table view must list low / mid / high.
+ */
+export function rkIntervalSeries(
+  name: string,
+  intervals: readonly RkInterval[],
+  dark: boolean,
+  slot = 0,
+): Record<string, unknown> {
+  const color = rkSeriesColor(slot, dark);
+  return {
+    name,
+    type: 'custom',
+    data: intervals.map((iv) => [iv.x, iv.low, iv.high, iv.mid ?? null]),
+    encode: { x: 0, y: [1, 2] },
+    z: 3,
+    tooltip: {
+      valueFormatter: (v: unknown) => (v == null ? 'not recorded' : String(v)),
+    },
+    renderItem: (
+      _params: unknown,
+      api: {
+        value: (i: number) => number | string | null;
+        coord: (p: [unknown, unknown]) => [number, number];
+      },
+    ) => {
+      const x = api.value(0);
+      const lo = api.value(1);
+      const hi = api.value(2);
+      const mid = api.value(3);
+      const children: Record<string, unknown>[] = [];
+      const style = { stroke: color, lineWidth: 1.5 };
+      if (lo != null && hi != null && lo !== '' && hi !== '') {
+        const [cx, yLo] = api.coord([x, lo]);
+        const [, yHi] = api.coord([x, hi]);
+        children.push(
+          { type: 'line', shape: { x1: cx, y1: yLo, x2: cx, y2: yHi }, style },
+          { type: 'line', shape: { x1: cx - 4, y1: yLo, x2: cx + 4, y2: yLo }, style },
+          { type: 'line', shape: { x1: cx - 4, y1: yHi, x2: cx + 4, y2: yHi }, style },
+        );
+      }
+      if (mid != null && mid !== '') {
+        const [mx, my] = api.coord([x, mid]);
+        children.push({ type: 'circle', shape: { cx: mx, cy: my, r: 3.5 }, style: { fill: color } });
+      }
+      return { type: 'group', children };
+    },
+  };
 }

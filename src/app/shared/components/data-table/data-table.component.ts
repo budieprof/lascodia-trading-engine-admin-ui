@@ -178,6 +178,7 @@ type SortDir = 'asc' | 'desc';
           (rowDataUpdated)="fitToContent()"
           (gridSizeChanged)="fitToContent()"
           [tooltipShowDelay]="400"
+          [getRowId]="getRowIdFn()"
           (sortChanged)="onSortChanged($event)"
           (rowClicked)="onRowClicked($event)"
           (rowSelected)="onRowSelected($event)"
@@ -631,6 +632,15 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
   maxHeight = input<string | null>(null);
   /** Accessible name of the grid ("Studies"). */
   gridLabel = input<string | null>(null);
+  /**
+   * Research kit v3: a stable id per row (`row-id="…"` on the row element; specs find a record's row by it, and a
+   * refresh keeps selection and focus on the same record). Null = ag-grid's own ids.
+   */
+  rowId = input<((row: T) => string) | null>(null);
+  readonly getRowIdFn = computed(() => {
+    const f = this.rowId();
+    return f ? (p: { data: T }) => f(p.data) : undefined;
+  });
 
   readonly chooserOpen = signal(false);
   readonly hiddenColumns = signal<ReadonlySet<string>>(new Set());
