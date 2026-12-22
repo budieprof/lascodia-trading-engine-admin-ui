@@ -602,8 +602,13 @@ export class EAAdminService {
   /**
    * PUT /admin/ea/candle-source — designate (or clear) the candle-stream
    * instance.  Omit `symbol` for the global default; empty `instanceId` clears.
+   * The engine pre-flights a designation and refuses (-11) a source not yet
+   * streaming the symbol(s) live; `force` + `reason` overrides. Silent: the
+   * panel shows the refusal inside its confirmation.
    */
   setCandleSource(body: SetCandleStreamSourceRequest): Observable<ResponseData<string>> {
-    return this.api.put<ResponseData<string>>(`${this.base}/candle-source`, body);
+    return this.api.put<ResponseData<string>>(`${this.base}/candle-source`, body, {
+      silent: true,
+    });
   }
 }

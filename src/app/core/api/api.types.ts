@@ -2452,6 +2452,13 @@ export interface CandleStreamSource {
 export interface SetCandleStreamSourceRequest {
   symbol?: string | null;
   instanceId?: string | null;
+  /**
+   * Designate even though the engine's pre-flight finds no live-eligible ticks from the instance (or its data program)
+   * for the symbol(s) it takes over (engine 2026-12-16). Requires `reason`; both are audited.
+   */
+  force?: boolean;
+  /** Why the pre-flight is overridden: required with `force`, 10–500 characters. */
+  reason?: string | null;
 }
 
 /** Returned by GET /admin/ea/{instanceId} — single-instance detail incl. state envelope. */
