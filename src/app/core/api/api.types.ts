@@ -837,6 +837,18 @@ export interface RiskProfileDto {
   maxOpenPositions: number;
   maxDailyTrades: number;
   maxRiskPerTradePct: number;
+  /**
+   * "No limit" readings (engine 2026-12-16, `RiskProfileLimits`): a percentage limit of 100 or more means no limit and
+   * is evaluated as 100. The raw values above stay as stored. Absent on older engines.
+   */
+  maxDailyDrawdownNoLimit?: boolean;
+  maxTotalDrawdownNoLimit?: boolean;
+  maxRiskPerTradeNoLimit?: boolean;
+  /**
+   * Why Tier 2 refuses every account on this profile (one line per bad limit; the engine also raises the
+   * `risk-profile-invalid:{id}` alert), or empty when the profile is usable. Absent on older engines.
+   */
+  limitProblems?: string[];
   maxSymbolExposurePct: number;
   isDefault: boolean;
   recoveryLotSizeMultiplier: number;
