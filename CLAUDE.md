@@ -536,6 +536,32 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   accountability, plus `strategy:{id}` and evidence-backtest research. Shared RI components used OUTSIDE the area must use
   inline styles (host specs do not resolve `styleUrls`). E2E: `e2e/research-intelligence.spec.ts` (mocked engine; fixtures
   `intelligence/testing/ri-fixtures*.ts`).
+- **Portfolio Intelligence (engine module PI; plan `docs/portfolio-intelligence-implementation-plan.md` §7/§9, area docs
+  `docs/claude/portfolio-intelligence.md` (PI-1, feat/ri d9b92af83) and `docs/claude/portfolio-intelligence-compare.md`
+  (PI-2, final on feat/ri 7e32901e7)).** `features/portfolio-intelligence/` (`/portfolio-intelligence/*`, sidebar Analysis →
+  "Portfolio Intelligence"; route `portfolio.read`, Admin `portfolio.admin`; `portfolio.manage` gates the optional
+  objective edit and queueing a comparison in the pages). ZERO-TOUCH: objectives are derived, timelines /
+  reconciliations / comparisons are built by workers — every view is for an optional observer; say so. Account views
+  (`accounts/:accountId/{timeline|objective|opportunities|cost-model|reconciliation|comparisons}`, context in
+  `PiAccountContext`), `statistics/:id`, `comparisons/:id?view=alternatives|divergence|attribution`, `admin` (status + the
+  kill switch: `POST admin/pause|resume` `{ scope: tenant|global, reason }`, reason AND the typed word `PAUSE` / `RESUME`,
+  platform-wide only while acting in House; PROVISIONAL until the engine SHA lands — the switch is "not available yet"
+  until `GET admin/status` reports `paused`, or a write answers a plain 404; `admin.paused` / `admin.resumed` re-read it). DTOs (exact engine shapes, enum NAMES) in `types/pi.types.ts` (PI-1) and
+  `types/pi-compare.types.ts` (PI-2 DTOs carry JSON STRINGS — `model/pi-compare.ts` parses them defensively: unparsable =
+  unavailable, never guessed); calls in `services/pi-api.service.ts` (`PiApiService`, `PiCompareApiService`), decisions in
+  `model/pi-logic.ts` — `objectiveProblems`, `costMismatchLabel`, `canCompareStatistics` MIRROR the engine's
+  `AccountObjectiveService.Validate`, `AccountCostModelService.Label` and `StatisticProvenance.CanCompare`; keep them in
+  step. The timeline is drawn on ONE declared clock (named over every chart); a missing balance / equity is a gap, never
+  zero. **PI-2 availability:** a plain 404 with no envelope = the engine does not serve the route yet → `unavailable`
+  ("not available yet", re-probed every 60 s, becomes the real view on its own; `model/pi-availability.ts`), distinct
+  from `-14` not-found. "What did this strategy add?" = `app-pi-what-added` (inline styles; rendered only for
+  `portfolio.read`) on strategy detail (Research tab), account detail and portfolio backtest detail; host specs swap it for
+  `testing/pi-what-added.stub.ts`. Queueing (`POST comparisons`) is confirmed first (it charges a look at history to the
+  trial family) and carries an idempotency key. Realtime: `portfolioIntelligenceActivity` (REALTIME_EVENTS; PI-1 history kinds incl. `stream.captureStarted` and PI-2 `comparison.<status>` share it) is a tickle
+  (`PiActivityService`, provided by the area shell; `viewsOf` maps kinds → views). The objective edit needs a reason AND
+  the typed word `CHANGE` (`app-pi-typed-confirm`, same behaviour as RI's `app-ri-typed-confirm` — fold them together when
+  feat/ri-console merges); `-409` reloads, `-202-approval` is pending. Specs: `testing/pi-testbed.ts` (`setupPiAsync`
+  stubs charts); E2E `e2e/portfolio-intelligence.spec.ts` (mocked engine, fixtures `testing/pi-fixtures.ts`).
 
 ## Verifying in a browser
 

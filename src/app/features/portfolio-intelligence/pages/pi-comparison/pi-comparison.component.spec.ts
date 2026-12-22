@@ -1,0 +1,138 @@
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { PiComparisonPageComponent } from './pi-comparison.component';
+import { PiAlternativesComponent } from '../../components/pi-alternatives/pi-alternatives.component';
+import {
+  PI_URL,
+  ok,
+  paged,
+  piAttribution,
+  piComparison,
+  piDivergence,
+  refused,
+} from '../../testing/pi-fixtures';
+import { setupPiAsync, teardown, type PiSetup } from '../../testing/pi-testbed';
+
+const GET = `${PI_URL}/comparisons/91`;
+
+describe('PiComparisonPageComponent (PI-2 comparison detail)', () => {
+  let s: PiSetup<PiComparisonPageComponent> | null = null;
+  afterEach(() => {
+    teardown(s);
+    s = null;
+  });
+
+  const open = (query: Record<string, string> = {}, extra = {}) =>
+    setupPiAsync(PiComparisonPageComponent, { params: { id: '91' }, query, ...extra }, [
+      PiAlternativesComponent,
+    ]);
+
+  it('shows the decision, frozen start, cost model, freshness, unreconstructable items and the alternatives', async () => {
+    s = await open();
+    s.http.expectOne(GET).flush(ok(piComparison()));
+    await s.render();
+    expect(s.q('pi-cmp-status')!.textContent).toContain('Completed');
+    expect(s.q('pi-cmp-decision')!.textContent).toContain('Decision: Keep');
+    expect(s.q('pi-cmp-claims')!.textContent).toContain('does not stand');
+    expect(s.q('pi-cmp-facts-list')!.textContent).toContain('f00dfeed');
+    expect(s.q('pi-cmp-cost')!.textContent).not.toContain("not the account's own");
+    expect(s.q('pi-cmp-unreconstructable')!.textContent).toContain('outcome not observable');
+    expect(s.q('pi-alt-table')).not.toBeNull();
+  });
+
+  it('labels a cost model that is not the account’s', async () => {
+    s = await open();
+    s.http.expectOne(GET).flush(ok(piComparison({ costModelIsAccounts: false })));
+    await s.render();
+    expect(s.q('pi-cmp-cost')!.textContent).toContain("not the account's own");
+    expect(s.q('pi-cmp-cost')!.textContent).toContain('cannot back a P3 decision');
+  });
+
+  it('switches to the divergence inspector and attribution views', async () => {
+    s = await open({ view: 'divergence' });
+    s.http.expectOne(GET).flush(ok(piComparison()));
+    await s.render();
+    const firsts = s.http.expectOne(
+      (r) => r.url.startsWith(`${GET}/divergences` + '?') && r.url.includes('firstOnly=true'),
+    );
+    expect(firsts.request.url).toContain('alternativeId=402');
+    firsts.flush(ok(paged([piDivergence({ alternativeId: 402 })])));
+    s.http
+      .expectOne(
+        (r) => r.url.startsWith(`${GET}/divergences` + '?') && !r.url.includes('firstOnly='),
+      )
+      .flush(ok(paged([piDivergence()])));
+    await s.render();
+    expect(s.q('pi-div-first')).not.toBeNull();
+    s.q('pi-cmp-view-attribution')!.click();
+    await s.render();
+    s.http.expectOne(`${GET}/attribution`).flush(ok([piAttribution()]));
+    await s.render();
+    expect(s.q('pi-attr-table')).not.toBeNull();
+    expect(s.q('pi-cmp-view-attribution')!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('a running comparison says so; a push for it reloads', async () => {
+    s = await open({}, { withActivity: true });
+    s.http
+      .expectOne(GET)
+      .flush(ok(piComparison({ status: 'Running', alternatives: [], decisionJson: null })));
+    await s.render();
+    expect(s.q('pi-cmp-running')!.textContent).toContain('running');
+    s.activity.tickles.next({
+      views: ['comparisons'],
+      cause: 'push',
+      event: { kind: 'comparison.completed', subjectId: 5 },
+    });
+    s.http.expectNone(GET);
+    s.activity.tickles.next({
+      views: ['comparisons'],
+      cause: 'push',
+      event: { kind: 'comparison.completed', subjectId: 91 },
+    });
+    s.http.expectOne(GET).flush(ok(piComparison()));
+    await s.render();
+    expect(s.q('pi-cmp-status')!.textContent).toContain('Completed');
+  });
+
+  it('a refused / failed comparison shows its reason', async () => {
+    s = await open();
+    s.http.expectOne(GET).flush(
+      ok(
+        piComparison({
+          status: 'Refused',
+          alternatives: [],
+          failureReason:
+            'freshness: freshness.spent — 2024-02 is Spent (EURUSD H1; enforcement on)',
+          decisionJson: JSON.stringify({
+            disposition: 'Keep',
+            summary: 'Refused: freshness',
+            reasons: [],
+          }),
+        }),
+      ),
+    );
+    await s.render();
+    expect(s.q('pi-cmp-failure')!.textContent).toContain('freshness.spent');
+  });
+
+  it('unavailable (route not served), not found (-14) and an invalid id are distinct', async () => {
+    s = await open();
+    s.http.expectOne(GET).flush(null, { status: 404, statusText: 'Not Found' });
+    await s.render();
+    expect(s.q('pi-cmp-unavailable')).not.toBeNull();
+    teardown(s);
+    s = await open();
+    s.http
+      .expectOne(GET)
+      .flush(refused('Comparison not found', '-14'), { status: 404, statusText: 'Not Found' });
+    await s.render();
+    expect(s.q('rs-panel-notFound')!.textContent).toContain('Comparison not found');
+    teardown(s);
+    s = await setupPiAsync(PiComparisonPageComponent, { params: { id: 'x' } }, [
+      PiAlternativesComponent,
+    ]);
+    await s.render();
+    expect(s.q('pi-cmp-invalid')).not.toBeNull();
+  });
+});

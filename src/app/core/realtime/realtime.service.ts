@@ -127,6 +127,14 @@ export const REALTIME_EVENTS = [
   //    totalChanges, truncated, atUtc }`. Tickles: `RiActivityService` re-reads the views they concern. ──
   'researchIntelligenceActivity',
   'researchFreshnessChanged',
+  // ── Portfolio Intelligence (engine PI-1/PI-2, final on feat/ri 7e32901e7; tenant audience). `portfolioIntelligenceActivity` — PI-1 history
+  //    `{ tenantId, dedupeKey, eventId, kind (objective.versioned | rules.versioned | member.changed | timeline.updated |
+  //    reconciliation.completed | costModel.changed |
+  //    stream.captureStarted), subjectType, subjectId, tradingAccountId, summary, atUtc }` and PI-2
+  //    comparisons `{ kind: comparison.queued|running|completed|deferred|refused|stale|failed, subjectType:
+  //    'PortfolioComparison', subjectId, tradingAccountId, status, summary, atUtc }` (at least once, deterministic ids).
+  //    Tickles: `PiActivityService` re-reads the views they concern. ──
+  'portfolioIntelligenceActivity',
   // ── Market-data integrity (2026-12-14, platform audience only — House's group, never broadcast).
   //    `liveFallbackChanged`: a symbol entered / left the live-price fallback, its serving source changed, an unsafe
   //    secondary was refused, or an operator changed an override or the settings. `marketDataIntegrityViolation`: a

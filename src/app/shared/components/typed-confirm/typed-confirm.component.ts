@@ -3,10 +3,7 @@ import { FormsModule } from '@angular/forms';
 
 let nextId = 0;
 
-/** True when what was typed is exactly the word asked for (surrounding spaces ignored, case kept). */
-export function typedMatches(typed: string | null | undefined, expected: string): boolean {
-  return (typed ?? '').trim() === expected;
-}
+export { typedMatches } from './typed-matches';
 
 /**
  * A typed confirmation inside a consequential dialog (revoke a mandate, pause all research, change a person's objective

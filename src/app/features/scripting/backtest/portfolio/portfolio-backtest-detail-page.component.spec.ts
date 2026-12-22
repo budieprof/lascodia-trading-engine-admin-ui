@@ -1,3 +1,5 @@
+import { PiWhatAddedComponent } from '@features/portfolio-intelligence/components/pi-what-added/pi-what-added.component';
+import { PiWhatAddedStubComponent } from '@features/portfolio-intelligence/testing/pi-what-added.stub';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
@@ -191,8 +193,8 @@ describe('PortfolioBacktestDetailPageComponent (BT-I12)', () => {
       ],
     });
     TestBed.overrideComponent(PortfolioBacktestDetailPageComponent, {
-      remove: { imports: [ChartCardComponent] },
-      add: { imports: [ChartCardStubComponent] },
+      remove: { imports: [ChartCardComponent, PiWhatAddedComponent] },
+      add: { imports: [ChartCardStubComponent, PiWhatAddedStubComponent] },
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(PortfolioBacktestDetailPageComponent);
@@ -228,6 +230,17 @@ describe('PortfolioBacktestDetailPageComponent (BT-I12)', () => {
     expect(standalone).toContain('Did not run alone: No bars in the window.');
     expect(standalone).toContain('Members alone, summed');
     expect(el.textContent).toContain('Member 2 ran with the engine cost overlay.');
+  });
+
+  it('offers "What did each strategy add?" on a completed run, with its saved-strategy members', async () => {
+    get().flush(ok(run({ result })));
+    await settle();
+    fixture.detectChanges();
+    const stub = el.querySelector('[data-testid="pi-what-added-stub"]');
+    expect(stub).not.toBeNull();
+    const ctx = JSON.parse(stub!.getAttribute('data-ctx')!);
+    expect(ctx).toMatchObject({ kind: 'portfolioBacktest', runId: 5 });
+    expect(Array.isArray(ctx.strategyIds)).toBe(true);
   });
 
   it('lists each member’s own trades and switches between members', async () => {

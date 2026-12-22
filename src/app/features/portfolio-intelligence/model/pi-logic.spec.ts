@@ -1,0 +1,344 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  canCompareStatistics,
+  clockLabel,
+  concernsAccount,
+  costMismatchCount,
+  costMismatchLabel,
+  dateInputToIso,
+  exposureCurrencies,
+  exposureSeries,
+  filterOpportunities,
+  isVersionConflict,
+  maxUnderwater,
+  memberMismatch,
+  pauseSwitch,
+  money,
+  objectiveDiff,
+  objectiveProblems,
+  pageOf,
+  positiveId,
+  reasonText,
+  reconciliationTone,
+  refusalTotals,
+  stageCounts,
+  statisticAvailability,
+  timelinePoints,
+  timelineTotals,
+  tradeLabels,
+  typedMatches,
+  utc,
+  utcDate,
+  viewsOf,
+  EMPTY_FILTER,
+} from './pi-logic';
+import {
+  piCostModel,
+  piDay,
+  piObjectiveDocument,
+  piOpportunities,
+  piReconciliation,
+  piStatistic,
+  piStatus,
+  piTimeline,
+} from '../testing/pi-fixtures';
+
+describe('UTC wording', () => {
+  it('labels every instant UTC and never invents one', () => {
+    expect(utc('2026-12-17T14:05:33Z')).toBe('2026-12-17 14:05 UTC');
+    expect(utc(null)).toBe('—');
+    expect(utc('not a date')).toBe('—');
+    expect(utcDate('2026-12-17T23:59:00Z')).toBe('2026-12-17');
+  });
+  it('turns a date input into a UTC instant (start or end of day)', () => {
+    expect(dateInputToIso('2026-12-01')).toBe('2026-12-01T00:00:00Z');
+    expect(dateInputToIso('2026-12-01', true)).toBe('2026-12-01T23:59:59Z');
+    expect(dateInputToIso('12/01/2026')).toBeNull();
+    expect(dateInputToIso('')).toBeNull();
+  });
+  it('money keeps missing values missing', () => {
+    expect(money(null)).toBe('—');
+    expect(money(1234.5, 'USD')).toBe('1,234.50 USD');
+  });
+});
+
+describe('clocks (FR-P03)', () => {
+  it('prefers the engine description, else the console copy of Describe', () => {
+    expect(clockLabel('NewYork1700', 'engine words')).toBe('engine words');
+    expect(clockLabel('UtcDay')).toBe('UTC calendar day (00:00 UTC roll)');
+    expect(clockLabel('Weird')).toBe('Weird');
+  });
+});
+
+describe('timeline (FR-P02)', () => {
+  const tl = piTimeline();
+
+  it('a day without equity is a gap, not zero, and does not move the peak', () => {
+    const pts = timelinePoints(tl.days);
+    expect(pts.map((p) => p.equity)).toEqual([10_100, null, 9_595]);
+    expect(pts[1].underwaterPct).toBeNull();
+    expect(pts[0].underwaterPct).toBe(0);
+    expect(pts[2].underwaterPct).toBeCloseTo(-5, 5);
+    expect(maxUnderwater(pts)).toBeCloseTo(-5, 5);
+    expect(pts[1].gaps).toEqual(['balances: feed unavailable', 'risk snapshots: feed unavailable']);
+  });
+
+  it('no equity at all → no underwater figure', () => {
+    expect(maxUnderwater(timelinePoints([piDay({ equity: null })]))).toBeNull();
+  });
+
+  it('sums refusals by reason, largest first', () => {
+    expect(refusalTotals(tl.days)).toEqual([
+      { reason: 'capacity.max_open', count: 6 },
+      { reason: 'tier1.spread', count: 3 },
+    ]);
+  });
+
+  it('exposure per currency: a missing row is null, not zero', () => {
+    const days = [piDay(), piDay({ exposure: [{ currency: 'JPY', net: 10 }] })];
+    expect(exposureCurrencies(days)).toEqual(['EUR', 'JPY', 'USD']);
+    expect(exposureSeries(days, 'JPY')).toEqual([null, 10]);
+  });
+
+  it('totals count days with missing data', () => {
+    const t = timelineTotals(tl.days);
+    expect(t.daysWithGaps).toBe(1);
+    expect(t.rejected).toBe(3);
+    expect(t.blocked).toBe(6);
+    expect(t.net).toBe(150);
+  });
+});
+
+describe('opportunity explorer', () => {
+  const recs = piOpportunities().records;
+
+  it('filters by symbol, strategy, reason, origin and site', () => {
+    expect(filterOpportunities(recs, { ...EMPTY_FILTER, symbol: 'gbp' }).map((r) => r.id)).toEqual([
+      102,
+    ]);
+    expect(
+      filterOpportunities(recs, { ...EMPTY_FILTER, strategyId: '1208' }).map((r) => r.id),
+    ).toEqual([101, 103]);
+    expect(
+      filterOpportunities(recs, { ...EMPTY_FILTER, reason: 'max open' }).map((r) => r.id),
+    ).toEqual([101]);
+    expect(
+      filterOpportunities(recs, { ...EMPTY_FILTER, reason: 'tier1' }).map((r) => r.id),
+    ).toEqual([102]);
+    expect(
+      filterOpportunities(recs, { ...EMPTY_FILTER, site: 'ExecutionReport' }).map((r) => r.id),
+    ).toEqual([103]);
+    expect(filterOpportunities(recs, { ...EMPTY_FILTER, origin: 'Derived' })).toEqual([]);
+  });
+
+  it('counts stages and words reasons', () => {
+    expect(stageCounts(recs)).toEqual({
+      Eligible: 0,
+      Rejected: 1,
+      Blocked: 1,
+      Submitted: 0,
+      Filled: 1,
+    });
+    expect(reasonText({ reason: null, reasonKey: 'k' })).toBe('k');
+    expect(reasonText({ reason: 'Words', reasonKey: 'k' })).toBe('Words');
+  });
+
+  it('pages and clamps', () => {
+    const list = Array.from({ length: 120 }, (_, i) => i);
+    expect(pageOf(list, 1, 50)).toMatchObject({ page: 1, pages: 3, from: 1, to: 50, total: 120 });
+    expect(pageOf(list, 9, 50)).toMatchObject({ page: 3, from: 101, to: 120 });
+    expect(pageOf([], 1, 50)).toMatchObject({ page: 1, pages: 1, from: 0, to: 0 });
+  });
+});
+
+describe('objective (MIRRORS AccountObjectiveService.Validate)', () => {
+  it('a derived default is valid', () => {
+    expect(objectiveProblems(piObjectiveDocument())).toEqual([]);
+  });
+
+  it('names every problem in the engine’s words', () => {
+    const d = piObjectiveDocument({ purpose: ' ' });
+    d.evaluation = {
+      ...d.evaluation,
+      horizonTradingDays: 0,
+      minimumWorthwhileChangePctOfEquity: 101,
+      acceptableUncertainty: 2,
+      primaryMeasure: '',
+    };
+    d.changeAllowance = {
+      ...d.changeAllowance,
+      maxChangesPerHorizon: -1,
+      maxTurnoverPctPerChange: 200,
+      maxLevel: 'P9',
+      eligibleActions: ['trade'],
+    };
+    expect(objectiveProblems(d)).toEqual([
+      'purpose is required',
+      'evaluation.horizonTradingDays must be in [1, 2520]',
+      'evaluation.minimumWorthwhileChangePctOfEquity must be in [0, 100]',
+      'evaluation.acceptableUncertainty must be in [0, 1]',
+      'evaluation.primaryMeasure is required',
+      'changeAllowance.maxChangesPerHorizon must be in [0, 1000]',
+      'changeAllowance.maxTurnoverPctPerChange must be in [0, 100]',
+      'changeAllowance.maxLevel must be P0, P1, P2 or P3',
+      "changeAllowance.eligibleActions: 'trade' is not simulate, shadow or apply",
+    ]);
+    expect(objectiveProblems(piObjectiveDocument({ purpose: 'x'.repeat(501) }))).toEqual([
+      'purpose is at most 500 characters',
+    ]);
+    expect(objectiveProblems(null)).toEqual(['document is required']);
+  });
+
+  it('diffs leaves only', () => {
+    const a = piObjectiveDocument();
+    const b = piObjectiveDocument({ purpose: 'diversify losses' });
+    b.changeAllowance = { ...b.changeAllowance, eligibleActions: ['simulate'] };
+    expect(objectiveDiff(a, b)).toEqual([
+      { path: 'changeAllowance.eligibleActions', before: 'simulate, shadow', after: 'simulate' },
+      { path: 'purpose', before: 'preserve drawdown buffer', after: 'diversify losses' },
+    ]);
+    expect(objectiveDiff(a, piObjectiveDocument())).toEqual([]);
+  });
+
+  it('typed confirmation is exact; -409 is a version conflict', () => {
+    expect(typedMatches(' CHANGE ', 'CHANGE')).toBe(true);
+    expect(typedMatches('change', 'CHANGE')).toBe(false);
+    expect(isVersionConflict('-409')).toBe(true);
+    expect(isVersionConflict('-11')).toBe(false);
+  });
+});
+
+describe('cost model (MIRRORS AccountCostModelService.Label)', () => {
+  it('labels a mismatch in the engine’s words', () => {
+    expect(costMismatchLabel('k1', 'k1')).toBeNull();
+    expect(costMismatchLabel('k1', null)).toBe(
+      'replay cost model unknown (no key): cannot back a P3 decision',
+    );
+    expect(costMismatchLabel('k1', 'k2')).toBe(
+      "replayed on cost model 'k2', not the account's 'k1': labelled, cannot back a P3 decision",
+    );
+  });
+  it('per member', () => {
+    const cm = piCostModel();
+    expect(memberMismatch(cm.members[0])).toBeNull();
+    expect(memberMismatch(cm.members[1])).toContain("not the account's");
+    expect(memberMismatch({ ...cm.members[1], evidenceKey: null })).toContain(
+      'no backtest evidence',
+    );
+    expect(costMismatchCount(cm)).toBe(1);
+    expect(costMismatchCount(null)).toBe(0);
+  });
+});
+
+describe('reconciliation (FR-P04)', () => {
+  it('tones and groups labelled trades', () => {
+    expect(reconciliationTone('Reconciled')).toBe('ok');
+    expect(reconciliationTone('Incomplete')).toBe('warn');
+    expect(reconciliationTone('Unreconciled')).toBe('bad');
+    expect(tradeLabels(piReconciliation().report)).toEqual([
+      { label: 'external position: opened at the broker, no engine order', count: 1, net: 0 },
+    ]);
+  });
+});
+
+describe('statistics (FR-P03, MIRRORS StatisticProvenance.CanCompare)', () => {
+  it('reads the stored availability', () => {
+    const a = statisticAvailability(piStatistic());
+    expect(a.counts).toMatchObject({ observed: 20, genuineZero: 2, missing: 2, total: 22 });
+    expect(a.refusal).toBeNull();
+    expect(
+      statisticAvailability({
+        availability: { availability: null, refusal: 'refused: before capture' },
+      }),
+    ).toEqual({
+      counts: null,
+      refusal: 'refused: before capture',
+    });
+    expect(statisticAvailability({ availability: null })).toEqual({ counts: null, refusal: null });
+  });
+
+  it('allows identical declarations', () => {
+    expect(
+      canCompareStatistics(piStatistic(), piStatistic({ id: 302, name: 'other' })).allowed,
+    ).toBe(true);
+  });
+
+  it('refuses a clock mismatch and names every mismatch', () => {
+    const v = canCompareStatistics(
+      piStatistic(),
+      piStatistic({
+        id: 302,
+        name: 'optimizer daily R',
+        clock: 'UtcDay',
+        units: 'R',
+        missingTreatment: 'ZeroFilled',
+      }),
+    );
+    expect(v.allowed).toBe(false);
+    expect(v.mismatches.map((m) => m.split(':')[0])).toEqual(['clock', 'units', 'missing data']);
+    expect(v.refusalReason).toMatch(
+      /^Refused: account daily net result and optimizer daily R cannot be compared — clock:/,
+    );
+  });
+
+  it('refuses different windows', () => {
+    const v = canCompareStatistics(
+      piStatistic(),
+      piStatistic({ windowToUtc: '2026-12-02T00:00:00Z' }),
+    );
+    expect(v.mismatches[0]).toMatch(/^window:/);
+  });
+});
+
+describe('realtime tickles', () => {
+  it('maps kinds to views', () => {
+    expect(viewsOf({ kind: 'comparison.completed' })).toEqual(['comparisons']);
+    expect(viewsOf({ kind: 'objective.versioned' })).toEqual(['objective']);
+    expect(viewsOf({ kind: 'reconciliation.completed' })).toEqual(['reconciliation']);
+    expect(viewsOf({ kind: 'costModel.changed' })).toContain('costModel');
+    expect(viewsOf({ kind: 'admin.paused' })).toEqual(['admin']);
+    expect(viewsOf({ kind: 'admin.resumed' })).toEqual(['admin']);
+    expect(viewsOf({ kind: 'stream.captureStarted' })).toEqual([
+      'opportunities',
+      'reconciliation',
+      'admin',
+    ]);
+    // PI-2 comparisons share the channel (engine PortfolioComparisonActivity: `comparison.<status>`).
+    expect(viewsOf({ kind: 'comparison.queued' })).toEqual(['comparisons']);
+    expect(viewsOf({ kind: 'something.new' }).length).toBe(7);
+  });
+  it('an event concerns its own account (or every account when it names none)', () => {
+    expect(concernsAccount({ kind: 'x', tradingAccountId: 7 }, 7)).toBe(true);
+    expect(concernsAccount({ kind: 'x', tradingAccountId: 8 }, 7)).toBe(false);
+    expect(concernsAccount({ kind: 'x', tradingAccountId: null }, 7)).toBe(true);
+  });
+  it('positive ids only', () => {
+    expect(positiveId('7')).toBe(7);
+    expect(positiveId('0')).toBeNull();
+    expect(positiveId('-1')).toBeNull();
+    expect(positiveId('abc')).toBeNull();
+    expect(positiveId('99999999999999999999')).toBeNull();
+  });
+});
+
+describe('kill switch (PROVISIONAL engine pause / resume)', () => {
+  it('available only when the engine reports a paused state', () => {
+    expect(pauseSwitch(piStatus())).toEqual({
+      available: false,
+      tenantPaused: false,
+      globalPaused: false,
+    });
+    expect(pauseSwitch(null).available).toBe(false);
+    expect(pauseSwitch(piStatus({ paused: false }))).toEqual({
+      available: true,
+      tenantPaused: false,
+      globalPaused: false,
+    });
+    expect(pauseSwitch(piStatus({ paused: true, globalPaused: true }))).toEqual({
+      available: true,
+      tenantPaused: true,
+      globalPaused: true,
+    });
+  });
+});

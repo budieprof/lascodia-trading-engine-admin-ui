@@ -144,6 +144,11 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Sentiment', route: '/sentiment', icon: navIcon.Thermometer },
       { label: 'Ensemble', route: '/strategy-ensemble', icon: navIcon.Scale },
       { label: 'Portfolio', route: '/strategy-portfolio', icon: navIcon.ChartPie },
+      {
+        label: 'Portfolio Intelligence',
+        route: '/portfolio-intelligence',
+        icon: navIcon.BrainCircuit,
+      },
       { label: 'Compare', route: '/strategies/compare', icon: navIcon.Columns2 },
       { label: 'Generation', route: '/strategy-generation', icon: navIcon.Dna },
       { label: 'Pine Screener', route: '/pine-screener', icon: navIcon.ListFilter },

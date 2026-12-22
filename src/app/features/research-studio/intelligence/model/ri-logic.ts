@@ -823,10 +823,8 @@ export function splitIds(text: string): number[] {
   ];
 }
 
-/** A typed confirmation: the exact word, case-sensitive, surrounding spaces ignored. */
-export function typedMatches(typed: string | null | undefined, expected: string): boolean {
-  return (typed ?? '').trim() === expected;
-}
+/** The typed-confirmation rule, shared with `app-typed-confirm` (one implementation for RI and PI). */
+export { typedMatches } from '@shared/components/typed-confirm/typed-matches';
 
 // ─────────────────────────────── policy (mirror of UpdateResearchPolicyCommandValidator) ───────────────────────────────
 

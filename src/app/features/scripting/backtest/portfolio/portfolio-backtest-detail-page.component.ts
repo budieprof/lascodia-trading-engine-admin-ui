@@ -1,3 +1,4 @@
+import { PiWhatAddedComponent } from '@features/portfolio-intelligence/components/pi-what-added/pi-what-added.component';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -55,7 +56,7 @@ export const MEMBER_TRADES_SHOWN = 500;
   selector: 'app-portfolio-backtest-detail-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PageHeaderComponent, RouterLink, ChartCardComponent],
+  imports: [PageHeaderComponent, RouterLink, ChartCardComponent, PiWhatAddedComponent],
   template: `
     <div class="page" data-testid="pf-detail">
       <app-page-header [title]="title()" [subtitle]="subtitle()">
@@ -452,6 +453,14 @@ export const MEMBER_TRADES_SHOWN = 500;
             </section>
           }
         }
+        @if (r.status === 'Completed') {
+          <!-- Portfolio Intelligence (FR-P05): what each member added to this shared-account run (portfolio.read only). -->
+          <app-pi-what-added
+            [ctx]="{ kind: 'portfolioBacktest', runId: r.id }"
+            [strategyIds]="memberStrategyIds()"
+            title="What did each strategy add to this portfolio?"
+          />
+        }
       }
     </div>
   `,
@@ -497,6 +506,12 @@ export class PortfolioBacktestDetailPageComponent implements OnInit {
 
   readonly canQueue = computed(() => this.auth.hasPermission(ANALYST_PERMISSION));
   readonly run = signal<PortfolioRun | null>(null);
+  /** The run's members that are saved strategies (the subjects a what-did-this-add comparison can name). */
+  readonly memberStrategyIds = computed(() =>
+    (this.run()?.members ?? [])
+      .map((m) => m.strategyId)
+      .filter((s): s is number => s !== null && s !== undefined),
+  );
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly exposureMode = signal<'legs' | 'notional'>('legs');
