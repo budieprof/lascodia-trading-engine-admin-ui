@@ -36,6 +36,9 @@ describe('FeatureDeclarePageComponent (POST declare, smx.manage; timing decided 
     await s.render();
     const review = s.q('fc-dec-review') as HTMLButtonElement;
     expect(review.disabled).toBe(true);
+    // no error on first paint: only a count of what is left to complete
+    expect(s.el.textContent).not.toContain('Name is required.');
+    expect(s.el.textContent).toContain('2 things to complete');
     expect(s.q('fc-dec-preview')!.textContent).toContain('Predictor');
     typeInto(s.q('fc-dec-name'), 'Fill slippage');
     typeInto(s.q('fc-dec-meaning'), 'Slippage at the fill explains cost.');
@@ -60,8 +63,12 @@ describe('FeatureDeclarePageComponent (POST declare, smx.manage; timing decided 
         inputs: [{ source: 'candle', field: 'close', anchor: 'fill', offsetMinutes: 0 }],
       },
     });
+    // new optional fields are omitted from the body
+    expect('registrationId' in post.request.body.declaration).toBe(false);
     post.flush(ok(44, 'Declared declared:fill-slippage v1: Diagnostic (never a predictor)'));
     await s.render();
+    // the form is replaced by the success card
+    expect(s.q('fc-dec-form')).toBeNull();
     const n = s.q('fc-dec-notice')!;
     expect(n.textContent).toContain('Diagnostic (never a predictor)');
     expect(n.querySelector('a')!.getAttribute('href')).toBe(

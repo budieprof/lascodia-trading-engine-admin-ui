@@ -34,9 +34,9 @@ describe('SdRehabilitationPageComponent (FR-X17)', () => {
     s = setupPi(SdRehabilitationPageComponent, { permissions: ['smx.read'], params: { id: '72' } });
     s.http.expectOne(`${SD_URL}/rehabilitations/72`).flush(ok(sdRefusedRehabilitation()));
     await s.render();
-    expect(s.q('sd-rh-state')!.textContent).toContain('refused');
+    expect(s.q('sd-rh-state')!.textContent).toContain('Refused');
     expect(s.q('sd-rh-new-draft')!.textContent).toContain('No candidate was created');
-    expect(s.q('sd-elig-changes-what-trades')!.textContent).toContain('failed');
+    expect(s.q('sd-elig-changes-what-trades')!.textContent).toContain('Failed');
   });
 
   it('a rehabilitation of hidden research is withheld whole (-14): hidden from you or does not exist', async () => {

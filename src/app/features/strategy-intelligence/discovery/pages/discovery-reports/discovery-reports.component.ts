@@ -1,42 +1,37 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  OnInit,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink, type ParamMap } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
-import { AuthService } from '@core/auth/auth.service';
-import { Permission } from '@core/auth/permissions.generated';
-import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
 import {
-  LOADING,
-  envelopeState,
-  failureState,
-  writeFailure,
-  type PanelState,
-} from '@features/research-studio/model/panel-state';
-import { utc } from '@features/portfolio-intelligence/model/pi-logic';
+  RkChipComponent,
+  RkPageShellComponent,
+  RkSectionComponent,
+  num,
+  utcStamp,
+} from '@shared/components/research-kit';
 
+import { DqPagerComponent } from '../../components/dq-pager/dq-pager.component';
+import {
+  DqRegenerateComponent,
+  type DqNotice,
+} from '../../components/dq-regenerate/dq-regenerate.component';
+import { DqStateComponent } from '../../components/dq-state/dq-state.component';
 import { asOfIso, isMonth, monthKey } from '../../model/discovery-logic';
-import { DiscoveryActivityService } from '../../services/discovery-activity.service';
+import { asOfInput, monthName, type QueryValue } from '../../model/discovery-view';
+import type { DiscoveryTickle } from '../../services/discovery-activity.service';
 import { DiscoveryApiService } from '../../services/discovery-api.service';
 import type { DiscoveryReportSummary } from '../../types/discovery.types';
+import { DqListPage } from '../dq-list-page';
 
-const PAGE = 24;
+const DQ = '/strategy-intelligence/discovery';
 
 /**
  * Monthly discovery reports (FR-X06). The ENGINE filters (`reports/list?month&latestOnly&asOf`, engine 87d57c2fd): by
  * default each month's newest version known as of `asOf`; "every version" lists them all; a month shows only its own
- * versions. Also the month to date (built now, not stored), a month's newest version, and — `smx.admin` — regenerating a
- * finished month (a new version only when its content changed; confirmed). ZERO admissions is a valid outcome.
+ * versions. Filters and the page are in the URL (`?month&all&asOf&page`). The month to date (built now, not stored) is a
+ * header action; so is regenerating a finished month (`smx.admin`, its OWN month field in a confirmation — never the
+ * list's Month filter). ZERO admissions is a valid outcome.
  */
 @Component({
   selector: 'app-discovery-reports',
@@ -45,284 +40,249 @@ const PAGE = 24;
   imports: [
     FormsModule,
     RouterLink,
-    PanelStateComponent,
     RefreshButtonComponent,
-    ConfirmDialogComponent,
+    RkChipComponent,
+    RkPageShellComponent,
+    RkSectionComponent,
+    DqPagerComponent,
+    DqRegenerateComponent,
+    DqStateComponent,
   ],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../../../portfolio-intelligence/styles/pi.scss',
-  ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../discovery-lists.scss'],
   template: `
-    <div class="panel__head">
-      <h2>Monthly reports</h2>
-      <span class="row">
-        <a class="btn btn-sm" routerLink="current" data-testid="dq-rep-current-link"
+    <rk-page-shell
+      title="What each month's discovery produced"
+      eyebrow="Monthly reports · versions kept, newest month first"
+      lede="The engine writes each month's report after the month ends; a regeneration adds a version only when the content changed. Zero admissions is a valid outcome."
+      testId="dq-rep"
+    >
+      <ng-container rkActions>
+        <a class="btn btn-sm" [routerLink]="dq + '/reports/current'" data-testid="dq-rep-current-link"
           >Month to date</a
         >
-        <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-      </span>
-    </div>
-    <form class="filters" (ngSubmit)="apply()" aria-label="Filter reports">
-      <label>
-        Month (yyyy-MM, optional)
-        <input
-          class="input"
-          name="month"
-          [(ngModel)]="month"
-          placeholder="2026-11"
-          data-testid="dq-rep-month"
-        />
-      </label>
-      <label>
-        As of (UTC)
-        <input
-          class="input"
-          type="datetime-local"
-          name="asOf"
-          [(ngModel)]="asOf"
-          data-testid="dq-rep-asof"
-        />
-      </label>
-      <label>
-        <input type="checkbox" name="all" [(ngModel)]="allVersions" data-testid="dq-rep-all" />
-        every version
-      </label>
-      <button type="submit" class="btn btn-sm" data-testid="dq-rep-apply">Apply</button>
-      <button
-        type="button"
-        class="btn btn-sm"
-        (click)="openMonth()"
-        data-testid="dq-rep-open-month"
-      >
-        Open month's report
-      </button>
-      @if (canAdmin) {
-        <button type="button" class="btn btn-sm" (click)="review()" data-testid="dq-rep-generate">
-          Regenerate month…
-        </button>
-      }
-      @if (problem()) {
-        <span class="small bad" role="alert">{{ problem() }}</span>
-      }
-    </form>
-    @if (notice(); as n) {
-      <div
-        class="notice"
-        [class]="'notice notice--' + n.tone"
-        role="status"
-        data-testid="dq-rep-notice"
-      >
-        <span>{{ n.text }}</span>
-        @if (n.id) {
-          <a [routerLink]="[n.id]">Open version</a>
+        <app-refresh-button [refreshing]="loading()" (refresh)="load(true)" />
+        <dq-regenerate (done)="notice.set($event)" (reread)="load(true)" />
+      </ng-container>
+      <div rkNotice>
+        @if (notice(); as n) {
+          <p
+            class="notice"
+            [class.notice--ok]="n.tone === 'ok'"
+            [class.notice--info]="n.tone === 'info'"
+            [class.notice--warn]="n.tone === 'warn'"
+            [class.notice--bad]="n.tone === 'bad'"
+            role="status"
+            data-testid="dq-rep-notice"
+          >
+            <span>{{ n.text }}</span>
+            @if (n.id) {
+              <a [routerLink]="[dq + '/reports', n.id]">Open version</a>
+            }
+          </p>
         }
       </div>
-    }
-    <p class="small muted" role="status" data-testid="dq-rep-scope">{{ scope() }}</p>
-    <app-rs-panel-state
-      [state]="state()"
-      (retry)="load()"
-      emptyText="No report stored for this filter: the first is written after the month ends."
-    />
-    @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Report versions">
-        <table class="tbl" data-testid="dq-rep-table">
-          <caption class="sr-only">
-            Report versions, newest month first
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Month</th>
-              <th scope="col">Version</th>
-              <th scope="col">Admissions</th>
-              <th scope="col">Ended · ruled out · uncertain</th>
-              <th scope="col">More spending?</th>
-              <th scope="col">Generated (UTC)</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (v of rows(); track v.id) {
-              <tr [attr.data-testid]="'dq-rep-version-' + v.id">
-                <td>{{ monthOf(v.periodStartUtc) }}</td>
-                <td>
-                  <a [routerLink]="[v.id]">version {{ v.version }}</a>
-                </td>
-                <td>
-                  @if (v.noAdmissions) {
-                    <span class="pill tone-ok">zero admissions — a valid outcome</span>
-                  } @else {
-                    {{ v.admissions }}
-                  }
-                </td>
-                <td>{{ v.investigationsEnded }} · {{ v.ruledOut }} · {{ v.uncertain }}</td>
-                <td>{{ v.furtherSpendingWouldHelp ? 'would help' : 'would not help' }}</td>
-                <td>{{ utc(v.generatedAtUtc) }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <div class="pager">
-        <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
-          Previous
-        </button>
-        <span class="small">Page {{ page() }} · {{ total() }} version(s)</span>
-        <button
-          type="button"
-          class="btn btn-sm"
-          [disabled]="page() * size >= total()"
-          (click)="go(page() + 1)"
-        >
-          Next
-        </button>
-      </div>
-    }
 
-    <app-confirm-dialog
-      [open]="confirming()"
-      [title]="'Regenerate the ' + month.trim() + ' report?'"
-      message="Rebuilds a finished month's report from the stored ledgers. A NEW version is written only when the content changed; every earlier version is kept."
-      confirmLabel="Regenerate"
-      [loading]="busy()"
-      (confirm)="generate()"
-      (cancelled)="confirming.set(false)"
-    />
+      <rk-section title="Reports" [count]="total()" countNoun="report versions" [flush]="true">
+        <form class="filters" (ngSubmit)="apply()" aria-label="Filter reports">
+          <label>
+            Month (yyyy-MM, optional)
+            <input
+              class="input"
+              name="month"
+              [(ngModel)]="month"
+              placeholder="2026-11"
+              data-testid="dq-rep-month"
+            />
+          </label>
+          <label>
+            As of (UTC)
+            <input
+              class="input"
+              type="datetime-local"
+              name="asOf"
+              [(ngModel)]="asOf"
+              data-testid="dq-rep-asof"
+            />
+          </label>
+          <label class="check">
+            <input type="checkbox" name="all" [(ngModel)]="allVersions" data-testid="dq-rep-all" />
+            Every version
+          </label>
+          <button type="submit" class="btn btn-sm" data-testid="dq-rep-apply">Apply</button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            (click)="openMonth()"
+            data-testid="dq-rep-open-month"
+          >
+            Open month's report
+          </button>
+          @if (problem()) {
+            <span class="problem" role="alert">{{ problem() }}</span>
+          }
+        </form>
+        <p class="scope" role="status" data-testid="dq-rep-scope">{{ scope() }}</p>
+        <dq-state
+          [state]="state()"
+          what="the reports"
+          emptyText="No report stored for this filter: the first is written after the month ends."
+          [stale]="stale()"
+          [readAt]="readAt()"
+          (retry)="load(true)"
+        />
+        @if (rows().length) {
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Report versions table">
+            <table class="rk-table" data-testid="dq-rep-table">
+              <caption class="sr-only">
+                Report versions, newest month first
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Month</th>
+                  <th scope="col">Version</th>
+                  <th scope="col" class="num">Admissions</th>
+                  <th scope="col" class="num">Ended</th>
+                  <th scope="col" class="num">Ruled out</th>
+                  <th scope="col" class="num">Uncertain</th>
+                  <th scope="col">More spending</th>
+                  <th scope="col">Summary</th>
+                  <th scope="col">Mode · policy</th>
+                  <th scope="col">Generated (UTC)</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (v of rows(); track v.id) {
+                  <tr [attr.data-testid]="'dq-rep-version-' + v.id">
+                    <td>
+                      <a
+                        [routerLink]="[dq + '/reports/month', monthOf(v.periodStartUtc)]"
+                        [queryParams]="{ asOf: asOfParam() }"
+                        [attr.title]="monthName(monthOf(v.periodStartUtc))"
+                        >{{ monthOf(v.periodStartUtc) }}</a
+                      >
+                    </td>
+                    <td>
+                      <a
+                        [routerLink]="[dq + '/reports', v.id]"
+                        [attr.data-testid]="'dq-rep-version-link-' + v.id"
+                        >version {{ v.version }}</a
+                      >
+                    </td>
+                    <td class="num">
+                      @if (v.noAdmissions) {
+                        <rk-chip tone="ok" size="sm" label="Zero admissions — a valid outcome" />
+                      } @else {
+                        {{ n(v.admissions) }}
+                      }
+                    </td>
+                    <td class="num">{{ n(v.investigationsEnded) }}</td>
+                    <td class="num">{{ n(v.ruledOut) }}</td>
+                    <td class="num">{{ n(v.uncertain) }}</td>
+                    <td>
+                      <rk-chip
+                        size="sm"
+                        [tone]="v.furtherSpendingWouldHelp ? 'warn' : 'neutral'"
+                        [label]="v.furtherSpendingWouldHelp ? 'Would help' : 'Would not help'"
+                      />
+                    </td>
+                    <td class="wrap-cell">{{ v.summary }}</td>
+                    <td>{{ v.mode }} · v{{ v.policyVersion }}</td>
+                    <td class="num">
+                      {{ stampShort(v.generatedAtUtc) }}
+                      <span class="muted small">by {{ v.generatedBy }}</span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <dq-pager
+            [page]="page()"
+            [size]="size"
+            [total]="total()"
+            noun="version"
+            label="Report pages"
+            [busy]="loading()"
+            testId="dq-rep-pager"
+            (go)="go($event)"
+          />
+        }
+      </rk-section>
+    </rk-page-shell>
   `,
+  styles: [
+    `
+      .scope {
+        margin: 0;
+        padding: 6px 14px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+    `,
+  ],
 })
-export class DiscoveryReportsPageComponent implements OnInit {
+export class DiscoveryReportsPageComponent extends DqListPage<DiscoveryReportSummary> {
   private readonly api = inject(DiscoveryApiService);
-  private readonly auth = inject(AuthService);
-  private readonly router = inject(Router);
-  private readonly activity = inject(DiscoveryActivityService, { optional: true });
-  private readonly destroyRef = inject(DestroyRef);
-
-  readonly canAdmin = this.auth.hasPermission(Permission.SmxAdmin);
-  readonly utc = utc;
+  protected override readonly keys = ['month', 'all', 'asOf', 'page'] as const;
+  protected override readonly what = 'the reports';
+  override readonly size = 24;
+  readonly dq = DQ;
   readonly monthOf = monthKey;
-  readonly size = PAGE;
+  readonly monthName = monthName;
+  readonly n = (v: number | null | undefined) => num(v, 0);
   month = '';
-  asOf = '';
   allVersions = false;
-  private sent = { month: null as string | null, latestOnly: true };
-  readonly page = signal(1);
-  readonly problem = signal<string | null>(null);
-  readonly loading = signal(false);
-  readonly busy = signal(false);
-  readonly confirming = signal(false);
-  readonly scope = signal('Each month’s newest version.');
-  readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string; id?: number } | null>(null);
-  readonly state = signal<PanelState<PagedData<DiscoveryReportSummary>>>(LOADING);
-  readonly rows = computed(() => this.state().data?.data ?? []);
-  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
+  readonly notice = signal<DqNotice | null>(null);
+  private readonly sent = signal<{ month: string | null; latestOnly: boolean; asOf: string | null }>({
+    month: null,
+    latestOnly: true,
+    asOf: null,
+  });
+  readonly scope = computed(() => {
+    const s = this.sent();
+    return `${s.month ? `${s.month}: ` : ''}${s.latestOnly ? 'the newest version of each month' : 'every version'}${s.asOf ? ` known as of ${utcStamp(s.asOf)}` : ' known now'}.`;
+  });
 
-  ngOnInit(): void {
-    this.load();
-    if (this.activity) {
-      const sub = this.activity.changes().subscribe((t) => {
-        if (!t.kind || t.kind === 'discovery.reportPublished') this.load(true);
-      });
-      this.destroyRef.onDestroy(() => sub.unsubscribe());
-    }
+  protected override wantsTickle(t: DiscoveryTickle): boolean {
+    return !t.kind || t.kind === 'discovery.reportPublished';
   }
 
-  apply(): void {
+  protected override fromParams(m: ParamMap): void {
+    this.month = m.get('month') ?? '';
+    this.allVersions = m.get('all') === 'true';
+    this.asOf = asOfInput(m.get('asOf'));
+  }
+
+  protected override params(): Record<string, QueryValue> {
+    return { month: this.month.trim(), all: this.allVersions, asOf: asOfIso(this.asOf) };
+  }
+
+  protected override problemOf(): string | null {
     const m = this.month.trim();
-    if (m && !isMonth(m)) {
-      this.problem.set('The month is yyyy-MM.');
+    return m && !isMonth(m) ? 'The month is yyyy-MM.' : null;
+  }
+
+  protected override fetch() {
+    const m = this.month.trim();
+    const sent = { month: m && isMonth(m) ? m : null, latestOnly: !this.allVersions, asOf: asOfIso(this.asOf) };
+    this.sent.set(sent);
+    return this.api.reports({
+      month: sent.month,
+      latestOnly: sent.latestOnly,
+      asOf: sent.asOf,
+      currentPage: this.page(),
+      itemCountPerPage: this.size,
+    });
+  }
+
+  /** Opens the newest version of the filter's month as known at the filter's as-of (a read, never a write). */
+  openMonth(): void {
+    const m = this.month.trim();
+    if (!isMonth(m)) {
+      this.problem.set('Name the month to open (yyyy-MM).');
       return;
     }
     this.problem.set(null);
-    this.page.set(1);
-    this.load();
-  }
-
-  go(p: number): void {
-    this.page.set(p);
-    this.load();
-  }
-
-  load(quiet = false): void {
-    const m = this.month.trim();
-    this.sent = { month: m && isMonth(m) ? m : null, latestOnly: !this.allVersions };
-    const at = asOfIso(this.asOf);
-    this.scope.set(
-      `${this.sent.month ? `${this.sent.month}: ` : ''}${this.sent.latestOnly ? 'the newest version of each month' : 'every version'}${at ? ` known as of ${utc(at)}` : ''}.`,
-    );
-    this.loading.set(true);
-    if (!quiet || this.state().status !== 'ready') this.state.set(LOADING);
-    this.api
-      .reports({
-        month: this.sent.month,
-        latestOnly: this.sent.latestOnly,
-        asOf: at,
-        currentPage: this.page(),
-        itemCountPerPage: PAGE,
-      })
-      .subscribe({
-        next: (r) => {
-          this.loading.set(false);
-          this.state.set(
-            envelopeState(r, 'The engine refused the reports.', (d) => !d?.data?.length),
-          );
-        },
-        error: (e) => {
-          this.loading.set(false);
-          this.state.set(failureState(e, 'Could not load the reports.'));
-        },
-      });
-  }
-
-  private monthOk(): boolean {
-    if (!isMonth(this.month.trim())) {
-      this.problem.set('The month is yyyy-MM.');
-      return false;
-    }
-    this.problem.set(null);
-    return true;
-  }
-
-  openMonth(): void {
-    if (!this.monthOk()) return;
-    void this.router.navigate(
-      ['/strategy-intelligence/discovery/reports/month', this.month.trim()],
-      {
-        queryParams: { asOf: asOfIso(this.asOf) },
-      },
-    );
-  }
-
-  review(): void {
-    if (this.monthOk()) this.confirming.set(true);
-  }
-
-  generate(): void {
-    this.busy.set(true);
-    this.api.generate(this.month.trim()).subscribe({
-      next: (r) => {
-        this.busy.set(false);
-        this.confirming.set(false);
-        if (r?.status && r.data)
-          this.notice.set({
-            tone: 'ok',
-            text: `${r.message || 'Report generated.'} ${this.month.trim()} is at version ${r.data.version}.`,
-            id: r.data.id,
-          });
-        else
-          this.notice.set({
-            tone: 'bad',
-            text: r?.message || 'The engine refused to generate the report.',
-          });
-        this.load(true);
-      },
-      error: (e) => {
-        this.busy.set(false);
-        this.confirming.set(false);
-        this.notice.set({
-          tone: 'bad',
-          text: writeFailure(e, 'The engine refused to generate the report.').message,
-        });
-      },
-    });
+    void this.router.navigate([DQ + '/reports/month', m], { queryParams: { asOf: asOfIso(this.asOf) } });
   }
 }

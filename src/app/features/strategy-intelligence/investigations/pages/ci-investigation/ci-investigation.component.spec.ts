@@ -31,22 +31,43 @@ describe('CiInvestigationPageComponent (SX-6 investigation detail)', () => {
     s.http.expectOne(`${CI_URL}/investigations/71/timeline`).flush(ok(ciTimeline()));
     await s.render();
     expect(s.q('ci-d-cause')!.textContent).toContain('Only execution costs changed');
-    expect(s.q('ci-d-state')!.textContent).toContain('Actions applied within authority');
-    expect(s.q('ci-d-ev-execution-divergence')!.textContent).toContain('present');
+    expect(s.q('ci-d-state')!.textContent).toContain('Actions applied');
+    expect(s.q('ci-d-ev-execution-divergence')!.textContent).toMatch(/present/i);
     expect(s.q('ci-d-incomplete')).toBeNull();
-    expect(s.q('ci-d-action-0')!.textContent).toContain('applied');
+    expect(s.q('ci-d-action-0')!.textContent).toMatch(/applied/i);
     expect(s.q('ci-d-action-0')!.querySelector('a')!.getAttribute('href')).toBe(
       '/research-studio/intelligence/investigations/301',
     );
     expect(s.q('ci-d-effect-501')).not.toBeNull();
     expect(s.q('ci-d-budget-selected')!.textContent).toContain('cost-assumption-update');
-    expect(s.q('ci-d-justified')!.textContent).toContain('change justified');
-    expect(s.q('ci-d-verdict')!.textContent).toContain('agrees');
+    expect(s.q('ci-d-justified')!.textContent).toMatch(/change justified/i);
+    expect(s.q('ci-d-verdict')!.textContent).toMatch(/agrees/i);
     expect(s.q('ci-d-reopen')!.querySelector('a')!.getAttribute('href')).toBe(
       '/research-studio/intelligence/stops/7',
     );
     expect(s.q('ci-tl-withheld')!.textContent).toContain('hidden from you or does not exist');
     expect(s.q('ci-tl-area-investigation')!.textContent).toContain('0');
+    // Kit anatomy: the title is the cause, the strip counts, whole counts print without decimals.
+    expect(s.q('ci-d-kpis')).not.toBeNull();
+    expect(s.q('ci-d-facts')).not.toBeNull();
+    expect(s.q('ci-d-rail')).not.toBeNull();
+    expect(s.q('ci-d-kpi-evidence')!.textContent).toContain('3 of 3');
+    expect(s.q('ci-d-kpi-timeline')!.textContent).toContain('9');
+    const checks = s.q('ci-d-check-execution-material')!.textContent!;
+    expect(checks).toContain('Fills 34');
+    expect(checks).not.toContain('34.000');
+    expect(checks).toContain('unit not sent');
+    // Refs are labelled by their area; effects are joined to their action by key.
+    expect(s.q('ci-d-action-0')!.textContent).toContain('RI investigation #301');
+    expect(s.q('ci-d-effect-key-501')!.textContent).toContain('x6:1209:ExecutionCostOnly:queue:70');
+    expect(s.q('ci-d-effect-501')!.textContent).toContain('Action 1');
+    // Compute is a duration, not seconds.
+    expect(s.q('ci-d-budget-cost-assumption-update')!.textContent).toContain('15 min 00 s');
+    // Related records carry the strategy into SX-4 and SX-5.
+    expect(s.q('ci-d-retirements')!.getAttribute('href')).toBe(
+      '/strategy-intelligence/dossier/retirements?strategyId=1209&situation=ExecutionCostOnly',
+    );
+    expect(s.q('ci-d-digest')!.textContent).toBe('a1b2c3d4e5f60718293a4b5c6d7e8f90');
   });
 
   it('an incomplete case says no action was taken; nothing deserves the budget; the Critic blocks', async () => {
@@ -58,10 +79,10 @@ describe('CiInvestigationPageComponent (SX-6 investigation detail)', () => {
       .flush(ok(ciTimeline({ withheld: [] })));
     await s.render();
     expect(s.q('ci-d-incomplete')!.textContent).toContain('no downstream action');
-    expect(s.q('ci-d-ev-mechanism-failures')!.textContent).toContain('missing');
-    expect(s.q('ci-d-action-0')!.textContent).toContain('not taken');
+    expect(s.q('ci-d-ev-mechanism-failures')!.textContent).toMatch(/missing/i);
+    expect(s.q('ci-d-action-0')!.textContent).toMatch(/not taken/i);
     expect(s.q('ci-d-budget-selected')!.textContent).toContain('Nothing deserves the budget now');
-    expect(s.q('ci-d-verdict')!.textContent).toContain('blocked');
+    expect(s.q('ci-d-verdict')!.textContent).toMatch(/blocked/i);
     expect(s.q('ci-d-objection-0')!.textContent).toContain('Blocking');
     expect(s.q('ci-d-justification')).toBeNull();
   });
@@ -72,10 +93,12 @@ describe('CiInvestigationPageComponent (SX-6 investigation detail)', () => {
       .expectOne(`${CI_URL}/investigations/99`)
       .flush(refused('Investigation not found', '-14'));
     await s.render();
-    expect(s.q('rs-panel-notFound')!.textContent).toContain('hidden from you or does not exist');
+    expect(s.q('rk-state-hidden')!.textContent).toContain('hidden from you or does not exist');
+    // Hidden is not an error: no Retry.
+    expect(s.q('rk-state-hidden')!.querySelector('button')).toBeNull();
     teardown(s);
     s = setupPi(CiInvestigationPageComponent, { permissions: ['smx.read'], params: { id: 'abc' } });
     await s.render();
-    expect(s.q('rs-panel-notFound')).not.toBeNull();
+    expect(s.q('rk-state-hidden')).not.toBeNull();
   });
 });

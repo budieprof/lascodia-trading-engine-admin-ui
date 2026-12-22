@@ -4,6 +4,11 @@
  * engine's (`DeclareFeatureCommandValidator`, `RequestFeatureEvaluationCommandValidator`, `FeatureCataloguePass.DeclareAsync`);
  * the timing preview MIRRORS `FeatureTimingClassifier.Classify` (timing-v1) and is labelled a preview — the engine decides.
  */
+import type { EChartsOption } from 'echarts';
+
+import { NOT_SENT, num as fmtNum, ofTotal, signed } from '@shared/components/research-kit/rk-format';
+import { progressState, spaced, type RkState } from '@shared/components/research-kit/rk-states';
+
 import type {
   FeatureCatalogueStatus,
   FeatureDeclaration,
@@ -14,7 +19,6 @@ import type {
   RequestFeatureEvaluation,
 } from '../types/feature.types';
 
-type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'muted';
 const isObj = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
@@ -36,7 +40,15 @@ export const TIMING_TEXT: Record<string, string> = {
   Diagnostic:
     'Diagnostic — depends on something observed after the decision (or of unknown availability); never evaluated as a predictor.',
 };
-export const TIMING_TONE: Record<string, Tone> = { Predictor: 'ok', Diagnostic: 'warn' };
+
+/** The timing class as a kit state chip: a predictor is ok, a diagnostic needs a look (never a predictor). */
+export function timingState(t: string | null | undefined): RkState {
+  if (t === 'Predictor')
+    return { tone: 'ok', label: 'Predictor', hint: TIMING_TEXT['Predictor'] };
+  if (t === 'Diagnostic')
+    return { tone: 'warn', label: 'Diagnostic', hint: TIMING_TEXT['Diagnostic'] };
+  return { tone: 'neutral', label: t ? spaced(t) : 'Timing unknown' };
+}
 
 export const PREDICTOR_STATUS_TEXT: Record<string, string> = {
   NotApplicable: 'not applicable (diagnostic)',
@@ -51,12 +63,75 @@ export const PARITY_TEXT: Record<string, string> = {
   Disagreed: 'serving DISAGREES with research',
   Unverified: 'served, parity unverified',
 };
-export const PARITY_TONE: Record<string, Tone> = {
-  NotServed: 'muted',
-  Agreed: 'ok',
-  Disagreed: 'bad',
-  Unverified: 'warn',
-};
+
+/** Serving parity as a kit state: only a disagreement between serving and research is a problem. */
+export function parityState(p: string | null | undefined): RkState {
+  switch (p) {
+    case 'Agreed':
+      return { tone: 'ok', label: 'Serving agrees', hint: PARITY_TEXT['Agreed'] };
+    case 'Disagreed':
+      return { tone: 'bad', label: 'Serving disagrees', hint: PARITY_TEXT['Disagreed'] };
+    case 'Unverified':
+      return { tone: 'warn', label: 'Parity unverified', hint: PARITY_TEXT['Unverified'] };
+    case 'NotServed':
+      return { tone: 'neutral', label: 'Not served', hint: PARITY_TEXT['NotServed'] };
+    default:
+      return { tone: 'neutral', label: p ? spaced(p) : 'Serving unknown' };
+  }
+}
+
+/**
+ * The predictor status as a kit state. A failed add/remove test is a RESULT (the evidence rejected the feature), so it is
+ * information, never red; untested and not applicable are neutral.
+ */
+export function predictorState(p: string | null | undefined): RkState {
+  switch (p) {
+    case 'Passed':
+      return { tone: 'ok', label: 'Passed its test', hint: PREDICTOR_STATUS_TEXT['Passed'] };
+    case 'Failed':
+      return { tone: 'info', label: 'Failed its test', hint: PREDICTOR_STATUS_TEXT['Failed'] };
+    case 'Untested':
+      return { tone: 'neutral', label: 'Untested', hint: PREDICTOR_STATUS_TEXT['Untested'] };
+    case 'NotApplicable':
+      return { tone: 'neutral', label: 'Not applicable', hint: PREDICTOR_STATUS_TEXT['NotApplicable'] };
+    default:
+      return { tone: 'neutral', label: p ? spaced(p) : 'Not assessed' };
+  }
+}
+
+/** "15 min before the decision" / "at the decision" / "5 min after the decision" (positive = after); null = unknown. */
+export function availabilityText(minutes: number | null | undefined): string {
+  if (minutes === null || minutes === undefined || !Number.isFinite(minutes)) return 'unknown';
+  if (minutes === 0) return 'at the decision (0 min)';
+  return minutes < 0
+    ? `${fmtNum(-minutes)} min before the decision`
+    : `${fmtNum(minutes)} min after the decision`;
+}
+
+/** The Studio study a `studio:{studyId}:…` key names (smx.md); null for any other kind. */
+export function studyIdOfKey(key: string | null | undefined): number | null {
+  const m = /^studio:(\d+):/.exec(key ?? '');
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * The equivalents count in words. The engine writes 0 both for "none found" and for "not scanned yet", so 0 is only a
+ * number when a scan is known to have run after the entry was recorded. `lastScanAtUtc` undefined = the scan state is not
+ * known on this page; null = never scanned.
+ */
+export function equivalentsText(
+  n: number | null | undefined,
+  lastScanAtUtc: string | null | undefined,
+  knownAtUtc?: string | null,
+): string {
+  if (lastScanAtUtc === null) return 'not scanned';
+  if (n === null || n === undefined || !Number.isFinite(n)) return 'unknown';
+  if (n > 0) return fmtNum(n);
+  if (lastScanAtUtc === undefined) return 'none or not scanned';
+  if (knownAtUtc && new Date(knownAtUtc).getTime() > new Date(lastScanAtUtc).getTime())
+    return 'not scanned yet';
+  return 'none';
+}
 
 export function timingReasonsOf(v: unknown): string[] {
   return strings(v);
@@ -186,30 +261,51 @@ export function lineageOf(v: unknown): LineageView | null {
 
 export interface CoverageRow {
   kind: string;
-  enumerated: number;
-  catalogued: number;
-  /** enumerated − catalogued (the "every feature catalogued" gap). */
-  gap: number;
+  /** False when the last build's coverage does not mention this kind: every figure is unknown, never 0. */
+  known: boolean;
+  enumerated: number | null;
+  catalogued: number | null;
+  /** enumerated − catalogued (the "every feature catalogued" gap); null when unknown. */
+  gap: number | null;
   complete: boolean;
   /** The first missing keys (the engine sends at most 50). */
   missing: string[];
   missingTruncated: boolean;
 }
 
-/** The last build's coverage per kind; null = no build recorded yet. */
+const COVERAGE_KINDS = ['vector', 'symbolic', 'studio'] as const;
+
+/**
+ * The last build's coverage per enumerated kind (Vector, Symbolic, Studio — declared features are not enumerated). A kind
+ * the document does not mention is a row that reads "unknown", never silently dropped; null = no build recorded yet.
+ */
 export function coverageOf(s: FeatureCatalogueStatus | null): CoverageRow[] | null {
   const c = s?.coverage;
   if (!isObj(c)) return null;
   const out: CoverageRow[] = [];
-  for (const kind of ['vector', 'symbolic', 'studio']) {
+  for (const kind of COVERAGE_KINDS) {
     const k = c[kind];
-    if (!isObj(k)) continue;
+    const label = kind[0].toUpperCase() + kind.slice(1);
+    if (!isObj(k)) {
+      out.push({
+        kind: label,
+        known: false,
+        enumerated: null,
+        catalogued: null,
+        gap: null,
+        complete: false,
+        missing: [],
+        missingTruncated: false,
+      });
+      continue;
+    }
     const enumerated = int(k['enumerated']);
     const catalogued = int(k['catalogued']);
     const missing = strings(k['missing']);
     const gap = Math.max(0, enumerated - catalogued);
     out.push({
-      kind: kind[0].toUpperCase() + kind.slice(1),
+      kind: label,
+      known: true,
       enumerated,
       catalogued,
       gap,
@@ -218,7 +314,22 @@ export function coverageOf(s: FeatureCatalogueStatus | null): CoverageRow[] | nu
       missingTruncated: gap > missing.length,
     });
   }
-  return out.length ? out : null;
+  return out.some((r) => r.known) ? out : null;
+}
+
+/** The coverage totals the engine sends beside the kinds; null when not sent (unknown, never complete). */
+export function coverageTotalsOf(
+  s: FeatureCatalogueStatus | null,
+): { enumerated: number; catalogued: number; complete: boolean } | null {
+  const c = s?.coverage;
+  if (!isObj(c) || num(c['enumerated']) === null || num(c['catalogued']) === null) return null;
+  const enumerated = int(c['enumerated']);
+  const catalogued = int(c['catalogued']);
+  return {
+    enumerated,
+    catalogued,
+    complete: typeof c['complete'] === 'boolean' ? (c['complete'] as boolean) : enumerated === catalogued,
+  };
 }
 
 // ── novelty / equivalence (reported, never merged) ──
@@ -325,6 +436,30 @@ export function entriesOf(v: unknown): { key: string; value: string }[] {
   return [];
 }
 
+/** One value of an engine document in words: never raw JSON (`{"id":12,"status":"Active"}` → "#12 · status Active"). */
+export function valueText(v: unknown): string {
+  if (v === null || v === undefined || v === '') return NOT_SENT;
+  if (typeof v === 'number') return fmtNum(v);
+  if (typeof v === 'boolean') return v ? 'yes' : 'no';
+  if (typeof v === 'string') return v;
+  if (Array.isArray(v)) return v.length ? v.map(valueText).join('; ') : 'none';
+  if (isObj(v)) {
+    const parts: string[] = [];
+    if (v['id'] !== undefined) parts.push(`#${valueText(v['id'])}`);
+    for (const [k, x] of Object.entries(v))
+      if (k !== 'id') parts.push(`${spaced(k).toLowerCase()} ${valueText(x)}`);
+    return parts.join(' · ') || 'none';
+  }
+  return String(v);
+}
+
+/** An engine document (usage, parity, evidence source, equivalence detail) as labelled facts, key words spaced. */
+export function labelledFacts(v: unknown): { label: string; value: string }[] {
+  if (Array.isArray(v)) return v.map((x, i) => ({ label: `Item ${i + 1}`, value: valueText(x) }));
+  if (isObj(v)) return Object.entries(v).map(([k, x]) => ({ label: spaced(k), value: valueText(x) }));
+  return [];
+}
+
 // ── evaluations (FR-X11 incremental evidence) ──
 
 export const VERDICT_TEXT: Record<string, string> = {
@@ -336,20 +471,69 @@ export const VERDICT_TEXT: Record<string, string> = {
   Inconclusive: 'Inconclusive — the interval spans zero or too few windows improved.',
   None: 'No verdict (refused, failed or not run yet).',
 };
-export const VERDICT_TONE: Record<string, Tone> = {
-  AddsValue: 'ok',
-  ForecastOnly: 'info',
-  NoIncrementalValue: 'muted',
-  Inconclusive: 'warn',
-  None: 'muted',
+/** The verdict's short words — the SAME on the list, the entry and the detail. */
+export const VERDICT_LABEL: Record<string, string> = {
+  AddsValue: 'Adds value',
+  ForecastOnly: 'Forecast only',
+  NoIncrementalValue: 'No incremental value',
+  Inconclusive: 'Inconclusive',
+  None: 'No verdict',
 };
-export const STATUS_TONE: Record<string, Tone> = {
-  Queued: 'info',
-  Running: 'info',
-  Completed: 'ok',
-  Refused: 'warn',
-  Failed: 'bad',
-};
+
+/**
+ * The verdict as a kit state: adds value ok; forecast only is information (the trading claim is unresolved); no
+ * incremental value is a neutral result; inconclusive needs a look. Never red: a verdict is a result, not a failure.
+ */
+export function evaluationVerdictState(v: string | null | undefined): RkState {
+  const label = VERDICT_LABEL[v ?? ''] ?? (v ? spaced(v) : 'No verdict');
+  const hint = VERDICT_TEXT[v ?? ''];
+  switch (v) {
+    case 'AddsValue':
+      return { tone: 'ok', label, hint };
+    case 'ForecastOnly':
+      return { tone: 'info', label, hint };
+    case 'Inconclusive':
+      return { tone: 'warn', label, hint };
+    default:
+      return { tone: 'neutral', label, hint };
+  }
+}
+
+/**
+ * The evaluation status as a kit progress state (Queued, Running, Completed, Failed). Refused is the engine's answer
+ * (a Diagnostic candidate is never scored as a predictor), so it reads info, never red (owner: no red for refusals).
+ */
+export function evaluationStatusState(s: string | null | undefined): RkState {
+  if (s === 'Refused') return { tone: 'info', label: 'Refused', hint: 'The engine refused to score it; the refusal is stored.' };
+  return progressState(s);
+}
+
+/** A Brier score at 6 dp (the metric moves in the 4th decimal); NaN / null is "—", never 0. */
+export function brierText(v: number | null): string {
+  return v === null ? NOT_SENT : fmtNum(v, 6);
+}
+
+/** A signed Brier delta (with − without; negative = the feature helps) with a true minus. */
+export function brierDeltaText(v: number | null): string {
+  return signed(v, '', 6);
+}
+
+/** "−0.004500 [−0.008000, −0.001000]": the pooled delta with its 95 % interval; "—" when not computed. */
+export function pooledDeltaText(
+  d: { pooledDelta: number | null; ciLow: number | null; ciHigh: number | null } | null,
+): string {
+  if (!d || d.pooledDelta === null) return NOT_SENT;
+  const ci =
+    d.ciLow !== null && d.ciHigh !== null
+      ? ` [${brierDeltaText(d.ciLow)}, ${brierDeltaText(d.ciHigh)}]`
+      : '';
+  return `${brierDeltaText(d.pooledDelta)}${ci}`;
+}
+
+/** "4 of 5": windows improved with their denominator. */
+export function windowsImprovedText(d: { folds: number; foldsImproved: number } | null): string {
+  return d ? ofTotal(d.foldsImproved, d.folds) : NOT_SENT;
+}
 export const TRADING_CLAIM_TEXT: Record<string, string> = {
   supported: 'supported — mean net R is higher with the feature where decisions changed',
   notSupported: 'not supported — mean net R is not higher with the feature',
@@ -372,6 +556,10 @@ export interface WindowRow {
   tradesWith: number;
   netWithout: number | null;
   netWith: number | null;
+  logLossWithout: number | null;
+  logLossWith: number | null;
+  aucWithout: number | null;
+  aucWith: number | null;
 }
 
 export interface EvaluationResultView {
@@ -424,6 +612,10 @@ export function evaluationResultOf(e: FeatureEvaluation | null): EvaluationResul
       tradesWith: int(x.tradesWith),
       netWithout: num(x.meanNetRWithout),
       netWith: num(x.meanNetRWith),
+      logLossWithout: num(x.logLossWithout),
+      logLossWith: num(x.logLossWith),
+      aucWithout: num(x.aucWithout),
+      aucWith: num(x.aucWith),
     };
   });
   return {
@@ -453,6 +645,34 @@ export function evaluationResultOf(e: FeatureEvaluation | null): EvaluationResul
   };
 }
 
+/**
+ * Brier score per window, without and with the feature, as two lines on one axis (lower is better). An undefined window
+ * (NaN) is a GAP in its line (ECharts' empty value '-', `connectNulls: false`), never 0. The kit restyles it (`rkStyleChart`).
+ */
+export function brierWindowsChart(windows: readonly WindowRow[]): EChartsOption {
+  if (!windows.length) return {};
+  return {
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['Without the feature', 'With the feature'] },
+    xAxis: { type: 'category', data: windows.map((w) => `W${w.index + 1}`) },
+    yAxis: { type: 'value', scale: true },
+    series: [
+      {
+        name: 'Without the feature',
+        type: 'line',
+        connectNulls: false,
+        data: windows.map((w) => w.brierWithout ?? '-'),
+      },
+      {
+        name: 'With the feature',
+        type: 'line',
+        connectNulls: false,
+        data: windows.map((w) => w.brierWith ?? '-'),
+      },
+    ],
+  };
+}
+
 export function baselineOf(e: FeatureEvaluation): string[] {
   return strings(e.baseline);
 }
@@ -460,6 +680,11 @@ export function baselineOf(e: FeatureEvaluation): string[] {
 /** A number for display; null / NaN is "—" (never 0). */
 export function show(v: number | null, digits = 6): string {
   return v === null ? '—' : v.toFixed(digits);
+}
+
+/** The prefix of the idempotency key a console evaluation request sends (one key per dialog open and pick). */
+export function evaluationKeyPrefix(candidateEntryId: number): string {
+  return `console:feature-eval:e${candidateEntryId}`;
 }
 
 // ── declare (mirrors DeclareFeatureCommandValidator + DeclareAsync) ──
@@ -482,6 +707,10 @@ export interface DeclarationDraft {
   caveats: string;
   sourceLoss: string;
   fittedOn: string;
+  /** Market calendars the inputs follow, one per line (lineage `calendars`). */
+  calendars: string;
+  /** The RI search registration that produced it (optional; sent only when given). */
+  registrationId: number | null;
 }
 
 export function emptyDeclaration(): DeclarationDraft {
@@ -503,6 +732,8 @@ export function emptyDeclaration(): DeclarationDraft {
     caveats: '',
     sourceLoss: '',
     fittedOn: '',
+    calendars: '',
+    registrationId: null,
   };
 }
 
@@ -518,6 +749,13 @@ export function isoOf(local: string): string | null {
   if (!t) return null;
   const d = new Date(/[zZ]|[+-]\d{2}:\d{2}$/.test(t) ? t : `${t}Z`);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/** The `datetime-local` value (UTC) of an ISO instant (the as-of read from the URL); '' when it does not parse. */
+export function localOf(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 16);
 }
 
 export function declarationProblems(d: DeclarationDraft): string[] {
@@ -555,6 +793,16 @@ export function declarationProblems(d: DeclarationDraft): string[] {
     (!Number.isInteger(d.searchHorizonBars) || d.searchHorizonBars < 1)
   )
     p.push('Search horizon: a whole number of bars (or empty: 20 bars).');
+  if (d.registrationId !== null && (!Number.isInteger(d.registrationId) || d.registrationId < 1))
+    p.push('Registration: a positive whole number (or empty).');
+  d.inputs.forEach((i, n) => {
+    if (
+      i.lookbackBars !== null &&
+      i.lookbackBars !== undefined &&
+      (!Number.isInteger(i.lookbackBars) || i.lookbackBars < 0)
+    )
+      p.push(`Input ${n + 1}: the lookback is a whole number of bars (or empty).`);
+  });
   return p;
 }
 
@@ -576,7 +824,7 @@ export function lineageOfDraft(d: DeclarationDraft): FeatureLineageDocument {
       note: i.note?.trim() || null,
     })),
     transforms: lines(d.transforms),
-    calendars: [],
+    calendars: lines(d.calendars ?? ''),
     versions: {},
     caveats: lines(d.caveats),
     sourceLoss: d.sourceLoss.trim() || 'unknown',
@@ -600,6 +848,10 @@ export function declarationBody(d: DeclarationDraft): FeatureDeclaration {
     searchFromUtc: trials > 0 ? isoOf(d.searchFromUtc) : null,
     searchToUtc: trials > 0 ? isoOf(d.searchToUtc) : null,
     searchHorizonBars: d.searchHorizonBars,
+    // Optional and new: sent only when given, so an existing declaration's body is unchanged.
+    ...(d.registrationId !== null && d.registrationId !== undefined
+      ? { registrationId: d.registrationId }
+      : {}),
   };
 }
 
@@ -696,8 +948,9 @@ export function evaluationOutcome(
   const typed = /^([a-z]+\.[A-Za-z]+):\s*(.*)$/s.exec(message);
   if (r?.responseCode === '-11' && typed) {
     const text = typed[2] || EVALUATION_REFUSALS[typed[1]] || message;
+    // A typed refusal is the engine's ANSWER (stored as a Refused evaluation), not a failure: info, never red.
     return {
-      tone: 'bad',
+      tone: 'info',
       text: `Refused (${typed[1]}): ${text}${id ? ` — recorded as evaluation #${id}` : ''}`,
       refusal: typed[1],
       evaluationId: id,

@@ -11,8 +11,11 @@ import {
   type StrategyRetirement,
 } from '../types/dossier.types';
 import type { PanelState } from '@features/research-studio/model/panel-state';
+import { spaced, type RkState, type RkTone } from '@shared/components/research-kit/rk-states';
+import { num as kitNum, utcStamp } from '@shared/components/research-kit/rk-format';
 
-export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'muted';
+/** The research kit's tones (docs/design/research-ui-kit.md §5) — the area's old `muted` is the kit's `neutral`. */
+export type Tone = RkTone;
 
 /** The console area (`/strategy-intelligence/dossier`). */
 export const DOSSIER_AREA = '/strategy-intelligence/dossier';
@@ -74,7 +77,8 @@ export const SITUATION_TONE: Record<string, Tone> = {
   ExecutionDeterioration: 'warn',
   BetterUseOfCapacity: 'info',
   MechanismFailed: 'bad',
-  InsufficientEvidence: 'muted',
+  // Kit verdicts: insufficient evidence is "needs a look" (warn) — never a failure, never a retirement claim.
+  InsufficientEvidence: 'warn',
 };
 
 export const RESPONSE_TEXT: Record<string, string> = {
@@ -87,19 +91,20 @@ export const RESPONSE_TEXT: Record<string, string> = {
 };
 
 export const REHAB_STATE_TONE: Record<string, Tone> = {
-  Refused: 'bad',
+  // A refusal is the engine's RESULT (every eligibility check recorded): information, never red.
+  Refused: 'info',
   CandidateCreated: 'info',
   EvidenceQueued: 'info',
   Qualified: 'ok',
   GatesFailed: 'bad',
-  Abandoned: 'muted',
+  Abandoned: 'neutral',
 };
 
 export const CLAIM_TONE: Record<string, Tone> = {
   Failed: 'bad',
   Survived: 'ok',
   Untested: 'warn',
-  NotApplicable: 'muted',
+  NotApplicable: 'neutral',
 };
 
 /** Words for an enum name: `AwaitingMandatoryResponse` → "awaiting mandatory response". */
@@ -124,6 +129,8 @@ export interface CheckRow {
   question: string;
   outcome: string;
   numbers: { key: string; value: string }[];
+  /** The numbers as labelled figures with units (`checkFigures`). */
+  figures: Figure[];
   detail: string;
 }
 
@@ -139,6 +146,7 @@ export function checksOf(v: unknown): CheckRow[] {
           value: num(x) === null ? 'unknown' : String(x),
         }))
       : [],
+    figures: checkFigures(c['numbers']),
     detail: String(c['detail'] ?? ''),
   }));
 }
@@ -385,7 +393,9 @@ export function rehabilitationBody(d: RehabilitationDraft): ProposeRehabilitatio
 }
 
 export interface ProposalOutcome {
-  tone: 'ok' | 'warn' | 'bad';
+  /** created (a NEW paused draft) · pending (sent for approval) · refused (-11, a result) · hidden (-14) · failed. */
+  kind: 'created' | 'pending' | 'refused' | 'hidden' | 'failed';
+  tone: 'ok' | 'warn' | 'info' | 'hidden' | 'bad';
   text: string;
   /** The stored row (created, or refused with every eligibility check); null for -14 / validation / transport. */
   row: StrategyRehabilitation | null;
@@ -394,7 +404,8 @@ export interface ProposalOutcome {
 /**
  * The answer to `POST rehabilitations`: `00` = a NEW Draft + Paused candidate (the full gate stack decides; the retired
  * strategy is unchanged) or "already proposed with this key"; a refusal is `-11` WITH the refused row (its eligibility
- * checks), or `-11` / `-14` without one; `-202-approval` is pending.
+ * checks), or `-11` without one — a RESULT (info, never red); `-14` is hidden from you or does not exist; `-202-approval`
+ * is pending. Anything else failed.
  */
 export function proposalOutcome(
   r:
@@ -411,13 +422,18 @@ export function proposalOutcome(
   const row = r?.data && typeof r.data === 'object' ? r.data : null;
   if (r?.status)
     return {
+      kind: 'created',
       tone: 'ok',
       text: m || 'Rehabilitation proposed: a new paused draft was created.',
       row,
     };
   if (r?.responseCode === '-202-approval')
-    return { tone: 'warn', text: m || 'Sent for approval.', row: null };
-  return { tone: 'bad', text: m || 'The engine refused the proposal.', row };
+    return { kind: 'pending', tone: 'warn', text: m || 'Sent for approval.', row: null };
+  if (r?.responseCode === '-14')
+    return { kind: 'hidden', tone: 'hidden', text: HIDDEN_OR_MISSING, row: null };
+  if (r?.responseCode === '-11')
+    return { kind: 'refused', tone: 'info', text: m || 'The engine refused the proposal.', row };
+  return { kind: 'failed', tone: 'bad', text: m || 'The engine refused the proposal.', row };
 }
 
 /** A retirement can be offered for rehabilitation once diagnosed (the engine still decides eligibility). */
@@ -456,4 +472,361 @@ export function rehabilitationFilterProblem(f: {
 /** A detail panel state: `-14` / 404 (notFound) reads "hidden from you or does not exist" (withheld whole, CG-X6). */
 export function withHidden<T>(s: PanelState<T>, what: string): PanelState<T> {
   return s.status === 'notFound' ? { ...s, message: hiddenMessage(what) } : s;
+}
+
+// ── research kit v2 presentation (docs/design/research-ui-kit.md): states, words, units, links ──
+
+export const RI_QUESTION = '/research-studio/intelligence/questions';
+export const RI_INVESTIGATION = '/research-studio/intelligence/investigations';
+export const INVESTIGATIONS_AREA = '/strategy-intelligence/investigations';
+
+/** A situation as a kit state: within range ok · feed / execution warn · capacity info · mechanism bad · insufficient warn. */
+export function situationState(s: string | null | undefined): RkState {
+  if (!s) return { tone: 'neutral', label: 'Not diagnosed yet' };
+  return {
+    tone: SITUATION_TONE[s] ?? 'neutral',
+    label: SITUATION_TEXT[s] ?? spaced(s),
+    hint: SITUATION_MEANING[s],
+  };
+}
+
+/** A review's headline state: awaiting its mandatory response (warn), else its situation. */
+export function reviewState(r: Pick<StrategyRetirement, 'state' | 'situation'>): RkState {
+  return isAwaiting(r)
+    ? {
+        tone: 'warn',
+        label: 'Awaiting the mandatory response',
+        hint: 'Diagnosed only once the lifecycle’s own protection is in effect.',
+      }
+    : situationState(r.situation);
+}
+
+export const MANDATORY_TEXT: Record<string, string> = {
+  Applied: 'Protection applied',
+  Pending: 'Protection pending',
+  NotRequired: 'No protection required',
+};
+
+/** The lifecycle's own protection (it acts FIRST): applied ok · pending warn · not required neutral. */
+export function mandatoryState(m: string | null | undefined): RkState {
+  const label = m ? (MANDATORY_TEXT[m] ?? spaced(m)) : 'Not recorded';
+  switch (m) {
+    case 'Applied':
+      return { tone: 'ok', label };
+    case 'Pending':
+      return { tone: 'warn', label, hint: 'Nothing is diagnosed until the protection is in effect.' };
+    default:
+      return { tone: 'neutral', label };
+  }
+}
+
+export function rehabState(s: string | null | undefined): RkState {
+  return { tone: (s && REHAB_STATE_TONE[s]) || 'neutral', label: s ? spaced(s) : 'Unknown' };
+}
+
+export function claimState(s: string | null | undefined): RkState {
+  return { tone: (s && CLAIM_TONE[s]) || 'neutral', label: s ? spaced(s) : 'Not assessed' };
+}
+
+/** A diagnosis check's outcome: passed ok · failed bad · untested warn · not applicable neutral. */
+export function checkOutcomeState(o: string | null | undefined): RkState {
+  const k = (o ?? '').toLowerCase().replace(/[\s_-]/g, '');
+  if (k === 'passed' || k === 'pass') return { tone: 'ok', label: 'Passed' };
+  if (k === 'failed' || k === 'fail') return { tone: 'bad', label: 'Failed' };
+  if (k === 'untested') return { tone: 'warn', label: 'Untested' };
+  if (k === 'notapplicable' || k === 'na') return { tone: 'neutral', label: 'Not applicable' };
+  return { tone: 'neutral', label: o && o !== '—' ? spaced(o) : 'Not assessed' };
+}
+
+export function eligibilityState(passed: boolean): RkState {
+  return passed ? { tone: 'ok', label: 'Passed' } : { tone: 'bad', label: 'Failed' };
+}
+
+export const PREMISE_TEXT: Record<string, string> = {
+  Mechanism: 'Mechanism',
+  Scope: 'Scope',
+  CorrectedData: 'Corrected data',
+  ExecutionAssumptions: 'Execution assumptions',
+  AccountContext: 'Account context',
+};
+
+/** What evidence each premise change needs (engine `RehabilitationEligibility`). */
+export const PREMISE_EVIDENCE: Record<string, string> = {
+  Mechanism: 'A different mechanism than the one the review found failed.',
+  Scope: 'A narrower or different scope (symbol, session, regime) than the retired one traded.',
+  CorrectedData: 'Needs a reconstruction backtest run on the corrected data.',
+  ExecutionAssumptions:
+    'Needs a prospective backtest run on another cost model, run after the diagnosis.',
+  AccountContext: 'Needs a trading account whose objective is newer than the diagnosis.',
+};
+
+export function premiseText(c: string): string {
+  return PREMISE_TEXT[c] ?? spaced(c);
+}
+
+export function responseText(r: string | null | undefined): string {
+  return r ? (RESPONSE_TEXT[r] ?? spaced(r)) : 'none named';
+}
+
+export function triggerText(t: string | null | undefined): string {
+  return t ? spaced(t) : 'unknown trigger';
+}
+
+/** Raw enum names inside an engine title ("MechanismFailed → FollowRetirementRules") read as words. */
+export function readableTitle(t: string | null | undefined): string {
+  if (!t) return '—';
+  return t.replace(/\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+\b/g, (w) => spaced(w));
+}
+
+export const TIMELINE_KIND_TEXT: Record<string, string> = {
+  admission: 'Admission',
+  trigger: 'Trigger',
+  diagnosis: 'Diagnosis',
+  rehabilitation: 'Rehabilitation',
+  'rehabilitation-of': 'Rehabilitation of',
+};
+
+/** The record a dossier timeline entry names. */
+export function timelineRoute(e: { kind: string; id: number }): (string | number)[] | null {
+  if (!Number.isInteger(e.id) || e.id <= 0) return null;
+  switch (e.kind) {
+    case 'admission':
+      return [DOSSIER_AREA, 'admissions', e.id];
+    case 'trigger':
+    case 'diagnosis':
+      return [DOSSIER_AREA, 'retirements', e.id];
+    case 'rehabilitation':
+    case 'rehabilitation-of':
+      return [DOSSIER_AREA, 'rehabilitations', e.id];
+    default:
+      return null;
+  }
+}
+
+export interface ClaimCounts {
+  failed: number;
+  survived: number;
+  untested: number;
+  other: number;
+  total: number;
+}
+
+/** Claims by verdict (counted from the claims the engine sent — never from withheld ones). */
+export function claimCounts(v: unknown): ClaimCounts {
+  const c = claimsOf(v);
+  const n = (s: string) => c.filter((x) => x.status === s).length;
+  const failed = n('Failed');
+  const survived = n('Survived');
+  const untested = n('Untested');
+  return { failed, survived, untested, other: c.length - failed - survived - untested, total: c.length };
+}
+
+/** A number for reading: grouped, whole counts without decimals, a true minus. */
+export function figure(v: number): string {
+  return v < 0 ? `−${kitNum(-v)}` : kitNum(v);
+}
+
+/** An R figure with its unit: "−0.04 R"; null reads "unknown". */
+export function rFig(v: number | null | undefined, unit = 'R'): string {
+  return v === null || v === undefined || !Number.isFinite(v) ? 'unknown' : `${figure(v)} ${unit}`;
+}
+
+export interface Figure {
+  label: string;
+  value: string;
+}
+
+const NUMBER_LABEL: Record<string, [string, string]> = {
+  corrections: ['Feed corrections', 'corrections'],
+  trades: ['Trades', 'trades'],
+  minimum: ['Minimum to judge', 'trades'],
+  mean: ['Mean net', 'R/trade'],
+  low: ['Registered low', 'R/trade'],
+  high: ['Registered high', 'R/trade'],
+  sd: ['Spread of results (SD)', 'R/trade'],
+  excessRatio: ['Excess cost ratio', '×'],
+  breaches: ['Independent breaches', 'breaches'],
+  drawdownR: ['Drawdown', 'R'],
+  maxDrawdownR: ['Drawdown bound', 'R'],
+};
+
+/**
+ * A check's `numbers` as labelled figures WITH units ("Trades 80 of a minimum 60 trades", "Mean net −0.04 R/trade vs
+ * registered 0.02 … 0.1 R/trade"); a key the console does not know keeps its own (spaced) name and no unit; null is
+ * "unknown".
+ */
+export function checkFigures(numbers: unknown): Figure[] {
+  if (!isObj(numbers)) return [];
+  const n = (k: string) => num(numbers[k]);
+  const used = new Set<string>();
+  const out: Figure[] = [];
+  if (n('trades') !== null && n('minimum') !== null) {
+    out.push({
+      label: 'Trades',
+      value: `${figure(n('trades')!)} of a minimum ${figure(n('minimum')!)} trades`,
+    });
+    used.add('trades').add('minimum');
+  }
+  if (n('mean') !== null && n('low') !== null && n('high') !== null) {
+    out.push({
+      label: 'Mean net',
+      value: `${figure(n('mean')!)} R/trade vs registered ${figure(n('low')!)} … ${figure(n('high')!)} R/trade`,
+    });
+    used.add('mean').add('low').add('high');
+  }
+  for (const [key, raw] of Object.entries(numbers)) {
+    if (used.has(key)) continue;
+    const [label, unit] = NUMBER_LABEL[key] ?? [spaced(key), ''];
+    const v = num(raw);
+    out.push({
+      label,
+      value: v === null ? 'unknown' : unit ? `${figure(v)} ${unit}` : figure(v),
+    });
+  }
+  return out;
+}
+
+export interface KvLink {
+  label: string;
+  route: (string | number)[];
+}
+export interface KvRow {
+  label: string;
+  text: string;
+  links: KvLink[];
+}
+
+const ID_LINKS: Record<string, [string, string]> = {
+  backtestRunId: ['/backtests', 'Backtest run'],
+  evidenceBacktestRunId: ['/backtests', 'Backtest run'],
+  reconstructionBacktestRunId: ['/backtests', 'Reconstruction run'],
+  prospectiveBacktestRunId: ['/backtests', 'Prospective run'],
+  tradingAccountId: ['/trading-accounts', 'Account'],
+  accountId: ['/trading-accounts', 'Account'],
+  strategyId: ['/strategies', 'Strategy'],
+  lineageRootStrategyId: ['/strategies', 'Strategy'],
+  candidateStrategyId: ['/strategies', 'Strategy'],
+  questionId: [RI_QUESTION, 'RI question'],
+  stopRecordId: [RI_STOP, 'RI-10 stop'],
+  investigationId: [RI_INVESTIGATION, 'RI investigation'],
+};
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+function textOf(v: unknown): string {
+  if (v === null || v === undefined) return 'not recorded';
+  if (typeof v === 'boolean') return v ? 'yes' : 'no';
+  if (typeof v === 'number') return Number.isFinite(v) ? figure(v) : 'unknown';
+  if (typeof v === 'string') return ISO.test(v) ? utcStamp(v) : v;
+  if (Array.isArray(v)) return v.length ? v.map(textOf).join('; ') : 'none';
+  if (isObj(v))
+    return Object.entries(v)
+      .map(([k, x]) => `${spaced(k).toLowerCase()} ${textOf(x)}`)
+      .join(' · ');
+  return String(v);
+}
+
+function linksOf(key: string, v: unknown, out: KvLink[]): void {
+  const l = ID_LINKS[key];
+  if (l && typeof v === 'number' && Number.isInteger(v) && v > 0) {
+    out.push({ label: `${l[1]} #${v}`, route: [l[0], v] });
+    return;
+  }
+  if (Array.isArray(v)) for (const x of v) linksOf(key, x, out);
+  else if (isObj(v)) for (const [k, x] of Object.entries(v)) linksOf(k, x, out);
+}
+
+/**
+ * A stored JSON document (evidence, gates, funding, affected, mandatory-response detail) as labelled rows: plain-word
+ * labels, values formatted (UTC instants, grouped numbers, yes/no), record ids recognised by key turned into links
+ * (backtest run → `/backtests/:id`, account → `/trading-accounts/:id`, …). Raw JSON stays behind "Machine-readable".
+ */
+export function kvRows(v: unknown): KvRow[] {
+  const entries: [string, unknown][] = Array.isArray(v)
+    ? v.map((x, i) => [String(i + 1), x] as [string, unknown])
+    : isObj(v)
+      ? Object.entries(v)
+      : [];
+  return entries.map(([key, x]) => {
+    const links: KvLink[] = [];
+    linksOf(key, x, links);
+    return { label: /^\d+$/.test(key) ? key : spaced(key), text: textOf(x), links };
+  });
+}
+
+/** Pretty JSON for the "Machine-readable" toggle. */
+export function machineJson(v: unknown): string {
+  try {
+    return JSON.stringify(v, null, 2) ?? 'null';
+  } catch {
+    return String(v);
+  }
+}
+
+/** A reopen trigger subject (`question:41`, `strategy:42`) as a link where the console has a page for it. */
+export function subjectLink(s: string): { label: string; route: (string | number)[] | null } {
+  const m = /^([a-z-]+):(\d+)$/i.exec(s.trim());
+  if (!m) return { label: s, route: null };
+  const id = Number(m[2]);
+  switch (m[1].toLowerCase()) {
+    case 'question':
+      return { label: `RI question #${id}`, route: [RI_QUESTION, id] };
+    case 'strategy':
+      return { label: `Strategy #${id} dossier`, route: [DOSSIER_AREA, 'strategies', id] };
+    case 'investigation':
+      return { label: `RI investigation #${id}`, route: [RI_INVESTIGATION, id] };
+    case 'stop':
+      return { label: `RI-10 stop #${id}`, route: [RI_STOP, id] };
+    default:
+      return { label: s, route: null };
+  }
+}
+
+/** Derived (not sent): how many months the envelope needs to judge = minTradesToJudge ÷ tradesPerMonth, 1 decimal. */
+export function monthsToJudge(e: Pick<EnvelopeView, 'minTradesToJudge' | 'tradesPerMonth'>): number | null {
+  if (e.minTradesToJudge === null || e.tradesPerMonth === null || e.tradesPerMonth <= 0) return null;
+  return Math.round((e.minTradesToJudge / e.tradesPerMonth) * 10) / 10;
+}
+
+export interface ConfigDiffRow {
+  field: string;
+  candidate: string;
+  inherited: string;
+}
+
+const configValue = (v: unknown): string => {
+  if (v === undefined) return 'inherited';
+  if (v === null) return 'inherited';
+  if (typeof v === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(v);
+      if (parsed && typeof parsed === 'object') return JSON.stringify(parsed);
+    } catch {
+      /* plain text */
+    }
+    return v;
+  }
+  return typeof v === 'object' ? JSON.stringify(v) : textOf(v);
+};
+
+/** What the candidate changes against what it inherits, field by field (the union of both documents' keys). */
+export function configDiff(candidate: unknown, inherited: unknown): ConfigDiffRow[] {
+  const c = isObj(candidate) ? candidate : {};
+  const h = isObj(inherited) ? inherited : {};
+  const keys = [...new Set([...Object.keys(c), ...Object.keys(h)])];
+  return keys.map((k) => ({
+    field: spaced(k.replace(/Json$/, '')),
+    candidate: k in c ? configValue(c[k]) : 'inherited',
+    inherited: k in h ? configValue(h[k]) : 'not recorded',
+  }));
+}
+
+/** One line of a long text ("…" after `n` characters) for a table cell; the full text stays in the title. */
+export function excerpt(s: string | null | undefined, n = 120): string {
+  if (!s) return '';
+  return s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`;
+}
+
+/** The query params a link out of an as-of view carries. */
+export function asOfParams(asOf: string | null | undefined): Record<string, string> {
+  return asOf ? { asOf } : {};
 }

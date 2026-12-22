@@ -1,247 +1,342 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  OnInit,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { RouterLink, type ParamMap } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
 import {
-  LOADING,
-  envelopeState,
-  failureState,
-  type PanelState,
-} from '@features/research-studio/model/panel-state';
-import { utc } from '@features/portfolio-intelligence/model/pi-logic';
+  RkChipComponent,
+  RkFactGridComponent,
+  RkSectionComponent,
+  RkSplitViewComponent,
+  type RkFact,
+} from '@shared/components/research-kit';
 
-import { asOfIso, isMonth, monthKey, isPolicyChange } from '../../model/discovery-logic';
-import { DiscoveryActivityService } from '../../services/discovery-activity.service';
+import { DqPagerComponent } from '../../components/dq-pager/dq-pager.component';
+import { DqResourcesComponent } from '../../components/dq-resources/dq-resources.component';
+import { DqStateComponent } from '../../components/dq-state/dq-state.component';
+import { asOfIso, basesOf, isMonth, monthKey } from '../../model/discovery-logic';
+import {
+  BASIS_SHORT,
+  WOULD_REFUSE,
+  admissionState,
+  asOfInput,
+  reservationState,
+  resourceCell,
+  type QueryValue,
+} from '../../model/discovery-view';
 import { DiscoveryApiService } from '../../services/discovery-api.service';
 import { DISCOVERY_QUEUES, type DiscoveryAdmission } from '../../types/discovery.types';
+import { DqListPage } from '../dq-list-page';
+
+const RI = '/research-studio/intelligence';
 
 /**
  * Admissions: every question the queues classified (Explore / Challenge / Revisit, with the engine's classification
  * reason), admitted or refused — a refused Revisit at framing created NO question and nothing was spent — and the
- * would-refuse records of Report mode. Filters by queue, decision, month, would-refuse and `asOf`.
+ * would-refuse records of Report mode. Filters (queue, decision, month, would-refuse, asOf) and the page are in the URL
+ * (`?queue&decision&period&wouldRefuse&asOf&page`). A row's Details open the classification, refusal, bases and
+ * reservation beside the list; its id opens the full record.
  */
 @Component({
   selector: 'app-discovery-admissions',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, PanelStateComponent, RefreshButtonComponent],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../../../portfolio-intelligence/styles/pi.scss',
+  imports: [
+    FormsModule,
+    RouterLink,
+    RefreshButtonComponent,
+    RkChipComponent,
+    RkFactGridComponent,
+    RkSectionComponent,
+    RkSplitViewComponent,
+    DqPagerComponent,
+    DqResourcesComponent,
+    DqStateComponent,
   ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../discovery-lists.scss'],
   template: `
-    <div class="panel__head">
-      <h2>Admissions</h2>
-      <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-    </div>
-    <form class="filters" (ngSubmit)="apply()" aria-label="Filter admissions">
-      <label>
-        Queue
-        <select class="input" name="queue" [(ngModel)]="queue" data-testid="dq-adm-queue">
-          <option value="">Any</option>
-          @for (q of queues; track q) {
-            <option [value]="q">{{ q }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        Decision
-        <select class="input" name="decision" [(ngModel)]="decision" data-testid="dq-adm-decision">
-          <option value="">Any</option>
-          <option value="Admitted">Admitted</option>
-          <option value="Refused">Refused</option>
-        </select>
-      </label>
-      <label>
-        Month (yyyy-MM)
-        <input
-          class="input"
-          name="period"
-          [(ngModel)]="period"
-          placeholder="2026-12"
-          data-testid="dq-adm-period"
-        />
-      </label>
-      <label>
-        <input type="checkbox" name="wr" [(ngModel)]="wouldRefuse" data-testid="dq-adm-wr" />
-        would-refuse only
-      </label>
-      <label>
-        As of (UTC)
-        <input
-          class="input"
-          type="datetime-local"
-          name="asOf"
-          [(ngModel)]="asOf"
-          data-testid="dq-adm-asof"
-        />
-      </label>
-      <button type="submit" class="btn btn-sm">Apply</button>
-      @if (problem()) {
-        <span class="small bad" role="alert">{{ problem() }}</span>
-      }
-    </form>
-    <app-rs-panel-state [state]="state()" (retry)="load()" emptyText="No admission matches." />
-    @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Admissions">
-        <table class="tbl" data-testid="dq-adm-table">
-          <caption class="sr-only">
-            Admissions
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Admission</th>
-              <th scope="col">Queue</th>
-              <th scope="col">Decision</th>
-              <th scope="col">Why this queue</th>
-              <th scope="col">Reservation</th>
-              <th scope="col">Known (UTC)</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (a of rows(); track a.id) {
-              <tr [attr.data-testid]="'dq-adm-row-' + a.id">
-                <td>
+    <rk-section
+      title="Admissions and refusals"
+      [count]="total()"
+      countNoun="admissions"
+      [hint]="asOfLine() + ' · a refused framing created no question and spent nothing.'"
+      [flush]="true"
+      testId="dq-adm"
+    >
+      <ng-container rkToolbar>
+        @if (sentAsOf()) {
+          <rk-chip tone="warn" size="sm" [label]="'Viewing as known at ' + stamp(sentAsOf())" />
+          <button type="button" class="btn btn-sm" (click)="readNow()">Back to now</button>
+        }
+        <app-refresh-button [refreshing]="loading()" (refresh)="load(true)" />
+      </ng-container>
+      <form class="filters" (ngSubmit)="apply()" aria-label="Filter admissions">
+        <label>
+          Queue
+          <select class="input" name="queue" [(ngModel)]="queue" data-testid="dq-adm-queue">
+            <option value="">Any</option>
+            @for (q of queues; track q) {
+              <option [value]="q">{{ q }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Decision
+          <select class="input" name="decision" [(ngModel)]="decision" data-testid="dq-adm-decision">
+            <option value="">Any</option>
+            <option value="Admitted">Admitted</option>
+            <option value="Refused">Refused</option>
+          </select>
+        </label>
+        <label>
+          Month (yyyy-MM)
+          <input
+            class="input"
+            name="period"
+            [(ngModel)]="period"
+            placeholder="2026-12"
+            data-testid="dq-adm-period"
+          />
+        </label>
+        <label class="check">
+          <input type="checkbox" name="wr" [(ngModel)]="wouldRefuse" data-testid="dq-adm-wr" />
+          Would refuse only
+        </label>
+        <label>
+          As of (UTC)
+          <input
+            class="input"
+            type="datetime-local"
+            name="asOf"
+            [(ngModel)]="asOf"
+            data-testid="dq-adm-asof"
+          />
+        </label>
+        <button type="submit" class="btn btn-sm">Apply</button>
+        @if (problem()) {
+          <span class="problem" role="alert">{{ problem() }}</span>
+        }
+      </form>
+      <dq-state
+        [state]="state()"
+        what="the admissions"
+        emptyText="No admission matches this filter. The queues record one each time the Director frames or ranks a question."
+        [stale]="stale()"
+        [readAt]="readAt()"
+        (retry)="load(true)"
+      />
+      @if (rows().length) {
+        <rk-split-view
+          [open]="!!selected()"
+          [title]="selected()?.title ?? 'Admission'"
+          [eyebrow]="selected() ? 'Admission #' + selected()!.id + ' · ' + selected()!.queue + ' queue' : null"
+          testId="dq-adm-detail"
+          (closed)="selected.set(null)"
+        >
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Admissions table">
+            <table class="rk-table" data-testid="dq-adm-table">
+              <caption class="sr-only">
+                Admissions, newest first
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Admission</th>
+                  <th scope="col">Queue</th>
+                  <th scope="col">Decision</th>
+                  <th scope="col">Source</th>
+                  <th scope="col">Reservation</th>
+                  <th scope="col" class="num">Reserved compute</th>
+                  <th scope="col">Research</th>
+                  <th scope="col">Known (UTC)</th>
+                  <th scope="col"><span class="sr-only">Details</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (a of rows(); track a.id) {
+                  <tr
+                    [attr.data-testid]="'dq-adm-row-' + a.id"
+                    [class.rk-row-active]="selected()?.id === a.id"
+                  >
+                    <td class="name">
+                      <a
+                        [routerLink]="['/strategy-intelligence/discovery/admissions', a.id]"
+                        [queryParams]="{ asOf: asOfParam() }"
+                        [attr.data-testid]="'dq-adm-link-' + a.id"
+                        >#{{ a.id }}</a
+                      >
+                      <span class="title">{{ a.title }}</span>
+                    </td>
+                    <td>
+                      {{ a.queue }}
+                      @if (a.declaredQueue && a.declaredQueue !== a.queue) {
+                        <rk-chip kind="fact" size="sm" key="declared" [label]="a.declaredQueue" />
+                      }
+                    </td>
+                    <td>
+                      <span class="chips">
+                        <rk-chip [state]="decisionOf(a)" size="sm" />
+                        @if (a.wouldRefuse) {
+                          <rk-chip [state]="wouldRefuseChip" size="sm" />
+                        }
+                      </span>
+                    </td>
+                    <td>{{ a.source }}</td>
+                    <td><rk-chip [state]="reservationOf(a)" size="sm" /></td>
+                    <td class="num">{{ compute(a) }}</td>
+                    <td class="links">
+                      @if (a.questionId) {
+                        <a [routerLink]="[ri + '/questions', a.questionId]">question #{{ a.questionId }}</a>
+                      }
+                      @if (a.investigationId) {
+                        <a [routerLink]="[ri + '/investigations', a.investigationId]"
+                          >investigation #{{ a.investigationId }}</a
+                        >
+                      }
+                      @if (a.priorInvestigationId) {
+                        <a [routerLink]="[ri + '/investigations', a.priorInvestigationId]"
+                          >revisits #{{ a.priorInvestigationId }}</a
+                        >
+                      }
+                      @if (!a.questionId && !a.investigationId && !a.priorInvestigationId) {
+                        <span class="muted">none</span>
+                      }
+                    </td>
+                    <td class="num">{{ stampShort(a.knownAtUtc) }}</td>
+                    <td>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-ghost"
+                        [attr.aria-expanded]="selected()?.id === a.id"
+                        (click)="selected.set(a)"
+                      >
+                        Details<span class="sr-only"> of admission #{{ a.id }}</span>
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div rkDetail>
+            @if (selected(); as a) {
+              <div class="detail">
+                <span class="chips">
+                  <rk-chip [state]="decisionOf(a)" />
+                  @if (a.wouldRefuse) {
+                    <rk-chip [state]="wouldRefuseChip" />
+                  }
+                </span>
+                <h4>Why this queue</h4>
+                <p>{{ a.classificationReason }}</p>
+                @if (a.refusalReason) {
+                  <p class="notice notice--info" role="note">{{ a.refusalReason }}</p>
+                }
+                @if (basesSummary(a); as b) {
+                  <p class="small">Revisit bases: {{ b }}</p>
+                }
+                <rk-fact-grid [facts]="factsOf(a)" [columns]="2" />
+                <h4>Reserved</h4>
+                <dq-resources [r]="a.reserved" label="Reserved" />
+                <p>
                   <a
                     [routerLink]="['/strategy-intelligence/discovery/admissions', a.id]"
                     [queryParams]="{ asOf: asOfParam() }"
-                    >#{{ a.id }}</a
+                    >Open admission #{{ a.id }}</a
                   >
-                  {{ a.title }}
-                  <div class="small muted">
-                    {{ a.source }} · {{ month(a.periodStartUtc) }} · policy v{{ a.policyVersion }}
-                  </div>
-                </td>
-                <td>
-                  {{ a.queue
-                  }}{{
-                    a.declaredQueue && a.declaredQueue !== a.queue
-                      ? ' (declared ' + a.declaredQueue + ')'
-                      : ''
-                  }}
-                </td>
-                <td>
-                  <span
-                    class="pill"
-                    [class]="'pill tone-' + (a.decision === 'Admitted' ? 'ok' : 'bad')"
-                    >{{ a.decision }}</span
-                  >
-                  @if (a.wouldRefuse) {
-                    <span class="pill tone-warn">would refuse (Report mode)</span>
-                  }
-                  @if (a.refusalReason) {
-                    <div class="small">{{ a.refusalReason }}</div>
-                  }
-                </td>
-                <td class="small">{{ a.classificationReason }}</td>
-                <td class="small">{{ a.reservationState }}</td>
-                <td>{{ utc(a.knownAtUtc) }}</td>
-              </tr>
+                </p>
+              </div>
             }
-          </tbody>
-        </table>
-      </div>
-      <div class="pager">
-        <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
-          Previous
-        </button>
-        <span class="small">Page {{ page() }} · {{ total() }} admission(s)</span>
-        <button
-          type="button"
-          class="btn btn-sm"
-          [disabled]="page() * size >= total()"
-          (click)="go(page() + 1)"
-        >
-          Next
-        </button>
-      </div>
-    }
+          </div>
+        </rk-split-view>
+        <dq-pager
+          [page]="page()"
+          [size]="size"
+          [total]="total()"
+          noun="admission"
+          label="Admission pages"
+          [busy]="loading()"
+          testId="dq-adm-pager"
+          (go)="go($event)"
+        />
+      }
+    </rk-section>
   `,
 })
-export class DiscoveryAdmissionsPageComponent implements OnInit {
+export class DiscoveryAdmissionsPageComponent extends DqListPage<DiscoveryAdmission> {
   private readonly api = inject(DiscoveryApiService);
-  private readonly activity = inject(DiscoveryActivityService, { optional: true });
-  private readonly destroyRef = inject(DestroyRef);
-
+  protected override readonly keys = ['queue', 'decision', 'period', 'wouldRefuse', 'asOf', 'page'] as const;
+  protected override readonly what = 'the admissions';
+  override readonly size = 50;
   readonly queues = DISCOVERY_QUEUES;
-  readonly utc = utc;
-  readonly month = monthKey;
-  readonly size = 50;
+  readonly ri = RI;
+  readonly wouldRefuseChip = WOULD_REFUSE;
+  readonly decisionOf = (a: DiscoveryAdmission) => admissionState(a.decision);
+  readonly reservationOf = (a: DiscoveryAdmission) => reservationState(a.reservationState);
+  readonly compute = (a: DiscoveryAdmission) =>
+    resourceCell('computeSeconds', a.reserved?.computeSeconds ?? null);
+  readonly selected = signal<DiscoveryAdmission | null>(null);
   queue = '';
   decision = '';
   period = '';
   wouldRefuse = false;
-  asOf = '';
-  readonly page = signal(1);
-  readonly asOfParam = () => asOfIso(this.asOf);
-  readonly problem = signal<string | null>(null);
-  readonly loading = signal(false);
-  readonly state = signal<PanelState<PagedData<DiscoveryAdmission>>>(LOADING);
-  readonly rows = computed(() => this.state().data?.data ?? []);
-  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
 
-  ngOnInit(): void {
-    this.load();
-    if (this.activity) {
-      const sub = this.activity.changes().subscribe((t) => {
-        // A policy change moves budgets only (the status view): this queue did not change.
-        if (!isPolicyChange(t.kind)) this.load(true);
-      });
-      this.destroyRef.onDestroy(() => sub.unsubscribe());
-    }
+  protected override fromParams(m: ParamMap): void {
+    this.queue = m.get('queue') ?? '';
+    this.decision = m.get('decision') ?? '';
+    this.period = m.get('period') ?? '';
+    this.wouldRefuse = m.get('wouldRefuse') === 'true';
+    this.asOf = asOfInput(m.get('asOf'));
+    this.selected.set(null);
   }
 
-  apply(): void {
-    this.page.set(1);
-    this.load();
+  protected override params(): Record<string, QueryValue> {
+    return {
+      queue: this.queue,
+      decision: this.decision,
+      period: this.period.trim(),
+      wouldRefuse: this.wouldRefuse,
+      asOf: asOfIso(this.asOf),
+    };
   }
 
-  go(p: number): void {
-    this.page.set(p);
-    this.load();
-  }
-
-  load(quiet = false): void {
+  protected override problemOf(): string | null {
     const p = this.period.trim();
-    if (p && !isMonth(p)) {
-      this.problem.set('The month is yyyy-MM.');
-      return;
-    }
-    this.problem.set(null);
-    this.loading.set(true);
-    if (!quiet || this.state().status !== 'ready') this.state.set(LOADING);
-    this.api
-      .admissions({
-        queue: this.queue || null,
-        decision: this.decision || null,
-        period: p || null,
-        wouldRefuse: this.wouldRefuse ? true : null,
-        asOf: asOfIso(this.asOf),
-        currentPage: this.page(),
-        itemCountPerPage: this.size,
-      })
-      .subscribe({
-        next: (r) => {
-          this.loading.set(false);
-          this.state.set(
-            envelopeState(r, 'The engine refused the admissions.', (d) => !d?.data?.length),
-          );
-        },
-        error: (e) => {
-          this.loading.set(false);
-          this.state.set(failureState(e, 'Could not load the admissions.'));
-        },
-      });
+    return p && !isMonth(p) ? 'The month is yyyy-MM.' : null;
+  }
+
+  protected override fetch() {
+    return this.api.admissions({
+      queue: this.queue || null,
+      decision: this.decision || null,
+      period: this.period.trim() || null,
+      wouldRefuse: this.wouldRefuse ? true : null,
+      asOf: asOfIso(this.asOf),
+      currentPage: this.page(),
+      itemCountPerPage: this.size,
+    });
+  }
+
+  basesSummary(a: DiscoveryAdmission): string | null {
+    const b = basesOf(a.bases);
+    if (!b.length) return null;
+    const ok = b.filter((x) => x.verified);
+    return `${ok.length} of ${b.length} verified${ok.length ? ` (${ok.map((x) => BASIS_SHORT[x.basis] ?? x.basis).join(', ')})` : ''}`;
+  }
+
+  factsOf(a: DiscoveryAdmission): RkFact[] {
+    return [
+      { label: 'Queue', value: a.queue, aside: a.declaredQueue ? `declared ${a.declaredQueue}` : undefined },
+      { label: 'Source', value: a.source },
+      { label: 'Mode', value: a.mode },
+      { label: 'Month · policy', value: `${monthKey(a.periodStartUtc)} · v${a.policyVersion}` },
+      {
+        label: 'Mandate',
+        value: a.mandateId ? `mandate #${a.mandateId}` : null,
+        route: a.mandateId ? [RI + '/mandates', a.mandateId] : undefined,
+        empty: 'none',
+      },
+      { label: 'Actor', value: a.actor, mono: true },
+      { label: 'Known', value: this.stamp(a.knownAtUtc) },
+    ];
   }
 }

@@ -29,7 +29,7 @@ describe('SdRetirementPageComponent (FR-X15/X16)', () => {
     );
     expect(ids[0]).toContain('(data)');
     expect(ids[4]).toContain('(repeatedly)');
-    expect(s.q('sd-ret-claims-501')!.textContent).toContain('Survived'.toLowerCase());
+    expect(s.q('sd-ret-claims-501')!.textContent).toContain('Survived');
     expect(s.q('sd-ret-negative-501')).not.toBeNull();
     expect(s.q('sd-ret-reopen-501')!.textContent).toContain('new registration');
     expect(s.q('sd-ret-stops-501')!.querySelector('a')!.getAttribute('href')).toBe(

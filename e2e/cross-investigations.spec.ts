@@ -40,18 +40,29 @@ test('list → one investigation: cause, evidence, actions within authority, bud
       ),
     )
     .toBe(true);
-  await page.getByTestId('ci-l-row-71').getByRole('link', { name: '#71' }).click();
+  // The filter is in the URL (shareable, survives a reload).
+  await expect(page).toHaveURL(/[?&]cause=ExecutionCostOnly/);
+  await expect(page.getByTestId('ci-l-pager')).toBeVisible();
+  await expect(page.getByTestId('ci-l-kpis')).toBeVisible();
+  const link = page.getByTestId('ci-l-link-71');
+  await expect(link).toHaveAccessibleName('#71');
+  await link.click();
   await expect(page).toHaveURL(/\/strategy-intelligence\/investigations\/71$/);
-  await expect(page.getByTestId('ci-d-ev-execution-divergence')).toContainText('present');
-  await expect(page.getByTestId('ci-d-action-0')).toContainText('applied');
+  await expect(page.getByTestId('ci-d-cause')).toHaveText('Only execution costs changed');
+  await expect(page.getByTestId('ci-tab-list')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('ci-d-ev-execution-divergence')).toContainText(/present/i);
+  await expect(page.getByTestId('ci-d-action-0')).toContainText(/applied/i);
+  await expect(page.getByTestId('ci-d-action-0')).toContainText('RI investigation #301');
   await expect(page.getByTestId('ci-d-budget-selected')).toContainText('cost-assumption-update');
-  await expect(page.getByTestId('ci-d-justified')).toContainText('change justified');
-  await expect(page.getByTestId('ci-d-verdict')).toContainText('agrees');
+  await expect(page.getByTestId('ci-d-justified')).toContainText(/change justified/i);
+  await expect(page.getByTestId('ci-d-verdict')).toContainText(/agrees/i);
+  await expect(page.getByTestId('ci-d-check-execution-material')).toContainText('Fills 34');
+  await expect(page.getByTestId('ci-d-check-execution-material')).not.toContainText('34.000');
   await expect(page.getByTestId('ci-tl-withheld')).toContainText(
     'hidden from you or does not exist',
   );
   await page.getByTestId('ci-tl-area-execution').click();
-  await expect(page.getByTestId('ci-tl-entries').locator('tbody tr')).toHaveCount(1);
+  await expect(page.getByTestId('ci-tl-entries').locator('[data-ref]')).toHaveCount(1);
 });
 
 test('an incomplete case takes no action; a hidden investigation reads hidden or missing', async ({
@@ -60,14 +71,42 @@ test('an incomplete case takes no action; a hidden investigation reads hidden or
   await mockInvestigationEngine(page);
   await open(page, '/72');
   await expect(page.getByTestId('ci-d-incomplete')).toContainText('no downstream action');
-  await expect(page.getByTestId('ci-d-ev-mechanism-failures')).toContainText('missing');
-  await expect(page.getByTestId('ci-d-verdict')).toContainText('blocked');
+  await expect(page.getByTestId('ci-d-ev-mechanism-failures')).toContainText(/missing/i);
+  await expect(page.getByTestId('ci-d-verdict')).toContainText(/blocked/i);
   await open(page, '/99');
   await expect(
     page.getByText('This investigation is hidden from you or does not exist.'),
   ).toBeVisible();
   await open(page, '/strategies/1208');
   await expect(page.getByText('This strategy is hidden from you or does not exist.')).toBeVisible();
+});
+
+test('as-of lives in the URL: it survives opening another strategy and rides on every row link', async ({
+  page,
+}) => {
+  const engine = await mockInvestigationEngine(page);
+  const asOf = '2026-12-15T09:00:00.000Z';
+  await open(page, `/strategies/1209?asOf=${encodeURIComponent(asOf)}`);
+  await expect(page.getByTestId('ci-st-asof')).toHaveValue('2026-12-15T09:00');
+  await expect
+    .poll(() => ciSent(engine, 'GET', '/strategies/1209/timeline').map((c) => c.query.get('asOf')))
+    .toContain(asOf);
+  // Open another strategy: the route remounts, the as-of must come with it (release fix 2026-12-22).
+  await page.getByTestId('ci-st-strategy').fill('1210');
+  await page.getByTestId('ci-st-open').click();
+  await expect(page).toHaveURL(/\/strategies\/1210\?asOf=/);
+  await expect
+    .poll(() => ciSent(engine, 'GET', '/strategies/1210/timeline').map((c) => c.query.get('asOf')))
+    .toContain(asOf);
+  await expect(page.getByTestId('ci-st-asof')).toHaveValue('2026-12-15T09:00');
+  // The list reads it from the URL and carries it on the row links.
+  await open(page, `?asOf=${encodeURIComponent(asOf)}`);
+  await expect(page.getByTestId('ci-l-asof-notice')).toContainText('Viewing as known at');
+  const href = await page.getByTestId('ci-l-link-71').getAttribute('href');
+  expect(new URL(href!, 'http://x').searchParams.get('asOf')).toBe(asOf);
+  await expect
+    .poll(() => ciSent(engine, 'GET', '/investigations/list').some((c) => c.query.get('asOf') === asOf))
+    .toBe(true);
 });
 
 test('smx.manage asks a question typed INVESTIGATE; the stored decision answers the same inputs; refusals in the engine words', async ({
@@ -83,7 +122,13 @@ test('smx.manage asks a question typed INVESTIGATE; the stored decision answers 
   await expect(ask).toBeDisabled();
   await dialog.getByTestId('typed-confirm').fill('INVESTIGATE');
   await ask.click();
-  await expect(page.getByTestId('ci-a-notice')).toContainText('ExecutionCostOnly: ActionsApplied');
+  await expect(page.getByTestId('ci-a-context')).toContainText('investigations');
+  await expect(page.getByTestId('ci-a-notice')).toContainText(
+    'Only execution costs changed: Actions applied within authority',
+  );
+  await expect(page.getByTestId('ci-a-engine-message')).toContainText(
+    'ExecutionCostOnly: ActionsApplied',
+  );
   await expect(page.getByTestId('ci-a-open')).toHaveAttribute(
     'href',
     '/strategy-intelligence/investigations/73',
@@ -96,6 +141,7 @@ test('smx.manage asks a question typed INVESTIGATE; the stored decision answers 
   await dialog.getByTestId('typed-confirm').fill('INVESTIGATE');
   await dialog.getByRole('button', { name: 'Ask' }).click();
   await expect(page.getByTestId('ci-a-notice')).toContainText('the stored decision answers');
+  await expect(page.getByTestId('ci-a-notice')).toContainText('Stored decision');
 
   await page.getByTestId('ci-a-strategy').fill('1208');
   await page.getByTestId('ci-a-question').fill('Why has the twin weakened since November?');
@@ -180,6 +226,6 @@ test('every SX-6 view at 200% zoom: no horizontal scroll; tabs and area filters 
   await area.focus();
   await page.keyboard.press('Enter');
   await expect(area).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('ci-tl-entries').locator('tbody tr')).toHaveCount(1);
+  await expect(page.getByTestId('ci-tl-entries').locator('[data-ref]')).toHaveCount(1);
   await context.close();
 });

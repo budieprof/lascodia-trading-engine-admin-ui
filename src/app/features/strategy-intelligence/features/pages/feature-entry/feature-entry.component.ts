@@ -15,7 +15,23 @@ import type { PagedData } from '@core/api/api.types';
 import { Permission } from '@core/auth/permissions.generated';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
+import {
+  RkChipComponent,
+  RkFactGridComponent,
+  RkPageShellComponent,
+  RkSectionComponent,
+  RkSkeletonComponent,
+  RkStateComponent,
+  RkTimelineComponent,
+  num,
+  shortSha,
+  signed,
+  utcStamp,
+  type RkCrumb,
+  type RkFact,
+  type RkKpi,
+  type RkTimelineItem,
+} from '@shared/components/research-kit';
 import {
   IDLE,
   LOADING,
@@ -24,41 +40,81 @@ import {
   writeFailure,
   type PanelState,
 } from '@features/research-studio/model/panel-state';
-import { utc } from '@features/portfolio-intelligence/model/pi-logic';
+import { idempotencyKey } from '@features/portfolio-intelligence/services/pi-author-api.service';
 
 import {
   FC_AREA,
   PARITY_TEXT,
-  PARITY_TONE,
+  POST_DECISION_ANCHORS,
   PREDICTOR_STATUS_TEXT,
-  STATUS_TONE,
   TIMING_TEXT,
-  TIMING_TONE,
-  VERDICT_TONE,
+  VERDICT_LABEL,
+  availabilityText,
   emptyEvaluation,
-  entriesOf,
-  equivalenceText,
+  equivalentsText,
   evaluationBody,
+  evaluationKeyPrefix,
   evaluationOutcome,
   evaluationProblems,
+  evaluationResultOf,
+  evaluationStatusState,
+  evaluationVerdictState,
+  labelledFacts,
   lineageOf,
   noveltyOf,
+  parityState,
+  pooledDeltaText,
+  predictorState,
   searchOf,
+  studyIdOfKey,
   timingReasonsOf,
+  timingState,
   trialsText,
+  valueText,
+  windowsImprovedText,
   type EvaluationDraft,
   type EvaluationOutcome,
 } from '../../model/feature-logic';
 import { FeatureActivityService } from '../../services/feature-activity.service';
 import { FeatureApiService } from '../../services/feature-api.service';
-import type { FeatureCatalogEntry, FeatureEvaluableRevision } from '../../types/feature.types';
+import { FeatureStatusStore } from '../../services/feature-status.store';
+import type {
+  FeatureCatalogEntry,
+  FeatureEquivalence,
+  FeatureEvaluableRevision,
+  FeatureEvaluation,
+} from '../../types/feature.types';
+
+interface EquivalentRow {
+  id: number | null;
+  otherKey: string;
+  otherEntryId: number | null;
+  otherName: string | null;
+  method: string;
+  rho: string;
+  inverse: boolean;
+  renamed: boolean;
+  market: string;
+  population: string;
+  rows: string;
+  known: string;
+}
+
+interface EvidenceRow {
+  e: FeatureEvaluation;
+  pooled: string;
+  improved: string;
+}
 
 /**
- * One catalogue entry (`entries/{id}`): the five facts (meaning, what would falsify it, lineage, timing with every reason,
- * search accounting), every version, the equivalents — REPORTED, never merged —, its add/remove evaluations and its
- * operational history (usage, serving parity, what happens when the source disappears). `smx.manage` may queue an
- * add/remove evaluation; a DIAGNOSTIC feature is refused at once and the engine's words are shown. A private study's
- * feature reads "not found" to anyone who cannot open the study.
+ * One catalogue entry (`entries/{id}`): what is this feature, can it be used as a predictor, where did it come from,
+ * and has it earned its place? The meaning and falsifier lead; then the timing class with every reason, the lineage
+ * (inputs with anchors and units, calendars, versions), the evidence (add/remove evaluations with their pooled Brier Δ),
+ * the equivalents — REPORTED, never merged — with their population, the search accounting (unknown trials are
+ * "unknown", never 0) and the operational history as labelled facts. The rail links the Studio study / revisions, the
+ * symbolic source, the counterpart / implementation entries, the filtered lists and the research ledger.
+ * `smx.manage` may queue an add/remove evaluation (charges 2 trials; one idempotency key per opening and pick); it is not
+ * offered for a DIAGNOSTIC feature. A private study's feature reads "not found" to anyone who cannot open the study.
  */
 @Component({
   selector: 'app-feature-entry',
@@ -67,383 +123,546 @@ import type { FeatureCatalogEntry, FeatureEvaluableRevision } from '../../types/
   imports: [
     FormsModule,
     RouterLink,
-    PanelStateComponent,
     RefreshButtonComponent,
     ConfirmDialogComponent,
+    RkPageShellComponent,
+    RkSectionComponent,
+    RkFactGridComponent,
+    RkChipComponent,
+    RkStateComponent,
+    RkSkeletonComponent,
+    RkTimelineComponent,
   ],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../../../portfolio-intelligence/styles/pi.scss',
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss'],
+  styles: [
+    `
+      .lede {
+        margin: 4px 0 0;
+        max-width: 92ch;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--text-primary);
+      }
+      .lede.falsifier {
+        color: var(--text-secondary);
+      }
+      .reason-why {
+        font-size: 11.5px;
+        color: var(--text-secondary);
+        max-width: 34ch;
+      }
+      .reasons {
+        margin: 6px 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12.5px;
+      }
+      .reasons .g {
+        display: inline-block;
+        width: 14px;
+        font-size: 9px;
+      }
+      .g-ok {
+        color: var(--rk-tone-ok);
+      }
+      .g-warn {
+        color: var(--rk-tone-warn);
+      }
+      .rk-table-wrap {
+        overflow: auto;
+      }
+      .rk-table-wrap:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: -2px;
+      }
+      .rk-table td,
+      .rk-table th {
+        white-space: nowrap;
+        vertical-align: top;
+      }
+      .rk-table td.wrap {
+        white-space: normal;
+        min-width: 160px;
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .muted {
+        color: var(--text-secondary);
+      }
+      p {
+        margin: 0 0 8px;
+        font-size: 13px;
+      }
+      code {
+        font-family: var(--font-mono, ui-monospace, monospace);
+        font-size: 11.5px;
+        overflow-wrap: anywhere;
+      }
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: 2px;
+        border-radius: 3px;
+      }
+      .sub {
+        margin-top: 12px;
+      }
+      .note {
+        margin: 0 0 10px;
+        padding: 8px 12px;
+        font-size: 12.5px;
+        border: 1px solid var(--rk-hairline, var(--border));
+        border-left-width: 3px;
+        border-radius: 8px;
+        background: var(--rk-surface-sunken, var(--bg-secondary));
+      }
+      .note--warn {
+        border-left-color: var(--rk-tone-warn);
+      }
+      .note--neutral {
+        border-left-color: var(--rk-tone-neutral);
+      }
+      .composer {
+        margin: 0 0 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--rk-hairline-strong, var(--border));
+        border-radius: 10px;
+        background: var(--rk-surface-sunken, var(--bg-secondary));
+      }
+      .composer h4 {
+        margin: 0 0 8px;
+        font-size: 12.5px;
+        font-weight: 650;
+      }
+      .composer-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+        gap: 8px 12px;
+      }
+      .composer label {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-size: 11.5px;
+        color: var(--text-secondary);
+        min-width: 0;
+      }
+      .composer .check {
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        font-size: 12.5px;
+        color: var(--text-primary);
+      }
+      .composer fieldset {
+        margin: 8px 0 0;
+        padding: 6px 10px;
+        border: 1px solid var(--rk-hairline, var(--border));
+        border-radius: 8px;
+        min-width: 0;
+      }
+      .composer legend {
+        font-size: 11.5px;
+        color: var(--text-secondary);
+        padding: 0 4px;
+      }
+      .outputs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+      }
+      .composer-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .pick {
+        margin: 8px 0 0;
+        font-size: 12.5px;
+      }
+      .problem {
+        margin: 4px 0 0;
+        font-size: 12px;
+        color: var(--rk-tone-bad);
+      }
+      .cons {
+        margin: 8px 0 4px;
+        display: grid;
+        gap: 2px;
+        font-size: 13px;
+      }
+      .cons dt {
+        margin-top: 6px;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .cons dd {
+        margin: 0;
+      }
+      .ops {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .ops li {
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--rk-hairline, var(--border));
+      }
+      .ops li:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+      }
+      .op-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+        margin-bottom: 6px;
+        font-size: 12.5px;
+      }
+      .rail-list {
+        margin: 0;
+        padding-left: 16px;
+        font-size: 12.5px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .section-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        margin-top: 8px;
+        font-size: 12.5px;
+      }
+    `,
   ],
   template: `
-    <div class="panel__head">
-      <h2>Feature #{{ id() }}</h2>
-      <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-    </div>
-    <p class="small"><a [routerLink]="[area, 'entries']">All features</a></p>
-    <app-rs-panel-state
-      [state]="state()"
-      (retry)="load()"
-      emptyText="The engine returned nothing for this feature."
-    />
+    @if (state().status === 'loading') {
+      <rk-skeleton shape="facts" [count]="9" label="Loading the feature…" />
+      <rk-skeleton shape="table" [count]="5" />
+    }
     @if (state().data; as d) {
       @let s = d.summary;
-      <section class="panel" aria-labelledby="fc-e-h" data-testid="fc-e-summary">
-        <h3 id="fc-e-h">
-          {{ s.displayName }}
-          <span
-            class="pill"
-            [class]="'pill tone-' + (timingTone[s.timingClass] ?? 'muted')"
-            data-testid="fc-e-timing"
-            >{{ s.timingClass }}</span
+      <rk-page-shell
+        [trail]="trail()"
+        [eyebrow]="'Feature · ' + s.kind + ' · v' + s.version + ' · ' + s.featureKey"
+        [title]="s.displayName"
+        [facts]="facts()"
+        [factColumns]="4"
+        [kpis]="kpis()"
+        kpiLabel="Evidence at a glance"
+        [asOf]="kpis().length ? readAt() : undefined"
+        [source]="kpis().length ? 'derived from the evaluations on this entry' : null"
+        [rail]="true"
+        testId="fc-e-summary"
+      >
+        <ng-container rkStatus>
+          <span data-testid="fc-e-timing"><rk-chip [state]="timing$(s.timingClass)" /></span>
+          <rk-chip [state]="predictor$(s.predictorStatus)" />
+          <rk-chip [state]="parity$(s.servingParity)" />
+          @if (!s.isCurrent) {
+            <rk-chip
+              tone="neutral"
+              label="Superseded"
+              [route]="d.supersededByEntryId ? [area, 'entries', d.supersededByEntryId] : null"
+            />
+          }
+        </ng-container>
+        <ng-container rkActions>
+          <app-refresh-button [refreshing]="loading()" (refresh)="load(true)" />
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            [disabled]="!!queueBlocked() || busy()"
+            [attr.aria-expanded]="composerOpen()"
+            (click)="openComposer()"
+            data-testid="fc-e-eval-open"
           >
-        </h3>
-        <p class="small" data-testid="fc-e-timing-text">
-          {{ timingText[s.timingClass] ?? s.timingClass }}
-        </p>
-        @if (!s.isCurrent) {
-          <p class="notice notice--warn" role="status" data-testid="fc-e-superseded">
-            <span>
-              Version {{ s.version }} is superseded.
+            Queue evaluation…
+          </button>
+          @if (queueBlocked(); as why) {
+            <span class="reason-why" data-testid="fc-e-eval-reason">{{ why }}</span>
+          }
+        </ng-container>
+        <div rkLede data-testid="fc-e-facts">
+          <p class="lede" data-testid="fc-e-meaning">{{ d.meaning }}</p>
+          <p class="lede falsifier">Falsified by: {{ d.falsifiedBy ?? 'not stated' }}</p>
+        </div>
+
+        <ng-container rkNotice>
+          @if (!s.isCurrent) {
+            <p class="note note--neutral" role="status" data-testid="fc-e-superseded">
+              Version {{ s.version }} is superseded by a later version; its history is kept.
               @if (d.supersededByEntryId) {
                 <a [routerLink]="[area, 'entries', d.supersededByEntryId]">Open the next version</a>
               }
-            </span>
+            </p>
+          }
+          @if (refreshError(); as m) {
+            <rk-state
+              status="error"
+              title="Could not refresh — showing the last answer"
+              [message]="m"
+              [compact]="true"
+              (retry)="load(true)"
+            />
+          }
+        </ng-container>
+
+        <rk-section
+          [title]="s.timingClass === 'Diagnostic' ? 'Why it is a diagnostic' : 'Why it is a predictor'"
+          hint="Decided by code (timing-v1) from each input's availability anchor, offset and publication delay."
+          testId="fc-e-reasons"
+        >
+          <p data-testid="fc-e-timing-text">{{ timingText[s.timingClass] ?? s.timingClass }}</p>
+          <ul class="reasons">
+            @for (r of reasons(); track $index) {
+              <li>
+                <span class="g" [class]="'g ' + (isAfter(r) ? 'g-warn' : 'g-ok')" aria-hidden="true">{{
+                  isAfter(r) ? '▲' : '●'
+                }}</span
+                >{{ r }}
+              </li>
+            } @empty {
+              <li class="muted">No reason recorded.</li>
+            }
+          </ul>
+          <p class="muted">
+            Latest availability: {{ availability(d.latestAvailabilityMinutes) }}.
           </p>
-        }
-        <dl class="kv">
-          <dt>Key</dt>
-          <dd>
-            <code>{{ s.featureKey }}</code>
-          </dd>
-          <dt>Kind · version</dt>
-          <dd>{{ s.kind }} · v{{ s.version }}</dd>
-          <dt>Predictor status</dt>
-          <dd data-testid="fc-e-predictor">
-            {{ predictorText[s.predictorStatus] ?? s.predictorStatus }}
-          </dd>
-          <dt>Serving</dt>
-          <dd>
-            <span class="pill" [class]="'pill tone-' + (parityTone[s.servingParity] ?? 'muted')">{{
-              parityText[s.servingParity] ?? s.servingParity
-            }}</span>
-          </dd>
-          <dt>Scope</dt>
-          <dd>{{ s.symbol ?? 'any symbol' }} {{ s.timeframe ?? '' }}</dd>
-          <dt>Source</dt>
-          <dd>
-            <code>{{ d.sourceRef }}</code> · definition
-            <code>{{ d.definitionDigest.slice(0, 12) }}</code>
-          </dd>
-          <dt>Known</dt>
-          <dd>{{ utc(s.knownAtUtc) }}</dd>
-          @if (d.counterpartFeatureKey) {
-            <dt>Counterpart</dt>
-            <dd>
-              <a
-                [routerLink]="[area, 'entries']"
-                [queryParams]="{ search: d.counterpartFeatureKey }"
-                ><code>{{ d.counterpartFeatureKey }}</code></a
-              >
-            </dd>
-          }
-          @if (d.implementationFeatureKey) {
-            <dt>Implemented by</dt>
-            <dd>
-              <a
-                [routerLink]="[area, 'entries']"
-                [queryParams]="{ search: d.implementationFeatureKey }"
-                ><code>{{ d.implementationFeatureKey }}</code></a
-              >
-            </dd>
-          }
-        </dl>
-      </section>
+        </rk-section>
 
-      <section class="panel" aria-labelledby="fc-e-facts" data-testid="fc-e-facts">
-        <h3 id="fc-e-facts">Meaning and falsifier</h3>
-        <dl class="kv">
-          <dt>Meaning</dt>
-          <dd data-testid="fc-e-meaning">{{ d.meaning }}</dd>
-          <dt>Falsified by</dt>
-          <dd>{{ d.falsifiedBy ?? 'not stated' }}</dd>
-        </dl>
-      </section>
-
-      <section class="panel" aria-labelledby="fc-e-tim" data-testid="fc-e-reasons">
-        <h3 id="fc-e-tim">
-          Why it is a {{ s.timingClass === 'Diagnostic' ? 'diagnostic' : 'predictor' }}
-        </h3>
-        <ul class="plain">
-          @for (r of reasons(); track $index) {
-            <li class="small">{{ r }}</li>
-          } @empty {
-            <li class="small">No reason recorded.</li>
-          }
-        </ul>
-        <p class="small">
-          Latest availability:
-          {{
-            d.latestAvailabilityMinutes === null
-              ? 'unknown'
-              : d.latestAvailabilityMinutes + ' min relative to the decision'
-          }}
-        </p>
-      </section>
-
-      <section class="panel" aria-labelledby="fc-e-lin" data-testid="fc-e-lineage">
-        <h3 id="fc-e-lin">Lineage</h3>
-        @if (lineage(); as l) {
-          <div class="tbl-wrap" tabindex="0" role="region" aria-label="Lineage inputs">
-            <table class="tbl">
-              <caption class="sr-only">
-                Inputs with their availability anchor, offset and publication delay
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Input</th>
-                  <th scope="col">Anchor</th>
-                  <th scope="col">Offset (min)</th>
-                  <th scope="col">Publication delay</th>
-                  <th scope="col">Lookback</th>
-                  <th scope="col">Revision</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (i of l.inputs; track $index) {
+        <rk-section title="Lineage" hint="Where every input comes from and when it is known." testId="fc-e-lineage">
+          @if (lineage(); as l) {
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Lineage inputs table">
+              <table class="rk-table">
+                <caption class="sr-only">
+                  Inputs with their availability anchor, offset, publication delay and lookback
+                </caption>
+                <thead>
                   <tr>
-                    <td>
-                      {{ i.source }}.{{ i.field }}{{ i.symbol ? ' [' + i.symbol + ']' : ''
-                      }}{{ i.note ? ' — ' + i.note : '' }}
-                    </td>
-                    <td>{{ i.anchor }}</td>
-                    <td>{{ i.offsetMinutes }}</td>
-                    <td>
-                      {{
-                        i.publicationDelayMinutes === null ||
-                        i.publicationDelayMinutes === undefined
-                          ? 'none stated'
-                          : i.publicationDelayMinutes + ' min'
-                      }}
-                    </td>
-                    <td>{{ i.lookbackBars ?? '—' }}</td>
-                    <td>{{ i.revision ?? '—' }}</td>
+                    <th scope="col">Input</th>
+                    <th scope="col">Symbol</th>
+                    <th scope="col">Timeframe</th>
+                    <th scope="col">Anchor</th>
+                    <th scope="col" class="num">Offset (min)</th>
+                    <th scope="col" class="num">Publication delay (min)</th>
+                    <th scope="col" class="num">Lookback (bars)</th>
+                    <th scope="col">Revision</th>
+                    <th scope="col">Note</th>
                   </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-          <dl class="kv">
-            <dt>Transforms</dt>
-            <dd>{{ l.transforms.join(' → ') || 'none' }}</dd>
-            <dt>Fitted on</dt>
-            <dd>{{ l.fittedOn ?? 'nothing fitted' }}</dd>
-            <dt>If the source disappears</dt>
-            <dd>{{ l.sourceLoss }}</dd>
-            @if (l.versions.length) {
-              <dt>Component versions</dt>
-              <dd>
-                @for (v of l.versions; track v.key) {
-                  <span class="small">{{ v.key }} {{ v.value }}&nbsp; </span>
-                }
-              </dd>
-            }
-            @if (l.caveats.length) {
-              <dt>Caveats</dt>
-              <dd>{{ l.caveats.join(' · ') }}</dd>
-            }
-          </dl>
-        } @else {
-          <p class="small">No lineage recorded.</p>
-        }
-      </section>
-
-      <section class="panel" aria-labelledby="fc-e-search" data-testid="fc-e-search">
-        <h3 id="fc-e-search">Search accounting</h3>
-        @if (search(); as a) {
-          <dl class="kv">
-            <dt>Trials</dt>
-            <dd data-testid="fc-e-trials">{{ trials(a.trials, a.lowerBound, a.unknownReason) }}</dd>
-            <dt>How counted</dt>
-            <dd>{{ a.how }}{{ a.backfilled ? ' (backfilled)' : '' }}</dd>
-            <dt>Trial family</dt>
-            <dd>{{ a.trialFamily ?? '—' }}</dd>
-            @if (a.windowFromUtc) {
-              <dt>Search window</dt>
-              <dd>{{ utc(a.windowFromUtc) }} → {{ utc(a.windowToUtc) }}</dd>
-            }
-            <dt>Ledger key</dt>
-            <dd>
-              {{ d.searchProducerKey ?? a.producerKey ?? 'none'
-              }}{{ d.searchExposureId ? ' · exposure #' + d.searchExposureId : '' }}
-            </dd>
-          </dl>
-        } @else {
-          <p class="small">Search trials: {{ trials(s.searchTrials) }}.</p>
-        }
-      </section>
-
-      <section class="panel" aria-labelledby="fc-e-eq" data-testid="fc-e-equivalents">
-        <h3 id="fc-e-eq">Equivalents (reported, never merged)</h3>
-        @if (!novelty().scanned) {
-          <p class="small">Not scanned for equivalents yet.</p>
-        } @else if (novelty().novel) {
-          <p class="small" data-testid="fc-e-novel">
-            Novel: no equivalent found on the populations scanned.
-          </p>
-        } @else {
-          <ul class="plain">
-            @for (n of novelty().items; track n.featureKey + n.population) {
-              <li [attr.data-testid]="'fc-e-eq-' + n.featureKey">
-                <code>{{ n.featureKey }}</code>{{ n.name ? ' (' + n.name + ')' : '' }} —
-                {{ eqText(n.method, n.statistic, n.inverse)
-                }}{{ n.renamed ? ', a renamed copy' : '' }} · {{ n.rows }} rows · {{ n.population }}
-              </li>
-            }
-          </ul>
-        }
-        <p class="small muted">
-          Both features stay in the catalogue with their own history; equivalence is evidence, not a
-          merge.
-        </p>
-      </section>
-
-      <section class="panel" aria-labelledby="fc-e-ver" data-testid="fc-e-versions">
-        <h3 id="fc-e-ver">Versions</h3>
-        <ul class="plain">
-          @for (v of d.versions; track v.id) {
-            <li>
-              @if (v.id === s.id) {
-                <strong>v{{ v.version }}</strong>
-              } @else {
-                <a [routerLink]="[area, 'entries', v.id]">v{{ v.version }}</a>
-              }
-              · {{ v.timingClass }} · {{ v.isCurrent ? 'current' : 'superseded' }} · known
-              {{ utc(v.knownAtUtc) }}
-            </li>
+                </thead>
+                <tbody>
+                  @for (i of l.inputs; track $index) {
+                    <tr>
+                      <td><code>{{ i.source }}.{{ i.field }}</code></td>
+                      <td>{{ i.symbol ?? 'the feature’s' }}</td>
+                      <td>{{ i.timeframe ?? 'the feature’s' }}</td>
+                      <td>
+                        {{ i.anchor }}
+                        <span class="muted">({{ anchorSide(i.anchor) }})</span>
+                      </td>
+                      <td class="num">{{ signedMin(i.offsetMinutes) }}</td>
+                      <td class="num">
+                        {{
+                          i.publicationDelayMinutes === null || i.publicationDelayMinutes === undefined
+                            ? 'none stated'
+                            : num(i.publicationDelayMinutes)
+                        }}
+                      </td>
+                      <td class="num">{{ i.lookbackBars === null || i.lookbackBars === undefined ? '—' : num(i.lookbackBars) }}</td>
+                      <td>{{ i.revision ?? 'as recorded' }}</td>
+                      <td class="wrap">{{ i.note ?? '—' }}</td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="9" class="muted">No input declared.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <div class="sub"><rk-fact-grid [facts]="lineageFacts()" [columns]="3" /></div>
+          } @else {
+            <p class="muted">No lineage recorded.</p>
           }
-        </ul>
-      </section>
+        </rk-section>
 
-      <section class="panel" aria-labelledby="fc-e-evs" data-testid="fc-e-evaluations">
-        <h3 id="fc-e-evs">Add/remove evaluations</h3>
-        @if (d.evaluations.length) {
-          <ul class="plain">
-            @for (e of d.evaluations; track e.id) {
-              <li [attr.data-testid]="'fc-e-ev-' + e.id">
-                <a [routerLink]="[area, 'evaluations', e.id]">Evaluation #{{ e.id }}</a>
-                <span class="pill" [class]="'pill tone-' + (statusTone[e.status] ?? 'muted')">{{
-                  e.status
-                }}</span>
-                @if (e.verdict !== 'None') {
-                  <span class="pill" [class]="'pill tone-' + (verdictTone[e.verdict] ?? 'muted')">{{
-                    e.verdict
-                  }}</span>
-                }
-                <span class="small"
-                  >study #{{ e.researchStudyId }} rev {{ e.researchStudyRevisionId }} ·
-                  {{ e.symbol }} {{ e.timeframe }}</span
-                >
-                @if (e.refusalReason) {
-                  <div class="small warn">{{ e.refusalReason }}</div>
-                }
-              </li>
-            }
-          </ul>
-        } @else {
-          <p class="small">No evaluation yet.</p>
-        }
-        @if (canManage) {
+        <rk-section
+          title="Evidence: add/remove evaluations"
+          [count]="d.evaluations.length"
+          countNoun="evaluations"
+          hint="Brier Δ = with − without on identical windows of development data (negative improves); the holdout is never loaded."
+          testId="fc-e-evaluations"
+        >
           @if (s.timingClass === 'Diagnostic') {
-            <p class="notice notice--warn" role="note" data-testid="fc-e-diagnostic-note">
-              <span>
-                This feature is a diagnostic: the engine refuses to evaluate it as a predictor
-                (FR-X12). Evaluate its predictor variant instead{{
-                  d.counterpartFeatureKey ? ' (' + d.counterpartFeatureKey + ')' : ''
-                }}.
-              </span>
+            <p class="note note--warn" role="note" data-testid="fc-e-diagnostic-note">
+              This feature is a diagnostic: the engine refuses to evaluate it as a predictor (FR-X12).
+              Evaluate its predictor variant instead.
+              @if (d.counterpartFeatureKey) {
+                <a
+                  [routerLink]="[area, 'entries']"
+                  [queryParams]="{ search: d.counterpartFeatureKey }"
+                  data-testid="fc-e-counterpart-link"
+                  ><code>{{ d.counterpartFeatureKey }}</code></a
+                >
+              }
             </p>
           }
-          <form
-            class="filters"
-            (ngSubmit)="review()"
-            aria-label="Queue an add/remove evaluation"
-            data-testid="fc-e-eval-form"
-          >
-            <label>
-              Find a revision
-              <input
-                class="input"
-                name="revsearch"
-                type="search"
-                maxlength="120"
-                [(ngModel)]="revisionSearch"
-                (keydown.enter)="$event.preventDefault(); loadRevisions()"
-                (change)="loadRevisions()"
-                data-testid="fc-e-eval-rev-search"
-              />
-            </label>
-            <label>
-              Studio revision
-              <select
-                class="input"
-                name="rev"
-                [(ngModel)]="draft.revisionId"
-                data-testid="fc-e-eval-rev"
-              >
-                <option value="">
-                  {{
-                    revisions().status === 'loading'
-                      ? 'Loading…'
-                      : revisions().data?.data?.length
-                        ? 'Pick a frozen revision'
-                        : 'No frozen revision with a feature manifest'
-                  }}
-                </option>
-                @for (r of revisions().data?.data ?? []; track r.revisionId) {
-                  <option [value]="'' + r.revisionId">
-                    {{ r.label }} · {{ r.symbol ?? 'any symbol' }} {{ r.timeframe ?? '' }} · frozen
-                    {{ utc(r.frozenAtUtc) }}
-                  </option>
+
+          @if (composerOpen()) {
+            <form
+              class="composer"
+              (submit)="$event.preventDefault(); review()"
+              aria-labelledby="fc-e-eval-h"
+              data-testid="fc-e-eval-form"
+            >
+              <h4 id="fc-e-eval-h">Queue an add/remove evaluation of {{ s.displayName }}</h4>
+              <div class="composer-grid">
+                <label>
+                  Find a revision
+                  <input
+                    class="input"
+                    name="revsearch"
+                    type="search"
+                    maxlength="120"
+                    [(ngModel)]="revisionSearch"
+                    (keydown.enter)="$event.preventDefault(); loadRevisions()"
+                    (change)="loadRevisions()"
+                    data-testid="fc-e-eval-rev-search"
+                  />
+                </label>
+                <label>
+                  Studio revision (frozen, with a feature manifest)
+                  <select
+                    class="input"
+                    name="rev"
+                    [(ngModel)]="draft.revisionId"
+                    (ngModelChange)="pickChanged()"
+                    data-testid="fc-e-eval-rev"
+                  >
+                    <option value="">
+                      {{
+                        revisions().status === 'loading'
+                          ? 'Loading…'
+                          : revisions().data?.data?.length
+                            ? 'Pick a frozen revision'
+                            : 'No frozen revision with a feature manifest'
+                      }}
+                    </option>
+                    @for (r of revisions().data?.data ?? []; track r.revisionId) {
+                      <option [value]="'' + r.revisionId">
+                        {{ r.label }} · {{ r.symbol ?? 'any symbol' }} {{ r.timeframe ?? '' }} · frozen
+                        {{ stamp(r.frozenAtUtc) }}
+                      </option>
+                    }
+                  </select>
+                  <span data-testid="fc-e-eval-rev-count">{{ revisionCount() }}</span>
+                </label>
+                <label>
+                  Symbol (optional)
+                  <input
+                    class="input"
+                    name="sym"
+                    maxlength="20"
+                    placeholder="the study's symbol"
+                    [(ngModel)]="draft.symbol"
+                  />
+                </label>
+                <label>
+                  Windows (2–20)
+                  <input
+                    class="input"
+                    type="number"
+                    name="win"
+                    min="2"
+                    max="20"
+                    placeholder="default 5"
+                    [(ngModel)]="draft.windows"
+                    data-testid="fc-e-eval-windows"
+                  />
+                </label>
+              </div>
+              @if (studyId(); as sid) {
+                <label class="check" style="margin-top: 8px">
+                  <input
+                    type="checkbox"
+                    name="studyOnly"
+                    [ngModel]="studyOnly()"
+                    (ngModelChange)="studyOnly.set($event); loadRevisions()"
+                    data-testid="fc-e-eval-study-only"
+                  />
+                  Only revisions of this feature's study (#{{ sid }})
+                </label>
+              }
+              @if (pickedRevision(); as r) {
+                <p class="pick" data-testid="fc-e-eval-rev-detail">
+                  {{ r.label }} — feature sets: {{ r.featureSets.join(', ') || 'none' }} · outputs:
+                  {{ r.outputs.join(', ') || 'none' }} ·
+                  <a [routerLink]="['/research-studio', r.studyId]" [queryParams]="{ tab: 'history' }"
+                    >study #{{ r.studyId }}</a
+                  >
+                </p>
+                @if (r.outputs.length) {
+                  <fieldset>
+                    <legend>Baseline outputs (none ticked = the study's first feature set)</legend>
+                    <div class="outputs">
+                      @for (o of r.outputs; track o) {
+                        <label class="check">
+                          <input
+                            type="checkbox"
+                            [name]="'base-' + o"
+                            [ngModel]="baselinePick().includes(o)"
+                            (ngModelChange)="toggleBaseline(o, $event)"
+                          />
+                          <code>{{ o }}</code>
+                        </label>
+                      }
+                    </div>
+                  </fieldset>
                 }
-              </select>
-            </label>
-            <label>
-              Symbol (optional)
-              <input class="input" name="sym" maxlength="20" [(ngModel)]="draft.symbol" />
-            </label>
-            <label>
-              Windows (2–20)
-              <input
-                class="input"
-                type="number"
-                name="win"
-                min="2"
-                max="20"
-                [(ngModel)]="draft.windows"
-                data-testid="fc-e-eval-windows"
-              />
-            </label>
-            <label>
-              Baseline outputs (comma separated, optional)
-              <input class="input" name="base" [(ngModel)]="draft.baseline" />
-            </label>
-            <button type="submit" class="btn btn-sm btn-primary" data-testid="fc-e-eval-start">
-              Queue evaluation…
-            </button>
-          </form>
-          @if (pickedRevision(); as r) {
-            <p class="small" data-testid="fc-e-eval-rev-detail">
-              {{ r.label }} — feature sets: {{ r.featureSets.join(', ') || 'none' }} · outputs:
-              {{ r.outputs.join(', ') || 'none' }}
-            </p>
+              }
+              @if (revisions().status === 'error' || revisions().status === 'forbidden') {
+                <p class="problem" role="alert">{{ revisions().message }}</p>
+              }
+              @for (p of evalProblems(); track p) {
+                <p class="problem" role="alert">{{ p }}</p>
+              }
+              <div class="composer-actions">
+                <button type="submit" class="btn btn-sm btn-primary" [disabled]="busy()" data-testid="fc-e-eval-start">
+                  Review and queue…
+                </button>
+                <button type="button" class="btn btn-sm" (click)="closeComposer()">Cancel</button>
+                <span class="muted">Charges 2 trials to the research ledger; never loads the holdout.</span>
+              </div>
+            </form>
           }
-          @if (revisions().status === 'error' || revisions().status === 'forbidden') {
-            <p class="small bad" role="alert">{{ revisions().message }}</p>
-          }
-          @for (p of evalProblems(); track p) {
-            <p class="small bad" role="alert">{{ p }}</p>
-          }
+
           @if (notice(); as n) {
             <p
               class="notice"
@@ -453,74 +672,289 @@ import type { FeatureCatalogEntry, FeatureEvaluableRevision } from '../../types/
             >
               <span>{{ n.text }}</span>
               @if (n.evaluationId) {
-                <a [routerLink]="[area, 'evaluations', n.evaluationId]"
-                  >evaluation #{{ n.evaluationId }}</a
-                >
+                <a [routerLink]="[area, 'evaluations', n.evaluationId]">evaluation #{{ n.evaluationId }}</a>
               }
             </p>
           }
-        }
-      </section>
 
-      <section class="panel" aria-labelledby="fc-e-ops" data-testid="fc-e-operational">
-        <h3 id="fc-e-ops">Operational history</h3>
-        @if (d.operational.length) {
-          <div class="tbl-wrap" tabindex="0" role="region" aria-label="Operational history">
-            <table class="tbl">
-              <caption class="sr-only">
-                Usage, serving parity and source-loss behaviour, newest first
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Observed (UTC)</th>
-                  <th scope="col">Serving</th>
-                  <th scope="col">Usage</th>
-                  <th scope="col">Parity</th>
-                  <th scope="col">If the source disappears</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (o of d.operational; track o.id) {
-                  <tr [attr.data-testid]="'fc-e-op-' + o.id">
-                    <td>{{ utc(o.observedAtUtc) }}</td>
-                    <td>{{ parityText[o.servingParity] ?? o.servingParity }}</td>
-                    <td class="small">
-                      @for (u of kv(o.usage); track u.key) {
-                        <div>{{ u.key }}: {{ u.value }}</div>
-                      } @empty {
-                        —
-                      }
-                    </td>
-                    <td class="small">
-                      @for (u of kv(o.parity); track u.key) {
-                        <div>{{ u.key }}: {{ u.value }}</div>
-                      } @empty {
-                        —
-                      }
-                    </td>
-                    <td class="small">{{ o.sourceLossBehaviour }}</td>
+          @if (evidenceRows().length) {
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Evaluations of this feature table">
+              <table class="rk-table">
+                <caption class="sr-only">
+                  Add/remove evaluations of this feature with their result
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Evaluation</th>
+                    <th scope="col">Direction</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Verdict</th>
+                    <th scope="col">Study revision</th>
+                    <th scope="col">Market</th>
+                    <th scope="col" class="num">Windows</th>
+                    <th scope="col" class="num">Pooled Brier Δ [95 % CI]</th>
+                    <th scope="col" class="num">Windows improved</th>
+                    <th scope="col" class="num">Trials</th>
+                    <th scope="col">Requested (UTC)</th>
                   </tr>
-                }
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  @for (r of evidenceRows(); track r.e.id) {
+                    <tr [attr.data-testid]="'fc-e-ev-' + r.e.id">
+                      <td>
+                        <a [routerLink]="[area, 'evaluations', r.e.id]" [attr.data-testid]="'fc-e-ev-link-' + r.e.id"
+                          >Evaluation #{{ r.e.id }}</a
+                        >
+                      </td>
+                      <td>{{ r.e.direction }}</td>
+                      <td class="wrap">
+                        <rk-chip [state]="status$(r.e.status)" size="sm" />
+                        @if (r.e.refusalReason) {
+                          <div class="muted">{{ r.e.refusalReason }}</div>
+                        }
+                      </td>
+                      <td><rk-chip [state]="verdict$(r.e.verdict)" size="sm" /></td>
+                      <td>
+                        <a [routerLink]="['/research-studio', r.e.researchStudyId]" [queryParams]="{ tab: 'history' }"
+                          >Study #{{ r.e.researchStudyId }} · revision {{ r.e.researchStudyRevisionId }}</a
+                        >
+                      </td>
+                      <td>{{ r.e.symbol }} {{ r.e.timeframe }}</td>
+                      <td class="num">{{ num(r.e.windows) }}</td>
+                      <td class="num">{{ r.pooled }}</td>
+                      <td class="num">{{ r.improved }}</td>
+                      <td class="num">{{ num(r.e.trials) }}</td>
+                      <td class="num">{{ stampNoUtc(r.e.requestedAtUtc) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <p class="muted">No evaluation yet.</p>
+          }
+          @if (evidenceFacts().length) {
+            <div class="sub" data-testid="fc-e-evidence"><rk-fact-grid [facts]="evidenceFacts()" [columns]="3" /></div>
+          }
+          <div class="section-links">
+            <a [routerLink]="[area, 'evaluations']" [queryParams]="{ featureKey: s.featureKey }"
+              >All evaluations of this feature</a
+            >
           </div>
-        } @else {
-          <p class="small">
-            No operational record: the feature is not used by a model or release yet.
+        </rk-section>
+
+        <rk-section
+          title="Equivalents (reported, never merged)"
+          [count]="equivalentRows().length || null"
+          countNoun="equivalents"
+          hint="Identical definition, or the same ranking: Spearman |ρ| ≥ 0.95 on at least 250 common rows."
+          testId="fc-e-equivalents"
+        >
+          @if (equivalentRows().length) {
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Equivalents table">
+              <table class="rk-table">
+                <caption class="sr-only">
+                  Features equivalent to this one, with the method, statistic and population
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Other feature</th>
+                    <th scope="col">Method</th>
+                    <th scope="col" class="num">ρ</th>
+                    <th scope="col">Mirror</th>
+                    <th scope="col">Renamed</th>
+                    <th scope="col">Market</th>
+                    <th scope="col">Population</th>
+                    <th scope="col" class="num">Rows</th>
+                    <th scope="col">Known (UTC)</th>
+                    <th scope="col">Equivalence</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (q of equivalentRows(); track q.otherKey + q.population) {
+                    <tr [attr.data-testid]="'fc-e-eq-' + q.otherKey">
+                      <td class="wrap">
+                        @if (q.otherEntryId) {
+                          <a [routerLink]="[area, 'entries', q.otherEntryId]"><code>{{ q.otherKey }}</code></a>
+                        } @else {
+                          <code>{{ q.otherKey }}</code>
+                        }
+                        @if (q.otherName) {
+                          <span class="muted"> {{ q.otherName }}</span>
+                        }
+                      </td>
+                      <td>{{ q.method }}</td>
+                      <td class="num">{{ q.rho }}</td>
+                      <td>{{ q.inverse ? 'mirror image' : '—' }}</td>
+                      <td>
+                        @if (q.renamed) {
+                          <rk-chip tone="info" label="renamed copy" size="sm" />
+                        } @else {
+                          <span class="muted">—</span>
+                        }
+                      </td>
+                      <td>{{ q.market }}</td>
+                      <td class="wrap">{{ q.population }}</td>
+                      <td class="num">{{ q.rows }}</td>
+                      <td class="num">{{ q.known }}</td>
+                      <td>
+                        @if (q.id) {
+                          <a [routerLink]="[area, 'equivalences']" [queryParams]="{ featureKey: s.featureKey }"
+                            >#{{ q.id }}</a
+                          >
+                        } @else {
+                          <span class="muted">—</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else if (!novelty().scanned) {
+            <p class="muted">Not scanned for equivalents yet: nothing is known about equivalents.</p>
+          } @else if (novelty().novel) {
+            <p data-testid="fc-e-novel">Novel: no equivalent found on the populations scanned.</p>
+          } @else {
+            <p class="muted">No equivalent recorded.</p>
+          }
+          <p class="muted">
+            Both features stay in the catalogue with their own history; equivalence is evidence, not a merge.
           </p>
-        }
-      </section>
+          <div class="section-links">
+            <a [routerLink]="[area, 'equivalences']" [queryParams]="{ featureKey: s.featureKey }"
+              >All equivalences of this feature</a
+            >
+          </div>
+        </rk-section>
+
+        <rk-section title="Search accounting" hint="The search that produced the feature (FR-X13)." testId="fc-e-search">
+          <rk-fact-grid [facts]="searchFacts()" [columns]="3" />
+        </rk-section>
+
+        <rk-section
+          title="Operational history"
+          [count]="d.operational.length || null"
+          countNoun="records"
+          hint="Where the feature is used, whether serving agrees with research, and what happens if its source disappears."
+          testId="fc-e-operational"
+        >
+          @if (d.operational.length) {
+            <ul class="ops">
+              @for (o of d.operational; track o.id) {
+                <li [attr.data-testid]="'fc-e-op-' + o.id">
+                  <div class="op-head">
+                    <strong>{{ stamp(o.observedAtUtc) }}</strong>
+                    <rk-chip [state]="parity$(o.servingParity)" size="sm" />
+                    <span class="muted">known {{ stamp(o.knownAtUtc) }}</span>
+                  </div>
+                  <rk-fact-grid [facts]="operationalFacts(o.usage, o.parity, o.sourceLossBehaviour)" [columns]="3" />
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="muted">No operational record: the feature is not used by a model or release yet.</p>
+          }
+        </rk-section>
+
+        <ng-container rkRail>
+          <rk-section title="Related records" [level]="3">
+            <ul class="rail-list">
+              @if (studyId(); as sid) {
+                <li><a [routerLink]="['/research-studio', sid]" data-testid="fc-e-study-link">Studio study #{{ sid }}</a></li>
+              }
+              @for (rv of revisionLinks(); track rv.key) {
+                <li>
+                  <a [routerLink]="['/research-studio', rv.studyId]" [queryParams]="{ tab: 'history' }"
+                    >Study #{{ rv.studyId }} · revision {{ rv.revisionId }} (history)</a
+                  >
+                </li>
+              }
+              @if (s.kind === 'Symbolic') {
+                <li><a routerLink="/ml-models/symbolic-features">Symbolic features (the source)</a></li>
+              }
+              @if (d.counterpartFeatureKey) {
+                <li>
+                  Counterpart:
+                  <a [routerLink]="[area, 'entries']" [queryParams]="{ search: d.counterpartFeatureKey }"
+                    ><code>{{ d.counterpartFeatureKey }}</code></a
+                  >
+                </li>
+              }
+              @if (d.implementationFeatureKey) {
+                <li>
+                  Implemented by:
+                  <a [routerLink]="[area, 'entries']" [queryParams]="{ search: d.implementationFeatureKey }"
+                    ><code>{{ d.implementationFeatureKey }}</code></a
+                  >
+                </li>
+              }
+              <li>
+                <a [routerLink]="[area, 'evaluations']" [queryParams]="{ featureKey: s.featureKey }"
+                  >Evaluations of this feature</a
+                >
+              </li>
+              <li>
+                <a [routerLink]="[area, 'equivalences']" [queryParams]="{ featureKey: s.featureKey }"
+                  >Equivalences of this feature</a
+                >
+              </li>
+              <li>
+                <a routerLink="/research-studio/intelligence/freshness">Research ledger (freshness)</a>
+              </li>
+            </ul>
+          </rk-section>
+          <rk-section title="What this means" [level]="3">
+            <ul class="rail-list">
+              @for (h of hints(); track $index) {
+                <li>{{ h }}</li>
+              }
+            </ul>
+          </rk-section>
+          <rk-section title="Provenance" [level]="3">
+            <div class="chips">
+              <rk-chip kind="fact" key="source" [label]="d.sourceRef" [mono]="true" />
+              <rk-chip kind="fact" key="sha" [label]="sha(d.definitionDigest)" [mono]="true" [hint]="d.definitionDigest" />
+              <rk-chip kind="fact" key="lineage" [label]="lineage()?.version ?? 'not recorded'" [mono]="true" />
+              <rk-chip kind="fact" key="timing" label="timing-v1" [mono]="true" />
+            </div>
+          </rk-section>
+          <rk-section title="Versions" [count]="d.versions.length" countNoun="versions" [level]="3">
+            <div data-testid="fc-e-versions">
+              <rk-timeline [items]="versionItems()" emptyText="No version recorded." />
+            </div>
+          </rk-section>
+        </ng-container>
+      </rk-page-shell>
+    } @else if (state().status !== 'loading') {
+      <rk-state
+        [panel]="state()"
+        permission="smx.read"
+        why="the feature catalogue is an smx.read view"
+        emptyText="The engine returned nothing for this feature."
+        (retry)="load()"
+      />
     }
 
     <app-confirm-dialog
       [open]="confirming()"
       title="Queue an add/remove evaluation?"
-      message="Fits the baseline without and with this feature on identical time-ordered windows of the Studio revision’s development data (holdout never loaded). Charged to the research ledger as 2 trials."
+      [message]="confirmSummary()"
       confirmLabel="Queue evaluation"
       [loading]="busy()"
       (confirm)="start()"
       (cancelled)="confirming.set(false)"
-    />
+    >
+      <dl class="cons">
+        <dt>What changes</dt>
+        <dd>An evaluation is queued; the worker scores it on its next pass.</dd>
+        <dd>Charges 2 trials to the research ledger.</dd>
+        <dt>What does not change</dt>
+        <dd>Never loads the holdout; no model, strategy, risk or live score changes.</dd>
+        <dt>Undo</dt>
+        <dd>An evaluation is a kept record and cannot be withdrawn; a repeat of the same pick is queued once.</dd>
+      </dl>
+    </app-confirm-dialog>
   `,
 })
 export class FeatureEntryPageComponent implements OnInit {
@@ -528,45 +962,309 @@ export class FeatureEntryPageComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly activity = inject(FeatureActivityService, { optional: true });
+  private readonly statusStore = inject(FeatureStatusStore, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
   readonly canManage = this.auth.hasPermission(Permission.SmxManage);
   readonly area = FC_AREA;
-  readonly utc = utc;
-  readonly timingTone = TIMING_TONE;
+  readonly num = num;
   readonly timingText = TIMING_TEXT;
-  readonly parityTone = PARITY_TONE;
-  readonly parityText = PARITY_TEXT;
-  readonly predictorText = PREDICTOR_STATUS_TEXT;
-  readonly statusTone = STATUS_TONE;
-  readonly verdictTone = VERDICT_TONE;
   readonly id = signal(0);
   readonly state = signal<PanelState<FeatureCatalogEntry>>(IDLE);
   readonly loading = signal(false);
+  readonly refreshError = signal<string | null>(null);
+  readonly readAt = signal<string | null>(null);
   readonly confirming = signal(false);
   readonly busy = signal(false);
+  readonly composerOpen = signal(false);
+  readonly studyOnly = signal(false);
+  readonly baselinePick = signal<string[]>([]);
   readonly evalProblems = signal<string[]>([]);
   readonly notice = signal<EvaluationOutcome | null>(null);
   draft: EvaluationDraft = emptyEvaluation();
+  /** The pick the current idempotency key was first sent for: a different pick gets a fresh key. */
+  private keyFor: string | null = null;
   revisionSearch = '';
-  readonly revisions = signal<PanelState<PagedData<FeatureEvaluableRevision>>>(LOADING);
+  readonly revisions = signal<PanelState<PagedData<FeatureEvaluableRevision>>>(IDLE);
+
+  readonly reasons = computed(() => timingReasonsOf(this.state().data?.timingReasons));
+  readonly lineage = computed(() => lineageOf(this.state().data?.lineage));
+  readonly search = computed(() => searchOf(this.state().data?.search));
+  readonly novelty = computed(() => noveltyOf(this.state().data?.novelty));
+  readonly studyId = computed(() => studyIdOfKey(this.state().data?.summary.featureKey));
+
+  /** Why the queue action is not offered (null = it is): permission, a diagnostic, or the catalogue switched off. */
+  readonly queueBlocked = computed<string | null>(() => {
+    const d = this.state().data;
+    if (!this.canManage) return 'Queueing an evaluation needs smx.manage.';
+    if (d?.summary.timingClass === 'Diagnostic')
+      return 'A diagnostic is never evaluated as a predictor — evaluate its predictor variant.';
+    const st = this.statusStore?.status();
+    if (st && (!st.platformEnabled || !st.enabled)) return 'The catalogue is switched off: evaluations are refused.';
+    return null;
+  });
+
+  readonly trail = computed<RkCrumb[]>(() => {
+    const d = this.state().data;
+    if (!d) return [];
+    const s = d.summary;
+    const crumbs: RkCrumb[] = [{ label: 'Catalogue', route: [FC_AREA, 'entries'] }];
+    const sid = studyIdOfKey(s.featureKey);
+    if (sid !== null) crumbs.push({ kind: 'Studio study', label: `#${sid}`, route: ['/research-studio', sid] });
+    else if (s.kind === 'Symbolic') crumbs.push({ label: 'Symbolic features', route: '/ml-models/symbolic-features' });
+    crumbs.push({ kind: s.kind, label: s.displayName });
+    return crumbs;
+  });
+
+  readonly facts = computed<RkFact[]>(() => {
+    const d = this.state().data;
+    if (!d) return [];
+    const s = d.summary;
+    const st = this.statusStore?.status();
+    const sid = studyIdOfKey(s.featureKey);
+    return [
+      { label: 'Key', value: s.featureKey, mono: true },
+      { label: 'Kind', value: s.kind, aside: `version ${s.version}${s.isCurrent ? ', current' : ', superseded'}` },
+      { label: 'Scope', value: s.symbol ? `${s.symbol} ${s.timeframe ?? ''}` : 'any symbol' },
+      { label: 'Known', value: utcStamp(s.knownAtUtc) },
+      {
+        label: 'Source',
+        value: d.sourceRef,
+        mono: true,
+        route: sid !== null ? ['/research-studio', sid] : undefined,
+      },
+      { label: 'Definition', value: shortSha(d.definitionDigest), mono: true, hint: d.definitionDigest },
+      { label: 'Latest availability', value: availabilityText(d.latestAvailabilityMinutes) },
+      {
+        label: 'Predictor status',
+        value: PREDICTOR_STATUS_TEXT[s.predictorStatus] ?? s.predictorStatus,
+        testId: 'fc-e-predictor',
+      },
+      {
+        label: 'Equivalents',
+        value: this.novelty().scanned
+          ? num(this.novelty().equivalents)
+          : equivalentsText(s.equivalents, st ? st.lastScanAtUtc : undefined, s.knownAtUtc),
+      },
+    ];
+  });
+
+  readonly evidenceRows = computed<EvidenceRow[]>(() =>
+    (this.state().data?.evaluations ?? []).map((e) => {
+      const r = evaluationResultOf(e);
+      return { e, pooled: pooledDeltaText(r?.delta ?? null), improved: windowsImprovedText(r?.delta ?? null) };
+    }),
+  );
+
+  readonly kpis = computed<RkKpi[]>(() => {
+    const evs = this.state().data?.evaluations ?? [];
+    if (!evs.length) return [];
+    const latest = evs[0];
+    const latestDone = evs.find((e) => e.status === 'Completed') ?? null;
+    const r = latestDone ? evaluationResultOf(latestDone) : null;
+    return [
+      { label: 'Evaluations', value: num(evs.length), unit: 'on this entry' },
+      {
+        label: 'Latest verdict',
+        value: VERDICT_LABEL[latest.verdict] ?? latest.verdict,
+        caption: `evaluation #${latest.id} · ${latest.status}`,
+      },
+      {
+        label: 'Pooled Brier Δ',
+        value: r?.delta ? pooledDeltaText({ ...r.delta, ciLow: null, ciHigh: null }) : null,
+        caption: latestDone ? `latest completed (#${latestDone.id}); lower is better` : 'no completed evaluation',
+      },
+      {
+        label: 'Decisions changed',
+        value: r ? num(r.decisionsChanged) : null,
+        unit: 'decisions',
+        caption: latestDone ? `latest completed (#${latestDone.id})` : 'no completed evaluation',
+      },
+      {
+        label: 'Trials charged',
+        value: num(evs.reduce((a, e) => a + (Number.isFinite(e.trials) ? e.trials : 0), 0)),
+        unit: 'trials',
+        caption: 'summed over the evaluations shown',
+      },
+    ];
+  });
+
+  readonly lineageFacts = computed<RkFact[]>(() => {
+    const l = this.lineage();
+    if (!l) return [];
+    return [
+      { label: 'Transforms', value: l.transforms.join(' → '), empty: 'none', wide: true },
+      { label: 'Calendars', value: l.calendars.join(', '), empty: 'none stated' },
+      { label: 'Fitted on', value: l.fittedOn, empty: 'nothing fitted' },
+      { label: 'If the source disappears', value: l.sourceLoss },
+      {
+        label: 'Component versions',
+        value: l.versions.map((v) => `${v.key} ${v.value}`).join(' · '),
+        empty: 'none recorded',
+      },
+      { label: 'Caveats', value: l.caveats.join(' · '), empty: 'none stated', wide: true },
+      { label: 'Lineage format', value: l.version, mono: true },
+    ];
+  });
+
+  readonly evidenceFacts = computed<RkFact[]>(() => {
+    const ev = this.state().data?.evidence;
+    if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return [];
+    const o = ev as Record<string, unknown>;
+    const facts: RkFact[] = labelledFacts(o['source']).map((f) => ({
+      label: `Evidence source — ${f.label.toLowerCase()}`,
+      value: f.value,
+    }));
+    if (Array.isArray(o['evaluations']))
+      facts.push({
+        label: 'Evaluations cited as evidence',
+        value: (o['evaluations'] as unknown[]).length ? valueText(o['evaluations']) : 'none',
+      });
+    return facts;
+  });
+
+  readonly equivalentRows = computed<EquivalentRow[]>(() => {
+    const d = this.state().data;
+    if (!d) return [];
+    const key = d.summary.featureKey;
+    const items = this.novelty().items;
+    const known = (q: FeatureEquivalence) => utcStamp(q.knownAtUtc).replace(' UTC', '');
+    const rows: EquivalentRow[] = (d.equivalences ?? []).map((q) => {
+      const aIsThis = q.featureKeyA === key;
+      const otherKey = aIsThis ? q.featureKeyB : q.featureKeyA;
+      const item = items.find((i) => i.equivalenceId === q.id) ?? items.find((i) => i.featureKey === otherKey);
+      return {
+        id: q.id,
+        otherKey,
+        otherEntryId: aIsThis ? q.entryIdB : q.entryIdA,
+        otherName: item?.name ?? null,
+        method: q.method === 'Definition' ? 'Identical definition' : 'Same ranking',
+        rho: q.method === 'Definition' ? '—' : signed(q.statistic, '', 3),
+        inverse: q.inverse,
+        renamed: q.renamed,
+        market: q.symbol ? `${q.symbol} ${q.timeframe ?? ''}` : 'the definition itself',
+        population:
+          q.populationFromUtc || q.populationToUtc
+            ? `${utcStamp(q.populationFromUtc, false)} – ${utcStamp(q.populationToUtc, false)}`
+            : '—',
+        rows: q.symbol ? num(q.rows) : '—',
+        known: known(q),
+      };
+    });
+    // Novelty items the equivalence rows do not cover (older documents) are still shown.
+    for (const i of items)
+      if (!rows.some((r) => r.otherKey === i.featureKey))
+        rows.push({
+          id: i.equivalenceId,
+          otherKey: i.featureKey,
+          otherEntryId: null,
+          otherName: i.name,
+          method: i.method === 'Definition' ? 'Identical definition' : 'Same ranking',
+          rho: i.method === 'Definition' ? '—' : signed(i.statistic, '', 3),
+          inverse: i.inverse,
+          renamed: i.renamed,
+          market: '—',
+          population: i.population,
+          rows: num(i.rows),
+          known: '—',
+        });
+    return rows;
+  });
+
+  readonly searchFacts = computed<RkFact[]>(() => {
+    const d = this.state().data;
+    if (!d) return [];
+    const a = this.search();
+    const trials = a
+      ? trialsText(a.trials, a.lowerBound, a.unknownReason)
+      : trialsText(d.summary.searchTrials);
+    return [
+      { label: 'Trials', value: trials, testId: 'fc-e-trials' },
+      { label: 'How counted', value: a ? a.how : null, aside: a?.backfilled ? 'backfilled' : undefined, empty: 'not recorded' },
+      { label: 'Trial family', value: a?.trialFamily ?? d.summary.trialFamily, mono: true, empty: 'none' },
+      {
+        label: 'Search window',
+        value: a?.windowFromUtc ? `${utcStamp(a.windowFromUtc)} → ${utcStamp(a.windowToUtc)}` : null,
+        empty: 'not stated',
+      },
+      { label: 'Ledger key', value: d.searchProducerKey ?? a?.producerKey ?? null, mono: true, empty: 'none' },
+      {
+        label: 'Ledger exposure',
+        value: d.searchExposureId ? `#${d.searchExposureId}` : null,
+        route: d.searchExposureId ? '/research-studio/intelligence/freshness' : undefined,
+        empty: 'none recorded',
+      },
+    ];
+  });
+
+  readonly revisionLinks = computed(() => {
+    const seen = new Map<string, { key: string; studyId: number; revisionId: number }>();
+    for (const e of this.state().data?.evaluations ?? []) {
+      const key = `${e.researchStudyId}:${e.researchStudyRevisionId}`;
+      if (!seen.has(key)) seen.set(key, { key, studyId: e.researchStudyId, revisionId: e.researchStudyRevisionId });
+    }
+    return [...seen.values()];
+  });
+
+  readonly hints = computed<string[]>(() => {
+    const d = this.state().data;
+    if (!d) return [];
+    const h: string[] = [];
+    if (d.summary.timingClass === 'Diagnostic')
+      h.push('A diagnostic depends on something observed after the decision: it is never evaluated or used as a predictor.');
+    if (d.summary.servingParity === 'Disagreed')
+      h.push('Serving disagrees with research: the value a model is served differs from the one it was studied on.');
+    const latestDone = d.evaluations.find((e) => e.status === 'Completed');
+    if (latestDone?.verdict === 'ForecastOnly')
+      h.push('Its latest completed evaluation is forecast only: the forecasts improve, but the trading claim is unresolved.');
+    if (!h.length) h.push('Equivalents are reported, never merged: this entry keeps its own history.');
+    return h.slice(0, 3);
+  });
+
+  readonly versionItems = computed<RkTimelineItem[]>(() => {
+    const d = this.state().data;
+    if (!d) return [];
+    return d.versions.map((v) => ({
+      id: v.id,
+      at: v.knownAtUtc,
+      title: `Version ${v.version}`,
+      state: timingState(v.timingClass),
+      detail: v.id === d.summary.id ? 'this version' : v.isCurrent ? 'current' : 'superseded',
+      route: v.id === d.summary.id ? undefined : [FC_AREA, 'entries', v.id],
+      routeText: `v${v.version}`,
+    }));
+  });
+
   /** The picked revision's facts (a method: the draft is a plain ngModel object). */
   pickedRevision(): FeatureEvaluableRevision | null {
     const id = Number(this.draft.revisionId);
     return (this.revisions().data?.data ?? []).find((r) => r.revisionId === id) ?? null;
   }
 
-  readonly reasons = computed(() => timingReasonsOf(this.state().data?.timingReasons));
-  readonly lineage = computed(() => lineageOf(this.state().data?.lineage));
-  readonly search = computed(() => searchOf(this.state().data?.search));
-  readonly novelty = computed(() => noveltyOf(this.state().data?.novelty));
+  revisionCount(): string {
+    const r = this.revisions();
+    if (r.status !== 'ready') return '';
+    const shown = r.data?.data?.length ?? 0;
+    const total = r.data?.pager?.totalItemCount ?? shown;
+    return total > shown ? `first ${num(shown)} of ${num(total)} shown — narrow the search` : `${num(shown)} revisions`;
+  }
+
+  confirmSummary(): string {
+    const d = this.state().data;
+    const r = this.pickedRevision();
+    const market = this.draft.symbol.trim()
+      ? this.draft.symbol.trim().toUpperCase()
+      : (r?.symbol ?? 'the study’s symbol');
+    const windows = this.draft.windows ?? 5;
+    const baseline = this.baselinePick().length ? this.baselinePick().join(', ') : 'the study’s first feature set';
+    return `Fits 2 variants (without and with ${d?.summary.displayName ?? 'the feature'}) on ${r?.label ?? 'the picked revision'} · ${market} ${r?.timeframe ?? ''} · ${windows} windows · baseline ${baseline}. Charges 2 trials to the research ledger, never loads the holdout.`;
+  }
 
   ngOnInit(): void {
     const sub = this.route.paramMap.subscribe((p) => {
       this.id.set(Number(p.get('id')));
       this.load();
     });
-    if (this.canManage) this.loadRevisions();
     this.destroyRef.onDestroy(() => sub.unsubscribe());
     if (this.activity) {
       const t = this.activity.changes().subscribe(() => !this.loading() && this.load(true));
@@ -574,16 +1272,51 @@ export class FeatureEntryPageComponent implements OnInit {
     }
   }
 
-  trials(n: number | null, lowerBound = false, why: string | null = null): string {
-    return trialsText(n, lowerBound, why);
+  timing$(t: string) {
+    return timingState(t);
+  }
+  predictor$(p: string) {
+    return predictorState(p);
+  }
+  parity$(p: string) {
+    return parityState(p);
+  }
+  status$(s: string) {
+    return evaluationStatusState(s);
+  }
+  verdict$(v: string) {
+    return evaluationVerdictState(v);
+  }
+  availability(m: number | null): string {
+    return availabilityText(m);
+  }
+  isAfter(reason: string): boolean {
+    return /after the decision|unknown|latest revision/.test(reason);
+  }
+  anchorSide(anchor: string): string {
+    return (POST_DECISION_ANCHORS as readonly string[]).includes(anchor) ? 'after the decision' : 'before the decision';
+  }
+  signedMin(v: number): string {
+    return v === 0 ? '0' : signed(v);
+  }
+  sha(v: string): string {
+    return shortSha(v);
+  }
+  stamp(iso: string | null): string {
+    return utcStamp(iso);
+  }
+  stampNoUtc(iso: string): string {
+    return utcStamp(iso).replace(' UTC', '');
   }
 
-  eqText(method: string, statistic: number | null, inverse: boolean): string {
-    return equivalenceText(method, statistic, inverse);
-  }
-
-  kv(v: unknown) {
-    return entriesOf(v);
+  operationalFacts(usage: unknown, parity: unknown, sourceLoss: string): RkFact[] {
+    const facts: RkFact[] = [
+      ...labelledFacts(usage).map((f) => ({ label: `Usage — ${f.label.toLowerCase()}`, value: f.value })),
+      ...labelledFacts(parity).map((f) => ({ label: f.label, value: f.value })),
+    ];
+    if (!facts.length) facts.push({ label: 'Usage', value: null, empty: 'not recorded' });
+    facts.push({ label: 'If the source disappears', value: sourceLoss, wide: true });
+    return facts;
   }
 
   load(quiet = false): void {
@@ -592,24 +1325,69 @@ export class FeatureEntryPageComponent implements OnInit {
       this.state.set({ status: 'notFound', data: null, message: 'No such feature id.' });
       return;
     }
-    if (!quiet) this.state.set(LOADING);
+    const had = this.state().status === 'ready';
+    if (!quiet || !had) this.state.set(LOADING);
     this.loading.set(true);
     this.api.entry(id).subscribe({
       next: (r) => {
         this.loading.set(false);
-        this.state.set(envelopeState(r, 'The feature could not be read.'));
+        const next = envelopeState(r, 'The feature could not be read.');
+        if (quiet && had && next.status !== 'ready') {
+          this.refreshError.set(next.message);
+          return;
+        }
+        this.refreshError.set(null);
+        this.readAt.set(new Date().toISOString());
+        this.state.set(next);
       },
       error: (e) => {
         this.loading.set(false);
-        this.state.set(failureState(e, 'The feature could not be read.'));
+        const next = failureState<FeatureCatalogEntry>(e, 'The feature could not be read.');
+        if (quiet && had) {
+          this.refreshError.set(next.message);
+          return;
+        }
+        this.state.set(next);
       },
     });
+  }
+
+  /** Open the queue form: a fresh draft and ONE idempotency key for this opening (kept across retries of the same pick). */
+  openComposer(): void {
+    if (this.queueBlocked()) return;
+    this.draft = emptyEvaluation();
+    this.draft.idempotencyKey = idempotencyKey(evaluationKeyPrefix(this.id()));
+    this.keyFor = null;
+    this.baselinePick.set([]);
+    this.evalProblems.set([]);
+    this.studyOnly.set(this.studyId() !== null);
+    this.composerOpen.set(true);
+    this.loadRevisions();
+  }
+
+  closeComposer(): void {
+    this.composerOpen.set(false);
+    this.confirming.set(false);
+    this.evalProblems.set([]);
+  }
+
+  pickChanged(): void {
+    this.baselinePick.set([]);
+  }
+
+  toggleBaseline(output: string, on: boolean): void {
+    const cur = this.baselinePick().filter((o) => o !== output);
+    this.baselinePick.set(on ? [...cur, output] : cur);
   }
 
   loadRevisions(): void {
     this.revisions.set(LOADING);
     this.api
-      .revisions({ search: this.revisionSearch.trim() || null, itemCountPerPage: 200 })
+      .revisions({
+        studyId: this.studyOnly() ? this.studyId() : null,
+        search: this.revisionSearch.trim() || null,
+        itemCountPerPage: 200,
+      })
       .subscribe({
         next: (r) =>
           this.revisions.set(envelopeState(r, 'The engine refused the revisions.', () => false)),
@@ -618,12 +1396,23 @@ export class FeatureEntryPageComponent implements OnInit {
   }
 
   review(): void {
+    this.draft.baseline = this.baselinePick().join(', ');
     const p = evaluationProblems(this.id(), this.draft);
     this.evalProblems.set(p);
     if (!p.length) this.confirming.set(true);
   }
 
+  /** What the key protects: the same pick re-sent (a retry) keeps it; a different pick gets a new one. */
+  private pickSignature(): string {
+    const d = this.draft;
+    return JSON.stringify([d.revisionId, d.symbol.trim().toUpperCase(), d.windows, d.baseline]);
+  }
+
   start(): void {
+    const sig = this.pickSignature();
+    if (this.keyFor !== null && this.keyFor !== sig)
+      this.draft.idempotencyKey = idempotencyKey(evaluationKeyPrefix(this.id()));
+    this.keyFor = sig;
     this.busy.set(true);
     this.api.requestEvaluation(evaluationBody(this.id(), this.draft)).subscribe({
       next: (r) => {
@@ -631,8 +1420,12 @@ export class FeatureEntryPageComponent implements OnInit {
         this.confirming.set(false);
         const outcome = evaluationOutcome(r);
         this.notice.set(outcome);
-        if (r?.status) this.draft = emptyEvaluation();
-        // queued, or refused and stored as Refused: either way the evaluations list changed
+        // queued, or refused and stored as Refused: a record exists — the next request is a new one
+        if (r?.status || outcome.evaluationId) {
+          this.composerOpen.set(false);
+          this.draft = emptyEvaluation();
+          this.keyFor = null;
+        }
         if (outcome.evaluationId) this.load(true);
       },
       error: (e) => {
@@ -647,4 +1440,7 @@ export class FeatureEntryPageComponent implements OnInit {
       },
     });
   }
+
+  /** Labels kept for templates that read the parity words. */
+  readonly parityText = PARITY_TEXT;
 }

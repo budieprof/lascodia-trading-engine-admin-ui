@@ -24,38 +24,45 @@ describe('EiStatusPageComponent', () => {
     s = null;
   });
 
-  it('switches, capture, backlog (parked called out), limitations; no Analyse without smx.admin', async () => {
+  it('switches, capture, backlog (parked called out), limitations; the pass disabled without smx.admin', async () => {
     s = setupPi(EiStatusPageComponent, { permissions: ['smx.read'] });
-    expect(s.q('rs-panel-loading')).not.toBeNull();
+    expect(s.q('rk-skeleton-facts')).not.toBeNull();
     s.http.expectOne(`${EI_URL}/status`).flush(ok(eiStatus()));
     await s.render();
-    expect(s.q('ei-st-enabled')!.textContent).toContain('on');
+    expect(s.q('ei-st-enabled')!.textContent).toContain('Switched on');
+    expect(s.q('ei-st-enabled')!.textContent).toContain('your organisation');
     expect(s.q('ei-st-capture')!.textContent).toContain('off');
     expect(s.q('ei-st-backlog')!.textContent).toContain('1 parked');
     expect(s.q('ei-st-limitations')!.textContent).toContain('market depth');
-    expect(s.q('ei-st-analyse')).toBeNull();
-    // the bars in effect, with their source and layered key
+    // shown, disabled, with the key it needs — never silently gone
+    expect((s.q('ei-st-analyse-start') as HTMLButtonElement).disabled).toBe(true);
+    expect(s.q('ei-st-analyse-why')!.textContent).toContain('smx.admin');
+    // the bars in effect, with their source, layered key (linked to Engine Config) and the engine floor
     expect(s.q('ei-st-bar-excess')!.textContent).toContain('25 %');
     expect(s.q('ei-st-bar-excess')!.textContent).toContain('plan default');
     expect(s.q('ei-st-bar-fills')!.textContent).toContain('≥ 40 · your organisation');
-    expect(s.q('ei-st-bar-fills')!.textContent).toContain(
-      'Smx:ExecutionIntelligence:MinFillsForMateriality',
-    );
+    expect(s.q('ei-st-bar-fills')!.textContent).toContain('floor 30');
+    const key = s.q('ei-st-bar-fills')!.querySelector('a')!;
+    expect(key.textContent).toContain('Smx:ExecutionIntelligence:MinFillsForMateriality');
+    expect(key.getAttribute('href')).toContain('/engine-config?search=');
+    // counts link to their lists
+    expect(s.q('ei-st-counts')!.querySelector('a')!.getAttribute('href')).toContain('chains');
   });
 
-  it('forbidden and error are their own states', async () => {
+  it('forbidden names smx.read; an error is its own state', async () => {
     s = setupPi(EiStatusPageComponent, { permissions: ['smx.read'] });
     s.http
       .expectOne(`${EI_URL}/status`)
       .flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });
     await s.render();
-    expect(s.q('rs-panel-forbidden')).not.toBeNull();
+    expect(s.q('rs-panel-forbidden')!.textContent).toContain('smx.read');
   });
 
-  it('smx.admin runs the pass after typing ANALYSE; the result is shown and the status re-read', async () => {
+  it('smx.admin runs the pass after typing ANALYSE; the result (with its total) is shown and the status re-read', async () => {
     s = setupPi(EiStatusPageComponent, { permissions: ['smx.read', 'smx.admin'] });
     s.http.expectOne(`${EI_URL}/status`).flush(ok(eiStatus()));
     await s.render();
+    expect(s.q('ei-st-analyse-why')).toBeNull();
     s.q('ei-st-analyse-start')!.click();
     await s.render();
     const run = button(s.el, 'Run the pass');
@@ -74,11 +81,23 @@ describe('EiStatusPageComponent', () => {
     await s.render();
     expect(s.q('ei-st-notice')!.textContent).toContain('Pass complete.');
     expect(s.q('ei-st-result')!.textContent).toContain('3 written of 20 examined');
+    expect(s.q('ei-st-result')!.textContent).toContain('8');
   });
 
-  it('a pass refused while off (-11) shows the engine’s words', async () => {
+  it('switched off: the pass is disabled naming the switch — no dialog, no typing, no call', async () => {
     s = setupPi(EiStatusPageComponent, { permissions: ['smx.read', 'smx.admin'] });
     s.http.expectOne(`${EI_URL}/status`).flush(ok(eiStatus({ enabled: false })));
+    await s.render();
+    const start = s.q('ei-st-analyse-start') as HTMLButtonElement;
+    expect(start.disabled).toBe(true);
+    expect(s.q('ei-st-analyse-why')!.textContent).toContain('Switched off by an operator');
+    expect(s.q('ei-st-analyse-why')!.textContent).toContain('organisation');
+    expect(s.el.querySelector('h2')!.textContent).toContain('Switched off by an operator');
+  });
+
+  it('a pass refused anyway (-11, switched off since the read) shows the engine’s words', async () => {
+    s = setupPi(EiStatusPageComponent, { permissions: ['smx.read', 'smx.admin'] });
+    s.http.expectOne(`${EI_URL}/status`).flush(ok(eiStatus()));
     await s.render();
     s.q('ei-st-analyse-start')!.click();
     await s.render();

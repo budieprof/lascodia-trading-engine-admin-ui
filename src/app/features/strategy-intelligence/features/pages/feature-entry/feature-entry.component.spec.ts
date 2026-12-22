@@ -46,18 +46,23 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id })) } },
       ],
     });
-    // smx.manage: the evaluation picker lists the frozen Studio revisions (GET features/revisions)
-    if (permissions.includes('smx.manage'))
-      s.http
-        .expectOne((r) => r.url.startsWith(`${FC_URL}/revisions?`))
-        .flush(
-          ok(
-            fcPaged([
-              fcRevision(),
-              fcRevision({ revisionId: 5, revisionNumber: 6, label: 'EURUSD H1 compression · r6' }),
-            ]),
-          ),
-        );
+  }
+
+  /** Opens the queue form: the picker lists the frozen Studio revisions (GET features/revisions) only then. */
+  async function openComposer(studyId: string | null = '7') {
+    s!.q('fc-e-eval-open')!.click();
+    await s!.render();
+    const req = s!.http.expectOne((r) => r.url.startsWith(`${FC_URL}/revisions?`));
+    if (studyId) expect(req.request.urlWithParams).toContain(`studyId=${studyId}`);
+    req.flush(
+      ok(
+        fcPaged([
+          fcRevision(),
+          fcRevision({ revisionId: 5, revisionNumber: 6, label: 'EURUSD H1 compression · r6' }),
+        ]),
+      ),
+    );
+    await s!.render();
   }
 
   it('shows every fact; equivalents are reported, never merged; trials and history', async () => {
@@ -66,19 +71,42 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
     await s!.render();
     expect(s!.q('fc-e-timing')!.textContent).toContain('Predictor');
     expect(s!.q('fc-e-meaning')!.textContent).toContain('Compressed ranges');
+    expect(s!.q('fc-e-facts')!.textContent).toContain('Falsified by: No effect after conditioning');
     expect(s!.q('fc-e-reasons')!.textContent).toContain('known 0 min before the decision');
-    expect(s!.q('fc-e-lineage')!.textContent).toContain(
-      'zscore fitted on authorised training rows',
-    );
+    expect(s!.q('fc-e-reasons')!.textContent).toContain('at the decision (0 min)');
+    const lineage = s!.q('fc-e-lineage')!.textContent!;
+    expect(lineage).toContain('zscore fitted on authorised training rows');
+    // lineage: the input timeframe, lookback with its unit and the lineage version are shown
+    expect(lineage).toContain('H1');
+    expect(lineage).toContain('Lookback (bars)');
+    expect(lineage).toContain('lineage-v1');
     expect(s!.q('fc-e-trials')!.textContent).toContain('18');
-    expect(s!.q('fc-e-eq-symbolic:88')!.textContent).toContain('a renamed copy');
+    // equivalences[] rows with their population, the novelty item's name and the equivalence id
+    const eq = s!.q('fc-e-eq-symbolic:88')!.textContent!;
+    expect(eq).toContain('renamed copy');
+    expect(eq).toContain('+0.970');
+    expect(eq).toContain('4,200');
+    expect(eq).toContain('gp_tree_88');
+    expect(eq).toContain('#71');
     expect(s!.q('fc-e-equivalents')!.textContent).toContain('not a merge');
     expect(s!.q('fc-e-versions')!.querySelector('a')!.getAttribute('href')).toBe(
       '/strategy-intelligence/features/entries/40',
     );
-    expect(s!.q('fc-e-ev-81')!.textContent).toContain('ForecastOnly');
-    expect(s!.q('fc-e-op-501')!.textContent).toContain('releaseParityChecks');
-    // smx.read only: no evaluation form
+    // the verdict reads the same words as the list and the detail
+    expect(s!.q('fc-e-ev-81')!.textContent).toContain('Forecast only');
+    expect(s!.q('fc-e-ev-81')!.textContent).toContain('−0.004500 [−0.008000, −0.001000]');
+    expect(s!.q('fc-e-ev-81')!.textContent).toContain('4 of 5');
+    expect(s!.q('fc-e-evidence')!.textContent).toContain('Evidence source — study');
+    // operational usage and parity as labelled facts, never raw JSON; with when it became known
+    const op = s!.q('fc-e-op-501')!.textContent!;
+    expect(op).toContain('Release parity checks');
+    expect(op).toContain('#12 · status Active');
+    expect(op).not.toContain('{');
+    expect(op).toContain('known');
+    expect(s!.q('fc-e-study-link')!.getAttribute('href')).toBe('/research-studio/7');
+    // smx.read only: the action is shown disabled with the key, and no form
+    expect((s!.q('fc-e-eval-open') as HTMLButtonElement).disabled).toBe(true);
+    expect(s!.q('fc-e-eval-reason')!.textContent).toContain('smx.manage');
     expect(s!.q('fc-e-eval-form')).toBeNull();
   });
 
@@ -95,10 +123,11 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
     expect(s!.q('rs-panel-notFound')).not.toBeNull();
   });
 
-  it('smx.manage queues an evaluation (validated, confirmed) with the exact body', async () => {
+  it('smx.manage queues an evaluation (validated, confirmed, restated) with one idempotency key', async () => {
     open('41', ['smx.read', 'smx.manage']);
     s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
     await s!.render();
+    await openComposer();
     s!.q('fc-e-eval-start')!.click();
     await s!.render();
     expect(s!.el.textContent).toContain('Pick the Studio revision to evaluate on.');
@@ -107,25 +136,33 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
     expect(s!.q('fc-e-eval-rev-detail')!.textContent).toContain('feature sets: core, volatility');
     s!.q('fc-e-eval-start')!.click();
     await s!.render();
+    const dialog = document.querySelector('.dialog')!.textContent!;
+    expect(dialog).toContain('EURUSD H1 compression · r4');
+    expect(dialog).toContain('5 windows');
+    expect(dialog).toContain('Charges 2 trials to the research ledger, never loads the holdout');
     dialogButton('Queue evaluation').click();
     await s!.render();
     const post = s!.http.expectOne((r) => r.method === 'POST' && r.url === `${FC_URL}/evaluations`);
+    // The idempotency key is a BODY field (RequestFeatureEvaluationCommand.IdempotencyKey, ≤ 120).
     expect(post.request.body).toEqual({
       candidateEntryId: 41,
       researchStudyRevisionId: 3,
       baseline: null,
       symbol: null,
       windows: null,
-      idempotencyKey: null,
+      idempotencyKey: expect.stringMatching(/^console:feature-eval:e41:/),
     });
+    expect(post.request.body.idempotencyKey.length).toBeLessThanOrEqual(120);
     post.flush(ok(83, 'Evaluation Queued'));
     await s!.render();
     s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
     await s!.render();
     expect(s!.q('fc-e-eval-notice')!.textContent).toContain('Evaluation Queued (evaluation #83)');
+    // a record exists: the form closed; the next opening gets a new key
+    expect(s!.q('fc-e-eval-form')).toBeNull();
   });
 
-  it('a diagnostic feature: warned in place, and the engine’s refusal is shown in its own words', async () => {
+  it('a diagnostic feature: the queue action is not offered, with the reason and the predictor variant', async () => {
     open('44', ['smx.read', 'smx.manage']);
     s!.http.expectOne(`${FC_URL}/entries/44`).flush(ok(fcDiagnosticEntry()));
     await s!.render();
@@ -133,6 +170,17 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
       'refuses to evaluate it as a predictor',
     );
     expect(s!.q('fc-e-predictor')!.textContent).toContain('not applicable');
+    expect((s!.q('fc-e-eval-open') as HTMLButtonElement).disabled).toBe(true);
+    expect(s!.q('fc-e-eval-reason')!.textContent).toContain('never evaluated as a predictor');
+    // no picker read, no form
+    expect(s!.q('fc-e-eval-form')).toBeNull();
+  });
+
+  it('the engine’s typed refusal is shown in its own words and links the stored Refused evaluation', async () => {
+    open('41', ['smx.read', 'smx.manage']);
+    s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
+    await s!.render();
+    await openComposer();
     typeInto(s!.q('fc-e-eval-rev'), '3');
     await s!.render();
     s!.q('fc-e-eval-start')!.click();
@@ -149,10 +197,10 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
       );
     await s!.render();
     // the refusal is stored as a Refused evaluation: the entry re-reads
-    s!.http.expectOne(`${FC_URL}/entries/44`).flush(ok(fcDiagnosticEntry()));
+    s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
     await s!.render();
     const n = s!.q('fc-e-eval-notice')!;
-    expect(n.className).toContain('notice--bad');
+    expect(n.className).toContain('notice--info');
     expect(n.textContent).toContain('Refused (features.diagnosticCandidate)');
     expect(n.textContent).toContain('evaluate its predictor variant');
     expect(n.querySelector('a')!.getAttribute('href')).toBe(
@@ -160,35 +208,36 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
     );
   });
 
-  it('-11 and a 400 with field errors are shown, not swallowed', async () => {
+  it('-11 and a 400 with field errors are shown, not swallowed; a retry of the same pick keeps its key', async () => {
     open('41', ['smx.read', 'smx.manage']);
     s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
     await s!.render();
+    await openComposer();
     typeInto(s!.q('fc-e-eval-rev'), '3');
     await s!.render();
     s!.q('fc-e-eval-start')!.click();
     await s!.render();
     dialogButton('Queue evaluation').click();
     await s!.render();
-    s!.http
-      .expectOne((r) => r.method === 'POST')
-      .flush(refused('The feature catalogue is off for this organisation.', '-11'));
+    const first = s!.http.expectOne((r) => r.method === 'POST');
+    const key = first.request.body.idempotencyKey as string;
+    first.flush(refused('The feature catalogue is off for this organisation.', '-11'));
     await s!.render();
     expect(s!.q('fc-e-eval-notice')!.textContent).toContain('off for this organisation');
     s!.q('fc-e-eval-start')!.click();
     await s!.render();
     dialogButton('Queue evaluation').click();
     await s!.render();
-    s!.http
-      .expectOne((r) => r.method === 'POST')
-      .flush(
-        {
-          title: 'One or more validation errors occurred.',
-          status: 400,
-          errors: { windows: ['The value is not valid.'] },
-        },
-        { status: 400, statusText: 'Bad Request' },
-      );
+    const second = s!.http.expectOne((r) => r.method === 'POST');
+    expect(second.request.body.idempotencyKey).toBe(key);
+    second.flush(
+      {
+        title: 'One or more validation errors occurred.',
+        status: 400,
+        errors: { windows: ['The value is not valid.'] },
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
     await s!.render();
     expect(s!.q('fc-e-eval-notice')!.textContent).toContain('windows: The value is not valid.');
   });

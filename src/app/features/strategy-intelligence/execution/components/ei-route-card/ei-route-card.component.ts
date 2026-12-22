@@ -1,99 +1,118 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
-import { utc } from '@features/portfolio-intelligence/model/pi-logic';
-
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
 import {
-  CLASS_LABEL,
-  EXECUTION_AREA,
-  RI_INVESTIGATION,
-  RI_QUESTION,
-  ROUTE_STATE_TONE,
-} from '../../model/execution-logic';
+  RkFactGridComponent,
+  utcStamp,
+  type RkFact,
+} from '@shared/components/research-kit';
+
+import { EXECUTION_AREA, RI_INVESTIGATION, RI_QUESTION } from '../../model/execution-logic';
+import { classState, routeStateOf } from '../../model/execution-view';
 import type { ExecutionRoute } from '../../types/execution.types';
 
+export const RI_STOP = '/research-studio/intelligence/stops';
+export const RI_PROGRAMME = '/research-studio/intelligence/programmes';
+
 /**
- * A divergence's route to research (FR-X20): ONE RI question per strategy | symbol | mode | class, ever, with its Queued
- * investigation on the `execution` track — admitted by SX-1's discovery queues like any question. Back within the
- * assumption the investigation is ended and RI-10 records the stop; a recurrence after a stop is one reopen event.
- * SMX proposes and never applies.
+ * A divergence's route to research (FR-X20) as a fact grid: ONE RI question per strategy | symbol | venue | class, ever,
+ * with its Queued investigation on the `execution` track, its programme and — once back within the assumption — the
+ * RI-10 stop; a recurrence after a stop is one reopen event. Every record is a link (RI pages need `intel.read`: the
+ * aside says so when the viewer lacks it). SMX proposes and never applies.
  */
 @Component({
   selector: 'app-ei-route-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../../../portfolio-intelligence/styles/pi.scss',
+  imports: [RkFactGridComponent],
+  styles: [
+    `
+      :host {
+        display: block;
+        min-width: 0;
+      }
+    `,
   ],
   template: `
-    @let r = route();
-    <dl class="kv" [attr.data-testid]="'ei-route-' + r.id">
-      <dt>Route</dt>
-      <dd>
-        #{{ r.id }}
-        <span
-          class="pill"
-          [class]="'pill tone-' + (tone[r.state] ?? 'muted')"
-          data-testid="ei-route-state"
-          >{{ r.state }}</span
-        >
-        · {{ classLabel[r.classification] ?? r.classification }} · <code>{{ r.fingerprint }}</code>
-      </dd>
-      <dt>Research question</dt>
-      <dd data-testid="ei-route-question">
-        @if (r.researchQuestionId) {
-          <a [routerLink]="[question, r.researchQuestionId]"
-            >Question #{{ r.researchQuestionId }}</a
-          >
-        } @else {
-          not created yet (the route is pending)
-        }
-      </dd>
-      <dt>Investigation</dt>
-      <dd>
-        @if (r.investigationId) {
-          <a [routerLink]="[investigation, r.investigationId]"
-            >Investigation #{{ r.investigationId }}</a
-          >
-        } @else {
-          none yet
-        }
-      </dd>
-      <dt>Divergences</dt>
-      <dd>
-        first
-        <a [routerLink]="[area, 'divergences', r.firstDivergenceId]">#{{ r.firstDivergenceId }}</a
-        >, latest
-        <a [routerLink]="[area, 'divergences', r.lastDivergenceId]">#{{ r.lastDivergenceId }}</a>
-      </dd>
-      @if (r.stopRecordId || r.stoppedAtUtc) {
-        <dt>Stopped</dt>
-        <dd>
-          {{ utc(r.stoppedAtUtc) }}{{ r.stopRecordId ? ' · RI-10 stop #' + r.stopRecordId : '' }}
-        </dd>
-      }
-      <dt>Reopened</dt>
-      <dd>
-        {{ r.reopenCount }} time(s)
-        @if (r.lastReopenEventKey) {
-          · last <code>{{ r.lastReopenEventKey }}</code>{{
-            r.lastReopenDecision ? ': ' + r.lastReopenDecision : ''
-          }}
-        }
-      </dd>
-      <dt>Updated</dt>
-      <dd>{{ utc(r.updatedAtUtc) }}</dd>
-    </dl>
+    <div [attr.data-testid]="'ei-route-' + route().id">
+      <rk-fact-grid [facts]="facts()" [columns]="columns()" />
+    </div>
   `,
 })
 export class EiRouteCardComponent {
   readonly route = input.required<ExecutionRoute>();
-  readonly tone = ROUTE_STATE_TONE;
-  readonly classLabel = CLASS_LABEL;
-  readonly area = EXECUTION_AREA;
-  readonly question = RI_QUESTION;
-  readonly investigation = RI_INVESTIGATION;
-  readonly utc = utc;
+  /** Fact-grid columns (the split view on the routes page uses 2). */
+  readonly columns = input(3);
+  private readonly auth = inject(AuthService);
+  private readonly canIntel = this.auth.hasPermission(Permission.IntelRead);
+
+  readonly facts = computed<RkFact[]>(() => {
+    const r = this.route();
+    const needs = this.canIntel ? undefined : 'needs intel.read to open';
+    const stamp = (v: string | null) => (v ? utcStamp(v) : null);
+    return [
+      { label: 'Route', value: `Route #${r.id}`, testId: 'ei-route-id' },
+      { label: 'State', value: r.state, state: routeStateOf(r.state), testId: 'ei-route-state' },
+      { label: 'Class', value: r.classification, state: classState(r.classification) },
+      {
+        label: 'Research question',
+        value: r.researchQuestionId ? `Question #${r.researchQuestionId}` : null,
+        route: r.researchQuestionId ? [RI_QUESTION, r.researchQuestionId] : undefined,
+        empty: 'not created yet (the route is pending)',
+        aside: r.researchQuestionId ? needs : undefined,
+        testId: 'ei-route-question',
+      },
+      {
+        label: 'Investigation',
+        value: r.investigationId ? `Investigation #${r.investigationId}` : null,
+        route: r.investigationId ? [RI_INVESTIGATION, r.investigationId] : undefined,
+        empty: 'none yet',
+        aside: r.investigationId ? needs : undefined,
+        testId: 'ei-route-investigation',
+      },
+      {
+        label: 'Programme',
+        value: r.programmeId ? `Programme #${r.programmeId}` : null,
+        route: r.programmeId ? [RI_PROGRAMME, r.programmeId] : undefined,
+        empty: 'none',
+        aside: r.programmeId ? needs : undefined,
+        testId: 'ei-route-programme',
+      },
+      {
+        label: 'Stop (RI-10)',
+        value: r.stopRecordId ? `Stop #${r.stopRecordId}` : null,
+        route: r.stopRecordId ? [RI_STOP, r.stopRecordId] : undefined,
+        aside: r.stoppedAtUtc ? `stopped ${utcStamp(r.stoppedAtUtc)}` : r.stopRecordId ? needs : undefined,
+        empty: r.stoppedAtUtc ? `stopped ${utcStamp(r.stoppedAtUtc)}` : 'not stopped',
+        testId: 'ei-route-stop',
+      },
+      {
+        label: 'First divergence',
+        value: `Divergence #${r.firstDivergenceId}`,
+        route: [EXECUTION_AREA, 'divergences', r.firstDivergenceId],
+      },
+      {
+        label: 'Latest divergence',
+        value: `Divergence #${r.lastDivergenceId}`,
+        route: [EXECUTION_AREA, 'divergences', r.lastDivergenceId],
+      },
+      {
+        label: 'Reopened',
+        value: `${r.reopenCount} ${r.reopenCount === 1 ? 'time' : 'times'}`,
+        aside: r.lastReopenEventKey
+          ? `last ${r.lastReopenEventKey}${r.lastReopenDecision ? ': ' + r.lastReopenDecision : ''}`
+          : undefined,
+      },
+      {
+        label: 'Strategy',
+        value: `Strategy #${r.strategyId}`,
+        route: ['/strategies', r.strategyId],
+        aside: `${r.symbol} · ${r.isPaperAccount ? 'paper' : 'live'}`,
+      },
+      { label: 'Fingerprint', value: r.fingerprint, mono: true },
+      { label: 'Created', value: stamp(r.createdAtUtc) },
+      { label: 'Updated', value: stamp(r.updatedAtUtc) },
+    ];
+  });
 }

@@ -29,7 +29,11 @@ test('status: switches, coverage gaps with their missing keys, counts linked to 
   await expect(page.getByTestId('fc-cov-Symbolic')).toContainText('2 not catalogued');
   await expect(page.getByTestId('fc-cov-Symbolic')).toContainText('symbolic:901');
   await expect(page.getByTestId('fc-limits')).toContainText('search trials unknown');
-  await page.getByTestId('fc-counts').getByRole('link', { name: '4' }).click();
+  await expect(page.getByTestId('fc-queued-link')).toHaveAttribute(
+    'href',
+    '/strategy-intelligence/features/evaluations?status=Queued',
+  );
+  await page.getByTestId('fc-counts').getByRole('link', { name: '4', exact: true }).click();
   await expect(page).toHaveURL(/\/strategy-intelligence\/features\/entries\?timing=Diagnostic$/);
   await expect
     .poll(() => fcSent(engine, 'GET', '/entries/list').at(-1)?.query.get('timing'))
@@ -53,16 +57,19 @@ test('catalogue filters go to the engine; an entry shows its five facts, equival
       return q ? `${q.get('kind')}|${q.get('currentOnly')}|${q.get('asOf')}` : '';
     })
     .toBe('Studio|false|2026-12-01T00:00:00.000Z');
-  await page.getByTestId('fc-ent-row-41').getByRole('link').click();
-  await expect(page.getByTestId('fc-e-timing')).toHaveText('Predictor');
+  // filters are written to the URL (read back by other areas' deep links)
+  await expect(page).toHaveURL(/kind=Studio/);
+  await expect(page).toHaveURL(/all=true/);
+  await page.getByTestId('fc-ent-link-41').click();
+  await expect(page.getByTestId('fc-e-timing')).toContainText('Predictor');
   await expect(page.getByTestId('fc-e-reasons')).toContainText('known 0 min before the decision');
   await expect(page.getByTestId('fc-e-lineage')).toContainText(
     'fitted on authorised training rows',
   );
   await expect(page.getByTestId('fc-e-trials')).toContainText('18');
-  await expect(page.getByTestId('fc-e-equivalents')).toContainText('a renamed copy');
+  await expect(page.getByTestId('fc-e-equivalents')).toContainText('renamed copy');
   await expect(page.getByTestId('fc-e-equivalents')).toContainText('not a merge');
-  await expect(page.getByTestId('fc-e-operational')).toContainText('releaseParityChecks');
+  await expect(page.getByTestId('fc-e-operational')).toContainText('Release parity checks');
   await page.getByTestId('fc-e-versions').getByRole('link', { name: 'v1' }).click();
   await expect(page.getByTestId('fc-e-superseded')).toContainText('superseded');
 });
@@ -80,9 +87,9 @@ test('evaluations: forecast only is its own outcome with every window; a refusal
 }) => {
   await mockFeatureEngine(page);
   await open(page, '/evaluations');
-  await expect(page.getByTestId('fc-evs-row-81')).toContainText('forecast only');
+  await expect(page.getByTestId('fc-evs-row-81')).toContainText('Forecast only');
   await expect(page.getByTestId('fc-evs-row-82')).toContainText('DIAGNOSTIC');
-  await page.getByTestId('fc-evs-row-81').getByRole('link', { name: '#81' }).click();
+  await page.getByTestId('fc-evs-link-81').click();
   await expect(page.getByTestId('fc-ev-verdict')).toContainText('Forecast only');
   await expect(page.getByTestId('fc-ev-claim')).toContainText('unresolved');
   await expect(page.getByTestId('fc-ev-win-2')).toContainText('—');
@@ -95,7 +102,8 @@ test('smx.manage: queue an evaluation on a picked revision; a diagnostic is a re
 }) => {
   const engine = await mockFeatureEngine(page);
   await open(page, '/entries/41');
-  // the picker lists frozen revisions; a search narrows it
+  // the queue form opens from the header action; the picker lists frozen revisions; a search narrows it
+  await page.getByTestId('fc-e-eval-open').click();
   await page.getByTestId('fc-e-eval-rev-search').fill('gbpusd');
   await page.getByTestId('fc-e-eval-rev-search').press('Enter');
   await expect
@@ -107,26 +115,50 @@ test('smx.manage: queue an evaluation on a picked revision; a diagnostic is a re
   await expect(page.getByTestId('fc-e-eval-rev-detail')).toContainText('core, volatility');
   await page.getByTestId('fc-e-eval-windows').fill('5');
   await page.getByTestId('fc-e-eval-start').click();
+  // the confirm restates the pick and the charge
+  await expect(page.getByRole('dialog')).toContainText('EURUSD H1 compression · r4');
+  await expect(page.getByRole('dialog')).toContainText(
+    'Charges 2 trials to the research ledger, never loads the holdout',
+  );
   await page.getByRole('dialog').getByRole('button', { name: 'Queue evaluation' }).click();
   await expect(page.getByTestId('fc-e-eval-notice')).toContainText(
     'Evaluation Queued (evaluation #83)',
   );
+  // one idempotency key per opening of the form (a body field)
   expect(fcSent(engine, 'POST', '/evaluations')[0].body).toEqual({
     candidateEntryId: 41,
     researchStudyRevisionId: 3,
     baseline: null,
     symbol: null,
     windows: 5,
-    idempotencyKey: null,
+    idempotencyKey: expect.stringMatching(/^console:feature-eval:e41:/),
   });
+  // a diagnostic: the action is not offered — disabled with the reason, the predictor variant named
   await open(page, '/entries/44');
   await expect(page.getByTestId('fc-e-diagnostic-note')).toBeVisible();
+  await expect(page.getByTestId('fc-e-eval-open')).toBeDisabled();
+  await expect(page.getByTestId('fc-e-eval-reason')).toContainText('never evaluated as a predictor');
+  // the engine's typed refusal (e.g. a predictor reclassified by a rebuild) is shown in its words
+  engine.extra = (c) =>
+    c.method === 'POST' && c.path === '/evaluations'
+      ? {
+          json: {
+            status: false,
+            data: 82,
+            responseCode: '-11',
+            message:
+              'features.diagnosticCandidate: the candidate depends on observations after the decision; evaluate its predictor variant',
+          },
+        }
+      : undefined;
+  await open(page, '/entries/41');
+  await page.getByTestId('fc-e-eval-open').click();
   await page.getByTestId('fc-e-eval-rev').selectOption('3');
   await page.getByTestId('fc-e-eval-start').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Queue evaluation' }).click();
   const notice = page.getByTestId('fc-e-eval-notice');
   await expect(notice).toContainText('Refused (features.diagnosticCandidate)');
-  await expect(notice).toHaveClass(/notice--bad/);
+  await expect(notice).toHaveClass(/notice--info/);
   await expect(notice.getByRole('link', { name: 'evaluation #82' })).toHaveAttribute(
     'href',
     '/strategy-intelligence/features/evaluations/82',
@@ -143,7 +175,7 @@ test('smx.manage: declare — the timing preview, then the class the engine deci
   await page.getByTestId('fc-dec-anchor-0').selectOption('fill');
   await expect(page.getByTestId('fc-dec-preview')).toContainText('Diagnostic');
   await page.getByTestId('fc-dec-review').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Declare' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Declare', exact: true }).click();
   await expect(page.getByTestId('fc-dec-notice')).toContainText('Diagnostic (never a predictor)');
   const body = fcSent(engine, 'POST', '/declare')[0].body as { declaration: { name: string } };
   expect(body.declaration.name).toBe('Fill slippage');
@@ -170,10 +202,14 @@ test('smx.admin: a rebuild needs the typed word; without the keys there is no re
   await mockFeatureEngine(page);
   await open(page, '');
   await expect(page.getByTestId('fc-cov-Vector')).toBeVisible();
-  await expect(page.getByTestId('fc-rebuild')).toHaveCount(0);
+  // admin / manage controls the person lacks are shown disabled with the key, never silently missing
+  await expect(page.getByTestId('fc-rebuild')).toBeDisabled();
+  await expect(page.getByTestId('fc-rebuild-reason')).toContainText('smx.admin');
   await expect(page.getByTestId('fc-tab-declare')).toHaveCount(0);
   await open(page, '/entries/41');
   await expect(page.getByTestId('fc-e-meaning')).toBeVisible();
+  await expect(page.getByTestId('fc-e-eval-open')).toBeDisabled();
+  await expect(page.getByTestId('fc-e-eval-reason')).toContainText('smx.manage');
   await expect(page.getByTestId('fc-e-eval-form')).toHaveCount(0);
   await open(page, '/declare');
   await expect(

@@ -11,10 +11,21 @@ import { RouterLink } from '@angular/router';
 
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
-import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
-import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
+import {
+  RkChipComponent,
+  RkConfirmActionComponent,
+  RkFactGridComponent,
+  RkPageShellComponent,
+  RkSectionComponent,
+  RkSkeletonComponent,
+  RkStateComponent,
+  age,
+  num,
+  utcStamp,
+  type RkFact,
+  type RkState,
+} from '@shared/components/research-kit';
 import {
   LOADING,
   envelopeState,
@@ -22,17 +33,22 @@ import {
   writeFailure,
   type PanelState,
 } from '@features/research-studio/model/panel-state';
-import { utc } from '@features/portfolio-intelligence/model/pi-logic';
 
 import { ANALYSE_CONFIRM_WORD, barSourceText, barsOf, pctText } from '../../model/execution-logic';
+import { ENGINE_FLOOR, eiStatus, keepOnQuietFailure, offSwitches } from '../../model/execution-view';
 import { ExecutionActivityService } from '../../services/execution-activity.service';
 import { ExecutionApiService } from '../../services/execution-api.service';
 import type { ExecutionPassResult, ExecutionStatus } from '../../types/execution.types';
 
+const onOff = (on: boolean): RkState =>
+  on ? { tone: 'ok', label: 'Switched on' } : { tone: 'neutral', label: 'Switched off' };
+
 /**
  * Status (`GET status`, smx.read): the platform / worker / organisation switches, the observe-only capture and its
- * breaker, the backlog and record counts, the data limitations. `smx.admin` may run the organisation's pass now
- * (`POST admin/analyse`): confirmed with the typed word; refused `-11` while the module is off (shown in the engine's words).
+ * breaker, the backlog and record counts, the bars in effect with their source and key, the data limitations.
+ * `smx.admin` may run the organisation's pass now (`POST admin/analyse`): confirmed with the typed word ANALYSE. While
+ * the module is switched off the button is disabled with the switch named — never refused only after typing; a `-11`
+ * refusal still shows the engine's words. Without smx.admin the button is shown disabled with the key it needs.
  */
 @Component({
   selector: 'app-ei-status',
@@ -40,175 +56,224 @@ import type { ExecutionPassResult, ExecutionStatus } from '../../types/execution
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
-    PanelStateComponent,
     RefreshButtonComponent,
-    ConfirmDialogComponent,
-    TypedConfirmComponent,
+    RkChipComponent,
+    RkConfirmActionComponent,
+    RkFactGridComponent,
+    RkPageShellComponent,
+    RkSectionComponent,
+    RkSkeletonComponent,
+    RkStateComponent,
   ],
   styleUrls: [
     '../../../../research-studio/styles/rs-ops.scss',
     '../../../../portfolio-intelligence/styles/pi.scss',
+    '../../styles/ei.scss',
+  ],
+  styles: [
+    `
+      .bars {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+        gap: 10px 16px;
+        margin: 0;
+      }
+      .bars dt {
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+        margin: 0 0 2px;
+      }
+      .bars dd {
+        margin: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 6px;
+        align-items: center;
+        font-size: 13px;
+      }
+      .bars .v {
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .lim {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 12.5px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .run {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        align-items: flex-start;
+      }
+      .why {
+        margin: 0;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .notice-line {
+        margin: 0;
+        font-size: 12.5px;
+      }
+      .tone-warn {
+        color: var(--rk-tone-warn);
+      }
+      .tone-bad {
+        color: var(--rk-tone-bad);
+      }
+      .tone-ok {
+        color: var(--rk-tone-ok);
+      }
+    `,
   ],
   template: `
-    <div class="panel__head">
-      <h2>Status</h2>
-      <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-    </div>
-    <app-rs-panel-state [state]="state()" (retry)="load()" />
+    @if (state().status === 'loading' && !state().data) {
+      <rk-skeleton shape="facts" [count]="8" label="Loading the execution-intelligence status…" />
+    }
+    <rk-state
+      [status]="st(state())"
+      [message]="state().message"
+      permission="smx.read"
+      why="every Execution intelligence page reads under it"
+      (retry)="load()"
+    />
     @if (state().data; as s) {
-      <section class="panel" aria-labelledby="ei-st-sw-h" data-testid="ei-st-switches">
-        <h3 id="ei-st-sw-h">Switches</h3>
-        <dl class="kv">
-          <dt>Organisation</dt>
-          <dd data-testid="ei-st-enabled">
-            <span class="pill" [class.tone-ok]="s.enabled" [class.tone-muted]="!s.enabled">{{
-              s.enabled ? 'on' : 'off'
-            }}</span>
-            ({{ s.source }})
-          </dd>
-          <dt>Platform</dt>
-          <dd>{{ s.platformEnabled ? 'on' : 'off' }}</dd>
-          <dt>Worker</dt>
-          <dd>{{ s.workerEnabled ? 'on' : 'off' }}</dd>
-          <dt>Capture (observe-only)</dt>
-          <dd data-testid="ei-st-capture">
-            {{ s.captureEnabled ? 'on' : 'off' }}
-            @if (s.captureBreakerOpen) {
-              <span class="pill tone-bad">breaker open — capture paused</span>
-            }
-          </dd>
-        </dl>
-      </section>
-      <section class="panel" aria-labelledby="ei-st-c-h" data-testid="ei-st-counts">
-        <h3 id="ei-st-c-h">Records</h3>
-        <dl class="kv">
-          <dt>Execution chains (orders)</dt>
-          <dd>
-            <a routerLink="chains">{{ s.chains }}</a>
-          </dd>
-          <dt>Divergence analyses</dt>
-          <dd>
-            <a routerLink="divergences">{{ s.divergences }}</a>
-          </dd>
-          <dt>Open routes to research</dt>
-          <dd>
-            <a routerLink="routes">{{ s.openRoutes }}</a>
-          </dd>
-          <dt>Captures</dt>
-          <dd>{{ s.captures }}</dd>
-          <dt>Capture backlog</dt>
-          <dd data-testid="ei-st-backlog">
-            {{ s.outboxPending }} pending
-            @if (s.outboxParked) {
-              · <span class="bad">{{ s.outboxParked }} parked (gave up after the retry limit)</span>
-            }
-          </dd>
-          <dt>Newest chain known</dt>
-          <dd>{{ s.latestChainKnownAtUtc ? utc(s.latestChainKnownAtUtc) : 'none yet' }}</dd>
-        </dl>
-      </section>
-      <section class="panel" aria-labelledby="ei-st-b-h" data-testid="ei-st-thresholds">
-        <h3 id="ei-st-b-h">Materiality bars in effect</h3>
-        @if (bars(); as b) {
-          <dl class="kv">
-            <dt>Excess over the assumption</dt>
-            <dd data-testid="ei-st-bar-excess">
-              &gt; {{ pct(b.excess.value) }} · {{ source(b.excess.source) }}
-              <code class="small">{{ b.excess.key }}</code>
-            </dd>
-            <dt>Comparable fills</dt>
-            <dd data-testid="ei-st-bar-fills">
-              ≥ {{ b.fills.value }} · {{ source(b.fills.source) }}
-              <code class="small">{{ b.fills.key }}</code>
-            </dd>
-            <dt>Distinct sessions</dt>
-            <dd data-testid="ei-st-bar-sessions">
-              ≥ {{ b.sessions.value }} · {{ source(b.sessions.source) }}
-              <code class="small">{{ b.sessions.key }}</code>
-            </dd>
-          </dl>
-          <p class="small muted">
-            An organisation can never go below 30 fills or 5 sessions. Each divergence keeps the
-            bars it was judged against.
+      <rk-page-shell
+        [title]="headline()"
+        eyebrow="Status · organisation pass"
+        [lede]="lede()"
+        [asOf]="s.latestChainKnownAtUtc"
+        source="newest chain known · engine GET status"
+      >
+        <ng-container rkStatus>
+          @if (s.captureBreakerOpen) {
+            <rk-chip tone="bad" label="Capture breaker open — capture paused" />
+          }
+          @if (s.outboxParked) {
+            <rk-chip tone="warn" [label]="s.outboxParked + ' parked'" />
+          }
+        </ng-container>
+        <ng-container rkActions>
+          <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
+        </ng-container>
+        @if (stale()) {
+          <p class="stale" rkNotice role="status">
+            Could not refresh — showing the last answer. {{ stale() }}
           </p>
-        } @else {
-          <p class="small">This engine did not report the bars.</p>
         }
-      </section>
-      @if (s.dataLimitations.length) {
-        <section class="panel" aria-labelledby="ei-st-l-h" data-testid="ei-st-limitations">
-          <h3 id="ei-st-l-h">What the data cannot say</h3>
-          <ul class="plain">
-            @for (l of s.dataLimitations; track $index) {
-              <li class="small">{{ l }}</li>
-            }
-          </ul>
-        </section>
-      }
-    }
 
-    @if (canAdmin) {
-      <section class="panel" aria-labelledby="ei-st-a-h" data-testid="ei-st-analyse">
-        <h3 id="ei-st-a-h">Run the pass now</h3>
-        <p class="small muted">
-          Optional: the worker runs on its own. Records captures, rebuilds chains, analyses
-          divergences and routes them to research — it never places, changes or sizes an order.
-        </p>
-        <button
-          type="button"
-          class="btn btn-sm"
-          (click)="review()"
-          data-testid="ei-st-analyse-start"
+        <rk-section title="Switches" hint="Capture is observe-only: it never alters an order." testId="ei-st-switches">
+          <rk-fact-grid [facts]="switchFacts()" [columns]="4" />
+        </rk-section>
+
+        <rk-section title="Records" hint="Open routes count only routes visible to you." testId="ei-st-counts">
+          <rk-fact-grid [facts]="recordFacts()" [columns]="3" />
+        </rk-section>
+
+        <rk-section
+          title="Materiality bars in effect"
+          [hint]="'An organisation can never go below ' + floor.fills + ' fills or ' + floor.sessions + ' sessions (the engine floor). Each divergence keeps the bars it was judged against.'"
+          testId="ei-st-thresholds"
         >
-          Run the pass now…
-        </button>
-        @if (notice(); as n) {
-          <p
-            class="notice"
-            [class]="'notice notice--' + n.tone"
-            [attr.role]="n.tone === 'bad' ? 'alert' : 'status'"
-            data-testid="ei-st-notice"
-          >
-            <span>{{ n.text }}</span>
-          </p>
-        }
-        @if (result(); as r) {
-          <dl class="kv" data-testid="ei-st-result">
-            <dt>Captures recorded</dt>
-            <dd>{{ r.capturesRecorded }}</dd>
-            <dt>Chains</dt>
-            <dd>
-              {{ r.chains.written }} written of {{ r.chains.examined }} examined ({{
-                r.chains.unchanged
-              }}
-              unchanged)
-            </dd>
-            <dt>Divergences</dt>
-            <dd>
-              @if (r.divergences; as d) {
-                {{ d.written }} written of {{ d.analysed }} analysed · {{ d.routed }} routed ·
-                {{ d.stopped }} stopped · {{ d.reopened }} reopened
-              } @else {
-                not analysed in this pass
-              }
-            </dd>
-          </dl>
-        }
-      </section>
-    }
+          @if (bars(); as b) {
+            <dl class="bars">
+              <div>
+                <dt>Excess over the assumption</dt>
+                <dd data-testid="ei-st-bar-excess">
+                  <span class="v">&gt; {{ pct(b.excess.value) }}</span> ·
+                  <rk-chip kind="fact" [label]="source(b.excess.source)" />
+                  <a class="link mono" [routerLink]="'/engine-config'" [queryParams]="{ search: b.excess.key }">{{
+                    b.excess.key
+                  }}</a>
+                </dd>
+              </div>
+              <div>
+                <dt>Comparable fills</dt>
+                <dd data-testid="ei-st-bar-fills">
+                  <span class="v">≥ {{ b.fills.value }}</span> ·
+                  <rk-chip kind="fact" [label]="source(b.fills.source)" />
+                  <a class="link mono" [routerLink]="'/engine-config'" [queryParams]="{ search: b.fills.key }">{{
+                    b.fills.key
+                  }}</a>
+                  <span class="muted">floor {{ floor.fills }}</span>
+                </dd>
+              </div>
+              <div>
+                <dt>Distinct sessions (FX trading days, New York 17:00)</dt>
+                <dd data-testid="ei-st-bar-sessions">
+                  <span class="v">≥ {{ b.sessions.value }}</span> ·
+                  <rk-chip kind="fact" [label]="source(b.sessions.source)" />
+                  <a class="link mono" [routerLink]="'/engine-config'" [queryParams]="{ search: b.sessions.key }">{{
+                    b.sessions.key
+                  }}</a>
+                  <span class="muted">floor {{ floor.sessions }}</span>
+                </dd>
+              </div>
+            </dl>
+          } @else {
+            <p class="hint">This engine did not report the bars (not recorded) — none is assumed.</p>
+          }
+        </rk-section>
 
-    <app-confirm-dialog
-      [open]="confirming()"
-      title="Run the execution-intelligence pass now?"
-      message="The organisation's pass runs immediately (the same pass the worker runs). It writes chains, divergences and routes; it never touches an order or a strategy."
-      confirmLabel="Run the pass"
-      [loading]="busy()"
-      [confirmDisabled]="typed().trim() !== confirmWord"
-      (confirm)="analyse()"
-      (cancelled)="confirming.set(false)"
-    >
-      <app-typed-confirm [word]="confirmWord" [(typed)]="typed" />
-    </app-confirm-dialog>
+        @if (s.dataLimitations.length) {
+          <rk-section title="What the data cannot say" [count]="s.dataLimitations.length" countNoun="limitations" testId="ei-st-limitations">
+            <ul class="lim">
+              @for (l of s.dataLimitations; track $index) {
+                <li>{{ l }}</li>
+              }
+            </ul>
+          </rk-section>
+        }
+
+        <rk-section
+          title="Run the pass now"
+          hint="Optional: the worker runs on its own. It records captures, rebuilds chains, analyses divergences and routes them to research."
+          testId="ei-st-analyse"
+        >
+          <div class="run">
+            <rk-confirm-action
+              label="Run the pass now…"
+              title="Run the execution-intelligence pass now?"
+              summary="The organisation's pass runs immediately — the same pass the worker runs."
+              [changes]="passChanges"
+              [unchanged]="passUnchanged"
+              undo="Cannot be undone — the records are append-only; a later pass writes a new revision only when the result changed."
+              [word]="confirmWord"
+              confirmLabel="Run the pass"
+              busyLabel="Running the pass…"
+              [busy]="busy()"
+              [disabled]="!!blocked()"
+              testId="ei-st-analyse-start"
+              (confirmed)="analyse()"
+            />
+            @if (blocked(); as why) {
+              <p class="why" data-testid="ei-st-analyse-why">{{ why }}</p>
+            }
+            @if (notice(); as n) {
+              <p
+                class="notice-line"
+                [class]="'notice-line tone-' + n.tone"
+                [attr.role]="n.tone === 'bad' ? 'alert' : 'status'"
+                data-testid="ei-st-notice"
+              >
+                {{ n.text }}
+              </p>
+            }
+            @if (result(); as r) {
+              <div data-testid="ei-st-result">
+                <rk-fact-grid [facts]="resultFacts()" [columns]="4" />
+              </div>
+            }
+          </div>
+        </rk-section>
+      </rk-page-shell>
+    }
   `,
 })
 export class EiStatusPageComponent implements OnInit {
@@ -219,56 +284,162 @@ export class EiStatusPageComponent implements OnInit {
 
   readonly canAdmin = this.auth.hasPermission(Permission.SmxAdmin);
   readonly confirmWord = ANALYSE_CONFIRM_WORD;
-  readonly utc = utc;
+  readonly floor = ENGINE_FLOOR;
+  readonly passChanges = [
+    'Writes execution chains, divergence analyses and routes to research (append-only records).',
+  ];
+  readonly passUnchanged = ['No order, position, strategy or account is touched or sized.'];
+  readonly st = eiStatus;
   readonly state = signal<PanelState<ExecutionStatus>>(LOADING);
+  readonly stale = signal<string | null>(null);
   readonly bars = computed(() => barsOf(this.state().data?.thresholds));
   readonly pct = (v: number) => pctText(v, 0);
   readonly source = barSourceText;
   readonly loading = signal(false);
-  readonly confirming = signal(false);
   readonly busy = signal(false);
-  readonly typed = signal('');
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
   readonly result = signal<ExecutionPassResult | null>(null);
+
+  readonly off = computed(() => offSwitches(this.state().data));
+
+  readonly headline = computed(() => {
+    const s = this.state().data;
+    if (!s) return 'Status';
+    const off = this.off();
+    if (off) return `Switched off by an operator (${off.join(' and ')})`;
+    return s.workerEnabled ? 'Analysing execution' : 'Analysing on request only';
+  });
+
+  readonly lede = computed(() => {
+    const s = this.state().data;
+    if (!s) return null;
+    if (this.off())
+      return 'Records are frozen: nothing new is captured, analysed or routed until the switch is turned back on. Everything already recorded stays readable.';
+    return s.workerEnabled
+      ? 'The worker rebuilds chains, analyses divergences and routes them to research on its own; nothing waits for you.'
+      : 'The background worker is off: chains and divergences change only when someone runs the pass.';
+  });
+
+  /** Why the pass cannot be run now (null = it can). Switched off first: the engine would refuse it (-11). */
+  readonly blocked = computed<string | null>(() => {
+    if (!this.canAdmin)
+      return 'Needs the permission smx.admin to run the pass — ask an organisation administrator.';
+    const off = this.off();
+    if (off) return `Switched off by an operator (${off.join(' and ')} switch): the engine refuses a pass while it is off.`;
+    return null;
+  });
+
+  readonly switchFacts = computed<RkFact[]>(() => {
+    const s = this.state().data;
+    if (!s) return [];
+    return [
+      {
+        label: 'Organisation',
+        value: 'on',
+        state: onOff(s.enabled),
+        aside: `set by ${barSourceText(s.source)}`,
+        testId: 'ei-st-enabled',
+      },
+      { label: 'Platform', value: 'on', state: onOff(s.platformEnabled) },
+      {
+        label: 'Worker',
+        value: 'on',
+        state: onOff(s.workerEnabled),
+        aside: s.workerEnabled ? undefined : 'the pass runs only when asked',
+      },
+      {
+        label: 'Capture (observe-only)',
+        value: 'on',
+        state: s.captureBreakerOpen ? { tone: 'bad', label: 'Breaker open — capture paused' } : onOff(s.captureEnabled),
+        testId: 'ei-st-capture',
+      },
+    ];
+  });
+
+  readonly recordFacts = computed<RkFact[]>(() => {
+    const s = this.state().data;
+    if (!s) return [];
+    return [
+      { label: 'Execution chains (orders)', value: num(s.chains), route: 'chains', unit: 'chains' },
+      { label: 'Divergence analyses', value: num(s.divergences), route: 'divergences', unit: 'analyses' },
+      {
+        label: 'Open routes to research',
+        value: num(s.openRoutes),
+        route: 'routes',
+        unit: 'routes',
+        aside: 'visible to you',
+      },
+      { label: 'Captures', value: num(s.captures), unit: 'captures' },
+      {
+        label: 'Capture backlog',
+        value: `${num(s.outboxPending)} pending`,
+        aside: s.outboxParked
+          ? `· ${num(s.outboxParked)} parked (gave up after the retry limit) · age not sent`
+          : '· age not sent',
+        testId: 'ei-st-backlog',
+      },
+      {
+        label: 'Newest chain known',
+        value: s.latestChainKnownAtUtc ? utcStamp(s.latestChainKnownAtUtc) : null,
+        aside: s.latestChainKnownAtUtc ? age(s.latestChainKnownAtUtc) : undefined,
+        empty: 'none yet',
+      },
+    ];
+  });
+
+  readonly resultFacts = computed<RkFact[]>(() => {
+    const r = this.result();
+    if (!r) return [];
+    const d = r.divergences;
+    return [
+      { label: 'Captures recorded', value: num(r.capturesRecorded), unit: 'captures' },
+      {
+        label: 'Chains',
+        value: `${num(r.chains.written)} written of ${num(r.chains.examined)} examined`,
+        aside: `${num(r.chains.unchanged)} unchanged`,
+      },
+      d
+        ? {
+            label: 'Divergences',
+            value: `${num(d.written)} written of ${num(d.analysed)} analysed`,
+            aside: `${num(d.routed)} routed · ${num(d.stopped)} stopped · ${num(d.reopened)} reopened`,
+          }
+        : { label: 'Divergences', value: null, empty: 'not analysed in this pass' },
+      { label: 'Records written in total', value: r.total ?? null, unit: 'records' },
+    ];
+  });
 
   ngOnInit(): void {
     this.load();
     if (this.activity) {
-      const sub = this.activity
-        .changes('status')
-        .subscribe(() => !this.loading() && this.load(true));
+      const sub = this.activity.changes('status').subscribe(() => !this.loading() && this.load(true));
       this.destroyRef.onDestroy(() => sub.unsubscribe());
     }
   }
 
   load(quiet = false): void {
     this.loading.set(true);
-    if (!quiet || this.state().status !== 'ready') this.state.set(LOADING);
+    const prev = this.state();
+    if (!quiet || prev.status !== 'ready') this.state.set(LOADING);
+    const settle = (next: PanelState<ExecutionStatus>) => {
+      this.loading.set(false);
+      const k = keepOnQuietFailure(prev, next, quiet);
+      this.state.set(k.state);
+      this.stale.set(k.stale);
+    };
     this.api.status().subscribe({
-      next: (r) => {
-        this.loading.set(false);
-        this.state.set(envelopeState(r, 'The engine refused the status.', () => false));
-      },
-      error: (e) => {
-        this.loading.set(false);
-        this.state.set(failureState(e, 'Could not load the status.'));
-      },
+      next: (r) => settle(envelopeState(r, 'The engine refused the status.', () => false)),
+      error: (e) => settle(failureState(e, 'Could not load the status.')),
     });
   }
 
-  review(): void {
-    this.typed.set('');
-    this.notice.set(null);
-    this.confirming.set(true);
-  }
-
   analyse(): void {
-    if (this.typed().trim() !== this.confirmWord) return;
+    if (this.blocked()) return;
     this.busy.set(true);
+    this.notice.set(null);
     this.api.analyse().subscribe({
       next: (r) => {
         this.busy.set(false);
-        this.confirming.set(false);
         if (r?.status && r.data) {
           this.result.set(r.data);
           this.notice.set({ tone: 'ok', text: r.message || 'The pass ran.' });
@@ -279,15 +450,15 @@ export class EiStatusPageComponent implements OnInit {
             text: r.message || 'Sent for approval: a second person must approve it.',
           });
         } else {
+          // -11 (switched off since the page was read) and any other refusal: the engine's own words, not red.
           this.notice.set({
-            tone: 'bad',
+            tone: 'warn',
             text: r?.message || 'The engine refused to run the pass.',
           });
         }
       },
       error: (e) => {
         this.busy.set(false);
-        this.confirming.set(false);
         this.notice.set({
           tone: 'bad',
           text: writeFailure(e, 'The engine refused to run the pass.').message,

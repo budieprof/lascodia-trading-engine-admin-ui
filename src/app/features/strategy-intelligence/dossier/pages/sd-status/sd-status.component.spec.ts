@@ -24,7 +24,7 @@ describe('SdStatusPageComponent (SX-4 status)', () => {
     expect(s.q('rs-panel-loading')).not.toBeNull();
     s.http.expectOne(`${SD_URL}/lifecycle/status`).flush(ok(sdStatus()));
     await s.render();
-    expect(s.q('sd-st-enabled')!.textContent).toContain('on');
+    expect(s.q('sd-st-enabled')!.textContent).toContain('On');
     expect(s.q('sd-st-covered')!.textContent).toContain('11 of 12');
     expect(s.q('sd-st-awaiting')!.textContent).toContain('1');
     expect(s.q('sd-st-sit-MechanismFailed')!.textContent).toContain('2');

@@ -33,8 +33,37 @@ describe('DiscoveryRevisitPageComponent', () => {
     expect(req.request.url).toContain('control=a%20new%20volatility%20filter');
     req.flush(ok(dqRevisitCheck()));
     await s.render();
-    expect(s.q('dq-rv-verdict')!.textContent).toContain('would be admitted');
-    expect(s.q('dq-rv-basis-newData')!.textContent).toContain('verified');
-    expect(s.q('dq-rv-basis-materialControl')!.textContent).toContain('failed');
+    expect(s.q('dq-rv-verdict')!.textContent).toContain('Would be admitted');
+    expect(s.q('dq-rv-basis-newData')!.textContent).toContain('Verified');
+    expect(s.q('dq-rv-basis-newData')!.textContent).toContain('New data');
+    expect(s.q('dq-rv-basis-materialControl')!.textContent).toContain('Failed');
+    // the result echoes what it was checked with
+    expect(s.q('dq-rv-sent-control')!.textContent).toContain('a new volatility filter');
+    expect(s.q('dq-rv-sent-corrected')!.textContent).toContain('none given');
+  });
+
+  it('?prior= pre-fills the form and runs the check (deep link from Outcomes / Reopens / an admission)', async () => {
+    s = setupPi(DiscoveryRevisitPageComponent, {
+      permissions: ['smx.read'],
+      query: { prior: '799', corrected: 'finding:899' },
+    });
+    const req = s.http.expectOne((r) => r.url.startsWith(`${DQ_URL}/revisits/check?`));
+    expect(req.request.url).toContain('priorInvestigationId=799');
+    expect(req.request.url).toContain('correctedAssumption=finding%3A899');
+    req.flush(
+      ok(
+        dqRevisitCheck({
+          priorInvestigationId: 799,
+          wouldAdmit: false,
+          refusalReason: 'unchanged revisit of #799',
+        }),
+      ),
+    );
+    await s.render();
+    // a refusal is a result: info, not red
+    expect(s.q('dq-rv-verdict')!.textContent).toContain('Would be refused');
+    expect(s.q('dq-rv-verdict')!.querySelector('.t-info')).not.toBeNull();
+    expect(s.q('dq-rv-refusal')!.textContent).toContain('unchanged revisit');
+    expect(s.el.querySelector('a[href*="findings/899"]')).not.toBeNull();
   });
 });

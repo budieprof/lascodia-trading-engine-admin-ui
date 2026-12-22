@@ -8,166 +8,366 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
+import {
+  RkChipComponent,
+  RkPageShellComponent,
+  RkSectionComponent,
+  RkSkeletonComponent,
+  RkStateComponent,
+  num,
+  utcStamp,
+  type RkFact,
+} from '@shared/components/research-kit';
 import {
   LOADING,
   envelopeState,
   failureState,
   type PanelState,
 } from '@features/research-studio/model/panel-state';
-import { utc } from '@features/portfolio-intelligence/model/pi-logic';
 
-import { FC_AREA, STATUS_TONE, VERDICT_TONE } from '../../model/feature-logic';
+import {
+  FC_AREA,
+  baselineOf,
+  evaluationResultOf,
+  evaluationStatusState,
+  evaluationVerdictState,
+  pooledDeltaText,
+  windowsImprovedText,
+} from '../../model/feature-logic';
 import { FeatureActivityService } from '../../services/feature-activity.service';
 import { FeatureApiService } from '../../services/feature-api.service';
+import { FeatureStatusStore } from '../../services/feature-status.store';
 import { FEATURE_EVALUATION_STATUSES, type FeatureEvaluation } from '../../types/feature.types';
 
 const PAGE = 50;
 
+interface EvaluationRow {
+  e: FeatureEvaluation;
+  pooled: string;
+  improved: string;
+  decisions: string;
+  baseline: string;
+}
+
 /**
- * Add/remove evaluations (`evaluations/list`): each candidate fitted without and with the feature on identical, purged,
- * time-ordered windows of a Studio revision's development data. A refused evaluation (a diagnostic candidate) keeps the
- * engine's reason; "forecast only" is its own outcome (forecasts improve, no decision changes). Evaluations of a private
- * study are not listed for anyone who cannot open it.
+ * Add/remove evaluations (`evaluations/list`): which tests ran, and which features actually add value. Each candidate is
+ * fitted without and with the feature on identical, purged, time-ordered windows of a Studio revision's development data
+ * (holdout never loaded). Every row shows its result — pooled Brier Δ with its 95 % interval, windows improved "k of n",
+ * decisions changed, trials charged — and links its candidate and Studio revision. A refused evaluation (a diagnostic
+ * candidate) keeps the engine's reason; "forecast only" is its own outcome. The feature key, status and page live in
+ * the URL (the status page links `?status=Queued`). Evaluations of a private study are not listed for anyone who
+ * cannot open it.
  */
 @Component({
   selector: 'app-feature-evaluations',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, PanelStateComponent, RefreshButtonComponent],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../../../portfolio-intelligence/styles/pi.scss',
+  imports: [
+    FormsModule,
+    RouterLink,
+    RefreshButtonComponent,
+    RkPageShellComponent,
+    RkSectionComponent,
+    RkChipComponent,
+    RkStateComponent,
+    RkSkeletonComponent,
+  ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss'],
+  styles: [
+    `
+      .filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 8px 10px;
+        min-width: 0;
+      }
+      .filters label {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-size: 11.5px;
+        color: var(--text-secondary);
+        min-width: 0;
+      }
+      .rk-table-wrap {
+        overflow: auto;
+        max-height: 70vh;
+      }
+      .rk-table-wrap:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: -2px;
+      }
+      .rk-table td,
+      .rk-table th {
+        white-space: nowrap;
+        vertical-align: top;
+      }
+      .rk-table td.status {
+        white-space: normal;
+        min-width: 140px;
+        max-width: 320px;
+      }
+      .refusal {
+        display: block;
+        margin-top: 2px;
+        font-size: 11.5px;
+        color: var(--text-secondary);
+        overflow-wrap: anywhere;
+      }
+      code {
+        font-family: var(--font-mono, ui-monospace, monospace);
+        font-size: 11.5px;
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .muted {
+        color: var(--text-secondary);
+      }
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: 2px;
+        border-radius: 3px;
+      }
+      .pager {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 12px;
+        padding: 8px 14px;
+        border-top: 1px solid var(--rk-hairline, var(--border));
+        font-size: 12px;
+      }
+      .stale {
+        margin: 0;
+        padding: 6px 14px;
+        font-size: 12px;
+        background: color-mix(in srgb, var(--rk-tone-warn) 6%, transparent);
+      }
+      .sk {
+        padding: 12px 14px;
+      }
+    `,
   ],
   template: `
-    <div class="panel__head">
-      <h2>Evaluations</h2>
-      <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-    </div>
-    <form class="filters" (ngSubmit)="apply()" aria-label="Filter evaluations">
-      <label>
-        Feature key
-        <input
-          class="input"
-          name="key"
-          maxlength="300"
-          [(ngModel)]="featureKey"
-          data-testid="fc-evs-key"
-        />
-      </label>
-      <label>
-        Status
-        <select class="input" name="status" [(ngModel)]="status" data-testid="fc-evs-status">
-          <option value="">Any</option>
-          @for (s of statuses; track s) {
-            <option [value]="s">{{ s }}</option>
-          }
-        </select>
-      </label>
-      <button type="submit" class="btn btn-sm">Apply</button>
-    </form>
-    <app-rs-panel-state
-      [state]="state()"
-      (retry)="load()"
-      emptyText="No evaluation for this filter."
-    />
-    @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Evaluations">
-        <table class="tbl" data-testid="fc-evs-table">
-          <caption class="sr-only">
-            Add/remove evaluations, newest first
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Evaluation</th>
-              <th scope="col">Candidate</th>
-              <th scope="col">Status · verdict</th>
-              <th scope="col">Study revision · market</th>
-              <th scope="col">Windows · horizon</th>
-              <th scope="col">Requested (UTC)</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (e of rows(); track e.id) {
-              <tr [attr.data-testid]="'fc-evs-row-' + e.id">
-                <td>
-                  <a [routerLink]="[area, 'evaluations', e.id]">#{{ e.id }}</a> {{ e.direction }}
-                </td>
-                <td>
-                  <a [routerLink]="[area, 'entries', e.candidateEntryId]"
-                    ><code>{{ e.candidateFeatureKey }}</code></a
-                  >
-                </td>
-                <td>
-                  <span class="pill" [class]="'pill tone-' + (statusTone[e.status] ?? 'muted')">{{
-                    e.status
-                  }}</span>
-                  @if (e.verdict !== 'None') {
-                    <span
-                      class="pill"
-                      [class]="'pill tone-' + (verdictTone[e.verdict] ?? 'muted')"
-                      >{{ e.verdict === 'ForecastOnly' ? 'forecast only' : e.verdict }}</span
-                    >
-                  }
-                  @if (e.refusalReason) {
-                    <div class="small warn">{{ e.refusalReason }}</div>
-                  }
-                </td>
-                <td class="small">
-                  study #{{ e.researchStudyId }} rev {{ e.researchStudyRevisionId }} ·
-                  {{ e.symbol }} {{ e.timeframe }}
-                </td>
-                <td>{{ e.windows }} · {{ e.horizonBars }} bars</td>
-                <td class="small">{{ utc(e.requestedAtUtc) }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <div class="pager">
-        <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
-          Previous
-        </button>
-        <span class="small">Page {{ page() }} · {{ total() }} evaluation(s)</span>
-        <button
-          type="button"
-          class="btn btn-sm"
-          [disabled]="page() * size >= total()"
-          (click)="go(page() + 1)"
-        >
-          Next
-        </button>
-      </div>
-    }
+    <rk-page-shell
+      eyebrow="SMX · Feature catalogue"
+      title="Add/remove evaluations"
+      lede="Which tests ran, and which features add value: each fits the baseline without and with the feature on identical windows of a Studio revision's development data — the holdout is never loaded."
+      [facts]="facts()"
+      testId="fc-evs-shell"
+    >
+      <ng-container rkActions>
+        <app-refresh-button [refreshing]="loading()" (refresh)="load(state().status === 'ready')" />
+      </ng-container>
+
+      <rk-section
+        title="Evaluations"
+        [count]="state().data ? total() : null"
+        countNoun="evaluations"
+        [flush]="true"
+        hint="Brier Δ = with − without: negative means the feature improves the forecasts (lower Brier is better)."
+      >
+        <form rkToolbar class="filters" (ngSubmit)="apply()" aria-label="Filter evaluations">
+          <label>
+            Feature key
+            <input
+              class="input"
+              name="key"
+              maxlength="300"
+              [(ngModel)]="featureKey"
+              data-testid="fc-evs-key"
+            />
+          </label>
+          <label>
+            Status
+            <select class="input" name="status" [(ngModel)]="status" data-testid="fc-evs-status">
+              <option value="">Any</option>
+              @for (s of statuses; track s) {
+                <option [value]="s">{{ s }}</option>
+              }
+            </select>
+          </label>
+          <button type="submit" class="btn btn-sm" data-testid="fc-evs-apply">Apply</button>
+        </form>
+
+        @if (refreshError(); as e) {
+          <p class="stale" role="status" data-testid="fc-evs-stale">
+            Could not refresh — the rows below are from the last answer. {{ e }}
+            <button type="button" class="btn btn-sm" (click)="load(true)">Retry</button>
+          </p>
+        }
+
+        @if (state().status === 'loading') {
+          <div class="sk"><rk-skeleton shape="table" [count]="6" label="Loading evaluations…" /></div>
+        } @else if (state().status !== 'ready') {
+          <div class="sk">
+            <rk-state
+              [panel]="state()"
+              permission="smx.read"
+              why="evaluations are an smx.read view"
+              emptyText="No evaluation for this filter. An evaluation is queued from a feature's page (smx.manage), or by the catalogue itself for an untested declared predictor."
+              (retry)="load()"
+            />
+          </div>
+        }
+
+        @if (rows().length) {
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Evaluations table">
+            <table class="rk-table" data-testid="fc-evs-table">
+              <caption class="sr-only">
+                Add/remove evaluations, newest first, with their result
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Evaluation</th>
+                  <th scope="col">Direction</th>
+                  <th scope="col">Candidate</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Verdict</th>
+                  <th scope="col" class="num">Pooled Brier Δ [95 % CI]</th>
+                  <th scope="col" class="num">Windows improved</th>
+                  <th scope="col" class="num">Decisions changed</th>
+                  <th scope="col" class="num">Trials</th>
+                  <th scope="col">Study revision</th>
+                  <th scope="col">Market</th>
+                  <th scope="col" class="num">Horizon (bars)</th>
+                  <th scope="col">Baseline</th>
+                  <th scope="col">Requested (UTC)</th>
+                  <th scope="col">Completed (UTC)</th>
+                  <th scope="col">Requested by</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of rows(); track r.e.id) {
+                  <tr [attr.data-testid]="'fc-evs-row-' + r.e.id">
+                    <td>
+                      <a
+                        [routerLink]="[area, 'evaluations', r.e.id]"
+                        [attr.data-testid]="'fc-evs-link-' + r.e.id"
+                        >#{{ r.e.id }}</a
+                      >
+                    </td>
+                    <td>{{ r.e.direction }}</td>
+                    <td>
+                      <a [routerLink]="[area, 'entries', r.e.candidateEntryId]"
+                        ><code>{{ r.e.candidateFeatureKey }}</code></a
+                      >
+                    </td>
+                    <td class="status">
+                      <rk-chip [state]="status$(r.e.status)" size="sm" />
+                      @if (r.e.refusalReason) {
+                        <span class="refusal">{{ r.e.refusalReason }}</span>
+                      }
+                    </td>
+                    <td><rk-chip [state]="verdict$(r.e.verdict)" size="sm" /></td>
+                    <td class="num">{{ r.pooled }}</td>
+                    <td class="num">{{ r.improved }}</td>
+                    <td class="num">{{ r.decisions }}</td>
+                    <td class="num">{{ num(r.e.trials) }}</td>
+                    <td>
+                      <a
+                        [routerLink]="['/research-studio', r.e.researchStudyId]"
+                        [queryParams]="{ tab: 'history' }"
+                        >Study #{{ r.e.researchStudyId }} · revision {{ r.e.researchStudyRevisionId }}</a
+                      >
+                    </td>
+                    <td>{{ r.e.symbol }} {{ r.e.timeframe }}</td>
+                    <td class="num">{{ num(r.e.horizonBars) }}</td>
+                    <td>{{ r.baseline }}</td>
+                    <td class="num">{{ stamp(r.e.requestedAtUtc) }}</td>
+                    <td class="num">
+                      {{ r.e.completedAtUtc ? stamp(r.e.completedAtUtc) : 'not yet' }}
+                    </td>
+                    <td>{{ r.e.requestedBy }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="pager">
+            <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
+              Previous
+            </button>
+            <span data-testid="fc-evs-total"
+              >{{ num(total()) }} evaluations · page {{ page() }} of {{ pages() }}</span
+            >
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="page() >= pages()"
+              (click)="go(page() + 1)"
+            >
+              Next
+            </button>
+          </div>
+        }
+      </rk-section>
+    </rk-page-shell>
   `,
 })
 export class FeatureEvaluationsPageComponent implements OnInit {
   private readonly api = inject(FeatureApiService);
   private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router);
   private readonly activity = inject(FeatureActivityService, { optional: true });
+  private readonly statusStore = inject(FeatureStatusStore, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
   readonly area = FC_AREA;
-  readonly utc = utc;
+  readonly num = num;
   readonly statuses = FEATURE_EVALUATION_STATUSES;
-  readonly statusTone = STATUS_TONE;
-  readonly verdictTone = VERDICT_TONE;
-  readonly size = PAGE;
   featureKey = '';
   status = '';
   readonly page = signal(1);
   readonly loading = signal(false);
+  readonly refreshError = signal<string | null>(null);
   readonly state = signal<PanelState<PagedData<FeatureEvaluation>>>(LOADING);
-  readonly rows = computed(() => this.state().data?.data ?? []);
+  readonly rows = computed<EvaluationRow[]>(() =>
+    (this.state().data?.data ?? []).map((e) => {
+      const r = evaluationResultOf(e);
+      const done = !!r && (!!r.delta || e.status === 'Completed');
+      const base = baselineOf(e);
+      return {
+        e,
+        pooled: pooledDeltaText(r?.delta ?? null),
+        improved: windowsImprovedText(r?.delta ?? null),
+        decisions: done ? num(r!.decisionsChanged) : '—',
+        baseline: base.length ? base.join(', ') : 'first feature set',
+      };
+    }),
+  );
   readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
+  readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / PAGE)));
+  /** The engine's own count (status read), never derived from the rows. */
+  readonly facts = computed<RkFact[]>(() => {
+    const s = this.statusStore?.status();
+    return s
+      ? [{ label: 'Queued or running', value: num(s.evaluationsQueued), aside: 'engine count' }]
+      : [];
+  });
 
   ngOnInit(): void {
-    const k = this.route?.snapshot.queryParamMap.get('featureKey');
-    if (k) this.featureKey = k.slice(0, 300);
+    const q = this.route?.snapshot?.queryParamMap;
+    this.featureKey = (q?.get('featureKey') ?? '').slice(0, 300);
+    const st = q?.get('status');
+    if (st && (FEATURE_EVALUATION_STATUSES as readonly string[]).includes(st)) this.status = st;
+    const p = Number(q?.get('page'));
+    if (Number.isInteger(p) && p > 1) this.page.set(p);
     this.load();
     if (this.activity) {
       const sub = this.activity.changes().subscribe(() => this.load(true));
@@ -175,19 +375,45 @@ export class FeatureEvaluationsPageComponent implements OnInit {
     }
   }
 
+  status$(s: string) {
+    return evaluationStatusState(s);
+  }
+  verdict$(v: string) {
+    return evaluationVerdictState(v);
+  }
+  stamp(iso: string): string {
+    return utcStamp(iso).replace(' UTC', '');
+  }
+
   apply(): void {
     this.page.set(1);
+    this.writeUrl();
     this.load();
   }
 
   go(p: number): void {
     this.page.set(p);
+    this.writeUrl();
     this.load();
   }
 
+  private writeUrl(): void {
+    void this.router
+      .navigate([], {
+        replaceUrl: true,
+        queryParams: {
+          featureKey: this.featureKey.trim() || null,
+          status: this.status || null,
+          page: this.page() > 1 ? this.page() : null,
+        },
+      })
+      .catch(() => undefined);
+  }
+
   load(quiet = false): void {
+    const had = this.state().status === 'ready';
     this.loading.set(true);
-    if (!quiet || this.state().status !== 'ready') this.state.set(LOADING);
+    if (!quiet || !had) this.state.set(LOADING);
     this.api
       .evaluations({
         featureKey: this.featureKey.trim() || null,
@@ -198,13 +424,22 @@ export class FeatureEvaluationsPageComponent implements OnInit {
       .subscribe({
         next: (r) => {
           this.loading.set(false);
-          this.state.set(
-            envelopeState(r, 'The engine refused the filter.', (d) => !d?.data?.length),
-          );
+          const next = envelopeState(r, 'The engine refused the filter.', (d) => !d?.data?.length);
+          if (quiet && had && next.status !== 'ready' && next.status !== 'empty') {
+            this.refreshError.set(next.message);
+            return;
+          }
+          this.refreshError.set(null);
+          this.state.set(next);
         },
         error: (e) => {
           this.loading.set(false);
-          this.state.set(failureState(e, 'Could not load the evaluations.'));
+          const next = failureState<PagedData<FeatureEvaluation>>(e, 'Could not load the evaluations.');
+          if (quiet && had) {
+            this.refreshError.set(next.message);
+            return;
+          }
+          this.state.set(next);
         },
       });
   }

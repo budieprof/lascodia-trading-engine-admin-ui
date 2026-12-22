@@ -14,6 +14,18 @@ import {
   rehabilitationFilterProblem,
   withHidden,
   canProposeFrom,
+  checkFigures,
+  checkOutcomeState,
+  claimCounts,
+  configDiff,
+  kvRows,
+  mandatoryState,
+  monthsToJudge,
+  readableTitle,
+  rehabState,
+  situationState,
+  subjectLink,
+  timelineRoute,
   checksOf,
   claimsOf,
   dossierViewsOf,
@@ -155,7 +167,9 @@ describe('SX-4 dossier model', () => {
       message: 'An identical configuration is a reactivation.',
       data: sdRefusedRehabilitation(),
     });
-    expect(refused.tone).toBe('bad');
+    // A refusal is a RESULT (kit: info, never red), with its stored checks.
+    expect(refused.tone).toBe('info');
+    expect(refused.kind).toBe('refused');
     expect(refused.row?.state).toBe('Refused');
     expect(
       proposalOutcome({
@@ -165,6 +179,11 @@ describe('SX-4 dossier model', () => {
         data: null,
       }).row,
     ).toBeNull();
+    expect(proposalOutcome({ status: false, responseCode: '-14', message: 'x' })).toMatchObject({
+      kind: 'hidden',
+      tone: 'hidden',
+    });
+    expect(proposalOutcome({ status: false, responseCode: '-500', message: 'boom' }).tone).toBe('bad');
     expect(
       proposalOutcome({
         status: false,
@@ -196,5 +215,67 @@ describe('SX-4 dossier model', () => {
     expect(rehabilitationFilterProblem({ strategy: '', retirement: '', candidate: '0' })).toContain(
       'candidate strategy id',
     );
+  });
+
+  it('research kit v2: kit tones only — refusal info, insufficient evidence warn, abandoned neutral', () => {
+    expect(situationState('MechanismFailed').tone).toBe('bad');
+    expect(situationState('InsufficientEvidence').tone).toBe('warn');
+    expect(situationState(null).label).toBe('Not diagnosed yet');
+    expect(rehabState('Refused').tone).toBe('info');
+    expect(rehabState('Abandoned').tone).toBe('neutral');
+    expect(mandatoryState('Pending').tone).toBe('warn');
+    expect(mandatoryState('NotRequired').tone).toBe('neutral');
+    expect(checkOutcomeState('failed')).toMatchObject({ tone: 'bad', label: 'Failed' });
+    expect(checkOutcomeState('not-applicable').tone).toBe('neutral');
+  });
+
+  it('check figures carry units and denominators; whole counts have no decimals; null is unknown', () => {
+    const [data, sample, range, execution] = checksOf(sdRetirement().checks);
+    expect(data.figures).toEqual([{ label: 'Feed corrections', value: '0 corrections' }]);
+    expect(sample.figures).toEqual([{ label: 'Trades', value: '80 of a minimum 60 trades' }]);
+    expect(range.figures[0].value).toBe('−0.04 R/trade vs registered 0.02 … 0.1 R/trade');
+    expect(execution.figures).toEqual([{ label: 'Excess cost ratio', value: 'unknown' }]);
+    expect(checkFigures({ widgetCount: 3 })).toEqual([{ label: 'Widget count', value: '3' }]);
+  });
+
+  it('envelope: months to judge is derived (minTradesToJudge ÷ tradesPerMonth); unknown stays unknown', () => {
+    const e = envelopeOf(sdAdmission())!;
+    expect(e.evidenceTrades).toBe(240);
+    expect(monthsToJudge(e)).toBe(5);
+    const none = envelopeOf(sdBackfilledAdmission())!;
+    expect(none.evidenceTrades).toBeNull(); // never 0
+    expect(monthsToJudge(none)).toBeNull();
+  });
+
+  it('stored documents become labelled rows with record links; reopen subjects link', () => {
+    const rows = kvRows(sdAdmission().evidence);
+    expect(rows[0]).toMatchObject({ label: 'Backtest run id', text: '88' });
+    expect(rows[0].links).toEqual([{ label: 'Backtest run #88', route: ['/backtests', 88] }]);
+    const funding = kvRows(sdAdmission().funding);
+    expect(funding.find((r) => r.label === 'Accounts')!.links[0].route).toEqual(['/trading-accounts', 7]);
+    expect(kvRows(sdRetirement().mandatoryResponseDetail)[1].text).toContain('UTC');
+    expect(subjectLink('question:41').route).toEqual(['/research-studio/intelligence/questions', 41]);
+    expect(subjectLink('strategy:42').route).toEqual(['/strategy-intelligence/dossier/strategies', 42]);
+    expect(subjectLink('garbled').route).toBeNull();
+  });
+
+  it('timeline entries link to their record; raw enum names in titles read as words', () => {
+    expect(timelineRoute({ kind: 'diagnosis', id: 501 })).toEqual([
+      '/strategy-intelligence/dossier',
+      'retirements',
+      501,
+    ]);
+    expect(timelineRoute({ kind: 'other', id: 1 })).toBeNull();
+    expect(readableTitle('MechanismFailed → FollowRetirementRules: x')).toBe(
+      'Mechanism failed → Follow retirement rules: x',
+    );
+  });
+
+  it('claims counted from what was sent; config diff field by field', () => {
+    expect(claimCounts(sdRetirement().claims)).toMatchObject({ failed: 1, survived: 1, untested: 0, total: 2 });
+    expect(claimCounts(null).total).toBe(0);
+    const d = configDiff(sdRehabilitation().candidateConfig, sdRehabilitation().inheritedHistory);
+    expect(d.find((x) => x.field === 'Session filter')).toMatchObject({ inherited: 'not recorded' });
+    expect(d.find((x) => x.field === 'Trials')).toMatchObject({ candidate: 'inherited', inherited: '40' });
   });
 });

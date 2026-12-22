@@ -1,0 +1,127 @@
+// Shared by the discovery list and record pages (scoped per component: each page lists this file in styleUrls).
+:host {
+  display: block;
+  min-width: 0;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--rk-hairline, var(--border));
+  min-width: 0;
+}
+.filters > * {
+  min-width: 0;
+}
+.filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.filters label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.problem {
+  font-size: 12px;
+  color: var(--rk-tone-bad, var(--loss));
+}
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.name {
+  min-width: 220px;
+}
+.name .title {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.wrap-cell {
+  min-width: 200px;
+  max-width: 440px;
+  overflow-wrap: anywhere;
+}
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: nowrap;
+}
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  min-width: 0;
+}
+.detail h4 {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.detail p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.asof-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+.asof-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.rail-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.rail-links .k {
+  display: inline-block;
+  min-width: 92px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.invalid {
+  margin: 0;
+}
+tfoot td,
+tfoot th {
+  font-weight: 600;
+  background: var(--rk-surface-sunken, var(--bg-secondary));
+}

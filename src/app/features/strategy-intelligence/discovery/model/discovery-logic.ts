@@ -87,19 +87,6 @@ export function basesOf(v: unknown): DiscoveryBasisCheck[] {
     : [];
 }
 
-/** Negative / inconclusive results are preserved and shown as valid outcomes, never hidden as failures. */
-export const OUTCOME_TONE: Record<string, 'ok' | 'warn' | 'bad' | 'info' | 'muted'> = {
-  Supported: 'ok',
-  ConfirmationRequested: 'ok',
-  RuledOut: 'info',
-  Inconclusive: 'warn',
-  NoDecisionChange: 'muted',
-  Unanswerable: 'muted',
-  Stopped: 'bad',
-  Refused: 'bad',
-  Amended: 'info',
-};
-
 export function contentOf(v: unknown): DiscoveryReportContent | null {
   return isObj(v) && Array.isArray(v['queues']) ? (v as unknown as DiscoveryReportContent) : null;
 }

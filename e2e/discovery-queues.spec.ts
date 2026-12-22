@@ -30,6 +30,9 @@ test('status & budgets: allotment, charges, reservations and headroom per queue;
   await open(page, '');
   await expect(page.getByTestId('dq-mode')).toContainText('Enforce');
   await expect(page.getByTestId('dq-queue-Revisit')).toContainText('exhausted');
+  // the feed is a health chip, never an error; the split is edited on RI programmes
+  await expect(page.getByTestId('dq-feed')).toBeVisible();
+  await expect(page.getByTestId('dq-rel-programmes')).toBeVisible();
   await expect(page.getByTestId('dq-budget-12')).toContainText('v6');
   await page.getByTestId('dq-bud-period').fill('2026-12');
   await page.getByTestId('dq-bud-asof').fill('2026-11-15T00:00');
@@ -37,6 +40,8 @@ test('status & budgets: allotment, charges, reservations and headroom per queue;
   await expect
     .poll(() => dqSent(engine, 'GET', '/budgets').at(-1)?.query.get('asOf'))
     .toBe('2026-11-15T00:00:00.000Z');
+  // the filter is in the URL
+  await expect(page).toHaveURL(/period=2026-12/);
 });
 
 test('admissions: a refused revisit — every basis failed with its evidence, nothing spent; charges, outcomes, reopens', async ({
@@ -45,8 +50,8 @@ test('admissions: a refused revisit — every basis failed with its evidence, no
   await mockDiscoveryEngine(page);
   await open(page, '/admissions');
   await expect(page.getByTestId('dq-adm-row-22')).toContainText('Admitted');
-  await page.getByTestId('dq-adm-row-21').getByRole('link').first().click();
-  await expect(page.getByTestId('dq-ad-basis-newData')).toContainText('failed');
+  await page.getByTestId('dq-adm-link-21').click();
+  await expect(page.getByTestId('dq-ad-basis-newData')).toContainText('Failed');
   await expect(page.getByTestId('dq-ad-basis-materialControl')).toContainText('0.71');
   await expect(page.getByTestId('dq-ad-refusal')).toContainText('unchanged revisit');
   await page.goto(`${DQ_AREA}/admissions/22?asOf=2026-12-01T00:00:00.000Z`, {
@@ -56,17 +61,18 @@ test('admissions: a refused revisit — every basis failed with its evidence, no
   await expect(page.getByTestId('dq-ad-reservation')).toContainText('None');
   await open(page, '/charges');
   await expect(page.getByTestId('dq-ch-row-31')).toContainText('exposure:9001');
-  await expect(page.getByTestId('dq-ch-row-32')).toContainText('RefusedAttempt');
-  await page.getByTestId('dq-ch-row-31').getByRole('link').first().click();
+  await expect(page.getByTestId('dq-ch-row-32')).toContainText('Refused attempt');
+  await page.getByTestId('dq-ch-link-31').click();
   await expect(page.getByTestId('dq-cd-source')).toContainText('exposure:9001');
   await page.goto(`${DQ_AREA}/charges/31?asOf=2026-11-01T00:00:00.000Z`, { waitUntil: 'commit' });
-  await expect(page.locator('main')).toContainText('Not found, or not visible to you');
+  await expect(page.locator('main')).toContainText('Hidden from you or does not exist');
   await open(page, '/outcomes');
-  await expect(page.getByTestId('dq-out-row-41')).toContainText('RuledOut');
+  await expect(page.getByTestId('dq-out-row-41')).toContainText('Ruled out');
   await expect(page.getByTestId('dq-out-row-42')).toContainText('Inconclusive');
   await open(page, '/reopens');
   await expect(page.getByTestId('dq-ro-row-51')).toContainText('Reopened');
-  await expect(page.getByTestId('dq-ro-row-52')).toContainText('NotMaterial');
+  await expect(page.getByTestId('dq-ro-row-52')).toContainText('Not material');
+  await expect(page.getByTestId('dq-ro-pager')).toContainText('Page 1 of 1');
 });
 
 test('revisit check: a dry run — each basis verified or failed, nothing written', async ({
@@ -76,9 +82,11 @@ test('revisit check: a dry run — each basis verified or failed, nothing writte
   await open(page, '/revisit-check');
   await page.getByTestId('dq-rv-prior').fill('801');
   await page.getByTestId('dq-rv-check').click();
-  await expect(page.getByTestId('dq-rv-verdict')).toContainText('would be admitted');
-  await expect(page.getByTestId('dq-rv-basis-newData')).toContainText('verified');
-  await expect(page.getByTestId('dq-rv-basis-correctedAssumption')).toContainText('failed');
+  await expect(page.getByTestId('dq-rv-verdict')).toContainText('Would be admitted');
+  await expect(page.getByTestId('dq-rv-basis-newData')).toContainText('Verified');
+  await expect(page.getByTestId('dq-rv-basis-correctedAssumption')).toContainText('Failed');
+  // the check is in the URL, so Outcomes / Reopens / an admission can link a pre-filled check
+  await expect(page).toHaveURL(/prior=801/);
   expect(engine.calls.every((c) => c.method === 'GET')).toBe(true);
 });
 
@@ -88,7 +96,7 @@ test('monthly reports: zero admissions is a valid outcome; versions by month; mo
   const engine = await mockDiscoveryEngine(page);
   await open(page, '/reports');
   await expect(page.getByTestId('dq-rep-version-61')).toContainText(
-    'zero admissions — a valid outcome',
+    'Zero admissions — a valid outcome',
   );
   // newest version per month by default; "every version" asks the engine for the rest (latestOnly=false)
   await expect(page.getByTestId('dq-rep-version-61')).toContainText('2026-11');
@@ -96,14 +104,16 @@ test('monthly reports: zero admissions is a valid outcome; versions by month; mo
   await page.getByTestId('dq-rep-all').check();
   await page.getByTestId('dq-rep-apply').click();
   await expect(page.getByTestId('dq-rep-version-60')).toContainText('version 1');
-  await page.getByTestId('dq-rep-version-61').getByRole('link').click();
+  await page.getByTestId('dq-rep-version-link-61').click();
   await expect(page.getByTestId('dq-rep-admissions')).toContainText('a valid outcome');
   await expect(page.getByTestId('dq-rep-ruled-out')).toContainText('cost ×2');
   await open(page, '/reports/current');
   await expect(page.getByTestId('dq-rep-meta')).toContainText('NOT stored');
   await open(page, '/reports');
-  await page.getByTestId('dq-rep-month').fill('2026-11');
+  // the list's Month filter is NOT the regeneration target: Regenerate has its own finished-month field
+  await page.getByTestId('dq-rep-month').fill('2026-10');
   await page.getByTestId('dq-rep-generate').click();
+  await page.getByTestId('dq-rep-gen-month').selectOption('2026-11');
   expect(dqSent(engine, 'POST', '/reports/generate')).toHaveLength(0);
   await page.getByRole('button', { name: 'Regenerate', exact: true }).click();
   await expect(page.getByTestId('dq-rep-notice')).toContainText('version 3');
@@ -172,7 +182,9 @@ test('permissions: smx.read only — no regeneration; without smx.read no area a
   const engine = await mockDiscoveryEngine(page);
   await open(page, '/reports');
   await expect(page.getByTestId('dq-rep-version-61')).toBeVisible();
-  await expect(page.getByTestId('dq-rep-generate')).toHaveCount(0);
+  // shown, disabled, with the reason naming the key — never silently gone
+  await expect(page.getByTestId('dq-rep-generate')).toBeDisabled();
+  await expect(page.getByTestId('dq-rep-generate-reason')).toContainText('smx.admin');
   expect(engine.calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
 
   await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -193,11 +205,13 @@ const VIEWS = [
   '/admissions',
   '/admissions/21',
   '/charges',
+  '/charges/31',
   '/outcomes',
   '/reopens',
   '/revisit-check',
   '/reports',
   '/reports/61',
+  '/reports/month/2026-11',
   '/reports/current',
 ];
 

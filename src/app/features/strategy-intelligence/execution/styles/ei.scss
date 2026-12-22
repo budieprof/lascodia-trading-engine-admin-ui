@@ -1,0 +1,316 @@
+// SX-5 Execution Intelligence page pieces on top of the research kit (docs/design/research-ui-kit.md). Scoped: every page
+// lists this in its styleUrls; nothing here is global.
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+  gap: 10px;
+}
+
+// toolbar forms
+.ei-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 10px;
+  margin: 0;
+  min-width: 0;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+  label.check {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--text-primary);
+  }
+  .input {
+    height: 28px;
+    padding: 0 6px;
+    font-size: 12.5px;
+    max-width: 100%;
+  }
+  .input.id {
+    width: 8.5em;
+  }
+  details {
+    flex-basis: 100%;
+  }
+  details > summary {
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--accent);
+  }
+  details[open] > .more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    margin-top: 6px;
+  }
+}
+
+.problem {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--rk-tone-warn);
+}
+
+.prov {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.mono,
+code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+}
+
+.muted {
+  color: var(--text-secondary);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.unknown {
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+
+a.link,
+.links a {
+  color: var(--accent);
+  text-decoration: none;
+}
+a.link:hover,
+.links a:hover {
+  text-decoration: underline;
+}
+
+// the dense static table inside a labelled scroll region
+.rk-table-wrap {
+  border: 1px solid var(--rk-hairline, var(--border));
+}
+.rk-table-wrap.tall {
+  max-height: 520px;
+}
+.rk-table-wrap.short {
+  max-height: 280px;
+}
+.rk-table td .sub,
+.rk-table th .sub {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+// the engine pager
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--rk-hairline, var(--border));
+}
+
+// stale bar (a quiet refresh failed; rows kept)
+.stale {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  border: 1px solid color-mix(in srgb, var(--rk-tone-warn) 45%, transparent);
+  background: color-mix(in srgb, var(--rk-tone-warn) 7%, transparent);
+}
+
+// rail
+.rail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    align-items: baseline;
+  }
+  .k {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+  .needs {
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+}
+
+.hints {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+// the six-dot stage strip (chains list)
+.strip {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--rk-series-1);
+  }
+  .dot.unknown {
+    background: transparent;
+    border: 1px dashed var(--rk-tone-hidden);
+  }
+}
+
+// an unknown stage, off the time axis
+.offaxis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+// revisions
+.revs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    align-items: baseline;
+    padding-left: 12px;
+    border-left: 2px solid var(--rk-hairline-strong, var(--border));
+  }
+  li.current {
+    border-left-color: var(--accent);
+  }
+}
+
+// inner padding for text under a flush table
+.pad {
+  padding: 0 14px 10px;
+}
+
+// a reconciliation / check line
+.check {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 8px 0 0;
+  font-size: 12.5px;
+}
+
+// mini bullet (excess vs its bar, in a table cell)
+.bullet {
+  position: relative;
+  display: inline-block;
+  width: 64px;
+  height: 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+  border-radius: 3px;
+  background: var(--rk-surface-sunken, var(--bg-secondary));
+  .fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 3px;
+    background: var(--rk-series-1);
+  }
+  .tick {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    width: 2px;
+    background: var(--text-primary);
+  }
+}
+
+.split-row {
+  cursor: pointer;
+}
+
+@media (max-width: 899px) {
+  .wide-only {
+    display: none;
+  }
+}

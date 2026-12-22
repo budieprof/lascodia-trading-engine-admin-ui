@@ -3,6 +3,8 @@ import { type Page, expect, test } from '@playwright/test';
 import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
 import { signIn } from './support/console-session';
 import { EI_AREA, eiSent, mockExecutionEngine } from './support/execution-intelligence-engine';
+import { ok } from '../src/app/features/portfolio-intelligence/testing/pi-fixtures';
+import { eiStatus } from '../src/app/features/strategy-intelligence/execution/testing/execution-fixtures';
 
 /**
  * SMX SX-5 Execution Intelligence end to end against a mocked engine: status (and the smx.admin pass, typed ANALYSE),
@@ -39,13 +41,29 @@ test('status: switches, backlog and limitations; smx.admin runs the pass after t
   expect(eiSent(engine, 'POST', '/admin/analyse')).toHaveLength(1);
 });
 
-test('without smx.admin there is no pass control', async ({ page }) => {
+test('without smx.admin the pass control is shown disabled with the key it needs', async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await signIn(page, ['smx.admin']);
-  await mockExecutionEngine(page);
+  const engine = await mockExecutionEngine(page);
   await open(page, '');
   await expect(page.getByTestId('ei-st-counts')).toBeVisible();
-  await expect(page.getByTestId('ei-st-analyse')).toHaveCount(0);
+  await expect(page.getByTestId('ei-st-analyse-start')).toBeDisabled();
+  await expect(page.getByTestId('ei-st-analyse-why')).toContainText('smx.admin');
+  expect(eiSent(engine, 'POST', '/admin/analyse')).toHaveLength(0);
+});
+
+test('switched off: the pass is disabled naming the switch, before any typing', async ({ page }) => {
+  const engine = await mockExecutionEngine(page, {
+    extra: (c) =>
+      c.method === 'GET' && c.path === '/status'
+        ? { json: ok(eiStatus({ enabled: false })) }
+        : undefined,
+  });
+  await open(page, '');
+  await expect(page.getByTestId('ei-st-analyse-start')).toBeDisabled();
+  await expect(page.getByTestId('ei-st-analyse-why')).toContainText('Switched off by an operator');
+  await expect(page.getByTestId('ei-effective')).toContainText('Switched off by an operator');
+  expect(eiSent(engine, 'POST', '/admin/analyse')).toHaveLength(0);
 });
 
 test('chains: list → one order; every stage with its clock, the unknown acknowledgement unknown, costs exact', async ({
@@ -54,13 +72,13 @@ test('chains: list → one order; every stage with its clock, the unknown acknow
   const engine = await mockExecutionEngine(page);
   await open(page, '/chains');
   await expect(page.getByTestId('ei-ch-row-9002')).toContainText('no fill');
-  // paper / live filter
-  await page.getByTestId('ei-ch-venue').selectOption('live');
-  await page.getByRole('button', { name: 'Apply' }).click();
+  // paper / live: one segmented control (Paper | Live | Both), applied on click
+  await page.getByTestId('ei-ch-venue').getByRole('button', { name: 'Live' }).click();
   await expect
     .poll(() => eiSent(engine, 'GET', '/chains/list').some((c) => c.query.get('venue') === 'live'))
     .toBe(true);
-  await page.getByTestId('ei-ch-row-9001').getByRole('link').first().click();
+  await expect(page).toHaveURL(/venue=live/);
+  await page.getByTestId('ei-ch-link-9001').click();
   await expect(page).toHaveURL(/\/strategy-intelligence\/execution\/chains\/9001/);
   await expect(page.getByTestId('ei-cd-stage-quote')).toContainText(
     'broker tick time, received by the engine',
@@ -78,14 +96,19 @@ test('strategy decomposition: exact sum, materiality bars, hypothetical rates, t
 }) => {
   const engine = await mockExecutionEngine(page);
   await open(page, '/strategy');
-  await page.getByTestId('ei-st-strategy').fill('42');
-  await page.getByTestId('ei-st-symbol').fill('eurusd');
-  await page.getByTestId('ei-st-load').click();
+  await page.getByTestId('ei-sg-strategy').fill('42');
+  await page.getByTestId('ei-sg-symbol').fill('eurusd');
+  await page.getByTestId('ei-sg-load').click();
   await expect(page.getByTestId('ei-dec-reconciliation')).toContainText('add up exactly');
   await expect(page.getByTestId('ei-dec-mat-sessions')).toContainText('≥ 5 (platform setting)');
   await expect(page.getByTestId('ei-dec-mat-fills')).toContainText('≥ 40 (your organisation)');
   await expect(page.getByTestId('ei-dec-rate-Rejection')).toContainText('hypothetical');
-  await expect(page.getByTestId('ei-st-health-61')).toContainText('execution deterioration');
+  await expect(page.getByTestId('ei-sg-health-61')).toContainText('execution deterioration');
+  // the headline is reconciled with the evidence (release fix): which bar decided, and the engine floor
+  await expect(page.getByTestId('ei-dec-check-persistent')).toContainText(
+    'not explained by the recorded bars',
+  );
+  await expect(page.getByTestId('ei-dec-mat-fills')).toContainText('engine floor');
   expect(eiSent(engine, 'GET', '/strategies/42/decomposition')[0].query.get('symbol')).toBe(
     'EURUSD',
   );
@@ -110,7 +133,7 @@ test('a routable divergence whose route names hidden research reads hidden, not 
 test('divergence → its route → the RI question', async ({ page }) => {
   await mockExecutionEngine(page);
   await open(page, '/divergences');
-  await page.getByTestId('ei-dv-row-61').getByRole('link').first().click();
+  await page.getByTestId('ei-dv-link-61').click();
   await expect(page.getByTestId('ei-dec-mat-excess')).toContainText('66.7 %');
   await expect(page.getByTestId('ei-dec-mat-excess')).toContainText('plan default');
   // every piece of evidence links: the order chains, then a chain revision as the analysis read it
@@ -130,6 +153,9 @@ test('divergence → its route → the RI question', async ({ page }) => {
   );
   await open(page, '/routes');
   await expect(page.getByTestId('ei-rt-row-11')).toContainText('Question #141');
+  // a route deep link (?id=) opens that route
+  await open(page, '/routes?id=11');
+  await expect(page.getByTestId('ei-rt-detail')).toContainText('Route #11');
 });
 
 test('cost replay: a dry run that writes nothing, decomposed exactly', async ({ page }) => {
@@ -164,6 +190,7 @@ const VIEWS = [
   '/chains',
   '/chains/9001',
   '/chains/9002',
+  '/chains/by-id/501?asOf=2026-12-21T09:00:00Z',
   '/strategy?strategyId=42&symbol=EURUSD',
   '/divergences',
   '/divergences/61',
@@ -200,6 +227,11 @@ test('every SX-5 view at 200% zoom: no horizontal scroll; tabs reachable by keyb
     await page.waitForLoadState('networkidle');
     expect(await pageOverflow(page), `${v} scrolls sideways at 200%`).toBeLessThanOrEqual(0);
   }
+  // the replay RESULT (two tables + the bridge), not only the empty form
+  await open(page, '/replay?strategyId=42&symbol=EURUSD');
+  await page.getByTestId('ei-rp-run').click();
+  await expect(page.getByTestId('ei-rp-check')).toContainText('decomposed exactly');
+  expect(await pageOverflow(page), 'replay result scrolls sideways at 200%').toBeLessThanOrEqual(0);
   await open(page, '');
   for (const t of ['chains', 'divergences']) {
     const tab = page.getByTestId(`ei-tab-${t}`);

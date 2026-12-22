@@ -8,208 +8,390 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
+import {
+  RkChipComponent,
+  RkSectionComponent,
+  RkSkeletonComponent,
+  RkStateComponent,
+  num,
+  utcStamp,
+  type RkState,
+} from '@shared/components/research-kit';
 import {
   LOADING,
   envelopeState,
   failureState,
   type PanelState,
 } from '@features/research-studio/model/panel-state';
-import { positiveId, utc, utcDate } from '@features/portfolio-intelligence/model/pi-logic';
+import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
 import { asOfIso } from '@features/strategy-intelligence/discovery/model/discovery-logic';
 
 import {
-  CLASS_LABEL,
-  CLASS_TONE,
-  EXECUTION_AREA,
-  pctText,
-  routeAbsence,
-} from '../../model/execution-logic';
+  EiAsOfComponent,
+  EiSegmentedComponent,
+  EiVenueControlComponent,
+} from '../../components/ei-controls/ei-controls.component';
+import { CLASS_LABEL, EXECUTION_AREA, evidenceOf, pctText, routeAbsence } from '../../model/execution-logic';
+import {
+  classState,
+  divergencePerFill,
+  eiStatus,
+  keepOnQuietFailure,
+  matchesVenue,
+  meterPct,
+  unitNumber,
+  unitWord,
+  venueOf,
+  venueState,
+  type EiVenue,
+  type InUnit,
+} from '../../model/execution-view';
 import { ExecutionActivityService } from '../../services/execution-activity.service';
 import { ExecutionApiService } from '../../services/execution-api.service';
+import { ExecutionPrefsService } from '../../services/execution-prefs.service';
 import { DIVERGENCE_CLASSES, type ExecutionDivergence } from '../../types/execution.types';
 
+const localInput = (iso: string | null): string => {
+  if (!iso) return '';
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? '' : new Date(t).toISOString().slice(0, 16);
+};
+
+interface RouteCell {
+  /** Linked to its route; `hidden` = withheld (or missing: the engine answers the same); `none` = not routed. */
+  kind: 'linked' | 'hidden' | 'none';
+  state: RkState;
+  routeId: number | null;
+}
+
+interface DivergenceRow {
+  d: ExecutionDivergence;
+  realised: InUnit;
+  assumed: InUnit;
+  excessFill: number;
+  barTick: number | null;
+  barText: string;
+  route: RouteCell;
+}
+
 /**
- * Divergence analyses (`GET divergences/list`, smx.read): per strategy, symbol and account mode, realised against assumed
- * cost per fill over the window, the class (within the assumption, insufficient evidence, economic change, feed defect,
- * execution defect), material / persistent and the evidence counts. `latestOnly` keeps the newest per strategy / symbol /
- * mode. A stored analysis is append-only: a new row only when the result changed.
+ * Divergence analyses (`GET divergences/list`, smx.read): per strategy, symbol and venue, realised against assumed cost
+ * per fill (in the area's unit) over the window, the class, material / persistent, the excess against THAT row's bar
+ * (a mini bullet; "not recorded" when the row predates the bars), the evidence counts and the route to research
+ * (`routeState` → linked / hidden from you / none). `latestOnly` keeps the newest per strategy / symbol / venue. The
+ * engine has no venue filter here: the Paper | Live | Both control narrows the rows on this page only (said so). URL:
+ * `?strategyId&symbol&class&latestOnly&venue&asOf&page`.
  */
 @Component({
   selector: 'app-ei-divergences',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, PanelStateComponent, RefreshButtonComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    RefreshButtonComponent,
+    RkChipComponent,
+    RkSectionComponent,
+    RkSkeletonComponent,
+    RkStateComponent,
+    EiAsOfComponent,
+    EiSegmentedComponent,
+    EiVenueControlComponent,
+  ],
   styleUrls: [
     '../../../../research-studio/styles/rs-ops.scss',
     '../../../../portfolio-intelligence/styles/pi.scss',
+    '../../styles/ei.scss',
+  ],
+  styles: [
+    `
+      .filter-block {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--rk-hairline, var(--border));
+      }
+      .st-pad {
+        padding: 0 14px;
+      }
+      .st-pad:empty {
+        display: none;
+      }
+      .glyph {
+        font-size: 12px;
+      }
+    `,
   ],
   template: `
-    <div class="panel__head">
-      <h2>Divergences</h2>
-      <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-    </div>
-    <form class="filters" (ngSubmit)="apply()" aria-label="Filter divergences">
-      <label>
-        Strategy id
-        <input
-          class="input"
-          name="strategy"
-          inputmode="numeric"
-          [(ngModel)]="strategy"
-          data-testid="ei-dv-strategy"
+    <rk-section
+      title="Divergences"
+      [level]="2"
+      [count]="state().data ? total() : null"
+      countNoun="analyses"
+      hint="Which strategy × symbol × venue departs from its cost assumption, why (the class), and whether it went to research. Newest first; a new row is stored only when the result changed."
+      [flush]="true"
+    >
+      <ng-container rkToolbar>
+        <ei-venue-control
+          label="Venue (on this page)"
+          [value]="venue"
+          testId="ei-dv-venue"
+          (changed)="setVenue($event)"
         />
-      </label>
-      <label>
-        Symbol
-        <input class="input" name="symbol" maxlength="20" [(ngModel)]="symbol" />
-      </label>
-      <label>
-        Class
-        <select class="input" name="cls" [(ngModel)]="classification" data-testid="ei-dv-class">
-          <option value="">Any</option>
-          @for (c of classes; track c) {
-            <option [value]="c">{{ label[c] }}</option>
-          }
-        </select>
-      </label>
-      <label class="check">
-        <input type="checkbox" name="latest" [(ngModel)]="latestOnly" data-testid="ei-dv-latest" />
-        Newest per strategy / symbol / mode only
-      </label>
-      <label>
-        As of (UTC)
-        <input class="input" type="datetime-local" name="asOf" [(ngModel)]="asOf" />
-      </label>
-      <button type="submit" class="btn btn-sm">Apply</button>
-      @if (problem()) {
-        <span class="small bad" role="alert">{{ problem() }}</span>
+        <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
+      </ng-container>
+      <div class="filter-block">
+        <form class="ei-filters" (ngSubmit)="apply()" aria-label="Filter divergences">
+          <label>
+            Strategy id
+            <input class="input id" name="strategy" inputmode="numeric" [(ngModel)]="strategy" data-testid="ei-dv-strategy" />
+          </label>
+          <label>
+            Symbol
+            <input class="input id" name="symbol" maxlength="20" [(ngModel)]="symbol" data-testid="ei-dv-symbol" />
+          </label>
+          <label class="check">
+            <input type="checkbox" name="latest" [(ngModel)]="latestOnly" data-testid="ei-dv-latest" />
+            Newest per strategy / symbol / venue only
+          </label>
+          <label>
+            As of (UTC)
+            <input class="input" type="datetime-local" name="asOf" [(ngModel)]="asOf" />
+          </label>
+          <button type="submit" class="btn btn-sm">Apply</button>
+        </form>
+        <ei-segmented
+          label="Class"
+          [options]="classOptions"
+          [value]="classification"
+          testId="ei-dv-class"
+          (changed)="setClass($event)"
+        />
+        @if (problem()) {
+          <p class="problem" role="alert">{{ problem() }}</p>
+        }
+        <ei-as-of [asOf]="appliedAsOf()" (back)="backToNow()" />
+        @if (venue !== 'both' && state().data) {
+          <p class="hint">
+            Showing {{ rows().length }} of the {{ allRows().length }} rows on this page ({{ venue }} only; the engine has
+            no venue filter here).
+          </p>
+        }
+      </div>
+      @if (state().status === 'loading' && !state().data) {
+        <rk-skeleton shape="table" [count]="6" label="Loading the divergence analyses…" />
       }
-    </form>
-    <app-rs-panel-state
-      [state]="state()"
-      (retry)="load()"
-      emptyText="No divergence analysis matches."
-    />
-    @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Divergences">
-        <table class="tbl" data-testid="ei-dv-table">
-          <caption class="sr-only">
-            Divergence analyses, newest first
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Analysis</th>
-              <th scope="col">Strategy · symbol</th>
-              <th scope="col">Class</th>
-              <th scope="col">Excess</th>
-              <th scope="col">Comparable fills · sessions</th>
-              <th scope="col">Window (UTC)</th>
-              <th scope="col">Route</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (d of rows(); track d.id) {
-              <tr [attr.data-testid]="'ei-dv-row-' + d.id">
-                <td>
-                  <a [routerLink]="[area, 'divergences', d.id]">#{{ d.id }}</a>
-                </td>
-                <td>
-                  #{{ d.strategyId }} · {{ d.symbol }}
-                  <span class="small muted">{{ d.isPaperAccount ? 'paper' : 'live' }}</span>
-                </td>
-                <td>
-                  <span class="pill" [class]="'pill tone-' + (tone[d.classification] ?? 'muted')">{{
-                    label[d.classification] ?? d.classification
-                  }}</span>
-                  @if (d.material) {
-                    <span class="pill tone-warn">material</span>
-                  }
-                  @if (d.persistent) {
-                    <span class="pill tone-info">persistent</span>
-                  }
-                </td>
-                <td>
-                  {{ pct(d.excessRatio)
-                  }}{{ d.dominantComponent ? ' · ' + d.dominantComponent : '' }}
-                </td>
-                <td>{{ d.fills }} · {{ d.sessions }}</td>
-                <td class="small">{{ date(d.windowFromUtc) }} – {{ date(d.windowToUtc) }}</td>
-                <td [attr.data-testid]="'ei-dv-route-' + d.id">
-                  @if (d.routeId) {
-                    route #{{ d.routeId }}
-                  } @else if (absent(d)?.kind === 'hidden') {
-                    <span class="small warn">hidden from you or does not exist</span>
-                  } @else {
-                    not routed
-                  }
-                </td>
+      <div class="st-pad">
+        <rk-state
+          [status]="st()"
+          [message]="state().message"
+          emptyText="No divergence analysis matches. The pass stores one per strategy, symbol and venue when the result changes."
+          permission="smx.read"
+          (retry)="load()"
+        />
+        @if (stale()) {
+          <p class="stale" role="status">Could not refresh — showing the last answer. {{ stale() }}</p>
+        }
+      </div>
+      @if (rows().length) {
+        <div class="rk-table-wrap tall" tabindex="0" role="region" aria-label="Divergences table">
+          <table class="rk-table" data-testid="ei-dv-table">
+            <caption class="sr-only">Divergence analyses, newest first</caption>
+            <thead>
+              <tr>
+                <th scope="col">Analysis</th>
+                <th scope="col">Strategy</th>
+                <th scope="col">Symbol</th>
+                <th scope="col">Venue</th>
+                <th scope="col">Class</th>
+                <th scope="col">Material</th>
+                <th scope="col">Persistent</th>
+                <th scope="col" class="num">Excess (% vs its bar)</th>
+                <th scope="col" class="num">Realised ({{ unitName() }} / fill)</th>
+                <th scope="col" class="num">Assumed ({{ unitName() }} / fill)</th>
+                <th scope="col">Dominant</th>
+                <th scope="col" class="num">Comparable fills</th>
+                <th scope="col" class="num">Sessions</th>
+                <th scope="col">Window (UTC)</th>
+                <th scope="col">Route</th>
+                <th scope="col">Known (UTC)</th>
               </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <div class="pager">
-        <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
-          Previous
-        </button>
-        <span class="small">Page {{ page() }} · {{ total() }} analysis(es)</span>
-        <button
-          type="button"
-          class="btn btn-sm"
-          [disabled]="page() * size >= total()"
-          (click)="go(page() + 1)"
-        >
-          Next
-        </button>
-      </div>
-    }
+            </thead>
+            <tbody>
+              @for (r of rows(); track r.d.id) {
+                <tr [attr.data-testid]="'ei-dv-row-' + r.d.id">
+                  <td>
+                    <a class="link" [routerLink]="[area, 'divergences', r.d.id]" [attr.data-testid]="'ei-dv-link-' + r.d.id"
+                      >Divergence #{{ r.d.id }}</a
+                    >
+                  </td>
+                  <td><a class="link" [routerLink]="['/strategies', r.d.strategyId]">Strategy #{{ r.d.strategyId }}</a></td>
+                  <td>{{ r.d.symbol }}</td>
+                  <td><rk-chip size="sm" [state]="venue$(r.d.isPaperAccount)" /></td>
+                  <td><rk-chip size="sm" [state]="cls(r.d.classification)" /></td>
+                  <td>
+                    <span class="glyph" aria-hidden="true">{{ r.d.material ? '●' : '○' }}</span>
+                    {{ r.d.material ? 'yes' : 'no' }}
+                  </td>
+                  <td>
+                    <span class="glyph" aria-hidden="true">{{ r.d.persistent ? '●' : '○' }}</span>
+                    {{ r.d.persistent ? 'yes' : 'no' }}
+                  </td>
+                  <td class="num" [attr.title]="r.barText">
+                    {{ pct(r.d.excessRatio) }}
+                    <span class="bullet" aria-hidden="true">
+                      <span class="fill" [style.width.%]="r.excessFill"></span>
+                      @if (r.barTick !== null) {
+                        <span class="tick" [style.left.%]="r.barTick"></span>
+                      }
+                    </span>
+                    <span class="sub">{{ r.barText }}</span>
+                  </td>
+                  <td class="num">{{ unitNumber(r.realised.value, r.realised.unit) }}{{ r.realised.fellBack ? ' (price units)' : '' }}</td>
+                  <td class="num">{{ unitNumber(r.assumed.value, r.assumed.unit) }}{{ r.assumed.fellBack ? ' (price units)' : '' }}</td>
+                  <td>{{ r.d.dominantComponent ?? '—' }}</td>
+                  <td class="num">{{ num(r.d.fills) }}</td>
+                  <td class="num">{{ num(r.d.sessions) }}</td>
+                  <td>{{ stamp(r.d.windowFromUtc, false) }} – {{ stamp(r.d.windowToUtc, false) }}</td>
+                  <td [attr.data-testid]="'ei-dv-route-' + r.d.id">
+                    @if (r.route.kind === 'linked' && r.route.routeId) {
+                      <a class="link" [routerLink]="[area, 'routes']" [queryParams]="{ id: r.route.routeId, strategyId: r.d.strategyId }"
+                        >Linked · route #{{ r.route.routeId }}</a
+                      >
+                    } @else {
+                      <rk-chip size="sm" [state]="r.route.state" />
+                    }
+                  </td>
+                  <td>{{ stamp(r.d.knownAtUtc) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="pager" role="navigation" aria-label="Pages of divergence analyses">
+          <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">Previous</button>
+          <span>Page {{ page() }} of {{ pages() }} · {{ num(total()) }} analyses</span>
+          <button type="button" class="btn btn-sm" [disabled]="page() >= pages()" (click)="go(page() + 1)">Next</button>
+        </div>
+      } @else if (state().data && allRows().length) {
+        <p class="hint st-pad">No {{ venue }} row on this page.</p>
+      }
+    </rk-section>
   `,
 })
 export class EiDivergencesPageComponent implements OnInit {
-  readonly absent = (d: {
-    classification: string;
-    routeId: number | null;
-    routeState?: string | null;
-  }) => routeAbsence(d);
   private readonly api = inject(ExecutionApiService);
   private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router);
+  private readonly prefs = inject(ExecutionPrefsService);
   private readonly activity = inject(ExecutionActivityService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   readonly area = EXECUTION_AREA;
-  readonly classes = DIVERGENCE_CLASSES;
-  readonly tone = CLASS_TONE;
-  readonly label = CLASS_LABEL;
+  readonly cls = classState;
+  readonly venue$ = venueState;
   readonly pct = pctText;
-  readonly utc = utc;
-  readonly date = utcDate;
+  readonly num = num;
+  readonly unitNumber = unitNumber;
   readonly size = 50;
+  readonly classOptions = [
+    { value: '', label: 'Any' },
+    ...DIVERGENCE_CLASSES.map((c) => ({ value: c, label: CLASS_LABEL[c] ?? c })),
+  ];
   strategy = '';
   symbol = '';
   classification = '';
   latestOnly = true;
   asOf = '';
+  venue: EiVenue = 'both';
   readonly page = signal(1);
+  readonly appliedAsOf = signal<string | null>(null);
   readonly problem = signal<string | null>(null);
   readonly loading = signal(false);
+  readonly stale = signal<string | null>(null);
+  readonly venueSig = signal<EiVenue>('both');
   readonly state = signal<PanelState<PagedData<ExecutionDivergence>>>(LOADING);
-  readonly rows = computed(() => this.state().data?.data ?? []);
-  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
+  readonly st = computed(() => {
+    const s = this.state();
+    return s.status === 'loading' && !s.data ? null : eiStatus(s);
+  });
+  readonly unitName = computed(() => unitWord(this.prefs.units()));
+
+  readonly allRows = computed<DivergenceRow[]>(() => {
+    const u = this.prefs.units();
+    return (this.state().data?.data ?? []).map((d) => {
+      const bar = evidenceOf(d).thresholds?.excess ?? null;
+      const max = Math.max(1, d.excessRatio ?? 0, bar?.value ?? 0);
+      return {
+        d,
+        realised: divergencePerFill(d, 'realised', u),
+        assumed: divergencePerFill(d, 'assumed', u),
+        excessFill: meterPct(d.excessRatio, max),
+        barTick: bar ? meterPct(bar.value, max) : null,
+        barText: bar ? `bar > ${pctText(bar.value, 0)}` : 'bar not recorded',
+        route: this.routeCell(d),
+      };
+    });
+  });
+  readonly rows = computed(() => this.allRows().filter((r) => matchesVenue(r.d.isPaperAccount, this.venueSig())));
+  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.allRows().length);
+  readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / this.size)));
+
+  /** The route as the engine states it (`routeState`), else the older engine's inference (`routeAbsence`). */
+  routeCell(d: ExecutionDivergence): RouteCell {
+    if (d.routeId) return { kind: 'linked', state: { tone: 'info', label: 'Linked' }, routeId: d.routeId };
+    const a = routeAbsence(d);
+    if (a?.kind === 'hidden')
+      return {
+        kind: 'hidden',
+        state: {
+          tone: 'hidden',
+          label: d.routeState === 'withheld' ? 'hidden from you' : 'hidden from you or does not exist',
+          hint: a.text,
+        },
+        routeId: null,
+      };
+    return { kind: 'none', state: { tone: 'neutral', label: 'not routed', hint: a?.text }, routeId: null };
+  }
+
+  stamp(iso: string | null | undefined, withTime = true): string {
+    return iso ? utcStamp(iso, withTime) : 'unknown';
+  }
 
   ngOnInit(): void {
     const q = this.route?.snapshot.queryParamMap;
     this.strategy = q?.get('strategyId') ?? '';
+    this.symbol = q?.get('symbol') ?? '';
+    const cls = q?.get('class') ?? '';
+    this.classification = (DIVERGENCE_CLASSES as readonly string[]).includes(cls) ? cls : '';
+    this.latestOnly = q?.get('latestOnly') !== 'false';
+    this.venue = venueOf(q?.get('venue'));
+    this.venueSig.set(this.venue);
+    this.asOf = localInput(q?.get('asOf') ?? null);
+    const p = positiveId(q?.get('page') ?? '');
+    if (p) this.page.set(p);
     this.load();
     if (this.activity) {
       const sub = this.activity
         .changes('divergences')
-        .subscribe(() => !this.loading() && this.load(true));
+        .subscribe(() => !this.loading() && !this.appliedAsOf() && this.load(true));
       this.destroyRef.onDestroy(() => sub.unsubscribe());
     }
+  }
+
+  setVenue(v: EiVenue): void {
+    this.venue = v;
+    this.venueSig.set(v);
+    this.writeUrl(positiveId(this.strategy.trim()), this.appliedAsOf());
+  }
+
+  setClass(c: string): void {
+    this.classification = c;
+    this.apply();
   }
 
   apply(): void {
@@ -222,6 +404,11 @@ export class EiDivergencesPageComponent implements OnInit {
     this.load();
   }
 
+  backToNow(): void {
+    this.asOf = '';
+    this.apply();
+  }
+
   load(quiet = false): void {
     const strategyId = positiveId(this.strategy.trim());
     if (this.strategy.trim() && strategyId === null) {
@@ -229,29 +416,48 @@ export class EiDivergencesPageComponent implements OnInit {
       return;
     }
     this.problem.set(null);
+    const asOf = asOfIso(this.asOf);
+    this.appliedAsOf.set(asOf);
+    if (!quiet) this.writeUrl(strategyId, asOf);
     this.loading.set(true);
-    if (!quiet || this.state().status !== 'ready') this.state.set(LOADING);
+    const prev = this.state();
+    if (!quiet || prev.status !== 'ready') this.state.set(LOADING);
+    const settle = (next: PanelState<PagedData<ExecutionDivergence>>) => {
+      this.loading.set(false);
+      const k = keepOnQuietFailure(prev, next, quiet);
+      this.state.set(k.state);
+      this.stale.set(k.stale);
+    };
     this.api
       .divergences({
         strategyId,
         symbol: this.symbol.trim() || null,
         classification: this.classification || null,
         latestOnly: this.latestOnly ? true : null,
-        asOf: asOfIso(this.asOf),
+        asOf,
         currentPage: this.page(),
         itemCountPerPage: this.size,
       })
       .subscribe({
-        next: (r) => {
-          this.loading.set(false);
-          this.state.set(
-            envelopeState(r, 'The engine refused the divergences.', (d) => !d?.data?.length),
-          );
-        },
-        error: (e) => {
-          this.loading.set(false);
-          this.state.set(failureState(e, 'Could not load the divergences.'));
-        },
+        next: (r) => settle(envelopeState(r, 'The engine refused the divergences.', (d) => !d?.data?.length)),
+        error: (e) => settle(failureState(e, 'Could not load the divergences.')),
       });
+  }
+
+  private writeUrl(strategyId: number | null, asOf: string | null): void {
+    void this.router
+      .navigate([], {
+        replaceUrl: true,
+        queryParams: {
+          strategyId,
+          symbol: this.symbol.trim() || null,
+          class: this.classification || null,
+          latestOnly: this.latestOnly ? null : false,
+          venue: this.venue === 'both' ? null : this.venue,
+          asOf,
+          page: this.page() > 1 ? this.page() : null,
+        },
+      })
+      .catch(() => undefined);
   }
 }
