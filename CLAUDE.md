@@ -665,6 +665,14 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   - I3 visibility: a withheld record (`-14`) or a null research link reads "hidden from you or does not exist" — PI-4
     commissions / proposals and their links (`hiddenOrMissing`, pi-availability), RI-7 confirmations / handoffs /
     accountability and RI-12 checks (`hiddenOrMissing`, ri-logic), SX-4 records (`withHidden`).
+- **Link states (engine 5381633de, release candidate feat/research-portfolio-closure).** Beside each id that can point at
+  research hidden from the viewer, the engine sends `linked | withheld | none`: RI-10 `summary.reopenedInvestigationLink` and
+  `events[].wokenInvestigationLink`, PI-4 `observations[].commissionLink`, commission `relatedCommissionLink` /
+  `duplicateOfInvestigationLink`, PI-5 decision `commissionLink` / `proposalLink`, and SX-5 divergence `routeState`
+  (`routed | withheld | none`). `withheld` reads "hidden from you" (`WITHHELD`), `none` reads "none" — never an empty link
+  (`linkStateOf` in pi-availability, `linkOf` in ri-stopping, `routeAbsence` in execution-logic). An older engine without
+  the field keeps the "hidden from you or does not exist" wording. `e2e/intelligence-engine.spec.ts` (adopted from
+  feat/research-portfolio-closure) runs the policy editor against an isolated ASP.NET only when `STUDIO_BROWSER_EXCHANGE` is set.
 - **SMX SX-1 discovery queues (engine `StrategyIntelligenceController`, feat/sx1 83b3a22ae; engine `docs/claude/smx.md`
   "Discovery queues").** `features/strategy-intelligence/discovery/` (`/strategy-intelligence/discovery/*`, sidebar
   Analysis → "Discovery queues"; route `smx.read`, report regeneration `smx.admin`; `smx.*` keys in the catalog copy and

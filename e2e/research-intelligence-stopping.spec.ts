@@ -4,6 +4,7 @@ import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
 import { signIn } from './support/console-session';
 import { AREA, mockEngine, ok, sent } from './support/ri-engine';
 import { riBriefing } from '../src/app/features/research-studio/intelligence/testing/ri-fixtures';
+import { riStop } from '../src/app/features/research-studio/intelligence/testing/ri-fixtures-stopping';
 
 /**
  * RI-10 scoped stopping, reopening, decision summaries and the timeline (engine feat/ri b7b089312) end to end against the
@@ -175,4 +176,43 @@ test('every RI-10 view at 200% zoom: no horizontal scroll; the tabs work by keyb
     await expect(page).toHaveURL(new RegExp(`/research-studio/intelligence/${t}$`));
   }
   await context.close();
+});
+
+test('a woken investigation hidden from you reads "hidden from you", never "not reopened" (engine 5381633de)', async ({
+  page,
+}) => {
+  const stop = riStop();
+  await mockEngine(page, {
+    extra: (c) =>
+      c.method === 'GET' && c.path === '/stops/7'
+        ? {
+            json: ok(
+              riStop({
+                summary: {
+                  ...stop.summary,
+                  status: 'Reopened',
+                  reopenedByEventKey: 'api:reg-1300',
+                  reopenedInvestigationId: null,
+                  reopenedInvestigationLink: 'withheld',
+                },
+                events: [
+                  {
+                    ...stop.events[0],
+                    decision: 'Reopened',
+                    wokenInvestigationId: null,
+                    wokenInvestigationLink: 'withheld',
+                  },
+                ],
+              }),
+            ),
+          }
+        : undefined,
+  });
+  await open(page, '/stops/7');
+  await expect(page.getByTestId('ri-stop-reopened-withheld')).toContainText(
+    'an investigation hidden from you',
+  );
+  await expect(page.getByTestId('ri-stop-woke-withheld-90')).toContainText(
+    'woke an investigation hidden from you',
+  );
 });
