@@ -4857,8 +4857,12 @@ test.describe('the 10/10 Studio journey (roadmap S1–S4)', () => {
     });
 
     // 1 — create
-    await go(page, '/research-studio?new=1&symbol=EURUSD&timeframe=H1');
-    await page.getByRole('button', { name: 'Create' }).click();
+    // as a person starts: the studies list → "New study" (from the template) → Create
+    await go(page, '/research-studio');
+    await page.getByRole('button', { name: 'New study' }).click();
+    const form = page.getByRole('region', { name: 'New study' });
+    await form.getByRole('textbox', { name: 'Name' }).fill('Compression beyond momentum');
+    await form.getByRole('button', { name: 'Create' }).click();
     await expect
       .poll(() => engine.calls.some((c) => c.path === '/studies' && c.method === 'POST'))
       .toBe(true);
@@ -4906,8 +4910,12 @@ test.describe('the 10/10 Studio journey (roadmap S1–S4)', () => {
     await expect(
       page.getByText('Does the candidate add information? (paired Brier on identical rows)'),
     ).toBeVisible();
+    // the paired comparison's own table (identified by its 95 % CI column): Δ Brier with its interval
+    const paired = page
+      .locator('table')
+      .filter({ has: page.getByRole('columnheader', { name: '95% CI' }) });
     await expect(
-      page.getByText('[−0.00700, −0.00100]').or(page.getByText('[-0.00700, -0.00100]')),
+      paired.getByRole('cell', { name: /^\[\s*[−-]0\.00700,\s*[−-]0\.00100\s*\]$/ }),
     ).toBeVisible();
 
     // 5 — explain an abstention in the bar inspector
