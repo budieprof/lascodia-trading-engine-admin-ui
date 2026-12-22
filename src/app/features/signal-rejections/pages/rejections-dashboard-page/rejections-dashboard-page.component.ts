@@ -12,6 +12,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
+import { subStageNote } from '@features/signal-rejections/sub-stage';
 
 import { SignalRejectionsService } from '@core/services/signal-rejections.service';
 import type { SignalRejectionEventDto, SignalRejectionStage } from '@core/api/api.types';
@@ -253,7 +254,18 @@ const WINDOW_PRESETS = [1, 6, 24, 168] as const;
                     <td>
                       <span class="stage-pill" [attr.data-stage]="s.stage">{{ s.stage }}</span>
                     </td>
-                    <td class="mono">{{ s.subStage }}</td>
+                    <td class="mono">
+                      {{ s.subStage }}
+                      @if (ssNote(s.subStage); as n) {
+                        <span
+                          class="ss-note"
+                          [class.bad]="n.tone === 'bad'"
+                          [title]="n.detail"
+                          data-testid="ss-note"
+                          >{{ n.label }}</span
+                        >
+                      }
+                    </td>
                     <td class="num">{{ s.count | number }}</td>
                     <td class="bar-col">
                       <span class="bar-track">
@@ -316,7 +328,18 @@ const WINDOW_PRESETS = [1, 6, 24, 168] as const;
                     <td>
                       <span class="stage-pill" [attr.data-stage]="row.stage">{{ row.stage }}</span>
                     </td>
-                    <td class="mono small">{{ row.subStage }}</td>
+                    <td class="mono small">
+                      {{ row.subStage }}
+                      @if (ssNote(row.subStage, row.metadataJson); as n) {
+                        <span
+                          class="ss-note"
+                          [class.bad]="n.tone === 'bad'"
+                          [title]="n.detail"
+                          data-testid="ss-note"
+                          >{{ n.label }}</span
+                        >
+                      }
+                    </td>
                     <td class="reason small">{{ row.reason }}</td>
                   </tr>
                 }
@@ -349,6 +372,15 @@ const WINDOW_PRESETS = [1, 6, 24, 168] as const;
             <div class="drawer-title-row">
               <span class="stage-pill" [attr.data-stage]="sel.stage">{{ sel.stage }}</span>
               <span class="mono small">{{ sel.subStage }}</span>
+              @if (ssNote(sel.subStage, sel.metadataJson); as n) {
+                <span
+                  class="ss-note"
+                  [class.bad]="n.tone === 'bad'"
+                  [title]="n.detail"
+                  data-testid="ss-note"
+                  >{{ n.label }}</span
+                >
+              }
             </div>
             <button type="button" class="btn btn-ghost" (click)="closeDrawer()" aria-label="Close">
               ✕
@@ -425,6 +457,23 @@ const WINDOW_PRESETS = [1, 6, 24, 168] as const;
   `,
   styles: [
     `
+      .ss-note {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 0 6px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 16px;
+        white-space: nowrap;
+        background: rgba(255, 149, 0, 0.14);
+        color: var(--tone-amber);
+      }
+      .ss-note.bad {
+        background: rgba(255, 59, 48, 0.12);
+        color: var(--tone-red);
+      }
+
       .page {
         padding: var(--space-2) 0;
         display: flex;
@@ -814,6 +863,8 @@ const WINDOW_PRESETS = [1, 6, 24, 168] as const;
   ],
 })
 export class RejectionsDashboardPageComponent {
+  /** Retry / give-up sub-stages (EA 8.47.318+) are labelled, not shown as plain rejections. */
+  protected readonly ssNote = subStageNote;
   private readonly rejectionsService = inject(SignalRejectionsService);
 
   readonly windowPresets = WINDOW_PRESETS;

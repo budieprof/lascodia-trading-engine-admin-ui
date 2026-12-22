@@ -6,13 +6,27 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { catchError, finalize, of } from 'rxjs';
 
 import { EAAdminService } from '@core/services/ea-admin.service';
 import { NotificationService } from '@core/notifications/notification.service';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
+import { ConfigService } from '@core/services/config.service';
 import type { CandleStreamInstance, CandleStreamSource } from '@core/api/api.types';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
+import {
+  CANDLE_SOURCE_KEY_PREFIX,
+  FORCE_REASON_MAX,
+  designationBody,
+  designationChanges,
+  forceReasonError,
+  isPreflightRefusal,
+  refusalText,
+  type DesignationChange,
+} from './candle-source.logic';
 
 /** A change the operator picked, held until they confirm it. */
 interface PendingChange {
@@ -41,12 +55,17 @@ interface PendingChange {
  *
  * Every change asks first: picking the wrong source silently drops the candle feed of every other
  * broker for that symbol, and the selects and ✕ used to write on the click itself.
+ *
+ * Since engine 21f8fd02d (2026-12-16) the engine pre-flights a designation: it refuses (-11) a source that is not yet
+ * streaming the symbol(s) live, and the refusal is shown inside the confirmation, where the operator may force it with
+ * a reason (≥ 10 characters; audited). Changes need `platform.data.manage`; the audit history of designation changes
+ * (`GET config/history` over the designation keys) is listed below the controls.
  */
 @Component({
   selector: 'app-ea-candle-source-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ConfirmDialogComponent],
+  imports: [FormsModule, ConfirmDialogComponent, DatePipe],
   template: `
     <section class="csp-panel">
       <div class="csp-head">
@@ -77,7 +96,7 @@ interface PendingChange {
             <select
               #globalSel
               class="csp-select"
-              [disabled]="saving()"
+              [disabled]="saving() || !canManage()"
               (change)="askGlobal(globalSel)"
               aria-label="Global candle source"
             >
@@ -140,7 +159,7 @@ interface PendingChange {
                   <select
                     #ovSel
                     class="csp-select csp-select-sm"
-                    [disabled]="saving()"
+                    [disabled]="saving() || !canManage()"
                     (change)="askOverride(ov.symbol, ov.instanceId, ovSel)"
                     [attr.aria-label]="'Candle source for ' + ov.symbol"
                   >
@@ -161,7 +180,7 @@ interface PendingChange {
                   <button
                     type="button"
                     class="btn btn-ghost"
-                    [disabled]="saving()"
+                    [disabled]="saving() || !canManage()"
                     (click)="askRemoveOverride(ov.symbol)"
                     [title]="
                       'Remove the ' + ov.symbol + ' override (falls back to the global default)'
@@ -175,33 +194,40 @@ interface PendingChange {
             </div>
           }
 
-          <div class="csp-add">
-            <input
-              class="csp-input mono"
-              placeholder="SYMBOL (e.g. EURUSD)"
-              [(ngModel)]="newSymbol"
-              [disabled]="saving()"
-            />
-            <select
-              class="csp-select csp-select-sm"
-              [(ngModel)]="newInstanceId"
-              [disabled]="saving()"
-            >
-              <option value="">Select instance…</option>
-              @for (inst of fleet(); track inst.instanceId) {
-                <option [value]="inst.instanceId">{{ instanceLabel(inst) }}</option>
-              }
-            </select>
-            <button
-              type="button"
-              class="btn btn-secondary"
-              [disabled]="saving() || !newSymbol.trim() || !newInstanceId"
-              (click)="askAddOverride()"
-            >
-              Add override
-            </button>
-          </div>
+          @if (canManage()) {
+            <div class="csp-add">
+              <input
+                class="csp-input mono"
+                placeholder="SYMBOL (e.g. EURUSD)"
+                [(ngModel)]="newSymbol"
+                [disabled]="saving()"
+              />
+              <select
+                class="csp-select csp-select-sm"
+                [(ngModel)]="newInstanceId"
+                [disabled]="saving()"
+              >
+                <option value="">Select instance…</option>
+                @for (inst of fleet(); track inst.instanceId) {
+                  <option [value]="inst.instanceId">{{ instanceLabel(inst) }}</option>
+                }
+              </select>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                [disabled]="saving() || !newSymbol.trim() || !newInstanceId"
+                (click)="askAddOverride()"
+              >
+                Add override
+              </button>
+            </div>
+          }
         </div>
+        @if (!canManage()) {
+          <span class="csp-desc muted small" data-testid="csp-readonly"
+            >Read only: changing the candle source needs <code>platform.data.manage</code>.</span
+          >
+        }
 
         @if (saving()) {
           <span class="csp-desc muted small">Saving…</span>
@@ -211,11 +237,107 @@ interface PendingChange {
         [open]="pending() !== null"
         [title]="pending()?.title ?? ''"
         [message]="pending()?.message ?? ''"
-        [confirmLabel]="pending()?.confirmLabel ?? 'Confirm'"
+        [confirmLabel]="force() ? 'Force change' : (pending()?.confirmLabel ?? 'Confirm')"
+        [confirmVariant]="force() ? 'destructive' : 'primary'"
+        [confirmDisabled]="forceError() !== null"
         [loading]="saving()"
         (confirm)="confirmPending()"
         (cancelled)="cancelPending()"
-      />
+      >
+        @if (refusal(); as r) {
+          <div class="csp-refusal" role="alert" data-testid="csp-refusal">
+            <strong>{{ refusalIsPreflight() ? 'Pre-flight refused' : 'Refused' }}</strong>
+            <p>{{ r }}</p>
+          </div>
+        }
+        @if (pending()?.body?.instanceId) {
+          <div class="csp-force">
+            <label class="csp-force-toggle">
+              <input
+                type="checkbox"
+                data-testid="csp-force"
+                [ngModel]="force()"
+                (ngModelChange)="force.set($event)"
+                [disabled]="saving()"
+              />
+              Force past the live-stream pre-flight
+            </label>
+            <span class="csp-desc muted small">
+              The engine refuses a source that has not streamed every symbol it takes over live in
+              the last minute: designating it moves the live price and stored history there at once,
+              so a source that is not streaming yet freezes the price. Force only when you know why;
+              the reason is audited.
+            </span>
+            @if (force()) {
+              <textarea
+                class="csp-input csp-reason"
+                rows="3"
+                data-testid="csp-force-reason"
+                [maxlength]="forceReasonMax"
+                placeholder="Why the pre-flight is overridden (at least 10 characters)"
+                [ngModel]="forceReason()"
+                (ngModelChange)="forceReason.set($event)"
+                [disabled]="saving()"
+              ></textarea>
+              @if (forceError(); as e) {
+                <span class="csp-desc bad small">{{ e }}</span>
+              }
+            }
+          </div>
+        }
+      </app-confirm-dialog>
+
+      <div class="csp-block" data-testid="csp-history">
+        <div class="csp-block-head">
+          <label class="csp-block-label">Designation changes</label>
+          <span class="csp-desc muted small"
+            >audited · newest first · the previous source keeps a 30 min handover</span
+          >
+        </div>
+        @if (history() === undefined) {
+          <span class="csp-desc muted small">Loading…</span>
+        } @else if (history() === null) {
+          <span class="csp-desc muted small"
+            >The change history is not available from this engine build.</span
+          >
+        } @else if (history()!.length === 0) {
+          <span class="csp-desc muted small">No designation change has been recorded yet.</span>
+        } @else {
+          <div class="csp-history">
+            <table>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Scope</th>
+                  <th>Change</th>
+                  <th>By</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (h of history(); track $index) {
+                  <tr>
+                    <td class="nowrap" [title]="h.changedAt">
+                      {{ h.changedAt | date: 'yyyy-MM-dd HH:mm' : 'UTC' }} UTC
+                    </td>
+                    <td class="mono">{{ h.scope }}</td>
+                    <td class="mono">
+                      {{ h.from }} → {{ h.to }}
+                      @if (h.forced) {
+                        <span class="csp-pill forced" data-testid="csp-forced">forced</span>
+                      }
+                    </td>
+                    <td class="muted">
+                      {{ h.changedByAccountId > 0 ? '#' + h.changedByAccountId : '—' }}
+                    </td>
+                    <td class="small">{{ h.reason ?? '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
     </section>
   `,
   styles: [
@@ -390,12 +512,91 @@ interface PendingChange {
         opacity: 0.55;
         cursor: not-allowed;
       }
+      .csp-refusal {
+        margin: var(--space-2) 0;
+        padding: 8px 10px;
+        border: 1px solid rgba(255, 59, 48, 0.35);
+        background: rgba(255, 59, 48, 0.08);
+        border-radius: var(--radius-sm);
+        font-size: 12px;
+      }
+      .csp-refusal p {
+        margin: 4px 0 0;
+        overflow-wrap: anywhere;
+      }
+      .csp-force {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: var(--space-2);
+      }
+      .csp-force-toggle {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 12px;
+        font-weight: var(--font-semibold);
+      }
+      .csp-input.csp-reason {
+        width: 100%;
+        height: auto;
+        padding: 6px 10px;
+      }
+      .csp-history {
+        max-height: 260px;
+        overflow: auto;
+      }
+      .csp-history table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+      .csp-history th,
+      .csp-history td {
+        padding: 4px 6px;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+        vertical-align: top;
+      }
+      .csp-history th {
+        color: var(--text-tertiary);
+        font-weight: normal;
+      }
+      .nowrap {
+        white-space: nowrap;
+      }
+      .csp-pill.forced {
+        margin-left: 6px;
+        background: rgba(255, 149, 0, 0.16);
+        color: var(--tone-amber);
+      }
     `,
   ],
 })
 export class EACandleSourcePanelComponent implements OnInit {
   private readonly admin = inject(EAAdminService);
   private readonly notify = inject(NotificationService);
+  private readonly auth = inject(AuthService);
+  private readonly config = inject(ConfigService);
+
+  /** PUT admin/ea/candle-source needs `platform.data.manage` (the GET only `access.operator`). */
+  protected readonly canManage = computed(() =>
+    this.auth.hasPermission(Permission.PlatformDataManage),
+  );
+
+  /** Force past the pre-flight (with a reason) for the change being confirmed. */
+  protected readonly force = signal(false);
+  protected readonly forceReason = signal('');
+  protected readonly forceReasonMax = FORCE_REASON_MAX;
+  protected readonly forceError = computed(() =>
+    forceReasonError(this.force(), this.forceReason()),
+  );
+  /** The engine's refusal of the change being confirmed, shown inside the confirmation. */
+  protected readonly refusal = signal<string | null>(null);
+  protected readonly refusalIsPreflight = computed(() => isPreflightRefusal(this.refusal() ?? ''));
+
+  /** undefined = loading, null = unavailable. */
+  protected readonly history = signal<DesignationChange[] | null | undefined>(undefined);
 
   protected readonly data = signal<CandleStreamSource | null>(null);
   protected readonly loadError = signal<string | null>(null);
@@ -420,6 +621,14 @@ export class EACandleSourcePanelComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    this.loadHistory();
+  }
+
+  private loadHistory(): void {
+    this.config
+      .getHistory(CANDLE_SOURCE_KEY_PREFIX, 30)
+      .pipe(catchError(() => of(null)))
+      .subscribe((r) => this.history.set(r?.status ? designationChanges(r.data ?? []) : null));
   }
 
   private load(): void {
@@ -441,6 +650,13 @@ export class EACandleSourcePanelComponent implements OnInit {
 
   protected readonly pending = signal<PendingChange | null>(null);
 
+  private ask(change: PendingChange): void {
+    this.force.set(false);
+    this.forceReason.set('');
+    this.refusal.set(null);
+    this.pending.set(change);
+  }
+
   protected inFleet(instanceId: string | null | undefined): boolean {
     return !!instanceId && this.fleet().some((i) => i.instanceId === instanceId);
   }
@@ -455,7 +671,7 @@ export class EACandleSourcePanelComponent implements OnInit {
     const current = this.data()?.globalInstanceId ?? '';
     const next = sel.value;
     if (next === current) return;
-    this.pending.set({
+    this.ask({
       body: { instanceId: next },
       title: next ? 'Change the global candle source?' : 'Stop managing the candle source?',
       message: next
@@ -473,7 +689,7 @@ export class EACandleSourcePanelComponent implements OnInit {
   protected askOverride(symbol: string, current: string, sel: HTMLSelectElement): void {
     const next = sel.value;
     if (next === current) return;
-    this.pending.set({
+    this.ask({
       body: { symbol, instanceId: next },
       title: `Change the ${symbol} candle source?`,
       message:
@@ -487,7 +703,7 @@ export class EACandleSourcePanelComponent implements OnInit {
 
   protected askRemoveOverride(symbol: string): void {
     const global = this.data()?.globalInstanceId ?? null;
-    this.pending.set({
+    this.ask({
       body: { symbol, instanceId: '' },
       title: `Remove the ${symbol} override?`,
       message: `${symbol} falls back to the global default: ${this.labelFor(global)}.`,
@@ -500,7 +716,7 @@ export class EACandleSourcePanelComponent implements OnInit {
     const symbol = this.newSymbol.trim().toUpperCase();
     const instanceId = this.newInstanceId;
     if (!symbol || !instanceId) return;
-    this.pending.set({
+    this.ask({
       body: { symbol, instanceId },
       title: `Add a ${symbol} candle-source override?`,
       message:
@@ -517,53 +733,49 @@ export class EACandleSourcePanelComponent implements OnInit {
 
   protected confirmPending(): void {
     const p = this.pending();
-    if (!p) return;
-    this.apply(
-      p.body,
-      p.successMsg,
-      () => {
-        p.onOk?.();
-        this.pending.set(null);
-      },
-      () => {
-        p.revert?.();
-        this.pending.set(null);
-      },
-    );
+    if (!p || this.forceError() !== null) return;
+    this.apply(designationBody(p.body, this.force(), this.forceReason()), p.successMsg, () => {
+      p.onOk?.();
+      this.pending.set(null);
+    });
   }
 
   protected cancelPending(): void {
     if (this.saving()) return;
     this.pending()?.revert?.();
     this.pending.set(null);
+    this.refusal.set(null);
   }
 
+  /**
+   * A refusal (the pre-flight's `-11`, a validator 400, a 403) stays in the confirmation with the engine's words, so
+   * the operator can wait, force it with a reason, or cancel (which puts the control back).
+   */
   private apply(
-    body: { symbol?: string; instanceId: string },
+    body: { symbol?: string; instanceId: string; force?: boolean; reason?: string },
     successMsg: string,
     onOk?: () => void,
-    onFail?: () => void,
   ): void {
     this.saving.set(true);
+    this.refusal.set(null);
     this.admin
       .setCandleSource(body)
       .pipe(
         finalize(() => this.saving.set(false)),
         catchError((err) => {
-          this.notify.error(err?.error?.message ?? 'Save failed.');
-          onFail?.();
+          this.refusal.set(refusalText(err, 'Save failed.'));
           return of(null);
         }),
       )
       .subscribe((res) => {
         if (res === null) return;
         if (res.status) {
-          this.notify.success(successMsg);
+          this.notify.success(res.message || successMsg);
           onOk?.();
           this.load();
+          this.loadHistory();
         } else {
-          this.notify.error(res.message ?? 'Save failed.');
-          onFail?.();
+          this.refusal.set(res.message || 'The engine refused the change.');
         }
       });
   }

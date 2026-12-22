@@ -239,12 +239,7 @@ export type PositionDirection = 'Long' | 'Short';
 export type TradeDirection = 'Buy' | 'Sell';
 
 export type TradeSignalStatus =
-  | 'Pending'
-  | 'Approved'
-  | 'Executed'
-  | 'Rejected'
-  | 'Expired'
-  | 'Cancelled';
+  'Pending' | 'Approved' | 'Executed' | 'Rejected' | 'Expired' | 'Cancelled';
 
 export type StrategyType =
   | 'MovingAverageCrossover'
@@ -338,12 +333,7 @@ export type StrategyStatus = 'Active' | 'Paused' | 'Backtesting' | 'Stopped';
  */
 /** A promotion gate's outcome in a structured row (engine contract C2, 2026-11-07); sent as its name. */
 export type PromotionGateOutcomeName =
-  | 'Pass'
-  | 'Fail'
-  | 'Skipped'
-  | 'NotMeasurable'
-  | 'Bypassed'
-  | 'Observe';
+  'Pass' | 'Fail' | 'Skipped' | 'NotMeasurable' | 'Bypassed' | 'Observe';
 
 /**
  * One gate's structured verdict (engine contract C2): `value comparator threshold` is what passing
@@ -425,12 +415,7 @@ export interface StrategyApprovalJobDto {
  * transition is operator-driven; hunt-script-created strategies land in `Draft`.
  */
 export type StrategyLifecycleStage =
-  | 'Draft'
-  | 'PaperTrading'
-  | 'BacktestQualified'
-  | 'ShadowLive'
-  | 'Approved'
-  | 'Active';
+  'Draft' | 'PaperTrading' | 'BacktestQualified' | 'ShadowLive' | 'Approved' | 'Active';
 
 export type Timeframe = 'M1' | 'M5' | 'M15' | 'H1' | 'H4' | 'D1';
 
@@ -440,21 +425,12 @@ export type MLModelStatus = 'Training' | 'Candidate' | 'Active' | 'Superseded' |
 export type RunStatus = 'Queued' | 'Running' | 'Completed' | 'Failed' | 'Cancelled';
 
 export type TriggerType =
-  | 'Scheduled'
-  | 'Manual'
-  | 'AutoDegrading'
-  | 'AutoDeferred'
-  | 'SymbolicCatalogueShift';
+  'Scheduled' | 'Manual' | 'AutoDegrading' | 'AutoDeferred' | 'SymbolicCatalogueShift';
 
 export type TradingSession = 'London' | 'NewYork' | 'Asian' | 'LondonNYOverlap';
 
 export type MarketRegime =
-  | 'Trending'
-  | 'Ranging'
-  | 'HighVolatility'
-  | 'LowVolatility'
-  | 'Crisis'
-  | 'Breakout';
+  'Trending' | 'Ranging' | 'HighVolatility' | 'LowVolatility' | 'Crisis' | 'Breakout';
 
 export type AlertType =
   | 'PriceLevel'
@@ -497,12 +473,7 @@ export type TrailingStopType = 'FixedPips' | 'ATR' | 'Percentage';
 export type RecoveryMode = 'Normal' | 'Reduced' | 'Halted';
 
 export type OptimizationRunStatus =
-  | 'Queued'
-  | 'Running'
-  | 'Completed'
-  | 'Failed'
-  | 'Approved'
-  | 'Rejected';
+  'Queued' | 'Running' | 'Completed' | 'Failed' | 'Approved' | 'Rejected';
 
 export type ConfigDataType = 'String' | 'Int' | 'Decimal' | 'Bool' | 'Json';
 
@@ -511,11 +482,7 @@ export type ScaleType = 'ScaleIn' | 'ScaleOut';
 export type ScaleOrderStatus = 'Pending' | 'Triggered' | 'Filled' | 'Cancelled';
 
 export type ShadowEvaluationStatus =
-  | 'Running'
-  | 'Completed'
-  | 'Promoted'
-  | 'Rejected'
-  | 'Processing';
+  'Running' | 'Completed' | 'Promoted' | 'Rejected' | 'Processing';
 
 export type EconomicImpact = 'Low' | 'Medium' | 'High';
 
@@ -837,6 +804,18 @@ export interface RiskProfileDto {
   maxOpenPositions: number;
   maxDailyTrades: number;
   maxRiskPerTradePct: number;
+  /**
+   * "No limit" readings (engine 2026-12-16, `RiskProfileLimits`): a percentage limit of 100 or more means no limit and
+   * is evaluated as 100. The raw values above stay as stored. Absent on older engines.
+   */
+  maxDailyDrawdownNoLimit?: boolean;
+  maxTotalDrawdownNoLimit?: boolean;
+  maxRiskPerTradeNoLimit?: boolean;
+  /**
+   * Why Tier 2 refuses every account on this profile (one line per bad limit; the engine also raises the
+   * `risk-profile-invalid:{id}` alert), or empty when the profile is usable. Absent on older engines.
+   */
+  limitProblems?: string[];
   maxSymbolExposurePct: number;
   isDefault: boolean;
   recoveryLotSizeMultiplier: number;
@@ -2140,12 +2119,7 @@ export type EAStateMachineState =
   | string;
 
 export type EASafetyStopCategory =
-  | 'NONE'
-  | 'INFRA'
-  | 'DAILY_RESET'
-  | 'CAS_EXHAUSTION'
-  | 'COMPLIANCE'
-  | string;
+  'NONE' | 'INFRA' | 'DAILY_RESET' | 'CAS_EXHAUSTION' | 'COMPLIANCE' | string;
 
 /** Rich-state envelope the EA pushes with each heartbeat (engine persists as jsonb). */
 export interface EAStatePayload {
@@ -2440,6 +2414,13 @@ export interface CandleStreamSource {
 export interface SetCandleStreamSourceRequest {
   symbol?: string | null;
   instanceId?: string | null;
+  /**
+   * Designate even though the engine's pre-flight finds no live-eligible ticks from the instance (or its data program)
+   * for the symbol(s) it takes over (engine 2026-12-16). Requires `reason`; both are audited.
+   */
+  force?: boolean;
+  /** Why the pre-flight is overridden: required with `force`, 10–500 characters. */
+  reason?: string | null;
 }
 
 /** Returned by GET /admin/ea/{instanceId} — single-instance detail incl. state envelope. */
@@ -3211,11 +3192,7 @@ export interface DefaultsCalibrationDto {
 // ============================================================
 
 export type MLSignalAbTestStatus =
-  | 'Running'
-  | 'Completed'
-  | 'ChampionWon'
-  | 'ChallengerWon'
-  | 'Inconclusive';
+  'Running' | 'Completed' | 'ChampionWon' | 'ChallengerWon' | 'Inconclusive';
 
 export interface MLSignalAbTestResultDto {
   id: number;
@@ -3520,11 +3497,7 @@ export type LlmProposalStatus =
 export type PromotionReviewRecommendation = 'Confirm' | 'Caution' | 'SkipRecommend';
 
 export type PromotionReviewOutcome =
-  | 'Completed'
-  | 'Truncated'
-  | 'GenerationFailed'
-  | 'SkippedOutOfBand'
-  | 'SkippedDisabled';
+  'Completed' | 'Truncated' | 'GenerationFailed' | 'SkippedOutOfBand' | 'SkippedDisabled';
 
 export interface PromotionReviewSnapshotDto {
   id: number;
@@ -4404,8 +4377,7 @@ export interface AnalysisMonitorDto {
   /** The step the script last reported. */
   /** Steps to fire, in one line (monitors board only). */
   progress?:
-    | import('@shared/components/watch-checklist/watch-checklist.types').RecWatchProgressDto
-    | null;
+    import('@shared/components/watch-checklist/watch-checklist.types').RecWatchProgressDto | null;
   scriptStep?: number | null;
   /** First moment the script said ready (in shadow mode: when the watch would have fired). */
   scriptReadyAtUtc?: string | null;

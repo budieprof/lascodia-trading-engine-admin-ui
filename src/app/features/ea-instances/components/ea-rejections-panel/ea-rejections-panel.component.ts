@@ -12,6 +12,7 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { map, of } from 'rxjs';
+import { subStageNote } from '@features/signal-rejections/sub-stage';
 
 import { SignalRejectionsService } from '@core/services/signal-rejections.service';
 import { NotificationService } from '@core/notifications/notification.service';
@@ -246,7 +247,18 @@ const STAGE_OPTIONS: ReadonlyArray<{ value: StageFilter; label: string }> = [
                   <td>
                     <span class="stage-pill" [attr.data-stage]="row.stage">{{ row.stage }}</span>
                   </td>
-                  <td class="mono substage">{{ row.subStage }}</td>
+                  <td class="mono substage">
+                    {{ row.subStage }}
+                    @if (ssNote(row.subStage, row.metadataJson); as n) {
+                      <span
+                        class="ss-note"
+                        [class.bad]="n.tone === 'bad'"
+                        [title]="n.detail"
+                        data-testid="ss-note"
+                        >{{ n.label }}</span
+                      >
+                    }
+                  </td>
                   <td class="reason" [title]="row.reason">{{ row.reason }}</td>
                 </tr>
                 @if (expanded() === row.id) {
@@ -277,8 +289,8 @@ const STAGE_OPTIONS: ReadonlyArray<{ value: StageFilter; label: string }> = [
       @if (totalItemCount() > pageSize() || currentPage() > 1) {
         <nav class="pager-bar" aria-label="Rejection log pagination">
           <div class="pager-info">
-            Showing <strong>{{ rangeStart() }}</strong
-            >–<strong>{{ rangeEnd() }}</strong> of <strong>{{ totalItemCount() }}</strong> events
+            Showing <strong>{{ rangeStart() }}</strong>–<strong>{{ rangeEnd() }}</strong> of
+            <strong>{{ totalItemCount() }}</strong> events
           </div>
           <div class="pager-size">
             <label for="rejPageSize">Rows</label>
@@ -333,6 +345,23 @@ const STAGE_OPTIONS: ReadonlyArray<{ value: StageFilter; label: string }> = [
   `,
   styles: [
     `
+      .ss-note {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 0 6px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 16px;
+        white-space: nowrap;
+        background: rgba(255, 149, 0, 0.14);
+        color: var(--tone-amber);
+      }
+      .ss-note.bad {
+        background: rgba(255, 59, 48, 0.12);
+        color: var(--tone-red);
+      }
+
       .panel {
         background: var(--bg-secondary);
         border: 1px solid var(--border);
@@ -743,6 +772,8 @@ const STAGE_OPTIONS: ReadonlyArray<{ value: StageFilter; label: string }> = [
   ],
 })
 export class EARejectionsPanelComponent {
+  /** Retry / give-up sub-stages (EA 8.47.318+) are labelled, not shown as plain rejections. */
+  protected readonly ssNote = subStageNote;
   // Intentionally non-required: createPolledResource invokes the fetcher
   // synchronously inside its field-initializer, which would otherwise
   // hit Angular's NG0950 ("required input not yet available") because

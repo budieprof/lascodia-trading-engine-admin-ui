@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   fallbackMarker,
+  lastDataText,
+  rowStatus,
+  staleSeriesText,
   fmtAgo,
   fmtMs,
   fmtOffset,
@@ -103,6 +106,55 @@ describe('feed health logic', () => {
     expect(fallbackMarker({ onFallback: true, fallbackSourceId: null })?.serving).toBe(false);
     expect(summaryText({ ok: 3, slow: 0, stale: 1, closed: 0, idle: 0, onFallback: 1 })).toBe(
       '3 ok · 1 stale · 1 on fallback',
+    );
+  });
+
+  it('shows stale-skipped symbols as their own neutral state, last (engine 2026-12-16)', () => {
+    const base = {
+      reason: null,
+      marketOpen: true,
+      expected: false,
+      excluded: false,
+      lastReceivedUtc: null,
+      secondsSinceLast: null,
+      instanceId: null,
+      sources: 0,
+      cadenceSamples: 0,
+      cadenceP50Ms: null,
+      cadenceP95Ms: null,
+      cadenceMaxMs: null,
+      delayP50Ms: null,
+      delayP95Ms: null,
+      delayMaxMs: null,
+    };
+    const skipped = {
+      ...base,
+      symbol: 'AUDNZD',
+      status: 'idle' as const,
+      staleSkipped: true,
+      lastDataUtc: '2026-06-03T10:00:00',
+    };
+    const idle = { ...base, symbol: 'ZARJPY', status: 'idle' as const };
+    const live = { ...base, symbol: 'USDNGN', status: 'ok' as const, staleSeries: ['H4', 'D1'] };
+    expect(sortRows([skipped, idle, live]).map((r) => r.symbol)).toEqual([
+      'USDNGN',
+      'ZARJPY',
+      'AUDNZD',
+    ]);
+    expect(rowStatus(skipped)).toEqual({
+      label: 'Stale, skipped',
+      tone: 'skip',
+      key: 'stale-skipped',
+    });
+    expect(rowStatus(idle)).toEqual({ label: 'Idle', tone: '', key: 'idle' });
+    expect(rowStatus({ ...idle, status: 'stale' }).tone).toBe('bad');
+    expect(lastDataText(skipped)).toBe('last data 2026-06-03');
+    expect(lastDataText(idle)).toBeNull();
+    expect(staleSeriesText(live)).toBe('H4, D1 skipped (stale)');
+    expect(staleSeriesText(skipped)).toBeNull();
+    // The engine counts skipped symbols as idle too: the summary names them once.
+    expect(summaryText({ ok: 20, slow: 0, stale: 0, closed: 0, idle: 15, staleSkipped: 14 })).toBe(
+      '20 ok · 1 idle · 14 stale, skipped',
     );
   });
 });
