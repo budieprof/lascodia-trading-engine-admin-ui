@@ -74,6 +74,8 @@ const ANALYST: readonly PermissionKey[] = [
   P.StudioShare,
   P.StudioPropose,
   P.StudioImport,
+  // Research Intelligence (plan §17.2): analysts read the organisation's research memory, freshness and agent activity.
+  P.IntelRead,
 ];
 
 const OPERATOR: readonly PermissionKey[] = [
@@ -156,6 +158,13 @@ const ADMIN: readonly PermissionKey[] = [
   P.PropPayoutsApprove,
   // Research Studio governance (W8): research manager — data-use consent, dataset rights, quarantine review.
   P.StudioManage,
+  // Research Intelligence (plan §17.2: Owner/Admin get every intel.* key): optional review, the standing policy and
+  // mandates, the kill switches and tool catalogue, and trial registration.
+  P.IntelRead,
+  P.IntelReview,
+  P.IntelMandate,
+  P.IntelAdmin,
+  P.IntelRegister,
 ];
 
 const EA: readonly PermissionKey[] = [

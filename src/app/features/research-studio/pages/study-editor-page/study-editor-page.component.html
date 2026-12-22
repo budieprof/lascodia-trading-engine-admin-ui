@@ -2776,6 +2776,15 @@
             (open)="openActivity($event)"
           />
         </section>
+        <!-- Research Intelligence: what the research memory records about this study (intel.read only). -->
+        @if (id()) {
+          <app-ri-entry
+            [key]="'study:' + id()"
+            title="Questions about this study"
+            linkKind="Study"
+            [linkId]="id()"
+          />
+        }
       }
     }
   </div>

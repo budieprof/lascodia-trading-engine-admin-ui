@@ -506,6 +506,37 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `:id` is a route MATCHER (positive integer only); anything else under `/research-studio` is the Studio not-found page
   (no engine call). `rs-ops.scss` rows let items shrink (a select with a long option made a 939 px row at 720 px).
 
+- **Research Intelligence (engine module RI; plan `docs/research-intelligence-implementation-plan.md` §8/§10, area doc
+  `docs/claude/research-intelligence.md`; contracts FINAL at engine `feat/ri` 404f9067b — A1, A2, A3, B1, C).**
+  `features/research-studio/intelligence/` (`/research-studio/intelligence/*`, sidebar "Research Intelligence"; route
+  `intel.read` on top of `studio.read`, Admin `intel.admin`; writes gated in the pages: `intel.review` optional finding /
+  import / question overrides, `intel.mandate` policy, mandates, programmes, stop a run, deployment overrides, `intel.admin`
+  kill switches and tools). ZERO-TOUCH: the research flow never waits for a person — every view is for an optional observer
+  and every action is an optional override or a kill switch; say so, never present one as required. DTOs (exact engine
+  shapes, enum NAMES as strings) in `types/ri.types.ts` + `types/ri-deploy.types.ts` (wave C); calls in
+  `services/ri-api.service.ts` (`RiGovernanceApiService` A3, `RiExposureApiService` A1, `RiMemoryApiService` A2 incl.
+  `dependents`, `RiAgentsApiService` B1 incl. `proposals/list?source=agent` and `director/forecast-history`) and
+  `services/ri-deploy-api.service.ts` (wave C incl. `handoffs?strategyId=`); decisions in `model/ri-logic.ts` (+
+  `ri-briefing` / `ri-mandates` / `ri-agents` / `ri-memory` / `ri-programme-watch`) with specs — `policyProblems`,
+  `narrowProblems`, `extendProblems`, `policyDiff` MIRROR the engine's `ResearchMandateLifecycle` and
+  `UpdateResearchPolicyCommandValidator`; keep them in step. Realtime: `researchIntelligenceActivity` and
+  `researchFreshnessChanged` (REALTIME_EVENTS) are tickles — `RiActivityService` (provided by the area shell) maps an event
+  kind to the views it concerns (`viewsOf`), drops redeliveries by id, polls 10 s while the hub is down (60 s safety poll
+  live, none while hidden) and catches every view up on reconnect. Every read goes through `panel-state` (a 404 / `-14` is
+  not-found like anywhere else — every route is served; there is no "not available yet" path any more). Untrusted text:
+  anything fenced `<<<UNTRUSTED:nonce>>>` and every piece of agent output (decisions, narratives, goals, briefing
+  narrative, agent proposal reasons, extracted import records) renders through `app-ri-transcript` (boxed, labelled, text
+  only). Consequential writes: reason dialog (`app-rs-reason-dialog`) and, for revoke / policy change / pause / invalidate /
+  issue / narrow / extend / halt / retire, a typed word (`app-ri-typed-confirm`); `-409` reloads, `-202-approval` is
+  pending; wave C overrides take a reason of 10–1000. Programmes carry event watches (`ri-watches-editor`; edit sends them
+  only when changed — null = unchanged). Dependencies = `GET dependents?kind&id&maxDepth` (transitive, access-filtered).
+  Entry points: `app-ri-entry` (identity-key search + links) on the study editor's Activity tab (`study:{id}`), backtest
+  detail (`backtest:{id}`), and `app-ri-strategy-provenance` on a strategy whose `generationSource` is
+  `ResearchIntelligence` (or 10): its handoff (`GET handoffs?strategyId=`, `-14` = research did not create it) with
+  accountability, plus `strategy:{id}` and evidence-backtest research. Shared RI components used OUTSIDE the area must use
+  inline styles (host specs do not resolve `styleUrls`). E2E: `e2e/research-intelligence.spec.ts` (mocked engine; fixtures
+  `intelligence/testing/ri-fixtures*.ts`).
+
 ## Verifying in a browser
 
 A green `ng build` only proves it typechecks. `.claude/skills/browser-verify` drives the app with

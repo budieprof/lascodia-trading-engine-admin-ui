@@ -365,6 +365,56 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'intel.admin',
+    category: 'Research Intelligence',
+    description:
+      'Research intelligence kill switches and settings: pause and resume all research agents of the organisation (platform-wide from House), enable or disable individual agent tools, and the freshness-enforcement settings.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'intel.mandate',
+    category: 'Research Intelligence',
+    description:
+      "Change the organisation's standing research policy (budgets, ceilings, maximum autonomy level) and issue, narrow, extend, pause, resume and revoke research mandates and programmes, and stop agent runs. The Director agent holds it only to act within the policy; policy changes are refused for every agent identity.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'intel.read',
+    category: 'Research Intelligence',
+    description:
+      "Read the organisation's research intelligence: research memory (questions, findings, links), history freshness and exposure, briefings, mandates, programmes, agent runs, steps and actions, and research performance.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'intel.register',
+    category: 'Research Intelligence',
+    description:
+      'Register research trials before running them and declare their exposure of market history (external agents such as the Codex driver and the Python client). Unregistered runs are recorded as unregistered exposure and cannot back a finding.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'intel.review',
+    category: 'Research Intelligence',
+    description:
+      'Optional human review of autonomous research: dispute a finding, annotate it, override a disposition or correct an imported record. The research flow never waits for it.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'llm.keys.manage',
     category: 'LLM usage and providers',
     description:
@@ -1240,6 +1290,11 @@ export const Permission = {
   IamSessionsManage: 'iam.sessions.manage',
   IamSsoManage: 'iam.sso.manage',
   IamTokensCreate: 'iam.tokens.create',
+  IntelAdmin: 'intel.admin',
+  IntelMandate: 'intel.mandate',
+  IntelRead: 'intel.read',
+  IntelRegister: 'intel.register',
+  IntelReview: 'intel.review',
   LlmKeysManage: 'llm.keys.manage',
   LlmUsageRead: 'llm.usage.read',
   LlmbacktestCancel: 'llmbacktest.cancel',

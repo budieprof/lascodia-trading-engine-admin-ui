@@ -208,6 +208,7 @@ import type { GraphOpen } from '../../model/study-graph';
 import { StudioFoldPipe, StudioRPipe, StudioUtcPipe } from '../../components/studio-pipes';
 import { formatUtc } from '../../model/studio-format';
 import { admissionNoticeText } from '../../model/models-logic';
+import { RiEntryComponent } from '../../intelligence/components/ri-entry/ri-entry.component';
 
 export type Tab =
   | 'features'
@@ -335,6 +336,7 @@ function positiveIdOrNull(v: string | null): number | null {
     ModalA11yDirective,
     StudioFoldPipe,
     StudioRPipe,
+    RiEntryComponent,
   ],
   providers: [StudyActivityService],
   templateUrl: './study-editor-page.component.html',

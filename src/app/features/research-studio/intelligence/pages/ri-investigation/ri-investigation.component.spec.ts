@@ -1,0 +1,127 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+
+import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
+import { resolveJitResources } from '@shared/testing/jit-resources';
+
+import { RiInvestigationPageComponent } from './ri-investigation.component';
+import { RI_URL, ok, refused, riInvestigationDetail, settle } from '../../testing/ri-fixtures';
+
+const URL = `${RI_URL}/investigations/21`;
+
+describe('RiInvestigationPageComponent', () => {
+  beforeAll(async () => resolveJitResources());
+  let fixture: ComponentFixture<RiInvestigationPageComponent>;
+  let http: HttpTestingController;
+  let el: HTMLElement;
+
+  function setup(id = '21'): void {
+    TestBed.configureTestingModule({
+      imports: [RiInvestigationPageComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideAuthWithPermissions('intel.read'),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id })) } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(RiInvestigationPageComponent);
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+  }
+  async function render(): Promise<void> {
+    await settle();
+    fixture.detectChanges();
+  }
+  const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+
+  afterEach(() => {
+    http?.verify();
+    fixture?.destroy();
+    TestBed.resetTestingModule();
+  });
+
+  it('shows the investigation, deliverables as untrusted agent output, and the Critic disagreement', async () => {
+    setup();
+    expect(q('rs-panel-loading')).not.toBeNull();
+    http.expectOne(URL).flush(
+      ok(
+        riInvestigationDetail({
+          forecasts: [
+            {
+              id: 1,
+              investigationId: 21,
+              forecastComputeSeconds: 600,
+              forecastLlmTokens: 50_000,
+              forecastExposureBuckets: 2,
+              forecastDecisionChangeProbability: 0.3,
+              decisionValue: 0.4,
+              exploration: false,
+              rank: 1,
+              actualComputeSeconds: null,
+              actualLlmTokens: null,
+              actualExposureBuckets: null,
+              decisionChanged: null,
+              computeLogError: null,
+              decisionBrier: null,
+              createdAtUtc: '2026-12-16T00:00:00Z',
+              scoredAtUtc: null,
+            },
+          ],
+        }),
+      ),
+    );
+    await render();
+    expect(q('ri-investigation-stage')!.textContent).toContain('Analysing');
+    const hrefs = [...q('ri-investigation-links')!.querySelectorAll('a')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(hrefs).toContain('/research-studio/intelligence/questions/41');
+    expect(hrefs).toContain('/research-studio/intelligence/agents/77');
+    expect(
+      q('ri-investigation-deliverable-1')!.querySelector('[data-testid="ri-untrusted"]'),
+    ).not.toBeNull();
+    expect(q('ri-investigation-agreement-8')!.textContent).toContain('Disagrees');
+    expect(q('ri-investigation-critiques')!.textContent).toContain('blocking');
+    expect(q('ri-investigation-forecasts')!.textContent).toContain('not scored yet');
+    expect(q('ri-investigation-confirmations')!.textContent).toContain('Requested');
+  });
+
+  it('not found / not visible is its own state', async () => {
+    setup();
+    http
+      .expectOne(URL)
+      .flush(refused('Investigation not found', '-14'), { status: 404, statusText: 'Not Found' });
+    await render();
+    expect(q('rs-panel-notFound')).not.toBeNull();
+  });
+
+  it('a plain 404 is the ordinary not-found state, never "not available yet"', async () => {
+    setup();
+    http.expectOne(URL).flush(null, { status: 404, statusText: 'Not Found' });
+    await render();
+    expect(q('rs-panel-notFound')).not.toBeNull();
+    expect(q('ri-pending')).toBeNull();
+  });
+
+  it('forbidden is its own state', async () => {
+    setup();
+    http.expectOne(URL).flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });
+    await render();
+    expect(q('rs-panel-forbidden')).not.toBeNull();
+  });
+
+  it('an invalid id never calls the engine', async () => {
+    setup('abc');
+    await render();
+    expect(q('rs-panel-notFound')).not.toBeNull();
+  });
+});

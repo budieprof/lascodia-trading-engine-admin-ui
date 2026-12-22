@@ -1,0 +1,195 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+
+import { resolveJitResources } from '@shared/testing/jit-resources';
+
+import { RiMandateDetailPageComponent } from './ri-mandate-detail.component';
+import {
+  RI_URL,
+  ok,
+  paged,
+  refused,
+  riAction,
+  riMandate,
+  riPolicy,
+  riRun,
+  typeInto,
+} from '../../testing/ri-fixtures';
+import { bootAt, type Harnessed } from '../../testing/ri-fixtures-f2';
+
+const ROUTES = [{ path: 'ri/mandates/:id', component: RiMandateDetailPageComponent }];
+
+describe('RiMandateDetailPageComponent', () => {
+  beforeAll(async () => resolveJitResources());
+  let h: Harnessed;
+
+  afterEach(() => {
+    h?.http.verify();
+    TestBed.resetTestingModule();
+  });
+
+  const path = (url: string) => url.replace(RI_URL, '').split('?')[0];
+  function flushReads(mandate: ReturnType<typeof riMandate> | object = riMandate()): void {
+    for (const r of h.http.match(() => true)) {
+      const p = path(r.request.url);
+      if (p === '/mandates/12') r.flush(mandate);
+      else if (p === '/policy') r.flush(ok(riPolicy()));
+      else if (p === '/agent-runs/list') r.flush(ok(paged([riRun()])));
+      else if (p === '/agent-actions/list')
+        r.flush(
+          ok(
+            paged([
+              riAction(),
+              riAction({ id: 3002, decision: 'RefusedBudget', reason: 'budget exhausted' }),
+            ]),
+          ),
+        );
+      else throw new Error(`unexpected ${r.request.url}`);
+    }
+  }
+
+  async function boot(...perms: string[]): Promise<void> {
+    h = await bootAt(ROUTES, '/ri/mandates/12', perms);
+  }
+
+  it('shows loading, then the mandate, budgets, runs and gateway decisions; agent rationale is untrusted', async () => {
+    await boot('intel.read');
+    expect(h.q('rs-panel-loading')).not.toBeNull();
+    flushReads(ok(riMandate()));
+    await h.render();
+    expect(h.q('ri-mandate-detail')!.textContent).toContain('Compression beyond momentum');
+    expect(h.q('ri-mandate-issuer')!.textContent).toContain('agent');
+    expect(h.q('ri-untrusted')).not.toBeNull();
+    expect(h.q('ri-budget-computeSeconds')!.textContent).toContain('88 %');
+    expect(h.q('ri-mandate-runs')!.textContent).toContain('#77');
+    expect(h.q('ri-mandate-action-rows')!.textContent).toContain('Refused — budget');
+    // Without intel.mandate no controls.
+    expect(h.q('ri-mandate-pause')).toBeNull();
+  });
+
+  it('not found and forbidden are their own states', async () => {
+    await boot('intel.read');
+    flushReads(refused('Mandate not found', '-14'));
+    await h.render();
+    expect(h.q('rs-panel-notFound')).not.toBeNull();
+    TestBed.resetTestingModule();
+    await boot('intel.read');
+    for (const r of h.http.match(() => true))
+      r.flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });
+    await h.render();
+    expect(h.q('rs-panel-forbidden')).not.toBeNull();
+  });
+
+  it('narrowing refuses a raise; the typed word gates the send', async () => {
+    await boot('intel.read', 'intel.mandate');
+    flushReads(ok(riMandate()));
+    await h.render();
+    h.q('ri-mandate-narrow-open')!.click();
+    await h.render();
+    typeInto(h.q('ri-mandate-form-trials'), '80');
+    await h.render();
+    expect(h.q('ri-mandate-problems')!.textContent).toContain(
+      'Narrowing cannot raise the trial budget',
+    );
+    typeInto(h.q('ri-typed-confirm'), 'NARROW');
+    await h.render();
+    expect((h.q('ri-mandate-edit-send') as HTMLButtonElement).disabled).toBe(true);
+    typeInto(h.q('ri-mandate-form-trials'), '20');
+    await h.render();
+    expect(h.q('ri-mandate-problems')).toBeNull();
+    expect((h.q('ri-mandate-edit-send') as HTMLButtonElement).disabled).toBe(false);
+    h.q('ri-mandate-edit-send')!.click();
+    await h.render();
+    h.button('Narrow')!.click();
+    await h.render();
+    const put = h.http.expectOne(`${RI_URL}/mandates/12`);
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body.mode).toBe('narrow');
+    expect(put.request.body.expectedVersion).toBe(4);
+    expect(put.request.body.spec.budgetTrials).toBe(20);
+    put.flush(
+      ok(
+        riMandate({ budget: { ...riMandate().budget, trials: 20 }, version: 5 }),
+        'Mandate narrowed.',
+      ),
+    );
+    await h.render();
+    for (const r of h.http.match(() => true)) r.flush(ok(paged([])));
+    await h.render();
+    expect(h.q('ri-mandate-notice')!.textContent).toContain('Mandate narrowed.');
+    expect(h.q('ri-mandate-edit')).toBeNull();
+  });
+
+  it('a version conflict reloads the mandate and says so', async () => {
+    await boot('intel.read', 'intel.mandate');
+    const soon = new Date(Date.now() + 10 * 86_400_000).toISOString();
+    flushReads(ok(riMandate({ expiresAtUtc: soon })));
+    await h.render();
+    h.q('ri-mandate-extend-open')!.click();
+    await h.render();
+    typeInto(h.q('ri-typed-confirm'), 'EXTEND');
+    await h.render();
+    h.q('ri-mandate-edit-send')!.click();
+    await h.render();
+    h.button('Extend')!.click();
+    await h.render();
+    h.http
+      .expectOne(`${RI_URL}/mandates/12`)
+      .flush(refused('The mandate changed since it was read (version conflict).', '-409'));
+    await h.render();
+    flushReads(ok(riMandate({ version: 6 })));
+    await h.render();
+    expect(h.q('ri-mandate-notice')!.textContent).toContain('changed since this page loaded');
+  });
+
+  it('revoking needs a reason AND the typed word REVOKE', async () => {
+    await boot('intel.read', 'intel.mandate');
+    flushReads(ok(riMandate()));
+    await h.render();
+    h.q('ri-mandate-revoke')!.click();
+    await h.render();
+    typeInto(h.q('rs-reason'), 'Superseded by a sharper question');
+    await h.render();
+    const confirm = h.q('rs-reason-confirm') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    typeInto(h.q('ri-typed-confirm'), 'REVOKE');
+    await h.render();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    await h.render();
+    const post = h.http.expectOne(`${RI_URL}/mandates/12/revoke`);
+    expect(post.request.body).toEqual({
+      expectedVersion: 4,
+      reason: 'Superseded by a sharper question',
+    });
+    post.flush(ok(riMandate({ status: 'Revoked', version: 5 })));
+    await h.render();
+    for (const r of h.http.match(() => true)) r.flush(ok(paged([])));
+    await h.render();
+    expect(h.q('ri-mandate-status')!.textContent).toContain('Revoked');
+    expect(h.q('ri-mandate-terminal')!.textContent).toContain('revoked');
+    expect(h.q('ri-mandate-pause')).toBeNull();
+  });
+
+  it('a paused mandate offers resume; an approval-pending answer is not a failure', async () => {
+    await boot('intel.read', 'intel.mandate');
+    flushReads(ok(riMandate({ status: 'Paused' })));
+    await h.render();
+    expect(h.q('ri-mandate-pause')).toBeNull();
+    h.q('ri-mandate-resume')!.click();
+    await h.render();
+    typeInto(h.q('rs-reason'), 'Maintenance finished');
+    await h.render();
+    (h.q('rs-reason-confirm') as HTMLButtonElement).click();
+    await h.render();
+    h.http.expectOne(`${RI_URL}/mandates/12/resume`).flush({
+      data: null,
+      status: false,
+      message: 'Waiting for a second approver.',
+      responseCode: '-202-approval',
+    });
+    await h.render();
+    expect(h.q('ri-mandate-notice')!.textContent).toContain('second approver');
+    expect(h.q('rs-reason-dialog')).toBeNull();
+  });
+});

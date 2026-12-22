@@ -33,6 +33,7 @@ import {
   tabApplicability,
   type DetailTab,
 } from './strategy-tab-context.logic';
+import { RiStrategyProvenanceComponent } from '@features/research-studio/intelligence/components/ri-strategy-provenance/ri-strategy-provenance.component';
 
 /**
  * Fills a strategy-detail tab that would otherwise be one line on a blank screen. It says whether the tab
@@ -51,6 +52,7 @@ import {
     FeatureStateComponent,
     FactTilesComponent,
     StrategyActivityContextComponent,
+    RiStrategyProvenanceComponent,
   ],
   template: `
     @if (!applicability().applies) {
@@ -191,6 +193,12 @@ import {
               </div>
             }
           </dl>
+          <!-- Research Intelligence handoff provenance (renders only for GenerationSource = ResearchIntelligence). -->
+          <app-ri-strategy-provenance
+            [generationSource]="f.origin.generationSource"
+            [strategyId]="strategy().id"
+            [backtestId]="strategy().lastPromotionGateBacktestRunId ?? null"
+          />
         } @else {
           <p class="muted">
             Created {{ day(strategy().createdAt) }} · {{ strategy().strategyType }}.
