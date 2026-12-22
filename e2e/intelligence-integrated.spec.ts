@@ -132,6 +132,8 @@ test('event streams: with the hub refused both panes say so and keep up by polli
 test('deep links: RI-8 and PI views open directly, link across, and survive back/forward in one session', async ({
   page,
 }) => {
+  // By design six full deep-link loads plus history moves in one session: slow, not flaky (every wait is on a condition).
+  test.slow();
   await signIn(page);
   const { ri, pi } = await both(page);
   await go(page, `${RI}/descriptors/31`);

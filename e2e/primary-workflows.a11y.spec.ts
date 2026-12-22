@@ -137,11 +137,15 @@ function apiReads(page: Page): string[] {
  * the key the refusing rule needs named, NOTHING of the page rendered and no engine read beyond the ones the console
  * shell makes for the refusal page opened on its own — and the refusal page itself is axe-clean.
  */
+/** The console shell's reads per role, measured once per worker on the bare refusal page (the shell + nothing). */
+const shellReads = new Map<string, readonly string[]>();
+
 async function expectRefused(
   page: Page,
   path: string,
   me: AccessSubject,
   readsDuringRefusal: readonly string[],
+  role: string,
 ): Promise<void> {
   const refusal = page.getByTestId('no-access-page');
   await expect(refusal.getByRole('heading', { name: NO_ACCESS })).toBeVisible();
@@ -164,15 +168,20 @@ async function expectRefused(
   expect(await axeViolations(page)).toEqual([]);
 
   // No protected read: every engine call of the refused load is one the console shell also makes when the refusal page
-  // is opened directly (the shell and the refusal, no page behind it).
-  const refusedReads = [...readsDuringRefusal]; // snapshot before the baseline load adds to it
-  const shell = apiReads(page);
-  await page.goto(
-    `/no-access?from=${encodeURIComponent(path)}&need=${encodeURIComponent(keys.join(','))}&reason=permission`,
-    { waitUntil: 'commit' },
-  );
-  await settled(page);
-  await expect(refusal.getByRole('heading', { name: NO_ACCESS })).toBeVisible();
+  // is opened directly (the shell and the refusal, no page behind it) — measured once per role and worker.
+  const refusedReads = [...readsDuringRefusal]; // snapshot before any baseline load adds to it
+  let shell = shellReads.get(role);
+  if (!shell) {
+    const seen = apiReads(page);
+    await page.goto(
+      `/no-access?from=${encodeURIComponent(path)}&need=${encodeURIComponent(keys.join(','))}&reason=permission`,
+      { waitUntil: 'commit' },
+    );
+    await settled(page);
+    await expect(refusal.getByRole('heading', { name: NO_ACCESS })).toBeVisible();
+    shell = [...seen];
+    shellReads.set(role, shell);
+  }
   const extra = [...new Set(refusedReads)].filter((r) => !shell.includes(r));
   expect(extra, `${path}: reads beyond the shell's`).toEqual([]);
 }
@@ -466,7 +475,7 @@ for (const [role, who] of Object.entries(ROLES)) {
             return;
           }
           // Refused by the route guard: the "no access" page, the URL kept, nothing of the page.
-          await expectRefused(page, wf.path, me, reads);
+          await expectRefused(page, wf.path, me, reads, role);
           return;
         }
         expect(new URL(page.url()).pathname).toBe(wf.path);
@@ -505,7 +514,7 @@ for (const [role, who] of Object.entries(ROLES)) {
       if (operator) {
         expect(new URL(page.url()).pathname).toBe(editor);
         await expect(page.getByTestId('no-access-page')).toHaveCount(0);
-      } else await expectRefused(page, editor, subject(who), reads);
+      } else await expectRefused(page, editor, subject(who), reads, role);
     });
   });
 }
