@@ -24,6 +24,9 @@
   // white, 5.7:1 on --bg-secondary, 5.1:1 on --bg-tertiary, and white text on it is 6.2:1. Dark keeps #ff9f0a (8.3:1 on
   // --bg-secondary, 6.8:1 on --bg-tertiary).
   --warning: #8f5300;
+  // The label ON a --loss fill (danger buttons): white on #c00013 is 6.5:1. Dark theme below: black on #ff453a (6.2:1) —
+  // white there is only 3.4:1 and failed WCAG AA.
+  --loss-contrast: #ffffff;
 
   // Status text tones — readable ON a 12% tint of the same hue. The light values were hard-coded
   // in status-badge and read at ~2.2-3:1 on the dark theme; dark overrides below.
@@ -153,6 +156,7 @@
   --profit: #30d158;
   --loss: #ff453a;
   --warning: #ff9f0a;
+  --loss-contrast: #000000;
 
   // Accent
   --accent: #0a84ff;

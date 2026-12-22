@@ -218,7 +218,7 @@ let nextId = 0;
       }
       .btn-danger {
         background: var(--loss);
-        color: #fff;
+        color: var(--loss-contrast, #fff);
       }
     `,
   ],
