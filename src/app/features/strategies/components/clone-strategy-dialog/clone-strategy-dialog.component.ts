@@ -70,7 +70,7 @@ const ENGINE_TIMEFRAMES: readonly Timeframe[] = ['M1', 'M5', 'M15', 'H1', 'H4', 
                 maxlength="100"
                 [ngModel]="name()"
                 (ngModelChange)="name.set($event)"
-                [placeholder]="(s.name ?? 'Strategy') + ' (copy)'"
+                [placeholder]="defaultCloneName(s.name)"
               />
             </label>
             <div class="row">
@@ -281,13 +281,18 @@ export class CloneStrategyDialogComponent {
   readonly pairs = signal<CurrencyPairDto[]>([]);
   private pairsLoaded = false;
 
+  /** The engine reserves the `Auto-` prefix for generated strategies (engine fix/generation-ledger), so a clone's default name drops it. */
+  protected defaultCloneName(name: string | null | undefined): string {
+    return cloneDefaultName(name);
+  }
+
   private readonly reset = effect(() => {
     const s = this.strategy();
     untracked(() => {
       this.error.set(null);
       this.busy.set(false);
       if (!s) return;
-      this.name.set(`${s.name ?? 'Strategy'} (copy)`);
+      this.name.set(this.defaultCloneName(s.name));
       this.symbol.set(s.symbol ?? '');
       this.timeframe.set(s.timeframe);
       this.loadPairs();
@@ -366,4 +371,10 @@ export class CloneStrategyDialogComponent {
         },
       });
   }
+}
+
+/** A clone's default name: the source name without the engine-reserved `Auto-` prefix, plus " (copy)". */
+export function cloneDefaultName(name: string | null | undefined): string {
+  const base = (name ?? '').replace(/^\s*auto-/i, '').trim();
+  return `${base || 'Strategy'} (copy)`;
 }
