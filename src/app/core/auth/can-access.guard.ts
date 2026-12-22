@@ -1,11 +1,12 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, RedirectCommand, Router } from '@angular/router';
+import { CanActivateChildFn, CanActivateFn, RedirectCommand, Router } from '@angular/router';
 
 import { AuthService } from './auth.service';
 import type { PermissionKey } from './permissions.generated';
 import {
   ROUTE_ACCESS,
   landingFor,
+  rulesFor,
   satisfies,
   type AccessPath,
   type AccessSubject,
@@ -33,12 +34,15 @@ export function noAccessParams(
   return { from: url, need: r.anyOf.join(','), reason: refusalReason(r, who) };
 }
 
-function guard(r: RouteRule): CanActivateFn {
+function guard(
+  r: RouteRule | ((url: string, who: AccessSubject) => RouteRule | null),
+): CanActivateFn {
   return (_route, state) => {
     const auth = inject(AuthService);
     const router = inject(Router);
     const who = auth.accessSubject();
-    if (satisfies(r, who)) return true;
+    const refused = typeof r === 'function' ? r(state.url, who) : satisfies(r, who) ? null : r;
+    if (!refused) return true;
 
     // Not signed in: the layout's authGuard sends the person to the login page (with the return URL) and its
     // redirect takes priority over this child guard's; answer the landing as before so nothing changes there.
@@ -50,7 +54,9 @@ function guard(r: RouteRule): CanActivateFn {
     // sees which permission the page needs and who normally holds it. The address bar shows the page they asked for
     // (`browserUrl`), so a reload after a grant simply opens it, and Back leaves as from any page.
     return new RedirectCommand(
-      router.createUrlTree([NO_ACCESS_PATH], { queryParams: noAccessParams(r, who, state.url) }),
+      router.createUrlTree([NO_ACCESS_PATH], {
+        queryParams: noAccessParams(refused, who, state.url),
+      }),
       { browserUrl: state.url },
     );
   };
@@ -75,3 +81,19 @@ export function canAccess(...anyOf: PermissionKey[]): CanActivateFn {
 export function canAccessPath(path: AccessPath): CanActivateFn {
   return guard(ROUTE_ACCESS[path]);
 }
+
+/** The first rule of the route table the person fails for `url` (null = they may open it); fails closed for no rule. */
+export function refusedRuleFor(url: string, who: AccessSubject): RouteRule | null {
+  const rules = rulesFor(url);
+  if (!rules.length) return { anyOf: [] };
+  return rules.find((x) => !satisfies(x, who)) ?? null;
+}
+
+/**
+ * Route guard from the route table for the URL being opened — every rule on its path, a `standalone` rule replacing its
+ * parents' (`rulesFor`). For an area whose children do not all need the parent's key: `/research-studio/*` needs
+ * `studio.read` except `/research-studio/intelligence/*`, which needs only `intel.read` (the engine's key). Use it as
+ * BOTH `canActivate` and `canActivateChild` so moving between children re-checks (a parent's `canActivate` runs once).
+ */
+export const canAccessUrl: CanActivateFn = guard(refusedRuleFor);
+export const canAccessUrlChild: CanActivateChildFn = (route, state) => canAccessUrl(route, state);

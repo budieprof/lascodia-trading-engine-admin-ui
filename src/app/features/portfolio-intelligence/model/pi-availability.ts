@@ -1,6 +1,7 @@
 /**
- * "Not available yet" vs "not found" (PI-2 comparisons, plan §9). Until an engine build serves the comparison routes,
- * ASP.NET answers a PLAIN 404 — no `ResponseData` envelope, no `responseCode`. A served route that cannot find a row
+ * "Not available yet" vs "not found" (PI-2 comparisons, plan §9). Every PI route is served by current engines (feat/ri:
+ * PI-1…PI-4 and admin pause / resume); this stays for a mixed-version rollout, where an OLDER engine build without a
+ * route answers a PLAIN 404 — no `ResponseData` envelope, no `responseCode`. A served route that cannot find a row
  * answers the engine's envelope with `-14`. The two must never look alike: the first is an informative "not yet
  * available in this engine" state that re-probes and becomes the real view on its own once the route serves; the second
  * is the Studio's not-found state. Pure: specs drive it.

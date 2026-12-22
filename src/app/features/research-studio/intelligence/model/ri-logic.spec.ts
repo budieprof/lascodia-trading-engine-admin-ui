@@ -634,13 +634,32 @@ describe('realtime', () => {
     ]);
     expect(viewsOf({ kind: 'benchmark.completed', subjectType: 'benchmarkRun' })).toEqual([
       'judgment',
+      'design',
     ]);
-    expect(viewsOf({ kind: 'descriptor.written', subjectType: 'descriptor' })).toEqual([
-      'judgment',
+    // RI-9 kinds (ri-pi-api-recheck §4): the design & critique view, not every view.
+    expect(viewsOf({ kind: 'design.recorded', subjectType: 'design' })).toEqual([
+      'design',
+      'briefing',
     ]);
+    expect(viewsOf({ kind: 'critic.passRecorded', subjectType: 'investigation' })).toEqual([
+      'design',
+      'briefing',
+    ]);
+    expect(viewsOf({ kind: 'critic.resolved', subjectType: 'investigation' })).toContain('design');
+    expect(viewsOf({ kind: 'critique.raised', subjectType: 'investigation' })).toContain('design');
+    expect(viewsOf({ kind: 'paused.tenant', subjectType: 'switch' })).toContain('admin');
+    expect(viewsOf({ kind: 'resumed.tenant', subjectType: 'switch' })).toContain('admin');
+    expect(viewsOf({ kind: 'tool.disabled', subjectType: 'tool' })).toContain('agents');
+    expect(viewsOf({ kind: 'loop.tick', subjectType: 'loop' })).toContain('admin');
+    expect(viewsOf({ kind: 'trigger.detected', subjectType: 'trigger' })).toContain('briefing');
+    expect(viewsOf({ kind: 'forecast.settled', subjectType: 'forecast' })).toContain('performance');
+    // Kinds the engine never emits (descriptor.*, exposure.*) have no case of their own: they re-read everything.
+    expect(viewsOf({ kind: 'descriptor.written', subjectType: 'descriptor' })).toHaveLength(12);
+    expect(viewsOf({ kind: 'exposure.recorded', subjectType: 'exposure' })).toHaveLength(12);
     // The sealing event is neutral (no id, no text): visibility may have changed anywhere, so everything re-reads.
     const all = viewsOf({ kind: 'evaluation.sealingChanged', subjectType: 'evaluation' });
-    expect(all).toHaveLength(11);
+    expect(all).toHaveLength(12);
+    expect(all).toContain('design');
     expect(all).toContain('findings');
     expect(all).toContain('judgment');
   });

@@ -29,6 +29,7 @@ const ALL_VIEWS: RiView[] = [
   'imports',
   'admin',
   'judgment',
+  'design',
 ];
 
 /** One refresh request: the views it concerns and why (`push` = a realtime event, `poll` = the safety poll, …). */
@@ -40,8 +41,11 @@ export interface RiTickle {
 
 /**
  * Keeps every Research Intelligence view current (plan §8 realtime; the Studio W7 pattern). The engine pushes
- * `researchIntelligenceActivity` (agent run/step state, mandates, switches, autonomy … — a tickle with ids and the
- * engine's summary only) and `researchFreshnessChanged` (buckets that changed state). Neither carries rows: each page
+ * `researchIntelligenceActivity` (agent run/step state, mandates, switches, autonomy, the loop's investigations, Critic
+ * passes and designs … — a tickle with ids and the engine's summary only) and `researchFreshnessChanged` (buckets that
+ * changed state) to the organisation's `intel.read` holders only (engine F-3: hub group `tenant:{id}:perm:intel.read`,
+ * joined at connection time; loop and memory events go to their question's audience — a sealed one is never pushed, a
+ * private study's only to its readers). Neither carries rows: each page
  * re-reads what it shows when a tickle concerns it. While the hub is down the area polls (10 s; 60 s safety poll while
  * live; nothing while the tab is hidden), and on reconnect / tab return every view catches up at once — a missed push only
  * delays a view. Duplicate pushes (the relay is at-least-once with deterministic ids) are dropped by event id.

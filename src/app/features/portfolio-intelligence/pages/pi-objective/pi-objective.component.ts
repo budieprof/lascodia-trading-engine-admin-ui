@@ -34,6 +34,10 @@ import {
   typedMatches,
   utc,
 } from '../../model/pi-logic';
+import {
+  PiRulesEditorComponent,
+  type RulesNotice,
+} from '../../components/pi-rules-editor/pi-rules-editor.component';
 import { PiAccountContext } from '../../services/pi-account-context';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiApiService } from '../../services/pi-api.service';
@@ -66,7 +70,8 @@ const CONSTRAINT_LABELS: [keyof ObjectiveHardConstraints, string, string][] = [
  * are derived, never asked for), every stored version, and the account's rule set with its history (a missing rule makes
  * a compliance claim incomplete — FR-P11). A person holding `portfolio.manage` may write the next objective version:
  * optional, validated in place by the engine's own rules (mirrored), shown as a diff, confirmed with a reason AND the
- * typed word; a stale version (`-409`) reloads, a `-202-approval` is pending, never a failure.
+ * typed word; a stale version (`-409`) reloads, a `-202-approval` is pending, never a failure. The same person may write
+ * the next RULE-SET version (`PUT accounts/{id}/rules`, `app-pi-rules-editor`) on the same terms.
  */
 @Component({
   selector: 'app-pi-objective',
@@ -78,6 +83,7 @@ const CONSTRAINT_LABELS: [keyof ObjectiveHardConstraints, string, string][] = [
     RefreshButtonComponent,
     ReasonDialogComponent,
     TypedConfirmComponent,
+    PiRulesEditorComponent,
   ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
   template: `
@@ -497,6 +503,13 @@ const CONSTRAINT_LABELS: [keyof ObjectiveHardConstraints, string, string][] = [
         @for (n of r.current.rules.notes; track $index) {
           <p class="muted small">{{ n }}</p>
         }
+        @if (canManage && accountId() !== null) {
+          <app-pi-rules-editor
+            [accountId]="accountId()!"
+            [current]="r.current"
+            (done)="rulesDone($event)"
+          />
+        }
         @if (r.history.length) {
           <div
             class="tbl-wrap"
@@ -567,6 +580,7 @@ export class PiObjectivePageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly canManage = this.auth.hasPermission(Permission.PortfolioManage);
+  readonly accountId = computed(() => this.ctx.accountId());
   readonly constraints = CONSTRAINT_LABELS;
   readonly levels = LEVELS;
   readonly actions = ACTIONS;
@@ -654,6 +668,12 @@ export class PiObjectivePageComponent implements OnInit {
         done();
       },
     });
+  }
+
+  /** The rule-set editor wrote, sent for approval or met a stale version: show its notice and re-read. */
+  rulesDone(n: RulesNotice): void {
+    this.notice.set(n);
+    this.load(n.tone === 'ok');
   }
 
   constraint(o: AccountObjectiveView, key: keyof ObjectiveHardConstraints, unit: string): string {

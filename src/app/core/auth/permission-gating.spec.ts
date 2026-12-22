@@ -58,6 +58,20 @@ describe('route table', () => {
     expect(canSee('/positions/deltas', who([Permission.AccessOperator]))).toBe(false);
   });
 
+  it('a standalone rule replaces its parents’ (Research Intelligence needs intel.read, not also studio.read)', () => {
+    expect(rulesFor('/research-studio/intelligence/findings')).toEqual([
+      ROUTE_ACCESS['research-studio/intelligence'],
+    ]);
+    expect(rulesFor('/research-studio/intelligence/admin')).toEqual([
+      ROUTE_ACCESS['research-studio/intelligence'],
+      ROUTE_ACCESS['research-studio/intelligence/admin'],
+    ]);
+    expect(canSee('/research-studio/intelligence/findings', who([Permission.IntelRead]))).toBe(
+      true,
+    );
+    expect(canSee('/research-studio/bindings', who([Permission.IntelRead]))).toBe(false);
+  });
+
   it('refuses unknown pages and people without permissions', () => {
     expect(canSee('/no-such-page', who(Object.values(Permission)))).toBe(false);
     expect(canSee('/orders', who([]))).toBe(false);

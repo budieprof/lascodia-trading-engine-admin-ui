@@ -3,7 +3,7 @@ import { LayoutComponent } from './layout/layout.component';
 import { LoginComponent } from '@core/auth/login/login.component';
 import { anonymousOnlyGuard } from '@core/auth/anonymous-only.guard';
 import { authGuard } from '@core/auth/auth.guard';
-import { canAccessPath } from '@core/auth/can-access.guard';
+import { canAccessPath, canAccessUrl, canAccessUrlChild } from '@core/auth/can-access.guard';
 import { mustChangePasswordGuard } from '@core/auth/must-change-password.guard';
 import { devModeOrFeatureFlag } from '@core/feature-flags/feature-flag.guard';
 
@@ -352,7 +352,9 @@ export const routes: Routes = [
       },
       {
         path: 'research-studio',
-        canActivate: [canAccessPath('research-studio')],
+        // By URL: Research Intelligence below it needs intel.read only (a standalone rule), the rest studio.read.
+        canActivate: [canAccessUrl],
+        canActivateChild: [canAccessUrlChild],
         data: { breadcrumb: 'Research Studio' },
         loadChildren: () =>
           import('@features/research-studio/research-studio.routes').then(

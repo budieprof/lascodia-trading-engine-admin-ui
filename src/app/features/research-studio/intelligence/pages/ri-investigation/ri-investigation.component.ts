@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { merge } from 'rxjs';
 
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 
@@ -20,6 +21,7 @@ import {
   failureState,
   type PanelState,
 } from '../../../model/panel-state';
+import { RiInvestigationInspectorComponent } from '../../components/ri-investigation-inspector/ri-investigation-inspector.component';
 import { RiTranscriptComponent } from '../../components/ri-transcript/ri-transcript.component';
 import { forecastRow, humanize, jsonLines } from '../../model/ri-briefing';
 import {
@@ -37,7 +39,8 @@ import type { ResearchInvestigationDetail } from '../../types/ri.types';
  * One investigation (engine wave B1 `GET investigations/{id}`): what the loop is deciding, its stop rule and smallest
  * test, the agents' deliverables (agent output, untrusted), the Critic's objections — a disagreement with the evidence
  * rules is shown, never hidden —, the Director's forecasts against what happened, the triggers that started it and any
- * confirmation request it raised. Read only: the loop never waits for an observer.
+ * confirmation request it raised; the RI-9 inspector (roadmap R1: alternatives, spend, unresolved objections, next
+ * decision and the blind-then-challenge Critic passes). Read only: the loop never waits for an observer.
  */
 @Component({
   selector: 'app-ri-investigation',
@@ -49,6 +52,7 @@ import type { ResearchInvestigationDetail } from '../../types/ri.types';
     RefreshButtonComponent,
     PanelStateComponent,
     RiTranscriptComponent,
+    RiInvestigationInspectorComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
@@ -131,6 +135,8 @@ import type { ResearchInvestigationDetail } from '../../types/ri.types';
           <dd>{{ i.updatedAtUtc | date: 'd MMM y, HH:mm' }}</dd>
         </dl>
       </section>
+
+      <app-ri-investigation-inspector [detail]="d" />
 
       <section class="panel" aria-labelledby="ri-inv-del">
         <h3 id="ri-inv-del">Deliverables</h3>
@@ -359,9 +365,12 @@ export class RiInvestigationPageComponent implements OnInit {
     });
     this.destroyRef.onDestroy(() => sub.unsubscribe());
     if (this.activity) {
-      const t = this.activity.changes('agents').subscribe(() => {
-        if (!this.loading()) this.load(true);
-      });
+      // Agent runs, and the loop's investigation / critique / design / Critic kinds (the RI-9 inspector re-reads with it).
+      const t = merge(this.activity.changes('agents'), this.activity.changes('design')).subscribe(
+        () => {
+          if (!this.loading()) this.load(true);
+        },
+      );
       this.destroyRef.onDestroy(() => t.unsubscribe());
     }
   }

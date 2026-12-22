@@ -137,9 +137,10 @@ export class PiApiService {
   }
 
   /**
-   * PROVISIONAL (engine pause / resume, not landed yet): pause or resume the organisation's Portfolio Intelligence work
-   * (`scope: 'global'` = platform-wide, House only). Answers the status DTO. Until the engine serves the route it
-   * answers a plain 404, which the admin page words as "not available yet".
+   * Pause or resume the organisation's Portfolio Intelligence work (engine `POST admin/pause|resume`, `portfolio.admin`;
+   * `scope: 'global'` = platform-wide, House only; pushed as `admin.paused` / `admin.resumed`). Answers the status DTO.
+   * An OLDER engine build without the routes answers a plain 404 (mixed-version rollout), which the admin page words as
+   * "not available yet" rather than an error.
    */
   setPause(
     pause: boolean,
@@ -151,8 +152,8 @@ export class PiApiService {
 
 /**
  * PI-2 "Compare" (engine `PortfolioComparisonsController`, feat/ri 7e32901e7, PI-2 final): queue a comparison (portfolio.manage)
- * and read comparisons, their divergences and attribution (portfolio.read). Until an engine serves these routes they
- * answer a plain 404 with no envelope — `model/pi-availability.ts` reads that as "not available yet", never as an error.
+ * and read comparisons, their divergences and attribution (portfolio.read). An older engine build without these routes
+ * answers a plain 404 with no envelope — `model/pi-availability.ts` reads that as "not available yet", never as an error.
  */
 @Injectable({ providedIn: 'root' })
 export class PiCompareApiService {

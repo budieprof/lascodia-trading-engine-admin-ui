@@ -4,8 +4,8 @@ import { canAccessPath } from '@core/auth/can-access.guard';
 
 /**
  * Research Intelligence (engine module RI) inside Research Studio: `/research-studio/intelligence/*`. The area needs
- * `intel.read` (route table `research-studio/intelligence`, on top of the Studio's `studio.read`); Admin needs
- * `intel.admin`. Writes inside each page are gated on their own keys (`intel.review`, `intel.mandate`, `intel.admin`).
+ * `intel.read` only — the engine's key (route table `research-studio/intelligence` is `standalone`: the Studio's
+ * `studio.read` is NOT also required, ri-pi-api-recheck §7); Sealing and Admin need `intel.admin`. Writes inside each page are gated on their own keys (`intel.review`, `intel.mandate`, `intel.admin`).
  * Static paths come before `:id` ones.
  */
 export const RI_ROUTES: Routes = [
@@ -174,6 +174,36 @@ export const RI_ROUTES: Routes = [
         loadComponent: () =>
           import('./pages/ri-benchmark-run/ri-benchmark-run.component').then(
             (m) => m.RiBenchmarkRunPageComponent,
+          ),
+      },
+      {
+        path: 'design',
+        data: { breadcrumb: 'Design & critique' },
+        loadComponent: () =>
+          import('./pages/ri-design/ri-design.component').then((m) => m.RiDesignPageComponent),
+      },
+      {
+        path: 'designs/:id',
+        data: { breadcrumb: 'Design record' },
+        loadComponent: () =>
+          import('./pages/ri-design-detail/ri-design-detail.component').then(
+            (m) => m.RiDesignDetailPageComponent,
+          ),
+      },
+      {
+        path: 'critic-passes/:id',
+        data: { breadcrumb: 'Critic pass' },
+        loadComponent: () =>
+          import('./pages/ri-critic-pass/ri-critic-pass.component').then(
+            (m) => m.RiCriticPassPageComponent,
+          ),
+      },
+      {
+        path: 'critic-resolutions/:id',
+        data: { breadcrumb: 'Critique resolution' },
+        loadComponent: () =>
+          import('./pages/ri-critic-resolution/ri-critic-resolution.component').then(
+            (m) => m.RiCriticResolutionPageComponent,
           ),
       },
       {

@@ -1067,7 +1067,8 @@ export type RiView =
   | 'deployment'
   | 'imports'
   | 'admin'
-  | 'judgment';
+  | 'judgment'
+  | 'design';
 
 /** Which views an activity event concerns (by its kind / subject type). Unknown kinds concern every view (safe). */
 export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>): RiView[] {
@@ -1084,8 +1085,12 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
     case 'run':
     case 'step':
     case 'identity':
+    case 'tool':
       return ['agents', 'admin', 'mandates'];
     case 'switch':
+    case 'paused':
+    case 'resumed':
+    case 'loop':
       return ['admin', 'agents', 'programmes'];
     case 'autonomy':
       return ['programmes', 'performance', 'deployment', 'admin'];
@@ -1097,13 +1102,19 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
       return ['findings', 'briefing'];
     case 'investigation':
     case 'critique':
+      return ['briefing', 'performance', 'findings', 'design'];
     case 'director':
+    case 'trigger':
+    case 'forecast':
       return ['briefing', 'performance', 'findings'];
+    case 'design':
+    case 'critic':
+      // RI-9 design records, blind / challenge Critic passes and critique resolutions (audience: as the question, F-1).
+      return ['design', 'briefing'];
     case 'import':
       return ['imports', 'judgment'];
     case 'benchmark':
-    case 'descriptor':
-      return ['judgment'];
+      return ['judgment', 'design'];
     case 'evaluation':
       // RI-8 sealing changed (a NEUTRAL event: no id, no text). Visibility may have changed anywhere: every view re-reads.
       return [
@@ -1118,11 +1129,11 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
         'imports',
         'admin',
         'judgment',
+        'design',
       ];
     case 'briefing':
       return ['briefing'];
     case 'freshness':
-    case 'exposure':
       return ['freshness'];
     case 'confirmation':
     case 'protocol':
@@ -1144,6 +1155,7 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
         'imports',
         'admin',
         'judgment',
+        'design',
       ];
   }
 }

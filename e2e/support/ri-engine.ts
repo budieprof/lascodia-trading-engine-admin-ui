@@ -48,6 +48,14 @@ import {
   riHandoff,
 } from '../../src/app/features/research-studio/intelligence/testing/ri-fixtures-c';
 import {
+  riBlindPass,
+  riChallengePass,
+  riDesign,
+  riDesignSuite,
+  riDesignSummary,
+  riResolution,
+} from '../../src/app/features/research-studio/intelligence/testing/ri-fixtures-design';
+import {
   riAgentProposal,
   riDependents,
   riForecastRecord,
@@ -313,7 +321,33 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
     if (path === '/director/forecast-history')
       return { json: ok(paged([riForecastRecord()], 1, 1, 50)) };
     if (path === '/handoffs' && query.get('strategyId')) return { json: ok(riHandoff()) };
+    // RI-9 design records, Critic passes, resolutions and the design / critic suites.
+    if (path === '/designs/list') return { json: ok(paged([riDesignSummary()])) };
+    m = /^\/designs\/(\d+)$/.exec(path);
+    if (m) return { json: ok(riDesign({ summary: riDesignSummary({ id: Number(m[1]) }) })) };
+    if (path === '/critic-passes/list') {
+      const want = query.get('pass');
+      const all = [riBlindPass(), riChallengePass()];
+      return { json: ok(paged(want ? all.filter((p) => p.pass === want) : all)) };
+    }
+    m = /^\/critic-passes\/(\d+)$/.exec(path);
+    if (m)
+      return {
+        json: ok(Number(m[1]) === 51 ? riBlindPass() : riChallengePass({ id: Number(m[1]) })),
+      };
+    if (path === '/critic-resolutions/list') return { json: ok(paged([riResolution()])) };
+    m = /^\/critic-resolutions\/(\d+)$/.exec(path);
+    if (m) return { json: ok(riResolution({ id: Number(m[1]) })) };
+    if (path === '/design-benchmark/suites')
+      return {
+        json: ok([
+          riDesignSuite(),
+          riDesignSuite({ suiteKey: 'critic', casesByKind: { Planted: 12 } }),
+        ]),
+      };
   }
+  if (method === 'POST' && path === '/design-benchmark/runs')
+    return { json: ok(901, 'Benchmark run queued.') };
   return undefined;
 }
 

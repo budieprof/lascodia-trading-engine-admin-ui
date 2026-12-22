@@ -8,6 +8,7 @@ import { RESEARCH_STUDIO_ROUTES } from '@features/research-studio/research-studi
 
 import { permissionsForLegacyRoles } from './legacy-role-permissions';
 import { PERMISSION_CATALOG } from './permissions.generated';
+import { refusedRuleFor } from './can-access.guard';
 import { canSee, type AccessSubject } from './route-access';
 
 /**
@@ -99,8 +100,42 @@ describe('permission sets (mirror of the engine’s DefaultRoles on feat/ri)', (
     expect(
       canSee('/research-studio/intelligence/sealing', who([...studio, 'intel.read', ...PORTFOLIO])),
     ).toBe(false);
-    // the RI area also needs the Studio's own read
-    expect(canSee('/research-studio/intelligence', who(['intel.read']))).toBe(false);
+    // ri-pi-api-recheck §7: the RI area needs the engine's key only (standalone rule) — intel.read without studio.read
+    // reaches every RI view, and still no other Studio page; admin pages still need intel.admin.
+    const intelOnly = who(['intel.read']);
+    for (const p of [
+      ...riPages,
+      '/research-studio/intelligence/design',
+      '/research-studio/intelligence/designs/3',
+    ])
+      expect(canSee(p, intelOnly), p).toBe(true);
+    expect(canSee('/research-studio', intelOnly)).toBe(false);
+    expect(canSee('/research-studio/12', intelOnly)).toBe(false);
+    expect(canSee('/research-studio/bindings', intelOnly)).toBe(false);
+    expect(canSee('/research-studio/intelligence/admin', intelOnly)).toBe(false);
+    expect(
+      canSee('/research-studio/intelligence/sealing', who(['intel.read', 'intel.admin'])),
+    ).toBe(true);
+    // studio.read alone opens the Studio but not RI
+    expect(canSee('/research-studio/intelligence', who(['studio.read']))).toBe(false);
+    expect(canSee('/research-studio', who(['studio.read']))).toBe(true);
+  });
+
+  it('the URL guard refuses with the first failing rule, and nothing for a page it may open', () => {
+    expect(
+      refusedRuleFor('/research-studio/intelligence/findings', who(['intel.read'])),
+    ).toBeNull();
+    expect(refusedRuleFor('/research-studio/12', who(['intel.read']))?.anyOf).toEqual([
+      'studio.read',
+    ]);
+    expect(
+      refusedRuleFor('/research-studio/intelligence/admin', who(['intel.read']))?.anyOf,
+    ).toEqual(['intel.admin']);
+    expect(refusedRuleFor('/research-studio/intelligence', who(['studio.read']))?.anyOf).toEqual([
+      'intel.read',
+    ]);
+    // fails closed for a page outside the table
+    expect(refusedRuleFor('/no-such-area', who(['intel.read']))).not.toBeNull();
   });
 });
 
@@ -118,9 +153,10 @@ describe('event streams', () => {
   it('each area maps its own kinds; the RI sealing event (neutral) refreshes every RI view', () => {
     expect(
       riViewsOf({ kind: 'evaluation.sealingChanged', subjectType: 'evaluation' }),
-    ).toHaveLength(11);
+    ).toHaveLength(12);
     expect(riViewsOf({ kind: 'benchmark.completed', subjectType: 'benchmarkRun' })).toEqual([
       'judgment',
+      'design',
     ]);
     const pi = piViewsOf({
       kind: 'comparison.completed',
@@ -145,6 +181,10 @@ describe('route trees (deep links)', () => {
       'benchmark',
       'benchmark/runs/:id',
       'sealing',
+      'design',
+      'designs/:id',
+      'critic-passes/:id',
+      'critic-resolutions/:id',
     ])
       expect(children, p).toContain(p);
     const sealing = RI_ROUTES[0].children!.find((c) => c.path === 'sealing')!;

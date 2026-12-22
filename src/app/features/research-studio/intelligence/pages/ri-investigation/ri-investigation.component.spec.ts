@@ -10,7 +10,23 @@ import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
 import { RiInvestigationPageComponent } from './ri-investigation.component';
-import { RI_URL, ok, refused, riInvestigationDetail, settle } from '../../testing/ri-fixtures';
+import {
+  RI_URL,
+  ok,
+  paged,
+  refused,
+  riInvestigationDetail,
+  settle,
+} from '../../testing/ri-fixtures';
+import {
+  riBlindPass,
+  riChallengePass,
+  riDesign,
+  riDesignSummary,
+  riResolution,
+} from '../../testing/ri-fixtures-design';
+
+const RI9 = /\/(designs|critic-passes|critic-resolutions)\//;
 
 const URL = `${RI_URL}/investigations/21`;
 
@@ -44,6 +60,8 @@ describe('RiInvestigationPageComponent', () => {
   const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 
   afterEach(() => {
+    // The RI-9 inspector reads designs, Critic passes and resolutions with every detail (asserted in its own test).
+    for (const r of http?.match((req) => RI9.test(req.url)) ?? []) r.flush(ok(paged([])));
     http?.verify();
     fixture?.destroy();
     TestBed.resetTestingModule();
@@ -93,6 +111,49 @@ describe('RiInvestigationPageComponent', () => {
     expect(q('ri-investigation-critiques')!.textContent).toContain('blocking');
     expect(q('ri-investigation-forecasts')!.textContent).toContain('not scored yet');
     expect(q('ri-investigation-confirmations')!.textContent).toContain('Requested');
+  });
+
+  it('embeds the RI-9 inspector: next decision, composed objection register, alternatives, spend, blind before challenge', async () => {
+    setup();
+    http.expectOne(URL).flush(ok(riInvestigationDetail()));
+    await render();
+    http
+      .expectOne(
+        (r) =>
+          r.urlWithParams.startsWith(`${RI_URL}/designs/list?`) &&
+          r.urlWithParams.includes('investigationId=21'),
+      )
+      .flush(ok(paged([riDesignSummary()])));
+    http
+      .expectOne(
+        (r) =>
+          r.urlWithParams.startsWith(`${RI_URL}/critic-passes/list?`) &&
+          r.urlWithParams.includes('investigationId=21'),
+      )
+      .flush(ok(paged([riChallengePass(), riBlindPass()])));
+    http
+      .expectOne(
+        (r) =>
+          r.urlWithParams.startsWith(`${RI_URL}/critic-resolutions/list?`) &&
+          r.urlWithParams.includes('investigationId=21'),
+      )
+      .flush(ok(paged([riResolution()])));
+    await render();
+    http.expectOne(`${RI_URL}/designs/3`).flush(ok(riDesign()));
+    await render();
+    expect(q('ri-insp-next')!.textContent).toContain('Design #3 is frozen');
+    expect(q('ri-insp-next')!.textContent).toContain('withheld');
+    expect(q('ri-insp-register')!.textContent).toContain('Composed by the console');
+    expect(q('ri-insp-register-critique-8')).not.toBeNull();
+    expect(q('ri-insp-register-resolution-61')).not.toBeNull();
+    expect(q('ri-insp-rivals')!.textContent).toContain('Volatility regime');
+    expect(q('ri-insp-outcomes')!.textContent).toContain('Adopt compression');
+    expect(q('ri-insp-design-estimate')!.textContent).toContain('600 s');
+    const iteration = q('ri-insp-iteration-1')!;
+    const order = [...iteration.querySelectorAll('[data-testid^="ri-pass-"]')]
+      .map((x) => x.getAttribute('data-testid'))
+      .filter((t) => /^ri-pass-\d+$/.test(t ?? ''));
+    expect(order).toEqual(['ri-pass-51', 'ri-pass-52']);
   });
 
   it('not found / not visible is its own state', async () => {

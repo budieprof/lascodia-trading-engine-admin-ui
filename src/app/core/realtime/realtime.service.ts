@@ -120,18 +120,20 @@ export const REALTIME_EVENTS = [
   //    rowsMatched, atUtc, summary }` when a reproduction run publishes its report. A tickle: the source run's and the
   //    reproduction run's pages re-read `runs/{id}/reproductions` (`services/reproduction-watch.service.ts`). ──
   'researchStudioReproduction',
-  // ── Research Intelligence (engine RI A1/A3, tenant audience). `researchIntelligenceActivity` `{ tenantId, dedupeKey,
-  //    eventId, kind (mandate.issued | run.started | switch.tenantPaused | autonomy.promoted | …), subjectType, subjectId,
-  //    summary, atUtc }` from the durable outbox (at least once, deterministic id) and `researchFreshnessChanged`
+  // ── Research Intelligence (engine RI A1/A3; audience: the organisation's intel.read holders — hub group
+  //    `tenant:{id}:perm:intel.read`, engine F-3 — and, for loop / memory events, their question's audience: sealed →
+  //    dropped, private study → its readers). `researchIntelligenceActivity` `{ tenantId, dedupeKey, eventId, kind
+  //    (mandate.issued | run.started | switch.tenantPaused | autonomy.promoted | design.recorded | critic.passRecorded |
+  //    …), subjectType, subjectId, summary, atUtc }` from the durable outbox (at least once, deterministic id) and `researchFreshnessChanged`
   //    `{ tenantId, source, changes[{ symbol, timeframe, periodStart, family, before, after, effectiveTrialCount }],
   //    totalChanges, truncated, atUtc }`. Tickles: `RiActivityService` re-reads the views they concern. ──
   'researchIntelligenceActivity',
   'researchFreshnessChanged',
-  // ── Portfolio Intelligence (engine PI-1/PI-2, final on feat/ri 7e32901e7; tenant audience). `portfolioIntelligenceActivity` — PI-1 history
-  //    `{ tenantId, dedupeKey, eventId, kind (objective.versioned | rules.versioned | member.changed | timeline.updated |
-  //    reconciliation.completed | costModel.changed |
-  //    stream.captureStarted), subjectType, subjectId, tradingAccountId, summary, atUtc }` and PI-2
-  //    comparisons `{ kind: comparison.queued|running|completed|deferred|refused|stale|failed, subjectType:
+  // ── Portfolio Intelligence (engine PI-1…PI-4; audience: the organisation's portfolio.read holders — hub group
+  //    `tenant:{id}:perm:portfolio.read`, engine F-3). `portfolioIntelligenceActivity` — PI-1 history `{ tenantId,
+  //    dedupeKey, eventId, kind (objective.versioned | rules.versioned | member.changed | timeline.updated |
+  //    reconciliation.completed | stream.captureStarted), subjectType, subjectId, tradingAccountId, summary, atUtc }` and
+  //    PI-2 comparisons `{ kind: comparison.queued|completed|deferred|refused|stale|failed, subjectType:
   //    'PortfolioComparison', subjectId, tradingAccountId, status, summary, atUtc }` (at least once, deterministic ids).
   //    Tickles: `PiActivityService` re-reads the views they concern. ──
   'portfolioIntelligenceActivity',

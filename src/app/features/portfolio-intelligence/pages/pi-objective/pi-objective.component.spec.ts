@@ -181,4 +181,15 @@ describe('PiObjectivePageComponent (FR-P01 objective, history, rule set)', () =>
     await s.render();
     expect(s.q('pi-objective-version')!.textContent).toContain('v4');
   });
+  it('the rule-set editor is offered only with portfolio.manage', async () => {
+    s = setupPi(PiObjectivePageComponent);
+    flushAll();
+    await s.render();
+    expect(s.q('pi-rules-edit')).toBeNull();
+    teardown(s);
+    s = setupPi(PiObjectivePageComponent, { permissions: ['portfolio.read', 'portfolio.manage'] });
+    flushAll();
+    await s.render();
+    expect(s.q('pi-rules-edit')).not.toBeNull();
+  });
 });

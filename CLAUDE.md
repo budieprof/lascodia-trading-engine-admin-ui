@@ -509,7 +509,8 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
 - **Research Intelligence (engine module RI; plan `docs/research-intelligence-implementation-plan.md` §8/§10, area doc
   `docs/claude/research-intelligence.md`; contracts FINAL at engine `feat/ri` 404f9067b — A1, A2, A3, B1, C).**
   `features/research-studio/intelligence/` (`/research-studio/intelligence/*`, sidebar "Research Intelligence"; route
-  `intel.read` on top of `studio.read`, Admin `intel.admin`; writes gated in the pages: `intel.review` optional finding /
+  `intel.read` ONLY — a `standalone` route rule, so `studio.read` is not also required (the engine's key; the
+  `research-studio` route guards by URL: `canAccessUrl` + `canAccessUrlChild`), Admin `intel.admin`; writes gated in the pages: `intel.review` optional finding /
   import / question overrides, `intel.mandate` policy, mandates, programmes, stop a run, deployment overrides, `intel.admin`
   kill switches and tools). ZERO-TOUCH: the research flow never waits for a person — every view is for an optional observer
   and every action is an optional override or a kill switch; say so, never present one as required. DTOs (exact engine
@@ -643,11 +644,36 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   before retrieval for everyone without intel.admin, so the console never derives a total, count, id or link from
   anything but the rows it was sent and never says how many it held back; as defence in depth a sealed row that reaches a
   viewer without intel.admin is dropped (`visibleToViewer`, `resultForViewer`) and a sealed detail reads exactly like
-  `-14`. The `evaluation.sealingChanged` push is neutral (no id, no text) and re-reads EVERY RI view; `benchmark.*` /
-  `descriptor.*` concern the new `judgment` view. Also wired for route coverage: `POST registrations` / `POST exposure`
+  `-14`. The `evaluation.sealingChanged` push is neutral (no id, no text) and re-reads EVERY RI view; `benchmark.*`
+  concerns the `judgment` and `design` views. Also wired for route coverage: `POST registrations` / `POST exposure`
   (`components/ri-ledger-writes`, on Freshness, `intel.register`; `?registration=` deep-links Freshness), `POST questions`
   (`components/ri-question-form`, on Findings, `intel.review`), `GET evals/cases` (Benchmark). E2E mock engine
   `e2e/support/ri-engine.ts` answers as the engine does for intel.admin (`admin: true`, default) or scrubbed (`false`).
+- **Research Intelligence RI-9 design & Critic (engine `ResearchIntelligenceDesignController`, feat/ri 40d239e87; I3
+  follow-ups, engine `docs/security/ri-pi-api-recheck.md` §7).** Tab "Design & critique" (`/design`: design records,
+  Critic passes, critique resolutions, design / critic suites, `?investigationId=`), details `designs/:id`,
+  `critic-passes/:id`, `critic-resolutions/:id`; all `intel.read` (the engine hides a sealed / private investigation's
+  records — a hidden detail is `-14`). Queuing a design / critic benchmark run (`POST design-benchmark/runs`) is
+  `intel.admin`, confirmed with the typed word RUN (real-model runs name a mandate). The BLIND pass 1 (reconstruction
+  without the recommendation) is always shown BEFORE the pass-2 challenge (`passPairs`; a challenge's page reads its
+  iteration's blind pass). A resolution shows its deterministic checks first, then the objections. The investigation page
+  embeds `components/ri-investigation-inspector` (roadmap R1): next decision, unresolved objections, alternatives
+  (competing explanations, latest design rivals and outcome → action), spend (Director forecast vs actual, design
+  estimate) and the Critic passes. The OBJECTION REGISTER is composed by the console (`registerEntries`: open blocking
+  critiques + a blocking latest resolution) because the engine serves no register route; it says so and cannot show
+  design plans with unresolved study / revision references. DTOs `types/ri-design.types.ts`, calls
+  `services/ri-design-api.service.ts`, decisions `model/ri-design.ts`, fixtures `testing/ri-fixtures-design.ts`, view
+  `design` (`design.*` / `critic.*` kinds). E2E `e2e/research-intelligence-design.spec.ts`.
+- **Realtime audiences (engine F-3).** RI pushes reach the organisation's `intel.read` holders (loop / memory events:
+  their question's audience — sealed dropped, private study → its readers); PI pushes reach `portfolio.read` holders.
+  The engine never emits `descriptor.*`, `exposure.*`, PI `costModel.changed` or `comparison.running`: no case for them
+  (an unknown kind re-reads every view).
+- **PI account rule set editor** (`components/pi-rules-editor`, on the objective page, `portfolio.manage`):
+  `PUT accounts/{id}/rules`, validation MIRRORS `AccountObjectiveService.ValidateRules` (`model/pi-rules.ts`), diff,
+  reason ≤ 500 + typed word RULES, `expectedVersion` = the version read (0 for a derived-only set); `-409` reloads,
+  `-202-approval` pending. An empty field is "not declared", never "no limit".
+- **400 field errors.** `loadErrorMessage` keeps a `ValidationProblemDetails`'s `errors` (`field: message; …`, `$.`
+  dropped; `validationErrors` for the list), so model-binding failures (engine O-1) show what was wrong, not "HTTP 400".
 - **One build, two panes (roadmap I1/I3).** RI and PI ship together: `core/auth/intelligence-integration.spec.ts` (both
   permission sets, both event streams, both route trees) and `e2e/intelligence-integrated.spec.ts` (both mocked engines at
   once: permission sets, hub-down polling per area, deep links across panes). Run the Studio, RI, PI and integrated

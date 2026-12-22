@@ -11,15 +11,22 @@ export interface RouteRule {
   readonly bffOnly?: boolean;
   /** Only for platform staff (`/bff/session` → `isPlatformStaff`). */
   readonly staffOnly?: boolean;
+  /**
+   * The page's own rule REPLACES its parents' instead of adding to them: the engine area under that prefix needs only
+   * this key (e.g. Research Intelligence lives under `/research-studio/` but needs `intel.read`, not `studio.read`).
+   * Its children add to it as usual. The parent route must then use {@link canAccessUrl}, not a fixed-path guard.
+   */
+  readonly standalone?: boolean;
 }
 
 const rule = (...anyOf: PermissionKey[]): RouteRule => ({ anyOf });
 const bff = (...anyOf: PermissionKey[]): RouteRule => ({ anyOf, bffOnly: true });
+const standalone = (...anyOf: PermissionKey[]): RouteRule => ({ anyOf, standalone: true });
 
 /**
  * Keyed by URL path without the leading slash. A nested path ADDS to its parents: `/positions/deltas`
  * needs what `positions` needs AND what `positions/deltas` needs — exactly what the router's nested
- * guards enforce.
+ * guards enforce. A `standalone` rule starts afresh: its parents' rules do not apply below it.
  *
  * Each key is the permission of the engine endpoint the page reads first (evidence:
  * `p0-authz-endpoint-map.csv`). Where the sidebar used to require a role ladder policy, that policy's
@@ -110,7 +117,9 @@ export const ROUTE_ACCESS = {
   'research-studio/usability': rule(P.StudioRead), // GET usability/sessions/{id}/report (marks: studio.edit)
   // Research Intelligence (engine module RI): GET research-intelligence/* reads need intel.read; writes are gated in the
   // pages (intel.review / intel.mandate / intel.admin). Admin reads GET research-intelligence/admin/status (intel.admin).
-  'research-studio/intelligence': rule(P.IntelRead),
+  // Standalone (ri-pi-api-recheck §7): the engine needs intel.read only, so the Studio's studio.read is NOT also asked
+  // for — a custom intel.read-only role reaches every RI view. The `research-studio` route guards by URL for this.
+  'research-studio/intelligence': standalone(P.IntelRead),
   'research-studio/intelligence/admin': rule(P.IntelAdmin),
   // RI-8 evaluation sealing: GET research-intelligence/sealing/list (intel.admin). Descriptors, related work and the
   // benchmark read intel.read (the area's own rule).
@@ -349,7 +358,9 @@ export function rulesFor(url: string, table: RouteTable = ROUTE_ACCESS): RouteRu
   for (let i = 1; i <= segments.length; i++) {
     const prefix = segments.slice(0, i).join('/');
     const r = table[prefix];
-    if (r) out.push(r);
+    if (!r) continue;
+    if (r.standalone) out.length = 0;
+    out.push(r);
   }
   return out;
 }

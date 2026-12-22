@@ -297,7 +297,9 @@ describe('realtime tickles', () => {
     expect(viewsOf({ kind: 'comparison.completed' })).toEqual(['comparisons']);
     expect(viewsOf({ kind: 'objective.versioned' })).toEqual(['objective']);
     expect(viewsOf({ kind: 'reconciliation.completed' })).toEqual(['reconciliation']);
-    expect(viewsOf({ kind: 'costModel.changed' })).toContain('costModel');
+    // The engine never emits `costModel.changed` (ri-pi-api-recheck §7): an unknown kind re-reads everything.
+    expect(viewsOf({ kind: 'costModel.changed' })).toContain('objective');
+    expect(viewsOf({ kind: 'member.changed' })).toContain('costModel');
     expect(viewsOf({ kind: 'admin.paused' })).toEqual(['admin']);
     expect(viewsOf({ kind: 'admin.resumed' })).toEqual(['admin']);
     expect(viewsOf({ kind: 'stream.captureStarted' })).toEqual([

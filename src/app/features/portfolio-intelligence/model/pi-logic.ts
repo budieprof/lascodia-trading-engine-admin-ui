@@ -673,8 +673,6 @@ export function viewsOf(e: PortfolioActivityEvent): PiView[] {
       return ['timeline', 'opportunities', 'admin'];
     case 'reconciliation.completed':
       return ['reconciliation'];
-    case 'costModel.changed':
-      return ['costModel', 'timeline'];
     case 'admin.paused':
     case 'admin.resumed':
       // The kill switch: the admin page re-reads its state (every view re-reads anyway on the next poll).

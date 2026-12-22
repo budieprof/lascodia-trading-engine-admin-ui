@@ -23,7 +23,8 @@ export interface DiscoveryTickle {
  * Keeps the discovery views current. The engine pushes SX-1 history (`discovery.budgetsAllotted|admitted|revisitRefused|
  * revisitWouldRefuse|reserved|dispatchRefused|ranked|settled|reopened|reportPublished`) on its own hub method
  * `smxDiscoveryActivity` (audience: members holding smx.read at push time); RI's `policy.changed` on
- * `researchIntelligenceActivity` moves the split. Both are tickles; each page re-reads. While the hub is
+ * `researchIntelligenceActivity` moves the split — that push reaches only `intel.read` holders (engine F-3), so a person
+ * with smx.read but not intel.read sees a split change on the safety poll instead. Both are tickles; each page re-reads. While the hub is
  * down the area polls (10 s; 60 s safety poll while live; nothing while hidden). Redeliveries are dropped by id.
  */
 @Injectable()
