@@ -12,6 +12,7 @@ import {
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
+import { subStageNote } from '@features/signal-rejections/sub-stage';
 
 import { SignalRejectionsService } from '@core/services/signal-rejections.service';
 import { OrdersService } from '@core/services/orders.service';
@@ -139,6 +140,15 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
                     </span>
                     <span class="stage" [attr.data-stage]="row.stage">{{ row.stage }}</span>
                     <span class="substage" [title]="row.subStage">{{ row.subStage }}</span>
+                    @if (ssNote(row.subStage, row.metadataJson); as n) {
+                      <span
+                        class="ss-note"
+                        [class.bad]="n.tone === 'bad'"
+                        [title]="n.detail"
+                        data-testid="ss-note"
+                        >{{ n.label }}</span
+                      >
+                    }
                     <span class="time" [title]="row.createdAt | date: 'medium'">
                       {{ row.createdAt | relativeTime }}
                     </span>
@@ -161,6 +171,23 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
   `,
   styles: [
     `
+      .ss-note {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 0 6px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 16px;
+        white-space: nowrap;
+        background: rgba(255, 149, 0, 0.14);
+        color: var(--tone-amber);
+      }
+      .ss-note.bad {
+        background: rgba(255, 59, 48, 0.12);
+        color: var(--tone-red);
+      }
+
       .panel {
         background: var(--bg-secondary);
         border: 1px solid var(--border);
@@ -394,6 +421,8 @@ import { RelativeTimePipe } from '@shared/pipes/relative-time.pipe';
   ],
 })
 export class AccountAttemptsComponent {
+  /** Retry / give-up sub-stages (EA 8.47.318+) are labelled, not shown as plain rejections. */
+  protected readonly ssNote = subStageNote;
   readonly signalId = input<number | null>(null);
   /**
    * Optional: the signal itself.  Supplies `orderId` (so the accepted
