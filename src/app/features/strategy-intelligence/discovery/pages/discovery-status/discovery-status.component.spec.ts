@@ -8,7 +8,13 @@ import {
   type PiSetup,
 } from '@features/portfolio-intelligence/testing/pi-testbed';
 
+import { Subject } from 'rxjs';
+
 import { DiscoveryStatusPageComponent } from './discovery-status.component';
+import {
+  DiscoveryActivityService,
+  type DiscoveryTickle,
+} from '../../services/discovery-activity.service';
 import { DQ_URL, dqBudgets, dqStatus } from '../../testing/discovery-fixtures';
 
 describe('DiscoveryStatusPageComponent', () => {
@@ -44,5 +50,25 @@ describe('DiscoveryStatusPageComponent', () => {
     expect(req.request.url).toContain('period=2026-12');
     expect(req.request.url).toContain('asOf=2026-11-15T00%3A00%3A00.000Z');
     req.flush(ok([dqBudgets()[1]]));
+  });
+
+  it('discovery.policy.changed (smxDiscoveryActivity, subjectType policy) re-reads the status and budgets', async () => {
+    const tickles = new Subject<DiscoveryTickle>();
+    s = setupPi(DiscoveryStatusPageComponent, {
+      permissions: ['smx.read'],
+      providers: [
+        { provide: DiscoveryActivityService, useValue: { changes: () => tickles.asObservable() } },
+      ],
+    });
+    s.http.expectOne(`${DQ_URL}/status`).flush(ok(dqStatus()));
+    s.http.expectOne(`${DQ_URL}/budgets`).flush(ok(dqBudgets()));
+    await s.render();
+    tickles.next({ cause: 'push', kind: 'discovery.policy.changed' });
+    await s.render();
+    s.http.expectOne(`${DQ_URL}/status`).flush(ok(dqStatus()));
+    s.http
+      .match((r) => r.url.startsWith(`${DQ_URL}/budgets`))
+      .forEach((r) => r.flush(ok(dqBudgets())));
+    await s.render();
   });
 });

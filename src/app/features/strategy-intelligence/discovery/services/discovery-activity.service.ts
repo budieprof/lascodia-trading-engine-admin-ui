@@ -6,7 +6,7 @@ import { Subject, type Observable, type Subscription, filter, pairwise, startWit
 import { RealtimeService } from '@core/realtime/realtime.service';
 import { type FeedMode, pollIntervalMs } from '@features/research-studio/model/activity';
 
-import { isDiscoveryKind, isPolicyChange } from '../model/discovery-logic';
+import { isDiscoveryKind } from '../model/discovery-logic';
 
 interface ActivityPush {
   id?: string;
@@ -21,10 +21,10 @@ export interface DiscoveryTickle {
 
 /**
  * Keeps the discovery views current. The engine pushes SX-1 history (`discovery.budgetsAllotted|admitted|revisitRefused|
- * revisitWouldRefuse|reserved|dispatchRefused|ranked|settled|reopened|reportPublished`) on its own hub method
- * `smxDiscoveryActivity` (audience: members holding smx.read at push time); RI's `policy.changed` on
- * `researchIntelligenceActivity` moves the split — that push reaches only `intel.read` holders (engine F-3), so a person
- * with smx.read but not intel.read sees a split change on the safety poll instead. Both are tickles; each page re-reads. While the hub is
+ * revisitWouldRefuse|reserved|dispatchRefused|ranked|settled|reopened|reportPublished|policy.changed`) on its own hub
+ * method `smxDiscoveryActivity` (audience: members holding smx.read at push time, fail closed). `discovery.policy.changed`
+ * (subjectType `policy`) is a change of the split or the totals; it re-reads the status view. RI's own `policy.changed`
+ * is not read here (it reaches intel.read holders only). Every push is a tickle; each page re-reads what it concerns. While the hub is
  * down the area polls (10 s; 60 s safety poll while live; nothing while hidden). Redeliveries are dropped by id.
  */
 @Injectable()
@@ -59,13 +59,6 @@ export class DiscoveryActivityService {
       this.realtime
         .on<ActivityPush>('smxDiscoveryActivity')
         .pipe(filter((e) => !!e && isDiscoveryKind(e.kind)))
-        .subscribe((e) => this.push(e)),
-    );
-    // The split lives on RI's standing policy: its change (`policy.changed`) is the only RI kind read here.
-    this.subs.push(
-      this.realtime
-        .on<ActivityPush>('researchIntelligenceActivity')
-        .pipe(filter((e) => !!e && isPolicyChange(e.kind)))
         .subscribe((e) => this.push(e)),
     );
     if (typeof document !== 'undefined') {

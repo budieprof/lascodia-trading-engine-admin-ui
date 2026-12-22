@@ -21,7 +21,13 @@ import {
 } from '@features/research-studio/model/panel-state';
 import { utc } from '@features/portfolio-intelligence/model/pi-logic';
 
-import { OUTCOME_TONE, asOfIso, isMonth, resourceText } from '../../model/discovery-logic';
+import {
+  OUTCOME_TONE,
+  asOfIso,
+  isMonth,
+  resourceText,
+  isPolicyChange,
+} from '../../model/discovery-logic';
 import { DiscoveryActivityService } from '../../services/discovery-activity.service';
 import { DiscoveryApiService } from '../../services/discovery-api.service';
 import {
@@ -204,7 +210,10 @@ export class DiscoveryOutcomesPageComponent implements OnInit {
   ngOnInit(): void {
     this.load();
     if (this.activity) {
-      const sub = this.activity.changes().subscribe(() => this.load(true));
+      const sub = this.activity.changes().subscribe((t) => {
+        // A policy change moves budgets only (the status view): this queue did not change.
+        if (!isPolicyChange(t.kind)) this.load(true);
+      });
       this.destroyRef.onDestroy(() => sub.unsubscribe());
     }
   }

@@ -53,6 +53,7 @@ import {
   riDesign,
   riDesignSuite,
   riDesignSummary,
+  riObjectionRegister,
   riResolution,
 } from '../../src/app/features/research-studio/intelligence/testing/ri-fixtures-design';
 import {
@@ -323,6 +324,20 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
     if (path === '/handoffs' && query.get('strategyId')) return { json: ok(riHandoff()) };
     // RI-9 design records, Critic passes, resolutions and the design / critic suites.
     if (path === '/designs/list') return { json: ok(paged([riDesignSummary()])) };
+    // The objection register (b7b089312): investigation 21's, any other id is hidden or missing (-14).
+    m = /^\/investigations\/(\d+)\/objections$/.exec(path);
+    if (m)
+      return {
+        json:
+          m[1] === '21'
+            ? ok(riObjectionRegister())
+            : {
+                status: false,
+                data: null,
+                message: 'Investigation not found',
+                responseCode: '-14',
+              },
+      };
     m = /^\/designs\/(\d+)$/.exec(path);
     if (m) return { json: ok(riDesign({ summary: riDesignSummary({ id: Number(m[1]) }) })) };
     if (path === '/critic-passes/list') {

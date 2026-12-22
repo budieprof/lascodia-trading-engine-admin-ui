@@ -8,6 +8,8 @@ import type {
   ResearchDesign,
   ResearchDesignSuite,
   ResearchDesignSummary,
+  ResearchObjectionEntry,
+  ResearchObjectionRegister,
 } from '../types/ri-design.types';
 
 const T0 = '2026-12-22T08:00:00Z';
@@ -242,4 +244,86 @@ export function riDesignSuite(over: Partial<ResearchDesignSuite> = {}): Research
     exitCriterion: 'design quality ≥ target on sealed cases',
     ...over,
   };
+}
+
+export function riObjectionEntry(
+  over: Partial<ResearchObjectionEntry> = {},
+): ResearchObjectionEntry {
+  return {
+    kind: 'Statistical',
+    source: 'critique',
+    sourceId: 8,
+    investigationId: 21,
+    findingId: 101,
+    blocking: true,
+    state: 'Open',
+    summary: 'The interval crosses the minimum effect.',
+    claim: 'Compression adds 0.06 R',
+    settlingEvidence: 'Three more folds',
+    cheapestCheck: 'Re-run with 3 more folds',
+    referenceState: null,
+    raisedAtUtc: T0,
+    ...over,
+  };
+}
+
+/** The engine register of investigation 21: an open critique, a withheld resolution and a design plan with Pending refs. */
+export function riObjectionRegister(
+  over: Partial<ResearchObjectionRegister> = {},
+): ResearchObjectionRegister {
+  return {
+    investigationId: 21,
+    questionId: 41,
+    findingIds: [101],
+    blocking: true,
+    unresolved: true,
+    evaluatedAtUtc: T0,
+    entries: [
+      riObjectionEntry(),
+      riObjectionEntry({
+        kind: 'Resolution',
+        source: 'resolution',
+        sourceId: 61,
+        state: 'Withheld',
+        summary: 'critique resolution Withheld: an unresolved reversing objection.',
+        claim: null,
+        settlingEvidence: null,
+        cheapestCheck: null,
+      }),
+      riObjectionEntry({
+        kind: 'Unresolved',
+        source: 'designPlan',
+        sourceId: 3,
+        findingId: null,
+        state: 'Unresolved',
+        summary: 'Design #3 plan references study 7 revision 3, not yet registered.',
+        claim: null,
+        settlingEvidence: null,
+        cheapestCheck: null,
+        referenceState: 'Pending',
+      }),
+    ],
+    ...over,
+  };
+}
+
+/** A failed lookup, as the engine answers it: one explicit Unresolved, blocking entry. */
+export function riObjectionLookupFailed(): ResearchObjectionRegister {
+  return riObjectionRegister({
+    entries: [
+      riObjectionEntry({
+        kind: 'Unresolved',
+        source: 'lookup',
+        sourceId: 0,
+        investigationId: null,
+        findingId: null,
+        state: 'Unresolved',
+        summary:
+          'the objection lookup failed (TimeoutException): unresolved, the action is withheld',
+        claim: null,
+        settlingEvidence: null,
+        cheapestCheck: null,
+      }),
+    ],
+  });
 }

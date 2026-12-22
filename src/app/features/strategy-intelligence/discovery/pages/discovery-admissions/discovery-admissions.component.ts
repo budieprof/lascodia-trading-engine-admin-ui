@@ -21,7 +21,7 @@ import {
 } from '@features/research-studio/model/panel-state';
 import { utc } from '@features/portfolio-intelligence/model/pi-logic';
 
-import { asOfIso, isMonth, monthKey } from '../../model/discovery-logic';
+import { asOfIso, isMonth, monthKey, isPolicyChange } from '../../model/discovery-logic';
 import { DiscoveryActivityService } from '../../services/discovery-activity.service';
 import { DiscoveryApiService } from '../../services/discovery-api.service';
 import { DISCOVERY_QUEUES, type DiscoveryAdmission } from '../../types/discovery.types';
@@ -194,7 +194,10 @@ export class DiscoveryAdmissionsPageComponent implements OnInit {
   ngOnInit(): void {
     this.load();
     if (this.activity) {
-      const sub = this.activity.changes().subscribe(() => this.load(true));
+      const sub = this.activity.changes().subscribe((t) => {
+        // A policy change moves budgets only (the status view): this queue did not change.
+        if (!isPolicyChange(t.kind)) this.load(true);
+      });
       this.destroyRef.onDestroy(() => sub.unsubscribe());
     }
   }

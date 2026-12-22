@@ -8,8 +8,8 @@ import { piRuleSet } from '../src/app/features/portfolio-intelligence/testing/pi
 
 /**
  * I3 follow-ups (engine ri-pi-api-recheck §7, feat/ri 40d239e87) end to end against mocked engines: the RI-9 design and
- * Critic views (design records, blind pass-1 before the pass-2 challenge, critique resolutions, the composed objection
- * register, the investigation inspector — alternatives, spend, unresolved objections, next decision — and the intel.admin
+ * Critic views (design records, blind pass-1 before the pass-2 challenge, critique resolutions, the engine's objection
+ * register scoped to what the viewer sees (b7b089312), the investigation inspector — alternatives, spend, unresolved objections, next decision — and the intel.admin
  * benchmark run), the account rule-set editor (portfolio.manage), the RI area on intel.read alone, and 400 field errors.
  * axe (WCAG 2.1 AA), keyboard with a visible focus ring and 200% zoom across every new view. Under load each navigation
  * waits for `commit` and then the page's main landmark.
@@ -54,15 +54,24 @@ test('design & critique: every RI-9 record listed, linked and filterable by inve
   await expect(page.getByTestId('ri-dd-checks')).toContainText('distinct-actions');
 });
 
-test('the investigation is inspectable: next decision, composed register, alternatives, spend, blind before challenge', async ({
+test('the investigation is inspectable: next decision, the engine’s register, alternatives, spend, blind before challenge', async ({
   page,
 }) => {
   await mockEngine(page);
   await open(page, '/investigations/21');
   await expect(page.getByTestId('ri-insp-next')).toContainText('Design #3 is frozen');
   await expect(page.getByTestId('ri-insp-next')).toContainText('withheld');
-  await expect(page.getByTestId('ri-insp-register')).toContainText('Composed by the console');
-  await expect(page.getByTestId('ri-insp-register-resolution-61')).toBeVisible();
+  const register = page.getByTestId('ri-insp-register');
+  await expect(register).toContainText('Objections visible to you');
+  await expect(page.getByTestId('ri-insp-register-verdict')).toContainText(
+    'visible to you withhold the action',
+  );
+  await expect(page.getByTestId('ri-insp-register-ref-designPlan:3:2')).toContainText('Pending');
+  await expect(register.getByRole('link', { name: 'Critique resolution #61' })).toHaveAttribute(
+    'href',
+    '/research-studio/intelligence/critic-resolutions/61',
+  );
+  await expect(register).not.toContainText('unblocked');
   await expect(page.getByTestId('ri-insp-rivals')).toContainText('Session timing');
   await expect(page.getByTestId('ri-insp-design-estimate')).toContainText('600 s compute');
   const ids = await page
@@ -70,6 +79,47 @@ test('the investigation is inspectable: next decision, composed register, altern
     .locator('article')
     .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
   expect(ids).toEqual(['ri-pass-51', 'ri-pass-52']);
+});
+
+test('a failed register lookup reads unresolved and blocking, never clear', async ({ page }) => {
+  await mockEngine(page, {
+    extra: (c) =>
+      c.method === 'GET' && c.path === '/investigations/21/objections'
+        ? {
+            json: ok({
+              investigationId: 21,
+              questionId: 41,
+              findingIds: [101],
+              blocking: true,
+              unresolved: true,
+              evaluatedAtUtc: '2026-12-22T08:00:00Z',
+              entries: [
+                {
+                  kind: 'Unresolved',
+                  source: 'lookup',
+                  sourceId: 0,
+                  investigationId: null,
+                  findingId: null,
+                  blocking: true,
+                  state: 'Unresolved',
+                  summary:
+                    'the objection lookup failed (TimeoutException): unresolved, the action is withheld',
+                  claim: null,
+                  settlingEvidence: null,
+                  cheapestCheck: null,
+                  referenceState: null,
+                  raisedAtUtc: '2026-12-22T08:00:00Z',
+                },
+              ],
+            }),
+          }
+        : undefined,
+  });
+  await open(page, '/investigations/21');
+  await expect(page.getByTestId('ri-insp-register-verdict')).toContainText('lookup failed');
+  const row = page.getByTestId('ri-insp-register-lookup:0:0');
+  await expect(row).toContainText('Unresolved');
+  await expect(row).toContainText('blocking');
 });
 
 test('a challenge pass page shows the blind reconstruction first; a resolution runs its checks before its objections', async ({

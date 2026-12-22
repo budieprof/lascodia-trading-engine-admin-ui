@@ -21,7 +21,8 @@ import {
   entriesOf,
   nextDecision,
   passPairs,
-  registerEntries,
+  registerRow,
+  registerVerdict,
   spendOf,
 } from '../../model/ri-design';
 import { RiDesignApiService } from '../../services/ri-design-api.service';
@@ -31,6 +32,7 @@ import type {
   ResearchCriticResolution,
   ResearchDesign,
   ResearchDesignSummary,
+  ResearchObjectionRegister,
 } from '../../types/ri-design.types';
 
 /**
@@ -38,9 +40,10 @@ import type {
  * the decision it would change and the outcome → action table), its SPEND (the Director's forecast against what was spent,
  * and the design's own estimate), its UNRESOLVED OBJECTIONS and its NEXT DECISION, plus the Critic's passes with the
  * blind pass-1 reconstruction before the pass-2 challenge. Reads `designs/list`, `critic-passes/list` and
- * `critic-resolutions/list` for the investigation (intel.read; the engine hides a sealed or private one). The objection
- * register is COMPOSED here: the engine serves no register route, so the console cannot show the register's third source
- * (design plans with unresolved study / revision references) — the panel says so.
+ * `critic-resolutions/list` for the investigation (intel.read; the engine hides a sealed or private one) and the engine's
+ * objection register (`investigations/{id}/objections`, b7b089312): critiques, resolutions, design plans (with their
+ * reference state) and a failed lookup (explicitly unresolved and blocking). The engine removes what the viewer may not
+ * see BEFORE computing blocking / unresolved, so the panel is "objections visible to you" and never says "unblocked".
  */
 @Component({
   selector: 'app-ri-investigation-inspector',
@@ -59,31 +62,78 @@ import type {
     </section>
 
     <section class="panel" aria-labelledby="ri-insp-obj" data-testid="ri-insp-register">
-      <h3 id="ri-insp-obj">Unresolved objections</h3>
+      <h3 id="ri-insp-obj">Objections visible to you</h3>
       <p class="small muted" role="note">
-        Composed by the console from the open blocking critiques and the latest critique resolution.
-        Design plans whose study or revision references are unresolved are not served by the engine
-        and are not shown.
+        The engine's objection register, as its gates evaluate it, limited to the research you may
+        see. Objections on sealed or private research are left out of the list and of the verdict.
       </p>
-      @if (register().length) {
-        <ul class="plain">
-          @for (r of register(); track r.source + r.id) {
-            <li [attr.data-testid]="'ri-insp-register-' + r.source + '-' + r.id">
-              <span class="pill tone-bad">{{ r.kind }}</span>
-              @if (r.source === 'resolution') {
-                <a [routerLink]="['/research-studio/intelligence/critic-resolutions', r.id]">{{
-                  r.summary
-                }}</a>
-              } @else {
-                {{ r.summary }} <span class="small muted">(critique #{{ r.id }})</span>
-              }
-            </li>
-          }
-        </ul>
-      } @else if (resolutions().status === 'loading') {
-        <p class="small muted" role="status">Loading…</p>
-      } @else {
-        <p class="small" data-testid="ri-insp-register-empty">No unresolved blocking objection.</p>
+      <app-rs-panel-state [state]="registerState()" (retry)="loadRegister()" />
+      @if (registerState().data; as reg) {
+        @if (verdict(); as v) {
+          <p
+            class="notice"
+            [class]="'notice notice--' + v.tone"
+            role="status"
+            data-testid="ri-insp-register-verdict"
+          >
+            <span>{{ v.text }}</span>
+          </p>
+        }
+        @if (rows().length) {
+          <div class="tbl-wrap" tabindex="0" role="region" aria-label="Objection register">
+            <table class="tbl" data-testid="ri-insp-register-table">
+              <caption class="sr-only">
+                Objection register entries visible to you
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Source</th>
+                  <th scope="col">State</th>
+                  <th scope="col">Objection</th>
+                  <th scope="col">Settled by</th>
+                  <th scope="col">Cheapest check</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of rows(); track r.key) {
+                  <tr [attr.data-testid]="'ri-insp-register-' + r.key">
+                    <td>
+                      @if (r.route) {
+                        <a [routerLink]="r.route">{{ r.source }}</a>
+                      } @else {
+                        {{ r.source }}
+                      }
+                      <div class="small muted">{{ r.kind }}</div>
+                    </td>
+                    <td>
+                      <span class="pill" [class]="'pill tone-' + r.tone">{{ r.state }}</span>
+                      @if (r.blocking) {
+                        <span class="pill tone-bad">blocking</span>
+                      }
+                      @if (r.referenceState) {
+                        <div class="small" [attr.data-testid]="'ri-insp-register-ref-' + r.key">
+                          references {{ r.referenceState }}
+                        </div>
+                      }
+                    </td>
+                    <td>
+                      @if (r.lookupFailed) {
+                        <strong>The register could not be evaluated:</strong>
+                      }
+                      {{ r.summary }}
+                      @if (r.claim) {
+                        <div class="small">Disputes: {{ r.claim }}</div>
+                      }
+                    </td>
+                    <td class="small">{{ r.settlingEvidence ?? '—' }}</td>
+                    <td class="small">{{ r.cheapestCheck ?? '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        <p class="small muted">Evaluated {{ reg.evaluatedAtUtc }} (UTC).</p>
       }
     </section>
 
@@ -250,6 +300,7 @@ export class RiInvestigationInspectorComponent implements OnChanges {
   readonly passes = signal<PanelState<PagedData<ResearchCriticPass>>>(LOADING);
   readonly resolutions = signal<PanelState<PagedData<ResearchCriticResolution>>>(LOADING);
   readonly latest = signal<ResearchDesign | null>(null);
+  readonly registerState = signal<PanelState<ResearchObjectionRegister>>(LOADING);
   private lastFor: number | null = null;
   private alive = true;
 
@@ -260,14 +311,22 @@ export class RiInvestigationInspectorComponent implements OnChanges {
   readonly latestResolution = computed(
     () => [...(this.resolutions().data?.data ?? [])].sort((a, b) => b.id - a.id)[0] ?? null,
   );
-  readonly register = computed(() =>
-    registerEntries(this.detail().critiques, this.resolutions().data?.data ?? []),
+  readonly rows = computed(() =>
+    (Array.isArray(this.registerState().data?.entries)
+      ? this.registerState().data!.entries
+      : []
+    ).map((e, i) => registerRow(e, i)),
   );
+  readonly verdict = computed(() => {
+    const r = this.registerState().data;
+    return r ? registerVerdict(r) : null;
+  });
   readonly next = computed(() =>
     nextDecision(
       this.detail().investigation.decision,
       this.designs().data?.data ?? [],
       this.latestResolution(),
+      this.registerState().data,
     ),
   );
 
@@ -287,7 +346,9 @@ export class RiInvestigationInspectorComponent implements OnChanges {
       this.designs.set(LOADING);
       this.passes.set(LOADING);
       this.resolutions.set(LOADING);
+      this.registerState.set(LOADING);
     }
+    this.loadRegister();
     const empty = (d: PagedData<unknown>) => !d?.data?.length;
     this.api.designs({ investigationId, itemCountPerPage: 20 }).subscribe({
       next: (r) => {
@@ -313,6 +374,26 @@ export class RiInvestigationInspectorComponent implements OnChanges {
         this.resolutions.set(envelopeState(r, 'The engine refused the resolutions.', empty)),
       error: (e) =>
         this.alive && this.resolutions.set(failureState(e, 'Could not load the resolutions.')),
+    });
+  }
+
+  loadRegister(): void {
+    const id = this.detail().investigation.id;
+    const hidden = 'This investigation is hidden from you or does not exist.';
+    this.api.objections(id).subscribe({
+      next: (r) => {
+        if (!this.alive) return;
+        const s = envelopeState(r, 'The engine refused the objection register.', () => false);
+        this.registerState.set(s.status === 'notFound' ? { ...s, message: hidden } : s);
+      },
+      error: (e) => {
+        if (!this.alive) return;
+        const s = failureState<ResearchObjectionRegister>(
+          e,
+          'Could not load the objection register.',
+        );
+        this.registerState.set(s.status === 'notFound' ? { ...s, message: hidden } : s);
+      },
     });
   }
 

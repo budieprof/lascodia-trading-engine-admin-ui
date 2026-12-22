@@ -1,11 +1,11 @@
 /**
- * RI-9 design and Critic decisions, pure (specs drive them). Every payload is the engine's and is read defensively; the
- * objection register is COMPOSED here from two engine reads (the investigation's open blocking critiques and its latest
- * critique resolution) because the engine serves no register route — labelled as such, and it cannot show the register's
- * third source (design plans whose study / revision references are unresolved).
+ * RI-9 design and Critic decisions, pure (specs drive them). Every payload is the engine's and is read defensively. The
+ * objection register is the ENGINE's (`GET investigations/{id}/objections`, b7b089312) — never reconstructed here.
  */
-import type { ResearchCritique, ResearchForecast } from '../types/ri.types';
+import type { ResearchForecast } from '../types/ri.types';
 import type {
+  ResearchObjectionEntry,
+  ResearchObjectionRegister,
   DesignDocumentPayload,
   ResearchCriticPass,
   ResearchCriticResolution,
@@ -169,41 +169,99 @@ export function passPairs(passes: readonly ResearchCriticPass[]): PassPair[] {
   return [...by.values()].sort((a, b) => b.iteration - a.iteration);
 }
 
-export interface RegisterEntry {
-  source: 'critique' | 'resolution';
-  id: number;
+export interface RegisterRow {
+  key: string;
+  /** What the row is, in words: "Critique #8", "Design plan #3", "Objection lookup". */
+  source: string;
   kind: string;
+  state: string;
+  tone: 'ok' | 'warn' | 'bad' | 'info' | 'muted';
+  blocking: boolean;
   summary: string;
+  claim: string | null;
+  settlingEvidence: string | null;
+  cheapestCheck: string | null;
+  /** Design plans: their study / revision references are Pending or Quarantined. */
+  referenceState: string | null;
+  /** A failed lookup: the register itself could not be evaluated — unresolved and blocking, never "clear". */
+  lookupFailed: boolean;
+  route: (string | number)[] | null;
   raisedAtUtc: string;
 }
 
+const SOURCE_LABEL: Record<string, string> = {
+  critique: 'Critique',
+  resolution: 'Critique resolution',
+  designPlan: 'Design plan',
+  lookup: 'Objection lookup',
+};
+
+export const OBJECTION_STATE_TONE: Record<string, RegisterRow['tone']> = {
+  Open: 'warn',
+  Withheld: 'bad',
+  Invalidated: 'bad',
+  MissingReview: 'warn',
+  Unresolved: 'bad',
+};
+
+const INTEL = '/research-studio/intelligence';
+
+/** One engine register entry as a row (a lookup failure is always unresolved AND blocking, whatever the flags say). */
+export function registerRow(e: ResearchObjectionEntry, i = 0): RegisterRow {
+  const lookupFailed = e.source === 'lookup';
+  const label = SOURCE_LABEL[e.source] ?? String(e.source);
+  const route =
+    e.source === 'resolution' && e.sourceId > 0
+      ? [INTEL, 'critic-resolutions', e.sourceId]
+      : e.source === 'designPlan' && e.sourceId > 0
+        ? [INTEL, 'designs', e.sourceId]
+        : null;
+  return {
+    key: `${e.source}:${e.sourceId}:${i}`,
+    source: lookupFailed || !(e.sourceId > 0) ? label : `${label} #${e.sourceId}`,
+    kind: String(e.kind),
+    state: lookupFailed ? 'Unresolved' : String(e.state),
+    tone: lookupFailed ? 'bad' : (OBJECTION_STATE_TONE[e.state] ?? 'muted'),
+    blocking: lookupFailed || e.blocking,
+    summary: e.summary,
+    claim: e.claim,
+    settlingEvidence: e.settlingEvidence,
+    cheapestCheck: e.cheapestCheck,
+    referenceState: e.referenceState,
+    lookupFailed,
+    route,
+    raisedAtUtc: e.raisedAtUtc,
+  };
+}
+
+export interface RegisterVerdict {
+  tone: 'bad' | 'warn' | 'info';
+  text: string;
+}
+
 /**
- * The objection register as far as the console can read it: every OPEN BLOCKING critique of the investigation, and its
- * latest critique resolution when that is Withheld / Invalidated / MissingReview (the engine's register rule).
+ * The register's verdict IN THE VIEWER'S SCOPE: the engine removed every entry the viewer may not see before computing
+ * `blocking` / `unresolved`, so "nothing blocking" is only "nothing blocking that you can see" — never "unblocked".
  */
-export function registerEntries(
-  critiques: readonly ResearchCritique[],
-  resolutions: readonly ResearchCriticResolution[],
-): RegisterEntry[] {
-  const out: RegisterEntry[] = critiques
-    .filter((c) => c.blocking && c.status === 'Open')
-    .map((c) => ({
-      source: 'critique' as const,
-      id: c.id,
-      kind: String(c.kind),
-      summary: c.objection,
-      raisedAtUtc: c.createdAtUtc,
-    }));
-  const latest = [...resolutions].sort((a, b) => b.id - a.id)[0];
-  if (latest && blocksRecommendation(String(latest.disposition)))
-    out.push({
-      source: 'resolution',
-      id: latest.id,
-      kind: 'Resolution',
-      summary: `critique resolution ${latest.disposition}: ${latest.reason}`,
-      raisedAtUtc: latest.recordedAtUtc,
-    });
-  return out;
+export function registerVerdict(r: ResearchObjectionRegister): RegisterVerdict {
+  const rows = (Array.isArray(r.entries) ? r.entries : []).map((e, i) => registerRow(e, i));
+  const blocking = r.blocking || rows.some((x) => x.blocking);
+  const unresolved = r.unresolved || rows.some((x) => x.lookupFailed);
+  if (rows.some((x) => x.lookupFailed))
+    return {
+      tone: 'bad',
+      text: 'The objection lookup failed: the register is unresolved and the action stays withheld.',
+    };
+  if (blocking)
+    return {
+      tone: 'bad',
+      text: `${rows.filter((x) => x.blocking).length} blocking objection(s) visible to you withhold the action${unresolved ? ' (some unresolved)' : ''}.`,
+    };
+  if (unresolved) return { tone: 'warn', text: 'Unresolved objections are visible to you.' };
+  return {
+    tone: 'info',
+    text: 'No blocking objection is visible to you. Objections on research you cannot see are not shown and may still withhold the action.',
+  };
 }
 
 export interface SpendRow {
@@ -238,6 +296,7 @@ export function nextDecision(
   investigationDecision: string,
   designs: readonly ResearchDesignSummary[],
   latestResolution: ResearchCriticResolution | null,
+  register: ResearchObjectionRegister | null = null,
 ): string[] {
   const out: string[] = [];
   const open = designs.find((d) => d.status === 'Waiting' || d.status === 'Frozen');
@@ -252,6 +311,7 @@ export function nextDecision(
     else if (latestResolution.finalRecommendation)
       out.push(`Recommendation after the Critic: ${latestResolution.finalRecommendation}`);
   }
+  if (register) out.push(registerVerdict(register).text);
   out.push(`The decision this investigation informs: ${investigationDecision}`);
   return out;
 }

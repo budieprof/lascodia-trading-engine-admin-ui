@@ -140,7 +140,8 @@ export const REALTIME_EVENTS = [
   // ── SMX SX-1 discovery queues (engine feat/ri 87d57c2fd; per-person audience: active members holding smx.read at push
   //    time). `smxDiscoveryActivity` has the RI activity shape `{ id, tenantId, dedupeKey, eventId, kind (discovery.
   //    budgetsAllotted|admitted|revisitRefused|revisitWouldRefuse|reserved|dispatchRefused|ranked|settled|reopened|
-  //    reportPublished), subjectType, subjectId, summary, atUtc }`; discovery.* no longer rides researchIntelligenceActivity.
+  //    reportPublished|policy.changed [subjectType policy, b7b089312: split or totals changed]), subjectType, subjectId,
+  //    summary, atUtc }`; discovery.* no longer rides researchIntelligenceActivity.
   //    Tickles: `DiscoveryActivityService` re-reads the discovery views. ──
   'smxDiscoveryActivity',
   // ── Market-data integrity (2026-12-14, platform audience only — House's group, never broadcast).

@@ -213,3 +213,41 @@ export interface StartDesignBenchmarkRun {
   label?: string | null;
   mandateId?: number | null;
 }
+
+/** Where a register entry comes from (engine `ResearchCriticObjectionEntry.Source`). */
+export type ObjectionSource = 'critique' | 'resolution' | 'designPlan' | 'lookup';
+export type ObjectionState = 'Open' | 'Withheld' | 'Invalidated' | 'MissingReview' | 'Unresolved';
+/** A design plan's study / revision references (designPlan entries only). */
+export type ObjectionReferenceState = 'Pending' | 'Quarantined';
+
+/** `ResearchObjectionEntryDto` (engine feat/ri b7b089312). Fields with nothing to say are null. */
+export interface ResearchObjectionEntry {
+  kind: string;
+  source: ObjectionSource | string;
+  sourceId: number;
+  investigationId: number | null;
+  findingId: number | null;
+  blocking: boolean;
+  state: ObjectionState | string;
+  summary: string;
+  claim: string | null;
+  settlingEvidence: string | null;
+  cheapestCheck: string | null;
+  referenceState: ObjectionReferenceState | string | null;
+  raisedAtUtc: string;
+}
+
+/**
+ * `GET investigations/{id}/objections` (intel.read): the Critic's objection register exactly as the gates evaluate it,
+ * with every entry whose source the viewer may not see REMOVED first — `blocking` / `unresolved` are the verdict over
+ * what the viewer can see; the engine's own gate also counts what it may not. A hidden investigation is `-14`.
+ */
+export interface ResearchObjectionRegister {
+  investigationId: number;
+  questionId: number | null;
+  findingIds: number[];
+  blocking: boolean;
+  unresolved: boolean;
+  evaluatedAtUtc: string;
+  entries: ResearchObjectionEntry[];
+}

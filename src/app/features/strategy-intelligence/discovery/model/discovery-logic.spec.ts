@@ -68,11 +68,14 @@ describe('discovery views', () => {
     expect(asOfIso('')).toBeNull();
   });
 
-  it('realtime: discovery.* come on smxDiscoveryActivity; only RI policy.changed is read from the RI stream', () => {
+  it('realtime: every discovery kind, the policy change included, comes on smxDiscoveryActivity', () => {
     expect(isDiscoveryKind('discovery.admitted')).toBe(true);
     expect(isDiscoveryKind('discovery.reportPublished')).toBe(true);
+    expect(isDiscoveryKind('discovery.policy.changed')).toBe(true);
+    // RI's own policy.changed (intel.read audience) is not a discovery kind any more
     expect(isDiscoveryKind('policy.changed')).toBe(false);
-    expect(isPolicyChange('policy.changed')).toBe(true);
+    expect(isPolicyChange('discovery.policy.changed')).toBe(true);
+    expect(isPolicyChange('policy.changed')).toBe(false);
     expect(isPolicyChange('discovery.admitted')).toBe(false);
     expect(isDiscoveryKind(null)).toBe(false);
   });

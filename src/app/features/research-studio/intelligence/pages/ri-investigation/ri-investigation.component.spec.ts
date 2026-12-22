@@ -26,7 +26,7 @@ import {
   riResolution,
 } from '../../testing/ri-fixtures-design';
 
-const RI9 = /\/(designs|critic-passes|critic-resolutions)\//;
+const RI9 = /\/(designs|critic-passes|critic-resolutions)\/|\/investigations\/\d+\/objections$/;
 
 const URL = `${RI_URL}/investigations/21`;
 
@@ -138,14 +138,23 @@ describe('RiInvestigationPageComponent', () => {
           r.urlWithParams.includes('investigationId=21'),
       )
       .flush(ok(paged([riResolution()])));
+    http.expectOne(`${RI_URL}/investigations/21/objections`).flush(ok(riObjectionRegister()));
     await render();
     http.expectOne(`${RI_URL}/designs/3`).flush(ok(riDesign()));
     await render();
     expect(q('ri-insp-next')!.textContent).toContain('Design #3 is frozen');
     expect(q('ri-insp-next')!.textContent).toContain('withheld');
-    expect(q('ri-insp-register')!.textContent).toContain('Composed by the console');
-    expect(q('ri-insp-register-critique-8')).not.toBeNull();
-    expect(q('ri-insp-register-resolution-61')).not.toBeNull();
+    // the ENGINE's register, scoped to the viewer: design plans with their reference state, never "unblocked"
+    expect(q('ri-insp-register')!.textContent).toContain('Objections visible to you');
+    expect(q('ri-insp-register-verdict')!.textContent).toContain(
+      '3 blocking objection(s) visible to you',
+    );
+    expect(q('ri-insp-register-critique:8:0')).not.toBeNull();
+    expect(q('ri-insp-register-resolution:61:1')!.querySelector('a')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/critic-resolutions/61',
+    );
+    expect(q('ri-insp-register-ref-designPlan:3:2')!.textContent).toContain('Pending');
+    expect(q('ri-insp-next')!.textContent).toContain('visible to you withhold the action');
     expect(q('ri-insp-rivals')!.textContent).toContain('Volatility regime');
     expect(q('ri-insp-outcomes')!.textContent).toContain('Adopt compression');
     expect(q('ri-insp-design-estimate')!.textContent).toContain('600 s');
@@ -154,6 +163,31 @@ describe('RiInvestigationPageComponent', () => {
       .map((x) => x.getAttribute('data-testid'))
       .filter((t) => /^ri-pass-\d+$/.test(t ?? ''));
     expect(order).toEqual(['ri-pass-51', 'ri-pass-52']);
+  });
+
+  it('a failed register lookup is shown unresolved and blocking; a hidden register (-14) says hidden or missing', async () => {
+    setup();
+    http.expectOne(URL).flush(ok(riInvestigationDetail()));
+    await render();
+    http.expectOne(`${RI_URL}/investigations/21/objections`).flush(ok(riObjectionLookupFailed()));
+    await render();
+    expect(q('ri-insp-register-verdict')!.textContent).toContain('lookup failed');
+    const row = q('ri-insp-register-lookup:0:0')!;
+    expect(row.textContent).toContain('Unresolved');
+    expect(row.textContent).toContain('blocking');
+    expect(row.textContent).toContain('could not be evaluated');
+    fixture.componentInstance.load();
+    http.expectOne(URL).flush(ok(riInvestigationDetail()));
+    await render();
+    for (const r of http.match((req) => RI9.test(req.url) && !req.url.endsWith('/objections')))
+      r.flush(ok(paged([])));
+    http
+      .expectOne(`${RI_URL}/investigations/21/objections`)
+      .flush(refused('Investigation not found', '-14'));
+    await render();
+    expect(
+      q('ri-insp-register')!.querySelector('[data-testid="rs-panel-notFound"]')!.textContent,
+    ).toContain('hidden from you or does not exist');
   });
 
   it('not found / not visible is its own state', async () => {

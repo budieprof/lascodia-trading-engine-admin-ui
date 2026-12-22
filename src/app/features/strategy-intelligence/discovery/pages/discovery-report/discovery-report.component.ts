@@ -19,7 +19,7 @@ import {
 import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
 
 import { DiscoveryReportViewComponent } from '../../components/discovery-report-view/discovery-report-view.component';
-import { isMonth } from '../../model/discovery-logic';
+import { isMonth, isPolicyChange } from '../../model/discovery-logic';
 import { DiscoveryActivityService } from '../../services/discovery-activity.service';
 import { DiscoveryApiService } from '../../services/discovery-api.service';
 import type { DiscoveryReport } from '../../types/discovery.types';
@@ -91,7 +91,10 @@ export class DiscoveryReportPageComponent implements OnInit {
     if (this.mode.kind === 'invalid') return;
     this.load();
     if (this.activity && this.mode.kind === 'current') {
-      const sub = this.activity.changes().subscribe(() => this.load(true));
+      const sub = this.activity.changes().subscribe((t) => {
+        // A policy change moves budgets only (the status view): this queue did not change.
+        if (!isPolicyChange(t.kind)) this.load(true);
+      });
       this.destroyRef.onDestroy(() => sub.unsubscribe());
     }
   }

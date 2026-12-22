@@ -134,7 +134,11 @@ export function isDiscoveryKind(kind: string | null | undefined): boolean {
   return !!kind && kind.startsWith('discovery.');
 }
 
-/** RI's `policy.changed` (on researchIntelligenceActivity) moves the split and the monthly totals: the status view re-reads. */
+/**
+ * `discovery.policy.changed` (on smxDiscoveryActivity, subjectType `policy`; engine feat/ri b7b089312): a `PUT policy`
+ * changed the split, a monthly total or (without a monthly compute total) the daily compute. Only the status view (budgets
+ * and headroom) re-reads; the queues themselves did not move.
+ */
 export function isPolicyChange(kind: string | null | undefined): boolean {
-  return kind === 'policy.changed';
+  return kind === 'discovery.policy.changed';
 }

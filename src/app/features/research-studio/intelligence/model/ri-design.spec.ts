@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { riCritique } from '../testing/ri-fixtures';
 import {
   riBlindPass,
   riChallengePass,
@@ -18,7 +17,8 @@ import {
   nextDecision,
   objectionsOf,
   passPairs,
-  registerEntries,
+  registerRow,
+  registerVerdict,
   shownOf,
   spendOf,
 } from './ri-design';
@@ -89,25 +89,53 @@ describe('RI-9 design model', () => {
     expect(pairs[0].challenge).toBeNull();
   });
 
-  it('composes the register from OPEN BLOCKING critiques and a blocking latest resolution only', () => {
-    const critiques = [
-      riCritique(),
-      riCritique({ id: 9, blocking: false }),
-      riCritique({ id: 10, status: 'Resolved' }),
-    ];
-    const entries = registerEntries(critiques, [
-      riResolution({ id: 60, disposition: 'Cleared' }),
-      riResolution(),
+  it('register rows: the engine entries as written — design plans keep their reference state, links where there is a page', () => {
+    const rows = riObjectionRegister().entries.map((e, i) => registerRow(e, i));
+    expect(rows.map((r) => r.source)).toEqual([
+      'Critique #8',
+      'Critique resolution #61',
+      'Design plan #3',
     ]);
-    expect(entries.map((e) => `${e.source}:${e.id}`)).toEqual(['critique:8', 'resolution:61']);
-    // the latest resolution cleared it: only the critique stays
-    expect(
-      registerEntries(critiques, [
-        riResolution(),
-        riResolution({ id: 70, disposition: 'Cleared' }),
-      ]).map((e) => e.id),
-    ).toEqual([8]);
-    expect(registerEntries([], [])).toEqual([]);
+    expect(rows[1].route).toEqual(['/research-studio/intelligence', 'critic-resolutions', 61]);
+    expect(rows[2]).toMatchObject({
+      referenceState: 'Pending',
+      state: 'Unresolved',
+      tone: 'bad',
+      route: ['/research-studio/intelligence', 'designs', 3],
+    });
+    expect(rows[0].route).toBeNull();
+  });
+
+  it('a failed lookup is unresolved AND blocking whatever its flags say', () => {
+    const row = registerRow(
+      riObjectionEntry({ source: 'lookup', sourceId: 0, blocking: false, state: 'Open' }),
+    );
+    expect(row).toMatchObject({
+      lookupFailed: true,
+      blocking: true,
+      state: 'Unresolved',
+      source: 'Objection lookup',
+    });
+    expect(registerVerdict(riObjectionLookupFailed()).text).toContain('lookup failed');
+  });
+
+  it('the verdict is scoped to what the viewer sees and never claims the action is unblocked', () => {
+    expect(registerVerdict(riObjectionRegister()).text).toBe(
+      '3 blocking objection(s) visible to you withhold the action (some unresolved).',
+    );
+    const clear = registerVerdict(
+      riObjectionRegister({ blocking: false, unresolved: false, entries: [] }),
+    );
+    expect(clear.text).toContain('No blocking objection is visible to you');
+    expect(clear.text.toLowerCase()).not.toContain('unblocked');
+    const warn = registerVerdict(
+      riObjectionRegister({
+        blocking: false,
+        unresolved: true,
+        entries: [riObjectionEntry({ blocking: false, state: 'Unresolved' })],
+      }),
+    );
+    expect(warn.tone).toBe('warn');
   });
 
   it('spend: the Director forecast against what was spent (null = not settled)', () => {
@@ -145,6 +173,8 @@ describe('RI-9 design model', () => {
     expect(waiting[0]).toBe('Design #3 is waiting for fresh data.');
     expect(waiting[1]).toContain('withheld (Withheld)');
     expect(waiting[2]).toBe('The decision this investigation informs: Adopt or not');
+    const withRegister = nextDecision('Adopt or not', [], null, riObjectionRegister());
+    expect(withRegister[0]).toContain('visible to you withhold the action');
     const cleared = nextDecision(
       'Adopt or not',
       [riDesignSummary({ status: 'Executed' })],

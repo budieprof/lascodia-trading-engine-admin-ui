@@ -13,6 +13,7 @@ import type {
   ResearchDesign,
   ResearchDesignSuite,
   ResearchDesignSummary,
+  ResearchObjectionRegister,
   StartDesignBenchmarkRun,
 } from '../types/ri-design.types';
 import { RI_BASE, riQuery } from './ri-api.service';
@@ -23,7 +24,7 @@ const SILENT = { silent: true } as const;
  * RI-9 (engine `ResearchIntelligenceDesignController`, feat/ri 40d239e87): design records, Critic passes and critique
  * resolutions (`intel.read`; the engine's loop visibility hides an investigation of a sealed question or a private study
  * the viewer cannot read — a hidden detail is `-14` like a missing one), the design / critic benchmark suites (`intel.read`)
- * and queuing a benchmark run (`intel.admin`).
+ * and queuing a benchmark run (`intel.admin`); the investigation's objection register (`intel.read`, b7b089312).
  */
 @Injectable({ providedIn: 'root' })
 export class RiDesignApiService {
@@ -34,6 +35,11 @@ export class RiDesignApiService {
       `${RI_BASE}/designs/list${riQuery({ investigationId: q.investigationId, status: q.status, key: q.key, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       SILENT,
     );
+  }
+
+  /** The investigation's objection register as the engine evaluates it (feat/ri b7b089312; `-14` = hidden or missing). */
+  objections(investigationId: number): Observable<ResponseData<ResearchObjectionRegister>> {
+    return this.api.get(`${RI_BASE}/investigations/${investigationId}/objections`, SILENT);
   }
 
   design(id: number): Observable<ResponseData<ResearchDesign>> {

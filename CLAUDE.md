@@ -626,8 +626,9 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   (`reports/list?month&latestOnly&asOf` — the engine filters, the console never groups; month to date — "NOT stored" —,
   `reports/month/:month`; ZERO admissions is presented as a
   valid outcome; regenerate = confirmed POST `reports/generate`). Realtime: `smxDiscoveryActivity` (REALTIME_EVENTS; audience: members
-  holding smx.read at push time) carries `discovery.*`; from `researchIntelligenceActivity` only RI's `policy.changed` (the
-  split) is read — `DiscoveryActivityService` (area shell) tickles the pages, polls while the hub is down. The split is edited on the RI programmes page by `app-ri-discovery-shares` (`PUT research-intelligence/policy`,
+  holding smx.read at push time) carries every `discovery.*` kind, incl. `discovery.policy.changed` (subjectType `policy`,
+  engine b7b089312: the split or a total changed → only the status view re-reads); RI's `researchIntelligenceActivity` is
+  not read — `DiscoveryActivityService` (area shell) tickles the pages, polls while the hub is down. The split is edited on the RI programmes page by `app-ri-discovery-shares` (`PUT research-intelligence/policy`,
   `intel.mandate`): the three shares together, summing to 1 (`sharesProblem` MIRRORS `DiscoveryQueueRules.SharesRefusal`),
   monthly totals (0 = derived), reason + typed `CHANGE POLICY`, `-409` re-reads. E2E `e2e/discovery-queues.spec.ts`
   (mock `e2e/support/discovery-engine.ts`, fixtures `discovery/testing/discovery-fixtures.ts`).
@@ -659,9 +660,11 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   iteration's blind pass). A resolution shows its deterministic checks first, then the objections. The investigation page
   embeds `components/ri-investigation-inspector` (roadmap R1): next decision, unresolved objections, alternatives
   (competing explanations, latest design rivals and outcome → action), spend (Director forecast vs actual, design
-  estimate) and the Critic passes. The OBJECTION REGISTER is composed by the console (`registerEntries`: open blocking
-  critiques + a blocking latest resolution) because the engine serves no register route; it says so and cannot show
-  design plans with unresolved study / revision references. DTOs `types/ri-design.types.ts`, calls
+  estimate) and the Critic passes. The OBJECTION REGISTER is the engine's (`GET investigations/{id}/objections`,
+  b7b089312; `registerRow` / `registerVerdict`): critiques, resolutions, design plans with their `referenceState`
+  (Pending / Quarantined) and a failed lookup (`source: lookup`) shown as explicitly unresolved and blocking. The engine
+  drops what the viewer may not see before computing blocking / unresolved, so the panel reads "objections visible to
+  you" and never says the action is unblocked; `-14` = hidden or missing. DTOs `types/ri-design.types.ts`, calls
   `services/ri-design-api.service.ts`, decisions `model/ri-design.ts`, fixtures `testing/ri-fixtures-design.ts`, view
   `design` (`design.*` / `critic.*` kinds). E2E `e2e/research-intelligence-design.spec.ts`.
 - **Realtime audiences (engine F-3).** RI pushes reach the organisation's `intel.read` holders (loop / memory events:
