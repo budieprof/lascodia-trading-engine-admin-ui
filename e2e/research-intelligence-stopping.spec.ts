@@ -95,30 +95,36 @@ test('the briefing’s Decisions section shows "what would change this decision"
   });
   await open(page, '');
   await expect(page.getByTestId('ri-briefing-would-change')).toContainText('a new registration');
-  await page.getByRole('link', { name: 'decision on investigation:21' }).click();
+  // The reference renders as a link chip: kind ("Decision") + subject key.
+  await page.getByRole('link', { name: /Decision\s+investigation:21/ }).click();
   // the router writes the subject key as is (':' is legal in a path segment)
   await expect(page).toHaveURL(/\/decisions\/investigation:21$/);
 });
 
-test('intel.admin posts a reopening event (reason + REOPEN); without intel.admin there is no form', async ({
+test('intel.admin posts a reopening event (typed REOPEN, no reason — the body has none); without intel.admin there is no form', async ({
   page,
 }) => {
   const engine = await mockEngine(page);
   await open(page, '/stops');
+  await page.getByTestId('ri-stops-event-open').click();
   await page.getByTestId('ri-ev-key').fill('costs-2026-12');
   await page.getByTestId('ri-ev-subject').fill('assumption:costs');
   await page.getByTestId('ri-ev-touches').fill('question:41');
   await page.getByTestId('ri-ev-review').click();
-  const dialog = page.getByTestId('rs-reason-dialog');
-  await dialog.getByTestId('rs-reason').fill('Cost model changed upstream');
+  const dialog = page.getByRole('dialog', { name: 'Post this reopening event?' });
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expect(dialog.getByTestId('rs-reason')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Post event' })).toBeDisabled();
   await dialog.getByTestId('typed-confirm').fill('REOPEN');
-  await dialog.getByTestId('rs-reason-confirm').click();
+  await dialog.getByRole('button', { name: 'Post event' }).click();
   await expect(page.getByTestId('ri-ev-notice')).toContainText('1 reopened');
-  expect(sent(engine, 'POST', '/stops/events')[0].body).toMatchObject({
+  const body = sent(engine, 'POST', '/stops/events')[0].body as Record<string, unknown>;
+  expect(body).toMatchObject({
     key: 'costs-2026-12',
     kind: 'AssumptionChanged',
     touches: ['question:41'],
   });
+  expect(body).not.toHaveProperty('reason');
 
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await signIn(page, ['intel.admin']);

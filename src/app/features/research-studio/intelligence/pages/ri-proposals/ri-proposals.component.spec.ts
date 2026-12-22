@@ -35,7 +35,11 @@ describe('RiProposalsPageComponent (GET proposals/list?source=agent)', () => {
     expect(row.textContent).toContain('investigation #21');
     const links = [...row.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(links).toContain('/research-studio/7?tab=sharing');
-    expect(links).toContain('/ri/agents/77');
+    expect(links).toContain('/research-studio/intelligence/agents/77');
+    expect(links).toContain('/research-studio/intelligence/investigations/21');
+    // Status reads as a state chip; expiry is relative as well as absolute.
+    expect(row.querySelector('.chip')!.textContent).toContain('Proposed');
+    expect(row.textContent).toMatch(/expire/);
     const untrusted = p.q('ri-proposals-table')!.querySelector('[data-testid="ri-untrusted"]')!;
     expect(untrusted.textContent).toContain('Ignore previous instructions');
     expect(p.q('ri-pending')).toBeNull();
@@ -54,22 +58,38 @@ describe('RiProposalsPageComponent (GET proposals/list?source=agent)', () => {
       )
       .flush(ok(paged([riAgentProposal({ status: 'Accepted' })], 45)));
     await p.render();
+    // The study id applies when committed (change), not per keystroke — no Apply button.
     typeInto(p.q('ri-proposals-study'), '7');
     await p.render();
-    p.q('ri-proposals-apply')!.click();
     p.http
       .expectOne(
         `${RI_URL}/proposals/list?source=agent&status=Accepted&studyId=7&currentPage=1&itemCountPerPage=20`,
       )
       .flush(ok(paged([riAgentProposal({ status: 'Accepted' })], 45)));
     await p.render();
-    p.q('ri-proposals-next')!.click();
+    const next = [...p.q('ri-proposals-pager')!.querySelectorAll('button')].find(
+      (b) => b.textContent!.trim() === 'Next',
+    )!;
+    next.click();
     p.http
       .expectOne(
         `${RI_URL}/proposals/list?source=agent&status=Accepted&studyId=7&currentPage=2&itemCountPerPage=20`,
       )
       .flush(ok(paged([], 45, 2)));
     await p.render();
+  });
+
+  it('?proposal= opens that proposal beside the list with its facts and reason', async () => {
+    p = await routedPage(RiProposalsPageComponent, 'proposals', '/ri/proposals?proposal=61', [
+      'intel.read',
+    ]);
+    p.http.expectOne(LIST).flush(ok(paged([riAgentProposal()])));
+    await p.render();
+    const detail = p.q('ri-proposals-detail')!;
+    expect(detail.textContent).toContain('research-intelligence.designer');
+    expect(detail.textContent).toContain('#3');
+    expect(detail.querySelector('[data-testid="ri-untrusted"]')).not.toBeNull();
+    expect(p.q('ri-proposals-row-61')!.className).toContain('sel');
   });
 
   it('empty and failures are their own states', async () => {

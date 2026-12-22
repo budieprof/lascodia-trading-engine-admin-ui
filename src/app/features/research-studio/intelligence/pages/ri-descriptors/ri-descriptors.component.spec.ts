@@ -59,6 +59,15 @@ describe('RiDescriptorsPageComponent (GET descriptors/list, POST descriptors/bac
     ).not.toBeNull();
     expect(p.q('ri-descriptors-total')!.textContent).toContain('41 descriptors');
     expect(p.q('ri-descriptors-total')!.textContent).toContain('Page 1 of 3');
+    // Readable source kind, the denominator of the facts, UTC time, the question and a related-work shortcut.
+    expect(row.textContent).toContain('Ledger unit');
+    expect(row.textContent).toContain('30 known of 42');
+    expect(row.textContent).toContain('UTC');
+    const hrefs = [...row.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toContain('/research-studio/intelligence/questions/41');
+    expect(hrefs).toContain(
+      '/research-studio/intelligence/related?subjectKind=descriptor&subjectId=31',
+    );
     // no backfill without intel.admin
     expect(p.q('ri-descriptors-backfill')).toBeNull();
   });

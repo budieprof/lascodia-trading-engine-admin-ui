@@ -63,8 +63,14 @@ describe('RiMandateDetailPageComponent', () => {
     expect(h.q('ri-budget-computeSeconds')!.textContent).toContain('88 %');
     expect(h.q('ri-mandate-runs')!.textContent).toContain('#77');
     expect(h.q('ri-mandate-action-rows')!.textContent).toContain('Refused — budget');
-    // Without intel.mandate no controls.
+    // Without intel.mandate no controls — and the lede says which key would allow them.
     expect(h.q('ri-mandate-pause')).toBeNull();
+    expect(h.q('ri-mandate-detail')!.textContent).toContain('intel.mandate');
+    // Kit anatomy: trail to the programme / question, refused calls counted, all-runs link, UTC times.
+    expect(h.el().querySelector('nav[aria-label="Related records"]')!.textContent).toContain('Programme');
+    expect(h.q('ri-mandate-kpi-refused')!.textContent).toContain('1');
+    expect(h.q('ri-mandate-all-runs')!.getAttribute('href')).toContain('mandateId=12');
+    expect(h.q('ri-mandate-action-rows')!.textContent).toContain('UTC');
   });
 
   it('not found and forbidden are their own states', async () => {
@@ -80,7 +86,7 @@ describe('RiMandateDetailPageComponent', () => {
     expect(h.q('rs-panel-forbidden')).not.toBeNull();
   });
 
-  it('narrowing refuses a raise; the typed word gates the send', async () => {
+  it('narrowing refuses a raise; ONE confirm with the typed word gates the send', async () => {
     await boot('intel.read', 'intel.mandate');
     flushReads(ok(riMandate()));
     await h.render();
@@ -91,14 +97,18 @@ describe('RiMandateDetailPageComponent', () => {
     expect(h.q('ri-mandate-problems')!.textContent).toContain(
       'Narrowing cannot raise the trial budget',
     );
-    typeInto(h.q('typed-confirm'), 'NARROW');
-    await h.render();
     expect((h.q('ri-mandate-edit-send') as HTMLButtonElement).disabled).toBe(true);
     typeInto(h.q('ri-mandate-form-trials'), '20');
     await h.render();
     expect(h.q('ri-mandate-problems')).toBeNull();
     expect((h.q('ri-mandate-edit-send') as HTMLButtonElement).disabled).toBe(false);
     h.q('ri-mandate-edit-send')!.click();
+    await h.render();
+    // The dialog says what changes, then asks for the typed word; nothing is sent before it.
+    const dialog = h.el().ownerDocument.querySelector('app-confirm-dialog [role="dialog"]')!;
+    expect(dialog.textContent).toContain('Trials: 40 → 20');
+    expect(h.button('Narrow')!.disabled).toBe(true);
+    typeInto(h.q('typed-confirm'), 'NARROW');
     await h.render();
     h.button('Narrow')!.click();
     await h.render();
@@ -127,9 +137,9 @@ describe('RiMandateDetailPageComponent', () => {
     await h.render();
     h.q('ri-mandate-extend-open')!.click();
     await h.render();
-    typeInto(h.q('typed-confirm'), 'EXTEND');
-    await h.render();
     h.q('ri-mandate-edit-send')!.click();
+    await h.render();
+    typeInto(h.q('typed-confirm'), 'EXTEND');
     await h.render();
     h.button('Extend')!.click();
     await h.render();
@@ -169,6 +179,42 @@ describe('RiMandateDetailPageComponent', () => {
     expect(h.q('ri-mandate-status')!.textContent).toContain('Revoked');
     expect(h.q('ri-mandate-terminal')!.textContent).toContain('revoked');
     expect(h.q('ri-mandate-pause')).toBeNull();
+  });
+
+  it('pausing needs a reason and the typed word PAUSE', async () => {
+    await boot('intel.read', 'intel.mandate');
+    flushReads(ok(riMandate()));
+    await h.render();
+    h.q('ri-mandate-pause')!.click();
+    await h.render();
+    typeInto(h.q('rs-reason'), 'Budget review first');
+    await h.render();
+    const confirm = h.q('rs-reason-confirm') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    typeInto(h.q('typed-confirm'), 'PAUSE');
+    await h.render();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    await h.render();
+    const post = h.http.expectOne(`${RI_URL}/mandates/12/pause`);
+    expect(post.request.body).toEqual({ expectedVersion: 4, reason: 'Budget review first' });
+    post.flush(ok(riMandate({ status: 'Paused', version: 5 })));
+    await h.render();
+    for (const r of h.http.match(() => true)) r.flush(ok(paged([])));
+    await h.render();
+  });
+
+  it('the revoke dialog starts on Cancel and shows no problem before anything is typed', async () => {
+    await boot('intel.read', 'intel.mandate');
+    flushReads(ok(riMandate()));
+    await h.render();
+    h.q('ri-mandate-revoke')!.click();
+    await h.render();
+    expect(h.q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    expect(h.el().querySelector('[data-testid="rs-reason-dialog"] .problem')).toBeNull();
+    typeInto(h.q('typed-confirm'), 'REV');
+    await h.render();
+    expect(h.q('rs-reason-dialog')!.textContent).toContain('Type REVOKE to confirm.');
   });
 
   it('a paused mandate offers resume; an approval-pending answer is not a failure', async () => {

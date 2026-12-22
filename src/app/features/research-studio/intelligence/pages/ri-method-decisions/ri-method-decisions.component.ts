@@ -3,179 +3,326 @@ import {
   Component,
   DestroyRef,
   OnInit,
+  computed,
   inject,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
-import { PanelStateComponent } from '../../../components/panel-state/panel-state.component';
+import {
+  RkChipComponent,
+  RkPageShellComponent,
+  RkSectionComponent,
+  RkSkeletonComponent,
+  RkStateComponent,
+  utcStamp,
+  type RkCrumb,
+  type RkKpi,
+} from '@shared/components/research-kit';
 import { LOADING, envelopeState, failureState, type PanelState } from '../../../model/panel-state';
 
-import { pct, words } from '../../model/ri-method';
+import { RiPagerComponent, RiRefComponent, RiStaleComponent } from '../../components/ri-kit';
+import { INTEL, riTrail } from '../../model/ri-links';
+import { num, pct, words } from '../../model/ri-method';
+import { riState } from '../../model/ri-states';
+import { readInt, readStr, writeQuery } from '../../model/ri-url';
+import { newest } from '../../model/ri-view-stops';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiMethodApiService } from '../../services/ri-method-api.service';
 import { METHOD_DECISION_KINDS, type ResearchMethodDecision } from '../../types/ri-method.types';
 
+const PAGE = 50;
+
 /**
- * The RI-11 decision population (roadmap L1, `GET method-learning/decisions/list`, intel.read): every decision recorded BEFORE
- * the work ran — ranked questions (Funded / Deferred / Rejected), dispatches, method choices, closures — with its policy, arm and
- * assignment probability, family / market / method, the selection probability (1 or 0 for the deterministic ranking, stated), the
- * three forecasts and their horizon, and whether its content digest still verifies. Filter by investigation, kind, role, family
- * or comparison (`?investigationId=` / `?comparisonId=` deep-link).
+ * RI-11 decision population (FR-32 L1, `GET method-learning/decisions/list`, intel.read): every funding / method decision
+ * the Director recorded BEFORE the work ran — kind, live or shadow, policy and arm (with its logged assignment
+ * probability), family / market / method, rank of the candidates, the three forecasts with their horizon and due date,
+ * when it was recorded and whether its content digest verifies. Filters and the page are in the URL (`?investigationId`,
+ * `?comparisonId`, `?familyKey` — the scorecard's family links land here). Records of hidden investigations are removed
+ * by the engine before the count. Read only.
  */
 @Component({
   selector: 'app-ri-method-decisions',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, PanelStateComponent, RefreshButtonComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    RefreshButtonComponent,
+    RkChipComponent,
+    RkPageShellComponent,
+    RkSectionComponent,
+    RkSkeletonComponent,
+    RkStateComponent,
+    RiPagerComponent,
+    RiRefComponent,
+    RiStaleComponent,
+  ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
-  template: `
-    <div class="panel__head">
-      <h2>Decision population</h2>
-      <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-    </div>
-    <p class="small"><a routerLink="/research-studio/intelligence/method">Method learning</a></p>
-    <form class="filters" (ngSubmit)="apply()" aria-label="Filter decisions">
-      <label>
-        Investigation id
-        <input
-          class="input"
-          name="inv"
-          inputmode="numeric"
-          [(ngModel)]="investigation"
-          data-testid="ri-mld-investigation"
-        />
-      </label>
-      <label>
-        Kind
-        <select class="input" name="kind" [(ngModel)]="kind" data-testid="ri-mld-kind">
-          <option value="">Any</option>
-          @for (k of kinds; track k) {
-            <option [value]="k">{{ words(k) }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        Role
-        <select class="input" name="role" [(ngModel)]="role" data-testid="ri-mld-role">
-          <option value="">Live and shadow</option>
-          <option value="Live">Live</option>
-          <option value="Shadow">Shadow</option>
-        </select>
-      </label>
-      <label>
-        Family
-        <input class="input" name="family" [(ngModel)]="family" data-testid="ri-mld-family" />
-      </label>
-      <label>
-        Comparison id
-        <input class="input" name="cmp" inputmode="numeric" [(ngModel)]="comparison" />
-      </label>
-      <button type="submit" class="btn btn-sm">Apply</button>
-      @if (problem()) {
-        <span class="small bad" role="alert">{{ problem() }}</span>
+  styles: [
+    `
+      :host {
+        display: block;
+        font-size: 13px;
       }
-    </form>
-    <app-rs-panel-state [state]="state()" (retry)="load()" emptyText="No decision recorded." />
-    @if (state().data?.data?.length) {
-      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Recorded decisions">
-        <table class="tbl" data-testid="ri-mld-table">
-          <caption class="sr-only">
-            Recorded decisions, newest first · times in UTC
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Decision</th>
-              <th scope="col">Policy · arm</th>
-              <th scope="col">Family · market · method</th>
-              <th scope="col">Selection</th>
-              <th scope="col">Forecasts (change · resolve · durable)</th>
-              <th scope="col">Digest</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (d of state().data!.data; track d.id) {
-              <tr [attr.data-testid]="'ri-mld-row-' + d.id">
-                <td>
-                  <a [routerLink]="['/research-studio/intelligence/method/decisions', d.id]"
-                    >#{{ d.id }} {{ words(d.kind) }}</a
-                  >
-                  <span class="small muted">{{ d.role }}</span>
-                  @if (d.investigationId) {
-                    <div class="small">
-                      <a
-                        [routerLink]="[
-                          '/research-studio/intelligence/investigations',
-                          d.investigationId,
-                        ]"
-                        >investigation #{{ d.investigationId }}</a
+      .lede {
+        margin: 4px 0 0;
+        max-width: 92ch;
+        color: var(--text-secondary);
+      }
+      .filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 6px 10px;
+      }
+      .filters label {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-size: 11px;
+        color: var(--text-secondary);
+        min-width: 0;
+      }
+      .filters .input {
+        width: auto;
+        max-width: 100%;
+      }
+      .cell-sub {
+        display: block;
+        margin-top: 2px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .chips {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+    `,
+  ],
+  template: `
+    <rk-page-shell
+      eyebrow="Method learning · Decision population"
+      title="Recorded decisions"
+      [trail]="trail"
+      [kpis]="kpis()"
+      kpiLabel="Decision population at a glance"
+      [asOf]="readAt()"
+      [source]="source()"
+      testId="ri-mld-page"
+    >
+      <ng-container rkActions>
+        <app-refresh-button [refreshing]="loading()" (refresh)="load(!!state().data)" />
+      </ng-container>
+      <p rkLede class="lede">
+        Every funding / method decision is recorded with its three forecasts before the work runs;
+        follow-ups and scores arrive later. Read only — the Director decides on its own.
+      </p>
+      <app-ri-stale [message]="refreshError()" [readAt]="readAt()" (retry)="load()" />
+
+      <rk-section
+        title="Decisions"
+        [count]="total()"
+        countNoun="decisions visible to you"
+        hint="Newest first. Probabilities are the Director's forecasts as recorded."
+        [flush]="rows().length > 0"
+      >
+        <form rkToolbar class="filters" (ngSubmit)="apply()" aria-label="Filter decisions">
+          <label>
+            Investigation id
+            <input
+              class="input"
+              name="inv"
+              size="7"
+              inputmode="numeric"
+              [(ngModel)]="investigation"
+              data-testid="ri-mld-investigation"
+            />
+          </label>
+          <label>
+            Kind
+            <select class="input" name="kind" [(ngModel)]="kind" data-testid="ri-mld-kind">
+              <option value="">Any</option>
+              @for (k of kinds; track k) {
+                <option [value]="k">{{ chip('methodDecision', k).label }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Role
+            <select class="input" name="role" [(ngModel)]="role" data-testid="ri-mld-role">
+              <option value="">Live and shadow</option>
+              <option value="Live">Live</option>
+              <option value="Shadow">Shadow</option>
+            </select>
+          </label>
+          <label>
+            Family
+            <input
+              class="input"
+              name="family"
+              size="14"
+              [(ngModel)]="family"
+              data-testid="ri-mld-family"
+            />
+          </label>
+          <label>
+            Comparison id
+            <input
+              class="input"
+              name="cmp"
+              size="7"
+              inputmode="numeric"
+              [(ngModel)]="comparison"
+              data-testid="ri-mld-comparison"
+            />
+          </label>
+          <button type="submit" class="btn btn-sm">Apply</button>
+          @if (problem()) {
+            <span class="small bad" role="alert">{{ problem() }}</span>
+          }
+        </form>
+
+        @if (state().status === 'loading') {
+          <rk-skeleton shape="table" [count]="8" label="Loading the decisions…" />
+        } @else if (!rows().length) {
+          <rk-state
+            [panel]="state()"
+            (retry)="load()"
+            emptyText="No decision recorded. The Director records one every time it funds, defers or chooses a method."
+          />
+        } @else {
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Recorded decisions table">
+            <table class="rk-table" data-testid="ri-mld-table">
+              <caption class="sr-only">
+                Recorded decisions, newest first
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Decision</th>
+                  <th scope="col">Role</th>
+                  <th scope="col">Policy · arm</th>
+                  <th scope="col">Family · market · method</th>
+                  <th scope="col" class="num">Rank</th>
+                  <th scope="col" class="num">Change</th>
+                  <th scope="col" class="num">Resolve</th>
+                  <th scope="col" class="num">Durable</th>
+                  <th scope="col">Due (UTC)</th>
+                  <th scope="col">Recorded (UTC)</th>
+                  <th scope="col">Related</th>
+                  <th scope="col">Digest</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (d of rows(); track d.id) {
+                  <tr [attr.data-testid]="'ri-mld-row-' + d.id">
+                    <th scope="row">
+                      <a [routerLink]="[intel, 'method', 'decisions', d.id]"
+                        >#{{ d.id }} {{ chip('methodDecision', d.kind).label }}</a
                       >
-                    </div>
-                  }
-                </td>
-                <td class="small">
-                  {{ d.policyKey }}
-                  @if (d.arm) {
-                    · {{ d.arm }} (p = {{ d.assignmentProbability ?? '—' }})
-                  }
-                </td>
-                <td class="small">{{ d.familyKey }} · {{ d.market }} · {{ d.method ?? '—' }}</td>
-                <td class="small">
-                  rank {{ d.rank ?? '—' }} of {{ d.candidateCount ?? '—' }} · p
-                  {{ d.selectionProbability ?? '—' }}
-                </td>
-                <td class="small">
-                  {{ pct(d.predictedChangeProbability) }} ·
-                  {{ pct(d.predictedResolutionProbability) }} ·
-                  {{ pct(d.predictedDurabilityProbability) }}
-                  <span class="muted">({{ d.horizonDays }} d)</span>
-                </td>
-                <td>
-                  <span
-                    class="pill"
-                    [class.tone-ok]="d.digestValid"
-                    [class.tone-bad]="!d.digestValid"
-                    >{{ d.digestValid ? 'valid' : 'INVALID' }}</span
-                  >
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <div class="row">
-        <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
-          Previous
-        </button>
-        <span class="small"
-          >Page {{ page() }} · {{ state().data!.pager.totalItemCount }} decision(s) visible to
-          you</span
-        >
-        <button
-          type="button"
-          class="btn btn-sm"
-          [disabled]="page() * size >= state().data!.pager.totalItemCount"
-          (click)="go(page() + 1)"
-        >
-          Next
-        </button>
-      </div>
-    }
+                      @if (d.exploration) {
+                        <span class="cell-sub"><rk-chip tone="info" label="exploration" size="sm" /></span>
+                      }
+                    </th>
+                    <td>
+                      <rk-chip [tone]="d.role === 'Live' ? 'ok' : 'neutral'" [label]="d.role" size="sm" />
+                    </td>
+                    <td>
+                      <code>{{ d.policyKey }}</code>
+                      @if (d.arm) {
+                        <span class="cell-sub"
+                          >{{ d.arm }} · p {{ pct(d.assignmentProbability) }}</span
+                        >
+                      }
+                    </td>
+                    <td>
+                      {{ d.familyKey }}
+                      <span class="cell-sub">{{ d.market }} · {{ d.method ?? 'no method' }}</span>
+                    </td>
+                    <td class="num">
+                      @if (d.rank !== null) {
+                        {{ d.rank }} of {{ d.candidateCount ?? '—' }}
+                      } @else {
+                        <span class="muted">—</span>
+                      }
+                      @if (d.score !== null) {
+                        <span class="cell-sub">score {{ num(d.score, 3) }}</span>
+                      }
+                    </td>
+                    <td class="num">{{ pct(d.predictedChangeProbability) }}</td>
+                    <td class="num">{{ pct(d.predictedResolutionProbability) }}</td>
+                    <td class="num">{{ pct(d.predictedDurabilityProbability) }}</td>
+                    <td class="num">
+                      {{ stamp(d.forecastDueAtUtc) }}
+                      <span class="cell-sub">horizon {{ d.horizonDays }} d</span>
+                    </td>
+                    <td class="num">{{ stamp(d.recordedAtUtc) }}</td>
+                    <td>
+                      <div class="chips">
+                        @if (d.investigationId) {
+                          <app-ri-ref kind="investigation" [id]="d.investigationId" />
+                        }
+                        @if (d.questionId) {
+                          <app-ri-ref kind="question" [id]="d.questionId" />
+                        }
+                        @if (d.comparisonId) {
+                          <app-ri-ref kind="comparison" [id]="d.comparisonId" />
+                        }
+                      </div>
+                    </td>
+                    <td>
+                      <rk-chip
+                        [tone]="d.digestValid ? 'ok' : 'bad'"
+                        [label]="d.digestValid ? 'valid' : 'INVALID'"
+                        size="sm"
+                      />
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        <div rkFooter>
+          @if (rows().length) {
+            <app-ri-pager
+              [page]="page()"
+              [size]="size"
+              [shown]="rows().length"
+              [total]="total()"
+              [busy]="loading()"
+              label="Decision pages"
+              testId="ri-mld-pager"
+              (go)="go($event)"
+            />
+          }
+        </div>
+      </rk-section>
+    </rk-page-shell>
   `,
 })
 export class RiMethodDecisionsPageComponent implements OnInit {
   private readonly api = inject(RiMethodApiService);
   private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router, { optional: true });
   private readonly activity = inject(RiActivityService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly intel = INTEL;
   readonly kinds = METHOD_DECISION_KINDS;
   readonly words = words;
   readonly pct = pct;
-  readonly size = 50;
+  readonly num = num;
+  readonly chip = riState;
+  readonly size = PAGE;
+  readonly trail: RkCrumb[] = riTrail(
+    [{ kind: 'Method learning', label: 'Method learning', route: [INTEL, 'method'] }],
+    { kind: 'Decisions', label: 'Decision population' },
+  );
   investigation = '';
   kind = '';
   role = '';
@@ -184,14 +331,47 @@ export class RiMethodDecisionsPageComponent implements OnInit {
   readonly page = signal(1);
   readonly problem = signal<string | null>(null);
   readonly loading = signal(false);
+  readonly readAt = signal<string | null | undefined>(undefined);
+  readonly refreshError = signal<string | null>(null);
   readonly state = signal<PanelState<PagedData<ResearchMethodDecision>>>(LOADING);
+  readonly rows = computed(() => this.state().data?.data ?? []);
+  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? null);
+
+  readonly kpis = computed<RkKpi[]>(() => {
+    if (!this.state().data) return [];
+    const rows = this.rows();
+    const over = `over the ${rows.length} shown`;
+    const live = rows.filter((r) => r.role === 'Live').length;
+    const invalid = rows.filter((r) => !r.digestValid).length;
+    return [
+      { label: 'Decisions', value: this.total(), caption: 'visible to you, all pages' },
+      { label: 'Live', value: live, caption: over },
+      { label: 'Shadow', value: rows.length - live, caption: over },
+      { label: 'Exploration', value: rows.filter((r) => r.exploration).length, caption: over },
+      {
+        label: 'Digest invalid',
+        value: invalid,
+        caption: over,
+        tone: invalid > 0 ? 'bad' : undefined,
+      },
+    ];
+  });
+
+  readonly source = computed(() => {
+    const last = newest(this.rows().map((r) => r.recordedAtUtc));
+    return last ? `engine decision records · newest ${utcStamp(last)}` : 'engine decision records';
+  });
 
   ngOnInit(): void {
-    const q = this.route?.snapshot.queryParamMap;
-    const inv = q?.get('investigationId');
-    if (inv && /^\d+$/.test(inv)) this.investigation = inv;
-    const cmp = q?.get('comparisonId');
-    if (cmp && /^\d+$/.test(cmp)) this.comparison = cmp;
+    const q = this.route?.snapshot.queryParams ?? {};
+    const inv = readInt(q, 'investigationId');
+    if (inv) this.investigation = String(inv);
+    const cmp = readInt(q, 'comparisonId');
+    if (cmp) this.comparison = String(cmp);
+    this.family = readStr(q, 'familyKey');
+    this.kind = readStr(q, 'kind');
+    this.role = readStr(q, 'role');
+    this.page.set(readInt(q, 'page', 1) ?? 1);
     this.load();
     if (this.activity) {
       const sub = this.activity
@@ -199,6 +379,10 @@ export class RiMethodDecisionsPageComponent implements OnInit {
         .subscribe(() => !this.loading() && this.load(true));
       this.destroyRef.onDestroy(() => sub.unsubscribe());
     }
+  }
+
+  stamp(iso: string | null | undefined): string {
+    return utcStamp(iso);
   }
 
   apply(): void {
@@ -222,7 +406,17 @@ export class RiMethodDecisionsPageComponent implements OnInit {
         return;
       }
     this.problem.set(null);
-    if (!quiet) this.state.set(LOADING);
+    if (this.router && this.route) {
+      writeQuery(this.router, this.route, {
+        investigationId: id(this.investigation) || null,
+        comparisonId: id(this.comparison) || null,
+        familyKey: id(this.family) || null,
+        kind: this.kind || null,
+        role: this.role || null,
+        page: this.page() > 1 ? this.page() : null,
+      });
+    }
+    if (!quiet || !this.state().data) this.state.set(LOADING);
     this.loading.set(true);
     this.api
       .decisions({
@@ -237,13 +431,26 @@ export class RiMethodDecisionsPageComponent implements OnInit {
       .subscribe({
         next: (r) => {
           this.loading.set(false);
-          this.state.set(
-            envelopeState(r, 'The engine refused the decisions.', (d) => !d?.data?.length),
-          );
+          const s = envelopeState(r, 'The engine refused the decisions.', (d) => !d?.data?.length);
+          if (quiet && this.state().data && s.status !== 'ready' && s.status !== 'empty') {
+            this.refreshError.set(s.message ?? 'The engine refused the decisions.');
+            return;
+          }
+          this.refreshError.set(null);
+          this.state.set(s);
+          this.readAt.set(new Date().toISOString());
         },
         error: (e) => {
           this.loading.set(false);
-          this.state.set(failureState(e, 'Could not load the decisions.'));
+          const s = failureState<PagedData<ResearchMethodDecision>>(
+            e,
+            'Could not load the decisions.',
+          );
+          if (quiet && this.state().data) {
+            this.refreshError.set(s.message);
+            return;
+          }
+          this.state.set(s);
         },
       });
   }

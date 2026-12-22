@@ -64,6 +64,37 @@ describe('RiImportsPageComponent (import review queue)', () => {
     expect(el.textContent).toContain('intel.review');
   });
 
+  it('a decided candidate is a collapsed panel with no override; opening it shows its review', async () => {
+    setup('intel.read', 'intel.review');
+    http.expectOne(isList).flush(
+      ok(
+        paged([
+          riImport({
+            id: 40,
+            status: 'Accepted',
+            injectionSuspected: false,
+            reviewedBy: 'Ola',
+            sectionHash: 'sha256:0123456789abcdef0123',
+            questionId: 41,
+          }),
+        ]),
+      ),
+    );
+    await render();
+    const item = q('ri-imports-item-40')!;
+    // Collapsed by default: the head shows status and the produced question link.
+    expect(q('ri-imports-toggle-40')!.getAttribute('aria-expanded')).toBe('false');
+    expect(item.textContent).toContain('Accepted');
+    expect(item.querySelector('a[href*="/questions/41"]')).not.toBeNull();
+    q('ri-imports-toggle-40')!.click();
+    await render();
+    expect(q('ri-imports-accept-40')).toBeNull();
+    expect(q('ri-imports-reject-40')).toBeNull();
+    expect(q('ri-imports-decided-40')!.textContent).toContain('by Ola');
+    // The section hash is shown (shortened) — it was hidden before.
+    expect(item.textContent).toContain('012345');
+  });
+
   it('a plain 404 is not-found (never "not available yet"), empty, error, not-found', async () => {
     setup('intel.read');
     http.expectOne(isList).flush(null, { status: 404, statusText: 'Not Found' });
@@ -87,7 +118,7 @@ describe('RiImportsPageComponent (import review queue)', () => {
     setup('intel.read');
     http.expectOne(isList).flush(refused('gone', '-14'), { status: 404, statusText: 'Not Found' });
     await render();
-    expect(q('rs-panel-notFound')).not.toBeNull();
+    expect(q('rs-panel-notFound')!.textContent).toContain('Hidden from you or does not exist');
   });
 
   it('the status filter is sent', async () => {

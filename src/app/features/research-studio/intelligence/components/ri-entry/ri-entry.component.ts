@@ -14,7 +14,13 @@ import type { Subscription } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
 
-import { PanelStateComponent } from '../../../components/panel-state/panel-state.component';
+import {
+  RkChipComponent,
+  RkSectionComponent,
+  RkStateComponent,
+  type RkState,
+} from '@shared/components/research-kit';
+
 import {
   IDLE,
   LOADING,
@@ -22,7 +28,8 @@ import {
   failureState,
   type PanelState,
 } from '../../../model/panel-state';
-import { evidenceLabel, evidenceTone, linkTarget } from '../../model/ri-logic';
+import { linkTarget } from '../../model/ri-logic';
+import { riLabel, riState } from '../../model/ri-states';
 import { RiMemoryApiService } from '../../services/ri-api.service';
 import type { LinkKind, ResearchLink, ResearchSearchHit } from '../../types/ri.types';
 
@@ -36,142 +43,174 @@ import type { LinkKind, ResearchLink, ResearchSearchHit } from '../../types/ri.t
   selector: 'app-ri-entry',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PanelStateComponent],
+  imports: [RouterLink, RkChipComponent, RkSectionComponent, RkStateComponent],
   // Inline (no styleUrls): this component is embedded in other features' pages, whose specs do not resolve resources.
   styles: [
     `
       :host {
         display: block;
-        font-size: 0.875rem;
-      }
-      .panel {
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        padding: 10px 12px;
+        font-size: 13px;
         margin: 10px 0;
       }
-      .panel__head {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
+      .all {
+        font-size: 12px;
+        color: var(--accent);
+        text-decoration: none;
       }
-      h3 {
-        font-size: 1rem;
-        margin: 0 0 6px;
-      }
-      .muted {
-        color: var(--text-secondary);
-      }
-      .small {
-        font-size: 0.78rem;
-      }
-      .pill {
-        display: inline-block;
-        border: 1px solid currentColor;
-        border-radius: 999px;
-        padding: 0 8px;
-        font-size: 0.72rem;
-        line-height: 1.55;
-        white-space: nowrap;
-      }
-      .tone-ok {
-        color: var(--profit, #1a7f37);
-      }
-      .tone-warn {
-        color: var(--warning, #9a5b00);
-      }
-      .tone-bad {
-        color: var(--loss, #c62828);
-      }
-      .tone-muted {
-        color: var(--text-secondary);
-      }
-      .tone-info {
-        color: var(--accent, #2563eb);
-      }
-      .notice {
-        border: 1px solid var(--warning, #9a5b00);
-        border-radius: 6px;
-        padding: 6px 10px;
-        margin: 6px 0;
+      .all:hover {
+        text-decoration: underline;
       }
       a:focus-visible {
-        outline: 2px solid var(--accent, #2563eb);
+        outline: 2px solid var(--rk-focus, var(--accent));
         outline-offset: 2px;
       }
       .hits {
         list-style: none;
         padding: 0;
-        margin: 4px 0;
-        display: grid;
-        gap: 4px;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
       }
       .hits li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        padding: 5px 0;
+        border-top: 1px solid var(--rk-hairline, var(--border));
         overflow-wrap: anywhere;
+        min-width: 0;
+      }
+      .hits li:first-child {
+        border-top: 0;
+      }
+      .rec {
+        font-weight: 600;
+        color: var(--accent);
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .rec:hover {
+        text-decoration: underline;
+      }
+      .t {
+        flex: 1 1 220px;
+        min-width: 0;
+      }
+      .via {
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      code {
+        font-family: var(--font-mono, monospace);
+        font-size: 11.5px;
+      }
+      .links {
+        margin: 8px 0 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+      }
+      .links .k {
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+      .links a {
+        color: var(--accent);
+      }
+      .note {
+        margin: 6px 0 0;
+        font-size: 12px;
+        color: var(--text-secondary);
       }
     `,
   ],
   template: `
     @if (allowed()) {
-      <section class="panel" [attr.aria-labelledby]="headingId" data-testid="ri-entry">
-        <div class="panel__head">
-          <h3 [id]="headingId">{{ title() }}</h3>
-          <a
-            class="small"
-            [routerLink]="['/research-studio/intelligence/findings']"
-            [queryParams]="{ q: key() }"
-            data-testid="ri-entry-all"
-            >All in Research Intelligence →</a
-          >
-        </div>
-
-        <app-rs-panel-state
-          [state]="state()"
-          emptyText="No research recorded about this yet."
-          loadingText="Looking up research…"
-          (retry)="load()"
-        />
+      <rk-section
+        [title]="title()"
+        [count]="hits().length || null"
+        countNoun="records"
+        testId="ri-entry"
+      >
+        <a
+          rkToolbar
+          class="all"
+          [routerLink]="['/research-studio/intelligence/findings']"
+          [queryParams]="{ q: key() }"
+          data-testid="ri-entry-all"
+          >Open in Research Intelligence →</a
+        >
+        @if (state().status === 'loading') {
+          <rk-state
+            [panel]="state()"
+            [compact]="true"
+            message="Looking up research…"
+          />
+        } @else {
+          <rk-state
+            [panel]="state()"
+            [compact]="true"
+            [title]="state().status === 'notFound' ? 'Hidden from you or does not exist' : null"
+            emptyText="No research recorded about this yet."
+            (retry)="load()"
+          />
+        }
         @if (hits().length) {
           <ul class="hits" data-testid="ri-entry-hits">
             @for (h of hits(); track h.kind + h.id) {
               <li [attr.data-testid]="'ri-entry-hit-' + h.kind + '-' + h.id">
                 @if (route(h); as r) {
-                  <a [routerLink]="r">{{ kindLabel(h.kind) }} #{{ h.id }}</a>
+                  <a class="rec" [routerLink]="r">{{ kindLabel(h.kind) }} #{{ h.id }}</a>
                 } @else {
-                  <span>{{ kindLabel(h.kind) }} #{{ h.id }}</span>
+                  <span class="rec">{{ kindLabel(h.kind) }} #{{ h.id }}</span>
                 }
-                — {{ h.title }}
+                <span class="t">{{ h.title }}</span>
                 @if (h.evidenceState) {
-                  <span class="pill" [class]="'pill tone-' + evidenceTone(h.evidenceState)">{{
-                    evidenceLabel(h.evidenceState)
-                  }}</span>
+                  <rk-chip [state]="evidence(h.evidenceState)" size="sm" />
                 }
-                @if (h.match === 'contradicts') {
-                  <span class="pill tone-bad">contradicts</span>
+                <rk-chip [state]="matchState(h.match)" size="sm" />
+                @if (h.sealed) {
+                  <rk-chip tone="warn" label="Sealed (intel.admin only)" size="sm" />
+                }
+                @if (h.via || h.matchedKeys.length) {
+                  <span class="via">
+                    @if (h.via) {
+                      via {{ h.via }}
+                    }
+                    @for (k of h.matchedKeys; track k) {
+                      <code>{{ k }}</code>
+                    }
+                  </span>
                 }
               </li>
             }
           </ul>
         }
         @if (links().length) {
-          <p class="small muted" data-testid="ri-entry-links">
-            Linked:
+          <p class="links" data-testid="ri-entry-links">
+            <span class="k">Linked</span>
             @for (l of links(); track l.id) {
               @let t = otherEnd(l);
-              @if (t.route) {
-                <a [routerLink]="t.route">{{ t.text }}</a> ({{ l.relation }})
-              } @else {
-                {{ t.text }} ({{ l.relation }})
-              }
-              @if (!$last) {
-                ,
-              }
+              <span>
+                @if (t.route) {
+                  <a [routerLink]="t.route">{{ t.text }}</a>
+                } @else {
+                  {{ t.text }}
+                }
+                ({{ relationLabel(l.relation) }})
+              </span>
             }
           </p>
         }
-      </section>
+        @if (note(); as n) {
+          <p class="note">{{ n }}</p>
+        }
+      </rk-section>
     }
   `,
 })
@@ -192,9 +231,8 @@ export class RiEntryComponent {
     this.state().status === 'ready' ? (this.state().data ?? []) : [],
   );
   readonly links = signal<ResearchLink[]>([]);
-
-  readonly evidenceLabel = evidenceLabel;
-  readonly evidenceTone = evidenceTone;
+  /** The engine's own note on how it searched ("Identity and full-text matches only."). */
+  readonly note = signal<string | null>(null);
 
   private subs: Subscription[] = [];
 
@@ -213,10 +251,12 @@ export class RiEntryComponent {
     this.cancel();
     this.state.set(LOADING);
     this.links.set([]);
+    this.note.set(null);
     this.subs.push(
       this.api.search(this.key(), 10).subscribe({
         next: (r) => {
           const s = envelopeState(r, 'The research memory could not be searched.');
+          this.note.set(r.status && r.data?.note ? r.data.note : null);
           this.state.set(
             s.status === 'ready' || s.status === 'empty'
               ? {
@@ -249,6 +289,30 @@ export class RiEntryComponent {
 
   route(h: ResearchSearchHit): (string | number)[] | null {
     return linkTarget(h.kind, h.id).route;
+  }
+
+  evidence(state: string): RkState {
+    return riState('evidence', state);
+  }
+
+  /** How the hit matched: identity / linked / words, and a contradiction always flagged. */
+  matchState(match: string): RkState {
+    switch (match) {
+      case 'identity':
+        return { tone: 'info', label: 'Same identity' };
+      case 'linked':
+        return { tone: 'info', label: 'Linked' };
+      case 'contradicts':
+        return { tone: 'bad', label: 'contradicts' };
+      case 'lexical':
+        return { tone: 'neutral', label: 'Matching words' };
+      default:
+        return { tone: 'neutral', label: match };
+    }
+  }
+
+  relationLabel(relation: string): string {
+    return riLabel('linkRelation', relation).toLowerCase();
   }
 
   kindLabel(kind: string): string {

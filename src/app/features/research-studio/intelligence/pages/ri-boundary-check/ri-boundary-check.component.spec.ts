@@ -59,6 +59,18 @@ describe('RiBoundaryCheckPageComponent (RI-12)', () => {
     expect(q('ri-bcd-check-eligibility')!.textContent).toContain('passed');
     expect(q('ri-bcd-changed')!.textContent).toContain('objections');
     expect(q('ri-bcd-premises')!.textContent).toContain('critique:8');
+    // title = the verdict; trail and rail link the question, the run and the mandate
+    expect(el.querySelector('h2')!.textContent).toContain('Stopped at objections');
+    const trail = [...el.querySelectorAll('nav[aria-label="Related records"] a')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(trail).toContain('/research-studio/intelligence/questions/41');
+    expect(trail).toContain('/research-studio/intelligence/agents/77');
+    const rail = [...q('ri-bcd-links')!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(rail).toContain('/research-studio/intelligence/mandates/12');
+    expect(rail.some((h) => h?.includes('boundary-checks?confirmationId=4'))).toBe(true);
+    // the premises are facts, not raw JSON blobs
+    expect(q('ri-bcd-premises')!.querySelector('dl')).not.toBeNull();
   });
 
   it('Crossed: every recheck passed, nothing changed', async () => {
@@ -68,6 +80,28 @@ describe('RiBoundaryCheckPageComponent (RI-12)', () => {
     expect(q('ri-bcd-verdict')!.textContent).toContain('ran once');
     expect(el.querySelectorAll('[data-testid^="ri-bcd-check-"] .tone-ok')).toHaveLength(6);
     expect(q('ri-bcd-changed')!.textContent).toContain('none');
+  });
+
+  it('the strategy note reads the check: only a Crossed handoff says "Paused draft"', async () => {
+    setup('72');
+    http
+      .expectOne(`${RI_URL}/boundary-checks/72`)
+      .flush(ok(riBoundaryStopped({ id: 72, strategyId: 5 })));
+    await render();
+    expect(q('ri-bcd-strategy')!.textContent).toContain('Strategy #5');
+    expect(q('ri-bcd-strategy-note')).toBeNull();
+    expect(el.textContent).not.toContain('Paused draft');
+    fixture.destroy();
+    TestBed.resetTestingModule();
+
+    setup('73');
+    http
+      .expectOne(`${RI_URL}/boundary-checks/73`)
+      .flush(ok(riBoundaryCrossed({ id: 73, boundary: 'Handoff', strategyId: 5 })));
+    await render();
+    expect(q('ri-bcd-strategy-note')!.textContent).toContain(
+      'created as a Paused draft by this handoff',
+    );
   });
 
   it('hidden (its question, confirmation, handoff or strategy is hidden from you) reads exactly like missing', async () => {

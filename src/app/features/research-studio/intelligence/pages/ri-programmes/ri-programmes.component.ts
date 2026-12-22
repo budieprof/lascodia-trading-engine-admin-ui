@@ -6,18 +6,38 @@ import {
   computed,
   inject,
   signal,
+  type WritableSignal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import type { Observable } from 'rxjs';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '@core/auth/auth.service';
 import { AuthResponseCode } from '@core/auth/bff.types';
 import type { PagedData, ResponseData } from '@core/api/api.types';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
+import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
+import {
+  RkChipComponent,
+  RkConfirmActionComponent,
+  RkFactGridComponent,
+  RkPageShellComponent,
+  RkSectionComponent,
+  RkSkeletonComponent,
+  RkStateComponent,
+  RkTimelineComponent,
+  age,
+  count,
+  num,
+  utcStamp,
+  type RkFact,
+  type RkKpi,
+  type RkState,
+  type RkTimelineItem,
+  type RkTone,
+} from '@shared/components/research-kit';
 
-import { PanelStateComponent } from '../../../components/panel-state/panel-state.component';
 import { ReasonDialogComponent } from '../../../components/reason-dialog/reason-dialog.component';
 import {
   IDLE,
@@ -27,22 +47,28 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
+import { RiDocFactsComponent } from '../../components/ri-kit/ri-doc-facts.component';
+import { RiPagerComponent } from '../../components/ri-kit/ri-pager.component';
+import { RiRailComponent, type RiHint } from '../../components/ri-kit/ri-rail.component';
+import { RiRefComponent } from '../../components/ri-kit/ri-ref.component';
+import { RiStaleComponent } from '../../components/ri-kit/ri-stale.component';
 import {
   POLICY_FIELDS,
+  budgetRows,
   compactNumber,
   defaultSpec,
   draftFromPolicy,
   isVersionConflict,
   levelLabel,
-  mandateTone,
   policyDiff,
   policyProblems,
-  programmeTone,
   typedMatches,
   type PolicyDraft,
 } from '../../model/ri-logic';
+import { INTEL, type RiRelated } from '../../model/ri-links';
 import { allowedLevels, budgetSummary, specSummary } from '../../model/ri-mandates';
+import { riLabel, riState, rkToneOf, type RiStateKind } from '../../model/ri-states';
+import { readInt, readStr, writeQuery } from '../../model/ri-url';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService, RiGovernanceApiService } from '../../services/ri-api.service';
 import { RiDiscoverySharesComponent } from '../../components/ri-discovery-shares/ri-discovery-shares.component';
@@ -61,6 +87,7 @@ import {
 import { RiMandateFormComponent } from '../ri-mandate-detail/ri-mandate-form.component';
 import { RiWatchesEditorComponent } from '../ri-programme-detail/ri-watches-editor.component';
 import {
+  parseWatches,
   programmeState,
   watchProblems,
   watchesOf,
@@ -74,494 +101,309 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
  * Programmes & mandates (plan §7 "zero-touch": the standing research policy, programmes, mandates; FR-11/13/22). The
  * system runs on the policy's safe DEFAULTS and the Director issues mandates within it; everything a person can do here
  * is optional. `intel.mandate` holders may change the policy (reviewed diff + reason + typed "CHANGE POLICY"), create a
- * programme, install a built-in one, and issue a mandate (checked against the policy's effective limits, typed "ISSUE").
- * Agents can never change the policy.
+ * programme, install a built-in one, and issue a mandate (checked against the policy's effective limits, then ONE
+ * confirm with the typed "ISSUE"). Agents can never change the policy. Filters and pages live in the URL.
  */
 @Component({
   selector: 'app-ri-programmes',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
     FormsModule,
     RouterLink,
     ConfirmDialogComponent,
     RefreshButtonComponent,
-    PanelStateComponent,
     ReasonDialogComponent,
+    RiDocFactsComponent,
+    RiPagerComponent,
+    RiRailComponent,
+    RiRefComponent,
+    RiStaleComponent,
     RiWatchesEditorComponent,
+    RkChipComponent,
+    RkConfirmActionComponent,
+    RkFactGridComponent,
+    RkPageShellComponent,
+    RkSectionComponent,
+    RkSkeletonComponent,
+    RkStateComponent,
+    RkTimelineComponent,
     TypedConfirmComponent,
     RiMandateFormComponent,
     RiDiscoverySharesComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
+  styles: [
+    `
+      :host {
+        display: block;
+        font-size: 13px;
+      }
+      .lede {
+        margin: 4px 0 0;
+        max-width: 92ch;
+        color: var(--text-secondary);
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+        gap: 12px;
+        align-items: start;
+      }
+      .filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        align-items: center;
+      }
+      .filters .input {
+        width: 7rem;
+        max-width: 100%;
+      }
+      .cell-sub {
+        margin-top: 2px;
+        font-size: 12px;
+        color: var(--text-secondary);
+        overflow-wrap: anywhere;
+      }
+      .rk-table td:has(rk-chip) {
+        white-space: nowrap;
+      }
+      .needs {
+        margin: 6px 0 0;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .defs {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .defs li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 12px;
+        padding: 8px 0;
+        border-top: 1px solid var(--rk-hairline);
+      }
+      .defs li:first-child {
+        border-top: 0;
+      }
+      .defs p {
+        margin: 2px 0 0;
+        font-size: 12.5px;
+        overflow-wrap: anywhere;
+      }
+      .defs .act {
+        align-self: center;
+      }
+      .more {
+        margin-top: 6px;
+      }
+      .form {
+        display: grid;
+        gap: 8px;
+      }
+      .refs {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+    `,
+  ],
   template: `
-    @if (notice(); as n) {
-      <p
-        class="notice"
-        [class]="'notice notice--' + n.tone"
-        [attr.role]="n.tone === 'bad' ? 'alert' : 'status'"
-        data-testid="ri-programmes-notice"
-      >
-        <span>{{ n.text }}</span>
-        <button
-          type="button"
-          class="btn btn-sm"
-          (click)="notice.set(null)"
-          aria-label="Dismiss message"
-        >
-          ×
-        </button>
-      </p>
-    }
-
-    <!-- ── Autonomy ── -->
-    <section
-      class="panel"
-      aria-labelledby="ri-programmes-autonomy"
-      data-testid="ri-programmes-autonomy"
+    <rk-page-shell
+      [eyebrow]="eyebrow()"
+      title="Programmes & mandates"
+      [kpis]="kpis()"
+      kpiLabel="Governance at a glance"
+      [asOf]="readAt()"
+      [source]="policy() ? 'policy v' + policy()!.policyVersion + ' · updated ' + stamp(policy()!.updatedAtUtc) : null"
+      [rail]="true"
+      railLabel="Related pages and what this means"
+      testId="ri-programmes-page"
     >
-      <div class="panel__head">
-        <h2 id="ri-programmes-autonomy">Autonomy</h2>
-        <app-refresh-button [refreshing]="loading()" (refresh)="loadAll()" />
-      </div>
-      <p class="muted small">
-        Levels are earned and lost automatically by measured criteria (plan §7.4); the policy only
-        sets the ceiling.
-      </p>
-      @if (policy(); as p) {
-        <p data-testid="ri-programmes-maxlevel">
-          Ceiling: <strong>{{ levelLabel(p.effective.maxLevel) }}</strong>
-          @if (p.effective.maxLevel !== p.maxLevel) {
-            <span class="muted small">(policy {{ p.maxLevel }}, bounded by the platform)</span>
+      <ng-container rkStatus>
+        @if (policy(); as p) {
+          <rk-chip [state]="researchState()" />
+          @if (p.deploymentHalted) {
+            <rk-chip
+              tone="bad"
+              label="Deployment halted"
+              [route]="['/research-studio/intelligence/deployment']"
+            />
+          } @else {
+            <rk-chip
+              tone="ok"
+              label="Deployment running"
+              [route]="['/research-studio/intelligence/deployment']"
+            />
           }
-        </p>
-      }
-      <app-rs-panel-state
-        [state]="identitiesState()"
-        emptyText="No agent identities yet."
-        (retry)="loadIdentities()"
-      />
-      @if (identitiesState().data?.length) {
-        <div class="tbl-wrap">
-          <table class="tbl" data-testid="ri-programmes-identities">
-            <caption class="sr-only">
-              Agent identities and their earned level
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Role</th>
-                <th scope="col">Identity</th>
-                <th scope="col">Level</th>
-                <th scope="col">Active</th>
-                <th scope="col">Reconciled</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (i of identitiesState().data!; track i.clientId) {
-                <tr>
-                  <th scope="row">{{ i.role }}</th>
-                  <td>
-                    <code>{{ i.clientId }}</code>
-                  </td>
-                  <td>{{ i.level }}</td>
-                  <td>{{ i.isActive ? 'yes' : 'no' }}</td>
-                  <td>{{ i.reconciledAtUtc | date: 'd MMM, HH:mm' : 'UTC' }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      }
-      <h3>Promotion and demotion history</h3>
-      <app-rs-panel-state
-        [state]="autonomyState()"
-        emptyText="No level change recorded yet."
-        (retry)="loadAutonomy()"
-      />
-      @if (autonomyState().data?.length) {
-        <ul class="plain small" data-testid="ri-programmes-autonomy-rows">
-          @for (c of autonomyState().data!.slice(0, 15); track c.id) {
-            <li>
-              <span [class]="c.kind === 'Demoted' ? 'tone-bad' : 'tone-ok'">{{ c.kind }}</span>
-              {{ c.subject }} {{ c.subjectKey }}: {{ c.fromLevel }} → {{ c.toLevel }} ({{
-                c.atUtc | date: 'd MMM y, HH:mm' : 'UTC'
-              }}
-              UTC) — {{ c.reason }}
-            </li>
-          }
-        </ul>
-      }
-    </section>
-
-    <!-- ── Standing research policy ── -->
-    <section
-      class="panel"
-      aria-labelledby="ri-programmes-policy"
-      data-testid="ri-programmes-policy"
-    >
-      <h2 id="ri-programmes-policy">Standing research policy</h2>
-      <p class="muted small">
-        Optional: research runs on these values whether or not anyone changes them (safe defaults
-        apply until a person does). Agents — the Director included — can never change the policy;
-        every mandate stays inside it. Effective = the lower of the policy and the platform
-        ceilings.
-      </p>
-      <app-rs-panel-state
-        [state]="policyState()"
-        emptyText="The engine returned no policy."
-        (retry)="loadPolicy()"
-      />
-      @if (policy(); as p) {
-        <dl class="kv">
-          <dt>Research</dt>
-          <dd [class.bad]="!p.enabled || p.paused" data-testid="ri-programmes-policy-enabled">
-            {{ !p.enabled ? 'Off for this organisation' : p.paused ? 'Paused' : 'On' }}
-            @if (p.pausedReason) {
-              — “{{ p.pausedReason }}”
-            }
-            @if (!p.effective.platformEnabled) {
-              <span class="tone-warn"> · agents switched off platform-wide</span>
-            }
-          </dd>
-          <dt>Maximum level</dt>
-          <dd>{{ p.maxLevel }} (effective {{ p.effective.maxLevel }})</dd>
-          <dt>Allowed instruments</dt>
-          <dd>
-            {{
-              p.effective.allowedInstruments.length
-                ? p.effective.allowedInstruments.join(', ')
-                : 'any'
-            }}
-          </dd>
-          <dt>Allowed families</dt>
-          <dd>
-            {{
-              p.effective.allowedFamilies.length ? p.effective.allowedFamilies.join(', ') : 'any'
-            }}
-          </dd>
-          <dt>Disabled tools</dt>
-          <dd>
-            {{ p.effective.disabledTools.length ? p.effective.disabledTools.join(', ') : 'none' }}
-          </dd>
-          <dt>Daily briefing</dt>
-          <dd data-testid="ri-programmes-policy-briefing">
-            at {{ hour(p.briefingLocalHour) }} in {{ p.briefingTimeZoneId }}
-          </dd>
-          <dt>Confirmation threshold</dt>
-          <dd>deflated significance ≥ {{ p.confirmationMinDeflatedSignificance }}</dd>
-          <dt>Research-origin risk caps</dt>
-          <dd data-testid="ri-programmes-policy-caps">
-            all research strategies ≤ {{ p.researchRiskSharePct }} % of account risk;
-            {{ p.researchInitialLotCap }} lot cap for the first
-            {{ p.researchInitialLotCapDays }} live days; drawdown auto-pause
-            {{ p.researchDrawdownAutoPause ? 'on' : 'off' }}
-          </dd>
-          <dt>Research deployment</dt>
-          <dd [class.bad]="p.deploymentHalted" data-testid="ri-programmes-policy-deployment">
-            {{ p.deploymentHalted ? 'HALTED (Autonomous deployment page)' : 'Running' }}
-          </dd>
-          <dt>Version</dt>
-          <dd>
-            policy v{{ p.policyVersion }} · updated by {{ p.updatedBy }}
-            {{ p.updatedAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC
-          </dd>
-        </dl>
-        <div class="tbl-wrap">
-          <table class="tbl" data-testid="ri-programmes-policy-values">
-            <caption class="sr-only">
-              Policy values: stored and effective
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Setting</th>
-                <th scope="col">Stored</th>
-                <th scope="col">Effective</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (f of fields; track f.key) {
-                <tr>
-                  <th scope="row">{{ f.label }}</th>
-                  <td>{{ fmt(stored(p, f.key)) }}{{ f.unit ? ' ' + f.unit : '' }}</td>
-                  <td
-                    [class.tone-warn]="
-                      effective(p, f.key) !== null && effective(p, f.key) !== stored(p, f.key)
-                    "
-                  >
-                    {{ effective(p, f.key) === null ? '—' : fmt(effective(p, f.key)) }}
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-
-        @if (!canMandate()) {
-          <p class="muted small" data-testid="ri-programmes-policy-readonly">
-            Changing the policy needs <code>intel.mandate</code>.
-          </p>
-        } @else if (!draft()) {
-          <button
-            type="button"
-            class="btn"
-            data-testid="ri-programmes-policy-edit"
-            (click)="editPolicy()"
-          >
-            Change the policy…
-          </button>
-        } @else {
-          <div class="panel" data-testid="ri-programmes-policy-form">
-            <h3>Change the standing policy</h3>
-            <div class="grid2">
-              <label class="row small">
-                <input
-                  type="checkbox"
-                  [ngModel]="draft()!.enabled"
-                  (ngModelChange)="patchDraft({ enabled: $event })"
-                />
-                Research enabled for this organisation
-              </label>
-              <label class="col">
-                Maximum autonomy level
-                <select
-                  [ngModel]="draft()!.maxLevel"
-                  (ngModelChange)="patchDraft({ maxLevel: $event })"
-                >
-                  @for (l of levels; track l) {
-                    <option [value]="l">{{ levelLabel(l) }}</option>
-                  }
-                </select>
-              </label>
-              @for (f of fields; track f.key) {
-                @if (f.key === 'briefingLocalHour') {
-                  <label class="col">
-                    {{ f.label }}
-                    <select
-                      [ngModel]="draft()!.numbers[f.key]"
-                      (ngModelChange)="patchNumber(f.key, $event)"
-                      data-testid="ri-programmes-policy-briefingLocalHour"
-                    >
-                      @for (h of hours; track h) {
-                        <option [ngValue]="h">{{ hour(h) }}</option>
-                      }
-                    </select>
-                  </label>
-                } @else {
-                  <label class="col">
-                    {{ f.label }}{{ f.unit ? ' (' + f.unit + ')' : '' }}
-                    <input
-                      class="input"
-                      type="number"
-                      [min]="f.min"
-                      [max]="f.max"
-                      [step]="f.step ?? 1"
-                      [ngModel]="draft()!.numbers[f.key]"
-                      (ngModelChange)="patchNumber(f.key, $event)"
-                      [attr.data-testid]="'ri-programmes-policy-' + f.key"
-                    />
-                  </label>
-                }
-              }
-              <label class="col">
-                Briefing time zone (IANA, e.g. Europe/London)
-                <input
-                  class="input"
-                  maxlength="64"
-                  [ngModel]="draft()!.briefingTimeZoneId"
-                  (ngModelChange)="patchDraft({ briefingTimeZoneId: $event })"
-                  data-testid="ri-programmes-policy-tz"
-                />
-              </label>
-              <label class="row small">
-                <input
-                  type="checkbox"
-                  [ngModel]="draft()!.researchDrawdownAutoPause"
-                  (ngModelChange)="patchDraft({ researchDrawdownAutoPause: $event })"
-                  data-testid="ri-programmes-policy-ddpause"
-                />
-                Pause a research strategy automatically on a drawdown beyond its predicted interval
-              </label>
-              <label class="col">
-                Allowed instruments (empty = any)
-                <input
-                  class="input"
-                  [ngModel]="draft()!.allowedInstruments"
-                  (ngModelChange)="patchDraft({ allowedInstruments: $event })"
-                />
-              </label>
-              <label class="col">
-                Allowed outcome families (empty = any)
-                <input
-                  class="input"
-                  [ngModel]="draft()!.allowedFamilies"
-                  (ngModelChange)="patchDraft({ allowedFamilies: $event })"
-                />
-              </label>
-            </div>
-            <label class="col">
-              Promotion criteria (JSON; empty = defaults)
-              <textarea
-                rows="3"
-                [ngModel]="draft()!.promotionCriteriaJson"
-                (ngModelChange)="patchDraft({ promotionCriteriaJson: $event })"
-              ></textarea>
-            </label>
-            @if (diff().problems.length) {
-              <ul class="small tone-bad" role="alert" data-testid="ri-programmes-policy-problems">
-                @for (x of diff().problems; track x) {
-                  <li>{{ x }}</li>
-                }
-              </ul>
-            }
-            <h4>Review</h4>
-            @if (diff().changes.length) {
-              <ul class="plain small" data-testid="ri-programmes-policy-diff">
-                @for (c of diff().changes; track c.label) {
-                  <li>
-                    {{ c.label }}: {{ c.before }} → <strong>{{ c.after }}</strong>
-                  </li>
-                }
-              </ul>
-            } @else {
-              <p class="muted small" role="status">Nothing changed yet.</p>
-            }
-            <div class="row">
-              <button type="button" class="btn" (click)="draft.set(null)">Cancel</button>
-              <button
-                type="button"
-                class="btn btn-primary"
-                [disabled]="!diff().changes.length || !!diff().problems.length"
-                data-testid="ri-programmes-policy-review"
-                (click)="openPolicyDialog()"
-              >
-                Save changes…
-              </button>
-            </div>
-          </div>
+          <span data-testid="ri-programmes-maxlevel"
+            ><rk-chip
+              tone="neutral"
+              [label]="'Ceiling ' + levelLabel(p.effective.maxLevel)"
+              [hint]="
+                p.effective.maxLevel !== p.maxLevel
+                  ? 'Policy ' + p.maxLevel + ', bounded by the platform'
+                  : 'The policy ceiling; levels are earned below it'
+              "
+          /></span>
         }
-      }
-      @if (policy(); as dp) {
-        <app-ri-discovery-shares
-          [policy]="dp"
-          [canEdit]="canMandate()"
-          (changedPolicy)="policyState.set({ status: 'ready', data: $event, message: null })"
-          (conflict)="loadPolicy()"
-        />
-      }
-    </section>
-
-    <!-- ── Programmes ── -->
-    <section class="panel" aria-labelledby="ri-programmes-list-h">
-      <h2 id="ri-programmes-list-h">Programmes</h2>
-      <div class="filters">
-        <label>
-          Status
-          <select
-            [ngModel]="progStatus()"
-            (ngModelChange)="progStatus.set($event); progPage.set(1); loadProgrammes()"
-            data-testid="ri-programmes-status-filter"
-          >
-            <option value="">All</option>
-            @for (s of programmeStatuses; track s) {
-              <option [value]="s">{{ s }}</option>
-            }
-          </select>
-        </label>
+      </ng-container>
+      <ng-container rkActions>
+        <app-refresh-button [refreshing]="loading()" (refresh)="loadAll()" />
+      </ng-container>
+      <div rkLede>
+        <p class="lede">
+          Research runs on the policy's safe defaults and the Director issues mandates within it.
+          Everything here is optional — nothing waits for a person.
+        </p>
+        @if (!canMandate()) {
+          <p class="needs">
+            Creating programmes, issuing mandates and changing the policy need
+            <code>intel.mandate</code>.
+          </p>
+        }
       </div>
-      <app-rs-panel-state
-        [state]="programmesState()"
-        emptyText="No programmes yet."
-        (retry)="loadProgrammes()"
-      />
-      @if (programmesState().data?.data?.length) {
-        <div class="tbl-wrap">
-          <table class="tbl" data-testid="ri-programmes-list">
-            <caption class="sr-only">
-              Research programmes
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Programme</th>
-                <th scope="col">Status</th>
-                <th scope="col">Level</th>
-                <th scope="col">Owner</th>
-                <th scope="col">Mandate</th>
-                <th scope="col">State</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (p of programmesState().data!.data; track p.id) {
-                <tr>
-                  <th scope="row">
-                    <a [routerLink]="[p.id]">#{{ p.id }} {{ p.name }}</a>
-                    @if (p.definitionKey) {
-                      <span
-                        class="pill small"
-                        [attr.title]="'Installed from the built-in definition ' + p.definitionKey"
-                      >
-                        built-in <code>{{ p.definitionKey }}</code>
-                      </span>
-                    }
-                    <div class="small muted clip">{{ p.question }}</div>
-                  </th>
-                  <td [class]="'tone-' + pTone(p.status)">{{ p.status }}</td>
-                  <td>{{ p.level }}</td>
-                  <td class="small">{{ p.owner }}</td>
-                  <td>
-                    @if (p.mandateId) {
-                      <a [routerLink]="['../mandates', p.mandateId]">#{{ p.mandateId }}</a>
-                    } @else {
-                      —
-                    }
-                  </td>
-                  <td class="small" [attr.data-testid]="'ri-programmes-state-' + p.id">
-                    @for (line of stateLines(p); track line) {
-                      <div>{{ line }}</div>
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-        <div class="pager">
-          <button
-            type="button"
-            class="btn btn-sm"
-            [disabled]="progPage() <= 1"
-            (click)="progPage.set(progPage() - 1); loadProgrammes()"
-          >
-            Previous
-          </button>
-          <span class="small"
-            >Page {{ progPage() }} of
-            {{ pages(programmesState().data!.pager.totalItemCount) }}</span
-          >
-          <button
-            type="button"
-            class="btn btn-sm"
-            [disabled]="progPage() >= pages(programmesState().data!.pager.totalItemCount)"
-            (click)="progPage.set(progPage() + 1); loadProgrammes()"
-          >
-            Next
-          </button>
-        </div>
-      }
 
-      @if (canMandate()) {
-        @if (!creating()) {
-          <button
-            type="button"
-            class="btn"
-            data-testid="ri-programmes-create-open"
-            (click)="creating.set(true)"
+      <ng-container rkNotice>
+        @if (notice(); as n) {
+          <p
+            [class]="'notice notice--' + n.tone"
+            [attr.role]="n.tone === 'bad' ? 'alert' : 'status'"
+            data-testid="ri-programmes-notice"
           >
-            New programme…
-          </button>
+            <span>{{ n.text }}</span>
+            <button
+              type="button"
+              class="btn btn-sm"
+              (click)="notice.set(null)"
+              aria-label="Dismiss message"
+            >
+              ×
+            </button>
+          </p>
+        }
+        <app-ri-stale [message]="staleMessage()" [readAt]="readAt()" (retry)="loadAll()" />
+      </ng-container>
+
+      <!-- ── Programmes ── -->
+      <rk-section
+        title="Programmes"
+        [count]="programmesState().data?.pager?.totalItemCount ?? null"
+        countNoun="programmes"
+        hint="Persistent questions the Director works on its own."
+        [flush]="!!programmesState().data?.data?.length"
+      >
+        <div rkToolbar class="filters">
+          <label>
+            Status
+            <select
+              [ngModel]="progStatus()"
+              (ngModelChange)="progStatus.set($event); progPage.set(1); loadProgrammes(); syncUrl()"
+              data-testid="ri-programmes-status-filter"
+            >
+              <option value="">All</option>
+              @for (s of programmeStatuses; track s) {
+                <option [value]="s">{{ label('programme', s) }}</option>
+              }
+            </select>
+          </label>
+          @if (canMandate() && !creating()) {
+            <button
+              type="button"
+              class="btn btn-sm"
+              data-testid="ri-programmes-create-open"
+              (click)="creating.set(true)"
+            >
+              New programme…
+            </button>
+          }
+        </div>
+        @if (programmesState().status === 'loading') {
+          <rk-skeleton shape="table" [count]="4" label="Loading programmes…" />
         } @else {
-          <div class="panel" data-testid="ri-programmes-create">
-            <h3>New programme</h3>
+          <rk-state
+            [panel]="programmesState()"
+            emptyText="No programmes yet — built-in ones install on their own for the House organisation."
+            (retry)="loadProgrammes()"
+          />
+        }
+        @if (programmesState().data?.data?.length) {
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Programmes table">
+            <table class="rk-table" data-testid="ri-programmes-list">
+              <caption class="sr-only">
+                Research programmes
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Programme</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Level</th>
+                  <th scope="col">Owner</th>
+                  <th scope="col">Mandate</th>
+                  <th scope="col" class="num">Watches</th>
+                  <th scope="col">State (UTC)</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of programmesState().data!.data; track p.id) {
+                  <tr>
+                    <th scope="row">
+                      <a [routerLink]="['/research-studio/intelligence/programmes', p.id]"
+                        >#{{ p.id }} {{ p.name }}</a
+                      >
+                      @if (p.definitionKey) {
+                        <div>
+                          <rk-chip
+                            kind="fact"
+                            key="built-in"
+                            [label]="p.definitionKey"
+                            [mono]="true"
+                            size="sm"
+                            [hint]="'Installed from the built-in definition ' + p.definitionKey"
+                          />
+                        </div>
+                      }
+                      <div class="cell-sub clip">{{ p.question }}</div>
+                    </th>
+                    <td><rk-chip [state]="programmeChip(p)" size="sm" /></td>
+                    <td>{{ levelLabel(p.level) }}</td>
+                    <td class="small">{{ p.owner }}</td>
+                    <td>
+                      @if (p.mandateId) {
+                        <app-ri-ref kind="mandate" [id]="p.mandateId" />
+                      } @else {
+                        <span class="muted">none</span>
+                      }
+                    </td>
+                    <td class="num">{{ watchCount(p) }}</td>
+                    <td class="small" [attr.data-testid]="'ri-programmes-state-' + p.id">
+                      @for (line of stateLines(p); track line) {
+                        <div>{{ line }}</div>
+                      }
+                      <div class="cell-sub">updated {{ stamp(p.updatedAtUtc) }}</div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <app-ri-pager
+            [page]="progPage()"
+            [size]="pageSize"
+            [shown]="programmesState().data!.data.length"
+            [total]="programmesState().data!.pager.totalItemCount"
+            label="Programmes pages"
+            (go)="progPage.set($event); loadProgrammes(); syncUrl()"
+          />
+        }
+      </rk-section>
+
+      @if (creating()) {
+        <rk-section title="New programme" tone="info" testId="ri-programmes-create">
+          <div class="form">
             <label class="col">
               Name
               <input
@@ -595,18 +437,18 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
             </label>
             <h4>Watches</h4>
             <app-ri-watches-editor [(rows)]="newWatches" testId="ri-programmes-create-watches" />
-            @if (createProblems().length) {
+            @if (createOwnProblems().length) {
               <ul class="small tone-bad" role="alert">
-                @for (x of createProblems(); track x) {
+                @for (x of createOwnProblems(); track x) {
                   <li>{{ x }}</li>
                 }
               </ul>
             }
             <div class="row">
-              <button type="button" class="btn" (click)="creating.set(false)">Cancel</button>
+              <button type="button" class="btn btn-sm" (click)="creating.set(false)">Cancel</button>
               <button
                 type="button"
-                class="btn btn-primary"
+                class="btn btn-sm btn-primary"
                 [disabled]="!!createProblems().length"
                 data-testid="ri-programmes-create-send"
                 (click)="createConfirm.set(true)"
@@ -615,191 +457,548 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
               </button>
             </div>
           </div>
-        }
+        </rk-section>
       }
 
-      <h3>Built-in programmes</h3>
-      <app-rs-panel-state
-        [state]="definitionsState()"
-        emptyText="No built-in programmes."
-        (retry)="loadDefinitions()"
-      />
-      @if (definitionsState().data?.length) {
-        <ul class="plain" data-testid="ri-programmes-definitions">
-          @for (d of definitionsState().data!; track d.key) {
-            <li class="panel">
-              <strong>{{ d.name }}</strong> <code class="small">{{ d.key }}</code>
-              <p class="small">{{ d.question }}</p>
-              <p class="small muted">{{ d.description }}</p>
-              @if (d.installedProgrammeId) {
-                <a [routerLink]="[d.installedProgrammeId]"
-                  >Installed as programme #{{ d.installedProgrammeId }}</a
-                >
-              } @else if (canMandate()) {
+      <!-- ── Mandates ── -->
+      <rk-section
+        title="Mandates"
+        [count]="mandatesState().data?.pager?.totalItemCount ?? null"
+        countNoun="mandates"
+        hint="What each agent run may spend and touch. The Director issues them within the policy."
+        [flush]="!!mandatesState().data?.data?.length"
+      >
+        <div rkToolbar class="filters">
+          <label>
+            Status
+            <select
+              [ngModel]="mStatus()"
+              (ngModelChange)="mStatus.set($event); mPage.set(1); loadMandates(); syncUrl()"
+              data-testid="ri-programmes-mandate-status"
+            >
+              <option value="">All</option>
+              @for (s of mandateStatuses; track s) {
+                <option [value]="s">{{ label('mandate', s) }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Programme id
+            <input
+              class="input"
+              type="number"
+              min="1"
+              [ngModel]="mProgramme()"
+              (ngModelChange)="setProgrammeFilter($event)"
+              data-testid="ri-programmes-mandate-programme"
+            />
+          </label>
+          @if (canMandate() && !issuing()) {
+            <button
+              type="button"
+              class="btn btn-sm"
+              data-testid="ri-programmes-issue-open"
+              (click)="openIssue()"
+            >
+              Issue a mandate…
+            </button>
+          }
+        </div>
+        @if (mandatesState().status === 'loading') {
+          <rk-skeleton shape="table" [count]="4" label="Loading mandates…" />
+        } @else {
+          <rk-state
+            [panel]="mandatesState()"
+            emptyText="No mandates yet — the Director issues one when a programme starts work."
+            (retry)="loadMandates()"
+          />
+        }
+        @if (mandatesState().data?.data?.length) {
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Mandates table">
+            <table class="rk-table" data-testid="ri-programmes-mandates">
+              <caption class="sr-only">
+                Research mandates
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Mandate</th>
+                  <th scope="col">Programme · question</th>
+                  <th scope="col">Role · level</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Issued by</th>
+                  <th scope="col">Worst budget</th>
+                  <th scope="col">Expires (UTC)</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (m of mandatesState().data!.data; track m.id) {
+                  <tr [attr.data-testid]="'ri-programmes-mandate-' + m.id">
+                    <th scope="row">
+                      <a [routerLink]="['/research-studio/intelligence/mandates', m.id]"
+                        >#{{ m.id }} {{ m.title }}</a
+                      >
+                    </th>
+                    <td>
+                      <span class="refs">
+                        @if (m.programmeId) {
+                          <app-ri-ref kind="programme" [id]="m.programmeId" />
+                        }
+                        @if (m.questionId) {
+                          <app-ri-ref kind="question" [id]="m.questionId" />
+                        }
+                        @if (!m.programmeId && !m.questionId) {
+                          <span class="muted">—</span>
+                        }
+                      </span>
+                    </td>
+                    <td>
+                      {{ m.agentRole ?? 'any role' }}
+                      <div class="cell-sub">{{ levelLabel(m.level) }}</div>
+                    </td>
+                    <td>
+                      <rk-chip [state]="mandateChip(m.status)" size="sm" />
+                      @if (m.statusReason) {
+                        <div class="cell-sub">{{ m.statusReason }}</div>
+                      }
+                    </td>
+                    <td class="small">
+                      {{ m.issuedBy }}
+                      <div class="cell-sub">{{ m.issuedByAgent ? 'agent' : 'person' }}</div>
+                    </td>
+                    <td>
+                      <rk-chip [tone]="toneOf(summary(m).tone)" [label]="summary(m).text" size="sm" />
+                    </td>
+                    <td class="muted">
+                      {{ stamp(m.expiresAtUtc) }}
+                      <div class="cell-sub">{{ until(m.expiresAtUtc) }}</div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <app-ri-pager
+            [page]="mPage()"
+            [size]="pageSize"
+            [shown]="mandatesState().data!.data.length"
+            [total]="mandatesState().data!.pager.totalItemCount"
+            label="Mandates pages"
+            (go)="mPage.set($event); loadMandates(); syncUrl()"
+          />
+        }
+      </rk-section>
+
+      @if (issuing()) {
+        <rk-section title="Issue a mandate" tone="info" testId="ri-programmes-issue">
+          <p class="needs">Optional: the Director issues mandates itself within the policy.</p>
+          <app-ri-mandate-form
+            [initial]="issueInitial()!"
+            [maxLevel]="policy()?.effective?.maxLevel ?? 'L0'"
+            [toolOptions]="toolOptions()"
+            testId="ri-programmes-issue-form"
+            legend="New mandate"
+            (specChange)="issueSpec.set($event)"
+          />
+          @if (issueProblems().length) {
+            <ul class="small tone-bad" role="alert" data-testid="ri-programmes-issue-problems">
+              @for (x of issueProblems(); track x) {
+                <li>{{ x }}</li>
+              }
+            </ul>
+          }
+          <div class="row">
+            <button type="button" class="btn btn-sm" (click)="issuing.set(false)">Cancel</button>
+            <rk-confirm-action
+              label="Issue…"
+              title="Issue the mandate"
+              confirmLabel="Issue"
+              [summary]="issueMessage()"
+              [changes]="['A new Active mandate the Director may run work under at once.']"
+              [unchanged]="['The standing policy; existing mandates and runs.']"
+              undo="Pause or revoke the mandate afterwards."
+              word="ISSUE"
+              variant="primary"
+              [busy]="busy()"
+              busyLabel="Issuing…"
+              [disabled]="!canIssue()"
+              testId="ri-programmes-issue-send"
+              (confirmed)="sendIssue()"
+            />
+          </div>
+        </rk-section>
+      }
+
+      <!-- ── Autonomy ── -->
+      <rk-section
+        title="Autonomy"
+        testId="ri-programmes-autonomy"
+        hint="Levels are earned and lost automatically by measured criteria (plan §7.4); the policy only sets the ceiling."
+      >
+        <div class="pair">
+          <div>
+            @if (identitiesState().status === 'loading') {
+              <rk-skeleton shape="table" [count]="3" label="Loading agent identities…" />
+            } @else {
+              <rk-state
+                [panel]="identitiesState()"
+                emptyText="No agent identities yet."
+                (retry)="loadIdentities()"
+              />
+            }
+            @if (identitiesState().data?.length) {
+              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Agent identities table">
+                <table class="rk-table" data-testid="ri-programmes-identities">
+                  <caption class="sr-only">
+                    Agent identities and their earned level
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Role</th>
+                      <th scope="col">Identity</th>
+                      <th scope="col">Level</th>
+                      <th scope="col">Active</th>
+                      <th scope="col" class="num">Permissions</th>
+                      <th scope="col">Reconciled (UTC)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (i of identitiesState().data!; track i.clientId) {
+                      <tr>
+                        <th scope="row">
+                          <a
+                            [routerLink]="['/research-studio/intelligence/agents']"
+                            [queryParams]="{ role: i.role }"
+                            [attr.aria-label]="i.role + ' runs'"
+                            >{{ i.role }}</a
+                          >
+                        </th>
+                        <td><code>{{ i.clientId }}</code></td>
+                        <td>{{ levelLabel(i.level) }}</td>
+                        <td>
+                          <rk-chip
+                            [tone]="i.isActive ? 'ok' : 'neutral'"
+                            [label]="i.isActive ? 'Active' : 'Inactive'"
+                            size="sm"
+                          />
+                        </td>
+                        <td class="num" [attr.title]="i.permissions.join(', ')">
+                          {{ i.permissions.length }}
+                        </td>
+                        <td class="muted">{{ stamp(i.reconciledAtUtc) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+          <div>
+            <h4 class="needs">Promotion and demotion history</h4>
+            @if (autonomyState().status === 'loading') {
+              <rk-skeleton shape="table" [count]="3" label="Loading the autonomy history…" />
+            } @else {
+              <rk-state
+                [panel]="autonomyState()"
+                emptyText="No level change recorded yet."
+                (retry)="loadAutonomy()"
+              />
+            }
+            @if (autonomyState().data?.length) {
+              <rk-timeline [items]="autonomyItems()" data-testid="ri-programmes-autonomy-rows" />
+              @if (autonomyState().data!.length > 15) {
                 <button
                   type="button"
-                  class="btn btn-sm"
-                  [attr.data-testid]="'ri-programmes-install-' + d.key"
-                  (click)="installing.set(d)"
+                  class="btn btn-sm more"
+                  data-testid="ri-programmes-autonomy-more"
+                  (click)="showAllAutonomy.set(!showAllAutonomy())"
                 >
-                  Install…
+                  {{
+                    showAllAutonomy()
+                      ? 'Show the latest 15'
+                      : 'Show all ' + autonomyState().data!.length + ' (15 shown)'
+                  }}
                 </button>
               }
-            </li>
-          }
-        </ul>
-      }
-    </section>
-
-    <!-- ── Mandates ── -->
-    <section class="panel" aria-labelledby="ri-programmes-mandates-h">
-      <h2 id="ri-programmes-mandates-h">Mandates</h2>
-      <div class="filters">
-        <label>
-          Status
-          <select
-            [ngModel]="mStatus()"
-            (ngModelChange)="mStatus.set($event); mPage.set(1); loadMandates()"
-            data-testid="ri-programmes-mandate-status"
-          >
-            <option value="">All</option>
-            @for (s of mandateStatuses; track s) {
-              <option [value]="s">{{ s }}</option>
             }
-          </select>
-        </label>
-        <label>
-          Programme id
-          <input
-            class="input"
-            type="number"
-            min="1"
-            [ngModel]="mProgramme()"
-            (ngModelChange)="mProgramme.set($event); mPage.set(1); loadMandates()"
-          />
-        </label>
-      </div>
-      <app-rs-panel-state
-        [state]="mandatesState()"
-        emptyText="No mandates yet."
-        (retry)="loadMandates()"
-      />
-      @if (mandatesState().data?.data?.length) {
-        <div class="tbl-wrap">
-          <table class="tbl" data-testid="ri-programmes-mandates">
-            <caption class="sr-only">
-              Research mandates
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Mandate</th>
-                <th scope="col">Level</th>
-                <th scope="col">Status</th>
-                <th scope="col">Issued by</th>
-                <th scope="col">Budget</th>
-                <th scope="col">Expires</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (m of mandatesState().data!.data; track m.id) {
-                <tr [attr.data-testid]="'ri-programmes-mandate-' + m.id">
-                  <th scope="row">
-                    <a [routerLink]="['../mandates', m.id]">#{{ m.id }} {{ m.title }}</a>
-                  </th>
-                  <td>{{ m.level }}</td>
-                  <td [class]="'tone-' + mTone(m.status)">{{ m.status }}</td>
-                  <td class="small">
-                    {{ m.issuedBy }}
-                    <span class="pill">{{ m.issuedByAgent ? 'agent' : 'person' }}</span>
-                  </td>
-                  <td [class]="'tone-' + summary(m).tone">{{ summary(m).text }}</td>
-                  <td>{{ m.expiresAtUtc | date: 'd MMM y' : 'UTC' }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-        <div class="pager">
-          <button
-            type="button"
-            class="btn btn-sm"
-            [disabled]="mPage() <= 1"
-            (click)="mPage.set(mPage() - 1); loadMandates()"
-          >
-            Previous
-          </button>
-          <span class="small"
-            >Page {{ mPage() }} of {{ pages(mandatesState().data!.pager.totalItemCount) }}</span
-          >
-          <button
-            type="button"
-            class="btn btn-sm"
-            [disabled]="mPage() >= pages(mandatesState().data!.pager.totalItemCount)"
-            (click)="mPage.set(mPage() + 1); loadMandates()"
-          >
-            Next
-          </button>
-        </div>
-      }
-
-      @if (canMandate()) {
-        @if (!issuing()) {
-          <button
-            type="button"
-            class="btn"
-            data-testid="ri-programmes-issue-open"
-            (click)="openIssue()"
-          >
-            Issue a mandate…
-          </button>
-        } @else {
-          <div class="panel" data-testid="ri-programmes-issue">
-            <h3>Issue a mandate</h3>
-            <p class="muted small">
-              Optional: the Director issues mandates itself within the policy.
-            </p>
-            <app-ri-mandate-form
-              [initial]="issueInitial()!"
-              [maxLevel]="policy()?.effective?.maxLevel ?? 'L0'"
-              [toolOptions]="toolOptions()"
-              testId="ri-programmes-issue-form"
-              legend="New mandate"
-              (specChange)="issueSpec.set($event)"
-            />
-            @if (issueProblems().length) {
-              <ul class="small tone-bad" role="alert" data-testid="ri-programmes-issue-problems">
-                @for (x of issueProblems(); track x) {
-                  <li>{{ x }}</li>
-                }
-              </ul>
-            }
-            <app-typed-confirm word="ISSUE" [(typed)]="issueTyped" />
-            <div class="row">
-              <button type="button" class="btn" (click)="issuing.set(false)">Cancel</button>
-              <button
-                type="button"
-                class="btn btn-primary"
-                [disabled]="!canIssue()"
-                data-testid="ri-programmes-issue-send"
-                (click)="issueConfirm.set(true)"
-              >
-                Issue…
-              </button>
-            </div>
           </div>
-        }
-      }
-    </section>
+        </div>
+      </rk-section>
 
-    <app-confirm-dialog
-      [open]="issueConfirm()"
-      title="Issue the mandate"
-      [message]="issueMessage()"
-      confirmLabel="Issue"
-      [loading]="busy()"
-      (confirm)="sendIssue()"
-      (cancelled)="issueConfirm.set(false)"
-    />
+      <!-- ── Standing research policy ── -->
+      <rk-section
+        title="Standing research policy"
+        testId="ri-programmes-policy"
+        hint="Optional: research runs on these values whether or not anyone changes them (safe defaults apply until a person does). Agents — the Director included — can never change the policy; every mandate stays inside it."
+      >
+        @if (policyState().status === 'loading') {
+          <rk-skeleton shape="facts" [count]="8" label="Loading the policy…" />
+        } @else {
+          <rk-state
+            [panel]="policyState()"
+            emptyText="The engine returned no policy."
+            (retry)="loadPolicy()"
+          />
+        }
+        @if (policy(); as p) {
+          <rk-fact-grid [facts]="policyFacts()" [columns]="3" />
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Policy values table">
+            <table class="rk-table" data-testid="ri-programmes-policy-values">
+              <caption class="sr-only">
+                Policy values: stored and effective (effective = the lower of the policy and the
+                platform ceilings)
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Setting</th>
+                  <th scope="col" class="num">Stored</th>
+                  <th scope="col" class="num">Effective</th>
+                  <th scope="col">Unit</th>
+                  <th scope="col">Bound</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (f of fields; track f.key) {
+                  <tr>
+                    <th scope="row">{{ f.label }}</th>
+                    <td class="num">{{ fmt(stored(p, f.key)) }}</td>
+                    <td class="num">
+                      {{ effective(p, f.key) === null ? '—' : fmt(effective(p, f.key)) }}
+                    </td>
+                    <td class="muted">{{ f.unit ?? '' }}</td>
+                    <td>
+                      @if (effective(p, f.key) !== null && effective(p, f.key) !== stored(p, f.key)) {
+                        <rk-chip tone="warn" label="Bounded by the platform" size="sm" />
+                      } @else {
+                        <span class="muted">as stored</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (p.promotionCriteriaJson) {
+            <h4 class="needs">Promotion criteria</h4>
+            <app-ri-doc-facts
+              [doc]="p.promotionCriteriaJson"
+              rawLabel="Promotion criteria (as stored)"
+              testId="ri-programmes-promotion-criteria"
+            />
+          }
+
+          @if (!canMandate()) {
+            <p class="needs" data-testid="ri-programmes-policy-readonly">
+              Changing the policy needs <code>intel.mandate</code>.
+            </p>
+          } @else if (!draft()) {
+            <button
+              type="button"
+              class="btn btn-sm"
+              data-testid="ri-programmes-policy-edit"
+              (click)="editPolicy()"
+            >
+              Change the policy…
+            </button>
+          } @else {
+            <div class="panel" data-testid="ri-programmes-policy-form">
+              <h3>Change the standing policy</h3>
+              <div class="grid2">
+                <label class="row small">
+                  <input
+                    type="checkbox"
+                    [ngModel]="draft()!.enabled"
+                    (ngModelChange)="patchDraft({ enabled: $event })"
+                  />
+                  Research enabled for this organisation
+                </label>
+                <label class="col">
+                  Maximum autonomy level
+                  <select
+                    [ngModel]="draft()!.maxLevel"
+                    (ngModelChange)="patchDraft({ maxLevel: $event })"
+                  >
+                    @for (l of levels; track l) {
+                      <option [value]="l">{{ levelLabel(l) }}</option>
+                    }
+                  </select>
+                </label>
+                @for (f of fields; track f.key) {
+                  @if (f.key === 'briefingLocalHour') {
+                    <label class="col">
+                      {{ f.label }}
+                      <select
+                        [ngModel]="draft()!.numbers[f.key]"
+                        (ngModelChange)="patchNumber(f.key, $event)"
+                        data-testid="ri-programmes-policy-briefingLocalHour"
+                      >
+                        @for (h of hours; track h) {
+                          <option [ngValue]="h">{{ hour(h) }}</option>
+                        }
+                      </select>
+                    </label>
+                  } @else {
+                    <label class="col">
+                      {{ f.label }}{{ f.unit ? ' (' + f.unit + ')' : '' }}
+                      <input
+                        class="input"
+                        type="number"
+                        [min]="f.min"
+                        [max]="f.max"
+                        [step]="f.step ?? 1"
+                        [ngModel]="draft()!.numbers[f.key]"
+                        (ngModelChange)="patchNumber(f.key, $event)"
+                        [attr.data-testid]="'ri-programmes-policy-' + f.key"
+                      />
+                    </label>
+                  }
+                }
+                <label class="col">
+                  Briefing time zone (IANA, e.g. Europe/London)
+                  <input
+                    class="input"
+                    maxlength="64"
+                    [ngModel]="draft()!.briefingTimeZoneId"
+                    (ngModelChange)="patchDraft({ briefingTimeZoneId: $event })"
+                    data-testid="ri-programmes-policy-tz"
+                  />
+                </label>
+                <label class="row small">
+                  <input
+                    type="checkbox"
+                    [ngModel]="draft()!.researchDrawdownAutoPause"
+                    (ngModelChange)="patchDraft({ researchDrawdownAutoPause: $event })"
+                    data-testid="ri-programmes-policy-ddpause"
+                  />
+                  Pause a research strategy automatically on a drawdown beyond its predicted
+                  interval
+                </label>
+                <label class="col">
+                  Allowed instruments (empty = any)
+                  <input
+                    class="input"
+                    [ngModel]="draft()!.allowedInstruments"
+                    (ngModelChange)="patchDraft({ allowedInstruments: $event })"
+                  />
+                </label>
+                <label class="col">
+                  Allowed outcome families (empty = any)
+                  <input
+                    class="input"
+                    [ngModel]="draft()!.allowedFamilies"
+                    (ngModelChange)="patchDraft({ allowedFamilies: $event })"
+                  />
+                </label>
+              </div>
+              <label class="col">
+                Promotion criteria (JSON; empty = defaults)
+                <textarea
+                  rows="3"
+                  [ngModel]="draft()!.promotionCriteriaJson"
+                  (ngModelChange)="patchDraft({ promotionCriteriaJson: $event })"
+                ></textarea>
+              </label>
+              @if (diff().problems.length) {
+                <ul class="small tone-bad" role="alert" data-testid="ri-programmes-policy-problems">
+                  @for (x of diff().problems; track x) {
+                    <li>{{ x }}</li>
+                  }
+                </ul>
+              }
+              <h4>Review</h4>
+              @if (diff().changes.length) {
+                <ul class="plain small" data-testid="ri-programmes-policy-diff">
+                  @for (c of diff().changes; track c.label) {
+                    <li>
+                      {{ c.label }}: {{ c.before }} → <strong>{{ c.after }}</strong>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="muted small" role="status">Nothing changed yet.</p>
+              }
+              <div class="row">
+                <button type="button" class="btn btn-sm" (click)="draft.set(null)">Cancel</button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  [disabled]="!diff().changes.length || !!diff().problems.length"
+                  data-testid="ri-programmes-policy-review"
+                  (click)="openPolicyDialog()"
+                >
+                  Save changes…
+                </button>
+              </div>
+            </div>
+          }
+        }
+      </rk-section>
+
+      @if (policy(); as dp) {
+        <app-ri-discovery-shares
+          [policy]="dp"
+          [canEdit]="canMandate()"
+          (changedPolicy)="policyState.set({ status: 'ready', data: $event, message: null })"
+          (conflict)="loadPolicy()"
+        />
+      }
+
+      <!-- ── Built-in programmes ── -->
+      <rk-section
+        title="Built-in programmes"
+        [count]="definitionsState().data?.length ?? null"
+        countNoun="definitions"
+        hint="Ready-made programmes an organisation may install; the House installs some on its own."
+      >
+        @if (definitionsState().status === 'loading') {
+          <rk-skeleton shape="table" [count]="2" label="Loading built-in programmes…" />
+        } @else {
+          <rk-state
+            [panel]="definitionsState()"
+            emptyText="No built-in programmes."
+            (retry)="loadDefinitions()"
+          />
+        }
+        @if (definitionsState().data?.length) {
+          <ul class="defs" data-testid="ri-programmes-definitions">
+            @for (d of definitionsState().data!; track d.key) {
+              <li>
+                <div>
+                  <strong>{{ d.name }}</strong> <code class="small">{{ d.key }}</code>
+                  @if (d.autoInstallForHouse) {
+                    <rk-chip tone="neutral" label="installs on its own for the House" size="sm" />
+                  }
+                  <p>{{ d.question }}</p>
+                  <p class="cell-sub">{{ d.description }}</p>
+                </div>
+                <div class="act">
+                  @if (d.installedProgrammeId) {
+                    <a [routerLink]="['/research-studio/intelligence/programmes', d.installedProgrammeId]"
+                      >Installed as programme #{{ d.installedProgrammeId }}</a
+                    >
+                  } @else if (canMandate()) {
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      [attr.data-testid]="'ri-programmes-install-' + d.key"
+                      (click)="installing.set(d)"
+                    >
+                      Install…
+                    </button>
+                  } @else {
+                    <span class="cell-sub">Installing needs <code>intel.mandate</code></span>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </rk-section>
+
+      <ng-container rkRail>
+        <app-ri-rail [related]="railLinks()" [hints]="hints()" testIdPrefix="ri-programmes-rail" />
+      </ng-container>
+    </rk-page-shell>
+
     <app-confirm-dialog
       [open]="createConfirm()"
       title="Create the programme"
@@ -829,6 +1028,8 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
       tone="danger"
       [max]="1000"
       [problems]="policyTypedProblems()"
+      [blocked]="policyTypedBlocked()"
+      [focusCancel]="true"
       [busy]="busy()"
       [error]="dialogError()"
       (confirmed)="sendPolicy($event)"
@@ -851,12 +1052,21 @@ export class RiProgrammesPageComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly activity = inject(RiActivityService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   readonly levelLabel = levelLabel;
   readonly fields = POLICY_FIELDS;
   readonly levels = AUTONOMY_LEVELS;
   readonly programmeStatuses = PROGRAMME_STATUSES;
   readonly mandateStatuses = MANDATE_STATUSES;
+  readonly pageSize = PAGE;
+  /** When the page last read the policy and lists (the browser's clock at the answer). */
+  readonly readAt = signal<string | null | undefined>(undefined);
+  readonly showAllAutonomy = signal(false);
+  /** A quiet refresh failed while the rows stayed on screen. */
+  readonly staleMessage = signal<string | null>(null);
+  private programmeTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly canMandate = computed(() => this.auth.hasPermission('intel.mandate'));
   readonly loading = signal(false);
@@ -879,8 +1089,12 @@ export class RiProgrammesPageComponent implements OnInit {
   });
   readonly policyDialog = signal(false);
   readonly policyTyped = signal('');
+  /** The confirm stays disabled until CHANGE POLICY is typed — with no error shown before anything is typed. */
+  readonly policyTypedBlocked = computed(() => !typedMatches(this.policyTyped(), 'CHANGE POLICY'));
   readonly policyTypedProblems = computed(() =>
-    typedMatches(this.policyTyped(), 'CHANGE POLICY') ? [] : ['Type CHANGE POLICY to confirm.'],
+    this.policyTyped().trim() !== '' && this.policyTypedBlocked()
+      ? ['Type CHANGE POLICY to confirm.']
+      : [],
   );
   readonly policyMessage = computed(
     () =>
@@ -902,7 +1116,7 @@ export class RiProgrammesPageComponent implements OnInit {
     const v = Number(this.newMandate());
     return Number.isInteger(v) && v > 0 ? v : null;
   });
-  readonly createProblems = computed(() => {
+  readonly createOwnProblems = computed(() => {
     const p: string[] = [];
     const n = this.newName().trim();
     const q = this.newQuestion().trim();
@@ -913,8 +1127,13 @@ export class RiProgrammesPageComponent implements OnInit {
     const raw = this.newMandate();
     if (raw !== null && raw !== '' && this.newMandateId() === null)
       p.push('The mandate id must be a positive whole number.');
-    return [...p, ...watchProblems(this.newWatches())];
+    return p;
   });
+  /** Watch problems are listed by the watches editor itself; together they gate Create. */
+  readonly createProblems = computed(() => [
+    ...this.createOwnProblems(),
+    ...watchProblems(this.newWatches()),
+  ]);
   readonly definitionsState = signal<PanelState<ResearchProgrammeDefinition[]>>(IDLE);
   readonly installing = signal<ResearchProgrammeDefinition | null>(null);
 
@@ -926,8 +1145,6 @@ export class RiProgrammesPageComponent implements OnInit {
   readonly issuing = signal(false);
   readonly issueInitial = signal<MandateSpec | null>(null);
   readonly issueSpec = signal<MandateSpec | null>(null);
-  readonly issueTyped = signal('');
-  readonly issueConfirm = signal(false);
   readonly toolOptions = signal<string[]>([]);
   readonly issueProblems = computed(() => {
     const s = this.issueSpec();
@@ -940,19 +1157,210 @@ export class RiProgrammesPageComponent implements OnInit {
       p.push(`Level ${s.level} is above the policy's maximum.`);
     return p;
   });
+  /** The spec is sendable; ISSUE is typed in the one confirm dialog. */
   readonly canIssue = computed(
-    () =>
-      !!this.issueSpec() &&
-      !this.issueProblems().length &&
-      typedMatches(this.issueTyped(), 'ISSUE') &&
-      !this.busy(),
+    () => !!this.issueSpec() && !this.issueProblems().length && !this.busy(),
   );
   readonly issueMessage = computed(() => {
     const s = this.issueSpec();
     return s ? `${specSummary(s)} The Director's scheduler may start runs under it at once.` : '';
   });
 
+  // ── header, KPIs, rail ──
+  readonly eyebrow = computed(() => {
+    const p = this.policy();
+    return p ? `Governance · policy v${p.policyVersion}` : 'Governance';
+  });
+  readonly researchState = computed<RkState>(() => {
+    const p = this.policy();
+    if (!p) return { tone: 'neutral', label: 'Research: not read' };
+    if (!p.effective.platformEnabled)
+      return { tone: 'bad', label: 'Research off platform-wide' };
+    if (!p.enabled) return { tone: 'neutral', label: 'Research off for this organisation' };
+    if (p.paused)
+      return { tone: 'warn', label: 'Research paused', hint: p.pausedReason ?? undefined };
+    return { tone: 'ok', label: 'Research on' };
+  });
+  readonly kpis = computed<RkKpi[]>(() => {
+    const out: RkKpi[] = [];
+    const progs = this.programmesState().data;
+    if (progs) {
+      const active = progs.data.filter((p) => p.status === 'Active').length;
+      out.push({
+        label: 'Active programmes',
+        value: active,
+        caption: `of ${num(progs.data.length)} shown (${num(progs.pager.totalItemCount)} in all)`,
+      });
+    }
+    const mans = this.mandatesState().data;
+    if (mans) {
+      const active = mans.data.filter((m) => m.status === 'Active').length;
+      const near = mans.data.filter((m) =>
+        budgetRows(m).some((r) => r.used !== null && r.used >= 0.8),
+      ).length;
+      const soon = mans.data.filter((m) => {
+        const ms = new Date(m.expiresAtUtc).getTime() - Date.now();
+        return ms > 0 && ms <= 7 * 86_400_000 && m.status === 'Active';
+      }).length;
+      out.push(
+        {
+          label: 'Active mandates',
+          value: active,
+          caption: `of ${num(mans.data.length)} shown (${num(mans.pager.totalItemCount)} in all)`,
+        },
+        {
+          label: 'Mandates near budget',
+          value: near,
+          caption: 'a dimension ≥ 80 % spent + reserved, of those shown',
+          tone: near > 0 ? 'warn' : undefined,
+        },
+        {
+          label: 'Expiring ≤ 7 days',
+          value: soon,
+          caption: 'active mandates shown',
+          tone: soon > 0 ? 'warn' : undefined,
+        },
+      );
+    }
+    const ids = this.identitiesState().data;
+    if (ids)
+      out.push({
+        label: 'Agent identities active',
+        value: `${ids.filter((i) => i.isActive).length} of ${ids.length}`,
+        caption: 'service identities agents act as',
+      });
+    const changes = this.autonomyState().data;
+    if (changes) {
+      const last = changes[0];
+      out.push({
+        label: 'Last level change',
+        value: last ? age(last.atUtc) : null,
+        caption: last
+          ? `${riLabel('autonomyChange', last.kind)} ${last.fromLevel} → ${last.toLevel}`
+          : 'none recorded',
+        tone: last?.kind === 'Demoted' ? 'warn' : undefined,
+      });
+    }
+    return out;
+  });
+  readonly policyFacts = computed<RkFact[]>(() => {
+    const p = this.policy();
+    if (!p) return [];
+    return [
+      {
+        label: 'Research',
+        value: this.researchState().label,
+        state: this.researchState(),
+        aside: p.pausedReason ? `“${p.pausedReason}”` : undefined,
+        testId: 'ri-programmes-policy-enabled',
+      },
+      {
+        label: 'Maximum level',
+        value: levelLabel(p.maxLevel),
+        aside: `effective ${levelLabel(p.effective.maxLevel)}`,
+      },
+      {
+        label: 'Allowed instruments',
+        value: p.effective.allowedInstruments.length
+          ? p.effective.allowedInstruments.join(', ')
+          : 'any',
+      },
+      {
+        label: 'Allowed families',
+        value: p.effective.allowedFamilies.length ? p.effective.allowedFamilies.join(', ') : 'any',
+      },
+      {
+        label: 'Disabled tools',
+        value: p.effective.disabledTools.length ? p.effective.disabledTools.join(', ') : 'none',
+      },
+      {
+        label: 'Daily briefing',
+        value: `at ${this.hour(p.briefingLocalHour)} in ${p.briefingTimeZoneId}`,
+        testId: 'ri-programmes-policy-briefing',
+      },
+      {
+        label: 'Confirmation threshold',
+        value: `deflated significance ≥ ${p.confirmationMinDeflatedSignificance}`,
+      },
+      {
+        label: 'Research-origin risk caps',
+        value: `all research strategies ≤ ${p.researchRiskSharePct} % of account risk; ${p.researchInitialLotCap} lot cap for the first ${p.researchInitialLotCapDays} live days; drawdown auto-pause ${p.researchDrawdownAutoPause ? 'on' : 'off'}`,
+        wide: true,
+        testId: 'ri-programmes-policy-caps',
+      },
+      {
+        label: 'Research deployment',
+        value: p.deploymentHalted ? 'Halted — see Autonomous deployment' : 'Running',
+        route: [INTEL, 'deployment'],
+        testId: 'ri-programmes-policy-deployment',
+      },
+      { label: 'Transcript retention', value: p.transcriptRetentionDays, unit: 'days' },
+      {
+        label: 'Switches',
+        value: `platform ${p.effective.platformEnabled ? 'on' : 'off'} · organisation ${p.effective.tenantEnabled ? 'on' : 'off'}`,
+      },
+      {
+        label: 'Version',
+        value: `policy v${p.policyVersion}`,
+        aside: `updated by ${p.updatedBy} ${utcStamp(p.updatedAtUtc)}`,
+      },
+    ];
+  });
+  readonly autonomyItems = computed<RkTimelineItem[]>(() => {
+    const all = this.autonomyState().data ?? [];
+    return (this.showAllAutonomy() ? all : all.slice(0, 15)).map((c) => ({
+      id: c.id,
+      at: c.atUtc,
+      kind: riLabel('autonomyChange', c.kind),
+      title: `${c.subject} ${c.subjectKey}: ${c.fromLevel} → ${c.toLevel}`,
+      state: riState('autonomyChange', c.kind),
+      detail: `${c.reason} · policy v${c.policyVersion}`,
+      route: c.subject === 'Programme' && /^\d+$/.test(c.subjectKey)
+        ? [INTEL, 'programmes', Number(c.subjectKey)]
+        : c.subject === 'AgentRole'
+          ? [INTEL, 'agents']
+          : undefined,
+      routeText: c.subject === 'Programme' ? `Programme #${c.subjectKey}` : c.subject === 'AgentRole' ? 'Agent activity' : undefined,
+    }));
+  });
+  readonly railLinks = computed<RiRelated[]>(() => [
+    { kind: 'Deployment', label: 'Autonomous deployment', route: [INTEL, 'deployment'] },
+    { kind: 'Agents', label: 'Agent activity', route: [INTEL, 'agents'] },
+    { kind: 'Discovery', label: 'Discovery queues', route: ['/strategy-intelligence/discovery'] },
+    ...(this.auth.hasPermission('intel.admin')
+      ? [{ kind: 'Admin', label: 'Kill switches & tools', route: [INTEL, 'admin'] } as RiRelated]
+      : []),
+    { kind: 'Quality', label: 'Research performance', route: [INTEL, 'performance'] },
+  ]);
+  readonly hints = computed<RiHint[]>(() => {
+    const p = this.policy();
+    const out: RiHint[] = [];
+    if (p?.deploymentHalted)
+      out.push({ tone: 'bad', text: 'Research deployment is halted: no research strategy goes live until it is resumed.' });
+    if (p && p.paused)
+      out.push({ tone: 'warn', text: `Research is paused${p.pausedReason ? `: “${p.pausedReason}”` : ''}. Runs stop at their next check.` });
+    const mans = this.mandatesState().data?.data ?? [];
+    const near = mans.filter((m) => budgetRows(m).some((r) => r.used !== null && r.used >= 0.8));
+    if (near.length)
+      out.push({
+        tone: 'warn',
+        text: `${count(near.length, 'mandate')} shown ${near.length === 1 ? 'has' : 'have'} a budget ≥ 80 % used; work under ${near.length === 1 ? 'it' : 'them'} stops when it runs out.`,
+      });
+    if (!out.length && p)
+      out.push({ tone: 'ok', text: 'Research runs on its own within this policy; nothing here needs you.' });
+    return out.slice(0, 3);
+  });
+
   ngOnInit(): void {
+    const q = this.route.snapshot.queryParams;
+    this.progStatus.set(readStr(q, 'status'));
+    this.progPage.set(readInt(q, 'page', 1) ?? 1);
+    this.mStatus.set(readStr(q, 'mandateStatus'));
+    this.mProgramme.set(readInt(q, 'programmeId'));
+    this.mPage.set(readInt(q, 'mandatePage', 1) ?? 1);
+    this.destroyRef.onDestroy(() => {
+      if (this.programmeTimer) clearTimeout(this.programmeTimer);
+    });
     this.loadAll();
     if (this.activity) {
       const sub = this.activity.changes('programmes').subscribe(() => this.quietReload());
@@ -967,16 +1375,41 @@ export class RiProgrammesPageComponent implements OnInit {
   private quietReload(): void {
     if (this.draft() || this.issuing() || this.creating() || this.policyDialog() || this.busy())
       return;
-    this.loadAll();
+    this.loadAll(true);
   }
 
-  loadAll(): void {
-    this.loadPolicy();
-    this.loadIdentities();
-    this.loadAutonomy();
-    this.loadProgrammes();
-    this.loadDefinitions();
-    this.loadMandates();
+  /** Filters and pages in the URL (no history entry). */
+  syncUrl(): void {
+    const prog = Number(this.mProgramme());
+    writeQuery(this.router, this.route, {
+      status: this.progStatus() || null,
+      page: this.progPage() > 1 ? this.progPage() : null,
+      mandateStatus: this.mStatus() || null,
+      programmeId: Number.isInteger(prog) && prog > 0 ? prog : null,
+      mandatePage: this.mPage() > 1 ? this.mPage() : null,
+    });
+  }
+
+  /** The programme-id filter re-reads after typing stops (no request per keystroke). */
+  setProgrammeFilter(v: number | string | null): void {
+    this.mProgramme.set(v);
+    if (this.programmeTimer) clearTimeout(this.programmeTimer);
+    this.programmeTimer = setTimeout(() => {
+      this.programmeTimer = null;
+      this.mPage.set(1);
+      this.loadMandates();
+      this.syncUrl();
+    }, 400);
+  }
+
+  loadAll(quiet = false): void {
+    if (!quiet) this.staleMessage.set(null);
+    this.loadPolicy(quiet);
+    this.loadIdentities(quiet);
+    this.loadAutonomy(quiet);
+    this.loadProgrammes(quiet);
+    this.loadDefinitions(quiet);
+    this.loadMandates(quiet);
     if (this.auth.hasPermission('intel.admin'))
       this.api.adminStatus().subscribe({
         next: (r) =>
@@ -985,85 +1418,113 @@ export class RiProgrammesPageComponent implements OnInit {
       });
   }
 
-  loadPolicy(): void {
+  /**
+   * One read into one panel. A QUIET read (push / poll) keeps the rows on screen: a failure then shows the
+   * "could not refresh" bar instead of replacing the data.
+   */
+  private read<T>(
+    target: WritableSignal<PanelState<T>>,
+    source: Observable<ResponseData<T>>,
+    what: string,
+    quiet: boolean,
+    isEmpty?: (d: T) => boolean,
+    after?: () => void,
+  ): void {
+    const had = !!target().data;
+    if (!quiet || !had) target.set(LOADING);
+    source.subscribe({
+      next: (r) => {
+        const s = isEmpty ? envelopeState(r, what, isEmpty) : envelopeState(r, what);
+        if (quiet && had && s.status !== 'ready' && s.status !== 'empty') {
+          this.staleMessage.set(s.message ?? 'The engine did not answer.');
+          return;
+        }
+        target.set(s);
+        after?.();
+      },
+      error: (e: unknown) => {
+        const f = failureState<T>(e, what);
+        if (quiet && had) {
+          this.staleMessage.set(f.message);
+          return;
+        }
+        target.set(f);
+      },
+    });
+  }
+
+  loadPolicy(quiet = false): void {
     this.loading.set(true);
-    if (!this.policy()) this.policyState.set(LOADING);
+    const had = !!this.policy();
+    if (!had) this.policyState.set(LOADING);
     this.api.policy().subscribe({
       next: (r) => {
         this.loading.set(false);
-        this.policyState.set(envelopeState(r, 'The policy could not be read.'));
+        const s = envelopeState(r, 'The policy could not be read.');
+        if (quiet && had && s.status !== 'ready') {
+          this.staleMessage.set(s.message ?? 'The engine did not answer.');
+          return;
+        }
+        this.policyState.set(s);
+        this.readAt.set(new Date().toISOString());
       },
       error: (e: unknown) => {
         this.loading.set(false);
-        this.policyState.set(failureState(e, 'The policy could not be read.'));
+        const f = failureState<ResearchPolicy>(e, 'The policy could not be read.');
+        if (quiet && had) {
+          this.staleMessage.set(f.message);
+          return;
+        }
+        this.policyState.set(f);
       },
     });
   }
 
-  loadIdentities(): void {
-    this.identitiesState.set(LOADING);
-    this.api.identities().subscribe({
-      next: (r) =>
-        this.identitiesState.set(envelopeState(r, 'The agent identities could not be read.')),
-      error: (e: unknown) =>
-        this.identitiesState.set(failureState(e, 'The agent identities could not be read.')),
-    });
+  loadIdentities(quiet = false): void {
+    this.read(this.identitiesState, this.api.identities(), 'The agent identities could not be read.', quiet);
   }
 
-  loadAutonomy(): void {
-    this.autonomyState.set(LOADING);
-    this.api.autonomyChanges(100).subscribe({
-      next: (r) =>
-        this.autonomyState.set(envelopeState(r, 'The autonomy history could not be read.')),
-      error: (e: unknown) =>
-        this.autonomyState.set(failureState(e, 'The autonomy history could not be read.')),
-    });
+  loadAutonomy(quiet = false): void {
+    this.read(this.autonomyState, this.api.autonomyChanges(100), 'The autonomy history could not be read.', quiet);
   }
 
-  loadProgrammes(): void {
-    this.programmesState.set(LOADING);
-    this.api
-      .programmes({
+  loadProgrammes(quiet = false): void {
+    this.read(
+      this.programmesState,
+      this.api.programmes({
         status: this.progStatus() || null,
         currentPage: this.progPage(),
         itemCountPerPage: PAGE,
-      })
-      .subscribe({
-        next: (r) =>
-          this.programmesState.set(
-            envelopeState(r, 'The programmes could not be read.', pagedEmpty),
-          ),
-        error: (e: unknown) =>
-          this.programmesState.set(failureState(e, 'The programmes could not be read.')),
-      });
+      }),
+      'The programmes could not be read.',
+      quiet,
+      pagedEmpty,
+    );
   }
 
-  loadDefinitions(): void {
-    this.definitionsState.set(LOADING);
-    this.agents.programmeDefinitions().subscribe({
-      next: (r) =>
-        this.definitionsState.set(envelopeState(r, 'The built-in programmes could not be read.')),
-      error: (e: unknown) =>
-        this.definitionsState.set(failureState(e, 'The built-in programmes could not be read.')),
-    });
+  loadDefinitions(quiet = false): void {
+    this.read(
+      this.definitionsState,
+      this.agents.programmeDefinitions(),
+      'The built-in programmes could not be read.',
+      quiet,
+    );
   }
 
-  loadMandates(): void {
+  loadMandates(quiet = false): void {
     const prog = Number(this.mProgramme());
-    this.mandatesState.set(LOADING);
-    this.api
-      .mandates({
+    this.read(
+      this.mandatesState,
+      this.api.mandates({
         status: this.mStatus() || null,
         programmeId: Number.isInteger(prog) && prog > 0 ? prog : null,
         currentPage: this.mPage(),
         itemCountPerPage: PAGE,
-      })
-      .subscribe({
-        next: (r) =>
-          this.mandatesState.set(envelopeState(r, 'The mandates could not be read.', pagedEmpty)),
-        error: (e: unknown) =>
-          this.mandatesState.set(failureState(e, 'The mandates could not be read.')),
-      });
+      }),
+      'The mandates could not be read.',
+      quiet,
+      pagedEmpty,
+    );
   }
 
   // ── policy edit ──
@@ -1192,7 +1653,6 @@ export class RiProgrammesPageComponent implements OnInit {
     const spec = defaultSpec(this.policy()?.effective ?? null);
     this.issueInitial.set(spec);
     this.issueSpec.set(spec);
-    this.issueTyped.set('');
     this.issuing.set(true);
   }
 
@@ -1203,13 +1663,12 @@ export class RiProgrammesPageComponent implements OnInit {
     this.api.issueMandate({ spec }).subscribe({
       next: (r) => {
         this.busy.set(false);
-        this.issueConfirm.set(false);
         if (this.written(r, r.data ? `Mandate #${r.data.id} issued.` : 'Mandate issued.')) {
           this.issuing.set(false);
           this.loadMandates();
         }
       },
-      error: (e: unknown) => this.failed(e, () => this.issueConfirm.set(false)),
+      error: (e: unknown) => this.failed(e, () => undefined),
     });
   }
 
@@ -1258,17 +1717,35 @@ export class RiProgrammesPageComponent implements OnInit {
   stateLines(p: ResearchProgramme): string[] {
     return programmeState(p);
   }
+  stamp(iso: string | null | undefined): string {
+    return utcStamp(iso);
+  }
+  label(kind: RiStateKind, v: string): string {
+    return riLabel(kind, v);
+  }
+  programmeChip(p: ResearchProgramme): RkState {
+    if (p.pausedAtUtc && p.status !== 'Closed') return { tone: 'warn', label: 'Paused' };
+    return riState('programme', p.status);
+  }
+  mandateChip(s: string): RkState {
+    return riState('mandate', s);
+  }
+  toneOf(t: string): RkTone {
+    return rkToneOf(t);
+  }
+  watchCount(p: ResearchProgramme): number {
+    return parseWatches(p.watchesJson).length;
+  }
+  /** "in 5 d" / "expired" beside an expiry. */
+  until(iso: string): string {
+    const ms = new Date(iso).getTime() - Date.now();
+    if (Number.isNaN(ms)) return '';
+    if (ms <= 0) return 'expired';
+    const d = Math.ceil(ms / 86_400_000);
+    return d <= 1 ? 'within a day' : `in ${d} d`;
+  }
   fmt(v: number | null): string {
     return v === null ? '—' : v < 1 && v > 0 ? String(v) : compactNumber(v);
-  }
-  pages(total: number): number {
-    return Math.max(1, Math.ceil(total / PAGE));
-  }
-  pTone(s: string): string {
-    return programmeTone(s);
-  }
-  mTone(s: string): string {
-    return mandateTone(s);
   }
   summary(m: ResearchMandate): { text: string; tone: string } {
     return budgetSummary(m);

@@ -8,9 +8,9 @@ import {
   signal,
   type WritableSignal,
 } from '@angular/core';
-import { DatePipe, DecimalPipe, KeyValuePipe } from '@angular/common';
+import { KeyValuePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { Observable } from 'rxjs';
 
 import type { PagedData, ResponseData } from '@core/api/api.types';
@@ -20,11 +20,22 @@ import { Permission } from '@core/auth/permissions.generated';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
+  RkChipComponent,
+  RkPageShellComponent,
+  RkSectionComponent,
+  RkSkeletonComponent,
+  RkStateComponent,
+  num,
+  ofTotal,
+  shortSha,
+  utcStamp,
+  type RkKpi,
+} from '@shared/components/research-kit';
+import {
   TypedConfirmComponent,
   typedMatches,
 } from '@shared/components/typed-confirm/typed-confirm.component';
 
-import { PanelStateComponent } from '../../../components/panel-state/panel-state.component';
 import {
   IDLE,
   LOADING,
@@ -33,7 +44,20 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { runStatusTone, startRunProblems } from '../../model/ri-judgment';
+import { RiRefComponent, RiStaleComponent } from '../../components/ri-kit';
+import { rateText, ratioText, startRunProblems } from '../../model/ri-judgment';
+import { INTEL } from '../../model/ri-links';
+import { readInt, showingText, writeQuery } from '../../model/ri-url';
+import {
+  TOP_FIVE_BAR_PCT,
+  exitState,
+  modeWords,
+  retrievalWords,
+  runDuration,
+  runState,
+  topFivePct,
+  variantWords,
+} from '../../model/ri-view-benchmark';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService } from '../../services/ri-api.service';
 import { RiJudgmentApiService } from '../../services/ri-judgment-api.service';
@@ -56,298 +80,664 @@ const PAGE = 20;
  * agent eval harness catalogue (`GET evals/cases`). Starting a run is intel.admin and optional: `offline` replays
  * recorded responses (no network); `realModel` is the sealed runner, off by default in the engine, charged to an Active
  * mandate — typed confirmation. Case questions and expectations are sealed material: only intel.admin sees them (run page).
+ * Page anatomy: research-ui-kit §3 (shell, KPI strip with one as-of, one Refresh for every read).
  */
 @Component({
   selector: 'app-ri-benchmark',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
-    DecimalPipe,
     KeyValuePipe,
     FormsModule,
     RouterLink,
     ConfirmDialogComponent,
     RefreshButtonComponent,
-    PanelStateComponent,
+    RkChipComponent,
+    RkPageShellComponent,
+    RkSectionComponent,
+    RkSkeletonComponent,
+    RkStateComponent,
+    RiRefComponent,
+    RiStaleComponent,
     TypedConfirmComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
+  styles: [
+    `
+      :host {
+        display: block;
+        font-size: 13px;
+      }
+      .sections {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .lede {
+        margin: 4px 0 0;
+        max-width: 92ch;
+        color: var(--text-secondary);
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .sub {
+        margin-top: 2px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .rk-table td:has(rk-chip) {
+        white-space: nowrap;
+      }
+      .trend {
+        display: flex;
+        align-items: flex-end;
+        gap: 6px;
+        padding: 0 4px;
+        margin: 0 0 8px;
+        overflow-x: auto;
+      }
+      .trend__col {
+        flex: 0 0 auto;
+        width: 34px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        font-size: 10.5px;
+        color: var(--text-secondary);
+        font-variant-numeric: tabular-nums;
+      }
+      .trend__track {
+        position: relative;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        width: 100%;
+        height: 64px;
+        border-bottom: 1px solid var(--rk-hairline-strong);
+      }
+      /* The 90 % plan-default bar, drawn in every column so it reads as one dashed line. */
+      .trend__track::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 90%;
+        border-top: 1px dashed var(--rk-tone-warn);
+      }
+      .trend__fill {
+        width: 14px;
+        border-radius: 3px 3px 0 0;
+        background: var(--rk-tone-info);
+      }
+      .trend__fill.below {
+        background: var(--rk-tone-warn);
+      }
+      .trend__none {
+        width: 14px;
+        border-top: 2px dashed var(--rk-hairline-strong);
+      }
+      .trend__col a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      .caption {
+        margin: 0 0 8px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .pager {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+        padding: 8px 14px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+      }
+      .pager .count {
+        margin-right: auto;
+        font-variant-numeric: tabular-nums;
+      }
+      .filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 8px 12px;
+      }
+      .filters label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12px;
+        min-width: 0;
+      }
+      .needs {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+      }
+      .notice-link {
+        margin-left: 6px;
+        color: var(--accent);
+      }
+    `,
+  ],
   template: `
-    @if (notice(); as n) {
-      <p
-        class="notice"
-        [class]="'notice notice--' + n.tone"
-        [attr.role]="n.tone === 'bad' ? 'alert' : 'status'"
-        data-testid="ri-benchmark-notice"
-      >
-        <span>{{ n.text }}</span>
-        <button
-          type="button"
-          class="btn btn-sm"
-          (click)="notice.set(null)"
-          aria-label="Dismiss message"
-        >
-          ×
-        </button>
-      </p>
-    }
-
-    <section class="panel" aria-labelledby="ri-bench-suites-h">
-      <div class="panel__head">
-        <h2 id="ri-bench-suites-h">Decision benchmark suites</h2>
-        <app-refresh-button [refreshing]="suites().status === 'loading'" (refresh)="loadSuites()" />
-      </div>
-      <p class="muted small">
-        A frozen catalogue of research questions with known precedents, held-out families scored
-        separately and no-match controls. A case shown to a real model is retired into the
-        regression set; below the minimum of sealed cases the suite needs a new version.
-      </p>
-      <app-rs-panel-state [state]="suites()" emptyText="No suite." (retry)="loadSuites()" />
-      @for (s of suites().data ?? []; track s.suiteKey + s.version) {
-        <dl class="kv" [attr.data-testid]="'ri-bench-suite-' + s.suiteKey">
-          <dt>Suite</dt>
-          <dd>
-            <strong>{{ s.suiteKey }}</strong> v{{ s.version }} · frozen {{ s.frozenOn }} ·
-            <code>{{ s.digest }}</code>
-          </dd>
-          <dt>Families</dt>
-          <dd>
-            {{ s.families }} ({{ s.heldOutFamilies }} held out) · {{ s.controls }} no-match controls
-          </dd>
-          <dt>Cases</dt>
-          <dd>
-            {{ s.cases }} —
-            @for (v of s.casesByVariant | keyvalue; track v.key) {
-              <span class="pill tone-info">{{ v.key }} {{ v.value }}</span>
-            }
-          </dd>
-          <dt>Sealed · retired</dt>
-          <dd data-testid="ri-bench-sealed">
-            {{ s.sealedCases }} sealed · {{ s.retiredCases }} retired
-            {{ s.materialised ? '' : '(not materialised yet — every case counts as sealed)' }}
-            @if (s.needsReplenishing) {
-              <span class="pill tone-bad" data-testid="ri-bench-replenish"
-                >Needs replenishing (below {{ s.minimumSealedCases }} sealed)</span
-              >
-            }
-          </dd>
-        </dl>
-      }
-    </section>
-
-    <section class="panel" aria-labelledby="ri-bench-runs-h">
-      <div class="panel__head">
-        <h2 id="ri-bench-runs-h">Runs</h2>
-        <app-refresh-button [refreshing]="runs().status === 'loading'" (refresh)="loadRuns()" />
-      </div>
-      <app-rs-panel-state [state]="runs()" emptyText="No benchmark run yet." (retry)="loadRuns()" />
-      @if (runs().data; as p) {
-        @if (p.data.length) {
-          <div class="tbl-wrap">
-            <table class="tbl" data-testid="ri-bench-runs">
-              <caption class="sr-only">
-                Benchmark runs, newest first
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Run</th>
-                  <th scope="col">Mode · retrieval</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Scored</th>
-                  <th scope="col">Top five</th>
-                  <th scope="col">Exit criteria</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of p.data; track r.id) {
-                  <tr [attr.data-testid]="'ri-bench-run-' + r.id">
-                    <th scope="row">
-                      <a [routerLink]="['/research-studio/intelligence/benchmark/runs', r.id]"
-                        >#{{ r.id }}</a
-                      >
-                      {{ r.label }}
-                      <div class="muted small">
-                        {{ r.startedAtUtc | date: 'd MMM y, HH:mm' }} by {{ r.startedBy }}
-                      </div>
-                    </th>
-                    <td class="small">
-                      {{ r.mode }} · {{ r.retrieval }}
-                      <div class="muted">
-                        <code>{{ r.retrievalVersion }}</code>
-                      </div>
-                    </td>
-                    <td [class]="'tone-' + statusTone(r.status)">
-                      {{ r.status }}
-                      @if (r.statusReason) {
-                        <div class="small muted">{{ r.statusReason }}</div>
-                      }
-                    </td>
-                    <td>{{ r.casesScored }}/{{ r.caseCount }}</td>
-                    <td class="small">
-                      @if (
-                        r.metrics?.casesWithRequired !== undefined &&
-                        r.metrics?.casesWithRequired !== null
-                      ) {
-                        {{ r.metrics!.allRequiredTopFive }}/{{ r.metrics!.casesWithRequired }} ({{
-                          (r.metrics!.topFiveRate ?? 0) * 100 | number: '1.1-1'
-                        }}
-                        %)
-                      } @else {
-                        <span class="muted">—</span>
-                      }
-                    </td>
-                    <td [class]="r.exitCriteriaMet ? 'tone-ok' : 'tone-warn'">
-                      {{ r.exitCriteriaMet ? 'met' : 'not met' }}
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-          <div class="pager">
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="page() <= 1"
-              (click)="page.set(page() - 1); loadRuns()"
-            >
-              Previous
-            </button>
-            <span class="small"
-              >Page {{ page() }} of {{ pages(p) }} · {{ p.pager.totalItemCount }} runs</span
-            >
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="page() >= pages(p)"
-              data-testid="ri-bench-next"
-              (click)="page.set(page() + 1); loadRuns()"
-            >
-              Next
-            </button>
-          </div>
+    <rk-page-shell
+      eyebrow="Research Intelligence · Decision benchmark"
+      title="Decision benchmark"
+      [kpis]="kpis()"
+      kpiLabel="Benchmark at a glance"
+      [asOf]="readAt()"
+      source="benchmark/suites · benchmark/runs · evals/cases"
+      testId="ri-benchmark-summary"
+    >
+      <ng-container rkStatus>
+        @if (latestCompleted(); as l) {
+          <rk-chip [state]="exitState(l)" [hint]="'Latest completed run #' + l.id" />
         }
-      }
-    </section>
+        @if (replenishCount() > 0) {
+          <rk-chip tone="bad" label="Needs replenishing" />
+        }
+      </ng-container>
+      <ng-container rkActions>
+        <app-refresh-button [refreshing]="refreshing()" (refresh)="loadAll(true)" />
+      </ng-container>
+      <p rkLede class="lede">
+        Is related-work retrieval good enough (top five ≥ {{ bar }} % — a plan default — with no
+        merge and no disclosure), and is the suite still trustworthy? Runs on its own schedule;
+        starting one is an optional intel.admin override.
+      </p>
 
-    @if (isAdmin()) {
-      <section class="panel" aria-labelledby="ri-bench-start-h" data-testid="ri-bench-start">
-        <h2 id="ri-bench-start-h">Start a run (optional)</h2>
-        <p class="muted small">
-          The worker runs it. One run at a time per organisation. A real-model run is off unless the
-          engine enables it, sees only sealed cases, and is charged to an Active mandate.
-        </p>
-        <div class="filters">
-          <label>
-            Mode
-            <select
-              [ngModel]="mode()"
-              (ngModelChange)="mode.set($event)"
-              data-testid="ri-bench-mode"
-            >
-              @for (m of modes; track m) {
-                <option [value]="m">
-                  {{ m === 'offline' ? 'Offline (recorded)' : 'Real model (sealed)' }}
-                </option>
-              }
-            </select>
-          </label>
-          <label>
-            Retrieval
-            <select
-              [ngModel]="retrieval()"
-              (ngModelChange)="retrieval.set($event)"
-              data-testid="ri-bench-retrieval"
-            >
-              @for (m of retrievals; track m) {
-                <option [value]="m">
-                  {{ m === 'relatedWork' ? 'Related work (RI-8)' : 'Memory search (A2 baseline)' }}
-                </option>
-              }
-            </select>
-          </label>
-          <label>
-            Label (optional)
-            <input
-              class="input"
-              maxlength="64"
-              [ngModel]="label()"
-              (ngModelChange)="label.set($event)"
-              data-testid="ri-bench-label"
-            />
-          </label>
-          @if (mode() === 'realModel') {
-            <label>
-              Mandate id
-              <input
-                class="input"
-                type="number"
-                min="1"
-                step="1"
-                [ngModel]="mandateId()"
-                (ngModelChange)="mandateId.set($event)"
-                data-testid="ri-bench-mandate"
-              />
-            </label>
-          }
-          <button
-            type="button"
-            class="btn"
-            [disabled]="startProblems().length > 0"
-            data-testid="ri-bench-start-open"
-            (click)="openStart()"
+      <ng-container rkNotice>
+        <app-ri-stale [message]="refreshError()" [readAt]="readAt()" (retry)="loadAll(true)" />
+        @if (notice(); as n) {
+          <p
+            class="notice"
+            [class]="'notice notice--' + n.tone"
+            [attr.role]="n.tone === 'bad' ? 'alert' : 'status'"
+            data-testid="ri-benchmark-notice"
           >
-            Start…
-          </button>
-        </div>
-        @for (p of startProblems(); track p) {
-          <p class="small tone-warn">{{ p }}</p>
-        }
-      </section>
-    }
-
-    <section class="panel" aria-labelledby="ri-bench-evals-h">
-      <div class="panel__head">
-        <h2 id="ri-bench-evals-h">Agent eval cases</h2>
-        <app-refresh-button [refreshing]="evals().status === 'loading'" (refresh)="loadEvals()" />
-      </div>
-      <p class="muted small">
-        The agent eval harness the benchmark's Designer action runs through (suite, role and the
-        number of checks each case makes).
-      </p>
-      <app-rs-panel-state [state]="evals()" emptyText="No eval case." (retry)="loadEvals()" />
-      @if (evals().data?.length) {
-        <div class="tbl-wrap">
-          <table class="tbl" data-testid="ri-bench-evals">
-            <caption class="sr-only">
-              Agent eval cases
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Case</th>
-                <th scope="col">Suite</th>
-                <th scope="col">Role</th>
-                <th scope="col">Checks</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (c of evals().data!; track c.id) {
-                <tr>
-                  <th scope="row" class="clip">
-                    <code>{{ c.id }}</code>
-                    <div>{{ c.title }}</div>
-                  </th>
-                  <td>{{ c.suite }}</td>
-                  <td>{{ c.role }}</td>
-                  <td>{{ c.checks }}</td>
-                </tr>
+            <span
+              >{{ n.text }}
+              @if (n.runId) {
+                <a
+                  class="notice-link"
+                  [routerLink]="[intel, 'benchmark', 'runs', n.runId]"
+                  data-testid="ri-benchmark-notice-link"
+                  >Open run #{{ n.runId }}</a
+                >
               }
-            </tbody>
-          </table>
-        </div>
-      }
-    </section>
+            </span>
+            <button
+              type="button"
+              class="btn btn-sm"
+              (click)="notice.set(null)"
+              aria-label="Dismiss message"
+            >
+              ×
+            </button>
+          </p>
+        }
+      </ng-container>
+
+      <div class="sections">
+        <rk-section
+          title="Suites"
+          [count]="suites().data?.length ?? null"
+          countNoun="suites"
+          hint="A frozen catalogue of questions with known precedents; held-out families are scored separately. A case shown to a real model is retired; below the sealed minimum a suite needs a new version."
+          [tone]="replenishCount() > 0 ? 'bad' : null"
+          [flush]="!!suites().data?.length"
+        >
+          @if (suites().status === 'loading') {
+            <rk-skeleton shape="table" [count]="2" label="Loading the suites…" />
+          } @else {
+            <rk-state
+              [panel]="suites()"
+              [compact]="true"
+              emptyText="No suite is frozen yet — the engine freezes one with the benchmark catalogue."
+              (retry)="loadSuites()"
+            />
+          }
+          @if (suites().data?.length) {
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Suites table">
+              <table class="rk-table">
+                <caption class="sr-only">
+                  Decision benchmark suites
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Suite</th>
+                    <th scope="col">Frozen on</th>
+                    <th scope="col">Digest</th>
+                    <th scope="col">Families</th>
+                    <th scope="col" class="num">No-match controls</th>
+                    <th scope="col" class="num">Cases</th>
+                    <th scope="col">Cases by variant</th>
+                    <th scope="col">Sealed · retired</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (s of suites().data!; track s.suiteKey + s.version) {
+                    <tr [attr.data-testid]="'ri-bench-suite-' + s.suiteKey">
+                      <th scope="row">
+                        <strong>{{ s.suiteKey }}</strong> v{{ s.version }}
+                      </th>
+                      <td>{{ s.frozenOn }}</td>
+                      <td>
+                        <rk-chip
+                          kind="fact"
+                          key="sha"
+                          [label]="sha(s.digest)"
+                          [mono]="true"
+                          [hint]="s.digest"
+                          size="sm"
+                        />
+                      </td>
+                      <td>{{ s.families }} ({{ s.heldOutFamilies }} held out)</td>
+                      <td class="num" [attr.data-testid]="'ri-bench-controls-' + s.suiteKey">
+                        {{ num(s.controls) }}
+                      </td>
+                      <td class="num">{{ num(s.cases) }}</td>
+                      <td>
+                        <span class="chips">
+                          @for (v of s.casesByVariant | keyvalue; track v.key) {
+                            <rk-chip
+                              kind="count"
+                              [label]="variantWords(v.key) + ' ' + v.value"
+                              [hint]="v.key"
+                              size="sm"
+                            />
+                          }
+                        </span>
+                      </td>
+                      <td data-testid="ri-bench-sealed">
+                        {{ s.sealedCases }} sealed · {{ s.retiredCases }} retired
+                        <div class="sub">
+                          {{ ofTotal(s.sealedCases, s.cases) }} cases · minimum
+                          {{ s.minimumSealedCases }} sealed
+                        </div>
+                      </td>
+                      <td>
+                        @if (s.needsReplenishing) {
+                          <span data-testid="ri-bench-replenish"
+                            ><rk-chip
+                              tone="bad"
+                              size="sm"
+                              [label]="
+                                'Needs replenishing (below ' + s.minimumSealedCases + ' sealed)'
+                              "
+                          /></span>
+                        } @else if (!s.materialised) {
+                          <rk-chip
+                            tone="neutral"
+                            size="sm"
+                            label="Not materialised yet"
+                            hint="Every case still counts as sealed."
+                          />
+                        } @else {
+                          <rk-chip tone="ok" size="sm" label="Sealed minimum met" />
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </rk-section>
+
+        <rk-section
+          title="Runs"
+          [count]="runs().data?.pager?.totalItemCount ?? null"
+          countNoun="runs"
+          hint="Newest first. Every figure keeps its denominator; open a run for its scored cases."
+          [flush]="!!runs().data?.data?.length"
+        >
+          @if (runs().status === 'loading') {
+            <rk-skeleton shape="table" [count]="4" label="Loading the runs…" />
+          } @else {
+            <rk-state
+              [panel]="runs()"
+              [compact]="true"
+              emptyText="No benchmark run yet — the worker records one per scheduled or started run."
+              (retry)="loadRuns()"
+            />
+          }
+          @if (runs().data; as p) {
+            @if (p.data.length) {
+              <div style="padding: 10px 14px 0">
+                <p class="caption" id="ri-bench-trend-cap">
+                  Top-five rate per run (%), the {{ p.data.length }} shown on this page, oldest left.
+                  Dashed line: {{ bar }} % (plan default). A run without a rate is a dashed stub,
+                  not 0.
+                </p>
+                <div
+                  class="trend"
+                  role="group"
+                  aria-labelledby="ri-bench-trend-cap"
+                  data-testid="ri-bench-trend"
+                >
+                  @for (t of trend(); track t.id) {
+                    <span class="trend__col" [attr.title]="'Run #' + t.id + ': ' + t.text">
+                      <span class="trend__val">{{ t.pct ?? '—' }}</span>
+                      <span class="trend__track">
+                        @if (t.pct !== null) {
+                          <span
+                            class="trend__fill"
+                            [class.below]="t.pct < bar"
+                            [style.height.%]="t.pct"
+                          ></span>
+                        } @else {
+                          <span class="trend__none"></span>
+                        }
+                      </span>
+                      <a [routerLink]="[intel, 'benchmark', 'runs', t.id]">#{{ t.id }}</a>
+                    </span>
+                  }
+                </div>
+              </div>
+              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Benchmark runs table">
+                <table class="rk-table" data-testid="ri-bench-runs">
+                  <caption class="sr-only">
+                    Benchmark runs, newest first
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Run</th>
+                      <th scope="col">Suite</th>
+                      <th scope="col">Mode · retrieval</th>
+                      <th scope="col">Status</th>
+                      <th scope="col" class="num">Scored</th>
+                      <th scope="col">Top five (all required)</th>
+                      <th scope="col">Held-out top five</th>
+                      <th scope="col">Exit criteria</th>
+                      <th scope="col" class="num">Tokens</th>
+                      <th scope="col">Model · mandate</th>
+                      <th scope="col">Started (UTC)</th>
+                      <th scope="col">Duration</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of p.data; track r.id) {
+                      <tr [attr.data-testid]="'ri-bench-run-' + r.id">
+                        <th scope="row">
+                          <a [routerLink]="[intel, 'benchmark', 'runs', r.id]">#{{ r.id }}</a>
+                          {{ r.label }}
+                          <div class="sub">
+                            prompt <code>{{ r.promptVersion }}</code>
+                          </div>
+                        </th>
+                        <td>
+                          {{ r.suiteKey }} v{{ r.suiteVersion }}
+                          <div class="sub">
+                            <code [attr.title]="r.suiteDigest">{{ sha(r.suiteDigest) }}</code>
+                          </div>
+                        </td>
+                        <td>
+                          {{ modeWords(r.mode) }}
+                          <div class="sub">
+                            {{ retrievalWords(r.retrieval) }} ·
+                            <code>{{ r.retrievalVersion }}</code>
+                          </div>
+                        </td>
+                        <td>
+                          <rk-chip [state]="runState(r.status)" size="sm" [hint]="r.status" />
+                          @if (r.statusReason) {
+                            <div class="sub">{{ r.statusReason }}</div>
+                          }
+                        </td>
+                        <td class="num">{{ ofTotal(r.casesScored, r.caseCount) }}</td>
+                        <td>
+                          @if (
+                            r.metrics?.casesWithRequired !== undefined &&
+                            r.metrics?.casesWithRequired !== null
+                          ) {
+                            {{ r.metrics!.allRequiredTopFive }}/{{ r.metrics!.casesWithRequired }}
+                            <span [attr.data-testid]="'ri-bench-rate-' + r.id"
+                              >({{ rateText(r.metrics!.topFiveRate) }})</span
+                            >
+                          } @else {
+                            <span class="muted">—</span>
+                          }
+                        </td>
+                        <td>
+                          @if (r.metrics?.heldOutTopFive) {
+                            {{ ratioText(r.metrics!.heldOutTopFive) }}
+                          } @else {
+                            <span class="muted">—</span>
+                          }
+                        </td>
+                        <td><rk-chip [state]="exitState(r)" size="sm" /></td>
+                        <td class="num">{{ num(r.tokensUsed) }}</td>
+                        <td>
+                          @if (r.provider || r.modelId) {
+                            {{ r.provider ?? '' }} {{ r.modelId ?? '' }}
+                          } @else {
+                            <span class="muted">no model (offline)</span>
+                          }
+                          @if (r.mandateId) {
+                            <div class="sub">
+                              <app-ri-ref kind="mandate" [id]="r.mandateId" />
+                            </div>
+                          }
+                        </td>
+                        <td>
+                          {{ stamp(r.startedAtUtc) }}
+                          <div class="sub">by {{ r.startedBy }}</div>
+                        </td>
+                        <td>{{ runDuration(r) ?? 'still running' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <nav class="pager" aria-label="Benchmark run pages">
+                <span class="count" aria-live="polite">{{
+                  showing(p.data.length, p.pager.totalItemCount)
+                }}</span>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [disabled]="page() <= 1"
+                  (click)="goPage(page() - 1)"
+                >
+                  Previous
+                </button>
+                <span>Page {{ page() }} of {{ pages(p) }} · {{ p.pager.totalItemCount }} runs</span>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [disabled]="page() >= pages(p)"
+                  data-testid="ri-bench-next"
+                  (click)="goPage(page() + 1)"
+                >
+                  Next
+                </button>
+              </nav>
+            }
+          }
+        </rk-section>
+
+        @if (isAdmin()) {
+          <div data-testid="ri-bench-start">
+            <rk-section
+              title="Start a run (optional)"
+              hint="The worker runs it; one run at a time per organisation. A real-model run is off unless the engine enables it, sees only sealed cases and is charged to an Active mandate (typed SPEND)."
+            >
+              <div class="filters">
+                <label>
+                  Mode
+                  <select
+                    class="input"
+                    [ngModel]="mode()"
+                    (ngModelChange)="mode.set($event)"
+                    data-testid="ri-bench-mode"
+                  >
+                    @for (m of modes; track m) {
+                      <option [value]="m">{{ modeWords(m) }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  Retrieval
+                  <select
+                    class="input"
+                    [ngModel]="retrieval()"
+                    (ngModelChange)="retrieval.set($event)"
+                    data-testid="ri-bench-retrieval"
+                  >
+                    @for (m of retrievals; track m) {
+                      <option [value]="m">{{ retrievalWords(m) }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  Label (optional)
+                  <input
+                    class="input"
+                    maxlength="64"
+                    [ngModel]="label()"
+                    (ngModelChange)="label.set($event)"
+                    data-testid="ri-bench-label"
+                  />
+                </label>
+                @if (mode() === 'realModel') {
+                  <label>
+                    Mandate id (charged)
+                    <input
+                      class="input"
+                      type="number"
+                      min="1"
+                      step="1"
+                      [ngModel]="mandateId()"
+                      (ngModelChange)="mandateId.set($event)"
+                      data-testid="ri-bench-mandate"
+                    />
+                  </label>
+                  @if (request().mandateId) {
+                    <app-ri-ref kind="mandate" [id]="request().mandateId" />
+                  }
+                }
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  [disabled]="startProblems().length > 0 || busy()"
+                  data-testid="ri-bench-start-open"
+                  (click)="openStart()"
+                >
+                  Start…
+                </button>
+              </div>
+              @for (pr of startProblems(); track pr) {
+                <p class="small tone-warn">{{ pr }}</p>
+              }
+            </rk-section>
+          </div>
+        } @else {
+          <rk-section title="Start a run (optional)">
+            <p class="needs" data-testid="ri-bench-start-needs">
+              Runs come on their own schedule. Starting one by hand is an optional override that needs
+              <code>intel.admin</code>.
+            </p>
+          </rk-section>
+        }
+
+        <rk-section
+          title="Agent eval cases"
+          [count]="evalRows().length"
+          countNoun="cases"
+          hint="The agent eval harness the benchmark's Designer action runs through: suite, role and how many checks each case makes."
+          [flush]="!!evals().data?.length"
+        >
+          @if (evals().data?.length) {
+            <div rkToolbar class="filters">
+              <label>
+                Suite
+                <select
+                  class="input"
+                  [ngModel]="evalSuite()"
+                  (ngModelChange)="evalSuite.set($event)"
+                  data-testid="ri-bench-eval-suite"
+                >
+                  <option value="">Every suite</option>
+                  @for (s of evalSuites(); track s) {
+                    <option [value]="s">{{ s }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                Role
+                <select
+                  class="input"
+                  [ngModel]="evalRole()"
+                  (ngModelChange)="evalRole.set($event)"
+                  data-testid="ri-bench-eval-role"
+                >
+                  <option value="">Every role</option>
+                  @for (s of evalRoles(); track s) {
+                    <option [value]="s">{{ s }}</option>
+                  }
+                </select>
+              </label>
+            </div>
+          }
+          @if (evals().status === 'loading') {
+            <rk-skeleton shape="table" [count]="3" label="Loading the eval cases…" />
+          } @else {
+            <rk-state
+              [panel]="evals()"
+              [compact]="true"
+              emptyText="No eval case. The harness catalogue ships with the engine."
+              (retry)="loadEvals()"
+            />
+          }
+          @if (evals().data?.length) {
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Agent eval cases table">
+              <table class="rk-table" data-testid="ri-bench-evals">
+                <caption class="sr-only">
+                  Agent eval cases ({{ evalRows().length }} of {{ evals().data!.length }} shown)
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Case</th>
+                    <th scope="col">Title</th>
+                    <th scope="col">Suite</th>
+                    <th scope="col">Role</th>
+                    <th scope="col" class="num">Checks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (c of evalRows(); track c.id) {
+                    <tr>
+                      <th scope="row"><code>{{ c.id }}</code></th>
+                      <td class="rk-wrap">{{ c.title }}</td>
+                      <td>{{ c.suite }}</td>
+                      <td>
+                        <a [routerLink]="[intel, 'agents']" [queryParams]="{ role: c.role }">{{
+                          c.role
+                        }}</a>
+                      </td>
+                      <td class="num">{{ c.checks }}</td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="5" class="muted">No case matches the filters.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </rk-section>
+      </div>
+    </rk-page-shell>
 
     <app-confirm-dialog
       [open]="startOpen()"
@@ -355,10 +745,28 @@ const PAGE = 20;
       [message]="startMessage()"
       confirmLabel="Start run"
       [loading]="busy()"
+      [confirmVariant]="mode() === 'realModel' ? 'destructive' : 'primary'"
       [confirmDisabled]="mode() === 'realModel' && !typedOk()"
       (confirm)="start()"
       (cancelled)="startOpen.set(false)"
     >
+      <dl class="small">
+        <dt><strong>What changes</strong></dt>
+        <dd>
+          A {{ modeWords(mode()) }} run of {{ retrievalWords(retrieval()) }} is queued
+          {{ label().trim() ? '(“' + label().trim() + '”)' : '' }}.
+        </dd>
+        <dt><strong>What does not change</strong></dt>
+        <dd>No finding, question or strategy; the scheduled runs go on as before.</dd>
+        <dt><strong>Undo</strong></dt>
+        <dd>
+          {{
+            mode() === 'realModel'
+              ? 'Cannot be undone: tokens are spent and each answered case is retired.'
+              : 'Nothing to undo — an offline run spends nothing.'
+          }}
+        </dd>
+      </dl>
       @if (mode() === 'realModel') {
         <app-typed-confirm [word]="typedWord" [(typed)]="typed" />
       }
@@ -374,12 +782,25 @@ export class RiBenchmarkPageComponent implements OnInit {
   private readonly api = inject(RiJudgmentApiService);
   private readonly agents = inject(RiAgentsApiService);
   private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly activity = inject(RiActivityService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly intel = INTEL;
+  readonly bar = TOP_FIVE_BAR_PCT;
   readonly modes = BENCHMARK_MODES;
   readonly retrievals = BENCHMARK_RETRIEVALS;
-  readonly statusTone = runStatusTone;
+  readonly rateText = rateText;
+  readonly ratioText = ratioText;
+  readonly runState = runState;
+  readonly exitState = exitState;
+  readonly modeWords = modeWords;
+  readonly retrievalWords = retrievalWords;
+  readonly variantWords = variantWords;
+  readonly runDuration = runDuration;
+  readonly num = num;
+  readonly ofTotal = ofTotal;
   readonly typedWord = 'SPEND';
 
   readonly isAdmin = computed(() => this.auth.hasPermission(Permission.IntelAdmin));
@@ -387,6 +808,22 @@ export class RiBenchmarkPageComponent implements OnInit {
   readonly runs = signal<PanelState<PagedData<ResearchBenchmarkRun>>>(IDLE);
   readonly evals = signal<PanelState<ResearchEvalCase[]>>(IDLE);
   readonly page = signal(1);
+  readonly readAt = signal<string | null | undefined>(undefined);
+  readonly refreshError = signal<string | null>(null);
+  private readonly inFlight = signal(0);
+  readonly refreshing = computed(() => this.inFlight() > 0);
+
+  readonly evalSuite = signal('');
+  readonly evalRole = signal('');
+  readonly evalSuites = computed(() => [...new Set((this.evals().data ?? []).map((c) => c.suite))]);
+  readonly evalRoles = computed(() => [...new Set((this.evals().data ?? []).map((c) => c.role))]);
+  readonly evalRows = computed(() =>
+    (this.evals().data ?? []).filter(
+      (c) =>
+        (!this.evalSuite() || c.suite === this.evalSuite()) &&
+        (!this.evalRole() || c.role === this.evalRole()),
+    ),
+  );
 
   readonly mode = signal<BenchmarkMode>('offline');
   readonly retrieval = signal<BenchmarkRetrieval>('relatedWork');
@@ -396,7 +833,79 @@ export class RiBenchmarkPageComponent implements OnInit {
   readonly startOpen = signal(false);
   readonly busy = signal(false);
   readonly startError = signal<string | null>(null);
-  readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
+  readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string; runId?: number } | null>(
+    null,
+  );
+
+  /** The newest COMPLETED run on this page (the list is newest first). */
+  readonly latestCompleted = computed(
+    () => (this.runs().data?.data ?? []).find((r) => r.status === 'Completed') ?? null,
+  );
+  readonly replenishCount = computed(
+    () => (this.suites().data ?? []).filter((s) => s.needsReplenishing).length,
+  );
+
+  /** The runs on this page oldest → newest, with their top-five rate (null = not recorded). */
+  readonly trend = computed(() =>
+    [...(this.runs().data?.data ?? [])].reverse().map((r) => ({
+      id: r.id,
+      pct: topFivePct(r),
+      text: rateText(r.metrics?.topFiveRate),
+    })),
+  );
+
+  readonly kpis = computed<RkKpi[]>(() => {
+    const l = this.latestCompleted();
+    const m = l?.metrics ?? null;
+    const suites = this.suites().data ?? [];
+    const sealed = suites.reduce((n, s) => n + s.sealedCases, 0);
+    const minimum = suites.reduce((n, s) => n + s.minimumSealedCases, 0);
+    const total = this.runs().data?.pager?.totalItemCount ?? null;
+    const of = l ? `run #${l.id}` : 'no completed run on this page';
+    return [
+      {
+        label: 'Latest top five',
+        value:
+          m && m.casesWithRequired != null ? `${m.allRequiredTopFive ?? 0}/${m.casesWithRequired}` : null,
+        caption: m ? `${rateText(m.topFiveRate)} · ${of}` : of,
+        tone: m?.topFiveRate != null && m.topFiveRate * 100 < this.bar ? 'warn' : undefined,
+        testId: 'ri-bench-kpi-topfive',
+      },
+      {
+        label: 'Held-out top five',
+        value: m?.heldOutTopFive ? ratioText(m.heldOutTopFive) : null,
+        caption: `held-out families · ${of}`,
+      },
+      {
+        label: 'Restricted disclosures',
+        value: m?.restrictedDisclosures ?? null,
+        unit: 'cases',
+        caption: `must be 0 · ${of}`,
+        tone: m?.restrictedDisclosures ? 'bad' : undefined,
+      },
+      {
+        label: 'Automatic merges',
+        value: m?.automaticMerges ?? null,
+        unit: 'cases',
+        caption: `must be 0 · ${of}`,
+        tone: m?.automaticMerges ? 'bad' : undefined,
+      },
+      {
+        label: 'Sealed cases',
+        value: suites.length ? num(sealed) : null,
+        caption: suites.length
+          ? `minimum ${num(minimum)} over ${suites.length} ${suites.length === 1 ? 'suite' : 'suites'}`
+          : 'no suite read',
+        tone: this.replenishCount() > 0 ? 'bad' : undefined,
+      },
+      {
+        label: 'Runs',
+        value: total,
+        unit: total === 1 ? 'run' : 'runs',
+        caption: 'recorded, every page',
+      },
+    ];
+  });
 
   readonly request = computed<StartBenchmarkRunRequest>(() => {
     const id = Number(this.mandateId());
@@ -416,9 +925,8 @@ export class RiBenchmarkPageComponent implements OnInit {
   );
 
   ngOnInit(): void {
-    this.loadSuites();
-    this.loadRuns();
-    this.loadEvals();
+    this.page.set(readInt(this.route.snapshot.queryParams, 'page', 1) ?? 1);
+    this.loadAll();
     if (this.activity) {
       const sub = this.activity.changes('judgment').subscribe(() => {
         this.loadRuns(true);
@@ -428,8 +936,34 @@ export class RiBenchmarkPageComponent implements OnInit {
     }
   }
 
+  stamp(iso: string | null | undefined): string {
+    return utcStamp(iso);
+  }
+
+  sha(v: string): string {
+    return shortSha(v);
+  }
+
+  showing(shown: number, total: number): string {
+    return showingText(this.page(), PAGE, shown, total);
+  }
+
   pages(p: PagedData<unknown>): number {
     return Math.max(1, Math.ceil((p.pager?.totalItemCount ?? 0) / PAGE));
+  }
+
+  goPage(n: number): void {
+    this.page.set(n);
+    writeQuery(this.router, this.route, { page: n > 1 ? n : null });
+    this.loadRuns();
+  }
+
+  /** One Refresh for every read on the page (suites, runs, eval cases). */
+  loadAll(quiet = false): void {
+    this.refreshError.set(null);
+    this.loadSuites(quiet);
+    this.loadRuns(quiet);
+    this.loadEvals(quiet);
   }
 
   loadSuites(quiet = false): void {
@@ -446,8 +980,8 @@ export class RiBenchmarkPageComponent implements OnInit {
     );
   }
 
-  loadEvals(): void {
-    this.read(this.agents.evalCases(), this.evals, 'The eval cases could not be read.', false);
+  loadEvals(quiet = false): void {
+    this.read(this.agents.evalCases(), this.evals, 'The eval cases could not be read.', quiet);
   }
 
   private read<T>(
@@ -458,14 +992,25 @@ export class RiBenchmarkPageComponent implements OnInit {
     isEmpty?: (d: T) => boolean,
   ): void {
     if (!quiet || !target().data) target.set(LOADING);
+    this.inFlight.update((n) => n + 1);
     call.subscribe({
       next: (r) => {
+        this.inFlight.update((n) => n - 1);
         const s = envelopeState(r, fallback, isEmpty);
-        if (quiet && s.status !== 'ready' && target().data) return;
+        if (quiet && s.status !== 'ready' && s.status !== 'empty' && target().data) {
+          // A failed quiet refresh keeps the rows and says so.
+          this.refreshError.set(s.message ?? fallback);
+          return;
+        }
         target.set(s);
+        this.readAt.set(new Date().toISOString());
       },
       error: (e: unknown) => {
-        if (quiet && target().data) return;
+        this.inFlight.update((n) => n - 1);
+        if (quiet && target().data) {
+          this.refreshError.set(failureState(e, fallback).message ?? fallback);
+          return;
+        }
         target.set(failureState(e, fallback));
       },
     });
@@ -479,6 +1024,7 @@ export class RiBenchmarkPageComponent implements OnInit {
   }
 
   start(): void {
+    if (this.busy()) return;
     if (this.startProblems().length || (this.mode() === 'realModel' && !this.typedOk())) return;
     this.busy.set(true);
     this.startError.set(null);
@@ -495,8 +1041,14 @@ export class RiBenchmarkPageComponent implements OnInit {
           return;
         }
         this.startOpen.set(false);
-        this.notice.set({ tone: 'ok', text: `Benchmark run #${r.data} queued.` });
+        const id = Number(r.data);
+        this.notice.set({
+          tone: 'ok',
+          text: `Benchmark run #${r.data} queued.`,
+          ...(Number.isInteger(id) && id > 0 ? { runId: id } : {}),
+        });
         this.page.set(1);
+        writeQuery(this.router, this.route, { page: null });
         this.loadRuns(true);
       },
       error: (e: unknown) => {

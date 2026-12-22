@@ -85,6 +85,45 @@ describe('RiProgrammesPageComponent', () => {
     expect(h.q('ri-programmes-state-3')!.textContent).toContain(
       'Last triggered 2026-12-16 06:00 UTC',
     );
+    // Kit anatomy: one KPI strip, the deployment state links to its page, identities link to their runs.
+    expect(h.el().textContent).toContain('Active mandates');
+    expect(
+      h.q('ri-programmes-policy-deployment')!.querySelector('a')!.getAttribute('href'),
+    ).toContain('/research-studio/intelligence/deployment');
+    expect(
+      h.q('ri-programmes-identities')!.querySelector('a')!.getAttribute('href'),
+    ).toContain('role=Researcher');
+    // The write keys are named, not hidden silently.
+    expect(h.el().textContent).toContain('need');
+  });
+
+  it('filters and pages are kept in the URL', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes?status=Dormant&mandatePage=2', ['intel.read']);
+    for (const r of h.http.match(() => true)) {
+      if (path(r.request.url) === '/programmes/list')
+        expect(r.request.url).toContain('status=Dormant');
+      if (path(r.request.url) === '/mandates/list') expect(r.request.url).toContain('currentPage=2');
+    }
+    flushReads();
+    await h.render();
+    expect((h.q('ri-programmes-status-filter') as HTMLSelectElement).value).toBe('Dormant');
+  });
+
+  it('the policy dialog starts on Cancel and shows no typed-word problem before anything is typed', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    h.q('ri-programmes-policy-edit')!.click();
+    await h.render();
+    typeInto(h.q('ri-programmes-policy-maxStepsPerRun'), '40');
+    await h.render();
+    h.q('ri-programmes-policy-review')!.click();
+    await h.render();
+    expect(h.q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    expect(h.el().ownerDocument.querySelector('[data-testid="rs-reason-dialog"] .problem')).toBeNull();
+    typeInto(h.q('rs-reason'), 'Shorter runs please');
+    await h.render();
+    expect((h.q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('failures are their own states — a 404 is an error now that every route is served', async () => {
@@ -218,12 +257,15 @@ describe('RiProgrammesPageComponent', () => {
       'above the policy ceiling 200',
     );
     typeInto(h.q('ri-programmes-issue-form-trials'), '30');
-    typeInto(h.q('typed-confirm'), 'ISSUE');
     await h.render();
     expect(h.q('ri-programmes-issue-problems')).toBeNull();
     const send = h.q('ri-programmes-issue-send') as HTMLButtonElement;
     expect(send.disabled).toBe(false);
     send.click();
+    await h.render();
+    // ONE confirm: what changes, then the typed word; no request before it.
+    expect(h.button('Issue')!.disabled).toBe(true);
+    typeInto(h.q('typed-confirm'), 'ISSUE');
     await h.render();
     h.button('Issue')!.click();
     await h.render();

@@ -113,7 +113,16 @@ describe('RiAgentsPageComponent (runs, action audit, identities)', () => {
     await render();
     expect(q('ri-agents-run-77')!.textContent).toContain('Researcher');
     expect(q('ri-agents-run-78')!.textContent).toContain('budget exhausted');
-    expect(q('ri-agents-runs-page')!.textContent).toContain('2 runs');
+    expect(q('ri-agents-runs-page')!.textContent).toContain('Showing 1–2 of 2');
+    // Related records the run serves are links (mandate, programme, question).
+    const runRow = q('ri-agents-run-77')!;
+    expect(runRow.querySelector('a[href*="/mandates/12"]')).not.toBeNull();
+    expect(runRow.querySelector('a[href*="/programmes/3"]')).not.toBeNull();
+    expect(runRow.querySelector('a[href*="/questions/41"]')).not.toBeNull();
+    // The agent-written goal is boxed as untrusted text, never plain.
+    expect(runRow.querySelector('[data-testid="ri-untrusted"]')).not.toBeNull();
+    // The level reads with its meaning, not the raw enum.
+    expect(runRow.textContent).toContain('L2 — development runs');
     expect(q('ri-agents-identity-Researcher')!.textContent).toContain('ri-agent-researcher');
     expect(q('ri-agents-roles')!.textContent).toContain('ri-researcher-v1');
   });
@@ -124,12 +133,27 @@ describe('RiAgentsPageComponent (runs, action audit, identities)', () => {
     await render();
     const ok_ = q('ri-agents-decision-3001')!;
     const refusedPill = q('ri-agents-decision-3002')!;
-    expect(ok_.className).toContain('tone-ok');
-    expect(refusedPill.className).toContain('tone-warn');
+    expect(ok_.querySelector('.chip')!.className).toContain('t-ok');
+    expect(refusedPill.querySelector('.chip')!.className).toContain('t-warn');
     expect(refusedPill.textContent).toContain('Refused — spent history');
     expect(q('ri-agents-action-3002')!.textContent).toContain('freshness.spent');
     expect(q('ri-agents-action-3002')!.className).toContain('refused');
     expect(q('ri-agents-action-3001')!.textContent).toContain('compute');
+    // The result reference is a link chip; the step links to the run page with the step open.
+    expect(q('ri-agents-action-3001')!.textContent).toContain('search');
+    expect(q('ri-agents-action-3001')!.querySelector('a[href*="#step-901"]')).not.toBeNull();
+    expect(q('ri-agents-kpi-refused')!.textContent).toContain('1');
+  });
+
+  it('a quiet refresh that fails keeps the rows and says it could not refresh', async () => {
+    setup();
+    flushAll();
+    await render();
+    fixture.componentInstance.loadRuns(true);
+    http.expectOne(isRuns).flush(refused('runs boom', '-500'));
+    await render();
+    expect(q('ri-agents-run-77')).not.toBeNull();
+    expect(q('ri-stale')!.textContent).toContain('runs boom');
   });
 
   it('a plain 404 on the roles is the ordinary not-found state, never "not available yet"', async () => {

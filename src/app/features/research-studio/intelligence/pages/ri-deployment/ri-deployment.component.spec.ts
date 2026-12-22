@@ -88,12 +88,25 @@ describe('RiDeploymentPageComponent', () => {
     await render();
     const row = q('ri-deployment-request-4')!;
     expect(row.textContent).toContain('Requested');
+    expect(row.textContent).toContain('UTC');
     expect(row.querySelector('a')!.getAttribute('href')).toBe(
       '/research-studio/intelligence/investigations/21',
     );
+    // The rationale is loop output: boxed as untrusted text.
+    expect(row.querySelector('[data-testid="ri-untrusted"]')).not.toBeNull();
+    expect([...row.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toContain(
+      '/research-studio/intelligence/findings/101',
+    );
+    // A request opens its frozen candidate as facts beside the table.
+    (row.querySelector('th button') as HTMLButtonElement).click();
+    await render();
+    expect(q('ri-deployment-request-detail')!.textContent).toContain('Study id');
     const changes = q('ri-deployment-changes')!;
     expect(changes.textContent).toContain('Candidate diverged.');
-    expect(changes.textContent).not.toContain('L1 → L2');
+    expect(changes.textContent).not.toContain('L1 — drafts and proposals → L2');
+    expect(changes.textContent).toContain('L4 — protocol confirmation and handoff');
+    // The header names the deployment state read by wave C.
+    expect(q('ri-deployment-summary')!.textContent).toContain('Deployment running');
     expect(q('ri-deploy-status')).not.toBeNull();
     expect(el.textContent).not.toMatch(/not available yet/);
     // No override without intel.mandate.
@@ -108,7 +121,11 @@ describe('RiDeploymentPageComponent', () => {
     http.expectOne(CHANGES).flush(ok([]));
     waveCMissing();
     await render();
-    expect(q('rs-panel-empty')!.textContent).toContain('No confirmation requests');
+    expect(
+      [...el.querySelectorAll('[data-testid="rs-panel-empty"]')].some((e) =>
+        (e.textContent ?? '').includes('No confirmation requests'),
+      ),
+    ).toBe(true);
     expect(q('ri-deployment-no-l4')).not.toBeNull();
     typeInto(q('ri-deployment-status'), 'Accepted');
     await render();

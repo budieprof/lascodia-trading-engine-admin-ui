@@ -57,6 +57,17 @@ describe('RiBoundaryChecksPageComponent (RI-12 list)', () => {
     req.flush(ok(paged([riBoundaryStopped()])));
     await p.render();
     expect((p.q('ri-bc-question') as HTMLInputElement).value).toBe('41');
+    // the stop premise is its own column; subject, run, question and mandate are links; times say UTC
+    const row = p.q('ri-bc-row-71')!;
+    const hrefs = [...row.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs[0]).toBe('/research-studio/intelligence/boundary-checks/71');
+    expect(hrefs).toContain('/research-studio/intelligence/agents/77');
+    expect(hrefs).toContain('/research-studio/intelligence/questions/41');
+    expect(hrefs).toContain('/research-studio/intelligence/mandates/12');
+    expect(row.textContent).toContain('UTC');
+    expect(p.q('ri-bc-table')!.querySelector('caption')!.textContent).not.toContain('times in UTC');
+    expect(p.q('ri-bc-pager')!.textContent).toContain('Showing 1–1 of 1');
+    expect(p.el().textContent).toContain('Most common stop');
   });
 
   it('a malformed id is refused without a call; the engine -11 is shown', async () => {

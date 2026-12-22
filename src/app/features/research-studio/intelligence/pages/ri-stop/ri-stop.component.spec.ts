@@ -111,6 +111,31 @@ describe('RiStopPageComponent (RI-10 stop record)', () => {
     http.expectOne(`${RI_URL}/stops/99`).flush(refused('Stop not found.', '-14'));
     await render();
     expect(q('rs-panel-notFound')).not.toBeNull();
+    expect(el.textContent).toContain('Hidden from you or does not exist');
+  });
+
+  it('leads with the narrowest conclusion; the trail and rail link every related record; raw JSON is facts', async () => {
+    setup('7');
+    http.expectOne(`${RI_URL}/stops/7`).flush(ok(riStop()));
+    await render();
+    expect(el.querySelector('h2, h1')!.textContent).toContain('registered scope');
+    const trail = [...el.querySelectorAll('nav[aria-label="Related records"] a')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(trail).toContain('/research-studio/intelligence/programmes/3');
+    expect(trail).toContain('/research-studio/intelligence/questions/41');
+    expect(trail).toContain('/research-studio/intelligence/investigations/21');
+    const rail = [...q('ri-stop-links')!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(rail).toContain('/research-studio/intelligence/decisions/investigation:21');
+    expect(rail).toContain('/research-studio/intelligence/designs/3');
+    // the trigger is facts (schema shown as a value), the verbatim document stays under "As recorded"
+    expect(q('ri-stop-trigger')!.querySelector('dl')).not.toBeNull();
+    expect(q('ri-stop-trigger')!.textContent).toContain('As recorded');
+    // the event's own time and its processed time, in UTC
+    expect(q('ri-stop-event-90')!.textContent).toContain('UTC');
+    expect(q('ri-stop-event-90')!.querySelector('a')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/designs/4',
+    );
   });
 
   it('engine 5381633de: a withheld woken investigation reads "hidden from you", never as not reopened', async () => {

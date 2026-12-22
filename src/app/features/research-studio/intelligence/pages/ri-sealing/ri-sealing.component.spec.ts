@@ -47,6 +47,13 @@ describe('RiSealingPageComponent (intel.admin: sealing/list, seal, unseal)', () 
     expect(p.q('ri-sealing-unseal-question-77')).not.toBeNull();
     expect(p.q('ri-sealing-row-benchmarkCase-3')!.textContent).toContain('always sealed');
     expect(p.q('ri-sealing-unseal-benchmarkCase-3')).toBeNull();
+    // Kinds read as words; the unseal button keeps its full accessible name; counts are of the rows sent.
+    expect(p.q('ri-sealing-row-benchmarkCase-3')!.textContent).toContain('Benchmark case');
+    expect(p.q('ri-sealing-unseal-question-77')!.textContent!.replace(/\s+/g, ' ')).toContain(
+      'Unseal question #77…',
+    );
+    expect(p.q('ri-sealing-kpi-total')!.textContent).toContain('2');
+    expect(row.textContent).toContain('UTC');
     typeInto(p.q('ri-sealing-kind'), 'benchmarkCase');
     await p.render();
     p.http.expectOne(`${LIST}?kind=benchmarkCase`).flush(ok([]));
@@ -62,6 +69,9 @@ describe('RiSealingPageComponent (intel.admin: sealing/list, seal, unseal)', () 
     p.q('ri-sealing-new-open')!.click();
     await p.render();
     expect(dq('rs-reason-dialog')!.textContent).toContain('finding #101');
+    // Focus starts on Cancel; no typed-word error before anything is typed.
+    expect(dq('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    expect(dq('rs-reason-dialog')!.textContent).not.toContain('Type SEAL to confirm.');
     typeInto(dq('rs-reason'), 'held out for evaluation');
     await p.render();
     expect((dq('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);

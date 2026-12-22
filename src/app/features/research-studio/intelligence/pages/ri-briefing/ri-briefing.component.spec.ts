@@ -88,7 +88,15 @@ describe('RiBriefingPageComponent', () => {
     expect(links).toContain('/research-studio/intelligence/mandates/12');
     expect(q('ri-untrusted')!.textContent).toContain('Briefing agent — untrusted');
     expect(q('ri-briefing-blocking')!.textContent).toContain('1');
-    expect(q('ri-briefing-stages')!.textContent).toContain('Analysing: 2');
+    // Stages as a bar list with readable labels and counts (Closed counts too).
+    expect(q('ri-briefing-stages')!.textContent).toContain('Analysing');
+    expect(q('ri-briefing-stages')!.textContent).toContain('2');
+    // The queue names its run, programme, question and last finding as links; times are UTC.
+    const queueLinks = [...el.querySelectorAll('[data-testid="ri-briefing-loop"] a')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(queueLinks.some((h) => h?.startsWith('/research-studio/intelligence/investigations/'))).toBe(true);
+    expect(q('ri-briefing-loop')!.textContent).toContain('UTC');
     expect(q('ri-briefing-row-14')).not.toBeNull();
   });
 
@@ -136,12 +144,14 @@ describe('RiBriefingPageComponent', () => {
     const req = http.expectOne(`${RI_URL}/briefings/15/acknowledge`);
     expect(req.request.method).toBe('POST');
     req.flush(
-      ok(riBriefing({ acknowledgedAtUtc: '2026-12-16T09:00:00Z', acknowledgedBy: 'owner' })),
+      ok(riBriefing({ acknowledgedAtUtc: '2026-12-16T23:30:00Z', acknowledgedBy: 'owner' })),
     );
     await render();
     http.expectOne(LIST).flush(ok(paged([riBriefing()])));
     await render();
     expect(q('ri-briefing-ack')!.textContent).toContain('by owner');
+    // Shown in UTC with the zone named, never the viewer's local time.
+    expect(q('ri-briefing-ack')!.textContent).toContain('Acknowledged 16 Dec 2026, 23:30 UTC');
     expect(q('ri-briefing-acknowledge')).toBeNull();
   });
 
@@ -151,6 +161,16 @@ describe('RiBriefingPageComponent', () => {
     flushRest();
     await render();
     q('ri-briefing-request')!.click();
+    await render();
+    // A confirmation first: it spends LLM budget; nothing is sent until confirmed.
+    http.expectNone(`${RI_URL}/briefings/request`);
+    const dialog = fixture.nativeElement.querySelector(
+      'app-confirm-dialog [role="dialog"]',
+    ) as HTMLElement;
+    expect(dialog.textContent).toContain('spends LLM budget');
+    const buttons = dialog.querySelectorAll('.dialog-actions button');
+    expect(buttons[0].hasAttribute('data-autofocus')).toBe(true);
+    (buttons[1] as HTMLButtonElement).click();
     await render();
     http.expectOne(`${RI_URL}/briefings/request`).flush(
       ok(
@@ -193,6 +213,32 @@ describe('RiBriefingPageComponent', () => {
       .flush(ok(paged([])));
     await render();
     expect(q('rs-panel-empty')!.textContent).toContain('No briefings match');
+  });
+
+  it('a failed briefing shows its failure reason; the period and item count are facts', async () => {
+    setup();
+    http
+      .expectOne(LATEST)
+      .flush(ok(riBriefing({ status: 'Failed', failureReason: 'model timed out', sections: [] })));
+    flushRest();
+    await render();
+    expect(q('ri-briefing-headline')!.textContent).toContain('could not be built');
+    expect(q('ri-briefing-current')!.textContent).toContain('model timed out');
+    expect(q('ri-briefing-current')!.textContent).toContain('Period (UTC)');
+  });
+
+  it('a quiet refresh that fails keeps the briefing and says it could not refresh', async () => {
+    setup();
+    http.expectOne(LATEST).flush(ok(riBriefing()));
+    flushRest();
+    await render();
+    fixture.componentInstance.loadAll(true);
+    http.expectOne(LATEST).flush(refused('db down', '-500'));
+    http.expectOne(STATUS).flush(ok(LOOP));
+    http.expectOne(LIST).flush(ok(paged([riBriefing()])));
+    await render();
+    expect(q('ri-briefing-headline')!.textContent).toContain('2 items');
+    expect(q('ri-stale')!.textContent).toContain('db down');
   });
 
   it('a failed list read is an error, never empty', async () => {

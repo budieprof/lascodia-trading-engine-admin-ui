@@ -60,7 +60,21 @@ describe('RiMethodDecisionPageComponent (RI-11 one recorded decision)', () => {
     expect(q('ri-mdd-followup-1')!.textContent).toContain('first evidence');
     expect(q('ri-mdd-missing')!.textContent).toContain('RI-10 stop #8');
     expect(q('ri-mdd-pending')!.textContent).toContain('horizon not reached');
-    expect(q('ri-mdd-alternatives')!.querySelectorAll('li')).toHaveLength(2);
+    // alternatives are a table (investigation linked), never raw JSON
+    expect(q('ri-mdd-alternatives')!.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(q('ri-mdd-alternatives')!.querySelector('a')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/investigations/21',
+    );
+    // follow-up evidence refs are links; times are UTC
+    expect(q('ri-mdd-followup-1')!.querySelector('a')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/findings/101',
+    );
+    expect(q('ri-mdd-followup-1')!.textContent).toContain('UTC');
+    // the rail links the comparison and the question
+    const rail = [...q('ri-mdd-links')!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(rail).toContain('/research-studio/intelligence/method/comparisons/5');
+    expect(rail).toContain('/research-studio/intelligence/questions/41');
+    expect(el.querySelector('h2')!.textContent).toContain('Funded — family:compression');
   });
 
   it('a digest that no longer verifies is shown as such', async () => {
@@ -79,6 +93,7 @@ describe('RiMethodDecisionPageComponent (RI-11 one recorded decision)', () => {
       .flush(refused('Decision not found.', '-14'));
     await render();
     expect(q('rs-panel-notFound')).not.toBeNull();
+    expect(el.textContent).toContain('Hidden from you or does not exist');
     fixture.destroy();
     TestBed.resetTestingModule();
     setup('abc');

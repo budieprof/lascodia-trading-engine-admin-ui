@@ -30,15 +30,25 @@ describe('RiDependenciesPageComponent (GET dependents)', () => {
     p.http.expectOne(FLAGGED).flush(ok(paged([])));
     await p.render();
     expect(p.q('rs-panel-empty')!.textContent).toContain('No finding is flagged');
-    // No id yet: the form says what is missing and sends nothing.
+    // No id yet: nothing is sent, and nothing warns before anything was typed — the result says what to try.
     expect((p.q('ri-deps-check') as HTMLButtonElement).disabled).toBe(true);
+    expect(p.q('ri-deps-problem')).toBeNull();
+    expect(p.q('ri-deps-idle')!.textContent).toContain('Pick a record to follow');
+    // Kind options keep the engine's names as values, humanised labels.
+    const opt = p.q('ri-deps-kind')!.querySelector('option[value="StudyRun"]')!;
+    expect(opt.textContent).toContain('Study run');
     typeInto(p.q('ri-deps-kind'), 'Feed');
     typeInto(p.q('ri-deps-id'), '3');
     await p.render();
     p.q('ri-deps-check')!.click();
     p.http.expectOne(deps('Feed', 3)).flush(ok(riDependents()));
     await p.render();
-    expect(p.q('ri-deps-subject')!.textContent).toContain('2 dependent record(s) of Feed #3');
+    const subject = p.q('ri-deps-subject')!.textContent!.replace(/\s+/g, ' ');
+    expect(subject).toContain('2 dependent records of');
+    expect(subject).toContain('Feed #3');
+    // Each hop of the path is a reference chip; a finding hop links to the finding.
+    const hop = p.q('ri-deps-row-finding-101')!.querySelector('.path a');
+    expect(hop?.getAttribute('href')).toBe('/research-studio/intelligence/findings/101');
     const finding = p.q('ri-deps-row-finding-101')!;
     expect(finding.textContent).toContain('feed:3 ← finding:101');
     expect(finding.querySelector('a')!.getAttribute('href')).toBe(
@@ -56,7 +66,11 @@ describe('RiDependenciesPageComponent (GET dependents)', () => {
     p.http.expectOne(deps('Backtest', 812)).flush(ok(r));
     await p.render();
     expect(p.q('ri-deps-truncated')).not.toBeNull();
-    p.q('ri-deps-next')!.click();
+    expect(p.q('ri-deps-pager')!.textContent).toContain('Showing 1–2 of 120');
+    const next = [...p.q('ri-deps-pager')!.querySelectorAll('button')].find(
+      (b) => b.textContent!.trim() === 'Next',
+    )!;
+    next.click();
     p.http
       .expectOne(deps('Backtest', 812, 2))
       .flush(ok(riDependents([], { kind: 'Backtest', id: 812 })));
@@ -77,6 +91,27 @@ describe('RiDependenciesPageComponent (GET dependents)', () => {
     await p.render();
     expect(p.q('ri-deps-problem')!.textContent).toContain('1–25');
     expect((p.q('ri-deps-check') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('a quiet refresh that fails keeps the rows and says it could not refresh', async () => {
+    await open('/ri/dependencies?kind=Feed&id=3');
+    p.http
+      .expectOne(FLAGGED)
+      .flush(ok(paged([riFindingSummary({ id: 102, dependencyStatus: 'Flagged', questionId: 41 })])));
+    p.http.expectOne(deps('Feed', 3)).flush(ok(riDependents()));
+    await p.render();
+    // The flagged finding names its question as a link.
+    expect(
+      p.q('ri-deps-flagged-102')!.querySelector('a[href="/research-studio/intelligence/questions/41"]'),
+    ).not.toBeNull();
+    (p.el().querySelector('app-refresh-button button') as HTMLButtonElement).click();
+    p.http.expectOne(FLAGGED).flush(ok(paged([riFindingSummary({ id: 102 })])));
+    p.http
+      .expectOne(deps('Feed', 3))
+      .flush(refused('Engine busy.', '-500'), { status: 500, statusText: 'Error' });
+    await p.render();
+    expect(p.q('ri-deps-table')).not.toBeNull();
+    expect(p.q('ri-stale')!.textContent).toContain('Could not refresh');
   });
 
   it('a refusal and an unknown kind are shown as the engine words them', async () => {

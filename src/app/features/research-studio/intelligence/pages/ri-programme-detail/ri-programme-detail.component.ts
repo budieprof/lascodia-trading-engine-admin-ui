@@ -7,7 +7,6 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
@@ -16,8 +15,27 @@ import { AuthResponseCode } from '@core/auth/bff.types';
 import type { PagedData, ResponseData } from '@core/api/api.types';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
+import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
+import {
+  RkChipComponent,
+  RkPageShellComponent,
+  RkSectionComponent,
+  RkSkeletonComponent,
+  RkStateComponent,
+  RkTimelineComponent,
+  age,
+  count,
+  num,
+  spaced,
+  utcStamp,
+  type RkCrumb,
+  type RkFact,
+  type RkKpi,
+  type RkState,
+  type RkTimelineItem,
+  type RkTone,
+} from '@shared/components/research-kit';
 
-import { PanelStateComponent } from '../../../components/panel-state/panel-state.component';
 import { ReasonDialogComponent } from '../../../components/reason-dialog/reason-dialog.component';
 import {
   IDLE,
@@ -28,18 +46,23 @@ import {
   type PanelState,
 } from '../../../model/panel-state';
 import { RiBudgetComponent } from '../../components/ri-budget/ri-budget.component';
-import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
+import { RiDocFactsComponent } from '../../components/ri-kit/ri-doc-facts.component';
+import { RiRailComponent, type RiHint } from '../../components/ri-kit/ri-rail.component';
+import { RiRefComponent } from '../../components/ri-kit/ri-ref.component';
+import { RiStaleComponent } from '../../components/ri-kit/ri-stale.component';
 import {
+  budgetRows,
+  formatSeconds,
+  compactNumber,
   isVersionConflict,
   levelLabel,
-  mandateTone,
   prettyJson,
-  programmeTone,
   typedMatches,
 } from '../../model/ri-logic';
+import { INTEL, crumb, related, relatedRows, riTrail, type RiRelated } from '../../model/ri-links';
 import { budgetSummary, programmeActions, type MandateAction } from '../../model/ri-mandates';
 import {
-  describeWatch,
+  WATCH_SOURCE_TEXT,
   parseWatches,
   programmeState,
   rowOf,
@@ -47,7 +70,9 @@ import {
   watchesChanged,
   watchesOf,
   type WatchRow,
+  type WatchSource,
 } from '../../model/ri-programme-watch';
+import { riLabel, riState, rkToneOf } from '../../model/ri-states';
 import { RiWatchesEditorComponent } from './ri-watches-editor.component';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService, RiGovernanceApiService } from '../../services/ri-api.service';
@@ -64,174 +89,181 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
 /**
  * One research programme (plan FR-13, L3): the persistent question, its owner, triggers (as stored and as detected), its
  * mandate with budgets spent vs remaining, the mandates and investigations it holds and its autonomy history. Optional
- * controls (`intel.mandate`): edit name / question / mandate, pause (Dormant: its mandates pause), resume, revoke
- * (Closed: its mandates are revoked — final, typed confirmation).
+ * controls (`intel.mandate`): edit name / question / mandate, pause (Dormant: its mandates pause — typed PAUSE), resume,
+ * close (revoke: its mandates are revoked — final, typed REVOKE). Kit page anatomy (rk-page-shell, related trail and rail).
  */
 @Component({
   selector: 'app-ri-programme-detail',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
     FormsModule,
     RouterLink,
     ConfirmDialogComponent,
     RefreshButtonComponent,
-    PanelStateComponent,
     ReasonDialogComponent,
     RiBudgetComponent,
+    RiDocFactsComponent,
+    RiRailComponent,
+    RiRefComponent,
+    RiStaleComponent,
     RiWatchesEditorComponent,
+    RkChipComponent,
+    RkPageShellComponent,
+    RkSectionComponent,
+    RkSkeletonComponent,
+    RkStateComponent,
+    RkTimelineComponent,
     TypedConfirmComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
+  styles: [
+    `
+      :host {
+        display: block;
+        font-size: 13px;
+      }
+      .lede {
+        margin: 4px 0 0;
+        max-width: 92ch;
+        color: var(--text-secondary);
+        overflow-wrap: anywhere;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+        gap: 12px;
+        align-items: start;
+      }
+      .refs {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .cell-sub {
+        margin-top: 2px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .cap {
+        margin: 6px 0 0;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .rk-table td:has(rk-chip) {
+        white-space: nowrap;
+      }
+      .needs {
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .form {
+        display: grid;
+        gap: 8px;
+      }
+    `,
+  ],
   template: `
-    <p class="small"><a routerLink="../../programmes">← Programmes &amp; mandates</a></p>
-
-    @if (notice(); as n) {
-      <p
-        class="notice"
-        [class]="'notice notice--' + n.tone"
-        [attr.role]="n.tone === 'bad' ? 'alert' : 'status'"
-        data-testid="ri-programme-notice"
-      >
-        <span>{{ n.text }}</span>
-        <button
-          type="button"
-          class="btn btn-sm"
-          (click)="notice.set(null)"
-          aria-label="Dismiss message"
-        >
-          ×
-        </button>
-      </p>
+    @if (state().status === 'loading') {
+      <div data-testid="rs-panel-loading">
+        <rk-skeleton shape="kpis" [count]="6" label="Loading the programme…" />
+        <rk-skeleton shape="facts" [count]="8" />
+      </div>
+    } @else if (!programme()) {
+      <rk-state
+        [panel]="state()"
+        [title]="state().status === 'notFound' ? 'Hidden from you or does not exist' : null"
+        emptyText="The engine returned no programme."
+        (retry)="load()"
+      />
     }
 
-    <app-rs-panel-state
-      [state]="state()"
-      emptyText="The engine returned no programme."
-      (retry)="load()"
-    />
-
     @if (programme(); as p) {
-      <section class="panel" aria-labelledby="ri-programme-title" data-testid="ri-programme-detail">
-        <div class="panel__head">
-          <h2 id="ri-programme-title">Programme #{{ p.id }} — {{ p.name }}</h2>
-          <div class="row">
-            <span
-              class="pill"
-              [class]="'pill tone-' + pTone(p.status)"
-              data-testid="ri-programme-status"
-              >{{ p.status }}</span
-            >
-            <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-          </div>
-        </div>
-        <p class="clip">{{ p.question }}</p>
-        <dl class="kv">
-          <dt>Owner</dt>
-          <dd>{{ p.owner }}</dd>
-          @if (p.definitionKey) {
-            <dt>Built-in definition</dt>
-            <dd>
-              <code>{{ p.definitionKey }}</code>
-            </dd>
+      <rk-page-shell
+        [eyebrow]="eyebrow()"
+        [title]="p.name"
+        [trail]="trail()"
+        [facts]="facts()"
+        [factColumns]="4"
+        [kpis]="kpis()"
+        kpiLabel="Programme at a glance"
+        [asOf]="readAt()"
+        [source]="'engine record v' + p.version + ' · updated ' + stamp(p.updatedAtUtc)"
+        [rail]="true"
+        railLabel="Related records and what this means"
+        testId="ri-programme-detail"
+      >
+        <ng-container rkStatus>
+          <span data-testid="ri-programme-status"><rk-chip [state]="statusState()" /></span>
+          @if (p.pausedAtUtc) {
+            <rk-chip tone="warn" [label]="'Paused by ' + (p.pausedBy ?? 'a person')" />
           }
-          <dt>State</dt>
-          <dd data-testid="ri-programme-state">
-            @for (line of stateLines(); track line) {
-              <div>{{ line }}</div>
-            }
-          </dd>
-          <dt>Level</dt>
-          <dd>{{ levelLabel(p.level) }}</dd>
-          <dt>Mandate</dt>
-          <dd>
-            @if (p.mandateId) {
-              <a [routerLink]="['../../mandates', p.mandateId]">Mandate #{{ p.mandateId }}</a>
-            } @else {
-              none
-            }
-          </dd>
-          <dt>Policy / version</dt>
-          <dd>policy v{{ p.policyVersion }} · programme v{{ p.version }}</dd>
-          <dt>Created / updated</dt>
-          <dd>
-            {{ p.createdAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} /
-            {{ p.updatedAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC
-          </dd>
-        </dl>
-        <h3>Watches</h3>
-        @if (watches().length) {
-          <div class="tbl-wrap">
-            <table class="tbl" data-testid="ri-programme-watches">
-              <caption class="sr-only">
-                Event watches of this programme
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Trigger</th>
-                  <th scope="col">Watches</th>
-                  <th scope="col">Note</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (w of watches(); track $index) {
-                  <tr>
-                    <th scope="row">{{ w.kind }}</th>
-                    <td>{{ describe(w) }}</td>
-                    <td class="small">{{ w.note ?? '' }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        } @else {
-          <p class="muted small" role="status" data-testid="ri-programme-no-watches">
-            No event watches: it runs only when its mandate's work is scheduled.
-          </p>
-        }
-        @if (triggersText() !== '[]') {
-          <details>
-            <summary>Schedule triggers (as stored)</summary>
-            <pre class="pre" data-testid="ri-programme-triggers-json">{{ triggersText() }}</pre>
-          </details>
-        }
-      </section>
-
-      <section class="panel" aria-labelledby="ri-programme-controls">
-        <h3 id="ri-programme-controls">Optional controls</h3>
-        @if (!canMandate()) {
-          <p class="muted small">
-            Changing a programme needs <code>intel.mandate</code>. Nothing waits for it.
-          </p>
-        } @else if (p.status === 'Closed') {
-          <p class="muted" data-testid="ri-programme-closed">
-            The programme is closed; nothing can reopen it.
-          </p>
-        } @else {
-          <div class="row">
+          <rk-chip tone="neutral" [label]="levelLabel(p.level)" />
+        </ng-container>
+        <ng-container rkActions>
+          @if (canMandate() && p.status !== 'Closed') {
+            <button
+              type="button"
+              class="btn btn-sm"
+              data-testid="ri-programme-edit-open"
+              (click)="openEdit()"
+            >
+              Edit…
+            </button>
             @for (a of actions(); track a) {
               <button
                 type="button"
-                class="btn"
-                [class.btn-danger]="a !== 'resume'"
+                class="btn btn-sm"
+                [class.btn-danger]="a === 'revoke'"
                 [attr.data-testid]="'ri-programme-' + a"
                 (click)="ask(a)"
               >
                 {{ actionText(a) }}…
               </button>
             }
-            <button
-              type="button"
-              class="btn"
-              data-testid="ri-programme-edit-open"
-              (click)="openEdit()"
+          }
+          <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
+        </ng-container>
+        <div rkLede>
+          <p class="lede">{{ p.question }}</p>
+          <p class="lede">
+            The Director works this question on its own within its mandate and the policy; every
+            control here is an optional override.
+            @if (!canMandate()) {
+              <span class="needs">Changing a programme needs <code>intel.mandate</code>.</span>
+            }
+          </p>
+        </div>
+
+        <ng-container rkNotice>
+          @if (notice(); as n) {
+            <p
+              [class]="'notice notice--' + n.tone"
+              [attr.role]="n.tone === 'bad' ? 'alert' : 'status'"
+              data-testid="ri-programme-notice"
             >
-              Edit…
-            </button>
-          </div>
-          @if (editing()) {
-            <div class="panel" data-testid="ri-programme-edit">
+              <span>{{ n.text }}</span>
+              <button
+                type="button"
+                class="btn btn-sm"
+                (click)="notice.set(null)"
+                aria-label="Dismiss message"
+              >
+                ×
+              </button>
+            </p>
+          }
+          @if (p.status === 'Closed') {
+            <p class="notice notice--info" role="status" data-testid="ri-programme-closed">
+              <span>The programme is closed; nothing can reopen it.</span>
+            </p>
+          }
+          <app-ri-stale [message]="staleMessage()" [readAt]="readAt()" (retry)="load()" />
+        </ng-container>
+
+        @if (editing()) {
+          <rk-section title="Edit programme" testId="ri-programme-edit" tone="info">
+            <div class="form">
               <label class="col">
                 Name
                 <input
@@ -264,18 +296,20 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
               </label>
               <h4>Watches</h4>
               <app-ri-watches-editor [(rows)]="editWatches" testId="ri-programme-edit-watches" />
-              @if (editProblems().length) {
+              @if (editOwnProblems().length) {
                 <ul class="small tone-bad" role="alert">
-                  @for (x of editProblems(); track x) {
+                  @for (x of editOwnProblems(); track x) {
                     <li>{{ x }}</li>
                   }
                 </ul>
               }
               <div class="row">
-                <button type="button" class="btn" (click)="editing.set(false)">Cancel</button>
+                <button type="button" class="btn btn-sm" (click)="editing.set(false)">
+                  Cancel
+                </button>
                 <button
                   type="button"
-                  class="btn btn-primary"
+                  class="btn btn-sm btn-primary"
                   [disabled]="!!editProblems().length"
                   data-testid="ri-programme-edit-send"
                   (click)="editConfirm.set(true)"
@@ -284,176 +318,348 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                 </button>
               </div>
             </div>
-          }
+          </rk-section>
         }
-      </section>
 
-      @if (mandateState().status !== 'idle') {
-        <section class="panel" aria-labelledby="ri-programme-mandate">
-          <h3 id="ri-programme-mandate">Programme mandate — budgets spent vs remaining</h3>
-          <app-rs-panel-state [state]="mandateState()" (retry)="loadMandate()" />
-          @if (mandateState().data; as m) {
-            <p>
-              <a [routerLink]="['../../mandates', m.id]">#{{ m.id }} {{ m.title }}</a>
-              <span class="pill" [class]="'pill tone-' + mTone(m.status)">{{ m.status }}</span>
-            </p>
-            <app-ri-budget [budget]="m.budget" [spent]="m.spent" [reserved]="m.reserved" />
-          }
-        </section>
-      }
+        <div class="pair">
+          <rk-section
+            title="Watches"
+            [count]="watches().length"
+            countNoun="watches"
+            hint="Events that wake this programme. A person's pause keeps it asleep."
+            [flush]="watches().length > 0"
+          >
+            @if (watches().length) {
+              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Watches table">
+                <table class="rk-table" data-testid="ri-programme-watches">
+                  <caption class="sr-only">
+                    Event watches of this programme
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Trigger</th>
+                      <th scope="col">Symbols · timeframe · family</th>
+                      <th scope="col">Studies · strategies</th>
+                      <th scope="col">Sources</th>
+                      <th scope="col" class="num">Every (h)</th>
+                      <th scope="col">Note</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (w of watches(); track $index) {
+                      <tr>
+                        <th scope="row">{{ triggerKind(w.kind) }}</th>
+                        <td>
+                          {{ w.symbols.length ? w.symbols.join(', ') : 'any symbol' }}
+                          <div class="cell-sub">
+                            {{ w.timeframe || 'any timeframe' }} · {{ w.family || 'any family' }}
+                          </div>
+                        </td>
+                        <td>
+                          <span class="refs">
+                            @for (sid of w.studyIds; track sid) {
+                              <app-ri-ref kind="study" [id]="sid" />
+                            }
+                            @for (gid of w.strategyIds; track gid) {
+                              <app-ri-ref kind="strategy" [id]="gid" />
+                            }
+                            @if (!w.studyIds.length && !w.strategyIds.length) {
+                              <span class="muted">—</span>
+                            }
+                          </span>
+                        </td>
+                        <td>{{ sourcesText(w.sources) }}</td>
+                        <td class="num">{{ w.kind === 'Periodic' && w.everyHours ? w.everyHours : '—' }}</td>
+                        <td class="small">{{ w.note ?? '' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <p class="muted small" role="status" data-testid="ri-programme-no-watches">
+                No event watches: it runs only when its mandate's work is scheduled.
+              </p>
+            }
+            @if (triggersText() !== '[]') {
+              <h4 class="cap">Schedule triggers</h4>
+              <app-ri-doc-facts
+                [doc]="p.triggersJson"
+                rawLabel="Schedule triggers (as stored)"
+                testId="ri-programme-triggers-json"
+              />
+            }
+          </rk-section>
 
-      <section class="panel" aria-labelledby="ri-programme-mandates">
-        <h3 id="ri-programme-mandates">Mandates of this programme</h3>
-        <app-rs-panel-state
-          [state]="mandatesState()"
-          emptyText="No mandates under this programme."
-          (retry)="loadMandates()"
-        />
-        @if (mandatesState().data?.data?.length) {
-          <div class="tbl-wrap">
-            <table class="tbl" data-testid="ri-programme-mandates">
-              <caption class="sr-only">
-                Mandates of this programme
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Mandate</th>
-                  <th scope="col">Level</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Budget</th>
-                  <th scope="col">Expires</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (m of mandatesState().data!.data; track m.id) {
-                  <tr>
-                    <th scope="row">
-                      <a [routerLink]="['../../mandates', m.id]">#{{ m.id }} {{ m.title }}</a>
-                    </th>
-                    <td>{{ m.level }}</td>
-                    <td [class]="'tone-' + mTone(m.status)">{{ m.status }}</td>
-                    <td [class]="'tone-' + summary(m).tone">{{ summary(m).text }}</td>
-                    <td>{{ m.expiresAtUtc | date: 'd MMM y' : 'UTC' }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        }
-      </section>
+          <rk-section
+            title="Programme mandate — budgets spent vs remaining"
+            hint="Spent plus reserved against the budget, per dimension."
+          >
+            @if (mandateState().status === 'idle') {
+              <p class="muted small">No mandate funds this programme; the Director issues one when it starts work.</p>
+            } @else if (mandateState().status === 'loading') {
+              <rk-skeleton shape="table" [count]="4" label="Loading the mandate…" />
+            } @else {
+              <rk-state
+                [panel]="mandateState()"
+                [title]="mandateState().status === 'notFound' ? 'Hidden from you or does not exist' : null"
+                (retry)="loadMandate()"
+              />
+            }
+            @if (mandateState().data; as m) {
+              <p class="row">
+                <app-ri-ref kind="mandate" [id]="m.id" [title]="m.title" />
+                <rk-chip [state]="mandateChip(m.status)" size="sm" />
+                <span class="small muted">expires {{ stamp(m.expiresAtUtc) }}</span>
+              </p>
+              <app-ri-budget [budget]="m.budget" [spent]="m.spent" [reserved]="m.reserved" />
+            }
+          </rk-section>
+        </div>
 
-      <section class="panel" aria-labelledby="ri-programme-triggers">
-        <h3 id="ri-programme-triggers">Detected triggers</h3>
-        <app-rs-panel-state
-          [state]="triggersState()"
-          emptyText="No triggers detected yet."
-          (retry)="loadTriggers()"
-        />
-        @if (triggersState().data?.data?.length) {
-          <div class="tbl-wrap">
-            <table class="tbl" data-testid="ri-programme-trigger-rows">
-              <caption class="sr-only">
-                Triggers detected for this programme
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Detected</th>
-                  <th scope="col">Kind</th>
-                  <th scope="col">Summary</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Investigation</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (t of triggersState().data!.data; track t.id) {
-                  <tr>
-                    <td>{{ t.detectedAtUtc | date: 'd MMM, HH:mm' : 'UTC' }}</td>
-                    <th scope="row">{{ t.kind }}</th>
-                    <td class="clip">
-                      {{ t.summary }} <span class="muted small">{{ t.subjectRef }}</span>
-                    </td>
-                    <td>{{ t.status }}{{ t.statusReason ? ' — ' + t.statusReason : '' }}</td>
-                    <td>
-                      @if (t.investigationId) {
-                        <a [routerLink]="['../../investigations', t.investigationId]"
-                          >#{{ t.investigationId }}</a
-                        >
-                      } @else {
-                        —
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        }
-      </section>
-
-      <section class="panel" aria-labelledby="ri-programme-inv">
-        <h3 id="ri-programme-inv">Investigations</h3>
-        <app-rs-panel-state
-          [state]="investigationsState()"
-          emptyText="No investigations under this programme yet."
-          (retry)="loadInvestigations()"
-        />
-        @if (investigationsState().data?.data?.length) {
-          <div class="tbl-wrap">
-            <table class="tbl" data-testid="ri-programme-investigations">
-              <caption class="sr-only">
-                Investigations of this programme
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Investigation</th>
-                  <th scope="col">Stage</th>
-                  <th scope="col">Outcome</th>
-                  <th scope="col">Decision value</th>
-                  <th scope="col">Updated</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (i of investigationsState().data!.data; track i.id) {
-                  <tr>
-                    <th scope="row">
-                      <a [routerLink]="['../../investigations', i.id]">#{{ i.id }} {{ i.title }}</a>
-                    </th>
-                    <td>{{ i.stage }}</td>
-                    <td>{{ i.outcome }}</td>
-                    <td>
-                      {{ i.decisionValue.toFixed(2) }}{{ i.exploration ? ' (exploration)' : '' }}
-                    </td>
-                    <td>{{ i.updatedAtUtc | date: 'd MMM, HH:mm' : 'UTC' }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        }
-      </section>
-
-      <section class="panel" aria-labelledby="ri-programme-autonomy">
-        <h3 id="ri-programme-autonomy">Autonomy promotions and demotions</h3>
-        <app-rs-panel-state [state]="autonomyState()" (retry)="loadAutonomy()" />
-        @if (autonomyState().status === 'ready') {
-          @if (programmeChanges().length) {
-            <ul class="plain" data-testid="ri-programme-autonomy-rows">
-              @for (c of programmeChanges(); track c.id) {
-                <li>
-                  <span [class]="c.kind === 'Demoted' ? 'tone-bad' : 'tone-ok'">{{ c.kind }}</span>
-                  {{ c.fromLevel }} → {{ c.toLevel }} ({{
-                    c.atUtc | date: 'd MMM y, HH:mm' : 'UTC'
-                  }}
-                  UTC):
-                  {{ c.reason }}
-                </li>
-              }
-            </ul>
+        <rk-section
+          title="Investigations"
+          [count]="investigationsState().data?.pager?.totalItemCount ?? null"
+          countNoun="investigations"
+          hint="What the Director is working on under this programme, newest first."
+          [flush]="!!investigationsState().data?.data?.length"
+        >
+          @if (investigationsState().status === 'loading') {
+            <rk-skeleton shape="table" [count]="4" label="Loading investigations…" />
           } @else {
-            <p class="muted" role="status">No level change recorded for this programme.</p>
+            <rk-state
+              [panel]="investigationsState()"
+              emptyText="No investigations under this programme yet."
+              (retry)="loadInvestigations()"
+            />
           }
-        }
-      </section>
+          @if (investigationsState().data?.data?.length) {
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Investigations table">
+              <table class="rk-table" data-testid="ri-programme-investigations">
+                <caption class="sr-only">
+                  Investigations of this programme
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Investigation</th>
+                    <th scope="col">Stage</th>
+                    <th scope="col">Outcome</th>
+                    <th scope="col">Owner role · run</th>
+                    <th scope="col">Question</th>
+                    <th scope="col">Last finding</th>
+                    <th scope="col" class="num">Priority</th>
+                    <th scope="col" class="num">Decision value (0–1)</th>
+                    <th scope="col">Updated (UTC)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (i of investigationsState().data!.data; track i.id) {
+                    <tr>
+                      <th scope="row">
+                        <a [routerLink]="['/research-studio/intelligence/investigations', i.id]"
+                          >#{{ i.id }} {{ i.title }}</a
+                        >
+                        @if (i.exploration) {
+                          <div><rk-chip tone="info" label="Exploration" size="sm" /></div>
+                        }
+                      </th>
+                      <td><rk-chip [state]="stageChip(i.stage)" size="sm" /></td>
+                      <td><rk-chip [state]="outcomeChip(i.outcome)" size="sm" [hint]="i.outcomeReason" /></td>
+                      <td>
+                        {{ i.activeRole ?? '—' }}
+                        @if (i.activeRunId) {
+                          <div class="cell-sub"><app-ri-ref kind="run" [id]="i.activeRunId" /></div>
+                        }
+                      </td>
+                      <td>
+                        @if (i.questionId) {
+                          <app-ri-ref kind="question" [id]="i.questionId" />
+                        } @else {
+                          <span class="muted">—</span>
+                        }
+                      </td>
+                      <td>
+                        @if (i.lastFindingId) {
+                          <app-ri-ref kind="finding" [id]="i.lastFindingId" />
+                          <div class="cell-sub">
+                            <rk-chip [state]="evidenceChip(i.lastFindingEvidenceState)" size="sm" />
+                          </div>
+                        } @else {
+                          <span class="muted">none yet</span>
+                        }
+                      </td>
+                      <td class="num">{{ i.priority.toFixed(2) }}</td>
+                      <td class="num">{{ i.decisionValue.toFixed(2) }}</td>
+                      <td class="muted">{{ stamp(i.updatedAtUtc) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (capNote(investigationsState().data!.data.length, investigationsState().data!.pager.totalItemCount, 25, 'investigations'); as c) {
+              <p class="cap" data-testid="ri-programme-investigations-cap">{{ c }}</p>
+            }
+          }
+        </rk-section>
+
+        <div class="pair">
+          <rk-section
+            title="Detected triggers"
+            [count]="triggersState().data?.pager?.totalItemCount ?? null"
+            countNoun="triggers"
+            hint="What woke this programme, newest first."
+            [flush]="!!triggersState().data?.data?.length"
+          >
+            @if (triggersState().status === 'loading') {
+              <rk-skeleton shape="table" [count]="3" label="Loading triggers…" />
+            } @else {
+              <rk-state
+                [panel]="triggersState()"
+                emptyText="No triggers detected yet."
+                (retry)="loadTriggers()"
+              />
+            }
+            @if (triggersState().data?.data?.length) {
+              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Detected triggers table">
+                <table class="rk-table" data-testid="ri-programme-trigger-rows">
+                  <caption class="sr-only">
+                    Triggers detected for this programme
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Detected (UTC)</th>
+                      <th scope="col">Kind</th>
+                      <th scope="col">Summary · subject</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Investigation</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (t of triggersState().data!.data; track t.id) {
+                      <tr>
+                        <td class="muted">{{ stamp(t.detectedAtUtc) }}</td>
+                        <th scope="row">{{ triggerKind(t.kind) }}</th>
+                        <td class="clip">
+                          {{ t.summary }}
+                          <div class="cell-sub"><app-ri-ref [ref]="t.subjectRef" /></div>
+                        </td>
+                        <td>
+                          <rk-chip [state]="triggerChip(t.status)" size="sm" />
+                          @if (t.statusReason) {
+                            <div class="cell-sub">{{ t.statusReason }}</div>
+                          }
+                          @if (t.consumedAtUtc) {
+                            <div class="cell-sub">consumed {{ stamp(t.consumedAtUtc) }}</div>
+                          }
+                        </td>
+                        <td>
+                          @if (t.investigationId) {
+                            <app-ri-ref kind="investigation" [id]="t.investigationId" />
+                          } @else {
+                            <span class="muted">—</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              @if (capNote(triggersState().data!.data.length, triggersState().data!.pager.totalItemCount, 25, 'triggers'); as c) {
+                <p class="cap">{{ c }}</p>
+              }
+            }
+          </rk-section>
+
+          <rk-section
+            title="Mandates of this programme"
+            [count]="mandatesState().data?.pager?.totalItemCount ?? null"
+            countNoun="mandates"
+            [flush]="!!mandatesState().data?.data?.length"
+          >
+            @if (mandatesState().status === 'loading') {
+              <rk-skeleton shape="table" [count]="3" label="Loading mandates…" />
+            } @else {
+              <rk-state
+                [panel]="mandatesState()"
+                emptyText="No mandates under this programme."
+                (retry)="loadMandates()"
+              />
+            }
+            @if (mandatesState().data?.data?.length) {
+              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Mandates table">
+                <table class="rk-table" data-testid="ri-programme-mandates">
+                  <caption class="sr-only">
+                    Mandates of this programme
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mandate</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Level</th>
+                      <th scope="col">Issued by</th>
+                      <th scope="col">Budget</th>
+                      <th scope="col">Expires (UTC)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (m of mandatesState().data!.data; track m.id) {
+                      <tr>
+                        <th scope="row">
+                          <a [routerLink]="['/research-studio/intelligence/mandates', m.id]"
+                            >#{{ m.id }} {{ m.title }}</a
+                          >
+                        </th>
+                        <td><rk-chip [state]="mandateChip(m.status)" size="sm" /></td>
+                        <td>{{ levelLabel(m.level) }}</td>
+                        <td class="small">
+                          {{ m.issuedBy }}
+                          <div class="cell-sub">{{ m.issuedByAgent ? 'agent' : 'person' }}</div>
+                        </td>
+                        <td>
+                          <rk-chip [tone]="toneOf(summary(m).tone)" [label]="summary(m).text" size="sm" />
+                        </td>
+                        <td class="muted">{{ stamp(m.expiresAtUtc) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              @if (capNote(mandatesState().data!.data.length, mandatesState().data!.pager.totalItemCount, 50, 'mandates'); as c) {
+                <p class="cap">{{ c }}</p>
+              }
+            }
+          </rk-section>
+        </div>
+
+        <rk-section
+          title="Autonomy promotions and demotions"
+          [count]="autonomyState().status === 'ready' ? programmeChanges().length : null"
+          countNoun="level changes"
+          hint="Levels are earned and lost by measured criteria; the policy only sets the ceiling."
+        >
+          @if (autonomyState().status === 'loading') {
+            <rk-skeleton shape="table" [count]="2" label="Loading the autonomy history…" />
+          } @else {
+            <rk-state [panel]="autonomyState()" (retry)="loadAutonomy()" />
+          }
+          @if (autonomyState().status === 'ready') {
+            <rk-timeline
+              [items]="autonomyItems()"
+              emptyText="No level change recorded for this programme."
+              data-testid="ri-programme-autonomy-rows"
+            />
+          }
+        </rk-section>
+
+        <ng-container rkRail>
+          <app-ri-rail
+            [related]="related()"
+            [hints]="hints()"
+            [provenance]="provenance()"
+            testIdPrefix="ri-programme-rail"
+          />
+        </ng-container>
+      </rk-page-shell>
     }
 
     <app-confirm-dialog
@@ -464,7 +670,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
         editName().trim() +
         '”, ' +
         (editMandateId() ? 'mandate #' + editMandateId() : 'no mandate') +
-        '.'
+        '. Watches are sent only when they changed.'
       "
       confirmLabel="Save"
       [loading]="busy()"
@@ -480,13 +686,15 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
       [tone]="pending() === 'resume' ? 'primary' : 'danger'"
       [max]="1000"
       [problems]="problems()"
+      [blocked]="typedBlocked()"
+      [focusCancel]="!!typedWord()"
       [busy]="busy()"
       [error]="dialogError()"
       (confirmed)="send($event)"
       (cancelled)="close()"
     >
-      @if (pending() === 'revoke') {
-        <app-typed-confirm word="REVOKE" [(typed)]="typed" />
+      @if (typedWord(); as w) {
+        <app-typed-confirm [word]="w" [(typed)]="typed" />
       }
     </app-rs-reason-dialog>
   `,
@@ -502,6 +710,10 @@ export class RiProgrammeDetailPageComponent implements OnInit {
   readonly levelLabel = levelLabel;
 
   readonly id = signal(0);
+  /** When this page last read the programme (the browser's clock at the answer). */
+  readonly readAt = signal<string | null | undefined>(undefined);
+  /** A quiet refresh failed while the programme stayed on screen. */
+  readonly staleMessage = signal<string | null>(null);
   readonly state = signal<PanelState<ResearchProgramme>>(IDLE);
   readonly programme = computed(() => this.state().data);
   readonly loading = signal(false);
@@ -533,7 +745,7 @@ export class RiProgrammeDetailPageComponent implements OnInit {
     const v = Number(this.editMandate());
     return Number.isInteger(v) && v > 0 ? v : null;
   });
-  readonly editProblems = computed(() => {
+  readonly editOwnProblems = computed(() => {
     const p: string[] = [];
     const n = this.editName().trim();
     const q = this.editQuestion().trim();
@@ -544,35 +756,239 @@ export class RiProgrammeDetailPageComponent implements OnInit {
     const raw = this.editMandate();
     if (raw !== null && raw !== '' && this.editMandateId() === null)
       p.push('The mandate id must be a positive whole number.');
-    return [...p, ...watchProblems(this.editWatches())];
+    return p;
   });
+  /** Watch problems are shown by the editor itself; the host lists only its own fields' problems. */
+  readonly editProblems = computed(() => [
+    ...this.editOwnProblems(),
+    ...watchProblems(this.editWatches()),
+  ]);
   readonly editWatches = signal<WatchRow[]>([]);
   readonly watches = computed(() => parseWatches(this.programme()?.watchesJson));
   readonly stateLines = computed(() => {
     const p = this.programme();
     return p ? programmeState(p) : [];
   });
-  describe = describeWatch;
+
+  readonly statusState = computed<RkState>(() => {
+    const p = this.programme();
+    if (p?.pausedAtUtc && p.status !== 'Closed')
+      return { tone: 'warn', label: 'Paused', hint: `${riLabel('programme', p.status)} — paused by a person` };
+    return riState('programme', p?.status ?? null);
+  });
+  readonly eyebrow = computed(() => {
+    const p = this.programme();
+    if (!p) return '';
+    return [
+      `Programme #${p.id}`,
+      p.definitionKey ? `built-in ${p.definitionKey}` : 'custom',
+      `policy v${p.policyVersion}`,
+    ].join(' · ');
+  });
+  readonly trail = computed<RkCrumb[]>(() => {
+    const p = this.programme();
+    if (!p) return [];
+    return riTrail(
+      [
+        { kind: 'Governance', label: 'Programmes & mandates', route: `${INTEL}/programmes` },
+        crumb('mandate', p.mandateId),
+      ],
+      { kind: 'programme', label: `#${p.id}` },
+    );
+  });
+  readonly facts = computed<RkFact[]>(() => {
+    const p = this.programme();
+    if (!p) return [];
+    return [
+      {
+        label: 'State',
+        value: this.stateLines().join(' · '),
+        wide: true,
+        testId: 'ri-programme-state',
+      },
+      { label: 'Owner', value: p.owner },
+      {
+        label: 'Mandate',
+        value: p.mandateId ? `Mandate #${p.mandateId}` : null,
+        route: p.mandateId ? [INTEL, 'mandates', p.mandateId] : undefined,
+        empty: 'none',
+      },
+      { label: 'Level', value: levelLabel(p.level), hint: 'Earned by measured criteria; capped by the policy.' },
+      {
+        label: 'Built-in definition',
+        value: p.definitionKey,
+        mono: true,
+        empty: 'custom programme',
+      },
+      {
+        label: 'Last triggered',
+        value: p.lastTriggeredAtUtc ? utcStamp(p.lastTriggeredAtUtc) : null,
+        aside: p.lastTriggeredAtUtc ? age(p.lastTriggeredAtUtc) : undefined,
+        empty: 'never',
+      },
+      {
+        label: 'Paused',
+        value: p.pausedAtUtc ? utcStamp(p.pausedAtUtc) : null,
+        aside: p.pausedAtUtc ? `by ${p.pausedBy ?? 'a person'}` : undefined,
+        empty: 'not paused',
+      },
+      {
+        label: 'Dormant since',
+        value: p.dormantSinceUtc ? utcStamp(p.dormantSinceUtc) : null,
+        empty: 'not dormant',
+      },
+      {
+        label: 'Recovered after restart',
+        value: p.recoveredAtUtc ? utcStamp(p.recoveredAtUtc) : null,
+        empty: 'not recorded',
+      },
+      { label: 'Policy · version', value: `policy v${p.policyVersion} · programme v${p.version}` },
+      { label: 'Created', value: utcStamp(p.createdAtUtc) },
+      { label: 'Updated', value: utcStamp(p.updatedAtUtc) },
+    ];
+  });
+  readonly kpis = computed<RkKpi[]>(() => {
+    const m = this.mandateState().data;
+    const out: RkKpi[] = [];
+    if (m) {
+      for (const r of budgetRows(m)) {
+        const fmt = (v: number) => (r.key === 'computeSeconds' ? formatSeconds(v) : compactNumber(v));
+        out.push({
+          label: `${r.label} left`,
+          value: r.budget > 0 ? fmt(r.remaining) : null,
+          caption: r.budget > 0 ? `of ${fmt(r.budget)} · ${Math.round((r.used ?? 0) * 100)} % used` : 'no budget set',
+          tone: r.tone === 'bad' ? 'bad' : r.tone === 'warn' ? 'warn' : undefined,
+          testId: `ri-programme-kpi-${r.key}`,
+        });
+      }
+    }
+    const trig = this.triggersState().data;
+    if (trig) {
+      const pending = trig.data.filter((t) => t.status === 'Pending').length;
+      out.push({
+        label: 'Pending triggers',
+        value: pending,
+        caption: `of the ${num(trig.data.length)} latest shown (${num(trig.pager.totalItemCount)} in all)`,
+        tone: pending > 0 ? 'warn' : undefined,
+      });
+    }
+    const inv = this.investigationsState().data;
+    if (inv) {
+      const open = inv.data.filter((i) => i.stage !== 'Closed' && i.stage !== 'Stopped').length;
+      out.push({
+        label: 'Open investigations',
+        value: open,
+        caption: `of the ${num(inv.data.length)} latest shown (${num(inv.pager.totalItemCount)} in all)`,
+        tone: open > 0 ? 'info' : undefined,
+      });
+    }
+    return out;
+  });
+  readonly autonomyItems = computed<RkTimelineItem[]>(() =>
+    this.programmeChanges().map((c) => ({
+      id: c.id,
+      at: c.atUtc,
+      kind: riLabel('autonomyChange', c.kind),
+      title: `${c.fromLevel} → ${c.toLevel}`,
+      state: riState('autonomyChange', c.kind),
+      detail: `${c.reason} · ${levelLabel(c.toLevel)} · policy v${c.policyVersion}`,
+    })),
+  );
+  readonly related = computed<RiRelated[]>(() => {
+    const p = this.programme();
+    if (!p) return [];
+    const studies = new Set<number>();
+    const strategies = new Set<number>();
+    for (const w of this.watches()) {
+      w.studyIds?.forEach((x) => studies.add(x));
+      w.strategyIds?.forEach((x) => strategies.add(x));
+    }
+    return relatedRows([
+      related('mandate', p.mandateId, 'funds it'),
+      ...[...studies].map((x) => related('study', x, 'watched')),
+      ...[...strategies].map((x) => related('strategy', x, 'watched')),
+      { kind: 'Governance', label: 'Programmes & mandates', route: [INTEL, 'programmes'] },
+      { kind: 'Agents', label: 'Agent activity', route: [INTEL, 'agents'] },
+      { kind: 'Deployment', label: 'Autonomous deployment', route: [INTEL, 'deployment'] },
+      { kind: 'Quality', label: 'Research performance', route: [INTEL, 'performance'] },
+      { kind: 'Stopping', label: 'Stops & reopening', route: [INTEL, 'stops'] },
+    ]);
+  });
+  readonly hints = computed<RiHint[]>(() => {
+    const p = this.programme();
+    if (!p) return [];
+    const out: RiHint[] = [];
+    if (p.status === 'Closed')
+      out.push({ tone: 'neutral', text: 'Closed for good; its mandates were revoked.' });
+    else if (p.pausedAtUtc)
+      out.push({
+        tone: 'warn',
+        text: `Paused by ${p.pausedBy ?? 'a person'} — triggers do not wake it until it is resumed.`,
+      });
+    else if (p.dormantSinceUtc)
+      out.push({ tone: 'neutral', text: 'Idle (dormant); the next matching trigger wakes it on its own.' });
+    else out.push({ tone: 'ok', text: 'Active — the Director works it on its own; nothing waits for you.' });
+    const m = this.mandateState().data;
+    if (m) {
+      const worst = budgetRows(m).filter((r) => r.used !== null).sort((a, b) => (b.used ?? 0) - (a.used ?? 0))[0];
+      if (worst && (worst.used ?? 0) >= 0.8)
+        out.push({
+          tone: worst.tone === 'bad' ? 'bad' : 'warn',
+          text: `${worst.label}: ${Math.round((worst.used ?? 0) * 100)} % of the mandate's budget is spent or reserved.`,
+        });
+    } else if (!p.mandateId)
+      out.push({ tone: 'neutral', text: 'No mandate funds it yet; work starts once the Director issues one.' });
+    const pending = (this.triggersState().data?.data ?? []).filter((t) => t.status === 'Pending').length;
+    if (pending)
+      out.push({ tone: 'info', text: `${count(pending, 'trigger')} pending — the Director picks ${pending === 1 ? 'it' : 'them'} up at its next ranking.` });
+    return out.slice(0, 3);
+  });
+  readonly provenance = computed(() => {
+    const p = this.programme();
+    if (!p) return [];
+    return [
+      { key: 'record', label: `#${p.id}`, mono: true },
+      { key: 'v', label: p.version, mono: true },
+      { key: 'policy', label: `v${p.policyVersion}`, mono: true },
+      { key: 'created', label: utcStamp(p.createdAtUtc) },
+      { key: 'updated', label: utcStamp(p.updatedAtUtc) },
+    ];
+  });
 
   // lifecycle
   readonly pending = signal<MandateAction | null>(null);
   readonly busy = signal(false);
   readonly dialogError = signal<string | null>(null);
   readonly typed = signal('');
-  readonly problems = computed(() =>
-    this.pending() === 'revoke' && !typedMatches(this.typed(), 'REVOKE')
-      ? ['Type REVOKE to confirm.']
-      : [],
+  /** Pause and revoke (close) are confirmed with a typed word (coordinator decision 2026-12-22); resume is not. */
+  readonly typedWord = computed(() =>
+    this.pending() === 'revoke' ? 'REVOKE' : this.pending() === 'pause' ? 'PAUSE' : null,
   );
+  /** The confirm stays disabled until the word is typed — without an error on opening. */
+  readonly typedBlocked = computed(() => {
+    const w = this.typedWord();
+    return !!w && !typedMatches(this.typed(), w);
+  });
+  /** A problem only once something WRONG has been typed. */
+  readonly problems = computed(() => {
+    const w = this.typedWord();
+    return w && this.typed().trim() !== '' && !typedMatches(this.typed(), w)
+      ? [`Type ${w} to confirm.`]
+      : [];
+  });
   readonly dialogTitle = computed(() => {
     const a = this.pending();
     const p = this.programme();
-    return a && p ? `${this.actionText(a)} programme #${p.id}` : '';
+    return a && p
+      ? a === 'revoke'
+        ? `Close programme #${p.id}`
+        : `${this.actionText(a)} programme #${p.id}`
+      : '';
   });
   readonly dialogMessage = computed(() => {
     switch (this.pending()) {
       case 'pause':
-        return 'The programme becomes Dormant and its active mandates pause; their runs stop at the next check (≤ one step).';
+        return 'The programme becomes Dormant and its active mandates pause; their runs stop at the next check (≤ one step). Triggers do not wake a paused programme; Resume undoes it.';
       case 'resume':
         return 'The programme becomes Active again; its paused mandates stay paused until resumed.';
       case 'revoke':
@@ -609,14 +1025,23 @@ export class RiProgrammeDetailPageComponent implements OnInit {
       next: (r) => {
         this.loading.set(false);
         const s = envelopeState(r, 'The programme could not be read.');
-        if (quiet && s.status !== 'ready' && this.programme()) return;
+        if (quiet && s.status !== 'ready' && this.programme()) {
+          this.staleMessage.set(s.message ?? 'The engine did not answer.');
+          return;
+        }
         this.state.set(s);
+        this.staleMessage.set(null);
+        this.readAt.set(new Date().toISOString());
         if (s.status === 'ready') this.loadMandate();
       },
       error: (e: unknown) => {
         this.loading.set(false);
-        if (quiet && this.programme()) return;
-        this.state.set(failureState<ResearchProgramme>(e, 'The programme could not be read.'));
+        const f = failureState<ResearchProgramme>(e, 'The programme could not be read.');
+        if (quiet && this.programme()) {
+          this.staleMessage.set(f.message);
+          return;
+        }
+        this.state.set(f);
       },
     });
     this.loadMandates();
@@ -735,7 +1160,7 @@ export class RiProgrammeDetailPageComponent implements OnInit {
   send(reason: string): void {
     const p = this.programme();
     const a = this.pending();
-    if (!p || !a) return;
+    if (!p || !a || this.typedBlocked()) return;
     this.busy.set(true);
     this.dialogError.set(null);
     this.api.changeProgramme(p.id, a, { expectedVersion: p.version, reason }).subscribe({
@@ -795,13 +1220,40 @@ export class RiProgrammeDetailPageComponent implements OnInit {
   }
 
   actionText(a: MandateAction): string {
-    return a === 'pause' ? 'Pause' : a === 'resume' ? 'Resume' : 'Revoke';
+    return a === 'pause' ? 'Pause' : a === 'resume' ? 'Resume' : 'Close programme';
   }
-  pTone(s: string): string {
-    return programmeTone(s);
+  stamp(iso: string | null | undefined): string {
+    return utcStamp(iso);
   }
-  mTone(s: string): string {
-    return mandateTone(s);
+  mandateChip(s: string): RkState {
+    return riState('mandate', s);
+  }
+  stageChip(s: string): RkState {
+    return riState('stage', s);
+  }
+  outcomeChip(o: string): RkState {
+    return riState('investigationOutcome', o);
+  }
+  evidenceChip(e: string | null): RkState {
+    return riState('evidence', e);
+  }
+  triggerChip(s: string): RkState {
+    return riState('trigger', s);
+  }
+  triggerKind(k: string): string {
+    return spaced(k);
+  }
+  sourcesText(sources: readonly string[] | null | undefined): string {
+    return sources?.length
+      ? sources.map((x) => WATCH_SOURCE_TEXT[x as WatchSource] ?? x).join(', ')
+      : 'any source';
+  }
+  toneOf(t: string): RkTone {
+    return rkToneOf(t);
+  }
+  /** "25 of 40 investigations shown — the latest 25" when the page holds fewer rows than the engine has. */
+  capNote(shown: number, total: number, cap: number, noun: string): string | null {
+    return total > shown ? `${shown} of ${total} ${noun} shown — the latest ${cap}.` : null;
   }
   summary(m: ResearchMandate): { text: string; tone: string } {
     return budgetSummary(m);

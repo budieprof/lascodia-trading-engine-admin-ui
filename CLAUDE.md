@@ -560,6 +560,14 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   accountability, plus `strategy:{id}` and evidence-backtest research. Shared RI components used OUTSIDE the area must use
   inline styles (host specs do not resolve `styleUrls`). E2E: `e2e/research-intelligence.spec.ts` (mocked engine; fixtures
   `intelligence/testing/ri-fixtures*.ts`).
+  **Kit migration (feat/ux-ri, 22 Dec 2026, research-ui-kit §13).** Every RI page is an `rk-page-shell` (level 2). ONE
+  state vocabulary: `model/ri-states.ts` (`riState(kind, value)` → kit tone + readable label; never show a raw enum). ONE
+  link resolver: `model/ri-links.ts` (`riRef('finding:12')`, `riRoute`, `crumb` + `riTrail` for the related-records trail,
+  `related()` rows for `app-ri-rail`); engine reference keys render through `app-ri-ref`. Area blocks in
+  `components/ri-kit` (inline styles): `app-ri-rail` (Related → What this means ≤ 3 → Provenance), `app-ri-stale` (a quiet
+  refresh that fails keeps the rows and says so), `app-ri-doc-facts` (engine JSON documents as labelled facts + "As
+  recorded"), `app-ri-pager`. Filters and the page live in the URL (`model/ri-url.ts`). The stop reopen event and the
+  method registration take NO reason (their bodies have none) — typed REOPEN / REGISTER only.
 - **Portfolio Intelligence (engine module PI; plan `docs/portfolio-intelligence-implementation-plan.md` §7/§9, area docs
   `docs/claude/portfolio-intelligence.md` (PI-1, feat/ri d9b92af83) and `docs/claude/portfolio-intelligence-compare.md`
   (PI-2, final on feat/ri 7e32901e7)).** `features/portfolio-intelligence/` (`/portfolio-intelligence/*`, sidebar Analysis →

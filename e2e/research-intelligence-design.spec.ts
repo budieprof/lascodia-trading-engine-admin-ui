@@ -36,6 +36,10 @@ test('design & critique: every RI-9 record listed, linked and filterable by inve
   await expect(page.getByTestId('ri-des-pass-52')).toContainText('Challenge (pass 2)');
   await expect(page.getByTestId('ri-des-resolution-61')).toContainText('recommendation withheld');
   await expect(page.getByTestId('ri-des-suite-design')).toContainText('24 case(s)');
+  // A resolution links both of its passes.
+  await expect(
+    page.getByTestId('ri-des-resolution-61').locator('a[href$="/critic-passes/51"]'),
+  ).toBeVisible();
   await page.getByTestId('ri-des-investigation').fill('21');
   await page.getByRole('button', { name: 'Apply' }).click();
   await expect
@@ -134,7 +138,9 @@ test('a challenge pass page shows the blind reconstruction first; a resolution r
   expect(ids).toEqual(['ri-pass-51', 'ri-pass-52']);
   await expect(page.getByTestId('ri-pass-hidden-51')).toContainText('recommendation');
   await open(page, '/critic-resolutions/61');
-  await expect(page.getByTestId('ri-cr-disposition')).toHaveText('Withheld');
+  // A state chip: glyph + word (+ the tone word for screen readers) — the word is what counts.
+  await expect(page.getByTestId('ri-cr-disposition')).toContainText('Withheld');
+  await expect(page.getByTestId('ri-cr-summary')).toContainText('blocks the recommendation');
   const checks = page.getByTestId('ri-cr-checks');
   const objections = page.getByTestId('ri-cr-objections');
   await expect(checks).toContainText('interval-min-effect');
@@ -174,6 +180,7 @@ test('intel.admin queues a design benchmark run with the typed word; without int
   await open(page, '/design');
   await expect(page.getByTestId('ri-des-designs')).toBeVisible();
   await expect(page.getByTestId('ri-des-run-form')).toHaveCount(0);
+  await expect(page.getByTestId('ri-des-run-needs')).toContainText('intel.admin');
 });
 
 test('a custom intel.read-only role reaches every RI view (the engine’s key) and still no other Studio page', async ({

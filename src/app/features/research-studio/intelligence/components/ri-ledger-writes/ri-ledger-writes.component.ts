@@ -12,6 +12,8 @@ import { AuthService } from '@core/auth/auth.service';
 import { AuthResponseCode } from '@core/auth/bff.types';
 import { Permission } from '@core/auth/permissions.generated';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
+import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
+import { typedMatches } from '@shared/components/typed-confirm/typed-matches';
 
 import { writeFailure } from '../../../model/panel-state';
 import {
@@ -44,9 +46,13 @@ type Which = 'registration' | 'exposure';
   selector: 'app-ri-ledger-writes',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ConfirmDialogComponent],
+  imports: [FormsModule, ConfirmDialogComponent, TypedConfirmComponent],
   styles: [
     `
+      .consequence {
+        margin: 8px 0;
+        font-size: 13px;
+      }
       :host {
         display: block;
       }
@@ -419,10 +425,20 @@ type Which = 'registration' | 'exposure';
       [title]="dialog() === 'registration' ? 'Register this trial plan' : 'Declare this exposure'"
       [message]="dialogMessage()"
       [confirmLabel]="dialog() === 'registration' ? 'Register' : 'Declare'"
+      [confirmVariant]="dialog() === 'exposure' ? 'destructive' : 'primary'"
+      [confirmDisabled]="declareBlocked()"
       [loading]="busy()"
       (confirm)="send()"
-      (cancelled)="dialog.set(null)"
-    />
+      (cancelled)="closeDialog()"
+    >
+      @if (dialog() === 'exposure') {
+        <p class="consequence" data-testid="ri-ledger-declare-consequence">
+          Declaring charges these looks to the ledger for good: the months it touches lose
+          freshness and can never be used to confirm again. It cannot be undone.
+        </p>
+        <app-typed-confirm [word]="declareWord" [(typed)]="declareTyped" />
+      }
+    </app-confirm-dialog>
   `,
 })
 export class RiLedgerWritesComponent {
@@ -467,6 +483,12 @@ export class RiLedgerWritesComponent {
   readonly notes = signal('');
 
   readonly dialog = signal<Which | null>(null);
+  /** Declaring exposure spends freshness irreversibly: it is confirmed with a typed word (redesign 2026-12-22). */
+  readonly declareWord = 'DECLARE';
+  readonly declareTyped = signal('');
+  readonly declareBlocked = computed(
+    () => this.dialog() === 'exposure' && !typedMatches(this.declareTyped(), this.declareWord),
+  );
   readonly busy = signal(false);
   readonly result = signal<{ ok: boolean; text: string } | null>(null);
 
@@ -523,12 +545,19 @@ export class RiLedgerWritesComponent {
   openDialog(which: Which): void {
     if ((which === 'registration' ? this.regProblems() : this.expProblems()).length) return;
     this.result.set(null);
+    this.declareTyped.set('');
     this.dialog.set(which);
+  }
+
+  closeDialog(): void {
+    if (this.busy()) return;
+    this.dialog.set(null);
+    this.declareTyped.set('');
   }
 
   send(): void {
     const which = this.dialog();
-    if (!which) return;
+    if (!which || this.declareBlocked()) return;
     this.busy.set(true);
     const call =
       which === 'registration'
@@ -538,6 +567,7 @@ export class RiLedgerWritesComponent {
       next: (r) => {
         this.busy.set(false);
         this.dialog.set(null);
+        this.declareTyped.set('');
         if (r.responseCode === AuthResponseCode.ApprovalPending) {
           this.result.set({
             ok: true,

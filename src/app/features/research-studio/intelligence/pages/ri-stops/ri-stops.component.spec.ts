@@ -49,6 +49,41 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
     expect(p.q('ri-stops-suite')!.textContent).toContain('20 pair(s)');
     expect(p.q('ri-stops-t14')!.textContent).toContain('missing');
     expect(p.q('ri-stops-event-form')).toBeNull();
+    expect(p.q('ri-stops-event-open')).toBeNull();
+    // the override is named with its key instead of vanishing
+    expect(p.q('ri-stops-event-needs')!.textContent).toContain('intel.admin');
+  });
+
+  it('shows each stop’s action, when it stopped (UTC) and links every related record', async () => {
+    await open();
+    flushAll();
+    await p.render();
+    const row = p.q('ri-stop-row-7')!;
+    expect(row.textContent).toContain('Closed');
+    expect(row.textContent).toContain('UTC');
+    const hrefs = [...row.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toContain('/research-studio/intelligence/stops/7');
+    expect(hrefs).toContain('/research-studio/intelligence/questions/41');
+    expect(hrefs).toContain('/research-studio/intelligence/findings/101');
+    expect(hrefs).toContain('/research-studio/intelligence/designs/3');
+    expect(hrefs).toContain('/research-studio/intelligence/designs/4'); // last event design:4
+    expect(p.q('ri-stops-table')!.querySelector('caption')!.textContent).not.toContain('UTC');
+    expect(p.q('ri-stops-pager')!.textContent).toContain('Showing 1–2');
+  });
+
+  it('a failed quiet refresh keeps the rows and says it could not refresh', async () => {
+    await open();
+    flushAll();
+    await p.render();
+    (p.el().querySelector('app-refresh-button button') as HTMLButtonElement).click();
+    await p.render();
+    p.http.expectOne(LIST).flush(refused('engine busy', '-500'));
+    p.http.expectOne(`${RI_URL}/stops/table`).flush(ok(riStopTable()));
+    p.http.expectOne(`${RI_URL}/stop-benchmark/suite`).flush(ok(riStopSuite()));
+    p.http.expectOne(`${RI_URL}/stops/t14/readiness`).flush(ok(riT14Readiness()));
+    await p.render();
+    expect(p.q('ri-stop-row-7')).not.toBeNull();
+    expect(p.q('ri-stops-stale')!.textContent).toContain('engine busy');
   });
 
   it('a bad filter is refused in place; an unknown situation from the engine is its -11 message', async () => {
@@ -69,10 +104,22 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
     expect(p.el().textContent).toContain('situation is Duplicate');
   });
 
-  it('intel.admin posts a reopening event with a reason and the typed word REOPEN', async () => {
+  /** The confirm button of the open confirmation dialog. */
+  const confirmButton = () =>
+    p.el().ownerDocument.querySelector(
+      '[role="dialog"] .dialog-actions .btn-primary',
+    ) as HTMLButtonElement;
+
+  async function openForm(): Promise<void> {
+    (p.q('ri-stops-event-open') as HTMLButtonElement).click();
+    await p.render();
+  }
+
+  it('intel.admin posts a reopening event with the typed word REOPEN — no reason is asked (the body has none)', async () => {
     await open(['intel.read', 'intel.admin']);
     flushAll();
     await p.render();
+    await openForm();
     (p.q('ri-ev-review') as HTMLButtonElement).click();
     await p.render();
     expect(p.el().textContent).toContain('Key is required.');
@@ -83,10 +130,17 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
     (p.q('ri-ev-review') as HTMLButtonElement).click();
     await p.render();
     const doc = p.el().ownerDocument;
-    typeInto(doc.querySelector('[data-testid="rs-reason"]'), 'Cost model changed upstream');
+    expect(doc.querySelector('[data-testid="rs-reason"]')).toBeNull();
+    // no problem printed before anything is typed; the confirm stays disabled
+    expect(doc.querySelector('[data-testid="ri-ev-confirm"]')!.textContent).not.toContain(
+      'Type REOPEN',
+    );
+    expect(confirmButton().disabled).toBe(true);
+    // focus starts on Cancel (the safe button)
+    expect(doc.querySelector('[role="dialog"] [data-autofocus]')!.textContent).toContain('Cancel');
     typeInto(doc.querySelector('[data-testid="typed-confirm"]'), 'REOPEN');
     await p.render();
-    (doc.querySelector('[data-testid="rs-reason-confirm"]') as HTMLButtonElement).click();
+    confirmButton().click();
     await p.render();
     const post = p.http.expectOne((r) => r.method === 'POST' && r.url === `${RI_URL}/stops/events`);
     expect(post.request.body).toMatchObject({
@@ -95,6 +149,7 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
       subjectRef: 'assumption:costs',
       touches: ['question:41'],
     });
+    expect(post.request.body).not.toHaveProperty('reason');
     post.flush(
       ok({
         evaluated: 2,
@@ -110,28 +165,31 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
     await p.render();
     expect(p.q('ri-ev-notice')!.textContent).toContain('1 reopened');
     expect(p.q('ri-ev-notice')!.textContent).toContain('1 waiting for authority');
+    expect(p.q('ri-ev-notice')!.querySelector('a')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/investigations/23',
+    );
   });
 
   it('stopping off: the engine’s -11 stays in the dialog', async () => {
     await open(['intel.read', 'intel.admin']);
     flushAll();
     await p.render();
+    await openForm();
     typeInto(p.q('ri-ev-key'), 'k');
     typeInto(p.q('ri-ev-subject'), 's');
     await p.render();
     (p.q('ri-ev-review') as HTMLButtonElement).click();
     await p.render();
     const doc = p.el().ownerDocument;
-    typeInto(doc.querySelector('[data-testid="rs-reason"]'), 'Trying it out');
     typeInto(doc.querySelector('[data-testid="typed-confirm"]'), 'REOPEN');
     await p.render();
-    (doc.querySelector('[data-testid="rs-reason-confirm"]') as HTMLButtonElement).click();
+    confirmButton().click();
     await p.render();
     p.http
       .expectOne((r) => r.method === 'POST')
       .flush(refused('Research stopping is off (ResearchStoppingOptions:Enabled).', '-11'));
     await p.render();
-    expect(doc.querySelector('[data-testid="rs-reason-error"]')!.textContent).toContain(
+    expect(doc.querySelector('[data-testid="ri-ev-error"]')!.textContent).toContain(
       'Research stopping is off',
     );
   });

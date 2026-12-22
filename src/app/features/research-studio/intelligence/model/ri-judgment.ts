@@ -408,3 +408,10 @@ export function sealedItemRoute(kind: string, id: number): string | null {
 }
 
 export const SEALED_BADGE = 'Sealed for evaluation — visible only to intel.admin';
+
+/** A benchmark rate (0–1) as a percentage; a MISSING rate is "not recorded", never "0.0 %". */
+export function rateText(v: number | null | undefined): string {
+  return v === null || v === undefined || !Number.isFinite(v)
+    ? 'rate not recorded'
+    : `${(v * 100).toFixed(1)} %`;
+}

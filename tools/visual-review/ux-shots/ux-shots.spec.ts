@@ -307,6 +307,49 @@ const SHOTS: Shot[] = [
           c.path === '/accounts/7/timeline' ? { json: ok(richTimeline()) } : undefined,
       }),
   },
+  // ── RI area (feat/ux-ri): every Research Intelligence route on the mocked engine (before shots: ux-prep/ri) ──
+  { name: 'ri-01-briefing', url: `${RI}`, mock: (p) => mockRi(p) },
+  { name: 'ri-02-programmes', url: `${RI}/programmes`, mock: (p) => mockRi(p) },
+  { name: 'ri-03-programme-detail', url: `${RI}/programmes/3`, mock: (p) => mockRi(p) },
+  { name: 'ri-04-mandate-detail', url: `${RI}/mandates/12`, mock: (p) => mockRi(p) },
+  { name: 'ri-05-agents', url: `${RI}/agents`, mock: (p) => mockRi(p) },
+  { name: 'ri-06-agent-run', url: `${RI}/agents/77`, mock: (p) => mockRi(p) },
+  { name: 'ri-08-findings', url: `${RI}/findings`, mock: (p) => mockRi(p) },
+  { name: 'ri-09-finding-detail', url: `${RI}/findings/101`, mock: (p) => mockRi(p) },
+  { name: 'ri-09b-finding-detail-flagged', url: `${RI}/findings/102`, mock: (p) => mockRi(p) },
+  { name: 'ri-10-question-detail', url: `${RI}/questions/41`, mock: (p) => mockRi(p) },
+  { name: 'ri-11-freshness', url: `${RI}/freshness`, mock: (p) => mockRi(p) },
+  { name: 'ri-12-dependencies', url: `${RI}/dependencies`, mock: (p) => mockRi(p) },
+  { name: 'ri-12b-dependencies-result', url: `${RI}/dependencies?kind=Feed&id=3`, mock: (p) => mockRi(p) },
+  { name: 'ri-13-proposals', url: `${RI}/proposals`, mock: (p) => mockRi(p) },
+  { name: 'ri-14-performance', url: `${RI}/performance`, mock: (p) => mockRi(p) },
+  { name: 'ri-15-deployment', url: `${RI}/deployment`, mock: (p) => mockRi(p) },
+  { name: 'ri-16-imports', url: `${RI}/imports`, mock: (p) => mockRi(p) },
+  { name: 'ri-17-descriptors', url: `${RI}/descriptors`, mock: (p) => mockRi(p) },
+  { name: 'ri-18-descriptor-detail', url: `${RI}/descriptors/31`, mock: (p) => mockRi(p) },
+  { name: 'ri-19-related', url: `${RI}/related`, mock: (p) => mockRi(p) },
+  { name: 'ri-19b-related-result', url: `${RI}/related?q=compression%20EURUSD`, mock: (p) => mockRi(p) },
+  { name: 'ri-20-benchmark', url: `${RI}/benchmark`, mock: (p) => mockRi(p) },
+  { name: 'ri-21-benchmark-run', url: `${RI}/benchmark/runs/4`, mock: (p) => mockRi(p) },
+  { name: 'ri-22-design', url: `${RI}/design`, mock: (p) => mockRi(p) },
+  { name: 'ri-23-design-detail', url: `${RI}/designs/3`, mock: (p) => mockRi(p) },
+  { name: 'ri-24-critic-pass', url: `${RI}/critic-passes/52`, mock: (p) => mockRi(p) },
+  { name: 'ri-25-critic-resolution', url: `${RI}/critic-resolutions/61`, mock: (p) => mockRi(p) },
+  { name: 'ri-26-stops', url: `${RI}/stops`, mock: (p) => mockRi(p) },
+  { name: 'ri-27-stop-detail', url: `${RI}/stops/7`, mock: (p) => mockRi(p) },
+  { name: 'ri-27b-stop-detail-operational', url: `${RI}/stops/8`, mock: (p) => mockRi(p) },
+  { name: 'ri-28-decisions', url: `${RI}/decisions`, mock: (p) => mockRi(p) },
+  { name: 'ri-29-decision-subject', url: `${RI}/decisions/investigation%3A21`, mock: (p) => mockRi(p) },
+  { name: 'ri-30-method', url: `${RI}/method`, mock: (p) => mockRi(p) },
+  { name: 'ri-31-method-decisions', url: `${RI}/method/decisions`, mock: (p) => mockRi(p) },
+  { name: 'ri-32-method-decision', url: `${RI}/method/decisions/301`, mock: (p) => mockRi(p) },
+  { name: 'ri-33-method-comparison', url: `${RI}/method/comparisons/5`, mock: (p) => mockRi(p) },
+  { name: 'ri-34-method-scorecard', url: `${RI}/method/scorecards/9`, mock: (p) => mockRi(p) },
+  { name: 'ri-35-boundary-checks', url: `${RI}/boundary-checks`, mock: (p) => mockRi(p) },
+  { name: 'ri-36-boundary-check', url: `${RI}/boundary-checks/71`, mock: (p) => mockRi(p) },
+  { name: 'ri-36b-boundary-check-hidden', url: `${RI}/boundary-checks/999`, mock: (p) => mockRi(p) },
+  { name: 'ri-37-sealing', url: `${RI}/sealing`, mock: (p) => mockRi(p) },
+  { name: 'ri-38-admin', url: `${RI}/admin`, mock: (p) => mockRi(p) },
   // ── Audit: representative pages across the four areas ──
   { name: 'audit01-ri-briefing-dashboard', url: RI, mock: (p) => mockRi(p) },
   { name: 'audit02-ri-findings-list', url: `${RI}/findings`, mock: (p) => mockRi(p) },
@@ -361,7 +404,15 @@ async function guard(page: Page): Promise<void> {
 }
 
 const selected = SHOTS.filter((s) =>
-  !ONLY ? true : ONLY === 'pilot' ? s.pilot : ONLY === 'audit' ? !s.pilot : s.name === ONLY,
+  !ONLY
+    ? true
+    : ONLY === 'pilot'
+      ? s.pilot
+      : ONLY === 'audit'
+        ? !s.pilot && !s.name.startsWith('ri-')
+        : ONLY === 'ri'
+          ? s.name.startsWith('ri-')
+          : s.name === ONLY,
 );
 
 for (const shot of selected) {

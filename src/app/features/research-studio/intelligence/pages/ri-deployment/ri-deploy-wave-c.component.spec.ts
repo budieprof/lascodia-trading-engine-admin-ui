@@ -74,6 +74,9 @@ describe('RiDeployWaveCComponent (engine wave C)', () => {
     expect(el.querySelectorAll('[data-testid="rs-panel-loading"]').length).toBe(3);
     await flushAll();
     expect(q('ri-deploy-halted')!.textContent).toContain('Running');
+    expect(q('ri-deploy-status')!.textContent).toContain('1 of 3 confirmed');
+    expect(q('ri-deploy-conf-5')!.textContent).toContain('16 Dec 2026, 08:00 UTC');
+    expect(q('ri-deploy-conf-5')!.textContent).toContain('1 Jan 2025 – 1 Jul 2025');
     expect(q('ri-deploy-caps')!.textContent).toContain('0.01 lot');
     expect(q('ri-deploy-active')!.textContent).toContain('20 day(s) left');
     expect(q('ri-deploy-conf-5')!.textContent).toContain('candidate/trees');
@@ -128,7 +131,18 @@ describe('RiDeployWaveCComponent (engine wave C)', () => {
     await render();
     const acc = q('ri-deploy-acc-7')!;
     expect(acc.textContent).toContain('Diverged');
-    expect(acc.querySelector('.tone-bad')).not.toBeNull();
+    expect(acc.querySelector('.t-bad')).not.toBeNull();
+    expect(acc.textContent).toContain('Retire pending');
+    // The handoff's provenance links its records (registration → Freshness, binding, backtest, programme).
+    const detail = q('ri-deploy-handoff-detail')!;
+    const hrefs = [...detail.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toContain('/research-studio/intelligence/freshness?registration=9');
+    expect(hrefs).toContain('/research-studio/intelligence/deployment?confirmation=5');
+    expect(hrefs).toContain('/research-studio/bindings?binding=4');
+    expect(hrefs).toContain('/backtests/3300');
+    expect(hrefs).toContain('/research-studio/intelligence/programmes/3');
+    // The registered prediction reads as facts, not a JSON blob.
+    expect(detail.textContent).toContain('Net R per trade (interval)');
   });
 
   it('a confirmation hidden from the viewer (I3 F-4, -14) reads "hidden from you or does not exist"', async () => {
@@ -177,6 +191,38 @@ describe('RiDeployWaveCComponent (engine wave C)', () => {
     http.expectOne(HANDS).flush(ok(paged([riHandoff({ status: 'Halted' })])));
     await render();
     expect(q('ri-deploy-notice')!.textContent).toContain('Halt requested.');
+  });
+
+  it('the typed word blocks the confirm without an error until something wrong is typed; Cancel has the focus', async () => {
+    setup('intel.mandate');
+    await flushAll();
+    q('ri-deploy-retire-7')!.click();
+    await render();
+    typeInto(q('rs-reason'), 'Retired by the research owner');
+    await render();
+    expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);
+    expect(el.textContent).not.toContain('Type RETIRE to confirm.');
+    expect(q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    typeInto(q('typed-confirm'), 'RETRE');
+    await render();
+    expect(el.textContent).toContain('Type RETIRE to confirm.');
+    (q('rs-reason-cancel') as HTMLButtonElement).click();
+    await render();
+  });
+
+  it('lists page with totals: a second page of handoffs is read from the pager', async () => {
+    setup();
+    http.expectOne(STATUS).flush(ok(riDeployStatus()));
+    http.expectOne(CONFS).flush(ok(paged([riConfirmation()])));
+    http.expectOne(HANDS).flush(ok(paged([riHandoff()], 25, 1, 20)));
+    await render();
+    const pager = q('ri-deploy-handoffs-pager')!;
+    expect(pager.textContent).toContain('Showing 1–1 of 25');
+    [...pager.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Next')!.click();
+    http
+      .expectOne(`${RI_URL}/handoffs/list?currentPage=2&itemCountPerPage=20`)
+      .flush(ok(paged([], 25, 2, 20)));
+    await render();
   });
 
   it('halt all needs HALT ALL; resume needs no word; a refusal stays in the dialog', async () => {

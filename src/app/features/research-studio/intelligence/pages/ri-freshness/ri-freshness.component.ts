@@ -8,15 +8,30 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink, ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { Subscription } from 'rxjs';
 
 import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
+import {
+  RkChipComponent,
+  RkFactGridComponent,
+  RkPageShellComponent,
+  RkSectionComponent,
+  RkSkeletonComponent,
+  RkSplitViewComponent,
+  RkStateComponent,
+  num,
+  ofTotal,
+  shortSha,
+  utcStamp,
+  type RkFact,
+  type RkKpi,
+  type RkState,
+} from '@shared/components/research-kit';
 
-import { PanelStateComponent } from '../../../components/panel-state/panel-state.component';
 import {
   IDLE,
   LOADING,
@@ -24,6 +39,8 @@ import {
   failureState,
   type PanelState,
 } from '../../../model/panel-state';
+import { RiDocFactsComponent, RiPagerComponent, RiStaleComponent } from '../../components/ri-kit';
+import { RiLedgerWritesComponent } from '../../components/ri-ledger-writes/ri-ledger-writes.component';
 import {
   freshnessLabel,
   freshnessTone,
@@ -35,7 +52,10 @@ import {
   type HeatCell,
   type HeatRow,
 } from '../../model/ri-logic';
-import { RiLedgerWritesComponent } from '../../components/ri-ledger-writes/ri-ledger-writes.component';
+import { riRef, riRoute } from '../../model/ri-links';
+import { riState } from '../../model/ri-states';
+import { readInt, readStr, writeQuery } from '../../model/ri-url';
+import { enumWords, monthShort } from '../../model/ri-view-memory';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiExposureApiService } from '../../services/ri-api.service';
 import {
@@ -81,417 +101,694 @@ export function stateGlyph(state: string): string {
   return state === 'Spent' ? 'S' : state === 'DevelopmentUsed' ? 'D' : 'U';
 }
 
+/** The exposure purpose as a kit state (Confirmation spends; Monitoring is passive). */
+function purposeState(p: string): RkState {
+  return p === 'Confirmation'
+    ? { tone: 'bad', label: 'Confirmation', hint: 'Spends the history it touches.' }
+    : p === 'Monitoring'
+      ? { tone: 'neutral', label: 'Monitoring' }
+      : { tone: 'info', label: p ? enumWords(p) : 'Not sent' };
+}
+
 /**
  * Freshness (plan FR-02/FR-03, §4.1; engine wave A1): how much unseen history is left, per instrument × outcome family ×
  * timeframe × calendar month — Untouched / Development used (n trials, own + inherited from overlapping families and
  * timeframes) / Spent (a confirmation, an evaluated holdout or the trial limit). One `GET freshness` per instrument; a cell
- * drills to the exposure rows charged to that exact family and month (who looked, for what purpose, registered or not);
- * "who spent what" lists the spenders; a registration is looked up by id with the rows declared against it. Live through
- * `researchFreshnessChanged`.
+ * drills (side drawer) to the exposure rows charged to that exact family and month (who looked, for what purpose,
+ * registered or not); "who spent what" lists the spenders; a registration is looked up by id with the rows declared
+ * against it. The window and the registration live in the URL (`?symbols&from&to&tf&family&registration`). Live through
+ * `researchFreshnessChanged`. Every look is charged automatically — nothing here waits for a person.
  */
 @Component({
   selector: 'app-ri-freshness',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    DatePipe,
     NgTemplateOutlet,
     FormsModule,
     RouterLink,
     RefreshButtonComponent,
-    PanelStateComponent,
+    RkChipComponent,
+    RkFactGridComponent,
+    RkPageShellComponent,
+    RkSectionComponent,
+    RkSkeletonComponent,
+    RkSplitViewComponent,
+    RkStateComponent,
+    RiDocFactsComponent,
     RiLedgerWritesComponent,
+    RiPagerComponent,
+    RiStaleComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   styles: [
     `
-      .grid th[scope='row'] {
+      :host {
+        display: block;
+        font-size: 13px;
+      }
+      .idle {
+        margin: 6px 0 0;
+        padding: 10px 12px;
+        border: 1px dashed var(--rk-hairline-strong);
+        border-radius: 8px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+      }
+      .idle strong {
+        color: var(--text-primary);
+      }
+      .lede {
+        margin: 4px 0 0;
+        max-width: 92ch;
+        color: var(--text-secondary);
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 8px 12px;
+        margin: 0;
+      }
+      .bar label {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+        min-width: 0;
+      }
+      .bar input,
+      .bar select {
+        min-width: 0;
+        max-width: 100%;
+      }
+      .bar .syms {
+        width: min(100%, 14rem);
+      }
+      .problem {
+        margin: 6px 0 0;
+        color: var(--rk-tone-bad);
+        font-size: 12.5px;
+      }
+      .live {
+        min-height: 1.2em;
+        margin: 0 0 6px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .sub {
+        margin-top: 2px;
+        font-size: 12px;
+        color: var(--text-secondary);
+        overflow-wrap: anywhere;
+      }
+      .rk-table td:has(rk-chip) {
         white-space: nowrap;
       }
-      .grid td {
-        padding: 1px;
+      td.wrap {
+        min-width: 160px;
+        overflow-wrap: anywhere;
+      }
+      /* Heatmap: compact cells and two-line month headers so 24 months fit at 1440 px. */
+      .heat {
+        border-collapse: separate;
+        border-spacing: 2px;
+        font-variant-numeric: tabular-nums;
+      }
+      .heat th[scope='row'] {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background: var(--rk-surface);
+        text-align: left;
+        font-weight: 500;
+        font-size: 12px;
+        min-width: 9rem;
+        max-width: 14rem;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        padding: 2px 8px 2px 0;
+      }
+      .heat th.corner {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: var(--rk-surface);
+        text-align: left;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .heat thead th.m {
+        padding: 0 0 2px;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 1.1;
         text-align: center;
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+      .heat thead th.m .y {
+        display: block;
+        font-weight: 400;
+        color: var(--text-tertiary);
+      }
+      .heat thead th.m.jan {
+        border-left: 1px solid var(--rk-hairline-strong);
+      }
+      .heat td {
+        padding: 0;
+        text-align: center;
+      }
+      .spentn {
+        display: block;
+        font-size: 11px;
+        color: var(--text-secondary);
       }
       .cell {
         display: inline-block;
-        min-width: 2.4rem;
-        padding: 2px 3px;
+        min-width: 2.15rem;
+        padding: 2px 2px;
         border-radius: 4px;
-        border: 1px solid var(--border);
+        border: 1px solid var(--rk-hairline);
         font: inherit;
-        font-size: 0.72rem;
+        font-size: 11px;
+        line-height: 1.4;
         cursor: pointer;
         background: transparent;
         color: inherit;
+        white-space: nowrap;
+      }
+      .cell:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: 1px;
       }
       .cell--ok {
-        background: color-mix(in srgb, var(--profit, #1a7f37) 10%, transparent);
+        background: color-mix(in srgb, var(--rk-tone-ok) 10%, transparent);
       }
       .cell--warn {
-        background: color-mix(in srgb, var(--warning, #9a5b00) 22%, transparent);
+        background: color-mix(in srgb, var(--rk-tone-warn) 18%, transparent);
         border-style: dashed;
+        border-color: color-mix(in srgb, var(--rk-tone-warn) 55%, transparent);
       }
       .cell--bad {
-        background: color-mix(in srgb, var(--loss, #c62828) 30%, transparent);
-        border-width: 2px;
+        background: color-mix(in srgb, var(--rk-tone-bad) 24%, transparent);
+        border: 2px solid color-mix(in srgb, var(--rk-tone-bad) 70%, transparent);
         font-weight: 700;
       }
       .cell--sel {
         outline: 2px solid var(--accent, #2563eb);
         outline-offset: 1px;
       }
-      .month {
-        writing-mode: vertical-rl;
-        transform: rotate(180deg);
-        font-weight: 400;
-        font-size: 0.7rem;
-      }
       .legend {
         display: flex;
         flex-wrap: wrap;
-        gap: 10px;
-        font-size: 0.78rem;
-        margin: 4px 0;
+        align-items: center;
+        gap: 6px 12px;
+        font-size: 12px;
+        margin: 0 0 8px;
+        color: var(--text-secondary);
       }
-      .live {
-        min-height: 1.2em;
+      .legend .cell {
+        cursor: default;
+      }
+      .drill-facts {
+        margin: 0 0 10px;
+      }
+      .sub-h {
+        margin: 10px 0 4px;
+        font-size: 12.5px;
+        font-weight: 650;
+      }
+      .reg-form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 8px;
+      }
+      .reg-form label {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .reg-form input {
+        width: 8rem;
+      }
+      .cap {
+        margin: 6px 0 0;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .pair-2 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+        gap: 12px;
+        align-items: start;
       }
     `,
   ],
   template: `
-    <div class="panel__head">
-      <h2>Freshness — unseen history</h2>
-      <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-    </div>
-    <p class="muted small">
-      Every look at market outcomes — backtests, walk-forwards, optimizations, Studio runs and
-      reads, notebooks, LLM replays, external trials — is charged to the months and outcome family
-      it touched. Confirmation is refused on
-      <strong>Spent</strong> history; development use is never refused.
-    </p>
-
-    <form class="filters" (ngSubmit)="apply()" aria-label="Freshness window">
-      <label>
-        Instruments
-        <input
-          class="input"
-          name="symbols"
-          [ngModel]="symbolsText()"
-          (ngModelChange)="symbolsText.set($event)"
-          placeholder="EURUSD, GBPUSD"
-          data-testid="ri-freshness-symbols"
-        />
-      </label>
-      <label>
-        From (month)
-        <input
-          class="input"
-          type="month"
-          name="from"
-          [ngModel]="fromMonth()"
-          (ngModelChange)="fromMonth.set($event)"
-          data-testid="ri-freshness-from"
-        />
-      </label>
-      <label>
-        To (month, included)
-        <input
-          class="input"
-          type="month"
-          name="to"
-          [ngModel]="toMonth()"
-          (ngModelChange)="toMonth.set($event)"
-          data-testid="ri-freshness-to"
-        />
-      </label>
-      <label>
-        Timeframe
-        <select
-          name="tf"
-          [ngModel]="timeframe()"
-          (ngModelChange)="timeframe.set($event)"
-          data-testid="ri-freshness-tf"
-        >
-          <option value="">All</option>
-          @for (t of timeframes; track t) {
-            <option [value]="t">{{ t }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        Outcome family
-        <select
-          name="family"
-          [ngModel]="family()"
-          (ngModelChange)="family.set($event)"
-          data-testid="ri-freshness-family"
-        >
-          <option value="">All</option>
-          @for (f of families; track f) {
-            <option [value]="f">{{ f }}</option>
-          }
-        </select>
-      </label>
-      <button type="submit" class="btn" data-testid="ri-freshness-apply">Show</button>
-    </form>
-    @if (formProblem(); as p) {
-      <p class="problem tone-bad" role="alert" data-testid="ri-freshness-problem">{{ p }}</p>
-    }
-
-    <p class="live small muted" aria-live="polite" role="status" data-testid="ri-freshness-live">
-      {{ announce() }}
-    </p>
-
-    @for (i of instruments(); track i.symbol) {
-      <section
-        class="panel"
-        [attr.aria-label]="'Freshness of ' + i.symbol"
-        [attr.data-testid]="'ri-freshness-summary-' + i.symbol"
-      >
-        <div class="panel__head">
-          <h3>{{ i.symbol }}</h3>
-          @if (i.state.data; as r) {
-            <span class="pill" [class]="'pill tone-' + tone(r.state)">{{
-              freshnessLabel(r.state)
-            }}</span>
-          }
-        </div>
-        <app-rs-panel-state
-          [state]="i.state"
-          emptyText="No freshness recorded for this window."
-          (retry)="loadOne(i.symbol)"
-        />
-        @if (i.state.data; as r) {
-          <dl class="kv small">
-            <dt>Most trials in a month</dt>
-            <dd>{{ r.maxEffectiveTrialCount }} (spent at {{ r.spentAfterTrials }})</dd>
-            <dt>Confirmation on this window</dt>
-            <dd
-              [class]="r.confirmationAllowed ? 'tone-ok' : 'tone-bad'"
-              [attr.data-testid]="'ri-freshness-confirm-' + i.symbol"
-            >
-              {{ r.confirmationAllowed ? 'Allowed' : 'Refused' }}
-              @if (r.refusal) {
-                — {{ r.refusal }}
-              }
-            </dd>
-            <dt>Enforcement</dt>
-            <dd>{{ r.enforced ? 'On' : 'Report only' }} ({{ r.enforceSource }})</dd>
-            <dt>Known history from</dt>
-            <dd>
-              {{
-                r.knownHistoryFromUtc ? (r.knownHistoryFromUtc | date: 'MMM y' : 'UTC') : 'unknown'
-              }}
-              <span class="muted"
-                >— earlier months count as at least development-used (lower bound)</span
-              >
-            </dd>
-            <dt>Family catalogue</dt>
-            <dd>v{{ r.catalogVersion }}</dd>
-          </dl>
-        }
-      </section>
-    }
-
-    @if (rows().length) {
-      <section class="panel" aria-labelledby="ri-fr-heat">
-        <h3 id="ri-fr-heat">Heatmap — instrument × family × month</h3>
-        <div class="legend" aria-label="Legend">
-          <span><span class="cell cell--ok">U</span> Untouched</span>
-          <span><span class="cell cell--warn">D 40</span> Development used (trials)</span>
-          <span><span class="cell cell--bad">S</span> Spent</span>
-          <span>“+” lower bound (history before the ledger)</span>
-          <span class="muted"
-            >Keyboard: arrows move, Home/End jump in a row, Enter or Space shows the exposure
-            rows.</span
-          >
-        </div>
-        <div class="tbl-wrap" data-testid="ri-freshness-heatmap">
-          <table
-            class="tbl grid"
-            role="grid"
-            tabindex="-1"
-            aria-labelledby="ri-fr-heat"
-            (keydown)="onGridKey($event)"
-          >
-            <caption class="sr-only">
-              Freshness per instrument, outcome family and timeframe (rows) by month (columns)
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Instrument · family · timeframe</th>
-                @for (m of months(); track m) {
-                  <th scope="col">
-                    <span class="month">{{ m }}</span>
-                  </th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of rows(); track row.key; let r = $index) {
-                <tr [attr.data-testid]="'ri-freshness-row-' + row.key">
-                  <th scope="row" class="small">
-                    {{ row.symbol }} · {{ row.family }} · {{ row.timeframe }}
-                  </th>
-                  @for (c of row.cells; track c.month; let ci = $index) {
-                    <td role="gridcell">
-                      <button
-                        type="button"
-                        class="cell"
-                        [class]="'cell cell--' + c.tone + (isSelected(row, c) ? ' cell--sel' : '')"
-                        [attr.tabindex]="r === focusRow() && ci === focusCol() ? 0 : -1"
-                        [attr.aria-label]="c.label"
-                        [attr.data-row]="r"
-                        [attr.data-col]="ci"
-                        [attr.data-testid]="'ri-freshness-cell-' + row.key + '-' + c.month"
-                        (click)="drill(row, c, r, ci)"
-                      >
-                        {{ glyph(c.state) }}{{ c.trials ? ' ' + c.trials : ''
-                        }}{{ c.bucket?.lowerBound ? '+' : '' }}
-                      </button>
-                    </td>
-                  }
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </section>
-    }
-
-    @if (drilled(); as d) {
-      <section class="panel" aria-labelledby="ri-fr-drill" data-testid="ri-freshness-drill">
-        <div class="panel__head">
-          <h3 id="ri-fr-drill">
-            Exposure — {{ d.symbol }} {{ d.timeframe }} {{ d.family }} {{ d.month }}
-          </h3>
-          <button type="button" class="btn btn-sm" (click)="closeDrill()">Close</button>
-        </div>
-        <p class="small">
-          {{ d.cell.label }}.
-          @if (d.cell.bucket; as b) {
-            Own {{ b.trialCount }} + inherited {{ b.inheritedTrialCount }} =
-            {{ b.effectiveTrialCount }} trials, {{ b.exposureCount }} look(s){{
-              b.confirmationSpent ? ', a confirmation spent it' : ''
-            }}.
-          }
-          <span class="muted">
-            Rows charged to this exact family and timeframe; inherited trials come from overlapping
-            families and timeframes.
-          </span>
-        </p>
-        <ng-container
-          *ngTemplateOutlet="exposureTable; context: { $implicit: exposure() }"
-        ></ng-container>
-        @if (exposure().data; as p) {
-          <div class="pager">
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="drillPage() <= 1"
-              (click)="drillMore(-1)"
-            >
-              ← Newer
-            </button>
-            <span class="small">Page {{ drillPage() }} of {{ pages(p) }}</span>
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="drillPage() >= pages(p)"
-              (click)="drillMore(1)"
-            >
-              Older →
-            </button>
-          </div>
-        }
-      </section>
-    }
-
-    @if (spent().length) {
-      <section class="panel" aria-labelledby="ri-fr-spent" data-testid="ri-freshness-spent">
-        <h3 id="ri-fr-spent">Who spent what</h3>
-        <ul class="plain small">
-          @for (s of spent(); track s.who) {
-            <li>
-              <code>{{ s.who }}</code> — {{ s.buckets }} month(s): {{ s.families.join('; ') }}
-            </li>
-          }
-        </ul>
-      </section>
-    }
-
-    <section class="panel" aria-labelledby="ri-fr-reg">
-      <h3 id="ri-fr-reg">Trial registration</h3>
-      <p class="muted small">
-        A pre-registration (hypothesis, family, window, design hash, planned trials) and the
-        exposure declared against it. Unregistered exposure still spends freshness but can never
-        back a finding.
+    <rk-page-shell
+      eyebrow="Exposure ledger"
+      title="Freshness — unseen history"
+      [kpis]="kpis()"
+      kpiLabel="Freshness of the window shown"
+      [asOf]="readAt()"
+      [source]="sourceLine()"
+      testId="ri-freshness-shell"
+    >
+      <ng-container rkActions>
+        <app-refresh-button [refreshing]="loading()" (refresh)="load(true)" />
+      </ng-container>
+      <p rkLede class="lede">
+        Every look at market outcomes — backtests, walk-forwards, optimizations, Studio runs and
+        reads, notebooks, LLM replays, external trials — is charged automatically to the months and
+        outcome family it touched. Confirmation is refused on <strong>Spent</strong> history;
+        development use is never refused.
       </p>
-      <form class="filters" (ngSubmit)="lookupRegistration()" aria-label="Look up a registration">
-        <label>
-          Registration id
-          <input
-            class="input"
-            type="number"
-            min="1"
-            name="reg"
-            [ngModel]="regId()"
-            (ngModelChange)="regId.set($event)"
-            data-testid="ri-freshness-reg-id"
-          />
-        </label>
-        <button
-          type="submit"
-          class="btn"
-          [disabled]="!validRegId()"
-          data-testid="ri-freshness-reg-lookup"
+      <ng-container rkNotice>
+        <p class="live" aria-live="polite" role="status" data-testid="ri-freshness-live">
+          {{ announce() }}
+        </p>
+        <app-ri-stale [message]="refreshError()" [readAt]="readAt()" (retry)="load(true)" />
+      </ng-container>
+
+      <rk-split-view
+        [open]="!!drilled()"
+        [title]="drillTitle()"
+        eyebrow="Exposure charged to one month"
+        (closed)="closeDrill()"
+      >
+        <rk-section
+          title="Instruments"
+          [count]="instruments().length"
+          countNoun="instruments"
+          hint="One read per instrument for the window applied. Confirmation is allowed only while no month of the window is Spent."
+          [flush]="instruments().length > 0"
         >
-          Look up
-        </button>
-      </form>
-      <app-rs-panel-state [state]="registration()" (retry)="lookupRegistration()" />
-      @if (registration().data; as g) {
-        <dl class="kv small" data-testid="ri-freshness-reg">
-          <dt>Hypothesis</dt>
-          <dd>{{ g.hypothesis }}</dd>
-          <dt>Family · market</dt>
-          <dd>{{ g.family }} · {{ g.symbol }} {{ g.timeframe }}</dd>
-          <dt>Window</dt>
-          <dd>
-            {{ g.fromUtc | date: 'd MMM y' : 'UTC' }} – {{ g.toUtc | date: 'd MMM y' : 'UTC' }}
-          </dd>
-          <dt>Purpose</dt>
-          <dd [class.tone-bad]="g.purpose === 'Confirmation'">{{ g.purpose }}</dd>
-          <dt>Design hash</dt>
-          <dd>
-            <code>{{ g.designHash }}</code>
-          </dd>
-          <dt>Trials</dt>
-          <dd data-testid="ri-freshness-reg-trials">
-            {{ g.plannedTrials }} planned · {{ g.declaredTrials }} declared ·
-            {{ g.remainingPlannedTrials }} remaining
-          </dd>
-          <dt>Declarations</dt>
-          <dd>{{ g.registeredDeclarations }} registered of {{ g.declarations }}</dd>
-          <dt>Status</dt>
-          <dd>{{ g.status }} (expires {{ g.expiresAtUtc | date: 'd MMM y' : 'UTC' }})</dd>
-          <dt>Registered by</dt>
-          <dd>
-            {{ g.registeredBy }} ({{ g.actorKind }}){{ g.externalRef ? ' · ' + g.externalRef : '' }}
-          </dd>
-        </dl>
-        <h4>Exposure declared against it</h4>
-        <ng-container
-          *ngTemplateOutlet="exposureTable; context: { $implicit: regExposure() }"
-        ></ng-container>
-      }
-    </section>
+          <form rkToolbar class="bar" (ngSubmit)="apply()" aria-label="Freshness window">
+            <label>
+              Instruments
+              <input
+                class="input syms"
+                name="symbols"
+                [ngModel]="symbolsText()"
+                (ngModelChange)="symbolsText.set($event)"
+                placeholder="EURUSD, GBPUSD"
+                data-testid="ri-freshness-symbols"
+              />
+            </label>
+            <label>
+              From (month)
+              <input
+                class="input"
+                type="month"
+                name="from"
+                [ngModel]="fromMonth()"
+                (ngModelChange)="fromMonth.set($event)"
+                data-testid="ri-freshness-from"
+              />
+            </label>
+            <label>
+              To (month, included)
+              <input
+                class="input"
+                type="month"
+                name="to"
+                [ngModel]="toMonth()"
+                (ngModelChange)="toMonth.set($event)"
+                data-testid="ri-freshness-to"
+              />
+            </label>
+            <label>
+              Timeframe
+              <select
+                class="input"
+                name="tf"
+                [ngModel]="timeframe()"
+                (ngModelChange)="timeframe.set($event)"
+                data-testid="ri-freshness-tf"
+              >
+                <option value="">All</option>
+                @for (t of timeframes; track t) {
+                  <option [value]="t">{{ t }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              Outcome family
+              <select
+                class="input"
+                name="family"
+                [ngModel]="family()"
+                (ngModelChange)="family.set($event)"
+                data-testid="ri-freshness-family"
+              >
+                <option value="">All</option>
+                @for (f of families; track f) {
+                  <option [value]="f">{{ f }}</option>
+                }
+              </select>
+            </label>
+            <button type="submit" class="btn btn-sm btn-primary" data-testid="ri-freshness-apply">
+              Show
+            </button>
+          </form>
+          @if (formProblem(); as p) {
+            <p class="problem" role="alert" data-testid="ri-freshness-problem">■ {{ p }}</p>
+          }
+          @if (instruments().length) {
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Instruments table">
+              <table class="rk-table">
+                <caption class="sr-only">
+                  Freshness per instrument for the window applied
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Instrument</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Confirmation on this window</th>
+                    <th scope="col" class="num">Most trials in a month</th>
+                    <th scope="col">Known history from (UTC)</th>
+                    <th scope="col">Enforcement</th>
+                    <th scope="col">Window the engine applied (UTC)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (i of instruments(); track i.symbol) {
+                    <tr [attr.data-testid]="'ri-freshness-summary-' + i.symbol">
+                      <th scope="row">{{ i.symbol }}</th>
+                      @if (i.state.data; as r) {
+                        <td><rk-chip [state]="riState('freshness', r.state)" size="sm" /></td>
+                        <td [attr.data-testid]="'ri-freshness-confirm-' + i.symbol">
+                          <rk-chip
+                            [tone]="r.confirmationAllowed ? 'ok' : 'bad'"
+                            [label]="r.confirmationAllowed ? 'Allowed' : 'Refused'"
+                            size="sm"
+                          />
+                          @if (r.refusal) {
+                            <div class="sub">{{ r.refusal }}</div>
+                          }
+                        </td>
+                        <td class="num">
+                          {{ ofTotal(r.maxEffectiveTrialCount, r.spentAfterTrials) }}
+                          <div class="sub">trials · spent at {{ num(r.spentAfterTrials) }}</div>
+                        </td>
+                        <td>
+                          {{ r.knownHistoryFromUtc ? month(r.knownHistoryFromUtc) : 'unknown' }}
+                          <div class="sub">earlier months count as at least development-used</div>
+                        </td>
+                        <td>
+                          <rk-chip
+                            [tone]="r.enforced ? 'ok' : 'warn'"
+                            [label]="r.enforced ? 'On' : 'Report only'"
+                            size="sm"
+                          />
+                          <div class="sub">{{ r.enforceSource }} · catalogue v{{ r.catalogVersion }}</div>
+                        </td>
+                        <td>
+                          {{ month(r.fromUtc) }} – {{ lastMonth(r.toUtc) }}
+                          <div class="sub">
+                            {{ r.timeframe || 'all timeframes' }} · {{ r.family || 'all families' }}
+                          </div>
+                        </td>
+                      } @else {
+                        <td colspan="6">
+                          @if (i.state.status === 'loading') {
+                            <rk-skeleton shape="table" [count]="1" [label]="'Reading ' + i.symbol + '…'" />
+                          } @else {
+                            <rk-state
+                              [panel]="i.state"
+                              [compact]="true"
+                              emptyText="No freshness recorded for this window."
+                              (retry)="loadOne(i.symbol)"
+                            />
+                          }
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </rk-section>
+
+        <rk-section
+          title="Heatmap — instrument × family × month"
+          [count]="rows().length"
+          countNoun="rows"
+          hint="Each cell is one calendar month (UTC) of one instrument, outcome family and timeframe. Open a cell for the looks charged to it."
+          testId="ri-freshness-heat-section"
+        >
+          <div class="legend" aria-label="Legend">
+            <span><span class="cell cell--ok" aria-hidden="true">U</span> Untouched</span>
+            <span><span class="cell cell--warn" aria-hidden="true">D 40</span> Development used (trials)</span>
+            <span><span class="cell cell--bad" aria-hidden="true">S</span> Spent</span>
+            <span>“+” lower bound (history before the ledger)</span>
+            <span
+              >Keyboard: arrows move, Home/End jump in a row, Enter or Space shows the exposure rows.</span
+            >
+          </div>
+          @if (loading() && !rows().length) {
+            <rk-skeleton shape="chart" height="160px" label="Reading the window…" />
+          } @else if (!rows().length) {
+            <rk-state
+              status="empty"
+              [compact]="true"
+              title="No month of this window was looked at"
+              message="Every month shown is Untouched for these instruments — nothing has been charged yet."
+            />
+          } @else {
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Freshness heatmap (scrolls sideways when the window is long)"
+              data-testid="ri-freshness-heatmap"
+            >
+              <table
+                class="heat"
+                role="grid"
+                tabindex="-1"
+                aria-labelledby="ri-fr-heat-cap"
+                (keydown)="onGridKey($event)"
+              >
+                <caption id="ri-fr-heat-cap" class="sr-only">
+                  Freshness per instrument, outcome family and timeframe (rows) by month in UTC (columns)
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="corner">Instrument · family · TF</th>
+                    @for (m of months(); track m; let mi = $index) {
+                      <th
+                        scope="col"
+                        class="m"
+                        [class.jan]="mi > 0 && m.endsWith('-01')"
+                        [attr.title]="m"
+                      >
+                        {{ monthName(m) }}<span class="y">{{ yearShort(m) }}</span>
+                      </th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of rows(); track row.key; let r = $index) {
+                    <tr [attr.data-testid]="'ri-freshness-row-' + row.key">
+                      <th scope="row">
+                        {{ row.symbol }} · {{ row.family }} · {{ row.timeframe }}
+                        <span class="spentn">{{ row.spent }} of {{ row.cells.length }} spent</span>
+                      </th>
+                      @for (c of row.cells; track c.month; let ci = $index) {
+                        <td role="gridcell">
+                          <button
+                            type="button"
+                            class="cell"
+                            [class]="'cell cell--' + rkTone(c.tone) + (isSelected(row, c) ? ' cell--sel' : '')"
+                            [attr.tabindex]="r === focusRow() && ci === focusCol() ? 0 : -1"
+                            [attr.aria-label]="c.label"
+                            [attr.title]="c.label"
+                            [attr.data-row]="r"
+                            [attr.data-col]="ci"
+                            [attr.data-testid]="'ri-freshness-cell-' + row.key + '-' + c.month"
+                            (click)="drill(row, c, r, ci)"
+                          >
+                            {{ glyph(c.state) }}{{ c.trials ? ' ' + c.trials : ''
+                            }}{{ c.bucket?.lowerBound ? '+' : '' }}
+                          </button>
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </rk-section>
+
+        <div class="pair-2">
+          @if (spent().length) {
+            <rk-section
+              title="Who spent what"
+              [count]="spent().length"
+              countNoun="spenders"
+              hint="Spent months grouped by the record that spent them."
+              [flush]="true"
+              testId="ri-freshness-spent"
+            >
+              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Spenders table">
+                <table class="rk-table">
+                  <caption class="sr-only">
+                    Who spent which months
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Spender</th>
+                      <th scope="col" class="num">Months spent</th>
+                      <th scope="col">Instrument · family</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (s of spent(); track s.who) {
+                      <tr>
+                        <th scope="row">
+                          @if (refRoute(s.who); as rt) {
+                            <a [routerLink]="rt"><code>{{ s.who }}</code></a>
+                          } @else {
+                            <code>{{ s.who }}</code>
+                          }
+                        </th>
+                        <td class="num">{{ s.buckets }}</td>
+                        <td class="wrap">{{ s.families.join('; ') }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </rk-section>
+          }
+
+          <rk-section
+            title="Trial registration"
+            hint="A pre-registration (hypothesis, family, window, design hash, planned trials) and the exposure declared against it. Unregistered exposure still spends freshness but can never back a finding."
+          >
+            <form rkToolbar class="reg-form" (ngSubmit)="lookupRegistration()" aria-label="Look up a registration">
+              <label>
+                Registration id
+                <input
+                  class="input"
+                  type="number"
+                  min="1"
+                  name="reg"
+                  [ngModel]="regId()"
+                  (ngModelChange)="regId.set($event)"
+                  data-testid="ri-freshness-reg-id"
+                />
+              </label>
+              <button
+                type="submit"
+                class="btn btn-sm"
+                [disabled]="!validRegId()"
+                data-testid="ri-freshness-reg-lookup"
+              >
+                Look up
+              </button>
+            </form>
+            @if (registration().status === 'idle') {
+              <p class="idle" data-testid="ri-freshness-reg-idle">
+                ◌ <strong>No registration open.</strong> Look one up by id, or open the # of a
+                registered exposure row.
+              </p>
+            } @else if (registration().status === 'loading') {
+              <rk-skeleton shape="facts" [count]="6" label="Reading the registration…" />
+            } @else {
+              <rk-state
+                [panel]="registration()"
+                [title]="registration().status === 'notFound' ? 'Hidden from you or does not exist' : null"
+                (retry)="lookupRegistration()"
+              />
+            }
+            @if (registration().data; as g) {
+              <div data-testid="ri-freshness-reg">
+                <rk-fact-grid [facts]="regFacts()" [columns]="3" />
+                <h4 class="sub-h">Design</h4>
+                <app-ri-doc-facts
+                  [doc]="g.design"
+                  [columns]="3"
+                  emptyText="No design recorded."
+                  rawLabel="Design as registered"
+                />
+                <h4 class="sub-h">Exposure declared against it</h4>
+                <ng-container
+                  *ngTemplateOutlet="exposureTable; context: { $implicit: regExposure() }"
+                ></ng-container>
+                @if (regExposure().data; as p) {
+                  @if (p.pager.totalItemCount > p.data.length) {
+                    <p class="cap">
+                      {{ p.data.length }} of {{ p.pager.totalItemCount }} declarations shown — the
+                      newest {{ pageSize }}.
+                    </p>
+                  }
+                }
+              </div>
+            }
+          </rk-section>
+        </div>
+
+        <rk-section
+          title="Record in the ledger (optional)"
+          hint="The engine records every look on its own; this is only for work done outside it (a notebook, an external trial). Declaring spends freshness and cannot be undone."
+        >
+          <app-ri-ledger-writes (registered)="openRegistration($event)" (declared)="load(true)" />
+        </rk-section>
+
+        <div rkDetail>
+          @if (drilled(); as d) {
+            <div data-testid="ri-freshness-drill">
+              <rk-fact-grid class="drill-facts" [facts]="drillFacts()" [columns]="2" />
+              <p class="sub">
+                {{ d.cell.label }}. Rows charged to this exact family and timeframe; inherited
+                trials come from overlapping families and timeframes.
+              </p>
+              <ng-container
+                *ngTemplateOutlet="exposureTable; context: { $implicit: exposure() }"
+              ></ng-container>
+              @if (exposure().data; as p) {
+                <app-ri-pager
+                  [page]="drillPage()"
+                  [size]="pageSize"
+                  [shown]="p.data.length"
+                  [total]="p.pager.totalItemCount"
+                  label="Exposure rows pages"
+                  (go)="drillTo($event)"
+                />
+              }
+            </div>
+          }
+        </div>
+      </rk-split-view>
+    </rk-page-shell>
 
     <ng-template #exposureTable let-st>
-      <app-rs-panel-state [state]="st" emptyText="No exposure rows." (retry)="retryExposure(st)" />
+      @if (st.status === 'loading') {
+        <rk-skeleton shape="table" [count]="3" label="Reading the exposure rows…" />
+      } @else {
+        <rk-state [panel]="st" [compact]="true" emptyText="No exposure rows." (retry)="retryExposure(st)" />
+      }
       @if (st.data?.data?.length) {
-        <div class="tbl-wrap">
-          <table class="tbl" data-testid="ri-freshness-exposure">
+        <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Exposure rows table">
+          <table class="rk-table" data-testid="ri-freshness-exposure">
             <caption class="sr-only">
               Exposure rows, newest first
             </caption>
@@ -499,67 +796,80 @@ export function stateGlyph(state: string): string {
               <tr>
                 <th scope="col">Producer</th>
                 <th scope="col">Actor</th>
-                <th scope="col">Window</th>
-                <th scope="col">Trials</th>
+                <th scope="col">Window (UTC)</th>
+                <th scope="col" class="num">Trials</th>
                 <th scope="col">Purpose</th>
                 <th scope="col">Registered</th>
-                <th scope="col">Recorded</th>
+                <th scope="col">Occurred · recorded (UTC)</th>
               </tr>
             </thead>
             <tbody>
               @for (e of rowsOf(st); track e.id) {
                 <tr [attr.data-testid]="'ri-freshness-exp-' + e.id">
-                  <td>
-                    {{ e.producerKind }}
-                    <div class="small mono clip">{{ e.producerKey }}</div>
+                  <td class="wrap">
+                    {{ words(e.producerKind) }}
+                    <div class="sub">
+                      @if (refRoute(e.producerKey); as rt) {
+                        <a [routerLink]="rt"><code>{{ e.producerKey }}</code></a>
+                      } @else {
+                        <code>{{ e.producerKey }}</code>
+                      }
+                    </div>
+                    @if (e.sourceRef) {
+                      <div class="sub">source <code>{{ e.sourceRef }}</code></div>
+                    }
                   </td>
                   <td>
-                    {{ e.actorKind }} <span class="mono small">{{ e.actorId }}</span>
+                    {{ words(e.actorKind) }}
+                    <div class="sub"><code>{{ e.actorId }}</code></div>
                     @if (e.mandateId) {
-                      <div class="small">
-                        <a [routerLink]="['/research-studio/intelligence/mandates', e.mandateId]"
-                          >mandate #{{ e.mandateId }}</a
-                        >
+                      <div class="sub">
+                        <a [routerLink]="mandateRoute(e.mandateId)">mandate #{{ e.mandateId }}</a>
                       </div>
                     }
                   </td>
-                  <td class="small">
-                    {{ e.fromUtc | date: 'd MMM y' : 'UTC' }} –
-                    {{ e.toUtc | date: 'd MMM y' : 'UTC' }} · {{ e.symbol }} {{ e.timeframe }} ·
-                    {{ e.outcomeFamily }}
+                  <td class="wrap">
+                    {{ day(e.fromUtc) }} – {{ day(e.toUtc) }}
+                    <div class="sub">
+                      {{ e.symbol }} {{ e.timeframe }} · {{ e.outcomeFamily }} (catalogue v{{
+                        e.familyCatalogVersion
+                      }})
+                    </div>
                   </td>
-                  <td>
-                    {{ e.trialCount }}
+                  <td class="num">
+                    {{ num(e.trialCount) }}
                     @if (!e.outcomesVisible) {
-                      <div class="small muted">outcomes not visible</div>
+                      <div class="sub">outcomes not visible</div>
                     }
                   </td>
-                  <td
-                    [class.tone-bad]="e.purpose === 'Confirmation'"
-                    [class.tone-muted]="e.purpose === 'Monitoring'"
-                  >
-                    {{ e.purpose }}
-                  </td>
+                  <td><rk-chip [state]="purpose(e.purpose)" size="sm" /></td>
                   <td>
                     @if (e.registered) {
-                      yes
+                      <rk-chip tone="ok" label="Registered" size="sm" />
                       @if (e.registrationId) {
                         <button
                           type="button"
                           class="link-btn"
+                          [attr.aria-label]="'Open registration #' + e.registrationId"
                           (click)="openRegistration(e.registrationId)"
                         >
                           #{{ e.registrationId }}
                         </button>
                       }
                     } @else {
-                      <span class="tone-warn">unregistered</span>
+                      <rk-chip tone="warn" label="unregistered" size="sm" />
                     }
                     @if (e.backfilled) {
-                      <div class="small muted">backfilled</div>
+                      <div class="sub">backfilled</div>
                     }
                   </td>
-                  <td class="small">{{ e.recordedAtUtc | date: 'd MMM y HH:mm' : 'UTC' }}</td>
+                  <td>
+                    {{ stamp(e.occurredAtUtc) }}
+                    <div class="sub">recorded {{ stamp(e.recordedAtUtc) }}</div>
+                    @if (hasDetails(e.details)) {
+                      <app-ri-doc-facts [doc]="e.details" [columns]="1" rawLabel="Details as recorded" />
+                    }
+                  </td>
                 </tr>
               }
             </tbody>
@@ -567,11 +877,6 @@ export function stateGlyph(state: string): string {
         </div>
       }
     </ng-template>
-
-    <section class="panel" aria-labelledby="ri-fr-write">
-      <h3 id="ri-fr-write">Record in the ledger (optional)</h3>
-      <app-ri-ledger-writes (registered)="openRegistration($event)" (declared)="load(true)" />
-    </section>
   `,
 })
 export class RiFreshnessPageComponent implements OnInit {
@@ -580,11 +885,20 @@ export class RiFreshnessPageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router, { optional: true });
 
   readonly timeframes = TIMEFRAMES;
   readonly families = OUTCOME_FAMILIES_V1;
   readonly freshnessLabel = freshnessLabel;
   readonly glyph = stateGlyph;
+  readonly riState = riState;
+  readonly purpose = purposeState;
+  readonly num = num;
+  readonly ofTotal = ofTotal;
+  readonly pageSize = PAGE;
+  readonly readAt = signal<string | null | undefined>(undefined);
+  /** A quiet refresh failed: the shown data stays, the bar says so. */
+  readonly refreshError = signal<string | null>(null);
 
   readonly symbolsText = signal('EURUSD');
   readonly toMonth = signal(monthOf(new Date()));
@@ -637,11 +951,204 @@ export class RiFreshnessPageComponent implements OnInit {
   private drillSub: Subscription | null = null;
   private announceTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** Figures for the window shown — counted from the months the engine sent, never from anything withheld. */
+  readonly kpis = computed<RkKpi[]>(() => {
+    const reps = this.reports();
+    const cells = this.rows().flatMap((r) => r.cells);
+    const n = (s: string) => cells.filter((c) => c.state === s).length;
+    const allowed = reps.filter((r) => r.confirmationAllowed).length;
+    const maxTrials = reps.reduce((m, r) => Math.max(m, r.maxEffectiveTrialCount), 0);
+    const limit = reps.length ? Math.min(...reps.map((r) => r.spentAfterTrials)) : null;
+    const enforced = reps.filter((r) => r.enforced).length;
+    const of = `of ${cells.length} instrument-family-months`;
+    return [
+      {
+        label: 'Confirmation allowed',
+        value: reps.length ? `${allowed} of ${reps.length}` : null,
+        caption: 'instruments read for this window',
+        tone: reps.length && allowed < reps.length ? 'bad' : undefined,
+        testId: 'ri-freshness-kpi-confirm',
+      },
+      { label: 'Spent months', value: cells.length ? n('Spent') : null, caption: of, tone: n('Spent') ? 'bad' : undefined },
+      {
+        label: 'Development used',
+        value: cells.length ? n('DevelopmentUsed') : null,
+        caption: of,
+        tone: n('DevelopmentUsed') ? 'warn' : undefined,
+      },
+      { label: 'Untouched', value: cells.length ? n('Untouched') : null, caption: of },
+      {
+        label: 'Most trials in a month',
+        value: reps.length ? maxTrials : null,
+        unit: 'trials',
+        caption: limit !== null ? `a month is spent at ${num(limit)}` : undefined,
+      },
+      {
+        label: 'Enforcement',
+        value: reps.length ? (enforced === reps.length ? 'On' : enforced === 0 ? 'Report only' : `${enforced} of ${reps.length} on`) : null,
+        caption: reps[0]?.enforceSource ? `source ${reps[0].enforceSource}` : undefined,
+        tone: reps.length && enforced < reps.length ? 'warn' : undefined,
+      },
+    ];
+  });
+
+  readonly sourceLine = computed(() => {
+    const v = [...new Set(this.reports().map((r) => r.catalogVersion))];
+    return `GET freshness · one read per instrument${v.length ? ` · family catalogue v${v.join(', v')}` : ''}`;
+  });
+
+  readonly drillTitle = computed(() => {
+    const d = this.drilled();
+    return d ? `${d.symbol} ${d.timeframe} · ${d.family} · ${monthShort(d.month)}` : 'Exposure';
+  });
+
+  readonly drillFacts = computed<RkFact[]>(() => {
+    const d = this.drilled();
+    if (!d) return [];
+    const b = d.cell.bucket;
+    return [
+      { label: 'State', value: null, state: riState('freshness', d.cell.state) },
+      { label: 'Month (UTC)', value: d.month },
+      { label: 'Own trials', value: b ? b.trialCount : 0, unit: 'trials', hint: 'Charged to this exact family and timeframe.' },
+      { label: 'Inherited', value: b ? b.inheritedTrialCount : 0, unit: 'trials', hint: 'From overlapping families and timeframes.' },
+      {
+        label: 'Effective',
+        value: b ? b.effectiveTrialCount : 0,
+        unit: 'trials',
+        aside: b?.lowerBound ? 'lower bound — history before the ledger' : undefined,
+      },
+      { label: 'Looks', value: b ? b.exposureCount : 0, unit: b && b.exposureCount === 1 ? 'look' : 'looks' },
+      {
+        label: 'Spent by',
+        value: b?.spentBy ?? null,
+        mono: true,
+        empty: d.cell.state === 'Spent' ? 'the trial count passed the limit' : 'not spent',
+        route: b?.spentBy ? (this.refRoute(b.spentBy) ?? undefined) : undefined,
+      },
+      { label: 'Spent at', value: b?.spentAtUtc ? utcStamp(b.spentAtUtc) : null, empty: 'not spent' },
+      {
+        label: 'Confirmation spent it',
+        value: b ? (b.confirmationSpent ? 'yes' : 'no') : 'no',
+      },
+      {
+        label: 'Stored',
+        value: b ? (b.stored ? 'stored bucket' : 'derived by the gate') : 'no bucket — untouched',
+      },
+    ];
+  });
+
+  readonly regFacts = computed<RkFact[]>(() => {
+    const g = this.registration().data;
+    if (!g) return [];
+    return [
+      { label: 'Registration', value: `#${g.id}`, mono: true },
+      { label: 'Status', value: null, state: this.regState(g.status), aside: `expires ${utcStamp(g.expiresAtUtc, false)}` },
+      { label: 'Hypothesis', value: g.hypothesis, wide: true },
+      { label: 'Family · market', value: `${g.family} · ${g.symbol} ${g.timeframe}` },
+      { label: 'Window (UTC)', value: `${utcStamp(g.fromUtc, false)} – ${utcStamp(g.toUtc, false)}` },
+      {
+        label: 'Purpose',
+        value: null,
+        state: purposeState(String(g.purpose)),
+      },
+      {
+        label: 'Trials',
+        value: `${g.plannedTrials} planned · ${g.declaredTrials} declared · ${g.remainingPlannedTrials} remaining`,
+        testId: 'ri-freshness-reg-trials',
+      },
+      { label: 'Declarations', value: `${g.registeredDeclarations} registered of ${g.declarations}` },
+      { label: 'Design hash', value: shortSha(g.designHash), mono: true, hint: g.designHash },
+      {
+        label: 'Mandate',
+        value: g.mandateId ? `#${g.mandateId}` : null,
+        route: g.mandateId ? (riRoute('mandate', g.mandateId) ?? undefined) : undefined,
+        empty: 'none',
+      },
+      {
+        label: 'Registered by',
+        value: g.registeredBy,
+        aside: `${enumWords(String(g.actorKind))}${g.externalRef ? ' · ' + g.externalRef : ''}`,
+      },
+      { label: 'Created', value: utcStamp(g.createdAtUtc) },
+      { label: 'Last declared', value: g.lastDeclaredAtUtc ? utcStamp(g.lastDeclaredAtUtc) : null, empty: 'nothing declared yet' },
+    ];
+  });
+
+  /** The heat cell's tone class (freshness tones are ok / warn / bad). */
+  rkTone(t: string): string {
+    return t === 'warn' || t === 'bad' ? t : 'ok';
+  }
+
+  regState(status: string): RkState {
+    return status === 'Open'
+      ? { tone: 'info', label: 'Open' }
+      : status === 'Expired'
+        ? { tone: 'neutral', label: 'Expired' }
+        : { tone: 'neutral', label: enumWords(status) };
+  }
+
+  words(v: string | null | undefined): string {
+    return enumWords(v);
+  }
+
+  stamp(iso: string | null | undefined): string {
+    return utcStamp(iso);
+  }
+
+  day(iso: string | null | undefined): string {
+    return utcStamp(iso, false);
+  }
+
+  /** "Jan 2024" of an instant (UTC). */
+  month(iso: string | null | undefined): string {
+    if (!iso) return 'unknown';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return 'unknown';
+    return monthShort(monthOf(d)).replace(/ (\d\d)$/, ' 20$1');
+  }
+
+  /** The last month INCLUDED in a window whose end is the first instant after it. */
+  lastMonth(iso: string | null | undefined): string {
+    if (!iso) return 'unknown';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return 'unknown';
+    return this.month(new Date(d.getTime() - 1).toISOString());
+  }
+
+  monthName(key: string): string {
+    return monthShort(key).split(' ')[0];
+  }
+
+  yearShort(key: string): string {
+    return `’${key.slice(2, 4)}`;
+  }
+
+  /** A record reference the console can open (never a guessed route). */
+  refRoute(ref: string | null | undefined) {
+    return riRef(ref)?.route ?? null;
+  }
+
+  mandateRoute(id: number) {
+    return riRoute('mandate', id);
+  }
+
+  hasDetails(v: unknown): boolean {
+    return v !== null && v !== undefined && !(typeof v === 'object' && Object.keys(v as object).length === 0);
+  }
+
   ngOnInit(): void {
-    this.apply();
+    // The window and the registration live in the URL (`?symbols&from&to&tf&family&registration`).
+    const qp = this.route?.snapshot.queryParams ?? {};
+    const syms = readStr(qp, 'symbols');
+    if (syms) this.symbolsText.set(syms);
+    if (/^\d{4}-\d{2}$/.test(readStr(qp, 'from'))) this.fromMonth.set(readStr(qp, 'from'));
+    if (/^\d{4}-\d{2}$/.test(readStr(qp, 'to'))) this.toMonth.set(readStr(qp, 'to'));
+    if ((TIMEFRAMES as readonly string[]).includes(readStr(qp, 'tf'))) this.timeframe.set(readStr(qp, 'tf'));
+    if ((OUTCOME_FAMILIES_V1 as readonly string[]).includes(readStr(qp, 'family'))) this.family.set(readStr(qp, 'family'));
+    this.apply(false);
     // Deep link from a descriptor whose source is a trial registration: `?registration=<id>`.
-    const reg = Number(this.route?.snapshot.queryParamMap.get('registration'));
-    if (Number.isInteger(reg) && reg > 0) this.openRegistration(reg);
+    const reg = readInt(qp, 'registration');
+    if (reg) this.openRegistration(reg, false);
     if (this.activity) {
       const subs = [
         this.activity.freshnessPushes().subscribe((e) => {
@@ -673,7 +1180,7 @@ export class RiFreshnessPageComponent implements OnInit {
     return freshnessTone(state);
   }
 
-  apply(): void {
+  apply(navigate = true): void {
     const symbols = parseSymbols(this.symbolsText());
     const from = monthStartIso(this.fromMonth() ?? '');
     const to = monthStartIso(this.toMonth() ?? '', true);
@@ -684,6 +1191,14 @@ export class RiFreshnessPageComponent implements OnInit {
     if (monthKeys(from, to).length > 120)
       return this.formProblem.set('At most 120 months at a time.');
     this.formProblem.set(null);
+    if (navigate && this.router && this.route)
+      writeQuery(this.router, this.route, {
+        symbols: symbols.join(','),
+        from: this.fromMonth(),
+        to: this.toMonth(),
+        tf: this.timeframe(),
+        family: this.family(),
+      });
     this.applied.set({ symbols, from, to, timeframe: this.timeframe(), family: this.family() });
     this.closeDrill();
     this.focusRow.set(0);
@@ -693,6 +1208,7 @@ export class RiFreshnessPageComponent implements OnInit {
   }
 
   load(quiet = false): void {
+    this.refreshError.set(null);
     for (const i of this.instruments()) this.loadOne(i.symbol, quiet);
   }
 
@@ -715,11 +1231,20 @@ export class RiFreshnessPageComponent implements OnInit {
         .subscribe({
           next: (r) => {
             const s = envelopeState(r, `The freshness of ${symbol} could not be read.`);
-            if (quiet && s.status !== 'ready' && current?.state.data) return;
+            if (quiet && s.status !== 'ready' && current?.state.data) {
+              this.refreshError.set(s.message ?? `The freshness of ${symbol} could not be read.`);
+              return;
+            }
             this.setInstrument(symbol, s);
+            this.readAt.set(new Date().toISOString());
           },
           error: (e: unknown) => {
-            if (quiet && current?.state.data) return;
+            if (quiet && current?.state.data) {
+              this.refreshError.set(
+                failureState(e, `The freshness of ${symbol} could not be read.`).message ?? null,
+              );
+              return;
+            }
             this.setInstrument(
               symbol,
               failureState<FreshnessReport>(e, `The freshness of ${symbol} could not be read.`),
@@ -764,6 +1289,11 @@ export class RiFreshnessPageComponent implements OnInit {
     this.drillPage.set(Math.max(1, this.drillPage() + delta));
     this.readDrill();
   };
+
+  drillTo(page: number): void {
+    this.drillPage.set(Math.max(1, page));
+    this.readDrill();
+  }
 
   closeDrill(): void {
     this.drillSub?.unsubscribe();
@@ -810,14 +1340,16 @@ export class RiFreshnessPageComponent implements OnInit {
     return Math.max(1, Math.ceil((p.pager?.totalItemCount ?? 0) / PAGE));
   }
 
-  openRegistration(id: number): void {
+  openRegistration(id: number, navigate = true): void {
     this.regId.set(id);
-    this.lookupRegistration();
+    this.lookupRegistration(navigate);
   }
 
-  lookupRegistration(): void {
+  lookupRegistration(navigate = true): void {
     if (!this.validRegId()) return;
     const id = Number(this.regId());
+    if (navigate && this.router && this.route)
+      writeQuery(this.router, this.route, { registration: id });
     this.registration.set(LOADING);
     this.regExposure.set(IDLE);
     this.api.registration(id).subscribe({

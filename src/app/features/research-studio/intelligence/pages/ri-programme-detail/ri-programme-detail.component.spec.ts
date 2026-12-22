@@ -53,7 +53,9 @@ describe('RiProgrammeDetailPageComponent', () => {
     flushReads();
     await h.render();
     expect(h.q('ri-programme-detail')!.textContent).toContain('EURUSD H1 edge programme');
-    expect(h.q('ri-programme-watches')!.textContent).toContain('EURUSD · every 24 h');
+    // One value per column: symbols, then the period in hours.
+    expect(h.q('ri-programme-watches')!.textContent).toContain('EURUSD');
+    expect(h.q('ri-programme-watches')!.textContent).toContain('24');
     expect(h.q('ri-programme-triggers-json')!.textContent).toContain('"cadenceHours": 24');
     expect(h.q('ri-programme-state')!.textContent).toContain('Last triggered 2026-12-16 06:00 UTC');
     expect(h.q('ri-programme-detail')!.textContent).toContain('eurusd-h1');
@@ -64,6 +66,21 @@ describe('RiProgrammeDetailPageComponent', () => {
     expect(autonomy).toContain('L1 → L2');
     expect(h.el().querySelectorAll('[data-testid="ri-programme-autonomy-rows"] li').length).toBe(1);
     expect(h.q('ri-programme-pause')).toBeNull();
+    // Kit anatomy: the related-records trail names the mandate; the KPI strip reads the mandate's budget.
+    expect(h.el().querySelector('nav[aria-label="Related records"]')!.textContent).toContain('#12');
+    expect(h.q('ri-programme-kpi-trials')).not.toBeNull();
+    expect(h.q('ri-programme-rail-links')!.textContent).toContain('Mandate');
+  });
+
+  it('a quiet refresh that fails keeps the programme and says it could not refresh', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes/3', ['intel.read']);
+    flushReads();
+    await h.render();
+    (h.harness.routeDebugElement!.componentInstance as RiProgrammeDetailPageComponent).load(true);
+    flushReads(refused('db down', '-500'));
+    await h.render();
+    expect(h.q('ri-programme-detail')!.textContent).toContain('EURUSD H1 edge programme');
+    expect(h.q('ri-stale')!.textContent).toContain('db down');
   });
 
   it('triggers and investigations are served: a 404 there is an ordinary failure state', async () => {
@@ -128,6 +145,47 @@ describe('RiProgrammeDetailPageComponent', () => {
     flushReads();
     await h.render();
     expect(h.q('ri-programme-closed')).not.toBeNull();
+  });
+
+  it('pausing needs a reason and the typed word PAUSE', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes/3', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    h.q('ri-programme-pause')!.click();
+    await h.render();
+    expect(h.q('typed-confirm')).not.toBeNull();
+    typeInto(h.q('rs-reason'), 'Maintenance window');
+    await h.render();
+    const confirm = h.q('rs-reason-confirm') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    typeInto(h.q('typed-confirm'), 'PAUS');
+    await h.render();
+    expect(h.q('rs-reason-dialog')!.textContent).toContain('Type PAUSE to confirm.');
+    expect(confirm.disabled).toBe(true);
+    typeInto(h.q('typed-confirm'), 'PAUSE');
+    await h.render();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    await h.render();
+    const post = h.http.expectOne(`${RI_URL}/programmes/3/pause`);
+    expect(post.request.body).toEqual({ expectedVersion: 2, reason: 'Maintenance window' });
+    post.flush(ok(riProgramme({ status: 'Dormant', version: 3 })));
+    await h.render();
+    flushReads();
+    await h.render();
+  });
+
+  it('the close dialog starts on Cancel and shows no problem before anything is typed', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes/3', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    h.q('ri-programme-revoke')!.click();
+    await h.render();
+    expect(h.q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    // the typed-word INSTRUCTION is shown (the typed-confirm label); no PROBLEM line is, before anything is typed
+    expect(h.q('typed-confirm')).not.toBeNull();
+    expect(h.el().querySelector('[data-testid="rs-reason-dialog"] .problem')).toBeNull();
+    expect((h.q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('edits through a confirm step; a version conflict reloads', async () => {
