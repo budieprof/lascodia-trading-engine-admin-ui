@@ -1,4 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
+
+import { RkChipComponent, type RkState } from '@shared/components/research-kit';
 
 import {
   evidenceProblemText,
@@ -21,7 +24,7 @@ import { StudioUtcPipe } from '../studio-pipes';
   selector: 'app-rs-qualification-record',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StudioUtcPipe],
+  imports: [StudioUtcPipe, RouterLink, RkChipComponent],
   styleUrl: '../deploy-shared/deploy.styles.scss',
   template: `
     @if (record(); as rec) {
@@ -55,6 +58,14 @@ import { StudioUtcPipe } from '../studio-pipes';
             — “{{ rec.reason }}”
           }
         </p>
+        @if (rec.digests; as dg) {
+          <p class="muted small mono" data-testid="rs-qrec-digests">
+            digests · features
+            <span [title]="dg.featureManifest">{{ shortHash(dg.featureManifest) }}</span> · model
+            <span [title]="dg.model">{{ shortHash(dg.model) }}</span> · calibrator
+            <span [title]="dg.calibrator">{{ shortHash(dg.calibrator) }}</span>
+          </p>
+        }
         @if (isRollback(rec)) {
           <div class="banner banner--warn" role="note" data-testid="rs-rollback-record">
             <strong>Rollback</strong> — revision #{{ rec.rolledBackRevisionId ?? '?' }} was rolled
@@ -92,7 +103,7 @@ import { StudioUtcPipe } from '../studio-pipes';
                 <tr>
                   <th scope="row">{{ g.gate }}</th>
                   <td>
-                    <span [class]="'badge badge--' + g.verdict">{{ verdictWord[g.verdict] }}</span>
+                    <rk-chip size="sm" [state]="gateState(g.verdict)" />
                   </td>
                   <td>{{ g.detail }}</td>
                 </tr>
@@ -287,7 +298,10 @@ import { StudioUtcPipe } from '../studio-pipes';
               <tbody>
                 @for (s of rec.strategies; track s.strategyId) {
                   <tr>
-                    <td>#{{ s.strategyId }} {{ s.name }}</td>
+                    <td>
+                      <a [routerLink]="['/strategies', s.strategyId]">#{{ s.strategyId }}</a>
+                      {{ s.name }}
+                    </td>
                     <td>{{ s.stage }} / {{ s.status }}</td>
                     <td>
                       @if (s.latestGateEvaluation; as g) {
@@ -333,6 +347,10 @@ export class QualificationRecordComponent {
     absent: 'Missing',
   };
   readonly pct = (v: number | null | undefined) => pctText(v);
+  gateState(v: string): RkState {
+    const tone = v === 'pass' ? 'ok' : v === 'fail' ? 'bad' : v === 'info' ? 'info' : 'neutral';
+    return { tone, label: this.verdictWord[v] ?? v };
+  }
   readonly num = (v: number | null | undefined, d = 4) => numText(v, d);
   readonly shortHash = shortHash;
   readonly problemText = evidenceProblemText;

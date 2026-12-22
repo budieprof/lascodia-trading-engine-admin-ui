@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -39,6 +40,10 @@ import type {
 import { QualificationRecordComponent } from '../qualification-record/qualification-record.component';
 import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component';
 import { StudioUtcPipe } from '../studio-pipes';
+import { RkChipComponent, type RkState } from '@shared/components/research-kit';
+
+/** The evidence preview runs on its own this long after the release or phase last changed. */
+const AUTO_PREVIEW_MS = 500;
 
 /**
  * Qualify a release into a binding (`POST bindings/{id}/qualify`, `studio.release`): release, phase (Paper → shadow
@@ -46,18 +51,65 @@ import { StudioUtcPipe } from '../studio-pipes';
  * dialog — never one click. The evidence the gates would read can be previewed first (`GET bindings/{id}/evidence`).
  * The answer is Staged (switch waits for every replica), Held or Refused — a refusal arrives as `status:false` WITH the
  * record, so each failed gate is shown, not a generic error.
+ *
+ * Console redesign 2026-12-22: the dialog is wide (760 px) so its action stays visible; the release id offers this
+ * binding's known releases; the read-only evidence preview runs AUTOMATICALLY once a release id and phase are set
+ * (the button re-reads it), its gates summarised as chips with the full record collapsed below.
  */
 @Component({
   selector: 'app-rs-qualify-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StudioUtcPipe, FormsModule, ReasonDialogComponent, QualificationRecordComponent],
+  imports: [
+    StudioUtcPipe,
+    FormsModule,
+    ReasonDialogComponent,
+    QualificationRecordComponent,
+    RkChipComponent,
+  ],
   styleUrl: '../deploy-shared/deploy.styles.scss',
+  styles: [
+    `
+      :host {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        min-width: 0;
+      }
+      :host > section {
+        align-self: stretch;
+      }
+      .gates {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 6px;
+        margin: 6px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .gates li {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 12px;
+      }
+      .why {
+        font-size: 11.5px;
+        color: var(--text-secondary);
+      }
+      .grid3 {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+        gap: 8px 12px;
+      }
+    `,
+  ],
   template: `
     @if (canRelease()) {
       <button
         type="button"
-        class="btn btn-primary"
+        class="btn btn-sm btn-primary"
         [disabled]="!binding() || binding()!.isArchived"
         (click)="openDialog()"
         data-testid="rs-qualify-open"
@@ -65,9 +117,16 @@ import { StudioUtcPipe } from '../studio-pipes';
         {{ label() }}
       </button>
     } @else {
-      <span class="muted small" title="Needs studio.release"
-        >Qualifying needs the studio.release permission.</span
+      <button
+        type="button"
+        class="btn btn-sm btn-primary"
+        disabled
+        aria-describedby="rs-qualify-norel"
+        data-testid="rs-qualify-locked"
       >
+        {{ label() }}
+      </button>
+      <span class="why" id="rs-qualify-norel">Needs <code>studio.release</code>.</span>
     }
 
     <app-rs-reason-dialog
@@ -75,29 +134,36 @@ import { StudioUtcPipe } from '../studio-pipes';
       [title]="'Qualify a release into binding:' + (binding()?.alias ?? '')"
       message="The engine checks the contract, then the shadow gate (and for Live the paper gate and the platform lifecycle). A passing revision is STAGED and switches only when every replica has loaded it."
       confirmLabel="Qualify"
+      width="wide"
       [problems]="problems()"
       [busy]="busy()"
       [error]="dialogError()"
       (confirmed)="qualify($event)"
-      (cancelled)="open.set(false)"
+      (cancelled)="open.set(false); clearAuto()"
     >
-      <div class="row">
+      <div class="grid3">
         <label class="field">
           Release id
           <input
             class="input"
             inputmode="numeric"
+            list="rs-qualify-releases"
             [ngModel]="releaseText()"
-            (ngModelChange)="releaseText.set($event)"
+            (ngModelChange)="releaseText.set($event); scheduleAutoPreview()"
             data-testid="rs-qualify-release"
           />
         </label>
+        <datalist id="rs-qualify-releases">
+          @for (r of knownReleases(); track r.releaseId) {
+            <option [value]="r.releaseId">{{ r.text }}</option>
+          }
+        </datalist>
         <label class="field">
           Phase
           <select
             class="input"
             [ngModel]="phase()"
-            (ngModelChange)="phase.set($event)"
+            (ngModelChange)="phase.set($event); scheduleAutoPreview()"
             data-testid="rs-qualify-phase"
           >
             <option value="Paper">Paper (paper sessions read it)</option>
@@ -120,6 +186,9 @@ import { StudioUtcPipe } from '../studio-pipes';
       <p class="muted small">
         Binding version {{ binding()?.version }} (stale versions are refused). The switch never
         changes a strategy: it makes their model-reading evidence stale.
+        @if (knownReleases().length) {
+          Releases this binding has served: {{ knownReleaseText() }}.
+        }
       </p>
       <button
         type="button"
@@ -128,7 +197,13 @@ import { StudioUtcPipe } from '../studio-pipes';
         (click)="previewEvidence()"
         data-testid="rs-qualify-preview"
       >
-        {{ previewing() ? 'Reading evidence…' : 'Preview the gate evidence' }}
+        {{
+          previewing()
+            ? 'Reading evidence…'
+            : preview()
+              ? 'Re-read the gate evidence'
+              : 'Preview the gate evidence'
+        }}
       </button>
       @if (previewError()) {
         <p class="banner banner--error" role="alert">{{ previewError() }}</p>
@@ -157,6 +232,14 @@ import { StudioUtcPipe } from '../studio-pipes';
           @if (decisionsText(pv); as dt) {
             <p class="small" data-testid="rs-evidence-decisions">{{ dt }}</p>
           }
+          <ul class="gates" aria-label="Gates" data-testid="rs-evidence-gates">
+            @for (g of gateChips(pv); track g.gate) {
+              <li>
+                <span>{{ g.gate }}</span>
+                <rk-chip size="sm" [state]="g.state" />
+              </li>
+            }
+          </ul>
           @if (pv.problems.length) {
             <ul class="list" data-testid="rs-evidence-problems">
               @for (p of pv.problems; track $index) {
@@ -165,8 +248,8 @@ import { StudioUtcPipe } from '../studio-pipes';
             </ul>
           }
         </div>
-        <details open>
-          <summary>Evidence now (read-only)</summary>
+        <details>
+          <summary>Evidence now (read-only): the full record</summary>
           <app-rs-qualification-record [record]="previewRecord()" />
         </details>
       }
@@ -254,6 +337,25 @@ export class QualifyPanelComponent {
   } | null>(null);
 
   readonly canRelease = computed(() => this.auth.hasPermission('studio.release'));
+  /** Releases this binding's revisions carry (newest first): offered in the release field, typed ids stay possible. */
+  readonly knownReleases = computed(() => {
+    const seen = new Map<number, string>();
+    const revs = [...(this.binding()?.revisions ?? [])].sort((a, b) => b.id - a.id);
+    for (const r of revs)
+      if (!seen.has(r.releaseId))
+        seen.set(
+          r.releaseId,
+          `${r.phase} rev ${r.revisionNumber} · trial #${r.trialId} · ${r.status}`,
+        );
+    return [...seen].map(([releaseId, text]) => ({ releaseId, text }));
+  });
+  readonly knownReleaseText = computed(() =>
+    this.knownReleases()
+      .map((r) => `#${r.releaseId} (${r.text})`)
+      .join(', '),
+  );
+  private autoTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastPreviewKey: string | null = null;
   readonly releaseOk = computed(() => positiveInt(this.releaseText()));
   readonly problems = computed(() =>
     this.releaseOk() ? [] : ['Enter the release id to qualify.'],
@@ -268,12 +370,60 @@ export class QualifyPanelComponent {
   };
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.clearAuto());
     effect(() => {
       const id = this.releaseId();
       untracked(() => {
         if (id != null) this.releaseText.set(String(id));
       });
     });
+  }
+
+  /** Runs the read-only preview on its own once the release id and phase have settled (dialog open only). */
+  scheduleAutoPreview(): void {
+    this.clearAuto();
+    if (!this.open()) return;
+    this.autoTimer = setTimeout(() => {
+      this.autoTimer = null;
+      if (!this.open() || !this.releaseOk() || this.previewing()) return;
+      if (this.lastPreviewKey === this.previewKey()) return;
+      this.previewEvidence();
+    }, AUTO_PREVIEW_MS);
+  }
+
+  clearAuto(): void {
+    if (this.autoTimer) clearTimeout(this.autoTimer);
+    this.autoTimer = null;
+  }
+
+  private previewKey(): string {
+    return `${Number(this.releaseText())}:${this.phase()}`;
+  }
+
+  /** The gates in the order the engine checks them; contract and lifecycle run only on qualify. */
+  gateChips(pv: BindingEvidencePreview): { gate: string; state: RkState }[] {
+    const verdict = (v: string | undefined | null): RkState =>
+      v === 'Pass'
+        ? { tone: 'ok', label: 'would pass' }
+        : v
+          ? { tone: 'bad', label: `would refuse (${v})` }
+          : { tone: 'neutral', label: 'not reported' };
+    const later: RkState = { tone: 'neutral', label: 'checked on qualify' };
+    return [
+      { gate: 'Contract', state: later },
+      { gate: 'Shadow', state: verdict(pv.shadow?.verdict) },
+      {
+        gate: 'Paper',
+        state:
+          pv.phase === 'Live'
+            ? verdict(pv.paper?.verdict)
+            : { tone: 'neutral', label: 'not a gate for Paper' },
+      },
+      {
+        gate: 'Lifecycle',
+        state: pv.phase === 'Live' ? later : { tone: 'neutral', label: 'Live only' },
+      },
+    ];
   }
 
   toneOf(o: string): string {
@@ -290,14 +440,18 @@ export class QualifyPanelComponent {
     this.dialogError.set(null);
     this.preview.set(null);
     this.previewError.set(null);
+    this.lastPreviewKey = null;
     if (!this.releaseText() && this.releaseId() != null)
       this.releaseText.set(String(this.releaseId()));
     this.open.set(true);
+    if (this.releaseOk()) this.scheduleAutoPreview();
   }
 
   previewEvidence(): void {
     const b = this.binding();
     if (!b || !this.releaseOk()) return;
+    this.clearAuto();
+    this.lastPreviewKey = this.previewKey();
     this.previewing.set(true);
     this.previewError.set(null);
     const releaseId = Number(this.releaseText());

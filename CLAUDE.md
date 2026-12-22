@@ -505,6 +505,17 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   carry their own `coverage` (null/null per timeframe = nothing stored; "none stored" only then) in the engine's order.
   `:id` is a route MATCHER (positive integer only); anything else under `/research-studio` is the Studio not-found page
   (no engine call). `rs-ops.scss` rows let items shrink (a select with a long option made a 939 px row at 720 px).
+  **Console redesign 2026-12-22 (research kit, `feat/ux-studio-other`).** Bindings, governance, ops, usability and the
+  not-found page use `rk-page-shell` (one as-of per KPI strip, UTC everywhere, `app-refresh-button`). Bindings: a row
+  opens the detail BESIDE a narrowed list at ≥ 1180 px and as the whole page below (`?binding=` kept); the detail leads
+  with the Paper / Live phase cards (`rs-binding-phase-<phase>`, rollback on the card), then one merged history
+  (`rk-timeline`; the per-phase tables `rs-binding-revisions-<phase>` behind the **Table** toggle
+  `rs-binding-history-table`), model health, contract, replicas, decision records (row → `rs-score-record`). View
+  helpers in `model/binding-view.ts`. Typed words: roll back LIVE `ROLLBACK`, confirm a quarantine `CONFIRM`, pause
+  admissions / batch `PAUSE`, revoke all notebooks `REVOKE` (all via `app-rs-reason-dialog`'s opt-in `word`, focus on
+  Cancel via `initialFocus="cancel"`); End session confirms. The qualify dialog is `width="wide"` and previews the
+  evidence on its own. Governance and Usability are in the sidebar; strategy detail lists its bindings
+  (`components/strategy-bindings-link`).
 
 - **Research Studio roadmap S1 (engine feat/ri incl. feat/studio deba1d30f; `docs/claude/research-studio.md` "Roadmap
   S1–S3").** History tab "What this change affects" (`components/change-impact`, `GET studies/{id}/impact`, studio.read): a

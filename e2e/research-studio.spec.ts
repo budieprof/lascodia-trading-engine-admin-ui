@@ -1662,6 +1662,8 @@ test('W6 bindings: create, a refused qualification shows its gates, rollback thr
   await expect(page.getByTestId('rs-qualification-gates')).toContainText(/Shadow/i);
   await page.getByTestId('rs-rollback-live').click();
   await page.getByTestId('rs-reason').fill('Incident 42: bad feed');
+  // Rolling back LIVE also takes the typed word.
+  await page.getByTestId('typed-confirm').fill('ROLLBACK');
   await page.getByTestId('rs-reason-confirm').click();
   await expect.poll(() => engine.calls.some((c) => c.path === '/bindings/61/rollback')).toBe(true);
   expect(engine.calls.find((c) => c.path === '/bindings/61/rollback')?.body).toMatchObject({
@@ -2556,6 +2558,8 @@ test('W11c realtime: a binding revision push re-reads that binding (no polling);
   });
   await expect.poll(reads).toBe(before + 1);
   await expect(page.getByTestId('rs-binding-staged')).toHaveCount(0);
+  // The history leads with the timeline; its Table view keeps the per-phase revision tables.
+  await page.getByTestId('rs-binding-history-table').click();
   await expect(page.getByTestId('rs-binding-revisions-Paper')).toContainText('Active');
 
   // A replica report for this binding is a tickle too.
