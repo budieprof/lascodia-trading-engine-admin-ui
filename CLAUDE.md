@@ -703,6 +703,15 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   linked to RI-10 stops; SX-5 divergence and route linked) and rehabilitations with every eligibility check. Proposing
   (`POST rehabilitations`, typed PROPOSE) creates a NEW Draft + Paused candidate and never reactivates; a `-11` refusal
   carries its checks. Realtime `smxStrategyActivity` (`strategy.*`). E2E `e2e/strategy-dossier.spec.ts`.
+- **SMX SX-6 cross-capability investigations (engine `StrategyInvestigationController`, feat/ri 9326a5566;
+  `docs/claude/smx.md` "SX-6").** `features/strategy-intelligence/investigations/` (`/strategy-intelligence/investigations/*`,
+  route `smx.read`; Ask `smx.manage`). List (strategy / cause / state / as-of) and detail: the cause (SX-4's situation, never
+  the question), the required evidence present / missing (incomplete = no action), the actions with their outcome within
+  authority and the keyed effects, the Director's ranked next budget, the justification of a changed conclusion, the
+  Critic's check and the recommendation. The stitched timeline (`components/ci-timeline`, per investigation and per
+  strategy) lists every area with its count and the engine's `withheld` as "hidden from you or does not exist". Ask =
+  `POST investigations` (strategy + question only, typed INVESTIGATE). Realtime `smxStrategyActivity`
+  (`strategy.investigation*`, `strategy.rehabilitationDrafted`). Linked from the dossier. E2E `e2e/cross-investigations.spec.ts`.
 - **SMX SX-5 Execution Intelligence (engine `ExecutionIntelligenceController`, feat/sx5 51ada99af; `docs/claude/smx.md`
   "SX-5").** `features/strategy-intelligence/execution/` (`/strategy-intelligence/execution/*`, route `smx.read`; "Run the
   pass now" `POST admin/analyse` is `smx.admin`, typed ANALYSE, `-11` while off). Chains per order (six stages, each with

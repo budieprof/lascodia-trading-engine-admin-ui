@@ -7,6 +7,7 @@ import { NAV_GROUPS } from '../../layout/sidebar/nav-items';
 import { EXECUTION_INTELLIGENCE_ROUTES } from './execution/execution.routes';
 import { FEATURE_CATALOGUE_ROUTES } from './features/features.routes';
 import { STRATEGY_DOSSIER_ROUTES } from './dossier/dossier.routes';
+import { CROSS_INVESTIGATION_ROUTES } from './investigations/investigations.routes';
 
 /** SX-3 feature catalogue and SX-5 execution intelligence: routes, permissions, sidebar entries and hub methods. */
 const who = (keys: readonly string[]): AccessSubject => ({
@@ -53,6 +54,22 @@ describe('SX-3 / SX-5 access', () => {
     );
     expect(REALTIME_EVENTS as readonly string[]).toContain('smxStrategyActivity');
     expect(STRATEGY_DOSSIER_ROUTES[0].children?.length).toBeGreaterThan(0);
+  });
+
+  it('SX-6: investigations are smx.read, asking needs smx.manage, the sidebar offers them', () => {
+    expect(canSee('/strategy-intelligence/investigations/12', who(['smx.read']))).toBe(true);
+    expect(canSee('/strategy-intelligence/investigations/strategies/42', who(['smx.read']))).toBe(
+      true,
+    );
+    expect(canSee('/strategy-intelligence/investigations/ask', who(['smx.read']))).toBe(false);
+    expect(
+      canSee('/strategy-intelligence/investigations/ask', who(['smx.read', 'smx.manage'])),
+    ).toBe(true);
+    const items = NAV_GROUPS.flatMap((g) => g.items);
+    expect(items.find((i) => i.route === '/strategy-intelligence/investigations')?.label).toBe(
+      'Strategy investigations',
+    );
+    expect(CROSS_INVESTIGATION_ROUTES[0].children?.length).toBeGreaterThan(0);
   });
 
   it('the sidebar offers both areas', () => {

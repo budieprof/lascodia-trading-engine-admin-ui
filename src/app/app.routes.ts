@@ -428,6 +428,17 @@ export const routes: Routes = [
           ),
       },
       {
+        // SMX SX-6 cross-capability investigations (engine feat/ri 9326a5566): cause, evidence, actions within authority,
+        // the Critic's check and the stitched timeline (smx.read; asking smx.manage).
+        path: 'strategy-intelligence/investigations',
+        canActivate: [canAccessPath('strategy-intelligence/investigations')],
+        data: { breadcrumb: 'Strategy investigations' },
+        loadChildren: () =>
+          import('@features/strategy-intelligence/investigations/investigations.routes').then(
+            (m) => m.CROSS_INVESTIGATION_ROUTES,
+          ),
+      },
+      {
         // SMX SX-4 strategy dossier (engine feat/ri 548e89e6d): admission records, retirement reviews, negative knowledge,
         // reopen triggers and rehabilitations (smx.read; proposing a rehabilitation — a NEW paused draft — smx.manage).
         path: 'strategy-intelligence/dossier',

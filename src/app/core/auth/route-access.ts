@@ -167,6 +167,9 @@ export const ROUTE_ACCESS = {
   // SMX SX-4 strategy dossier: GET strategy-intelligence/dossier/* (smx.read); proposing a rehabilitation is smx.manage.
   'strategy-intelligence/dossier': rule(P.SmxRead),
   'strategy-intelligence/dossier/rehabilitations/propose': rule(P.SmxManage),
+  // SMX SX-6 cross-capability investigations: GET strategy-intelligence/investigations/* (smx.read); asking is smx.manage.
+  'strategy-intelligence/investigations': rule(P.SmxRead),
+  'strategy-intelligence/investigations/ask': rule(P.SmxManage),
   'pine-screener': rule(P.AccessAnalyst),
   'strategy-ensemble': rule(P.StrategiesRead),
   'strategy-portfolio': rule(P.AccessOperator),

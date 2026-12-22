@@ -1,0 +1,183 @@
+import { type Page, expect, test } from '@playwright/test';
+
+import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
+import { signIn } from './support/console-session';
+import { CI_AREA, ciSent, mockInvestigationEngine } from './support/cross-investigations-engine';
+import { mockDossierEngine } from './support/strategy-dossier-engine';
+
+/**
+ * SMX SX-6 cross-capability investigations end to end against a mocked engine: the list with its filters, one
+ * investigation (cause, required evidence present / missing, actions within authority and their effects, the next budget,
+ * the justification of a changed conclusion, the Critic's check), the stitched timeline per investigation and per strategy
+ * (Studio, memory, Designer, Critic, portfolio, risk, execution, market — hidden items read as missing), the smx.manage
+ * question typed INVESTIGATE with the engine's refusals, the links from the strategy dossier; axe, keyboard and 200 % zoom.
+ * Under load each navigation waits for `commit` and then the page's main landmark.
+ */
+async function go(page: Page, url: string): Promise<void> {
+  await page.goto(url, { waitUntil: 'commit' });
+  await expect(page.locator('main#main-content')).toBeVisible({ timeout: 30_000 });
+}
+const open = (page: Page, path: string) => go(page, `${CI_AREA}${path}`);
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
+
+test('list → one investigation: cause, evidence, actions within authority, budget, justification, Critic, timeline', async ({
+  page,
+}) => {
+  const engine = await mockInvestigationEngine(page);
+  await open(page, '');
+  await expect(page.getByTestId('ci-l-row-71')).toContainText('Only execution costs changed');
+  await expect(page.getByTestId('ci-l-row-72')).toContainText('incomplete');
+  await page.getByTestId('ci-l-cause').selectOption('ExecutionCostOnly');
+  await page.getByTestId('ci-l-apply').click();
+  await expect
+    .poll(() =>
+      ciSent(engine, 'GET', '/investigations/list').some(
+        (c) => c.query.get('cause') === 'ExecutionCostOnly',
+      ),
+    )
+    .toBe(true);
+  await page.getByTestId('ci-l-row-71').getByRole('link', { name: '#71' }).click();
+  await expect(page).toHaveURL(/\/strategy-intelligence\/investigations\/71$/);
+  await expect(page.getByTestId('ci-d-ev-execution-divergence')).toContainText('present');
+  await expect(page.getByTestId('ci-d-action-0')).toContainText('applied');
+  await expect(page.getByTestId('ci-d-budget-selected')).toContainText('cost-assumption-update');
+  await expect(page.getByTestId('ci-d-justified')).toContainText('change justified');
+  await expect(page.getByTestId('ci-d-verdict')).toContainText('agrees');
+  await expect(page.getByTestId('ci-tl-withheld')).toContainText(
+    'hidden from you or does not exist',
+  );
+  await page.getByTestId('ci-tl-area-execution').click();
+  await expect(page.getByTestId('ci-tl-entries').locator('tbody tr')).toHaveCount(1);
+});
+
+test('an incomplete case takes no action; a hidden investigation reads hidden or missing', async ({
+  page,
+}) => {
+  await mockInvestigationEngine(page);
+  await open(page, '/72');
+  await expect(page.getByTestId('ci-d-incomplete')).toContainText('no downstream action');
+  await expect(page.getByTestId('ci-d-ev-mechanism-failures')).toContainText('missing');
+  await expect(page.getByTestId('ci-d-verdict')).toContainText('blocked');
+  await open(page, '/99');
+  await expect(
+    page.getByText('This investigation is hidden from you or does not exist.'),
+  ).toBeVisible();
+  await open(page, '/strategies/1208');
+  await expect(page.getByText('This strategy is hidden from you or does not exist.')).toBeVisible();
+});
+
+test('smx.manage asks a question typed INVESTIGATE; the stored decision answers the same inputs; refusals in the engine words', async ({
+  page,
+}) => {
+  const engine = await mockInvestigationEngine(page);
+  await open(page, '/ask?strategyId=1209');
+  await page.getByTestId('ci-a-question').fill('Why has it weakened since November?');
+  await page.getByTestId('ci-a-review').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('never touches an order');
+  const ask = dialog.getByRole('button', { name: 'Ask' });
+  await expect(ask).toBeDisabled();
+  await dialog.getByTestId('typed-confirm').fill('INVESTIGATE');
+  await ask.click();
+  await expect(page.getByTestId('ci-a-notice')).toContainText('ExecutionCostOnly: ActionsApplied');
+  await expect(page.getByTestId('ci-a-open')).toHaveAttribute(
+    'href',
+    '/strategy-intelligence/investigations/73',
+  );
+  const body = ciSent(engine, 'POST', '/investigations')[0].body as Record<string, unknown>;
+  expect(Object.keys(body).sort()).toEqual(['idempotencyKey', 'question', 'strategyId']);
+
+  await page.getByTestId('ci-a-question').fill('Why has it weakened, again, since November?');
+  await page.getByTestId('ci-a-review').click();
+  await dialog.getByTestId('typed-confirm').fill('INVESTIGATE');
+  await dialog.getByRole('button', { name: 'Ask' }).click();
+  await expect(page.getByTestId('ci-a-notice')).toContainText('the stored decision answers');
+
+  await page.getByTestId('ci-a-strategy').fill('1208');
+  await page.getByTestId('ci-a-question').fill('Why has the twin weakened since November?');
+  await page.getByTestId('ci-a-review').click();
+  await dialog.getByTestId('typed-confirm').fill('INVESTIGATE');
+  await dialog.getByRole('button', { name: 'Ask' }).click();
+  await expect(page.getByTestId('ci-a-notice')).toContainText('hidden from you or does not exist');
+});
+
+test('without smx.manage there is no Ask tab and the ask route is refused', async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await signIn(page, ['smx.manage']);
+  await mockInvestigationEngine(page);
+  await open(page, '');
+  await expect(page.getByTestId('ci-tab-ask')).toHaveCount(0);
+  await page.goto(`${CI_AREA}/ask`);
+  await expect(
+    page.getByRole('heading', { name: 'You do not have access to this page' }),
+  ).toBeVisible();
+});
+
+test('the strategy dossier links to its investigations, the stitched timeline and the question', async ({
+  page,
+}) => {
+  await mockDossierEngine(page);
+  await mockInvestigationEngine(page);
+  await go(page, '/strategy-intelligence/dossier/strategies/42');
+  await expect(page.getByTestId('sd-d-investigations')).toHaveAttribute(
+    'href',
+    '/strategy-intelligence/investigations?strategyId=42',
+  );
+  await expect(page.getByTestId('sd-d-stitched')).toHaveAttribute(
+    'href',
+    '/strategy-intelligence/investigations/strategies/42',
+  );
+  await expect(page.getByTestId('sd-d-ask')).toHaveAttribute(
+    'href',
+    '/strategy-intelligence/investigations/ask?strategyId=42',
+  );
+  await expect(page.getByTestId('sd-d-timeline-stitched')).toBeVisible();
+});
+
+const VIEWS = ['', '/71', '/72', '/strategies/1209', '/ask?strategyId=1209'];
+
+test('every SX-6 view: no WCAG 2.1 AA violations', async ({ page }) => {
+  test.setTimeout(180_000);
+  await mockInvestigationEngine(page);
+  for (const v of VIEWS) {
+    await open(page, v);
+    await page.waitForLoadState('networkidle');
+    const violations = await axeViolations(page);
+    expect(violations, `${v}: ${JSON.stringify(violations, null, 1)}`).toEqual([]);
+  }
+});
+
+test('every SX-6 view at 200% zoom: no horizontal scroll; tabs and area filters work by keyboard with a focus ring', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const context = await browser.newContext(VIEWPORTS.zoom200);
+  const page = await context.newPage();
+  await signIn(page);
+  await mockInvestigationEngine(page);
+  for (const v of VIEWS) {
+    await open(page, v);
+    await page.waitForLoadState('networkidle');
+    expect(await pageOverflow(page), `${v} scrolls sideways at 200%`).toBeLessThanOrEqual(0);
+  }
+  await open(page, '');
+  const tab = page.getByTestId('ci-tab-timeline');
+  await tab.focus();
+  const ring = await tab.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none';
+  });
+  expect(ring, 'timeline tab focus ring').toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/strategy-intelligence\/investigations\/strategies$/);
+  await open(page, '/strategies/1209');
+  const area = page.getByTestId('ci-tl-area-market');
+  await area.focus();
+  await page.keyboard.press('Enter');
+  await expect(area).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('ci-tl-entries').locator('tbody tr')).toHaveCount(1);
+  await context.close();
+});

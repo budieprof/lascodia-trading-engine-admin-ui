@@ -129,6 +129,28 @@ import type { StrategyDossier } from '../../types/dossier.types';
               >: {{ of.premise }}
             </dd>
           }
+          <dt>Cross-capability (SX-6)</dt>
+          <dd class="row" data-testid="sd-d-sx6">
+            <a
+              [routerLink]="['/strategy-intelligence/investigations']"
+              [queryParams]="{ strategyId: d.strategyId }"
+              data-testid="sd-d-investigations"
+              >Investigations of this strategy</a
+            >
+            <a
+              [routerLink]="['/strategy-intelligence/investigations/strategies', d.strategyId]"
+              data-testid="sd-d-stitched"
+              >Timeline across every capability</a
+            >
+            @if (canManage) {
+              <a
+                [routerLink]="['/strategy-intelligence/investigations/ask']"
+                [queryParams]="{ strategyId: d.strategyId }"
+                data-testid="sd-d-ask"
+                >Ask why it weakened…</a
+              >
+            }
+          </dd>
         </dl>
       </section>
 
@@ -192,6 +214,15 @@ import type { StrategyDossier } from '../../types/dossier.types';
 
       <section class="panel" aria-labelledby="sd-d-t-h">
         <h3 id="sd-d-t-h">Timeline</h3>
+        <p class="small">
+          The dossier's own records. For Studio, memory, Designer, Critic, portfolio, risk,
+          execution and market in one place:
+          <a
+            [routerLink]="['/strategy-intelligence/investigations/strategies', d.strategyId]"
+            data-testid="sd-d-timeline-stitched"
+            >the stitched timeline</a
+          >.
+        </p>
         <ol class="plain" data-testid="sd-d-timeline">
           @for (t of d.timeline; track t.kind + t.id + t.atUtc) {
             <li>
