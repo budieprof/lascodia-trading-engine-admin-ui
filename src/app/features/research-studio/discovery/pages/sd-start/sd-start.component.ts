@@ -42,6 +42,7 @@ import {
   commissionProblems,
   historyBudget,
   outcomeState,
+  switchOffReason,
   type CommissionForm,
   type HistoryBudget,
 } from '../../model/sd-logic';
@@ -50,11 +51,12 @@ import { SdApiService } from '../../services/sd-api.service';
 import { SdContextService } from '../../services/sd-context.service';
 import type {
   CampaignCommissionResult,
-  CampaignView,
+  CampaignSummary,
+  CommissionableStartingPoint,
   ComputeAllowance,
-  DiscoverySettings,
   DiscoveryStartingPoint,
   DiscoverySwitch,
+  UpdateDiscoverySettings,
 } from '../../types/sd.types';
 
 interface StartingPointSpec {
@@ -93,7 +95,7 @@ const STARTING_POINTS: StartingPointSpec[] = [
       'A shortfall measured by Portfolio Intelligence, a capital limit and the alternative uses of that capital.',
     returns:
       'Add, replace, reduce, keep or defer — with the evidence returned to the originating question.',
-    needs: 'Question, design record, mandate, the PI commission',
+    needs: 'Commissioned by Portfolio Intelligence from a measured shortfall — not from here',
   },
 ];
 
@@ -125,7 +127,11 @@ const SELECT_EXAMPLE = JSON.stringify(
   2,
 );
 
-function spaceSkeleton(sp: DiscoveryStartingPoint): string {
+/**
+ * An sd-space/1 skeleton with every member the engine's parser requires. The fixed values are the parser's only accepted
+ * ones (`folds.scheme`, `seedSchedule`); every number is left null for the person to choose — the preflight names them.
+ */
+function spaceSkeleton(sp: CommissionableStartingPoint): string {
   return JSON.stringify(
     {
       schema: 'sd-space/1',
@@ -137,13 +143,25 @@ function spaceSkeleton(sp: DiscoveryStartingPoint): string {
       locks: [],
       allowed: {},
       methods: [
-        'BaselineParent',
         'BaselineSimpleRule',
         'BaselineMatchedRandom',
         'RandomStructure',
         'Evolutionary',
         'Crossover',
       ],
+      caps: {
+        maxAttempts: null,
+        maxPerFamily: null,
+        maxFamilies: null,
+        maxChallenges: null,
+        maxFinalists: null,
+        maxComputeSeconds: null,
+        maxElapsedHours: null,
+        controlShare: null,
+        unrelatedShare: null,
+      },
+      folds: { scheme: 'time-ordered', count: null, embargoPct: null },
+      seedSchedule: { algorithm: 'splitmix64', root: 'sha256(designSpaceHash)' },
     },
     null,
     2,
@@ -237,23 +255,38 @@ function spaceSkeleton(sp: DiscoveryStartingPoint): string {
               <p class="lbl">It returns</p>
               <p class="m0">{{ sp.returns }}</p>
               <p class="cell-sub">Needs: {{ sp.needs }}</p>
-              @if (sp.key === 'PortfolioNeed' && !capOn('portfolioCommissioningEnabled')) {
-                <p class="cell-sub">
-                  Portfolio commissioning is switched off: Portfolio Intelligence cannot start one
-                  on its own.
+              @if (sp.key === 'PortfolioNeed') {
+                <p class="cell-sub" data-testid="sd-start-pi-note">
+                  Portfolio Intelligence commissions this one when it measures a shortfall; the
+                  engine refuses it from this form.
+                  @if (!capOn('portfolioCommissioningEnabled')) {
+                    Portfolio commissioning is switched off, so it cannot start one now.
+                  }
                 </p>
+                <div class="toolbar">
+                  <a
+                    class="btn btn-sm"
+                    routerLink="/portfolio-intelligence/observations"
+                    data-testid="sd-start-open-PortfolioNeed"
+                    >Portfolio Intelligence observations</a
+                  >
+                  <a class="btn btn-sm" routerLink="/portfolio-intelligence/commissions"
+                    >Its commissions</a
+                  >
+                </div>
+              } @else {
+                <div class="toolbar">
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    [disabled]="!commissionAllowed()"
+                    [attr.data-testid]="'sd-start-open-' + sp.key"
+                    (click)="openForm(sp.key)"
+                  >
+                    Commission a campaign
+                  </button>
+                </div>
               }
-              <div class="toolbar">
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  [disabled]="!commissionAllowed()"
-                  [attr.data-testid]="'sd-start-open-' + sp.key"
-                  (click)="openForm(sp.key)"
-                >
-                  Commission a campaign
-                </button>
-              </div>
             </div>
           }
         </div>
@@ -299,19 +332,9 @@ function spaceSkeleton(sp: DiscoveryStartingPoint): string {
                   data-testid="sd-c-parent"
               /></label>
             }
-            @if (f.startingPoint === 'PortfolioNeed') {
-              <label
-                >Portfolio commission id<input
-                  class="input"
-                  inputmode="numeric"
-                  [(ngModel)]="f.portfolioCommissionId"
-                  (ngModelChange)="touch()"
-                  data-testid="sd-c-commission"
-              /></label>
-            }
             <label class="wide"
               >Allowed design space (sd-space/1 — frozen and hashed at commission; a space may
-              tighten the catalogue ceilings, never loosen them)
+              tighten the catalogue ceilings, never loosen them; fill in every null)
               <textarea
                 class="input"
                 [(ngModel)]="f.designSpaceJson"
@@ -551,7 +574,7 @@ function spaceSkeleton(sp: DiscoveryStartingPoint): string {
           } @else {
             <rk-state
               status="empty"
-              emptyText="No instrument yet: the campaigns' markets appear here, or add one above."
+              emptyText="No instrument yet: add one above (the campaign list carries no market to seed it)."
             />
           }
         </rk-section>
@@ -575,9 +598,11 @@ function spaceSkeleton(sp: DiscoveryStartingPoint): string {
                 <thead>
                   <tr>
                     <th scope="col">Switch</th>
-                    <th scope="col">State</th>
+                    <th scope="col">Organisation</th>
+                    <th scope="col">Platform</th>
+                    <th scope="col">Effective</th>
                     <th scope="col">What it gates</th>
-                    <th scope="col">Configuration key</th>
+                    <th scope="col">Configuration keys</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -607,27 +632,74 @@ function spaceSkeleton(sp: DiscoveryStartingPoint): string {
                           />
                         }
                       </td>
+                      <td>
+                        <rk-chip
+                          [tone]="s.platform[w.key] ? 'ok' : 'neutral'"
+                          [label]="s.platform[w.key] ? 'On' : 'Off'"
+                          size="sm"
+                        />
+                      </td>
+                      <td [attr.data-testid]="'sd-switch-effective-' + w.key">
+                        <rk-chip
+                          [tone]="s.effective[w.key] ? 'ok' : 'neutral'"
+                          [label]="s.effective[w.key] ? 'On' : 'Off'"
+                          size="sm"
+                        />
+                        @if (offWhy(w); as why) {
+                          <div class="cell-sub">{{ why }}</div>
+                        }
+                      </td>
                       <td class="wrap">{{ w.gates }}</td>
                       <td>
                         <code>{{ w.config }}</code>
+                        <div class="cell-sub">
+                          <code>{{ w.platformConfig }}</code>
+                        </div>
                       </td>
                     </tr>
                   }
+                  <tr data-testid="sd-switch-paused">
+                    <th scope="row">Organisation pause</th>
+                    <td>
+                      <rk-chip
+                        [tone]="s.organisationPaused ? 'bad' : 'neutral'"
+                        [label]="s.organisationPaused ? 'Paused' : 'Not paused'"
+                        size="sm"
+                      />
+                    </td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td class="wrap">
+                      Incident control: no campaign starts and no new evaluation begins while it is
+                      on (read only here).
+                    </td>
+                    <td><code>StrategyDiscovery:Paused</code></td>
+                  </tr>
+                  <tr data-testid="sd-switch-worker">
+                    <th scope="row">Campaign worker (platform)</th>
+                    <td>—</td>
+                    <td>
+                      <rk-chip
+                        [tone]="s.workerEnabled ? 'ok' : 'neutral'"
+                        [label]="s.workerEnabled ? 'On' : 'Off'"
+                        size="sm"
+                      />
+                    </td>
+                    <td>—</td>
+                    <td class="wrap">The stage runner that advances campaigns (read only).</td>
+                    <td><code>StrategyDiscoveryWorkerOptions:Enabled</code></td>
+                  </tr>
                   <tr data-testid="sd-switch-capture">
                     <th scope="row">Exposure capture (Research Intelligence)</th>
+                    <td>—</td>
                     <td>
-                      @if (
-                        s.exposureCaptureEnabled === null || s.exposureCaptureEnabled === undefined
-                      ) {
-                        <rk-chip tone="neutral" label="Not sent" size="sm" />
-                      } @else {
-                        <rk-chip
-                          [tone]="s.exposureCaptureEnabled ? 'ok' : 'warn'"
-                          [label]="s.exposureCaptureEnabled ? 'On' : 'Off'"
-                          size="sm"
-                        />
-                      }
+                      <rk-chip
+                        [tone]="s.exposureCaptureEnabled ? 'ok' : 'warn'"
+                        [label]="s.exposureCaptureEnabled ? 'On' : 'Off'"
+                        size="sm"
+                      />
                     </td>
+                    <td>—</td>
                     <td class="wrap">
                       Confirm once fails closed while it is off — no history is spent unledgered
                       (read only here).
@@ -638,20 +710,38 @@ function spaceSkeleton(sp: DiscoveryStartingPoint): string {
               </table>
             </div>
             @if (ctx.canAdmin()) {
+              <div style="padding: 8px 14px 0">
+                <label class="small" style="display: block"
+                  >Reason for the change (recorded in the audit log; required)
+                  <textarea
+                    class="input"
+                    rows="2"
+                    maxlength="500"
+                    [ngModel]="switchReason()"
+                    (ngModelChange)="switchReason.set($event)"
+                    [attr.aria-invalid]="reasonTouched() && !!reasonProblem()"
+                    data-testid="sd-switch-reason"
+                  ></textarea>
+                </label>
+                @if (reasonTouched() && reasonProblem(); as rp) {
+                  <p class="side tone-bad" data-testid="sd-switch-reason-problem">{{ rp }}</p>
+                }
+              </div>
               <div class="toolbar" style="padding: 8px 14px 12px">
                 <rk-confirm-action
                   label="Save switches"
                   title="Change the strategy discovery switches?"
-                  summary="The organisation's switch overlay is replaced with the states shown."
+                  summary="Only the organisation's switches named below change, with your reason in the audit log."
                   [changes]="switchChanges()"
                   [unchanged]="[
+                    'The platform switches (deployment configuration) are not changed; an organisation switch never turns on what the platform has off.',
                     'Running evaluations finish; a switched-off capability starts nothing new.',
-                    'Exposure capture is not changed here.',
+                    'Exposure capture and the organisation pause are not changed here.',
                   ]"
                   undo="Switch them back the same way."
                   word="CHANGE"
                   variant="primary"
-                  [disabled]="!switchChanges().length"
+                  [disabled]="!switchChanges().length || !!reasonProblem()"
                   [busy]="savingSwitches()"
                   busyLabel="Saving…"
                   testId="sd-switch-save"
@@ -662,12 +752,10 @@ function spaceSkeleton(sp: DiscoveryStartingPoint): string {
                 }
               </div>
             }
-            @if (s.updatedAtUtc) {
-              <p class="side" style="padding: 0 14px 10px">
-                Last changed {{ stamp(s.updatedAtUtc)
-                }}{{ s.updatedBy ? ' by ' + s.updatedBy : '' }}
-              </p>
-            }
+            <p class="side" style="padding: 0 14px 10px">
+              Read {{ stamp(ctx.readAt()) }}. The engine sends no "last changed" here; changes are
+              in the audit log.
+            </p>
           } @else {
             <div style="padding: 10px 14px">
               <rk-state [panel]="ctx.settingsState()" (retry)="ctx.load()" />
@@ -714,7 +802,7 @@ export class SdStartPageComponent implements OnInit {
   readonly historyMonths = HISTORY_MONTHS;
 
   readonly allowance = signal<PanelState<ComputeAllowance>>(LOADING);
-  readonly campaigns = signal<PanelState<CampaignView[]>>(IDLE);
+  readonly campaigns = signal<PanelState<CampaignSummary[]>>(IDLE);
   readonly instruments = signal<string[]>([]);
   readonly budgetStates = signal<Record<string, PanelState<HistoryBudget>>>({});
   newSymbol = '';
@@ -728,6 +816,14 @@ export class SdStartPageComponent implements OnInit {
   readonly sendError = signal<string | null>(null);
 
   readonly draft = signal<Partial<Record<DiscoverySwitch, boolean>>>({});
+  readonly switchReason = signal('');
+  readonly reasonTouched = computed(() => this.switchReason().length > 0);
+  readonly reasonProblem = computed(() => {
+    const r = this.switchReason().trim();
+    if (!r) return 'A reason is required.';
+    if (r.length > 500) return 'At most 500 characters.';
+    return null;
+  });
   readonly savingSwitches = signal(false);
   readonly switchMessage = signal<string | null>(null);
 
@@ -751,14 +847,14 @@ export class SdStartPageComponent implements OnInit {
   });
   readonly onCount = computed(() => {
     const s = this.ctx.settings();
-    return s ? SWITCHES.filter((w) => s[w.key]).length : 0;
+    return s ? SWITCHES.filter((w) => s.effective[w.key]).length : 0;
   });
 
   readonly commissionBlock = computed<string | null>(() => {
     if (!this.ctx.canCampaign())
       return 'Commissioning needs the permission sd.campaign — ask an organisation administrator.';
     if (!capabilityOn(this.ctx.settings(), 'campaignsEnabled'))
-      return 'Campaigns are switched off (StrategyDiscoveryOptions:Enabled and :CampaignsEnabled must both be on).';
+      return 'Campaigns are not effective: the platform options and the organisation switches StrategyDiscovery:Enabled and :CampaignsEnabled must all be on, and the organisation not paused.';
     return null;
   });
   readonly commissionAllowed = computed(() => this.commissionBlock() === null);
@@ -781,7 +877,7 @@ export class SdStartPageComponent implements OnInit {
       {
         label: 'Switches on',
         value: this.ctx.settings() ? this.onCount() : null,
-        caption: `of ${SWITCHES.length} · everything ships off`,
+        caption: `of ${SWITCHES.length} effective · everything ships off`,
         tone: this.ctx.module().kind === 'off' ? 'warn' : undefined,
         testId: 'sd-kpi-switches',
       },
@@ -819,7 +915,7 @@ export class SdStartPageComponent implements OnInit {
         'Off is the normal state today: every switch ships off, so nothing here runs until it is turned on.',
       );
     const s = this.ctx.settings();
-    if (s && s.exposureCaptureEnabled === false)
+    if (s && !s.exposureCaptureEnabled)
       h.push(
         'Exposure capture is off, so any campaign that reaches Confirm once will be refused there — history is never spent unledgered.',
       );
@@ -880,6 +976,10 @@ export class SdStartPageComponent implements OnInit {
   stamp(iso: string | null | undefined): string {
     return utcStamp(iso);
   }
+  offWhy(w: (typeof SWITCHES)[number]): string | null {
+    const s = this.ctx.settings();
+    return s ? switchOffReason(s, w) : null;
+  }
 
   loadAllowance(): void {
     this.allowance.set(LOADING);
@@ -896,10 +996,9 @@ export class SdStartPageComponent implements OnInit {
     this.api.campaigns({ itemCountPerPage: 25 }).subscribe({
       next: (r) => {
         const s = envelopeState(r);
+        // The list rows carry no market (flat summaries); instruments are added by hand.
         const rows = s.data?.data ?? [];
         this.campaigns.set({ status: s.status, data: rows, message: s.message });
-        const keys = rows.map((c) => `${c.space.space.symbol}·${c.space.space.chartTimeframe}`);
-        this.mergeInstruments(keys);
       },
       error: (e) => this.campaigns.set(failureState(e)),
     });
@@ -944,6 +1043,7 @@ export class SdStartPageComponent implements OnInit {
   }
 
   openForm(sp: DiscoveryStartingPoint): void {
+    if (sp === 'PortfolioNeed') return; // commissioned by Portfolio Intelligence, refused on this route
     this.result.set(null);
     this.sendError.set(null);
     this.touched.set(false);
@@ -953,7 +1053,6 @@ export class SdStartPageComponent implements OnInit {
       designRecordId: '',
       mandateId: '',
       parentStrategyId: '',
-      portfolioCommissionId: '',
       designSpaceJson: spaceSkeleton(sp),
       selectionRuleJson: SELECT_EXAMPLE,
     });
@@ -1014,8 +1113,11 @@ export class SdStartPageComponent implements OnInit {
   saveSwitches(): void {
     const s = this.ctx.settings();
     if (!s || this.savingSwitches()) return;
-    const body: Partial<DiscoverySettings> = {};
-    for (const w of SWITCHES) body[w.key] = this.draftOf(w.key);
+    if (this.reasonProblem()) return;
+    // Only what changed (a missing switch is left as it is), with the audit reason.
+    const body: UpdateDiscoverySettings = { reason: this.switchReason().trim() };
+    for (const w of SWITCHES)
+      if (this.draftOf(w.key) !== s[w.key]) body[w.key] = this.draftOf(w.key);
     this.savingSwitches.set(true);
     this.api.saveSettings(body).subscribe({
       next: (r) => {
@@ -1023,9 +1125,14 @@ export class SdStartPageComponent implements OnInit {
         if (r.status && r.data) {
           this.ctx.adopt(r.data);
           this.draft.set({});
+          this.switchReason.set('');
           this.switchMessage.set('Saved.');
         } else if (r.responseCode === '-202-approval') this.switchMessage.set('Sent for approval.');
-        else this.switchMessage.set(r.message || 'The engine refused the change.');
+        else {
+          // A partly applied change answers with the settings as they now are and names what was applied.
+          if (r.data) this.ctx.adopt(r.data);
+          this.switchMessage.set(r.message || 'The engine refused the change.');
+        }
       },
       error: (e) => {
         this.savingSwitches.set(false);

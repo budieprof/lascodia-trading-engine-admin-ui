@@ -6,10 +6,18 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { ok } from '@features/portfolio-intelligence/testing/pi-fixtures';
 
-import { SD_URL, sdDesign } from '../testing/sd-fixtures';
+import {
+  SD_URL,
+  sdAttempt,
+  sdDesign,
+  sdDesignWire,
+  sdFamilyDetail,
+  sdReport,
+  sdShortlist,
+} from '../testing/sd-fixtures';
 import { SdApiService, sdQuery } from './sd-api.service';
 
-describe('SdApiService — the plan §5.15 routes', () => {
+describe('SdApiService — the routes the engine serves', () => {
   let api: SdApiService;
   let http: HttpTestingController;
   beforeEach(() => {
@@ -39,10 +47,16 @@ describe('SdApiService — the plan §5.15 routes', () => {
       [() => api.allowance().subscribe(), `${SD_URL}/allowance`],
       [() => api.catalogue().subscribe(), `${SD_URL}/catalogue`],
       [() => api.design(31).subscribe(), `${SD_URL}/designs/31`],
-      [() => api.compare(31, 30).subscribe(), `${SD_URL}/designs/31/compare/30`],
+      [
+        () =>
+          api
+            .compare(31, 30, { fromUtc: '2024-01-01T00:00:00Z', toUtc: '2025-01-01T00:00:00Z' })
+            .subscribe(),
+        `${SD_URL}/designs/31/compare/30?fromUtc=2024-01-01T00%3A00%3A00Z&toUtc=2025-01-01T00%3A00%3A00Z`,
+      ],
       [() => api.campaign(7).subscribe(), `${SD_URL}/campaigns/7`],
       [() => api.families(7).subscribe(), `${SD_URL}/campaigns/7/families`],
-      [() => api.family(7, 2).subscribe(), `${SD_URL}/campaigns/7/families/2`],
+      [() => api.family(2).subscribe(), `${SD_URL}/families/2`],
       [() => api.shortlist(7).subscribe(), `${SD_URL}/campaigns/7/shortlist`],
       [() => api.report(7).subscribe(), `${SD_URL}/campaigns/7/report`],
       [() => api.confirmation(9).subscribe(), `${SD_URL}/confirmations/9`],
@@ -75,25 +89,100 @@ describe('SdApiService — the plan §5.15 routes', () => {
     expect(r.request.method).toBe('POST');
     expect(r.request.body).toEqual({});
     r.flush(ok(true));
-    api.fork(7, '{"schema":"sd-space/1"}').subscribe();
+    api.fork(7, { schema: 'sd-space/1' }).subscribe();
     r = http.expectOne(`${SD_URL}/campaigns/7/fork`);
-    expect(r.request.body).toEqual({ designSpaceJson: '{"schema":"sd-space/1"}' });
+    expect(r.request.body).toEqual({ designSpace: { schema: 'sd-space/1' } });
     r.flush(ok(8));
+    api.replay(7, 'key-1').subscribe();
+    r = http.expectOne(`${SD_URL}/campaigns/7/replay`);
+    expect(r.request.method).toBe('POST');
+    expect(r.request.body).toEqual({ requestKey: 'key-1' });
+    r.flush(ok({ replayCampaignId: 9, created: true, message: null }));
     api.revise(31, sdDesign()).subscribe();
     r = http.expectOne(`${SD_URL}/designs/31/revisions`);
     expect(r.request.body.design.schema).toBe('sd-rule/1');
     r.flush(ok(null));
-    api.evaluate(31).subscribe();
-    http
-      .expectOne((x) => x.method === 'POST' && x.url === `${SD_URL}/designs/31/evaluate`)
-      .flush(ok(null));
-    api.saveSettings({ enabled: true }).subscribe();
+    api
+      .evaluate(31, { fromUtc: '2024-01-01T00:00:00Z', toUtc: '2025-01-01T00:00:00Z' })
+      .subscribe();
+    r = http.expectOne((x) => x.method === 'POST' && x.url === `${SD_URL}/designs/31/evaluate`);
+    expect(r.request.body).toEqual({
+      fromUtc: '2024-01-01T00:00:00Z',
+      toUtc: '2025-01-01T00:00:00Z',
+    });
+    r.flush(ok(null));
+    api.saveSettings({ enabled: true, reason: 'opt in' }).subscribe();
     r = http.expectOne(`${SD_URL}/settings`);
     expect(r.request.method).toBe('PUT');
+    expect(r.request.body).toEqual({ enabled: true, reason: 'opt in' });
+    r.flush(ok(null));
+    api
+      .commission({
+        startingPoint: 'Discover',
+        questionId: 41,
+        designRecordId: 12,
+        mandateId: 5,
+        designSpace: { schema: 'sd-space/1' },
+        selectionRule: { schema: 'sd-select/1' },
+        parentStrategyId: null,
+      })
+      .subscribe();
+    r = http.expectOne((x) => x.method === 'POST' && x.url === `${SD_URL}/campaigns`);
+    expect(r.request.body.designSpace).toEqual({ schema: 'sd-space/1' });
     r.flush(ok(null));
   });
 
-  it('the replay package is a blob; a JSON answer is the engine refusing', async () => {
+  it('stored-JSON fields are mapped to the view types', () => {
+    let design: unknown = null;
+    api.design(31).subscribe((r) => (design = r.data));
+    http.expectOne(`${SD_URL}/designs/31`).flush(ok(sdDesignWire()));
+    expect(design).toMatchObject({
+      design: { locks: { locks: [{ blockId: 'entry.trigger', kind: 'Dependency' }] } },
+      lockFingerprints: [{ blockId: 'entry.trigger', dependencySymbols: ['rangeHigh'] }],
+      blockSpans: { 'entry.trigger': { startLine: 8, endLine: 11 } },
+    });
+    let attempts: unknown = null;
+    api.attempts(7).subscribe((r) => (attempts = r.data?.data));
+    http
+      .expectOne((x) => x.url.startsWith(`${SD_URL}/campaigns/7/attempts`))
+      .flush(
+        ok({
+          pager: { currentPage: 1, itemCountPerPage: 50, totalItemCount: 1 },
+          data: [sdAttempt()],
+        }),
+      );
+    expect(attempts).toMatchObject([
+      { parentAttemptIds: [100], developmentMetrics: { trades: 118 } },
+    ]);
+    let family: unknown = null;
+    api.family(2).subscribe((r) => (family = r.data));
+    http.expectOne(`${SD_URL}/families/2`).flush(ok(sdFamilyDetail()));
+    expect(family).toMatchObject({
+      members: [{ developmentMetrics: { trades: 118 } }],
+      membersShown: 1,
+    });
+    let shortlist: unknown = null;
+    api.shortlist(7).subscribe((r) => (shortlist = r.data));
+    http.expectOne(`${SD_URL}/campaigns/7/shortlist`).flush(ok(sdShortlist()));
+    expect(shortlist).toMatchObject({
+      rule: { shortlist: { method: 'pareto', maxEntries: 8 } },
+      entries: [
+        {
+          constraints: [{ key: 'minTrades', op: '>=', value: 100, actual: 118, passed: true }, {}],
+        },
+      ],
+    });
+    let report: unknown = null;
+    api.report(7).subscribe((r) => (report = r.data));
+    http.expectOne(`${SD_URL}/campaigns/7/report`).flush(ok(sdReport()));
+    expect(report).toMatchObject({
+      portfolio: null,
+      forecast: null,
+      finalistDevelopment: { pooled: { trades: 118 } },
+    });
+  });
+
+  it('the replay package is a blob with its manifest digest header; a JSON answer is the engine refusing', async () => {
     let refused: unknown = null;
     api.replayPackage(31).subscribe({ error: (e) => (refused = e) });
     http
@@ -103,10 +192,15 @@ describe('SdApiService — the plan §5.15 routes', () => {
       });
     expect(refused).not.toBeNull();
     let name = '';
-    api.replayPackage(31).subscribe((f) => (name = f.fileName));
-    http
-      .expectOne(`${SD_URL}/designs/31/replay-package`)
-      .flush(new Blob(['zip']), { headers: { 'Content-Type': 'application/zip' } });
+    let digest: string | null | undefined = null;
+    api.replayPackage(31).subscribe((f) => {
+      name = f.fileName;
+      digest = f.manifestSha256;
+    });
+    http.expectOne(`${SD_URL}/designs/31/replay-package`).flush(new Blob(['zip']), {
+      headers: { 'Content-Type': 'application/zip', 'X-Manifest-SHA256': 'm4n1f3st' },
+    });
     expect(name).toBe('sd-design-31-replay.zip');
+    expect(digest).toBe('m4n1f3st');
   });
 });

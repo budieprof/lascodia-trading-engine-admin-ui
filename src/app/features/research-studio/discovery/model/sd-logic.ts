@@ -13,10 +13,11 @@ import {
   type CampaignForecast,
   type CampaignView,
   type CommissionCampaignRequest,
+  type CommissionableStartingPoint,
   type ComputeAllowance,
+  type DesignSpace,
   type DiscoveryRuleDesignDto,
   type DiscoverySettings,
-  type DiscoveryStartingPoint,
   type DiscoverySwitch,
   type ParameterRange,
   type RuleBlock,
@@ -32,65 +33,76 @@ import {
 export interface SwitchSpec {
   key: DiscoverySwitch;
   label: string;
-  /** The engine's configuration key (plan §5.14). */
+  /** The organisation's configuration key (`StrategyDiscovery:…`, what `PUT settings` changes). */
   config: string;
+  /** The platform option (`StrategyDiscoveryOptions:…`, deployment configuration — not changed here). */
+  platformConfig: string;
   gates: string;
 }
 
-/** Every switch of plan §5.14, in the plan's order. Compose ships each one `"false"`. */
+/** Every switch, in the engine's display order. The platform ships each one `"false"`; the organisation master defaults off. */
 export const SWITCHES: readonly SwitchSpec[] = [
   {
     key: 'enabled',
     label: 'Strategy discovery',
-    config: 'StrategyDiscoveryOptions:Enabled',
+    config: 'StrategyDiscovery:Enabled',
+    platformConfig: 'StrategyDiscoveryOptions:Enabled',
     gates: 'The master switch: nothing below runs while it is off.',
   },
   {
     key: 'builderEnabled',
     label: 'Rule builder',
-    config: 'StrategyDiscoveryOptions:BuilderEnabled',
+    config: 'StrategyDiscovery:BuilderEnabled',
+    platformConfig: 'StrategyDiscoveryOptions:BuilderEnabled',
     gates: 'Designs: emit, compile and isolated development evaluations.',
   },
   {
     key: 'searchEnabled',
     label: 'Search methods',
-    config: 'StrategyDiscoveryOptions:SearchEnabled',
+    config: 'StrategyDiscovery:SearchEnabled',
+    platformConfig: 'StrategyDiscoveryOptions:SearchEnabled',
     gates: 'Random structure, evolution, crossover and numeric tuning.',
   },
   {
     key: 'campaignsEnabled',
     label: 'Campaigns',
-    config: 'StrategyDiscoveryOptions:CampaignsEnabled',
+    config: 'StrategyDiscovery:CampaignsEnabled',
+    platformConfig: 'StrategyDiscoveryOptions:CampaignsEnabled',
     gates: 'Commissioning campaigns and the stage runner.',
   },
   {
     key: 'confirmationEnabled',
     label: 'Confirm once',
-    config: 'StrategyDiscoveryOptions:ConfirmationEnabled',
+    config: 'StrategyDiscovery:ConfirmationEnabled',
+    platformConfig: 'StrategyDiscoveryOptions:ConfirmationEnabled',
     gates: 'The one-time confirmation on unspent history (also needs exposure capture).',
   },
   {
     key: 'handoffEnabled',
     label: 'Handoff',
-    config: 'StrategyDiscoveryOptions:HandoffEnabled',
+    config: 'StrategyDiscovery:HandoffEnabled',
+    platformConfig: 'StrategyDiscoveryOptions:HandoffEnabled',
     gates: 'A confirmed rule becomes a Draft + Paused strategy for Phase 0.',
   },
   {
     key: 'aiAssistedEnabled',
     label: 'AI-assisted search',
-    config: 'StrategyDiscoveryOptions:AiAssistedEnabled',
+    config: 'StrategyDiscovery:AiAssistedEnabled',
+    platformConfig: 'StrategyDiscoveryOptions:AiAssistedEnabled',
     gates: 'Agent block diffs (with the mandatory AI-off control arm).',
   },
   {
     key: 'learnedAllocationEnabled',
     label: 'Learned allocation',
-    config: 'StrategyDiscoveryOptions:LearnedAllocationEnabled',
+    config: 'StrategyDiscovery:LearnedAllocationEnabled',
+    platformConfig: 'StrategyDiscoveryOptions:LearnedAllocationEnabled',
     gates: 'Method shares learned from earlier campaigns (RI-11).',
   },
   {
     key: 'portfolioCommissioningEnabled',
     label: 'Portfolio commissioning',
-    config: 'StrategyDiscoveryOptions:PortfolioCommissioningEnabled',
+    config: 'StrategyDiscovery:PortfolioCommissioningEnabled',
+    platformConfig: 'StrategyDiscoveryOptions:PortfolioCommissioningEnabled',
     gates: 'Portfolio Intelligence can start a “Fill a portfolio need” campaign.',
   },
 ];
@@ -100,6 +112,11 @@ export type ModuleState =
   | { kind: 'off'; reason: string; off: SwitchSpec[] }
   | { kind: 'paused'; reason: string }
   | { kind: 'unknown'; reason: string };
+
+/** Whether a switch is EFFECTIVE (platform AND organisation, master and capability, not paused) — the engine's own answer. */
+export function effectiveOn(s: DiscoverySettings | null, key: DiscoverySwitch | 'paused'): boolean {
+  return !!s?.effective?.[key];
+}
 
 /** The module's state: OFF is the primary state (everything ships off), so it is decided first. */
 export function moduleState(
@@ -114,31 +131,49 @@ export function moduleState(
           off: [],
         }
       : { kind: 'unknown', reason: 'The switches could not be read.' };
-  const off = SWITCHES.filter((w) => !s[w.key]);
+  const off = SWITCHES.filter((w) => !effectiveOn(s, w.key));
+  if (!s.platformEnabled)
+    return {
+      kind: 'off',
+      reason:
+        'Strategy discovery is switched off on this platform (StrategyDiscoveryOptions:Enabled). Every platform switch ships off; nothing searches, evaluates or hands off until it is turned on.',
+      off,
+    };
   if (!s.enabled)
     return {
       kind: 'off',
       reason:
-        'Strategy discovery is switched off for this organisation. Every switch ships off; nothing searches, evaluates or hands off until an administrator turns it on.',
+        'Strategy discovery is not enabled for this organisation (StrategyDiscovery:Enabled, off until the organisation opts in). Nothing searches, evaluates or hands off until an administrator turns it on.',
       off,
     };
   if (s.organisationPaused)
     return {
       kind: 'paused',
-      reason: 'Strategy discovery is paused for this organisation: no new evaluation starts.',
+      reason:
+        'Strategy discovery is paused for this organisation: no campaign starts and no new evaluation begins.',
     };
   return { kind: 'on' };
 }
 
-/** A capability's own switch AND the master switch. */
+/** A capability is on when the engine says it is effective (it folds in the platform, the master switch and the pause). */
 export function capabilityOn(s: DiscoverySettings | null, key: DiscoverySwitch): boolean {
-  return !!s && s.enabled && !!s[key];
+  return effectiveOn(s, key);
+}
+
+/** Why a switch is not effective, from the engine's maps (null when it is on). */
+export function switchOffReason(s: DiscoverySettings, w: SwitchSpec): string | null {
+  if (effectiveOn(s, w.key)) return null;
+  if (!s.platformEnabled) return 'off on the platform (StrategyDiscoveryOptions:Enabled)';
+  if (s.platform?.[w.key] === false) return `off on the platform (${w.platformConfig})`;
+  if (s.organisationPaused) return 'the organisation is paused';
+  if (w.key !== 'enabled' && !s.enabled) return 'the organisation master switch is off';
+  if (!s[w.key]) return `off for the organisation (${w.config})`;
+  return 'not effective';
 }
 
 /** Confirmation fails closed while exposure capture is off (decision (c)). null = not known. */
 export function confirmationNeedsCapture(s: DiscoverySettings | null): boolean | null {
-  if (!s || s.exposureCaptureEnabled === undefined || s.exposureCaptureEnabled === null)
-    return null;
+  if (!s || typeof s.exposureCaptureEnabled !== 'boolean') return null;
   return !s.exposureCaptureEnabled;
 }
 
@@ -322,19 +357,22 @@ export const METHOD_LABELS: Record<string, string> = {
   NumericTuning: 'Numeric tuning',
 };
 
+/** Headlines for the report's `recommendedAction` codes; the report's own `recommendation` carries the full words. */
 const ACTION_WORDS: Record<string, string> = {
   HandOff: 'Hand off to the autonomous lifecycle',
-  Keep: 'Keep the portfolio as it is',
-  Reduce: 'Reduce the existing exposure',
-  ReduceAndFund: 'Reduce and fund the candidate',
-  Substitute: 'Substitute the candidate',
-  Defer: 'Defer',
   Return: 'Return to the question: nothing survived',
+  Keep: 'Keep the portfolio as it is',
+  Unresolved: 'Unresolved',
   NeedsNewData: 'Wait for genuinely new data',
-  Stop: 'Stop',
+  Stop: 'Stop: already answered',
+  Extend: 'Extend the mandate, or stop',
+  Revisit: 'Revisit denied',
+  Resume: 'Resume or fork',
+  Cancelled: 'Cancelled: no result',
+  InProgress: 'In progress',
 };
 
-/** The report's recommended action in words (an unknown action is spaced, never dropped). */
+/** The report's recommended action code as a headline (an unknown code is spaced, never dropped). */
 export function spacedAction(a: string): string {
   return ACTION_WORDS[a] ?? (a ? spaced(a) : 'No recommendation');
 }
@@ -367,6 +405,14 @@ export interface CampaignActions {
 }
 
 const TERMINAL = ['Cancelled', 'Completed', 'Stopped'];
+
+/** The engine's replay rule (`DiscoveryCampaignService.ReplayAsync`): Completed or Stopped, with a result outcome. */
+export function replayable(c: Pick<CampaignView, 'status' | 'outcome'>): boolean {
+  return (
+    (c.status === 'Completed' || c.status === 'Stopped') &&
+    !['None', 'DeniedRevisit', 'StoppedDuplicate'].includes(c.outcome)
+  );
+}
 
 /** What a person holding (or not) `sd.campaign` may do to a campaign in its state. */
 export function campaignActions(
@@ -403,9 +449,12 @@ export function campaignActions(
     fork: offWhy ? { allowed: false, why: offWhy } : { allowed: true, why: null },
     replay: offWhy
       ? { allowed: false, why: offWhy }
-      : c.progress.attempts > 0
+      : replayable(c)
         ? { allowed: true, why: null }
-        : { allowed: false, why: 'Nothing has been attempted yet: there is nothing to replay.' },
+        : {
+            allowed: false,
+            why: 'Only a campaign that ran and ended (completed or stopped with a result) can be replayed.',
+          },
   };
 }
 
@@ -462,12 +511,11 @@ export function stopReason(c: CampaignView): { title: string; reason: string } |
 // ═══════════════════════════════ commission preflight ═══════════════════════════════
 
 export interface CommissionForm {
-  startingPoint: DiscoveryStartingPoint;
+  startingPoint: CommissionableStartingPoint;
   questionId: string;
   designRecordId: string;
   mandateId: string;
   parentStrategyId: string;
-  portfolioCommissionId: string;
   designSpaceJson: string;
   selectionRuleJson: string;
 }
@@ -475,6 +523,49 @@ export interface CommissionForm {
 function positiveId(v: string): number | null {
   const t = v.trim();
   return /^[1-9]\d{0,15}$/.test(t) ? Number(t) : null;
+}
+
+const CAP_KEYS = [
+  'maxAttempts',
+  'maxPerFamily',
+  'maxFamilies',
+  'maxChallenges',
+  'maxFinalists',
+  'maxComputeSeconds',
+  'maxElapsedHours',
+  'controlShare',
+  'unrelatedShare',
+] as const;
+
+/** The sd-space/1 members the engine's parser requires (`DesignSpaceParser`); the engine re-checks every value. */
+export function spaceProblems(space: Record<string, unknown>): string[] {
+  const p: string[] = [];
+  if (space['schema'] !== 'sd-space/1')
+    p.push('The design space must declare "schema": "sd-space/1".');
+  if (typeof space['symbol'] !== 'string' || !space['symbol'])
+    p.push('The design space names no market (symbol).');
+  if (typeof space['chartTimeframe'] !== 'string' || !space['chartTimeframe'])
+    p.push('The design space names no chart timeframe.');
+  if ('locks' in space && !Array.isArray(space['locks']))
+    p.push('The design space\'s "locks" must be an array.');
+  const allowed = space['allowed'];
+  if (!allowed || typeof allowed !== 'object' || Array.isArray(allowed))
+    p.push('The design space needs "allowed" (block kind → catalogue keys).');
+  if (!Array.isArray(space['methods']) || !space['methods'].length)
+    p.push('The design space needs at least one search method.');
+  const caps = space['caps'] as Record<string, unknown> | undefined;
+  if (!caps || typeof caps !== 'object') p.push('The design space needs "caps".');
+  else {
+    const missing = CAP_KEYS.filter((k) => typeof caps[k] !== 'number');
+    if (missing.length) p.push(`The design space's caps need numbers for: ${missing.join(', ')}.`);
+  }
+  const folds = space['folds'] as Record<string, unknown> | undefined;
+  if (!folds || typeof folds !== 'object') p.push('The design space needs "folds".');
+  else if (typeof folds['count'] !== 'number' || typeof folds['embargoPct'] !== 'number')
+    p.push('The design space\'s folds need a "count" (3–20) and an "embargoPct" (10–50).');
+  const seeds = space['seedSchedule'];
+  if (!seeds || typeof seeds !== 'object') p.push('The design space needs "seedSchedule".');
+  return p;
 }
 
 /**
@@ -491,21 +582,12 @@ export function commissionProblems(f: CommissionForm): string[] {
     p.push('Name the mandate whose budget it spends — a campaign runs only inside one.');
   if (f.startingPoint === 'Improve' && positiveId(f.parentStrategyId) === null)
     p.push('“Improve an existing strategy” needs the saved strategy to improve (a strategy id).');
-  if (f.startingPoint === 'PortfolioNeed' && positiveId(f.portfolioCommissionId) === null)
-    p.push(
-      '“Fill a portfolio need” needs the Portfolio Intelligence commission that measured the shortfall.',
-    );
   const space = parseObject(f.designSpaceJson);
   if (!space) p.push('The design space is not valid JSON.');
   else {
-    if (space['schema'] !== 'sd-space/1')
-      p.push('The design space must declare "schema": "sd-space/1".');
-    if (typeof space['symbol'] !== 'string' || !space['symbol'])
-      p.push('The design space names no market (symbol).');
-    if (typeof space['chartTimeframe'] !== 'string' || !space['chartTimeframe'])
-      p.push('The design space names no chart timeframe.');
+    p.push(...spaceProblems(space));
     if (f.startingPoint === 'Template' && !space['template'])
-      p.push('“Build from a template” needs "template" in the design space.');
+      p.push('“Build from a template” needs "template" in the design space (name@version).');
   }
   const rule = parseObject(f.selectionRuleJson);
   if (!rule) p.push('The selection rule is not valid JSON.');
@@ -514,27 +596,82 @@ export function commissionProblems(f: CommissionForm): string[] {
   return p;
 }
 
+/** The body: the design space and the selection rule go as JSON OBJECTS (the engine freezes and hashes them). */
 export function commissionBody(f: CommissionForm): CommissionCampaignRequest {
   return {
     startingPoint: f.startingPoint,
     questionId: positiveId(f.questionId) ?? 0,
     designRecordId: positiveId(f.designRecordId) ?? 0,
     mandateId: positiveId(f.mandateId) ?? 0,
-    designSpaceJson: f.designSpaceJson,
-    selectionRuleJson: f.selectionRuleJson,
+    designSpace: parseObject(f.designSpaceJson) ?? {},
+    selectionRule: parseObject(f.selectionRuleJson) ?? {},
     parentStrategyId: f.startingPoint === 'Improve' ? positiveId(f.parentStrategyId) : null,
-    portfolioCommissionId:
-      f.startingPoint === 'PortfolioNeed' ? positiveId(f.portfolioCommissionId) : null,
   };
 }
 
-function parseObject(text: string): Record<string, unknown> | null {
+export function parseObject(text: string): Record<string, unknown> | null {
   try {
     const v = JSON.parse(text) as unknown;
     return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * The campaign view's parsed `DesignSpace` record → the sd-space/1 DOCUMENT a fork sends (the parser's member names:
+ * `template`, `locks` as an array, `seedSchedule: { algorithm, root }`). Nothing is added or dropped.
+ */
+export function spaceDocument(s: DesignSpace): Record<string, unknown> {
+  return {
+    schema: s.schema,
+    symbol: s.symbol,
+    chartTimeframe: s.chartTimeframe,
+    extraTimeframes: s.extraTimeframes ?? [],
+    side: s.side,
+    ...(s.templateKey ? { template: s.templateKey } : {}),
+    ...(s.parentStrategyId ? { parentStrategyId: s.parentStrategyId } : {}),
+    ...(s.parentDesignId ? { parentDesignId: s.parentDesignId } : {}),
+    locks: (s.locks?.locks ?? []).map((l) => ({
+      blockId: l.blockId,
+      kind: l.kind,
+      ...(l.parameterIds?.length ? { parameterIds: l.parameterIds } : {}),
+      ...(l.reason ? { reason: l.reason } : {}),
+    })),
+    allowed: s.allowed ?? {},
+    methods: s.methods ?? [],
+    caps: s.caps,
+    folds: s.folds,
+    seedSchedule: { algorithm: s.seedAlgorithm, root: s.seedRoot },
+  };
+}
+
+// ═══════════════════════════════ development windows ═══════════════════════════════
+
+/** The engine's longest isolated development window (`SdBuilder.MaxDevelopmentWindowDays`). */
+export const MAX_WINDOW_DAYS = 3660;
+
+/** A window from two `YYYY-MM-DD` inputs (UTC midnights) → ISO strings, or the problem (mirrors `SdBuilder.WindowProblem`). */
+export function windowFromDates(
+  from: string,
+  to: string,
+): { fromUtc: string; toUtc: string } | { problem: string } {
+  const re = /^\d{4}-\d{2}-\d{2}$/;
+  if (!re.test(from.trim()) || !re.test(to.trim()))
+    return { problem: 'Choose both dates of the development window (UTC).' };
+  const a = Date.parse(`${from.trim()}T00:00:00Z`);
+  const b = Date.parse(`${to.trim()}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return { problem: 'A date is not valid.' };
+  if (b <= a) return { problem: 'The window must end after it starts.' };
+  if ((b - a) / 86_400_000 > MAX_WINDOW_DAYS)
+    return { problem: `The window is at most ${MAX_WINDOW_DAYS.toLocaleString('en-GB')} days.` };
+  return { fromUtc: new Date(a).toISOString(), toUtc: new Date(b).toISOString() };
+}
+
+/** An ISO time → the `YYYY-MM-DD` of its UTC day ('' when unreadable). */
+export function utcDay(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : '';
 }
 
 // ═══════════════════════════════ builder ═══════════════════════════════
@@ -675,16 +812,12 @@ export interface CombinationFactor {
 }
 
 /**
- * The combinations a search over this design would face, estimated from the catalogue ranges: every searchable parameter
- * of a block that is NOT locked multiplies by its range size; a template hole multiplies by its allowed blocks. The
- * engine's own `estimatedCombinations` wins when it is sent.
+ * The combinations a search over this design would face, DERIVED from the catalogue ranges the design carries (the engine
+ * sends no estimate): every searchable parameter of a block that is NOT locked multiplies by its range size; a template
+ * hole multiplies by its allowed blocks.
  */
-export function combinations(
-  design: RuleDesign,
-  engineEstimate?: number | null,
-): {
+export function combinations(design: RuleDesign): {
   total: number;
-  source: 'engine' | 'derived';
   factors: CombinationFactor[];
 } {
   const factors: CombinationFactor[] = [];
@@ -702,10 +835,7 @@ export function combinations(
   for (const h of design.holes)
     if (h.allowedCatalogueKeys.length > 1)
       factors.push({ label: `hole ${h.id}`, values: h.allowedCatalogueKeys.length });
-  const derived = factors.reduce((t, f) => t * f.values, 1);
-  if (engineEstimate !== null && engineEstimate !== undefined)
-    return { total: engineEstimate, source: 'engine', factors };
-  return { total: derived, source: 'derived', factors };
+  return { total: factors.reduce((t, f) => t * f.values, 1), factors };
 }
 
 export interface BlockDifference {
@@ -804,19 +934,19 @@ export function parseMetrics(json: string | null | undefined): Record<string, nu
   }
 }
 
-/** The text the Copy button puts on the clipboard: the exact stored source, then the replay manifest. */
-export function copyBundle(
-  dto: DiscoveryRuleDesignDto,
-  manifest: { manifestDigest: string; manifestJson: string } | null,
-): string {
+/**
+ * The text the Copy button puts on the clipboard: the exact stored source with its hashes, and the replay manifest's
+ * digest when a download has read it (the manifest itself travels only inside the sd-replay/1 package).
+ */
+export function copyBundle(dto: DiscoveryRuleDesignDto, manifestDigest: string | null): string {
   const head = [
     `// Strategy discovery design #${dto.designId} — exact stored source`,
     `// source sha256 ${dto.sourceHash ?? 'not sent'} · design ${dto.designHash} · ${dto.emitterVersion} · ${dto.catalogueVersion}`,
+    manifestDigest
+      ? `// sd-replay/1 manifest sha256 ${manifestDigest} (from the downloaded package)`
+      : '// sd-replay/1 manifest: download the package for it (its digest is the X-Manifest-SHA256 header)',
   ].join('\n');
-  const manifestPart = manifest
-    ? `\n\n/* sd-replay/1 manifest — digest ${manifest.manifestDigest}\n${manifest.manifestJson}\n*/\n`
-    : '\n\n/* The replay manifest could not be read; download the package for it. */\n';
-  return `${head}\n${dto.emittedSource ?? '// no source: the design was refused before emission'}${manifestPart}`;
+  return `${head}\n${dto.emittedSource ?? '// no source: the design was refused before emission'}\n`;
 }
 
 // ═══════════════════════════════ budgets ═══════════════════════════════

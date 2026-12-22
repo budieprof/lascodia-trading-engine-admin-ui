@@ -36,7 +36,10 @@ import {
   campaignActions,
   isRejected,
   methodLabel,
+  parseObject,
   remaining,
+  spaceDocument,
+  spaceProblems,
   type Remaining,
 } from '../../model/sd-logic';
 import { SdActivityService } from '../../services/sd-activity.service';
@@ -190,14 +193,17 @@ type Lifecycle = 'pause' | 'resume' | 'cancel';
             />
             <rk-confirm-action
               label="Replay"
-              title="Replay this search?"
-              summary="The recorded seed schedule is run again to check that the same attempts, families and winner come out, independent of completion order."
-              [changes]="['A replay is queued and charged to the mandate like any evaluation.']"
+              title="Replay this campaign?"
+              summary="A new campaign linked to this one re-runs its saved seeds and frozen inputs, to check that the same attempts, families and winner come out."
+              [changes]="[
+                'A new linked campaign is commissioned and charged to the mandate again; its trials count with this one’s.',
+                'A replay never confirms or hands off.',
+              ]"
               [unchanged]="['This campaign, its attempts and its result are not changed.']"
-              undo="The replay's result is kept as a record."
+              undo="Cancel the replay campaign; asking again answers with the same replay."
               [disabled]="!acts().replay.allowed"
               [busy]="busy() === 'replay'"
-              busyLabel="Queuing…"
+              busyLabel="Commissioning…"
               testId="sd-act-replay"
               (confirmed)="replay()"
             />
@@ -509,15 +515,13 @@ export class SdSearchTabComponent implements OnInit {
   readonly forkProblem = computed(() => {
     const t = this.forkJson();
     if (t === null) return null;
-    try {
-      const v = JSON.parse(t) as { schema?: string };
-      return v?.schema === 'sd-space/1'
-        ? null
-        : 'The design space must declare "schema": "sd-space/1".';
-    } catch {
-      return 'The design space is not valid JSON.';
-    }
+    const v = parseObject(t);
+    if (!v) return 'The design space is not valid JSON.';
+    return spaceProblems(v)[0] ?? null;
   });
+
+  /** One request key per intent: a repeated confirm answers with the same replay; a new one only after a created replay. */
+  private replayKey = newRequestKey();
 
   ngOnInit(): void {
     const q = this.router.parseUrl(this.router.url).queryParams;
@@ -548,7 +552,7 @@ export class SdSearchTabComponent implements OnInit {
     if (!id) return;
     this.attempts.update((s) => (s.data ? s : LOADING));
     const fam = /^[1-9]\d*$/.test(this.family.trim()) ? Number(this.family.trim()) : null;
-    // "Every rejection" is the server's `outcome=rejected` group. contract: assumed alias for REJECTED_OUTCOMES.
+    // "Every rejection" is the server's `outcome=rejected` group (the same seven outcomes as REJECTED_OUTCOMES).
     this.api
       .attempts(id, {
         outcome: this.outcome,
@@ -605,24 +609,28 @@ export class SdSearchTabComponent implements OnInit {
     if (this.busy()) return;
     this.busy.set('replay');
     this.notice.set(null);
-    this.api.replay(this.c.id()).subscribe({
+    this.api.replay(this.c.id(), this.replayKey).subscribe({
       next: (r) => {
         this.busy.set(null);
-        if (r.status) {
-          const id = r.data?.replayCampaignId ?? null;
+        const id = r.data?.replayCampaignId ?? null;
+        if (r.status && id) {
+          if (r.data?.created) this.replayKey = newRequestKey();
           this.notice.set({
-            tone: 'ok',
-            text: r.data?.message ?? 'Replay queued.',
-            link: id ? ['/research-studio/campaigns', id] : undefined,
+            tone: r.data?.created ? 'ok' : 'info',
+            text: r.data?.message ?? `Replay campaign #${id}.`,
+            link: ['/research-studio/campaigns', id],
           });
         } else
-          this.notice.set({ tone: 'warn', text: r.message || 'The engine refused the replay.' });
+          this.notice.set({
+            tone: 'warn',
+            text: r.data?.message || r.message || 'The engine refused the replay.',
+          });
       },
       error: (e) => {
         this.busy.set(null);
         this.notice.set({
           tone: 'bad',
-          text: writeFailure(e, 'The replay could not be queued.').message,
+          text: writeFailure(e, 'The replay could not be commissioned.').message,
         });
       },
     });
@@ -632,14 +640,16 @@ export class SdSearchTabComponent implements OnInit {
     const v = this.c.view();
     if (!v) return;
     this.notice.set(null);
-    this.forkJson.set(JSON.stringify(v.space.space, null, 2));
+    // The view carries the parsed record; a fork sends the sd-space/1 document (the parser's member names).
+    this.forkJson.set(JSON.stringify(spaceDocument(v.space.space), null, 2));
   }
 
   fork(): void {
     const t = this.forkJson();
-    if (t === null || this.forkProblem() || this.busy()) return;
+    const space = t === null ? null : parseObject(t);
+    if (!space || this.forkProblem() || this.busy()) return;
     this.busy.set('fork');
-    this.api.fork(this.c.id(), t).subscribe({
+    this.api.fork(this.c.id(), space).subscribe({
       next: (r) => {
         this.busy.set(null);
         if (r.status && r.data) {
@@ -694,6 +704,13 @@ export class SdSearchTabComponent implements OnInit {
   stamp(iso: string): string {
     return utcStamp(iso);
   }
+}
+
+function newRequestKey(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  return c?.randomUUID
+    ? c.randomUUID()
+    : `replay-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 /** Re-exported for specs: the outcomes "Every rejection" stands for. */

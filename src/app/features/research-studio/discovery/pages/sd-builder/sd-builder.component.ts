@@ -6,6 +6,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { ThemeService } from '@core/theme/theme.service';
@@ -48,6 +49,7 @@ import {
   lockOf,
   parseMetrics,
   whyUnavailable,
+  windowFromDates,
   withBlock,
   withLock,
   type LockChoice,
@@ -80,8 +82,9 @@ function verdictState(v: LockVerdict): RkState {
  * The rule builder (`/research-studio/builder/:designId`, vision §3.2 "Shape the strategy", plan §5.19): block slots for
  * context, setup, trigger, order, invalidation, exit and time limit (then feature/model and sizing), each with a pin
  * (semantic lock — weaker: its own statements stay, what it reads may change) or a lock (dependency: nothing it reads may
- * change); the exact stored Pine beside them; representative decisions; the estimated combinations; and why an
- * incompatible block is unavailable. A block change or a lock change is a NEW revision (`POST designs/{id}/revisions`,
+ * change); the exact stored Pine beside them (the selected block highlighted from the source's own `// @sd-block`
+ * markers); representative decisions from an isolated development evaluation on a chosen window; the combinations
+ * derived from the catalogue ranges; and why an incompatible block is unavailable (the engine's `unavailable` list). A block change or a lock change is a NEW revision (`POST designs/{id}/revisions`,
  * sd.build) — parameters take the catalogue's defaults, the builder never chooses a number. Source-only nodes are shown
  * verbatim and never rewritten.
  */
@@ -90,6 +93,7 @@ function verdictState(v: LockVerdict): RkState {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FormsModule,
     RouterLink,
     RefreshButtonComponent,
     RkChipComponent,
@@ -155,8 +159,15 @@ function verdictState(v: LockVerdict): RkState {
             <rk-chip
               tone="warn"
               label="Adaptation of an import"
-              hint="Not equivalent until its trades reproduce the original's."
+              [hint]="
+                dto.adaptation?.equivalent
+                  ? 'Its trades reproduce the original’s.'
+                  : 'Not equivalent until its trades reproduce the original’s.'
+              "
             />
+            @if (dto.adaptation?.equivalent) {
+              <rk-chip tone="ok" label="Proven equivalent" size="sm" />
+            }
           }
         </ng-container>
         <ng-container rkActions>
@@ -350,7 +361,11 @@ function verdictState(v: LockVerdict): RkState {
                               </th>
                               <td class="num">
                                 {{ p.value ?? p.range.default
-                                }}{{ p.value === null ? ' (default)' : '' }}
+                                }}{{
+                                  p.value === null || p.value === p.range.default
+                                    ? ' (default)'
+                                    : ''
+                                }}
                               </td>
                               <td class="num">
                                 {{
@@ -482,15 +497,12 @@ function verdictState(v: LockVerdict): RkState {
         </div>
 
         <div class="pair">
-          <rk-section title="Estimated combinations" testId="sd-builder-combinations">
+          <rk-section title="Combinations to search" testId="sd-builder-combinations">
             @let comb = combos();
             <p class="big" data-testid="sd-combinations">{{ n(comb.total) }}</p>
             <p class="side">
-              {{
-                comb.source === 'engine'
-                  ? 'The engine’s estimate.'
-                  : 'Estimated from the catalogue ranges of the unlocked, searchable parameters (and template holes).'
-              }}
+              Derived from the catalogue ranges this design carries: the unlocked, searchable
+              parameters and the template holes multiplied together (the engine sends no estimate).
               Locking a block removes its factors. The campaign's caps bound the attempts actually
               made.
             </p>
@@ -506,11 +518,29 @@ function verdictState(v: LockVerdict): RkState {
           </rk-section>
 
           <rk-section title="Representative decisions" testId="sd-builder-decisions">
-            <div rkToolbar class="toolbar">
+            <div class="toolbar">
+              <label class="small"
+                >From (UTC)
+                <input
+                  class="input"
+                  type="date"
+                  [ngModel]="evalFrom()"
+                  (ngModelChange)="evalFrom.set($event)"
+                  data-testid="sd-eval-from"
+              /></label>
+              <label class="small"
+                >To (UTC)
+                <input
+                  class="input"
+                  type="date"
+                  [ngModel]="evalTo()"
+                  (ngModelChange)="evalTo.set($event)"
+                  data-testid="sd-eval-to"
+              /></label>
               <rk-confirm-action
                 label="Run a development evaluation"
                 title="Run an isolated development evaluation?"
-                summary="The exact stored source runs on the development folds only."
+                [summary]="evalSummary()"
                 [changes]="[
                   'The evaluation is recorded as a counted trial in this design’s family (every SD evaluation is an attempt).',
                   'Compute is charged to your organisation’s allowance.',
@@ -519,13 +549,21 @@ function verdictState(v: LockVerdict): RkState {
                   'No holdout or unspent history is touched; no strategy or account changes.',
                 ]"
                 undo="The trial stays counted."
-                [disabled]="!!editBlock() || !dto.emittedSource"
+                [disabled]="!!editBlock() || !dto.emittedSource || !!evalProblem()"
                 [busy]="evaluating()"
                 busyLabel="Evaluating…"
                 testId="sd-builder-evaluate"
                 (confirmed)="evaluate()"
               />
             </div>
+            @if ((evalFrom() || evalTo()) && evalProblem(); as p) {
+              <p class="side tone-warn" data-testid="sd-eval-problem">{{ p }}</p>
+            } @else if (!evalFrom() && !evalTo()) {
+              <p class="side">
+                Choose a development window (UTC, at most 3,660 days). The purpose is fixed to
+                development by the engine; never use a window you mean to confirm on.
+              </p>
+            }
             @if (execution(); as ex) {
               <rk-mini-chart
                 title="Fills on the development window"
@@ -545,7 +583,8 @@ function verdictState(v: LockVerdict): RkState {
               }
             } @else {
               <p class="m0 muted">
-                No evaluation yet. Running one shows the decisions the stored source makes.
+                No evaluation in this session. The engine does not keep one with the design: running
+                one shows the decisions the stored source makes on the chosen window.
               </p>
             }
             @if (evalError(); as e) {
@@ -576,9 +615,13 @@ function verdictState(v: LockVerdict): RkState {
               }
             </ul>
           </rk-section>
-          <rk-section title="Lock verdicts against the parent" testId="sd-builder-verdicts">
+          <rk-section
+            title="Lock verdicts against the parent"
+            [hint]="verdictSource()"
+            testId="sd-builder-verdicts"
+          >
             <ul class="list">
-              @for (v of dto.lockVerdicts ?? []; track v.blockId) {
+              @for (v of verdicts() ?? []; track v.blockId) {
                 <li>
                   <rk-chip [state]="vState(v)" size="sm" /> <code>{{ v.blockId }}</code>
                   @if (v.changedSymbols.length) {
@@ -590,7 +633,13 @@ function verdictState(v: LockVerdict): RkState {
                 </li>
               } @empty {
                 <li class="muted">
-                  {{ dto.parentDesignId ? 'No verdict was sent.' : 'No parent: nothing to check.' }}
+                  {{
+                    !dto.parentDesignId
+                      ? 'No parent: nothing to check.'
+                      : verdicts()
+                        ? 'No lock to check.'
+                        : 'A compiled revision keeps no verdicts: they come back when a revision is saved (every lock held, or the revision would have been refused).'
+                  }}
                 </li>
               }
             </ul>
@@ -617,7 +666,7 @@ function verdictState(v: LockVerdict): RkState {
                   size="sm"
                 />
                 lines {{ node.startLine }}–{{ node.endLine
-                }}{{ node.blockIdOrNull ? ' · ' + node.blockIdOrNull : '' }} — {{ node.reason }}
+                }}{{ node.blockId ? ' · ' + node.blockId : '' }} — {{ node.reason }}
               </p>
               <pre class="pre">{{ node.exactText }}</pre>
             }
@@ -662,6 +711,29 @@ export class SdBuilderPageComponent implements OnInit {
   readonly evaluating = signal(false);
   readonly evaluation = signal<RuleExecution | null>(null);
   readonly evalError = signal<string | null>(null);
+  readonly evalFrom = signal('');
+  readonly evalTo = signal('');
+  readonly evalWindow = computed(() => windowFromDates(this.evalFrom(), this.evalTo()));
+  readonly evalProblem = computed(() => {
+    const w = this.evalWindow();
+    return 'problem' in w ? w.problem : null;
+  });
+  readonly evalSummary = computed(
+    () =>
+      `The exact stored source runs on ${this.evalFrom() || '…'} → ${this.evalTo() || '…'} (UTC), as development data only.`,
+  );
+
+  /** Lock verdicts: the last save's (build response), else a refused revision's stored ones; null = none kept. */
+  readonly verdicts = computed<LockVerdict[] | null>(
+    () => this.build()?.locks ?? this.state().data?.refusal?.locks ?? null,
+  );
+  readonly verdictSource = computed(() =>
+    this.build()
+      ? 'From the revision just saved.'
+      : this.state().data?.refusal
+        ? 'Stored with this refused revision.'
+        : 'Verdicts come back on the save that creates a revision.',
+  );
 
   readonly dirty = computed(() => this.draft() !== null);
   readonly changeCount = computed(() => this.changes().length);
@@ -683,9 +755,7 @@ export class SdBuilderPageComponent implements OnInit {
         : { tone: 'neutral', label: s ?? 'Unknown' };
   });
 
-  readonly execution = computed(
-    () => this.evaluation() ?? this.state().data?.lastEvaluation ?? null,
-  );
+  readonly execution = computed(() => this.evaluation());
   readonly decisionsOptions = computed(() => {
     const ex = this.execution();
     return ex ? decisionsOption(ex, this.theme.theme() === 'dark') : {};
@@ -694,7 +764,7 @@ export class SdBuilderPageComponent implements OnInit {
   readonly combos = computed(() => {
     const dto = this.state().data!;
     const d = this.draft() ?? dto.design;
-    return combinations(d, this.draft() ? null : dto.estimatedCombinations);
+    return combinations(d);
   });
 
   readonly trail = computed<RkCrumb[]>(() => {
@@ -751,15 +821,15 @@ export class SdBuilderPageComponent implements OnInit {
     if (!dto) return [];
     const d = this.draft() ?? dto.design;
     const locked = d.blocks.filter((b) => lockOf(d, b.id) !== 'none').length;
-    const violated = (dto.lockVerdicts ?? []).filter((v) => v.verdict === 'Violated').length;
+    const verdicts = this.verdicts();
+    const violated = (verdicts ?? []).filter((v) => v.verdict === 'Violated').length;
     return [
       { label: 'Blocks', value: d.blocks.length, caption: `${d.holes.length} template holes` },
       { label: 'Pinned or locked', value: locked, caption: `of ${d.blocks.length} blocks` },
       {
         label: 'Combinations',
         value: num(this.combos().total),
-        caption:
-          this.combos().source === 'engine' ? 'engine estimate' : 'estimated from the catalogue',
+        caption: 'derived from the catalogue ranges',
       },
       {
         label: 'Problems',
@@ -769,7 +839,7 @@ export class SdBuilderPageComponent implements OnInit {
       },
       {
         label: 'Locks violated',
-        value: dto.lockVerdicts ? violated : null,
+        value: verdicts ? violated : null,
         caption: dto.parentDesignId ? 'against the parent' : 'no parent',
         tone: violated ? 'bad' : undefined,
       },
@@ -779,7 +849,7 @@ export class SdBuilderPageComponent implements OnInit {
   readonly sourceLines = computed(() => {
     const d = this.state().data;
     const src = d?.emittedSource ?? '';
-    const span = this.activeBlock() ? d?.blockSpans?.[this.activeBlock()!] : null;
+    const span = this.activeBlock() ? d?.blockSpans[this.activeBlock()!] : null;
     return src
       .split('\n')
       .map((text, i) => ({ text, hl: !!span && i + 1 >= span.startLine && i + 1 <= span.endLine }));
@@ -789,8 +859,8 @@ export class SdBuilderPageComponent implements OnInit {
     const d = this.state().data;
     if (this.dirty())
       return 'The source of THIS revision. Your unsaved changes produce new source when saved.';
-    if (this.activeBlock() && !d?.blockSpans)
-      return 'Block spans were not sent, so the selected block is not highlighted.';
+    if (this.activeBlock() && d?.emittedSource && !d.blockSpans[this.activeBlock()!])
+      return 'The source has no block marker for the selected block, so nothing is highlighted.';
     return 'Read only. LF line endings, formatted, //@version=6; no timestamp in the header.';
   });
 
@@ -840,7 +910,7 @@ export class SdBuilderPageComponent implements OnInit {
     return KIND_LABELS[k] ?? k;
   }
   verdictOf(blockId: string): LockVerdict | null {
-    return this.state().data?.lockVerdicts?.find((v) => v.blockId === blockId) ?? null;
+    return this.verdicts()?.find((v) => v.blockId === blockId) ?? null;
   }
   vState(v: LockVerdict): RkState {
     return verdictState(v);
@@ -911,10 +981,11 @@ export class SdBuilderPageComponent implements OnInit {
   }
 
   evaluate(): void {
-    if (this.evaluating()) return;
+    const w = this.evalWindow();
+    if (this.evaluating() || 'problem' in w) return;
     this.evaluating.set(true);
     this.evalError.set(null);
-    this.api.evaluate(this.designId()).subscribe({
+    this.api.evaluate(this.designId(), w).subscribe({
       next: (r) => {
         this.evaluating.set(false);
         if (r.status && r.data) this.evaluation.set(r.data);
@@ -944,9 +1015,7 @@ export class SdBuilderPageComponent implements OnInit {
     }
   }
   windowNote(ex: RuleExecution): string {
-    return ex.window
-      ? `UTC · ${utcStamp(ex.window.fromUtc, false)} → ${utcStamp(ex.window.toUtc, false)} · ${ex.window.purpose}`
-      : 'UTC · development folds';
+    return `UTC · ${utcStamp(ex.window.fromUtc, false)} → ${utcStamp(ex.window.toUtc, false)} · ${ex.window.purpose}`;
   }
   decisionsTableOf(ex: RuleExecution) {
     return decisionsTable(ex);

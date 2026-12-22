@@ -6,7 +6,8 @@ import { ok, paged, refused, typeInto } from '@features/portfolio-intelligence/t
 import {
   SD_URL,
   sdAllowance,
-  sdCampaign,
+  sdCampaignSummary,
+  sdSettings,
   sdSettingsOff,
   sdSettingsOn,
 } from '../../testing/sd-fixtures';
@@ -21,7 +22,7 @@ const dialogButton = (el: HTMLElement, text: string) =>
 function flushReads(
   s: SdSetup<SdStartPageComponent>,
   settings = sdSettingsOff(),
-  campaigns = [sdCampaign()],
+  campaigns = [sdCampaignSummary()],
 ) {
   s.http.expectOne(`${SD_URL}/settings`).flush(ok(settings));
   s.http.expectOne(`${SD_URL}/allowance`).flush(ok(sdAllowance()));
@@ -43,6 +44,8 @@ describe('SdStartPageComponent', () => {
     expect(s.q('sd-module-off')!.textContent).toContain('switched off');
     expect(s.q('sd-module-state')!.textContent).toContain('Switched off');
     expect(s.q('sd-switch-enabled')!.textContent).toContain('StrategyDiscoveryOptions:Enabled');
+    expect(s.q('sd-switch-enabled')!.textContent).toContain('StrategyDiscovery:Enabled');
+    expect(s.q('sd-switch-effective-builderEnabled')!.textContent).toContain('off on the platform');
     expect(s.q('sd-switch-capture')!.textContent).toContain('Off');
     // No sd.campaign, campaigns off: commissioning says why; no switch editor without sd.admin.
     expect(s.q('sd-commission-blocked')!.textContent).toContain('sd.campaign');
@@ -81,6 +84,32 @@ describe('SdStartPageComponent', () => {
       JSON.stringify({ schema: 'sd-space/1', symbol: 'EURUSD', chartTimeframe: 'H1' }),
     );
     await s.render();
+    // The parser's required members are named before anything is sent.
+    expect(s.q('sd-c-problems')!.textContent).toContain('caps');
+    const space = {
+      schema: 'sd-space/1',
+      symbol: 'EURUSD',
+      chartTimeframe: 'H1',
+      side: 'Both',
+      locks: [],
+      allowed: { Exit: ['exit.time@1'] },
+      methods: ['BaselineParent', 'Evolutionary'],
+      caps: {
+        maxAttempts: 240,
+        maxPerFamily: 60,
+        maxFamilies: 4,
+        maxChallenges: 8,
+        maxFinalists: 1,
+        maxComputeSeconds: 14400,
+        maxElapsedHours: 12,
+        controlShare: 0.15,
+        unrelatedShare: 0.1,
+      },
+      folds: { scheme: 'time-ordered', count: 5, embargoPct: 10 },
+      seedSchedule: { algorithm: 'splitmix64', root: 'sha256(designSpaceHash)' },
+    };
+    typeInto(s.q('sd-c-space'), JSON.stringify(space));
+    await s.render();
     expect(s.q('sd-c-problems')).toBeNull();
     s.q('sd-c-submit')!.click();
     await s.render();
@@ -91,8 +120,11 @@ describe('SdStartPageComponent', () => {
       startingPoint: 'Improve',
       questionId: 41,
       parentStrategyId: 1209,
-      portfolioCommissionId: null,
+      designSpace: space,
+      selectionRule: { schema: 'sd-select/1' },
     });
+    expect(post.request.body).not.toHaveProperty('portfolioCommissionId');
+    expect(post.request.body).not.toHaveProperty('designSpaceJson');
     post.flush({
       status: false,
       data: {
@@ -109,7 +141,17 @@ describe('SdStartPageComponent', () => {
     expect(s.q('sd-c-refused')!.textContent).toContain('already answered');
   });
 
-  it('sd.admin changes the switches only after typing CHANGE', async () => {
+  it('"Fill a portfolio need" is not commissioned here: it points to Portfolio Intelligence', async () => {
+    s = setupSd(SdStartPageComponent, { permissions: ['sd.read', 'sd.campaign'] });
+    flushReads(s, sdSettingsOn());
+    await s.render();
+    const link = s.q('sd-start-open-PortfolioNeed') as HTMLAnchorElement;
+    expect(link.tagName).toBe('A');
+    expect(link.getAttribute('href')).toContain('/portfolio-intelligence/observations');
+    expect(s.q('sd-start-pi-note')!.textContent).toContain('Portfolio Intelligence commissions');
+  });
+
+  it('sd.admin changes only the changed switches, with a reason, after typing CHANGE', async () => {
     s = setupSd(SdStartPageComponent, { permissions: ['sd.read', 'sd.admin'] });
     flushReads(s);
     await s.render();
@@ -118,6 +160,11 @@ describe('SdStartPageComponent', () => {
       .querySelector('input[type="checkbox"]') as HTMLInputElement;
     box.checked = true;
     box.dispatchEvent(new Event('change'));
+    await s.render();
+    // No reason yet: Save is disabled, and no error is shown before anything is typed.
+    expect((s.q('sd-switch-save') as HTMLButtonElement).disabled).toBe(true);
+    expect(s.q('sd-switch-reason-problem')).toBeNull();
+    typeInto(s.q('sd-switch-reason'), 'Opting in for the House trial');
     await s.render();
     s.q('sd-switch-save')!.click();
     await s.render();
@@ -128,8 +175,8 @@ describe('SdStartPageComponent', () => {
     save.click();
     await s.render();
     const put = s.http.expectOne((r) => r.method === 'PUT' && r.url === `${SD_URL}/settings`);
-    expect(put.request.body.enabled).toBe(true);
-    put.flush(ok(sdSettingsOff({ enabled: true })));
+    expect(put.request.body).toEqual({ enabled: true, reason: 'Opting in for the House trial' });
+    put.flush(ok(sdSettings({ org: { enabled: true } })));
     await s.render();
     expect(s.q('sd-switch-message')!.textContent).toContain('Saved');
   });

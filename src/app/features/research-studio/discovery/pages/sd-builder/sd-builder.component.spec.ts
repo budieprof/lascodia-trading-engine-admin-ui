@@ -6,7 +6,8 @@ import { ok } from '@features/portfolio-intelligence/testing/pi-fixtures';
 import {
   SD_URL,
   sdCatalogue,
-  sdDesignDto,
+  sdDesignWire,
+  sdExecution,
   sdSettingsOff,
   sdSettingsOn,
 } from '../../testing/sd-fixtures';
@@ -25,7 +26,7 @@ async function open(perms: string[], settings = sdSettingsOn()) {
     stubCharts: true,
   });
   s.http.expectOne(`${SD_URL}/settings`).flush(ok(settings));
-  s.http.expectOne(`${SD_URL}/designs/31`).flush(ok(sdDesignDto()));
+  s.http.expectOne(`${SD_URL}/designs/31`).flush(ok(sdDesignWire()));
   s.http.expectOne(`${SD_URL}/catalogue`).flush(ok(sdCatalogue()));
   await s.render();
   return s;
@@ -41,7 +42,7 @@ describe('SdBuilderPageComponent', () => {
     s = null;
   });
 
-  it('slots, the exact stored source, estimated combinations, why an incompatible block is unavailable', async () => {
+  it('slots, the exact stored source, combinations derived from the catalogue ranges, why an incompatible block is unavailable', async () => {
     s = await open(['sd.read']);
     for (const id of [
       'context.session',
@@ -101,17 +102,48 @@ describe('SdBuilderPageComponent', () => {
     expect(s.q('sd-builder-readonly')!.textContent).toContain('BuilderEnabled');
   });
 
-  it('a development evaluation is confirmed (it counts as a trial)', async () => {
+  it('a development evaluation needs a window, is confirmed (it counts as a trial) and sends the window', async () => {
     s = await open(['sd.read', 'sd.build']);
+    expect(s.q('sd-eval-problem')).toBeNull(); // nothing typed yet: no error shown
+    s.fixture.componentInstance.evalFrom.set('2024-01-01');
+    s.fixture.componentInstance.evalTo.set('2025-12-31');
+    await s.render();
     s.q('sd-builder-evaluate')!.click();
     await s.render();
     expect(s.el.ownerDocument.body.textContent).toContain('counted trial');
     dialogButton(s.el, 'Run a development evaluation').click();
     await s.render();
-    s.http
-      .expectOne((r) => r.method === 'POST' && r.url === `${SD_URL}/designs/31/evaluate`)
-      .flush(ok(sdDesignDto().lastEvaluation));
+    const post = s.http.expectOne(
+      (r) => r.method === 'POST' && r.url === `${SD_URL}/designs/31/evaluate`,
+    );
+    expect(post.request.body).toEqual({
+      fromUtc: '2024-01-01T00:00:00.000Z',
+      toUtc: '2025-12-31T00:00:00.000Z',
+    });
+    post.flush(ok(sdExecution()));
     await s.render();
     expect(s.q('sd-builder-exec')!.textContent).toContain('2 fills');
+  });
+
+  it('an inverted window is named and blocks the evaluation', async () => {
+    s = await open(['sd.read', 'sd.build']);
+    s.fixture.componentInstance.evalFrom.set('2025-01-01');
+    s.fixture.componentInstance.evalTo.set('2024-01-01');
+    await s.render();
+    expect(s.q('sd-eval-problem')!.textContent).toContain('end after it starts');
+  });
+
+  it("the selected block is highlighted from the source's own @sd-block markers", async () => {
+    s = await open(['sd.read']);
+    s.fixture.componentInstance.activeBlock.set('entry.trigger');
+    await s.render();
+    const hl = [...s.q('sd-source')!.querySelectorAll('.hl')].map((x) => x.textContent ?? '');
+    expect(hl.some((t) => t.includes('strategy.entry'))).toBe(true);
+    expect(hl.some((t) => t.includes('ta.highest'))).toBe(false);
+  });
+
+  it('lock verdicts come from the save response (a compiled revision keeps none)', async () => {
+    s = await open(['sd.read']);
+    expect(s.q('sd-builder-verdicts')!.textContent).toContain('keeps no verdicts');
   });
 });

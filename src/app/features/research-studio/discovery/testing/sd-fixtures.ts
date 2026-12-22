@@ -1,64 +1,132 @@
 /**
  * Strategy discovery fixtures: one coherent EURUSD H1 range-breakout campaign (#7) with its design (#31, parent #30), a
- * catalogue, attempts (rejected ones included), families, shortlist, report and forecast. Shared by the unit/component
- * specs and the e2e mock engine (`e2e/support/sd-engine.ts`). Shapes follow `types/sd.types.ts`.
+ * catalogue, attempts (rejected ones included), families, shortlist and report. Shared by the unit/component specs and
+ * the e2e mock engine (`e2e/support/sd-engine.ts`). Builders named `sd*` return what the ENGINE SERVES (the `*Wire`
+ * types where a DTO carries stored JSON — PascalCase / numeric enums exactly as the writers store them); the view shape a
+ * page reads is the matching normaliser applied to it (`sdDesignDto()` = `designOf(sdDesignWire())`, …).
  */
+import { attemptOf, designOf } from '../model/sd-wire';
 import type {
-  CampaignReport,
-  CampaignShortlist,
+  CampaignSummary,
   CampaignView,
   ComputeAllowance,
   DiscoveryAttemptDto,
-  DiscoveryFamilyDetail,
   DiscoveryFamilyDto,
   DiscoveryHandoffDto,
   DiscoveryRuleDesignDto,
   DiscoverySettings,
+  DiscoverySwitch,
   RuleBlock,
   RuleCatalogue,
   RuleConfirmationDto,
   RuleDesign,
   RuleExecution,
+  SdAttemptWire,
+  SdCampaignReportWire,
+  SdDesignWire,
+  SdFamilyDetailWire,
+  SdShortlistWire,
   TradeComparison,
 } from '../types/sd.types';
 
 export const SD_URL = 'http://test/api/v1/lascodia-trading-engine/strategy-discovery';
 export const T0 = '2026-12-22T12:00:00Z';
 
-/** Everything ships off: the production default. */
-export function sdSettingsOff(p: Partial<DiscoverySettings> = {}): DiscoverySettings {
+const SWITCH_KEYS: DiscoverySwitch[] = [
+  'enabled',
+  'builderEnabled',
+  'searchEnabled',
+  'campaignsEnabled',
+  'confirmationEnabled',
+  'handoffEnabled',
+  'aiAssistedEnabled',
+  'learnedAllocationEnabled',
+  'portfolioCommissioningEnabled',
+];
+const ORG_DEFAULTS: Record<DiscoverySwitch, boolean> = {
+  enabled: false,
+  builderEnabled: true,
+  searchEnabled: true,
+  campaignsEnabled: true,
+  confirmationEnabled: true,
+  handoffEnabled: true,
+  aiAssistedEnabled: false,
+  learnedAllocationEnabled: false,
+  portfolioCommissioningEnabled: true,
+};
+
+/**
+ * `SdSettingsDto` as the engine builds it: `org` (the organisation's layered values, defaults as the engine's key
+ * families) and `platform` (the options) → the effective map (platform master AND platform capability AND organisation
+ * master AND organisation capability AND not paused).
+ */
+export function sdSettings(
+  o: {
+    org?: Partial<Record<DiscoverySwitch, boolean>>;
+    platform?: Partial<Record<DiscoverySwitch, boolean>>;
+    paused?: boolean;
+    workerEnabled?: boolean;
+    exposureCaptureEnabled?: boolean;
+  } = {},
+): DiscoverySettings {
+  const org = { ...ORG_DEFAULTS, ...o.org };
+  const platform = Object.fromEntries(SWITCH_KEYS.map((k) => [k, false])) as Record<
+    DiscoverySwitch,
+    boolean
+  >;
+  Object.assign(platform, o.platform);
+  const paused = o.paused ?? false;
+  const master = platform.enabled && org.enabled;
+  const effective: Record<string, boolean> = { paused };
+  for (const k of SWITCH_KEYS)
+    effective[k] = k === 'enabled' ? master && !paused : master && !paused && platform[k] && org[k];
+  const configKey = (k: string) => `StrategyDiscovery:${k.charAt(0).toUpperCase()}${k.slice(1)}`;
   return {
-    enabled: false,
-    builderEnabled: false,
-    searchEnabled: false,
-    campaignsEnabled: false,
-    confirmationEnabled: false,
-    handoffEnabled: false,
-    aiAssistedEnabled: false,
-    learnedAllocationEnabled: false,
-    portfolioCommissioningEnabled: false,
-    workerEnabled: false,
-    exposureCaptureEnabled: false,
-    freshnessEnforcing: false,
-    organisationPaused: false,
-    updatedAtUtc: null,
-    updatedBy: null,
-    ...p,
+    tenantId: 1,
+    ...org,
+    organisationPaused: paused,
+    workerEnabled: o.workerEnabled ?? false,
+    exposureCaptureEnabled: o.exposureCaptureEnabled ?? false,
+    platformEnabled: platform.enabled,
+    effective,
+    platform: { ...platform, paused: false },
+    switches: [
+      ...SWITCH_KEYS.map((k) => ({
+        key: configKey(k),
+        platform: platform[k],
+        organisation: org[k],
+        effective: effective[k],
+      })),
+      { key: 'StrategyDiscovery:Paused', platform: false, organisation: paused, effective: paused },
+    ],
   };
 }
 
-/** Switched on for an organisation trying it — exposure capture still off (confirmation refuses). */
-export function sdSettingsOn(p: Partial<DiscoverySettings> = {}): DiscoverySettings {
-  return sdSettingsOff({
-    enabled: true,
-    builderEnabled: true,
-    searchEnabled: true,
-    campaignsEnabled: true,
-    confirmationEnabled: true,
-    handoffEnabled: true,
+/** Everything ships off: the production default (platform off, organisation not opted in). */
+export function sdSettingsOff(): DiscoverySettings {
+  return sdSettings();
+}
+
+/**
+ * Switched on for an organisation trying it: the platform options and the organisation's master on, AI-assisted and
+ * learned allocation still off (their defaults) — exposure capture still off (confirmation refuses).
+ */
+export function sdSettingsOn(o: Parameters<typeof sdSettings>[0] = {}): DiscoverySettings {
+  return sdSettings({
     workerEnabled: true,
     exposureCaptureEnabled: false,
-    ...p,
+    ...o,
+    org: { enabled: true, ...o.org },
+    platform: {
+      enabled: true,
+      builderEnabled: true,
+      searchEnabled: true,
+      campaignsEnabled: true,
+      confirmationEnabled: true,
+      handoffEnabled: true,
+      portfolioCommissioningEnabled: true,
+      ...o.platform,
+    },
   });
 }
 
@@ -68,6 +136,8 @@ export function sdAllowance(p: Partial<ComputeAllowance> = {}): ComputeAllowance
     usedMonthSeconds: 72000,
     dailyLimitSeconds: 14400,
     monthlyLimitSeconds: 144000,
+    allowed: true,
+    refusal: null,
     activeCampaigns: 1,
     maxActiveCampaigns: 1,
     evidenceRefreshReservedSlots: 1,
@@ -203,15 +273,49 @@ export function sdDesign(p: Partial<RuleDesign> = {}): RuleDesign {
   };
 }
 
+/** Emitted source with the emitter's own block markers (`// @sd-block {json}` … `// @sd-end {id}`). */
 export const SD_SOURCE = [
   '//@version=6',
   '// sd-emit/1 · design 9f2c… · sd-catalogue/1',
   'strategy("SD design 31", overlay = true, process_orders_on_close = false, calc_on_every_tick = false)',
+  '// @sd-block {"id":"setup.range","kind":"Setup","catalogueKey":"setup.session-range@1"}',
   'sd_setup_range_length = input.int(20, "setup.range.length", minval = 10, maxval = 40, step = 5, group = "setup.range")',
   'rangeHigh = ta.highest(high, sd_setup_range_length)[1]',
+  '// @sd-end setup.range',
+  '// @sd-block {"id":"entry.trigger","kind":"Trigger","catalogueKey":"trigger.range-break@1"}',
   'if close > rangeHigh',
   '    strategy.entry("long", strategy.long)',
+  '// @sd-end entry.trigger',
 ].join('\n');
+
+/** The canonical stored form of a design (`RuleDesignJson.Canonical`): locks as an array, holes with `allowed`, values materialised. */
+export function canonicalDesign(d: RuleDesign): Record<string, unknown> {
+  return {
+    schema: d.schema,
+    symbol: d.symbol,
+    chartTimeframe: d.chartTimeframe,
+    side: d.side,
+    templateKey: d.templateKey ?? null,
+    blocks: d.blocks.map((b) => ({
+      ...b,
+      featureRef: b.featureRef ?? null,
+      modelRef: b.modelRef ?? null,
+      parameters: b.parameters.map((p) => ({
+        ...p,
+        value: p.sharedWith ? null : (p.value ?? p.range.default),
+        sharedWith: p.sharedWith ?? null,
+        range: { ...p.range, choices: p.range.choices ?? null },
+      })),
+    })),
+    locks: d.locks.locks.map((l) => ({
+      blockId: l.blockId,
+      kind: l.kind,
+      parameterIds: l.parameterIds ?? null,
+      reason: l.reason ?? null,
+    })),
+    holes: d.holes.map((h) => ({ id: h.id, kind: h.kind, allowed: h.allowedCatalogueKeys })),
+  };
+}
 
 export function sdExecution(p: Partial<RuleExecution> = {}): RuleExecution {
   return {
@@ -250,7 +354,7 @@ export function sdExecution(p: Partial<RuleExecution> = {}): RuleExecution {
     engineVersion: 'engine 2026.12.22',
     window: {
       fromUtc: '2024-01-01T00:00:00Z',
-      toUtc: '2025-12-31T23:00:00Z',
+      toUtc: '2025-12-31T00:00:00Z',
       purpose: 'Development',
       foldIndex: null,
     },
@@ -258,12 +362,18 @@ export function sdExecution(p: Partial<RuleExecution> = {}): RuleExecution {
   };
 }
 
-export function sdDesignDto(p: Partial<DiscoveryRuleDesignDto> = {}): DiscoveryRuleDesignDto {
+/** `GET designs/{id}` as served (a compiled revision: no refusal, no adaptation record). */
+export function sdDesignWire(
+  p: Partial<SdDesignWire> & { ruleDesign?: RuleDesign } = {},
+): SdDesignWire {
+  const { ruleDesign, ...rest } = p;
+  const d = ruleDesign ?? sdDesign();
   return {
     designId: 31,
     campaignId: 7,
     parentDesignId: 30,
-    design: sdDesign(),
+    status: 'Compiled',
+    design: canonicalDesign(d),
     designHash: '9f2c00aa11bb22cc33dd44ee55ff6677',
     treeHash: '7ee00aa11bb22cc33dd44ee55ff66778',
     emittedSource: SD_SOURCE,
@@ -273,26 +383,61 @@ export function sdDesignDto(p: Partial<DiscoveryRuleDesignDto> = {}): DiscoveryR
     emitterVersion: 'sd-emit/1',
     catalogueVersion: 'sd-catalogue/1',
     compilerVersion: 'pine-compiler 6.4',
-    languageVersion: 'v6',
-    lockFingerprints: [],
-    status: 'Compiled',
-    problems: [],
-    importedFromSourceHash: null,
-    sourceOnlyNodes: [],
-    createdByActor: 'analyst@lascodia',
-    createdAtUtc: T0,
-    lockVerdicts: [
-      { blockId: 'entry.trigger', verdict: 'Held', changedSymbols: [], splitProposal: null },
+    languageVersion: '6',
+    lockSet: canonicalDesign(d)['locks'],
+    // Stored by the default serializer: PascalCase.
+    lockFingerprints: [
+      {
+        BlockId: 'entry.trigger',
+        SemanticHash: 's3m',
+        DependencyHash: 'd3p',
+        DependencySymbols: ['rangeHigh'],
+      },
     ],
-    blockSpans: {
-      'setup.range': { startLine: 4, endLine: 5 },
-      'entry.trigger': { startLine: 6, endLine: 7 },
-    },
+    importedFromSourceHash: null,
+    sourceOnlyNodes: null,
+    problems: [],
+    refusal: null,
+    createdByActor: 'builder',
+    createdAtUtc: T0,
     unavailable: null,
-    estimatedCombinations: null,
-    lastEvaluation: sdExecution(),
-    ...p,
+    ...rest,
   };
+}
+
+/** A refused revision: problems and lock verdicts stored as the default serializer writes them (numeric enums). */
+export function sdRefusedDesignWire(): SdDesignWire {
+  return sdDesignWire({
+    designId: 33,
+    status: 'Refused',
+    emittedSource: null,
+    sourceHash: null,
+    configurationHash: null,
+    compilerVersion: null,
+    languageVersion: null,
+    lockFingerprints: [],
+    problems: [
+      { code: 'SD3001', blockId: 'entry.trigger', message: 'Lock violated: rangeHigh changed.' },
+    ],
+    refusal: {
+      problems: [
+        { Code: 'SD3001', BlockId: 'entry.trigger', Message: 'Lock violated: rangeHigh changed.' },
+      ],
+      locks: [
+        {
+          BlockId: 'entry.trigger',
+          Verdict: 1,
+          ChangedSymbols: ['rangeHigh'],
+          SplitProposal: null,
+        },
+      ],
+    },
+  });
+}
+
+/** The view a page reads. */
+export function sdDesignDto(p: Partial<SdDesignWire> = {}): DiscoveryRuleDesignDto {
+  return designOf(sdDesignWire(p));
 }
 
 export function sdCatalogue(): RuleCatalogue {
@@ -348,6 +493,15 @@ export function sdCatalogue(): RuleCatalogue {
     ],
   };
 }
+
+/** The registered sd-select/1 document. */
+export const SD_RULE = {
+  schema: 'sd-select/1',
+  constraints: [{ key: 'minTrades', op: '>=', value: 100 }],
+  objectives: ['netReturnAfterCosts:max', 'drawdown:min'],
+  shortlist: { method: 'pareto', maxEntries: 8 },
+  finalist: { order: ['netReturnAfterCosts'], tieBreak: 'attemptKey' },
+};
 
 export function sdCampaign(p: Partial<CampaignView> = {}): CampaignView {
   return {
@@ -416,11 +570,7 @@ export function sdCampaign(p: Partial<CampaignView> = {}): CampaignView {
     },
     selection: {
       hash: 'sel3ct00aa11bb22',
-      json: JSON.stringify({
-        schema: 'sd-select/1',
-        constraints: [{ key: 'minTrades', op: '>=', value: 100 }],
-        objectives: ['netReturnAfterCosts:max', 'drawdown:min'],
-      }),
+      json: JSON.stringify(SD_RULE),
     },
     progress: {
       attempts: 60,
@@ -436,16 +586,91 @@ export function sdCampaign(p: Partial<CampaignView> = {}): CampaignView {
     reopenObservation: null,
     createdAtUtc: '2026-12-22T06:00:00Z',
     updatedAtUtc: '2026-12-22T11:50:00Z',
+    cancelledAtUtc: null,
     parentStrategyId: null,
     forkedFromCampaignId: null,
     portfolioCommissionId: null,
     lineageRootStrategyId: null,
     programmeId: 3,
+    discoveryAdmissionId: null,
     ...p,
   };
 }
 
-export function sdAttempt(p: Partial<DiscoveryAttemptDto> = {}): DiscoveryAttemptDto {
+/** One `GET campaigns` row (`SdCampaignSummaryDto`). */
+export function sdCampaignSummary(p: Partial<CampaignSummary> = {}): CampaignSummary {
+  return {
+    campaignId: 7,
+    startingPoint: 'Template',
+    stage: 'Developing',
+    status: 'Active',
+    outcome: 'None',
+    outcomeReason: null,
+    questionId: 41,
+    designRecordId: 12,
+    mandateId: 5,
+    parentStrategyId: null,
+    portfolioCommissionId: null,
+    forkedFromCampaignId: null,
+    handedOffStrategyId: null,
+    designSpaceHash: 'spac3h4sh00aa11bb22cc',
+    selectionRuleHash: 'sel3ct00aa11bb22',
+    createdByActor: 'user:admin:3',
+    createdAtUtc: '2026-12-22T06:00:00Z',
+    updatedAtUtc: '2026-12-22T11:50:00Z',
+    cancelledAtUtc: null,
+    ...p,
+  };
+}
+
+/** An sd-dev/1 development record (`DiscoveryDevelopmentRecord`, web casing) over two folds. */
+export function sdDevRecord(trades = 118) {
+  const run = (from: string, to: string, t: number, ret: number) => ({
+    schema: 'sd-run/1',
+    fromUtc: from,
+    toUtc: to,
+    purpose: 'Development',
+    trades: t,
+    netProfit: ret * 100,
+    netReturnPct: ret,
+    maxDrawdownPct: 6.1,
+    sharpe: 0.9,
+    exposurePct: 22,
+    totalCosts: 41,
+    initialBalance: 10000,
+    costModel: 'cost:EURUSD:v4',
+    tradeList: [],
+    accountCurrency: 'USD',
+  });
+  return {
+    schema: 'sd-dev/1',
+    sourceHash: 'a1b2c3d4e5f6a1b2c3d4e5f6',
+    costModelKey: 'cost:EURUSD:v4',
+    dataHash: 'd4t4h4sh0000aaaa',
+    engineVersion: 'engine 2026.12.22',
+    protocol: 'time-ordered/5/10',
+    folds: [
+      {
+        index: 0,
+        fromUtc: '2024-01-01T00:00:00Z',
+        toUtc: '2024-12-31T00:00:00Z',
+        cached: false,
+        metrics: run('2024-01-01T00:00:00Z', '2024-12-31T00:00:00Z', 60, 3.1),
+      },
+      {
+        index: 1,
+        fromUtc: '2025-01-01T00:00:00Z',
+        toUtc: '2025-12-31T00:00:00Z',
+        cached: true,
+        metrics: run('2025-01-01T00:00:00Z', '2025-12-31T00:00:00Z', trades - 60, 1.1),
+      },
+    ],
+    pooled: run('2024-01-01T00:00:00Z', '2025-12-31T00:00:00Z', trades, 4.2),
+  };
+}
+
+/** `SdAttemptDto` as served (`parentAttemptIds` and the sd-dev/1 record are stored JSON). */
+export function sdAttempt(p: Partial<SdAttemptWire> = {}): SdAttemptWire {
   return {
     id: 101,
     campaignId: 7,
@@ -462,7 +687,7 @@ export function sdAttempt(p: Partial<DiscoveryAttemptDto> = {}): DiscoveryAttemp
     outcome: 'Evaluated',
     rejectionCode: null,
     rejectionDetail: null,
-    developmentMetrics: { trades: 118, netReturnAfterCosts: 4.2 },
+    developmentMetrics: sdDevRecord(),
     computeSeconds: 12.5,
     llmTokens: 0,
     strategyTrialId: null,
@@ -485,6 +710,10 @@ export const sdRejectedAttempt = () =>
     developmentMetrics: null,
     parentAttemptIds: [],
   });
+
+/** The view a page reads. */
+export const sdAttemptView = (p: Partial<SdAttemptWire> = {}): DiscoveryAttemptDto =>
+  attemptOf(sdAttempt(p));
 
 export function sdFamily(p: Partial<DiscoveryFamilyDto> = {}): DiscoveryFamilyDto {
   return {
@@ -527,7 +756,8 @@ export const sdFamilies = (): DiscoveryFamilyDto[] => [
   }),
 ];
 
-export function sdFamilyDetail(): DiscoveryFamilyDetail {
+/** `GET families/{familyId}` as served. */
+export function sdFamilyDetail(): SdFamilyDetailWire {
   return {
     family: sdFamily(),
     members: [sdAttempt()],
@@ -541,6 +771,8 @@ export function sdFamilyDetail(): DiscoveryFamilyDetail {
       }),
     ],
     closestExistingStrategyName: 'EURUSD London Breakout',
+    signature: { entryHours: [8, 9], direction: 'Both', holdingBars: 6 },
+    membersShown: 1,
   };
 }
 
@@ -558,6 +790,8 @@ export function sdComparison(p: Partial<TradeComparison> = {}): TradeComparison 
     firstChangedDecision: '2026-03-04 09:00 UTC: second entry not filled',
     sideBySideJson: JSON.stringify([
       {
+        side: 'both',
+        firstDifference: false,
         left: {
           entryUtc: '2026-03-02T09:00:00Z',
           exitUtc: '2026-03-02T15:00:00Z',
@@ -566,6 +800,7 @@ export function sdComparison(p: Partial<TradeComparison> = {}): TradeComparison 
           exitPrice: 1.0871,
           lots: 0.1,
           netResult: 27.5,
+          exitReason: 'target',
         },
         right: {
           entryUtc: '2026-03-02T09:00:00Z',
@@ -575,9 +810,12 @@ export function sdComparison(p: Partial<TradeComparison> = {}): TradeComparison 
           exitPrice: 1.0855,
           lots: 0.1,
           netResult: 11.2,
+          exitReason: 'time',
         },
       },
       {
+        side: 'B',
+        firstDifference: true,
         left: null,
         right: {
           entryUtc: '2026-03-04T09:00:00Z',
@@ -587,8 +825,8 @@ export function sdComparison(p: Partial<TradeComparison> = {}): TradeComparison 
           exitPrice: 1.0912,
           lots: 0.1,
           netResult: -12.4,
+          exitReason: 'stop',
         },
-        firstDifference: true,
       },
     ]),
     currency: 'USD',
@@ -596,28 +834,66 @@ export function sdComparison(p: Partial<TradeComparison> = {}): TradeComparison 
   };
 }
 
-export function sdShortlist(): CampaignShortlist {
+/** An sd-challenge/1 record (`ChallengeRecord`, web casing, enums by name). */
+export function sdChallengeRecord(survived = true) {
   return {
+    schema: 'sd-challenge/1',
+    attemptId: 101,
+    survived,
+    failedCheck: survived ? null : 'cost-stress',
+    checks: [
+      {
+        name: 'ablation',
+        status: 'Pass',
+        value: 0.8,
+        limit: '≥ 0.5',
+        detail: 'Removing the filter loses 80 % of the gain.',
+      },
+      {
+        name: 'cost-stress',
+        status: survived ? 'Pass' : 'Fail',
+        value: survived ? 1.4 : -0.2,
+        limit: '> 0 at 1.5× spread',
+        detail: survived ? 'Gain survives 1.5× spread.' : 'Gain disappears at 1.5× spread.',
+      },
+      {
+        name: 'tca',
+        status: 'NotMeasurable',
+        value: null,
+        limit: 'n/a',
+        detail: 'No TCA observations.',
+      },
+    ],
+    metrics: { netReturnAfterCosts: 4.2 },
+    flags: { costMarginPass: true },
+    variantAttemptIds: [103, 104],
+  };
+}
+
+/** `GET campaigns/{id}/shortlist` as served: constraints stored PascalCase (default serializer), objectives `{ metrics, … }`. */
+export function sdShortlist(): SdShortlistWire {
+  return {
+    campaignId: 7,
     ruleHash: 'sel3ct00aa11bb22',
-    rule: {
-      schema: 'sd-select/1',
-      constraints: [{ key: 'minTrades', op: '>=', value: 100 }],
-      objectives: ['netReturnAfterCosts:max'],
-      shortlistMethod: 'pareto',
-      maxShortlist: 8,
-      finalistOrder: ['netReturnAfterCosts'],
-      tieBreak: 'attemptKey',
-    },
+    rule: SD_RULE,
     entries: [
       {
         id: 1,
         familyId: 2,
         attemptId: 101,
-        constraints: [{ key: 'minTrades', op: '>=', value: 100, actual: 118, passed: true }],
-        objectives: { netReturnAfterCosts: 4.2 },
+        constraints: [
+          { Key: 'minTrades', Op: '>=', Value: 100, actual: 118, passed: true },
+          { Key: 'challengePassed', Op: '==', Value: 1, actual: 1, passed: true },
+        ],
+        objectives: {
+          metrics: { netReturnAfterCosts: 4.2, drawdown: 6.1 },
+          flags: { costMarginPass: true },
+          trialCount: 60,
+          deflatedBar: 0.95,
+        },
         paretoRank: 1,
         ruleRank: 1,
-        challenge: { attemptId: 101, survived: true, failedCheck: null, resultJson: '{}' },
+        challenge: sdChallengeRecord(true),
         frozen: true,
       },
     ],
@@ -626,34 +902,33 @@ export function sdShortlist(): CampaignShortlist {
   };
 }
 
-export function sdReport(p: Partial<CampaignReport> = {}): CampaignReport {
+/** `GET campaigns/{id}/report` as served — before any confirmation (so no effect after costs), portfolio and forecast null. */
+export function sdReport(p: Partial<SdCampaignReportWire> = {}): SdCampaignReportWire {
   return {
     campaignId: 7,
     asOfUtc: T0,
-    recommendedAction: 'HandOff',
-    recommendation:
-      'The time-exit family beats the matched random baseline after costs on every development fold.',
+    stage: 'Confirming',
+    status: 'Active',
+    outcome: 'None',
+    recommendedAction: 'InProgress',
+    recommendation: 'In progress (Confirming).',
     strongestCounterargument:
       'Most of the gain comes from 2024; 2025 alone is inside the noise band.',
-    effectAfterCosts: {
-      metric: 'net return after costs',
-      unit: '% a year',
-      value: 2.8,
-      against: 'the matched random baseline',
-      low: 0.4,
-      high: 5.1,
-      intervalMethod: '90 % block bootstrap',
-      costModelKey: 'cost:EURUSD:v4',
-    },
-    uncertainty: ['Only 118 trades on the development folds.'],
+    effectAfterCosts: null,
+    finalistDevelopmentMetrics: sdDevRecord(),
+    uncertainty: [
+      'The finalist has not been confirmed: its development figures are not a test.',
+      '60 attempts counted (every outcome, rejected and failed-to-compile included) across 3 behavioural families.',
+    ],
     whatWouldChange: ['A cost stress of 1.5× spread removing the effect.'],
+    outcomeReason: null,
     finalistAttemptId: 101,
     finalistDesignId: 31,
     parentDesignId: 30,
-    familyTrialCount: 60,
+    familyTrialCount: null,
     confirmationId: null,
     handoffId: null,
-    portfolio: null,
+    handedOffStrategyId: null,
     failedChecks: [
       {
         attemptId: 205,
@@ -662,40 +937,77 @@ export function sdReport(p: Partial<CampaignReport> = {}): CampaignReport {
         detail: 'Gain disappears at 1.2× spread.',
       },
     ],
-    series: [
+    findingIds: [101],
+    attemptsTotal: 60,
+    attemptsByOutcome: {
+      Evaluated: 22,
+      RefusedInvalid: 4,
+      RefusedLock: 2,
+      RefusedTiming: 6,
+      CompileFailed: 1,
+      DuplicateExact: 3,
+      RejectedScreening: 18,
+      RejectedChallenge: 2,
+      Shortlisted: 1,
+      Finalist: 1,
+      Interrupted: 0,
+    },
+    families: 3,
+    shortlisted: 1,
+    portfolio: null,
+    forecast: null,
+    ...p,
+  };
+}
+
+/** A handed-off campaign's report: confirmed, with the effect after costs. */
+export function sdHandedOffReport(): SdCampaignReportWire {
+  return sdReport({
+    stage: 'Observing',
+    status: 'Completed',
+    outcome: 'HandedOff',
+    recommendedAction: 'HandOff',
+    recommendation:
+      'A candidate was handed off: it enters the autonomous lifecycle as a Draft and is admitted by Phase 0 on its evidence.',
+    effectAfterCosts: {
+      metric: 'deflatedSignificance',
+      unit: 'probability',
+      value: 0.97,
+      against: 'the registered decision rule on the protected window',
+      low: null,
+      high: null,
+      intervalMethod: "deflated Sharpe ratio over the family's trial count",
+      costModelKey: null,
+    },
+    familyTrialCount: 60,
+    confirmationId: 9,
+    handoffId: 4,
+    handedOffStrategyId: 1300,
+  });
+}
+
+/** An assumed-shape forecast (the engine sends null until PI-5 Observe is wired) — for the forecast page's own spec. */
+export function sdForecast() {
+  return {
+    strategyId: 1300,
+    registeredAtUtc: '2026-12-01T00:00:00Z',
+    horizonUtc: '2026-12-20T00:00:00Z',
+    status: 'Matured',
+    expected: { metric: 'net return', unit: '%', value: 1.0, low: 0.2, high: 1.8 },
+    actual: { metric: 'net return', unit: '%', value: 0.6, low: null, high: null },
+    unchangedAlternative: {
+      description: 'Keep the portfolio without the candidate',
+      expected: { metric: 'net return', unit: '%', value: 0.3, low: -0.4, high: 1.0 },
+      actual: { metric: 'net return', unit: '%', value: 0.4, low: null, high: null },
+    },
+    attribution: [{ cause: 'fill', detail: 'Two entries filled one tick worse than modelled.' }],
+    laterEvidence: [
       {
-        name: 'Finalist net return',
-        unit: '%',
-        points: [
-          { atUtc: '2025-01-01T00:00:00Z', value: 0 },
-          { atUtc: '2025-06-01T00:00:00Z', value: 1.9 },
-        ],
+        atUtc: '2026-12-21T00:00:00Z',
+        summary: 'Cost model v5 published',
+        changedConclusion: false,
       },
     ],
-    studyIds: [],
-    findingIds: [101],
-    forecast: {
-      strategyId: 1300,
-      registeredAtUtc: '2026-12-01T00:00:00Z',
-      horizonUtc: '2026-12-20T00:00:00Z',
-      status: 'Matured',
-      expected: { metric: 'net return', unit: '%', value: 1.0, low: 0.2, high: 1.8 },
-      actual: { metric: 'net return', unit: '%', value: 0.6, low: null, high: null },
-      unchangedAlternative: {
-        description: 'Keep the portfolio without the candidate',
-        expected: { metric: 'net return', unit: '%', value: 0.3, low: -0.4, high: 1.0 },
-        actual: { metric: 'net return', unit: '%', value: 0.4, low: null, high: null },
-      },
-      attribution: [{ cause: 'fill', detail: 'Two entries filled one tick worse than modelled.' }],
-      laterEvidence: [
-        {
-          atUtc: '2026-12-21T00:00:00Z',
-          summary: 'Cost model v5 published',
-          changedConclusion: false,
-        },
-      ],
-    },
-    ...p,
   };
 }
 
@@ -706,6 +1018,7 @@ export function sdConfirmation(p: Partial<RuleConfirmationDto> = {}): RuleConfir
     attemptId: 101,
     designId: 31,
     sourceHash: 'a1b2c3d4e5f6a1b2c3d4e5f6',
+    configurationHash: 'c0nf1g00aa11bb22cc33',
     symbol: 'EURUSD',
     timeframe: 'H1',
     familyKey: 'family:eurusd-h1-breakout',
@@ -713,8 +1026,13 @@ export function sdConfirmation(p: Partial<RuleConfirmationDto> = {}): RuleConfir
     windowToUtc: '2026-06-30T23:00:00Z',
     familyTrialCount: 60,
     deflatedSignificance: 0.97,
+    significanceComputationId: 77,
+    evaluatorRunId: 88,
+    decisionRule: { metric: 'deflatedSignificance', op: '>=', value: 0.95 },
     status: 'Confirmed',
     dispositionReason: 'Deflated significance above the design bar.',
+    agentRunId: 501,
+    mandateId: 5,
     reservedAtUtc: '2026-12-20T00:00:00Z',
     disposedAtUtc: '2026-12-20T01:00:00Z',
     ...p,
@@ -731,11 +1049,18 @@ export function sdHandoff(p: Partial<DiscoveryHandoffDto> = {}): DiscoveryHandof
     researchHandoffId: null,
     strategyId: 1300,
     scriptHash: 'a1b2c3d4e5f6a1b2c3d4e5f6',
+    prediction: null,
+    findingIds: [101],
+    initialBacktestRunId: 3100,
+    agentRunId: 502,
+    mandateId: 5,
     status: 'Paper',
     statusReason: null,
     firstPaperAtUtc: '2026-12-20T02:00:00Z',
     firstLiveAtUtc: null,
+    haltRequestedAtUtc: null,
     createdAtUtc: '2026-12-20T01:05:00Z',
+    updatedAtUtc: '2026-12-20T02:00:00Z',
     ...p,
   };
 }

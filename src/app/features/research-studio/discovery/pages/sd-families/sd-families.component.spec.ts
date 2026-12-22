@@ -9,7 +9,8 @@ import {
   SD_URL,
   sdCampaign,
   sdComparison,
-  sdDesignDto,
+  sdDesign,
+  sdDesignWire,
   sdFamilies,
   sdFamilyDetail,
   sdSettingsOn,
@@ -40,20 +41,24 @@ describe('SdFamiliesTabComponent', () => {
 
     (s.q('sd-family-2')!.querySelector('button') as HTMLButtonElement).click();
     await s.render();
-    s.http.expectOne(`${SD_URL}/campaigns/7/families/2`).flush(ok(sdFamilyDetail()));
+    s.http.expectOne(`${SD_URL}/families/2`).flush(ok(sdFamilyDetail()));
     await s.render();
-    const parent = sdDesignDto({
+    const parent = sdDesignWire({
       designId: 30,
-      design: {
-        ...sdDesignDto().design,
-        blocks: sdDesignDto().design.blocks.map((b) =>
+      ruleDesign: {
+        ...sdDesign(),
+        blocks: sdDesign().blocks.map((b) =>
           b.id === 'exit.target' ? { ...b, catalogueKey: 'exit.time@1' } : b,
         ),
       },
     });
-    s.http.expectOne(`${SD_URL}/designs/31`).flush(ok(sdDesignDto()));
+    s.http.expectOne(`${SD_URL}/designs/31`).flush(ok(sdDesignWire()));
     s.http.expectOne(`${SD_URL}/designs/30`).flush(ok(parent));
-    s.http.expectOne(`${SD_URL}/designs/31/compare/30`).flush(ok(sdComparison()));
+    // The comparison runs on the representative's development window (its sd-dev/1 folds).
+    const cmp = s.http.expectOne((r) => r.url.startsWith(`${SD_URL}/designs/31/compare/30`));
+    expect(cmp.request.url).toContain('fromUtc=2024-01-01T00%3A00%3A00Z');
+    expect(cmp.request.url).toContain('toUtc=2025-12-31T00%3A00%3A00Z');
+    cmp.flush(ok(sdComparison()));
     await s.render();
     expect(s.q('sd-fd-parents')!.textContent).toContain('Attempt #100');
     expect(s.q('sd-fd-diff')!.textContent).toContain('exit.time@1 → exit.fixed-target@1');

@@ -18,7 +18,7 @@ import {
   RkSectionComponent,
   RkSkeletonComponent,
   RkStateComponent,
-  duration,
+  shortSha,
   utcStamp,
   type RkKpi,
 } from '@shared/components/research-kit';
@@ -37,9 +37,13 @@ import {
 } from '../../model/sd-logic';
 import { SdActivityService } from '../../services/sd-activity.service';
 import { SdApiService } from '../../services/sd-api.service';
-import { CAMPAIGN_STATUSES, STARTING_POINTS, type CampaignView } from '../../types/sd.types';
+import { CAMPAIGN_STATUSES, STARTING_POINTS, type CampaignSummary } from '../../types/sd.types';
 
-/** The organisation's campaigns (`GET campaigns`, sd.read), newest first, filtered by status and starting point. */
+/**
+ * The organisation's campaigns (`GET campaigns`, sd.read), newest first, filtered by status and starting point. The rows
+ * are flat summaries: the question, design record and mandate by id (the question's title, the market and the progress
+ * are on the campaign's own page).
+ */
 @Component({
   selector: 'app-sd-campaigns',
   standalone: true,
@@ -127,14 +131,14 @@ import { CAMPAIGN_STATUSES, STARTING_POINTS, type CampaignView } from '../../typ
               <thead>
                 <tr>
                   <th scope="col">Campaign</th>
-                  <th scope="col">Market</th>
+                  <th scope="col">Question</th>
                   <th scope="col">Starting point</th>
                   <th scope="col">Stage</th>
                   <th scope="col">Status</th>
                   <th scope="col">Outcome</th>
-                  <th scope="col" class="num">Attempts</th>
-                  <th scope="col" class="num">Families</th>
-                  <th scope="col" class="num">Compute</th>
+                  <th scope="col">Links</th>
+                  <th scope="col">Frozen hashes</th>
+                  <th scope="col">Created (UTC)</th>
                   <th scope="col">Updated (UTC)</th>
                 </tr>
               </thead>
@@ -143,22 +147,90 @@ import { CAMPAIGN_STATUSES, STARTING_POINTS, type CampaignView } from '../../typ
                   <tr [attr.data-testid]="'sd-cl-row-' + c.campaignId">
                     <th scope="row" class="wrap">
                       <a [routerLink]="['/research-studio/campaigns', c.campaignId]"
-                        >#{{ c.campaignId }} {{ c.question.title }}</a
+                        >Campaign #{{ c.campaignId }}</a
                       >
-                      <div class="cell-sub">{{ c.question.decision }}</div>
+                      <div class="cell-sub">by {{ c.createdByActor }}</div>
                     </th>
-                    <td>{{ c.space.space.symbol }} · {{ c.space.space.chartTimeframe }}</td>
+                    <td class="wrap">
+                      <a [routerLink]="['/research-studio/intelligence/questions', c.questionId]"
+                        >Question #{{ c.questionId }}</a
+                      >
+                      <div class="cell-sub">
+                        <a
+                          [routerLink]="['/research-studio/intelligence/designs', c.designRecordId]"
+                          >design record #{{ c.designRecordId }}</a
+                        >
+                        · mandate #{{ c.mandateId }}
+                      </div>
+                    </td>
                     <td>{{ spLabel(c.startingPoint) }}</td>
                     <td>{{ stageLabel(c.stage) }}</td>
                     <td><rk-chip [state]="statusState(c.status)" size="sm" /></td>
-                    <td><rk-chip [state]="outcome(c.outcome)" size="sm" /></td>
-                    <td class="num">
-                      {{ c.progress.attempts }}
-                      <div class="cell-sub">{{ c.progress.rejected }} rejected</div>
+                    <td class="wrap">
+                      <rk-chip [state]="outcome(c.outcome)" size="sm" />
+                      @if (c.outcomeReason) {
+                        <div class="cell-sub">{{ c.outcomeReason }}</div>
+                      }
                     </td>
-                    <td class="num">{{ c.progress.families }}</td>
-                    <td class="num">{{ dur(c.progress.computeSeconds) }}</td>
-                    <td>{{ stamp(c.updatedAtUtc) }}</td>
+                    <td class="wrap">
+                      @if (c.parentStrategyId) {
+                        <div>
+                          <a [routerLink]="['/strategies', c.parentStrategyId]"
+                            >improves strategy #{{ c.parentStrategyId }}</a
+                          >
+                        </div>
+                      }
+                      @if (c.forkedFromCampaignId) {
+                        <div>
+                          <a [routerLink]="['/research-studio/campaigns', c.forkedFromCampaignId]"
+                            >forked from #{{ c.forkedFromCampaignId }}</a
+                          >
+                        </div>
+                      }
+                      @if (c.portfolioCommissionId) {
+                        <div>
+                          <a
+                            [routerLink]="[
+                              '/portfolio-intelligence/commissions',
+                              c.portfolioCommissionId,
+                            ]"
+                            >PI commission #{{ c.portfolioCommissionId }}</a
+                          >
+                        </div>
+                      }
+                      @if (c.handedOffStrategyId) {
+                        <div>
+                          <a [routerLink]="['/strategies', c.handedOffStrategyId]"
+                            >handed off → strategy #{{ c.handedOffStrategyId }}</a
+                          >
+                        </div>
+                      }
+                      @if (
+                        !c.parentStrategyId &&
+                        !c.forkedFromCampaignId &&
+                        !c.portfolioCommissionId &&
+                        !c.handedOffStrategyId
+                      ) {
+                        <span class="muted">—</span>
+                      }
+                    </td>
+                    <td>
+                      <code class="small" [title]="c.designSpaceHash"
+                        >space {{ sha(c.designSpaceHash) }}</code
+                      >
+                      <div class="cell-sub">
+                        <code [title]="c.selectionRuleHash"
+                          >rule {{ sha(c.selectionRuleHash) }}</code
+                        >
+                      </div>
+                    </td>
+                    <td>{{ stamp(c.createdAtUtc) }}</td>
+                    <td>
+                      {{ stamp(c.updatedAtUtc) }}
+                      @if (c.cancelledAtUtc) {
+                        <div class="cell-sub">cancelled {{ stamp(c.cancelledAtUtc) }}</div>
+                      }
+                    </td>
                   </tr>
                 }
               </tbody>
@@ -206,7 +278,7 @@ export class SdCampaignsPageComponent implements OnInit {
   status = '';
   startingPoint = '';
   readonly page = signal(1);
-  readonly state = signal<PanelState<PagedData<CampaignView>>>(LOADING);
+  readonly state = signal<PanelState<PagedData<CampaignSummary>>>(LOADING);
   readonly readAt = signal<string | null>(null);
   readonly rows = computed(() => this.state().data?.data ?? []);
   readonly pager = computed(() => this.state().data?.pager ?? null);
@@ -220,7 +292,7 @@ export class SdCampaignsPageComponent implements OnInit {
   readonly kpis = computed<RkKpi[]>(() => {
     const r = this.rows();
     if (!r.length) return [];
-    const count = (f: (c: CampaignView) => boolean) => r.filter(f).length;
+    const count = (f: (c: CampaignSummary) => boolean) => r.filter(f).length;
     return [
       {
         label: 'Active',
@@ -238,9 +310,9 @@ export class SdCampaignsPageComponent implements OnInit {
         caption: `of ${r.length} shown`,
       },
       {
-        label: 'Attempts',
-        value: r.reduce((t, c) => t + c.progress.attempts, 0),
-        caption: 'summed over the campaigns shown · every one counted',
+        label: 'Stopped or returned',
+        value: count((c) => c.status === 'Stopped' || c.status === 'Completed'),
+        caption: `of ${r.length} shown · a result, counted against the question`,
       },
     ];
   });
@@ -286,8 +358,8 @@ export class SdCampaignsPageComponent implements OnInit {
   outcome(o: string) {
     return outcomeState(o);
   }
-  dur(s: number): string {
-    return duration(s);
+  sha(h: string): string {
+    return shortSha(h);
   }
   stamp(iso: string | null | undefined): string {
     return iso ? utcStamp(iso) : 'not sent';

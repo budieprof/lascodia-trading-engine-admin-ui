@@ -20,10 +20,10 @@ const dialogButton = (el: HTMLElement, text: string) =>
     (b) => b.textContent?.trim() === text,
   ) as HTMLButtonElement;
 
-async function open(perms: string[]) {
+async function open(perms: string[], campaign = sdCampaign()) {
   const s = setupSd(SdSearchTabComponent, { campaignId: 7, permissions: perms });
   const ctx = TestBed.inject(SdCampaignContext);
-  ctx.state.set({ status: 'ready', data: sdCampaign(), message: null });
+  ctx.state.set({ status: 'ready', data: campaign, message: null });
   s.http.expectOne(`${SD_URL}/settings`).flush(ok(sdSettingsOn()));
   s.http
     .expectOne((r) => r.url.startsWith(`${SD_URL}/campaigns/7/attempts`))
@@ -89,5 +89,56 @@ describe('SdSearchTabComponent', () => {
       .pop() as HTMLButtonElement;
     expect(cancel).toBeTruthy();
     expect(confirm.disabled).toBe(true);
+  });
+
+  it('an evaluated attempt shows its pooled sd-dev/1 development metrics', async () => {
+    s = await open(['sd.read']);
+    expect(s.q('sd-attempt-101')!.textContent).toContain('trades 118');
+  });
+
+  it('replay is offered only for an ended campaign and sends a request key', async () => {
+    s = await open(['sd.read', 'sd.campaign']);
+    expect((s.q('sd-act-replay') as HTMLButtonElement).disabled).toBe(true);
+    teardownSd(s);
+    s = await open(
+      ['sd.read', 'sd.campaign'],
+      sdCampaign({ status: 'Completed', outcome: 'ReturnedNoSurvivor', stage: 'Returned' }),
+    );
+    s.q('sd-act-replay')!.click();
+    await s.render();
+    dialogButton(s.el, 'Replay').click();
+    await s.render();
+    const post = s.http.expectOne(
+      (r) => r.method === 'POST' && r.url === `${SD_URL}/campaigns/7/replay`,
+    );
+    expect(typeof post.request.body.requestKey).toBe('string');
+    expect(post.request.body.requestKey.length).toBeGreaterThan(0);
+    post.flush(
+      ok({ replayCampaignId: 9, created: true, message: 'Replay campaign #9 commissioned.' }),
+    );
+    await s.render();
+    expect(s.q('sd-act-notice')!.textContent).toContain('#9');
+  });
+
+  it('a fork is prefilled with the sd-space/1 DOCUMENT and sends it as an object', async () => {
+    s = await open(['sd.read', 'sd.campaign']);
+    s.q('sd-act-fork-open')!.click();
+    await s.render();
+    const text = (s.q('sd-fork-space') as HTMLTextAreaElement).value;
+    const doc = JSON.parse(text);
+    expect(doc.template).toBe('range-breakout@1');
+    expect(doc.seedSchedule).toEqual({ algorithm: 'splitmix64', root: 'sha256(designSpaceHash)' });
+    expect(Array.isArray(doc.locks)).toBe(true);
+    expect(doc).not.toHaveProperty('templateKey');
+    s.q('sd-act-fork')!.click();
+    await s.render();
+    dialogButton(s.el, 'Fork').click();
+    await s.render();
+    const post = s.http.expectOne(
+      (r) => r.method === 'POST' && r.url === `${SD_URL}/campaigns/7/fork`,
+    );
+    expect(post.request.body.designSpace.schema).toBe('sd-space/1');
+    expect(post.request.body).not.toHaveProperty('designSpaceJson');
+    post.flush(ok(8));
   });
 });

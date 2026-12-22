@@ -9,7 +9,8 @@ import {
   SD_URL,
   sdCampaign,
   sdConfirmation,
-  sdDesignDto,
+  sdDesignWire,
+  sdHandedOffReport,
   sdHandoff,
   sdReport,
   sdSettingsOn,
@@ -37,18 +38,27 @@ describe('SdResultTabComponent', () => {
     s.http.expectOne(`${SD_URL}/campaigns/7/report`).flush(ok(sdReport()));
     s.http.expectOne(`${SD_URL}/campaigns/7/shortlist`).flush(ok(sdShortlist()));
     await s.render();
-    s.http.expectOne(`${SD_URL}/designs/31`).flush(ok(sdDesignDto()));
+    s.http.expectOne(`${SD_URL}/designs/31`).flush(ok(sdDesignWire()));
     await s.render();
     const sections = [...s.el.querySelectorAll('[data-testid^="sd-result-"]')].map((e) =>
       e.getAttribute('data-testid'),
     );
     expect(sections.indexOf('sd-result-action')).toBe(0);
-    expect(s.q('sd-result-recommended')!.textContent).toContain('Hand off');
+    expect(s.q('sd-result-recommended')!.textContent).toContain('In progress');
     expect(s.q('sd-result-counter')!.textContent).toContain('2024');
-    expect(s.q('sd-result-effect')!.textContent).toContain('+2.80 % a year');
+    // No confirmation yet: no effect after costs, and the development figures are labelled as such.
+    expect(s.q('sd-result-effect-none')!.textContent).toContain('one-time confirmation');
+    expect(s.q('sd-result-dev-pooled')!.textContent).toContain('118 trades');
+    expect(s.q('sd-result-counts')!.textContent).toContain('60');
+    expect(s.q('sd-result-counts')!.textContent).toContain('18');
     expect(s.q('sd-result-capture')!.textContent).toContain('Confirmation needs exposure capture');
     expect(s.q('sd-result-failed')!.textContent).toContain('cost-margin');
     expect(s.q('sd-sl-101')!.textContent).toContain('Finalist');
+    // Stored PascalCase constraints and the sd-challenge/1 checks are read.
+    expect(s.q('sd-sl-101')!.textContent).toContain('minTrades >= 100');
+    expect(s.q('sd-sl-101')!.textContent).toContain('cost-stress: pass');
+    expect(s.q('sd-sl-101')!.textContent).toContain('tca: not measurable');
+    expect(s.q('sd-result-shortlist')!.textContent).toContain('pareto, at most 8');
     expect(s.q('sd-result-inputs')!.textContent).toContain('setup.range.length');
     expect(s.q('sd-export-copy')).not.toBeNull();
     // Download needs sd.build; Copy does not.
@@ -69,15 +79,16 @@ describe('SdResultTabComponent', () => {
     s.http
       .expectOne(`${SD_URL}/settings`)
       .flush(ok(sdSettingsOn({ exposureCaptureEnabled: true })));
-    s.http
-      .expectOne(`${SD_URL}/campaigns/7/report`)
-      .flush(ok(sdReport({ confirmationId: 9, handoffId: 4 })));
+    s.http.expectOne(`${SD_URL}/campaigns/7/report`).flush(ok(sdHandedOffReport()));
     s.http.expectOne(`${SD_URL}/campaigns/7/shortlist`).flush(ok(sdShortlist()));
     await s.render();
     s.http.expectOne(`${SD_URL}/confirmations/9`).flush(ok(sdConfirmation()));
     s.http.expectOne(`${SD_URL}/handoffs/4`).flush(ok(sdHandoff()));
-    s.http.expectOne(`${SD_URL}/designs/31`).flush(ok(sdDesignDto()));
+    s.http.expectOne(`${SD_URL}/designs/31`).flush(ok(sdDesignWire()));
     await s.render();
+    expect(s.q('sd-result-recommended')!.textContent).toContain('Hand off');
+    expect(s.q('sd-result-effect')!.textContent).toContain('probability');
+    expect(s.q('sd-result-action')!.textContent).toContain('strategy #1300');
     expect(s.q('sd-result-confirmation')!.textContent).toContain('Confirmed');
     expect(s.q('sd-result-handoff')!.textContent).toContain('strategy #1300');
     expect(s.q('sd-result-capture')).toBeNull();

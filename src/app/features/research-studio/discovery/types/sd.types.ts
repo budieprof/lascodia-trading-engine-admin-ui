@@ -1,11 +1,18 @@
 /**
  * Strategy discovery (engine module SD) DTOs, as the console reads them from `api/v1/lascodia-trading-engine/strategy-discovery`.
  *
- * Source of truth: engine plan `docs/strategy-discovery-implementation-plan.md` §5 (contracts) and §5.15 (routes), and the
- * WS-0 skeleton on engine `feat/sd` 3b99f5664 (`Scripting/Builder/*`, `Application/StrategyDiscovery/**`,
- * `Domain/Entities/StrategyDiscovery.cs`, `Domain/Enums/StrategyDiscoveryEnums.cs`). The controllers are written in
- * parallel (WS-H), so the JSON is the records' camelCase with enum NAMES as strings (the RI convention). Every field the
- * console had to assume beyond the plan's records carries a `// contract:` comment — WS-H confirms or the console follows.
+ * Source of truth: the engine API as built (`integrate/sd` 503a31351): `StrategyDiscoveryController` /
+ * `StrategyDiscoveryCampaignController` and their DTOs in `Application/StrategyDiscovery/Api/StrategyDiscoveryApiCore.cs`
+ * (`Sd*Dto`). The controllers serialise records camelCase with enum NAMES as strings. Several DTO fields are stored JSON
+ * columns passed through as they were written (`JsonElement`): those keep the WRITER's casing — the default serializer, so
+ * PascalCase properties and enums as numbers for `lockFingerprints`, `sourceOnlyNodes`, `refusal` and the shortlist
+ * entries' `constraints`; camelCase for the canonical `design`, `lockSet`, the sd-dev/1 development record and the
+ * sd-challenge/1 record. Those arrive as `*Wire` types and `model/sd-wire.ts` turns them into the view types below;
+ * every page reads only the view types.
+ *
+ * Still assumed (no engine shape yet): `CampaignForecast` (the report's `forecast`, null until PI-5 Observe is wired)
+ * and `PortfolioJudgement` (the report's `portfolio`, null until it is wired) — both are read through a shape guard,
+ * anything else is shown as "not recorded".
  */
 
 export type UtcString = string;
@@ -225,9 +232,16 @@ export interface LockFingerprint {
 }
 
 export type ImportNodeStatus = 'Represented' | 'SourceOnly' | 'Unsupported';
+/** Index order of the engine enums, for stored JSON written with numeric enums. */
+export const IMPORT_NODE_STATUSES: readonly ImportNodeStatus[] = [
+  'Represented',
+  'SourceOnly',
+  'Unsupported',
+];
+export const LOCK_VERDICT_KINDS: readonly LockVerdictKind[] = ['Held', 'Violated', 'SplitOffered'];
 
 export interface ImportNode {
-  blockIdOrNull: string | null;
+  blockId: string | null;
   status: ImportNodeStatus | string;
   startLine: number;
   endLine: number;
@@ -285,7 +299,18 @@ export interface FillEvent {
   kind: string;
 }
 
-/** `RuleExecution` (plan §5.4): the exact stored source run on one window. `metricsJson` is development folds only. */
+/** `RuleEvaluationWindow`: the window a run used. The isolated builder routes always run `Development`. */
+export interface RuleEvaluationWindow {
+  fromUtc: UtcString;
+  toUtc: UtcString;
+  purpose: string;
+  foldIndex: number | null;
+}
+
+/**
+ * `SdEvaluationDto` (`POST designs/{id}/evaluate`): the exact stored source run on one development window, with the window.
+ * `metricsJson` is the run's sd-run metrics (development data only).
+ */
 export interface RuleExecution {
   designId: number;
   sourceHash: string;
@@ -296,31 +321,36 @@ export interface RuleExecution {
   computeSeconds: number;
   dataHash: string;
   engineVersion: string;
-  // contract: the window it ran on (RuleEvaluationWindow) — needed to label the chart's clock; optional until WS-H.
-  window?: {
-    fromUtc: UtcString;
-    toUtc: UtcString;
-    purpose: string;
-    foldIndex: number | null;
-  } | null;
+  window: RuleEvaluationWindow;
 }
 
-/** Why a catalogue block cannot go into a slot (`IRuleBlockCatalogue.WhyUnavailable`). */
+/** `POST designs/{id}/evaluate` body: a development window (the purpose is fixed by the server). */
+export interface EvaluateDesignRequest {
+  fromUtc: UtcString;
+  toUtc: UtcString;
+  foldIndex?: number | null;
+}
+
+/** Why a catalogue block cannot go into a slot (`SdSlotAvailabilityDto`, from `IRuleBlockCatalogue.WhyUnavailable`). */
 export interface SlotAvailability {
   slotId: string;
   key: string;
   reasons: string[];
 }
 
-/** `GET designs/{designId}` — the design, its exact stored source, inputs, locks and problems (plan §5.15). */
-export interface DiscoveryRuleDesignDto {
+/**
+ * `SdDesignDto` as served. `design` is the stored CANONICAL sd-rule/1 (locks as an array, holes with `allowed`, every
+ * parameter value materialised); `lockSet` the canonical locks array; `lockFingerprints`, `sourceOnlyNodes` (an adaptation
+ * record) and `refusal` (`{ problems, locks }`) are stored JSON in the writer's PascalCase with numeric enums.
+ */
+export interface SdDesignWire {
   designId: number;
   campaignId: number | null;
   parentDesignId: number | null;
-  design: RuleDesign;
+  status: DiscoveryRuleDesignStatus | string;
+  design: unknown;
   designHash: string;
   treeHash: string;
-  /** The exact stored bytes (`DiscoveryRuleDesign.EmittedSource`). Null when the design was refused before emission. */
   emittedSource: string | null;
   sourceHash: string | null;
   effectiveInputsJson: string;
@@ -329,26 +359,76 @@ export interface DiscoveryRuleDesignDto {
   catalogueVersion: string;
   compilerVersion: string | null;
   languageVersion: string | null;
+  lockSet: unknown;
+  lockFingerprints: unknown;
+  importedFromSourceHash: string | null;
+  sourceOnlyNodes: unknown;
+  /** The stored refusal's problems (empty for a compiled design). */
+  problems: RuleProblem[];
+  refusal: unknown;
+  createdByActor: string;
+  createdAtUtc: UtcString;
+  /** Null when no catalogue is registered on the host. */
+  unavailable: SlotAvailability[] | null;
+}
+
+/** An imported script's adaptation record (the design's `sourceOnlyNodes` column). */
+export interface DesignAdaptation {
+  equivalent: boolean;
+  verdict: ReplayVerdict | null;
+  verifiedWindow: RuleEvaluationWindow | null;
+}
+
+/** A refused build's stored refusal: its problems and the lock verdicts against the parent at the time. */
+export interface DesignRefusal {
+  problems: RuleProblem[];
+  locks: LockVerdict[];
+}
+
+/** Lines of one block in the emitted source (1-based, inclusive). */
+export interface SourceSpan {
+  startLine: number;
+  endLine: number;
+}
+
+/** One design revision as the pages read it (`designOf(SdDesignWire)`). */
+export interface DiscoveryRuleDesignDto {
+  designId: number;
+  campaignId: number | null;
+  parentDesignId: number | null;
+  /** The record shape `POST designs/{id}/revisions` takes (`locks: { locks }`, holes with `allowedCatalogueKeys`). */
+  design: RuleDesign;
+  designHash: string;
+  treeHash: string;
+  /** The exact stored bytes. Null when the design was refused before emission. */
+  emittedSource: string | null;
+  sourceHash: string | null;
+  effectiveInputsJson: string;
+  configurationHash: string | null;
+  emitterVersion: string;
+  catalogueVersion: string;
+  compilerVersion: string | null;
+  languageVersion: string | null;
+  lockSet: RuleLock[];
   lockFingerprints: LockFingerprint[];
   status: DiscoveryRuleDesignStatus | string;
   problems: RuleProblem[];
+  /** Null for a compiled design. Lock verdicts of a COMPILED revision come back only on the build response. */
+  refusal: DesignRefusal | null;
   importedFromSourceHash: string | null;
   sourceOnlyNodes: ImportNode[];
+  adaptation: DesignAdaptation | null;
   createdByActor: string;
   createdAtUtc: UtcString;
-  // contract: lock verdicts against the parent (RuleBuildResult.Locks), kept with the revision.
-  lockVerdicts?: LockVerdict[];
-  // contract: `EmittedRule.BlockSpans` (block id → 1-based inclusive lines) so the source highlights the selected block.
-  blockSpans?: Record<string, { startLine: number; endLine: number }> | null;
-  // contract: `WhyUnavailable` for every (slot, catalogue key) the engine refuses — the builder's "why not" list.
-  unavailable?: SlotAvailability[] | null;
-  // contract: the engine's own estimate of the combinations a campaign over this design would search.
-  estimatedCombinations?: number | null;
-  // contract: the latest isolated development evaluation (POST designs/{id}/evaluate), for the representative decisions.
-  lastEvaluation?: RuleExecution | null;
+  unavailable: SlotAvailability[] | null;
+  /**
+   * Block id → its lines, read from the emitted source's own `// @sd-block` / `// @sd-end` markers (the engine's
+   * `EmittedRuleReader.ReadSpans` rule). Empty when the source has no markers.
+   */
+  blockSpans: Record<string, SourceSpan>;
 }
 
-/** `RuleBuildResult` (plan §5.4). */
+/** `RuleBuildResult` (POST designs, POST designs/{id}/revisions) — `locks` are the lock verdicts against the parent. */
 export interface RuleBuildResult {
   designId: number | null;
   sourceHash: string | null;
@@ -365,7 +445,7 @@ export interface IdentityComparison {
   fillDivergenceCause: string | null;
 }
 
-/** One trade of one side. contract: the row shape inside `TradeComparison.SideBySideJson` (a string on the record). */
+/** One trade of one side (sd-compare/1 `SideTrade`); `netResult` in the account currency after costs. */
 export interface SideTrade {
   entryUtc: UtcString;
   exitUtc: UtcString | null;
@@ -373,27 +453,28 @@ export interface SideTrade {
   entryPrice: number;
   exitPrice: number | null;
   lots: number;
-  /** Result in the account currency of the run, after the cost model. */
   netResult: number | null;
-  exitReason?: string | null;
+  exitReason: string | null;
 }
 
+/** One sd-compare/1 row: `left` is `designId`'s trade, `right` `otherDesignId`'s; rows in entry-time order. */
 export interface SideBySideRow {
+  side: 'A' | 'B' | 'both' | string;
+  firstDifference: boolean;
   left: SideTrade | null;
   right: SideTrade | null;
-  /** True when this row is where the two sides first differ. */
-  firstDifference?: boolean;
 }
 
-/** `GET designs/{designId}/compare/{otherDesignId}` (plan §5.15, FR-SD10). */
+/** `GET designs/{designId}/compare/{otherDesignId}?fromUtc&toUtc` (development data only). */
 export interface TradeComparison {
   designId: number;
   otherDesignId: number;
   identity: IdentityComparison;
   firstChangedDecision: string | null;
+  /** A JSON array of `SideBySideRow`. */
   sideBySideJson: string;
-  // contract: the currency `netResult` is in.
-  currency?: string | null;
+  /** The account currency `netResult` is stated in. */
+  currency: string | null;
 }
 
 /** `ReplayVerdict` (POST designs/replay). */
@@ -454,7 +535,10 @@ export interface DesignSpaceFolds {
   embargoPct: number;
 }
 
-/** sd-space/1, parsed (frozen and hashed at commission). */
+/**
+ * The parsed `DesignSpace` record as the campaign view serves it. NOTE: the sd-space/1 DOCUMENT a commission or fork sends
+ * is shaped differently (`template`, `locks` as an array, `seedSchedule: { algorithm, root }`) — see `spaceDocument`.
+ */
 export interface DesignSpace {
   schema: string;
   symbol: string;
@@ -483,7 +567,7 @@ export interface SearchProgressView {
   nextTest: string | null;
 }
 
-/** `CampaignView` (plan §5.6) — `GET campaigns/{id}`, and (contract: assumed) the rows of `GET campaigns`. */
+/** `SdCampaignDetailDto` — `GET campaigns/{id}`: the `CampaignView` fields plus the campaign row's own ids and times. */
 export interface CampaignView {
   campaignId: number;
   startingPoint: DiscoveryStartingPoint | string;
@@ -495,38 +579,68 @@ export interface CampaignView {
   budget: MandateBudgetView;
   stop: StopView | null;
   space: { hash: string; space: DesignSpace };
+  /** The registered sd-select/1 document as text. */
   selection: { hash: string; json: string };
   progress: SearchProgressView;
   handedOffStrategyId: number | null;
   outcomeReason: string | null;
   reopenObservation: string | null;
-  // contract: entity fields the view needs for time remaining, the trail and as-of (DiscoveryCampaign columns).
-  createdAtUtc?: UtcString | null;
-  updatedAtUtc?: UtcString | null;
-  parentStrategyId?: number | null;
-  forkedFromCampaignId?: number | null;
-  portfolioCommissionId?: number | null;
-  lineageRootStrategyId?: number | null;
-  programmeId?: number | null;
+  createdAtUtc: UtcString;
+  updatedAtUtc: UtcString;
+  cancelledAtUtc: UtcString | null;
+  programmeId: number | null;
+  parentStrategyId: number | null;
+  forkedFromCampaignId: number | null;
+  portfolioCommissionId: number | null;
+  lineageRootStrategyId: number | null;
+  discoveryAdmissionId: number | null;
+}
+
+/** `SdCampaignSummaryDto` — one row of `GET campaigns` (flat: no question title, market or progress). */
+export interface CampaignSummary {
+  campaignId: number;
+  startingPoint: DiscoveryStartingPoint | string;
+  stage: DiscoveryStage | string;
+  status: DiscoveryCampaignStatus | string;
+  outcome: DiscoveryCampaignOutcome | string;
+  outcomeReason: string | null;
+  questionId: number;
+  designRecordId: number;
+  mandateId: number;
+  parentStrategyId: number | null;
+  portfolioCommissionId: number | null;
+  forkedFromCampaignId: number | null;
+  handedOffStrategyId: number | null;
+  designSpaceHash: string;
+  selectionRuleHash: string;
+  createdByActor: string;
+  createdAtUtc: UtcString;
+  updatedAtUtc: UtcString;
+  cancelledAtUtc: UtcString | null;
 }
 
 export interface CampaignListQuery {
   status?: string | null;
   startingPoint?: string | null;
+  questionId?: number | null;
   currentPage?: number;
   itemCountPerPage?: number;
 }
 
-/** `POST campaigns` body (`CommissionCampaignRequest` without `Actor`: the engine takes it from the session). */
+/** The starting points a person may commission here (`PortfolioNeed` is commissioned by Portfolio Intelligence). */
+export type CommissionableStartingPoint = Exclude<DiscoveryStartingPoint, 'PortfolioNeed'>;
+
+/** `POST campaigns` body (`CommissionStrategyDiscoveryCampaignCommand`; the actor is the session). */
 export interface CommissionCampaignRequest {
-  startingPoint: DiscoveryStartingPoint;
+  startingPoint: CommissionableStartingPoint;
   questionId: number;
   designRecordId: number;
   mandateId: number;
-  designSpaceJson: string;
-  selectionRuleJson: string;
+  /** An sd-space/1 object. */
+  designSpace: Record<string, unknown>;
+  /** An sd-select/1 object. */
+  selectionRule: Record<string, unknown>;
   parentStrategyId: number | null;
-  portfolioCommissionId: number | null;
 }
 
 /** `CampaignCommissionResult` (plan §5.6). A refusal is a scientific / authority stop, said in the engine's words. */
@@ -537,15 +651,46 @@ export interface CampaignCommissionResult {
   immediateOutcome: DiscoveryCampaignOutcome | string | null;
 }
 
-/** One attempt (`DiscoveryAttempt`) — `GET campaigns/{id}/attempts`, rejected and refused included. */
-export interface DiscoveryAttemptDto {
+/** `SdReplayResultDto` (`POST campaigns/{id}/replay`): the new linked campaign, or none with the refusal. */
+export interface CampaignReplayResult {
+  replayCampaignId: number | null;
+  created: boolean;
+  message: string | null;
+}
+
+/** One development fold of an sd-dev/1 record (development data only). */
+export interface DevelopmentFold {
+  index: number;
+  fromUtc: UtcString;
+  toUtc: UtcString;
+  cached: boolean;
+  /** The fold's numeric sd-run metrics (trades, netProfit, netReturnPct, maxDrawdownPct, sharpe, …). */
+  metrics: Record<string, number>;
+}
+
+/** An attempt's sd-dev/1 development record, read for display. */
+export interface DevelopmentSummary {
+  /** The pooled numeric metrics over every fold; null when none was pooled. */
+  pooled: Record<string, number> | null;
+  folds: DevelopmentFold[];
+  /** First fold start → last fold end; null without folds. */
+  window: { fromUtc: UtcString; toUtc: UtcString } | null;
+  costModelKey: string | null;
+  dataHash: string | null;
+  engineVersion: string | null;
+  protocol: string | null;
+  accountCurrency: string | null;
+}
+
+/** `SdAttemptDto` as served: `parentAttemptIds` and `developmentMetrics` (sd-dev/1) are stored JSON. */
+export interface SdAttemptWire {
   id: number;
   campaignId: number;
   designId: number | null;
   method: DiscoverySearchMethod | string;
   generation: number;
   seed: number;
-  parentAttemptIds: number[];
+  parentAttemptIds: unknown;
   familyId: number | null;
   exactKey: string;
   treeKey: string;
@@ -554,8 +699,7 @@ export interface DiscoveryAttemptDto {
   outcome: DiscoveryAttemptOutcome | string;
   rejectionCode: string | null;
   rejectionDetail: string | null;
-  /** Development folds only. contract: sent parsed (an object of metric → number), not as the stored JSON string. */
-  developmentMetrics: Record<string, number> | null;
+  developmentMetrics: unknown;
   computeSeconds: number;
   llmTokens: number;
   strategyTrialId: number | null;
@@ -564,17 +708,29 @@ export interface DiscoveryAttemptDto {
   recordedAtUtc: UtcString;
 }
 
+/** One attempt as the pages read it (`attemptOf`) — rejected and refused included. */
+export interface DiscoveryAttemptDto extends Omit<
+  SdAttemptWire,
+  'parentAttemptIds' | 'developmentMetrics'
+> {
+  parentAttemptIds: number[];
+  /** The pooled development metrics (numbers only); null when not evaluated. */
+  developmentMetrics: Record<string, number> | null;
+  development: DevelopmentSummary | null;
+}
+
 export interface AttemptQuery {
+  /** An attempt outcome, or `rejected` (every refusal and rejection). */
   outcome?: string | null;
   familyId?: number | null;
   method?: string | null;
-  /** contract: free-text search over rejection code / detail, keys and method (failed branches stay searchable). */
+  /** Free text over the rejection code and detail and the exact / tree / behaviour keys. */
   search?: string | null;
   currentPage?: number;
   itemCountPerPage?: number;
 }
 
-/** `DiscoveryFamily`. */
+/** `SdFamilyDto`. */
 export interface DiscoveryFamilyDto {
   id: number;
   campaignId: number;
@@ -587,33 +743,83 @@ export interface DiscoveryFamilyDto {
   status: DiscoveryFamilyStatus | string;
   createdAtUtc: UtcString;
   updatedAtUtc: UtcString;
-  // contract: the representative attempt's design id and the families its members descend from (the tree's edges).
-  representativeDesignId?: number | null;
-  parentFamilyIds?: number[] | null;
+  /** The representative attempt's design (null when it was refused before emission). */
+  representativeDesignId: number | null;
+  /** The families the members' parent attempts belong to (the tree's edges; this family excluded). */
+  parentFamilyIds: number[];
 }
 
-/** contract: `GET campaigns/{id}/families/{familyId}` — the family, its members and their parents. */
+/** `SdFamilyDetailDto` as served (`GET families/{familyId}`). */
+export interface SdFamilyDetailWire {
+  family: DiscoveryFamilyDto;
+  signature: unknown;
+  members: SdAttemptWire[];
+  parents: SdAttemptWire[];
+  closestExistingStrategyName: string | null;
+  membersShown: number;
+}
+
+/** One family as the pages read it. `members` holds at most the first `membersShown` (500); the counts are complete. */
 export interface DiscoveryFamilyDetail {
   family: DiscoveryFamilyDto;
+  /** The behavioural signature, as stored. */
+  signature: unknown;
   members: DiscoveryAttemptDto[];
   parents: DiscoveryAttemptDto[];
-  // contract: the closest existing strategy's name (the organisation's own strategies only).
-  closestExistingStrategyName?: string | null;
+  closestExistingStrategyName: string | null;
+  membersShown: number;
+}
+
+/** The registered sd-select/1 document. */
+export interface SelectionRuleDoc {
+  schema: string;
+  constraints: { key: string; op: string; value: number | boolean }[];
+  objectives: string[];
+  shortlist: { method: string; maxEntries: number } | null;
+  finalist: { order: string[]; tieBreak: string } | null;
 }
 
 export interface ShortlistConstraintResult {
   key: string;
   op: string;
-  value: number | boolean;
+  value: number | boolean | null;
   actual: number | boolean | null;
   passed: boolean;
 }
 
-export interface ChallengeResult {
+export type ChallengeCheckStatus = 'Pass' | 'Fail' | 'NotApplicable' | 'NotMeasurable' | 'Missing';
+
+export interface ChallengeCheck {
+  name: string;
+  status: ChallengeCheckStatus | string;
+  value: number | null;
+  limit: string;
+  detail: string;
+}
+
+/** sd-challenge/1: the challenge battery's whole record (a shortlist entry's `challenge`). */
+export interface ChallengeRecord {
+  schema: string;
   attemptId: number;
   survived: boolean;
   failedCheck: string | null;
-  resultJson: string;
+  checks: ChallengeCheck[];
+  metrics: Record<string, number>;
+  flags: Record<string, boolean>;
+  variantAttemptIds: number[];
+}
+
+/** `SdShortlistEntryDto` as served: `constraints` (PascalCase key / op / value), `objectives` and `challenge` stored JSON. */
+export interface SdShortlistEntryWire {
+  id: number;
+  familyId: number;
+  attemptId: number;
+  constraints: unknown;
+  objectives: unknown;
+  paretoRank: number;
+  ruleRank: number | null;
+  challenge: unknown;
+  frozen: boolean;
 }
 
 export interface ShortlistEntry {
@@ -621,30 +827,40 @@ export interface ShortlistEntry {
   familyId: number;
   attemptId: number;
   constraints: ShortlistConstraintResult[];
+  /** The candidate's measured objective metrics (numbers only). */
   objectives: Record<string, number>;
+  /** The trial count and the deflated bar the entry was judged at; null when not stored. */
+  trialCount: number | null;
+  deflatedBar: number | null;
   paretoRank: number;
   ruleRank: number | null;
-  challenge: ChallengeResult | null;
+  challenge: ChallengeRecord | null;
   frozen: boolean;
 }
 
-/** contract: `GET campaigns/{id}/shortlist` — the registered rule, its entries and the finalist. */
-export interface CampaignShortlist {
+/** `SdShortlistDto` as served. */
+export interface SdShortlistWire {
+  campaignId: number;
   ruleHash: string;
-  rule: {
-    schema: string;
-    constraints: { key: string; op: string; value: number | boolean }[];
-    objectives: string[];
-    shortlistMethod: string;
-    maxShortlist: number;
-    finalistOrder: string[];
-    tieBreak: string;
-  };
+  rule: unknown;
+  entries: SdShortlistEntryWire[];
+  finalistAttemptId: number | null;
+  /** "{attemptId}: {constraint key}" for every stored constraint result that failed. */
+  constraintFailures: string[];
+}
+
+/** `GET campaigns/{id}/shortlist` as the pages read it. */
+export interface CampaignShortlist {
+  campaignId: number;
+  ruleHash: string;
+  /** Null when the stored rule is not an sd-select/1 object. */
+  rule: SelectionRuleDoc | null;
   entries: ShortlistEntry[];
   finalistAttemptId: number | null;
   constraintFailures: string[];
 }
 
+/** Assumed (no engine shape yet — the report's `portfolio` is null until it is wired). */
 export interface PortfolioPathResult {
   path: string;
   netResult: number;
@@ -653,6 +869,7 @@ export interface PortfolioPathResult {
   withinRiskLimits: boolean;
 }
 
+/** Assumed (no engine shape yet). Read through `portfolioOf`, which refuses anything without `paths`. */
 export interface PortfolioJudgement {
   comparisonId: number;
   paths: PortfolioPathResult[];
@@ -664,13 +881,14 @@ export interface PortfolioJudgement {
   recommendation: string;
 }
 
-/** The one-time confirmation (`DiscoveryRuleConfirmation`) — `GET confirmations/{id}`. */
+/** The one-time confirmation (`SdConfirmationDto`) — `GET confirmations/{id}`. */
 export interface RuleConfirmationDto {
   id: number;
   campaignId: number;
   attemptId: number;
   designId: number;
   sourceHash: string;
+  configurationHash: string;
   symbol: string;
   timeframe: string;
   familyKey: string;
@@ -678,13 +896,18 @@ export interface RuleConfirmationDto {
   windowToUtc: UtcString;
   familyTrialCount: number;
   deflatedSignificance: number | null;
+  significanceComputationId: number | null;
+  evaluatorRunId: number | null;
+  decisionRule: unknown;
   status: DiscoveryRuleConfirmationStatus | string;
   dispositionReason: string | null;
+  agentRunId: number;
+  mandateId: number;
   reservedAtUtc: UtcString;
   disposedAtUtc: UtcString | null;
 }
 
-/** `DiscoveryHandoff` — `GET handoffs/{id}`. */
+/** `SdHandoffDto` — `GET handoffs/{id}`. */
 export interface DiscoveryHandoffDto {
   id: number;
   campaignId: number;
@@ -694,22 +917,29 @@ export interface DiscoveryHandoffDto {
   researchHandoffId: number | null;
   strategyId: number;
   scriptHash: string;
+  prediction: unknown;
+  findingIds: unknown;
+  initialBacktestRunId: number | null;
+  agentRunId: number;
+  mandateId: number;
   status: string;
   statusReason: string | null;
   firstPaperAtUtc: UtcString | null;
   firstLiveAtUtc: UtcString | null;
+  haltRequestedAtUtc: UtcString | null;
   createdAtUtc: UtcString;
+  updatedAtUtc: UtcString;
 }
 
+/** `SdEffectAfterCostsDto`: the confirmed effect (null on the report until a confirmation is recorded). */
 export interface EffectAfterCosts {
   metric: string;
   unit: string;
   value: number | null;
-  /** What the effect is measured against (the registered baseline / the parent / keep). */
+  /** What the effect is measured against. */
   against: string;
   low: number | null;
   high: number | null;
-  /** e.g. "90 % block bootstrap". */
   intervalMethod: string | null;
   costModelKey: string | null;
 }
@@ -719,12 +949,6 @@ export interface FailedCheck {
   familyId: number | null;
   check: string;
   detail: string;
-}
-
-export interface ReportSeries {
-  name: string;
-  unit: string;
-  points: { atUtc: UtcString; value: number }[];
 }
 
 export interface ForecastValue {
@@ -741,7 +965,10 @@ export interface ForecastEvidence {
   changedConclusion: boolean;
 }
 
-/** PI-5 Observe: the forecast and the unchanged alternative registered BEFORE the window (plan §5.9, §5.18). */
+/**
+ * Assumed (no engine shape yet — the report's `forecast` is null until PI-5 Observe is wired by WS-E). Read through
+ * `forecastOf`, which refuses anything without `expected` and `horizonUtc`.
+ */
 export interface CampaignForecast {
   strategyId: number | null;
   registeredAtUtc: UtcString;
@@ -755,64 +982,73 @@ export interface CampaignForecast {
     expected: ForecastValue;
     actual: ForecastValue | null;
   };
-  /** Discrepancies attributed to data, signal, fill, sizing or portfolio. */
   attribution: { cause: string; detail: string }[];
   laterEvidence: ForecastEvidence[];
 }
 
-/**
- * `GET campaigns/{id}/report` (plan §5.15): recommended action, counterargument, effect after costs, uncertainty, what
- * would change it. contract: every field below beyond those five words is assumed until WS-H publishes the DTO.
- */
-export interface CampaignReport {
+/** Recommended-action codes the report sends. */
+export const REPORT_ACTIONS = [
+  'HandOff',
+  'Return',
+  'Keep',
+  'Unresolved',
+  'NeedsNewData',
+  'Stop',
+  'Extend',
+  'Revisit',
+  'Resume',
+  'Cancelled',
+  'InProgress',
+] as const;
+export type ReportAction = (typeof REPORT_ACTIONS)[number];
+
+/** `SdCampaignReportDto` as served (`finalistDevelopmentMetrics`, `portfolio` and `forecast` are stored / open JSON). */
+export interface SdCampaignReportWire {
   campaignId: number;
   asOfUtc: UtcString;
-  /** Keep | Reduce | ReduceAndFund | Substitute | Defer | HandOff | Return | NeedsNewData | Stop … */
-  recommendedAction: string;
+  stage: DiscoveryStage | string;
+  status: DiscoveryCampaignStatus | string;
+  outcome: DiscoveryCampaignOutcome | string;
+  /** A code (`REPORT_ACTIONS`). */
+  recommendedAction: ReportAction | string;
+  /** The action in words. */
   recommendation: string;
   strongestCounterargument: string | null;
+  /** Null until a confirmation is recorded: development figures are never presented as the effect. */
   effectAfterCosts: EffectAfterCosts | null;
+  finalistDevelopmentMetrics: unknown;
   uncertainty: string[];
   whatWouldChange: string[];
+  outcomeReason: string | null;
   finalistAttemptId: number | null;
   finalistDesignId: number | null;
   parentDesignId: number | null;
   familyTrialCount: number | null;
   confirmationId: number | null;
   handoffId: number | null;
-  portfolio: PortfolioJudgement | null;
+  handedOffStrategyId: number | null;
   failedChecks: FailedCheck[];
-  series: ReportSeries[];
-  studyIds: number[];
   findingIds: number[];
+  attemptsTotal: number;
+  attemptsByOutcome: Record<string, number>;
+  families: number;
+  shortlisted: number;
+  portfolio: unknown;
+  forecast: unknown;
+}
+
+/** `GET campaigns/{id}/report` as the pages read it (`reportOf`). */
+export interface CampaignReport extends Omit<
+  SdCampaignReportWire,
+  'finalistDevelopmentMetrics' | 'portfolio' | 'forecast'
+> {
+  /** The finalist's development record (labelled development, never a test). */
+  finalistDevelopment: DevelopmentSummary | null;
+  portfolio: PortfolioJudgement | null;
   forecast: CampaignForecast | null;
 }
 
 // ═══════════════════════════════ settings, compute allowance ═══════════════════════════════
-
-/**
- * `GET settings` (sd.read) / `PUT settings` (sd.admin): the organisation's switches (plan §5.14). Everything ships off.
- * contract: the field names mirror `StrategyDiscoveryOptions` + the worker / exposure-capture state the console needs.
- */
-export interface DiscoverySettings {
-  enabled: boolean;
-  builderEnabled: boolean;
-  searchEnabled: boolean;
-  campaignsEnabled: boolean;
-  confirmationEnabled: boolean;
-  handoffEnabled: boolean;
-  aiAssistedEnabled: boolean;
-  learnedAllocationEnabled: boolean;
-  portfolioCommissioningEnabled: boolean;
-  // contract: read-only facts beside the switches.
-  workerEnabled?: boolean | null;
-  /** `ResearchIntelligenceExposureOptions:CaptureEnabled` — confirmation refuses while it is off (decision (c)). */
-  exposureCaptureEnabled?: boolean | null;
-  freshnessEnforcing?: boolean | null;
-  organisationPaused?: boolean | null;
-  updatedAtUtc?: UtcString | null;
-  updatedBy?: string | null;
-}
 
 export type DiscoverySwitch =
   | 'enabled'
@@ -825,15 +1061,49 @@ export type DiscoverySwitch =
   | 'learnedAllocationEnabled'
   | 'portfolioCommissioningEnabled';
 
+/** `StrategyDiscoverySwitchView`: one capability, `key` the organisation's configuration key (`StrategyDiscovery:…`). */
+export interface DiscoverySwitchView {
+  key: string;
+  /** The platform option (deployment configuration, `StrategyDiscoveryOptions:…`). */
+  platform: boolean;
+  /** The organisation's own layered value (what `PUT settings` changes). */
+  organisation: boolean;
+  /** Platform master AND platform capability AND organisation master AND organisation capability AND not paused. */
+  effective: boolean;
+}
+
 /**
- * contract: `GET allowance` (assumed — the plan defines `IDiscoveryComputeAllowance.CheckAsync`/`AllowanceVerdict` but no
- * route): the organisation's compute-hour allowance (plan default 4 h a day, 40 h a month), active campaigns and slots.
+ * `SdSettingsDto` (`GET settings`, sd.read; `PUT settings` answers it too): each switch's ORGANISATION value flat, the
+ * pause and the read-only facts beside them, and the `effective` / `platform` maps keyed by switch name (`enabled`,
+ * `builderEnabled`, …, `paused`).
  */
+export interface DiscoverySettings extends Record<DiscoverySwitch, boolean> {
+  tenantId: number;
+  organisationPaused: boolean;
+  workerEnabled: boolean;
+  /** `ResearchIntelligenceExposureOptions:CaptureEnabled` — confirmation refuses while it is off (decision (c)). */
+  exposureCaptureEnabled: boolean;
+  /** `StrategyDiscoveryOptions:Enabled` — the platform master switch. */
+  platformEnabled: boolean;
+  effective: Record<string, boolean>;
+  platform: Record<string, boolean>;
+  switches: DiscoverySwitchView[];
+}
+
+/** `PUT settings` body: only the switches to change (a missing one is left as it is) and the audit reason. */
+export type UpdateDiscoverySettings = Partial<Record<DiscoverySwitch | 'paused', boolean>> & {
+  reason: string;
+};
+
+/** `SdAllowanceDto` (`GET allowance`): the organisation's compute-hour allowance, active campaigns and slots. */
 export interface ComputeAllowance {
   usedTodaySeconds: number;
   usedMonthSeconds: number;
   dailyLimitSeconds: number;
   monthlyLimitSeconds: number;
+  /** Whether a new reservation would be allowed now. */
+  allowed: boolean;
+  refusal: string | null;
   activeCampaigns: number;
   maxActiveCampaigns: number;
   evidenceRefreshReservedSlots: number;

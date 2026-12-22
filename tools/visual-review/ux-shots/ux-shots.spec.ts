@@ -361,7 +361,7 @@ const SHOTS: Shot[] = [
   { name: 'sd07-result', url: '/research-studio/campaigns/7/result', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
   { name: 'sd08-forecast', url: '/research-studio/campaigns/7/forecast', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
   { name: 'sd09-builder', url: '/research-studio/builder/31', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
-  { name: 'sd10-compare', url: '/research-studio/builder/31/compare/30', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
+  { name: 'sd10-compare', url: '/research-studio/builder/31/compare/30?from=2024-01-01&to=2025-12-31', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
 ];
 
 /** Aborts anything that leaves localhost (registered first, so it only sees what no mock answered). */

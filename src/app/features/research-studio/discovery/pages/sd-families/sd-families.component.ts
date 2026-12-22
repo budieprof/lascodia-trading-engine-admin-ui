@@ -18,6 +18,7 @@ import {
   RkSplitViewComponent,
   RkStateComponent,
   num,
+  utcStamp,
 } from '@shared/components/research-kit';
 import {
   IDLE,
@@ -35,6 +36,7 @@ import {
   familyState,
   familyTree,
   methodLabel,
+  utcDay,
   type BlockDifference,
 } from '../../model/sd-logic';
 import { SdActivityService } from '../../services/sd-activity.service';
@@ -242,6 +244,12 @@ import type {
           }
 
           <h4 class="lbl" style="margin-top: 10px">Side-by-side trades with the parent</h4>
+          @if (compareWindow(); as w) {
+            <p class="side" data-testid="sd-fd-window">
+              Both stored sources run on the representative's development window
+              {{ stamp(w.fromUtc) }} → {{ stamp(w.toUtc) }} (development data only).
+            </p>
+          }
           @if (trades(); as t) {
             @if (t.data; as cmp) {
               <app-sd-trades
@@ -257,6 +265,7 @@ import type {
                     'compare',
                     cmp.otherDesignId,
                   ]"
+                  [queryParams]="compareQuery()"
                   >Open the full comparison</a
                 >
               </p>
@@ -264,10 +273,16 @@ import type {
               <rk-state [panel]="t" [compact]="true" />
             }
           } @else {
-            <p class="side">No parent design to compare with.</p>
+            <p class="side">{{ tradesNote() }}</p>
           }
 
           <h4 class="lbl" style="margin-top: 10px">Members</h4>
+          @if (d.membersShown < d.family.memberCount) {
+            <p class="side" data-testid="sd-fd-members-shown">
+              The first {{ d.membersShown }} of {{ d.family.memberCount }} members are listed; every
+              one is counted.
+            </p>
+          }
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Family members table">
             <table class="rk-table" data-testid="sd-fd-members">
               <caption class="sr-only">
@@ -329,6 +344,12 @@ export class SdFamiliesTabComponent implements OnInit {
   readonly diff = signal<BlockDifference[] | null>(null);
   readonly diffNote = signal('No parent design to compare with.');
   readonly trades = signal<PanelState<TradeComparison> | null>(null);
+  readonly tradesNote = signal('No parent design to compare with.');
+  readonly compareWindow = signal<{ fromUtc: string; toUtc: string } | null>(null);
+  readonly compareQuery = computed(() => {
+    const w = this.compareWindow();
+    return w ? { from: utcDay(w.fromUtc), to: utcDay(w.toUtc) } : {};
+  });
 
   readonly visible = computed(() => {
     this.tick();
@@ -389,7 +410,9 @@ export class SdFamiliesTabComponent implements OnInit {
     this.detail.set(LOADING);
     this.diff.set(null);
     this.trades.set(null);
-    this.api.family(this.c.id(), id).subscribe({
+    this.compareWindow.set(null);
+    this.tradesNote.set('No parent design to compare with.');
+    this.api.family(id).subscribe({
       next: (r) => {
         const s = envelopeState(r, 'The engine refused the family.', () => false);
         this.detail.set(s);
@@ -420,8 +443,17 @@ export class SdFamiliesTabComponent implements OnInit {
       },
       error: () => this.diffNote.set('A design could not be read; the difference is not shown.'),
     });
+    // The comparison runs both designs on a window: the representative's own development folds (sd-dev/1).
+    const window = rep?.development?.window ?? null;
+    if (!window) {
+      this.tradesNote.set(
+        'The representative attempt recorded no development window; open the full comparison to choose one.',
+      );
+      return;
+    }
+    this.compareWindow.set(window);
     this.trades.set(LOADING);
-    this.api.compare(repDesign, parentDesign).subscribe({
+    this.api.compare(repDesign, parentDesign, window).subscribe({
       next: (r) =>
         this.trades.set(envelopeState(r, 'The engine refused the comparison.', () => false)),
       error: (e) => this.trades.set(failureState(e, 'The comparison could not be read.')),
@@ -442,6 +474,9 @@ export class SdFamiliesTabComponent implements OnInit {
   }
   n(v: number, d: number): string {
     return num(v, d);
+  }
+  stamp(iso: string): string {
+    return utcStamp(iso, false);
   }
   diffText(x: BlockDifference): string {
     switch (x.change) {

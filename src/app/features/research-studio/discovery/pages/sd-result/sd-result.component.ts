@@ -22,7 +22,9 @@ import {
   RkSkeletonComponent,
   RkStateComponent,
   num,
+  shortSha,
   signed,
+  spaced,
   utcStamp,
 } from '@shared/components/research-kit';
 import {
@@ -34,8 +36,15 @@ import {
 } from '@features/research-studio/model/panel-state';
 
 import { SdExportComponent } from '../../components/sd-export/sd-export.component';
-import { seriesOption, seriesTable } from '../../model/sd-charts';
-import { confirmationNeedsCapture, confirmationState, spacedAction } from '../../model/sd-logic';
+import { foldsOption, foldsTable } from '../../model/sd-charts';
+import {
+  attemptState,
+  confirmationNeedsCapture,
+  confirmationState,
+  outcomeState,
+  spacedAction,
+  utcDay,
+} from '../../model/sd-logic';
 import { SdApiService } from '../../services/sd-api.service';
 import { SdCampaignContext } from '../../services/sd-campaign-context';
 import { SdContextService } from '../../services/sd-context.service';
@@ -48,10 +57,11 @@ import type {
 
 /**
  * Result (vision §3.4 "Read the result", `GET campaigns/{id}/report`): the recommended action first, then the strongest
- * counterargument, the effect after costs, the remaining uncertainty and what could change the decision. Drill-downs:
- * charts, trades (the finalist against its parent), studies and findings, the input snapshot, failed checks, the
- * shortlist under the registered rule, the confirmation and handoff records, the portfolio judgement — and the source
- * with its replay manifest (Download, or Copy where downloads are blocked).
+ * counterargument, the effect after costs (null until the one-time confirmation — development figures are never the
+ * effect), the remaining uncertainty and what could change the decision. Drill-downs: every attempt counted by outcome,
+ * the finalist's development folds (labelled development), trades (the finalist against its parent), findings, the input
+ * snapshot, failed checks, the shortlist under the registered rule with each challenge check, the confirmation and handoff
+ * records, the portfolio judgement when one is recorded — and the source with its replay manifest.
  */
 @Component({
   selector: 'app-sd-result',
@@ -78,9 +88,26 @@ import type {
       <rk-section title="Recommended action" tone="info" testId="sd-result-action">
         <p class="big" data-testid="sd-result-recommended">{{ action(r.recommendedAction) }}</p>
         <p class="m0">{{ r.recommendation }}</p>
+        <div class="chips" style="margin-top: 6px">
+          <rk-chip [state]="outcome(r.outcome)" size="sm" />
+          <rk-chip kind="fact" size="sm" [label]="'Stage ' + r.stage + ' · ' + r.status" />
+          <rk-chip kind="fact" [mono]="true" size="sm" [label]="r.recommendedAction" />
+        </div>
+        @if (r.outcomeReason) {
+          <p class="side">Reason: {{ r.outcomeReason }}</p>
+        }
+        @if (r.handedOffStrategyId) {
+          <p class="side">
+            Handed off as
+            <a [routerLink]="['/strategies', r.handedOffStrategyId]"
+              >strategy #{{ r.handedOffStrategyId }}</a
+            >
+            (Draft + Paused for Phase 0).
+          </p>
+        }
         <p class="side">
-          As of {{ stamp(r.asOfUtc) }} · family trial count
-          {{ r.familyTrialCount ?? 'not sent' }} (every attempt of this and related campaigns)
+          As of {{ stamp(r.asOfUtc) }} · family trial count at confirmation
+          {{ r.familyTrialCount ?? 'not recorded (no confirmation yet)' }}
         </p>
       </rk-section>
 
@@ -107,7 +134,11 @@ import type {
               {{ e.costModelKey ?? 'not sent' }}
             </p>
           } @else {
-            <p class="m0 muted">No effect was measured (nothing reached evaluation after costs).</p>
+            <p class="m0 muted" data-testid="sd-result-effect-none">
+              Not stated yet: the effect after costs is reported only once the one-time confirmation
+              is recorded. Development figures are never presented as the effect
+              {{ r.finalistDevelopment ? '(the finalist’s are below, labelled development)' : '' }}.
+            </p>
           }
         </rk-section>
       </div>
@@ -150,12 +181,17 @@ import type {
               <div class="chips"><rk-chip [state]="cState(k.status)" /></div>
               <p class="m0">{{ k.dispositionReason ?? '' }}</p>
               <p class="side">
-                {{ k.symbol }} {{ k.timeframe }} · window {{ stamp(k.windowFromUtc) }} →
+                {{ k.symbol }} {{ k.timeframe }} · source {{ sha(k.sourceHash) }} · configuration
+                {{ sha(k.configurationHash) }} · window {{ stamp(k.windowFromUtc) }} →
                 {{ stamp(k.windowToUtc) }} · deflated significance
                 {{
                   k.deflatedSignificance === null ? 'not computed' : n(k.deflatedSignificance, 3)
                 }}
                 over {{ k.familyTrialCount }} trials · reserved {{ stamp(k.reservedAtUtc) }}
+                {{ k.disposedAtUtc ? '· disposed ' + stamp(k.disposedAtUtc) : '' }} · agent run #{{
+                  k.agentRunId
+                }}
+                · mandate #{{ k.mandateId }}
               </p>
             } @else {
               <rk-state [panel]="confirmation()" [compact]="true" />
@@ -179,7 +215,16 @@ import type {
                 Draft + Paused for Phase 0 (no manual gate) · created {{ stamp(h.createdAtUtc) }}
                 {{ h.firstPaperAtUtc ? '· first paper ' + stamp(h.firstPaperAtUtc) : '' }}
                 {{ h.firstLiveAtUtc ? '· first live ' + stamp(h.firstLiveAtUtc) : '' }}
+                {{ h.haltRequestedAtUtc ? '· halt requested ' + stamp(h.haltRequestedAtUtc) : '' }}
+                {{ h.statusReason ? '· ' + h.statusReason : '' }}
               </p>
+              @if (h.initialBacktestRunId) {
+                <p class="side">
+                  <a [routerLink]="['/backtests', h.initialBacktestRunId]"
+                    >Initial backtest #{{ h.initialBacktestRunId }}</a
+                  >
+                </p>
+              }
             } @else {
               <rk-state [panel]="handoff()" [compact]="true" />
             }
@@ -244,19 +289,70 @@ import type {
         </rk-section>
       }
 
-      <rk-section title="Charts" testId="sd-result-charts">
-        @if (r.series.length) {
-          <rk-mini-chart
-            title="Evidence over time"
-            [unit]="r.series[0].unit"
-            note="UTC · development and challenge windows only"
-            [options]="chartOptions()"
-            [table]="chartTable()"
-          />
-        } @else {
-          <p class="m0 muted">The report carries no series.</p>
-        }
-      </rk-section>
+      <div class="pair">
+        <rk-section
+          title="Every attempt counted"
+          [count]="r.attemptsTotal"
+          countNoun="attempts"
+          hint="Rejected, refused and failed-to-compile included: every one is a trial against the question."
+          testId="sd-result-counts"
+        >
+          <p class="side">
+            {{ r.families }} behavioural families · {{ r.shortlisted }} shortlisted
+          </p>
+          <ul class="list small">
+            @for (o of outcomeCounts(); track o.outcome) {
+              <li>
+                <rk-chip [state]="aState(o.outcome)" size="sm" /> {{ o.count }}
+                <a
+                  [routerLink]="['/research-studio/campaigns', c.id(), 'search']"
+                  [queryParams]="{ outcome: o.outcome }"
+                  >list them</a
+                >
+              </li>
+            } @empty {
+              <li class="muted">No attempt yet.</li>
+            }
+          </ul>
+        </rk-section>
+
+        <rk-section
+          title="Finalist on the development folds"
+          hint="Development data only — not a test and not the effect after costs."
+          testId="sd-result-development"
+        >
+          @if (r.finalistDevelopment; as dev) {
+            @if (dev.pooled; as p) {
+              <p class="m0" data-testid="sd-result-dev-pooled">
+                Pooled: {{ p['trades'] ?? 'unknown' }} trades · net return
+                {{ p['netReturnPct'] === undefined ? 'unknown' : n(p['netReturnPct'], 2) + ' %' }}
+                · max drawdown
+                {{
+                  p['maxDrawdownPct'] === undefined ? 'unknown' : n(p['maxDrawdownPct'], 2) + ' %'
+                }}
+                · Sharpe {{ p['sharpe'] === undefined ? 'unknown' : n(p['sharpe'], 2) }}
+              </p>
+            }
+            @if (dev.folds.length) {
+              <rk-mini-chart
+                title="Net return per development fold"
+                unit="%"
+                note="UTC · development folds only"
+                [options]="foldOptions()"
+                [table]="foldTable()"
+              />
+            }
+            <p class="side">
+              Cost model {{ dev.costModelKey ?? 'not recorded' }} · data
+              {{ dev.dataHash ? sha(dev.dataHash) : 'not recorded' }} ·
+              {{ dev.engineVersion ?? 'engine not recorded' }}
+              {{ dev.accountCurrency ? '· ' + dev.accountCurrency : '' }}
+            </p>
+          } @else {
+            <p class="m0 muted">No finalist development record.</p>
+          }
+        </rk-section>
+      </div>
 
       <div class="pair">
         <rk-section title="Trades and source" testId="sd-result-source">
@@ -275,6 +371,7 @@ import type {
                     'compare',
                     r.parentDesignId,
                   ]"
+                  [queryParams]="compareQuery()"
                   data-testid="sd-result-compare"
                   >trades against the parent</a
                 >
@@ -298,21 +395,24 @@ import type {
           }
         </rk-section>
 
-        <rk-section title="Studies and findings" testId="sd-result-links">
+        <rk-section title="Findings" testId="sd-result-links">
           <ul class="list">
-            @for (s of r.studyIds; track s) {
-              <li>
-                <a [routerLink]="['/research-studio', s]">Study #{{ s }}</a>
-              </li>
-            }
             @for (f of r.findingIds; track f) {
               <li>
                 <a [routerLink]="['/research-studio/intelligence/findings', f]">Finding #{{ f }}</a>
               </li>
+            } @empty {
+              <li class="muted">No finding is linked (findings come with a handoff).</li>
             }
-            @if (!r.studyIds.length && !r.findingIds.length) {
-              <li class="muted">No study or finding is linked.</li>
-            }
+            <li>
+              <a
+                [routerLink]="[
+                  '/research-studio/intelligence/questions',
+                  c.view()?.question?.questionId,
+                ]"
+                >The research question</a
+              >
+            </li>
           </ul>
         </rk-section>
       </div>
@@ -369,6 +469,7 @@ import type {
 
       <rk-section
         title="Shortlist under the registered rule"
+        [hint]="ruleHint()"
         [flush]="(shortlist().data?.entries?.length ?? 0) > 0"
         testId="sd-result-shortlist"
       >
@@ -385,6 +486,7 @@ import type {
                     <th scope="col" class="num">Pareto rank</th>
                     <th scope="col" class="num">Rule rank</th>
                     <th scope="col">Constraints</th>
+                    <th scope="col">Objectives</th>
                     <th scope="col">Challenge</th>
                   </tr>
                 </thead>
@@ -400,21 +502,56 @@ import type {
                       <td class="num">{{ e.paretoRank }}</td>
                       <td class="num">{{ e.ruleRank ?? '—' }}</td>
                       <td class="wrap">
-                        @for (k of e.constraints; track k.key) {
+                        @for (k of e.constraints; track $index) {
                           <div [class]="k.passed ? 'tone-ok' : 'tone-bad'">
-                            {{ k.passed ? '✓' : '✗' }} {{ k.key }} {{ k.op }} {{ k.value }} (actual
-                            {{ k.actual ?? 'unknown' }})
+                            {{ k.passed ? '✓' : '✗' }} {{ k.key }} {{ k.op }}
+                            {{ k.value ?? '?' }} (actual {{ k.actual ?? 'unknown' }})
+                          </div>
+                        } @empty {
+                          <span class="muted">not recorded</span>
+                        }
+                      </td>
+                      <td class="wrap small">
+                        {{ objectivesText(e.objectives) }}
+                        @if (e.deflatedBar !== null) {
+                          <div class="cell-sub">
+                            deflated bar {{ n(e.deflatedBar, 3) }} over
+                            {{ e.trialCount ?? 'unknown' }} trials
                           </div>
                         }
                       </td>
                       <td class="wrap">
-                        {{
-                          e.challenge
-                            ? e.challenge.survived
-                              ? 'Survived'
-                              : 'Failed: ' + (e.challenge.failedCheck ?? 'not named')
-                            : 'not challenged'
-                        }}
+                        @if (e.challenge; as ch) {
+                          <strong>{{
+                            ch.survived ? 'Survived' : 'Failed: ' + (ch.failedCheck ?? 'not named')
+                          }}</strong>
+                          @for (k of ch.checks; track k.name) {
+                            <div
+                              class="small"
+                              [class]="
+                                k.status === 'Pass'
+                                  ? 'small tone-ok'
+                                  : k.status === 'Fail' || k.status === 'Missing'
+                                    ? 'small tone-bad'
+                                    : 'small muted'
+                              "
+                            >
+                              {{ k.name }}: {{ checkStatus(k.status) }}
+                              {{
+                                k.value === null ? '' : '(' + n(k.value, 3) + ', ' + k.limit + ')'
+                              }}
+                              — {{ k.detail }}
+                            </div>
+                          }
+                          @if (ch.variantAttemptIds.length) {
+                            <div class="cell-sub">
+                              variants #{{ ch.variantAttemptIds.join(', #') }} (each a counted
+                              attempt)
+                            </div>
+                          }
+                        } @else {
+                          not challenged
+                        }
                       </td>
                     </tr>
                   }
@@ -453,10 +590,41 @@ export class SdResultTabComponent implements OnInit {
   private linked = '';
 
   readonly captureOff = computed(() => confirmationNeedsCapture(this.ctx.settings()) === true);
-  readonly chartOptions = computed(() =>
-    seriesOption(this.rep()?.data?.series ?? [], this.theme.theme() === 'dark'),
+  readonly foldOptions = computed(() =>
+    foldsOption(this.rep()?.data?.finalistDevelopment?.folds ?? [], this.theme.theme() === 'dark'),
   );
-  readonly chartTable = computed(() => seriesTable(this.rep()?.data?.series ?? []));
+  readonly foldTable = computed(() =>
+    foldsTable(this.rep()?.data?.finalistDevelopment?.folds ?? []),
+  );
+  readonly outcomeCounts = computed(() =>
+    Object.entries(this.rep()?.data?.attemptsByOutcome ?? {})
+      .filter(([, n]) => n > 0)
+      .map(([outcome, count]) => ({ outcome, count }))
+      .sort((a, b) => b.count - a.count),
+  );
+  /** The finalist's development window, so "trades against the parent" opens with it filled in. */
+  readonly compareQuery = computed(() => {
+    const w = this.rep()?.data?.finalistDevelopment?.window;
+    return w ? { from: utcDay(w.fromUtc), to: utcDay(w.toUtc) } : {};
+  });
+  readonly ruleHint = computed(() => {
+    const sl = this.shortlist().data;
+    const rule = sl?.rule;
+    if (!sl) return null;
+    if (!rule) return `Rule ${shortSha(sl.ruleHash)} (not readable as sd-select/1).`;
+    const parts = [
+      `Rule ${shortSha(sl.ruleHash)}`,
+      `${rule.constraints.length} constraints`,
+      `objectives ${rule.objectives.join(', ') || 'none'}`,
+    ];
+    if (rule.shortlist)
+      parts.push(`${rule.shortlist.method}, at most ${rule.shortlist.maxEntries}`);
+    if (rule.finalist)
+      parts.push(
+        `finalist by ${rule.finalist.order.join(' → ') || '—'}, ties by ${rule.finalist.tieBreak}`,
+      );
+    return parts.join(' · ') + '.';
+  });
 
   constructor() {
     effect(() => {
@@ -492,6 +660,26 @@ export class SdResultTabComponent implements OnInit {
 
   action(a: string): string {
     return spacedAction(a);
+  }
+  outcome(o: string) {
+    return outcomeState(o);
+  }
+  aState(o: string) {
+    return attemptState(o);
+  }
+  sha(h: string): string {
+    return shortSha(h);
+  }
+  checkStatus(s: string): string {
+    return s === 'NotApplicable'
+      ? 'not applicable'
+      : s === 'NotMeasurable'
+        ? 'not measurable'
+        : spaced(s).toLowerCase();
+  }
+  objectivesText(o: Record<string, number>): string {
+    const keys = Object.keys(o);
+    return keys.length ? keys.map((k) => `${k} ${num(o[k], 3)}`).join(' · ') : 'not recorded';
   }
   cState(s: string) {
     return confirmationState(s);

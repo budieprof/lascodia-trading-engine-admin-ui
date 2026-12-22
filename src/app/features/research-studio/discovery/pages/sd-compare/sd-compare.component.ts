@@ -6,7 +6,8 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
@@ -31,6 +32,7 @@ import {
   KIND_LABELS,
   designDifference,
   parseSideBySide,
+  windowFromDates,
   type BlockDifference,
 } from '../../model/sd-logic';
 import { SdApiService } from '../../services/sd-api.service';
@@ -39,13 +41,15 @@ import type { TradeComparison } from '../../types/sd.types';
 /**
  * Compare (`/research-studio/builder/:designId/compare/:otherId`, FR-SD10): the rule difference block by block, signal
  * identity and fill identity apart, the first changed decision and side-by-side trades. The other design is the baseline
- * (usually the parent); this design is the change.
+ * (usually the parent); this design is the change. The comparison RUNS both stored sources on a development window the
+ * person chooses (`?from=YYYY-MM-DD&to=YYYY-MM-DD`, UTC; required by the engine) — nothing runs until one is given.
  */
 @Component({
   selector: 'app-sd-compare',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FormsModule,
     RouterLink,
     RefreshButtonComponent,
     RkPageShellComponent,
@@ -105,8 +109,49 @@ import type { TradeComparison } from '../../types/sd.types';
         </p>
       </rk-section>
 
-      <rk-section title="Trades side by side" testId="sd-compare-trades">
-        @if (cmp().status === 'loading') {
+      <rk-section
+        title="Trades side by side"
+        hint="Both stored sources run on the window below, as development data only."
+        testId="sd-compare-trades"
+      >
+        <div rkToolbar class="toolbar">
+          <label class="small"
+            >From (UTC)
+            <input
+              class="input"
+              type="date"
+              [ngModel]="from()"
+              (ngModelChange)="from.set($event)"
+              data-testid="sd-cmp-from"
+          /></label>
+          <label class="small"
+            >To (UTC)
+            <input
+              class="input"
+              type="date"
+              [ngModel]="to()"
+              (ngModelChange)="to.set($event)"
+              data-testid="sd-cmp-to"
+          /></label>
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            [disabled]="!!windowProblem() || cmp().status === 'loading'"
+            data-testid="sd-cmp-run"
+            (click)="applyWindow()"
+          >
+            Compare
+          </button>
+        </div>
+        @if ((from() || to()) && windowProblem(); as p) {
+          <p class="side tone-warn" data-testid="sd-cmp-problem">{{ p }}</p>
+        }
+        @if (cmp().status === 'idle') {
+          <rk-state
+            status="empty"
+            emptyText="Choose a development window (UTC, at most 3,660 days) and press Compare."
+          />
+        } @else if (cmp().status === 'loading') {
           <rk-skeleton shape="table" [count]="6" label="Comparing trades…" />
         } @else if (cmp().data; as c) {
           <app-sd-trades
@@ -124,10 +169,18 @@ import type { TradeComparison } from '../../types/sd.types';
 export class SdComparePageComponent implements OnInit {
   private readonly api = inject(SdApiService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly a = signal(0);
   readonly b = signal(0);
-  readonly cmp = signal<PanelState<TradeComparison>>(LOADING);
+  readonly cmp = signal<PanelState<TradeComparison>>(IDLE);
+  readonly from = signal('');
+  readonly to = signal('');
+  readonly window = computed(() => windowFromDates(this.from(), this.to()));
+  readonly windowProblem = computed(() => {
+    const w = this.window();
+    return 'problem' in w ? w.problem : null;
+  });
   readonly diffState = signal<PanelState<BlockDifference[]>>(IDLE);
   readonly diff = computed(() =>
     this.diffState().status === 'ready' || this.diffState().status === 'empty'
@@ -181,18 +234,42 @@ export class SdComparePageComponent implements OnInit {
     const p = this.route.snapshot.paramMap;
     this.a.set(Number(p.get('designId')));
     this.b.set(Number(p.get('otherId')));
+    const q = this.route.snapshot.queryParamMap;
+    this.from.set(q.get('from') ?? '');
+    this.to.set(q.get('to') ?? '');
     this.load();
   }
 
+  /** Puts the window in the address (a shareable link) and runs the comparison. */
+  applyWindow(): void {
+    if (this.windowProblem()) return;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { from: this.from(), to: this.to() },
+      replaceUrl: true,
+    });
+    this.loadComparison();
+  }
+
   load(): void {
+    if (!this.windowProblem()) this.loadComparison();
+    this.loadDiff();
+  }
+
+  private loadComparison(): void {
+    const w = this.window();
+    if ('problem' in w) return;
     this.cmp.set(LOADING);
-    this.api.compare(this.a(), this.b()).subscribe({
+    this.api.compare(this.a(), this.b(), w).subscribe({
       next: (r) => {
         this.cmp.set(envelopeState(r, 'The engine refused the comparison.', () => false));
         this.readAt.set(new Date().toISOString());
       },
       error: (e) => this.cmp.set(failureState(e, 'The comparison could not be read.')),
     });
+  }
+
+  private loadDiff(): void {
     this.diffState.set(LOADING);
     forkJoin([this.api.design(this.a()), this.api.design(this.b())]).subscribe({
       next: ([x, y]) => {

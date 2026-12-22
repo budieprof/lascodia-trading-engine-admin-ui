@@ -12,39 +12,51 @@ import {
   utcStamp,
 } from '@shared/components/research-kit';
 
-import type { ReportSeries, RuleExecution } from '../types/sd.types';
+import type { DevelopmentFold, RuleExecution } from '../types/sd.types';
 
-/** One line per report series (all on ONE axis: the series of one chart share a unit — never two y-axes). */
-export function seriesOption(series: readonly ReportSeries[], dark: boolean): EChartsOption {
-  const unit = series[0]?.unit ?? '';
-  const base = rkBaseOption(dark, unit);
+/** The metric a fold chart plots: the run's net return in percent. */
+export const FOLD_METRIC = 'netReturnPct';
+
+/** One bar per development fold (the finalist's sd-dev/1 record; development data only, never a test). */
+export function foldsOption(folds: readonly DevelopmentFold[], dark: boolean): EChartsOption {
+  const base = rkBaseOption(dark, '%');
   return rkStyleChart(
     {
       ...base,
-      legend: series.length > 1 ? { top: 0, left: 0 } : undefined,
-      xAxis: { ...base.xAxis, type: 'time' },
+      xAxis: { ...base.xAxis, type: 'category', data: folds.map((f) => `Fold ${f.index}`) },
       yAxis: { ...base.yAxis, type: 'value', scale: true },
-      series: series.map((s) => ({
-        name: s.name,
-        type: 'line',
-        showSymbol: false,
-        data: s.points.map((p) => [p.atUtc, p.value]),
-      })),
+      series: [
+        {
+          name: 'Net return (%)',
+          type: 'bar',
+          data: folds.map((f) => f.metrics[FOLD_METRIC] ?? null),
+        },
+      ],
     } as EChartsOption,
     dark,
   );
 }
 
-export function seriesTable(series: readonly ReportSeries[]): RkChartTable {
-  const times = [...new Set(series.flatMap((s) => s.points.map((p) => p.atUtc)))].sort();
+export function foldsTable(folds: readonly DevelopmentFold[]): RkChartTable {
+  const cell = (v: number | undefined, d: number) => (v === undefined ? 'not recorded' : num(v, d));
   return {
-    columns: ['Time (UTC)', ...series.map((s) => `${s.name} (${s.unit})`)],
-    rows: times.map((t) => [
-      utcStamp(t),
-      ...series.map((s) => {
-        const p = s.points.find((x) => x.atUtc === t);
-        return p ? num(p.value, 4) : '—';
-      }),
+    columns: [
+      'Fold',
+      'From (UTC)',
+      'To (UTC)',
+      'Trades',
+      'Net return (%)',
+      'Max drawdown (%)',
+      'Sharpe',
+    ],
+    rows: folds.map((f) => [
+      String(f.index),
+      utcStamp(f.fromUtc, false),
+      utcStamp(f.toUtc, false),
+      cell(f.metrics['trades'], 0),
+      cell(f.metrics['netReturnPct'], 2),
+      cell(f.metrics['maxDrawdownPct'], 2),
+      cell(f.metrics['sharpe'], 2),
     ]),
   };
 }

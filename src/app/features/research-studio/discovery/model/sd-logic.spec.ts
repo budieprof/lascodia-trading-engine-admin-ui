@@ -9,11 +9,13 @@ import {
   sdCatalogue,
   sdDesign,
   sdDesignDto,
+  sdForecast,
   sdFreshness,
-  sdReport,
+  sdSettings,
   sdSettingsOff,
   sdSettingsOn,
 } from '../testing/sd-fixtures';
+import type { CampaignForecast } from '../types/sd.types';
 import {
   SWITCHES,
   allowanceView,
@@ -36,9 +38,12 @@ import {
   parseSideBySide,
   rangeSize,
   remaining,
+  replayable,
+  spaceDocument,
   stageIndex,
   stopReason,
   whyUnavailable,
+  windowFromDates,
   withBlock,
   withLock,
   type CommissionForm,
@@ -54,16 +59,29 @@ describe('module state — off is the primary state', () => {
     expect(moduleState(null, 'disabled').kind).toBe('off');
     expect(moduleState(null, 'error').kind).toBe('unknown');
   });
-  it('on, paused, and a capability needs its own switch AND the master', () => {
+  it("on, paused, and a capability is the engine's EFFECTIVE value (platform AND organisation)", () => {
     expect(moduleState(sdSettingsOn()).kind).toBe('on');
-    expect(moduleState(sdSettingsOn({ organisationPaused: true })).kind).toBe('paused');
-    expect(capabilityOn(sdSettingsOff({ campaignsEnabled: true }), 'campaignsEnabled')).toBe(false);
+    expect(moduleState(sdSettingsOn({ paused: true })).kind).toBe('paused');
+    // The organisation's own value on is not enough while the platform has it off.
+    expect(
+      capabilityOn(
+        sdSettings({ org: { enabled: true, campaignsEnabled: true } }),
+        'campaignsEnabled',
+      ),
+    ).toBe(false);
     expect(capabilityOn(sdSettingsOn(), 'campaignsEnabled')).toBe(true);
+    expect(capabilityOn(sdSettingsOn(), 'aiAssistedEnabled')).toBe(false); // organisation default off
   });
-  it('confirmation needs exposure capture: off → true, on → false, not sent → unknown (null)', () => {
+  it('off says whether the platform or the organisation is off', () => {
+    const platformOff = moduleState(sdSettingsOff());
+    expect(platformOff.kind === 'off' && platformOff.reason).toContain('platform');
+    const orgOff = moduleState(sdSettingsOn({ org: { enabled: false } }));
+    expect(orgOff.kind === 'off' && orgOff.reason).toContain('organisation');
+  });
+  it('confirmation needs exposure capture: off → true, on → false', () => {
     expect(confirmationNeedsCapture(sdSettingsOn())).toBe(true);
     expect(confirmationNeedsCapture(sdSettingsOn({ exposureCaptureEnabled: true }))).toBe(false);
-    expect(confirmationNeedsCapture(sdSettingsOn({ exposureCaptureEnabled: null }))).toBeNull();
+    expect(confirmationNeedsCapture(null)).toBeNull();
   });
 });
 
@@ -122,15 +140,30 @@ describe('campaign actions', () => {
     const p = campaignActions(sdCampaign({ status: 'Paused' }), true, sdSettingsOff());
     expect(p.resume.allowed).toBe(false);
   });
-  it('replay needs at least one attempt', () => {
-    const c = sdCampaign({ progress: { ...sdCampaign().progress, attempts: 0 } });
-    expect(campaignActions(c, true, sdSettingsOn()).replay.allowed).toBe(false);
+  it("replay: only a campaign that ran and ended (the engine's rule)", () => {
+    expect(campaignActions(sdCampaign(), true, sdSettingsOn()).replay.allowed).toBe(false);
+    expect(replayable({ status: 'Completed', outcome: 'HandedOff' })).toBe(true);
+    expect(replayable({ status: 'Stopped', outcome: 'StoppedBudget' })).toBe(true);
+    expect(replayable({ status: 'Stopped', outcome: 'StoppedDuplicate' })).toBe(false);
+    expect(replayable({ status: 'Stopped', outcome: 'DeniedRevisit' })).toBe(false);
+    expect(replayable({ status: 'Cancelled', outcome: 'None' })).toBe(false);
+  });
+  it('a fork sends the sd-space/1 document, not the parsed record', () => {
+    const doc = spaceDocument(sdCampaign().space.space);
+    expect(doc).toMatchObject({
+      template: 'range-breakout@1',
+      parentDesignId: 30,
+      locks: [{ blockId: 'entry.trigger', kind: 'Dependency' }],
+      seedSchedule: { algorithm: 'splitmix64', root: 'sha256(designSpaceHash)' },
+    });
+    expect(doc).not.toHaveProperty('templateKey');
+    expect(doc).not.toHaveProperty('seedAlgorithm');
   });
 });
 
 describe('remaining under the caps', () => {
   it('time is unknown without a start; compute and attempts are derived', () => {
-    const r = remaining(sdCampaign({ createdAtUtc: null }), Date.parse('2026-12-22T12:00:00Z'));
+    const r = remaining(sdCampaign({ createdAtUtc: '' }), Date.parse('2026-12-22T12:00:00Z'));
     expect(r.hoursLeft).toBeNull();
     expect(r.computeLeftSeconds).toBe(14400 - 3600);
     expect(r.attemptsLeft).toBe(180);
@@ -149,11 +182,26 @@ describe('commission preflight — an ambiguous request stops before it is sent'
     designRecordId: '12',
     mandateId: '5',
     parentStrategyId: '',
-    portfolioCommissionId: '',
     designSpaceJson: JSON.stringify({
       schema: 'sd-space/1',
       symbol: 'EURUSD',
       chartTimeframe: 'H1',
+      locks: [],
+      allowed: {},
+      methods: ['BaselineSimpleRule', 'Evolutionary'],
+      caps: {
+        maxAttempts: 240,
+        maxPerFamily: 60,
+        maxFamilies: 4,
+        maxChallenges: 8,
+        maxFinalists: 1,
+        maxComputeSeconds: 14400,
+        maxElapsedHours: 12,
+        controlShare: 0.15,
+        unrelatedShare: 0.1,
+      },
+      folds: { scheme: 'time-ordered', count: 5, embargoPct: 10 },
+      seedSchedule: { algorithm: 'splitmix64', root: 'sha256(designSpaceHash)' },
     }),
     selectionRuleJson: JSON.stringify({ schema: 'sd-select/1' }),
   };
@@ -170,6 +218,37 @@ describe('commission preflight — an ambiguous request stops before it is sent'
     });
     expect(p.join(' ')).toContain('not valid JSON');
     expect(p.join(' ')).toContain('sd-select/1');
+  });
+  it("the parser's required members are named (caps numbers, folds, seed schedule)", () => {
+    const p = commissionProblems({
+      ...base,
+      parentStrategyId: '1',
+      designSpaceJson: JSON.stringify({
+        schema: 'sd-space/1',
+        symbol: 'EURUSD',
+        chartTimeframe: 'H1',
+        allowed: {},
+        methods: ['Evolutionary'],
+        caps: { maxAttempts: null },
+        folds: { scheme: 'time-ordered', count: null, embargoPct: null },
+      }),
+    }).join(' ');
+    expect(p).toContain('maxAttempts');
+    expect(p).toContain('"count"');
+    expect(p).toContain('seedSchedule');
+  });
+  it('development windows mirror the engine: both dates, end after start, at most 3,660 days', () => {
+    expect(windowFromDates('', '')).toEqual({ problem: expect.stringContaining('both dates') });
+    expect(windowFromDates('2025-01-02', '2025-01-01')).toEqual({
+      problem: expect.stringContaining('end after'),
+    });
+    expect(windowFromDates('2010-01-01', '2025-01-01')).toEqual({
+      problem: expect.stringContaining('3,660'),
+    });
+    expect(windowFromDates('2024-01-01', '2025-01-01')).toEqual({
+      fromUtc: '2024-01-01T00:00:00.000Z',
+      toUtc: '2025-01-01T00:00:00.000Z',
+    });
   });
 });
 
@@ -209,13 +288,12 @@ describe('builder', () => {
     );
     expect(engine).toEqual({ reasons: ['engine says no'], source: 'engine' });
   });
-  it('combinations: product of unlocked searchable ranges; locking removes factors; the engine estimate wins', () => {
+  it('combinations: product of unlocked searchable ranges; locking removes factors', () => {
     expect(rangeSize({ min: 10, max: 40, step: 5, default: 20 })).toBe(7);
     const c = combinations(sdDesign());
     // setup 7 × stop 6 × target 5 × time 6 (trigger locked, sizing fixed)
     expect(c.total).toBe(7 * 6 * 5 * 6);
     expect(combinations(withLock(sdDesign(), 'setup.range', 'Dependency')).total).toBe(6 * 5 * 6);
-    expect(combinations(sdDesign(), 999)).toMatchObject({ total: 999, source: 'engine' });
   });
   it('rule difference names replaced blocks, parameter changes and lock changes', () => {
     const a = sdDesign();
@@ -233,14 +311,11 @@ describe('builder', () => {
     expect(parseSideBySide('{"x":1}')).toBeNull();
     expect(parseSideBySide('nope')).toBeNull();
   });
-  it('copy bundle carries the exact source and the manifest, or says the manifest is missing', () => {
-    const t = copyBundle(sdDesignDto(), {
-      manifestDigest: 'abc',
-      manifestJson: '{"schema":"sd-replay/1"}',
-    });
+  it('copy bundle carries the exact source with its hashes and the manifest digest once downloaded', () => {
+    const t = copyBundle(sdDesignDto(), 'abc');
     expect(t).toContain('//@version=6');
-    expect(t).toContain('digest abc');
-    expect(copyBundle(sdDesignDto(), null)).toContain('could not be read');
+    expect(t).toContain('manifest sha256 abc');
+    expect(copyBundle(sdDesignDto(), null)).toContain('X-Manifest-SHA256');
   });
 });
 
@@ -279,14 +354,14 @@ describe('budgets', () => {
 
 describe('forecast', () => {
   it('matured: inside the range, and against leaving things alone', () => {
-    const v = forecastVerdict(sdReport().forecast!, Date.parse('2026-12-22T12:00:00Z'));
+    const v = forecastVerdict(sdForecast() as CampaignForecast, Date.parse('2026-12-22T12:00:00Z'));
     expect(v.withinRange).toBe(true);
     expect(v.versusUnchanged).toBeCloseTo(0.2, 5);
     expect(v.sentence).toContain('did better than leaving things alone');
   });
   it('before the horizon nothing is judged; indeterminate is its own state', () => {
-    const f = {
-      ...sdReport().forecast!,
+    const f: CampaignForecast = {
+      ...(sdForecast() as CampaignForecast),
       status: 'Pending',
       actual: null,
       horizonUtc: '2027-01-01T00:00:00Z',
