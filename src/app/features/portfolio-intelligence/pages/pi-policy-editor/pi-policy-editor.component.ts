@@ -18,7 +18,16 @@ import { Permission } from '@core/auth/permissions.generated';
 import { appStorage } from '@core/storage/app-storage';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
+import {
+  RkChipComponent,
+  RkConfirmActionComponent,
+  RkPageShellComponent,
+  RkStateComponent,
+  shortSha,
+  utcStamp,
+  type RkCrumb,
+  type RkFact,
+} from '@shared/components/research-kit';
 import { ReasonDialogComponent } from '@features/research-studio/components/reason-dialog/reason-dialog.component';
 import { DiffViewComponent } from '@features/research-studio/components/diff-view/diff-view.component';
 import {
@@ -34,6 +43,8 @@ import {
   type MergeResult,
 } from '@features/research-studio/model/text-diff';
 
+import { PiStateComponent } from '../../components/pi-state/pi-state.component';
+import { piAccountRoute, piRoute, tradingRoute } from '../../model/pi-routes';
 import { PiPolicyDiagnosticsComponent } from '../../components/pi-policy-diagnostics/pi-policy-diagnostics.component';
 import { invalidationText } from '../../components/pi-policy-diff/pi-policy-diff.component';
 import { PiPolicyRevisionsComponent } from '../../components/pi-policy-revisions/pi-policy-revisions.component';
@@ -51,6 +62,7 @@ import {
   isHttpConflict,
   newPolicySource,
   offsetOf,
+  policyStatusState,
   proveRoundTrip,
   readDraft,
   saveDraft,
@@ -105,7 +117,11 @@ type StatusChange = 'Frozen' | 'Retired';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
-    PanelStateComponent,
+    RkChipComponent,
+    RkConfirmActionComponent,
+    RkPageShellComponent,
+    RkStateComponent,
+    PiStateComponent,
     ReasonDialogComponent,
     ConfirmDialogComponent,
     TypedConfirmComponent,
@@ -155,6 +171,37 @@ type StatusChange = 'Frozen' | 'Retired';
         font-size: 0.8rem;
         box-sizing: border-box;
       }
+      .pane-head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 6px;
+      }
+      .pane-head h3 {
+        margin: 0;
+      }
+      .diag {
+        margin-top: 8px;
+      }
+      .diag-h {
+        margin: 0 0 4px;
+        font-size: 12.5px;
+        font-weight: 650;
+      }
+      .help summary {
+        cursor: pointer;
+      }
+      .notices {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 8px;
+      }
+      .blocker {
+        margin: 0 0 6px;
+      }
       .grid2 {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
@@ -164,139 +211,185 @@ type StatusChange = 'Frozen' | 'Retired';
   ],
   template: `
     @if (invalidId) {
-      <div class="notice notice--bad" role="alert" data-testid="pi-pol-invalid">
-        <strong>Not found, or not visible to you</strong> — “{{ raw }}” is not a policy id.
-        <a routerLink="/portfolio-intelligence/policies">All policies</a>
+      <div data-testid="pi-pol-invalid">
+        <rk-state
+          status="notFound"
+          title="Hidden from you or does not exist"
+          [message]="'“' + raw + '” is not a policy id.'"
+        >
+          <a class="btn btn-sm" routerLink="/portfolio-intelligence/policies">All policies</a>
+        </rk-state>
       </div>
     } @else {
-      <div class="panel__head">
-        <h2 data-testid="pi-pol-title">
-          @if (isNew) {
-            New policy
-          } @else {
-            Policy #{{ policyId }}{{ policy() ? ' · ' + policy()!.name : '' }}
-          }
-        </h2>
-        <a class="small" routerLink="/portfolio-intelligence/policies">All policies</a>
-      </div>
-
-      <p class="never-live small" role="note" data-testid="pi-pol-never-live">
-        <strong>{{ neverLive }}</strong>
-      </p>
-
-      @if (!isNew) {
-        <app-rs-panel-state [state]="loadPanel()" (retry)="load()" />
-      }
-
-      @if (ready()) {
-        <div class="bar" data-testid="pi-pol-meta">
+      <rk-page-shell
+        [title]="pageTitle()"
+        titleTestId="pi-pol-title"
+        [eyebrow]="eyebrow()"
+        [trail]="trail()"
+        [facts]="facts()"
+        [factColumns]="4"
+        [asOf]="isNew ? undefined : readAt()"
+        [source]="isNew ? null : 'engine policy record'"
+        testId="pi-pol-meta"
+      >
+        <p rkLede class="never-live small" role="note" data-testid="pi-pol-never-live">
+          <strong>{{ neverLive }}</strong>
+        </p>
+        <ng-container rkStatus>
           @if (policy(); as p) {
+            <rk-chip [state]="statusState(p.status)" data-testid="pi-pol-status" />
+            <span class="small muted">v{{ baseVersion() }}{{ viewing() !== null ? ' (a past revision)' : '' }}</span>
+          }
+          @if (ready()) {
             <span
               class="pill"
-              [class]="'pill tone-' + tone(p.status)"
-              data-testid="pi-pol-status"
-              >{{ p.status }}</span
+              [class]="'pill tone-' + (dirty() ? 'warn' : 'ok')"
+              role="status"
+              data-testid="pi-pol-dirty"
             >
-            <span class="small"
-              >v{{ baseVersion()
-              }}{{ viewing() !== null ? ' (viewing a past revision)' : '' }}</span
-            >
-            <code class="small">{{ p.hash.slice(0, 12) }}</code>
-            <span class="small muted">
-              {{
-                p.tradingAccountId
-                  ? 'Account #' + p.tradingAccountId
-                  : p.portfolioBacktestRunId
-                    ? 'Portfolio backtest #' + p.portfolioBacktestRunId
-                    : ''
-              }}
-              · {{ p.savedComparisons }} saved comparison(s), {{ p.staleComparisons }} stale ·
-              updated {{ utc(p.updatedAtUtc) }}
+              {{ dirty() ? 'Unsaved changes' : isNew ? 'Not saved yet' : 'Saved' }}
             </span>
-            @if (p.forkOfPolicyId) {
-              <a class="small" [routerLink]="['/portfolio-intelligence/policies', p.forkOfPolicyId]"
-                >fork of #{{ p.forkOfPolicyId }} v{{ p.forkOfVersion }}</a
+          }
+        </ng-container>
+        <ng-container rkActions>
+          @if (ready() && canManage && viewing() === null) {
+            @if (isNew || editable()) {
+              <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                [disabled]="!canSave()"
+                (click)="openSave()"
+                data-testid="pi-pol-save"
               >
+                {{ isNew ? 'Create policy' : 'Save revision' }}
+              </button>
+            }
+            @if (!isNew && policy(); as p) {
+              @if (p.status !== 'Retired') {
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [disabled]="dirty()"
+                  (click)="comparing.set(true)"
+                  data-testid="pi-pol-compare"
+                >
+                  Run a comparison from v{{ baseVersion() }}
+                </button>
+              }
+              @if (canFreezeNow()) {
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [disabled]="dirty()"
+                  (click)="openStatus('Frozen')"
+                  data-testid="pi-pol-freeze"
+                >
+                  Freeze
+                </button>
+              }
+              @if (canRetireNow()) {
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [disabled]="dirty()"
+                  (click)="openStatus('Retired')"
+                  data-testid="pi-pol-retire"
+                >
+                  Retire
+                </button>
+              }
+              @if (!editable()) {
+                <button type="button" class="btn btn-sm" (click)="forking.set(true)" data-testid="pi-pol-fork">
+                  Fork to a new draft
+                </button>
+              }
             }
           }
-          <span
-            class="pill"
-            [class]="'pill tone-' + (dirty() ? 'warn' : 'ok')"
-            role="status"
-            data-testid="pi-pol-dirty"
-          >
-            {{ dirty() ? 'Unsaved changes' : isNew ? 'Not saved yet' : 'Saved' }}
-          </span>
+          <a class="btn btn-sm" routerLink="/portfolio-intelligence/policies">All policies</a>
+        </ng-container>
+        <div rkNotice class="notices">
+          @if (ready()) {
+          @if (viewing() !== null) {
+            <p class="notice notice--warn small" role="status" data-testid="pi-pol-viewing">
+              Viewing v{{ viewing() }} read-only.
+              <a [routerLink]="[]" [queryParams]="{ version: null }" queryParamsHandling="merge"
+                >Open the current version</a
+              >
+            </p>
+          } @else if (policy() && !editable()) {
+            <p class="notice notice--warn small" role="status" data-testid="pi-pol-immutable">
+              A {{ policy()!.status }} policy is immutable.
+              @if (canManage) {
+                Fork it to edit a new draft.
+              }
+            </p>
+          }
+          @if (!canManage) {
+            <p class="notice small" role="status" data-testid="pi-pol-readonly-role">
+              You can try edits and see the engine's diagnostics here (nothing is saved); saving,
+              freezing and running a comparison need <code>portfolio.manage</code>.
+            </p>
+          }
+          @if (remoteVersion(); as rv) {
+            <p class="notice notice--warn small" role="alert" data-testid="pi-pol-remote">
+              Someone saved v{{ rv }} since you opened v{{ baseVersion() }}. Your edit is kept; saving
+              it will be refused as stale until you reconcile the two.
+            </p>
+          }
+          @if (recovery(); as rec) {
+            <div class="notice notice--warn small" role="status" data-testid="pi-pol-recovery">
+              <span>
+                An unsaved edit of this policy is kept in this browser (edited from v{{
+                  rec.baseVersion || 'new'
+                }}, {{ utc(rec.savedAtUtc) }}).
+              </span>
+              <span class="row">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  (click)="restoreDraft()"
+                  data-testid="pi-pol-restore"
+                >
+                  Restore it
+                </button>
+                <rk-confirm-action
+                  label="Discard it"
+                  title="Discard the edit kept in this browser?"
+                  [summary]="'The unsaved edit of this policy (from v' + (rec.baseVersion || 'new') + ', kept ' + utc(rec.savedAtUtc) + ') is deleted from this browser.'"
+                  [changes]="['The kept edit is deleted from this browser.']"
+                  [unchanged]="['The saved policy and every revision.', 'The text in the editor now.', 'The live account.']"
+                  undo="Cannot be undone: restore it first if you may want it."
+                  confirmLabel="Discard the kept edit"
+                  variant="destructive"
+                  testId="pi-pol-discard"
+                  (confirmed)="discardDraft()"
+                />
+              </span>
+            </div>
+          }
+          @if (notice(); as n) {
+            <div
+              class="notice"
+              [class]="'notice notice--' + n.tone"
+              role="status"
+              data-testid="pi-pol-notice"
+            >
+              <span>{{ n.text }}</span>
+              @if (n.link) {
+                <a [routerLink]="n.link.route" data-testid="pi-pol-notice-link">{{ n.link.label }}</a>
+              }
+            </div>
+          }
+          }
         </div>
 
-        @if (viewing() !== null) {
-          <p class="notice notice--warn small" role="status" data-testid="pi-pol-viewing">
-            Viewing v{{ viewing() }} read-only.
-            <a [routerLink]="[]" [queryParams]="{ version: null }" queryParamsHandling="merge"
-              >Open the current version</a
-            >
-          </p>
-        } @else if (policy() && !editable()) {
-          <p class="notice notice--warn small" role="status" data-testid="pi-pol-immutable">
-            A {{ policy()!.status }} policy is immutable.
-            @if (canManage) {
-              Fork it to edit a new draft.
-            }
-          </p>
-        }
-        @if (!canManage) {
-          <p class="notice small" role="status" data-testid="pi-pol-readonly-role">
-            You can try edits and see the engine's diagnostics here (nothing is saved); saving,
-            freezing and running a comparison need <code>portfolio.manage</code>.
-          </p>
-        }
-        @if (remoteVersion(); as rv) {
-          <p class="notice notice--warn small" role="alert" data-testid="pi-pol-remote">
-            Someone saved v{{ rv }} since you opened v{{ baseVersion() }}. Your edit is kept; saving
-            it will be refused as stale until you reconcile the two.
-          </p>
-        }
-        @if (recovery(); as rec) {
-          <div class="notice notice--warn small" role="status" data-testid="pi-pol-recovery">
-            <span>
-              An unsaved edit of this policy is kept in this browser (edited from v{{
-                rec.baseVersion || 'new'
-              }}, {{ utc(rec.savedAtUtc) }}).
-            </span>
-            <span class="row">
-              <button
-                type="button"
-                class="btn btn-sm"
-                (click)="restoreDraft()"
-                data-testid="pi-pol-restore"
-              >
-                Restore it
-              </button>
-              <button
-                type="button"
-                class="btn btn-sm"
-                (click)="discardDraft()"
-                data-testid="pi-pol-discard"
-              >
-                Discard it
-              </button>
-            </span>
-          </div>
-        }
-        @if (notice(); as n) {
-          <div
-            class="notice"
-            [class]="'notice notice--' + n.tone"
-            role="status"
-            data-testid="pi-pol-notice"
-          >
-            <span>{{ n.text }}</span>
-            @if (n.link) {
-              <a [routerLink]="n.link.route" data-testid="pi-pol-notice-link">{{ n.link.label }}</a>
-            }
-          </div>
+        @if (!isNew) {
+          <app-pi-state [state]="loadPanel()" shape="facts" (retry)="load()">
+            <a routerLink="/portfolio-intelligence/policies">All policies</a>
+          </app-pi-state>
         }
 
+        @if (ready()) {
         @if (conflict(); as c) {
           <section
             class="panel conflict"
@@ -384,96 +477,19 @@ type StatusChange = 'Frozen' | 'Retired';
           </section>
         }
 
-        <div class="bar" role="toolbar" aria-label="Policy actions">
-          <button
-            type="button"
-            class="btn btn-sm"
-            [disabled]="!undoStack().length || !sourceEditable()"
-            (click)="undo()"
-            data-testid="pi-pol-undo"
-          >
-            Undo
-          </button>
-          <button
-            type="button"
-            class="btn btn-sm"
-            [disabled]="!redoStack().length || !sourceEditable()"
-            (click)="redo()"
-            data-testid="pi-pol-redo"
-          >
-            Redo
-          </button>
-          @if (canManage && viewing() === null) {
-            @if (isNew || editable()) {
-              <button
-                type="button"
-                class="btn btn-sm btn-primary"
-                [disabled]="!canSave()"
-                (click)="openSave()"
-                data-testid="pi-pol-save"
-              >
-                {{ isNew ? 'Create policy' : 'Save revision' }}
-              </button>
-            }
-            @if (!isNew && policy(); as p) {
-              @if (canFreezeNow()) {
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  [disabled]="dirty()"
-                  (click)="openStatus('Frozen')"
-                  data-testid="pi-pol-freeze"
-                >
-                  Freeze
-                </button>
-              }
-              @if (canRetireNow()) {
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  [disabled]="dirty()"
-                  (click)="openStatus('Retired')"
-                  data-testid="pi-pol-retire"
-                >
-                  Retire
-                </button>
-              }
-              @if (!editable()) {
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  (click)="forking.set(true)"
-                  data-testid="pi-pol-fork"
-                >
-                  Fork to a new draft
-                </button>
-              }
-              @if (p.status !== 'Retired') {
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  [disabled]="dirty()"
-                  (click)="comparing.set(true)"
-                  data-testid="pi-pol-compare"
-                >
-                  Run a comparison from v{{ baseVersion() }}
-                </button>
-              }
-            }
-          }
-          @if (!isNew && policyId) {
+        @if (saveBlocker(); as b) {
+          <p class="small muted blocker" data-testid="pi-pol-save-blocker">{{ b }}</p>
+        }
+        @if (!isNew && policyId) {
+          <p class="small blocker">
             <a
-              class="small"
-              [routerLink]="['/portfolio-intelligence/stress-runs']"
+              routerLink="/portfolio-intelligence/stress-runs"
               [queryParams]="{ accountId: policy()?.tradingAccountId ?? null }"
               >Stress lab</a
             >
-          }
-          @if (saveBlocker(); as b) {
-            <span class="small muted" data-testid="pi-pol-save-blocker">{{ b }}</span>
-          }
-        </div>
-
+            <span class="muted"> — stress a comparison of this policy under seven scenarios.</span>
+          </p>
+        }
         @if (unsafe().length) {
           <div class="notice notice--bad small" role="alert" data-testid="pi-pol-unsafe">
             <span>
@@ -488,7 +504,29 @@ type StatusChange = 'Frozen' | 'Retired';
 
         <div class="ws">
           <section class="panel" aria-labelledby="pi-pol-src-h">
-            <h3 id="pi-pol-src-h">Source</h3>
+            <div class="pane-head">
+              <h3 id="pi-pol-src-h">Source</h3>
+              <span class="row" role="toolbar" aria-label="Source edits">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [disabled]="!undoStack().length || !sourceEditable()"
+                  (click)="undo()"
+                  data-testid="pi-pol-undo"
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [disabled]="!redoStack().length || !sourceEditable()"
+                  (click)="redo()"
+                  data-testid="pi-pol-redo"
+                >
+                  Redo
+                </button>
+              </span>
+            </div>
             <label class="sr-only" for="pi-pol-source">Policy source (JSON with comments)</label>
             <textarea
               #sourceArea
@@ -501,12 +539,22 @@ type StatusChange = 'Frozen' | 'Retired';
               aria-describedby="pi-pol-source-help"
               data-testid="pi-pol-source"
             ></textarea>
+            <div class="diag">
+              <h4 id="pi-pol-diag-h" class="diag-h">
+                Diagnostics
+                <span class="small muted">— click one to jump to its line and column</span>
+              </h4>
+              <app-pi-policy-diagnostics [diagnostics]="diagnostics()" (jump)="jumpToDiagnostic($event)" />
+            </div>
+            <details class="small muted help">
+              <summary>About the source format</summary>
             <p id="pi-pol-source-help" class="small muted">
               Comments (<code>//</code>, <code>/* */</code>), trailing commas and
               <code>$</code> annotations are allowed. The visual editor changes only the bytes of
               the value it edits; annotations, unknown keys, duplicates and wrong-typed values stay
               exactly as written (source-only).
             </p>
+            </details>
             <p class="small" role="status" data-testid="pi-pol-validation">
               @if (validating()) {
                 Checking with the engine…
@@ -537,10 +585,7 @@ type StatusChange = 'Frozen' | 'Retired';
 
           <section class="panel" aria-labelledby="pi-pol-vis-h">
             <h3 id="pi-pol-vis-h">Visual editor</h3>
-            <p class="small muted">
-              Built from the engine's model of the source. Every change is one text splice, checked
-              before it is adopted.
-            </p>
+            <p class="small muted">Built from the engine's model; each change is one checked text splice.</p>
             <app-pi-policy-visual
               [model]="model()"
               [disabled]="!sourceEditable()"
@@ -553,13 +598,6 @@ type StatusChange = 'Frozen' | 'Retired';
           </section>
         </div>
 
-        <section class="panel" aria-labelledby="pi-pol-diag-h">
-          <h3 id="pi-pol-diag-h">Diagnostics</h3>
-          <app-pi-policy-diagnostics
-            [diagnostics]="diagnostics()"
-            (jump)="jumpToDiagnostic($event)"
-          />
-        </section>
 
         @if (!isNew && policyId) {
           <section class="panel" aria-labelledby="pi-pol-rev-h">
@@ -573,6 +611,7 @@ type StatusChange = 'Frozen' | 'Retired';
           </section>
         }
       }
+      </rk-page-shell>
 
       <app-rs-reason-dialog
         [focusCancel]="true"
@@ -684,6 +723,73 @@ export class PiPolicyEditorPageComponent implements OnInit {
   readonly neverLive = SAVE_NEVER_LIVE;
   readonly utc = utc;
   readonly tone = statusTone;
+  readonly statusState = policyStatusState;
+  /** When this page last read the policy (the browser's clock at the answer). */
+  readonly readAt = signal<string | null | undefined>(undefined);
+
+  pageTitle(): string {
+    if (this.isNew) return 'New policy';
+    const p = this.policy();
+    return p ? p.name : `Policy #${this.policyId}`;
+  }
+  eyebrow(): string {
+    if (this.isNew) return 'Portfolio Intelligence · Author · new policy';
+    const p = this.policy();
+    return p ? `Policy #${p.id} · ${p.status} · v${this.baseVersion()}` : `Policy #${this.policyId}`;
+  }
+  trail(): RkCrumb[] {
+    const t: RkCrumb[] = [{ label: 'Policies', route: '/portfolio-intelligence/policies' }];
+    const p = this.policy();
+    const acct = p?.tradingAccountId ?? (this.isNew ? this.accountId : null);
+    if (acct) t.push({ kind: 'Account', label: `#${acct}`, route: piAccountRoute(acct)! });
+    else if (p?.portfolioBacktestRunId)
+      t.push({
+        kind: 'Portfolio backtest',
+        label: `#${p.portfolioBacktestRunId}`,
+        route: tradingRoute.portfolioBacktest(p.portfolioBacktestRunId)!,
+      });
+    t.push({ kind: 'Policy', label: this.isNew ? 'new' : `#${this.policyId}` });
+    return t;
+  }
+  facts(): RkFact[] {
+    const p = this.policy();
+    if (!p) return [];
+    const f: RkFact[] = [
+      p.tradingAccountId
+        ? { label: 'Scope', value: `Account #${p.tradingAccountId}`, route: piAccountRoute(p.tradingAccountId)! }
+        : p.portfolioBacktestRunId
+          ? {
+              label: 'Scope',
+              value: `Portfolio backtest #${p.portfolioBacktestRunId}`,
+              route: tradingRoute.portfolioBacktest(p.portfolioBacktestRunId)!,
+            }
+          : { label: 'Scope', value: null, empty: 'not scoped' },
+      {
+        label: 'Objective',
+        value: p.objectiveVersion === null ? null : `v${p.objectiveVersion}`,
+        route: p.tradingAccountId && p.objectiveVersion !== null ? piAccountRoute(p.tradingAccountId, 'objective')! : undefined,
+        empty: 'not bound',
+      },
+      { label: 'Hash', value: shortSha(p.hash), mono: true, hint: p.hash },
+      {
+        label: 'Comparisons',
+        value: `${p.savedComparisons} saved`,
+        aside: p.staleComparisons ? `${p.staleComparisons} stale` : 'none stale',
+        testId: 'pi-pol-comparisons',
+      },
+      { label: 'Created', value: utcStamp(p.createdAtUtc), aside: p.createdBy ? `by ${p.createdBy}` : undefined },
+      { label: 'Updated', value: utcStamp(p.updatedAtUtc) },
+    ];
+    if (p.forkOfPolicyId)
+      f.push({
+        label: 'Forked from',
+        value: `#${p.forkOfPolicyId}${p.forkOfVersion ? ' v' + p.forkOfVersion : ''}`,
+        route: piRoute.policy(p.forkOfPolicyId)!,
+      });
+    if (p.frozenAtUtc) f.push({ label: 'Frozen', value: utcStamp(p.frozenAtUtc) });
+    if (p.retiredAtUtc) f.push({ label: 'Retired', value: utcStamp(p.retiredAtUtc) });
+    return f;
+  }
   readonly unsafeText = (c: string) => unsafeRule(c) ?? c;
   readonly invalidationLabel = invalidationText;
 
@@ -866,6 +972,7 @@ export class PiPolicyEditorPageComponent implements OnInit {
       current: viewing !== null ? this.api.policy(id) : of(null),
     }).subscribe({
       next: ({ p, current }) => {
+        this.readAt.set(new Date().toISOString());
         const s = envelopeState(p, 'The engine refused the policy.');
         this.loadState.set(s);
         if (s.status !== 'ready' || !s.data) return;

@@ -29,11 +29,33 @@ test('applications → one application: live label, multipliers ≤ 1.0, recheck
   await open(page, '/applications');
   await expect(page.getByTestId('pi-apps-live')).toContainText('Live accounts');
   await expect(page.getByTestId('pi-apps-row-81')).toContainText('live');
-  await page.getByTestId('pi-apps-row-81').getByRole('link', { name: /#81/ }).click();
+  await expect(page.getByTestId('pi-apps-live-81')).toContainText('In effect on the live account');
+  // the filter submit is named Filter (never "Apply" on a page about applying changes to live accounts)
+  await expect(page.getByTestId('pi-apps-filter')).toHaveText('Filter');
+  await page.getByTestId('pi-apps-row-81').getByRole('link', { name: '#81', exact: true }).click();
   await expect(page.getByTestId('pi-app-live')).toContainText('IN EFFECT');
   await expect(page.getByTestId('pi-app-member-31')).toContainText('× 0.6');
   await expect(page.getByTestId('pi-app-recheck-costModel')).toBeVisible();
   await expect(page.getByTestId('pi-app-attempt-1')).toContainText('Applied');
+  // the member is a strategy link; related records sit in the rail
+  await expect(page.getByTestId('pi-app-member-31').getByRole('link', { name: 'eurusd-momentum' })).toHaveAttribute(
+    'href',
+    '/strategies/31',
+  );
+  await expect(page.getByTestId('pi-app-related')).toContainText('Decision #41');
+});
+
+test('applications: filters live in the address bar and are read back on open', async ({ page }) => {
+  await mockObserveEngine(page);
+  await open(page, '/applications?status=Applied&kind=Apply');
+  await expect(page.getByTestId('pi-apps-status')).toHaveValue('Applied');
+  await expect(page.getByTestId('pi-apps-kind')).toHaveValue('Apply');
+  await page.getByTestId('pi-apps-status').selectOption('Refused');
+  await page.getByTestId('pi-apps-filter').click();
+  await expect(page).toHaveURL(/status=Refused/);
+  await page.getByTestId('pi-apps-decision').fill('abc');
+  await page.getByTestId('pi-apps-filter').click();
+  await expect(page.getByTestId('pi-apps-problem')).toContainText('positive whole numbers');
 });
 
 test('refusals in the engine’s words: apply-time on the application, propose-time (no application) from applications/refusals', async ({
@@ -124,17 +146,21 @@ test('the failure-behaviours catalogue, and the tighten-only ceiling (portfolio.
   await expect(page.getByTestId('pi-fb-OutOfBounds')).toContainText(
     'Revert, suspend expansion, demote P3',
   );
+  // grouped by outcome; the proof test is named once the entry is opened
+  await page.getByTestId('pi-fb-OutOfBounds').locator('summary').click();
+  await expect(page.getByTestId('pi-fb-test-OutOfBounds')).toBeVisible();
   await open(page, '/authority');
   await expect(page.getByTestId('pi-au-ceiling')).toContainText('Affects live accounts');
   // the exact ceiling in force (GET admin/level) with its sources — the basis of the tighten-only check
   await expect(page.getByTestId('pi-au-in-force-level')).toHaveText('P2');
   await expect(page.getByTestId('pi-au-in-force')).toContainText('not opted in to P3');
-  await page.getByTestId('pi-au-level').selectOption('P2');
-  await page.getByTestId('pi-au-level-open').click();
-  await expect(page.getByTestId('pi-au-ceiling')).toContainText(
-    'pick a level below P2 (the ceiling in force)',
-  );
-  await page.getByTestId('pi-au-level').selectOption('P1');
+  // tighten-only: the control offers ONLY levels below the ceiling in force (P2) — P2 and P3 are not offered at all
+  const level = page.getByTestId('pi-au-level');
+  await expect(level.locator('option')).toHaveText(['P0', 'P1']);
+  await expect(level).toHaveValue('P1');
+  // the ladder marks the ceiling in force
+  await expect(page.getByTestId('pi-au-rung-P2')).toContainText('Ceiling in force');
+  await level.selectOption('P1');
   await page.getByTestId('pi-au-level-open').click();
   const dialog = page.getByTestId('rs-reason-dialog');
   await dialog.getByTestId('rs-reason').fill('Pause live changes for the review');

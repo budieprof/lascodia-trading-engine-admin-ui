@@ -27,8 +27,11 @@ test('observations: evidence and fingerprint; commissioning is confirmed and sho
   const engine = await mockInvestigateEngine(page);
   await open(page, '/observations');
   const fp = 'fp-0a1b2c3d4e5f60718293';
+  await expect(page.getByTestId(`pi-obs-${fp}`)).toContainText('6 of 9 proposed entries');
+  // The full record and the override sit in the side panel / drawer of the selected row.
+  await page.getByTestId(`pi-obs-${fp}`).click();
   await expect(page.getByTestId(`pi-obs-fp-${fp}`)).toContainText(fp);
-  await expect(page.getByTestId(`pi-obs-${fp}`)).toContainText('minimum lot rounding');
+  await expect(page.getByTestId(`pi-obs-rivals-${fp}`)).toContainText('minimum lot rounding');
   await page.getByTestId(`pi-obs-commission-${fp}`).click();
   expect(sent(engine, 'POST', '/commissions')).toHaveLength(0);
   await page.getByRole('button', { name: 'Commission', exact: true }).click();
@@ -54,7 +57,9 @@ test('commissions: outcome kinds; the bounded question; links to the investigati
   await expect(page.getByTestId('pi-cm-alt-keep')).toContainText('Keep');
   await expect(page.getByTestId('pi-cm-alt-reduce')).toContainText('Reduce-only control');
   await expect(page.getByTestId('pi-cm-stopping-rule')).toContainText('at most 3 iteration(s)');
-  await expect(page.getByTestId('pi-cm-forecast')).toContainText('decision value 0.42');
+  await expect(page.getByTestId('pi-cm-fc-value')).toContainText('0.42');
+  // The answer comes first: the returned verdict sits above the plan.
+  await expect(page.getByTestId('pi-cm-answer')).toContainText('Applied: no');
   await expect(page.getByTestId('pi-cm-investigation-link')).toHaveAttribute(
     'href',
     /investigations\/801/,
@@ -66,7 +71,7 @@ test('commissions: outcome kinds; the bounded question; links to the investigati
   await expect(page.getByTestId('pi-cm-applied')).toContainText('applied: false');
   await expect(page.getByTestId('pi-cm-ri10')).toContainText('RI-10');
   // The decision fixed in advance comes with the commission (portfolio.read; engine 87d57c2fd).
-  await expect(page.getByTestId('pi-cm-prereg-state')).toContainText('available');
+  await expect(page.getByTestId('pi-cm-prereg-state')).toContainText('Available');
   await expect(page.getByTestId('pi-cm-decision-rule')).toContainText(
     'incrementalNetPctOfEquity >= 0.5',
   );
@@ -77,7 +82,7 @@ test('proposals: held at Keep by a blocking objection; nothing is ever shown as 
 }) => {
   await mockInvestigateEngine(page);
   await open(page, '/proposals');
-  await expect(page.getByTestId('pi-props-row-602')).toContainText('AwaitingCritique');
+  await expect(page.getByTestId('pi-props-row-602')).toContainText('Awaiting critique');
   await page.getByTestId('pi-props-row-601').getByRole('link').first().click();
   await expect(page.getByTestId('pi-prop-status')).toContainText('Held');
   await expect(page.getByTestId('pi-prop-objection-77')).toContainText('cost ×2');
@@ -92,6 +97,7 @@ test('benchmark: denominators, RI-10 cases blocked, the plan-default bar; an adm
   await expect(page.getByTestId('pi-bm-suite')).toContainText('104 / 104');
   await expect(page.getByTestId('pi-bm-ri10')).toContainText('scored: no');
   await expect(page.locator('main')).toContainText('plan default');
+  await page.getByTestId('pi-bm-new').click();
   await page.getByTestId('pi-bm-mode').selectOption('realModel');
   await page.getByTestId('pi-bm-mandate').fill('44');
   await page.getByTestId('pi-bm-start').click();
@@ -113,6 +119,7 @@ test('benchmark: denominators, RI-10 cases blocked, the plan-default bar; an adm
     'failed',
   );
   await expect(page.getByTestId('pi-bmc-case-joint-losses/sound')).toHaveCount(0);
+  await page.getByTestId('pi-bmc-case-commission-from-memory/one-fact-2').click();
   await expect(page.getByTestId('pi-bmc-inputs-commission-from-memory/one-fact-2')).toBeVisible();
   await expect(page.getByTestId('pi-bmc-inputs-renamed-duplicate/base')).toHaveCount(0);
   await expect(page.getByTestId('pi-bmc-expected-renamed-duplicate/base')).toContainText(
@@ -128,6 +135,7 @@ test('permission-refused role: portfolio.read only — no commission, no benchma
   await signIn(page, ['portfolio.manage', 'portfolio.admin']);
   const engine = await mockInvestigateEngine(page);
   await open(page, '/observations');
+  await page.getByTestId('pi-obs-fp-0a1b2c3d4e5f60718293').click();
   await expect(page.getByTestId('pi-obs-fp-fp-0a1b2c3d4e5f60718293')).toBeVisible();
   await expect(page.getByTestId('pi-obs-commission-fp-0a1b2c3d4e5f60718293')).toHaveCount(0);
   await open(page, '/benchmark');

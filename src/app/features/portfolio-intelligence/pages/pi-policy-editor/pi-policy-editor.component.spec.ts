@@ -236,4 +236,30 @@ describe('PiPolicyEditorPageComponent (policy workspace)', () => {
     expect(s.q('pi-pol-invalid')).not.toBeNull();
     s.http.expectNone(() => true);
   });
+
+  it('discarding the edit kept in this browser is confirmed first (never one click)', async () => {
+    const t = await open();
+    const c = t.fixture.componentInstance;
+    c.recovery.set({ baseVersion: 2, source: POLICY_SOURCE + '\n// mine', savedAtUtc: '2026-12-20T10:00:00Z' });
+    await t.render();
+    (t.q('pi-pol-discard') as HTMLButtonElement).click();
+    await t.render();
+    // The dialog is open and the kept edit is still there until it is confirmed.
+    expect(c.recovery()).not.toBeNull();
+    expect(t.el.textContent).toContain('Discard the edit kept in this browser?');
+  });
+
+  it('the header names the policy, its scope and comparisons as facts', async () => {
+    const t = await open();
+    expect(t.q('pi-pol-title')!.textContent).toContain(piPolicy().name);
+    expect(t.q('pi-pol-comparisons')!.textContent).toContain('saved');
+    expect(t.q('pi-pol-status')!.textContent).toContain(piPolicy().status);
+  });
+
+  it('diagnostics sit with the source', async () => {
+    const t = await open();
+    const src = t.q('pi-pol-source')!.closest('section')!;
+    expect(src.querySelector('app-pi-policy-diagnostics')).not.toBeNull();
+  });
 });
+

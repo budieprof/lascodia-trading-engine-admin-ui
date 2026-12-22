@@ -24,9 +24,15 @@ describe('PiBenchmarkResultsComponent', () => {
     const retired = 'commission-from-memory/one-fact-2';
     const sealed = 'renamed-duplicate/base';
     expect(s.q('pi-bmc-expected-' + retired)!.textContent).toContain('answer-from-memory');
+    expect(s.q('pi-bmc-expected-' + sealed)!.textContent).toContain('not shown to this viewer');
+    expect(s.q('pi-bmc-case-' + sealed)!.textContent).toContain('Provisional: not shown');
+    // The failures and inputs open in the side panel / drawer.
+    (s.q('pi-bmc-case-' + retired) as HTMLElement).click();
+    await s.render();
     expect(s.q('pi-bmc-failures-' + retired)!.textContent).toContain('chose commission');
     expect(s.q('pi-bmc-inputs-' + retired)!.textContent).toContain('prior commission #12');
-    expect(s.q('pi-bmc-expected-' + sealed)!.textContent).toContain('not shown to this viewer');
+    (s.q('pi-bmc-case-' + sealed) as HTMLElement).click();
+    await s.render();
     expect(s.q('pi-bmc-inputs-' + sealed)).toBeNull();
     expect(s.q('pi-bmc-sealed-' + sealed)!.textContent).toContain('never shown here');
   });
@@ -46,6 +52,24 @@ describe('PiBenchmarkResultsComponent', () => {
     expect(req.request.url).not.toContain('passed=');
     expect(req.request.url).toContain('family=renamed-duplicate');
     expect(req.request.url).toContain('variant=PortfolioBase');
+    req.flush(ok(paged([])));
+  });
+
+  it('the family filter picks from the families the run scored; a family bar filters to it', async () => {
+    s = setupPi(PiBenchmarkResultsComponent, {
+      inputs: { runId: 31, families: ['commission-from-memory', 'joint-losses'] },
+    });
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/benchmark/runs/31/results`))
+      .flush(ok(paged([])));
+    await s.render();
+    const sel = s.q('pi-bmc-family') as HTMLSelectElement;
+    expect(sel.tagName).toBe('SELECT');
+    expect(sel.textContent).toContain('Commission from memory');
+    s.fixture.componentInstance.showFamily('joint-losses');
+    const req = s.http.expectOne((r) => r.url.startsWith(`${PI_URL}/benchmark/runs/31/results`));
+    expect(req.request.url).toContain('family=joint-losses');
+    expect(req.request.url).not.toContain('passed=');
     req.flush(ok(paged([])));
   });
 });

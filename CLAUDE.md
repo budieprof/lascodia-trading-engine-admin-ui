@@ -796,6 +796,16 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   their question's audience — sealed dropped, private study → its readers); PI pushes reach `portfolio.read` holders.
   The engine never emits `descriptor.*`, `exposure.*`, PI `costModel.changed` or `comparison.running`: no case for them
   (an unknown kind re-reads every view).
+- **PI on the research kit (UX redesign 2026-12-22, feat/ux-pi).** Every PI page follows `docs/design/research-ui-kit.md`:
+  organisation pages are `rk-page-shell` level 2 (the area shell owns the h1), account tabs start with an `rk-section`.
+  Shared PI pieces: `components/pi-state` (THE state path: skeleton / "not available yet" with the page's own testid and
+  `unavailableText` / hidden-or-missing / `rk-state`), `components/pi-account-picker` (account filter as a picker over
+  `trading-account/list`, the id box as its fallback — a component spec that renders it must answer that read),
+  `model/pi-routes.ts` (one route per related record: PI, trading, RI; `strategyIdOfKey`), `model/pi-url.ts` (list
+  filters read from / written to the query string, `replaceUrl`), `model/pi-recent.ts` (statistics opened, per person via
+  `appStorage`, listed on Accounts — there is no statistics list endpoint), `PiAccountContext.currency` (money on a DTO
+  without a currency). `pi.scss` makes plain anchors look like links. Live-account effects: `app-pi-live-banner` (full
+  width) or `.live-chip` in a cell. Shots: `tools/visual-review/ux-shots/pi.ux-shots.spec.ts` (every PI route + dialog).
 - **PI account rule set editor** (`components/pi-rules-editor`, on the objective page, `portfolio.manage`):
   `PUT accounts/{id}/rules`, validation MIRRORS `AccountObjectiveService.ValidateRules` (`model/pi-rules.ts`), diff,
   reason ≤ 500 + typed word RULES, `expectedVersion` = the version read (0 for a derived-only set); `-409` reloads,

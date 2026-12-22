@@ -13,14 +13,34 @@ import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
+import {
+  RkChipComponent,
+  RkFactGridComponent,
+  RkPageShellComponent,
+  RkSectionComponent,
+  RkStateComponent,
+  type RkCrumb,
+  type RkFact,
+  type RkKpi,
+  type RkState,
+} from '@shared/components/research-kit';
 import { ReasonDialogComponent } from '@features/research-studio/components/reason-dialog/reason-dialog.component';
 import { LOADING, writeFailure } from '@features/research-studio/model/panel-state';
 
-import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
+import { PiLiveBannerComponent } from '../../components/pi-live-banner/pi-live-banner.component';
+import { PiStateComponent } from '../../components/pi-state/pi-state.component';
+import { piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
 import {
-  APPLICATION_STATUS_TONE,
-  ATTEMPT_OUTCOME_TONE,
+  applicationKindText,
+  applicationState,
+  attemptState,
+  claimOfCapacity,
+  docFacts,
+  multiplierBar,
+  withUnavailableText,
+} from '../../model/pi-govern-view';
+import { piAccountRoute, piRoute, tradingRoute } from '../../model/pi-routes';
+import {
   REVOKE_WORD,
   applicationRefusal,
   canRevoke,
@@ -37,7 +57,6 @@ import {
   typedWordProblems,
   utc,
 } from '../../model/pi-logic';
-import { docRows } from '../../model/pi-observe';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiGovernApiService } from '../../services/pi-observe-api.service';
 import type {
@@ -57,276 +76,549 @@ import type {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
-    PanelStateComponent,
+    PiLiveBannerComponent,
+    PiStateComponent,
     RefreshButtonComponent,
+    RkChipComponent,
+    RkFactGridComponent,
+    RkPageShellComponent,
+    RkSectionComponent,
+    RkStateComponent,
     ReasonDialogComponent,
     TypedConfirmComponent,
   ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
+  styles: [
+    `
+      .scale {
+        position: relative;
+        display: block;
+        height: 10px;
+        min-width: 120px;
+        border-radius: 5px;
+        background: var(--rk-surface-sunken);
+      }
+      .scale .seg {
+        position: absolute;
+        top: 3px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--rk-series-1, var(--accent));
+        opacity: 0.55;
+      }
+      .scale .dot {
+        position: absolute;
+        top: 0;
+        width: 10px;
+        height: 10px;
+        margin-left: -5px;
+        border-radius: 50%;
+        border: 2px solid var(--rk-surface);
+      }
+      .scale .dot.from {
+        background: var(--text-secondary);
+      }
+      .scale .dot.to {
+        background: var(--rk-series-1, var(--accent));
+      }
+      .scale .dot.bad {
+        background: var(--rk-tone-bad, var(--loss));
+      }
+      .scale .one {
+        position: absolute;
+        top: -2px;
+        bottom: -2px;
+        right: 0;
+        width: 2px;
+        background: var(--text-secondary);
+      }
+      .flag {
+        display: block;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--rk-tone-bad, var(--loss));
+      }
+      .attempts {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .attempts > li {
+        border-top: 1px solid var(--rk-hairline);
+      }
+      .attempts > li:first-child {
+        border-top: 0;
+      }
+      .attempts summary {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        padding: 8px 14px;
+        cursor: pointer;
+        font-size: 12.5px;
+      }
+      .attempts .body {
+        padding: 0 14px 10px 28px;
+        font-size: 12.5px;
+      }
+      .verdict {
+        margin: 0 0 8px;
+        font-size: 13px;
+      }
+      .rail-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 12.5px;
+      }
+      .hints {
+        margin: 0;
+        padding-left: 1.1rem;
+        font-size: 12.5px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      pre.raw {
+        max-height: 260px;
+        overflow: auto;
+        font-size: 11.5px;
+        background: var(--rk-surface-sunken);
+        padding: 8px;
+        border-radius: 6px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+    `,
+  ],
   template: `
-    <div class="panel__head">
-      <h2>Application #{{ raw }}</h2>
-      <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-    </div>
-    <p class="small"><a routerLink="/portfolio-intelligence/applications">All applications</a></p>
-    @if (notice(); as n) {
-      <p
-        class="notice"
-        [class]="'notice notice--' + n.tone"
-        [attr.role]="n.tone === 'bad' ? 'alert' : 'status'"
-        data-testid="pi-app-notice"
-      >
-        <span>{{ n.text }}</span>
-      </p>
-    }
     @if (id === null) {
-      <p role="alert" data-testid="pi-app-bad-id">No such application id.</p>
-    } @else if (state().status === 'unavailable') {
-      <p class="unavailable" role="status" data-testid="pi-app-unavailable">
-        <strong>Not available yet.</strong> This engine does not serve governed application (PI-6)
-        yet.
-      </p>
+      <rk-state
+        status="notFound"
+        title="Hidden from you or does not exist"
+        [message]="'“' + raw + '” is not an application id.'"
+        data-testid="pi-app-bad-id"
+      >
+        <a class="btn btn-sm" routerLink="/portfolio-intelligence/applications">All applications</a>
+      </rk-state>
     } @else {
-      <app-rs-panel-state
-        [state]="panel()"
-        (retry)="load()"
-        emptyText="The engine returned nothing for this application."
-      />
-    }
-    @if (app(); as a) {
-      <section class="panel" aria-labelledby="pi-app-h" data-testid="pi-app-summary">
-        <h3 id="pi-app-h">
-          {{ a.kind === 'Revert' ? 'Revert' : 'Application of a decision’s change' }}
-          <span
-            class="pill"
-            [class]="'pill tone-' + (tone[a.status] ?? 'muted')"
-            data-testid="pi-app-status"
-            >{{ a.status }}</span
-          >
-        </h3>
-        <p class="notice notice--warn" role="note" data-testid="pi-app-live">
-          <span
-            ><strong>Live account #{{ a.tradingAccountId }}:</strong>
-            {{
-              a.status === 'Applied'
-                ? 'this change is IN EFFECT on the account’s allocation.'
-                : 'this application changes (or changed) the account’s allocation multipliers.'
-            }}
-            It never places or closes an order.</span
-          >
-        </p>
-        @if (refusal(); as rf) {
-          <p class="notice notice--bad" role="alert" data-testid="pi-app-refusal">
-            <span>
-              <strong>Refused:</strong>
-              {{ rf.text }}
-            </span>
-          </p>
-        } @else if (a.statusReason) {
-          <p>{{ a.statusReason }}</p>
-        }
-        <dl class="kv">
-          <dt>Account</dt>
-          <dd>
-            <a [routerLink]="['/portfolio-intelligence/accounts', a.tradingAccountId, 'allocation']"
-              >#{{ a.tradingAccountId }} allocation</a
+      <rk-page-shell
+        [title]="title()"
+        [eyebrow]="eyebrow()"
+        [trail]="trail()"
+        [facts]="facts()"
+        [factColumns]="4"
+        [kpis]="kpis()"
+        kpiLabel="This change"
+        [asOf]="readAt()"
+        source="engine application record"
+        [rail]="!!app()"
+        railLabel="Related records and provenance"
+        testId="pi-app-page"
+      >
+        <ng-container rkStatus>
+          @if (app(); as a) {
+            <rk-chip [state]="statusState(a.status)" data-testid="pi-app-status" />
+          }
+        </ng-container>
+        <ng-container rkActions>
+          <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
+          @if (app() && canManage && revocable()) {
+            <button
+              type="button"
+              class="btn btn-sm btn-destructive"
+              (click)="openRevoke()"
+              data-testid="pi-app-revoke"
             >
-          </dd>
-          @if (a.decisionId) {
-            <dt>Decision</dt>
-            <dd>
-              <a [routerLink]="['/portfolio-intelligence/decisions', a.decisionId]"
-                >#{{ a.decisionId }}</a
-              >
-            </dd>
+              Revoke…
+            </button>
           }
-          @if (a.revertsApplicationId) {
-            <dt>Reverts</dt>
-            <dd>
-              <a [routerLink]="['/portfolio-intelligence/applications', a.revertsApplicationId]"
-                >application #{{ a.revertsApplicationId }}</a
-              >
-            </dd>
-          }
-          @if (a.revertedByApplicationId) {
-            <dt>Reverted by</dt>
-            <dd>
-              <a [routerLink]="['/portfolio-intelligence/applications', a.revertedByApplicationId]"
-                >application #{{ a.revertedByApplicationId }}</a
-              >
-            </dd>
-          }
-          <dt>Trigger</dt>
-          <dd>{{ a.trigger }}</dd>
-          <dt>Failure</dt>
-          <dd data-testid="pi-app-failure">
-            {{ a.failureKind === 'None' ? 'none' : a.failureKind }}
-          </dd>
-          <dt>Claim</dt>
-          <dd>
-            {{ a.claimBefore.toFixed(4) }} → {{ a.claimAfter.toFixed(4)
-            }}{{ a.increasesExposure ? ' · increases exposure' : ' · reduces or keeps exposure' }}
-          </dd>
-          <dt>Allocation version</dt>
-          <dd>{{ a.fromStateVersion }} → {{ a.toStateVersion ?? '—' }}</dd>
-          <dt>Proposed · expires</dt>
-          <dd>{{ utc(a.proposedAtUtc) }} · {{ utc(a.expiresAtUtc) }}</dd>
-          @if (a.appliedAtUtc) {
-            <dt>Applied</dt>
-            <dd>{{ utc(a.appliedAtUtc) }}</dd>
-          }
-          @if (a.revokedAtUtc) {
-            <dt>Revoked</dt>
-            <dd>{{ utc(a.revokedAtUtc) }} by {{ a.revokedBy }}</dd>
-          }
-        </dl>
-        @if (canManage && revocable()) {
-          <button
-            type="button"
-            class="btn btn-sm btn-destructive"
-            (click)="openRevoke()"
-            data-testid="pi-app-revoke"
-          >
-            Revoke…
-          </button>
-        }
-      </section>
-
-      <section class="panel" aria-labelledby="pi-app-m-h">
-        <h3 id="pi-app-m-h">Allocation multipliers (never above 1.0)</h3>
-        @if (changes().length) {
-          <div class="tbl-wrap" tabindex="0" role="region" aria-label="Member multipliers">
-            <table class="tbl" data-testid="pi-app-members">
-              <caption class="sr-only">
-                Each member's lot multiplier from → target
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Member</th>
-                  <th scope="col">From</th>
-                  <th scope="col">Target</th>
-                  <th scope="col">Change</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (c of changes(); track c.strategyId) {
-                  <tr [attr.data-testid]="'pi-app-member-' + c.strategyId">
-                    <th scope="row">
-                      {{ c.memberKey }}
-                      <span class="small muted">strategy #{{ c.strategyId }}</span>
-                    </th>
-                    <td>{{ mult(c.from) }}</td>
-                    <td [class.bad]="c.outOfRange">
-                      {{ mult(c.to)
-                      }}{{ c.outOfRange ? ' — outside [0, 1]: an engine invariant is broken' : '' }}
-                    </td>
-                    <td>
-                      {{ c.direction }}{{ c.to === 0 ? ' (zero target: entries refused)' : '' }}
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        } @else {
-          <p class="small">No member change recorded.</p>
-        }
-        @if (eligibility(); as e) {
-          @if (e.rules.length) {
-            <h4>
-              Eligibility
-              {{ e.eligible === null ? '' : e.eligible ? '— eligible' : '— not eligible' }}
-            </h4>
-            <ul class="plain" data-testid="pi-app-eligibility">
-              @for (r of e.rules; track r.key) {
-                <li [class.bad]="!r.met">
-                  {{ r.met ? '✓' : '✗' }} {{ r.statement }}
-                  <span class="small muted">{{ r.detail }}</span>
-                </li>
-              }
-            </ul>
-          }
-        }
-      </section>
-
-      <section class="panel" aria-labelledby="pi-app-r-h" data-testid="pi-app-rechecks">
-        <h3 id="pi-app-r-h">Rechecks at apply time</h3>
-        @if (rechecks(); as rv) {
-          @if (rv.items.length) {
-            <p [class.bad]="rv.passed === false">
-              {{
-                rv.passed === null
-                  ? 'Not checked yet.'
-                  : rv.passed
-                    ? 'Every recheck passed.'
-                    : 'Refused by ' +
-                      (rv.failure ?? 'a recheck') +
-                      (rv.reason ? ': ' + rv.reason : '')
-              }}
+        </ng-container>
+        <div rkNotice>
+          @if (notice(); as n) {
+            <p
+              class="notice"
+              [class]="'notice notice--' + n.tone"
+              [attr.role]="n.tone === 'bad' ? 'alert' : 'status'"
+              data-testid="pi-app-notice"
+            >
+              <span>{{ n.text }}</span>
             </p>
-            @if (rv.response) {
-              <p class="small" data-testid="pi-app-response">
-                Defined response (FR-P22): {{ rv.response }}
+          }
+          @if (app(); as a) {
+            @if (a.status === 'Applied') {
+              <app-pi-live-banner
+                [label]="'Live account #' + a.tradingAccountId + ': change IN EFFECT'"
+                data-testid="pi-app-live"
+              >
+                This change is IN EFFECT on the account’s allocation since
+                {{ utc(a.appliedAtUtc) }}. It never places or closes an order.
+                @if (canManage && revocable()) {
+                  <button
+                    liveAction
+                    type="button"
+                    class="btn btn-sm btn-destructive"
+                    (click)="openRevoke()"
+                    data-testid="pi-app-revoke-banner"
+                  >
+                    Revoke…
+                  </button>
+                }
+              </app-pi-live-banner>
+            } @else {
+              <p class="notice notice--warn" role="note" data-testid="pi-app-live">
+                <span
+                  ><strong>Live account #{{ a.tradingAccountId }}:</strong> this application changes
+                  (or changed) the account’s allocation multipliers; it is not in effect now
+                  ({{ a.status }}). It never places or closes an order.</span
+                >
               </p>
             }
-            <ol class="plain">
-              @for (i of rv.items; track i.key) {
-                <li [attr.data-testid]="'pi-app-recheck-' + i.key" [class.bad]="!i.passed">
-                  {{ i.passed ? '✓' : '✗' }} {{ i.statement }}
-                  <span class="small muted">{{ i.detail }}</span>
-                </li>
-              }
-            </ol>
-          } @else {
-            <p class="small">No recheck recorded yet (the application has not been attempted).</p>
-          }
-        }
-      </section>
-
-      @if (reconciliation().length) {
-        <section class="panel" aria-labelledby="pi-app-rec-h">
-          <h3 id="pi-app-rec-h">Reconciliation</h3>
-          <p class="small muted">
-            Fills are not undone: the affected strategies' open positions keep their exits and
-            stops.
-          </p>
-          <dl class="kv">
-            @for (r of reconciliation(); track r.key) {
-              <dt>{{ r.key }}</dt>
-              <dd class="clip">{{ r.value }}</dd>
+            @if (refusal(); as rf) {
+              <p class="notice notice--bad" role="alert" data-testid="pi-app-refusal">
+                <span>
+                  <strong>Refused:</strong>
+                  {{ rf.text }}
+                </span>
+              </p>
             }
-          </dl>
-        </section>
-      }
+          }
+        </div>
 
-      <section class="panel" aria-labelledby="pi-app-at-h" data-testid="pi-app-attempts">
-        <h3 id="pi-app-at-h">Attempts</h3>
-        @for (t of attempts(); track t.id) {
-          <details [attr.data-testid]="'pi-app-attempt-' + t.sequence">
-            <summary>
-              #{{ t.sequence }} {{ utc(t.atUtc) }} —
-              <span class="pill" [class]="'pill tone-' + (outcomeTone[t.outcome] ?? 'muted')">{{
-                t.outcome
-              }}</span>
-              {{ t.failureKind !== 'None' ? t.failureKind : '' }} ·
-              <span [attr.data-testid]="'pi-app-attempt-reason-' + t.sequence">{{ t.reason }}</span>
-            </summary>
-            <p class="small muted">
-              Worker {{ t.worker }} · allocation version seen {{ t.stateVersionSeen ?? '—' }}
-            </p>
-            <ol class="plain">
-              @for (i of attemptRechecks(t); track i.key) {
-                <li [class.bad]="!i.passed">
-                  {{ i.passed ? '✓' : '✗' }} {{ i.statement }}
-                  <span class="small muted">{{ i.detail }}</span>
-                </li>
+        <app-pi-state
+          [state]="na(state())"
+          shape="facts"
+          unavailableTestId="pi-app-unavailable"
+          emptyText="The engine returned nothing for this application."
+          (retry)="load()"
+        >
+          <a routerLink="/portfolio-intelligence/applications">All applications</a>
+        </app-pi-state>
+
+        @if (app(); as a) {
+          <div class="pi-stack" data-testid="pi-app-summary">
+            <rk-section
+              title="Allocation multipliers"
+              [count]="changes().length"
+              countNoun="members"
+              hint="Each member's lot multiplier from → target on a fixed 0–1 scale (1.0 = its full baseline weight). Never above 1.0: a value outside [0, 1] is flagged, never clamped."
+              [flush]="changes().length > 0"
+            >
+              @if (changes().length) {
+                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Member multipliers table">
+                  <table class="rk-table" data-testid="pi-app-members">
+                    <caption class="sr-only">
+                      Each member's lot multiplier from → target
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Member</th>
+                        <th scope="col" class="num">From</th>
+                        <th scope="col" class="num">Target</th>
+                        <th scope="col">On the 0–1 scale</th>
+                        <th scope="col">Change</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (c of changes(); track c.strategyId) {
+                        @let f = bar(c.from);
+                        @let t = bar(c.to);
+                        <tr [attr.data-testid]="'pi-app-member-' + c.strategyId">
+                          <th scope="row">
+                            @if (strategy(c.strategyId); as link) {
+                              <a [routerLink]="link">{{ c.memberKey }}</a>
+                            } @else {
+                              {{ c.memberKey }}
+                            }
+                            <span class="small muted">strategy #{{ c.strategyId }}</span>
+                          </th>
+                          <td class="num">{{ mult(c.from) }}</td>
+                          <td class="num" [class.bad]="c.outOfRange">
+                            {{ mult(c.to) }}
+                            @if (c.outOfRange) {
+                              <span class="flag">outside [0, 1]: an engine invariant is broken</span>
+                            }
+                          </td>
+                          <td>
+                            @if (f || t) {
+                              <span
+                                class="scale"
+                                role="img"
+                                [attr.aria-label]="'from ' + mult(c.from) + ' to ' + mult(c.to) + ' on a scale of 0 to 1'"
+                              >
+                                @if (f && t) {
+                                  <span
+                                    class="seg"
+                                    [style.left.%]="min(f.width, t.width)"
+                                    [style.width.%]="abs(f.width - t.width)"
+                                  ></span>
+                                }
+                                @if (f) {
+                                  <span class="dot from" [style.left.%]="f.width"></span>
+                                }
+                                @if (t) {
+                                  <span class="dot to" [class.bad]="t.outOfRange" [style.left.%]="t.width"></span>
+                                }
+                                <span class="one" aria-hidden="true"></span>
+                              </span>
+                            }
+                          </td>
+                          <td>
+                            <rk-chip
+                              [tone]="c.direction === 'raise' ? 'warn' : c.direction === 'reduce' ? 'info' : 'neutral'"
+                              [label]="c.direction"
+                              size="sm"
+                            />
+                            @if (c.to === 0) {
+                              <div class="small muted">zero target: entries refused</div>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else {
+                <rk-state status="empty" [compact]="true" title="No member change recorded." />
               }
-            </ol>
-          </details>
-        } @empty {
-          <p class="small">No attempt yet.</p>
+            </rk-section>
+
+            <div class="pi-pair">
+              <rk-section
+                title="Eligibility"
+                [count]="eligibility().rules.length"
+                countNoun="rules"
+                [hint]="
+                  eligibility().eligible === null
+                    ? 'The eligibility the engine stored when the change was proposed.'
+                    : eligibility().eligible
+                      ? 'Eligible when proposed: every rule held.'
+                      : 'Not eligible when proposed.'
+                "
+                [flush]="eligibility().rules.length > 0"
+              >
+                @if (eligibility().rules.length) {
+                  <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Eligibility table">
+                    <table class="rk-table" data-testid="pi-app-eligibility">
+                      <caption class="sr-only">Eligibility rules</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Rule</th>
+                          <th scope="col">Detail</th>
+                          <th scope="col">State</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (r of eligibility().rules; track r.key) {
+                          <tr>
+                            <th scope="row">{{ r.statement || r.key }}</th>
+                            <td class="small muted">{{ r.detail || '—' }}</td>
+                            <td><rk-chip [state]="met(r.met)" size="sm" /></td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                } @else {
+                  <rk-state status="empty" [compact]="true" title="No eligibility rule recorded." />
+                }
+              </rk-section>
+
+              <rk-section
+                title="Rechecks at apply time"
+                [count]="rechecks().items.length"
+                countNoun="rechecks"
+                hint="Every recheck re-read when the change was applied, in order, with the failure-behaviour response (FR-P22)."
+                [tone]="rechecks().passed === false ? 'warn' : null"
+                testId="pi-app-rechecks"
+              >
+                @if (rechecks(); as rv) {
+                  @if (rv.items.length) {
+                    <p class="verdict" [class.bad]="rv.passed === false">
+                      {{
+                        rv.passed === null
+                          ? 'Not checked yet.'
+                          : rv.passed
+                            ? 'Every recheck passed.'
+                            : 'Refused by ' +
+                              (rv.failure ?? 'a recheck') +
+                              (rv.reason ? ': ' + rv.reason : '')
+                      }}
+                    </p>
+                    @if (rv.response) {
+                      <p class="small" data-testid="pi-app-response">
+                        Defined response (FR-P22): {{ rv.response }}
+                      </p>
+                    }
+                    <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Rechecks table">
+                      <table class="rk-table">
+                        <caption class="sr-only">Rechecks at apply time, in order</caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">Recheck</th>
+                            <th scope="col">Detail</th>
+                            <th scope="col">State</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (i of rv.items; track i.key) {
+                            <tr [attr.data-testid]="'pi-app-recheck-' + i.key">
+                              <th scope="row">{{ i.statement || i.key }}</th>
+                              <td class="small muted">
+                                {{ i.detail || '—' }}
+                                @if (!i.passed && i.failureKind !== 'None') {
+                                  <div>failure kind <code>{{ i.failureKind }}</code></div>
+                                }
+                              </td>
+                              <td><rk-chip [state]="passed(i.passed)" size="sm" /></td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  } @else {
+                    <rk-state
+                      status="empty"
+                      [compact]="true"
+                      title="No recheck recorded yet (the application has not been attempted)."
+                    />
+                  }
+                }
+              </rk-section>
+            </div>
+
+            @if (recon().facts.length || recon().nested.length) {
+              <rk-section
+                title="Reconciliation"
+                hint="Fills are not undone: the affected strategies' open positions keep their exits and stops."
+                testId="pi-app-reconciliation"
+              >
+                <rk-fact-grid [facts]="reconFacts()" [columns]="3" />
+                @if (recon().nested.length) {
+                  <details>
+                    <summary class="small">Raw engine record ({{ recon().nested.length }} nested parts)</summary>
+                    @for (n of recon().nested; track n.key) {
+                      <p class="small"><code>{{ n.key }}</code></p>
+                      <pre class="raw">{{ n.json }}</pre>
+                    }
+                  </details>
+                }
+              </rk-section>
+            }
+
+            <rk-section
+              title="Attempts"
+              [count]="attempts().length"
+              countNoun="attempts"
+              hint="Every append-only attempt in order, with the rechecks it read."
+              [flush]="attempts().length > 0"
+              testId="pi-app-attempts"
+            >
+              @if (attempts().length) {
+                <ol class="attempts">
+                  @for (t of attempts(); track t.id) {
+                    <li>
+                      <details [attr.data-testid]="'pi-app-attempt-' + t.sequence">
+                        <summary>
+                          <strong>#{{ t.sequence }}</strong>
+                          <span class="muted">{{ utc(t.atUtc) }}</span>
+                          <rk-chip [state]="outcomeState(t.outcome)" size="sm" />
+                          @if (t.failureKind !== 'None') {
+                            <code class="small">{{ t.failureKind }}</code>
+                          }
+                          <span [attr.data-testid]="'pi-app-attempt-reason-' + t.sequence">{{
+                            t.reason
+                          }}</span>
+                        </summary>
+                        <div class="body">
+                          <p class="small muted">
+                            Worker {{ t.worker }} · allocation version seen
+                            {{ t.stateVersionSeen ?? 'not recorded' }}
+                          </p>
+                          <ol class="plain">
+                            @for (i of attemptRechecks(t); track i.key) {
+                              <li>
+                                <rk-chip [state]="passed(i.passed)" size="sm" />
+                                {{ i.statement }}
+                                <span class="small muted">{{ i.detail }}</span>
+                              </li>
+                            } @empty {
+                              <li class="small muted">No recheck stored with this attempt.</li>
+                            }
+                          </ol>
+                        </div>
+                      </details>
+                    </li>
+                  }
+                </ol>
+              } @else {
+                <rk-state status="empty" [compact]="true" title="No attempt yet." />
+              }
+            </rk-section>
+          </div>
         }
-      </section>
+
+        <div rkRail>
+          @if (app(); as a) {
+            <rk-section title="Related records" [level]="3">
+              <ul class="rail-list" data-testid="pi-app-related">
+                <li>
+                  <a [routerLink]="allocation(a.tradingAccountId)">Account #{{ a.tradingAccountId }} allocation</a>
+                </li>
+                @if (a.decisionId) {
+                  <li><a [routerLink]="decision(a.decisionId)">Decision #{{ a.decisionId }}</a></li>
+                }
+                @if (a.revertsApplicationId) {
+                  <li>
+                    Reverts
+                    <a [routerLink]="appRoute(a.revertsApplicationId)">application #{{ a.revertsApplicationId }}</a>
+                  </li>
+                }
+                @if (a.revertedByApplicationId) {
+                  <li>
+                    Reverted by
+                    <a [routerLink]="appRoute(a.revertedByApplicationId)">application #{{ a.revertedByApplicationId }}</a>
+                  </li>
+                }
+                @for (c of changes(); track c.strategyId) {
+                  @if (strategy(c.strategyId); as link) {
+                    <li><a [routerLink]="link">Strategy #{{ c.strategyId }}</a> <span class="muted">{{ c.memberKey }}</span></li>
+                  }
+                }
+                <li>
+                  <a
+                    routerLink="/portfolio-intelligence/applications"
+                    [queryParams]="{ accountId: a.tradingAccountId }"
+                    >Every application of account #{{ a.tradingAccountId }}</a
+                  >
+                </li>
+              </ul>
+            </rk-section>
+            <rk-section title="What this means" [level]="3">
+              <ul class="hints" data-testid="pi-app-hints">
+                @for (h of hints(); track h) {
+                  <li>{{ h }}</li>
+                }
+              </ul>
+            </rk-section>
+            <rk-section title="Provenance" [level]="3">
+              <div class="pi-stack" style="gap: 6px">
+                <rk-chip kind="fact" key="record version" [label]="a.version" />
+                <rk-chip kind="fact" key="trigger" [label]="a.trigger || '—'" />
+                <rk-chip
+                  kind="fact"
+                  key="allocation"
+                  [label]="'v' + a.fromStateVersion + ' → ' + (a.toStateVersion === null ? 'not applied' : 'v' + a.toStateVersion)"
+                />
+              </div>
+            </rk-section>
+          }
+        </div>
+      </rk-page-shell>
     }
 
     <app-rs-reason-dialog
@@ -356,15 +648,26 @@ export class PiApplicationPageComponent implements OnInit {
 
   readonly canManage = this.auth.hasPermission(Permission.PortfolioManage);
   readonly word = REVOKE_WORD;
-  readonly tone = APPLICATION_STATUS_TONE;
-  readonly outcomeTone = ATTEMPT_OUTCOME_TONE;
   readonly utc = utc;
   readonly mult = multiplierText;
+  readonly bar = multiplierBar;
+  readonly min = Math.min;
+  readonly abs = Math.abs;
+  readonly statusState = applicationState;
+  readonly outcomeState = attemptState;
+  readonly na = withUnavailableText;
+  readonly strategy = tradingRoute.strategy;
+  readonly appRoute = (id: number) => piRoute.application(id) ?? [];
+  readonly decision = (id: number) => piRoute.decision(id) ?? [];
+  readonly allocation = (id: number) => piAccountRoute(id, 'allocation') ?? [];
+  readonly met = (v: boolean): RkState => (v ? { tone: 'ok', label: 'Met' } : { tone: 'warn', label: 'Not met' });
+  readonly passed = (v: boolean): RkState =>
+    v ? { tone: 'ok', label: 'Passed' } : { tone: 'bad', label: 'Failed' };
+  readonly readAt = signal<string | null | undefined>(undefined);
   raw = '';
   id: number | null = null;
   readonly loading = signal(false);
   readonly state = signal<PiState<PortfolioApplication>>(LOADING);
-  readonly panel = computed(() => asPanel(this.state()));
   readonly app = computed(() => (this.state().status === 'ready' ? this.state().data : null));
   readonly attemptsState = signal<PortfolioApplicationAttempt[] | null>(null);
   readonly attempts = computed(() => this.attemptsState() ?? this.app()?.attemptLog ?? []);
@@ -373,7 +676,121 @@ export class PiApplicationPageComponent implements OnInit {
   );
   readonly eligibility = computed(() => eligibilityView(this.app()?.eligibility));
   readonly rechecks = computed(() => recheckView(this.app()?.rechecks));
-  readonly reconciliation = computed(() => docRows(this.app()?.reconciliation));
+  readonly recon = computed(() => docFacts(this.app()?.reconciliation));
+  readonly reconFacts = computed<RkFact[]>(() =>
+    this.recon().facts.map((f) => ({ label: f.label, value: f.value, testId: 'pi-app-rec-' + f.key })),
+  );
+
+  readonly title = computed(() => {
+    const a = this.app();
+    if (!a) return `Application #${this.raw}`;
+    return a.kind === 'Revert'
+      ? `Application #${a.id} — ${applicationKindText(a)}`
+      : `Application #${a.id} — a decision’s change`;
+  });
+  readonly eyebrow = computed(() => {
+    const a = this.app();
+    if (!a) return 'Portfolio Intelligence · Govern · Application';
+    return `Application · Account #${a.tradingAccountId}${a.decisionId ? ' · Decision #' + a.decisionId : ''} · ${applicationKindText(a)}`;
+  });
+  readonly trail = computed<RkCrumb[]>(() => {
+    const a = this.app();
+    const t: RkCrumb[] = [{ label: 'Applications', route: '/portfolio-intelligence/applications' }];
+    if (a) {
+      t.push({ kind: 'Account', label: `#${a.tradingAccountId}`, route: piAccountRoute(a.tradingAccountId, 'allocation') ?? undefined });
+      if (a.decisionId) t.push({ kind: 'Decision', label: `#${a.decisionId}`, route: piRoute.decision(a.decisionId) ?? undefined });
+    }
+    t.push({ kind: 'Application', label: `#${this.raw}` });
+    return t;
+  });
+  readonly facts = computed<RkFact[]>(() => {
+    const a = this.app();
+    if (!a) return [];
+    const cap = this.eligibility().capacity;
+    const f: RkFact[] = [
+      {
+        label: 'Claim before → after',
+        value: `${a.claimBefore.toFixed(4)} → ${a.claimAfter.toFixed(4)}`,
+        aside: cap === null ? 'capacity not recorded' : 'of ' + cap.toFixed(4) + ' capacity',
+        hint: 'Σ baseline weight × multiplier against the capacity.',
+        testId: 'pi-app-claim',
+      },
+      {
+        label: 'Exposure',
+        value: a.increasesExposure ? 'increases exposure' : 'reduces or keeps exposure',
+      },
+      {
+        label: 'Failure',
+        value: a.failureKind === 'None' ? 'none' : String(a.failureKind),
+        mono: a.failureKind !== 'None',
+        testId: 'pi-app-failure',
+      },
+      { label: 'Trigger', value: a.trigger },
+      { label: 'Proposed', value: utc(a.proposedAtUtc) },
+      { label: 'Expires', value: utc(a.expiresAtUtc), aside: a.status === 'Proposed' ? 'if not applied by then' : undefined },
+      { label: 'Applied', value: a.appliedAtUtc ? utc(a.appliedAtUtc) : null, empty: 'not applied' },
+      {
+        label: 'Revoked',
+        value: a.revokedAtUtc ? utc(a.revokedAtUtc) : null,
+        aside: a.revokedBy ? 'by ' + a.revokedBy : undefined,
+        empty: 'not revoked',
+      },
+    ];
+    if (a.closedAtUtc) f.push({ label: 'Closed', value: utc(a.closedAtUtc) });
+    if (a.statusReason && !this.refusal())
+      f.push({ label: 'Status reason (engine)', value: a.statusReason, wide: true });
+    return f;
+  });
+  readonly kpis = computed<RkKpi[]>(() => {
+    const a = this.app();
+    if (!a) return [];
+    const ch = this.changes();
+    const rv = this.rechecks();
+    const e = this.eligibility();
+    return [
+      {
+        label: 'Members changed',
+        value: ch.filter((c) => c.direction === 'reduce' || c.direction === 'raise').length,
+        unit: `of ${ch.length}`,
+        caption: ch.some((c) => c.outOfRange) ? 'a target is outside [0, 1]' : 'multipliers from → target',
+        tone: ch.some((c) => c.outOfRange) ? 'bad' : undefined,
+      },
+      {
+        label: 'Claim after',
+        value: a.claimAfter.toFixed(4),
+        unit: e.capacity === null ? 'claim' : 'of ' + e.capacity.toFixed(4),
+        caption: e.capacity === null ? 'capacity not recorded' : claimOfCapacity(a.claimAfter, e.capacity),
+      },
+      {
+        label: 'Rechecks passed',
+        value: rv.items.length ? rv.items.filter((i) => i.passed).length : null,
+        unit: rv.items.length ? `of ${rv.items.length}` : undefined,
+        caption: rv.items.length ? 'at apply time' : 'not attempted yet',
+        tone: rv.passed === false ? 'warn' : undefined,
+      },
+      {
+        label: 'Attempts',
+        value: a.attempts,
+        unit: 'attempts',
+        caption: 'append-only, below',
+      },
+    ];
+  });
+  readonly hints = computed(() => {
+    const a = this.app();
+    if (!a) return [];
+    const h: string[] = [];
+    if (a.status === 'Applied')
+      h.push('This change sizes the live account’s next entries now; revoking it queues its revert through the allocation service.');
+    else if (a.status === 'Proposed')
+      h.push(`Not applied yet: every recheck is read again at apply time, and it expires at ${utc(a.expiresAtUtc)}.`);
+    else if (a.status === 'Refused') h.push('Refused: nothing was changed on the account.');
+    else h.push(`${a.status}: not in effect on the account now.`);
+    if (this.changes().some((c) => c.outOfRange))
+      h.push('A target multiplier is outside [0, 1]: an engine invariant is broken — it is shown as sent, never clamped.');
+    h.push('Open positions keep their exits and stops: a governed change never places or closes an order.');
+    return h.slice(0, 3);
+  });
   readonly revocable = computed(() =>
     this.app()
       ? canRevoke({ kind: String(this.app()!.kind), status: String(this.app()!.status) })
@@ -425,6 +842,7 @@ export class PiApplicationPageComponent implements OnInit {
     this.api.application(this.id).subscribe({
       next: (r) => {
         this.loading.set(false);
+        this.readAt.set(new Date().toISOString());
         this.state.set(piEnvelope(r, 'The engine refused the application.', () => false));
       },
       error: (e) => {

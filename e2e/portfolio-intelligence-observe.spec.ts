@@ -118,6 +118,12 @@ test('authority: the verdict now, the criteria with their bars and the P2 evalua
   await expect(page.getByTestId('pi-au-current')).toContainText('P2 not earned');
   await expect(page.getByTestId('pi-au-c-p2.scored')).toContainText('≥ 10');
   await expect(page.getByTestId('pi-au-eval-5')).toContainText('P1');
+  // the level ladder: earned now, the ceiling in force and the platform maximum, marked in words
+  await expect(page.getByTestId('pi-au-rung-P1')).toContainText('Earned now');
+  await expect(page.getByTestId('pi-au-rung-P2')).toContainText('Platform maximum');
+  // a history row opens its evaluation (criteria and reasons in words, never bare keys)
+  await page.getByTestId('pi-au-eval-5').click();
+  await expect(page.getByTestId('pi-au-eval-detail')).toContainText('6 of 10 proposals scored');
 });
 
 test('a plain 404 (an engine without PI-5) is "not available yet", never an error', async ({
@@ -128,6 +134,34 @@ test('a plain 404 (an engine without PI-5) is "not available yet", never an erro
   });
   await open(page, '/decisions');
   await expect(page.getByTestId('pi-dec-unavailable')).toBeVisible();
+});
+
+test('decisions: filters live in the URL, the live decision is unmistakable, the decision leads with its prediction', async ({
+  page,
+}) => {
+  const engine = await mockObserveEngine(page);
+  await open(page, '/decisions?status=Scored&proposed=true');
+  await expect(page.getByTestId('pi-dec-status')).toHaveValue('Scored');
+  await expect(page.getByTestId('pi-dec-proposed')).toHaveValue('true');
+  await expect(page.getByTestId('pi-dec-row-42')).toBeVisible();
+  const list = sent(engine, 'GET', '/decisions/list');
+  expect(list.at(-1)!.query.get('status')).toBe('Scored');
+  expect(list.at(-1)!.query.get('proposed')).toBe('true');
+  // The applied decision: a live chip in its cell, its row tinted, the time in UTC.
+  await expect(page.getByTestId('pi-dec-live-42').locator('.live-chip')).toContainText(
+    'Applied to the live account',
+  );
+  await expect(page.getByTestId('pi-dec-range')).toContainText('Showing 1–2 of 2 decisions');
+  // Filtering writes the URL (Back keeps it, a link shares it).
+  await page.getByTestId('pi-dec-disposition').selectOption('Keep');
+  await page.getByTestId('pi-dec-apply').click();
+  await expect(page).toHaveURL(/disposition=Keep/);
+  await expect(page).toHaveURL(/status=Scored/);
+  // One decision: the KPI strip leads with the registered expected effect in the account currency.
+  await open(page, '/decisions/41');
+  await expect(page.getByTestId('pi-d-k-expected')).toContainText('+40.00');
+  await expect(page.locator('rk-kpi-strip').first()).toContainText('USD');
+  await expect(page.getByTestId('pi-d-related')).toContainText('Account #7');
 });
 
 const VIEWS = [

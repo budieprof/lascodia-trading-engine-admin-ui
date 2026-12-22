@@ -15,12 +15,28 @@ import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
+import {
+  RkFactGridComponent,
+  RkKpiStripComponent,
+  RkSectionComponent,
+  RkStateComponent,
+  age,
+  type RkFact,
+  type RkKpi,
+} from '@shared/components/research-kit';
 import { ReasonDialogComponent } from '@features/research-studio/components/reason-dialog/reason-dialog.component';
 import { LOADING, writeFailure } from '@features/research-studio/model/panel-state';
 
-import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
+import { PiStateComponent } from '../../components/pi-state/pi-state.component';
+import { piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
 import { REVERT_WORD, claimText, membersOf, multiplierText } from '../../model/pi-govern';
+import {
+  claimOfCapacity,
+  claimShare,
+  multiplierBar,
+  withUnavailableText,
+} from '../../model/pi-govern-view';
+import { piRoute, tradingRoute } from '../../model/pi-routes';
 import { isVersionConflict, typedBlocked, typedWordProblems, utc } from '../../model/pi-logic';
 import { PiAccountContext } from '../../services/pi-account-context';
 import { PiActivityService } from '../../services/pi-activity.service';
@@ -41,17 +57,61 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
     RouterLink,
     PiLiveBannerComponent,
     PiProposalRefusalsComponent,
-    PanelStateComponent,
+    PiStateComponent,
     RefreshButtonComponent,
+    RkFactGridComponent,
+    RkKpiStripComponent,
+    RkSectionComponent,
+    RkStateComponent,
     ReasonDialogComponent,
     TypedConfirmComponent,
   ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
+  styles: [
+    `
+      .scale {
+        position: relative;
+        display: block;
+        height: 8px;
+        min-width: 96px;
+        border-radius: 4px;
+        background: var(--rk-surface-sunken);
+      }
+      .scale > .fill {
+        position: absolute;
+        inset: 0 auto 0 0;
+        border-radius: 4px;
+        background: var(--rk-series-1, var(--accent));
+      }
+      .scale > .fill.bad {
+        background: var(--rk-tone-bad, var(--loss));
+      }
+      .scale > .one {
+        position: absolute;
+        top: -2px;
+        bottom: -2px;
+        right: 0;
+        width: 2px;
+        background: var(--text-secondary);
+      }
+      .flag {
+        display: block;
+        font-size: 11.5px;
+        color: var(--rk-tone-bad, var(--loss));
+        font-weight: 600;
+      }
+      .zero {
+        display: block;
+        font-size: 11.5px;
+        color: var(--rk-tone-warn, var(--warning));
+      }
+      .foot {
+        margin: 8px 14px;
+        font-size: 12.5px;
+      }
+    `,
+  ],
   template: `
-    <div class="panel__head">
-      <h2>Allocation</h2>
-      <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-    </div>
     @if (notice(); as n) {
       <p
         class="notice"
@@ -61,14 +121,6 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
       >
         <span>{{ n.text }}</span>
       </p>
-    }
-    @if (state().status === 'unavailable') {
-      <p class="unavailable" role="status" data-testid="pi-al-unavailable">
-        <strong>Not available yet.</strong> This engine does not serve governed application (PI-6)
-        yet.
-      </p>
-    } @else {
-      <app-rs-panel-state [state]="panel()" (retry)="load()" />
     }
     @if (alloc(); as a) {
       @if (a.activeApplicationId) {
@@ -94,121 +146,187 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
           No change of Portfolio Intelligence is in effect on this account.
         </p>
       }
-      <section class="panel" aria-labelledby="pi-al-h" data-testid="pi-al-summary">
-        <h3 id="pi-al-h">
-          {{
-            a.managed
-              ? 'Managed by Portfolio Intelligence'
-              : 'Not managed (the baseline allocation applies)'
-          }}
-        </h3>
-        @if (a.managed) {
-          <p class="notice notice--warn" role="note">
-            <span
-              ><strong>Live account:</strong> these multipliers size the account's next entries
-              under Enforce. They never place or close an order.</span
-            >
-          </p>
-        }
-        <dl class="kv">
-          <dt>Claim against capacity</dt>
-          <dd data-testid="pi-al-claim">{{ claim(a) }}</dd>
-          <dt>Allocation version</dt>
-          <dd>{{ a.version }} · last changed {{ utc(a.lastChangedAtUtc) }}</dd>
-          @if (a.activeApplicationId) {
-            <dt>Change in effect</dt>
-            <dd>
-              <a [routerLink]="['/portfolio-intelligence/applications', a.activeApplicationId]"
-                >application #{{ a.activeApplicationId }}</a
-              >
-            </dd>
-          }
-          @if (a.expansionSuspendedAtUtc) {
-            <dt>Expansion suspended</dt>
-            <dd class="bad" data-testid="pi-al-suspended">
-              since {{ utc(a.expansionSuspendedAtUtc) }} — {{ a.expansionSuspendedReason }}
-            </dd>
-          }
-          <dt>Baseline policy</dt>
-          <dd>
-            <code>{{ a.baselinePolicyHash || '—' }}</code>
-          </dd>
-        </dl>
-        @if (a.note) {
-          <p class="small muted">{{ a.note }}</p>
-        }
-      </section>
+    }
 
-      <section class="panel" aria-labelledby="pi-al-ov-h">
-        <h3 id="pi-al-ov-h">Lot multipliers (never above 1.0)</h3>
-        @if (a.overlay.length) {
-          <div class="tbl-wrap" tabindex="0" role="region" aria-label="Current overlay">
-            <table class="tbl" data-testid="pi-al-overlay">
-              <caption class="sr-only">
-                Each strategy's current lot multiplier on this account
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Member</th>
-                  <th scope="col">Multiplier</th>
-                  <th scope="col">Since</th>
-                  <th scope="col">Application</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (o of a.overlay; track o.strategyId) {
-                  <tr [attr.data-testid]="'pi-al-ov-' + o.strategyId">
-                    <th scope="row">
-                      {{ o.memberKey }}
-                      <span class="small muted">strategy #{{ o.strategyId }}</span>
-                    </th>
-                    <td [class.bad]="o.lotMultiplier > 1 || o.lotMultiplier < 0">
-                      {{ mult(o.lotMultiplier)
-                      }}{{
-                        o.lotMultiplier > 1 || o.lotMultiplier < 0
-                          ? ' — outside [0, 1]: an engine invariant is broken'
-                          : ''
-                      }}{{ o.lotMultiplier === 0 ? ' (zero target: entries refused)' : '' }}
-                    </td>
-                    <td>{{ utc(o.effectiveFromUtc) }}</td>
-                    <td>
-                      <a [routerLink]="['/portfolio-intelligence/applications', o.applicationId]"
-                        >#{{ o.applicationId }}</a
-                      >
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+    <div class="pi-stack">
+      <rk-section
+        title="Allocation (live)"
+        [level]="3"
+        hint="The account's managed allocation: the claim against capacity and every strategy's lot multiplier. Multipliers size the next entries under Enforce — they never place or close an order."
+        testId="pi-al-summary"
+      >
+        <app-refresh-button rkToolbar [refreshing]="loading()" (refresh)="load()" />
+        <app-pi-state
+          [state]="na(state())"
+          shape="kpis"
+          [count]="5"
+          loadingLabel="Loading the allocation…"
+          unavailableTestId="pi-al-unavailable"
+          (retry)="load()"
+        />
+        @if (alloc(); as a) {
+          <div class="pi-stack">
+            <rk-kpi-strip
+              [kpis]="kpis()"
+              label="Allocation now"
+              [asOf]="readAt()"
+              source="engine allocation state"
+            />
+            @if (a.managed) {
+              <p class="notice notice--warn" role="note">
+                <span
+                  ><strong>Live account:</strong> these multipliers size the account's next entries
+                  under Enforce. They never place or close an order.</span
+                >
+              </p>
+            }
+            <rk-fact-grid [facts]="facts()" [columns]="3" />
+            @if (a.note) {
+              <p class="small muted">{{ a.note }}</p>
+            }
           </div>
-        } @else {
-          <p class="small">No overlay: every member runs at its baseline weight (× 1.0).</p>
         }
-        @if (members().length) {
-          <details>
-            <summary>Baseline members ({{ members().length }})</summary>
-            <ul class="plain">
-              @for (m of members(); track m.strategyId) {
-                <li class="small">
-                  {{ m.memberKey }} — baseline weight {{ m.baselineWeight ?? '—' }} ·
-                  {{ mult(m.multiplier) }}
-                </li>
-              }
-            </ul>
-          </details>
-        }
-        <p class="small">
-          <a
-            [routerLink]="['/portfolio-intelligence/applications']"
-            [queryParams]="{ accountId: a.tradingAccountId }"
-            >This account's applications</a
-          >
-        </p>
-      </section>
-    }
-    @if (ctx.accountId(); as acc) {
-      <app-pi-proposal-refusals [accountId]="acc" />
-    }
+      </rk-section>
+
+      @if (alloc(); as a) {
+        <rk-section
+          title="Lot multipliers in effect"
+          [count]="a.overlay.length"
+          countNoun="members"
+          hint="Each member's multiplier on a fixed 0–1 scale (1.0 = its full baseline weight). Never above 1.0: a value outside [0, 1] is flagged, never clamped."
+          [flush]="a.overlay.length > 0"
+        >
+          @if (a.overlay.length) {
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Lot multipliers table">
+              <table class="rk-table" data-testid="pi-al-overlay">
+                <caption class="sr-only">
+                  Each strategy's current lot multiplier on this account · times in UTC
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Member</th>
+                    <th scope="col" class="num">Multiplier</th>
+                    <th scope="col">On the 0–1 scale</th>
+                    <th scope="col">Since (UTC)</th>
+                    <th scope="col">Application</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (o of a.overlay; track o.strategyId) {
+                    @let b = bar(o.lotMultiplier);
+                    <tr [attr.data-testid]="'pi-al-ov-' + o.strategyId">
+                      <th scope="row">
+                        @if (strategy(o.strategyId); as link) {
+                          <a [routerLink]="link">{{ o.memberKey }}</a>
+                        } @else {
+                          {{ o.memberKey }}
+                        }
+                        <span class="small muted">strategy #{{ o.strategyId }}</span>
+                      </th>
+                      <td class="num">
+                        {{ mult(o.lotMultiplier) }}
+                        @if (b?.outOfRange) {
+                          <span class="flag">outside [0, 1]: an engine invariant is broken</span>
+                        }
+                        @if (o.lotMultiplier === 0) {
+                          <span class="zero">(zero target: entries refused)</span>
+                        }
+                      </td>
+                      <td>
+                        @if (b) {
+                          <span
+                            class="scale"
+                            role="img"
+                            [attr.aria-label]="mult(o.lotMultiplier) + ' of a maximum of 1.0'"
+                            ><span class="fill" [class.bad]="b.outOfRange" [style.width.%]="b.width"></span
+                            ><span class="one" aria-hidden="true"></span
+                          ></span>
+                        }
+                      </td>
+                      <td class="muted">{{ utc(o.effectiveFromUtc) }}</td>
+                      <td>
+                        <a [routerLink]="['/portfolio-intelligence/applications', o.applicationId]"
+                          >#{{ o.applicationId }}</a
+                        >
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <rk-state
+              status="empty"
+              [compact]="true"
+              title="No overlay: every member runs at its baseline weight (× 1.0)."
+            />
+          }
+        </rk-section>
+
+        <rk-section
+          title="Baseline members"
+          [count]="members().length"
+          countNoun="members"
+          hint="The allocation the overlay starts from: each member's baseline weight and its multiplier now."
+          [flush]="members().length > 0"
+          testId="pi-al-baseline"
+        >
+          @if (members().length) {
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Baseline members table">
+              <table class="rk-table">
+                <caption class="sr-only">
+                  Baseline members of this account's allocation
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Member</th>
+                    <th scope="col" class="num">Baseline weight</th>
+                    <th scope="col" class="num">Multiplier now</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (m of members(); track m.strategyId) {
+                    <tr [attr.data-testid]="'pi-al-member-' + m.strategyId">
+                      <th scope="row">
+                        @if (strategy(m.strategyId); as link) {
+                          <a [routerLink]="link">{{ m.memberKey }}</a>
+                        } @else {
+                          {{ m.memberKey }}
+                        }
+                      </th>
+                      <td class="num">{{ m.baselineWeight ?? 'not recorded' }}</td>
+                      <td class="num" [class.bad]="m.outOfRange">
+                        {{ mult(m.multiplier) }}
+                        @if (m.outOfRange) {
+                          <span class="flag">outside [0, 1]</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <rk-state status="empty" [compact]="true" title="The engine listed no baseline member." />
+          }
+          <p class="foot">
+            <a
+              [routerLink]="['/portfolio-intelligence/applications']"
+              [queryParams]="{ accountId: a.tradingAccountId }"
+              >This account's applications</a
+            >
+            ·
+            <a routerLink="../authority">Authority (P3)</a>
+            ·
+            <a routerLink="../objective">Objective &amp; rules</a>
+          </p>
+        </rk-section>
+      }
+
+      @if (ctx.accountId(); as acc) {
+        <app-pi-proposal-refusals [accountId]="acc" [refreshKey]="refreshKey()" />
+      }
+    </div>
 
     <app-rs-reason-dialog
       [open]="reverting()"
@@ -241,7 +359,12 @@ export class PiAllocationPageComponent implements OnInit {
   readonly mult = multiplierText;
   readonly loading = signal(false);
   readonly state = signal<PiState<PortfolioAllocation>>(LOADING);
-  readonly panel = computed(() => asPanel(this.state()));
+  readonly readAt = signal<string | null | undefined>(undefined);
+  /** Bumped on every page refresh: the embedded "Refused at proposal" section is re-read with the page. */
+  readonly refreshKey = signal(0);
+  readonly strategy = tradingRoute.strategy;
+  readonly bar = multiplierBar;
+  readonly na = withUnavailableText;
   readonly alloc = computed(() => (this.state().status === 'ready' ? this.state().data : null));
   readonly members = computed(() => membersOf(this.alloc()?.members));
   readonly reverting = signal(false);
@@ -255,6 +378,94 @@ export class PiAllocationPageComponent implements OnInit {
   claim(a: PortfolioAllocation): string {
     return claimText(a.claimed, a.capacity);
   }
+
+  /** The figures of the allocation now — every one from the engine's allocation state, with its unit. */
+  readonly kpis = computed<RkKpi[]>(() => {
+    const a = this.alloc();
+    if (!a) return [];
+    const share = claimShare(a.claimed, a.capacity);
+    const below = a.overlay.filter((o) => o.lotMultiplier < 1).length;
+    return [
+      {
+        label: 'Claimed of capacity',
+        value: share === null ? null : (share * 100).toFixed(1),
+        unit: '%',
+        caption: claimOfCapacity(a.claimed, a.capacity),
+        tone: share !== null && share > 1 ? 'bad' : undefined,
+      },
+      {
+        label: 'Members below 1.0',
+        value: below,
+        unit: `of ${a.overlay.length} in the overlay`,
+        caption: a.overlay.length ? 'reduced by a governed change' : 'no overlay: all at baseline',
+      },
+      {
+        label: 'Allocation version',
+        value: a.version,
+        unit: 'version',
+        caption: a.lastChangedAtUtc ? 'changed ' + age(a.lastChangedAtUtc) : 'never changed',
+      },
+      {
+        label: 'Expansion',
+        value: a.expansionSuspendedAtUtc ? 'Suspended' : 'Allowed',
+        caption: a.expansionSuspendedAtUtc
+          ? 'since ' + utc(a.expansionSuspendedAtUtc)
+          : 'no suspension recorded',
+        tone: a.expansionSuspendedAtUtc ? 'warn' : undefined,
+      },
+      {
+        label: 'Change in effect',
+        value: a.activeApplicationId ? '#' + a.activeApplicationId : 'None',
+        caption: a.activeApplicationId ? 'live — see the banner above' : 'baseline allocation applies',
+        tone: a.activeApplicationId ? 'bad' : undefined,
+      },
+    ];
+  });
+
+  readonly facts = computed<RkFact[]>(() => {
+    const a = this.alloc();
+    if (!a) return [];
+    const f: RkFact[] = [
+      {
+        label: 'Management',
+        value: a.managed
+          ? 'Managed by Portfolio Intelligence'
+          : 'Not managed (the baseline allocation applies)',
+      },
+      {
+        label: 'Claim against capacity',
+        value: claimOfCapacity(a.claimed, a.capacity),
+        testId: 'pi-al-claim',
+        hint: 'Σ baseline weight × multiplier against Σ baseline weights.',
+      },
+      {
+        label: 'Change in effect',
+        value: a.activeApplicationId ? 'Application #' + a.activeApplicationId : null,
+        route: piRoute.application(a.activeApplicationId) ?? undefined,
+        empty: 'none',
+      },
+      {
+        label: 'Allocation version',
+        value: a.version,
+        aside: 'last changed ' + utc(a.lastChangedAtUtc),
+      },
+      {
+        label: 'Baseline policy',
+        value: a.baselinePolicyHash || null,
+        mono: true,
+        empty: 'not recorded',
+      },
+    ];
+    if (a.expansionSuspendedAtUtc)
+      f.push({
+        label: 'Expansion suspended',
+        value: `since ${utc(a.expansionSuspendedAtUtc)} — ${a.expansionSuspendedReason ?? 'no reason recorded'}`,
+        state: undefined,
+        testId: 'pi-al-suspended',
+        wide: true,
+      });
+    return f;
+  });
 
   ngOnInit(): void {
     this.load();
@@ -271,10 +482,12 @@ export class PiAllocationPageComponent implements OnInit {
     const id = this.ctx.accountId();
     if (id === null) return;
     this.loading.set(true);
+    if (!quiet) this.refreshKey.update((k) => k + 1);
     if (!quiet || this.state().status !== 'ready') this.state.set(LOADING);
     this.api.allocation(id).subscribe({
       next: (r) => {
         this.loading.set(false);
+        this.readAt.set(new Date().toISOString());
         this.state.set(piEnvelope(r, 'The engine refused the allocation.', () => false));
       },
       error: (e) => {

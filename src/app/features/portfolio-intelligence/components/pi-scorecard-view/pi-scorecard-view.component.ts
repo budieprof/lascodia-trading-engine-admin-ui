@@ -1,117 +1,362 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import type { EChartsOption } from 'echarts';
 
-import { calibrationText, measuredText, ratioText } from '../../model/pi-observe';
-import type { ScorecardGroup, ScorecardReport } from '../../types/pi-observe.types';
+import { ThemeService } from '@core/theme/theme.service';
+import {
+  RkChipComponent,
+  RkFactGridComponent,
+  RkKpiStripComponent,
+  RkMiniChartComponent,
+  RkSectionComponent,
+  RkStateComponent,
+  num,
+  rkStyleChart,
+  spaced,
+  type RkChartTable,
+  type RkFact,
+  type RkKpi,
+  type RkState,
+} from '@shared/components/research-kit';
+
+import {
+  OUTCOME_TEXT,
+  OUTCOME_TONE,
+  calibrationText,
+  kitTone,
+  measureFact,
+  measureGroups,
+  pct,
+  populationSegments,
+  ratioText,
+  type MeasureFact,
+} from '../../model/pi-observe';
+import type { CalibrationReport, ScorecardGroup, ScorecardReport } from '../../types/pi-observe.types';
 
 /**
  * The FR-P24 prospective scorecard: the decision POPULATION first (registered, pending, awaiting score, scored, unscorable
  * with its reasons, halted, non-prospective — unresolved outcomes are never dropped), then every measure WITH its
- * denominator, overall, by objective and by market environment, and the calibration. Only prospective scores count.
+ * denominator — values next to their labels, grouped Value · Risk · Process scores · Detection —, the calibration
+ * (bands when the engine sends them), objective × market environment, and the by-objective / by-environment tables.
+ * Only prospective scores count. `currency` labels money when the page knows it (an account's scorecard); the
+ * organisation's reads the engine's "account currency" words — its accounts may differ.
  */
 @Component({
   selector: 'app-pi-scorecard-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    RkChipComponent,
+    RkFactGridComponent,
+    RkKpiStripComponent,
+    RkMiniChartComponent,
+    RkSectionComponent,
+    RkStateComponent,
+  ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
+  styles: [
+    `
+      :host {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+      }
+      .stack {
+        display: flex;
+        height: 14px;
+        border-radius: 4px;
+        overflow: hidden;
+        background: var(--rk-surface-sunken);
+        gap: 1px;
+      }
+      .stack > span {
+        display: block;
+        height: 100%;
+        min-width: 2px;
+      }
+      .seg-info {
+        background: var(--rk-tone-info);
+      }
+      .seg-warn {
+        background: var(--rk-tone-warn);
+      }
+      .seg-ok {
+        background: var(--rk-tone-ok);
+      }
+      .seg-bad {
+        background: var(--rk-tone-bad);
+      }
+      .seg-neutral {
+        background: var(--rk-tone-neutral);
+      }
+      .legend {
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        font-size: 12.5px;
+      }
+      .legend li {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .sw {
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        display: inline-block;
+      }
+      .legend strong {
+        font-variant-numeric: tabular-nums;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        margin-top: 8px;
+        font-size: 12.5px;
+      }
+      .groups {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+        gap: 12px;
+        align-items: start;
+      }
+      .cal-line {
+        margin: 0 0 8px;
+        font-size: 12.5px;
+      }
+      td.cell-pos {
+        color: var(--profit);
+      }
+      td.cell-neg {
+        color: var(--loss);
+      }
+    `,
+  ],
   template: `
     @let r = report();
-    <section class="panel" aria-labelledby="pi-sc-pop-h" data-testid="pi-sc-population">
-      <h3 id="pi-sc-pop-h">Population</h3>
-      <dl class="kv">
-        <dt>Registered</dt>
-        <dd>{{ r.population.registered }}</dd>
-        <dt>Pending (shadowing)</dt>
-        <dd>{{ r.population.pending }}</dd>
-        <dt>Awaiting score</dt>
-        <dd>{{ r.population.awaitingScore }}</dd>
-        <dt>Scored</dt>
-        <dd data-testid="pi-sc-scored">{{ r.population.scored }}</dd>
-        <dt>Unscorable</dt>
-        <dd>
-          {{ r.population.unscorable }}
-          @for (u of unscorable(); track u.key) {
-            <span class="small muted"> · {{ u.key }} {{ u.value }}</span>
-          }
-        </dd>
-        <dt>Halted</dt>
-        <dd>{{ r.population.halted }}</dd>
-        <dt>Not prospective (excluded from every measure)</dt>
-        <dd>{{ r.population.nonProspective }}</dd>
-      </dl>
-    </section>
+    <rk-kpi-strip
+      [kpis]="kpis()"
+      label="Scorecard at a glance"
+      [asOf]="asOf()"
+      [source]="'engine scorecard ' + r.version + (source() ? ' · ' + source() : '')"
+      data-testid="pi-sc-kpis"
+    />
 
-    <section class="panel" aria-labelledby="pi-sc-over-h" data-testid="pi-sc-overall">
-      <h3 id="pi-sc-over-h">Overall</h3>
-      <p class="small" data-testid="pi-sc-calibration">Calibration: {{ calibration(r.overall) }}</p>
-      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Overall measures">
-        <table class="tbl">
-          <caption class="sr-only">
-            Every measure with its denominator
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Measure</th>
-              <th scope="col">Value (denominator)</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (m of rows(r.overall); track m.label) {
-              <tr>
-                <th scope="row">{{ m.label }}</th>
-                <td [attr.data-testid]="'pi-sc-m-' + m.key">{{ m.value }}</td>
-              </tr>
+    <rk-section
+      title="Population"
+      [count]="r.population.registered"
+      countNoun="decisions registered"
+      hint="Every registered decision and where it is now — unresolved ones are never dropped from a denominator."
+      testId="pi-sc-population"
+    >
+      @if (r.population.registered > 0) {
+        <div class="stack" role="img" [attr.aria-label]="populationAlt()">
+          @for (s of segments(); track s.key) {
+            @if (s.count > 0) {
+              <span
+                [class]="'seg-' + s.tone"
+                [style.flex-grow]="s.count"
+                [attr.title]="s.label + ': ' + s.count"
+              ></span>
             }
-          </tbody>
-        </table>
-      </div>
-    </section>
+          }
+        </div>
+      }
+      <ul class="legend">
+        @for (s of segments(); track s.key) {
+          <li [attr.data-testid]="s.key === 'scored' ? 'pi-sc-scored' : null">
+            <span class="sw" [class]="'sw seg-' + s.tone" aria-hidden="true"></span>
+            {{ s.label }} <strong>{{ s.count }}</strong>
+            <span class="muted">{{ share(s.count) }}</span>
+          </li>
+        }
+        <li>
+          Not prospective (excluded from every measure) <strong>{{ r.population.nonProspective }}</strong>
+        </li>
+      </ul>
+      @if (unscorable().length) {
+        <div class="chips">
+          <span class="muted">Unscorable because:</span>
+          @for (u of unscorable(); track u.key) {
+            <span class="pill tone-bad"><code>{{ u.key }}</code> {{ u.value }}</span>
+          }
+        </div>
+      }
+    </rk-section>
 
-    @for (g of groups(); track g.title) {
-      <section class="panel" [attr.aria-label]="g.title" [attr.data-testid]="'pi-sc-' + g.key">
-        <h3>{{ g.title }}</h3>
-        @if (g.rows.length) {
-          <div class="tbl-wrap" tabindex="0" role="region" [attr.aria-label]="g.title">
-            <table class="tbl">
+    @if (r.population.registered === 0) {
+      <rk-state
+        status="empty"
+        title="No decision registered yet"
+        emptyText="Scores appear after the first decision reaches its horizon; the portfolio registers decisions on its own as comparisons complete."
+      />
+    } @else {
+      <rk-section
+        title="Overall"
+        hint="Every measure with its unit and denominator (n). Only prospective scores count."
+        testId="pi-sc-overall"
+      >
+        @if (outcomes(r.overall).length) {
+          <div class="chips" data-testid="pi-sc-outcomes">
+            <span class="muted">Outcomes:</span>
+            @for (o of outcomes(r.overall); track o.key) {
+              <rk-chip [state]="o.state" size="sm" />
+              <strong>{{ o.count }}</strong>
+            }
+          </div>
+        }
+        <div class="groups">
+          @for (g of overallGroups(); track g.key) {
+            <rk-section [title]="g.title" [level]="4" [hint]="g.hint" [testId]="'pi-sc-g-' + g.key">
+              <rk-fact-grid [facts]="factsOf(g.facts)" [columns]="2" />
+            </rk-section>
+          }
+        </div>
+      </rk-section>
+
+      <rk-section
+        title="Calibration"
+        hint="Did the registered intervals and probabilities hold? Coverage against its nominal level, Brier against its reference."
+        testId="pi-sc-calibration-section"
+      >
+        <p class="cal-line" data-testid="pi-sc-calibration">
+          Calibration: {{ calibration(r.overall) }}
+        </p>
+        <rk-fact-grid [facts]="calibrationFacts(r.overall.calibration)" [columns]="4" />
+        @if (r.overall.calibration.reasons.length) {
+          <ul class="small">
+            @for (x of r.overall.calibration.reasons; track $index) {
+              <li>{{ x }}</li>
+            }
+          </ul>
+        }
+        @if (bands().length) {
+          <rk-mini-chart
+            title="Reliability: predicted vs observed"
+            unit="% (probability of benefit)"
+            note="Each band: mean predicted probability against the observed rate; the diagonal is perfect calibration."
+            [options]="reliabilityOptions()"
+            [table]="bandTable()"
+            height="200px"
+            testId="pi-sc-reliability"
+          />
+        } @else {
+          <p class="small muted">The engine sent no probability bands for this population.</p>
+        }
+      </rk-section>
+
+      @if (r.cells.length) {
+        <rk-section
+          title="Objective × market environment"
+          [count]="r.cells.length"
+          countNoun="cells"
+          [hint]="'Incremental net mean per decision, ' + moneyUnit() + ', with n — read each cell only against its n.'"
+          [flush]="true"
+          testId="pi-sc-cells"
+        >
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Objective by market environment table">
+            <table class="rk-table">
               <caption class="sr-only">
-                {{
-                  g.title
-                }}, each with its denominators
+                Incremental net mean per decision by objective (rows) and market environment (columns)
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">
-                    {{ g.key === 'objective' ? 'Objective' : 'Market environment' }}
-                  </th>
-                  <th scope="col">Decisions (changes / no change)</th>
-                  <th scope="col">Incremental net (mean)</th>
-                  <th scope="col">Keeping was right (mean)</th>
-                  <th scope="col">Doing nothing better</th>
-                  <th scope="col">False admissions</th>
-                  <th scope="col">Calibration</th>
+                  <th scope="col">Objective</th>
+                  @for (e of cellEnvironments(); track e) {
+                    <th scope="col" class="num">{{ e }}</th>
+                  }
                 </tr>
               </thead>
               <tbody>
-                @for (x of g.rows; track x.objective + x.environment) {
+                @for (o of cellObjectives(); track o) {
                   <tr>
-                    <th scope="row">{{ g.key === 'objective' ? x.objective : x.environment }}</th>
-                    <td>{{ x.decisions }} ({{ x.changes }} / {{ x.noChange }})</td>
-                    <td>{{ measured(x.incrementalNetMean) }}</td>
-                    <td>{{ measured(x.noChangeValueMean) }}</td>
-                    <td>{{ ratio(x.doingNothingBetter) }}</td>
-                    <td>{{ ratio(x.falseAdmissions) }}</td>
-                    <td class="small">{{ calibration(x) }}</td>
+                    <th scope="row">{{ o }}</th>
+                    @for (e of cellEnvironments(); track e) {
+                      @let c = cell(o, e);
+                      <td
+                        class="num"
+                        [class.cell-pos]="(c?.incrementalNetMean?.value ?? 0) > 0"
+                        [class.cell-neg]="(c?.incrementalNetMean?.value ?? 0) < 0"
+                      >
+                        @if (c) {
+                          {{ measured(c.incrementalNetMean) }}
+                        } @else {
+                          <span class="muted">no decision</span>
+                        }
+                      </td>
+                    }
                   </tr>
                 }
               </tbody>
             </table>
           </div>
-        } @else {
-          <p class="small">
-            No scored decision in any
-            {{ g.key === 'objective' ? 'objective' : 'market environment' }} yet.
-          </p>
-        }
-      </section>
+        </rk-section>
+      }
+
+      @for (g of groups(); track g.title) {
+        <rk-section
+          [title]="g.title"
+          [count]="g.rows.length"
+          countNoun="groups"
+          [hint]="'Each with its denominators · money ' + moneyUnit() + '.'"
+          [flush]="g.rows.length > 0"
+          [testId]="'pi-sc-' + g.key"
+        >
+          @if (g.rows.length) {
+            <div class="rk-table-wrap" tabindex="0" role="region" [attr.aria-label]="g.title + ' table'">
+              <table class="rk-table">
+                <caption class="sr-only">
+                  {{
+                    g.title
+                  }}, each with its denominators
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">
+                      {{ g.key === 'objective' ? 'Objective' : 'Market environment' }}
+                    </th>
+                    <th scope="col" class="num">Decisions (changes / no change)</th>
+                    <th scope="col" class="num">Incremental net, mean ({{ moneyUnit() }})</th>
+                    <th scope="col" class="num">Keeping was right, mean ({{ moneyUnit() }})</th>
+                    <th scope="col" class="num">Doing nothing better</th>
+                    <th scope="col" class="num">False admissions</th>
+                    <th scope="col">Calibration</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (x of g.rows; track x.objective + x.environment) {
+                    <tr>
+                      <th scope="row">{{ g.key === 'objective' ? x.objective : x.environment }}</th>
+                      <td class="num">{{ x.decisions }} ({{ x.changes }} / {{ x.noChange }})</td>
+                      <td class="num">{{ measured(x.incrementalNetMean) }}</td>
+                      <td class="num">{{ measured(x.noChangeValueMean) }}</td>
+                      <td class="num">{{ ratio(x.doingNothingBetter) }}</td>
+                      <td class="num">{{ ratio(x.falseAdmissions) }}</td>
+                      <td class="small">{{ calibration(x) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <rk-state
+              status="empty"
+              [compact]="true"
+              [title]="
+                'No scored decision in any ' +
+                (g.key === 'objective' ? 'objective' : 'market environment') +
+                ' yet.'
+              "
+            />
+          }
+        </rk-section>
+      }
     }
     @for (n of r.notes; track $index) {
       <p class="small muted">{{ n }}</p>
@@ -120,84 +365,212 @@ import type { ScorecardGroup, ScorecardReport } from '../../types/pi-observe.typ
 })
 export class PiScorecardViewComponent {
   readonly report = input.required<ScorecardReport>();
-  readonly measured = measuredText;
+  /** The account currency when the page knows it (an account's scorecard); null = the engine's "account currency" words. */
+  readonly currency = input<string | null>(null);
+  /** When the page read the report (the engine sends no computed-at time). */
+  readonly asOf = input<string | null | undefined>(undefined);
+  readonly source = input<string | null>(null);
+
+  private readonly theme = inject(ThemeService);
+  readonly measured = (m: ScorecardGroup['incrementalNetMean']) => {
+    const f = measureFact('', '', m, this.currency());
+    return f.value === 'not measured' || f.value === 'not sent'
+      ? `${f.value} ${f.n}`.trim()
+      : `${f.sign !== null && f.sign > 0 ? '+' : ''}${f.value} ${f.n}`;
+  };
   readonly ratio = ratioText;
 
+  readonly moneyUnit = computed(() => this.currency() ?? 'account currency');
+  readonly segments = computed(() => populationSegments(this.report().population));
   readonly unscorable = computed(() =>
     Object.entries(this.report().population.unscorableReasons ?? {}).map(([key, value]) => ({
       key,
       value,
     })),
   );
+  readonly overallGroups = computed(() => measureGroups(this.report().overall, this.currency()));
   readonly groups = computed(() => [
     { key: 'objective', title: 'By objective', rows: this.report().byObjective ?? [] },
     { key: 'environment', title: 'By market environment', rows: this.report().byEnvironment ?? [] },
   ]);
+  readonly bands = computed(() => this.report().overall.calibration?.bands ?? []);
+
+  readonly populationAlt = computed(() =>
+    this.segments()
+      .map((s) => `${s.label} ${s.count}`)
+      .join(', ') + ` of ${this.report().population.registered} registered`,
+  );
+
+  readonly kpis = computed<RkKpi[]>(() => {
+    const r = this.report();
+    const p = r.population;
+    const o = r.overall;
+    const total = measureFact('netTotal', '', o.incrementalNetTotal, this.currency());
+    const c = o.calibration;
+    return [
+      {
+        label: 'Scored',
+        value: p.scored,
+        unit: 'decisions',
+        caption: `of ${num(p.registered)} registered`,
+        testId: 'pi-sc-k-scored',
+      },
+      {
+        label: 'Incremental net (total)',
+        value:
+          total.value === 'not measured' || total.value === 'not sent'
+            ? null
+            : `${total.sign !== null && total.sign > 0 ? '+' : ''}${total.value}`,
+        unit: this.moneyUnit(),
+        caption: `vs the incumbent · ${total.n || 'n not sent'}`,
+        deltaTone: total.sign === null ? undefined : total.sign > 0 ? 'good' : total.sign < 0 ? 'bad' : 'neutral',
+        testId: 'pi-sc-k-net',
+      },
+      {
+        label: 'Doing nothing better',
+        value: o.doingNothingBetter.denominator === 0 ? null : `${o.doingNothingBetter.count} of ${o.doingNothingBetter.denominator}`,
+        caption:
+          o.doingNothingBetter.denominator === 0
+            ? 'none of 0 judged'
+            : `${pct(o.doingNothingBetter.count / o.doingNothingBetter.denominator, 0)} of the decisions judged`,
+        tone: o.doingNothingBetter.count > 0 ? 'warn' : undefined,
+      },
+      {
+        label: 'Interval coverage',
+        value: c?.coverage == null ? null : pct(c.coverage, 0),
+        caption: c
+          ? `${c.intervalHits} of ${c.predictions} hit · nominal ${pct(c.nominalCoverage, 0)}`
+          : 'not sent',
+        tone: c && c.predictions > 0 ? (c.coverageWithinTolerance ? 'ok' : 'warn') : undefined,
+        testId: 'pi-sc-k-coverage',
+      },
+      {
+        label: 'Brier score',
+        value: c?.brier == null ? null : c.brier.toFixed(3),
+        caption: c ? `reference ≤ ${c.brierReference} · lower is better` : 'not sent',
+        tone: c?.brier == null ? undefined : c.brier <= c.brierReference ? 'ok' : 'warn',
+      },
+      {
+        label: 'Calibration',
+        value: c ? (c.predictions === 0 ? 'no prediction yet' : c.withinTolerance ? 'within tolerance' : 'outside tolerance') : null,
+        caption: c ? `${num(c.predictions)} scored predictions` : 'not sent',
+        tone: c && c.predictions > 0 ? (c.withinTolerance ? 'ok' : 'warn') : undefined,
+      },
+    ];
+  });
+
+  share(n: number): string {
+    const t = this.report().population.registered;
+    return t ? `${Math.round((n / t) * 100)} %` : '';
+  }
 
   calibration(g: ScorecardGroup): string {
     return calibrationText(g.calibration);
   }
 
-  rows(g: ScorecardGroup): { key: string; label: string; value: string }[] {
+  factsOf(list: readonly MeasureFact[]): RkFact[] {
+    return list.map((f) => ({
+      label: f.label,
+      value:
+        f.sign !== null && f.sign > 0 && /^(netTotal|netMean|noChange)$/.test(f.key)
+          ? `+${f.value}`
+          : f.value,
+      unit: f.unit || undefined,
+      aside: f.n || undefined,
+      testId: 'pi-sc-m-' + f.key,
+    }));
+  }
+
+  calibrationFacts(c: CalibrationReport | null | undefined): RkFact[] {
+    if (!c) return [];
     return [
+      { label: 'Scored predictions', value: c.predictions },
       {
-        key: 'decisions',
-        label: 'Decisions (changes / no change)',
-        value: `${g.decisions} (${g.changes} / ${g.noChange})`,
+        label: 'Intervals hit',
+        value: c.predictions ? `${c.intervalHits} of ${c.predictions}` : 'none of 0',
+        aside: c.coverage == null ? undefined : pct(c.coverage, 0),
       },
       {
-        key: 'netTotal',
-        label: 'Incremental net vs the incumbent (total)',
-        value: measuredText(g.incrementalNetTotal),
+        label: 'Coverage, 95 % range',
+        value: c.coverageLow == null || c.coverageHigh == null ? null : `${pct(c.coverageLow, 0)} – ${pct(c.coverageHigh, 0)}`,
+        aside: `nominal ${pct(c.nominalCoverage, 0)}`,
       },
+      { label: 'Brier', value: c.brier == null ? null : c.brier.toFixed(3), aside: `reference ≤ ${c.brierReference}` },
+      { label: 'Mean predicted P(benefit)', value: c.meanPredicted == null ? null : pct(c.meanPredicted, 0) },
+      { label: 'Observed rate', value: c.observedRate == null ? null : pct(c.observedRate, 0) },
+      { label: 'In-the-large error', value: c.inTheLargeError == null ? null : c.inTheLargeError.toFixed(3) },
+      { label: 'Mean |z|', value: c.meanAbsoluteZ == null ? null : c.meanAbsoluteZ.toFixed(2) },
       {
-        key: 'netMean',
-        label: 'Incremental net (mean per decision)',
-        value: measuredText(g.incrementalNetMean),
+        label: 'Within tolerance',
+        value: null,
+        state: {
+          tone: c.withinTolerance ? 'ok' : 'warn',
+          label: c.withinTolerance ? 'Yes' : 'No',
+        } as RkState,
       },
-      {
-        key: 'noChange',
-        label: 'No-change value vs the best sampled alternative',
-        value: measuredText(g.noChangeValueMean),
-      },
-      {
-        key: 'ddDepth',
-        label: 'Drawdown depth change',
-        value: measuredText(g.drawdownDepthChangePct),
-      },
-      {
-        key: 'ddDuration',
-        label: 'Drawdown duration change (days)',
-        value: measuredText(g.drawdownDurationChangeDays),
-      },
-      {
-        key: 'jointLoss',
-        label: 'Joint-loss days change',
-        value: measuredText(g.jointLossDaysChange),
-      },
-      { key: 'turnover', label: 'Turnover', value: measuredText(g.turnover) },
-      { key: 'costs', label: 'Actual costs', value: measuredText(g.actualCosts) },
-      { key: 'unused', label: 'Unused capacity share', value: measuredText(g.unusedCapacityShare) },
-      { key: 'falseAdmissions', label: 'False admissions', value: ratioText(g.falseAdmissions) },
-      { key: 'missed', label: 'Missed opportunities', value: ratioText(g.missedOpportunities) },
-      {
-        key: 'detection',
-        label: 'Detection delay (hours)',
-        value: measuredText(g.detectionDelayHours),
-      },
-      { key: 'retrieval', label: 'Retrieval score', value: measuredText(g.retrievalScore) },
-      { key: 'numbers', label: 'Numbers score', value: measuredText(g.numbersScore) },
-      {
-        key: 'interpretation',
-        label: 'Interpretation score',
-        value: measuredText(g.interpretationScore),
-      },
-      { key: 'action', label: 'Action score', value: measuredText(g.actionScore) },
-      {
-        key: 'nothing',
-        label: 'Doing nothing would have been better',
-        value: ratioText(g.doingNothingBetter),
-      },
+      { label: 'Version', value: c.version, mono: true },
     ];
   }
+
+  outcomes(g: ScorecardGroup): { key: string; count: number; state: RkState }[] {
+    return Object.entries(g.outcomes ?? {}).map(([key, count]) => ({
+      key,
+      count,
+      state: { tone: kitTone(OUTCOME_TONE[key]), label: OUTCOME_TEXT[key] ?? spaced(key) },
+    }));
+  }
+
+  readonly cellObjectives = computed(() => [...new Set(this.report().cells.map((c) => c.objective))]);
+  readonly cellEnvironments = computed(() => [
+    ...new Set(this.report().cells.map((c) => c.environment)),
+  ]);
+  cell(objective: string, environment: string): ScorecardGroup | null {
+    return (
+      this.report().cells.find((c) => c.objective === objective && c.environment === environment) ??
+      null
+    );
+  }
+
+  readonly bandTable = computed<RkChartTable>(() => ({
+    columns: ['Band (predicted)', 'Decisions (n)', 'Mean predicted', 'Observed rate'],
+    rows: this.bands().map((b) => [
+      `${pct(b.from, 0)} – ${pct(b.to, 0)}`,
+      b.count,
+      b.meanPredicted == null ? '—' : pct(b.meanPredicted, 0),
+      b.observedRate == null ? '—' : pct(b.observedRate, 0),
+    ]),
+  }));
+
+  readonly reliabilityOptions = computed(() => {
+    const pts = this.bands()
+      .filter((b) => b.meanPredicted != null && b.observedRate != null)
+      .map((b) => [b.meanPredicted! * 100, b.observedRate! * 100, b.count]);
+    const option: EChartsOption = {
+        animation: false,
+        tooltip: { trigger: 'item' },
+        legend: { data: ['Observed', 'Perfect calibration'] },
+        xAxis: { type: 'value', min: 0, max: 100, name: 'predicted %' },
+        yAxis: { type: 'value', min: 0, max: 100, name: 'observed %' },
+        series: [
+          {
+            name: 'Perfect calibration',
+            type: 'line',
+            data: [
+              [0, 0],
+              [100, 100],
+            ],
+            symbol: 'none',
+            lineStyle: { type: 'dashed', width: 1 },
+          },
+          {
+            name: 'Observed',
+            type: 'line',
+            data: pts,
+            symbolSize: 8,
+            label: { show: true, formatter: 'n={@[2]}', fontSize: 10 },
+          },
+        ],
+    };
+    return rkStyleChart(option, this.theme.theme() === 'dark');
+  });
 }

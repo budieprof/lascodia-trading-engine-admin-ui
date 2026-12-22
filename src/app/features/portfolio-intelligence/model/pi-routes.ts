@@ -61,7 +61,8 @@ export const tradingRoute = {
   backtest: (id: number | null | undefined): PiRoute | null => (ok(id) ? ['/backtests', id] : null),
   portfolioBacktest: (id: number | null | undefined): PiRoute | null =>
     ok(id) ? ['/portfolio-backtests', id] : null,
-  riskProfile: (id: number | null | undefined): PiRoute | null => (ok(id) ? ['/risk-profiles', id] : null),
+  /** Risk profiles have no detail route: the list page (the id is shown beside the link). */
+  riskProfile: (id: number | null | undefined): PiRoute | null => (ok(id) ? ['/risk-profiles'] : null),
 } as const;
 
 /** Research Intelligence records (the engine withholds what the reader may not see: a null id is never guessed). */

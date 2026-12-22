@@ -177,4 +177,39 @@ describe('PiWhatAddedComponent ("What did this strategy add?" entry point, FR-P0
     typeInto(s.q('pi-what-added-from'), '2026-01-01');
     await s.render();
   });
+
+  it('each row names its subject strategy (a link), verdict, status, stale state and times; the total is never a silent cap', async () => {
+    s = setupPi(PiWhatAddedComponent, { inputs: { ctx: { kind: 'account', accountId: 7 } } });
+    const first = s.http.expectOne(isList);
+    expect(first.request.urlWithParams).toContain('itemCountPerPage=10');
+    first.flush(
+      ok(
+        paged(
+          [
+            piComparison(),
+            piComparison({
+              id: 92,
+              invalidatedAtUtc: '2026-12-20T00:00:00Z',
+              invalidationReason: 'policy v3 changed caps',
+            }),
+          ],
+          14,
+        ),
+      ),
+    );
+    await s.render();
+    const row = s.q('pi-what-added-row-91')!;
+    expect(row.querySelector('a[href="/strategies/3"]')!.textContent).toContain('Strategy #3');
+    expect(row.textContent).toContain('Keep');
+    expect(row.textContent).toContain('Completed');
+    expect(row.textContent).toContain('2026-12-16 10:00 UTC');
+    expect(s.q('pi-what-added-row-92')!.textContent).toContain('Stale');
+    expect(s.q('pi-what-added-count')!.textContent).toContain('Showing 1–2 of 14 comparisons');
+    s.q('pi-what-added-next')!.click();
+    const next = s.http.expectOne(isList);
+    expect(next.request.urlWithParams).toContain('currentPage=2');
+    next.flush(ok(paged([piComparison({ id: 93 })], 14, 2, 10)));
+    await s.render();
+    expect(s.q('pi-what-added-count')!.textContent).toContain('Showing 11–11 of 14');
+  });
 });

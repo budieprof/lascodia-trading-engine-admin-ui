@@ -19,9 +19,16 @@ import type { PolicyDiagnostic } from '../../types/pi-author.types';
         {{ emptyText() }}
       </p>
     } @else {
-      <p class="small" role="status" data-testid="pi-diag-summary">
-        {{ counts().errors }} error(s), {{ counts().warnings }} warning(s),
-        {{ counts().info }} note(s).
+      <p class="strip" role="status" data-testid="pi-diag-summary">
+        <span class="cnt cnt--bad" [class.cnt--zero]="!counts().errors"
+          ><span aria-hidden="true">■</span> {{ counts().errors }} error(s)</span
+        >
+        <span class="cnt cnt--warn" [class.cnt--zero]="!counts().warnings"
+          ><span aria-hidden="true">▲</span> {{ counts().warnings }} warning(s)</span
+        >
+        <span class="cnt cnt--info" [class.cnt--zero]="!counts().info"
+          ><span aria-hidden="true">◆</span> {{ counts().info }} note(s)</span
+        >
       </p>
       <ul class="diags" data-testid="pi-diag-list">
         @for (d of sorted(); track $index) {
@@ -65,6 +72,35 @@ import type { PolicyDiagnostic } from '../../types/pi-author.types';
         clip: rect(0 0 0 0);
         white-space: nowrap;
       }
+      .strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin: 0 0 6px;
+      }
+      .cnt {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+        padding: 0 8px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 600;
+        line-height: 1.7;
+        background: color-mix(in srgb, currentColor 11%, transparent);
+      }
+      .cnt--bad {
+        color: var(--rk-tone-bad, var(--loss, #b91c1c));
+      }
+      .cnt--warn {
+        color: var(--rk-tone-warn, var(--warning, #8f5300));
+      }
+      .cnt--info {
+        color: var(--rk-tone-info, var(--accent, #2563eb));
+      }
+      .cnt--zero {
+        color: var(--text-secondary);
+      }
       .diags {
         list-style: none;
         margin: 0;
@@ -79,7 +115,7 @@ import type { PolicyDiagnostic } from '../../types/pi-author.types';
         width: 100%;
         text-align: left;
         background: none;
-        border: 1px solid var(--border);
+        border: 1px solid var(--rk-hairline, var(--border));
         border-left-width: 4px;
         border-radius: 6px;
         padding: 4px 8px;
@@ -92,10 +128,10 @@ import type { PolicyDiagnostic } from '../../types/pi-author.types';
         cursor: default;
       }
       .diag--bad {
-        border-left-color: var(--danger, #b91c1c);
+        border-left-color: var(--rk-tone-bad, var(--loss, #b91c1c));
       }
       .diag--warn {
-        border-left-color: var(--warning, #b45309);
+        border-left-color: var(--rk-tone-warn, var(--warning, #8f5300));
       }
       .diag--info {
         border-left-color: var(--accent, #2563eb);
@@ -108,10 +144,10 @@ import type { PolicyDiagnostic } from '../../types/pi-author.types';
       }
       .unsafe {
         flex-basis: 100%;
-        color: var(--danger, #b91c1c);
+        color: var(--rk-tone-bad, var(--loss, #b91c1c));
       }
       .ok {
-        color: var(--success, #15803d);
+        color: var(--rk-tone-ok, var(--profit, #15803d));
       }
       .diag:focus-visible {
         outline: 2px solid var(--accent, #2563eb);

@@ -65,6 +65,53 @@ describe('PiDecisionPageComponent (PI-5 decision memory, shadow, score)', () => 
     expect(s!.q('pi-d-halt')).toBeNull(); // portfolio.read only
   });
 
+  it('kit v2: the prediction leads in the KPI strip with the currency; documents are typed facts; related records in the rail', async () => {
+    open();
+    s!.http.expectOne(D).flush(ok(piDecision()));
+    s!.http.expectOne(FU).flush(ok([piFollowUp()]));
+    await s!.render();
+    // The proposal's registered expected effect, signed, with its interval; the strip names the currency.
+    expect(s!.q('pi-d-k-expected')!.textContent).toContain('+40.00');
+    const strip = s!.el.querySelector('rk-kpi-strip')!.textContent!;
+    expect(strip).toContain('USD');
+    expect(strip).toContain('90 % interval [-60.00, +140.00]');
+    expect(strip).toContain('62 %');
+    // Realised so far = the live account's recorded net of the latest follow-up.
+    expect(strip).toContain('+85.00');
+    // Engine documents are typed facts with human labels (the raw record stays in an expander) — no JSON cell.
+    expect(s!.q('pi-d-prediction')!.textContent).toContain('Minimum evidence');
+    expect(s!.q('pi-d-prediction')!.querySelector('details.raw')).not.toBeNull();
+    expect(s!.q('pi-d-state')!.textContent).toContain('External positions');
+    expect(s!.q('pi-d-state')!.querySelector('dd.clip')).toBeNull();
+    // The chosen alternative is highlighted.
+    expect(s!.q('pi-d-option-0')!.classList.contains('chosen')).toBe(true);
+    // Related records: the account, the comparison, the account's decisions and scorecard.
+    const hrefs = [...s!.q('pi-d-related')!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toContain('/portfolio-intelligence/accounts/7/timeline');
+    expect(hrefs).toContain('/portfolio-intelligence/comparisons/91');
+    expect(hrefs).toContain('/portfolio-intelligence/accounts/7/scorecard');
+    expect(hrefs.some((h) => h?.startsWith('/portfolio-intelligence/decisions?accountId=7'))).toBe(true);
+    expect(s!.q('pi-d-hints')!.textContent).toContain('Observe only');
+  });
+
+  it('an applied decision carries the live chip in its header and a link to the live allocation', async () => {
+    open();
+    s!.http.expectOne(D).flush(ok(piDecision({ appliedAtUtc: '2026-12-22T09:00:00Z' })));
+    s!.http.expectOne(FU).flush(ok([]));
+    await s!.render();
+    expect(s!.q('pi-d-live-chip')!.textContent).toContain('Live account');
+    const hrefs = [...s!.q('pi-d-related')!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toContain('/portfolio-intelligence/accounts/7/allocation');
+    expect(s!.q('pi-d-hints')!.textContent).toContain("changed the live account's allocation");
+  });
+
+  it('an id that is not a decision id is refused with no engine call', async () => {
+    s = setupPi(PiDecisionPageComponent, { params: { id: 'abc' } });
+    await s.render();
+    expect(s.q('pi-d-bad-id')!.textContent).toContain('Hidden from you or does not exist');
+    expect(s.q('pi-d-bad-id')!.textContent).toContain('“abc” is not a decision id.');
+  });
+
   it('the score at the horizon: four scores separately and "would doing nothing have been better"', async () => {
     open();
     s!.http.expectOne(D).flush(ok(piDecision({ status: 'Scored', score: piScore() })));

@@ -2,6 +2,8 @@
  * Portfolio Intelligence PI-4 "Investigate" decisions, pure (specs drive them directly). Every payload is the engine's;
  * nothing here computes a quantity, a verdict or a decision. A payload that is not the expected shape is unavailable.
  */
+import type { RkState, RkTone } from '@shared/components/research-kit';
+
 import type {
   CommissionAlternativePayload,
   CommissionFirstTestPayload,
@@ -345,3 +347,225 @@ export function benchmarkTone(status: string): 'ok' | 'warn' | 'bad' | 'info' {
 }
 
 export const BENCHMARK_CONFIRM_WORD = 'RUN';
+
+// ── Research kit v2 (PI-4 pages, 22 Dec 2026): human labels and state chips — pure, words only ──
+
+
+/** The observation kinds in plain words (the engine's enum NAME stays visible as the chip's hint). */
+export const OBSERVATION_KIND_LABEL: Record<string, string> = {
+  ContributionFell: 'Contribution fell',
+  DrawdownImprovedAfterAdmission: 'Drawdown improved after admission',
+  DeteriorateTogether: 'Members deteriorate together',
+  LittleCapital: 'Little capital reaches a member',
+  AllocationKeepsChanging: 'Allocation keeps changing',
+  SharedExposureConcentration: 'Shared exposure concentration',
+  InsufficientEvidence: 'Insufficient evidence',
+};
+
+/** "Little capital reaches a member"; an unknown kind keeps the engine's name. */
+export function kindLabel(kind: string | null | undefined): string {
+  if (!kind) return 'Unknown kind';
+  return OBSERVATION_KIND_LABEL[kind] ?? kind;
+}
+
+/** The commission statuses in plain words. */
+export const COMMISSION_STATUS_LABEL: Record<string, string> = {
+  Commissioned: 'Commissioned',
+  Returning: 'Returning',
+  AnsweredFromMemory: 'Answered from memory',
+  RefusedDuplicate: 'Refused (duplicate)',
+  RefusedLoop: 'Refused (loop)',
+  Settled: 'Settled',
+  Stopped: 'Stopped',
+  Declined: 'Declined',
+};
+
+export const PROPOSAL_STATUS_LABEL: Record<string, string> = {
+  AwaitingCritique: 'Awaiting critique',
+  Cleared: 'Cleared',
+  Held: 'Held',
+  Lapsed: 'Lapsed',
+};
+
+const TONE_OF: Record<'ok' | 'warn' | 'bad' | 'info' | 'muted', RkTone> = {
+  ok: 'ok',
+  warn: 'warn',
+  bad: 'bad',
+  info: 'info',
+  muted: 'neutral',
+};
+
+/** A commission status as a kit state chip (same tones as `statusTone`). */
+export function commissionStatusState(s: string | null | undefined): RkState {
+  const v = s ?? '';
+  return { tone: TONE_OF[statusTone(v)], label: COMMISSION_STATUS_LABEL[v] ?? (v || 'Unknown') };
+}
+
+/**
+ * ONE chip for a stored commission's outcome AND its status (brief B2: "Loop refused" beside `RefusedLoop` said the same
+ * twice). The label is the outcome kind; the status goes in the hint (and is read after the label by screen readers).
+ */
+export function commissionOutcomeState(c: PortfolioCommissionDto): RkState {
+  const kind = outcomeOfCommission(c);
+  const status = COMMISSION_STATUS_LABEL[c.status] ?? c.status;
+  const tone: RkTone =
+    kind === 'duplicateRefused' || kind === 'loopRefused'
+      ? 'warn'
+      : kind === 'answerFromMemory'
+        ? 'neutral'
+        : TONE_OF[statusTone(c.status)];
+  const label =
+    kind === 'commissioned' || kind === 'reopened'
+      ? `${kind === 'reopened' ? 'Reopened' : 'Commissioned'} · ${status}`
+      : OUTCOME_LABEL[kind];
+  return { tone, label, hint: `Status: ${status}. ${c.statusReason ?? ''}`.trim() };
+}
+
+/** The pre-registration as a state chip (available / none / unavailable / not sent). */
+export function preRegistrationState(v: PreRegistrationView): RkState {
+  switch (v.state) {
+    case 'available':
+      return { tone: 'ok', label: 'Available', hint: v.decision ?? undefined };
+    case 'none':
+      return { tone: 'neutral', label: 'None', hint: v.text };
+    case 'unavailable':
+      return { tone: 'hidden', label: 'Unavailable to you', hint: v.text };
+    default:
+      return { tone: 'neutral', label: 'Not sent', hint: v.text };
+  }
+}
+
+export function proposalState(s: string | null | undefined): RkState {
+  const v = s ?? '';
+  return { tone: TONE_OF[proposalTone(v)], label: PROPOSAL_STATUS_LABEL[v] ?? (v || 'Unknown') };
+}
+
+/** A benchmark run status as a kit state chip. */
+export function benchmarkState(s: string | null | undefined): RkState {
+  const v = s ?? '';
+  return { tone: benchmarkTone(v), label: v || 'Unknown' };
+}
+
+/** The run's pass rate as text: "92.3 %", or "not scored" when the engine sent none (never 0 %, never "below"). */
+export function passRateText(m: PortfolioJudgmentMetricsPayload | null | undefined): string {
+  const p = m?.passRate;
+  return typeof p === 'number' && Number.isFinite(p) ? `${(p * 100).toFixed(1)} %` : 'not scored';
+}
+
+/** The pass rate against the PLAN-DEFAULT bar: at or above (ok) / below (bad) / not scored (neutral — no claim). */
+export function passRateState(m: PortfolioJudgmentMetricsPayload | null | undefined): RkState {
+  const p = m?.passRate;
+  if (typeof p !== 'number' || !Number.isFinite(p))
+    return { tone: 'neutral', label: 'Not scored', hint: 'The engine sent no pass rate for this run.' };
+  return p >= PASS_RATE_TARGET
+    ? { tone: 'ok', label: 'At or above the bar' }
+    : { tone: 'bad', label: 'Below the bar' };
+}
+
+/** The share 0..100 of a pass rate for an inline bar (null = not scored: no bar). */
+export function passRatePct(m: PortfolioJudgmentMetricsPayload | null | undefined): number | null {
+  const p = m?.passRate;
+  return typeof p === 'number' && Number.isFinite(p) ? Math.max(0, Math.min(100, p * 100)) : null;
+}
+
+/** Counts over the observations the engine sent (derived from those rows only). */
+export interface ObservationCounts {
+  total: number;
+  blocking: number;
+  commissioned: number;
+  supported: number;
+  inconclusive: number;
+}
+
+export function observationCounts(
+  rows: readonly { blocksReallocation: boolean; commissionId: number | null; commissionLink?: string; supported: string | null }[],
+): ObservationCounts {
+  return {
+    total: rows.length,
+    blocking: rows.filter((r) => r.blocksReallocation).length,
+    commissioned: rows.filter((r) => r.commissionId !== null || r.commissionLink === 'withheld').length,
+    supported: rows.filter((r) => r.supported !== null && r.supported !== '').length,
+    inconclusive: rows.filter((r) => r.supported === null || r.supported === '').length,
+  };
+}
+
+/** Counts over ONE page of commissions (derived from the rows shown; the engine's total is the pager's). */
+export interface CommissionPageCounts {
+  open: number;
+  returned: number;
+  refusedOrMemory: number;
+  replays: number;
+}
+
+const OPEN_STATUSES = new Set(['Commissioned', 'Returning']);
+const REFUSED_STATUSES = new Set(['RefusedDuplicate', 'RefusedLoop', 'AnsweredFromMemory', 'Declined']);
+
+export function commissionPageCounts(rows: readonly PortfolioCommissionDto[]): CommissionPageCounts {
+  return {
+    open: rows.filter((r) => OPEN_STATUSES.has(r.status)).length,
+    returned: rows.filter((r) => r.returnComparisonId !== null).length,
+    refusedOrMemory: rows.filter((r) => REFUSED_STATUSES.has(r.status)).length,
+    replays: rows.reduce((n, r) => n + (r.replayCount > 0 ? r.replayCount : 0), 0),
+  };
+}
+
+/** The returned verdict of a list row (the list carries `returnVerdict`), or null. */
+export function returnVerdictOf(c: PortfolioCommissionDto): CommissionReturnVerdictPayload | null {
+  return obj<CommissionReturnVerdictPayload>(c.returnVerdict);
+}
+
+/** The count of blocking objection-register entries of a proposal (the number form or the list), or null (not reviewed). */
+export function blockingCount(p: PortfolioProposalDto): number | null {
+  const c = critiqueOf(p);
+  if (!c) return null;
+  if (typeof c.blocking === 'number') return c.blocking;
+  if (Array.isArray(c.blocking)) return c.blocking.length;
+  return c.reviewed ? 0 : null;
+}
+
+/** A family key ("commission-from-memory") in words ("Commission from memory"). */
+export function familyLabel(key: string): string {
+  const s = key.replace(/[-_]/g, ' ').trim();
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : key;
+}
+
+/** A known numbers key in words ("belowMinLot" → "Below min lot"); the engine key stays shown beside it. */
+export function numberLabel(key: string): string {
+  const s = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_.]/g, ' ');
+  const lower = s.toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
+/**
+ * An evidence reference the engine writes as `<kind>:<id>` → the record's route, for the kinds the console has a page
+ * for; anything else stays text (never parsed into a guessed link).
+ */
+export function evidenceRefRoute(ref: string): (string | number)[] | null {
+  const m = /^(comparison|decision|application|policy|commission|proposal|strategy|stress-run|statistic):(\d+)$/i.exec(
+    ref.trim(),
+  );
+  if (!m) return null;
+  const id = Number(m[2]);
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const PI = '/portfolio-intelligence';
+  switch (m[1].toLowerCase()) {
+    case 'comparison':
+      return [PI, 'comparisons', id];
+    case 'decision':
+      return [PI, 'decisions', id];
+    case 'application':
+      return [PI, 'applications', id];
+    case 'policy':
+      return [PI, 'policies', id];
+    case 'commission':
+      return [PI, 'commissions', id];
+    case 'proposal':
+      return [PI, 'proposals', id];
+    case 'stress-run':
+      return [PI, 'stress-runs', id];
+    case 'statistic':
+      return [PI, 'statistics', id];
+    default:
+      return ['/strategies', id];
+  }
+}

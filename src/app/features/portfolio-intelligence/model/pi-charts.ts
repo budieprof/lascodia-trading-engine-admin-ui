@@ -164,25 +164,68 @@ export function exposureChart(
   );
 }
 
-/** Overlaid paths of every alternative on one UTC time axis. */
+/**
+ * Overlaid paths of every alternative on one UTC time axis. `colors` (one per series, from `rkAssignSlots`) keeps an
+ * alternative's colour the same on every comparison chart; the legend wraps instead of paging (it never truncates a
+ * label).
+ */
 export function overlayChart(
   series: readonly OverlaySeries[],
   pick: 'equity' | 'underwater' | 'margin',
   yName: string,
+  colors: readonly (string | undefined)[] = [],
 ): EChartsOption {
   return {
     animation: false,
     tooltip: { trigger: 'axis' },
-    legend: { top: 0, type: 'scroll' },
+    legend: { top: 0, type: 'plain' },
     grid: GRID,
     xAxis: { type: 'time' },
-    yAxis: { type: 'value', name: yName, scale: true },
-    series: series.map((s) => ({
+    yAxis: { type: 'value', name: yName, scale: pick === 'equity' },
+    series: series.map((s, i) => ({
       name: s.label,
       type: 'line',
       data: s[pick],
       showSymbol: false,
       connectNulls: false,
+      ...(colors[i] ? { itemStyle: { color: colors[i] }, lineStyle: { color: colors[i] } } : {}),
+    })),
+  } as EChartsOption;
+}
+
+/**
+ * The cumulative difference of each alternative from Keep (Keep = the 0 baseline, drawn as a reference line), on one UTC
+ * time axis: near-identical equity paths that overlap on an overlay chart separate here.
+ */
+export function deltaChart(
+  series: readonly { label: string; points: readonly [string, number][] }[],
+  currency: string | null,
+  colors: readonly (string | undefined)[] = [],
+): EChartsOption {
+  return {
+    animation: false,
+    tooltip: { trigger: 'axis' },
+    legend: { top: 0, type: 'plain' },
+    grid: GRID,
+    xAxis: { type: 'time' },
+    yAxis: { type: 'value', name: currency ?? 'account currency', scale: false },
+    series: series.map((s, i) => ({
+      name: s.label,
+      type: 'line',
+      data: s.points.map((p) => [...p]),
+      showSymbol: false,
+      ...(colors[i] ? { itemStyle: { color: colors[i] }, lineStyle: { color: colors[i] } } : {}),
+      ...(i === 0
+        ? {
+            markLine: {
+              silent: true,
+              symbol: 'none',
+              label: { formatter: 'Keep', position: 'insideEndTop' },
+              lineStyle: { type: 'dashed', width: 1 },
+              data: [{ yAxis: 0 }],
+            },
+          }
+        : {}),
     })),
   } as EChartsOption;
 }

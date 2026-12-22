@@ -65,7 +65,7 @@ export interface PiStateLike {
           <span class="glyph" aria-hidden="true">◌</span>
           <div>
             <strong>Not available yet</strong>
-            {{ state()?.message }}
+            {{ unavailableText() ?? state()?.message }}
           </div>
         </div>
       }
@@ -99,6 +99,11 @@ export class PiStateComponent {
   readonly loadingLabel = input('Loading…');
   readonly emptyText = input<string | null>(null);
   readonly unavailableTestId = input<string | null>(null);
+  /**
+   * The page's own "not served yet" sentence. `piFailure` always carries the PI-2 comparisons wording, which is wrong on
+   * every other page — give the page's words here (default: the state's message).
+   */
+  readonly unavailableText = input<string | null>(null);
   /** The permission key a refusal names (noPermission / forbidden). */
   readonly permission = input<string | null>(null);
   readonly why = input<string | null>(null);

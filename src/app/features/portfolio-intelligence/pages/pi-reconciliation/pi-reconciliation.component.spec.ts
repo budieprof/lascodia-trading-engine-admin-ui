@@ -34,6 +34,14 @@ describe('PiReconciliationPageComponent (FR-P04)', () => {
     expect(s.q('pi-rec-months-table')!.textContent).toContain('outside');
     // Trade nets carry the report's currency.
     expect(s.q('pi-rec-trade-net-501')!.textContent).toMatch(/USD/);
+    // Every trade links to its position, order and signal (brief D6); the trades are no longer hidden in a <details>.
+    expect(s.q('pi-rec-position-501')!.getAttribute('href')).toBe('/positions/501');
+    const trades = s.q('pi-rec-trades-table')!;
+    expect(trades.querySelector('a[href="/orders/77"]')).not.toBeNull();
+    expect(trades.querySelector('a[href="/trade-signals/900"]')).not.toBeNull();
+    // Months are UTC calendar months, said in the header; amounts name the currency.
+    expect(s.q('pi-rec-months-table')!.textContent).toContain('Month (UTC)');
+    expect(s.q('pi-rec-months-table')!.textContent).toContain('(USD)');
   });
 
   it('“Compute now” asks for a fresh, read-only report over the window', async () => {

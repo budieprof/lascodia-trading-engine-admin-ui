@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { RkMiniChartComponent } from '@shared/components/research-kit';
+
 import { PiComparisonPageComponent } from './pi-comparison.component';
 import { PiAlternativesComponent } from '../../components/pi-alternatives/pi-alternatives.component';
 import {
@@ -26,6 +28,7 @@ describe('PiComparisonPageComponent (PI-2 comparison detail)', () => {
   const open = (query: Record<string, string> = {}, extra = {}) =>
     setupPiAsync(PiComparisonPageComponent, { params: { id: '91' }, query, ...extra }, [
       PiAlternativesComponent,
+      RkMiniChartComponent,
     ]);
 
   it('shows the decision, frozen start, cost model, freshness, unreconstructable items and the alternatives', async () => {
@@ -39,6 +42,43 @@ describe('PiComparisonPageComponent (PI-2 comparison detail)', () => {
     expect(s.q('pi-cmp-cost')!.textContent).not.toContain("not the account's own");
     expect(s.q('pi-cmp-unreconstructable')!.textContent).toContain('outcome not observable');
     expect(s.q('pi-alt-table')).not.toBeNull();
+  });
+
+  it('leads with the verdict: title, disposition chip, KPI strip with the currency, provenance in the rail', async () => {
+    s = await open();
+    s.http.expectOne(GET).flush(ok(piComparison()));
+    await s.render();
+    expect(s.q('pi-cmp-title')!.textContent).toContain('What did Strategy #3 add?');
+    expect(s.q('pi-cmp-disposition')!.textContent).toContain('Decision: Keep');
+    // the verdict section comes before the views and the provenance
+    const page = s.q('pi-cmp-page')!;
+    const verdict = s.q('pi-cmp-verdict')!;
+    const facts = s.q('pi-cmp-facts-list')!;
+    expect(verdict.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(page.querySelector('aside')!.contains(facts)).toBe(true);
+    // best Δ vs Keep: Reduce −1,300 and Fund C −800 → Fund C, in USD
+    expect(s.q('pi-cmp-kpi-best')!.textContent).toContain('-800.00');
+    expect(page.textContent).toContain('Fund C, C first');
+    expect(page.textContent).toContain('USD');
+    // related records are links
+    const related = s.q('pi-cmp-related')!;
+    expect(related.textContent).toContain('Subject: Strategy #3');
+    expect(related.querySelector('a[href*="stress-runs"]')).not.toBeNull();
+    expect(s.q('pi-cmp-hints')!.querySelectorAll('li').length).toBeLessThanOrEqual(3);
+  });
+
+  it('every view is deep-linkable, evidence included, and the tabs are a real tablist', async () => {
+    s = await open({ view: 'evidence' });
+    s.http.expectOne(GET).flush(ok(p2Comparison()));
+    await s.render();
+    expect(s.q('pi-cmp-view-evidence')!.getAttribute('aria-selected')).toBe('true');
+    expect(s.q('pi-cmp-view-evidence')!.getAttribute('role')).toBe('tab');
+    expect(s.q('pi-p2-bridges')).not.toBeNull();
+    // arrow keys move between the views
+    const list = s.el.querySelector('[role="tablist"]') as HTMLElement;
+    list.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await s.render();
+    expect(s.q('pi-cmp-view-alternatives')!.getAttribute('aria-selected')).toBe('true');
   });
 
   it('labels a cost model that is not the account’s', async () => {
@@ -70,7 +110,7 @@ describe('PiComparisonPageComponent (PI-2 comparison detail)', () => {
     s.http.expectOne(`${GET}/attribution`).flush(ok([piAttribution()]));
     await s.render();
     expect(s.q('pi-attr-table')).not.toBeNull();
-    expect(s.q('pi-cmp-view-attribution')!.getAttribute('aria-pressed')).toBe('true');
+    expect(s.q('pi-cmp-view-attribution')!.getAttribute('aria-selected')).toBe('true');
   });
 
   it('a running comparison says so; a push for it reloads', async () => {
@@ -132,9 +172,11 @@ describe('PiComparisonPageComponent (PI-2 comparison detail)', () => {
     teardown(s);
     s = await setupPiAsync(PiComparisonPageComponent, { params: { id: 'x' } }, [
       PiAlternativesComponent,
+      RkMiniChartComponent,
     ]);
     await s.render();
-    expect(s.q('pi-cmp-invalid')).not.toBeNull();
+    expect(s.q('pi-cmp-invalid')!.textContent).toContain('Hidden from you or does not exist');
+    expect(s.q('pi-cmp-invalid')!.textContent).toContain('is not a comparison id');
   });
 
   it('roadmap P2: a comparison deferred for want of evidence names the smallest next observation; InsufficientEvidence is its own verdict', async () => {

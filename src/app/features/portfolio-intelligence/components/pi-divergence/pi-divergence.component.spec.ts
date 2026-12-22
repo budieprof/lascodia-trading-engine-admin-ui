@@ -220,4 +220,37 @@ describe('PiDivergenceComponent (first-divergence inspector, FR-P07)', () => {
     await s.render();
     expect(s.q('pi-div-export-error')!.textContent).toContain('hidden from you or does not exist');
   });
+
+  it('"caused by #n" jumps to the row on this page; a strategy is a link; the fill basis is visible text', async () => {
+    s = setup();
+    s.http
+      .expectOne((r) => r.url.startsWith(DIV + '?') && r.url.includes('firstOnly='))
+      .flush(ok(paged([])));
+    s.http
+      .expectOne((r) => r.url.startsWith(DIV + '?') && !r.url.includes('firstOnly='))
+      .flush(
+        ok(
+          paged([
+            piDivergence(),
+            piDivergence({
+              id: 602,
+              sequence: 2,
+              isFirst: false,
+              causeSequence: 1,
+              strategyId: 7,
+              alternativeFillBasis: 'resized by the cap',
+            }),
+            piDivergence({ id: 603, sequence: 3, isFirst: false, causeSequence: 9 }),
+          ]),
+        ),
+      );
+    await s.render();
+    const jump = s.q('pi-div-cause-2')!.querySelector('button') as HTMLButtonElement;
+    expect(jump.textContent).toContain('#1');
+    jump.click();
+    expect(document.activeElement?.id).toBe('pi-div-seq-1');
+    expect(s.q('pi-div-cause-3')!.textContent).toContain('another page');
+    expect(s.q('pi-div-table')!.querySelector('a[href="/strategies/7"]')).not.toBeNull();
+    expect(s.q('pi-div-fill-2')!.textContent).toContain('resized by the cap');
+  });
 });

@@ -85,8 +85,8 @@ import type { PolicyDiffDto, PolicyInvalidation } from '../../types/pi-author.ty
     }
 
     @if (d.diff.nodes.length) {
-      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Node changes">
-        <table class="tbl" data-testid="pi-diff-nodes">
+      <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Node changes table">
+        <table class="rk-table" data-testid="pi-diff-nodes">
           <caption class="sr-only">
             Changed nodes by stable id
           </caption>

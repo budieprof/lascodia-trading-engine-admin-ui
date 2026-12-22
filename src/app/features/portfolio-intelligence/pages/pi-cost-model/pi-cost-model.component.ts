@@ -10,7 +10,17 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
+import {
+  RkChipComponent,
+  RkFactGridComponent,
+  RkKpiStripComponent,
+  RkSectionComponent,
+  num,
+  shortSha,
+  spaced,
+  type RkFact,
+  type RkKpi,
+} from '@shared/components/research-kit';
 import {
   LOADING,
   envelopeState,
@@ -18,6 +28,7 @@ import {
   type PanelState,
 } from '@features/research-studio/model/panel-state';
 
+import { PiStateComponent } from '../../components/pi-state/pi-state.component';
 import { costMismatchCount, memberMismatch, utc } from '../../model/pi-logic';
 import { PiAccountContext } from '../../services/pi-account-context';
 import { PiActivityService } from '../../services/pi-activity.service';
@@ -34,113 +45,134 @@ import type { AccountCostModelView } from '../../types/pi.types';
   selector: 'app-pi-cost-model',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PanelStateComponent, RefreshButtonComponent],
+  imports: [
+    RouterLink,
+    RefreshButtonComponent,
+    PiStateComponent,
+    RkChipComponent,
+    RkFactGridComponent,
+    RkKpiStripComponent,
+    RkSectionComponent,
+  ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
+  styles: [
+    `
+      .sub {
+        display: block;
+        font-size: 11.5px;
+        color: var(--text-secondary);
+      }
+      .key {
+        overflow-wrap: anywhere;
+      }
+      .what {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+      }
+    `,
+  ],
   template: `
-    <section class="panel" aria-labelledby="pi-cm-title">
-      <div class="panel__head">
-        <h2 id="pi-cm-title">Per-account cost model</h2>
-        <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-      </div>
-      <app-rs-panel-state
-        [state]="state()"
-        emptyText="No member is bound to this account."
-        (retry)="load()"
-      />
-      @if (view(); as v) {
-        <dl class="kv" data-testid="pi-cm-summary">
-          <dt>Swap policy</dt>
-          <dd>{{ v.accountSwapPolicy }}</dd>
-          <dt>Stamp version</dt>
-          <dd>v{{ v.stampVersion }}</dd>
-          <dt>Digest</dt>
-          <dd>
-            <code>{{ v.digest }}</code>
-          </dd>
-          <dt>Resolved</dt>
-          <dd>{{ utc(v.resolvedAtUtc) }}</dd>
-          <dt>Evidence</dt>
-          <dd data-testid="pi-cm-mismatches" [class.warn]="mismatches() > 0">
+    <rk-section
+      title="Per-account cost model"
+      [level]="3"
+      hint="Which costs a replay on THIS account must use — this account as the swap venue, its swap policy, its commission and TCA maturity — and whether each member's backtest evidence was priced on the same key. Evidence on another key is labelled and cannot back a P3 decision."
+      testId="pi-cm-section"
+    >
+      <app-refresh-button rkToolbar [refreshing]="loading()" (refresh)="load()" />
+      <div class="pi-stack">
+        <app-pi-state
+          [state]="state()"
+          shape="table"
+          [count]="3"
+          loadingLabel="Loading the cost model…"
+          emptyText="No member is bound to this account — the cost model lists one row per bound member and symbol."
+          (retry)="load()"
+        />
+        @if (view(); as v) {
+          <rk-kpi-strip
+            [kpis]="kpis()"
+            label="Cost model"
+            [asOf]="v.resolvedAtUtc"
+            [source]="'resolved by the engine · CostModelStamp v' + v.stampVersion"
+          />
+          <div data-testid="pi-cm-summary">
+            <rk-fact-grid [facts]="facts()" [columns]="4" />
+          </div>
+          <p class="what" data-testid="pi-cm-mismatches" [class.warn]="mismatches() > 0">
             {{
               mismatches() === 0
                 ? 'Every member’s evidence carries the account’s key.'
                 : mismatches() + ' member(s) whose evidence is on another key (labelled below).'
             }}
-          </dd>
-        </dl>
-        @if (v.members.length) {
-          <div
-            class="tbl-wrap"
-            tabindex="0"
-            role="region"
-            aria-label="Table — scrolls sideways when narrow"
-          >
-            <table class="tbl" data-testid="pi-cm-members">
-              <thead>
-                <tr>
-                  <th scope="col">Member</th>
-                  <th scope="col">Account key</th>
-                  <th scope="col">Whose swap</th>
-                  <th scope="col">Commission</th>
-                  <th scope="col">TCA</th>
-                  <th scope="col">Evidence key</th>
-                  <th scope="col">Label</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (m of v.members; track $index) {
-                  <tr [attr.data-testid]="'pi-cm-row-' + (m.strategyId ?? 'none') + '-' + m.symbol">
-                    <td>
-                      @if (m.strategyId) {
-                        <a [routerLink]="['/strategies', m.strategyId]"
-                          >Strategy #{{ m.strategyId }}</a
-                        >
-                      } @else {
-                        —
-                      }
-                      · {{ m.symbol }}
-                    </td>
-                    <td>
-                      <code>{{ m.costModelKey }}</code><br /><span class="muted small">{{
-                        m.description
-                      }}</span>
-                    </td>
-                    <td>
-                      <code>{{ m.swapSource }}</code>
-                    </td>
-                    <td>{{ m.commission ?? '—' }}</td>
-                    <td>
-                      {{
-                        m.tcaPriced === null
-                          ? 'unknown'
-                          : m.tcaPriced
-                            ? 'TCA-priced'
-                            : 'not TCA-priced'
-                      }}
-                    </td>
-                    <td>
-                      @if (m.evidenceKey) {
-                        <code>{{ m.evidenceKey }}</code>
-                      } @else {
-                        <span class="muted">none</span>
-                      }
-                    </td>
-                    <td>
-                      @if (label(m); as l) {
-                        <span class="pill tone-warn">Mismatch</span>
-                        <span class="small"> {{ l }}</span>
-                      } @else {
-                        <span class="pill tone-ok">Matches evidence</span>
-                      }
-                    </td>
+          </p>
+          @if (v.members.length) {
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Member cost models table">
+              <table class="rk-table" data-testid="pi-cm-members">
+                <caption class="sr-only">
+                  Cost model per bound member and symbol
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Member</th>
+                    <th scope="col">Evidence</th>
+                    <th scope="col">Account key</th>
+                    <th scope="col">Whose swap</th>
+                    <th scope="col">Commission</th>
+                    <th scope="col">TCA</th>
+                    <th scope="col">Evidence key</th>
                   </tr>
-                }
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  @for (m of v.members; track $index) {
+                    <tr [attr.data-testid]="'pi-cm-row-' + (m.strategyId ?? 'none') + '-' + m.symbol">
+                      <td>
+                        @if (m.strategyId) {
+                          <a [routerLink]="['/strategies', m.strategyId]">Strategy #{{ m.strategyId }}</a>
+                        } @else {
+                          —
+                        }
+                        · {{ m.symbol }}
+                      </td>
+                      <td>
+                        @if (label(m); as l) {
+                          <rk-chip tone="warn" label="Mismatch" size="sm" [hint]="l" />
+                          <span class="sub">{{ l }}</span>
+                        } @else {
+                          <rk-chip tone="ok" label="Matches evidence" size="sm" />
+                        }
+                      </td>
+                      <td class="key">
+                        <code>{{ m.costModelKey }}</code>
+                        <span class="sub">{{ m.description }}</span>
+                      </td>
+                      <td><code>{{ m.swapSource }}</code></td>
+                      <td [attr.title]="m.commission ?? null">{{ commissionText(m.commission) }}</td>
+                      <td>
+                        {{
+                          m.tcaPriced === null
+                            ? 'unknown'
+                            : m.tcaPriced
+                              ? 'TCA-priced'
+                              : 'not TCA-priced'
+                        }}
+                      </td>
+                      <td class="key">
+                        @if (m.evidenceKey) {
+                          <code>{{ m.evidenceKey }}</code>
+                        } @else {
+                          <span class="muted">none</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
         }
-      }
-    </section>
+      </div>
+    </rk-section>
   `,
 })
 export class PiCostModelPageComponent implements OnInit {
@@ -158,6 +190,55 @@ export class PiCostModelPageComponent implements OnInit {
     return s.status === 'ready' || s.status === 'empty' ? s.data : null;
   });
   readonly mismatches = computed(() => costMismatchCount(this.view()));
+
+  readonly kpis = computed<RkKpi[]>(() => {
+    const v = this.view();
+    if (!v) return [];
+    const n = v.members.length;
+    const bad = this.mismatches();
+    const strategies = new Set(v.members.map((m) => m.strategyId).filter((x) => x !== null)).size;
+    return [
+      { label: 'Members', value: num(n), unit: 'rows', caption: `${num(strategies)} strategies × their symbols` },
+      {
+        label: 'On the account’s key',
+        value: num(n - bad),
+        unit: `of ${num(n)}`,
+        caption: 'evidence priced on this account’s costs',
+      },
+      {
+        label: 'Mismatched',
+        value: num(bad),
+        unit: `of ${num(n)}`,
+        caption: bad ? 'cannot back a P3 decision' : 'none',
+        tone: bad > 0 ? 'warn' : undefined,
+      },
+      {
+        label: 'TCA-priced',
+        value: num(v.members.filter((m) => m.tcaPriced === true).length),
+        unit: `of ${num(n)}`,
+        caption: `${v.members.filter((m) => m.tcaPriced === null).length} unknown`,
+      },
+    ];
+  });
+
+  readonly facts = computed<RkFact[]>(() => {
+    const v = this.view();
+    if (!v) return [];
+    return [
+      { label: 'Swap policy', value: v.accountSwapPolicy },
+      { label: 'Stamp version', value: `v${v.stampVersion}`, hint: 'CostModelStamp version' },
+      { label: 'Digest', value: shortSha(v.digest), mono: true, hint: v.digest },
+      { label: 'Resolved', value: utc(v.resolvedAtUtc) },
+    ];
+  });
+
+  /** `PerLotRoundTrip:7` → "7 · per lot round trip" (the engine's code stays in the cell's title). */
+  commissionText(c: string | null): string {
+    if (!c) return 'not sent';
+    const i = c.lastIndexOf(':');
+    if (i <= 0) return spaced(c);
+    return `${c.slice(i + 1)} · ${spaced(c.slice(0, i)).toLowerCase()}`;
+  }
 
   ngOnInit(): void {
     this.load();

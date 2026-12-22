@@ -76,6 +76,40 @@ describe('PiOpportunitiesPageComponent (§5.3 opportunity stream explorer)', () 
     expect(s.q('pi-op-page')!.textContent).toContain('51–100 of 120');
   });
 
+  it('links each record to its signal and order; the strategy filter is a picker of the window\'s strategies', async () => {
+    s = setupPi(PiOpportunitiesPageComponent);
+    s.http
+      .expectOne(isOps)
+      .flush(
+        ok(
+          piOpportunities({
+            records: [
+              piOpportunity({ id: 1, strategyId: 1208, tradeSignalId: 900, orderId: 77 }),
+              piOpportunity({ id: 2, strategyId: 1300, tradeSignalId: null, orderId: null }),
+            ],
+          }),
+        ),
+      );
+    await s.render();
+    expect(s.q('pi-op-signal-1')!.getAttribute('href')).toBe('/trade-signals/900');
+    expect(s.q('pi-op-order-1')!.getAttribute('href')).toBe('/orders/77');
+    expect(s.q('pi-op-signal-2')).toBeNull();
+    const pick = s.q('pi-op-strategy') as HTMLSelectElement;
+    expect([...pick.options].map((o) => o.value)).toEqual(['', '1208', '1300']);
+  });
+
+  it('reads its filters from the URL (a shared link, Back) and sends the stage to the engine', async () => {
+    s = setupPi(PiOpportunitiesPageComponent, {
+      query: { stage: 'Blocked', from: '2026-12-01', to: '2026-12-15', symbol: 'gbp' },
+    });
+    const req = s.http.expectOne(isOps);
+    expect(req.request.urlWithParams).toContain('stage=Blocked');
+    expect(req.request.urlWithParams).toContain('2026-12-01');
+    req.flush(ok(piOpportunities()));
+    await s.render();
+    expect((s.q('pi-op-symbol') as HTMLInputElement).value).toBe('gbp');
+  });
+
   it('forbidden is its own state', async () => {
     s = setupPi(PiOpportunitiesPageComponent);
     s.http.expectOne(isOps).flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });

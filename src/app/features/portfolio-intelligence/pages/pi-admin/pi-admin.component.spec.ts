@@ -167,6 +167,11 @@ describe('PiAdminPageComponent (portfolio.admin: status and kill switch)', () =>
     expect(s!.q('pi-admin-global-paused')!.textContent).toContain('PAUSED for every organisation');
     expect(s!.q('pi-admin-global-note')!.textContent).toContain('stays stopped');
     expect(s!.q('pi-admin-global-toggle')).toBeNull();
+    // who and when of the platform-wide pause (brief A3), and the effective state in the title chip
+    const kill = s!.q('pi-admin-kill')!.textContent!;
+    expect(kill).toContain('person:1');
+    expect(kill).toContain('2026-12-22 09:00 UTC');
+    expect(s!.el.querySelector('.status')!.textContent).toContain('Paused platform-wide');
     teardown(s);
     s = null;
     // the same without `pause` (older payload): derived as paused OR globalPaused

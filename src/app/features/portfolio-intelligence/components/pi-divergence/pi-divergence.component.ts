@@ -62,6 +62,7 @@ const EXPORT_PAGE = 200;
         <label>
           Alternative
           <select
+            class="input"
             name="alt"
             [ngModel]="alternativeId()"
             (ngModelChange)="pickAlternative(+$event)"
@@ -243,6 +244,7 @@ const EXPORT_PAGE = 200;
         <label>
           Kind
           <select
+            class="input"
             name="kind"
             [ngModel]="kind()"
             (ngModelChange)="pickKind($event)"
@@ -326,8 +328,9 @@ const EXPORT_PAGE = 200;
                   <th scope="col">At (UTC)</th>
                   <th scope="col">Kind</th>
                   <th scope="col">Opportunity</th>
+                  <th scope="col">Strategy</th>
                   <th scope="col">Binding constraint</th>
-                  <th scope="col">Effect</th>
+                  <th scope="col" class="num">Effect ({{ currency() || 'account currency' }})</th>
                   <th scope="col">Fill (baseline · alternative)</th>
                   <th scope="col">Caused by</th>
                   <th scope="col">Label</th>
@@ -335,7 +338,7 @@ const EXPORT_PAGE = 200;
               </thead>
               <tbody>
                 @for (r of page.data; track r.id) {
-                  <tr>
+                  <tr [id]="'pi-div-seq-' + r.sequence" tabindex="-1">
                     <td>{{ r.sequence }}</td>
                     <td>{{ utc(r.atUtc) }}</td>
                     <td>
@@ -347,16 +350,43 @@ const EXPORT_PAGE = 200;
                     <td>
                       <code>{{ r.opportunityId ?? '—' }}</code>
                     </td>
+                    <td>
+                      @if (r.strategyId) {
+                        <a [routerLink]="['/strategies', r.strategyId]">#{{ r.strategyId }}</a>
+                      } @else {
+                        —
+                      }
+                    </td>
                     <td>{{ r.bindingConstraint ?? '—' }}</td>
-                    <td>{{ signedMoney(r.netEffect, currency()) }}</td>
+                    <td class="num">{{ signedMoney(r.netEffect, currency()) }}</td>
                     <td
                       class="small"
                       [attr.data-testid]="'pi-div-fill-' + r.sequence"
                       [attr.title]="r.alternativeFillBasis ?? null"
                     >
                       {{ fill(r.baselineFill) }} · {{ fill(r.alternativeFill) }}
+                      @if (r.alternativeFillBasis) {
+                        <div class="muted">{{ r.alternativeFillBasis }}</div>
+                      }
                     </td>
-                    <td>{{ r.causeSequence ? '#' + r.causeSequence : '—' }}</td>
+                    <td [attr.data-testid]="'pi-div-cause-' + r.sequence">
+                      @if (r.causeSequence) {
+                        @if (onPage(r.causeSequence)) {
+                          <button
+                            type="button"
+                            class="link-btn"
+                            (click)="jumpTo(r.causeSequence)"
+                            [attr.aria-label]="'#' + r.causeSequence + ' — go to the divergence that caused this one'"
+                          >
+                            #{{ r.causeSequence }}
+                          </button>
+                        } @else {
+                          #{{ r.causeSequence }} <span class="muted">(another page)</span>
+                        }
+                      } @else {
+                        —
+                      }
+                    </td>
                     <td class="small clip">{{ r.label ?? '' }}</td>
                   </tr>
                 }
@@ -567,6 +597,20 @@ export class PiDivergenceComponent implements OnInit {
           ),
         error: (e) => this.all.set(failureState(e, 'Could not load the divergences.')),
       });
+  }
+
+  /** Whether the divergence a row was caused by is on the page shown (then "caused by #n" is a jump to it). */
+  onPage(seq: number): boolean {
+    return (this.all().data?.data ?? []).some((r) => r.sequence === seq);
+  }
+
+  /** Moves focus (and the view) to the row of divergence #seq on this page. */
+  jumpTo(seq: number): void {
+    if (typeof document === 'undefined') return;
+    const row = document.getElementById('pi-div-seq-' + seq);
+    if (!row) return;
+    row.scrollIntoView?.({ block: 'center' });
+    row.focus();
   }
 
   kindLabel(k: string): string {

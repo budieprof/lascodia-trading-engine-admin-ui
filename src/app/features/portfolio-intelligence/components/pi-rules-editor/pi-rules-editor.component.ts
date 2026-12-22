@@ -21,6 +21,7 @@ import {
   TRAILING_BASES,
   TRAILING_MODES,
   draftOf,
+  knownZones,
   linesOf,
   rulesBody,
   rulesDiff,
@@ -29,6 +30,8 @@ import {
 } from '../../model/pi-rules';
 import { PiApiService } from '../../services/pi-api.service';
 import type { AccountRuleSetView, AccountRulesDocument, DayOfWeekName } from '../../types/pi.types';
+
+let zoneListSeq = 0;
 
 export interface RulesNotice {
   tone: 'ok' | 'warn' | 'bad';
@@ -66,6 +69,11 @@ export interface RulesNotice {
           An empty field is <strong>not declared</strong> (never "no limit"): a compliance claim on
           it stays incomplete.
         </p>
+        <datalist [id]="zoneListId">
+          @for (z of zones; track z) {
+            <option [value]="z"></option>
+          }
+        </datalist>
         <div class="row">
           <label class="col">
             Clock zone
@@ -73,17 +81,20 @@ export interface RulesNotice {
               class="input"
               name="clock"
               maxlength="64"
+              autocomplete="off"
+              [attr.list]="zoneListId"
               [ngModel]="d.clockZoneId"
               (ngModelChange)="set({ clockZoneId: $event })"
               data-testid="pi-rules-f-clock"
             />
           </label>
           <label class="col">
-            Day resets at (HH:mm)
+            Day resets at (HH:mm, 24 h)
             <input
               class="input"
               name="resetAt"
               inputmode="numeric"
+              placeholder="17:00"
               [ngModel]="d.rules.dailyReset.localTime"
               (ngModelChange)="
                 rule({ dailyReset: { localTime: $event, zoneId: d.rules.dailyReset.zoneId } })
@@ -97,6 +108,8 @@ export interface RulesNotice {
               class="input"
               name="resetZone"
               maxlength="64"
+              autocomplete="off"
+              [attr.list]="zoneListId"
               [ngModel]="d.rules.dailyReset.zoneId"
               (ngModelChange)="
                 rule({ dailyReset: { localTime: d.rules.dailyReset.localTime, zoneId: $event } })
@@ -363,6 +376,9 @@ export interface RulesNotice {
 })
 export class PiRulesEditorComponent {
   private readonly api = inject(PiApiService);
+  /** The zone picker's options (the browser's IANA list) and its datalist id. */
+  readonly zones = knownZones();
+  readonly zoneListId = `pi-rules-zones-${zoneListSeq++}`;
 
   readonly accountId = input.required<number>();
   readonly current = input.required<AccountRuleSetView>();

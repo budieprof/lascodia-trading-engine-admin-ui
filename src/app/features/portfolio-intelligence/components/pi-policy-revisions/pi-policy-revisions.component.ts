@@ -19,7 +19,9 @@ import {
   type PanelState,
 } from '@features/research-studio/model/panel-state';
 
-import { STAGE_LABEL } from '../../model/pi-author';
+import { RkChipComponent } from '@shared/components/research-kit';
+
+import { STAGE_LABEL, policyStatusState, principalText } from '../../model/pi-author';
 import { utc } from '../../model/pi-logic';
 import { PiAuthorApiService } from '../../services/pi-author-api.service';
 import type { PolicyDiffDto, PortfolioPolicyRevisionDto } from '../../types/pi-author.types';
@@ -34,12 +36,12 @@ import { PiPolicyDiffComponent } from '../pi-policy-diff/pi-policy-diff.componen
   selector: 'app-pi-policy-revisions',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, PanelStateComponent, PiPolicyDiffComponent],
+  imports: [FormsModule, RouterLink, PanelStateComponent, PiPolicyDiffComponent, RkChipComponent],
   template: `
     <app-rs-panel-state [state]="state()" (retry)="reload()" emptyText="No revision yet." />
     @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Revisions">
-        <table class="tbl" data-testid="pi-rev-table">
+      <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Revisions table">
+        <table class="rk-table" data-testid="pi-rev-table">
           <caption class="sr-only">
             Revisions of policy #{{
               policyId()
@@ -65,14 +67,21 @@ import { PiPolicyDiffComponent } from '../pi-policy-diff/pi-policy-diff.componen
                     <span class="muted small">(from v{{ r.parentVersion }})</span>
                   }
                   <div class="small muted">
-                    <code>{{ r.hash.slice(0, 12) }}</code> · {{ r.statusAtSave }}
+                    <code [attr.title]="r.hash">{{ r.hash.slice(0, 12) }}</code>
+                    <rk-chip [state]="statusState(r.statusAtSave)" size="sm" />
                   </div>
                 </td>
                 <td>{{ utc(r.createdAtUtc) }}</td>
-                <td>
-                  <code class="small">{{ r.author }}</code>
+                <td [attr.title]="r.author" [attr.data-testid]="'pi-rev-author-' + r.version">
+                  {{ who(r.author) }}
                 </td>
-                <td class="small">{{ stages(r.changedStages) }}</td>
+                <td class="small">
+                  @for (st of r.changedStages; track st) {
+                    <rk-chip kind="fact" [label]="stageLabel(st)" size="sm" />
+                  } @empty {
+                    none
+                  }
+                </td>
                 <td class="small">
                   @for (c of r.invalidated ?? []; track c.comparisonId) {
                     <a [routerLink]="['/portfolio-intelligence/comparisons', c.comparisonId]"
@@ -194,6 +203,12 @@ export class PiPolicyRevisionsComponent implements OnChanges {
       next: (r) => this.diffState.set(envelopeState(r, 'The engine refused the diff.')),
       error: (e) => this.diffState.set(failureState(e, 'Could not load the diff.')),
     });
+  }
+
+  readonly statusState = policyStatusState;
+  readonly who = principalText;
+  stageLabel(x: string): string {
+    return STAGE_LABEL[x] ?? x;
   }
 
   stages(s: readonly string[]): string {
