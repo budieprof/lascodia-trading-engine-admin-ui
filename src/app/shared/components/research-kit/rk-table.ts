@@ -56,8 +56,9 @@ export function rkNumberCol<T>(c: ColBase<T> & { unit?: string; digits?: number 
   return {
     ...base({ ...c, header: c.unit ? `${c.header} (${c.unit})` : c.header }),
     type: 'rightAligned',
-    cellClass: 'rk-num',
-    headerClass: 'rk-num-head',
+    // An explicit cellClass replaces the type's, so the right-aligned classes are restated here.
+    cellClass: ['ag-right-aligned-cell', 'rk-num'],
+    headerClass: ['ag-right-aligned-header', 'rk-num-head'],
     width: c.width ?? 96,
     valueFormatter: (p) =>
       typeof p.value === 'number' ? num(p.value, c.digits) : p.value == null ? NOT_SENT : String(p.value),
