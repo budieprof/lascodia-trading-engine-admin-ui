@@ -9,8 +9,17 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
+import { RouterLink } from '@angular/router';
+
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
+import {
+  RkChipComponent,
+  RkKpiStripComponent,
+  RkSectionComponent,
+  money as rkMoney,
+  num,
+  type RkKpi,
+} from '@shared/components/research-kit';
 import {
   LOADING,
   envelopeState,
@@ -28,6 +37,8 @@ import {
   type GroupView,
 } from '../../model/pi-author';
 import { dateInputToIso, money, utc, utcDate } from '../../model/pi-logic';
+import { PiStateComponent } from '../../components/pi-state/pi-state.component';
+import { strategyIdOfKey, tradingRoute } from '../../model/pi-routes';
 import { PiAccountContext } from '../../services/pi-account-context';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiAuthorApiService } from '../../services/pi-author-api.service';
@@ -45,254 +56,284 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
   selector: 'app-pi-dependencies',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, PanelStateComponent, RefreshButtonComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    RefreshButtonComponent,
+    RkChipComponent,
+    RkKpiStripComponent,
+    RkSectionComponent,
+    PiStateComponent,
+  ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
   styles: [
     `
       .group {
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 8px 10px;
-        margin: 8px 0;
+        border-top: 1px solid var(--rk-hairline);
+        padding: 8px 0;
+      }
+      .group:first-of-type {
+        border-top: 0;
+        padding-top: 0;
+      }
+      .group__head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        margin: 0 0 4px;
+      }
+      .members {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        align-items: center;
+        margin: 0 0 4px;
+        font-size: 12.5px;
       }
       .split {
-        border-left: 4px solid var(--accent, #2563eb);
+        border-left: 3px solid var(--accent, #2563eb);
         padding: 4px 8px;
-        margin: 6px 0;
+        margin: 4px 0;
+      }
+      .empty-kind {
+        margin: 0;
+        padding: 6px 12px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        border: 1px dashed var(--rk-hairline-strong, var(--border));
+        border-radius: var(--rk-radius, 10px);
+      }
+      .ev summary {
+        cursor: pointer;
+        font-size: 12.5px;
+      }
+      .origin {
+        margin: 0;
+        font-size: 12.5px;
       }
     `,
   ],
   template: `
-    <div class="panel__head">
-      <h3>Dependencies</h3>
-      <app-refresh-button [refreshing]="loading()" (refresh)="load(fresh())" />
-    </div>
-    <p class="small muted" role="note">
-      Groups come from evidence with denominators: lineage, overlapping decisions, shared
-      currencies, sessions, venue, feed, joint losing days and daily correlation. Feed outages and
-      execution delays are never called economic risk. Unknown lineage never counts as different.
-    </p>
-
-    <form class="filters" (ngSubmit)="discover()" aria-label="Discover dependencies now">
-      <label>
-        From (UTC date)
-        <input class="input" type="date" name="from" [(ngModel)]="from" data-testid="pi-dep-from" />
-      </label>
-      <label>
-        To (UTC date)
-        <input class="input" type="date" name="to" [(ngModel)]="to" data-testid="pi-dep-to" />
-      </label>
-      <button type="submit" class="btn btn-sm" data-testid="pi-dep-discover">
-        Discover now (read-only)
-      </button>
-      @if (fresh()) {
-        <button type="button" class="btn btn-sm" (click)="load(false)" data-testid="pi-dep-stored">
-          Show stored groups
-        </button>
-      }
-    </form>
-
-    <app-rs-panel-state [state]="panel()" (retry)="load(fresh())" />
-
-    @if (data(); as d) {
-      <p class="small" data-testid="pi-dep-origin">
-        @if (d.report) {
-          Computed now, not stored ({{ d.report.engineVersion }}) —
-          {{ utc(d.report.windowFromUtc) }} → {{ utc(d.report.windowToUtc) }}.
-          @if (d.report.averageCorrelation !== null) {
-            Average pairwise daily correlation {{ d.report.averageCorrelation.toFixed(2) }}.
-          }
-        } @else if (d.stored) {
-          Stored by the dependency worker, computed {{ utc(d.computedAtUtc) }}.
-        } @else {
-          No groups are stored for this account yet — the dependency worker computes them on its
-          own; “Discover now” shows a read-only result.
+    <rk-section
+      title="Dependencies"
+      [level]="3"
+      hint="Strategies that lose together, and why — from evidence with denominators. Feed outages and execution delays are never called economic risk; unknown lineage never counts as different. Built by the dependency worker; nothing here waits for you."
+      testId="pi-dependencies"
+    >
+      <form rkToolbar class="pi-toolbar" (ngSubmit)="discover()" aria-label="Discover dependencies now">
+        <label>
+          From (UTC date)
+          <input class="input" type="date" name="from" [(ngModel)]="from" data-testid="pi-dep-from" />
+        </label>
+        <label>
+          To (UTC date)
+          <input class="input" type="date" name="to" [(ngModel)]="to" data-testid="pi-dep-to" />
+        </label>
+        <button type="submit" class="btn btn-sm" data-testid="pi-dep-discover">Discover now (read-only)</button>
+        @if (fresh()) {
+          <button type="button" class="btn btn-sm" (click)="load(false)" data-testid="pi-dep-stored">
+            Show stored groups
+          </button>
         }
-      </p>
-      @if (d.report?.notes?.length) {
-        <ul class="small" data-testid="pi-dep-notes">
-          @for (n of d.report!.notes; track $index) {
-            <li>{{ n }}</li>
-          }
-        </ul>
-      }
+        <app-refresh-button [refreshing]="loading()" (refresh)="load(fresh())" />
+      </form>
 
-      @for (kind of kinds; track kind) {
-        @let list = byKind()[kind];
-        <section
-          class="panel"
-          [attr.aria-labelledby]="'pi-dep-k-' + kind"
-          [attr.data-testid]="'pi-dep-kind-' + kind"
-        >
-          <h4 [id]="'pi-dep-k-' + kind">{{ label(kind) }} ({{ list.length }})</h4>
-          <p class="small muted">{{ help(kind) }}</p>
-          @for (g of list; track g.key) {
-            <article
-              class="group"
-              [attr.aria-label]="g.label"
-              [attr.data-testid]="'pi-dep-group-' + g.key"
-            >
-              <p>
-                <strong>{{ g.label }}</strong>
-                @if (g.provisional) {
-                  <span class="pill tone-warn" [attr.data-testid]="'pi-dep-provisional-' + g.key">
-                    provisional — n = {{ g.episodeCount }} (fewer than {{ sufficient(g) }})
-                  </span>
-                } @else {
-                  <span class="pill tone-ok">n = {{ g.episodeCount }}</span>
-                }
-              </p>
-              <p class="small">
-                Members:
-                @for (m of g.members; track m) {
-                  <code>{{ m }}</code>{{ $last ? '' : ', ' }}
-                }
-              </p>
-              <div class="split small" [attr.data-testid]="'pi-dep-split-' + g.key">
-                <strong>Split condition:</strong>
-                {{ g.splitCondition ?? 'not stated by the engine' }}
-                @if (thresholdsOf(g); as t) {
-                  <div class="muted">Thresholds: {{ t }}</div>
-                }
-              </div>
-              @if (g.sampleNote) {
-                <p class="small muted">{{ g.sampleNote }}</p>
+      <app-pi-state [state]="panel()" shape="kpis" [count]="6" (retry)="load(fresh())" />
+
+      @if (data(); as d) {
+        <div class="pi-stack">
+          <rk-kpi-strip
+            [kpis]="kpis()"
+            label="Groups"
+            [asOf]="d.report ? readAt() : (d.computedAtUtc ?? readAt())"
+            [source]="d.report ? 'computed now, not stored' : d.stored ? 'stored by the dependency worker' : 'nothing stored yet'"
+          />
+          <p class="origin" data-testid="pi-dep-origin">
+            @if (d.report) {
+              Computed now, not stored ({{ d.report.engineVersion }}) — {{ utc(d.report.windowFromUtc) }} →
+              {{ utc(d.report.windowToUtc) }}.
+              @if (d.report.averageCorrelation !== null) {
+                Average pairwise daily correlation {{ d.report.averageCorrelation.toFixed(2) }}.
               }
-              <h5>Evidence</h5>
-              <ul class="small">
-                @for (e of g.evidence; track $index) {
-                  <li>
-                    <span class="pill">{{ e.kind }}</span> {{ e.detail }}
-                    @if (e.numerator !== undefined && e.denominator !== undefined) {
-                      <span class="muted"
-                        >({{ e.numerator }} / {{ e.denominator
-                        }}{{ e.threshold !== undefined ? ', threshold ' + e.threshold : '' }})</span
-                      >
-                    } @else if (e.value !== undefined) {
-                      <span class="muted">({{ e.value }})</span>
+            } @else if (d.stored) {
+              Stored by the dependency worker, computed {{ utc(d.computedAtUtc) }}{{ storedWindow() }}.
+            } @else {
+              No groups are stored for this account yet — the dependency worker computes them on its own;
+              “Discover now” shows a read-only result.
+            }
+          </p>
+          @if (d.report?.notes?.length) {
+            <ul class="small" data-testid="pi-dep-notes">
+              @for (n of d.report!.notes; track $index) {
+                <li>{{ n }}</li>
+              }
+            </ul>
+          }
+
+          @for (kind of kinds; track kind) {
+            @let list = byKind()[kind];
+            @if (!list.length) {
+              <p class="empty-kind" [attr.data-testid]="'pi-dep-kind-' + kind">
+                <strong>{{ label(kind) }}</strong> — none{{ d.report ? ' in this window' : '' }}.
+                <span class="muted">{{ help(kind) }}</span>
+              </p>
+            } @else {
+              <rk-section
+                [title]="label(kind)"
+                [count]="list.length"
+                countNoun="groups"
+                [hint]="help(kind)"
+                [level]="4"
+                [testId]="'pi-dep-kind-' + kind"
+              >
+                @for (g of list; track g.key) {
+                  <article class="group" [attr.aria-label]="g.label" [attr.data-testid]="'pi-dep-group-' + g.key">
+                    <p class="group__head">
+                      <strong>{{ g.label }}</strong>
+                      @if (g.provisional) {
+                        <span class="pill tone-warn" [attr.data-testid]="'pi-dep-provisional-' + g.key">
+                          provisional — n = {{ g.episodeCount }} (fewer than {{ sufficient(g) }})
+                        </span>
+                      } @else {
+                        <span class="pill tone-ok">n = {{ g.episodeCount }}</span>
+                      }
+                    </p>
+                    <p class="members">
+                      <span class="muted">Members:</span>
+                      @for (m of g.members; track m) {
+                        @if (strategyOf(m); as sid) {
+                          <a [routerLink]="strategyRoute(sid)" [attr.title]="m">Strategy #{{ sid }}</a>
+                        } @else {
+                          <code>{{ m }}</code>
+                        }
+                      }
+                    </p>
+                    <div class="split small" [attr.data-testid]="'pi-dep-split-' + g.key">
+                      <strong>Split condition:</strong>
+                      {{ g.splitCondition ?? 'not stated by the engine' }}
+                      @if (thresholdsOf(g); as t) {
+                        <div class="muted">Thresholds: {{ t }}</div>
+                      }
+                    </div>
+                    @if (g.sampleNote) {
+                      <p class="small muted">{{ g.sampleNote }}</p>
                     }
-                  </li>
+                    <details class="ev">
+                      <summary>
+                        Evidence ({{ g.evidence.length }}){{ g.episodes.length ? ' · ' + g.episodes.length + ' joint-loss episode(s)' : '' }}{{
+                          g.sampleRows.length ? ' · sample of ' + g.sampleRows.length : ''
+                        }}
+                      </summary>
+                      <ul class="small">
+                        @for (e of g.evidence; track $index) {
+                          <li>
+                            <span class="pill">{{ e.kind }}</span> {{ e.detail }}
+                            @if (e.numerator !== undefined && e.denominator !== undefined) {
+                              <span class="muted"
+                                >({{ e.numerator }} / {{ e.denominator
+                                }}{{ e.threshold !== undefined ? ', threshold ' + e.threshold : '' }})</span
+                              >
+                            } @else if (e.value !== undefined) {
+                              <span class="muted">({{ e.value }})</span>
+                            }
+                          </li>
+                        }
+                      </ul>
+                      @if (g.episodes.length) {
+                        <div class="rk-table-wrap" tabindex="0" role="region" [attr.aria-label]="'Joint-loss episodes of ' + g.label + ' table'">
+                          <table class="rk-table" [attr.data-testid]="'pi-dep-episodes-' + g.key">
+                            <caption class="sr-only">Joint-loss episodes with the shared exposure before each loss</caption>
+                            <thead>
+                              <tr>
+                                <th scope="col">Days (account clock)</th>
+                                <th scope="col">Members</th>
+                                <th scope="col" class="num">Loss{{ currency() ? ' (' + currency() + ')' : '' }}</th>
+                                <th scope="col">Cause</th>
+                                <th scope="col">Shared exposure before the loss</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              @for (ep of g.episodes; track $index) {
+                                <tr>
+                                  <td>{{ ep.fromDay }}{{ ep.toDay !== ep.fromDay ? ' → ' + ep.toDay : '' }}</td>
+                                  <td class="small">{{ (ep.members ?? []).join(', ') }}</td>
+                                  <td class="num">{{ loss(ep.loss) }}</td>
+                                  <td class="small">{{ ep.cause }}{{ ep.causeDetail ? ' — ' + ep.causeDetail : '' }}</td>
+                                  <td class="small">
+                                    {{ ep.cause === 'economic' ? exposure(ep.commonExposure) : 'not economic (operational cause)' }}
+                                  </td>
+                                </tr>
+                              }
+                            </tbody>
+                          </table>
+                        </div>
+                      }
+                      @if (g.sampleRows.length) {
+                        <details class="small">
+                          <summary>Raw engine sample ({{ g.sampleRows.length }} row(s))</summary>
+                          <ul>
+                            @for (s of g.sampleRows; track $index) {
+                              <li><code>{{ json(s) }}</code></li>
+                            }
+                          </ul>
+                        </details>
+                      }
+                    </details>
+                  </article>
                 }
-              </ul>
-              @if (g.episodes.length) {
-                <div
-                  class="tbl-wrap"
-                  tabindex="0"
-                  [attr.aria-label]="'Joint-loss episodes of ' + g.label"
-                >
-                  <table class="tbl" [attr.data-testid]="'pi-dep-episodes-' + g.key">
-                    <caption class="sr-only">
-                      Joint-loss episodes with the shared exposure before each loss
-                    </caption>
+              </rk-section>
+            }
+          }
+
+          @if (d.report; as rep) {
+            @if (rep.pairs.length) {
+              <details class="panel" data-testid="pi-dep-pairs">
+                <summary>Every pair ({{ rep.pairs.length }})</summary>
+                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Pair measures table">
+                  <table class="rk-table">
+                    <caption class="sr-only">Pairwise measures</caption>
                     <thead>
                       <tr>
-                        <th scope="col">Days (account clock)</th>
-                        <th scope="col">Members</th>
-                        <th scope="col">Loss</th>
-                        <th scope="col">Cause</th>
-                        <th scope="col">Shared exposure before the loss</th>
+                        <th scope="col">Pair</th>
+                        <th scope="col">Lineage</th>
+                        <th scope="col" class="num">Decision overlap</th>
+                        <th scope="col" class="num">Joint losing days</th>
+                        <th scope="col" class="num">Daily correlation</th>
+                        <th scope="col">Shared</th>
                       </tr>
                     </thead>
                     <tbody>
-                      @for (ep of g.episodes; track $index) {
+                      @for (p of rep.pairs; track p.a + p.b) {
                         <tr>
-                          <td>
-                            {{ ep.fromDay }}{{ ep.toDay !== ep.fromDay ? ' → ' + ep.toDay : '' }}
-                          </td>
-                          <td class="small">{{ (ep.members ?? []).join(', ') }}</td>
-                          <td>{{ money(ep.loss) }}</td>
+                          <td><code>{{ p.a }}</code> · <code>{{ p.b }}</code></td>
                           <td class="small">
-                            {{ ep.cause }}{{ ep.causeDetail ? ' — ' + ep.causeDetail : '' }}
+                            {{ p.lineage.length ? p.lineage.join('; ') : 'none known'
+                            }}{{ p.descriptorDifference ? ' — differs: ' + p.descriptorDifference : '' }}
                           </td>
-                          <td class="small">
-                            {{
-                              ep.cause === 'economic'
-                                ? exposure(ep.commonExposure)
-                                : 'not economic (operational cause)'
+                          <td class="num">
+                            {{ p.matchedDecisions }} of {{ min(p.decisionsA, p.decisionsB) }} ({{
+                              (p.decisionOverlap * 100).toFixed(0)
                             }}
+                            %)
+                          </td>
+                          <td class="num">{{ p.jointLossDays }} ({{ (p.jointShare * 100).toFixed(0) }} %)</td>
+                          <td class="num">{{ p.dailyCorrelation === null ? 'n/a' : p.dailyCorrelation.toFixed(2) }}</td>
+                          <td class="small">
+                            {{ p.sharedCurrencies.join(', ') || 'no currency' }}{{ p.sameVenue ? ' · venue' : ''
+                            }}{{ p.sameFeed ? ' · feed' : '' }} · sessions {{ (p.sessionSimilarity * 100).toFixed(0) }} %
                           </td>
                         </tr>
                       }
                     </tbody>
                   </table>
                 </div>
-              }
-              @if (g.sampleRows.length) {
-                <details class="small">
-                  <summary>Sample ({{ g.sampleRows.length }} row(s))</summary>
-                  <ul>
-                    @for (s of g.sampleRows; track $index) {
-                      <li>
-                        <code>{{ json(s) }}</code>
-                      </li>
-                    }
-                  </ul>
-                </details>
-              }
-            </article>
-          } @empty {
-            <p class="small muted">
-              No {{ label(kind).toLowerCase() }} group{{ d.report ? ' in this window' : '' }}.
-            </p>
+              </details>
+            }
           }
-        </section>
+        </div>
       }
-
-      @if (d.report; as rep) {
-        @if (rep.pairs.length) {
-          <details class="panel" data-testid="pi-dep-pairs">
-            <summary>Every pair ({{ rep.pairs.length }})</summary>
-            <div class="tbl-wrap" tabindex="0" role="region" aria-label="Pair measures">
-              <table class="tbl">
-                <caption class="sr-only">
-                  Pairwise measures
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Pair</th>
-                    <th scope="col">Lineage</th>
-                    <th scope="col">Decision overlap</th>
-                    <th scope="col">Joint losing days</th>
-                    <th scope="col">Daily correlation</th>
-                    <th scope="col">Shared</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (p of rep.pairs; track p.a + p.b) {
-                    <tr>
-                      <td>
-                        <code>{{ p.a }}</code> · <code>{{ p.b }}</code>
-                      </td>
-                      <td class="small">
-                        {{ p.lineage.length ? p.lineage.join('; ') : 'none known'
-                        }}{{
-                          p.descriptorDifference ? ' — differs: ' + p.descriptorDifference : ''
-                        }}
-                      </td>
-                      <td>
-                        {{ p.matchedDecisions }} of {{ min(p.decisionsA, p.decisionsB) }} ({{
-                          (p.decisionOverlap * 100).toFixed(0)
-                        }}
-                        %)
-                      </td>
-                      <td>{{ p.jointLossDays }} ({{ (p.jointShare * 100).toFixed(0) }} %)</td>
-                      <td>
-                        {{ p.dailyCorrelation === null ? 'n/a' : p.dailyCorrelation.toFixed(2) }}
-                      </td>
-                      <td class="small">
-                        {{ p.sharedCurrencies.join(', ') || 'no currency'
-                        }}{{ p.sameVenue ? ' · venue' : '' }}{{ p.sameFeed ? ' · feed' : '' }} ·
-                        sessions {{ (p.sessionSimilarity * 100).toFixed(0) }} %
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          </details>
-        }
-      }
-    }
+    </rk-section>
   `,
 })
 export class PiDependenciesPageComponent implements OnInit {
@@ -307,6 +348,43 @@ export class PiDependenciesPageComponent implements OnInit {
   readonly money = money;
   readonly exposure = exposureText;
   readonly min = Math.min;
+  readonly strategyOf = strategyIdOfKey;
+  readonly strategyRoute = tradingRoute.strategy;
+  /** The account currency (the groups DTO carries none): from the account shell's read, null = unlabelled. */
+  readonly currency = computed(() => this.ctx.currency());
+  readonly readAt = signal<string | null | undefined>(undefined);
+  loss(v: number | null | undefined): string {
+    return rkMoney(v, this.currency());
+  }
+  readonly storedWindow = computed(() => {
+    const g = this.views()[0];
+    return g?.windowFromUtc && g.windowToUtc ? ` over ${utc(g.windowFromUtc)} → ${utc(g.windowToUtc)}` : '';
+  });
+  readonly kpis = computed<RkKpi[]>(() => {
+    const d = this.data();
+    if (!d) return [];
+    const by = this.byKind();
+    const all = this.views();
+    const prov = all.filter((g) => g.provisional).length;
+    const tiles: RkKpi[] = GROUP_KINDS.map((k) => ({
+      label: GROUP_KIND_LABEL[k],
+      value: num(by[k].length),
+      unit: 'groups',
+      testId: 'pi-dep-kpi-' + k,
+    }));
+    tiles.push({
+      label: 'Provisional',
+      value: num(prov),
+      caption: `of ${all.length} groups — fewer than ${SUFFICIENT_EPISODES} episodes`,
+      tone: prov ? 'warn' : undefined,
+    });
+    tiles.push({
+      label: 'Average correlation',
+      value: d.report?.averageCorrelation == null ? null : d.report.averageCorrelation.toFixed(2),
+      caption: d.report ? 'pairwise daily, this window' : 'computed with “Discover now”',
+    });
+    return tiles;
+  });
   from = '';
   to = '';
 
@@ -375,6 +453,7 @@ export class PiDependenciesPageComponent implements OnInit {
       .subscribe({
         next: (r) => {
           this.loading.set(false);
+          this.readAt.set(new Date().toISOString());
           this.state.set(
             envelopeState(r, 'The engine refused the dependency groups.', () => false),
           );

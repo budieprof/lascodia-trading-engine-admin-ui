@@ -49,6 +49,16 @@ function zoneSet(): Set<string> | null {
 }
 
 /**
+ * The zone ids the browser knows, sorted, for the editor's zone PICKER (a `<datalist>` under the free-text box — any id
+ * the engine accepts can still be typed). `UTC` first. Empty where the browser cannot list zones.
+ */
+export function knownZones(): string[] {
+  const all = zoneSet();
+  if (!all) return ['UTC'];
+  return ['UTC', ...[...all].filter((z) => z !== 'UTC').sort()];
+}
+
+/**
  * MIRRORS `PropRuleValidation.FindZone`: `UTC` (any case) or a system zone id. The browser's IANA list stands in for the
  * server's; where the browser cannot list zones, any well-formed id passes and the engine decides.
  */

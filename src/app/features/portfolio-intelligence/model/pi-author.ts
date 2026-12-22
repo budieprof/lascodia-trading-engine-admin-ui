@@ -611,7 +611,7 @@ export const SCENARIOS: Record<PortfolioStressScenarioKind, ScenarioMeta> = {
     kind: 'ReducedCapacity',
     label: 'Reduced capacity',
     description: 'Slots, open risk and margin limits scaled down (a stress only reduces capacity).',
-    params: [{ key: 'capacityFactor', label: 'Share kept', kind: 'num', placeholder: '0.5' }],
+    params: [{ key: 'capacityFactor', label: 'Share of capacity kept (0–1)', kind: 'num', placeholder: '0.5 (half)' }],
   },
   AccountRuleChange: {
     kind: 'AccountRuleChange',
@@ -1192,4 +1192,121 @@ export function capacityBound(key: string | null | undefined): string | null {
     default:
       return key && key.startsWith('Capacity:') ? key.slice('Capacity:'.length) : null;
   }
+}
+
+// ── Research kit v2 (PI author pages): state chips and the stress-run answer ──
+
+/** A local tone ('muted' included) as a kit tone. */
+export function kitTone(t: string): 'ok' | 'warn' | 'bad' | 'info' | 'neutral' {
+  return t === 'ok' || t === 'warn' || t === 'bad' || t === 'info' ? t : 'neutral';
+}
+
+/** A policy status as a kit state chip (tone from `statusTone`, the label the engine's enum name, spaced). */
+export function policyStatusState(status: string): { tone: 'ok' | 'warn' | 'bad' | 'info' | 'neutral'; label: string } {
+  return { tone: kitTone(statusTone(status)), label: status || 'Unknown' };
+}
+
+/** A stress run status as a kit state chip. */
+export function stressStatusState(status: string): { tone: 'ok' | 'warn' | 'bad' | 'info' | 'neutral'; label: string } {
+  return { tone: kitTone(stressStatusTone(status)), label: status || 'Unknown' };
+}
+
+/** One cell of the stress-run answer: a scenario × an alternative (Keep is the reference row, never a cell). */
+export interface StressMatrixCell {
+  ordinal: number;
+  label: string;
+  /** Stressed net minus Keep's stressed net (the engine's `versusKeep`); null = not recorded. */
+  versusKeep: number | null;
+  /** The engine's verdict for this alternative under the stress; null = not recorded. */
+  beatsKeepStressed: boolean | null;
+  beatsKeepUnstressed: boolean | null;
+  stressedNet: number | null;
+  stressedDrawdownPct: number | null;
+}
+
+export interface StressMatrixRow {
+  kind: string;
+  cells: StressMatrixCell[];
+  /** Any alternative still beats Keep under this stress (the engine's flags; null when no row says). */
+  anyBeatsKeep: boolean | null;
+}
+
+/** Keep is the reference row: the engine marks it by role / label, and it carries no comparison against itself. */
+const isKeep = (a: StressAlternativeResultPayload) => {
+  const role = (a.role ?? '').toLowerCase();
+  if (role === 'keep' || role === 'incumbent' || a.label === 'Keep') return true;
+  return a.versusKeep == null && a.beatsKeepStressed == null && a.beatsKeepUnstressed == null;
+};
+
+/**
+ * The answer of a stress run (PI brief A7): per scenario, every non-Keep alternative's stressed result against Keep, read
+ * from the engine's own `versusKeep` / `beatsKeepStressed` — nothing derived. A scenario without results is left out.
+ */
+export function stressMatrix(report: StressReportPayload | null): StressMatrixRow[] {
+  return (report?.scenarios ?? [])
+    .filter((s) => (s.alternatives ?? []).length > 0)
+    .map((s) => {
+      const cells = (s.alternatives ?? [])
+        .filter((a) => !isKeep(a))
+        .map((a) => ({
+          ordinal: a.ordinal,
+          label: a.label,
+          versusKeep: num(a.versusKeep),
+          beatsKeepStressed: typeof a.beatsKeepStressed === 'boolean' ? a.beatsKeepStressed : null,
+          beatsKeepUnstressed: typeof a.beatsKeepUnstressed === 'boolean' ? a.beatsKeepUnstressed : null,
+          stressedNet: num(a.stressedNet),
+          stressedDrawdownPct: num(a.stressedDrawdownPct),
+        }));
+      const flags = cells.map((c) => c.beatsKeepStressed).filter((b): b is boolean => b !== null);
+      return { kind: String(s.kind), cells, anyBeatsKeep: flags.length ? flags.some(Boolean) : null };
+    });
+}
+
+/** The figures of the stress-run KPI strip, from the matrix the engine sent (null = nothing recorded). */
+export function stressSummary(rows: readonly StressMatrixRow[]): {
+  scenarios: number;
+  beating: number;
+  assessed: number;
+  worstVersusKeep: number | null;
+  worstDrawdownPct: number | null;
+  rankFlips: number;
+} {
+  let worst: number | null = null;
+  let dd: number | null = null;
+  let flips = 0;
+  for (const r of rows)
+    for (const c of r.cells) {
+      if (c.versusKeep !== null && (worst === null || c.versusKeep < worst)) worst = c.versusKeep;
+      if (c.stressedDrawdownPct !== null && (dd === null || c.stressedDrawdownPct > dd))
+        dd = c.stressedDrawdownPct;
+      if (
+        c.beatsKeepStressed !== null &&
+        c.beatsKeepUnstressed !== null &&
+        c.beatsKeepStressed !== c.beatsKeepUnstressed
+      )
+        flips++;
+    }
+  const assessed = rows.filter((r) => r.anyBeatsKeep !== null);
+  return {
+    scenarios: rows.length,
+    beating: assessed.filter((r) => r.anyBeatsKeep).length,
+    assessed: assessed.length,
+    worstVersusKeep: worst,
+    worstDrawdownPct: dd,
+    rankFlips: flips,
+  };
+}
+
+/**
+ * A principal the engine writes as `kind:id` ("Person:1", "user:12", "service:pi-worker") in words for a reader: "person #12",
+ * "service pi-worker". Anything else is shown as sent. The raw value stays in the tooltip.
+ */
+export function principalText(p: string | null | undefined): string {
+  if (!p) return 'unknown';
+  const m = /^([a-z]+):(.+)$/i.exec(p.trim());
+  if (!m) return p;
+  const kind = m[1].toLowerCase();
+  if (kind === 'user' || kind === 'person') return /^\d+$/.test(m[2]) ? `person #${m[2]}` : `person ${m[2]}`;
+  if (kind === 'service' || kind === 'worker' || kind === 'system') return `${kind} ${m[2]}`;
+  return p;
 }

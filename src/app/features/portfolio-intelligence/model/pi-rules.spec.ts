@@ -5,6 +5,7 @@ import {
   draftOf,
   isClockTime,
   isKnownZone,
+  knownZones,
   linesOf,
   rulesBody,
   rulesDiff,
@@ -108,5 +109,14 @@ describe('account rules editor model (mirrors AccountObjectiveService.ValidateRu
 
   it('textarea lines', () => {
     expect(linesOf(' a \n\n b ')).toEqual(['a', 'b']);
+  });
+
+  it('the zone picker offers UTC first, then the browser zones sorted, each one accepted', () => {
+    const z = knownZones();
+    expect(z[0]).toBe('UTC');
+    expect(z.filter((x) => x === 'UTC')).toHaveLength(1);
+    const rest = z.slice(1);
+    expect([...rest].sort()).toEqual(rest);
+    for (const id of z.slice(0, 5)) expect(isKnownZone(id)).toBe(true);
   });
 });

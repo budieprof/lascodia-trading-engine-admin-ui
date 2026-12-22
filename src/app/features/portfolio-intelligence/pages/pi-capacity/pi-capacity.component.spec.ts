@@ -72,4 +72,16 @@ describe('PiCapacityPageComponent', () => {
     expect(s.q('pi-cap-unclassified')!.textContent).toContain('ea.unknown_code_77');
     expect(s.q('pi-cap-unclassified-sig:51:acct:7')).not.toBeNull();
   });
+
+  it('a stored set names the capacity worker (not the dependency worker), and the strip counts, never sums', async () => {
+    s = setupPi(PiCapacityPageComponent, { accountId: 7 });
+    s.http.expectOne(`${PI_URL}/accounts/7/capacity`).flush(ok(piCapacity()));
+    await s.render();
+    expect(s.q('pi-cap-origin')!.textContent).toContain('capacity worker');
+    expect(s.q('pi-cap-origin')!.textContent).not.toContain('dependency worker');
+    expect(s.el.textContent!.toLowerCase()).not.toContain('total');
+    // A reserve's strategy is a link.
+    expect(s.el.querySelector('a[href^="/strategies/"]')).not.toBeNull();
+  });
 });
+

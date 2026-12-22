@@ -13,7 +13,7 @@ import { ReasonDialogComponent } from '@features/research-studio/components/reas
 import { writeFailure } from '@features/research-studio/model/panel-state';
 import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
 
-import { isVersionConflict, typedMatches } from '../../model/pi-logic';
+import { isVersionConflict, typedBlocked, typedWordProblems } from '../../model/pi-logic';
 import {
   DAILY_LOSS_REFERENCES,
   DAYS,
@@ -21,6 +21,7 @@ import {
   TRAILING_BASES,
   TRAILING_MODES,
   draftOf,
+  knownZones,
   linesOf,
   rulesBody,
   rulesDiff,
@@ -29,6 +30,8 @@ import {
 } from '../../model/pi-rules';
 import { PiApiService } from '../../services/pi-api.service';
 import type { AccountRuleSetView, AccountRulesDocument, DayOfWeekName } from '../../types/pi.types';
+
+let zoneListSeq = 0;
 
 export interface RulesNotice {
   tone: 'ok' | 'warn' | 'bad';
@@ -66,6 +69,11 @@ export interface RulesNotice {
           An empty field is <strong>not declared</strong> (never "no limit"): a compliance claim on
           it stays incomplete.
         </p>
+        <datalist [id]="zoneListId">
+          @for (z of zones; track z) {
+            <option [value]="z"></option>
+          }
+        </datalist>
         <div class="row">
           <label class="col">
             Clock zone
@@ -73,17 +81,20 @@ export interface RulesNotice {
               class="input"
               name="clock"
               maxlength="64"
+              autocomplete="off"
+              [attr.list]="zoneListId"
               [ngModel]="d.clockZoneId"
               (ngModelChange)="set({ clockZoneId: $event })"
               data-testid="pi-rules-f-clock"
             />
           </label>
           <label class="col">
-            Day resets at (HH:mm)
+            Day resets at (HH:mm, 24 h)
             <input
               class="input"
               name="resetAt"
               inputmode="numeric"
+              placeholder="17:00"
               [ngModel]="d.rules.dailyReset.localTime"
               (ngModelChange)="
                 rule({ dailyReset: { localTime: $event, zoneId: d.rules.dailyReset.zoneId } })
@@ -97,6 +108,8 @@ export interface RulesNotice {
               class="input"
               name="resetZone"
               maxlength="64"
+              autocomplete="off"
+              [attr.list]="zoneListId"
               [ngModel]="d.rules.dailyReset.zoneId"
               (ngModelChange)="
                 rule({ dailyReset: { localTime: d.rules.dailyReset.localTime, zoneId: $event } })
@@ -343,6 +356,8 @@ export interface RulesNotice {
       confirmLabel="Write version"
       [max]="500"
       [problems]="confirmProblems()"
+      [blocked]="confirmBlocked()"
+      [focusCancel]="true"
       [busy]="saving()"
       [error]="saveError()"
       (confirmed)="save($event)"
@@ -351,8 +366,7 @@ export interface RulesNotice {
       <ul class="diff-list" data-testid="pi-rules-diff">
         @for (c of changes(); track c.path) {
           <li>
-            <code>{{ c.path }}</code
-            >: {{ c.before }} → {{ c.after }}
+            <code>{{ c.path }}</code>: {{ c.before }} → {{ c.after }}
           </li>
         }
       </ul>
@@ -362,6 +376,9 @@ export interface RulesNotice {
 })
 export class PiRulesEditorComponent {
   private readonly api = inject(PiApiService);
+  /** The zone picker's options (the browser's IANA list) and its datalist id. */
+  readonly zones = knownZones();
+  readonly zoneListId = `pi-rules-zones-${zoneListSeq++}`;
 
   readonly accountId = input.required<number>();
   readonly current = input.required<AccountRuleSetView>();
@@ -393,12 +410,11 @@ export class PiRulesEditorComponent {
     const d = this.draft();
     return d && this.base ? rulesDiff(this.base, d) : [];
   });
-  readonly confirmProblems = computed(() => {
-    const p = [...this.problems()];
-    if (!typedMatches(this.typed(), this.confirmWord))
-      p.push(`Type ${this.confirmWord} to confirm.`);
-    return p;
-  });
+  readonly confirmProblems = computed(() => [
+    ...this.problems(),
+    ...typedWordProblems(this.typed(), this.confirmWord),
+  ]);
+  readonly confirmBlocked = computed(() => typedBlocked(this.typed(), this.confirmWord));
 
   start(): void {
     this.base = this.current();
@@ -479,7 +495,7 @@ export class PiRulesEditorComponent {
   save(reason: string): void {
     const d = this.draft();
     const base = this.base;
-    if (!d || !base || this.confirmProblems().length) return;
+    if (!d || !base || this.confirmProblems().length || this.confirmBlocked()) return;
     this.saving.set(true);
     this.saveError.set(null);
     this.api.updateRules(this.accountId(), rulesBody(base, d, reason)).subscribe({

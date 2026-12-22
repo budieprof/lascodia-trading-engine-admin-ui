@@ -651,3 +651,91 @@ export function comparisonExportCsv(rows: readonly ComparisonExportRow[]): strin
   });
   return [head.join(','), ...lines].join('\r\n') + '\r\n';
 }
+
+// ── Research kit page (verdict first, KPI strip, Δ vs Keep chart) ──
+
+/** The comparison's page title: what it asks, in words ("What did Strategy #3 add?"). */
+export function comparisonTitle(
+  c: Pick<PortfolioComparisonDto, 'kind' | 'subjectStrategyId' | 'requestJson'>,
+): string {
+  if (c.kind !== 'WhatDidThisAdd') return 'Explicit alternatives';
+  const req = parseJson<{ subjectStrategyIds?: number[] }>(c.requestJson);
+  const ids = c.subjectStrategyId ? [c.subjectStrategyId] : (req?.subjectStrategyIds ?? []);
+  if (!ids.length) return 'What did this strategy add?';
+  return ids.length === 1
+    ? `What did Strategy #${ids[0]} add?`
+    : `What did Strategies ${ids.map((i) => '#' + i).join(', ')} add?`;
+}
+
+/** The subject strategies a comparison names (the DTO's own field first, else the request). */
+export function subjectIdsOf(
+  c: Pick<PortfolioComparisonDto, 'subjectStrategyId' | 'requestJson'>,
+): number[] {
+  if (c.subjectStrategyId) return [c.subjectStrategyId];
+  const ids = parseJson<{ subjectStrategyIds?: number[] }>(c.requestJson)?.subjectStrategyIds;
+  return Array.isArray(ids) ? ids.filter((i) => typeof i === 'number' && i > 0) : [];
+}
+
+/**
+ * The alternative with the LARGEST difference in account net from Keep (null when no alternative has one). Derived only
+ * from the rows the engine sent; ties keep the engine's order.
+ */
+export function bestVsKeep(rows: readonly AlternativeRow[]): AlternativeRow | null {
+  let best: AlternativeRow | null = null;
+  for (const r of rows) {
+    if (r.isKeep || r.vsKeep?.net === null || r.vsKeep?.net === undefined) continue;
+    if (!best || r.vsKeep.net > (best.vsKeep?.net ?? -Infinity)) best = r;
+  }
+  return best;
+}
+
+/** Keep first, then the engine's ordinal order (Keep is pinned at the top of every table). */
+export function keepFirst(rows: readonly AlternativeRow[]): AlternativeRow[] {
+  return [...rows].sort((a, b) =>
+    a.isKeep === b.isKeep ? a.dto.ordinal - b.dto.ordinal : a.isKeep ? -1 : 1,
+  );
+}
+
+/** A stable colour key per alternative (kit: colour follows the entity, never its rank). */
+export function alternativeKey(r: Pick<AlternativeRow, 'kind' | 'dto'>): string {
+  return `${r.kind}:${r.dto.ordinal}`;
+}
+
+export interface DeltaSeries {
+  key: string;
+  label: string;
+  /** [atUtc, equity − Keep's equity at the SAME instant]; an instant Keep's stored curve lacks is left out. */
+  points: [string, number][];
+}
+
+/**
+ * Each alternative's equity MINUS Keep's at the same instant of the stored (downsampled) curves — the cumulative
+ * difference from Keep, Keep = 0. Only instants present on both curves are used (never interpolated); an alternative
+ * with none in common is left out. Empty when Keep has no stored curve.
+ */
+export function deltaVsKeepSeries(rows: readonly AlternativeRow[]): DeltaSeries[] {
+  const keep = rows.find((r) => r.isKeep);
+  const base = new Map((keep?.result?.curve ?? []).map((p) => [p.atUtc, p.equity] as const));
+  if (!keep || !base.size) return [];
+  return rows
+    .filter((r) => !r.isKeep && (r.result?.curve?.length ?? 0) > 0)
+    .map((r) => ({
+      key: alternativeKey(r),
+      label: r.label,
+      points: r
+        .result!.curve!.filter((p) => base.has(p.atUtc) && Number.isFinite(p.equity))
+        .map((p) => [p.atUtc, p.equity - (base.get(p.atUtc) as number)] as [string, number]),
+    }))
+    .filter((s) => s.points.length > 0);
+}
+
+/** The alternative's label when it already says its kind; else "label · kind" (no "Keep Keep (incumbent)" repeats). */
+export function alternativeSubLabel(r: Pick<AlternativeRow, 'label' | 'kindLabel' | 'role'>): string {
+  const l = r.label.toLowerCase();
+  const kind = r.kindLabel.toLowerCase().replace(/ \(.*\)$/, '');
+  const parts: string[] = [];
+  if (!l.includes(kind)) parts.push(r.kindLabel);
+  if (r.role && !l.includes(r.role.toLowerCase()) && !r.kindLabel.toLowerCase().includes(r.role.toLowerCase()))
+    parts.push(r.role);
+  return parts.join(' · ');
+}

@@ -51,4 +51,20 @@ describe('PiProposalPageComponent', () => {
       'hidden from you or does not exist',
     );
   });
+
+  it('the verdict chain reads as facts; the trail and rail link the account, comparison and commission', async () => {
+    s = setupPi(PiProposalPageComponent, { params: { id: '601' } });
+    s.http.expectOne(`${PI_URL}/proposals/601`).flush(ok(piProposal()));
+    await s.render();
+    const text = s.el.textContent!;
+    expect(text).toContain('Computed verdict');
+    expect(text).toContain('Shadow candidate');
+    expect(text).toContain('recorded, not applied');
+    const hrefs = [...s.el.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '');
+    expect(hrefs.some((h) => h.includes('/portfolio-intelligence/accounts/7/timeline'))).toBe(true);
+    expect(hrefs.some((h) => h.includes('/portfolio-intelligence/comparisons/95'))).toBe(true);
+    expect(hrefs.some((h) => h.includes('/portfolio-intelligence/commissions/501'))).toBe(true);
+    expect(hrefs.some((h) => h.includes('/research-studio/intelligence/investigations/801'))).toBe(true);
+    expect(s.q('pi-prop-rationale')!.textContent).toContain('Halving 1300');
+  });
 });

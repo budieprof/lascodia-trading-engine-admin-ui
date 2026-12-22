@@ -11,9 +11,25 @@ import {
   outcomeOfAction,
   outcomeOfCommission,
   preRegistrationView,
+  probabilityText,
   proposalAppliedText,
   ratioText,
+  recorded,
   ri10Note,
+  blockingCount,
+  commissionOutcomeState,
+  commissionStatusState,
+  evidenceRefRoute,
+  familyLabel,
+  kindLabel,
+  numberLabel,
+  observationCounts,
+  passRatePct,
+  passRateState,
+  passRateText,
+  preRegistrationState,
+  proposalState,
+  returnVerdictOf,
 } from './pi-investigate';
 import { viewsOf } from './pi-logic';
 import {
@@ -39,6 +55,16 @@ describe('PI-4 commissions', () => {
     expect(v.forecast?.decisionValue).toBe(0.42);
     expect(v.returnVerdict?.applied).toBe(false);
     expect(v.subjects).toEqual([1300]);
+  });
+
+  it('a missing compute / bucket / probability reads "not recorded", never 0', () => {
+    expect(recorded(0, 'bucket(s)')).toBe('0 bucket(s)');
+    expect(recorded(120, 's compute')).toBe('120 s compute');
+    expect(recorded(undefined, 's compute')).toBe('s compute: not recorded');
+    expect(recorded(null, 'bucket(s)')).toBe('bucket(s): not recorded');
+    expect(recorded(Number.NaN, 'tokens')).toBe('tokens: not recorded');
+    expect(probabilityText(0.3)).toBe('30 %');
+    expect(probabilityText(undefined)).toBe('not recorded');
   });
 
   it('an unreadable payload is unavailable, never invented', () => {
@@ -192,5 +218,59 @@ describe('PI-4 realtime kinds', () => {
     expect(viewsOf({ kind: 'benchmark.completed' })).toEqual(['benchmark']);
     // the PI-3 invalidation kind still wins over the generic comparison prefix
     expect(viewsOf({ kind: 'comparison.invalidated' })).toEqual(['comparisons', 'policies']);
+  });
+});
+
+describe('PI-4 research kit labels and states', () => {
+  it('kinds and statuses read in words; an unknown kind keeps the engine name', () => {
+    expect(kindLabel('LittleCapital')).toBe('Little capital reaches a member');
+    expect(kindLabel('NewKind')).toBe('NewKind');
+    expect(commissionStatusState('RefusedLoop')).toEqual({ tone: 'warn', label: 'Refused (loop)' });
+    expect(proposalState('Held').tone).toBe('bad');
+  });
+
+  it('one chip carries the outcome and the status (the status in the hint)', () => {
+    const settled = commissionOutcomeState(piCommission());
+    expect(settled.label).toBe('Commissioned · Settled');
+    expect(settled.hint).toContain('Status: Settled');
+    const loop = commissionOutcomeState(piCommission({ status: 'RefusedLoop' }));
+    expect(loop).toMatchObject({ tone: 'warn', label: 'Loop refused' });
+  });
+
+  it('a pass rate the engine did not send is "not scored" (neutral), never "below"', () => {
+    expect(passRateText(null)).toBe('not scored');
+    expect(passRateState({})).toMatchObject({ tone: 'neutral', label: 'Not scored' });
+    expect(passRateState({ passRate: 0.95 }).tone).toBe('ok');
+    expect(passRateState({ passRate: 0.5 }).tone).toBe('bad');
+    expect(passRatePct({ passRate: 0.9231 })).toBeCloseTo(92.31);
+    expect(passRatePct(undefined)).toBeNull();
+  });
+
+  it('counts derive only from the rows sent; blocking count from the critique', () => {
+    const c = observationCounts([
+      { blocksReallocation: true, commissionId: null, supported: null },
+      { blocksReallocation: false, commissionId: null, commissionLink: 'withheld', supported: 'yes' },
+    ]);
+    expect(c).toEqual({ total: 2, blocking: 1, commissioned: 1, supported: 1, inconclusive: 1 });
+    expect(blockingCount(piProposal())).toBe(1);
+    expect(blockingCount(piProposal({ critiqueJson: null }))).toBeNull();
+    expect(blockingCount(piProposal({ critiqueJson: '{"reviewed":true}' }))).toBe(0);
+  });
+
+  it('evidence references link only the kinds the console has a page for', () => {
+    expect(evidenceRefRoute('comparison:91')).toEqual(['/portfolio-intelligence', 'comparisons', 91]);
+    expect(evidenceRefRoute('strategy:1300')).toEqual(['/strategies', 1300]);
+    expect(evidenceRefRoute('group:shared-eur')).toBeNull();
+    expect(evidenceRefRoute('comparison:0')).toBeNull();
+  });
+
+  it('pre-registration states, family and number labels', () => {
+    expect(preRegistrationState(preRegistrationView(piCommission())).label).toBe('Available');
+    expect(
+      preRegistrationState(preRegistrationView(piCommission({ preRegistration: undefined }))).label,
+    ).toBe('Not sent');
+    expect(familyLabel('commission-from-memory')).toBe('Commission from memory');
+    expect(numberLabel('belowMinLot')).toBe('Below min lot');
+    expect(returnVerdictOf(piCommission())?.disposition).toBe('Keep');
   });
 });

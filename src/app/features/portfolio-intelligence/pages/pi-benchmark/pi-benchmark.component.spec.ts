@@ -37,6 +37,9 @@ describe('PiBenchmarkPageComponent', () => {
     const t = open(['portfolio.read', 'portfolio.admin']);
     await t.render();
     const c = t.fixture.componentInstance;
+    (t.q('pi-bm-new') as HTMLButtonElement).click();
+    await t.render();
+    expect(t.q('pi-bm-mode')).not.toBeNull();
     c.mode = 'realModel';
     c.review();
     expect(c.formProblems()).toEqual(['A real-model run names the mandate it is charged to.']);
@@ -55,5 +58,29 @@ describe('PiBenchmarkPageComponent', () => {
     t.http.expectOne((r) => r.url.startsWith(`${PI_URL}/benchmark/runs?`)).flush(ok(paged([])));
     await t.render();
     expect(t.q('pi-bm-notice')!.textContent).toContain('Benchmark run queued.');
+  });
+
+  it('KPIs carry denominators; a run without a pass rate is "not scored", never "below"; the mandate is a link', async () => {
+    s = setupPi(PiBenchmarkPageComponent, { permissions: ['portfolio.read'] });
+    s.http.expectOne(`${PI_URL}/benchmark/suite`).flush(ok(piBenchmarkSuite({ needsReplenishing: true })));
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/benchmark/runs`))
+      .flush(
+        ok(
+          paged(
+            [piBenchmarkRun(), piBenchmarkRun({ id: 32, status: 'Running', metrics: null, completedAtUtc: null })],
+            41,
+          ),
+        ),
+      );
+    await s.render();
+    expect(s.q('pi-bm-kpi-cases')!.textContent).toContain('13 of 13');
+    expect(s.q('pi-bm-replenish')!.textContent).toContain('Needs replenishing');
+    expect(s.q('pi-bm-rate-31')!.textContent).toContain('92.3 %');
+    expect(s.q('pi-bm-rate-32')!.textContent).toContain('Not scored');
+    expect(s.q('pi-bm-rate-32')!.textContent).not.toContain('below');
+    expect(s.q('pi-bm-run-31')!.textContent).toContain('mandate #44');
+    expect(s.q('pi-bm-run-32')!.textContent).toContain('not finished');
+    expect(s.q('pi-bm-pager')!.textContent).toContain('Showing 1–2 of 41');
   });
 });

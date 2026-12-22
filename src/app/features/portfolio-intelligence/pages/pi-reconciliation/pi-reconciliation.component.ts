@@ -11,7 +11,15 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
+import {
+  RkChipComponent,
+  RkKpiStripComponent,
+  RkSectionComponent,
+  RK_TONES,
+  num,
+  shortSha,
+  type RkKpi,
+} from '@shared/components/research-kit';
 import {
   LOADING,
   envelopeState,
@@ -29,6 +37,8 @@ import {
   utc,
   utcDate,
 } from '../../model/pi-logic';
+import { PiStateComponent } from '../../components/pi-state/pi-state.component';
+import { tradingRoute } from '../../model/pi-routes';
 import { PiAccountContext } from '../../services/pi-account-context';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiApiService } from '../../services/pi-api.service';
@@ -45,18 +55,92 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
   selector: 'app-pi-reconciliation',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, PanelStateComponent, RefreshButtonComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    RefreshButtonComponent,
+    PiStateComponent,
+    RkChipComponent,
+    RkKpiStripComponent,
+    RkSectionComponent,
+  ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
+  styles: [
+    `
+      .head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 12px;
+        margin: 0;
+      }
+      .headline {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 15px;
+        font-weight: 700;
+        border: 1px solid currentColor;
+        background: color-mix(in srgb, currentColor 10%, transparent);
+      }
+      .headline.tone-ok {
+        color: var(--rk-tone-ok);
+      }
+      .headline.tone-warn {
+        color: var(--rk-tone-warn);
+      }
+      .headline.tone-bad {
+        color: var(--rk-tone-bad);
+      }
+      .origin {
+        margin: 0;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .clock {
+        margin: 0 0 6px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .sub {
+        display: block;
+        font-size: 11.5px;
+        color: var(--text-secondary);
+      }
+      .ok-line {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--rk-tone-ok);
+      }
+      .bars {
+        list-style: none;
+        margin: 0 0 8px;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        font-size: 12.5px;
+      }
+      .trades-wrap {
+        max-height: 460px;
+      }
+    `,
+  ],
   template: `
-    <section class="panel" aria-labelledby="pi-rec-title">
-      <div class="panel__head">
-        <h2 id="pi-rec-title">Reconciliation against the reference ledger</h2>
-        <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-      </div>
+    <rk-section
+      title="Reconciliation against the reference ledger"
+      [level]="3"
+      hint="Does the account's money reconcile with its trades and cash flows, month by month within the tolerance? Every unexplained difference, labelled trade and missing period is listed. The worker stores one; Compute now asks the engine for a fresh one."
+      testId="pi-rec-section"
+    >
       <form
-        class="filters"
+        rkToolbar
+        class="pi-toolbar"
         (submit)="$event.preventDefault(); compute()"
         data-testid="pi-rec-fresh"
+        aria-label="Compute a fresh reconciliation (read-only)"
       >
         <label>
           From (UTC, optional)
@@ -81,163 +165,216 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
         <button type="submit" class="btn btn-sm" data-testid="pi-rec-compute">
           Compute now (read-only)
         </button>
-        <span class="muted small">≤ 400 days; nothing is stored or changed.</span>
+        <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
       </form>
 
-      <app-rs-panel-state [state]="state()" (retry)="load()" />
+      <div class="pi-stack">
+        <p class="origin">≤ 400 days; computing now stores and changes nothing.</p>
+        <app-pi-state
+          [state]="state()"
+          shape="kpis"
+          loadingLabel="Loading the reconciliation…"
+          emptyText="No reconciliation yet — the reconciliation worker stores one for accounts with Portfolio Intelligence enabled."
+          (retry)="load()"
+        />
 
-      @if (state().data; as d) {
-        @if (d.report; as r) {
-          <p class="small" data-testid="pi-rec-origin">
-            {{
-              d.stored ? 'Stored report #' + d.id + ' (the worker’s)' : 'Computed now, not stored'
-            }}
-            · computed {{ utc(r.computedAtUtc) }} · window {{ utc(r.fromUtc) }} →
-            {{ utc(r.toUtc) }} · objective v{{ r.objectiveVersion }} · input digest
-            <code>{{ r.inputDigest }}</code>
-          </p>
-          <div class="tiles">
-            <div class="tile">
-              <span class="tile__label">Status</span>
-              <span
-                class="tile__value"
-                [class]="'tile__value tone-' + tone()"
-                data-testid="pi-rec-status"
-                >{{ r.status }}</span
-              >
+        @if (state().data; as d) {
+          @if (d.report; as r) {
+            <div class="head">
+              <span class="headline" [class]="'headline tone-' + tone()">
+                <span aria-hidden="true">{{ glyph() }}</span>
+                <span data-testid="pi-rec-status">{{ r.status }}</span>
+              </span>
+              <rk-chip
+                kind="fact"
+                [key]="d.stored ? 'stored' : 'computed now'"
+                [label]="d.stored ? 'report #' + d.id : 'not stored'"
+              />
+              <rk-chip kind="fact" key="objective" [label]="'v' + r.objectiveVersion" [route]="'../objective'" />
+              <rk-chip kind="fact" key="input digest" [label]="sha(r.inputDigest)" [mono]="true" [hint]="r.inputDigest" />
             </div>
-            <div class="tile">
-              <span class="tile__label">Tolerance</span
-              ><span class="tile__value">{{ r.tolerancePct }}% of the month’s net</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">Unexplained differences</span
-              ><span class="tile__value" data-testid="pi-rec-diff-count">{{
-                r.differences.length
-              }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">Labelled trades</span
-              ><span class="tile__value">{{ unmatched() }} of {{ r.trades.length }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">Missing-data periods</span
-              ><span class="tile__value">{{ r.missingOpportunityPeriods.length }}</span>
-            </div>
-            <div class="tile">
-              <span class="tile__label">Ledger self-check</span>
-              <span class="tile__value" [class.bad]="!r.ledgerSelfCheck">{{
-                r.ledgerSelfCheck ? 'passed' : 'FAILED'
-              }}</span>
-            </div>
-          </div>
+            <p class="origin" data-testid="pi-rec-origin">
+              {{
+                d.stored ? 'Stored report #' + d.id + ' (the worker’s)' : 'Computed now, not stored'
+              }}
+              · computed {{ utc(r.computedAtUtc) }} · window {{ utc(r.fromUtc) }} →
+              {{ utc(r.toUtc) }} · objective v{{ r.objectiveVersion }} · input digest
+              <code>{{ r.inputDigest }}</code>
+            </p>
 
-          <section class="panel" aria-labelledby="pi-rec-months">
-            <h3 id="pi-rec-months">Months</h3>
-            <div
-              class="tbl-wrap"
-              tabindex="0"
-              role="region"
-              aria-label="Table — scrolls sideways when narrow"
+            <rk-kpi-strip
+              [kpis]="kpis()"
+              label="Reconciliation"
+              [asOf]="r.computedAtUtc"
+              [source]="(d.stored ? 'stored report #' + d.id : 'computed now') + ' · amounts in ' + r.currency"
+            />
+
+            <rk-section
+              title="Months"
+              [count]="r.months.length"
+              countNoun="months"
+              [level]="4"
+              [flush]="true"
+              hint="Calendar months in UTC (not the timeline's trading-day clock): actual balance change against trading result plus cash flows."
             >
-              <table class="tbl" data-testid="pi-rec-months-table">
-                <caption class="small muted">
-                  Calendar months (UTC) · amounts in
-                  {{
-                    r.currency
-                  }}
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Month</th>
-                    <th scope="col">Opening → closing</th>
-                    <th scope="col">Actual change</th>
-                    <th scope="col">Expected (trading + cash flows)</th>
-                    <th scope="col">Difference</th>
-                    <th scope="col">Tolerance</th>
-                    <th scope="col">Note</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (m of r.months; track m.monthStartUtc) {
+              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Months table">
+                <table class="rk-table" data-testid="pi-rec-months-table">
+                  <caption class="sr-only">
+                    Calendar months (UTC) · amounts in {{ r.currency }}
+                  </caption>
+                  <thead>
                     <tr>
-                      <td>{{ month(m.monthStartUtc) }}</td>
-                      <td>{{ money(m.openingBalance) }} → {{ money(m.closingBalance) }}</td>
-                      <td>
-                        {{ m.actualChange === null ? 'unavailable' : signedMoney(m.actualChange) }}
-                      </td>
-                      <td>
-                        {{ signedMoney(m.expectedChange) }} ({{ signedMoney(m.tradingNetResult) }} +
-                        {{ signedMoney(m.cashFlows) }})
-                      </td>
-                      <td [class.bad]="!m.withinTolerance">
-                        {{ m.difference === null ? 'unavailable' : signedMoney(m.difference) }}
-                      </td>
-                      <td>
-                        ± {{ money(m.tolerance) }}
-                        <span
-                          class="pill"
-                          [class]="'pill tone-' + (m.withinTolerance ? 'ok' : 'bad')"
-                          >{{ m.withinTolerance ? 'within' : 'outside' }}</span
-                        >
-                      </td>
-                      <td class="small">{{ m.note ?? '' }}</td>
+                      <th scope="col">Month (UTC)</th>
+                      <th scope="col" class="num">Opening ({{ r.currency }})</th>
+                      <th scope="col" class="num">Closing ({{ r.currency }})</th>
+                      <th scope="col" class="num">Actual change ({{ r.currency }})</th>
+                      <th scope="col" class="num">Trading ({{ r.currency }})</th>
+                      <th scope="col" class="num">Cash flows ({{ r.currency }})</th>
+                      <th scope="col" class="num">Expected ({{ r.currency }})</th>
+                      <th scope="col" class="num">Difference ({{ r.currency }})</th>
+                      <th scope="col">Tolerance ({{ r.currency }})</th>
+                      <th scope="col">Note</th>
                     </tr>
-                  }
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    @for (m of r.months; track m.monthStartUtc) {
+                      <tr>
+                        <th scope="row">{{ month(m.monthStartUtc) }}</th>
+                        <td class="num">{{ money(m.openingBalance) }}</td>
+                        <td class="num">{{ money(m.closingBalance) }}</td>
+                        <td class="num">
+                          {{ m.actualChange === null ? 'unavailable' : signedMoney(m.actualChange) }}
+                        </td>
+                        <td class="num">{{ signedMoney(m.tradingNetResult) }}</td>
+                        <td class="num">{{ signedMoney(m.cashFlows) }}</td>
+                        <td class="num">{{ signedMoney(m.expectedChange) }}</td>
+                        <td class="num" [class.bad]="!m.withinTolerance">
+                          {{ m.difference === null ? 'unavailable' : signedMoney(m.difference) }}
+                        </td>
+                        <td>
+                          ± {{ money(m.tolerance) }}
+                          <rk-chip
+                            [tone]="m.withinTolerance ? 'ok' : 'bad'"
+                            [label]="m.withinTolerance ? 'within' : 'outside'"
+                            size="sm"
+                          />
+                        </td>
+                        <td class="small">{{ m.note ?? '' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </rk-section>
+
+            <div class="pi-pair">
+              <rk-section
+                title="Unexplained differences"
+                [count]="r.differences.length"
+                countNoun="differences"
+                [level]="4"
+                [tone]="r.differences.length ? 'bad' : null"
+                [flush]="r.differences.length > 0"
+              >
+                @if (r.differences.length) {
+                  <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Unexplained differences table">
+                    <table class="rk-table" data-testid="pi-rec-differences">
+                      <caption class="sr-only">Unexplained differences · UTC · {{ r.currency }}</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Kind</th>
+                          <th scope="col">Period (UTC)</th>
+                          <th scope="col" class="num">Amount ({{ r.currency }})</th>
+                          <th scope="col">Detail</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (x of r.differences; track $index) {
+                          <tr>
+                            <td>
+                              <strong>{{ x.kind === 'missingBalance' ? 'Missing balance' : 'Unexplained' }}</strong>
+                            </td>
+                            <td>{{ utc(x.fromUtc) }} → {{ utc(x.toUtc) }}</td>
+                            <td class="num">
+                              {{ x.amount !== null ? signedMoney(x.amount, r.currency) : 'not measured' }}
+                            </td>
+                            <td>{{ x.detail }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                } @else {
+                  <p class="ok-line">Every month is within tolerance; nothing unexplained.</p>
+                }
+              </rk-section>
+
+              <rk-section
+                title="Missing opportunity data"
+                [count]="r.missingOpportunityPeriods.length"
+                countNoun="periods"
+                [level]="4"
+                [tone]="r.missingOpportunityPeriods.length ? 'warn' : null"
+                [flush]="r.missingOpportunityPeriods.length > 0"
+              >
+                @if (r.missingOpportunityPeriods.length) {
+                  <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Missing opportunity data table">
+                    <table class="rk-table" data-testid="pi-rec-missing-list">
+                      <caption class="sr-only">Periods without opportunity data · UTC</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Kind</th>
+                          <th scope="col">Period (UTC)</th>
+                          <th scope="col">Reason</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (g of r.missingOpportunityPeriods; track $index) {
+                          <tr>
+                            <td><strong>{{ availability(g.kind) }}</strong></td>
+                            <td>{{ utc(g.fromUtc) }} → {{ utc(g.toUtc) }}</td>
+                            <td>{{ g.reason }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                } @else {
+                  <p class="ok-line">The opportunity stream is complete for the window.</p>
+                }
+              </rk-section>
             </div>
-          </section>
 
-          <section class="panel" aria-labelledby="pi-rec-diffs">
-            <h3 id="pi-rec-diffs">Unexplained differences</h3>
-            @if (r.differences.length) {
-              <ul data-testid="pi-rec-differences">
-                @for (x of r.differences; track $index) {
-                  <li>
-                    <strong>{{
-                      x.kind === 'missingBalance' ? 'Missing balance' : 'Unexplained'
-                    }}</strong>
-                    {{ utc(x.fromUtc) }} → {{ utc(x.toUtc)
-                    }}{{ x.amount !== null ? ' · ' + signedMoney(x.amount, r.currency) : '' }} —
-                    {{ x.detail }}
-                  </li>
-                }
-              </ul>
-            } @else {
-              <p class="ok small">Every month is within tolerance; nothing unexplained.</p>
-            }
-          </section>
-
-          <section class="panel" aria-labelledby="pi-rec-trades">
-            <h3 id="pi-rec-trades">Trades matched or labelled</h3>
-            @if (labels().length) {
-              <ul class="small" data-testid="pi-rec-labels">
-                @for (l of labels(); track l.label) {
-                  <li>{{ l.count }} × {{ l.label }} ({{ signedMoney(l.net, r.currency) }})</li>
-                }
-              </ul>
-            }
-            @if (r.trades.length) {
-              <details>
-                <summary>Every closed trade ({{ r.trades.length }})</summary>
-                <div
-                  class="tbl-wrap"
-                  tabindex="0"
-                  role="region"
-                  aria-label="Table — scrolls sideways when narrow"
-                >
-                  <table class="tbl" data-testid="pi-rec-trades-table">
-                    <caption class="small muted">
-                      Closed times in UTC
-                    </caption>
+            <rk-section
+              title="Trades matched or labelled"
+              [count]="r.trades.length"
+              countNoun="closed trades"
+              [level]="4"
+              hint="Each closed trade is matched to the opportunity stream or labelled (external, manual, before capture, capture gap)."
+            >
+              @if (labels().length) {
+                <ul class="bars" data-testid="pi-rec-labels">
+                  @for (l of labels(); track l.label) {
+                    <li>
+                      <rk-chip tone="warn" [label]="l.count + ' × ' + l.label" size="sm" />
+                      ({{ signedMoney(l.net, r.currency) }})
+                    </li>
+                  }
+                </ul>
+              }
+              @if (r.trades.length) {
+                <div class="rk-table-wrap trades-wrap" tabindex="0" role="region" aria-label="Closed trades table">
+                  <table class="rk-table" data-testid="pi-rec-trades-table">
+                    <caption class="sr-only">Closed trades · closed times in UTC · net in {{ r.currency }}</caption>
                     <thead>
                       <tr>
                         <th scope="col">Position</th>
-                        <th scope="col">Closed</th>
+                        <th scope="col">Order</th>
+                        <th scope="col">Signal</th>
+                        <th scope="col">Closed (UTC)</th>
                         <th scope="col">Symbol</th>
                         <th scope="col">Strategy</th>
-                        <th scope="col">Net</th>
+                        <th scope="col" class="num">Net ({{ r.currency }})</th>
                         <th scope="col">Matched / label</th>
                       </tr>
                     </thead>
@@ -245,25 +382,41 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                       @for (t of r.trades; track t.positionId) {
                         <tr>
                           <td>
-                            #{{ t.positionId }}{{ t.orderId ? ' · order #' + t.orderId : '' }}
+                            <a [routerLink]="positionRoute(t.positionId)" [attr.data-testid]="'pi-rec-position-' + t.positionId"
+                              >#{{ t.positionId }}</a
+                            >
+                          </td>
+                          <td>
+                            @if (orderRoute(t.orderId); as or) {
+                              <a [routerLink]="or">#{{ t.orderId }}</a>
+                            } @else {
+                              —
+                            }
+                          </td>
+                          <td>
+                            @if (signalRoute(t.tradeSignalId); as sr) {
+                              <a [routerLink]="sr">#{{ t.tradeSignalId }}</a>
+                            } @else {
+                              —
+                            }
                           </td>
                           <td>{{ utc(t.closedAtUtc) }}</td>
                           <td>{{ t.symbol }}</td>
                           <td>
                             @if (t.strategyId) {
-                              <a [routerLink]="['/strategies', t.strategyId]"
-                                >#{{ t.strategyId }}</a
-                              >
+                              <a [routerLink]="['/strategies', t.strategyId]">#{{ t.strategyId }}</a>
                             } @else {
                               —
                             }
                           </td>
-                          <td>{{ signedMoney(t.netResult) }}</td>
+                          <td class="num" [attr.data-testid]="'pi-rec-trade-net-' + t.positionId">
+                            {{ signedMoney(t.netResult, r.currency) }}
+                          </td>
                           <td>
                             @if (t.matched) {
-                              <span class="pill tone-ok">matched</span>
+                              <rk-chip tone="ok" label="matched" size="sm" />
                             } @else {
-                              <span class="pill tone-warn">labelled</span> {{ t.label }}
+                              <rk-chip tone="warn" label="labelled" size="sm" /> {{ t.label }}
                             }
                           </td>
                         </tr>
@@ -271,30 +424,14 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                     </tbody>
                   </table>
                 </div>
-              </details>
-            } @else {
-              <p class="muted small">No closed trade in the window.</p>
-            }
-          </section>
-
-          <section class="panel" aria-labelledby="pi-rec-missing">
-            <h3 id="pi-rec-missing">Missing opportunity data</h3>
-            @if (r.missingOpportunityPeriods.length) {
-              <ul class="small" data-testid="pi-rec-missing-list">
-                @for (g of r.missingOpportunityPeriods; track $index) {
-                  <li>
-                    <strong>{{ availability(g.kind) }}</strong>: {{ utc(g.fromUtc) }} →
-                    {{ utc(g.toUtc) }} — {{ g.reason }}
-                  </li>
-                }
-              </ul>
-            } @else {
-              <p class="ok small">The opportunity stream is complete for the window.</p>
-            }
-          </section>
+              } @else {
+                <p class="muted small">No closed trade in the window.</p>
+              }
+            </rk-section>
+          }
         }
-      }
-    </section>
+      </div>
+    </rk-section>
   `,
 })
 export class PiReconciliationPageComponent implements OnInit {
@@ -321,6 +458,48 @@ export class PiReconciliationPageComponent implements OnInit {
     return r ? tradeLabels(r) : [];
   });
   private fresh = false;
+  readonly glyph = computed(() => RK_TONES[this.tone()].glyph);
+
+  readonly kpis = computed<RkKpi[]>(() => {
+    const r = this.report();
+    if (!r) return [];
+    const outside = r.months.filter((m) => !m.withinTolerance).length;
+    return [
+      {
+        label: 'Tolerance',
+        value: num(r.tolerancePct),
+        unit: '% of the month’s net',
+        caption: `${num(outside)} of ${num(r.months.length)} months outside`,
+        tone: outside ? 'bad' : undefined,
+      },
+      {
+        label: 'Unexplained differences',
+        value: String(r.differences.length),
+        caption: r.differences.length ? 'listed below' : 'nothing unexplained',
+        tone: r.differences.length ? 'bad' : undefined,
+        testId: 'pi-rec-diff-count',
+      },
+      {
+        label: 'Labelled trades',
+        value: `${this.unmatched()} of ${r.trades.length}`,
+        caption: 'closed trades not matched to the stream',
+        tone: this.unmatched() ? 'warn' : undefined,
+      },
+      {
+        label: 'Missing-data periods',
+        value: num(r.missingOpportunityPeriods.length),
+        unit: 'periods',
+        caption: 'opportunity stream without evidence',
+        tone: r.missingOpportunityPeriods.length ? 'warn' : undefined,
+      },
+      {
+        label: 'Ledger self-check',
+        value: r.ledgerSelfCheck ? 'passed' : 'FAILED',
+        caption: 'the reference ledger re-adds',
+        tone: r.ledgerSelfCheck ? 'ok' : 'bad',
+      },
+    ];
+  });
 
   ngOnInit(): void {
     this.load();
@@ -371,6 +550,22 @@ export class PiReconciliationPageComponent implements OnInit {
         this.state.set(failureState(e, 'Could not load the reconciliation.'));
       },
     });
+  }
+
+  sha(h: string | null | undefined): string {
+    return shortSha(h);
+  }
+
+  positionRoute(id: number) {
+    return tradingRoute.position(id);
+  }
+
+  orderRoute(id: number | null) {
+    return tradingRoute.order(id);
+  }
+
+  signalRoute(id: number | null) {
+    return tradingRoute.signal(id);
   }
 
   month(iso: string): string {

@@ -8,11 +8,11 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
 import { ReasonDialogComponent } from '@features/research-studio/components/reason-dialog/reason-dialog.component';
 import {
   LOADING,
@@ -24,14 +24,28 @@ import {
 
 import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
 import {
-  OBJECTIVE_CONFIRM_WORD,
+  RkChipComponent,
+  RkFactGridComponent,
+  RkSectionComponent,
+  RkSplitViewComponent,
+  money,
+  shortSha,
+  spaced,
+  type RkFact,
+} from '@shared/components/research-kit';
+import { PiStateComponent } from '../../components/pi-state/pi-state.component';
+import { draftOf, rulesDiff } from '../../model/pi-rules';
+import { tradingRoute } from '../../model/pi-routes';
+import {
   clockLabel,
   cloneDocument,
   isVersionConflict,
+  OBJECTIVE_CONFIRM_WORD,
   objectiveDiff,
   objectiveProblems,
   sourceLabel,
-  typedMatches,
+  typedBlocked,
+  typedWordProblems,
   utc,
 } from '../../model/pi-logic';
 import {
@@ -44,6 +58,7 @@ import { PiApiService } from '../../services/pi-api.service';
 import type {
   AccountObjectiveDocument,
   AccountObjectiveView,
+  AccountRuleSetView,
   AccountRulesDto,
   ObjectiveHardConstraints,
 } from '../../types/pi.types';
@@ -51,19 +66,27 @@ import type {
 const LEVELS = ['P0', 'P1', 'P2', 'P3'];
 const ACTIONS = ['simulate', 'shadow', 'apply'];
 
+/** [key, label, unit] — `$` = the account currency (an amount limit). */
 const CONSTRAINT_LABELS: [keyof ObjectiveHardConstraints, string, string][] = [
   ['maxDailyDrawdownPct', 'Max daily drawdown', '%'],
   ['maxTotalDrawdownPct', 'Max total drawdown', '%'],
   ['maxRiskPerTradePct', 'Max risk per trade', '%'],
-  ['maxOpenPositions', 'Max open positions', ''],
-  ['maxDailyTrades', 'Max daily trades', ''],
-  ['maxLotSizePerTrade', 'Max lots per trade', ''],
+  ['maxOpenPositions', 'Max open positions', 'positions'],
+  ['maxDailyTrades', 'Max daily trades', 'trades'],
+  ['maxLotSizePerTrade', 'Max lots per trade', 'lots'],
   ['maxSymbolExposurePct', 'Max symbol exposure', '%'],
   ['maxTotalExposurePct', 'Max total exposure', '%'],
   ['minMarginLevelPct', 'Min margin level', '%'],
-  ['maxAbsoluteDailyLoss', 'Max absolute daily loss', ''],
-  ['minEquityFloor', 'Min equity floor', ''],
+  ['maxAbsoluteDailyLoss', 'Max absolute daily loss', '$'],
+  ['minEquityFloor', 'Min equity floor', '$'],
 ];
+
+const LEVEL_LABEL: Record<string, string> = {
+  P0: 'P0 — observe only',
+  P1: 'P1 — simulate',
+  P2: 'P2 — shadow',
+  P3: 'P3 — may apply to the live account',
+};
 
 /**
  * The account's objective (FR-P01): the version in force (the derived default until a version is stored — objectives
@@ -79,13 +102,91 @@ const CONSTRAINT_LABELS: [keyof ObjectiveHardConstraints, string, string][] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     FormsModule,
-    PanelStateComponent,
+    RouterLink,
     RefreshButtonComponent,
     ReasonDialogComponent,
     TypedConfirmComponent,
     PiRulesEditorComponent,
+    PiStateComponent,
+    RkChipComponent,
+    RkFactGridComponent,
+    RkSectionComponent,
+    RkSplitViewComponent,
   ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
+  styles: [
+    `
+      .k {
+        margin: 12px 0 6px;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .k:first-child {
+        margin-top: 0;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 6px;
+        font-size: 12.5px;
+      }
+      .note {
+        margin: 6px 0 0;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .edit-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+        margin-top: 12px;
+      }
+      .form {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+        gap: 8px 10px;
+      }
+      .form label {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-size: 11.5px;
+        color: var(--text-secondary);
+      }
+      .form .full {
+        grid-column: 1 / -1;
+      }
+      .form fieldset {
+        border: 1px solid var(--rk-hairline);
+        border-radius: 8px;
+        padding: 6px 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+      }
+      .form fieldset label {
+        flex-direction: row;
+        align-items: center;
+        gap: 4px;
+        color: var(--text-primary);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .history-wrap {
+        max-height: 420px;
+      }
+    `,
+  ],
   template: `
     @if (notice(); as n) {
       <p
@@ -106,456 +207,422 @@ const CONSTRAINT_LABELS: [keyof ObjectiveHardConstraints, string, string][] = [
       </p>
     }
 
-    <section class="panel" aria-labelledby="pi-obj-title">
-      <div class="panel__head">
-        <h2 id="pi-obj-title">Objective in force</h2>
-        <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-      </div>
-      <app-rs-panel-state [state]="objective()" (retry)="load()" />
-      @if (objective().data; as o) {
-        <dl class="kv" data-testid="pi-objective-current">
-          <dt>Version</dt>
-          <dd data-testid="pi-objective-version">
-            @if (o.persisted) {
-              v{{ o.version }}
-            } @else {
-              Derived default — not stored yet (version 0)
-            }
-          </dd>
-          <dt>Source</dt>
-          <dd>{{ sourceLabel(o.source) }}</dd>
-          <dt>In force since</dt>
-          <dd>{{ utc(o.effectiveFromUtc) }}</dd>
-          <dt>Changed by</dt>
-          <dd>
-            <code>{{ o.changedBy }}</code>
-            @if (o.changeReason) {
-              — “{{ o.changeReason }}”
-            }
-          </dd>
-          <dt>Purpose</dt>
-          <dd data-testid="pi-objective-purpose">{{ o.document.purpose }}</dd>
-          <dt>Scope</dt>
-          <dd>
-            {{
-              o.document.scope.allBoundMembers
-                ? 'Every bound member'
-                : 'Strategies ' + (o.document.scope.strategyIds.join(', ') || '—')
-            }}
-            @if (o.document.scope.symbols.length) {
-              · symbols {{ o.document.scope.symbols.join(', ') }}
-            }
-            @if (o.document.scope.currencies.length) {
-              · currencies {{ o.document.scope.currencies.join(', ') }}
-            }
-          </dd>
-          <dt>Evaluation</dt>
-          <dd>
-            {{ o.document.evaluation.primaryMeasure }} vs
-            {{ o.document.evaluation.incumbentPolicyRef }} over
-            {{ o.document.evaluation.horizonTradingDays }} trading days · minimum worthwhile change
-            {{ o.document.evaluation.minimumWorthwhileChangePctOfEquity }}% of equity · acceptable
-            uncertainty
-            {{ o.document.evaluation.acceptableUncertainty }}
-          </dd>
-          <dt>Clock</dt>
-          <dd>{{ clockLabel(o.document.evaluation.clock) }}</dd>
-          <dt>Change allowance</dt>
-          <dd>
-            ≤ {{ o.document.changeAllowance.maxChangesPerHorizon }} change(s) per horizon, ≤
-            {{ o.document.changeAllowance.maxTurnoverPctPerChange }}% turnover each · actions
-            {{ o.document.changeAllowance.eligibleActions.join(', ') || 'none' }} · level ceiling
-            {{ o.document.changeAllowance.maxLevel }}
-          </dd>
-        </dl>
-        <h3>Hard constraints</h3>
-        <p class="muted small">
-          The account's existing risk limits (risk profile
-          {{ o.document.hardConstraints.riskProfileName ?? '—' }}). “No limit” means the profile
-          sets none (≥ 100% is no limit).
-        </p>
-        <dl class="kv" data-testid="pi-objective-constraints">
-          @for (c of constraints; track c[0]) {
-            <dt>{{ c[1] }}</dt>
-            <dd>{{ constraint(o, c[0], c[2]) }}</dd>
-          }
-        </dl>
-        <h3>Failure behaviour</h3>
-        <dl class="kv">
-          <dt>Stale evidence</dt>
-          <dd>{{ o.document.failureBehaviour.onStaleEvidence }}</dd>
-          <dt>Changed binding</dt>
-          <dd>{{ o.document.failureBehaviour.onChangedBinding }}</dd>
-          <dt>Feed failure</dt>
-          <dd>{{ o.document.failureBehaviour.onFeedFailure }}</dd>
-          <dt>External positions</dt>
-          <dd>{{ o.document.failureBehaviour.onExternalPositions }}</dd>
-          <dt>Out of bounds</dt>
-          <dd>{{ o.document.failureBehaviour.onOutOfBounds }}</dd>
-          <dt>Missing rule</dt>
-          <dd>{{ o.document.failureBehaviour.onMissingRule }}</dd>
-        </dl>
-
-        @if (canManage) {
-          @if (!draft()) {
-            <button
-              type="button"
-              class="btn btn-sm"
-              (click)="startEdit(o)"
-              data-testid="pi-objective-edit"
-            >
-              Write a new version (optional)…
-            </button>
-            <p class="muted small">
-              Optional: the module never waits for it, and the derived default applies until a
-              person changes it.
-            </p>
-          } @else {
-            @if (draft(); as d) {
-              <form
-                class="panel"
-                (submit)="$event.preventDefault(); review()"
-                data-testid="pi-objective-form"
-              >
-                <h3>New objective version</h3>
-                <div class="row">
-                  <label class="col" style="flex: 1 1 100%">
-                    Purpose
-                    <input
-                      class="input"
-                      name="purpose"
-                      maxlength="600"
-                      [ngModel]="d.purpose"
-                      (ngModelChange)="patch({ purpose: $event })"
-                      data-testid="pi-objective-f-purpose"
-                    />
-                  </label>
-                  <label class="col">
-                    Primary measure
-                    <input
-                      class="input"
-                      name="measure"
-                      [ngModel]="d.evaluation.primaryMeasure"
-                      (ngModelChange)="patchEval({ primaryMeasure: $event })"
-                    />
-                  </label>
-                  <label class="col">
-                    Horizon (trading days)
-                    <input
-                      class="input"
-                      type="number"
-                      name="horizon"
-                      [ngModel]="d.evaluation.horizonTradingDays"
-                      (ngModelChange)="patchEval({ horizonTradingDays: num($event) })"
-                      data-testid="pi-objective-f-horizon"
-                    />
-                  </label>
-                  <label class="col">
-                    Minimum worthwhile change (% of equity)
-                    <input
-                      class="input"
-                      type="number"
-                      step="0.1"
-                      name="mwc"
-                      [ngModel]="d.evaluation.minimumWorthwhileChangePctOfEquity"
-                      (ngModelChange)="
-                        patchEval({ minimumWorthwhileChangePctOfEquity: num($event) })
-                      "
-                      data-testid="pi-objective-f-mwc"
-                    />
-                  </label>
-                  <label class="col">
-                    Acceptable uncertainty (0–1)
-                    <input
-                      class="input"
-                      type="number"
-                      step="0.01"
-                      name="unc"
-                      [ngModel]="d.evaluation.acceptableUncertainty"
-                      (ngModelChange)="patchEval({ acceptableUncertainty: num($event) })"
-                    />
-                  </label>
-                  <label class="col">
-                    Max changes per horizon
-                    <input
-                      class="input"
-                      type="number"
-                      name="changes"
-                      [ngModel]="d.changeAllowance.maxChangesPerHorizon"
-                      (ngModelChange)="patchAllow({ maxChangesPerHorizon: num($event) })"
-                    />
-                  </label>
-                  <label class="col">
-                    Max turnover per change (%)
-                    <input
-                      class="input"
-                      type="number"
-                      name="turnover"
-                      [ngModel]="d.changeAllowance.maxTurnoverPctPerChange"
-                      (ngModelChange)="patchAllow({ maxTurnoverPctPerChange: num($event) })"
-                    />
-                  </label>
-                  <label class="col">
-                    Level ceiling
-                    <select
-                      name="level"
-                      [ngModel]="d.changeAllowance.maxLevel"
-                      (ngModelChange)="patchAllow({ maxLevel: $event })"
-                      data-testid="pi-objective-f-level"
-                    >
-                      @for (l of levels; track l) {
-                        <option [value]="l">{{ l }}</option>
-                      }
-                    </select>
-                  </label>
-                  <fieldset class="col">
-                    <legend class="small">Eligible actions</legend>
-                    @for (a of actions; track a) {
-                      <label style="flex-direction: row; gap: 4px; align-items: center">
-                        <input
-                          type="checkbox"
-                          [checked]="d.changeAllowance.eligibleActions.includes(a)"
-                          (change)="toggleAction(a)"
-                        />
-                        {{ a }}
-                      </label>
+    <rk-split-view
+      [open]="draft() !== null"
+      title="New objective version"
+      eyebrow="Objective · optional edit"
+      testId="pi-objective-drawer"
+      (closed)="draft.set(null)"
+    >
+      <div class="pi-stack">
+        <div class="pi-pair">
+          <rk-section
+            title="Objective in force"
+            [level]="3"
+            hint="What this account is trying to achieve and its hard limits. Derived from the risk profile until a person writes a version — the module never waits for one."
+            testId="pi-objective-section"
+          >
+            <ng-container rkTitleAfter>
+              @if (objective().data; as o) {
+                <rk-chip
+                  [tone]="o.persisted ? 'info' : 'neutral'"
+                  [label]="o.persisted ? 'v' + o.version : 'derived · v0'"
+                  size="sm"
+                />
+                <rk-chip tone="neutral" [label]="sourceLabel(o.source)" size="sm" />
+              }
+            </ng-container>
+            <app-refresh-button rkToolbar [refreshing]="loading()" (refresh)="load()" />
+            <app-pi-state
+              [state]="objective()"
+              shape="facts"
+              loadingLabel="Loading the objective…"
+              (retry)="load()"
+            />
+            @if (objective().data; as o) {
+              <div data-testid="pi-objective-current">
+                <p class="k">Purpose and scope</p>
+                <rk-fact-grid [facts]="purposeFacts(o)" [columns]="2" />
+                <div class="chips" data-testid="pi-objective-scope">
+                  <span class="muted small">Scope:</span>
+                  @if (o.document.scope.allBoundMembers) {
+                    <span>every bound member</span>
+                  } @else {
+                    @for (sid of o.document.scope.strategyIds; track sid) {
+                      <a [routerLink]="strategyRoute(sid)">Strategy #{{ sid }}</a>
+                    } @empty {
+                      <span class="muted">no strategy</span>
                     }
-                  </fieldset>
-                </div>
-                @for (p of draftProblems(); track p) {
-                  <p class="bad small" data-testid="pi-objective-problem">{{ p }}</p>
-                }
-                <div class="row" style="margin-top: 8px">
-                  <button
-                    type="submit"
-                    class="btn btn-primary btn-sm"
-                    [disabled]="draftProblems().length > 0 || !changes().length"
-                    data-testid="pi-objective-review"
-                  >
-                    Review change…
-                  </button>
-                  <button type="button" class="btn btn-sm" (click)="draft.set(null)">Cancel</button>
-                  @if (!changes().length) {
-                    <span class="muted small">Nothing changed yet.</span>
+                  }
+                  @if (o.document.scope.symbols.length) {
+                    <span class="muted small">· symbols</span> {{ o.document.scope.symbols.join(', ') }}
+                  }
+                  @if (o.document.scope.currencies.length) {
+                    <span class="muted small">· currencies</span>
+                    {{ o.document.scope.currencies.join(', ') }}
                   }
                 </div>
-              </form>
+                <p class="k">Evaluation</p>
+                <rk-fact-grid [facts]="evaluationFacts(o)" [columns]="3" />
+                <p class="k">Change allowance</p>
+                <rk-fact-grid [facts]="allowanceFacts(o)" [columns]="2" />
+                <p class="k">Hard constraints</p>
+                <div data-testid="pi-objective-constraints">
+                  <rk-fact-grid [facts]="constraintFacts(o)" [columns]="3" />
+                  <p class="note">
+                    The account's existing risk limits, from risk profile
+                    @if (riskProfileRoute(o); as rp) {
+                      <a [routerLink]="rp">{{ o.document.hardConstraints.riskProfileName ?? '#' + o.document.hardConstraints.riskProfileId }}</a>.
+                    } @else {
+                      {{ o.document.hardConstraints.riskProfileName ?? 'none' }}.
+                    }
+                    “No limit” means the profile sets none (≥ 100 % is no limit).
+                  </p>
+                </div>
+                <p class="k">Failure behaviour</p>
+                <rk-fact-grid [facts]="failureFacts(o)" [columns]="3" />
+              </div>
+
+              @if (canManage) {
+                <div class="edit-row">
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    (click)="startEdit(o)"
+                    [disabled]="draft() !== null"
+                    data-testid="pi-objective-edit"
+                  >
+                    Write a new version (optional)…
+                  </button>
+                  <span class="muted small">
+                    Affects every future simulation, comparison and decision for this live account.
+                  </span>
+                </div>
+              }
+            }
+          </rk-section>
+
+          <rk-section
+            title="Account rule set"
+            [level]="3"
+            hint="The account's own rules (loss limits, trading windows, weekend holding) on its clock. A missing rule makes a compliance claim incomplete — a null rule is “not declared”, never “no limit”."
+            testId="pi-rules-section"
+          >
+            <ng-container rkTitleAfter>
+              @if (rules().data; as r) {
+                <rk-chip
+                  [tone]="r.current.persisted ? 'info' : 'neutral'"
+                  [label]="r.current.persisted ? 'v' + r.current.version : 'derived · v0'"
+                  size="sm"
+                />
+              }
+            </ng-container>
+            <app-pi-state
+              [state]="rules()"
+              shape="facts"
+              loadingLabel="Loading the rule set…"
+              (retry)="load()"
+            />
+            @if (rules().data; as r) {
+              <div data-testid="pi-rules-current">
+                <rk-fact-grid [facts]="ruleFacts(r)" [columns]="2" />
+              </div>
+              @if (r.current.rules.undeclaredRules.length) {
+                <p class="notice notice--warn" role="status" data-testid="pi-rules-undeclared">
+                  Undeclared: {{ r.current.rules.undeclaredRules.join(', ') }} — a compliance claim
+                  that depends on them is incomplete (FR-P11). A null rule is “not declared”, never “no
+                  limit”.
+                </p>
+              }
+              @for (n of r.current.rules.notes; track $index) {
+                <p class="note">{{ n }}</p>
+              }
+              @if (canManage && accountId() !== null) {
+                <app-pi-rules-editor
+                  [accountId]="accountId()!"
+                  [current]="r.current"
+                  (done)="rulesDone($event)"
+                />
+              }
+            }
+          </rk-section>
+        </div>
+
+        <rk-section
+          title="History"
+          [level]="3"
+          hint="Every stored objective and rule-set version, newest first, each with what it changed against the version before it. Times in UTC."
+          testId="pi-objective-history-section"
+        >
+          <p class="k">Objective versions</p>
+          <app-pi-state
+            [state]="history()"
+            shape="table"
+            [count]="3"
+            emptyText="No version stored yet: the derived default above is in force (the timeline worker stores version 1)."
+            (retry)="load()"
+          />
+          @if (history().data; as rows) {
+            @if (rows.length) {
+              <div
+                class="rk-table-wrap history-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Objective versions table"
+              >
+                <table class="rk-table" data-testid="pi-objective-history">
+                  <caption class="sr-only">
+                    Objective versions, newest first · times in UTC
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Version</th>
+                      <th scope="col">Source</th>
+                      <th scope="col">In force (UTC)</th>
+                      <th scope="col">By</th>
+                      <th scope="col">Reason</th>
+                      <th scope="col">Changed vs previous</th>
+                      <th scope="col">Hash</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (v of rows; track v.id; let i = $index) {
+                      <tr>
+                        <td>v{{ v.version }}</td>
+                        <td>{{ sourceLabel(v.source) }}</td>
+                        <td>
+                          {{ utc(v.effectiveFromUtc) }} →
+                          {{ v.supersededAtUtc ? utc(v.supersededAtUtc) : 'now' }}
+                        </td>
+                        <td><code>{{ v.changedBy }}</code></td>
+                        <td>{{ v.changeReason ?? '—' }}</td>
+                        <td>
+                          @if (rows[i + 1]; as prev) {
+                            <details>
+                              <summary>{{ diffOf(prev, v).length }} field(s)</summary>
+                              <ul class="diff-list">
+                                @for (c of diffOf(prev, v); track c.path) {
+                                  <li><code>{{ c.path }}</code>: {{ c.before }} → {{ c.after }}</li>
+                                }
+                              </ul>
+                            </details>
+                          } @else {
+                            <span class="muted">first version</span>
+                          }
+                        </td>
+                        <td>
+                          <rk-chip kind="fact" [label]="sha(v.documentHash)" [mono]="true" size="sm" [hint]="v.documentHash" />
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
             }
           }
-        }
-      }
-    </section>
 
-    <section class="panel" aria-labelledby="pi-obj-hist">
-      <h2 id="pi-obj-hist">Objective versions</h2>
-      <app-rs-panel-state
-        [state]="history()"
-        emptyText="No version stored yet: the derived default above is in force (the timeline worker stores version 1)."
-        (retry)="load()"
-      />
-      @if (history().data; as rows) {
-        @if (rows.length) {
-          <div
-            class="tbl-wrap"
-            tabindex="0"
-            role="region"
-            aria-label="Table — scrolls sideways when narrow"
-          >
-            <table class="tbl" data-testid="pi-objective-history">
-              <caption class="small muted">
-                Newest first · times in UTC
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Version</th>
-                  <th scope="col">Source</th>
-                  <th scope="col">In force</th>
-                  <th scope="col">By</th>
-                  <th scope="col">Reason</th>
-                  <th scope="col">Changed vs previous</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (v of rows; track v.id; let i = $index) {
-                  <tr>
-                    <td>v{{ v.version }}</td>
-                    <td>{{ sourceLabel(v.source) }}</td>
-                    <td>
-                      {{ utc(v.effectiveFromUtc) }} →
-                      {{ v.supersededAtUtc ? utc(v.supersededAtUtc) : 'now' }}
-                    </td>
-                    <td>
-                      <code>{{ v.changedBy }}</code>
-                    </td>
-                    <td>{{ v.changeReason ?? '—' }}</td>
-                    <td>
-                      @if (rows[i + 1]; as prev) {
-                        <details>
-                          <summary>{{ diffOf(prev, v).length }} field(s)</summary>
-                          <ul class="diff-list">
-                            @for (c of diffOf(prev, v); track c.path) {
-                              <li>
-                                <code>{{ c.path }}</code>: {{ c.before }} → {{ c.after }}
-                              </li>
-                            }
-                          </ul>
-                        </details>
-                      } @else {
-                        <span class="muted">first version</span>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        }
-      }
-    </section>
+          <p class="k">Rule-set versions</p>
+          @if (rules().data; as r) {
+            @if (r.history.length) {
+              <div
+                class="rk-table-wrap history-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Rule-set versions table"
+              >
+                <table class="rk-table" data-testid="pi-rules-history">
+                  <caption class="sr-only">
+                    Stored rule-set versions, newest first · times in UTC
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Version</th>
+                      <th scope="col">Source</th>
+                      <th scope="col">Clock</th>
+                      <th scope="col">In force (UTC)</th>
+                      <th scope="col">Changed vs previous</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (h of r.history; track h.id; let i = $index) {
+                      <tr>
+                        <td>v{{ h.version }}</td>
+                        <td>
+                          {{ sourceLabel(h.source) }}{{ h.sourceRef ? ' · ' + h.sourceRef : '' }}
+                        </td>
+                        <td>{{ h.clockZoneId }}</td>
+                        <td>
+                          {{ utc(h.effectiveFromUtc) }} →
+                          {{ h.supersededAtUtc ? utc(h.supersededAtUtc) : 'now' }}
+                        </td>
+                        <td [attr.data-testid]="'pi-rules-history-diff-' + h.version">
+                          @if (r.history[i + 1]; as prev) {
+                            <details>
+                              <summary>{{ rulesDiffOf(prev, h).length }} rule(s)</summary>
+                              <ul class="diff-list">
+                                @for (c of rulesDiffOf(prev, h); track c.path) {
+                                  <li><code>{{ c.path }}</code>: {{ c.before }} → {{ c.after }}</li>
+                                }
+                              </ul>
+                            </details>
+                          } @else {
+                            <span class="muted">first version</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <p class="note">No rule-set version stored yet: the derived rules above apply.</p>
+            }
+          }
+        </rk-section>
+      </div>
 
-    <section class="panel" aria-labelledby="pi-rules-title">
-      <h2 id="pi-rules-title">Account rule set</h2>
-      <app-rs-panel-state [state]="rules()" (retry)="load()" />
-      @if (rules().data; as r) {
-        <dl class="kv" data-testid="pi-rules-current">
-          <dt>Version</dt>
-          <dd>
-            {{
-              r.current.persisted ? 'v' + r.current.version : 'Derived — not stored yet (version 0)'
-            }}
-          </dd>
-          <dt>Source</dt>
-          <dd>
-            {{ sourceLabel(r.current.source)
-            }}{{ r.current.sourceRef ? ' · ' + r.current.sourceRef : '' }}
-          </dd>
-          <dt>Account clock</dt>
-          <dd>
-            {{ r.current.clockZoneId }} · day resets {{ r.current.rules.dailyReset.localTime }}
-            {{ r.current.rules.dailyReset.zoneId }} (DST-aware)
-          </dd>
-          <dt>Trailing / static loss</dt>
-          <dd>
-            @if (r.current.rules.trailingLoss; as t) {
-              {{ t.pct }}% of {{ t.basis }} ({{ t.mode }})
-            } @else {
-              <span class="warn">not declared</span>
-            }
-          </dd>
-          <dt>Max daily loss</dt>
-          <dd>
-            @if (
-              r.current.rules.maxDailyLossPct !== null ||
-              r.current.rules.maxDailyLossAmount !== null
-            ) {
-              {{
-                r.current.rules.maxDailyLossPct !== null
-                  ? r.current.rules.maxDailyLossPct + '%'
-                  : ''
-              }}
-              {{
-                r.current.rules.maxDailyLossAmount !== null
-                  ? r.current.rules.maxDailyLossAmount
-                  : ''
-              }}
-              {{
-                r.current.rules.dailyLossReference
-                  ? '(' + r.current.rules.dailyLossReference + ')'
-                  : ''
-              }}
-            } @else {
-              <span class="warn">not declared</span>
-            }
-          </dd>
-          <dt>Max total loss</dt>
-          <dd>
-            @if (r.current.rules.maxTotalLossPct !== null) {
-              {{ r.current.rules.maxTotalLossPct }}%
-            } @else {
-              <span class="warn">not declared</span>
-            }
-          </dd>
-          <dt>Trading windows</dt>
-          <dd>
-            @for (w of r.current.rules.tradingWindows; track $index) {
-              <span>{{ w.day ?? 'Every day' }} {{ w.fromLocal }}–{{ w.toLocal }}; </span>
-            } @empty {
-              <span class="warn">not declared</span>
-            }
-          </dd>
-          <dt>Weekend holding</dt>
-          <dd>
-            {{
-              r.current.rules.weekendHoldingAllowed === null
-                ? 'not declared'
-                : r.current.rules.weekendHoldingAllowed
-                  ? 'allowed'
-                  : 'not allowed'
-            }}
-          </dd>
-        </dl>
-        @if (r.current.rules.undeclaredRules.length) {
-          <p class="notice notice--warn" role="status" data-testid="pi-rules-undeclared">
-            Undeclared: {{ r.current.rules.undeclaredRules.join(', ') }} — a compliance claim that
-            depends on them is incomplete (FR-P11). A null rule is “not declared”, never “no limit”.
-          </p>
-        }
-        @for (n of r.current.rules.notes; track $index) {
-          <p class="muted small">{{ n }}</p>
-        }
-        @if (canManage && accountId() !== null) {
-          <app-pi-rules-editor
-            [accountId]="accountId()!"
-            [current]="r.current"
-            (done)="rulesDone($event)"
-          />
-        }
-        @if (r.history.length) {
-          <div
-            class="tbl-wrap"
-            tabindex="0"
-            role="region"
-            aria-label="Table — scrolls sideways when narrow"
-          >
-            <table class="tbl" data-testid="pi-rules-history">
-              <caption class="small muted">
-                Stored rule-set versions, newest first · times in UTC
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Version</th>
-                  <th scope="col">Source</th>
-                  <th scope="col">Clock</th>
-                  <th scope="col">In force</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (h of r.history; track h.id) {
-                  <tr>
-                    <td>v{{ h.version }}</td>
-                    <td>{{ sourceLabel(h.source) }}</td>
-                    <td>{{ h.clockZoneId }}</td>
-                    <td>
-                      {{ utc(h.effectiveFromUtc) }} →
-                      {{ h.supersededAtUtc ? utc(h.supersededAtUtc) : 'now' }}
-                    </td>
-                  </tr>
+      <div rkDetail>
+        @if (draft(); as d) {
+          <form (submit)="$event.preventDefault(); review()" data-testid="pi-objective-form">
+            <p class="note" style="margin: 0 0 10px">
+              Optional: the module never waits for it, and the derived default applies until a person
+              changes it. Writing affects every future decision for this live account.
+            </p>
+            <div class="form">
+              <label class="full">
+                Purpose
+                <input
+                  class="input"
+                  name="purpose"
+                  maxlength="600"
+                  [ngModel]="d.purpose"
+                  (ngModelChange)="patch({ purpose: $event })"
+                  data-testid="pi-objective-f-purpose"
+                />
+              </label>
+              <label>
+                Primary measure
+                <input
+                  class="input"
+                  name="measure"
+                  [ngModel]="d.evaluation.primaryMeasure"
+                  (ngModelChange)="patchEval({ primaryMeasure: $event })"
+                />
+              </label>
+              <label>
+                Horizon (trading days)
+                <input
+                  class="input"
+                  type="number"
+                  name="horizon"
+                  [ngModel]="d.evaluation.horizonTradingDays"
+                  (ngModelChange)="patchEval({ horizonTradingDays: num($event) })"
+                  data-testid="pi-objective-f-horizon"
+                />
+              </label>
+              <label>
+                Minimum worthwhile change (% of equity)
+                <input
+                  class="input"
+                  type="number"
+                  step="0.1"
+                  name="mwc"
+                  [ngModel]="d.evaluation.minimumWorthwhileChangePctOfEquity"
+                  (ngModelChange)="patchEval({ minimumWorthwhileChangePctOfEquity: num($event) })"
+                  data-testid="pi-objective-f-mwc"
+                />
+              </label>
+              <label>
+                Acceptable uncertainty (0–1)
+                <input
+                  class="input"
+                  type="number"
+                  step="0.01"
+                  name="unc"
+                  [ngModel]="d.evaluation.acceptableUncertainty"
+                  (ngModelChange)="patchEval({ acceptableUncertainty: num($event) })"
+                />
+              </label>
+              <label>
+                Max changes per horizon
+                <input
+                  class="input"
+                  type="number"
+                  name="changes"
+                  [ngModel]="d.changeAllowance.maxChangesPerHorizon"
+                  (ngModelChange)="patchAllow({ maxChangesPerHorizon: num($event) })"
+                />
+              </label>
+              <label>
+                Max turnover per change (%)
+                <input
+                  class="input"
+                  type="number"
+                  name="turnover"
+                  [ngModel]="d.changeAllowance.maxTurnoverPctPerChange"
+                  (ngModelChange)="patchAllow({ maxTurnoverPctPerChange: num($event) })"
+                />
+              </label>
+              <label>
+                Level ceiling
+                <select
+                  class="input"
+                  name="level"
+                  [ngModel]="d.changeAllowance.maxLevel"
+                  (ngModelChange)="patchAllow({ maxLevel: $event })"
+                  data-testid="pi-objective-f-level"
+                >
+                  @for (l of levels; track l) {
+                    <option [value]="l">{{ levelLabel(l) }}</option>
+                  }
+                </select>
+              </label>
+              <fieldset class="full">
+                <legend class="small">Eligible actions</legend>
+                @for (a of actions; track a) {
+                  <label>
+                    <input
+                      type="checkbox"
+                      [checked]="d.changeAllowance.eligibleActions.includes(a)"
+                      (change)="toggleAction(a)"
+                    />
+                    {{ a }}
+                  </label>
                 }
-              </tbody>
-            </table>
-          </div>
-        } @else {
-          <p class="muted small">No rule-set version stored yet: the derived rules above apply.</p>
+              </fieldset>
+            </div>
+            @for (p of draftProblems(); track p) {
+              <p class="bad small" data-testid="pi-objective-problem">{{ p }}</p>
+            }
+            <div class="actions">
+              <button
+                type="submit"
+                class="btn btn-primary btn-sm"
+                [disabled]="draftProblems().length > 0 || !changes().length"
+                data-testid="pi-objective-review"
+              >
+                Review change…
+              </button>
+              <button type="button" class="btn btn-sm" (click)="draft.set(null)">Cancel</button>
+              @if (!changes().length) {
+                <span class="muted small">Nothing changed yet.</span>
+              } @else {
+                <span class="muted small">{{ changes().length }} field(s) changed.</span>
+              }
+            </div>
+          </form>
         }
-      }
-    </section>
+      </div>
+    </rk-split-view>
 
     <app-rs-reason-dialog
       [open]="reviewing()"
       title="Write a new objective version?"
-      message="Every simulation, comparison and decision from now on carries the new version. The previous version is kept."
+      message="Every simulation, comparison and decision for this live account from now on carries the new version. The previous version is kept."
       confirmLabel="Write version"
       [problems]="confirmProblems()"
+      [blocked]="confirmBlocked()"
+      [focusCancel]="true"
       [busy]="saving()"
       [error]="saveError()"
       (confirmed)="save($event)"
@@ -563,9 +630,7 @@ const CONSTRAINT_LABELS: [keyof ObjectiveHardConstraints, string, string][] = [
     >
       <ul class="diff-list" data-testid="pi-objective-diff">
         @for (c of changes(); track c.path) {
-          <li>
-            <code>{{ c.path }}</code>: {{ c.before }} → {{ c.after }}
-          </li>
+          <li><code>{{ c.path }}</code>: {{ c.before }} → {{ c.after }}</li>
         }
       </ul>
       <app-typed-confirm [word]="confirmWord" [(typed)]="typed" />
@@ -607,12 +672,11 @@ export class PiObjectivePageComponent implements OnInit {
     const d = this.draft();
     return d && this.base ? objectiveDiff(this.base.document, d) : [];
   });
-  readonly confirmProblems = computed(() => {
-    const p = [...this.draftProblems()];
-    if (!typedMatches(this.typed(), this.confirmWord))
-      p.push(`Type ${this.confirmWord} to confirm.`);
-    return p;
-  });
+  readonly confirmProblems = computed(() => [
+    ...this.draftProblems(),
+    ...typedWordProblems(this.typed(), this.confirmWord),
+  ]);
+  readonly confirmBlocked = computed(() => typedBlocked(this.typed(), this.confirmWord));
 
   ngOnInit(): void {
     this.load();
@@ -676,10 +740,176 @@ export class PiObjectivePageComponent implements OnInit {
     this.load(n.tone === 'ok');
   }
 
+  /** A hard constraint with its unit (amount limits in the account currency); null = the profile sets no limit. */
   constraint(o: AccountObjectiveView, key: keyof ObjectiveHardConstraints, unit: string): string {
     const v = o.document.hardConstraints[key];
     if (v === null || v === undefined) return 'no limit';
-    return `${v}${unit}`;
+    if (unit === '$') return money(v as number, this.ctx.currency());
+    return unit === '%' ? `${v}%` : `${v} ${unit}`;
+  }
+
+  levelLabel(l: string): string {
+    return LEVEL_LABEL[l] ?? l;
+  }
+
+  strategyRoute(id: number) {
+    return tradingRoute.strategy(id);
+  }
+
+  /** The risk profiles page (it has no per-profile route), when the objective names a profile. */
+  riskProfileRoute(o: AccountObjectiveView): string[] | null {
+    return o.document.hardConstraints.riskProfileId ? ['/risk-profiles'] : null;
+  }
+
+  sha(h: string | null | undefined): string {
+    return shortSha(h);
+  }
+
+  purposeFacts(o: AccountObjectiveView): RkFact[] {
+    return [
+      { label: 'Purpose', value: o.document.purpose, wide: true, testId: 'pi-objective-purpose' },
+      {
+        label: 'Version',
+        value: o.persisted ? `v${o.version}` : 'Derived default — not stored yet (version 0)',
+        testId: 'pi-objective-version',
+      },
+      { label: 'Source', value: sourceLabel(o.source) },
+      { label: 'In force since', value: utc(o.effectiveFromUtc) },
+      {
+        label: 'Changed by',
+        value: o.changedBy,
+        mono: true,
+        aside: o.changeReason ? `“${o.changeReason}”` : undefined,
+      },
+      {
+        label: 'Document hash',
+        value: shortSha(o.documentHash),
+        mono: true,
+        hint: o.documentHash,
+      },
+    ];
+  }
+
+  evaluationFacts(o: AccountObjectiveView): RkFact[] {
+    const e = o.document.evaluation;
+    return [
+      { label: 'Primary measure', value: e.primaryMeasure },
+      { label: 'Against (incumbent policy)', value: e.incumbentPolicyRef, mono: true },
+      { label: 'Horizon', value: e.horizonTradingDays, unit: 'trading days' },
+      {
+        label: 'Minimum worthwhile change',
+        value: e.minimumWorthwhileChangePctOfEquity,
+        unit: '% of equity',
+      },
+      {
+        label: 'Acceptable uncertainty',
+        value: e.acceptableUncertainty,
+        unit: '(0–1)',
+        hint: 'The largest uncertainty a decision may carry and still count.',
+      },
+      { label: 'Clock', value: clockLabel(e.clock) },
+    ];
+  }
+
+  allowanceFacts(o: AccountObjectiveView): RkFact[] {
+    const a = o.document.changeAllowance;
+    return [
+      { label: 'Changes per horizon', value: a.maxChangesPerHorizon, unit: 'at most' },
+      { label: 'Turnover per change', value: a.maxTurnoverPctPerChange, unit: '% at most' },
+      {
+        label: 'Eligible actions',
+        value: a.eligibleActions.length ? a.eligibleActions.join(', ') : null,
+        empty: 'none',
+      },
+      { label: 'Level ceiling', value: this.levelLabel(a.maxLevel) },
+    ];
+  }
+
+  constraintFacts(o: AccountObjectiveView): RkFact[] {
+    return this.constraints.map(([key, label, unit]) => ({
+      label,
+      value: this.constraint(o, key, unit),
+    }));
+  }
+
+  failureFacts(o: AccountObjectiveView): RkFact[] {
+    const f = o.document.failureBehaviour;
+    const row = (label: string, v: string, raw: string): RkFact => ({
+      label,
+      value: v ? spaced(v) : null,
+      hint: `Engine value: ${raw}`,
+    });
+    return [
+      row('Stale evidence', f.onStaleEvidence, f.onStaleEvidence),
+      row('Changed binding', f.onChangedBinding, f.onChangedBinding),
+      row('Feed failure', f.onFeedFailure, f.onFeedFailure),
+      row('External positions', f.onExternalPositions, f.onExternalPositions),
+      row('Out of bounds', f.onOutOfBounds, f.onOutOfBounds),
+      row('Missing rule', f.onMissingRule, f.onMissingRule),
+    ];
+  }
+
+  /** The current rule set as facts; a null rule reads "not declared" (never "no limit"). */
+  ruleFacts(r: AccountRulesDto): RkFact[] {
+    const c = r.current;
+    const x = c.rules;
+    const ND = 'not declared';
+    const daily: string[] = [];
+    if (x.maxDailyLossPct !== null) daily.push(`${x.maxDailyLossPct}%`);
+    if (x.maxDailyLossAmount !== null) daily.push(money(x.maxDailyLossAmount, this.ctx.currency()));
+    return [
+      {
+        label: 'Version',
+        value: c.persisted ? `v${c.version}` : 'Derived — not stored yet (version 0)',
+      },
+      {
+        label: 'Source',
+        value: sourceLabel(c.source),
+        aside: c.sourceRef ?? undefined,
+      },
+      {
+        label: 'Account clock',
+        value: c.clockZoneId,
+        aside: `day resets ${x.dailyReset.localTime} ${x.dailyReset.zoneId} (DST-aware)`,
+        wide: true,
+      },
+      {
+        label: 'Trailing / static loss',
+        value: x.trailingLoss ? `${x.trailingLoss.pct}% of ${x.trailingLoss.basis}` : null,
+        aside: x.trailingLoss ? x.trailingLoss.mode : undefined,
+        empty: ND,
+      },
+      {
+        label: 'Max daily loss',
+        value: daily.length ? daily.join(' · ') : null,
+        aside: daily.length && x.dailyLossReference ? `(${x.dailyLossReference})` : undefined,
+        empty: ND,
+      },
+      {
+        label: 'Max total loss',
+        value: x.maxTotalLossPct !== null ? `${x.maxTotalLossPct}%` : null,
+        empty: ND,
+      },
+      {
+        label: 'Weekend holding',
+        value:
+          x.weekendHoldingAllowed === null ? null : x.weekendHoldingAllowed ? 'allowed' : 'not allowed',
+        empty: ND,
+      },
+      {
+        label: 'Trading windows',
+        value: x.tradingWindows.length
+          ? x.tradingWindows.map((w) => `${w.day ?? 'Every day'} ${w.fromLocal}–${w.toLocal}`).join('; ')
+          : null,
+        empty: ND,
+        wide: true,
+      },
+      { label: 'Document hash', value: shortSha(c.documentHash), mono: true, hint: c.documentHash },
+    ];
+  }
+
+  rulesDiffOf(prev: AccountRuleSetView, next: AccountRuleSetView) {
+    return rulesDiff(prev, draftOf(next));
   }
 
   diffOf(prev: AccountObjectiveView, next: AccountObjectiveView) {
@@ -732,7 +962,8 @@ export class PiObjectivePageComponent implements OnInit {
   save(reason: string): void {
     const id = this.ctx.accountId();
     const d = this.draft();
-    if (id === null || !d || !this.base || this.confirmProblems().length) return;
+    if (id === null || !d || !this.base || this.confirmProblems().length || this.confirmBlocked())
+      return;
     this.saving.set(true);
     this.saveError.set(null);
     this.api

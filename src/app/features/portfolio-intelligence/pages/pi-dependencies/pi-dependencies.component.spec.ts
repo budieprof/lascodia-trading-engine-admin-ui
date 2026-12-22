@@ -6,6 +6,7 @@ import { PiDependenciesPageComponent } from './pi-dependencies.component';
 import { PI_URL, ok, refused } from '../../testing/pi-fixtures';
 import { piFreshGroups, piGroups } from '../../testing/pi-author-fixtures';
 import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
+import { PiAccountContext, piAccountContext } from '../../services/pi-account-context';
 
 describe('PiDependenciesPageComponent', () => {
   beforeAll(async () => resolveJitResources());
@@ -55,6 +56,20 @@ describe('PiDependenciesPageComponent', () => {
       .expectOne(`${PI_URL}/accounts/7/groups`)
       .flush(refused('Trading account not found', '-14'));
     await s.render();
-    expect(s.el.textContent).toContain('Not found, or not visible to you');
+    expect(s.el.textContent).toContain('Hidden from you or does not exist');
+  });
+
+  it('members are strategy links, losses carry the account currency, and the kinds are counted', async () => {
+    s = setupPi(PiDependenciesPageComponent, {
+      accountId: 7,
+      providers: [{ provide: PiAccountContext, useValue: piAccountContext(7, 'Real9', 'USD') }],
+    });
+    s.http.expectOne(`${PI_URL}/accounts/7/groups`).flush(ok(piGroups()));
+    await s.render();
+    const econ = 'SharedEconomicRisk:s1208+s1400+s1500';
+    expect(s.q('pi-dep-group-' + econ)!.querySelector('a[href="/strategies/1208"]')).not.toBeNull();
+    expect(s.q('pi-dep-episodes-' + econ)!.textContent).toContain('USD');
+    expect(s.q('pi-dep-kpi-SharedEconomicRisk')!.textContent).toContain('1');
   });
 });
+

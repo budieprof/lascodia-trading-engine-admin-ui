@@ -185,6 +185,9 @@ test('stress lab: all seven scenarios, confirmed; refusals verbatim; the engineâ
   await expect(page.getByTestId('pi-stress-row-62')).toContainText(
     'the frozen start cannot be reproduced',
   );
+  // The start form is collapsed until "New stress run"; nothing is flagged before anything is typed.
+  await page.getByTestId('pi-stress-new').click();
+  await expect(page.getByTestId('pi-stress-start')).not.toContainText('Name the comparison');
   await page.getByTestId('pi-stress-comparison').fill('91');
   await page.getByTestId('pi-stress-review').click();
   await page.getByRole('button', { name: 'Start stress run', exact: true }).click();
@@ -224,6 +227,9 @@ test('stress lab: all seven scenarios, confirmed; refusals verbatim; the engineâ
   await expect(page.getByTestId('pi-sr-binding-ReducedCapacity-1')).toContainText(
     'introduced by the stress',
   );
+  // The answer leads (scenario Ã— alternative against Keep); each scenario's detail is collapsed until opened.
+  await expect(page.getByTestId('pi-sr-matrix-ReducedCapacity')).toContainText('Keep holds');
+  await page.getByTestId('pi-sr-matrix-ReducedCapacity').getByRole('button').first().click();
   await page.getByTestId('pi-sr-prov-ReducedCapacity-1').locator('summary').click();
   await expect(page.getByTestId('pi-sr-prov-ReducedCapacity-1')).toContainText(
     'account (not per trade, not per strategy)',

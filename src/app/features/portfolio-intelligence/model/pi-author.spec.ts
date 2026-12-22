@@ -30,6 +30,10 @@ import {
   undoSplices,
   unsafeRule,
   type KeyValueStore,
+  stressMatrix,
+  stressSummary,
+  policyStatusState,
+  principalText,
 } from './pi-author';
 import { viewsOf } from './pi-logic';
 import {
@@ -505,5 +509,66 @@ describe('realtime: the seven PI-3 kinds', () => {
     expect(v('capacity.updated')).toEqual(['capacity']);
     expect(v('stress.queued')).toEqual(['stress']);
     expect(v('stress.completed')).toEqual(['stress']);
+  });
+});
+
+describe('stressMatrix / stressSummary (the stress-run answer, engine flags only)', () => {
+  const report = {
+    scenarios: [
+      {
+        scenario: 'a',
+        kind: 'SpreadWidening',
+        alternatives: [
+          { ordinal: 1, label: 'Keep', role: 'Incumbent', stressedNet: 10 },
+          { ordinal: 2, label: 'B', versusKeep: 5, beatsKeepStressed: true, beatsKeepUnstressed: true, stressedDrawdownPct: 3 },
+        ],
+      },
+      {
+        scenario: 'b',
+        kind: 'ReducedCapacity',
+        alternatives: [
+          { ordinal: 1, label: 'Keep', role: 'Incumbent' },
+          { ordinal: 2, label: 'B', versusKeep: -2, beatsKeepStressed: false, beatsKeepUnstressed: true, stressedDrawdownPct: 9 },
+        ],
+      },
+      { scenario: 'c', kind: 'DelayedFills', alternatives: [] },
+    ],
+  } as never;
+
+  it('one row per scenario with results; Keep is the reference, never a cell', () => {
+    const m = stressMatrix(report);
+    expect(m.map((r) => r.kind)).toEqual(['SpreadWidening', 'ReducedCapacity']);
+    expect(m[0].cells.map((c) => c.label)).toEqual(['B']);
+    expect(m[0].anyBeatsKeep).toBe(true);
+    expect(m[1].anyBeatsKeep).toBe(false);
+  });
+
+  it('summarises beating x of assessed, the worst cell, the deepest drawdown and rank flips', () => {
+    const s = stressSummary(stressMatrix(report));
+    expect(s).toEqual({ scenarios: 2, beating: 1, assessed: 2, worstVersusKeep: -2, worstDrawdownPct: 9, rankFlips: 1 });
+  });
+
+  it('nothing recorded stays unknown, never 0', () => {
+    const s = stressSummary(stressMatrix(null));
+    expect(s.worstVersusKeep).toBeNull();
+    expect(s.assessed).toBe(0);
+  });
+});
+
+
+describe('principalText', () => {
+  it('words a principal for a reader, keeping anything unknown as sent', () => {
+    expect(principalText('Person:1')).toBe('person #1');
+    expect(principalText('user:12')).toBe('person #12');
+    expect(principalText('service:pi-worker')).toBe('service pi-worker');
+    expect(principalText('alice')).toBe('alice');
+    expect(principalText(null)).toBe('unknown');
+  });
+});
+
+describe('policyStatusState', () => {
+  it('maps the local tones onto kit tones (muted → neutral)', () => {
+    expect(policyStatusState('Draft').tone).toBe('info');
+    expect(policyStatusState('Retired').tone).toBe('neutral');
   });
 });

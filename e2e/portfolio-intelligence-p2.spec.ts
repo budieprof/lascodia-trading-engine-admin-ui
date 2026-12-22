@@ -115,7 +115,12 @@ test('P2 views: no WCAG 2.1 AA violations; keyboard to the evidence view; no hor
   const evidence = page.getByTestId('pi-cmp-view-evidence');
   await evidence.focus();
   await page.keyboard.press('Enter');
-  await expect(evidence).toHaveAttribute('aria-pressed', 'true');
+  await expect(evidence).toHaveAttribute('aria-selected', 'true');
+  // the view is deep-linkable: a reload keeps it (it used to fall back to Alternatives)
+  await expect(page).toHaveURL(/view=evidence/);
+  await page.reload();
+  await expect(page.getByTestId('pi-cmp-view-evidence')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('pi-p2-frozen-digest')).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(await axeViolations(page)).toEqual([]);
 

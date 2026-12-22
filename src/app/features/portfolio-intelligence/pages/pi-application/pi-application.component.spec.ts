@@ -84,6 +84,8 @@ describe('PiApplicationPageComponent (PI-6 governed application)', () => {
     s!.q('pi-app-revoke')!.click();
     await s!.render();
     expect(s!.el.ownerDocument.body.textContent).toContain('Affects a LIVE account');
+    expect(s!.q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    expect(s!.el.ownerDocument.body.textContent).not.toContain('Type REVOKE to confirm.');
     typeInto(s!.q('rs-reason'), 'Objective changed; back out');
     typeInto(s!.q('typed-confirm'), 'REVOKE');
     await s!.render();

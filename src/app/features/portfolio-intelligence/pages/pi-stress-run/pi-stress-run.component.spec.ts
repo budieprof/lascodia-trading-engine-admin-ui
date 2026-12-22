@@ -135,4 +135,48 @@ describe('PiStressRunPageComponent (the engine’s stress records)', () => {
     expect(t.q('pi-sr-capacity-ReducedCapacity-1')!.textContent).toContain('open risk');
     expect(t.q('pi-sr-capacity-ReducedCapacity-2')!.textContent).toContain('margin use');
   });
+
+  it('leads with the answer: does anything beat Keep, per scenario, in the currency', async () => {
+    const t = await open();
+    const m = t.q('pi-sr-matrix-ReducedCapacity')!.textContent!;
+    // −500 USD against Keep, and the engine says it no longer beats Keep under the stress.
+    expect(m).toContain('−500.00 USD');
+    expect(m).toContain('✗');
+    expect(m).toContain('Keep holds');
+    expect(t.q('pi-sr-kpi-beats')!.textContent).toContain('0 of 1');
+    // The answer comes before the audit panels in the page.
+    const answer = t.q('pi-sr-answer')!;
+    const fresh = t.q('pi-sr-freshness')!;
+    expect(answer.compareDocumentPosition(fresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Start another run on the same comparison.
+    expect(t.q('pi-sr-again')!.getAttribute('href')).toContain('comparisonId=91');
+  });
+
+  it('the currency falls back to the comparison\'s frozen start when the provenance is absent', async () => {
+    const run = piStressRun();
+    s = setupPi(PiStressRunPageComponent, { params: { id: String(run.id) } });
+    s.http.expectOne(`${PI_URL}/stress-runs/${run.id}`).flush(ok({ ...run, provenance: [] }));
+    await s.render();
+    s.http.expectOne(`${PI_URL}/comparisons/91`).flush(
+      ok({ ...piComparison(), startStateDigest: 'abc123def4567890', startStateJson: '{"currency":"EUR"}' }),
+    );
+    await s.render();
+    expect(s.q('pi-sr-matrix-ReducedCapacity')!.textContent).toContain('EUR');
+  });
+
+  it('a scenario opens from its matrix cell (collapsed by default)', async () => {
+    const t = await open();
+    const det = t.q('pi-sr-scenario-ReducedCapacity') as HTMLDetailsElement;
+    expect(det.open).toBe(false);
+    (t.q('pi-sr-matrix-ReducedCapacity')!.querySelector('button') as HTMLButtonElement).click();
+    await t.render();
+    expect(det.open).toBe(true);
+  });
+
+  it('a stress run id that is not a number is the not-found state with a way back', async () => {
+    s = setupPi(PiStressRunPageComponent, { params: { id: 'abc' } });
+    await s.render();
+    expect(s.q('pi-sr-invalid')!.textContent).toContain('Hidden from you or does not exist');
+    expect(s.q('pi-sr-invalid')!.querySelector('a')!.textContent).toContain('Stress laboratory');
+  });
 });

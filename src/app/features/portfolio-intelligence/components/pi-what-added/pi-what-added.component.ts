@@ -16,6 +16,7 @@ import type { PagedData, ResponseData, TradingAccountDto } from '@core/api/api.t
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
+import { RkChipComponent, verdictState, type RkState, type RkTone } from '@shared/components/research-kit';
 import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
 import { LOADING, writeFailure } from '@features/research-studio/model/panel-state';
 
@@ -23,6 +24,7 @@ import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-ava
 import {
   STATUS_TONE,
   decisionOf,
+  subjectIdsOf,
   nextObservationText,
   isTerminal,
   listQueryFor,
@@ -38,6 +40,7 @@ import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
 /** How often an entry re-probes while the engine does not serve comparisons yet, or a comparison is still running. */
 export const REPROBE_MS = 60_000;
 export const RUNNING_POLL_MS = 10_000;
+const PAGE_SIZE = 10;
 
 let nextId = 0;
 
@@ -54,19 +57,41 @@ let nextId = 0;
   selector: 'app-pi-what-added',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, PanelStateComponent, ConfirmDialogComponent],
+  imports: [FormsModule, RouterLink, PanelStateComponent, ConfirmDialogComponent, RkChipComponent],
   styles: [
     `
       :host {
         display: block;
       }
       .wa {
-        border: 1px solid var(--border);
-        border-radius: 10px;
+        border: 1px solid var(--rk-hairline, var(--border));
+        border-radius: var(--rk-radius, 10px);
+        box-shadow: var(--rk-shadow, none);
         padding: 12px 14px;
         margin: 12px 0;
-        background: var(--bg-secondary, transparent);
-        font-size: 0.875rem;
+        background: var(--rk-surface, var(--bg-secondary, transparent));
+        font-size: 13px;
+      }
+      a {
+        color: var(--accent, #2563eb);
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .pager {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-top: 6px;
+        font-size: 12px;
+      }
+      .sub {
+        display: block;
+        color: var(--text-secondary);
+        font-size: 11.5px;
       }
       .head {
         display: flex;
@@ -77,7 +102,8 @@ let nextId = 0;
       }
       h3 {
         margin: 0;
-        font-size: 1rem;
+        font-size: 13.5px;
+        font-weight: 650;
       }
       .muted {
         color: var(--text-secondary);
@@ -99,14 +125,23 @@ let nextId = 0;
       table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 0.8rem;
+        font-size: 12.5px;
       }
       th,
       td {
         text-align: left;
-        padding: 3px 6px;
-        border-bottom: 1px solid var(--border);
+        padding: 5px 8px;
+        border-bottom: 1px solid var(--rk-hairline, var(--border));
         vertical-align: top;
+      }
+      thead th {
+        font-size: 10.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-secondary);
+        background: var(--rk-surface-sunken, transparent);
+        word-break: keep-all;
       }
       .pill {
         display: inline-block;
@@ -227,34 +262,103 @@ let nextId = 0;
                   <thead>
                     <tr>
                       <th scope="col">Comparison</th>
+                      <th scope="col">Subject</th>
+                      <th scope="col">Verdict</th>
                       <th scope="col">Status</th>
                       <th scope="col">Account</th>
                       <th scope="col">Window (UTC)</th>
+                      <th scope="col">Queued / finished (UTC)</th>
                       <th scope="col">Decision</th>
                     </tr>
                   </thead>
                   <tbody>
                     @for (c of rows(); track c.id) {
-                      <tr>
+                      <tr [attr.data-testid]="'pi-what-added-row-' + c.id">
                         <td>
                           <a [routerLink]="['/portfolio-intelligence/comparisons', c.id]"
                             >#{{ c.id }}</a
                           >
-                          <span class="muted small"> · {{ c.kind }}</span>
+                          <span class="sub">{{ kindText(c.kind) }}</span>
+                        </td>
+                        <td [attr.data-testid]="'pi-what-added-subject-link-' + c.id">
+                          @for (sid of subjectsOf(c); track sid) {
+                            <a [routerLink]="['/strategies', sid]">Strategy #{{ sid }}</a>
+                            <br />
+                          } @empty {
+                            <span class="muted">—</span>
+                          }
                         </td>
                         <td>
-                          <span class="pill" [class]="'pill tone-' + tone(c.status)">{{
-                            c.status
+                          @if (verdictOf(c); as v) {
+                            <rk-chip [state]="v" size="sm" />
+                          } @else {
+                            <span class="muted small">{{ isTerminal(c.status) ? 'no decision' : 'pending' }}</span>
+                          }
+                        </td>
+                        <td>
+                          <rk-chip [tone]="statusTone(c.status)" [label]="c.status" size="sm" />
+                          @if (c.invalidatedAtUtc) {
+                            <rk-chip
+                              tone="warn"
+                              label="Stale"
+                              size="sm"
+                              [hint]="c.invalidationReason ?? 'a later policy revision changed a stage this result ran on'"
+                            />
+                          }
+                        </td>
+                        <td>
+                          @if (c.tradingAccountId) {
+                            <a
+                              [routerLink]="[
+                                '/portfolio-intelligence/accounts',
+                                c.tradingAccountId,
+                                'timeline',
+                              ]"
+                              >#{{ c.tradingAccountId }}</a
+                            >
+                          } @else if (c.portfolioBacktestRunId) {
+                            <a [routerLink]="['/portfolio-backtests', c.portfolioBacktestRunId]"
+                              >Backtest #{{ c.portfolioBacktestRunId }}</a
+                            >
+                          } @else {
+                            —
+                          }
+                        </td>
+                        <td class="num">{{ day(c.windowFromUtc) }} → {{ day(c.windowToUtc) }}</td>
+                        <td class="num">
+                          {{ when(c.queuedAtUtc) }}
+                          <span class="sub">{{
+                            c.completedAtUtc ? 'finished ' + when(c.completedAtUtc) : 'not finished'
                           }}</span>
                         </td>
-                        <td>{{ c.tradingAccountId ? '#' + c.tradingAccountId : '—' }}</td>
-                        <td>{{ day(c.windowFromUtc) }} → {{ day(c.windowToUtc) }}</td>
                         <td class="small">{{ summary(c) }}</td>
                       </tr>
                     }
                   </tbody>
                 </table>
               </div>
+              <nav class="pager" aria-label="Comparison pages" data-testid="pi-what-added-pager">
+                <span aria-live="polite" data-testid="pi-what-added-count">{{ countText() }}</span>
+                @if (pages() > 1) {
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    [disabled]="page() <= 1"
+                    (click)="go(page() - 1)"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    [disabled]="page() >= pages()"
+                    (click)="go(page() + 1)"
+                    data-testid="pi-what-added-next"
+                  >
+                    Next
+                  </button>
+                }
+              </nav>
             }
           }
         }
@@ -429,6 +533,23 @@ export class PiWhatAddedComponent implements OnInit {
       : all;
   });
 
+  /** The page of the engine's list shown (10 a page; the total is the engine's, never a silent cap). */
+  readonly page = signal(1);
+  readonly total = computed(() => {
+    const s = this.state();
+    return s?.status === 'ready' ? (s.data?.pager?.totalItemCount ?? null) : null;
+  });
+  readonly pages = computed(() => Math.max(1, Math.ceil((this.total() ?? 0) / PAGE_SIZE)));
+  readonly countText = computed(() => {
+    const n = this.rows().length;
+    const t = this.total();
+    if (!n) return '';
+    const from = (this.page() - 1) * PAGE_SIZE + 1;
+    return t === null
+      ? `Showing ${n} (the engine sent no total)`
+      : `Showing ${from}–${from + n - 1} of ${t} comparisons`;
+  });
+
   readonly formOpen = signal(false);
   readonly confirming = signal(false);
   readonly busy = signal(false);
@@ -472,7 +593,9 @@ export class PiWhatAddedComponent implements OnInit {
 
   load(): void {
     if (!this.state()) this.state.set(LOADING);
-    this.compare.list({ ...listQueryFor(this.ctx()), itemCountPerPage: 10 }).subscribe({
+    this.compare
+      .list({ ...listQueryFor(this.ctx()), currentPage: this.page(), itemCountPerPage: PAGE_SIZE })
+      .subscribe({
       next: (r) => {
         this.state.set(
           piEnvelope(r, 'The engine refused the comparison list.', (d) => !d?.data?.length),
@@ -484,6 +607,11 @@ export class PiWhatAddedComponent implements OnInit {
         this.schedule();
       },
     });
+  }
+
+  go(p: number): void {
+    this.page.set(Math.max(1, Math.min(p, this.pages())));
+    this.load();
   }
 
   openForm(): void {
@@ -564,6 +692,27 @@ export class PiWhatAddedComponent implements OnInit {
   tone(status: string): string {
     return STATUS_TONE[status] ?? 'muted';
   }
+
+  statusTone(status: string): RkTone {
+    const t = STATUS_TONE[status];
+    return t === 'ok' || t === 'warn' || t === 'bad' || t === 'info' ? t : 'neutral';
+  }
+
+  /** The comparison's disposition as a kit verdict chip (Keep reads info — a result, not an error); null = none yet. */
+  verdictOf(c: PortfolioComparisonDto): RkState | null {
+    const d = decisionOf(c);
+    return d ? { ...verdictState(d.disposition), label: d.disposition } : null;
+  }
+
+  subjectsOf(c: PortfolioComparisonDto): number[] {
+    return subjectIdsOf(c);
+  }
+
+  kindText(kind: string): string {
+    return kind === 'WhatDidThisAdd' ? 'What did this add?' : 'Explicit alternatives';
+  }
+
+  readonly isTerminal = isTerminal;
 
   summary(c: PortfolioComparisonDto): string {
     const d = decisionOf(c);

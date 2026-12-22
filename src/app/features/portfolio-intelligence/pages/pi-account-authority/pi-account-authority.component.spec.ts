@@ -8,6 +8,8 @@ import {
   piAccountAuthority,
   piAccountAuthorityEvaluation,
 } from '../../testing/pi-observe-fixtures';
+import { piAccountContext } from '../../services/pi-account-context';
+import { PiAccountContext } from '../../services/pi-account-context';
 import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
 
 describe('PiAccountAuthorityPageComponent (PI-6 per-account P3)', () => {
@@ -44,6 +46,25 @@ describe('PiAccountAuthorityPageComponent (PI-6 per-account P3)', () => {
     expect(s.q('pi-p3-demotion')!.textContent).toContain('outside its registered bounds');
     expect(s.q('pi-p3-eval-15')!.textContent).toContain('demoted');
     expect(s.q('pi-p3-eval-15')!.textContent).toContain('outside its registered bounds');
+    // P3 not earned and demoted: in words, no live banner.
+    expect(s.q('pi-p3-live')!.textContent).toContain('P3 not earned');
+    expect(s.q('pi-live-state')).toBeNull();
+    expect(s.q('pi-p3-demoted')!.textContent).toContain('Demoted');
+  });
+
+  it('P3 earned: a labelled live-account banner, not a pill in the heading', async () => {
+    s = setupPi(PiAccountAuthorityPageComponent, { permissions: ['portfolio.read'] });
+    const a = piAccountAuthority();
+    s.http
+      .expectOne(`${PI_URL}/accounts/7/authority`)
+      .flush(ok({ ...a, current: { ...a.current, p3Eligible: true, demoted: false } }));
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/accounts/7/authority/evaluations`))
+      .flush(ok(paged([])));
+    await s.render();
+    expect(s.q('pi-live-state')!.textContent).toContain('Live account: changes may be applied');
+    expect(s.el.querySelector('#pi-p3-h .pill')).toBeNull();
+    expect(s.q('pi-p3-demoted')).toBeNull();
   });
 
   it('without numeric bars the progress says so — the bar text is never parsed', async () => {
@@ -65,5 +86,22 @@ describe('PiAccountAuthorityPageComponent (PI-6 per-account P3)', () => {
     await s.render();
     expect(s.q('pi-p3-days')!.textContent).toContain('no numeric bar');
     expect(s.q('pi-p3-episodes')!.textContent).toContain('no numeric bar');
+  });
+
+  it('Σ realised effect carries the account currency; links to the objective ceiling and the organisation authority', async () => {
+    s = setupPi(PiAccountAuthorityPageComponent, {
+      permissions: ['portfolio.read'],
+      providers: [{ provide: PiAccountContext, useValue: piAccountContext(7, 'Real9', 'USD') }],
+    });
+    s.http.expectOne(`${PI_URL}/accounts/7/authority`).flush(ok(piAccountAuthority()));
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/accounts/7/authority/evaluations`))
+      .flush(ok(paged([piAccountAuthorityEvaluation()])));
+    await s.render();
+    expect(s.q('pi-p3-effect')!.textContent).toContain('+140.00');
+    expect(s.el.textContent).toContain('USD');
+    expect(s.q('pi-p3-eval-15')!.textContent).toContain('+140.00 USD');
+    expect(s.el.querySelector('a[href="/portfolio-intelligence/authority"]')).not.toBeNull();
+    expect(s.q('pi-p3-latest')!.textContent).toContain('was P3');
   });
 });

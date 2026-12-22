@@ -42,6 +42,41 @@ describe('PiObjectivePageComponent (FR-P01 objective, history, rule set)', () =>
     expect(s.q('pi-objective-edit')).toBeNull();
   });
 
+  it('amount limits carry the account currency; scope strategies are links; failure behaviours are words', async () => {
+    const { piAccountContext, PiAccountContext } = await import('../../services/pi-account-context');
+    s = setupPi(PiObjectivePageComponent, {
+      providers: [{ provide: PiAccountContext, useValue: piAccountContext(7, 'Exness Real9', 'USD') }],
+    });
+    const base = piObjective();
+    flushAll({
+      ...base,
+      document: {
+        ...base.document,
+        scope: { ...base.document.scope, allBoundMembers: false, strategyIds: [1209] },
+      },
+    });
+    await s.render();
+    expect(s.q('pi-objective-constraints')!.textContent).toContain('500.00 USD');
+    expect(s.q('pi-objective-scope')!.querySelector('a')!.getAttribute('href')).toBe(
+      '/strategies/1209',
+    );
+  });
+
+  it('rule-set history shows what each version changed against the one before', async () => {
+    s = setupPi(PiObjectivePageComponent);
+    const r = piRules();
+    const v1 = { ...r.current, id: 1, version: 1, clockZoneId: 'Europe/London' };
+    const v2 = { ...r.current, id: 2, version: 2 };
+    s.http.expectOne(OBJ).flush(ok(piObjective()));
+    s.http.expectOne(HIST).flush(ok([piObjective()]));
+    s.http.expectOne(RULES).flush(ok({ current: v2, history: [v2, v1] }));
+    await s.render();
+    const diff = s.q('pi-rules-history-diff-2')!.textContent!;
+    expect(diff).toContain('1 rule(s)');
+    expect(diff).toContain('clockZoneId');
+    expect(s.q('pi-rules-history-diff-1')!.textContent).toContain('first version');
+  });
+
   it('a derived default before version 1 says so; an empty history is not an error', async () => {
     s = setupPi(PiObjectivePageComponent);
     s.http.expectOne(OBJ).flush(ok(piObjective({ version: 0, persisted: false })));

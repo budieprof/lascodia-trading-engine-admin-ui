@@ -28,7 +28,9 @@ import {
   timelinePoints,
   timelineTotals,
   tradeLabels,
+  typedBlocked,
   typedMatches,
+  typedWordProblems,
   utc,
   utcDate,
   viewsOf,
@@ -206,6 +208,13 @@ describe('objective (MIRRORS AccountObjectiveService.Validate)', () => {
   it('typed confirmation is exact; -409 is a version conflict', () => {
     expect(typedMatches(' CHANGE ', 'CHANGE')).toBe(true);
     expect(typedMatches('change', 'CHANGE')).toBe(false);
+    // The typed-word line appears only once something WRONG is typed; the dialog stays blocked meanwhile.
+    expect(typedWordProblems('', 'HALT')).toEqual([]);
+    expect(typedWordProblems('  ', 'HALT')).toEqual([]);
+    expect(typedWordProblems('HAL', 'HALT')).toEqual(['Type HALT to confirm.']);
+    expect(typedWordProblems('HALT', 'HALT')).toEqual([]);
+    expect(typedBlocked('', 'HALT')).toBe(true);
+    expect(typedBlocked('HALT', 'HALT')).toBe(false);
     expect(isVersionConflict('-409')).toBe(true);
     expect(isVersionConflict('-11')).toBe(false);
   });

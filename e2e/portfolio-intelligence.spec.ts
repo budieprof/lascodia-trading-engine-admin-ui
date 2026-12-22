@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import { VIEWPORTS, axeViolations, pageOverflow, settled } from './support/a11y';
 import { signIn } from './support/console-session';
-import { ok, piStatus } from '../src/app/features/portfolio-intelligence/testing/pi-fixtures';
+import { ok, piRules, piStatus } from '../src/app/features/portfolio-intelligence/testing/pi-fixtures';
 import { AREA, mockEngine, sent } from './support/pi-engine';
 
 /**
@@ -88,6 +88,43 @@ test('objective: the optional edit is validated, diffed and needs a reason AND t
   });
 });
 
+test('rule set: the optional edit is validated, diffed and needs a reason AND RULES; "not declared" is never "no limit"', async ({
+  page,
+}) => {
+  const engine = await mockEngine(page, {
+    extra: (c) =>
+      c.method === 'PUT' && c.path === '/accounts/7/rules'
+        ? { json: ok({ ...piRules().current, version: 2, source: 'Person' }) }
+        : undefined,
+  });
+  await open(page, '/accounts/7/objective');
+  // A null rule reads "not declared" in the rule set (one vocabulary).
+  await expect(page.getByTestId('pi-rules-current')).toContainText('not declared');
+  await page.getByTestId('pi-rules-edit').click();
+  await page.getByTestId('pi-rules-f-reset-time').fill('25:00');
+  await expect(page.getByTestId('pi-rules-review')).toBeDisabled();
+  await page.getByTestId('pi-rules-f-reset-time').fill('17:00');
+  await page.getByTestId('pi-rules-f-total-pct').fill('8');
+  await page.getByTestId('pi-rules-review').click();
+  const dialog = page.getByTestId('rs-reason-dialog');
+  await expect(dialog.getByTestId('pi-rules-diff')).toContainText('maxTotalLossPct');
+  // Cancel holds the focus first (a consequential write); no typed-word error before anything is typed.
+  await expect(dialog.getByTestId('rs-reason-cancel')).toBeFocused();
+  await expect(dialog).not.toContainText('Type RULES to confirm.');
+  await dialog.getByTestId('rs-reason').fill('The owner tightened the total loss');
+  await expect(dialog.getByTestId('rs-reason-confirm')).toBeDisabled();
+  await dialog.getByTestId('typed-confirm').fill('RULES');
+  await dialog.getByTestId('rs-reason-confirm').click();
+  await expect(page.getByTestId('pi-objective-notice')).toContainText('Rule-set version 2');
+  const put = sent(engine, 'PUT', '/accounts/7/rules');
+  expect(put).toHaveLength(1);
+  expect(put[0].body).toMatchObject({
+    reason: 'The owner tightened the total loss',
+    expectedVersion: 1,
+    rules: { maxTotalLossPct: 8 },
+  });
+});
+
 test('opportunity stream: coverage, stage filter sent to the engine, client filters and paging', async ({
   page,
 }) => {
@@ -139,6 +176,8 @@ test('statistic: provenance, and a refused comparison shows every mismatch', asy
   await expect(page.getByTestId('pi-stat-denominator')).toContainText('n = 20');
   await expect(page.getByTestId('pi-stat-clock')).toContainText('New York trading day');
   await expect(page.getByTestId('pi-stat-missing')).toContainText('Excluded');
+  await expect(page.getByTestId('pi-stat-value')).toHaveText('120.5');
+  await expect(page.getByTestId('pi-stat-page')).toContainText('USD');
   await page.getByTestId('pi-stat-other').fill('302');
   await page.getByTestId('pi-stat-compare').click();
   await expect(page.getByTestId('pi-stat-refusal')).toContainText('cannot be compared');
@@ -149,7 +188,11 @@ test('comparison: alternatives side by side, first divergence, attribution', asy
   const engine = await mockEngine(page);
   await open(page, '/comparisons/91');
   await expect(page.getByTestId('pi-cmp-decision')).toContainText('Decision: Keep');
-  await expect(page.getByTestId('pi-alt-delta-AddSubstitute')).toContainText('-800.00');
+  // verdict first, then the figures; provenance in the rail
+  await expect(page.getByTestId('pi-cmp-title')).toContainText('What did Strategy #3 add?');
+  await expect(page.getByTestId('pi-cmp-kpi-best')).toContainText('-800.00');
+  await expect(page.getByTestId('pi-cmp-facts-list')).toContainText('f00dfeed');
+  await expect(page.getByTestId('pi-alt-delta-AddSubstitute')).toContainText('-800.00 USD');
   await expect(page.getByTestId('pi-alt-row-ReduceLeaveUnused')).toBeVisible();
   await expect(page.getByTestId('pi-alt-row-Defer')).toContainText('Ruled out');
   await expect(page.getByTestId('pi-alt-refused')).toContainText('Refused:');
@@ -179,6 +222,11 @@ test('"What did this strategy add?": not available yet until PI-2 serves, then t
   engine.compareServed = true;
   await page.clock.fastForward(61_000);
   await expect(page.getByTestId('pi-what-added-list')).toContainText('#91');
+  // the subject strategy is a link, and the list says how many there are
+  await expect(
+    page.getByTestId('pi-what-added-subject-link-91').getByRole('link', { name: 'Strategy #3' }),
+  ).toBeVisible();
+  await expect(page.getByTestId('pi-what-added-count')).toContainText('of');
   await page.getByTestId('pi-what-added-open').click();
   await page.getByTestId('pi-what-added-subject-1300').check();
   await page.getByTestId('pi-what-added-queue').click();
@@ -430,7 +478,12 @@ test('the comparison view switch and the objective dialog work from the keyboard
   await open(page, '/comparisons/91');
   await page.getByTestId('pi-cmp-view-divergence').focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('pi-cmp-view-divergence')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('pi-cmp-view-divergence')).toHaveAttribute('aria-selected', 'true');
+  // a real tablist: the arrow keys move between the views
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('pi-cmp-view-attribution')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('pi-cmp-view-attribution')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
   await expect(page.getByTestId('pi-div-first')).toBeVisible();
   await open(page, '/accounts/7/objective');
   await page.getByTestId('pi-objective-edit').click();

@@ -264,7 +264,11 @@ describe('chart options', () => {
       series: { data: unknown[]; connectNulls: boolean }[];
     };
     expect(o.xAxis.data).toEqual(['d1', 'd2']);
-    expect(o.series[0].data).toEqual([1, null]);
+    // an isolated point carries its own marker (lineData), a gap stays null
+    expect(o.series[0].data).toEqual([
+      { value: 1, symbol: 'circle' },
+      { value: null, symbol: 'none' },
+    ]);
     expect(o.series[0].connectNulls).toBe(false);
     const ov = overlayChart(
       [{ label: 'Keep', equity: [['t', 1]], underwater: [], margin: [] }],
@@ -276,5 +280,54 @@ describe('chart options', () => {
     expect(ov.series[0].name).toBe('Keep');
     const b = barsChart(['a'], [null], 'x') as { series: { data: unknown[] }[] };
     expect(b.series[0].data).toEqual([null]);
+  });
+});
+
+describe('research kit page helpers (verdict first, Δ vs Keep)', () => {
+  it('titles the comparison by what it asks', async () => {
+    const { comparisonTitle, subjectIdsOf } = await import('./pi-compare');
+    expect(comparisonTitle(piComparison())).toBe('What did Strategy #3 add?');
+    expect(
+      comparisonTitle(piComparison({ subjectStrategyId: null, requestJson: '{"subjectStrategyIds":[3,5]}' })),
+    ).toBe('What did Strategies #3, #5 add?');
+    expect(comparisonTitle(piComparison({ kind: 'ExplicitAlternatives' }))).toBe('Explicit alternatives');
+    expect(subjectIdsOf(piComparison({ subjectStrategyId: null, requestJson: 'not json' }))).toEqual([]);
+  });
+
+  it('the best alternative vs Keep, Keep pinned first, sub-labels never repeat the label', async () => {
+    const { bestVsKeep, keepFirst, alternativeSubLabel } = await import('./pi-compare');
+    const rows = alternativeRows(piComparison());
+    // Reduce −1,300, Fund C −800, Defer no net → Fund C
+    expect(bestVsKeep(rows)?.label).toBe('Fund C, C first');
+    expect(bestVsKeep(rows.filter((r) => r.isKeep))).toBeNull();
+    const reordered = keepFirst([...rows].reverse());
+    expect(reordered[0].isKeep).toBe(true);
+    expect(reordered.slice(1).map((r) => r.dto.ordinal)).toEqual([1, 2, 3]);
+    const keep = rows.find((r) => r.isKeep)!;
+    expect(alternativeSubLabel({ ...keep, label: 'Keep (current policy)' })).not.toContain('Keep');
+    expect(alternativeSubLabel(rows.find((r) => r.kind === 'AddSubstitute')!)).toContain('Add / substitute');
+  });
+
+  it('the cumulative difference from Keep uses only instants both stored curves share (never interpolated)', async () => {
+    const { deltaVsKeepSeries } = await import('./pi-compare');
+    const rows = alternativeRows(piComparison());
+    const d = deltaVsKeepSeries(rows);
+    expect(d.map((s) => s.label)).toEqual(['Reduce and leave unused', 'Fund C, C first']);
+    // Keep +3000, Reduce +2500 on the first instant → −500
+    expect(d[0].points[0][1]).toBe(-500);
+    // no Keep curve → nothing derived
+    expect(deltaVsKeepSeries(rows.filter((r) => !r.isKeep))).toEqual([]);
+  });
+
+  it('the Δ chart has Keep as a zero reference line, one colour per series', async () => {
+    const { deltaChart } = await import('./pi-charts');
+    const o = deltaChart(
+      [{ label: 'A', points: [['t', 1]] }],
+      'USD',
+      ['#257de0'],
+    ) as { series: { markLine?: { data: { yAxis: number }[] }; lineStyle?: { color: string } }[]; yAxis: { name: string } };
+    expect(o.series[0].markLine!.data[0].yAxis).toBe(0);
+    expect(o.series[0].lineStyle!.color).toBe('#257de0');
+    expect(o.yAxis.name).toBe('USD');
   });
 });

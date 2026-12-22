@@ -18,17 +18,97 @@ import type { ComparisonReproductionResult } from '../../types/pi-author.types';
  * with the engine's reason), the diagnose-before-reallocating playbook (FR-P13 — the five observations with their rival
  * explanations, first check and what the engine found; a would-be shadow candidate the playbook stopped is DiagnoseFirst
  * with the finding as its reason), and reproduction (`POST comparisons/{id}/reproduce`, `portfolio.manage`, read-only:
- * re-runs the stored inputs and shows whether both digests match). Inline styles (also rendered for PI-2 comparisons).
+ * re-runs the stored inputs and shows whether both digests match). Inline styles on the kit tokens (no hard-coded colours).
  */
 @Component({
   selector: 'app-pi-comparison-author',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, ConfirmDialogComponent],
+  styles: `
+    :host {
+      display: block;
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+    p {
+      margin: 6px 0;
+    }
+    .note {
+      border-left: 3px solid var(--rk-tone-warn, var(--warning));
+      background: color-mix(in srgb, var(--rk-tone-warn, var(--warning)) 9%, transparent);
+      border-radius: 6px;
+      padding: 6px 10px;
+    }
+    .note--bad {
+      border-left-color: var(--rk-tone-bad, var(--loss));
+      background: color-mix(in srgb, var(--rk-tone-bad, var(--loss)) 9%, transparent);
+    }
+    .note--ok {
+      border-left-color: var(--rk-tone-ok, var(--profit));
+      background: color-mix(in srgb, var(--rk-tone-ok, var(--profit)) 9%, transparent);
+    }
+    .tag {
+      display: inline-block;
+      margin-right: 6px;
+      padding: 0 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--rk-tone-warn, var(--warning));
+      border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+      background: color-mix(in srgb, currentColor 10%, transparent);
+    }
+    .bad {
+      color: var(--rk-tone-bad, var(--loss));
+    }
+    h4 {
+      margin: 0 0 4px;
+      font-size: 12.5px;
+      font-weight: 650;
+    }
+    ul {
+      padding-left: 1.1rem;
+      margin: 4px 0;
+    }
+    code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      overflow-wrap: anywhere;
+    }
+    a {
+      color: var(--accent);
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      align-items: center;
+      margin: 6px 0;
+    }
+    .muted {
+      color: var(--text-secondary);
+      font-size: 11.5px;
+    }
+    dl {
+      margin: 4px 0;
+    }
+    dt {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+    dd {
+      margin: 0;
+    }
+  `,
   template: `
     @let c = comparison();
-    @if (c.policyId) {
-      <p style="margin: 6px 0" data-testid="pi-cmp-policy">
+    @if (part() !== 'notices' && c.policyId) {
+      <p data-testid="pi-cmp-policy">
         Saved from
         <a
           [routerLink]="['/portfolio-intelligence/policies', c.policyId]"
@@ -36,16 +116,12 @@ import type { ComparisonReproductionResult } from '../../types/pi-author.types';
           >policy #{{ c.policyId }} v{{ c.policyVersion }}</a
         >
         @if (c.policyHash) {
-          <code style="font-size: 0.8rem"> {{ c.policyHash.slice(0, 12) }}</code>
+          <code [attr.title]="c.policyHash"> {{ c.policyHash.slice(0, 12) }}</code>
         }
       </p>
     }
-    @if (c.invalidatedAtUtc) {
-      <p
-        role="alert"
-        style="border-left: 4px solid var(--warning, #b45309); padding: 4px 8px"
-        data-testid="pi-cmp-stale"
-      >
+    @if (part() !== 'detail' && c.invalidatedAtUtc) {
+      <p role="alert" class="note" data-testid="pi-cmp-stale">
         <strong>Stale since {{ utc(c.invalidatedAtUtc) }}</strong> (policy v{{
           c.invalidatedByPolicyVersion
         }}):
@@ -53,31 +129,27 @@ import type { ComparisonReproductionResult } from '../../types/pi-author.types';
       </p>
     }
 
-    @if (blocked().length || diagnosis()) {
-      <section
-        aria-labelledby="pi-cmp-diag-h"
-        style="border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 8px 0"
-        data-testid="pi-cmp-diagnosis"
-      >
-        <h4 id="pi-cmp-diag-h" style="margin: 0 0 4px">Diagnose before reallocating</h4>
-        @for (a of blocked(); track a.ordinal) {
-          <p style="margin: 4px 0" [attr.data-testid]="'pi-cmp-diagnose-first-' + a.ordinal">
-            <span
-              style="border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; font-weight: 600"
-              >DiagnoseFirst</span
-            >
-            <strong>{{ a.label }}</strong> —
-            @for (r of a.reasons ?? []; track $index) {
-              <span>{{ r }}</span>
-            }
-          </p>
-        }
+    @if (part() !== 'detail' && blocked().length) {
+      @for (a of blocked(); track a.ordinal) {
+        <p class="note" [attr.data-testid]="'pi-cmp-diagnose-first-' + a.ordinal">
+          <span class="tag">DiagnoseFirst</span>
+          <strong>{{ a.label }}</strong> —
+          @for (r of a.reasons ?? []; track $index) {
+            <span>{{ r }} </span>
+          }
+        </p>
+      }
+    }
+
+    @if (part() !== 'notices' && diagnosis()) {
+      <section aria-labelledby="pi-cmp-diag-h" data-testid="pi-cmp-diagnosis">
+        <h4 id="pi-cmp-diag-h">Diagnose before reallocating</h4>
         @if (diagnosis(); as d) {
-          <p style="font-size: 0.85rem; margin: 4px 0">
+          <p>
             {{ d.summary }}
             {{ d.ranBeforeProposals ? '(run after the replays, before judging proposals)' : '' }}
           </p>
-          <ul style="font-size: 0.85rem; padding-left: 1.1rem; margin: 4px 0">
+          <ul>
             @for (f of d.findings ?? []; track f.id) {
               <li [attr.data-testid]="'pi-cmp-finding-' + f.id">
                 <strong>{{ f.observation }}</strong>
@@ -93,7 +165,7 @@ import type { ComparisonReproductionResult } from '../../types/pi-author.types';
                   <div>{{ f.evidence }}</div>
                 }
                 @if (f.blocksReallocation) {
-                  <div style="color: var(--danger, #b91c1c)">
+                  <div class="bad">
                     Blocks reallocation{{
                       (f.concerns ?? []).length
                         ? ' for ' + f.concerns!.join(', ')
@@ -104,115 +176,117 @@ import type { ComparisonReproductionResult } from '../../types/pi-author.types';
               </li>
             }
           </ul>
-        } @else if (c.diagnosisJson) {
-          <p style="font-size: 0.85rem" role="status">
-            The diagnosis report cannot be read by this console: unavailable (never guessed).
-          </p>
         }
       </section>
-    }
-
-    <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0">
-      @if (canManage && c.resultDigest) {
-        <button
-          type="button"
-          class="btn btn-sm"
-          (click)="confirming.set(true)"
-          [disabled]="busy()"
-          data-testid="pi-cmp-reproduce"
-        >
-          Reproduce from the stored inputs
-        </button>
-      }
-      @if (c.status === 'Completed' || c.status === 'Deferred') {
-        <a
-          [routerLink]="['/portfolio-intelligence/stress-runs']"
-          [queryParams]="{ comparisonId: c.id }"
-          data-testid="pi-cmp-stress-link"
-          >Stress this comparison</a
-        >
-      }
-      @if (c.resultDigest) {
-        <span style="font-size: 0.8rem"
-          >result digest <code>{{ short(c.resultDigest) }}</code></span
-        >
-      }
-    </div>
-
-    @if (error()) {
-      <p role="alert" style="color: var(--danger, #b91c1c)" data-testid="pi-cmp-reproduce-error">
-        {{ error() }}
+    } @else if (part() !== 'notices' && c.diagnosisJson) {
+      <p role="status" class="muted">
+        The diagnosis report cannot be read by this console: unavailable (never guessed).
       </p>
     }
-    @if (result(); as r) {
-      <div
-        role="status"
-        [style.border-left]="
-          '4px solid ' + (r.reproduced ? 'var(--success, #15803d)' : 'var(--danger, #b91c1c)')
-        "
-        style="padding: 4px 8px; margin: 6px 0"
-        data-testid="pi-cmp-reproduction"
-      >
-        <strong>{{ r.reproduced ? 'Reproduced: digests match.' : 'Not reproduced.' }}</strong>
-        {{ r.note }}
-        <dl style="font-size: 0.85rem; margin: 4px 0">
-          <dt>Result digest (stored → recomputed)</dt>
-          <dd data-testid="pi-cmp-repro-result">
-            <code>{{ r.storedResultDigest ?? '—' }}</code> →
-            <code>{{ r.recomputedResultDigest ?? '—' }}</code>
-            {{
-              r.storedResultDigest && r.storedResultDigest === r.recomputedResultDigest
-                ? '(match)'
-                : '(differ)'
-            }}
-          </dd>
-          <dt>Frozen start (stored → recomputed)</dt>
-          <dd>
-            <code>{{ r.storedStartStateDigest ?? '—' }}</code> →
-            <code>{{ r.recomputedStartStateDigest ?? '—' }}</code>
-            {{
-              r.storedStartStateDigest && r.storedStartStateDigest === r.recomputedStartStateDigest
-                ? '(match)'
-                : '(differ)'
-            }}
-          </dd>
-          @if (r.policyHash) {
-            <dt>Policy hash</dt>
-            <dd>
-              <code>{{ r.policyHash }}</code>
-            </dd>
-          }
-          @if (r.stale) {
-            <dt>Stale</dt>
-            <dd>{{ r.staleReason }}</dd>
-          }
-        </dl>
-        @if (r.differences.length) {
-          <ul style="font-size: 0.85rem" data-testid="pi-cmp-repro-diffs">
-            @for (d of r.differences; track d.ordinal) {
-              <li>
-                {{ d.label }}: stored {{ money(d.storedNet) }}, recomputed
-                {{ money(d.recomputedNet) }}
-              </li>
-            }
-          </ul>
-        }
-        <p style="font-size: 0.8rem; margin: 2px 0">
-          Read-only: no freshness look and no exposure (the look was already charged); nothing
-          written.
-        </p>
-      </div>
-    }
 
-    <app-confirm-dialog
-      [open]="confirming()"
-      title="Reproduce this comparison?"
-      message="Re-resolves the stored inputs in a fresh scope and re-runs the deterministic engine, then compares the result digest with the stored one. Read-only: nothing is written and nothing is charged."
-      confirmLabel="Reproduce"
-      [loading]="busy()"
-      (confirm)="reproduce()"
-      (cancelled)="confirming.set(false)"
-    />
+    @if (part() !== 'notices') {
+      <div class="row">
+        @if (canManage && c.resultDigest) {
+          <button
+            type="button"
+            class="btn btn-sm"
+            (click)="confirming.set(true)"
+            [disabled]="busy()"
+            data-testid="pi-cmp-reproduce"
+          >
+            Reproduce from the stored inputs
+          </button>
+        }
+        @if (c.status === 'Completed' || c.status === 'Deferred') {
+          <a
+            [routerLink]="['/portfolio-intelligence/stress-runs']"
+            [queryParams]="{ comparisonId: c.id }"
+            data-testid="pi-cmp-stress-link"
+            >Stress this comparison</a
+          >
+        }
+        @if (c.resultDigest) {
+          <span class="muted"
+            >result digest <code [attr.title]="c.resultDigest">{{ short(c.resultDigest) }}</code></span
+          >
+        }
+      </div>
+
+      @if (error()) {
+        <p role="alert" class="note note--bad" data-testid="pi-cmp-reproduce-error">
+          {{ error() }}
+        </p>
+      }
+      @if (result(); as r) {
+        <div
+          role="status"
+          class="note"
+          [class.note--ok]="r.reproduced"
+          [class.note--bad]="!r.reproduced"
+          data-testid="pi-cmp-reproduction"
+        >
+          <strong>{{ r.reproduced ? 'Reproduced: digests match.' : 'Not reproduced.' }}</strong>
+          {{ r.note }}
+          <dl>
+            <dt>Result digest (stored → recomputed)</dt>
+            <dd data-testid="pi-cmp-repro-result">
+              <code>{{ r.storedResultDigest ?? '—' }}</code> →
+              <code>{{ r.recomputedResultDigest ?? '—' }}</code>
+              {{
+                r.storedResultDigest && r.storedResultDigest === r.recomputedResultDigest
+                  ? '(match)'
+                  : '(differ)'
+              }}
+            </dd>
+            <dt>Frozen start (stored → recomputed)</dt>
+            <dd>
+              <code>{{ r.storedStartStateDigest ?? '—' }}</code> →
+              <code>{{ r.recomputedStartStateDigest ?? '—' }}</code>
+              {{
+                r.storedStartStateDigest &&
+                r.storedStartStateDigest === r.recomputedStartStateDigest
+                  ? '(match)'
+                  : '(differ)'
+              }}
+            </dd>
+            @if (r.policyHash) {
+              <dt>Policy hash</dt>
+              <dd>
+                <code>{{ r.policyHash }}</code>
+              </dd>
+            }
+            @if (r.stale) {
+              <dt>Stale</dt>
+              <dd>{{ r.staleReason }}</dd>
+            }
+          </dl>
+          @if (r.differences.length) {
+            <ul data-testid="pi-cmp-repro-diffs">
+              @for (d of r.differences; track d.ordinal) {
+                <li>
+                  {{ d.label }}: stored {{ money(d.storedNet, currency()) }}, recomputed
+                  {{ money(d.recomputedNet, currency()) }}
+                </li>
+              }
+            </ul>
+          }
+          <p class="muted">
+            Read-only: no freshness look and no exposure (the look was already charged); nothing
+            written.
+          </p>
+        </div>
+      }
+
+      <app-confirm-dialog
+        [open]="confirming()"
+        title="Reproduce this comparison?"
+        message="Re-resolves the stored inputs in a fresh scope and re-runs the deterministic engine, then compares the result digest with the stored one. Read-only: nothing is written and nothing is charged."
+        confirmLabel="Reproduce"
+        [loading]="busy()"
+        (confirm)="reproduce()"
+        (cancelled)="confirming.set(false)"
+      />
+    }
   `,
 })
 export class PiComparisonAuthorComponent {
@@ -220,6 +294,13 @@ export class PiComparisonAuthorComponent {
   private readonly auth = inject(AuthService);
 
   readonly comparison = input.required<PortfolioComparisonDto>();
+  /**
+   * Which part to render: `notices` (stale + DiagnoseFirst — beside the verdict), `detail` (policy provenance, the
+   * playbook findings, reproduce and the stress link — in the rail) or `all` (both, the default).
+   */
+  readonly part = input<'all' | 'notices' | 'detail'>('all');
+  /** The account currency from the frozen start (amounts in the reproduction differences). */
+  readonly currency = input<string | null>(null);
   readonly canManage = this.auth.hasPermission(Permission.PortfolioManage);
   readonly utc = utc;
   readonly money = money;

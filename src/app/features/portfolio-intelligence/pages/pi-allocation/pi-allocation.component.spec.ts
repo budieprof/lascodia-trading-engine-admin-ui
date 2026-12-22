@@ -24,7 +24,9 @@ describe('PiAllocationPageComponent (PI-6 per-account allocation)', () => {
     s = setupPi(PiAllocationPageComponent, { permissions: ['portfolio.read', 'portfolio.manage'] });
     s.http.expectOne(AL).flush(ok(piAllocation()));
     await s.render();
-    expect(s.q('pi-al-live')).not.toBeNull();
+    // The live state is a labelled banner in words, not a pill.
+    expect(s.q('pi-live-state')!.textContent).toContain('Live account: a change is in effect');
+    expect(s.q('pi-al-live')!.textContent).toContain('Application #');
     expect(s.q('pi-al-claim')!.textContent).toContain('0.8667 of 1.0000');
     expect(s.q('pi-al-ov-31')!.textContent).toContain('× 0.6');
     expect(s.q('pi-al-revert')).toBeNull();
@@ -61,6 +63,8 @@ describe('PiAllocationPageComponent (PI-6 per-account allocation)', () => {
     await s.render();
     s.q('pi-al-revert')!.click();
     await s.render();
+    expect(s.q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    expect(s.el.ownerDocument.body.textContent).not.toContain('Type REVERT to confirm.');
     typeInto(s.q('rs-reason'), 'Back out the change');
     typeInto(s.q('typed-confirm'), 'REVERT');
     await s.render();
@@ -75,5 +79,31 @@ describe('PiAllocationPageComponent (PI-6 per-account allocation)', () => {
     expect(s.q('pi-al-notice')!.textContent).toContain(
       'No Portfolio Intelligence change is in effect',
     );
+  });
+
+  it('the claim with its capacity and share, baseline members visible, members as strategy links, refusals in their own section', async () => {
+    s = setupPi(PiAllocationPageComponent, { permissions: ['portfolio.read'] });
+    s.http.expectOne(AL).flush(ok(piAllocation()));
+    await s.render();
+    expect(s.q('pi-al-claim')!.textContent).toContain('0.8667 of 1.0000 capacity (86.7 %)');
+    expect(s.q('pi-al-ov-31')!.querySelector('a[href="/strategies/31"]')).not.toBeNull();
+    expect(s.q('pi-al-member-32')!.textContent).toContain('gbpusd-carry');
+    expect(s.q('pi-al-member-32')!.querySelector('a[href="/strategies/32"]')).not.toBeNull();
+    expect(s.q('pi-proposal-refusals')!.textContent).toContain('Refused at proposal');
+  });
+
+  it('nothing in effect: no live banner, said in words; a plain 404 is "not available yet"', async () => {
+    s = setupPi(PiAllocationPageComponent, { permissions: ['portfolio.read', 'portfolio.admin'] });
+    s.http.expectOne(AL).flush(ok(piAllocation({ activeApplicationId: null, overlay: [] })));
+    await s.render();
+    expect(s.q('pi-live-state')).toBeNull();
+    expect(s.q('pi-al-no-live')!.textContent).toContain('No change of Portfolio Intelligence is in effect');
+    expect(s.q('pi-al-revert')).toBeNull();
+    for (const r of s.http.match((x) => x.url.includes('/applications/refusals'))) r.flush(ok(paged([])));
+    teardown(s);
+    s = setupPi(PiAllocationPageComponent, { permissions: ['portfolio.read'] });
+    s.http.expectOne(AL).flush(null, { status: 404, statusText: 'Not Found' });
+    await s.render();
+    expect(s.q('pi-al-unavailable')!.textContent).toContain('governed application (PI-6)');
   });
 });

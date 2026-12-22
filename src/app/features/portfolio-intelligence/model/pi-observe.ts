@@ -13,6 +13,7 @@ import type {
   PortfolioDecisionScore,
   ScoreRatio,
 } from '../types/pi-observe.types';
+import { utc } from './pi-logic';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'muted';
 
@@ -76,6 +77,49 @@ export function signed(v: number | null | undefined, digits = 2): string {
   return v > 0 ? `+${s}` : s;
 }
 
+/** A signed amount labelled with its currency when the engine sent one ("+12.50 USD"); a missing value stays "—". */
+export function amount(
+  v: number | null | undefined,
+  currency: string | null | undefined,
+  digits = 2,
+): string {
+  const t = signed(v, digits);
+  return t !== '—' && currency ? `${t} ${currency}` : t;
+}
+
+/**
+ * The account currency of a decision DETAIL: the frozen state's context (`stateContext.currency`), else the frozen
+ * start (`state.currency`). The list rows carry neither (engine gap) — null there, never a guess.
+ */
+export function decisionCurrency(
+  d: Pick<PortfolioDecision, 'stateContext' | 'state'> | null | undefined,
+): string | null {
+  for (const doc of [d?.stateContext, d?.state]) {
+    const c = isObj(doc) ? doc['currency'] : null;
+    if (typeof c === 'string' && c.trim()) return c.trim();
+  }
+  return null;
+}
+
+/** Whether a decision changed a live account, in words (the list's "Live account" column and the decision banner). */
+export interface DecisionLiveState {
+  /** True once PI-6 applied the decision's change to the account's allocation. */
+  live: boolean;
+  /** The state in words: "Applied to the live account" / "Not applied (observe only)" / "Halted — not applied". */
+  label: string;
+  /** When it was applied (or halted), UTC with the zone written; null otherwise. */
+  at: string | null;
+}
+
+export function decisionLiveState(
+  d: Pick<PortfolioDecision, 'appliedAtUtc' | 'haltedAtUtc'>,
+): DecisionLiveState {
+  if (d.appliedAtUtc)
+    return { live: true, label: 'Applied to the live account', at: utc(d.appliedAtUtc) };
+  if (d.haltedAtUtc) return { live: false, label: 'Halted — not applied', at: utc(d.haltedAtUtc) };
+  return { live: false, label: 'Not applied (observe only)', at: null };
+}
+
 export function pct(v: number | null | undefined, digits = 1): string {
   return v === null || v === undefined || !Number.isFinite(v)
     ? '—'
@@ -95,6 +139,7 @@ export interface OptionRow {
 /** Every alternative, in the engine's order, each with what ruled it out and its registered prediction. */
 export function optionRows(
   options: readonly PortfolioDecisionOption[] | null | undefined,
+  currency: string | null = null,
 ): OptionRow[] {
   return [...(options ?? [])]
     .sort((a, b) => a.ordinal - b.ordinal)
@@ -104,8 +149,8 @@ export function optionRows(
       ruledOut: o.isChosen ? null : (o.ruledOutByConstraint ?? o.rejectedReason ?? null),
       interval:
         o.predictedLow !== null && o.predictedHigh !== null
-          ? `${signed(o.expectedEffect)} [${signed(o.predictedLow)}, ${signed(o.predictedHigh)}]`
-          : signed(o.expectedEffect),
+          ? `${signed(o.expectedEffect)} [${signed(o.predictedLow)}, ${signed(o.predictedHigh)}]${currency ? ` ${currency}` : ''}`
+          : amount(o.expectedEffect, currency),
       shadow: o.shadowSelected
         ? `shadowed (p = ${o.inclusionProbability.toFixed(2)}${o.samplingReason ? `, ${o.samplingReason}` : ''})`
         : null,
@@ -270,9 +315,11 @@ export function scoreRows(s: PortfolioDecisionScore): ScoreRow[] {
 /** "Would doing nothing have been better?" — its own answer, with the margin. */
 export function doingNothingText(
   s: Pick<PortfolioDecisionScore, 'doingNothingBetter' | 'doingNothingMargin'>,
+  currency: string | null = null,
 ): string {
   if (s.doingNothingBetter === null) return 'Not determinable from the stored outcome.';
-  const m = s.doingNothingMargin !== null ? ` (margin ${signed(s.doingNothingMargin)})` : '';
+  const m =
+    s.doingNothingMargin !== null ? ` (margin ${amount(s.doingNothingMargin, currency)})` : '';
   return s.doingNothingBetter
     ? `Yes — doing nothing would have been better${m}.`
     : `No — the decision beat doing nothing${m}.`;
@@ -331,4 +378,276 @@ export function haltProblems(reason: string, typed: string): string[] {
   else if (reason.trim().length > 1000) p.push('The reason is at most 1000 characters.');
   if (typed.trim() !== HALT_WORD) p.push(`Type ${HALT_WORD} to confirm.`);
   return p;
+}
+
+// ── Research kit v2 views (decisions, decision, scorecard) — additive; nothing above changes. ──
+
+/** "minimumEvidence" → "Minimum evidence"; "costModel" → "Cost model" (a label for an engine key, never its value). */
+export function humanKey(key: string): string {
+  const s = key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_.]/g, ' ')
+    .trim();
+  const lower = s.toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
+/** One typed fact read from an engine document (a primitive value), and what was left for the raw view. */
+export interface DocFact {
+  key: string;
+  label: string;
+  value: string;
+}
+
+export interface DocFacts {
+  /** Primitive members as label → value, in the engine's order. */
+  facts: DocFact[];
+  /** Nested members (objects, arrays) the console has no typed view for — shown in the raw expander, never in a cell. */
+  nested: string[];
+  /** The whole document, pretty-printed, for the raw expander (null when there is no document). */
+  raw: string | null;
+}
+
+/**
+ * An engine JSON document as a typed fact grid (PI brief E9: no key/value JSON dumps). Primitive members become facts with a
+ * human label (booleans read yes / no, null reads "not sent"); nested members are named and left to the raw expander.
+ * `labels` overrides the label of a known key. `omit` drops keys shown elsewhere on the page.
+ */
+export function docFacts(
+  v: unknown,
+  labels: Readonly<Record<string, string>> = {},
+  omit: readonly string[] = [],
+): DocFacts {
+  if (!isObj(v)) return { facts: [], nested: [], raw: v == null ? null : JSON.stringify(v, null, 2) };
+  const facts: DocFact[] = [];
+  const nested: string[] = [];
+  for (const [key, x] of Object.entries(v)) {
+    if (omit.includes(key)) continue;
+    const label = labels[key] ?? humanKey(key);
+    if (x === null || x === undefined) facts.push({ key, label, value: 'not sent' });
+    else if (typeof x === 'boolean') facts.push({ key, label, value: x ? 'yes' : 'no' });
+    else if (typeof x === 'number' || typeof x === 'string') facts.push({ key, label, value: String(x) });
+    else nested.push(label);
+  }
+  return { facts, nested, raw: JSON.stringify(v, null, 2) };
+}
+
+/** Counts over the decision rows the engine sent (a page of the list) — derived from those rows only. */
+export interface DecisionCounts {
+  shown: number;
+  applied: number;
+  shadowing: number;
+  scored: number;
+  halted: number;
+  proposedChange: number;
+}
+
+export function decisionCounts(
+  rows: readonly Pick<PortfolioDecision, 'appliedAtUtc' | 'haltedAtUtc' | 'status' | 'proposedChange'>[],
+): DecisionCounts {
+  return {
+    shown: rows.length,
+    applied: rows.filter((d) => !!d.appliedAtUtc).length,
+    shadowing: rows.filter((d) => d.status === 'Shadowing').length,
+    scored: rows.filter((d) => d.status === 'Scored').length,
+    halted: rows.filter((d) => d.status === 'Halted' || !!d.haltedAtUtc).length,
+    proposedChange: rows.filter((d) => d.proposedChange).length,
+  };
+}
+
+/**
+ * How far the shadow window has run: elapsed calendar time from `shadowFromUtc` to `horizonEndUtc` at `now`, 0..1. Null
+ * when either instant is missing or the window is empty. Calendar time, not trading days — the label says so.
+ */
+export function horizonElapsed(
+  d: Pick<PortfolioDecision, 'shadowFromUtc' | 'horizonEndUtc'>,
+  now: number = Date.now(),
+): number | null {
+  const a = Date.parse(d.shadowFromUtc ?? '');
+  const b = Date.parse(d.horizonEndUtc ?? '');
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return null;
+  return Math.min(1, Math.max(0, (now - a) / (b - a)));
+}
+
+/**
+ * The option the decision's prediction is about: the proposal the rule named, else the chosen one, else the first. Null when
+ * the detail lists no option.
+ */
+export function headlineOption(
+  options: readonly PortfolioDecisionOption[] | null | undefined,
+): PortfolioDecisionOption | null {
+  const list = [...(options ?? [])].sort((a, b) => a.ordinal - b.ordinal);
+  return list.find((o) => o.role === 'Proposal') ?? list.find((o) => o.isChosen) ?? list[0] ?? null;
+}
+
+/** A kit tone for a decision status / outcome tone ('muted' of the older map reads 'neutral'). */
+export function kitTone(t: Tone | undefined): 'ok' | 'warn' | 'bad' | 'info' | 'neutral' {
+  return !t || t === 'muted' ? 'neutral' : t;
+}
+
+// ── scorecard ──
+
+export interface PopulationSegment {
+  key: 'pending' | 'awaitingScore' | 'scored' | 'unscorable' | 'halted';
+  label: string;
+  count: number;
+  tone: 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
+}
+
+/** The registered population split by where each decision is (the engine's counts; the bar draws their shares). */
+export function populationSegments(p: {
+  pending: number;
+  awaitingScore: number;
+  scored: number;
+  unscorable: number;
+  halted: number;
+}): PopulationSegment[] {
+  return [
+    { key: 'pending', label: 'Pending (shadowing)', count: p.pending, tone: 'info' },
+    { key: 'awaitingScore', label: 'Awaiting score', count: p.awaitingScore, tone: 'warn' },
+    { key: 'scored', label: 'Scored', count: p.scored, tone: 'ok' },
+    { key: 'unscorable', label: 'Unscorable', count: p.unscorable, tone: 'bad' },
+    { key: 'halted', label: 'Halted', count: p.halted, tone: 'neutral' },
+  ];
+}
+
+/** A measure as value + unit + denominator, for a fact next to its label. */
+export interface MeasureFact {
+  key: string;
+  label: string;
+  /** The value as text ("62.00", "35 %", "not measured"). */
+  value: string;
+  unit: string;
+  /** "(n = 5)" — the denominator, always shown. */
+  n: string;
+  /** Sign of the value (for money / changes): +1, −1, 0, null when not measured. */
+  sign: number | null;
+}
+
+/**
+ * One `Measured` for reading: the engine's unit words, with "account currency" replaced by the currency when the page knows
+ * it (an account scorecard), shares of the risk budget as %, 0..1 scores "of 1". Not measured (value null) says so with n.
+ */
+export function measureFact(
+  key: string,
+  label: string,
+  m: Measured | null | undefined,
+  currency: string | null = null,
+  digits = 2,
+): MeasureFact {
+  if (!m) return { key, label, value: 'not sent', unit: '', n: '', sign: null };
+  const n = `(n = ${m.n})`;
+  if (m.value === null) return { key, label, value: 'not measured', unit: '', n, sign: null };
+  let units = m.units ?? '';
+  const value = m.value;
+  let text: string;
+  if (/^share\b/i.test(units) || units === 'ratio') {
+    text = `${(value * 100).toFixed(1)}`;
+    units = units === 'ratio' ? '%' : `% ${units.replace(/^share\s*/i, '')}`.trim();
+  } else if (units === '0..1') {
+    text = value.toFixed(digits);
+    units = 'of 1';
+  } else {
+    text = value.toFixed(digits);
+    if (currency) units = units.replace(/account currency/i, currency);
+  }
+  return { key, label, value: text, unit: units, n, sign: Math.sign(value) };
+}
+
+/** A ratio fact ("2 of 12 (17 %)" / "none of 0"). */
+export function ratioFact(key: string, label: string, r: ScoreRatio | null | undefined): MeasureFact {
+  return { key, label, value: ratioText(r), unit: '', n: '', sign: null };
+}
+
+export interface MeasureGroup {
+  key: 'value' | 'risk' | 'process' | 'detection';
+  title: string;
+  hint: string;
+  facts: MeasureFact[];
+}
+
+/**
+ * Every measure of a scorecard group, grouped as the brief asks (Value · Risk · Process scores · Detection), each fact keeping
+ * the key the console always used (`pi-sc-m-<key>`). Nothing is added up across groups.
+ */
+export function measureGroups(
+  g: {
+    decisions: number;
+    changes: number;
+    noChange: number;
+    incrementalNetTotal: Measured;
+    incrementalNetMean: Measured;
+    noChangeValueMean: Measured;
+    drawdownDepthChangePct: Measured;
+    drawdownDurationChangeDays: Measured;
+    jointLossDaysChange: Measured;
+    turnover: Measured;
+    actualCosts: Measured;
+    unusedCapacityShare: Measured;
+    falseAdmissions: ScoreRatio;
+    missedOpportunities: ScoreRatio;
+    detectionDelayHours: Measured;
+    retrievalScore: Measured;
+    numbersScore: Measured;
+    interpretationScore: Measured;
+    actionScore: Measured;
+    doingNothingBetter: ScoreRatio;
+  },
+  currency: string | null = null,
+): MeasureGroup[] {
+  return [
+    {
+      key: 'value',
+      title: 'Value',
+      hint: 'What the decisions added against the incumbent, and whether keeping was right.',
+      facts: [
+        {
+          key: 'decisions',
+          label: 'Decisions (changes / no change)',
+          value: `${g.decisions}`,
+          unit: '',
+          n: `(${g.changes} / ${g.noChange})`,
+          sign: null,
+        },
+        measureFact('netTotal', 'Incremental net vs the incumbent (total)', g.incrementalNetTotal, currency),
+        measureFact('netMean', 'Incremental net (mean per decision)', g.incrementalNetMean, currency),
+        measureFact('noChange', 'No-change value vs the best sampled alternative', g.noChangeValueMean, currency),
+        ratioFact('nothing', 'Doing nothing would have been better', g.doingNothingBetter),
+        measureFact('costs', 'Actual costs', g.actualCosts, currency),
+      ],
+    },
+    {
+      key: 'risk',
+      title: 'Risk',
+      hint: 'Changes against the previous policy (proposal − previous): negative is less risk.',
+      facts: [
+        measureFact('ddDepth', 'Drawdown depth change', g.drawdownDepthChangePct, currency),
+        measureFact('ddDuration', 'Drawdown duration change', g.drawdownDurationChangeDays, currency),
+        measureFact('jointLoss', 'Joint-loss days change', g.jointLossDaysChange, currency),
+        measureFact('turnover', 'Turnover', g.turnover, currency),
+        measureFact('unused', 'Unused capacity share', g.unusedCapacityShare, currency),
+      ],
+    },
+    {
+      key: 'process',
+      title: 'Process scores',
+      hint: 'Four scores kept apart, each 0 to 1 — never blended into one number.',
+      facts: [
+        measureFact('retrieval', 'Retrieval score', g.retrievalScore, currency),
+        measureFact('numbers', 'Numbers score', g.numbersScore, currency),
+        measureFact('interpretation', 'Interpretation score', g.interpretationScore, currency),
+        measureFact('action', 'Action score', g.actionScore, currency),
+      ],
+    },
+    {
+      key: 'detection',
+      title: 'Detection',
+      hint: 'How often a change was admitted wrongly or an improvement missed, and how fast a broken assumption was seen.',
+      facts: [
+        ratioFact('falseAdmissions', 'False admissions', g.falseAdmissions),
+        ratioFact('missed', 'Missed opportunities', g.missedOpportunities),
+        measureFact('detection', 'Detection delay', g.detectionDelayHours, currency),
+      ],
+    },
+  ];
 }

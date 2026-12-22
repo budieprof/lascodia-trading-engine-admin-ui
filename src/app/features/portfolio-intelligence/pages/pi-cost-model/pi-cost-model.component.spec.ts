@@ -26,6 +26,8 @@ describe('PiCostModelPageComponent (§5.4, NFR-P05)', () => {
     const bad = s.q('pi-cm-row-1300-GBPUSD')!.textContent!;
     expect(bad).toContain('Mismatch');
     expect(bad).toContain('cannot back a P3 decision');
+    // Commission reads with its basis, the engine's code kept in the title.
+    expect(s.q('pi-cm-row-1208-EURUSD')!.textContent).toContain('7 · per lot round trip');
   });
 
   it('no members is empty; not found is not found', async () => {
