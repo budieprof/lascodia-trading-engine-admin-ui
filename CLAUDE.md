@@ -527,7 +527,7 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   anything fenced `<<<UNTRUSTED:nonce>>>` and every piece of agent output (decisions, narratives, goals, briefing
   narrative, agent proposal reasons, extracted import records) renders through `app-ri-transcript` (boxed, labelled, text
   only). Consequential writes: reason dialog (`app-rs-reason-dialog`) and, for revoke / policy change / pause / invalidate /
-  issue / narrow / extend / halt / retire, a typed word (`app-ri-typed-confirm`); `-409` reloads, `-202-approval` is
+  issue / narrow / extend / halt / retire, a typed word (`app-typed-confirm`, shared with PI); `-409` reloads, `-202-approval` is
   pending; wave C overrides take a reason of 10–1000. Programmes carry event watches (`ri-watches-editor`; edit sends them
   only when changed — null = unchanged). Dependencies = `GET dependents?kind&id&maxDepth` (transitive, access-filtered).
   Entry points: `app-ri-entry` (identity-key search + links) on the study editor's Activity tab (`study:{id}`), backtest
@@ -559,9 +559,31 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `testing/pi-what-added.stub.ts`. Queueing (`POST comparisons`) is confirmed first (it charges a look at history to the
   trial family) and carries an idempotency key. Realtime: `portfolioIntelligenceActivity` (REALTIME_EVENTS; PI-1 history kinds incl. `stream.captureStarted` and PI-2 `comparison.<status>` share it) is a tickle
   (`PiActivityService`, provided by the area shell; `viewsOf` maps kinds → views). The objective edit needs a reason AND
-  the typed word `CHANGE` (`app-pi-typed-confirm`, same behaviour as RI's `app-ri-typed-confirm` — fold them together when
-  feat/ri-console merges); `-409` reloads, `-202-approval` is pending. Specs: `testing/pi-testbed.ts` (`setupPiAsync`
-  stubs charts); E2E `e2e/portfolio-intelligence.spec.ts` (mocked engine, fixtures `testing/pi-fixtures.ts`).
+  the typed word `CHANGE` (`app-typed-confirm`); `-409` reloads, `-202-approval` is pending. Specs:
+  `testing/pi-testbed.ts` (`setupPiAsync` stubs charts); E2E `e2e/portfolio-intelligence.spec.ts` (mocked engine
+  `e2e/support/pi-engine.ts`, fixtures `testing/pi-fixtures.ts`).
+- **Research Intelligence RI-8 (engine `ResearchIntelligenceJudgmentController`, feat/ri 0e5820bac; area doc §"Decision
+  benchmark and experiment understanding").** Tabs Descriptors, Related work, Benchmark, Sealing (`intel.admin`, route
+  `research-studio/intelligence/sealing`). DTOs `types/ri-judgment.types.ts`, calls `services/ri-judgment-api.service.ts`,
+  decisions `model/ri-judgment.ts` (`DESCRIPTOR_SCHEMA` MIRRORS `ExperimentDescriptorDocument.Schema`; the related /
+  start-run / seal validators mirror the engine's — keep them in step). Descriptor detail: every fact of the seven
+  dimensions with its source (deterministic / derived / extracted, quotes as untrusted text) or explicitly UNKNOWN — a fact
+  the document omits is shown unknown, never dropped; Ambiguous is flagged. Related work: channels ranked separately,
+  classification, matches / differs / reusable, executed vs proposed; "No relevant precedent" is its own state. Benchmark:
+  suites, runs with every denominator (`ratioText`: 0/0 is "no cases", never 0 %), scored cases — question / expectation /
+  detail are sealed material shown only to intel.admin. SEALING (FR-26): the engine removes sealed and private records
+  before retrieval for everyone without intel.admin, so the console never derives a total, count, id or link from
+  anything but the rows it was sent and never says how many it held back; as defence in depth a sealed row that reaches a
+  viewer without intel.admin is dropped (`visibleToViewer`, `resultForViewer`) and a sealed detail reads exactly like
+  `-14`. The `evaluation.sealingChanged` push is neutral (no id, no text) and re-reads EVERY RI view; `benchmark.*` /
+  `descriptor.*` concern the new `judgment` view. Also wired for route coverage: `POST registrations` / `POST exposure`
+  (`components/ri-ledger-writes`, on Freshness, `intel.register`; `?registration=` deep-links Freshness), `POST questions`
+  (`components/ri-question-form`, on Findings, `intel.review`), `GET evals/cases` (Benchmark). E2E mock engine
+  `e2e/support/ri-engine.ts` answers as the engine does for intel.admin (`admin: true`, default) or scrubbed (`false`).
+- **One build, two panes (roadmap I1/I3).** RI and PI ship together: `core/auth/intelligence-integration.spec.ts` (both
+  permission sets, both event streams, both route trees) and `e2e/intelligence-integrated.spec.ts` (both mocked engines at
+  once: permission sets, hub-down polling per area, deep links across panes). Run the Studio, RI, PI and integrated
+  suites in ONE Playwright invocation.
 
 ## Verifying in a browser
 

@@ -27,7 +27,7 @@ const PORTFOLIO = ['portfolio.read', 'portfolio.manage', 'portfolio.admin'];
 
 describe('permission sets (mirror of the engine’s DefaultRoles on feat/ri)', () => {
   it('every intel.* and portfolio.* key the console uses is in the generated catalogue', () => {
-    const keys = new Set(PERMISSION_CATALOG.map((p) => p.key));
+    const keys = new Set<string>(PERMISSION_CATALOG.map((p) => p.key));
     for (const k of [...INTEL, ...PORTFOLIO]) expect(keys.has(k), k).toBe(true);
   });
 
