@@ -724,6 +724,23 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `chains/by-id/:chainId?asOf=` as the analysis read them), the paper / live filter (`chains/list?venue=`), routes → RI
   question, the health input and the cost replay (a dry run that writes nothing). Realtime `smxExecutionActivity`
   (`execution.*`). Final contract: feat/ri f70d554c1. E2E `e2e/execution-intelligence.spec.ts`.
+- **SMX SX-2 Market Intelligence (engine `MarketIntelligenceController`; `docs/claude/smx.md` "SX-2"; plan §6 "Regime
+  history").** `features/strategy-intelligence/market/` (`/strategy-intelligence/market/*`, sidebar Analysis → "Market
+  intelligence"; route `smx.read`, `comparisons/new` `smx.manage`; an Operator view on a record is `smx.manage`, gated in
+  the page). Tabs Overview (switches — platform / capture / buffer are THIS API process's —, totals, outbox, the 13
+  consumers with 0 kept, classifier in use), Regime history (`records`, filters in the URL, label bands for one symbol +
+  TF from the page's rows), one record (`records/:id?asOf`: the original and every later view SIDE BY SIDE, dimensions
+  with captured / rebuilt-as-of source, inputs), Classifier versions (+ `classifiers/errors?version=` — a query param, versions hold
+  `/` and `#`), Declines (+ `:id`), Comparisons (+ `:id`, `new`). **SX-2 ships OFF in production** (every read `00` with
+  empty lists): every page LEADS with the module-off state from the shell's one status read (`MarketStatusStore`).
+  Traps: `inputsJson` / `dimensionsJson` / `detailsJson` are STRINGS (parsed tolerantly, `model/market-logic.ts`);
+  `conditions` / `evidence` / `policy` / `result` are objects. `-403` from `POST regime-comparisons` means SWITCHED OFF
+  (`queueFailure` → disabled), not forbidden; a missing key is HTTP 403. Declines and comparisons IGNORE `asOf` ("as known
+  now"; a carried `asOf` is shown "not applied here"). No realtime (no SX-2 hub event): read on open / Refresh, comparisons
+  poll 10 s only while Queued / Running (`services/market-poll.ts`). Error rates always with counts ("6 of 50 scorable"),
+  no console-computed interval; the comparison difference is only the engine's `result.difference`. Neither POST has an
+  idempotency key: confirm disabled while in flight. Fixtures `testing/market-fixtures.ts`, E2E
+  `e2e/market-intelligence.spec.ts` (mock `e2e/support/market-intelligence-engine.ts`, `enabled: false` = production).
 - **Research Intelligence RI-8 (engine `ResearchIntelligenceJudgmentController`, feat/ri 0e5820bac; area doc §"Decision
   benchmark and experiment understanding").** Tabs Descriptors, Related work, Benchmark, Sealing (`intel.admin`, route
   `research-studio/intelligence/sealing`). DTOs `types/ri-judgment.types.ts`, calls `services/ri-judgment-api.service.ts`,

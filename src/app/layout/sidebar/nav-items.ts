@@ -160,6 +160,11 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: navIcon.Library,
       },
       {
+        label: 'Market intelligence',
+        route: '/strategy-intelligence/market',
+        icon: navIcon.Radar,
+      },
+      {
         label: 'Execution intelligence',
         route: '/strategy-intelligence/execution',
         icon: navIcon.Gauge,

@@ -91,6 +91,7 @@ describe('SX-6 cross-capability investigation model', () => {
       '/strategy-intelligence/investigations',
       71,
     ]);
+    expect(refRoute('regime-decline-flag:7')).toEqual(['/strategy-intelligence/market/declines', 7]);
     expect(refRoute('regime:EURUSD:H1')).toBeNull();
     expect(refRoute(null)).toBeNull();
   });
