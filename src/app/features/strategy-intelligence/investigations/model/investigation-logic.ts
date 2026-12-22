@@ -6,6 +6,13 @@
  * apart, and a null link is shown as missing.
  */
 import type { ResponseData } from '@core/api/api.types';
+import type { RkState, RkTone } from '@shared/components/research-kit/rk-states';
+import { spaced } from '@shared/components/research-kit/rk-states';
+import {
+  envelopeState,
+  failureState,
+  type PanelState,
+} from '@features/research-studio/model/panel-state';
 
 import type {
   AskInvestigationRequest,
@@ -13,7 +20,8 @@ import type {
   StrategyInvestigation,
 } from '../types/investigation.types';
 
-type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'muted';
+/** Kit tones only (docs/design/research-ui-kit.md §5): no per-page `muted`. */
+type Tone = RkTone;
 
 export const INVESTIGATION_AREA = '/strategy-intelligence/investigations';
 export const ASK_CONFIRM_WORD = 'INVESTIGATE';
@@ -48,7 +56,7 @@ export const CAUSE_TONE: Record<string, Tone> = {
   ExecutionCostOnly: 'warn',
   InputCorrected: 'warn',
   BetterOpportunitiesDisplaced: 'info',
-  InsufficientEvidence: 'muted',
+  InsufficientEvidence: 'warn',
 };
 
 export const STATE_TEXT: Record<string, string> = {
@@ -64,10 +72,10 @@ export const STATE_TONE: Record<string, Tone> = {
   ActionsApplied: 'ok',
   ActionsWithheld: 'warn',
   EvidenceIncomplete: 'warn',
-  ReportOnly: 'muted',
+  ReportOnly: 'neutral',
 };
 
-export const VERDICT_TONE: Record<string, Tone> = { None: 'muted', Agrees: 'ok', Blocked: 'bad' };
+export const VERDICT_TONE: Record<string, Tone> = { None: 'neutral', Agrees: 'ok', Blocked: 'bad' };
 
 export function causeText(c: string | null | undefined): string {
   return c ? (CAUSE_TEXT[c] ?? words(c)) : '—';
@@ -120,20 +128,20 @@ export interface ActionRow {
 }
 
 const OUTCOME: Record<string, [string, Tone]> = {
-  planned: ['planned', 'info'],
-  applied: ['applied', 'ok'],
-  'already-applied': ['already applied (the same effect, once)', 'ok'],
-  withheld: ['withheld — no authority', 'warn'],
-  recorded: ['recorded (no effect)', 'muted'],
-  proposed: ['proposed only (report mode)', 'muted'],
-  'not-taken': ['not taken (evidence incomplete)', 'warn'],
+  planned: ['Planned', 'info'],
+  applied: ['Applied', 'ok'],
+  'already-applied': ['Already applied (the same effect, once)', 'ok'],
+  withheld: ['Withheld — no authority', 'warn'],
+  recorded: ['Recorded (no effect)', 'neutral'],
+  proposed: ['Proposed only (report mode)', 'neutral'],
+  'not-taken': ['Not taken (evidence incomplete)', 'warn'],
 };
 
 /** The downstream actions with their outcome: SMX proposes, never applies an order, a size or a lifecycle change. */
 export function actionsOf(x: Pick<StrategyInvestigation, 'actions'>): ActionRow[] {
   return rows(x.actions).map((a) => {
     const outcome = String(a['outcome'] ?? 'planned');
-    const [outcomeText, tone] = OUTCOME[outcome] ?? [words(outcome), 'muted' as Tone];
+    const [outcomeText, tone] = OUTCOME[outcome] ?? [spaced(outcome), 'neutral' as Tone];
     return {
       kind: String(a['kind'] ?? '—'),
       description: String(a['description'] ?? ''),
@@ -234,7 +242,8 @@ export interface CheckRow {
   id: string;
   question: string;
   outcome: string;
-  numbers: { name: string; value: number | null }[];
+  /** `unit` only when the engine sends one (`{value, unit}`); a bare number has none ("unit not sent"). */
+  numbers: { name: string; value: number | null; unit: string | null }[];
   detail: string;
 }
 
@@ -245,7 +254,11 @@ export function checksOf(x: Pick<StrategyInvestigation, 'checks'>): CheckRow[] {
     question: String(c['question'] ?? ''),
     outcome: String(c['outcome'] ?? ''),
     numbers: isObj(c['numbers'])
-      ? Object.entries(c['numbers']).map(([name, v]) => ({ name, value: num(v) }))
+      ? Object.entries(c['numbers']).map(([name, v]) =>
+          isObj(v)
+            ? { name, value: num(v['value']), unit: str(v['unit']) }
+            : { name, value: num(v), unit: null },
+        )
       : [],
     detail: String(c['detail'] ?? ''),
   }));
@@ -263,10 +276,11 @@ export function claimsOf(
 
 export function reopenOf(
   x: Pick<StrategyInvestigation, 'reopenConditions'>,
-): { text: string; stopRecordId: number | null }[] {
+): { text: string; stopRecordId: number | null; triggerKind: string | null }[] {
   return rows(x.reopenConditions).map((r) => ({
     text: String(r['text'] ?? ''),
     stopRecordId: num(r['stopRecordId']),
+    triggerKind: isObj(r['trigger']) ? str(r['trigger']['kind']) : null,
   }));
 }
 
@@ -492,55 +506,359 @@ export function askBody(d: AskDraft): AskInvestigationRequest {
   };
 }
 
+/** What kind of answer `POST investigations` gave — each has its own chip (kit §5, §10). */
+export type AskOutcomeKind = 'new' | 'stored' | 'approval' | 'hidden' | 'off' | 'busy' | 'refused';
+
 export interface AskOutcome {
-  tone: 'ok' | 'warn' | 'bad';
+  kind: AskOutcomeKind;
+  tone: Tone;
+  /** Readable words: a bare `Cause: State` engine message is worded with the cause and state texts. */
   text: string;
+  /** The engine's own message, verbatim (null when it sent none). */
+  engineMessage: string | null;
   investigation: StrategyInvestigation | null;
   /** The engine answered the STORED decision (the same decision-relevant inputs). */
   reused: boolean;
 }
 
+/** `-11` is the engine's code for "switched off" AND "invalid": only words that say off read as switched off. */
+const OFF_WORDS = /\b(are|is) off\b|switched off|disabled|not enabled/i;
+
+export function isSwitchedOff(code: string | null | undefined, message: string | null | undefined): boolean {
+  return code === '-11' && OFF_WORDS.test(message ?? '');
+}
+
+/** "ExecutionCostOnly: ActionsApplied" → "Only execution costs changed: Actions applied within authority". */
+export function readableAskMessage(m: string): string {
+  const x = /^\s*([A-Za-z]+)\s*:\s*([A-Za-z]+)\s*$/.exec(m);
+  if (x && CAUSE_TEXT[x[1]] && STATE_TEXT[x[2]]) return `${CAUSE_TEXT[x[1]]}: ${STATE_TEXT[x[2]]}`;
+  return m;
+}
+
 /**
  * The answer to `POST investigations`: `00` with the investigation (the message names the cause and state, or says the
- * stored decision answers); `-14` an unknown or hidden strategy; `-11` off / invalid; `-202-approval` pending; `-409` a
- * concurrent ask — every refusal in the engine's words.
+ * stored decision answers); `-14` an unknown or hidden strategy; `-11` off (switched off by an operator) or invalid;
+ * `-202-approval` pending; `-409` a concurrent ask — every refusal in the engine's words.
  */
 export function askOutcome(r: ResponseData<StrategyInvestigation> | null | undefined): AskOutcome {
   const m = (r?.message ?? '').trim();
+  const engineMessage = m || null;
+  const base = { engineMessage, investigation: null, reused: false };
   if (r?.status && r.data) {
     const reused = /already investigated/i.test(m);
     return {
-      tone: reused ? 'warn' : 'ok',
-      text: m || `${r.data.cause}: ${r.data.state}`,
+      kind: reused ? 'stored' : 'new',
+      tone: reused ? 'info' : 'ok',
+      text: m ? readableAskMessage(m) : `${causeText(r.data.cause)}: ${stateText(r.data.state)}`,
+      engineMessage,
       investigation: r.data,
       reused,
     };
   }
   if (r?.responseCode === '-202-approval')
     return {
+      ...base,
+      kind: 'approval',
       tone: 'warn',
       text: m || 'Sent for approval: a second person must approve it.',
-      investigation: null,
-      reused: false,
     };
   if (r?.responseCode === '-14')
     return {
-      tone: 'bad',
+      ...base,
+      kind: 'hidden',
+      tone: 'hidden',
       text: `${m || 'Strategy not found'} — the strategy is hidden from you or does not exist.`,
-      investigation: null,
-      reused: false,
     };
   if (r?.responseCode === '-409')
     return {
+      ...base,
+      kind: 'busy',
       tone: 'warn',
       text: m || 'Another ask on the same inputs is in progress; read the list again.',
-      investigation: null,
-      reused: false,
     };
-  return {
-    tone: 'bad',
-    text: m || 'The engine refused the question.',
-    investigation: null,
-    reused: false,
-  };
+  if (isSwitchedOff(r?.responseCode, m))
+    return { ...base, kind: 'off', tone: 'neutral', text: m };
+  return { ...base, kind: 'refused', tone: 'bad', text: m || 'The engine refused the question.' };
+}
+
+/** The outcome chip: New / Stored decision (info) / Sent for approval / Hidden / Switched off / Refused. */
+export function askOutcomeState(o: Pick<AskOutcome, 'kind'>): RkState {
+  switch (o.kind) {
+    case 'new':
+      return { tone: 'ok', label: 'New investigation' };
+    case 'stored':
+      return {
+        tone: 'info',
+        label: 'Stored decision',
+        hint: 'The same decision-relevant inputs were already investigated: the engine returned that decision.',
+      };
+    case 'approval':
+      return { tone: 'warn', label: 'Sent for approval' };
+    case 'hidden':
+      return { tone: 'hidden', label: 'Hidden or missing' };
+    case 'off':
+      return { tone: 'neutral', label: 'Switched off' };
+    case 'busy':
+      return { tone: 'warn', label: 'Another ask in progress' };
+    default:
+      return { tone: 'bad', label: 'Refused' };
+  }
+}
+
+// ── kit states (docs/design/research-ui-kit.md §5) ──
+
+export const CAUSE_SHORT: Record<string, string> = {
+  NormalVariation: 'Normal variation',
+  SignalWeakened: 'Signal weakened',
+  ExecutionCostOnly: 'Execution cost only',
+  InputCorrected: 'Input corrected',
+  BetterOpportunitiesDisplaced: 'Displaced by better opportunities',
+  InsufficientEvidence: 'Insufficient evidence',
+};
+
+export const STATE_SHORT: Record<string, string> = {
+  Diagnosed: 'Diagnosed',
+  ActionsApplied: 'Actions applied',
+  ActionsWithheld: 'Actions withheld',
+  EvidenceIncomplete: 'Evidence incomplete',
+  ReportOnly: 'Report only',
+};
+
+/** The cause as a chip: short label, the full sentence as its hint. */
+export function causeState(c: string | null | undefined): RkState {
+  if (!c) return { tone: 'neutral', label: 'Not sent' };
+  return { tone: CAUSE_TONE[c] ?? 'neutral', label: CAUSE_SHORT[c] ?? spaced(c), hint: causeText(c) };
+}
+
+export function stateState(s: string | null | undefined): RkState {
+  if (!s) return { tone: 'neutral', label: 'Not sent' };
+  return { tone: STATE_TONE[s] ?? 'neutral', label: STATE_SHORT[s] ?? spaced(s), hint: stateText(s) };
+}
+
+/** The Critic's verdict: Agrees ok, Blocked bad, None neutral "Not assessed". */
+export function criticState(v: string | null | undefined): RkState {
+  switch (v) {
+    case 'Agrees':
+      return { tone: 'ok', label: 'Agrees' };
+    case 'Blocked':
+      return { tone: 'bad', label: 'Blocked', hint: 'A blocking objection: the recommendation is not accepted.' };
+    case 'None':
+    case null:
+    case undefined:
+    case '':
+      return { tone: 'neutral', label: 'Not assessed', hint: 'The Critic has not checked a recommendation.' };
+    default:
+      return { tone: 'neutral', label: spaced(v) };
+  }
+}
+
+/** A required piece of evidence: present = met (ok), missing = open (warn) — never red: the notice is the warning. */
+export function evidenceState(present: boolean): RkState {
+  return present
+    ? { tone: 'ok', label: 'Present' }
+    : { tone: 'warn', label: 'Missing', hint: 'Not every required piece appeared: no downstream action is taken.' };
+}
+
+/** A diagnosis check outcome: Passed ok, Failed bad, NotApplicable neutral. */
+export function checkOutcomeState(o: string | null | undefined): RkState {
+  switch (o) {
+    case 'Passed':
+      return { tone: 'ok', label: 'Passed' };
+    case 'Failed':
+      return { tone: 'bad', label: 'Failed' };
+    case 'NotApplicable':
+      return { tone: 'neutral', label: 'Not applicable' };
+    default:
+      return { tone: 'neutral', label: o ? spaced(o) : 'Not recorded' };
+  }
+}
+
+/** A claim's status (SX-4 claims): survived / supported ok, refuted bad, untested neutral; others via the kit verdicts. */
+export function claimState(s: string | null | undefined): RkState {
+  switch (s) {
+    case 'Survived':
+    case 'Supported':
+      return { tone: 'ok', label: spaced(s) };
+    case 'Refuted':
+    case 'Contradicted':
+      return { tone: 'bad', label: spaced(s) };
+    case 'Weakened':
+      return { tone: 'warn', label: 'Weakened' };
+    case 'Untested':
+    case 'Unknown':
+      return { tone: 'neutral', label: spaced(s) };
+    default:
+      return { tone: 'neutral', label: s ? spaced(s) : 'Not recorded' };
+  }
+}
+
+// ── numbers (kit §7: whole counts without decimals, a unit or "unit not sent") ──
+
+const NUMBER_LABEL: Record<string, string> = {
+  brierNow: 'Brier now',
+  brierAdmission: 'Brier at admission',
+  excess: 'Excess',
+  fills: 'Fills',
+  sessions: 'Sessions',
+};
+
+/** "brierAdmission" → "Brier at admission"; "maxDrawdownPct" → "Max drawdown pct". */
+export function numberLabel(name: string): string {
+  return NUMBER_LABEL[name] ?? spaced(name);
+}
+
+/** 34 → "34" (a whole count never prints decimals); 0.2313 → "0.231"; null → "unknown". */
+export function numberText(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return 'unknown';
+  if (Number.isInteger(v)) return new Intl.NumberFormat('en-GB').format(v);
+  return new Intl.NumberFormat('en-GB', { maximumFractionDigits: 3 }).format(v);
+}
+
+/** The budget's unitless figures: 3 dp at most, trailing zeros dropped; null → "not sent". */
+export function scoreText(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return 'not sent';
+  return new Intl.NumberFormat('en-GB', { maximumFractionDigits: 4 }).format(v);
+}
+
+// ── references, labelled by the area they belong to ──
+
+const REF_KIND: Record<string, string> = {
+  investigation: 'RI investigation',
+  wake: 'RI investigation (correction wake)',
+  finding: 'RI finding',
+  question: 'RI question',
+  design: 'RI design',
+  stop: 'RI-10 stop',
+  'critic-pass': 'RI Critic pass',
+  'critic-resolution': 'RI Critic resolution',
+  'execution-route': 'SX-5 execution route',
+  divergence: 'SX-5 divergence',
+  retirement: 'SX-4 retirement review',
+  admission: 'SX-4 admission',
+  rehabilitation: 'SX-4 rehabilitation',
+  'cross-investigation': 'Investigation',
+  comparison: 'PI comparison',
+  strategy: 'Strategy',
+};
+
+/**
+ * A ref in words that name its area — "investigation:301" is an RI research investigation, not one of these — beside
+ * `refRoute`: "RI investigation #301", "SX-5 divergence #61". An unknown kind is the raw ref (shown in mono).
+ */
+export function refLabel(ref: string | null | undefined): string {
+  if (!ref) return '—';
+  const m = /^([a-z-]+):(\d+)$/.exec(ref);
+  if (!m || !REF_KIND[m[1]]) return ref;
+  return `${REF_KIND[m[1]]} #${m[2]}`;
+}
+
+/** Whether `refLabel` worded the ref (false → show it raw, in mono). */
+export function refKnown(ref: string | null | undefined): boolean {
+  return !!ref && refLabel(ref) !== ref;
+}
+
+/** SMX targets that read `?asOf` (subagent link contract); other areas take no as-of. */
+export function refQuery(ref: string | null | undefined, asOf: string | null): Record<string, string> | null {
+  if (!asOf || !ref) return null;
+  const r = refRoute(ref);
+  const first = r ? String(r[0]) : '';
+  return first === INVESTIGATION_AREA || first.startsWith('/strategy-intelligence/dossier/strategies')
+    ? { asOf }
+    : null;
+}
+
+// ── as-of in the URL ──
+
+/** An ISO instant (from `?asOf`) → the `datetime-local` value the form shows, read as UTC ("2026-12-15T09:00"). */
+export function asOfInput(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? '' : new Date(t).toISOString().slice(0, 16);
+}
+
+/** A `?asOf` value as a valid ISO instant, or null (a garbled one is ignored, never guessed). */
+export function asOfParam(v: string | null | undefined): string | null {
+  if (!v) return null;
+  const t = Date.parse(v);
+  return Number.isNaN(t) ? null : new Date(t).toISOString();
+}
+
+/** `{ asOf }` for a link out of an as-of view; empty when reading now. */
+export function asOfQuery(asOf: string | null | undefined): Record<string, string> {
+  return asOf ? { asOf } : {};
+}
+
+// ── derived counts (from what the engine sent; never what it withholds) ──
+
+/** "3 of 4" present of the required evidence; null when the engine sent no evidence document. */
+export function evidenceCount(
+  x: Pick<StrategyInvestigation, 'evidence'>,
+): { present: number; total: number } | null {
+  if (!Array.isArray(x.evidence)) return null;
+  const e = evidenceOf(x);
+  return { present: e.filter((r) => r.present).length, total: e.length };
+}
+
+/** The selected next-budget candidate's title (null when nothing is selected or the document is absent). */
+export function selectedBudgetTitle(x: Pick<StrategyInvestigation, 'nextBudget'>): string | null {
+  const b = nextBudgetOf(x);
+  if (!b?.selectedKey) return null;
+  const c = b.ranked.find((r) => r.key === b.selectedKey);
+  return c?.title || null;
+}
+
+/** Action outcomes counted: "1 applied · 1 recorded" (only the outcomes that occur). */
+export function actionTally(actions: readonly ActionRow[]): string {
+  const counts = new Map<string, number>();
+  for (const a of actions) counts.set(a.outcome, (counts.get(a.outcome) ?? 0) + 1);
+  return [...counts.entries()].map(([k, n]) => `${n} ${k.replace(/-/g, ' ')}`).join(' · ');
+}
+
+/** The read states every SX-6 page shows through `rk-state`. */
+export type CiViewStatus =
+  | 'loading'
+  | 'empty'
+  | 'hidden'
+  | 'noPermission'
+  | 'disabled'
+  | 'error'
+  | null;
+
+/** A panel state's `rk-state` status: `-14` = hidden (no Retry), forbidden names smx.read, idle / ready = nothing. */
+export function viewStatus(status: string): CiViewStatus {
+  switch (status) {
+    case 'loading':
+    case 'empty':
+    case 'disabled':
+    case 'error':
+      return status;
+    case 'notFound':
+      return 'hidden';
+    case 'forbidden':
+      return 'noPermission';
+    default:
+      return null;
+  }
+}
+
+/**
+ * An SX-6 read as a panel state: `-14` reads "This {what} is hidden from you or does not exist." (the same for both, on
+ * purpose), a `-11` that says the capability is off is DISABLED ("Switched off by an operator"), not an error.
+ */
+export function readState<T>(
+  r: ResponseData<T> | null | undefined,
+  fallback: string,
+  what: string,
+  isEmpty?: (d: T) => boolean,
+): PanelState<T> {
+  if (r && r.status === false && isSwitchedOff(r.responseCode, r.message))
+    return { status: 'disabled', data: null, message: r.message };
+  const s = envelopeState(r, fallback, isEmpty);
+  return s.status === 'notFound' ? { ...s, message: hiddenMessage(what) } : s;
+}
+
+/** A thrown read failure as a panel state, worded like `readState`. */
+export function readFailure<T>(e: unknown, fallback: string, what: string): PanelState<T> {
+  const s = failureState<T>(e, fallback);
+  return s.status === 'notFound' ? { ...s, message: hiddenMessage(what) } : s;
 }

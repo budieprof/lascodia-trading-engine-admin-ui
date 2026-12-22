@@ -97,9 +97,9 @@ describe('SdProposePageComponent (POST rehabilitations, smx.manage)', () => {
         data: sdRefusedRehabilitation(),
       });
     await s!.render();
-    expect(s!.q('sd-p-notice')!.className).toContain('notice--bad');
+    expect(s!.q('sd-p-notice')!.className).toContain('notice--info'); // a refusal is a result, never red
     expect(s!.q('sd-p-notice')!.textContent).toContain('reactivation');
-    expect(s!.q('sd-elig-changes-what-trades')!.textContent).toContain('failed');
+    expect(s!.q('sd-elig-changes-what-trades')!.textContent).toContain('Failed');
   });
 
   it('a 400 lists its field errors; without smx.manage there is no form', async () => {

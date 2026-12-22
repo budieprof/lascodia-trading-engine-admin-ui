@@ -33,10 +33,22 @@ describe('CiTimelineComponent (SX-6 stitched timeline)', () => {
     expect(el.querySelector('[data-testid="ci-tl-withheld"]')!.textContent).toContain(
       '1 finding(s) hidden from this viewer',
     );
-    expect(el.querySelectorAll('[data-testid="ci-tl-entries"] tbody tr')).toHaveLength(9);
-    (el.querySelector('[data-testid="ci-tl-area-execution"]') as HTMLButtonElement).click();
+    expect(el.querySelectorAll('[data-testid="ci-tl-entries"] [data-ref]')).toHaveLength(9);
+    // The withheld block is the hidden tone (dashed ⊘ note), never a warning notice.
+    expect(el.querySelector('[data-testid="ci-tl-withheld"]')!.getAttribute('role')).toBe('note');
+    // An unroutable ref is shown raw, in mono.
+    expect(el.querySelector('[data-ref="regime:EURUSD:H1"] code')!.textContent).toBe(
+      'regime:EURUSD:H1',
+    );
+    // A `concerns` ref is linked and labelled by its area.
+    expect(el.querySelector('[data-ref="design:4"]')!.textContent).toContain('RI design #3');
+    const exec = el.querySelector('[data-testid="ci-tl-area-execution"]') as HTMLButtonElement;
+    expect(exec.getAttribute('aria-pressed')).toBe('false');
+    expect(exec.classList.contains('btn-primary')).toBe(false);
+    exec.click();
     f.detectChanges();
-    const rows = el.querySelectorAll('[data-testid="ci-tl-entries"] tbody tr');
+    expect(exec.getAttribute('aria-pressed')).toBe('true');
+    const rows = el.querySelectorAll('[data-testid="ci-tl-entries"] [data-ref]');
     expect(rows).toHaveLength(1);
     expect(rows[0].querySelector('a')!.getAttribute('href')).toBe(
       '/strategy-intelligence/execution/divergences/61',

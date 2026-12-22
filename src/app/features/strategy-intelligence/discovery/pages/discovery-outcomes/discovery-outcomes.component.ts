@@ -1,262 +1,345 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  OnInit,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { RouterLink, type ParamMap } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
-import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
 import {
-  LOADING,
-  envelopeState,
-  failureState,
-  type PanelState,
-} from '@features/research-studio/model/panel-state';
-import { utc } from '@features/portfolio-intelligence/model/pi-logic';
+  RkChipComponent,
+  RkFactGridComponent,
+  RkSectionComponent,
+  RkSplitViewComponent,
+  num,
+  type RkFact,
+} from '@shared/components/research-kit';
 
+import { DqPagerComponent } from '../../components/dq-pager/dq-pager.component';
+import { DqResourcesComponent } from '../../components/dq-resources/dq-resources.component';
+import { DqStateComponent } from '../../components/dq-state/dq-state.component';
+import { asOfIso, isMonth, monthKey } from '../../model/discovery-logic';
 import {
-  OUTCOME_TONE,
-  asOfIso,
-  isMonth,
-  resourceText,
-  isPolicyChange,
-} from '../../model/discovery-logic';
-import { DiscoveryActivityService } from '../../services/discovery-activity.service';
+  asOfInput,
+  evidenceState,
+  outcomeLabel,
+  outcomeState,
+  resourceCell,
+  type QueryValue,
+} from '../../model/discovery-view';
 import { DiscoveryApiService } from '../../services/discovery-api.service';
 import {
   DISCOVERY_OUTCOME_KINDS,
   DISCOVERY_QUEUES,
   type DiscoveryOutcome,
 } from '../../types/discovery.types';
+import { DqListPage } from '../dq-list-page';
+
+const RI = '/research-studio/intelligence';
+const DQ = '/strategy-intelligence/discovery';
+const DOSSIER = '/strategy-intelligence/dossier/strategies';
 
 /**
- * Outcomes: one append-only row per ended investigation — negative and inconclusive results PRESERVED (a ruled-out idea
- * is information, not a failure) — with the finding statement and reopen condition as they stood, variants run, the
- * handoff when it became a strategy, and what it cost.
+ * Outcomes: one row per ENDED investigation — what it concluded (negative and inconclusive results are valid outcomes,
+ * kept and never red), its evidence state, variants, attempts and what it spent, and the strategy it handed off (SX-4
+ * dossier first, the strategy page second). Details open the statement, reopen condition, reason, finding, handoff
+ * (→ RI deployment), "Check a revisit" and the investigation's charges. Filters (`?queue&kind&period&asOf&page`) are in
+ * the URL. No per-kind counts: the engine sends none for a filter and the console never counts across pages.
  */
 @Component({
   selector: 'app-discovery-outcomes',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, PanelStateComponent, RefreshButtonComponent],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../../../portfolio-intelligence/styles/pi.scss',
+  imports: [
+    FormsModule,
+    RouterLink,
+    RefreshButtonComponent,
+    RkChipComponent,
+    RkFactGridComponent,
+    RkSectionComponent,
+    RkSplitViewComponent,
+    DqPagerComponent,
+    DqResourcesComponent,
+    DqStateComponent,
   ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../discovery-lists.scss'],
   template: `
-    <div class="panel__head">
-      <h2>Outcomes</h2>
-      <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-    </div>
-    <form class="filters" (ngSubmit)="apply()" aria-label="Filter outcomes">
-      <label>
-        Queue
-        <select class="input" name="queue" [(ngModel)]="queue" data-testid="dq-out-queue">
-          <option value="">Any</option>
-          @for (q of queues; track q) {
-            <option [value]="q">{{ q }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        Kind
-        <select class="input" name="kind" [(ngModel)]="kind" data-testid="dq-out-kind">
-          <option value="">Any</option>
-          @for (k of kinds; track k) {
-            <option [value]="k">{{ k }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        Month (yyyy-MM)
-        <input class="input" name="period" [(ngModel)]="period" placeholder="2026-12" />
-      </label>
-      <label>
-        As of (UTC)
-        <input
-          class="input"
-          type="datetime-local"
-          name="asOf"
-          [(ngModel)]="asOf"
-          data-testid="dq-out-asof"
-        />
-      </label>
-      <button type="submit" class="btn btn-sm">Apply</button>
-      @if (problem()) {
-        <span class="small bad" role="alert">{{ problem() }}</span>
-      }
-    </form>
-    <app-rs-panel-state
-      [state]="state()"
-      (retry)="load()"
-      emptyText="No investigation ended in this filter."
-    />
-    @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Outcomes">
-        <table class="tbl" data-testid="dq-out-table">
-          <caption class="sr-only">
-            Outcomes, negative results included
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Investigation</th>
-              <th scope="col">Queue</th>
-              <th scope="col">Outcome</th>
-              <th scope="col">Finding</th>
-              <th scope="col">Spent</th>
-              <th scope="col">Ended (UTC)</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (o of rows(); track o.id) {
-              <tr [attr.data-testid]="'dq-out-row-' + o.id">
-                <td>
-                  <a
-                    [routerLink]="[
-                      '/research-studio/intelligence/investigations',
-                      o.investigationId,
-                    ]"
-                    >#{{ o.investigationId }}</a
-                  >
-                  {{ o.title }}
-                </td>
-                <td>{{ o.queue }}</td>
-                <td>
-                  <span class="pill" [class]="'pill tone-' + (tone[o.kind] ?? 'muted')">{{
-                    o.kind
-                  }}</span>
-                  <div class="small muted">
-                    {{ o.investigationOutcome }}{{ o.reason ? ' — ' + o.reason : '' }}
-                  </div>
-                </td>
-                <td class="small">
-                  @if (o.findingId) {
-                    <a [routerLink]="['/research-studio/intelligence/findings', o.findingId]"
-                      >finding #{{ o.findingId }}</a
-                    >
-                    ({{ o.evidenceState }})
-                  }
-                  @if (o.statement) {
-                    <div>{{ o.statement }}</div>
-                  }
-                  @if (o.reopenCondition) {
-                    <div class="muted">Reopen if: {{ o.reopenCondition }}</div>
-                  }
-                  @if (o.strategyId) {
-                    <div>
-                      →
-                      <a [routerLink]="['/strategies', o.strategyId]"
-                        >strategy #{{ o.strategyId }}</a
-                      >
-                      (handoff #{{ o.handoffId }})
-                    </div>
-                  }
-                  <div class="muted">
-                    {{ o.variantsRun }} variant(s) · {{ o.attempts }} attempt(s)
-                  </div>
-                </td>
-                <td class="small">{{ res(o.spent) }}</td>
-                <td>{{ utc(o.endedAtUtc) }}</td>
-              </tr>
+    <rk-section
+      title="Ended investigations and what they concluded"
+      [count]="total()"
+      countNoun="outcomes"
+      [hint]="asOfLine() + ' · negative and inconclusive results are kept as valid outcomes.'"
+      [flush]="true"
+      testId="dq-out"
+    >
+      <ng-container rkToolbar>
+        @if (sentAsOf()) {
+          <rk-chip tone="warn" size="sm" [label]="'Viewing as known at ' + stamp(sentAsOf())" />
+          <button type="button" class="btn btn-sm" (click)="readNow()">Back to now</button>
+        }
+        <app-refresh-button [refreshing]="loading()" (refresh)="load(true)" />
+      </ng-container>
+      <form class="filters" (ngSubmit)="apply()" aria-label="Filter outcomes">
+        <label>
+          Queue
+          <select class="input" name="queue" [(ngModel)]="queue" data-testid="dq-out-queue">
+            <option value="">Any</option>
+            @for (q of queues; track q) {
+              <option [value]="q">{{ q }}</option>
             }
-          </tbody>
-        </table>
-      </div>
-      <div class="pager">
-        <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
-          Previous
-        </button>
-        <span class="small">Page {{ page() }} · {{ total() }} outcome(s)</span>
-        <button
-          type="button"
-          class="btn btn-sm"
-          [disabled]="page() * size >= total()"
-          (click)="go(page() + 1)"
+          </select>
+        </label>
+        <label>
+          Outcome
+          <select class="input" name="kind" [(ngModel)]="kind" data-testid="dq-out-kind">
+            <option value="">Any</option>
+            @for (k of kinds; track k) {
+              <option [value]="k">{{ label(k) }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Month (yyyy-MM)
+          <input
+            class="input"
+            name="period"
+            [(ngModel)]="period"
+            placeholder="2026-12"
+            data-testid="dq-out-period"
+          />
+        </label>
+        <label>
+          As of (UTC)
+          <input
+            class="input"
+            type="datetime-local"
+            name="asOf"
+            [(ngModel)]="asOf"
+            data-testid="dq-out-asof"
+          />
+        </label>
+        <button type="submit" class="btn btn-sm">Apply</button>
+        @if (problem()) {
+          <span class="problem" role="alert">{{ problem() }}</span>
+        }
+      </form>
+      <dq-state
+        [state]="state()"
+        what="the outcomes"
+        emptyText="No investigation ended in this filter. The outcome pass writes one row when an investigation ends."
+        [stale]="stale()"
+        [readAt]="readAt()"
+        (retry)="load(true)"
+      />
+      @if (rows().length) {
+        <rk-split-view
+          [open]="!!selected()"
+          [title]="selected()?.title ?? 'Outcome'"
+          [eyebrow]="selected() ? 'Investigation #' + selected()!.investigationId + ' · ' + label(selected()!.kind) : null"
+          testId="dq-out-detail"
+          (closed)="selected.set(null)"
         >
-          Next
-        </button>
-      </div>
-    }
+          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Outcomes table">
+            <table class="rk-table" data-testid="dq-out-table">
+              <caption class="sr-only">
+                Outcomes of ended investigations, negative results included
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Investigation</th>
+                  <th scope="col">Queue</th>
+                  <th scope="col">Outcome</th>
+                  <th scope="col">Evidence</th>
+                  <th scope="col" class="num">Variants</th>
+                  <th scope="col" class="num">Attempts</th>
+                  <th scope="col" class="num">Compute spent</th>
+                  <th scope="col" class="num">Trials spent</th>
+                  <th scope="col">Strategy</th>
+                  <th scope="col">Ended (UTC)</th>
+                  <th scope="col"><span class="sr-only">Details</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (o of rows(); track o.id) {
+                  <tr [attr.data-testid]="'dq-out-row-' + o.id" [class.rk-row-active]="selected()?.id === o.id">
+                    <td class="name">
+                      <a
+                        [routerLink]="[ri + '/investigations', o.investigationId]"
+                        [attr.data-testid]="'dq-out-link-' + o.id"
+                        >#{{ o.investigationId }}</a
+                      >
+                      <span class="title">{{ o.title }}</span>
+                    </td>
+                    <td>{{ o.queue }}</td>
+                    <td><rk-chip [state]="outcome(o.kind)" size="sm" /></td>
+                    <td>
+                      @if (evidence(o.evidenceState); as e) {
+                        <rk-chip [state]="e" size="sm" />
+                      } @else {
+                        <span class="muted">not sent</span>
+                      }
+                    </td>
+                    <td class="num">{{ n(o.variantsRun) }}</td>
+                    <td class="num">{{ n(o.attempts) }}</td>
+                    <td class="num">{{ cell('computeSeconds', o.spent.computeSeconds) }}</td>
+                    <td class="num">{{ cell('trials', o.spent.trials) }}</td>
+                    <td class="links">
+                      @if (o.strategyId) {
+                        <a [routerLink]="[dossier, o.strategyId]" [queryParams]="{ asOf: asOfParam() }"
+                          >strategy #{{ o.strategyId }} dossier</a
+                        >
+                        <a class="small" [routerLink]="['/strategies', o.strategyId]">strategy page</a>
+                      } @else {
+                        <span class="muted">none</span>
+                      }
+                    </td>
+                    <td class="num">{{ stampShort(o.endedAtUtc) }}</td>
+                    <td>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-ghost"
+                        [attr.aria-expanded]="selected()?.id === o.id"
+                        (click)="selected.set(o)"
+                      >
+                        Details<span class="sr-only"> of investigation #{{ o.investigationId }}</span>
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div rkDetail>
+            @if (selected(); as o) {
+              <div class="detail">
+                <span class="chips">
+                  <rk-chip [state]="outcome(o.kind)" />
+                  @if (evidence(o.evidenceState); as e) {
+                    <rk-chip [state]="e" />
+                  }
+                </span>
+                @if (o.statement) {
+                  <h4>Statement</h4>
+                  <p>{{ o.statement }}</p>
+                }
+                @if (o.reopenCondition) {
+                  <h4>Reopen if</h4>
+                  <p>{{ o.reopenCondition }}</p>
+                }
+                @if (o.reason) {
+                  <h4>Reason</h4>
+                  <p>{{ o.reason }}</p>
+                }
+                <rk-fact-grid [facts]="factsOf(o)" [columns]="1" />
+                <h4>Spent</h4>
+                <dq-resources [r]="o.spent" label="Spent" />
+                <ul class="rail-links">
+                  <li>
+                    <a [routerLink]="dq + '/revisit-check'" [queryParams]="{ prior: o.investigationId }"
+                      >Check a revisit of #{{ o.investigationId }}</a
+                    >
+                  </li>
+                  <li>
+                    <a
+                      [routerLink]="dq + '/charges'"
+                      [queryParams]="{ investigationId: o.investigationId, asOf: asOfParam() }"
+                      >Charges of investigation #{{ o.investigationId }}</a
+                    >
+                  </li>
+                  @if (o.handoffId) {
+                    <li>
+                      <a [routerLink]="ri + '/deployment'">Handoff #{{ o.handoffId }} on RI Deployment</a>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          </div>
+        </rk-split-view>
+        <dq-pager
+          [page]="page()"
+          [size]="size"
+          [total]="total()"
+          noun="outcome"
+          label="Outcome pages"
+          [busy]="loading()"
+          testId="dq-out-pager"
+          (go)="go($event)"
+        />
+      }
+    </rk-section>
   `,
 })
-export class DiscoveryOutcomesPageComponent implements OnInit {
+export class DiscoveryOutcomesPageComponent extends DqListPage<DiscoveryOutcome> {
   private readonly api = inject(DiscoveryApiService);
-  private readonly activity = inject(DiscoveryActivityService, { optional: true });
-  private readonly destroyRef = inject(DestroyRef);
+  protected override readonly keys = ['queue', 'kind', 'period', 'asOf', 'page'] as const;
+  protected override readonly what = 'the outcomes';
+  override readonly size = 50;
   readonly queues = DISCOVERY_QUEUES;
   readonly kinds = DISCOVERY_OUTCOME_KINDS;
-  readonly tone = OUTCOME_TONE;
-  readonly utc = utc;
-  readonly res = resourceText;
-  readonly size = 50;
+  readonly ri = RI;
+  readonly dq = DQ;
+  readonly dossier = DOSSIER;
+  readonly label = outcomeLabel;
+  readonly outcome = outcomeState;
+  readonly evidence = evidenceState;
+  readonly cell = resourceCell;
+  readonly n = (v: number | null | undefined) => num(v, 0);
+  readonly selected = signal<DiscoveryOutcome | null>(null);
   queue = '';
   kind = '';
   period = '';
-  asOf = '';
-  readonly page = signal(1);
-  readonly problem = signal<string | null>(null);
-  readonly loading = signal(false);
-  readonly state = signal<PanelState<PagedData<DiscoveryOutcome>>>(LOADING);
-  readonly rows = computed(() => this.state().data?.data ?? []);
-  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
 
-  ngOnInit(): void {
-    this.load();
-    if (this.activity) {
-      const sub = this.activity.changes().subscribe((t) => {
-        // A policy change moves budgets only (the status view): this queue did not change.
-        if (!isPolicyChange(t.kind)) this.load(true);
-      });
-      this.destroyRef.onDestroy(() => sub.unsubscribe());
-    }
+  protected override fromParams(m: ParamMap): void {
+    this.queue = m.get('queue') ?? '';
+    this.kind = m.get('kind') ?? '';
+    this.period = m.get('period') ?? '';
+    this.asOf = asOfInput(m.get('asOf'));
+    this.selected.set(null);
   }
 
-  apply(): void {
-    this.page.set(1);
-    this.load();
+  protected override params(): Record<string, QueryValue> {
+    return { queue: this.queue, kind: this.kind, period: this.period.trim(), asOf: asOfIso(this.asOf) };
   }
 
-  go(p: number): void {
-    this.page.set(p);
-    this.load();
-  }
-
-  load(quiet = false): void {
+  protected override problemOf(): string | null {
     const p = this.period.trim();
-    if (p && !isMonth(p)) {
-      this.problem.set('The month is yyyy-MM.');
-      return;
-    }
-    this.problem.set(null);
-    this.loading.set(true);
-    if (!quiet || this.state().status !== 'ready') this.state.set(LOADING);
-    this.api
-      .outcomes({
-        queue: this.queue || null,
-        kind: this.kind || null,
-        period: p || null,
-        asOf: asOfIso(this.asOf),
-        currentPage: this.page(),
-        itemCountPerPage: this.size,
-      })
-      .subscribe({
-        next: (r) => {
-          this.loading.set(false);
-          this.state.set(
-            envelopeState(r, 'The engine refused the outcomes.', (d) => !d?.data?.length),
-          );
-        },
-        error: (e) => {
-          this.loading.set(false);
-          this.state.set(failureState(e, 'Could not load the outcomes.'));
-        },
-      });
+    return p && !isMonth(p) ? 'The month is yyyy-MM.' : null;
+  }
+
+  protected override fetch() {
+    return this.api.outcomes({
+      queue: this.queue || null,
+      kind: this.kind || null,
+      period: this.period.trim() || null,
+      asOf: asOfIso(this.asOf),
+      currentPage: this.page(),
+      itemCountPerPage: this.size,
+    });
+  }
+
+  factsOf(o: DiscoveryOutcome): RkFact[] {
+    return [
+      { label: 'Investigation outcome', value: o.investigationOutcome },
+      {
+        label: 'Question',
+        value: o.questionId ? `question #${o.questionId}` : null,
+        route: o.questionId ? [RI + '/questions', o.questionId] : undefined,
+        empty: 'none',
+      },
+      {
+        label: 'Finding',
+        value: o.findingId ? `finding #${o.findingId}` : null,
+        route: o.findingId ? [RI + '/findings', o.findingId] : undefined,
+        empty: 'none',
+      },
+      {
+        label: 'Handoff',
+        value: o.handoffId ? `handoff #${o.handoffId}` : null,
+        route: o.handoffId ? RI + '/deployment' : undefined,
+        aside: o.handoffId ? 'listed on RI Deployment' : undefined,
+        empty: 'none',
+      },
+      { label: 'Month', value: monthKey(o.periodStartUtc) },
+      { label: 'Ended', value: this.stamp(o.endedAtUtc) },
+      { label: 'Known', value: this.stamp(o.knownAtUtc) },
+    ];
   }
 }

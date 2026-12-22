@@ -1,10 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { RkTabNavComponent, type RkTab } from '@shared/components/research-kit';
 
-import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
+import {
+  RkChipComponent,
+  RkPageShellComponent,
+  RkTabNavComponent,
+  type RkState,
+  type RkTab,
+} from '@shared/components/research-kit';
 
+import { EiUnitsControlComponent } from '../../components/ei-controls/ei-controls.component';
+import { offSwitches } from '../../model/execution-view';
 import { ExecutionActivityService } from '../../services/execution-activity.service';
+import { ExecutionApiService } from '../../services/execution-api.service';
+import type { ExecutionStatus } from '../../types/execution.types';
 
 const TABS = [
   { path: '.', label: 'Status', exact: true, id: 'status' },
@@ -21,52 +30,95 @@ const TABS = [
  * quote → claim → submission → acknowledgement → fill, each with its clock), the exact cost decomposition (spread +
  * delay + slippage + commission), divergences with their materiality evidence, routes to RI questions, the strategy-health
  * input and the cost-only replay. STRICTLY READ-SIDE: nothing here places, changes or sizes an order or changes a
- * strategy. Route `smx.read`; running the pass now `smx.admin`.
+ * strategy. Route `smx.read`; running the pass now `smx.admin`. The shell owns the h1, the feed chip, the effective
+ * on / off chip (from `GET status`) and the area-wide Units control.
  */
 @Component({
   selector: 'app-ei-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RkTabNavComponent, PageHeaderComponent],
+  imports: [RouterOutlet, RkTabNavComponent, RkPageShellComponent, RkChipComponent, EiUnitsControlComponent],
   providers: [ExecutionActivityService],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../../../portfolio-intelligence/styles/pi.scss',
-  ],
   styles: [
     `
+      :host {
+        display: block;
+      }
+      .feed {
+        display: inline-flex;
+      }
     `,
   ],
   template: `
-    <app-page-header
+    <rk-page-shell
+      [level]="1"
+      eyebrow="SMX · SX-5 · read-side only"
       title="Execution intelligence"
-      subtitle="Where realised execution departs from the research cost assumptions — decomposed exactly, routed to research. Read-side only: nothing here changes an order or a strategy."
+      lede="Where realised execution departs from the research cost assumptions, decomposed exactly and routed to research. Nothing here places, changes or sizes an order; costs are in pips, R or price units — never money."
     >
-      <span class="pill" [class]="'pill tone-' + feedTone()" role="status" data-testid="ei-feed">{{
-        feedText()
-      }}</span>
-    </app-page-header>
-    <rk-tab-nav label="Execution intelligence" [tabs]="navTabs()" testIdPrefix="ei-tab-" />
-    <router-outlet />
+      <ng-container rkStatus>
+        <span class="feed" role="status" data-testid="ei-feed"
+          ><rk-chip [state]="feed()"
+        /></span>
+        @if (effective(); as e) {
+          <span data-testid="ei-effective"><rk-chip [state]="e" /></span>
+        }
+      </ng-container>
+      <ng-container rkActions>
+        <ei-units-control />
+      </ng-container>
+      <rk-tab-nav label="Execution intelligence" [tabs]="navTabs()" testIdPrefix="ei-tab-" />
+      <router-outlet />
+    </rk-page-shell>
   `,
 })
-export class EiShellComponent {
+export class EiShellComponent implements OnInit {
   /** The area's tabs for the compact row (research kit v2): same routes, labels and test ids. */
   readonly navTabs = computed<RkTab[]>(() =>
     this.tabs.map((t) => ({ path: t.path, label: t.label, exact: !!t.exact, testId: 'ei-tab-' + t.id })),
   );
   readonly activity = inject(ExecutionActivityService);
+  private readonly api = inject(ExecutionApiService);
+  private readonly destroyRef = inject(DestroyRef);
   readonly tabs = TABS;
-  readonly feedText = computed(() => {
+  readonly status = signal<ExecutionStatus | null>(null);
+
+  /** Polling is information, never an error: live ok, polling info, offline warn. */
+  readonly feed = computed<RkState>(() => {
     const m = this.activity.mode();
     return m === 'live'
-      ? 'Live updates'
+      ? { tone: 'ok', label: 'Live updates' }
       : m === 'polling'
-        ? 'Refreshing every 10 s'
-        : 'Offline — retrying';
+        ? { tone: 'info', label: 'Refreshing every 10 s' }
+        : { tone: 'warn', label: 'Offline — retrying' };
   });
-  readonly feedTone = computed(() => {
-    const m = this.activity.mode();
-    return m === 'live' ? 'ok' : m === 'polling' ? 'warn' : 'bad';
+
+  readonly effective = computed<RkState | null>(() => {
+    const s = this.status();
+    if (!s) return null;
+    const off = offSwitches(s);
+    if (off)
+      return {
+        tone: 'neutral',
+        label: `Switched off by an operator: ${off.join(' and ')}`,
+        hint: 'Records are frozen until the switch is turned back on.',
+      };
+    return s.workerEnabled
+      ? { tone: 'ok', label: 'Analysing' }
+      : { tone: 'warn', label: 'Analysing on request only (worker off)' };
   });
+
+  ngOnInit(): void {
+    this.read();
+    const sub = this.activity.changes('status').subscribe(() => this.read());
+    this.destroyRef.onDestroy(() => sub.unsubscribe());
+  }
+
+  private read(): void {
+    // Advisory: the status page shows the full answer; a failure here just hides the chip.
+    this.api.status().subscribe({
+      next: (r) => this.status.set(r?.status && r.data ? r.data : null),
+      error: () => this.status.set(null),
+    });
+  }
 }

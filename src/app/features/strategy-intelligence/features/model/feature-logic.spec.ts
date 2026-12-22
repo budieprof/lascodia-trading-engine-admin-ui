@@ -23,6 +23,20 @@ import {
   timingPreview,
   timingReasonsOf,
   trialsText,
+  availabilityText,
+  brierWindowsChart,
+  coverageTotalsOf,
+  equivalentsText,
+  evaluationKeyPrefix,
+  evaluationVerdictState,
+  labelledFacts,
+  parityState,
+  pooledDeltaText,
+  predictorState,
+  studyIdOfKey,
+  timingState,
+  valueText,
+  windowsImprovedText,
 } from './feature-logic';
 
 describe('SX-3 feature catalogue model', () => {
@@ -239,7 +253,7 @@ describe('SX-3 feature catalogue model', () => {
         'features.diagnosticCandidate: the candidate depends on observations after the decision',
     });
     expect(refused).toMatchObject({
-      tone: 'bad',
+      tone: 'info',
       refusal: 'features.diagnosticCandidate',
       evaluationId: 82,
     });
@@ -271,5 +285,60 @@ describe('SX-3 feature catalogue model', () => {
       'warn',
     );
     expect(declareNotice('Declared declared:x v1: Predictor', 45).tone).toBe('ok');
+  });
+
+  it('a coverage kind the build did not report is "unknown", never dropped; totals when sent', () => {
+    const rows = coverageOf(
+      fcStatus({ coverage: { vector: { enumerated: 3, catalogued: 3, missing: [], complete: true } } }),
+    )!;
+    expect(rows.map((r) => [r.kind, r.known])).toEqual([
+      ['Vector', true],
+      ['Symbolic', false],
+      ['Studio', false],
+    ]);
+    expect(rows[1]).toMatchObject({ enumerated: null, catalogued: null, gap: null, complete: false });
+    expect(coverageTotalsOf(fcStatus())).toEqual({ enumerated: 164, catalogued: 162, complete: false });
+    expect(coverageTotalsOf(fcStatus({ coverage: { vector: {} } }))).toBeNull();
+  });
+
+  it('unknown words: equivalents, availability, trials', () => {
+    expect(equivalentsText(0, null)).toBe('not scanned');
+    expect(equivalentsText(0, undefined)).toBe('none or not scanned');
+    expect(equivalentsText(0, '2026-12-21T09:00:00Z', '2026-12-22T00:00:00Z')).toBe('not scanned yet');
+    expect(equivalentsText(0, '2026-12-21T09:00:00Z', '2026-12-20T00:00:00Z')).toBe('none');
+    expect(equivalentsText(3, '2026-12-21T09:00:00Z')).toBe('3');
+    expect(availabilityText(null)).toBe('unknown');
+    expect(availabilityText(0)).toBe('at the decision (0 min)');
+    expect(availabilityText(-15)).toBe('15 min before the decision');
+    expect(availabilityText(5)).toBe('5 min after the decision');
+  });
+
+  it('kit states: refusals are problems, verdicts are results (never red), muted is neutral', () => {
+    expect(timingState('Predictor').tone).toBe('ok');
+    expect(timingState('Diagnostic').tone).toBe('warn');
+    expect(parityState('Disagreed').tone).toBe('bad');
+    expect(parityState('NotServed').tone).toBe('neutral');
+    expect(predictorState('Failed').tone).toBe('info');
+    expect(evaluationVerdictState('ForecastOnly')).toMatchObject({ tone: 'info', label: 'Forecast only' });
+    expect(evaluationVerdictState('Inconclusive').tone).toBe('warn');
+    expect(evaluationVerdictState('NoIncrementalValue').tone).toBe('neutral');
+    expect(evaluationVerdictState('None').label).toBe('No verdict');
+  });
+
+  it('documents in words, never raw JSON; result figures with signs and denominators', () => {
+    expect(valueText({ releases: [{ id: 12, status: 'Active' }] })).toBe('releases #12 · status Active');
+    expect(labelledFacts({ releaseParityChecks: 1 })).toEqual([
+      { label: 'Release parity checks', value: '1' },
+    ]);
+    const r = evaluationResultOf(fcEvaluation())!;
+    expect(pooledDeltaText(r.delta)).toBe('−0.004500 [−0.008000, −0.001000]');
+    expect(windowsImprovedText(r.delta)).toBe('4 of 5');
+    expect(r.windows[0]).toMatchObject({ logLossWithout: 0.69, aucWith: 0.55 });
+    expect(r.delta!.meanFoldDelta).toBe(-0.004);
+    const chart = brierWindowsChart(r.windows) as unknown as { series: { data: (number | string)[] }[] };
+    expect(chart.series[1].data[2]).toBe('-');
+    expect(studyIdOfKey('studio:7:range_compression')).toBe(7);
+    expect(studyIdOfKey('symbolic:88')).toBeNull();
+    expect(evaluationKeyPrefix(41)).toBe('console:feature-eval:e41');
   });
 });

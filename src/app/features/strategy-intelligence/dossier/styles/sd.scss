@@ -1,0 +1,359 @@
+// SX-4 strategy dossier — the area's few shared pieces on top of the research kit (docs/design/research-ui-kit.md).
+// Scoped per component (each page lists this file in styleUrls); nothing here is global.
+
+.sd-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+// Kit §13.6: short sections side by side, one column at 720 px.
+.sd-pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+// The toolbar of a list: strategy · enum filters · as-of · Apply, wrapping, never sideways.
+.sd-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  min-width: 0;
+}
+.sd-toolbar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.sd-toolbar label,
+.sd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.sd-toolbar .input,
+.sd-toolbar select {
+  color: var(--text-primary);
+}
+.sd-toolbar .narrow {
+  width: 9ch;
+}
+.sd-problem {
+  font-size: 12px;
+  color: var(--rk-tone-bad);
+}
+
+// A segmented radio group (Any / Awaiting / Diagnosed).
+.sd-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--rk-hairline-strong, var(--border));
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.sd-seg legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+.sd-seg label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.sd-seg input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.sd-seg span {
+  padding: 4px 10px;
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  border-left: 1px solid var(--rk-hairline, var(--border));
+}
+.sd-seg label:first-of-type span {
+  border-left: 0;
+}
+.sd-seg input:checked + span {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.sd-seg input:focus-visible + span {
+  outline: 2px solid var(--rk-focus, var(--accent));
+  outline-offset: -2px;
+}
+
+// One as-of / source line per strip, with the as-of control.
+.sd-asof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+// The pager under a list.
+.sd-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--rk-hairline, var(--border));
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.sd-pager .btns {
+  display: flex;
+  gap: 6px;
+}
+
+// Cells.
+.sd-sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.sd-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 48ch;
+  min-width: 18ch;
+}
+.sd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.sd-figs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+}
+.sd-figs .l {
+  color: var(--text-secondary);
+}
+.sd-figs .v {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.sd-quote {
+  margin: 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--rk-hairline-strong, var(--border));
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+.sd-quote cite {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.sd-n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--rk-surface-sunken, var(--bg-secondary));
+  border: 1px solid var(--rk-hairline, var(--border));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.sd-checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+}
+.sd-checklist li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 6px;
+}
+.sd-checklist .g {
+  font-size: 9px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--rk-tone-warn);
+}
+.sd-checklist.neutral .g {
+  color: var(--text-tertiary);
+}
+
+// The rail: related records, what this means, provenance.
+.sd-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sd-links li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--rk-hairline, var(--border));
+  font-size: 12.5px;
+  min-width: 0;
+}
+.sd-links li:first-child {
+  border-top: 0;
+}
+.sd-links .k {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.sd-links a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sd-links a:hover {
+  text-decoration: underline;
+}
+.sd-links .none {
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+.sd-hints {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sd-hints li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.sd-hints .g {
+  font-size: 9px;
+  line-height: 18px;
+  text-align: center;
+}
+.sd-hints .t-ok .g {
+  color: var(--rk-tone-ok);
+}
+.sd-hints .t-warn .g {
+  color: var(--rk-tone-warn);
+}
+.sd-hints .t-bad .g {
+  color: var(--rk-tone-bad);
+}
+.sd-hints .t-info .g {
+  color: var(--rk-tone-info);
+}
+.sd-hints .t-neutral .g {
+  color: var(--rk-tone-neutral);
+}
+.sd-prov {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+// Raw JSON, only behind a "Machine-readable" toggle.
+.sd-machine {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.sd-machine > summary {
+  color: var(--text-secondary);
+}
+.sd-machine pre {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  max-height: 260px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--rk-surface-sunken, var(--bg-secondary));
+  border: 1px solid var(--rk-hairline, var(--border));
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+// A disabled control with its reason beside it (kit: never silently vanish).
+.sd-off {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.sd-off .why {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.sd-off code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+}
+
+.sd-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.sd-empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}

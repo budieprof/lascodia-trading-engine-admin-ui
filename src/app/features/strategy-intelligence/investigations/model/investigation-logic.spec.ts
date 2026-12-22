@@ -6,6 +6,21 @@ import {
   areaCounts,
   askBody,
   askOutcome,
+  askOutcomeState,
+  asOfInput,
+  asOfParam,
+  causeState,
+  criticState,
+  evidenceCount,
+  evidenceState,
+  numberLabel,
+  numberText,
+  readState,
+  refLabel,
+  refQuery,
+  selectedBudgetTitle,
+  stateState,
+  viewStatus,
   askProblems,
   causeText,
   critiqueOf,
@@ -38,12 +53,12 @@ describe('SX-6 cross-capability investigation model', () => {
     const a = actionsOf(ciInvestigation());
     expect(a.map((x) => [x.outcome, x.tone])).toEqual([
       ['applied', 'ok'],
-      ['recorded', 'muted'],
+      ['recorded', 'neutral'],
     ]);
     expect(a[0].effectRef).toBe('investigation:301');
-    expect(actionsOf(ciIncomplete())[0].outcomeText).toBe('not taken (evidence incomplete)');
+    expect(actionsOf(ciIncomplete())[0].outcomeText).toBe('Not taken (evidence incomplete)');
     expect(actionsOf(ciInvestigation({ actions: [{ outcome: 'withheld' }] }))[0].outcomeText).toBe(
-      'withheld — no authority',
+      'Withheld — no authority',
     );
   });
 
@@ -161,7 +176,13 @@ describe('SX-6 cross-capability investigation model', () => {
         message: 'ExecutionCostOnly: ActionsApplied',
         responseCode: '00',
       }),
-    ).toMatchObject({ tone: 'ok', reused: false });
+    ).toMatchObject({
+      tone: 'ok',
+      kind: 'new',
+      reused: false,
+      text: 'Only execution costs changed: Actions applied within authority',
+      engineMessage: 'ExecutionCostOnly: ActionsApplied',
+    });
     expect(
       askOutcome({
         status: true,
@@ -169,7 +190,7 @@ describe('SX-6 cross-capability investigation model', () => {
         message: 'Already investigated on these inputs: the stored decision answers.',
         responseCode: '00',
       }),
-    ).toMatchObject({ tone: 'warn', reused: true });
+    ).toMatchObject({ tone: 'info', kind: 'stored', reused: true });
     expect(
       askOutcome({
         status: false,
@@ -185,8 +206,19 @@ describe('SX-6 cross-capability investigation model', () => {
         message:
           'Cross-capability investigations are off (StrategyIntelligenceCrossCapabilityOptions:Enabled).',
         responseCode: '-11',
-      }).text,
-    ).toContain('are off');
+      }),
+    ).toMatchObject({ kind: 'off', tone: 'neutral' });
+    expect(
+      askOutcome({
+        status: false,
+        data: null as never,
+        message: 'The question is too short.',
+        responseCode: '-11',
+      }),
+    ).toMatchObject({ kind: 'refused', tone: 'bad', text: 'The question is too short.' });
+    expect(askOutcomeState({ kind: 'stored' })).toMatchObject({ tone: 'info', label: 'Stored decision' });
+    expect(askOutcomeState({ kind: 'off' }).label).toBe('Switched off');
+    expect(askOutcomeState({ kind: 'hidden' }).tone).toBe('hidden');
     expect(
       askOutcome({
         status: false,
@@ -198,5 +230,64 @@ describe('SX-6 cross-capability investigation model', () => {
     expect(causeText('BetterOpportunitiesDisplaced')).toBe(
       'Better opportunities displaced the strategy',
     );
+  });
+
+  it('kit states: InsufficientEvidence warn, verdict None neutral "not assessed", missing evidence warn', () => {
+    expect(causeState('InsufficientEvidence')).toMatchObject({ tone: 'warn', label: 'Insufficient evidence' });
+    expect(causeState('ExecutionCostOnly').hint).toBe('Only execution costs changed');
+    expect(stateState('ReportOnly').tone).toBe('neutral');
+    expect(stateState('ActionsApplied')).toMatchObject({ tone: 'ok', label: 'Actions applied' });
+    expect(criticState('None')).toMatchObject({ tone: 'neutral', label: 'Not assessed' });
+    expect(criticState('Blocked').tone).toBe('bad');
+    expect(evidenceState(false)).toMatchObject({ tone: 'warn', label: 'Missing' });
+  });
+
+  it('numbers: whole counts without decimals, humanised labels; refs labelled by their area', () => {
+    expect(numberText(34)).toBe('34');
+    expect(numberText(0.2313)).toBe('0.231');
+    expect(numberText(null)).toBe('unknown');
+    expect(numberLabel('brierAdmission')).toBe('Brier at admission');
+    expect(numberLabel('maxGapDays')).toBe('Max gap days');
+    expect(refLabel('investigation:301')).toBe('RI investigation #301');
+    expect(refLabel('divergence:61')).toBe('SX-5 divergence #61');
+    expect(refLabel('cross-investigation:71')).toBe('Investigation #71');
+    expect(refLabel('regime:EURUSD:H1')).toBe('regime:EURUSD:H1');
+    expect(refQuery('cross-investigation:71', '2026-12-15T09:00:00.000Z')).toEqual({
+      asOf: '2026-12-15T09:00:00.000Z',
+    });
+    expect(refQuery('finding:101', '2026-12-15T09:00:00.000Z')).toBeNull();
+  });
+
+  it('as-of in the URL round-trips through the form; counts come only from what was sent', () => {
+    expect(asOfParam('2026-12-15T09:00:00Z')).toBe('2026-12-15T09:00:00.000Z');
+    expect(asOfParam('garbled')).toBeNull();
+    expect(asOfInput('2026-12-15T09:00:00.000Z')).toBe('2026-12-15T09:00');
+    expect(evidenceCount(ciIncomplete())).toEqual({ present: 0, total: 1 });
+    expect(evidenceCount(ciInvestigation({ evidence: null }))).toBeNull();
+    expect(selectedBudgetTitle(ciInvestigation())).toBe('Update the cost assumption');
+    expect(selectedBudgetTitle(ciIncomplete())).toBeNull();
+  });
+
+  it('reads: -14 is hidden with the record named, -11 "off" is switched off, not an error', () => {
+    const h = readState(
+      { status: false, data: null as never, message: 'nope', responseCode: '-14' },
+      'x',
+      'investigation',
+    );
+    expect(h.message).toBe('This investigation is hidden from you or does not exist.');
+    expect(viewStatus(h.status)).toBe('hidden');
+    const off = readState(
+      {
+        status: false,
+        data: null as never,
+        message: 'Cross-capability investigations are off.',
+        responseCode: '-11',
+      },
+      'x',
+      'investigation',
+    );
+    expect(off.status).toBe('disabled');
+    expect(viewStatus('forbidden')).toBe('noPermission');
+    expect(viewStatus('ready')).toBeNull();
   });
 });

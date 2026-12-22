@@ -1,9 +1,10 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { resolveJitResources } from '@shared/testing/jit-resources';
+import { RkMiniChartComponent } from '@shared/components/research-kit';
 import { ok, refused, typeInto } from '@features/portfolio-intelligence/testing/pi-fixtures';
 import {
-  setupPi,
+  setupPiAsync,
   teardown,
   type PiSetup,
 } from '@features/portfolio-intelligence/testing/pi-testbed';
@@ -20,7 +21,7 @@ describe('EiReplayPageComponent (cost-only replay, writes nothing)', () => {
   });
 
   it('says it is a dry run; validates in place; posts the body; checks the decomposition exactly', async () => {
-    s = setupPi(EiReplayPageComponent, { permissions: ['smx.read'] });
+    s = await setupPiAsync(EiReplayPageComponent, { permissions: ['smx.read'] }, [RkMiniChartComponent]);
     await s.render();
     expect(s.q('ei-rp-dry-run')!.textContent).toContain('writes nothing');
     s.q('ei-rp-run')!.click();
@@ -49,18 +50,32 @@ describe('EiReplayPageComponent (cost-only replay, writes nothing)', () => {
     expect(s.q('ei-rp-delta-Commission')!.textContent).toContain('0.04');
     expect(s.q('ei-rp-check')!.textContent).toContain('decomposed exactly');
     expect(s.q('ei-rp-check')!.textContent).toContain('-0.12');
+    // the sides are transposed (figures × earlier / updated / change), units in the headers
+    expect(s.q('ei-rp-sides')!.textContent).toContain('Commission');
+    expect(s.el.textContent).toContain('The two sides (R)');
+    expect(s.el.textContent).toContain('Cost change');
+    expect(s.el.querySelectorAll('app-chart-card').length).toBe(1);
+    expect(s.el.querySelector('h2')!.textContent).toContain('Strategy #42 · EURUSD');
+    expect([...s.el.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toContain('/strategies/42');
   });
 
-  it('nothing to replay (-14) is its own state in the engine’s words', async () => {
-    s = setupPi(EiReplayPageComponent, {
-      permissions: ['smx.read'],
-      query: { strategyId: '42', symbol: 'EURUSD' },
-    });
+  it('nothing to replay (-14) is its own state in the engine’s words; the deep link prefills the window', async () => {
+    s = await setupPiAsync(
+      EiReplayPageComponent,
+      {
+        permissions: ['smx.read'],
+        query: { strategyId: '42', symbol: 'EURUSD', from: '2026-10-22T00:00:00Z', to: '2026-12-21T00:00:00Z' },
+      },
+      [RkMiniChartComponent],
+    );
     await s.render();
     s.q('ei-rp-run')!.click();
     await s.render();
-    s.http.expectOne((r) => r.method === 'POST').flush(refused('Nothing to replay', '-14'));
+    const post = s.http.expectOne((r) => r.method === 'POST');
+    // the window came from the deep link
+    expect(post.request.body.from).toBe('2026-10-22T00:00:00.000Z');
+    post.flush(refused('Nothing to replay', '-14'));
     await s.render();
-    expect(s.q('rs-panel-notFound')!.textContent).toContain('Nothing to replay');
+    expect(s.q('rk-state-hidden')!.textContent).toContain('Nothing to replay');
   });
 });

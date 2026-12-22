@@ -22,11 +22,21 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('status: coverage, awaiting reviews and every situation', async ({ page }) => {
-  await mockDossierEngine(page);
+  const engine = await mockDossierEngine(page);
   await open(page, '');
   await expect(page.getByTestId('sd-st-covered')).toContainText('11 of 12');
   await expect(page.getByTestId('sd-st-sit-InsufficientEvidence')).toContainText('1');
   await expect(page.getByTestId('sd-st-sit-FeedCorrection')).toContainText('0');
+  // Each count opens the list it counts: the retirements list reads `state` from the URL.
+  await page.getByTestId('sd-st-go-awaiting').click();
+  await expect(page).toHaveURL(/retirements\?state=AwaitingMandatoryResponse/);
+  await expect
+    .poll(() =>
+      sdSent(engine, 'GET', '/retirements/list').some(
+        (c) => c.query.get('state') === 'AwaitingMandatoryResponse',
+      ),
+    )
+    .toBe(true);
 });
 
 test('dossier: admission versions, reviews with negative knowledge and RI-10 stop links, as of an instant', async ({
@@ -74,9 +84,10 @@ test('lists: admissions (backfilled filter), retirements (situation filter), reh
   await page.getByRole('button', { name: 'Apply' }).click();
   await expect(page.getByTestId('sd-r-row-501')).toContainText('Mechanism failed');
   await open(page, '/rehabilitations');
-  await page.getByTestId('sd-h-row-72').getByRole('link').first().click();
+  // Rows now carry several links (review, strategy, draft): click the row's own record link by its id.
+  await page.getByTestId('sd-h-link-72').click();
   await expect(page.getByTestId('sd-rh-new-draft')).toContainText('No candidate was created');
-  await expect(page.getByTestId('sd-elig-changes-what-trades')).toContainText('failed');
+  await expect(page.getByTestId('sd-elig-changes-what-trades')).toContainText('Failed');
 });
 
 test('rehabilitation filters (CG-X8) from the dossier and a review; a withheld record reads hidden or missing (CG-X6)', async ({
@@ -149,7 +160,7 @@ test('smx.manage proposes a rehabilitation: a NEW paused draft, typed PROPOSE; a
   await page.getByRole('dialog').getByTestId('typed-confirm').fill('PROPOSE');
   await page.getByRole('dialog').getByRole('button', { name: 'Propose' }).click();
   await expect(page.getByTestId('sd-p-notice')).toContainText('reactivation');
-  await expect(page.getByTestId('sd-elig-changes-what-trades')).toContainText('failed');
+  await expect(page.getByTestId('sd-elig-changes-what-trades')).toContainText('Failed');
 });
 
 test('without smx.manage there is no proposal action and the propose route is refused', async ({
@@ -161,8 +172,11 @@ test('without smx.manage there is no proposal action and the propose route is re
   await open(page, '/retirements/501');
   await expect(page.getByTestId('sd-retirement-501')).toBeVisible();
   await expect(page.getByTestId('sd-ret-propose-501')).toHaveCount(0);
+  // Never silently vanished: shown disabled, naming the key.
+  await expect(page.getByTestId('sd-ret-propose-off-501')).toContainText('smx.manage');
   await open(page, '/rehabilitations');
   await expect(page.getByTestId('sd-h-propose')).toHaveCount(0);
+  await expect(page.getByTestId('sd-h-propose-off')).toContainText('smx.manage');
   await page.goto(`${SD_AREA}/rehabilitations/propose`);
   await expect(
     page.getByRole('heading', { name: 'You do not have access to this page' }),
@@ -179,6 +193,10 @@ const VIEWS = [
   '/rehabilitations',
   '/rehabilitations/71',
   '/rehabilitations/propose?retirementId=501',
+  '/strategies/42?asOf=2026-12-20T12:00:00.000Z',
+  '/admissions/300',
+  '/retirements/502',
+  '/rehabilitations/72',
 ];
 
 test('every dossier view: no WCAG 2.1 AA violations', async ({ page }) => {

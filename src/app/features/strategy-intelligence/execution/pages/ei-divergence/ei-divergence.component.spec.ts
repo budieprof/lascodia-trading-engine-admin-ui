@@ -1,15 +1,21 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { resolveJitResources } from '@shared/testing/jit-resources';
-import { ok, refused } from '@features/portfolio-intelligence/testing/pi-fixtures';
+import { RkMiniChartComponent } from '@shared/components/research-kit';
+import { ok, paged, refused } from '@features/portfolio-intelligence/testing/pi-fixtures';
 import {
-  setupPi,
+  setupPiAsync,
   teardown,
   type PiSetup,
+  type PiSetupOptions,
 } from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { EiDivergencePageComponent } from './ei-divergence.component';
 import { EI_URL, eiDivergence, eiDivergenceDetail } from '../../testing/execution-fixtures';
+
+const KIT_CHARTS = [RkMiniChartComponent];
+const isHistory = (r: { url: string }) => r.url.startsWith(`${EI_URL}/divergences/list`);
+const setup = (o: PiSetupOptions) => setupPiAsync(EiDivergencePageComponent, o, KIT_CHARTS);
 
 describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
   beforeAll(async () => resolveJitResources());
@@ -20,8 +26,14 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
   });
 
   it('materiality against its bars, exact reconciliation, hypothetical rates, the route to the RI question', async () => {
-    s = setupPi(EiDivergencePageComponent, { permissions: ['smx.read'], params: { id: '61' } });
+    s = await setup({ permissions: ['smx.read'], params: { id: '61' } });
     s.http.expectOne(`${EI_URL}/divergences/61`).flush(ok(eiDivergenceDetail()));
+    const history = s.http.expectOne(isHistory);
+    expect(history.request.url).toContain('strategyId=42');
+    expect(history.request.url).not.toContain('latestOnly');
+    history.flush(
+      ok(paged([eiDivergence({ id: 58, knownAtUtc: '2026-12-15T00:00:00Z', excessRatio: 0.3 }), eiDivergence()])),
+    );
     await s.render();
     expect(s.q('ei-dec-class')!.textContent).toContain('Economic change');
     expect(s.q('ei-dec-mat-excess')!.textContent).toContain('66.7 %');
@@ -50,10 +62,26 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
     expect(s.q('ei-dec-components')!.textContent).not.toContain('Rejection');
     const q = s.q('ei-route-question')!.querySelector('a')!;
     expect(q.getAttribute('href')).toBe('/research-studio/intelligence/questions/141');
+    // the headline reconciles with its evidence: 34 comparable fills < 40 (your organisation), yet persistent
+    expect(s.q('ei-dec-check-persistent')!.textContent).toContain('not explained by the recorded bars');
+    expect(s.q('ei-dec-check-persistent')!.textContent).toContain('your organisation');
+    // separate labelled counts: all fills from the evidence, comparable fills from the row
+    expect(s.q('ei-dd-summary')!.textContent).toContain('all fills in the window');
+    expect(s.q('ei-dd-summary')!.textContent).toContain('every component known on both sides');
+    // links back to the strategy, the SX-4 dossier and SX-6
+    const hrefs = [...s.el.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toContain('/strategies/42');
+    expect(hrefs).toContain('/strategy-intelligence/dossier/strategies/42');
+    expect(hrefs).toContain('/strategy-intelligence/investigations/strategies/42');
+    expect(s.q('ei-dd-replay')!.getAttribute('href')).toContain('/replay?strategyId=42');
+    expect(s.q('ei-dd-decompose')!.getAttribute('href')).toContain('from=');
+    // the history chart and its table
+    expect(s.q('ei-dd-history')).not.toBeNull();
+    expect(s.el.querySelectorAll('app-chart-card').length).toBe(2);
   });
 
   it('a divergence written before the bars field says so and judges nothing itself', async () => {
-    s = setupPi(EiDivergencePageComponent, { permissions: ['smx.read'], params: { id: '61' } });
+    s = await setup({ permissions: ['smx.read'], params: { id: '61' } });
     s.http.expectOne(`${EI_URL}/divergences/61`).flush(
       ok(
         eiDivergenceDetail({
@@ -61,6 +89,7 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
         }),
       ),
     );
+    s.http.expectOne(isHistory).flush(ok(paged([])));
     await s.render();
     expect(s.q('ei-dec-mat-fills')!.textContent).toContain('not recorded');
     expect(s.q('ei-dec-mat-fills')!.textContent).toContain('unknown');
@@ -68,7 +97,7 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
   });
 
   it('components that do not add up are flagged, never hidden', async () => {
-    s = setupPi(EiDivergencePageComponent, { permissions: ['smx.read'], params: { id: '61' } });
+    s = await setup({ permissions: ['smx.read'], params: { id: '61' } });
     s.http.expectOne(`${EI_URL}/divergences/61`).flush(
       ok(
         eiDivergenceDetail({
@@ -81,28 +110,31 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
         }),
       ),
     );
+    s.http.expectOne(isHistory).flush(ok(paged([])));
     await s.render();
     expect(s.q('ei-dec-reconciliation')!.textContent).toContain('do NOT add up');
     expect(s.q('ei-dd-route-notRouted')!.textContent).toContain('Not routed');
   });
 
   it('a routable divergence whose route names hidden research: route withheld → hidden from you or does not exist', async () => {
-    s = setupPi(EiDivergencePageComponent, { permissions: ['smx.read'], params: { id: '61' } });
+    s = await setup({ permissions: ['smx.read'], params: { id: '61' } });
     s.http
       .expectOne(`${EI_URL}/divergences/61`)
       .flush(ok(eiDivergenceDetail({ divergence: eiDivergence({ routeId: null }), route: null })));
+    s.http.expectOne(isHistory).flush(ok(paged([])));
     await s.render();
     expect(s.q('ei-dd-route-hidden')!.textContent).toContain('hidden from you or does not exist');
     expect(s.q('ei-dd-route-notRouted')).toBeNull();
     expect(s.q('ei-route-question')).toBeNull();
   });
 
-  it('another organisation’s id (-14) is not found', async () => {
-    s = setupPi(EiDivergencePageComponent, { permissions: ['smx.read'], params: { id: '99' } });
+  it('another organisation’s id (-14) reads hidden (no Retry, no history call)', async () => {
+    s = await setup({ permissions: ['smx.read'], params: { id: '99' } });
     s.http
       .expectOne(`${EI_URL}/divergences/99`)
       .flush(refused('Execution divergence not found', '-14'));
     await s.render();
-    expect(s.q('rs-panel-notFound')).not.toBeNull();
+    s.http.expectNone(isHistory);
+    expect(s.q('rk-state-hidden')!.textContent).toContain('Hidden from you or does not exist');
   });
 });
