@@ -124,6 +124,12 @@ export const ROUTE_ACCESS = {
   // RI-8 evaluation sealing: GET research-intelligence/sealing/list (intel.admin). Descriptors, related work and the
   // benchmark read intel.read (the area's own rule).
   'research-studio/intelligence/sealing': rule(P.IntelAdmin),
+  // Strategy discovery (engine plan §5.15/§5.19): every GET strategy-discovery/* read needs sd.read only, so the Studio's
+  // studio.read is NOT also asked for (standalone, as RI). Writes are gated in the pages: sd.build (designs, isolated
+  // evaluations, replay package), sd.campaign (commission, pause, resume, cancel, fork), sd.admin (switches).
+  'research-studio/discover': standalone(P.SdRead), // GET strategy-discovery/settings + campaigns
+  'research-studio/campaigns': standalone(P.SdRead), // GET strategy-discovery/campaigns[/{id}]
+  'research-studio/builder': standalone(P.SdRead), // GET strategy-discovery/designs/{id} + catalogue
   'composite-ml': rule(P.MlRead),
   llm: rule(P.AccessOperator, P.StrategiesRead), // each child decides
   'llm/invocations': rule(P.AccessOperator),

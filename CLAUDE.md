@@ -518,6 +518,19 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   parenthesised "(version N)" now that the summary ends with `: <impact>`. A holdout refusal is shown as returned
   (`holdoutAnswer`; a shared window ends "Another study's claim on this window committed first."). E2E: the 10/10 journey in
   `e2e/research-studio.spec.ts` ("the 10/10 Studio journey").
+- **Strategy discovery (engine module SD; plan `docs/strategy-discovery-implementation-plan.md` §5.15/§5.17/§5.19, vision
+  `docs/automated-strategy-discovery.md` §3; WS-0 skeleton feat/sd 3b99f5664 — controllers by WS-H in parallel).**
+  `features/research-studio/discovery/` — `/research-studio/discover` (module state, the four starting points + commission
+  form, compute allowance, history budget per instrument from RI `freshness` (needs `intel.read`), the switches),
+  `/research-studio/campaigns(/:id)` (tabs Brief · Search · Families · Result · Forecast) and
+  `/research-studio/builder/:designId(/compare/:otherId)`. Routes `sd.read` ONLY (standalone rules, as RI); writes `sd.build`
+  (revisions, isolated evaluations — each a counted trial —, replay package), `sd.campaign` (commission, pause, resume,
+  cancel (typed CANCEL), replay, fork), `sd.admin` (switches, typed CHANGE). MODULE-OFF IS THE PRIMARY STATE (everything ships
+  off) and "confirmation needs exposure capture" has its own notice. No human route for Confirm or hand off. Every field the
+  console assumed beyond the plan's records carries `// contract:` in `types/sd.types.ts`; assumed routes: `GET allowance`,
+  `GET designs/{id}/replay-manifest`, `POST campaigns/{id}/replay`, attempts `outcome=rejected` / `search`. Decisions in
+  `model/sd-logic.ts` (spec); realtime `strategyDiscoveryActivity` → `SdActivityService` (shell); fixtures
+  `testing/sd-fixtures.ts`, testbed `testing/sd-testbed.ts`; E2E `e2e/strategy-discovery.spec.ts` (mock `e2e/support/sd-engine.ts`).
 - **Research Intelligence (engine module RI; plan `docs/research-intelligence-implementation-plan.md` §8/§10, area doc
   `docs/claude/research-intelligence.md`; contracts FINAL at engine `feat/ri` 404f9067b — A1, A2, A3, B1, C).**
   `features/research-studio/intelligence/` (`/research-studio/intelligence/*`, sidebar "Research Intelligence"; route

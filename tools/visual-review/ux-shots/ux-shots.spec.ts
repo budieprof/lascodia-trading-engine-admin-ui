@@ -5,6 +5,7 @@ import { type Page, expect, test } from '@playwright/test';
 
 import { signIn } from '../../../e2e/support/console-session';
 import { mockDiscoveryEngine } from '../../../e2e/support/discovery-engine';
+import { mockSdEngine, sdSettingsOn } from '../../../e2e/support/sd-engine';
 import { mockDossierEngine } from '../../../e2e/support/strategy-dossier-engine';
 import { mockExecutionEngine } from '../../../e2e/support/execution-intelligence-engine';
 import { mockInvestigationEngine } from '../../../e2e/support/cross-investigations-engine';
@@ -350,6 +351,17 @@ const SHOTS: Shot[] = [
     url: '/strategy-intelligence/investigations/ask?strategyId=1209',
     mock: (p) => mockInvestigationEngine(p),
   },
+  // ── Strategy discovery (WS-G, new pages; module-off first because everything ships off) ──
+  { name: 'sd01-start-off', url: '/research-studio/discover', mock: (p) => mockSdEngine(p), ready: '[data-testid="sd-module-off"]' },
+  { name: 'sd02-start-on', url: '/research-studio/discover', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
+  { name: 'sd03-campaigns', url: '/research-studio/campaigns', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
+  { name: 'sd04-brief', url: '/research-studio/campaigns/7', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
+  { name: 'sd05-search', url: '/research-studio/campaigns/7/search', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
+  { name: 'sd06-families', url: '/research-studio/campaigns/7/families?family=2', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
+  { name: 'sd07-result', url: '/research-studio/campaigns/7/result', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
+  { name: 'sd08-forecast', url: '/research-studio/campaigns/7/forecast', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
+  { name: 'sd09-builder', url: '/research-studio/builder/31', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
+  { name: 'sd10-compare', url: '/research-studio/builder/31/compare/30', mock: (p) => mockSdEngine(p, { settings: sdSettingsOn() }) },
 ];
 
 /** Aborts anything that leaves localhost (registered first, so it only sees what no mock answered). */

@@ -987,6 +987,46 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'sd.admin',
+    category: 'Strategy Discovery',
+    description:
+      "Strategy discovery switches and the organisation's strategy discovery pause (GET/PUT strategy-discovery/settings). Grants no mandate, budget, data rights or protocol step.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'sd.build',
+    category: 'Strategy Discovery',
+    description:
+      'Create and edit strategy discovery rule designs, compile them, run isolated development evaluations (each one is a counted trial) and export the replay package. Grants no mandate, budget, data rights or protocol step.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'sd.campaign',
+    category: 'Strategy Discovery',
+    description:
+      'Commission, pause, resume, cancel and fork strategy discovery campaigns within an existing research mandate. Grants no mandate, budget, data rights or protocol step: confirmation and handoff run only as gateway protocol tools.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
+    key: 'sd.read',
+    category: 'Strategy Discovery',
+    description:
+      'Read strategy discovery: the block catalogue, rule designs and their exact Pine, campaigns, attempts (rejected included), families, the shortlist, reports and the confirmation and handoff records.',
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'signals.approve',
     category: 'Trade signals',
     description: 'Approve a pending trade signal.',
@@ -1414,6 +1454,10 @@ export const Permission = {
   RiskManage: 'risk.manage',
   RiskRead: 'risk.read',
   RolesManage: 'roles.manage',
+  SdAdmin: 'sd.admin',
+  SdBuild: 'sd.build',
+  SdCampaign: 'sd.campaign',
+  SdRead: 'sd.read',
   SignalsApprove: 'signals.approve',
   SignalsRead: 'signals.read',
   SignalsReject: 'signals.reject',

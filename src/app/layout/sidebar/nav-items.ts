@@ -99,6 +99,8 @@ export const NAV_GROUPS: NavGroup[] = [
         route: '/research-studio/intelligence',
         icon: navIcon.BrainCircuit,
       },
+      // Strategy discovery (engine plan §5.19): rule builder and campaigns, sd.read.
+      { label: 'Strategy discovery', route: '/research-studio/discover', icon: navIcon.Dna },
       { label: 'Training Queue', route: '/ml-models/training-queue', icon: navIcon.Hourglass },
       { label: 'CompositeML', route: '/composite-ml', icon: navIcon.Puzzle },
       { label: 'Drift Report', route: '/drift-report', icon: navIcon.ChartSpline },
