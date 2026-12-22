@@ -2,6 +2,11 @@ import AxeBuilder from '@axe-core/playwright';
 import { type Page, type Request, type Route, expect, test } from '@playwright/test';
 
 import { signIn } from './support/console-session';
+import {
+  s1DraftSavedEvent,
+  s1Impact,
+  s1Inputs,
+} from '../src/app/features/research-studio/testing/s1-fixtures';
 
 /**
  * Research Studio console (W7) end to end, against a mocked engine: every `/research-studio/*` call is answered
@@ -4771,5 +4776,224 @@ test.describe('re-review fixes', () => {
     expect(engine.calls.some((c) => c.path.startsWith('/studies/'))).toBe(false);
     // A real id still opens the editor.
     await openStudy(page);
+  });
+});
+
+// ── Roadmap S1–S4: the proposed 10/10 Studio journey, through the console (engine ResearchStudioTenOfTenJourneyPostgresTests) ──
+
+test.describe('the 10/10 Studio journey (roadmap S1–S4)', () => {
+  const SUMMARY = (() => {
+    const p = preview(1, 3).data as { dataset: unknown; labels: unknown };
+    return {
+      dataset: p.dataset,
+      features: [],
+      usableRowsCommon: 900,
+      usableRowsPerSet: { candidate: 900, control: 900 },
+      labels: p.labels,
+      foldWindows: FOLDS,
+      comparisons: [
+        {
+          learnerId: 'trees',
+          controlSet: 'control',
+          candidateSet: 'candidate',
+          brierDelta: {
+            folds: 3,
+            foldsImproved: 3,
+            meanFoldDelta: -0.004,
+            pooledDelta: -0.004,
+            ciLow: -0.007,
+            ciHigh: -0.001,
+            blockBars: 24,
+            resamples: 2000,
+          },
+        },
+      ],
+      stages: STAGES,
+      fitsExecuted: 12,
+      fitsReused: 0,
+      warnings: [],
+    };
+  })();
+
+  async function go(page: Page, url: string): Promise<void> {
+    await page.goto(url, { waitUntil: 'commit' });
+    await expect(page.locator('main#main-content')).toBeVisible({ timeout: 30_000 });
+  }
+
+  test('create → diagnose a missing feed → target ×2 and its impact → unseen comparison → an abstention explained → a recovered draft', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    let stalePreviews = false;
+    const engine = await mockStudio(page, {
+      extra: ({ path, method, body }) => {
+        // 1. create: the new study is study 7 (the rest of the mock serves it)
+        if (path === '/studies' && method === 'POST') return { json: ok(7, 'Study created') };
+        // 2. the preview names the missing week of the synthetic feed (and, after the reload, is flagged stale)
+        if (path === '/studies/7/preview') {
+          const b = body as { sequence: number; draftVersion: number };
+          const p = preview(b.sequence, b.draftVersion) as { data: Record<string, unknown> };
+          return {
+            json: {
+              ...p,
+              data: {
+                ...p.data,
+                inputs: s1Inputs(),
+                ...(stalePreviews
+                  ? { stale: true, currentDraftVersion: b.draftVersion + 2 }
+                  : { stale: false, currentDraftVersion: b.draftVersion }),
+              },
+            },
+          };
+        }
+        // 3. the impact of the change: revision 3 against the current draft
+        if (path === '/studies/7/impact') return { json: ok(s1Impact()) };
+        if (path.startsWith('/studies/7/events'))
+          return { json: ok({ events: [s1DraftSavedEvent()], nextAfter: null, more: false }) };
+        // 4. the unseen (out-of-sample) comparison with its interval
+        if (path === '/runs/41') return { json: ok({ ...RUN, summary: SUMMARY }) };
+        return undefined;
+      },
+    });
+
+    // 1 — create
+    await go(page, '/research-studio?new=1&symbol=EURUSD&timeframe=H1');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await expect
+      .poll(() => engine.calls.some((c) => c.path === '/studies' && c.method === 'POST'))
+      .toBe(true);
+    await expect(page).toHaveURL(/\/research-studio\/7/, { timeout: 20_000 });
+
+    // 2 — diagnose a missing feed in the preview
+    await openStudy(page, 'features');
+    await page.getByRole('button', { name: /Preview features & target|Refresh preview/ }).click();
+    const readings = page.getByTestId('rs-preview-inputs');
+    await expect(readings.getByTestId('rs-pi-verdict')).toContainText(
+      'missing 120 open-market slot(s)',
+    );
+    await expect(readings.getByTestId('rs-pi-missing-synthetic:demo')).toContainText('2 Mar 2026');
+    await expect(readings.getByTestId('rs-pi-context')).toContainText('dxy');
+
+    // 3 — change the target (horizon ×2), save, and read what the change affects
+    await page.getByRole('tab', { name: 'Study', exact: true }).click();
+    await page.getByRole('radio', { name: 'Visual' }).click();
+    const horizon = page.getByLabel('Horizon (bars)', { exact: true });
+    await horizon.fill('48');
+    await horizon.press('Tab');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect
+      .poll(() => engine.calls.some((c) => c.path === '/studies/7/draft' && c.method === 'PUT'))
+      .toBe(true);
+    await page.getByRole('tab', { name: 'History' }).click();
+    const impact = page.getByTestId('rs-impact');
+    await expect(impact.getByTestId('rs-impact-invalidation')).toContainText('target');
+    await expect(impact.getByTestId('rs-impact-invalidation')).toContainText('fits needed');
+    await expect(impact.getByTestId('rs-impact-trial-501')).toContainText('refit');
+    await expect(impact.getByTestId('rs-impact-binding-4')).toContainText('untouched');
+    // revision against revision as well as against the draft
+    await impact.getByTestId('rs-impact-to').selectOption({ index: 1 });
+    await impact.getByTestId('rs-impact-run').click();
+    await expect
+      .poll(() => engine.calls.some((c) => c.path === '/studies/7/impact' && c.method === 'GET'))
+      .toBe(true);
+    // the save named its impact in the activity history
+    await page.getByRole('tab', { name: 'Activity' }).click();
+    await expect(page.getByTestId('rs-act-impact-900')).toContainText('target changed');
+    await expect(page.getByTestId('rs-act-impact-900')).toContainText('bindings touched: 0');
+
+    // 4 — compare unseen results: the paired out-of-sample comparison with its interval
+    await page.getByRole('tab', { name: 'Runs & results' }).click();
+    await expect(
+      page.getByText('Does the candidate add information? (paired Brier on identical rows)'),
+    ).toBeVisible();
+    await expect(
+      page.getByText('[−0.00700, −0.00100]').or(page.getByText('[-0.00700, -0.00100]')),
+    ).toBeVisible();
+
+    // 5 — explain an abstention in the bar inspector
+    await page.getByRole('tab', { name: 'Features', exact: true }).click();
+    await page.getByRole('button', { name: /Preview features & target|Refresh preview/ }).click();
+    await page.getByText(/Bars as a table/).click();
+    await page
+      .getByRole('row', { name: /3 Mar 2020, 06:00/ })
+      .getByRole('button', { name: 'Inspect' })
+      .click();
+    const insp = page.getByRole('region', { name: /^Bar / });
+    await expect(insp).toBeVisible({ timeout: 10_000 });
+    const chart = page.getByRole('group', { name: 'Target chart: price, outcomes and features' });
+    await chart.focus();
+    await page.keyboard.press('Home');
+    await expect(insp).toContainText('Abstained — no label');
+
+    // 6 — recover a draft; a stale preview is discarded, never shown
+    await page.getByRole('tab', { name: 'Study', exact: true }).click();
+    await page.getByRole('radio', { name: 'Visual' }).click();
+    await page.getByLabel('Warm-up bars', { exact: true }).fill('300');
+    await page.getByLabel('Warm-up bars', { exact: true }).press('Tab');
+    await page.waitForTimeout(700); // the recovery copy is written after a short debounce
+    stalePreviews = true;
+    await page.reload();
+    const offer = page.getByRole('alert', { name: 'Unsaved edits found' });
+    await expect(offer).toBeVisible({ timeout: 20_000 });
+    await offer.getByRole('button', { name: 'Restore' }).click();
+    await page.getByRole('tab', { name: 'Features' }).click();
+    await expect(page.getByText('No preview yet')).toBeVisible();
+    await page.getByRole('button', { name: /Preview features & target|Refresh preview/ }).click();
+    await expect(page.getByTestId('rs-preview-stale-discarded')).toContainText('was discarded');
+    await expect(page.getByTestId('rs-preview-inputs')).toHaveCount(0);
+  });
+
+  test('S4 accessibility prep: the journey’s panels by keyboard at 200% zoom, without horizontal overflow, axe clean', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await mockStudio(page, {
+      extra: ({ path, body }) => {
+        if (path === '/studies/7/preview') {
+          const b = body as { sequence: number; draftVersion: number };
+          const p = preview(b.sequence, b.draftVersion) as { data: Record<string, unknown> };
+          return { json: { ...p, data: { ...p.data, inputs: s1Inputs() } } };
+        }
+        if (path === '/studies/7/impact') return { json: ok(s1Impact()) };
+        return undefined;
+      },
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openStudy(page, 'features');
+    await page.evaluate(() => {
+      document.documentElement.style.zoom = '200%';
+    });
+    // keyboard: the preview button, then the readings' details by Enter
+    const run = page.getByRole('button', { name: /Preview features & target|Refresh preview/ });
+    await run.focus();
+    await page.keyboard.press('Enter');
+    const details = page.getByTestId('rs-pi-details').locator('summary');
+    await details.focus();
+    await expect(details).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('rs-pi-details')).toHaveAttribute('open', '');
+    // the impact panel by keyboard: tab to History, pick, run
+    await page.getByRole('tab', { name: 'Features' }).focus();
+    await page.keyboard.press('Alt+5');
+    const tab = page.getByRole('tab', { name: 'History' });
+    if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+    const pick = page.getByTestId('rs-impact-to');
+    await pick.focus();
+    await expect(pick).toBeFocused();
+    await page.getByTestId('rs-impact-run').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('rs-impact-binding-4')).toContainText('untouched');
+    const overflow = await page
+      .locator('app-study-editor-page')
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    await page.evaluate(() => {
+      document.documentElement.style.zoom = '';
+    });
+    const axe = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .include('app-rs-change-impact')
+      .analyze();
+    expect(axe.violations, JSON.stringify(axe.violations.map((v) => v.id))).toEqual([]);
   });
 });

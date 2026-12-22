@@ -26,14 +26,7 @@ export function cursorOf(events: readonly ResearchStudyEvent[], fallback = 0): n
 }
 
 export type EventGroup =
-  | 'edit'
-  | 'run'
-  | 'holdout'
-  | 'data'
-  | 'release'
-  | 'notebook'
-  | 'ledger'
-  | 'other';
+  'edit' | 'run' | 'holdout' | 'data' | 'release' | 'notebook' | 'ledger' | 'other';
 
 const KIND_LABELS: Record<string, string> = {
   'study.created': 'Study created',
@@ -155,14 +148,18 @@ export function isActivityPayload(v: unknown): v is ResearchStudioActivity {
   return typeof o['eventId'] === 'number' && typeof o['kind'] === 'string';
 }
 
-/** The draft version a `study.draftSaved` event recorded (details, else the summary "Draft saved (version N)"). */
+/**
+ * The draft version a `study.draftSaved` event recorded (details, else the summary "Draft saved (version N)"). Since roadmap
+ * S1 the summary ends with its impact — "Draft saved (version 9): target changed against revision 3 (fits needed)" — so the
+ * fallback reads ONLY the parenthesised "(version N)", never a number in the impact text.
+ */
 export function savedDraftVersion(
   e: Pick<ResearchStudyEvent, 'kind' | 'details' | 'summary'>,
 ): number | null {
   if (e.kind !== 'study.draftSaved') return null;
   const d = e.details?.['draftVersion'];
   if (typeof d === 'number') return d;
-  const m = /version (\d+)/i.exec(e.summary);
+  const m = /\(version (\d+)\)/i.exec(e.summary ?? '');
   return m ? Number(m[1]) : null;
 }
 

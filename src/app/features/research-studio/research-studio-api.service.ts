@@ -31,6 +31,8 @@ import type {
   TrialPredictions,
 } from './research-studio.types';
 
+import type { StudyChangeImpact } from './types/impact.types';
+
 const BASE = '/research-studio';
 
 /**
@@ -70,10 +72,18 @@ export class ResearchStudioApiService {
 
   /** `data` = the revision id (an unchanged draft returns the existing revision). */
   freeze(id: number, draftVersion: number, note?: string | null): Observable<ResponseData<number>> {
-    return this.api.post(`${BASE}/studies/${id}/revisions`, { draftVersion, note }, { silent: true });
+    return this.api.post(
+      `${BASE}/studies/${id}/revisions`,
+      { draftVersion, note },
+      { silent: true },
+    );
   }
 
-  fork(id: number, revisionId?: number | null, name?: string | null): Observable<ResponseData<number>> {
+  fork(
+    id: number,
+    revisionId?: number | null,
+    name?: string | null,
+  ): Observable<ResponseData<number>> {
     return this.api.post(`${BASE}/studies/${id}/fork`, { revisionId, name }, { silent: true });
   }
 
@@ -99,12 +109,31 @@ export class ResearchStudioApiService {
    * engine echoes both, so the caller can drop a late answer. Unsubscribing aborts the HTTP request (obsolete previews).
    */
   preview(id: number, body: StudyPreviewRequest): Observable<ResponseData<StudyPreview>> {
-    const payload: Record<string, unknown> = { studyJson: body.studyJson, featureSource: body.featureSource };
+    const payload: Record<string, unknown> = {
+      studyJson: body.studyJson,
+      featureSource: body.featureSource,
+    };
     if (body.maxBars != null) payload['maxBars'] = body.maxBars;
     if (body.fromUtc) payload['fromUtc'] = body.fromUtc;
     if (body.draftVersion != null) payload['draftVersion'] = body.draftVersion;
     if (body.sequence != null) payload['sequence'] = body.sequence;
     return this.api.post(`${BASE}/studies/${id}/preview`, payload, { silent: true });
+  }
+
+  /**
+   * Roadmap S1 — what a change affects (studio.read, read-only): a revision (`fromRevisionId`, default the latest) against
+   * another revision (`toRevisionId`) or the CURRENT DRAFT (no `toRevisionId`).
+   */
+  impact(
+    id: number,
+    fromRevisionId: number | null = null,
+    toRevisionId: number | null = null,
+  ): Observable<ResponseData<StudyChangeImpact>> {
+    const q = new URLSearchParams();
+    if (fromRevisionId != null) q.set('fromRevisionId', String(fromRevisionId));
+    if (toRevisionId != null) q.set('toRevisionId', String(toRevisionId));
+    const qs = q.toString();
+    return this.api.get(`${BASE}/studies/${id}/impact${qs ? '?' + qs : ''}`, { silent: true });
   }
 
   revision(revisionId: number): Observable<ResponseData<ResearchStudyRevision>> {
@@ -128,22 +157,37 @@ export class ResearchStudioApiService {
 
   /** The resolved plan of a revision before it runs: folds, fits, data per symbol, estimate, refusals, plan digest. */
   preflight(id: number, revisionId: number): Observable<ResponseData<ResearchPreflight>> {
-    return this.api.post(`${BASE}/studies/${id}/revisions/${revisionId}/preflight`, {}, { silent: true });
+    return this.api.post(
+      `${BASE}/studies/${id}/revisions/${revisionId}/preflight`,
+      {},
+      { silent: true },
+    );
   }
 
   /** Paired comparison of any two trials on their common decisions (refused across different targets). */
-  compare(controlTrialId: number, candidateTrialId: number): Observable<ResponseData<TrialComparison>> {
+  compare(
+    controlTrialId: number,
+    candidateTrialId: number,
+  ): Observable<ResponseData<TrialComparison>> {
     return this.api.post(`${BASE}/compare`, { controlTrialId, candidateTrialId }, { silent: true });
   }
 
   /** The study's append-only history from `after` (exclusive), in order. */
   studyEvents(id: number, after = 0, take = 200): Observable<ResponseData<ResearchStudyEventPage>> {
-    return this.api.get(`${BASE}/studies/${id}/events?after=${after}&take=${take}`, { silent: true });
+    return this.api.get(`${BASE}/studies/${id}/events?after=${after}&take=${take}`, {
+      silent: true,
+    });
   }
 
   /** One run's events (queued, started, attempts, completed/failed/cancelled), resumable after a reconnect. */
-  runEvents(runId: number, after = 0, take = 200): Observable<ResponseData<ResearchStudyEventPage>> {
-    return this.api.get(`${BASE}/runs/${runId}/events?after=${after}&take=${take}`, { silent: true });
+  runEvents(
+    runId: number,
+    after = 0,
+    take = 200,
+  ): Observable<ResponseData<ResearchStudyEventPage>> {
+    return this.api.get(`${BASE}/runs/${runId}/events?after=${after}&take=${take}`, {
+      silent: true,
+    });
   }
 
   runs(id: number): Observable<ResponseData<ResearchStudyRun[]>> {
@@ -172,7 +216,10 @@ export class ResearchStudioApiService {
     if (fold != null) q.push(`fold=${fold}`);
     if (page?.skip) q.push(`skip=${page.skip}`);
     if (page?.take) q.push(`take=${page.take}`);
-    return this.api.get(`${BASE}/trials/${trialId}/predictions${q.length ? `?${q.join('&')}` : ''}`, { silent: true });
+    return this.api.get(
+      `${BASE}/trials/${trialId}/predictions${q.length ? `?${q.join('&')}` : ''}`,
+      { silent: true },
+    );
   }
 
   /** Every holdout the study family reserved or spent. */
@@ -219,7 +266,9 @@ export class ResearchStudioApiService {
 
   /** Recorded decision scores, newest first. */
   releaseScores(id: number, skip = 0, take = 500): Observable<ResponseData<ResearchModelScore[]>> {
-    return this.api.get(`${BASE}/releases/${id}/scores?skip=${skip}&take=${take}`, { silent: true });
+    return this.api.get(`${BASE}/releases/${id}/scores?skip=${skip}&take=${take}`, {
+      silent: true,
+    });
   }
 
   /** One promotion step (`data` = the new version); a stale `expectedVersion` or an unmet gate is refused (`-11`). */

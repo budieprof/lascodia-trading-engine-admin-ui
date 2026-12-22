@@ -78,6 +78,28 @@ describe('activity feed', () => {
       savedDraftVersion(ev(1, 'study.draftSaved', { summary: 'Draft saved (version 4)' })),
     ).toBe(4);
     expect(savedDraftVersion(ev(1, 'run.queued'))).toBeNull();
+    // Roadmap S1: the summary now ends with ": <impact>" — the version is still the parenthesised one
+    expect(
+      savedDraftVersion(
+        ev(1, 'study.draftSaved', {
+          summary: 'Draft saved (version 9): target changed against revision 3 (fits needed)',
+        }),
+      ),
+    ).toBe(9);
+    expect(
+      savedDraftVersion(
+        ev(1, 'study.draftSaved', {
+          summary:
+            'Draft saved (version 12): features, target changed against revision 104 (fits needed)',
+        }),
+      ),
+    ).toBe(12);
+    // a number only in the impact text is not a version
+    expect(
+      savedDraftVersion(
+        ev(1, 'study.draftSaved', { summary: 'Draft saved: changed against revision 3' }),
+      ),
+    ).toBeNull();
   });
 
   it('links events to tabs and lists run attempts', () => {

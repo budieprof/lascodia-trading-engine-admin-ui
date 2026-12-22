@@ -46,11 +46,22 @@ export class PreviewSequencer {
    */
   judge(
     ticket: PreviewTicket,
-    echo: { sequence?: number | null; draftVersion?: number | null },
+    echo: {
+      sequence?: number | null;
+      draftVersion?: number | null;
+      /** Roadmap S1: the engine says the request named an older draft version than the saved one. */
+      stale?: boolean | null;
+      /** Roadmap S1: the saved draft version when the preview was computed. */
+      currentDraftVersion?: number | null;
+    },
   ): PreviewVerdict {
     if (!this.latest || ticket.sequence !== this.latest.sequence) return 'superseded';
     if (echo.sequence != null && echo.sequence !== ticket.sequence) return 'stale-sequence';
     if (echo.draftVersion != null && echo.draftVersion !== ticket.draftVersion)
+      return 'stale-draft';
+    // Draft recovery (plan T02 "excludes stale previews"): a recovered editor's draft is behind the saved one.
+    if (echo.stale === true) return 'stale-draft';
+    if (echo.currentDraftVersion != null && echo.currentDraftVersion > ticket.draftVersion)
       return 'stale-draft';
     this.shown = ticket;
     return 'accept';

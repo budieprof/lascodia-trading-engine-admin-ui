@@ -7,6 +7,7 @@
 import type {
   AblationResult,
   CostScenarioResult,
+  StreamInputsReport,
   StudioTiming,
   StudyDataReport,
 } from './types/data.types';
@@ -220,6 +221,15 @@ export interface StudyPreview {
   draftVersion?: number | null;
   /** Echo of the request's sequence number: only the newest request's answer is shown. */
   sequence?: number | null;
+  /** Roadmap S1: the study's SAVED draft version when this preview was computed. */
+  currentDraftVersion?: number | null;
+  /** Roadmap S1: the request named an older draft version than the saved one — a recovered editor discards this answer. */
+  stale?: boolean;
+  /**
+   * Roadmap S1 (diagnose a missing feed): the preview window's data readings — the primary feed's coverage with the longest
+   * missing intervals by date, each declared context feed's alignment and coverage, side inputs.
+   */
+  inputs?: StreamInputsReport | null;
   /** W10 §5: server time against the budget; over budget → the console shows the asynchronous-preview notice. */
   timing?: StudioTiming | null;
   valid: boolean;

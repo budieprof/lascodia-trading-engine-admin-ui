@@ -506,6 +506,18 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `:id` is a route MATCHER (positive integer only); anything else under `/research-studio` is the Studio not-found page
   (no engine call). `rs-ops.scss` rows let items shrink (a select with a long option made a 939 px row at 720 px).
 
+- **Research Studio roadmap S1 (engine feat/ri incl. feat/studio deba1d30f; `docs/claude/research-studio.md` "Roadmap
+  S1–S3").** History tab "What this change affects" (`components/change-impact`, `GET studies/{id}/impact`, studio.read): a
+  revision against another revision or the current draft — changed document paths and program lines, the §5 invalidation,
+  every stored trial's effect (unchanged / rescore / may refit / refit / removed, with its reason), the releases built from
+  them and every binding ALWAYS shown untouched (`model/change-impact.ts`). The preview's `inputs` render as "Data
+  readings" (`components/preview-inputs`, `model/preview-inputs.ts`): the missing feed named with its longest gaps by date,
+  context alignment, coverage — where a missing feed is diagnosed. Draft recovery drops a preview the engine flags `stale`
+  (or whose `currentDraftVersion` is newer) in `PreviewSequencer.judge`, with a "discarded" note. The activity feed shows the
+  DraftSaved `details.impact` (changed stages, revision compared, bindings touched 0); `savedDraftVersion` reads only the
+  parenthesised "(version N)" now that the summary ends with `: <impact>`. A holdout refusal is shown as returned
+  (`holdoutAnswer`; a shared window ends "Another study's claim on this window committed first."). E2E: the 10/10 journey in
+  `e2e/research-studio.spec.ts` ("the 10/10 Studio journey").
 - **Research Intelligence (engine module RI; plan `docs/research-intelligence-implementation-plan.md` §8/§10, area doc
   `docs/claude/research-intelligence.md`; contracts FINAL at engine `feat/ri` 404f9067b — A1, A2, A3, B1, C).**
   `features/research-studio/intelligence/` (`/research-studio/intelligence/*`, sidebar "Research Intelligence"; route

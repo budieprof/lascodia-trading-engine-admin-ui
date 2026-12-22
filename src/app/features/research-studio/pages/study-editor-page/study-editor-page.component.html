@@ -467,6 +467,11 @@
                 — {{ pr.detail }}
               }
             </p>
+            @if (stalePreviewNote(); as note) {
+              <p class="timing" role="status" data-testid="rs-preview-stale-discarded">
+                {{ note }}
+              </p>
+            }
             @if (preview()?.timing; as tm) {
               @if (tm.overBudget) {
                 <p class="timing" role="status" data-testid="rs-preview-over-budget">
@@ -494,6 +499,16 @@
                   cutoff
                   {{ d.developmentCutoffUtc | rsUtc: 'd MMM y' }}
                 </p>
+              }
+              @if (p.inputs; as inp) {
+                <section
+                  class="readings"
+                  aria-label="Data readings of this preview"
+                  data-testid="rs-preview-inputs"
+                >
+                  <h4>Data readings</h4>
+                  <app-rs-preview-inputs [inputs]="inp" />
+                </section>
               }
               <div class="chips" role="group" aria-label="Features shown on the chart">
                 @for (f of p.features | keyvalue; track f.key) {
@@ -2714,6 +2729,19 @@
             />
           </section>
         </div>
+        <section class="panel mt" aria-labelledby="rs-impact-title" data-testid="rs-impact">
+          <h3 id="rs-impact-title">What this change affects</h3>
+          <p class="muted small">
+            A revision against another revision or the current draft: what changed, what recomputes,
+            every stored trial's effect and the releases built from them. Model bindings are never
+            touched by a save.
+          </p>
+          <app-rs-change-impact
+            [studyId]="id()"
+            [revisions]="s.revisions"
+            [draftVersion]="draftVersion()"
+          />
+        </section>
         <section class="panel mt" aria-labelledby="rs-ledger-title">
           <h3 id="rs-ledger-title">Trial ledger · {{ plural(ledger().length, 'trial') }}</h3>
           <p class="muted small">

@@ -246,6 +246,24 @@ describe('preview sequencing', () => {
     expect(s.judge(t3, {})).toBe('accept');
   });
 
+  it('draft recovery drops a preview the engine flags stale (an older draft than the saved one)', () => {
+    const s = new PreviewSequencer();
+    const t = s.issue(3, 'k');
+    expect(
+      s.judge(t, { sequence: t.sequence, draftVersion: 3, stale: true, currentDraftVersion: 5 }),
+    ).toBe('stale-draft');
+    expect(s.current()).toBeNull(); // nothing shown
+    const t2 = s.issue(3, 'k');
+    // the engine computed it while the saved draft was newer, even without the flag
+    expect(s.judge(t2, { sequence: t2.sequence, draftVersion: 3, currentDraftVersion: 4 })).toBe(
+      'stale-draft',
+    );
+    const t3 = s.issue(5, 'k');
+    expect(
+      s.judge(t3, { sequence: t3.sequence, draftVersion: 5, stale: false, currentDraftVersion: 5 }),
+    ).toBe('accept');
+  });
+
   it('invalidation drops everything in flight; staleness follows edits and versions', () => {
     const s = new PreviewSequencer();
     const t = s.issue(3, 'k');

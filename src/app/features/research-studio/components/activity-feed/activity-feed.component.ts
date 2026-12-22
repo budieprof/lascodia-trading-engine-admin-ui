@@ -14,6 +14,7 @@ import {
   filterEvents,
 } from '../../model/activity';
 import { StudioUtcPipe } from '../studio-pipes';
+import { draftSavedImpact } from '../../model/change-impact';
 
 const PAGE = 100;
 
@@ -77,6 +78,28 @@ const PAGE = 100;
             >
           </div>
           <div>{{ e.summary }}</div>
+          @if (e.kind === 'study.draftSaved') {
+            @if (impact(e); as im) {
+              <p class="small impact" [attr.data-testid]="'rs-act-impact-' + e.id">
+                Against
+                {{
+                  im.againstRevisionId !== null
+                    ? 'revision #' + im.againstRevisionId
+                    : 'no revision yet'
+                }}:
+                {{
+                  im.changedStages.length
+                    ? im.changedStages.join(', ') + ' changed'
+                    : 'no stage changed'
+                }}
+                @if (im.recompute.length) {
+                  · recompute {{ im.recompute.join(', ') }}
+                }
+                · {{ im.requiresFits ? 'fits needed' : 'no fit needed' }} · bindings touched:
+                {{ im.bindingsTouched }}
+              </p>
+            }
+          }
           <div class="row">
             @if (target(e); as t) {
               <button type="button" class="link" (click)="open.emit(e)">
@@ -270,6 +293,11 @@ export class ActivityFeedComponent {
     else next.add(g);
     this.groups.set(next);
     this.shown.set(PAGE);
+  }
+
+  /** Roadmap S1: the DraftSaved row's `details.impact` (null for a save recorded before the field). */
+  impact(e: ResearchStudyEvent) {
+    return draftSavedImpact(e.details);
   }
 
   label(kind: string): string {

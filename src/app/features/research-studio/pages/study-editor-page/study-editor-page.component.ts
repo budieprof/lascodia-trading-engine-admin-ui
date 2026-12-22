@@ -125,6 +125,9 @@ import {
 } from '../../model/draft-conflict';
 import { StudyTabSync, type TabMessage } from '../../model/tab-sync';
 import { PreviewSequencer, contentKey } from '../../model/preview-sequencer';
+import { holdoutAnswer } from '../../model/change-impact';
+import { ChangeImpactComponent } from '../../components/change-impact/change-impact.component';
+import { PreviewInputsComponent } from '../../components/preview-inputs/preview-inputs.component';
 import {
   type BarInspection,
   type InspectorContext,
@@ -301,6 +304,8 @@ function positiveIdOrNull(v: string | null): number | null {
   imports: [
     FormsModule,
     StudioUtcPipe,
+    ChangeImpactComponent,
+    PreviewInputsComponent,
     KeyValuePipe,
     ChartCardComponent,
     PineEditorComponent,
@@ -438,6 +443,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly previewFeatures = signal<string[]>([]);
   readonly autoPreview = signal(true);
   private readonly sequencer = new PreviewSequencer();
+  /** Roadmap S1 draft recovery: set when the engine flagged a preview as stale (an older draft than the saved one). */
+  readonly stalePreviewNote = signal<string | null>(null);
   private previewSub: Subscription | null = null;
   readonly previewKeyTick = signal(0);
   readonly previewStale = computed(() => {
@@ -1455,8 +1462,19 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
           const verdict = this.sequencer.judge(ticket, {
             sequence: r.data?.sequence,
             draftVersion: r.data?.draftVersion,
+            stale: r.data?.stale,
+            currentDraftVersion: r.data?.currentDraftVersion,
           });
+          if (verdict === 'stale-draft' && (r.data?.stale || r.data?.currentDraftVersion != null)) {
+            // Roadmap S1: the engine says this preview belongs to an older draft than the saved one — discard it.
+            this.previewing.set(false);
+            this.stalePreviewNote.set(
+              `A preview for draft version ${ticket.draftVersion} was discarded: the saved draft is version ${r.data?.currentDraftVersion ?? 'newer'}. Reload or save to preview it.`,
+            );
+            return;
+          }
           if (verdict !== 'accept') return;
+          this.stalePreviewNote.set(null);
           this.previewing.set(false);
           this.previewKeyTick.update((n) => n + 1);
           if (!r.data) {
@@ -2103,15 +2121,14 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
         next: (r) => {
           this.confirmingSpend.set(false);
           this.spendAcknowledged.set(false);
-          this.banner.set({ kind: r.status ? 'info' : 'error', text: r.message ?? '' });
+          // The engine's words as returned — incl. a shared-window refusal ending "Another study's claim on this window
+          // committed first." (roadmap S2: simultaneous claims; exactly one wins).
+          this.banner.set(holdoutAnswer(r));
           if (r.status) this.loadRuns(true);
           else this.loadHoldouts();
         },
         error: (e: unknown) =>
-          this.banner.set({
-            kind: 'error',
-            text: e instanceof Error ? e.message : 'The holdout was not reserved.',
-          }),
+          this.banner.set({ kind: 'error', text: errorText(e, 'The holdout was not reserved.') }),
       });
   }
 
