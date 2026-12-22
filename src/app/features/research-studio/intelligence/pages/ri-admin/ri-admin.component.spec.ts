@@ -53,7 +53,11 @@ describe('RiAdminPageComponent (kill switches and tools)', () => {
     http.expectOne(STATUS).flush(ok(riStatus()));
     await render();
     expect(q('ri-admin-state')).not.toBeNull();
-    expect(q('ri-admin-active')!.textContent).toContain('1 run(s), 2 mandate(s)');
+    expect(q('ri-admin-active')!.textContent).toContain('1 active run · 2 active mandates');
+    // The effective state leads, and tool roles / Studio capability are shown.
+    expect(q('ri-admin-effective')!.textContent).toContain('Running');
+    expect(q('ri-admin-tool-memory.search')!.textContent).toContain('Researcher');
+    expect(q('ri-admin-tool-studio.run.submit')!.textContent).toContain('runs');
     expect(q('ri-admin-tool-memory.search')).not.toBeNull();
     expect(q('ri-admin-tool-studio.run.submit')!.textContent).toContain('Disabled');
   });
@@ -90,6 +94,11 @@ describe('RiAdminPageComponent (kill switches and tools)', () => {
     await render();
     const confirm = q('rs-reason-confirm') as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
+    // No problem is printed before anything is typed; focus starts on Cancel.
+    expect(el.querySelector('[data-testid="rs-reason-dialog"]')!.textContent).not.toContain(
+      'Type PAUSE to confirm',
+    );
+    expect(q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
     typeInto(q('typed-confirm'), 'PAUSE');
     await render();
     expect(confirm.disabled).toBe(false);
@@ -108,7 +117,48 @@ describe('RiAdminPageComponent (kill switches and tools)', () => {
     http.expectOne(STATUS).flush(ok(riStatus({ tenantPaused: true })));
     await render();
     expect(q('ri-admin-notice')!.textContent).toContain('Paused.');
-    expect(q('ri-admin-tenant')!.textContent).toContain('PAUSED');
+    expect(q('ri-admin-tenant')!.textContent).toContain('Paused');
+    expect(q('ri-admin-effective')!.textContent).toContain('Paused for this organisation');
+  });
+
+  it('disabling a tool platform-wide takes the typed word DISABLE, not PAUSE', async () => {
+    setup('intel.admin');
+    http.expectOne(STATUS).flush(ok(riStatus()));
+    await render();
+    q('ri-admin-tool-global-memory.search')!.click();
+    await render();
+    typeInto(q('rs-reason'), 'Retiring the search tool');
+    await render();
+    const confirm = q('rs-reason-confirm') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    typeInto(q('typed-confirm'), 'PAUSE');
+    await render();
+    expect(confirm.disabled).toBe(true);
+    expect(el.textContent).toContain('Type DISABLE to confirm.');
+    typeInto(q('typed-confirm'), 'DISABLE');
+    await render();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    await render();
+    const req = http.expectOne(`${RI_URL}/admin/tools/memory.search`);
+    expect(req.request.body).toEqual({
+      enabled: false,
+      scope: 'global',
+      reason: 'Retiring the search tool',
+    });
+    req.flush(ok(riStatus(), 'Disabled.'));
+    await render();
+    http.expectOne(STATUS).flush(ok(riStatus()));
+    await render();
+  });
+
+  it('pausing is not offered while the organisation is off by standing policy', async () => {
+    setup('intel.admin');
+    http.expectOne(STATUS).flush(ok(riStatus({ tenantEnabled: false })));
+    await render();
+    expect((q('ri-admin-tenant-toggle') as HTMLButtonElement).disabled).toBe(true);
+    expect(el.textContent).toContain('off by standing policy');
+    expect(q('ri-admin-effective')!.textContent).toContain('Off by standing policy');
   });
 
   it('a refusal is shown in the dialog; the dialog stays open', async () => {

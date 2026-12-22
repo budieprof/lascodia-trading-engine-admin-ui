@@ -131,7 +131,24 @@ describe('RiAgentRunPageComponent (runs → steps → actions)', () => {
     // Only this step's actions; the refusal reads as one.
     expect(q('ri-agent-run-action-3003')).toBeNull();
     expect(q('ri-agent-run-action-3002')!.textContent).toContain('Refused — permission');
-    expect(q('ri-agent-run-action-3002')!.querySelector('.tone-bad')).not.toBeNull();
+    expect(q('ri-agent-run-action-3002')!.querySelector('.t-bad')).not.toBeNull();
+    // The tool's result is shown (untrusted) beside its reference.
+    const result = q('ri-agent-run-result-3001')!;
+    expect(result.textContent).toContain('search:T19');
+    expect(result.querySelector('[data-testid="ri-untrusted"]')!.textContent).toContain('hits');
+    // Step facts read with words, the LLM invocation and the digests shortened.
+    expect(step.textContent).toContain('#5512');
+    expect(step.textContent).toContain('Continues');
+  });
+
+  it('says how many tool calls the run holds when the engine sent only the first 200', async () => {
+    setup('intel.read');
+    http.expectOne(RUN).flush(ok(riRun()));
+    http.expectOne(STEPS).flush(ok([riStep()]));
+    http.expectOne(isActions).flush(ok(paged([riAction()], 340)));
+    await render();
+    expect(q('ri-agent-run-cap')!.textContent).toContain('1 of 340 tool calls shown');
+    expect(q('ri-agent-run-cap')!.querySelector('a')!.getAttribute('href')).toContain('runId=77');
   });
 
   it('an unparsable transcript is shown raw and untrusted', async () => {
@@ -151,6 +168,9 @@ describe('RiAgentRunPageComponent (runs → steps → actions)', () => {
     flush();
     await render();
     expect(q('ri-agent-run-stop')).toBeNull();
+    // Without the key the action stays, disabled, naming the key.
+    expect((q('ri-agent-run-stop-disabled') as HTMLButtonElement).disabled).toBe(true);
+    expect(el.textContent).toContain('intel.mandate');
     fixture.destroy();
     TestBed.resetTestingModule();
 
@@ -158,6 +178,7 @@ describe('RiAgentRunPageComponent (runs → steps → actions)', () => {
     flush(riRun({ status: 'Completed' }));
     await render();
     expect(q('ri-agent-run-stop')).toBeNull();
+    expect(el.textContent).toContain('The run has ended.');
     fixture.destroy();
     TestBed.resetTestingModule();
 
@@ -198,6 +219,11 @@ describe('RiAgentRunPageComponent (runs → steps → actions)', () => {
     await render();
     typeInto(q('rs-reason'), 'stop');
     await render();
+    // The same 5-character minimum as every other RI dialog.
+    expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);
+    typeInto(q('rs-reason'), 'stop it');
+    await render();
+    expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(false);
     (q('rs-reason-confirm') as HTMLButtonElement).click();
     await render();
     http.expectOne(`${RI_URL}/agent-runs/77/stop`).flush(refused('The run already ended.', '-11'));
@@ -213,6 +239,31 @@ describe('RiAgentRunPageComponent (runs → steps → actions)', () => {
     http.expectOne(STEPS).flush(ok([]));
     http.expectOne(isActions).flush(ok(paged([])));
     await render();
-    expect(q('rs-panel-notFound')).not.toBeNull();
+    expect(q('rs-panel-notFound')!.textContent).toContain('Hidden from you or does not exist');
+  });
+
+  it('a step named in the URL fragment opens on load', async () => {
+    TestBed.configureTestingModule({
+      imports: [RiAgentRunPageComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideAuthWithPermissions('intel.read'),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: '77' }), fragment: 'step-901' } },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(RiAgentRunPageComponent);
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+    flush();
+    await render();
+    expect(q('ri-agent-run-step-toggle-1')!.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('#ri-step-body-901')).not.toBeNull();
   });
 });

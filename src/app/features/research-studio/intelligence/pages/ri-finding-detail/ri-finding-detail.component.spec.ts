@@ -45,7 +45,7 @@ describe('RiFindingDetailPageComponent', () => {
     await p.render();
   }
 
-  it('shows the statement, the rules’ verdict and verified vs suppressed numbers; a computation opens inline', async () => {
+  it('shows the statement, the rules’ verdict and verified vs suppressed numbers; a computation opens in the drawer', async () => {
     await loaded();
     expect(p.q('ri-finding-statement')!.textContent).toContain('Compression adds no Brier skill');
     expect(p.q('ri-finding-state')!.textContent).toContain('Rejected in scope');
@@ -65,6 +65,30 @@ describe('RiFindingDetailPageComponent', () => {
     expect(c.textContent).toContain('Metric');
     expect(c.textContent).toContain('in42');
     expect(c.textContent).toContain('0.031');
+    expect(c.textContent).toContain('UTC');
+  });
+
+  it('leads with the record: trail to its question, facts incl. the import candidate, dependents in the rail', async () => {
+    await open();
+    p.http.expectOne(FINDING).flush(ok(riFinding({ importCandidateId: 31 })));
+    p.http.expectOne(LINKS).flush(ok([riLink()]));
+    await p.render();
+    const trail = p.el().querySelector('nav[aria-label="Related records"]')!;
+    expect(trail.querySelector('a[href="/research-studio/intelligence/questions/41"]')).not.toBeNull();
+    const main = p.q('ri-finding-main')!;
+    expect(main.textContent).toContain('Import candidate');
+    expect(main.querySelector('a[href="/research-studio/intelligence/imports"]')).not.toBeNull();
+    expect(main.textContent).toContain('Lineage');
+    const rail = p.q('ri-finding-rail-links')!;
+    const deps = [...rail.querySelectorAll('a')].find((a) =>
+      a.textContent!.includes('What depends on this'),
+    )!;
+    expect(deps.getAttribute('href')).toBe(
+      '/research-studio/intelligence/dependencies?kind=Finding&id=101',
+    );
+    expect(rail.querySelector('a[href="/research-studio/intelligence/imports?candidate=31"]')).not.toBeNull();
+    // Times are UTC and say so.
+    expect(main.textContent).toContain('UTC');
   });
 
   it('opens the verifier report', async () => {
@@ -148,6 +172,12 @@ describe('RiFindingDetailPageComponent', () => {
     await p.render();
     const confirm = p.q('rs-reason-confirm') as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
+    // Nothing typed yet: the confirm is blocked without an error, and focus starts on Cancel.
+    expect(p.el().textContent).not.toContain('Type INVALIDATE to confirm.');
+    expect(p.q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    typeInto(p.q('typed-confirm'), 'INVALID');
+    await p.render();
+    expect(p.el().textContent).toContain('Type INVALIDATE to confirm.');
     typeInto(p.q('typed-confirm'), 'INVALIDATE');
     await p.render();
     expect(confirm.disabled).toBe(false);

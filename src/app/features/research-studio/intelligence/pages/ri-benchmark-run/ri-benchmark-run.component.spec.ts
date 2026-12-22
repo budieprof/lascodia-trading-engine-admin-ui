@@ -42,7 +42,28 @@ describe('RiBenchmarkRunPageComponent (GET benchmark/runs/{id} + results)', () =
     expect(m).toContain('86/94');
     expect(m).toContain('191/322');
     expect(m).toContain('9/12');
-    expect(p.q('ri-brun-variants')!.textContent).toContain('NoMatchControl: 0/0 (no cases)');
+    const v = p.q('ri-brun-variants')!.textContent!;
+    expect(v).toContain('No-match control');
+    expect(v).toContain('0/0 (no cases)');
+    // Times are UTC and say so; tokens, mandate and duration are facts; the trail leads back to the benchmark.
+    expect(p.q('ri-brun-main')!.textContent).toContain('UTC');
+    const trail = p.el().querySelector('nav[aria-label="Related records"]')!;
+    expect(trail.textContent).toContain('decision-memory v1');
+    expect(p.q('ri-brun-links')!.textContent).toContain('#17');
+  });
+
+  it('a running run shows its progress; filters come from the URL', async () => {
+    await open(['intel.read'], '/ri/benchmark/runs/4?passed=false&variant=MisleadingTitle');
+    p.http
+      .expectOne(RUN)
+      .flush(ok(riBenchRun({ status: 'Running', casesScored: 40, completedAtUtc: null })));
+    p.http
+      .expectOne(RESULTS('passed=false&variant=MisleadingTitle&'))
+      .flush(ok(paged([riBenchResultScrubbed({ passed: false })], 1)));
+    await p.render();
+    expect(p.q('ri-brun-progress')!.textContent).toContain('40 of 322');
+    expect(p.q('ri-brun-main')!.textContent).toContain('still running');
+    expect(p.q('ri-brun-case-901')!.textContent).toContain('f01');
   });
 
   it('a queued run has no metrics yet (its own sentence, not zeros)', async () => {

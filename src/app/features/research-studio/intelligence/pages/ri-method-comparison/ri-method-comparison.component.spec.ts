@@ -42,7 +42,7 @@ describe('RiMethodComparisonPageComponent (RI-11 Director comparison)', () => {
     p.http.expectOne(starts(`${C}/shadow-cycles?`)).flush(ok(paged([riShadowCycle()])));
     p.http.expectOne(starts(`${C}/evaluations?`)).flush(ok(paged([riEvaluation()])));
     await p.render();
-    expect(p.q('ri-mc-phase')!.textContent).toContain('shadow');
+    expect(p.q('ri-mc-phase')!.textContent).toContain('Shadow');
     expect(p.q('ri-mc-verified')!.textContent).toContain('reproduces its digest');
     expect(p.q('ri-mc-digest')!.textContent).toContain('r1r2r3');
     expect(p.q('ri-mc-arms')!.textContent).toContain('simple rule');
@@ -52,6 +52,11 @@ describe('RiMethodComparisonPageComponent (RI-11 Director comparison)', () => {
     expect(a.textContent).toContain('held-out instrument');
     expect(p.q('ri-mc-cycle-81')!.textContent).toContain('50.0 %');
     expect(p.q('ri-mc-eval-91')!.textContent).toContain('held');
+    // the rate's unit is visible, not only in an sr-only caption; the lifecycle is a timeline
+    expect(p.el().textContent).toContain('per 100 units');
+    expect(p.q('ri-mc-events')!.textContent).toContain('Registered from the committed template.');
+    expect(p.q('ri-mc-events')!.textContent).toContain('not reached yet');
+    expect(p.el().textContent).toContain('Improvement');
   });
 
   it('a registration that does not reproduce its digest makes no claim', async () => {

@@ -89,7 +89,22 @@ describe('RiMethodPageComponent (RI-11 method learning)', () => {
     expect(p.q('ri-ml-scorecard')!.textContent).toContain('toUtc must be after fromUtc.');
   });
 
-  it('intel.admin registers a comparison with a reason and the typed word REGISTER; -11 stays in the dialog', async () => {
+  it('without intel.admin the override is named with its key; the answer leads (active policy, skill KPIs)', async () => {
+    await open();
+    flushAll();
+    await p.render();
+    expect(p.q('ri-ml-register-needs')!.textContent).toContain('intel.admin');
+    expect(p.el().textContent).toContain('Active policy:');
+    expect(p.el().textContent).toContain('Skill · decision change');
+    // published scorecards show their window and coverage as a percentage
+    expect(p.q('ri-ml-published')!.textContent).toMatch(/coverage \d/);
+    // a family links to its recorded decisions
+    expect(
+      p.q('ri-sc-group-family:compression')!.querySelector('a')!.getAttribute('href'),
+    ).toContain('/research-studio/intelligence/method/decisions?familyKey=');
+  });
+
+  it('intel.admin registers a comparison with the typed word REGISTER — no reason (the body has none); -11 stays in the dialog', async () => {
     await open(['intel.read', 'intel.admin']);
     flushAll();
     await p.render();
@@ -103,19 +118,25 @@ describe('RiMethodPageComponent (RI-11 method learning)', () => {
     (p.q('ri-ml-register') as HTMLButtonElement).click();
     await p.render();
     const doc = p.el().ownerDocument;
-    typeInto(doc.querySelector('[data-testid="rs-reason"]'), 'Retry after the reversion');
+    const confirm = () =>
+      doc.querySelector('[role="dialog"] .dialog-actions .btn-primary') as HTMLButtonElement;
+    expect(doc.querySelector('[data-testid="rs-reason"]')).toBeNull();
+    expect(confirm().disabled).toBe(true);
+    expect(doc.querySelector('[data-testid="ri-ml-confirm"]')!.textContent).not.toContain(
+      'Type REGISTER',
+    );
     typeInto(doc.querySelector('[data-testid="typed-confirm"]'), 'REGISTER');
     await p.render();
-    (doc.querySelector('[data-testid="rs-reason-confirm"]') as HTMLButtonElement).click();
+    confirm().click();
     await p.render();
     const post = p.http.expectOne((r) => r.method === 'POST' && r.url === `${ML}/comparisons`);
     expect(post.request.body).toEqual({ key: 'retry-1', freshEvidenceAfterUtc: null });
     post.flush(refused('Method learning is off (ResearchMethodLearningOptions:Enabled).', '-11'));
     await p.render();
-    expect(doc.querySelector('[data-testid="rs-reason-error"]')!.textContent).toContain(
+    expect(doc.querySelector('[data-testid="ri-ml-error"]')!.textContent).toContain(
       'Method learning is off',
     );
-    (doc.querySelector('[data-testid="rs-reason-confirm"]') as HTMLButtonElement).click();
+    confirm().click();
     await p.render();
     p.http
       .expectOne((r) => r.method === 'POST')

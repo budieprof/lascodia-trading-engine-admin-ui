@@ -122,6 +122,14 @@ describe('RiLedgerWritesComponent (POST registrations, POST exposure — intel.r
     await render();
     q('ri-ledger-exposure-open')!.click();
     await render();
+    // Declaring spends freshness irreversibly: Declare stays disabled until DECLARE is typed, without an error.
+    expect(q('ri-ledger-declare-consequence')!.textContent).toContain('cannot be undone');
+    expect(button('Declare').disabled).toBe(true);
+    button('Declare').click();
+    http.expectNone(`${RI_URL}/exposure`);
+    typeInto(q('typed-confirm'), 'DECLARE');
+    await render();
+    expect(button('Declare').disabled).toBe(false);
     button('Declare').click();
     const req = http.expectOne(`${RI_URL}/exposure`);
     expect(req.request.body).toEqual({
@@ -152,6 +160,8 @@ describe('RiLedgerWritesComponent (POST registrations, POST exposure — intel.r
     typeInto(q('ri-ledger-exp-to'), '2024-01-31');
     await render();
     q('ri-ledger-exposure-open')!.click();
+    await render();
+    typeInto(q('typed-confirm'), 'DECLARE');
     await render();
     button('Declare').click();
     http.expectOne(`${RI_URL}/exposure`).flush(refused('Sent for approval.', '-202-approval'));

@@ -122,6 +122,29 @@ describe('RiFreshnessPageComponent (heatmap, drill, registrations, live)', () =>
     expect(feb.getAttribute('aria-label')).toContain('Spent');
     expect(feb.getAttribute('aria-label')).toContain('studio-holdout:88');
     expect(q('ri-freshness-spent')!.textContent).toContain('studio-holdout:88');
+    // The strip leads with the answer for the window: confirmation per instrument read, spent months counted.
+    expect(q('ri-freshness-kpi-confirm')!.textContent).toContain('0 of 1');
+    // Month headers read short ("Jan", "’24"); the heatmap is a labelled, focusable region.
+    const heat = q('ri-freshness-heatmap')!;
+    expect(heat.getAttribute('role')).toBe('region');
+    expect(heat.getAttribute('tabindex')).toBe('0');
+    expect(heat.querySelector('thead')!.textContent).toContain('Jan');
+    expect(heat.querySelectorAll('thead th')).toHaveLength(4);
+  });
+
+  it('a quiet refresh that fails keeps the window on screen and says it could not refresh', async () => {
+    setup();
+    const [req] = await show('EURUSD');
+    req.flush(ok(riFreshness()));
+    await render();
+    (el.querySelector('app-refresh-button button') as HTMLButtonElement).click();
+    await render();
+    http
+      .expectOne(isFresh('EURUSD'))
+      .flush(refused('Engine busy.', '-500'), { status: 500, statusText: 'Error' });
+    await render();
+    expect(q('ri-freshness-cell-EURUSD|H1|direction:intraday-2024-01')).not.toBeNull();
+    expect(q('ri-stale')!.textContent).toContain('Could not refresh');
   });
 
   it('arrow keys move the roving focus; a cell drills to its exposure rows', async () => {
@@ -157,6 +180,9 @@ describe('RiFreshnessPageComponent (heatmap, drill, registrations, live)', () =>
     );
     await render();
     expect(q('ri-freshness-drill')).not.toBeNull();
+    // The drilled cell's own facts: own + inherited = effective trials, who spent it and when (UTC).
+    expect(q('ri-freshness-drill')!.textContent).toContain('Inherited');
+    expect(q('ri-freshness-drill')!.textContent).toContain('studio-holdout:88');
     expect(q('ri-freshness-exp-502')!.textContent).toContain('Confirmation');
     expect(q('ri-freshness-exp-502')!.textContent).toContain('unregistered');
     expect(q('ri-freshness-exp-501')!.textContent).toContain('mandate #12');

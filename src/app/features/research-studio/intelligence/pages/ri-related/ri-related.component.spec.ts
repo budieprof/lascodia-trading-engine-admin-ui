@@ -72,6 +72,29 @@ describe('RiRelatedPageComponent (GET related)', () => {
     expect(p.q('ri-related-meta')!.textContent).toContain('3 below the relevance floor');
     expect(p.q('ri-related-channels')!.textContent).toContain('Identity (exact keys)');
     expect(p.q('ri-related-none')).toBeNull();
+    // A contradiction names its records by title (with a link) when they are among the results.
+    expect(p.q('ri-related-contradictions')!.textContent).toContain(
+      'T33 gradient boosting on compression features',
+    );
+    // The probe is shown beside the answer; the score is a tabular number.
+    expect(p.q('ri-related-probe')!.textContent).toContain('EURUSD/H1');
+    expect(it1.textContent).toContain('0.3123');
+  });
+
+  it('the idle state explains the channels and offers examples that only fill the form', async () => {
+    await open();
+    await p.render();
+    expect(p.q('rs-panel-empty')!.textContent).toContain('five channels');
+    const example = [...p.el().querySelectorAll('button')].find((b) =>
+      b.textContent!.includes('Try:'),
+    )!;
+    example.click();
+    await p.render();
+    p.http
+      .expectOne((r) => r.url.startsWith(`${RI_URL}/related?q=`))
+      .flush(ok(riRelatedNone()));
+    await p.render();
+    expect(p.q('ri-related-none')).not.toBeNull();
   });
 
   it('"No relevant precedent" is its own answer, never an empty list', async () => {

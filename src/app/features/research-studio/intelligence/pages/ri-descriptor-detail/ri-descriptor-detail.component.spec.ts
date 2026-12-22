@@ -68,6 +68,16 @@ describe('RiDescriptorDetailPageComponent (GET descriptors/{id})', () => {
       '/research-studio/intelligence/related?subjectKind=descriptor&subjectId=31',
     );
     expect(p.q('ri-descriptor-ambiguous')).toBeNull();
+    // The concepts the vocabulary matched, the import candidate and the question are shown and linked.
+    expect(p.q('ri-descriptor-concepts')!.textContent).toContain('entry-selection');
+    const links = [...p.el().querySelectorAll('[data-testid="ri-descriptor-links"] a')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(links).toContain('/research-studio/intelligence/imports?candidate=5');
+    expect(links).toContain('/research-studio/intelligence/questions/41');
+    // Every recorded time is UTC; the unknowns toggle defaults off (unknown facts shown).
+    expect(p.q('ri-descriptor-main')!.textContent).toContain('UTC');
+    expect((p.q('ri-descriptor-hide-unknown') as HTMLInputElement).checked).toBe(false);
   });
 
   it('an Ambiguous descriptor is flagged: no extracted fact is used', async () => {
@@ -78,7 +88,7 @@ describe('RiDescriptorDetailPageComponent (GET descriptors/{id})', () => {
     await p.render();
     expect(p.q('ri-descriptor-ambiguous')!.textContent).toContain('No extracted fact is used');
     expect(p.q('ri-descriptor-ambiguous')!.textContent).toContain('decision.kind disagreed.');
-    expect(p.q('ri-descriptor-status')!.className).toContain('tone-bad');
+    expect(p.q('ri-descriptor-status')!.querySelector('.t-bad')).not.toBeNull();
   });
 
   it('a registration source links to its registration in Freshness', async () => {

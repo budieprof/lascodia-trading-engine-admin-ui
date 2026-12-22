@@ -235,3 +235,19 @@ export function boundaryVerdict(
       return String(b.outcome);
   }
 }
+
+/**
+ * What a boundary check's strategy link may claim. Only a CROSSED handoff created the strategy (as a Paused draft, the
+ * RI-7 rule) — any other boundary / outcome only names it. The check never knows the strategy's CURRENT state: the label
+ * says "created as", never "is".
+ */
+export function boundaryStrategyNote(b: {
+  boundary: string;
+  outcome: string;
+  strategyId: number | null;
+}): string | null {
+  if (b.strategyId == null) return null;
+  return b.boundary === 'Handoff' && b.outcome === 'Crossed'
+    ? 'created as a Paused draft by this handoff'
+    : null;
+}

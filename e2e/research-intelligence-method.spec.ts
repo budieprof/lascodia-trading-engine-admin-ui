@@ -58,17 +58,19 @@ test('the decision population: follow-ups with their Missing reasons; a Missing 
   await expect(page.getByTestId('ri-mdd-pending')).toContainText('horizon not reached');
 });
 
-test('intel.admin registers a comparison with a reason and REGISTER; without intel.admin there is no form', async ({
+test('intel.admin registers a comparison with REGISTER (no reason — the body has none); without intel.admin there is no form', async ({
   page,
 }) => {
   const engine = await mockEngine(page);
   await open(page, '/method');
   await page.getByTestId('ri-ml-key').fill('retry-1');
   await page.getByTestId('ri-ml-register').click();
-  const dialog = page.getByTestId('rs-reason-dialog');
-  await dialog.getByTestId('rs-reason').fill('Retry after the reversion');
+  const dialog = page.getByRole('dialog', { name: 'Register a Director comparison?' });
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expect(dialog.getByTestId('rs-reason')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Register', exact: true })).toBeDisabled();
   await dialog.getByTestId('typed-confirm').fill('REGISTER');
-  await dialog.getByTestId('rs-reason-confirm').click();
+  await dialog.getByRole('button', { name: 'Register', exact: true }).click();
   await expect(page.getByTestId('ri-ml-notice')).toContainText('Comparison #6 registered');
   expect(sent(engine, 'POST', '/method-learning/comparisons')[0].body).toEqual({
     key: 'retry-1',
@@ -89,7 +91,7 @@ test('decision boundary: Stopped names the premise that failed; the inspector li
   const engine = await mockEngine(page);
   await open(page, '/boundary-checks');
   await expect(page.getByTestId('ri-bc-row-71')).toContainText('Stopped at objections');
-  await page.getByTestId('ri-bc-row-71').getByRole('link').click();
+  await page.getByTestId('ri-bc-row-71').getByRole('link').first().click();
   await expect(page.getByTestId('ri-bcd-check-objections')).toContainText(
     'this premise stopped the step',
   );

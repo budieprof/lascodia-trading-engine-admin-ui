@@ -67,7 +67,23 @@ describe('RiDesignPageComponent (RI-9 designs, Critic passes, resolutions, suite
       '/research-studio/intelligence/designs/3',
     );
     expect(p.q('ri-des-design-4')!.textContent).toContain('waiting for fresh data');
-    expect(p.q('ri-des-design-4')!.textContent).toContain('none or hidden');
+    // The list DTO cannot tell "none" from "hidden": it says so instead of guessing.
+    expect(p.q('ri-des-design-4')!.textContent).toContain('open the design');
+    expect(p.q('ri-des-design-3')!.textContent).toContain('UTC');
+    // A pass links its design, finding and run; a resolution links both passes.
+    const pass = p.q('ri-des-pass-51')!;
+    const hrefs = [...pass.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toContain('/research-studio/intelligence/designs/3');
+    expect(hrefs).toContain('/research-studio/intelligence/findings/101');
+    expect(hrefs).toContain('/research-studio/intelligence/agents/78');
+    const res = [...p.q('ri-des-resolution-61')!.querySelectorAll('a')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(res).toContain('/research-studio/intelligence/critic-passes/51');
+    expect(res).toContain('/research-studio/intelligence/critic-passes/52');
+    // States read as words, not enum names.
+    expect(p.q('ri-des-design-3')!.textContent).toContain('Frozen');
+    expect(p.q('ri-des-run-needs')!.textContent).toContain('intel.admin');
     expect(p.q('ri-des-pass-51')!.textContent).toContain('Blind (pass 1)');
     expect(p.q('ri-des-pass-52')!.textContent).toContain('disagrees');
     expect(p.q('ri-des-resolution-61')!.textContent).toContain('recommendation withheld');
@@ -89,6 +105,19 @@ describe('RiDesignPageComponent (RI-9 designs, Critic passes, resolutions, suite
     (p.el().querySelector('form.filters button[type="submit"]') as HTMLButtonElement).click();
     await p.render();
     expect(p.el().textContent).toContain('positive whole number');
+  });
+
+  it('a list filter applies to its own list only and re-reads it at once', async () => {
+    await open();
+    flushAll();
+    await p.render();
+    typeInto(p.q('ri-des-status'), 'Waiting');
+    await p.render();
+    const r = p.http.expectOne(list('designs'));
+    expect(r.request.urlWithParams).toContain('status=Waiting');
+    r.flush(ok(paged([])));
+    p.http.expectNone(list('critic-passes'));
+    await p.render();
   });
 
   it('a refused list is its own state, the others still render', async () => {

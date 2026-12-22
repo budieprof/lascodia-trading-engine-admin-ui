@@ -106,7 +106,9 @@ describe('RiStrategyProvenanceComponent', () => {
     await settle();
     fixture.detectChanges();
     const h = q('ri-provenance-handoff')!;
-    expect(h.textContent).toContain('a1b2c3d4e5f60718293a');
+    // The design hash is shortened (full value in the tooltip); halts, programme and first paper/live are facts now.
+    expect(h.textContent).toContain('a1b2c3…293a');
+    expect(h.querySelector('a[href*="/deployment"]')!.getAttribute('href')).toContain('handoff=');
     expect(h.textContent).toContain('finding #101');
     expect(h.textContent).toContain('binding #4 (ri-eurusd-h1)');
     const acc = q('ri-provenance-accountability')!;
@@ -114,7 +116,9 @@ describe('RiStrategyProvenanceComponent', () => {
     expect(rows.length).toBe(2);
     // Newest first, divergence marked.
     expect(rows[0].textContent).toContain('Diverged');
-    expect(rows[0].querySelector('.bad')).not.toBeNull();
+    expect(rows[0].querySelector('.t-bad')).not.toBeNull();
+    // R multiples carry their unit.
+    expect(rows[0].textContent).toContain(' R');
     http.expectNone(`${RI_URL}/handoffs/list?currentPage=1&itemCountPerPage=200`);
     flushEntries();
   });

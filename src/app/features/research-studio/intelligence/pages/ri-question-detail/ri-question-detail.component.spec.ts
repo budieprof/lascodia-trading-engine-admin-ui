@@ -72,6 +72,29 @@ describe('RiQuestionDetailPageComponent', () => {
     expect(p.el().textContent).toContain('Study #7');
     const key = p.q('ri-question-keys')!.querySelector('a')!;
     expect(key.getAttribute('href')).toContain('q=study:7');
+    // The redesign: stage / status read as words; a trail to the programme; the rail links the decision versions,
+    // boundary checks and dependents of this question; the 50-row cap is said when the engine holds more.
+    expect(p.q('ri-question-status')!.textContent).toContain('Investigating');
+    expect(
+      p.el().querySelector('nav[aria-label="Related records"] a[href="/research-studio/intelligence/programmes/3"]'),
+    ).not.toBeNull();
+    const rail = p.q('ri-question-rail-links')!;
+    const hrefs = [...rail.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toContain('/research-studio/intelligence/decisions/question:41');
+    expect(hrefs).toContain('/research-studio/intelligence/boundary-checks?questionId=41');
+    expect(hrefs).toContain('/research-studio/intelligence/dependencies?kind=Question&id=41');
+    expect(p.q('ri-question-findings')!.textContent).toContain('2 verified · 1 suppressed');
+    expect(p.q('ri-question-findings')!.textContent).toContain('UTC');
+  });
+
+  it('says "n of N" when the engine holds more findings than the 50 it sent', async () => {
+    await open();
+    p.http.expectOne(QUESTION).flush(ok(riQuestion({ findingCount: 64 })));
+    p.http.expectOne(FINDINGS).flush(ok(paged([riFindingSummary()], 64)));
+    p.http.expectOne(INVESTIGATIONS).flush(ok(paged([])));
+    p.http.expectOne(LINKS).flush(ok([]));
+    await p.render();
+    expect(p.q('ri-question-findings-cap')!.textContent).toContain('1 of 64 findings shown');
   });
 
   it('a not-found question is its own state', async () => {
@@ -118,6 +141,8 @@ describe('RiQuestionDetailPageComponent', () => {
     p.http
       .expectOne(QUESTION)
       .flush(ok(riQuestion({ status: 'Closed', closedReason: 'Answered by finding 101' })));
+    // Open investigations stop at their next step: the list is re-read after closing.
+    p.http.expectOne(INVESTIGATIONS).flush(ok(paged([riInvestigation({ stage: 'Stopped' })])));
     await p.render();
     expect(p.q('ri-question-notice')!.textContent).toContain('Question closed.');
     expect(p.q('ri-question-status')!.textContent).toContain('Closed');

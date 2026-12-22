@@ -56,20 +56,65 @@ describe('RiBenchmarkPageComponent (suites, runs, eval cases, POST benchmark/run
     await p.render();
     const suite = p.q('ri-bench-suite-decision-memory')!;
     expect(suite.textContent).toContain('62 (20 held out)');
-    expect(suite.textContent).toContain('12 no-match controls');
-    expect(suite.textContent).toContain('NoMatchControl 12');
+    expect(p.q('ri-bench-controls-decision-memory')!.textContent).toContain('12');
+    // Variants read as words, not enum names.
+    expect(suite.textContent).toContain('No-match control 12');
+    expect(suite.textContent).not.toContain('NoMatchControl 12');
     expect(p.q('ri-bench-sealed')!.textContent).toContain('322 sealed · 0 retired');
     expect(p.q('ri-bench-replenish')).toBeNull();
     const run = p.q('ri-bench-run-4')!;
     expect(run.textContent).toContain('261/289');
     expect(run.textContent).toContain('90.3 %');
-    expect(run.textContent).toContain('met');
+    expect(run.textContent).toContain('Exit criteria met');
+    // The run says which suite it used, its mode in words, tokens and its held-out share.
+    expect(run.textContent).toContain('decision-memory v1');
+    expect(run.textContent).toContain('Offline (recorded)');
+    expect(run.textContent).toContain('86/94');
+    expect(run.textContent).toContain('UTC');
     expect(run.querySelector('a')!.getAttribute('href')).toBe(
       '/research-studio/intelligence/benchmark/runs/4',
     );
     expect(p.q('ri-bench-run-5')!.textContent).toContain('—');
     expect(p.q('ri-bench-evals')!.textContent).toContain('designer.differentiate.01');
     expect(p.q('ri-bench-start')).toBeNull();
+    // Without the key the optional override is named, not silently absent.
+    expect(p.q('ri-bench-start-needs')!.textContent).toContain('intel.admin');
+    // One page shell; the KPI strip reads the latest completed run.
+    expect(p.q('ri-bench-kpi-topfive')!.textContent).toContain('261/289');
+    expect(p.q('ri-bench-trend')).not.toBeNull();
+  });
+
+  it('a missing top-five rate is shown as missing, never 0.0 %', async () => {
+    await open();
+    const base = riBenchRun();
+    flushAll(
+      ok(
+        paged([
+          riBenchRun({ id: 6, metrics: { ...base.metrics, topFiveRate: undefined } }),
+          riBenchRun({ id: 4 }),
+        ]),
+      ),
+    );
+    await p.render();
+    expect(p.q('ri-bench-rate-6')!.textContent).toContain('rate not recorded');
+    expect(p.q('ri-bench-rate-6')!.textContent).not.toContain('0.0 %');
+    expect(p.q('ri-bench-rate-4')!.textContent).toContain('90.3 %');
+  });
+
+  it('one Refresh re-reads every list; a failed quiet refresh keeps the rows and says so', async () => {
+    await open();
+    flushAll();
+    await p.render();
+    const refresh = [...p.el().querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Refresh'),
+    )!;
+    refresh.click();
+    p.http.expectOne(SUITES).flush(ok([riSuite()]));
+    p.http.expectOne(RUNS()).flush(refused('The engine is busy.', '-11'));
+    p.http.expectOne(EVALS).flush(ok([riEvalCase()]));
+    await p.render();
+    expect(p.q('ri-bench-run-4')).not.toBeNull();
+    expect(p.q('ri-stale')!.textContent).toContain('The engine is busy.');
   });
 
   it('a suite below its sealed minimum says it needs replenishing; paging', async () => {
@@ -110,6 +155,9 @@ describe('RiBenchmarkPageComponent (suites, runs, eval cases, POST benchmark/run
     p.http.expectOne(RUNS()).flush(ok(paged([riBenchRun({ id: 9, status: 'Running' })])));
     await p.render();
     expect(p.q('ri-benchmark-notice')!.textContent).toContain('#9 queued');
+    expect(p.q('ri-benchmark-notice-link')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/benchmark/runs/9',
+    );
   });
 
   it('intel.admin: a real-model run needs a mandate and the typed word SPEND; the engine’s refusal stays in the dialog', async () => {

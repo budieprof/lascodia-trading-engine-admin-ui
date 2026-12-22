@@ -78,7 +78,14 @@ let nextId = 0;
             <p class="refusal" role="alert" data-testid="rs-reason-error">{{ error() }}</p>
           }
           <div class="actions">
-            <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="cancel()">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              [disabled]="busy()"
+              [attr.data-autofocus]="focusCancel() ? '' : null"
+              (click)="cancel()"
+              data-testid="rs-reason-cancel"
+            >
               Cancel
             </button>
             <button
@@ -227,6 +234,13 @@ export class ReasonDialogComponent {
   readonly max = input(REASON_MAX);
   /** Problems with the caller's own fields; any keeps the confirm button disabled. */
   readonly problems = input<readonly string[]>([]);
+  /**
+   * Opt-in: keeps the confirm button disabled WITHOUT printing a problem — for a typed word that is not typed yet (its
+   * problem is shown only once something wrong is typed, never as an error on opening). Default false: unchanged.
+   */
+  readonly blocked = input(false);
+  /** Opt-in: initial focus on Cancel (the SAFE button) for a consequential action. Default false: unchanged. */
+  readonly focusCancel = input(false);
   /** A call is in flight. */
   readonly busy = input(false);
   /** The engine's refusal of the last attempt. */
@@ -245,7 +259,7 @@ export class ReasonDialogComponent {
   readonly touched = signal(false);
   readonly reasonError = computed(() => reasonProblem(this.reason(), this.min(), this.max()));
   readonly canConfirm = computed(
-    () => !this.busy() && !this.reasonError() && this.problems().length === 0,
+    () => !this.busy() && !this.reasonError() && this.problems().length === 0 && !this.blocked(),
   );
 
   constructor() {

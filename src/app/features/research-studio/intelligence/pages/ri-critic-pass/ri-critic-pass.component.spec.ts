@@ -67,6 +67,26 @@ describe('RiCriticPassPageComponent (blind reconstruction before the challenge)'
     expect(q('ri-pass-hidden-51')!.textContent).toContain('recommendation');
     expect(q('ri-pass-objections-52')!.textContent).toContain('Re-run with 3 more folds');
     expect(q('ri-pass-challenge-52')!.textContent).toContain('no');
+    // The page leads with the record: title, status in words, a KPI strip of the objections, UTC times.
+    expect(el.querySelector('h2')!.textContent).toContain('Pass 2 — challenge');
+    expect(q('ri-cp-summary')!.textContent).toContain('Different model');
+    expect(q('ri-cp-summary')!.textContent).toContain('UTC');
+    expect(q('ri-pass-objections-52')!.textContent).toContain('blocking');
+    const rail = [...q('ri-cp-links')!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(rail).toContain('/research-studio/intelligence/critic-passes/51');
+    expect(rail).toContain('/research-studio/intelligence/design?investigationId=21');
+  });
+
+  it('a failed blind lookup is its own state, never "none recorded"', async () => {
+    setup('52');
+    http.expectOne(`${RI_URL}/critic-passes/52`).flush(ok(riChallengePass()));
+    await render();
+    http
+      .expectOne((r) => r.urlWithParams.startsWith(`${RI_URL}/critic-passes/list?`))
+      .flush(refused('The engine is busy.', '-11'));
+    await render();
+    expect(q('ri-cp-no-blind')).toBeNull();
+    expect(q('ri-cp-blind-error')!.textContent).toContain('The engine is busy.');
   });
 
   it('a challenge without a recorded blind pass says so', async () => {
@@ -90,6 +110,6 @@ describe('RiCriticPassPageComponent (blind reconstruction before the challenge)'
     setup('99');
     http.expectOne(`${RI_URL}/critic-passes/99`).flush(refused('Critic pass not found', '-14'));
     await render();
-    expect(q('rs-panel-notFound')).not.toBeNull();
+    expect(q('rs-panel-notFound')!.textContent).toContain('Hidden from you or does not exist');
   });
 });

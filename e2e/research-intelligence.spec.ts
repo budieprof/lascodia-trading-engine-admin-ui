@@ -158,6 +158,9 @@ test('agent activity: runs → steps → actions; untrusted text is marked; a ru
   await expect(page.getByTestId('ri-agents-actions')).toContainText(/spent history/i);
   await page.getByTestId('ri-agents-runs').getByRole('link', { name: /77/ }).first().click();
   await expect(page).toHaveURL(/\/intelligence\/agents\/77$/);
+  // The run reads its level in words and its related records as links (redesign: page shell + rail).
+  await expect(page.getByTestId('ri-agent-run-facts')).toContainText('L2 — development runs');
+  await expect(page.getByTestId('ri-agent-run-links')).toContainText('#12');
   await page.getByTestId('ri-agent-run-step-toggle-1').click();
   const step = page.locator('#ri-step-body-901');
   await expect(step.getByTestId('ri-untrusted').first()).toContainText(
@@ -299,6 +302,10 @@ test('research performance; autonomous deployment: caps, confirmations, handoffs
   await expect(page.getByTestId('ri-deploy-conf-5')).toContainText('candidate/trees');
   await page.getByTestId('ri-deploy-acc-toggle-7').click();
   await expect(page.getByTestId('ri-deploy-acc-7')).toContainText('Diverged');
+  // The handoff's provenance links its registration in Freshness and its binding in Studio.
+  await expect(
+    page.getByTestId('ri-deploy-handoff-detail').locator('a[href*="freshness?registration="]'),
+  ).toHaveCount(1);
   await page.getByTestId('ri-deploy-halt-7').click();
   const dialog = page.getByTestId('rs-reason-dialog');
   await dialog.getByTestId('rs-reason').fill('Diverging from its prediction');
@@ -345,7 +352,12 @@ test('admin: pausing the organisation needs a reason and PAUSE; a tool is switch
     },
   });
   await open(page, '/admin');
+  // The effective state leads the page; nothing is required of the observer.
+  await expect(page.getByTestId('ri-admin-effective')).toContainText('Running');
   await page.getByTestId('ri-admin-tenant-toggle').click();
+  // Focus starts on Cancel and no problem is printed before the word is typed.
+  await expect(page.getByTestId('rs-reason-cancel')).toBeFocused();
+  await expect(page.getByTestId('rs-reason-dialog')).not.toContainText('Type PAUSE to confirm');
   await confirmWithReason(page, 'Incident drill', 'PAUSE');
   await expect.poll(() => sent(engine, 'POST', '/admin/pause').length).toBe(1);
   expect(sent(engine, 'POST', '/admin/pause')[0].body).toEqual({
@@ -699,9 +711,14 @@ test('optional ledger and memory writes close the route gaps: register a trial p
   await page.getByTestId('ri-ledger-exp-from').fill('2024-01-01');
   await page.getByTestId('ri-ledger-exp-to').fill('2024-01-31');
   await page.getByTestId('ri-ledger-exposure-open').click();
+  // Declaring spends freshness for good: the typed word DECLARE is required (Cancel holds focus).
+  await expect(page.getByRole('button', { name: 'Declare', exact: true })).toBeDisabled();
+  await page.getByTestId('typed-confirm').fill('DECLARE');
   await page.getByRole('button', { name: 'Declare', exact: true }).click();
   await expect(page.getByTestId('ri-ledger-result')).toContainText('UNREGISTERED');
   await open(page, '/findings');
+  // Recording a question is optional: it lives in a drawer opened from the page header.
+  await page.getByTestId('ri-findings-record-open').click();
   await page.getByTestId('ri-qform-title').fill('Does compression add skill beyond momentum?');
   await page.getByTestId('ri-qform-decision').fill('Keep compression features or not');
   await page.getByTestId('ri-qform-open').click();

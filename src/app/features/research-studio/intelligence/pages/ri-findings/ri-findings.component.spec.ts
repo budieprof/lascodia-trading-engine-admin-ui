@@ -18,6 +18,13 @@ import { routedPage, type RoutedPage } from '../../testing/ri-fixtures-f4';
 
 const NOT_FOUND = { status: 404, statusText: 'Not Found' } as const;
 
+/** The kit pager's button by its visible word. */
+function pagerButton(root: HTMLElement | null, word: 'Next' | 'Previous'): HTMLButtonElement {
+  return [...root!.querySelectorAll('button')].find(
+    (b) => b.textContent!.trim() === word,
+  ) as HTMLButtonElement;
+}
+
 const FINDINGS = `${RI_URL}/findings/list?currentOnly=true&currentPage=1&itemCountPerPage=20`;
 const QUESTIONS = `${RI_URL}/questions/list?currentPage=1&itemCountPerPage=20`;
 
@@ -44,8 +51,18 @@ describe('RiFindingsPageComponent (research memory)', () => {
     expect(row.textContent).toContain('2 verified');
     expect(row.textContent).toContain('1 suppressed');
     expect(p.el().textContent).toContain('Page 1 of 3');
+    expect(p.q('ri-findings-pager')!.textContent).toContain('Showing 1–1 of 41');
+    // A finding names its question as a link (hidden on the list before the redesign).
+    expect(
+      p.q('ri-findings-question-101')!.getAttribute('href') ??
+        p.q('ri-findings-question-101')!.querySelector('a')?.getAttribute('href'),
+    ).toBe('/research-studio/intelligence/questions/41');
+    expect(row.textContent).toContain('UTC');
+    const qrow = p.q('ri-findings-qrow-41')!;
+    expect(qrow.textContent).toContain('Investigating');
+    expect(qrow.textContent).toContain('study:7');
     expect(p.q('ri-findings-questions')!.textContent).toContain('Does compression add to momentum');
-    (p.q('ri-findings-next') as HTMLButtonElement).click();
+    pagerButton(p.q('ri-findings-pager'), 'Next').click();
     await p.render();
     p.http
       .expectOne(`${RI_URL}/findings/list?currentOnly=true&currentPage=2&itemCountPerPage=20`)
@@ -100,16 +117,22 @@ describe('RiFindingsPageComponent (research memory)', () => {
     const results = p.q('ri-findings-results')!;
     expect(results.textContent).toContain('study:7');
     expect(p.q('ri-findings-note')!.textContent).toContain('Identity and full-text');
-    const items = [...results.querySelectorAll('li')];
+    const items = [...results.querySelectorAll('tbody tr')];
     expect(items[0].getAttribute('data-testid')).toBe('ri-findings-hit-finding-102');
     expect(items[0].textContent).toContain('Contradicts — always shown');
     expect(items).toHaveLength(3);
+    // The hit's question is a link; the rank and the semantic-matching flag are said.
+    expect(results.textContent).toMatch(/semantic matching (not )?used/);
   });
 
   it('asking a question is confirmed first and shows the trigger; without intel.review it is not offered', async () => {
     await open('/ri/findings', ['intel.read', 'intel.review']);
     p.http.expectOne(FINDINGS).flush(ok(paged([])));
     p.http.expectOne(QUESTIONS).flush(ok(paged([])));
+    await p.render();
+    // The optional write lives in a drawer, opened from the header.
+    expect(p.q('ri-findings-ask-q')).toBeNull();
+    p.q('ri-findings-ask-open')!.click();
     await p.render();
     typeInto(p.q('ri-findings-ask-q'), 'Is the London session edge real?');
     await p.render();
@@ -146,6 +169,7 @@ describe('RiFindingsPageComponent (research memory)', () => {
     p.http.expectOne(QUESTIONS).flush(ok(paged([])));
     await p.render();
     expect(p.q('ri-findings-ask')).toBeNull();
+    expect((p.q('ri-findings-ask-open') as HTMLButtonElement).disabled).toBe(true);
     expect(p.el().textContent).toContain('Asking needs');
   });
 
@@ -153,6 +177,8 @@ describe('RiFindingsPageComponent (research memory)', () => {
     await open('/ri/findings', ['intel.read', 'intel.review']);
     p.http.expectOne(FINDINGS).flush(ok(paged([])));
     p.http.expectOne(QUESTIONS).flush(ok(paged([])));
+    await p.render();
+    p.q('ri-findings-ask-open')!.click();
     await p.render();
     typeInto(p.q('ri-findings-ask-q'), 'Why?');
     await p.render();
@@ -164,6 +190,28 @@ describe('RiFindingsPageComponent (research memory)', () => {
     await p.render();
     expect(p.q('ri-pending')).toBeNull();
     expect(p.q('ri-findings-notice')).not.toBeNull();
+  });
+
+  it('filters and pages are read from the URL; a quiet refresh failure keeps the rows', async () => {
+    await open('/ri/findings?state=Invalidated&flagged=true&page=2&qstatus=Open');
+    p.http
+      .expectOne(
+        `${RI_URL}/findings/list?evidenceState=Invalidated&currentOnly=true&flagged=true&currentPage=2&itemCountPerPage=20`,
+      )
+      .flush(ok(paged([riFindingSummary()], 41, 2)));
+    p.http
+      .expectOne(`${RI_URL}/questions/list?status=Open&currentPage=1&itemCountPerPage=20`)
+      .flush(ok(paged([riQuestionSummary()])));
+    await p.render();
+    expect((p.q('ri-findings-state') as HTMLSelectElement).value).toBe('Invalidated');
+    (p.el().querySelector('app-refresh-button button') as HTMLButtonElement).click();
+    p.http
+      .expectOne((r) => r.url.includes('/findings/list'))
+      .flush(refused('Engine busy.', '-500'), { status: 500, statusText: 'Error' });
+    p.http.expectOne((r) => r.url.includes('/questions/list')).flush(ok(paged([riQuestionSummary()])));
+    await p.render();
+    expect(p.q('ri-findings-row-101')).not.toBeNull();
+    expect(p.q('ri-stale')!.textContent).toContain('Could not refresh');
   });
 
   it('LEAK CHECK: sealed findings, questions and search hits are marked for intel.admin and never rendered otherwise', async () => {
