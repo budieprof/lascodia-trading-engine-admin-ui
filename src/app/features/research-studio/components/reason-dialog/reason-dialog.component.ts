@@ -11,6 +11,7 @@ import {
 import { FormsModule } from '@angular/forms';
 
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
+import { TypedConfirmComponent, typedMatches } from '@shared/components/typed-confirm/typed-confirm.component';
 import { REASON_MAX, REASON_MIN, reasonProblem } from '../../model/panel-state';
 
 let nextId = 0;
@@ -22,12 +23,18 @@ let nextId = 0;
  * from one click: the confirm button stays disabled until the reason (and the caller's `problems`) are fine, focus
  * starts on the first field (there is no Enter-to-submit), Escape / the backdrop / Cancel close it unless a call is in
  * flight, and focus returns to the trigger (`appModalA11y`).
+ *
+ * Research UI kit §10 (console redesign 2026-12-22), all opt-in so RI / PI dialogs are unchanged:
+ * - `word`: a typed confirmation word for an irreversible or live-affecting change (`ROLLBACK`, `PAUSE`, `REVOKE` …).
+ *   Confirm stays disabled until it matches; no error is printed before anything is typed.
+ * - `initialFocus="cancel"`: focus starts on Cancel (the safe button) instead of the reason field.
+ * - `width="wide"`: 760 px, for a dialog that shows a record (the qualify preview) so its action stays visible.
  */
 @Component({
   selector: 'app-rs-reason-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ModalA11yDirective],
+  imports: [FormsModule, ModalA11yDirective, TypedConfirmComponent],
   template: `
     @if (open()) {
       <div class="overlay" role="presentation" (click)="cancel()">
@@ -43,6 +50,7 @@ let nextId = 0;
           (click)="$event.stopPropagation()"
           (keydown)="$event.stopPropagation()"
           data-testid="rs-reason-dialog"
+          [class.wide]="width() === 'wide'"
         >
           <h2 class="title" [id]="titleId">{{ title() }}</h2>
           <div class="body" [id]="bodyId">
@@ -77,8 +85,19 @@ let nextId = 0;
           @if (error()) {
             <p class="refusal" role="alert" data-testid="rs-reason-error">{{ error() }}</p>
           }
+          @if (word()) {
+            <div class="word" data-testid="rs-reason-word">
+              <app-typed-confirm [word]="word()!" [(typed)]="typed" />
+            </div>
+          }
           <div class="actions">
-            <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="cancel()">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              [disabled]="busy()"
+              [attr.data-autofocus]="initialFocus() === 'cancel' ? '' : null"
+              (click)="cancel()"
+            >
               Cancel
             </button>
             <button
@@ -121,6 +140,12 @@ let nextId = 0;
         display: flex;
         flex-direction: column;
         gap: var(--space-3);
+      }
+      .dialog.wide {
+        width: min(100%, 760px);
+      }
+      .word {
+        padding-top: 2px;
       }
       .title {
         margin: 0;
@@ -211,7 +236,7 @@ let nextId = 0;
       }
       .btn-danger {
         background: var(--loss);
-        color: #fff;
+        color: var(--loss-contrast, #fff);
       }
     `,
   ],
@@ -231,6 +256,11 @@ export class ReasonDialogComponent {
   readonly busy = input(false);
   /** The engine's refusal of the last attempt. */
   readonly error = input<string | null>(null);
+  /** A typed confirmation word (null = none). */
+  readonly word = input<string | null>(null);
+  /** Where focus starts: the reason field (default) or Cancel, the safe button. */
+  readonly initialFocus = input<'reason' | 'cancel'>('reason');
+  readonly width = input<'normal' | 'wide'>('normal');
 
   /** The reason as entered. */
   readonly confirmed = output<string>();
@@ -243,9 +273,14 @@ export class ReasonDialogComponent {
 
   readonly reason = signal('');
   readonly touched = signal(false);
+  readonly typed = signal('');
+  readonly wordOk = computed(() => {
+    const w = this.word();
+    return !w || typedMatches(this.typed(), w);
+  });
   readonly reasonError = computed(() => reasonProblem(this.reason(), this.min(), this.max()));
   readonly canConfirm = computed(
-    () => !this.busy() && !this.reasonError() && this.problems().length === 0,
+    () => !this.busy() && !this.reasonError() && this.problems().length === 0 && this.wordOk(),
   );
 
   constructor() {
@@ -255,6 +290,7 @@ export class ReasonDialogComponent {
         untracked(() => {
           this.reason.set('');
           this.touched.set(false);
+          this.typed.set('');
         });
     });
   }

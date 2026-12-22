@@ -151,6 +151,12 @@ describe('BindingDetailComponent (W6)', () => {
     await fixture.whenStable();
     fixture.detectChanges();
   }
+  async function typeWord(word: string): Promise<void> {
+    const w = q('typed-confirm') as HTMLInputElement;
+    w.value = word;
+    w.dispatchEvent(new Event('input'));
+    await render();
+  }
   function flushAll(b: ResearchBinding = BINDING): void {
     req('/bindings/61').flush(ok(b));
     req('/bindings/61/inspector').flush(ok(INSPECTOR));
@@ -204,6 +210,10 @@ describe('BindingDetailComponent (W6)', () => {
     reason.value = 'Incident 42: bad feed';
     reason.dispatchEvent(new Event('input'));
     await render();
+    // Rolling back LIVE also needs the typed word (no error is shown before anything is typed).
+    expect(confirm.disabled).toBe(true);
+    expect(q('rs-rollback-plan')!.textContent).toContain('Every live strategy');
+    await typeWord('ROLLBACK');
     expect(confirm.disabled).toBe(false);
     confirm.click();
     await render();
@@ -236,6 +246,7 @@ describe('BindingDetailComponent (W6)', () => {
     reason.value = 'Incident 42: bad feed';
     reason.dispatchEvent(new Event('input'));
     await render();
+    await typeWord('ROLLBACK');
     q('rs-reason-confirm')!.click();
     req('/bindings/61/rollback', 'POST').flush(
       fail('The active release is quarantined; roll back through the runbook.', '-11'),
@@ -250,6 +261,95 @@ describe('BindingDetailComponent (W6)', () => {
     await render();
     expect(q('rs-rollback-live')).toBeNull();
     expect(q('rs-rollback-paper')).toBeNull();
+    // Not silently removed: a disabled button names the permission.
+    expect((q('rs-rollback-live-locked') as HTMLButtonElement).disabled).toBe(true);
+    expect(el.textContent).toContain('studio.release');
+    expect(q('rs-qualify-locked')).not.toBeNull();
+  });
+
+  it('leads with what each phase serves, and keeps the history as a timeline with a table view', async () => {
+    setup();
+    flushAll();
+    await render();
+    expect(q('rs-binding-phase-Live')!.textContent).toContain('Active rev 1');
+    expect(q('rs-binding-phase-Live')!.textContent).toContain('since 10 Dec 2026, 00:00 UTC');
+    // Required with nothing on Paper: said, not blank.
+    expect(q('rs-binding-phase-Paper')!.textContent).toContain('Nothing effective');
+    expect(q('rs-binding-phase-Paper')!.textContent).toContain('Required reads abstain');
+    expect(q('rs-binding-history-9')!.textContent).toContain('Live rev 1 · #9');
+    expect(q('rs-binding-revisions-Live')).toBeNull();
+    q('rs-binding-history-table')!.click();
+    await render();
+    expect(q('rs-binding-revisions-Live')!.textContent).toContain('rev 1 · #9');
+    expect(q('rs-binding-revisions-Live')!.textContent).toContain('UTC');
+  });
+
+  it('a decision row opens its score record in one fact grid, with the strategy linked', async () => {
+    setup();
+    req('/bindings/61').flush(ok(BINDING));
+    req('/bindings/61/inspector').flush(ok(INSPECTOR));
+    req('/bindings/61/decisions').flush(
+      ok([
+        {
+          id: 1,
+          strategyId: 42,
+          alias: 'eurusd-trend',
+          mode: 'Live',
+          decisionTimeUtc: '2026-12-16T10:00:00Z',
+          bindingRevisionId: 9,
+          releaseId: 80,
+          calibrated: 0.65,
+          raw: 0.63,
+          missingReason: null,
+          required: true,
+          entriesAttempted: 1,
+          entriesRefused: 0,
+          refusalReason: null,
+          recordedAtUtc: '2026-12-16T10:00:01Z',
+          score: {
+            tenantId: 1,
+            releaseId: 80,
+            decisionTimeUtc: '2026-12-16T10:00:00Z',
+            computedAtUtc: '2026-12-16T10:00:00Z',
+            raw: 0.63,
+            calibrated: 0.65,
+            abstainReason: null,
+            source: 'live',
+            phase: 'Live',
+            feedKey: 'EURUSD:H1',
+            featureManifestDigest: 'f'.repeat(64),
+            modelDigest: 'm'.repeat(64),
+            calibratorDigest: 'c'.repeat(64),
+            trainingRef: 'trial/501',
+            trainingCutoffUtc: '2026-12-01T00:00:00Z',
+            labelCutoffUtc: '2026-12-01T00:00:00Z',
+            featureAvailableAtUtc: '2026-12-16T10:00:00Z',
+            featuresAvailable: 12,
+            scoreAvailableAtUtc: '2026-12-16T10:00:00Z',
+            inferenceMilliseconds: 1.2,
+            inferenceDelayMilliseconds: 3,
+            expiresAtUtc: null,
+            qualityFlags: [],
+            label: null,
+            netR: null,
+          },
+        },
+      ]),
+    );
+    await render();
+    const table = q('rs-binding-decisions')!;
+    expect(table.textContent).toContain('Live rev 1 · #9');
+    expect(table.querySelector('a[href="/strategies/42"]')).not.toBeNull();
+    expect(q('rs-score-record')).toBeNull();
+    (
+      [...table.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Record',
+      ) as HTMLButtonElement
+    ).click();
+    await render();
+    expect(q('rs-score-record')!.textContent).toContain('EURUSD:H1');
+    expect(q('rs-score-record')!.textContent).toContain('12 finite');
+    expect(q('rs-binding-decisions-pager')!.textContent).toContain('1–1');
   });
 
   it('a staged revision shows what the switch waits for; a realtime push for THIS binding tickles a catch-up read', async () => {

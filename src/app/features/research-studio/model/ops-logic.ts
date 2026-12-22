@@ -11,9 +11,10 @@ import {
   type SnapshotQuarantineCause,
   type StudioCapability,
   type StudioOperations,
+  type StudioOperationsState,
   type UsabilityTaskReport,
 } from '../types/ops.types';
-import { formatUtc } from './studio-format';
+import { engineUtcMs, formatUtc } from './studio-format';
 
 /** Plan §12 causes of a dataset-snapshot quarantine, in words (ops page and the run dataset's "declare a data problem"). */
 export const QUARANTINE_CAUSE_TEXT: Record<SnapshotQuarantineCause, string> = {
@@ -193,4 +194,214 @@ export function taskTone(
   if (t.status === 'completed') return t.withinTarget ? 'ok' : 'warn';
   if (t.status === 'abandoned') return 'bad';
   return 'open';
+}
+
+// ── Console redesign (research UI kit, 2026-12-22) ───────────────────────────
+
+/** The headline as a short chip label (the full sentence stays the chip's hint). */
+export function opsHeadlineLabel(o: StudioOperations): string {
+  const st = o.state;
+  if (st.admissionsPaused && st.batchPaused) return 'Admissions and batch paused';
+  if (st.admissionsPaused) return 'Admissions paused';
+  if (st.batchPaused) return 'Batch work paused';
+  if (st.disabledCapabilities.length || st.notebookAdmissionDisabled) return 'Partly disabled';
+  return 'All open';
+}
+
+/** A switch change the operator asked for (the page's pending dialog). */
+export type OpsChange =
+  | { kind: 'admissions'; admissionsPaused: boolean; batchPaused: boolean }
+  | { kind: 'capability'; capability: StudioCapability; disabled: boolean }
+  | { kind: 'notebooks'; admissionDisabled: boolean; revokeActive: boolean }
+  | { kind: 'quarantine'; snapshotId: number; cause: SnapshotQuarantineCause };
+
+/** The words a platform-wide pause asks to be typed (kit §10; as RI / PI kill switches). */
+export const OPS_PAUSE_WORD = 'PAUSE';
+/** The words "stop every notebook session and revoke its credential now" asks to be typed. */
+export const OPS_REVOKE_WORD = 'REVOKE';
+
+export interface OpsDialog {
+  /** The ACTION as a question ("Pause run admissions for every organisation?"), never a state string. */
+  title: string;
+  message: string;
+  /** The action on the confirm button ("Pause admissions"), never "Apply". */
+  confirm: string;
+  /** Stopping / narrowing is danger; reopening / resuming / enabling is primary. */
+  tone: 'primary' | 'danger';
+  /** A typed word, or null. */
+  word: string | null;
+}
+
+/**
+ * What the confirm dialog says for a change, given the switches now. Tone follows DIRECTION: anything that stops or
+ * disables is danger (a platform-wide pause also takes the typed `PAUSE`, revoking every notebook `REVOKE`); reopening,
+ * resuming and enabling are primary and take the reason only.
+ */
+export function opsDialog(p: OpsChange, now: StudioOperationsState | null | undefined): OpsDialog {
+  switch (p.kind) {
+    case 'admissions': {
+      const pauseA = p.admissionsPaused && !now?.admissionsPaused;
+      const pauseB = p.batchPaused && !now?.batchPaused;
+      const reopenA = !p.admissionsPaused && !!now?.admissionsPaused;
+      const resumeB = !p.batchPaused && !!now?.batchPaused;
+      const drain =
+        'Applies to every organisation at once. Running work drains, committed work is kept and serving (scores, bindings) continues.';
+      if (pauseA && pauseB)
+        return {
+          title: 'Pause run admissions and batch work for every organisation?',
+          message: `New run requests are deferred (retryable, with an id) and nothing new is claimed or built. ${drain}`,
+          confirm: 'Pause both',
+          tone: 'danger',
+          word: OPS_PAUSE_WORD,
+        };
+      if (pauseA)
+        return {
+          title: 'Pause run admissions for every organisation?',
+          message: `New run requests are deferred (retryable, with an id); the same request queues once admissions reopen. ${drain}`,
+          confirm: 'Pause admissions',
+          tone: 'danger',
+          word: OPS_PAUSE_WORD,
+        };
+      if (pauseB)
+        return {
+          title: 'Pause batch work for every organisation?',
+          message: `Queued runs stay queued and no release is built until batch work resumes. ${drain}`,
+          confirm: 'Pause batch work',
+          tone: 'danger',
+          word: OPS_PAUSE_WORD,
+        };
+      if (reopenA && resumeB)
+        return {
+          title: 'Reopen run admissions and resume batch work for every organisation?',
+          message: 'Run requests are admitted again and queued runs are claimed again.',
+          confirm: 'Reopen and resume',
+          tone: 'primary',
+          word: null,
+        };
+      if (reopenA)
+        return {
+          title: 'Reopen run admissions for every organisation?',
+          message: 'Run requests are admitted again; deferred requests queue when they are retried.',
+          confirm: 'Reopen admissions',
+          tone: 'primary',
+          word: null,
+        };
+      return {
+        title: 'Resume batch work for every organisation?',
+        message: 'Queued runs are claimed again and release builds continue.',
+        confirm: 'Resume batch work',
+        tone: 'primary',
+        word: null,
+      };
+    }
+    case 'capability': {
+      const name = capabilityLabel(p.capability);
+      return p.disabled
+        ? {
+            title: `Disable ${name} for every organisation?`,
+            message: `Writes of “${p.capability}” will answer 503 (“disabled by a platform operator”) for everyone: ${CAPABILITY_EFFECT[p.capability]} Reads keep working.`,
+            confirm: `Disable ${name}`,
+            tone: 'danger',
+            word: null,
+          }
+        : {
+            title: `Enable ${name} for every organisation?`,
+            message: `Writes of “${p.capability}” are accepted again.`,
+            confirm: `Enable ${name}`,
+            tone: 'primary',
+            word: null,
+          };
+    }
+    case 'notebooks':
+      if (p.revokeActive)
+        return {
+          title: 'Stop every active notebook session and revoke its credential, in every organisation?',
+          message:
+            'New notebook requests are refused, every active session is stopped and its kernel token revoked NOW, in every organisation. Each organisation’s history records it. Sessions cannot be resumed; people start new ones once admission is re-enabled.',
+          confirm: 'Revoke now',
+          tone: 'danger',
+          word: OPS_REVOKE_WORD,
+        };
+      return p.admissionDisabled
+        ? {
+            title: 'Disable notebook admission for every organisation?',
+            message:
+              'New notebook requests and launcher claims are refused; running sessions continue until they end.',
+            confirm: 'Disable admission',
+            tone: 'danger',
+            word: null,
+          }
+        : {
+            title: 'Re-enable notebook admission for every organisation?',
+            message: 'Notebook requests are admitted again.',
+            confirm: 'Re-enable admission',
+            tone: 'primary',
+            word: null,
+          };
+    case 'quarantine':
+      return {
+        title: `Quarantine dataset snapshot #${p.snapshotId} in this organisation?`,
+        message: `${QUARANTINE_CAUSE_TEXT[p.cause]}. Every run, trial, release, active binding revision and spent holdout derived from this content is recorded and blocked from reuse, release and qualification until it is reviewed (cleared or confirmed) in Research governance. Reports stay readable.`,
+        confirm: 'Quarantine',
+        tone: 'danger',
+        word: null,
+      };
+  }
+}
+
+/** "What this means" (≤ 3, most consequential first), read only from the operations state on screen. */
+export function opsHints(o: StudioOperations): string[] {
+  const st = o.state;
+  const out: string[] = [];
+  if (st.admissionsPaused)
+    out.push('Run requests are deferred with a retryable id; nothing is lost, they queue once admissions reopen.');
+  if (st.batchPaused && o.queuedRuns > 0)
+    out.push(`${o.queuedRuns} queued run(s) wait: batch work is paused, so nothing new is claimed.`);
+  else if (o.queuedRuns > 0 && o.studioSlotLimitNow === 0)
+    out.push(`${o.queuedRuns} queued run(s) wait: platform training holds every compute slot right now.`);
+  if (o.activeQuarantines > 0)
+    out.push(`${o.activeQuarantines} active quarantine(s) block reuse and release of what they reached; review them in Research governance.`);
+  if (!out.length) out.push('Everything is admitted and running; reads are never blocked by these switches.');
+  return out.slice(0, 3);
+}
+
+/**
+ * A task's elapsed time WITHOUT its target (the report shows the target in its own column). Same rules as
+ * `elapsedText`: an untimed abandoned task says so, never 0; the engine's "until" is kept.
+ */
+export function elapsedOnlyText(
+  t: Pick<UsabilityTaskReport, 'elapsedSeconds'> &
+    Partial<
+      Pick<UsabilityTaskReport, 'status' | 'startedAtUtc' | 'abandonedAtUtc' | 'elapsedUntil'>
+    >,
+): string {
+  if (t.elapsedSeconds == null) {
+    if (t.status === 'abandoned')
+      return `not timed — abandoned${t.startedAtUtc ? ` (started ${formatUtc(t.startedAtUtc, 'HH:mm:ss')})` : ''}; the engine records no abandon time`;
+    if (t.status === 'open') return 'in progress';
+    return '—';
+  }
+  const total = Math.max(0, Math.round(t.elapsedSeconds));
+  const text = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  const until =
+    t.elapsedUntil === 'abandoned'
+      ? ` until abandoned${t.abandonedAtUtc ? ` at ${formatUtc(t.abandonedAtUtc, 'HH:mm:ss')}` : ''}`
+      : t.elapsedUntil === 'sessionEnded'
+        ? ' until the session ended (never completed)'
+        : '';
+  return total === 0
+    ? `${text}${until} (end recorded at or before the start mark)`
+    : `${text}${until}`;
+}
+
+/** A listed session's duration (start → end), or "open" while it runs; unknown when the times do not parse. */
+export function sessionDurationText(
+  startedAtUtc: string | null | undefined,
+  endedAtUtc: string | null | undefined,
+): string {
+  if (!endedAtUtc) return 'still open';
+  const a = engineUtcMs(startedAtUtc);
+  const b = engineUtcMs(endedAtUtc);
+  if (a === null || b === null) return 'unknown';
+  return sessionTotalText(Math.max(0, (b - a) / 1000));
 }

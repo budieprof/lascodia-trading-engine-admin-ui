@@ -256,3 +256,16 @@ export function eventBody(d: ReopenEventDraft): PostReopenEvent {
     detail: opt(d.detail),
   };
 }
+
+/**
+ * A link's state beside its id (engine 5381633de): the engine's `linked | withheld | none` when sent; from an older engine an id
+ * is `linked` and a null id is `none` (it could not say more).
+ */
+export function linkOf(
+  id: number | null | undefined,
+  state: string | null | undefined,
+): 'linked' | 'withheld' | 'none' {
+  if (state === 'withheld') return 'withheld';
+  if (state === 'none') return 'none';
+  return id != null ? 'linked' : 'none';
+}

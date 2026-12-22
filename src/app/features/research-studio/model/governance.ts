@@ -23,6 +23,8 @@ import type {
 } from '../types/governance.types';
 import type { DiffLine } from './text-diff';
 import { engineUtcMs } from './studio-format';
+import { utcStamp } from '@shared/components/research-kit/rk-format';
+import type { RkState } from '@shared/components/research-kit/rk-states';
 
 // ── Who am I to this study ──────────────────────────────────────────────────
 
@@ -858,4 +860,141 @@ export function limitsText(l: ExperimentLimits): string {
     `${l.minScheduleCadenceHours}–${l.maxScheduleCadenceHours} h, ${l.minScheduleFirings}–${l.maxScheduleFirings} firings, ≤ ` +
     `${l.maxScheduleTotalTrialBudget} trials, ≤ ${l.maxScheduleLifetimeDays} days`
   );
+}
+
+// ── Governance page (research kit redesign, 2026-12-22) ──────────────────────
+
+/** "15 Dec 2026, 10:00 UTC" for an engine instant (a value without a zone suffix is UTC); "—" when missing. */
+export function govUtc(value: string | null | undefined, withTime = true): string {
+  const ms = engineUtcMs(value);
+  return ms === null ? '—' : utcStamp(new Date(ms).toISOString(), withTime);
+}
+
+/**
+ * The policy's version line. Version 0 = never set (the defaults apply). Missing parts are left out — never rendered as
+ * empty separators ("Version 2 · · —" was the old glitch).
+ */
+export function policyVersionText(p: EffectiveDataUsePolicy): string {
+  if (p.version === 0) return 'Never set — the defaults apply (everything allowed)';
+  const parts = [`Version ${p.version}`];
+  if (p.updatedBy) parts.push(`by ${p.updatedBy}`);
+  if (p.updatedAtUtc) parts.push(govUtc(p.updatedAtUtc));
+  return parts.join(' · ');
+}
+
+/** The three export switches (what may leave the organisation in exports and shares). */
+export const EXPORT_FLAGS: readonly PolicyFlag[] = [
+  'allowRowLevelExport',
+  'allowWeightsExport',
+  'allowInputExport',
+];
+/** The four research-feature switches (besides consent and the exports). */
+export const FEATURE_FLAGS: readonly PolicyFlag[] = [
+  'allowSharing',
+  'allowAssistantProposals',
+  'allowScheduledExperiments',
+  'allowNotebooks',
+];
+
+export function policyFlagLabel(k: PolicyFlag): string {
+  return POLICY_FLAGS.find((f) => f.key === k)?.label ?? k;
+}
+
+/** How many of `keys` are on, and the labels of those that are off. */
+export function flagsOn(
+  p: Pick<EffectiveDataUsePolicy, PolicyFlag>,
+  keys: readonly PolicyFlag[],
+): { on: number; total: number; off: string[] } {
+  const off = keys.filter((k) => !p[k]).map(policyFlagLabel);
+  return { on: keys.length - off.length, total: keys.length, off };
+}
+
+/** "2 changes — narrows Notebooks, Row-level export · widens Sharing" (the unsaved-changes bar). */
+export function policyChangeSummary(c: PolicyChange): string {
+  const n = c.narrowed.length + c.widened.length;
+  if (!n) return 'No changes';
+  const parts: string[] = [];
+  if (c.narrowed.length) parts.push(`narrows ${c.narrowed.map(policyFlagLabel).join(', ')}`);
+  if (c.widened.length) parts.push(`widens ${c.widened.map(policyFlagLabel).join(', ')}`);
+  return `${n} change${n === 1 ? '' : 's'} — ${parts.join(' · ')}`;
+}
+
+/** The word a research manager types to confirm a quarantine (kept out of use for good — irreversible). */
+export const QUARANTINE_CONFIRM_WORD = 'CONFIRM';
+
+/** A quarantine's state as a kit chip: Open needs a look (warn), Confirmed is held for good (bad), Cleared is ok. */
+export function quarantineStateChip(state: string): RkState {
+  switch (state) {
+    case 'Open':
+      return { tone: 'warn', label: 'Open', hint: 'Awaiting a research manager’s review.' };
+    case 'Confirmed':
+      return { tone: 'bad', label: 'Confirmed', hint: 'Kept out of use for good.' };
+    case 'Cleared':
+      return { tone: 'ok', label: 'Cleared', hint: 'Released for use again.' };
+    default:
+      return { tone: 'neutral', label: state };
+  }
+}
+
+export interface SubjectLink {
+  commands: (string | number)[];
+  queryParams: Record<string, string | number> | null;
+}
+
+/**
+ * Where a quarantine's subject can be opened, from the ids the row carries: a study opens its editor; a run, release,
+ * proposal / schedule or notebook session / model import opens the tab of its study that lists it (`?tab=` — the run
+ * also preselects itself with `?run=`). Without a study id, or for a dataset snapshot (no page of its own), there is no
+ * link: null, and the subject stays text.
+ */
+export function quarantineSubjectLink(q: ResearchQuarantine): SubjectLink | null {
+  if (q.subjectType === 'Study')
+    return { commands: ['/research-studio', q.subjectId], queryParams: null };
+  if (!q.studyId) return null;
+  const base = ['/research-studio', q.studyId];
+  switch (q.subjectType) {
+    case 'Run':
+      return { commands: base, queryParams: { tab: 'results', run: q.subjectId } };
+    case 'Release':
+      return { commands: base, queryParams: { tab: 'releases' } };
+    case 'Proposal':
+    case 'Schedule':
+      return { commands: base, queryParams: { tab: 'sharing' } };
+    case 'NotebookSession':
+    case 'ModelImport':
+      return { commands: base, queryParams: { tab: 'notebooks' } };
+    default:
+      return null;
+  }
+}
+
+export interface RuleRemoval {
+  /** The rule that applies to this data once the rule is removed (null = none: the defaults allow research). */
+  after: ResearchDatasetRight | null;
+  /** Removing it opts the data out of research (a broader rule that opts out takes over). */
+  narrows: boolean;
+  text: string;
+}
+
+/** What removing a dataset rule does: the next most specific rule (or the defaults) applies from then on. */
+export function ruleRemoval(
+  rules: readonly ResearchDatasetRight[],
+  rule: ResearchDatasetRight,
+): RuleRemoval {
+  // A rule covers this one when its symbol and timeframe are equal or `*` (rules are unique per symbol × timeframe).
+  const candidates = rules.filter(
+    (r) =>
+      r.id !== rule.id &&
+      (r.symbol === '*' || r.symbol.toUpperCase() === rule.symbol.toUpperCase()) &&
+      (r.timeframe === '*' || r.timeframe === rule.timeframe),
+  );
+  const after = candidates.sort((a, b) => ruleSpecificity(b) - ruleSpecificity(a))[0] ?? null;
+  const researchAfter = after ? after.allowResearch : true;
+  const narrows = rule.allowResearch && !researchAfter;
+  const target = `${rule.symbol} ${rule.timeframe}`;
+  const text = after
+    ? `From now on the broader rule ${after.symbol} ${after.timeframe} applies to ${target}: research ${after.allowResearch ? 'allowed' : 'opted out'}.` +
+      (narrows ? ' Removing it opts this data out of research.' : '')
+    : `No broader rule matches ${target}, so the defaults apply: research allowed.`;
+  return { after, narrows, text };
 }

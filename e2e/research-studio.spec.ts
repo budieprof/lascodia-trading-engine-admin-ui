@@ -1662,6 +1662,8 @@ test('W6 bindings: create, a refused qualification shows its gates, rollback thr
   await expect(page.getByTestId('rs-qualification-gates')).toContainText(/Shadow/i);
   await page.getByTestId('rs-rollback-live').click();
   await page.getByTestId('rs-reason').fill('Incident 42: bad feed');
+  // Rolling back LIVE also takes the typed word.
+  await page.getByTestId('typed-confirm').fill('ROLLBACK');
   await page.getByTestId('rs-reason-confirm').click();
   await expect.poll(() => engine.calls.some((c) => c.path === '/bindings/61/rollback')).toBe(true);
   expect(engine.calls.find((c) => c.path === '/bindings/61/rollback')?.body).toMatchObject({
@@ -2042,6 +2044,7 @@ test('W8 governance: consent policy saved with a reason; a quarantine is reviewe
   await page.getByTestId('rs-quarantine-confirm-4').click();
   const dlg = page.getByRole('dialog');
   await dlg.getByTestId('rs-reason').fill('Confirmed bad data');
+  await dlg.getByTestId('typed-confirm').fill('CONFIRM');
   await dlg.getByTestId('rs-reason-confirm').click();
   await expect
     .poll(() => engine.calls.find((c) => c.path === '/quarantines/4/review')?.body)
@@ -2146,6 +2149,7 @@ test('W10 operations: kill switch and a capability, each with a reason and the e
   await expect(page.getByTestId('rs-ops-state')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('rs-ops-toggle-admissions').click();
   await page.getByTestId('rs-reason').fill('Database maintenance window');
+  await page.getByTestId('typed-confirm').fill('PAUSE');
   await page.getByTestId('rs-reason-confirm').click();
   await expect
     .poll(() => engine.calls.find((c) => c.path === '/ops/admissions')?.body)
@@ -2239,6 +2243,7 @@ test('W10 usability: a moderator starts a session, marks a task and reads the re
   await page.goto('/research-studio/usability');
   // W11c: past sessions come from the engine (nothing is remembered in the browser).
   await expect(page.getByTestId('rs-us-session-69')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('rs-us-start-open').click();
   await page.getByTestId('rs-us-participant').fill('p-07');
   await page.getByTestId('rs-us-start').click();
   await expect(page.getByTestId('rs-us-marking')).toBeVisible();
@@ -2553,6 +2558,8 @@ test('W11c realtime: a binding revision push re-reads that binding (no polling);
   });
   await expect.poll(reads).toBe(before + 1);
   await expect(page.getByTestId('rs-binding-staged')).toHaveCount(0);
+  // The history leads with the timeline; its Table view keeps the per-phase revision tables.
+  await page.getByTestId('rs-binding-history-table').click();
   await expect(page.getByTestId('rs-binding-revisions-Paper')).toContainText('Active');
 
   // A replica report for this binding is a tickle too.
@@ -3989,11 +3996,11 @@ test.describe('review fixes (engine contracts)', () => {
     await page.goto('/research-studio/usability');
     await page.getByRole('button', { name: 'Open session 69' }).click({ timeout: 20_000 });
     const abandoned = page.getByTestId('rs-us-task-create-study');
-    await expect(abandoned).toContainText('5:12 of 5 min until abandoned at 10:05:12 UTC');
+    await expect(abandoned).toContainText('5:12 until abandoned at 10:05:12 UTC');
     await expect(abandoned).not.toContainText('not timed');
     await expect(abandoned).toContainText('n/a (abandoned)');
     await expect(page.getByTestId('rs-us-task-explain-abstention')).toContainText(
-      '10:00 of 8 min until the session ended (never completed)',
+      '10:00 until the session ended (never completed)',
     );
   });
 
@@ -5003,4 +5010,67 @@ test.describe('the 10/10 Studio journey (roadmap S1–S4)', () => {
       .analyze();
     expect(axe.violations, JSON.stringify(axe.violations.map((v) => v.id))).toEqual([]);
   });
+});
+
+// ── Console UX review 2026-12-22 §0: danger buttons had red text on their red fill (rs-ops.scss) — the kill switch could not
+//    be read. The REAL cascade decides this (CSS variables, component vs global rules), so it is checked in the browser. ──
+
+/** WCAG contrast of two computed `rgb(...)` colours. */
+function contrastOf(fg: string, bg: string): number {
+  const rgb = (c: string) => (c.match(/[\d.]+/g) ?? ['0', '0', '0']).slice(0, 3).map(Number);
+  const lum = (c: number[]) => {
+    const [r, g, b] = c.map((v) => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [a, b] = [lum(rgb(fg)), lum(rgb(bg))].sort((p, q) => q - p);
+  return (a + 0.05) / (b + 0.05);
+}
+
+test('danger buttons (kill switch, Disable…) have a readable label in both themes', async ({
+  page,
+}) => {
+  await mockStudio(page, {
+    extra: ({ path, method }) =>
+      path === '/ops' && method === 'GET'
+        ? {
+            json: ok({
+              state: OPS_STATE,
+              capabilities: ['authoring', 'previews', 'runs', 'exports'],
+              computeBudgetSlots: 8,
+              reservedTrainingSlots: 2,
+              runningPlatformTraining: 1,
+              studioSlotLimitNow: 5,
+              queuedRuns: 3,
+              runningRuns: 2,
+              oldestQueuedSeconds: 140,
+              activeNotebooks: 1,
+              activeQuarantines: 0,
+            }),
+          }
+        : undefined,
+  });
+  await page.goto('/research-studio/ops', { waitUntil: 'commit' });
+  await expect(page.locator('main#main-content')).toBeVisible({ timeout: 30_000 });
+  const danger = page.locator('main button.btn-danger');
+  await expect(danger.first()).toBeVisible({ timeout: 20_000 });
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+    const colours = await danger.evaluateAll((els) =>
+      els.map((el) => {
+        const s = getComputedStyle(el);
+        return { label: el.textContent?.trim() ?? '', fg: s.color, bg: s.backgroundColor };
+      }),
+    );
+    expect(colours.length, `${theme}: danger buttons found`).toBeGreaterThan(0);
+    for (const c of colours) {
+      expect(c.fg, `${theme} "${c.label}": text colour must differ from its fill`).not.toBe(c.bg);
+      expect(
+        contrastOf(c.fg, c.bg),
+        `${theme} "${c.label}": WCAG AA (4.5:1)`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  }
 });

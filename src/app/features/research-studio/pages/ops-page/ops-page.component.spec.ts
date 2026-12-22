@@ -82,14 +82,24 @@ describe('OpsPageComponent (W10 operator switches)', () => {
     fixture.detectChanges();
   }
   const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
-  async function giveReason(text: string): Promise<void> {
+  async function typeWord(word: string): Promise<void> {
+    const w = q('typed-confirm') as HTMLInputElement;
+    w.value = word;
+    w.dispatchEvent(new Event('input'));
+    await render();
+  }
+  async function giveReason(text: string, word?: string): Promise<void> {
     const ta = q('rs-reason') as HTMLTextAreaElement;
     ta.value = text;
     ta.dispatchEvent(new Event('input'));
     await render();
+    if (word) await typeWord(word);
     (q('rs-reason-confirm') as HTMLButtonElement).click();
     await render();
   }
+  const dialogTitle = () =>
+    (q('rs-reason-dialog')!.querySelector('h2') as HTMLElement).textContent!.trim();
+  const confirmBtn = () => q('rs-reason-confirm') as HTMLButtonElement;
 
   afterEach(() => {
     http?.verify();
@@ -126,14 +136,31 @@ describe('OpsPageComponent (W10 operator switches)', () => {
     expect(q('rs-panel-forbidden')).not.toBeNull();
   });
 
-  it('the kill switch goes through the reason dialog with the edit token', async () => {
+  it('the kill switch names the action, is danger-toned and needs the typed PAUSE before it sends the edit token', async () => {
     setup(['platform.research.manage']);
     http.expectOne(OPS).flush(ok(OPERATIONS));
     await render();
     q('rs-ops-toggle-admissions')!.click();
     await render();
     expect(q('rs-reason')).not.toBeNull();
-    await giveReason('Database maintenance window');
+    expect(dialogTitle()).toBe('Pause run admissions for every organisation?');
+    expect(confirmBtn().textContent!.trim()).toBe('Pause admissions');
+    expect(confirmBtn().classList.contains('btn-danger')).toBe(true);
+    // Focus starts on the safe button; no validation error before anything is typed.
+    const cancel = [...q('rs-reason-dialog')!.querySelectorAll('button')].find(
+      (b) => b.textContent!.trim() === 'Cancel',
+    )!;
+    expect(cancel.hasAttribute('data-autofocus')).toBe(true);
+    expect(q('rs-reason-dialog')!.querySelector('.problem')).toBeNull();
+    const ta = q('rs-reason') as HTMLTextAreaElement;
+    ta.value = 'Database maintenance window';
+    ta.dispatchEvent(new Event('input'));
+    await render();
+    expect(confirmBtn().disabled).toBe(true);
+    await typeWord('PAUSE');
+    expect(confirmBtn().disabled).toBe(false);
+    confirmBtn().click();
+    await render();
     const put = http.expectOne(`${OPS}/admissions`);
     expect(put.request.method).toBe('PUT');
     expect(put.request.body).toMatchObject({
@@ -183,6 +210,9 @@ describe('OpsPageComponent (W10 operator switches)', () => {
     const ack = q('rs-ops-revoke-ack') as HTMLInputElement;
     ack.click();
     await render();
+    // The acknowledgement alone is not enough: revoking every notebook also takes the typed REVOKE.
+    expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);
+    await typeWord('REVOKE');
     expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(false);
     (q('rs-reason-confirm') as HTMLButtonElement).click();
     await render();
@@ -253,6 +283,53 @@ describe('OpsPageComponent (W10 operator switches)', () => {
     http.match(OPS).forEach((r) => r.flush(ok(OPERATIONS)));
     await render();
     expect(q('rs-ops-q-result')!.textContent).toContain('41');
+    const study = q('rs-ops-q-result')!.querySelector('a[href="/research-studio/7"]');
+    expect(study?.textContent).toContain('Study #7');
+    expect(q('rs-ops-q-bindings')).toBeNull();
+  });
+
+  it('reopening is primary and takes the reason only; the capability dialog names the capability', async () => {
+    setup(['platform.research.manage']);
+    http
+      .expectOne(OPS)
+      .flush(ok({ ...OPERATIONS, state: { ...STATE, admissionsPaused: true } }));
+    await render();
+    expect(q('rs-ops-headline')!.textContent).toContain('Admissions paused');
+    q('rs-ops-toggle-admissions')!.click();
+    await render();
+    expect(dialogTitle()).toBe('Reopen run admissions for every organisation?');
+    expect(confirmBtn().classList.contains('btn-primary')).toBe(true);
+    expect(q('typed-confirm')).toBeNull();
+    await giveReason('Maintenance finished');
+    const put = http.expectOne(`${OPS}/admissions`);
+    expect(put.request.body).toMatchObject({ admissionsPaused: false, batchPaused: false });
+    put.flush(ok(STATE));
+    await render();
+    http.match(OPS).forEach((r) => r.flush(ok(OPERATIONS)));
+    await render();
+    q('rs-ops-cap-toggle-runs')!.click();
+    await render();
+    expect(dialogTitle()).toBe('Disable Runs for every organisation?');
+    expect(confirmBtn().textContent!.trim()).toBe('Disable Runs');
+  });
+
+  it('shows the four slot figures separately and one as-of; a failed refresh keeps the state with a stale bar', async () => {
+    setup(['platform.research.manage']);
+    http.expectOne(OPS).flush(ok(OPERATIONS));
+    await render();
+    const cap = q('rs-ops-capacity')!.textContent!;
+    expect(cap).toContain('Compute slots (shared)');
+    expect(cap).toContain('Reserved for training');
+    expect(cap).toContain('Platform training now');
+    expect(cap).toContain('Studio may hold now');
+    expect(el.textContent).toContain('polling every 20 s');
+    expect(el.textContent).toMatch(/as of \d+ \w+ \d{4}, \d\d:\d\d UTC/);
+    fixture.componentInstance.load(true);
+    http.expectOne(OPS).flush({ status: false, data: null, message: 'engine busy', responseCode: '-500' });
+    await render();
+    expect(q('rs-ops-stale')!.textContent).toContain('engine busy');
+    expect(q('rs-ops-state')).not.toBeNull();
+    expect(q('rs-panel-error')).toBeNull();
   });
 
   it('without platform.research.manage the switches are not offered', async () => {

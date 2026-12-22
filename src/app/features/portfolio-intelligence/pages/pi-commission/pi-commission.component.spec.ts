@@ -127,4 +127,41 @@ describe('PiCommissionPageComponent', () => {
       'hidden from you or does not exist',
     );
   });
+
+  it('engine 5381633de: withheld related / duplicate links say "hidden from you"; none shows nothing', async () => {
+    const t = open(
+      ['portfolio.read'],
+      piCommission({
+        status: 'RefusedDuplicate',
+        duplicateOfInvestigationId: null,
+        duplicateOfInvestigationLink: 'withheld',
+        relatedCommissionId: null,
+        relatedCommissionLink: 'withheld',
+      }),
+    );
+    await t.render();
+    for (const r of t.http.match((x) => x.url.startsWith(`${PI_URL}/proposals/list`)))
+      r.flush(ok(paged([])));
+    await t.render();
+    expect(t.q('pi-cm-duplicate-hidden')!.textContent!.trim()).toBe('hidden from you');
+    expect(t.q('pi-cm-related-hidden')!.textContent!.trim()).toBe('hidden from you');
+    teardown(t);
+    const u = open(
+      ['portfolio.read'],
+      piCommission({
+        status: 'RefusedDuplicate',
+        duplicateOfInvestigationId: null,
+        duplicateOfInvestigationLink: 'none',
+        relatedCommissionId: null,
+        relatedCommissionLink: 'none',
+        replayCount: 2,
+      }),
+    );
+    await u.render();
+    for (const r of u.http.match((x) => x.url.startsWith(`${PI_URL}/proposals/list`)))
+      r.flush(ok(paged([])));
+    await u.render();
+    expect(u.q('pi-cm-duplicate-hidden')).toBeNull();
+    expect(u.q('pi-cm-related-hidden')).toBeNull();
+  });
 });

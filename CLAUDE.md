@@ -505,6 +505,17 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   carry their own `coverage` (null/null per timeframe = nothing stored; "none stored" only then) in the engine's order.
   `:id` is a route MATCHER (positive integer only); anything else under `/research-studio` is the Studio not-found page
   (no engine call). `rs-ops.scss` rows let items shrink (a select with a long option made a 939 px row at 720 px).
+  **Console redesign 2026-12-22 (research kit, `feat/ux-studio-other`).** Bindings, governance, ops, usability and the
+  not-found page use `rk-page-shell` (one as-of per KPI strip, UTC everywhere, `app-refresh-button`). Bindings: a row
+  opens the detail BESIDE a narrowed list at ≥ 1180 px and as the whole page below (`?binding=` kept); the detail leads
+  with the Paper / Live phase cards (`rs-binding-phase-<phase>`, rollback on the card), then one merged history
+  (`rk-timeline`; the per-phase tables `rs-binding-revisions-<phase>` behind the **Table** toggle
+  `rs-binding-history-table`), model health, contract, replicas, decision records (row → `rs-score-record`). View
+  helpers in `model/binding-view.ts`. Typed words: roll back LIVE `ROLLBACK`, confirm a quarantine `CONFIRM`, pause
+  admissions / batch `PAUSE`, revoke all notebooks `REVOKE` (all via `app-rs-reason-dialog`'s opt-in `word`, focus on
+  Cancel via `initialFocus="cancel"`); End session confirms. The qualify dialog is `width="wide"` and previews the
+  evidence on its own. Governance and Usability are in the sidebar; strategy detail lists its bindings
+  (`components/strategy-bindings-link`).
 
 - **Research Studio roadmap S1 (engine feat/ri incl. feat/studio deba1d30f; `docs/claude/research-studio.md` "Roadmap
   S1–S3").** History tab "What this change affects" (`components/change-impact`, `GET studies/{id}/impact`, studio.read): a
@@ -665,6 +676,14 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   - I3 visibility: a withheld record (`-14`) or a null research link reads "hidden from you or does not exist" — PI-4
     commissions / proposals and their links (`hiddenOrMissing`, pi-availability), RI-7 confirmations / handoffs /
     accountability and RI-12 checks (`hiddenOrMissing`, ri-logic), SX-4 records (`withHidden`).
+- **Link states (engine 5381633de, release candidate feat/research-portfolio-closure).** Beside each id that can point at
+  research hidden from the viewer, the engine sends `linked | withheld | none`: RI-10 `summary.reopenedInvestigationLink` and
+  `events[].wokenInvestigationLink`, PI-4 `observations[].commissionLink`, commission `relatedCommissionLink` /
+  `duplicateOfInvestigationLink`, PI-5 decision `commissionLink` / `proposalLink`, and SX-5 divergence `routeState`
+  (`routed | withheld | none`). `withheld` reads "hidden from you" (`WITHHELD`), `none` reads "none" — never an empty link
+  (`linkStateOf` in pi-availability, `linkOf` in ri-stopping, `routeAbsence` in execution-logic). An older engine without
+  the field keeps the "hidden from you or does not exist" wording. `e2e/intelligence-engine.spec.ts` (adopted from
+  feat/research-portfolio-closure) runs the policy editor against an isolated ASP.NET only when `STUDIO_BROWSER_EXCHANGE` is set.
 - **SMX SX-1 discovery queues (engine `StrategyIntelligenceController`, feat/sx1 83b3a22ae; engine `docs/claude/smx.md`
   "Discovery queues").** `features/strategy-intelligence/discovery/` (`/strategy-intelligence/discovery/*`, sidebar
   Analysis → "Discovery queues"; route `smx.read`, report regeneration `smx.admin`; `smx.*` keys in the catalog copy and

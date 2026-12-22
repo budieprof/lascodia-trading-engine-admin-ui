@@ -166,7 +166,7 @@ export function renderExpression(json: string): string | null {
         subtitle="Genetic-programming mined feature expressions; promote drives V8 pipeline pickup"
       >
         <a routerLink="/ml-models" class="btn btn-secondary">← ML Models</a>
-        <app-rs-entry-link [entry]="{ source: 'symbolic-features' }" label="Research Studio" />
+        <app-rs-entry-link [entry]="{ source: 'symbolic-features' }" />
         <app-refresh-button
           [refreshing]="resource.refreshing() || census.refreshing()"
           (refresh)="resource.refresh(); census.refresh()"
@@ -337,7 +337,6 @@ export function renderExpression(json: string): string | null {
                         </button>
                         <app-rs-entry-link
                           variant="link"
-                          label="Study in Research Studio"
                           [entry]="{ source: 'symbolic-features', symbol: f.symbol, timeframe: f.timeframe, featureId: f.id, formula: formula(f) ?? f.name }"
                         />
                         @if (f.status === 'Candidate') {

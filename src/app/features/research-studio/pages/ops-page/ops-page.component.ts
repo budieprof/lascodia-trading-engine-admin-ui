@@ -16,10 +16,20 @@ import { AuthService } from '@core/auth/auth.service';
 import { AuthResponseCode } from '@core/auth/bff.types';
 import type { ResponseData } from '@core/api/api.types';
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
-import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
+import {
+  RkChipComponent,
+  RkFactGridComponent,
+  RkPageShellComponent,
+  RkSectionComponent,
+  RkStateComponent,
+  num,
+  utcStamp,
+  type RkFact,
+  type RkKpi,
+  type RkState,
+} from '@shared/components/research-kit';
 
-import { PanelStateComponent } from '../../components/panel-state/panel-state.component';
 import { ReasonDialogComponent } from '../../components/reason-dialog/reason-dialog.component';
 import {
   IDLE,
@@ -36,28 +46,26 @@ import {
   formatAge,
   isKnownCapability,
   isStaleVersion,
+  opsDialog,
   opsHeadline,
+  opsHeadlineLabel,
+  opsHints,
   QUARANTINE_CAUSE_TEXT,
   slotSentence,
+  type OpsChange,
 } from '../../model/ops-logic';
 import { StudioOpsApiService } from '../../services/studio-ops-api.service';
 import {
   SNAPSHOT_QUARANTINE_CAUSES,
   type SnapshotQuarantine,
   type SnapshotQuarantineCause,
-  type StudioCapability,
   type StudioNotebookResponse,
   type StudioOperations,
 } from '../../types/ops.types';
-import { StudioUtcPipe } from '../../components/studio-pipes';
 
 const POLL_MS = 20_000;
 
-type Pending =
-  | { kind: 'admissions'; admissionsPaused: boolean; batchPaused: boolean }
-  | { kind: 'capability'; capability: StudioCapability; disabled: boolean }
-  | { kind: 'notebooks'; admissionDisabled: boolean; revokeActive: boolean }
-  | { kind: 'quarantine'; snapshotId: number; cause: SnapshotQuarantineCause };
+type Pending = OpsChange;
 
 const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
 
@@ -67,30 +75,49 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
  * and the organisation's dataset-snapshot quarantine. Every change carries the state's `expectedVersion` and a reason and
  * is audited; a stale version reloads the switches and says so. Never one click: every change goes through the reason
  * dialog. Reads are never gated by these switches, and `ops/*` itself is never gated (a switch is always undoable).
+ *
+ * Research UI kit (console redesign 2026-12-22): one as-of from the last successful 20 s poll, a "could not refresh"
+ * bar that keeps the last state, the four slot figures as labelled facts, one card per kill switch, dialog titles that
+ * name the action, tone by direction (stop = danger, reopen = primary), typed `PAUSE` / `REVOKE` for the platform-wide
+ * stops, and the quarantine's affected studies as links.
  */
 @Component({
   selector: 'app-ops-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    StudioUtcPipe,
     FormsModule,
     RouterLink,
-    PageHeaderComponent,
     RefreshButtonComponent,
-    PanelStateComponent,
     ReasonDialogComponent,
+    RkChipComponent,
+    RkFactGridComponent,
+    RkPageShellComponent,
+    RkSectionComponent,
+    RkStateComponent,
   ],
   styleUrls: ['../../styles/rs-ops.scss'],
   template: `
-    <app-page-header
+    <rk-page-shell
+      [level]="1"
+      eyebrow="Platform · Research Studio operations"
       title="Studio operations"
-      subtitle="Platform switches for Research Studio — admissions, batch work, capabilities, notebooks, dataset quarantine"
+      lede="Platform switches for Research Studio: run admissions, batch work, capabilities, notebook isolation and dataset-snapshot quarantine. Every change takes a reason and is audited."
+      [kpis]="kpis()"
+      kpiLabel="Operations now"
+      [asOf]="ops() ? readAt() : undefined"
+      [source]="ops() ? 'engine GET research-studio/ops · polling every 20 s' : null"
+      [rail]="!!ops()"
+      railLabel="Related, what this means and provenance"
+      testId="rs-ops-shell"
     >
-      <div class="row">
+      @if (ops()) {
+        <rk-chip rkStatus [state]="headlineState()" data-testid="rs-ops-headline" />
+      }
+      <ng-container rkActions>
         @if (dashboardUrl) {
           <a
-            class="btn"
+            class="btn btn-sm"
             [href]="dashboardUrl"
             target="_blank"
             rel="noopener noreferrer"
@@ -100,362 +127,485 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
           </a>
         }
         <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-      </div>
-    </app-page-header>
+      </ng-container>
 
-    <p class="muted small">
-      Runbook: <code>docs/runbooks/research-studio-operations.md</code> (engine repository).
-      Switches apply to every organisation; reads of studies and results are never blocked.
-      @if (!dashboardUrl) {
-        No Grafana dashboard link is configured for this console
-        (<code>researchStudioDashboardUrl</code>).
-      }
-    </p>
-
-    @if (notice(); as n) {
-      <p
-        class="notice"
-        [class.notice--ok]="n.tone === 'ok'"
-        [class.notice--warn]="n.tone === 'warn'"
-        [class.notice--bad]="n.tone === 'bad'"
-        [attr.role]="n.tone === 'bad' ? 'alert' : 'status'"
-        data-testid="rs-ops-notice"
-      >
-        {{ n.text }}
-        <button type="button" class="btn btn-sm" (click)="notice.set(null)" aria-label="Dismiss">
-          ×
-        </button>
+      <p rkNotice class="notice notice--info small" data-testid="rs-ops-scope">
+        Switches apply to <strong>every organisation</strong>; reads of studies and results are
+        never blocked, and this page itself is never gated (a switch can always be undone).
       </p>
-    }
+      @if (pollError(); as pe) {
+        <p
+          rkNotice
+          class="notice notice--warn small"
+          role="status"
+          data-testid="rs-ops-stale"
+        >
+          Could not refresh: {{ pe }} — showing the state read {{ readAtText() }}. The page keeps
+          polling every 20 s.
+        </p>
+      }
+      @if (notice(); as n) {
+        <p
+          rkNotice
+          class="notice"
+          [class.notice--ok]="n.tone === 'ok'"
+          [class.notice--warn]="n.tone === 'warn'"
+          [class.notice--bad]="n.tone === 'bad'"
+          [attr.role]="n.tone === 'bad' ? 'alert' : 'status'"
+          data-testid="rs-ops-notice"
+        >
+          {{ n.text }}
+          <button
+            type="button"
+            class="btn btn-sm btn-ghost"
+            (click)="notice.set(null)"
+            aria-label="Dismiss the notice"
+          >
+            ×
+          </button>
+        </p>
+      }
 
-    <app-rs-panel-state
-      [state]="state()"
-      emptyText="The engine returned no operations state."
-      (retry)="load()"
-    />
+      <rk-state
+        [panel]="state()"
+        emptyText="The engine returned no operations state."
+        (retry)="load()"
+      />
 
-    @if (ops(); as o) {
-      <section class="panel" aria-labelledby="rs-ops-state" data-testid="rs-ops-state">
-        <div class="panel__head">
-          <h3 id="rs-ops-state">State</h3>
-          <span class="badge" [class]="'badge ' + headline().tone">{{ headline().text }}</span>
-        </div>
-        <dl class="kv">
-          <dt>Run admissions</dt>
-          <dd [class.bad]="o.state.admissionsPaused" data-testid="rs-ops-admissions">
-            {{
-              o.state.admissionsPaused
-                ? 'Paused — new run requests are deferred (retryable -429)'
-                : 'Open'
-            }}
-          </dd>
-          <dt>Batch work</dt>
-          <dd [class.bad]="o.state.batchPaused" data-testid="rs-ops-batch">
-            {{
-              o.state.batchPaused ? 'Paused — nothing new is claimed, no release builds' : 'Running'
-            }}
-          </dd>
-          <dt>Notebook admission</dt>
-          <dd [class.bad]="o.state.notebookAdmissionDisabled">
-            {{ o.state.notebookAdmissionDisabled ? 'Disabled' : 'Open' }}
-          </dd>
-          <dt>Disabled capabilities</dt>
-          <dd>
-            {{
-              o.state.disabledCapabilities.length ? o.state.disabledCapabilities.join(', ') : 'none'
-            }}
-          </dd>
-          <dt>Last change</dt>
-          <dd>
+      @if (ops(); as o) {
+        <rk-section
+          title="Kill switch"
+          hint="Pausing admissions defers new run requests (a retryable request with an id; the same request queues later). Pausing batch work stops claiming queued runs and building releases. Either way running work drains, committed work is kept and serving (scores, bindings) continues."
+          testId="rs-ops-state"
+        >
+          @if (canManage() && (!o.state.admissionsPaused || !o.state.batchPaused)) {
+            <button
+              rkToolbar
+              type="button"
+              class="btn btn-sm"
+              data-testid="rs-ops-pause-all"
+              (click)="ask({ kind: 'admissions', admissionsPaused: true, batchPaused: true })"
+            >
+              Pause both…
+            </button>
+          }
+          <div class="switches">
+            <article class="switch" aria-labelledby="rs-ops-sw-adm">
+              <header class="switch__head">
+                <h4 id="rs-ops-sw-adm">Run admissions</h4>
+                <rk-chip
+                  [tone]="o.state.admissionsPaused ? 'bad' : 'ok'"
+                  [label]="o.state.admissionsPaused ? 'Paused' : 'Open'"
+                />
+              </header>
+              <p class="small" data-testid="rs-ops-admissions">
+                {{
+                  o.state.admissionsPaused
+                    ? 'Paused — new run requests are deferred (retryable -429)'
+                    : 'Open — run requests are admitted and queued'
+                }}
+              </p>
+              @if (canManage()) {
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [class.btn-danger]="!o.state.admissionsPaused"
+                  [class.btn-primary]="o.state.admissionsPaused"
+                  data-testid="rs-ops-toggle-admissions"
+                  (click)="
+                    ask({
+                      kind: 'admissions',
+                      admissionsPaused: !o.state.admissionsPaused,
+                      batchPaused: o.state.batchPaused,
+                    })
+                  "
+                >
+                  {{ o.state.admissionsPaused ? 'Reopen admissions…' : 'Pause admissions…' }}
+                </button>
+              }
+            </article>
+            <article class="switch" aria-labelledby="rs-ops-sw-batch">
+              <header class="switch__head">
+                <h4 id="rs-ops-sw-batch">Batch work</h4>
+                <rk-chip
+                  [tone]="o.state.batchPaused ? 'bad' : 'ok'"
+                  [label]="o.state.batchPaused ? 'Paused' : 'Running'"
+                />
+              </header>
+              <p class="small" data-testid="rs-ops-batch">
+                {{
+                  o.state.batchPaused
+                    ? 'Paused — nothing new is claimed, no release builds'
+                    : 'Running — queued runs are claimed and releases built'
+                }}
+              </p>
+              @if (canManage()) {
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [class.btn-danger]="!o.state.batchPaused"
+                  [class.btn-primary]="o.state.batchPaused"
+                  data-testid="rs-ops-toggle-batch"
+                  (click)="
+                    ask({
+                      kind: 'admissions',
+                      admissionsPaused: o.state.admissionsPaused,
+                      batchPaused: !o.state.batchPaused,
+                    })
+                  "
+                >
+                  {{ o.state.batchPaused ? 'Resume batch work…' : 'Pause batch work…' }}
+                </button>
+              }
+            </article>
+          </div>
+          <p class="small muted last" data-testid="rs-ops-last-change">
+            Last switch change (any switch):
             @if (o.state.changedAtUtc) {
-              {{ o.state.changedAtUtc | rsUtc: 'd MMM y, HH:mm:ss' }} by
-              {{ o.state.changedBy ?? 'unknown' }}
+              {{ stamp(o.state.changedAtUtc) }} by {{ o.state.changedBy ?? 'unknown' }}
               @if (o.state.reason) {
                 — “{{ o.state.reason }}”
               }
             } @else {
               never changed
             }
-          </dd>
-          <dt>Version</dt>
-          <dd>{{ o.state.version }}</dd>
-        </dl>
-      </section>
-
-      <section class="panel" aria-labelledby="rs-ops-cap">
-        <h3 id="rs-ops-cap">Capacity and queue</h3>
-        <p>{{ slotSentence(o) }}</p>
-        <div class="tbl-wrap">
-          <table class="tbl">
-            <caption class="sr-only">
-              Queue and capacity
-            </caption>
-            <tbody>
-              <tr>
-                <th scope="row">Queued runs</th>
-                <td data-testid="rs-ops-queued">{{ o.queuedRuns }}</td>
-              </tr>
-              <tr>
-                <th scope="row">Running runs</th>
-                <td>{{ o.runningRuns }}</td>
-              </tr>
-              <tr>
-                <th scope="row">Oldest queued</th>
-                <td>{{ formatAge(o.oldestQueuedSeconds) }}</td>
-              </tr>
-              <tr>
-                <th scope="row">Active notebooks</th>
-                <td>{{ o.activeNotebooks }}</td>
-              </tr>
-              <tr>
-                <th scope="row">Active quarantines</th>
-                <td>{{ o.activeQuarantines }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      @if (canManage()) {
-        <section class="panel" aria-labelledby="rs-ops-kill">
-          <h3 id="rs-ops-kill">Kill switch</h3>
-          <p class="muted small">
-            Pausing admissions defers new run requests (the person sees a retryable request with an
-            id; the same request queues later). Pausing batch work stops claiming queued runs and
-            building releases. In both cases running work drains, committed work is kept and serving
-            (scores, bindings) continues.
+            · state version {{ o.state.version }}
           </p>
-          <div class="row">
-            <button
-              type="button"
-              class="btn btn-lg"
-              [class.btn-danger]="!o.state.admissionsPaused"
-              data-testid="rs-ops-toggle-admissions"
-              (click)="
-                ask({
-                  kind: 'admissions',
-                  admissionsPaused: !o.state.admissionsPaused,
-                  batchPaused: o.state.batchPaused,
-                })
-              "
-            >
-              {{ o.state.admissionsPaused ? 'Reopen admissions…' : 'Pause admissions…' }}
-            </button>
-            <button
-              type="button"
-              class="btn btn-lg"
-              [class.btn-danger]="!o.state.batchPaused"
-              data-testid="rs-ops-toggle-batch"
-              (click)="
-                ask({
-                  kind: 'admissions',
-                  admissionsPaused: o.state.admissionsPaused,
-                  batchPaused: !o.state.batchPaused,
-                })
-              "
-            >
-              {{ o.state.batchPaused ? 'Resume batch work…' : 'Pause batch work…' }}
-            </button>
-            @if (!o.state.admissionsPaused || !o.state.batchPaused) {
-              <button
-                type="button"
-                class="btn btn-lg btn-danger"
-                data-testid="rs-ops-pause-all"
-                (click)="ask({ kind: 'admissions', admissionsPaused: true, batchPaused: true })"
-              >
-                Pause both…
-              </button>
-            }
-          </div>
-        </section>
-
-        <section class="panel" aria-labelledby="rs-ops-caps">
-          <h3 id="rs-ops-caps">Capabilities</h3>
-          <p class="muted small">
-            A disabled capability refuses its writes with HTTP 503 (“disabled by a platform
-            operator”); reads, operations and usability routes are never gated.
-          </p>
-          <div class="tbl-wrap">
-            <table class="tbl">
-              <caption class="sr-only">
-                Studio capabilities
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Capability</th>
-                  <th scope="col">State</th>
-                  <th scope="col">Blocks</th>
-                  <th scope="col"><span class="sr-only">Action</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (c of capabilities(); track c) {
-                  @let off = o.state.disabledCapabilities.includes(c);
-                  <tr [attr.data-testid]="'rs-ops-cap-' + c">
-                    <th scope="row">{{ capabilityLabel(c) }}</th>
-                    <td [class.bad]="off">{{ off ? 'Disabled' : 'Enabled' }}</td>
-                    <td class="small">{{ effectOf(c) }}</td>
-                    <td>
-                      @if (isKnownCapability(c)) {
-                        <button
-                          type="button"
-                          class="btn btn-sm"
-                          [class.btn-danger]="!off"
-                          [attr.data-testid]="'rs-ops-cap-toggle-' + c"
-                          (click)="ask({ kind: 'capability', capability: c, disabled: !off })"
-                        >
-                          {{ off ? 'Enable…' : 'Disable…' }}
-                        </button>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="panel" aria-labelledby="rs-ops-nb">
-          <h3 id="rs-ops-nb">Notebook isolation</h3>
-          <p class="muted small">
-            The response to a suspected kernel escape or a leaked credential: stop admitting
-            notebook sessions and, if needed, stop every active session and revoke its kernel
-            credential now (each organisation’s history records it).
-          </p>
-          <div class="row">
-            @if (o.state.notebookAdmissionDisabled) {
-              <button
-                type="button"
-                class="btn btn-lg"
-                data-testid="rs-ops-nb-enable"
-                (click)="ask({ kind: 'notebooks', admissionDisabled: false, revokeActive: false })"
-              >
-                Re-enable notebook admission…
-              </button>
-            } @else {
-              <button
-                type="button"
-                class="btn btn-lg btn-danger"
-                data-testid="rs-ops-nb-disable"
-                (click)="ask({ kind: 'notebooks', admissionDisabled: true, revokeActive: false })"
-              >
-                Disable admission…
-              </button>
-            }
-            <button
-              type="button"
-              class="btn btn-lg btn-danger"
-              data-testid="rs-ops-nb-revoke"
-              (click)="ask({ kind: 'notebooks', admissionDisabled: true, revokeActive: true })"
-            >
-              Disable and revoke all active…
-            </button>
-          </div>
-          @if (notebookResult(); as r) {
-            <p class="notice notice--warn" role="status" data-testid="rs-ops-nb-result">
-              {{ r.sessionsStopped }} session(s) stopped, {{ r.tokensRevoked }} kernel credential(s)
-              revoked
-              @if (r.affectedTenants.length) {
-                across {{ r.affectedTenants.length }} organisation(s) (ids
-                {{ r.affectedTenants.join(', ') }})
-              }
-              .
-            </p>
-          }
-        </section>
-      } @else {
-        <p class="notice notice--warn" role="status">
-          Changing these switches needs <code>platform.research.manage</code>.
-        </p>
-      }
-    }
-
-    <section class="panel" aria-labelledby="rs-ops-q">
-      <h3 id="rs-ops-q">Quarantine a dataset snapshot</h3>
-      <p class="muted small">
-        The bad-dataset / leakage / contaminated-holdout response, in the active organisation:
-        quarantines the snapshot’s CONTENT and everything derived from it — runs, trials (no reuse,
-        no release or qualification), releases, active binding revisions (alerted: roll them back),
-        spent holdouts (they stay spent). Reports stay readable. It is reviewed — cleared or
-        confirmed — in <a routerLink="/research-studio/governance">Research governance</a>.
-      </p>
-      @if (canQuarantine()) {
-        <div class="row">
-          <label class="col">
-            Snapshot id
-            <input
-              class="input"
-              type="number"
-              min="1"
-              step="1"
-              [ngModel]="snapshotId()"
-              (ngModelChange)="snapshotId.set($event)"
-              data-testid="rs-ops-q-snapshot"
+          @if (!canManage()) {
+            <rk-state
+              status="noPermission"
+              [compact]="true"
+              title="Read only"
+              permission="platform.research.manage"
+              why="changing these switches affects every organisation"
             />
-          </label>
-          <label class="col">
-            Cause
-            <select
-              [ngModel]="cause()"
-              (ngModelChange)="cause.set($event)"
-              data-testid="rs-ops-q-cause"
-            >
-              @for (c of causes; track c) {
-                <option [value]="c">{{ causeText[c] }}</option>
-              }
-            </select>
-          </label>
-          <button
-            type="button"
-            class="btn btn-danger"
-            [disabled]="!validSnapshot()"
-            data-testid="rs-ops-q-open"
-            (click)="ask({ kind: 'quarantine', snapshotId: +snapshotId()!, cause: cause() })"
+          }
+        </rk-section>
+
+        <rk-section
+          title="Capacity and queue"
+          hint="The Studio shares the platform's compute slots with ML training; training always keeps its reserved slots."
+          testId="rs-ops-capacity"
+        >
+          <div
+            class="capbar"
+            role="img"
+            [attr.aria-label]="slotSentence(o)"
+            data-testid="rs-ops-capbar"
           >
-            Quarantine…
-          </button>
-        </div>
-        <p class="muted small">
-          Snapshot ids are shown in a run’s dataset (Data &amp; costs tab of a study).
-        </p>
-      } @else {
-        <p class="muted">
-          Quarantining a snapshot needs <code>studio.manage</code> (a research manager who can read
-          every affected study) in the active organisation.
-        </p>
-      }
-      @if (quarantined(); as q) {
-        <div class="notice notice--warn" role="status" data-testid="rs-ops-q-result">
-          <strong>Quarantine #{{ q.quarantineId ?? q.id }}</strong> — snapshot #{{ q.snapshotId }}
-          {{ q.symbol }} {{ q.timeframe }} (content <code>{{ q.contentHash.slice(0, 16) }}</code>),
-          cause {{ q.cause }}.
-          <ul class="plain small">
-            <li>Studies: {{ list(q.affected.studyIds) }}</li>
-            <li>Runs: {{ list(q.affected.runIds) }}</li>
-            <li>Trials: {{ list(q.affected.trialIds) }}</li>
-            <li>Releases: {{ list(q.affected.releaseIds) }}</li>
-            <li [class.bad]="q.affected.activeBindingRevisionIds.length">
-              Active binding revisions: {{ list(q.affected.activeBindingRevisionIds) }}
-              @if (q.affected.activeBindingRevisionIds.length) {
-                — roll these bindings back (Model bindings).
-              }
-            </li>
-            <li>Spent holdouts: {{ list(q.affected.spentHoldoutIds) }}</li>
-            @if (q.quarantineRowIds?.length) {
-              <li>Quarantine rows opened: {{ list(q.quarantineRowIds!) }}</li>
+            @if (o.computeBudgetSlots > 0) {
+              <span
+                class="capbar__seg capbar__seg--studio"
+                [style.flex-grow]="studioShare(o)"
+              ></span>
+              <span
+                class="capbar__seg capbar__seg--training"
+                [style.flex-grow]="o.computeBudgetSlots - studioShare(o)"
+              ></span>
             }
-          </ul>
-          <a routerLink="/research-studio/governance">Review it in Research governance →</a>
+          </div>
+          <p class="legend small">
+            <span><i class="sw sw--studio" aria-hidden="true"></i> Studio may hold now</span>
+            <span><i class="sw sw--training" aria-hidden="true"></i> Kept for platform training</span>
+          </p>
+          <rk-fact-grid [facts]="capacityFacts()" [columns]="4" />
+        </rk-section>
+
+        @if (canManage()) {
+          <rk-section
+            title="Capabilities"
+            [count]="disabledCount()"
+            countNoun="disabled"
+            hint="A disabled capability refuses its writes with HTTP 503 (“disabled by a platform operator”); reads, operations and usability routes are never gated."
+            [flush]="true"
+            testId="rs-ops-caps"
+          >
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Studio capabilities table"
+            >
+              <table class="rk-table">
+                <caption class="sr-only">
+                  Studio capabilities
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Capability</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Blocks when disabled</th>
+                    <th scope="col"><span class="sr-only">Action</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (c of capabilities(); track c) {
+                    @let off = o.state.disabledCapabilities.includes(c);
+                    <tr [attr.data-testid]="'rs-ops-cap-' + c">
+                      <th scope="row">{{ capabilityLabel(c) }}</th>
+                      <td>
+                        <rk-chip
+                          size="sm"
+                          [tone]="off ? 'bad' : 'ok'"
+                          [label]="off ? 'Disabled' : 'Enabled'"
+                        />
+                      </td>
+                      <td class="rk-wrap small">{{ effectOf(c) }}</td>
+                      <td class="act">
+                        @if (isKnownCapability(c)) {
+                          <button
+                            type="button"
+                            class="btn btn-sm"
+                            [class.btn-danger]="!off"
+                            [class.btn-primary]="off"
+                            [attr.data-testid]="'rs-ops-cap-toggle-' + c"
+                            (click)="ask({ kind: 'capability', capability: c, disabled: !off })"
+                          >
+                            {{ off ? 'Enable…' : 'Disable…' }}
+                          </button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </rk-section>
+
+          <rk-section
+            title="Notebook isolation"
+            hint="The response to a suspected kernel escape or a leaked credential: stop admitting notebook sessions and, if needed, stop every active session and revoke its kernel credential now (each organisation’s history records it)."
+            testId="rs-ops-notebooks"
+          >
+            <div class="nb-row">
+              <rk-chip
+                [tone]="o.state.notebookAdmissionDisabled ? 'bad' : 'ok'"
+                [label]="
+                  o.state.notebookAdmissionDisabled ? 'Admission disabled' : 'Admission open'
+                "
+              />
+              <span class="small">{{ o.activeNotebooks }} active notebook session(s)</span>
+            </div>
+            <div class="row">
+              @if (o.state.notebookAdmissionDisabled) {
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  data-testid="rs-ops-nb-enable"
+                  (click)="
+                    ask({ kind: 'notebooks', admissionDisabled: false, revokeActive: false })
+                  "
+                >
+                  Re-enable notebook admission…
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn-sm btn-danger"
+                  data-testid="rs-ops-nb-disable"
+                  (click)="ask({ kind: 'notebooks', admissionDisabled: true, revokeActive: false })"
+                >
+                  Disable admission…
+                </button>
+              }
+              <button
+                type="button"
+                class="btn btn-sm btn-danger"
+                data-testid="rs-ops-nb-revoke"
+                (click)="ask({ kind: 'notebooks', admissionDisabled: true, revokeActive: true })"
+              >
+                Disable and revoke all active…
+              </button>
+            </div>
+            @if (notebookResult(); as r) {
+              <div class="notice notice--warn" role="status" data-testid="rs-ops-nb-result">
+                <rk-fact-grid [facts]="notebookFacts(r)" [columns]="3" />
+              </div>
+            }
+          </rk-section>
+        }
+      }
+
+      <rk-section
+        title="Quarantine a dataset snapshot"
+        hint="The bad-dataset / leakage / contaminated-holdout response, in the ACTIVE organisation only."
+        testId="rs-ops-quarantine"
+      >
+        <p class="small muted">
+          Quarantines the snapshot’s content and everything derived from it — runs, trials (no reuse,
+          no release or qualification), releases, active binding revisions (alerted: roll them back),
+          spent holdouts (they stay spent). Reports stay readable. It is reviewed — cleared or
+          confirmed — in <a routerLink="/research-studio/governance">Research governance</a>.
+        </p>
+        @if (canQuarantine()) {
+          <div class="row">
+            <label class="col">
+              Snapshot id
+              <input
+                class="input"
+                type="number"
+                min="1"
+                step="1"
+                [ngModel]="snapshotId()"
+                (ngModelChange)="snapshotId.set($event)"
+                aria-describedby="rs-ops-q-help"
+                data-testid="rs-ops-q-snapshot"
+              />
+            </label>
+            <label class="col">
+              Cause
+              <select
+                class="input"
+                [ngModel]="cause()"
+                (ngModelChange)="cause.set($event)"
+                data-testid="rs-ops-q-cause"
+              >
+                @for (c of causes; track c) {
+                  <option [value]="c">{{ causeText[c] }}</option>
+                }
+              </select>
+            </label>
+            <button
+              type="button"
+              class="btn btn-sm btn-danger"
+              [disabled]="!validSnapshot()"
+              data-testid="rs-ops-q-open"
+              (click)="ask({ kind: 'quarantine', snapshotId: +snapshotId()!, cause: cause() })"
+            >
+              Quarantine…
+            </button>
+          </div>
+          <p id="rs-ops-q-help" class="muted small">
+            Snapshot ids are shown in a run’s dataset (Data &amp; costs tab of a study).
+          </p>
+        } @else {
+          <rk-state
+            status="noPermission"
+            [compact]="true"
+            title="Quarantining needs a research manager"
+            permission="studio.manage"
+            why="a research manager who can read every affected study, in the active organisation"
+          />
+        }
+        @if (quarantined(); as q) {
+          <div class="notice notice--warn" role="status" data-testid="rs-ops-q-result">
+            <p class="q-head">
+              <strong>Quarantine #{{ q.quarantineId ?? q.id }}</strong> — snapshot #{{
+                q.snapshotId
+              }}
+              {{ q.symbol }} {{ q.timeframe }} (content
+              <code [attr.title]="q.contentHash">{{ q.contentHash.slice(0, 16) }}</code
+              >), cause {{ q.cause }}.
+            </p>
+            <dl class="affected">
+              <div>
+                <dt>Studies</dt>
+                <dd>
+                  @for (id of q.affected.studyIds; track id; let last = $last) {
+                    <a [routerLink]="['/research-studio', id]">Study #{{ id }}</a
+                    >{{ last ? '' : ', ' }}
+                  } @empty {
+                    none
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt>Runs</dt>
+                <dd>{{ list(q.affected.runIds) }}</dd>
+              </div>
+              <div>
+                <dt>Trials</dt>
+                <dd>{{ list(q.affected.trialIds) }}</dd>
+              </div>
+              <div>
+                <dt>Releases</dt>
+                <dd>{{ list(q.affected.releaseIds) }}</dd>
+              </div>
+              <div>
+                <dt>Active binding revisions</dt>
+                <dd [class.bad]="q.affected.activeBindingRevisionIds.length">
+                  {{ list(q.affected.activeBindingRevisionIds) }}
+                </dd>
+              </div>
+              <div>
+                <dt>Spent holdouts</dt>
+                <dd>{{ list(q.affected.spentHoldoutIds) }}</dd>
+              </div>
+              @if (q.quarantineRowIds?.length) {
+                <div>
+                  <dt>Quarantine rows opened</dt>
+                  <dd>{{ list(q.quarantineRowIds!) }}</dd>
+                </div>
+              }
+            </dl>
+            @if (q.affected.activeBindingRevisionIds.length) {
+              <p class="notice notice--bad small" data-testid="rs-ops-q-bindings">
+                {{ q.affected.activeBindingRevisionIds.length }} active binding revision(s) serve
+                a model built from this content.
+                <a routerLink="/research-studio/bindings">Roll back in Model bindings →</a>
+              </p>
+            }
+            <a routerLink="/research-studio/governance">Review it in Research governance →</a>
+          </div>
+        }
+      </rk-section>
+
+      @if (ops(); as o) {
+        <div rkRail class="rail">
+          <rk-section title="Related" [level]="3">
+            <ul class="plain links">
+              <li><a routerLink="/research-studio/governance">Research governance</a> — review quarantines ({{ o.activeQuarantines }} active)</li>
+              <li><a routerLink="/research-studio/bindings">Model bindings</a> — roll back a quarantined revision</li>
+              <li><a routerLink="/research-studio">Studies</a></li>
+              <li>
+                Runbook: <code>docs/runbooks/research-studio-operations.md</code> (engine
+                repository)
+              </li>
+              @if (dashboardUrl) {
+                <li>
+                  <a [href]="dashboardUrl" target="_blank" rel="noopener noreferrer"
+                    >Grafana dashboard ↗</a
+                  >
+                </li>
+              } @else {
+                <li class="muted small">
+                  No Grafana dashboard is configured for this console
+                  (<code>researchStudioDashboardUrl</code>).
+                </li>
+              }
+            </ul>
+          </rk-section>
+          <rk-section title="What this means" [level]="3" testId="rs-ops-hints">
+            <ul class="hints">
+              @for (h of hints(); track $index) {
+                <li>{{ h }}</li>
+              }
+            </ul>
+          </rk-section>
+          <rk-section title="Provenance" [level]="3">
+            <div class="prov">
+              <rk-chip kind="fact" key="v" [label]="o.state.version" />
+              <rk-chip
+                kind="fact"
+                key="changed"
+                [label]="o.state.changedAtUtc ? stamp(o.state.changedAtUtc) : 'never'"
+              />
+              <rk-chip kind="fact" key="by" [label]="o.state.changedBy ?? 'not recorded'" />
+              <rk-chip kind="fact" key="read" [label]="readAtText()" />
+            </div>
+          </rk-section>
         </div>
       }
-    </section>
+    </rk-page-shell>
 
     <app-rs-reason-dialog
       [open]="!!pending()"
-      [title]="dialogTitle()"
-      [message]="dialogMessage()"
-      [confirmLabel]="dialogConfirm()"
-      tone="danger"
+      [title]="dialog()?.title ?? ''"
+      [message]="dialog()?.message ?? ''"
+      [confirmLabel]="dialog()?.confirm ?? 'Confirm'"
+      [tone]="dialog()?.tone ?? 'primary'"
+      [word]="dialog()?.word ?? null"
+      [initialFocus]="dialog()?.tone === 'danger' ? 'cancel' : 'reason'"
       [max]="reasonMax()"
       [problems]="dialogProblems()"
       [busy]="busy()"
@@ -477,6 +627,127 @@ const CAUSE_TEXT = QUARANTINE_CAUSE_TEXT;
       }
     </app-rs-reason-dialog>
   `,
+  styles: [
+    `
+      .switches {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+        gap: 10px;
+      }
+      .switch {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        align-items: flex-start;
+        min-width: 0;
+        padding: 10px 12px;
+        border: 1px solid var(--rk-hairline, var(--border));
+        border-radius: 8px;
+        background: var(--rk-surface-sunken, var(--bg-secondary));
+      }
+      .switch__head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .switch h4 {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 650;
+      }
+      .switch p {
+        margin: 0;
+      }
+      .last {
+        margin: 8px 0 0;
+      }
+      .capbar {
+        display: flex;
+        gap: 1px;
+        height: 12px;
+        border-radius: 4px;
+        overflow: hidden;
+        background: var(--rk-hairline, var(--border));
+      }
+      .capbar__seg {
+        flex-basis: 0;
+        min-width: 0;
+      }
+      .capbar__seg--studio,
+      .sw--studio {
+        background: var(--rk-tone-info, var(--accent));
+      }
+      .capbar__seg--training,
+      .sw--training {
+        background: var(--text-tertiary);
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        margin: 6px 0 10px;
+        color: var(--text-secondary);
+      }
+      .sw {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        vertical-align: -1px;
+      }
+      .act {
+        text-align: right;
+        white-space: nowrap;
+      }
+      .nb-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .q-head {
+        margin: 0 0 6px;
+      }
+      .affected {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+        gap: 6px 14px;
+        margin: 0 0 8px;
+      }
+      .affected dt {
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .affected dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .rail {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .links li,
+      .hints li {
+        margin: 0 0 6px;
+        font-size: 12.5px;
+      }
+      .hints {
+        margin: 0;
+        padding-left: 16px;
+      }
+      .prov {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+    `,
+  ],
 })
 export class OpsPageComponent implements OnInit {
   private readonly api = inject(StudioOpsApiService);
@@ -524,50 +795,141 @@ export class OpsPageComponent implements OnInit {
       ? ['Tick the acknowledgement: revoking stops every active session now.']
       : [];
   });
-  readonly dialogTitle = computed(() => {
+  /** What the dialog says: the action as its title and confirm, tone by direction, the typed word if any. */
+  readonly dialog = computed(() => {
     const p = this.pending();
-    if (!p) return '';
-    switch (p.kind) {
-      case 'admissions':
-        return `Set admissions ${p.admissionsPaused ? 'PAUSED' : 'open'}, batch ${p.batchPaused ? 'PAUSED' : 'running'}`;
-      case 'capability':
-        return `${p.disabled ? 'Disable' : 'Enable'} ${capabilityLabel(p.capability)}`;
-      case 'notebooks':
-        return p.revokeActive
-          ? 'Disable notebook admission and revoke every active session'
-          : `${p.admissionDisabled ? 'Disable' : 'Re-enable'} notebook admission`;
-      case 'quarantine':
-        return `Quarantine dataset snapshot #${p.snapshotId}`;
-    }
+    return p ? opsDialog(p, this.ops()?.state) : null;
   });
-  readonly dialogMessage = computed(() => {
-    const p = this.pending();
-    if (!p) return '';
-    switch (p.kind) {
-      case 'admissions':
-        return 'Applies to every organisation at once. Running work drains, committed work is kept and serving continues.';
-      case 'capability':
-        return p.disabled
-          ? `Writes of “${p.capability}” will answer 503 for everyone: ${CAPABILITY_EFFECT[p.capability]} Reads keep working.`
-          : `Writes of “${p.capability}” are accepted again.`;
-      case 'notebooks':
-        return p.revokeActive
-          ? 'New notebook requests are refused, every active session is stopped and its kernel token revoked NOW, in every organisation.'
-          : p.admissionDisabled
-            ? 'New notebook requests and launcher claims are refused; running sessions continue until they end.'
-            : 'Notebook requests are admitted again.';
-      case 'quarantine':
-        return `${CAUSE_TEXT[p.cause]}. Every run, trial, release, active binding revision and spent holdout derived from this content is recorded and blocked from reuse, release and qualification until reviewed.`;
-    }
+
+  /** When the shown state was read (the last successful poll), and why the last poll failed (stale bar). */
+  readonly readAt = signal<string | null>(null);
+  readonly pollError = signal<string | null>(null);
+  readonly readAtText = computed(() => utcStamp(this.readAt()));
+  readonly stamp = (iso: string | null | undefined) => utcStamp(iso);
+
+  readonly headlineState = computed<RkState>(() => {
+    const o = this.ops();
+    if (!o) return { tone: 'neutral', label: 'unknown' };
+    const h = opsHeadline(o);
+    return { tone: h.tone, label: opsHeadlineLabel(o), hint: h.text };
   });
-  readonly dialogConfirm = computed(() => {
-    const p = this.pending();
-    return p?.kind === 'quarantine'
-      ? 'Quarantine'
-      : p?.kind === 'notebooks' && p.revokeActive
-        ? 'Revoke now'
-        : 'Apply';
+  readonly hints = computed(() => {
+    const o = this.ops();
+    return o ? opsHints(o) : [];
   });
+  readonly disabledCount = computed(() => this.ops()?.state.disabledCapabilities.length ?? 0);
+
+  readonly kpis = computed<RkKpi[]>(() => {
+    const o = this.ops();
+    if (!o) return [];
+    const st = o.state;
+    return [
+      {
+        label: 'Run admissions',
+        value: st.admissionsPaused ? 'Paused' : 'Open',
+        caption: st.admissionsPaused ? 'requests deferred, retryable' : 'requests admitted',
+        tone: st.admissionsPaused ? 'bad' : 'ok',
+      },
+      {
+        label: 'Batch work',
+        value: st.batchPaused ? 'Paused' : 'Running',
+        caption: st.batchPaused ? 'nothing new claimed' : 'queued runs claimed',
+        tone: st.batchPaused ? 'bad' : 'ok',
+      },
+      {
+        label: 'Queued runs',
+        value: o.queuedRuns,
+        unit: 'runs',
+        caption:
+          o.oldestQueuedSeconds == null
+            ? 'oldest queued: none waiting'
+            : `oldest queued ${formatAge(o.oldestQueuedSeconds)}`,
+        testId: 'rs-ops-queued',
+      },
+      { label: 'Running runs', value: o.runningRuns, unit: 'runs', caption: 'platform-wide' },
+      {
+        label: 'Studio slots now',
+        value: o.studioSlotLimitNow,
+        unit: `of ${num(o.computeBudgetSlots)} slots`,
+        caption: `${o.reservedTrainingSlots} reserved for training · ${o.runningPlatformTraining} training run(s) now`,
+        tone: o.studioSlotLimitNow === 0 ? 'warn' : undefined,
+      },
+      {
+        label: 'Active notebooks',
+        value: o.activeNotebooks,
+        unit: 'sessions',
+        caption: st.notebookAdmissionDisabled ? 'admission disabled' : 'admission open',
+      },
+      {
+        label: 'Active quarantines',
+        value: o.activeQuarantines,
+        unit: 'quarantines',
+        caption: 'reviewed in Research governance',
+        tone: o.activeQuarantines > 0 ? 'warn' : undefined,
+      },
+    ];
+  });
+
+  readonly capacityFacts = computed<RkFact[]>(() => {
+    const o = this.ops();
+    if (!o) return [];
+    return [
+      {
+        label: 'Compute slots (shared)',
+        value: o.computeBudgetSlots,
+        unit: 'slots',
+        hint: 'Shared by Research Studio and platform ML training.',
+      },
+      {
+        label: 'Reserved for training',
+        value: o.reservedTrainingSlots,
+        unit: 'slots',
+        hint: 'Always kept for platform ML training.',
+      },
+      {
+        label: 'Platform training now',
+        value: o.runningPlatformTraining,
+        unit: 'runs',
+      },
+      {
+        label: 'Studio may hold now',
+        value: o.studioSlotLimitNow,
+        unit: 'slots',
+        aside: `of ${num(o.computeBudgetSlots)}`,
+      },
+      { label: 'Running runs', value: o.runningRuns, unit: 'runs' },
+      { label: 'Queued runs', value: o.queuedRuns, unit: 'runs' },
+      {
+        label: 'Oldest queued',
+        value: o.oldestQueuedSeconds == null ? null : formatAge(o.oldestQueuedSeconds),
+        empty: 'nothing queued',
+      },
+      {
+        label: 'Active quarantines',
+        value: o.activeQuarantines,
+        unit: 'quarantines',
+        route: '/research-studio/governance',
+      },
+    ];
+  });
+
+  /** The Studio's share of the slot bar, clamped to the budget. */
+  studioShare(o: StudioOperations): number {
+    return Math.max(0, Math.min(o.computeBudgetSlots, o.studioSlotLimitNow));
+  }
+
+  notebookFacts(r: StudioNotebookResponse): RkFact[] {
+    return [
+      { label: 'Sessions stopped', value: r.sessionsStopped, unit: 'sessions' },
+      { label: 'Kernel credentials revoked', value: r.tokensRevoked, unit: 'credentials' },
+      {
+        label: 'Organisations affected',
+        value: r.affectedTenants.length,
+        unit: 'organisations',
+        aside: r.affectedTenants.length ? `ids ${r.affectedTenants.join(', ')}` : undefined,
+      },
+    ];
+  }
 
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -589,24 +951,22 @@ export class OpsPageComponent implements OnInit {
       next: (r) => {
         this.loading.set(false);
         const s = envelopeState(r, 'The operations state could not be read.');
-        // A quiet poll that fails keeps the last state and says so (never blanks the page).
-        if (quiet && s.status !== 'ready' && this.ops()) {
-          this.notice.set({
-            tone: 'warn',
-            text: `Refresh failed: ${s.message ?? 'unknown error'} (showing the last state).`,
-          });
+        // A refresh that fails keeps the last state and says so in the stale bar (never blanks the page).
+        if (s.status !== 'ready' && this.ops()) {
+          this.pollError.set(s.message ?? 'unknown error');
           return;
+        }
+        if (s.status === 'ready') {
+          this.readAt.set(new Date().toISOString());
+          this.pollError.set(null);
         }
         this.state.set(s);
       },
       error: (e: unknown) => {
         this.loading.set(false);
         const s = failureState<StudioOperations>(e, 'The operations state could not be read.');
-        if (quiet && this.ops()) {
-          this.notice.set({
-            tone: 'warn',
-            text: `Refresh failed: ${s.message} (showing the last state).`,
-          });
+        if (this.ops()) {
+          this.pollError.set(s.message ?? 'unknown error');
           return;
         }
         this.state.set(s);

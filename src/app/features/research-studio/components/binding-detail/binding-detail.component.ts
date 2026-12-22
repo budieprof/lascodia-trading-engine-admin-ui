@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -11,30 +10,53 @@ import {
   untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
 import { AuthService } from '@core/auth/auth.service';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
+import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
+import {
+  RkChipComponent,
+  RkFactGridComponent,
+  RkKpiStripComponent,
+  RkSectionComponent,
+  RkTimelineComponent,
+  age,
+  num,
+  shortSha,
+  type RkFact,
+  type RkKpi,
+  type RkState,
+} from '@shared/components/research-kit';
 
 import {
   USAGES,
   replicaSummaryText,
-  numText,
   outputsText,
   parseOutputs,
   pctText,
   pineUsage,
-  replicaWait,
   revisionIntervals,
-  rollbackConsequence,
-  shortHash,
   stagedRevision,
-  timelinePosition,
-  timelineSpan,
   usageMeaning,
   writeErrorResult,
   writeResult,
-  type RevisionInterval,
 } from '../../model/binding-logic';
+import {
+  ROLLBACK_LIVE_WORD,
+  bindingHistory,
+  bindingUtc,
+  decisionRevisionText,
+  phaseView,
+  predecessorText,
+  replicaState,
+  revisionRef,
+  revisionState,
+  rollbackPlan,
+  scopeOf,
+  usageState,
+  type PhaseView,
+} from '../../model/binding-view';
 import {
   IDLE,
   LOADING,
@@ -43,6 +65,7 @@ import {
   type PanelState,
 } from '../../model/panel-state';
 import { readScoreRecord } from '../../model/study-status';
+import { rText } from '../../model/studio-format';
 import { BindingWatchService } from '../../services/binding-watch.service';
 import { StudioDeployApiService } from '../../services/studio-deploy-api.service';
 import type {
@@ -57,17 +80,18 @@ import { PanelStateComponent } from '../panel-state/panel-state.component';
 import { QualificationRecordComponent } from '../qualification-record/qualification-record.component';
 import { QualifyPanelComponent } from '../qualify-panel/qualify-panel.component';
 import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component';
-import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
-import { formatUtc } from '../../model/studio-format';
 
 const DECISIONS_PAGE = 50;
 
 /**
- * One model binding (W6): its contract and Pine usage, edits (`studio.bind`, edit token), revisions with their
- * Paper/Live EFFECTIVE INTERVALS (timeline + table, qualification records), the replica-checked switch of a staged
- * revision (followed through `researchStudioBindingRevision` / `researchStudioReplicaReport` tickles + catch-up reads), qualify and rollback (`studio.release`, reason dialog),
- * the inspector (output meanings, confidence definition, calibration error, coverage) and the decision records with
- * the engine's score quality flags. A binding never activates a strategy.
+ * One model binding (W6), research-kit layout (console redesign 2026-12-22). Reading order: what each phase SERVES now
+ * (two phase cards: effective revision → release → trial, since when, bundle, staged switch with replica progress,
+ * rollback next to what it rolls back), then the merged Paper + Live history (timeline, or the per-phase tables), model
+ * health (inspector: calibration, coverage, outputs, confidence definition), the contract and Pine usage, replicas and
+ * the decision records (each row's score record in one fact grid). Qualify and rollback need `studio.release` (rollback
+ * of LIVE also the typed word ROLLBACK); edit / archive `studio.bind`. Switches and replica reports arrive as
+ * `researchStudioBindingRevision` / `researchStudioReplicaReport` tickles + catch-up reads. A binding never activates a
+ * strategy.
  */
 @Component({
   selector: 'app-rs-binding-detail',
@@ -75,41 +99,261 @@ const DECISIONS_PAGE = 50;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    StudioUtcPipe,
-    NgTemplateOutlet,
     FormsModule,
+    RouterLink,
+    RefreshButtonComponent,
+    RkChipComponent,
+    RkFactGridComponent,
+    RkKpiStripComponent,
+    RkSectionComponent,
+    RkTimelineComponent,
     PanelStateComponent,
     QualificationRecordComponent,
     QualifyPanelComponent,
     ReasonDialogComponent,
     ConfirmDialogComponent,
-    StudioRPipe,
   ],
   styleUrl: '../deploy-shared/deploy.styles.scss',
+  styles: [
+    `
+      :host {
+        display: block;
+        min-width: 0;
+      }
+      .bd {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+      }
+      .head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px 16px;
+        padding: 12px 14px;
+        background: var(--rk-surface, var(--bg-primary));
+        border: 1px solid var(--rk-hairline, var(--border));
+        border-radius: var(--rk-radius, 10px);
+      }
+      .titles {
+        flex: 1 1 320px;
+        min-width: 0;
+      }
+      .eyebrow {
+        margin: 0 0 2px;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .title-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 8px;
+      }
+      .title {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 650;
+        font-family: var(--font-mono);
+        overflow-wrap: anywhere;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        justify-content: flex-end;
+      }
+      .watch {
+        margin: 4px 0 0;
+        font-size: 11.5px;
+        color: var(--text-secondary);
+      }
+      .phases {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+        gap: 12px;
+      }
+      .since {
+        margin: 6px 0 10px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px solid var(--rk-hairline, var(--border));
+      }
+      .why {
+        font-size: 11.5px;
+        color: var(--text-secondary);
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid var(--rk-hairline-strong, var(--border));
+        border-radius: 999px;
+        overflow: hidden;
+      }
+      .seg button {
+        border: 0;
+        background: transparent;
+        color: var(--text-primary);
+        font: inherit;
+        font-size: 12px;
+        padding: 3px 10px;
+        cursor: pointer;
+      }
+      .seg button[aria-pressed='true'] {
+        background: var(--rk-surface-sunken, var(--bg-tertiary));
+        font-weight: 600;
+      }
+      .seg button:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: -2px;
+      }
+      .records {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-top: 12px;
+      }
+      .records > details {
+        border: 1px solid var(--rk-hairline, var(--border));
+        border-radius: 8px;
+        padding: 6px 10px;
+      }
+      .records summary {
+        cursor: pointer;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+        align-items: center;
+        font-size: 12.5px;
+      }
+      .records summary:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: 2px;
+      }
+      .sub {
+        font-size: 11.5px;
+        color: var(--text-secondary);
+      }
+      .h4 {
+        margin: 12px 0 6px;
+        font-size: 12.5px;
+        font-weight: 650;
+      }
+      .pine {
+        position: relative;
+      }
+      .copy {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+      }
+      .pager {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .toolbar .input {
+        height: 28px;
+        padding: 2px 8px;
+      }
+      .score {
+        margin: 0;
+        padding: 12px 14px;
+        border-top: 1px solid var(--rk-hairline, var(--border));
+        background: var(--rk-surface-sunken, var(--bg-secondary));
+      }
+      .score h4 {
+        margin: 0 0 8px;
+        font-size: 12.5px;
+      }
+      .flags {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 3px;
+      }
+    `,
+  ],
   template: `
     <app-rs-panel-state [state]="state()" emptyText="This binding has no data." (retry)="load()" />
     @if (binding(); as b) {
-      <section class="panel" aria-labelledby="rs-bd-title" data-testid="rs-binding-detail">
-        <div class="panel__head">
-          <h2 id="rs-bd-title">
-            binding:{{ b.alias }} <span class="badge">{{ b.scope }}</span>
-            <span class="badge">{{ b.usage }}</span>
-            @if (b.isArchived) {
-              <span class="badge badge--Superseded">archived</span>
+      <section class="bd" aria-labelledby="rs-bd-title" data-testid="rs-binding-detail">
+        <header class="head">
+          <div class="titles">
+            <p class="eyebrow">
+              Model binding · {{ b.symbol }} {{ b.timeframe }} · {{ scope().label }} · version
+              {{ b.version }}
+            </p>
+            <div class="title-row">
+              <h2 class="title" id="rs-bd-title">binding:{{ b.alias }}</h2>
+              <rk-chip size="sm" [state]="usageChip()" />
+              @if (b.isArchived) {
+                <rk-chip size="sm" tone="neutral" label="Archived" />
+              }
+            </div>
+            <p class="watch" data-testid="rs-binding-watch">
+              {{
+                watch.mode() === 'live'
+                  ? 'Live: switches and replica reports update this view as they happen.'
+                  : 'Live updates unavailable: checking periodically until they are back.'
+              }}
+            </p>
+          </div>
+          <div class="actions">
+            <app-refresh-button
+              variant="outline"
+              [refreshing]="state().status === 'loading' || refreshing()"
+              (refresh)="refreshAll()"
+            />
+            @if (canBind()) {
+              <button
+                type="button"
+                class="btn btn-sm"
+                [attr.aria-expanded]="editOpen()"
+                (click)="editOpen.set(!editOpen())"
+                data-testid="rs-binding-change"
+              >
+                Change…
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                [class.btn-danger]="!b.isArchived"
+                [disabled]="busy()"
+                (click)="confirmKind.set(b.isArchived ? 'restore' : 'archive')"
+                data-testid="rs-binding-archive"
+              >
+                {{ b.isArchived ? 'Restore…' : 'Archive…' }}
+              </button>
             }
-          </h2>
-          <span class="row">
-            <button
-              type="button"
-              class="btn"
-              (click)="load()"
-              [disabled]="state().status === 'loading'"
-            >
-              Refresh
+            <button type="button" class="btn btn-sm btn-ghost" (click)="closed.emit()">
+              Close
             </button>
-            <button type="button" class="link" (click)="closed.emit()">Close</button>
-          </span>
-        </div>
+          </div>
+        </header>
+
         @if (notice(); as n) {
           <p
             [class]="'banner banner--' + n.tone"
@@ -123,64 +367,90 @@ const DECISIONS_PAGE = 50;
           </p>
         }
 
-        <div class="grid2">
-          <div>
-            <h3>Contract</h3>
-            <dl class="kv" data-testid="rs-binding-contract">
-              <dt>Market</dt>
-              <dd>{{ b.symbol }} {{ b.timeframe }}</dd>
-              <dt>Target key</dt>
-              <dd class="mono">{{ b.targetKey }}</dd>
-              <dt>Usage</dt>
-              <dd>{{ b.usage }} — {{ usageMeaning(b.usage) }}</dd>
-              <dt>Decision threshold</dt>
-              <dd>{{ b.decisionThreshold }}</dd>
-              <dt>Outputs</dt>
-              <dd>
-                @for (o of outputEntries(); track o[0]) {
-                  <code>{{ o[0] }}</code> → {{ o[1] }}{{ $last ? '' : ', ' }}
-                } @empty {
-                  probability (default), raw
-                }
-              </dd>
-              <dt>Scope</dt>
-              <dd>
-                {{
-                  b.strategyId
-                    ? 'strategy #' +
-                      b.strategyId +
-                      ' (wins over an organisation binding of the same alias)'
-                    : 'organisation'
-                }}
-              </dd>
-              @if (b.description) {
-                <dt>Description</dt>
-                <dd>{{ b.description }}</dd>
+        <app-rs-qualify-panel [binding]="b" (qualified)="onQualified()" />
+
+        <!-- What each phase serves now: the answer this record is opened for. -->
+        <div class="phases" role="group" aria-label="Effective now, per phase">
+          @for (pv of phaseViews(); track pv.phase) {
+            <rk-section
+              [title]="pv.phase"
+              [hint]="
+                pv.phase === 'Live'
+                  ? 'Live sessions read Live only.'
+                  : 'Paper sessions read Paper (else Live).'
+              "
+              [tone]="pv.abstains ? 'bad' : pv.staged ? 'info' : null"
+              [testId]="'rs-binding-phase-' + pv.phase"
+            >
+              <rk-chip rkToolbar [state]="pv.state" />
+              <p class="since">{{ pv.since }}</p>
+              @if (pv.effective; as r) {
+                <rk-fact-grid [facts]="phaseFacts(r)" [columns]="2" />
               }
-              <dt>Created</dt>
-              <dd>
-                {{ b.createdBy }} · {{ b.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }} · version
-                {{ b.version }}
-              </dd>
-            </dl>
-          </div>
-          <div>
-            <h3>Pine usage</h3>
-            <pre class="usage" data-testid="rs-binding-pine">{{ pine().join('\\n') }}</pre>
-            <p class="muted small">
-              Aliases are string literals (computed names do not compile). Each decision reads the
-              revision effective at its decision time; a paper session reads Paper (else Live), a
-              live session Live only.
-            </p>
-          </div>
+              @if (pv.staged; as st) {
+                <div
+                  class="banner banner--info mt"
+                  role="status"
+                  aria-live="polite"
+                  data-testid="rs-binding-staged"
+                >
+                  <strong
+                    >{{ revisionRef(st) }} (release #{{ st.releaseId }}) is staged on
+                    {{ st.phase }}.</strong
+                  >
+                  {{ pv.wait?.text }}
+                  @if (pv.wait; as w) {
+                    @if (w.expected) {
+                      <span> ({{ w.loaded }} of {{ w.expected }} loaded.)</span>
+                    }
+                  }
+                  @if (st.stageDeadlineUtc) {
+                    Deadline {{ utc(st.stageDeadlineUtc) }}: past it the switch fails and the
+                    previous revision stays effective.
+                  }
+                </div>
+              }
+              <div class="foot">
+                @if (canRelease()) {
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-danger"
+                    [disabled]="!pv.effective"
+                    (click)="openRollback(pv.phase)"
+                    [attr.data-testid]="'rs-rollback-' + pv.phase.toLowerCase()"
+                  >
+                    Roll back {{ pv.phase }}…
+                  </button>
+                  @if (!pv.effective) {
+                    <span class="why">Nothing effective to roll back.</span>
+                  }
+                } @else {
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    disabled
+                    [attr.aria-describedby]="'rs-bd-norel-' + pv.phase"
+                    [attr.data-testid]="'rs-rollback-' + pv.phase.toLowerCase() + '-locked'"
+                  >
+                    Roll back {{ pv.phase }}…
+                  </button>
+                  <span class="why" [id]="'rs-bd-norel-' + pv.phase"
+                    >Needs <code>studio.release</code>.</span
+                  >
+                }
+                <span class="why">{{ pv.revisions }} {{ pv.phase }} revision(s) recorded.</span>
+              </div>
+            </rk-section>
+          }
         </div>
 
-        @if (canBind()) {
-          <details class="mt" [open]="editOpen()" (toggle)="editOpen.set($any($event.target).open)">
-            <summary>
-              Change the binding (usage, threshold, outputs, description) or archive it
-            </summary>
-            <div class="row mt">
+        @if (editOpen() && canBind()) {
+          <rk-section
+            title="Change the binding"
+            hint="Usage, threshold, outputs or description. A change makes the model-reading evidence of every bound strategy stale."
+            testId="rs-binding-edit"
+          >
+            <div class="row">
               <label class="field">
                 Usage
                 <select
@@ -195,7 +465,7 @@ const DECISIONS_PAGE = 50;
                 </select>
               </label>
               <label class="field">
-                Decision threshold
+                Decision threshold (p, 0–1)
                 <input
                   class="input"
                   type="number"
@@ -232,510 +502,581 @@ const DECISIONS_PAGE = 50;
             <div class="row mt">
               <button
                 type="button"
-                class="btn btn-primary"
+                class="btn btn-sm btn-primary"
                 [disabled]="editProblems().length > 0 || busy()"
                 (click)="confirmKind.set('edit')"
                 data-testid="rs-binding-save"
               >
                 Save changes…
               </button>
-              <button
-                type="button"
-                class="btn btn-danger"
-                [disabled]="busy()"
-                (click)="confirmKind.set(b.isArchived ? 'restore' : 'archive')"
-              >
-                {{ b.isArchived ? 'Restore…' : 'Archive…' }}
-              </button>
+              <button type="button" class="btn btn-sm" (click)="editOpen.set(false)">Cancel</button>
             </div>
-          </details>
+          </rk-section>
         }
-      </section>
 
-      <!-- Effective revisions -->
-      <section class="panel" aria-labelledby="rs-bd-revs">
-        <div class="panel__head">
-          <h3 id="rs-bd-revs">Revisions and effective intervals</h3>
-          <span class="row">
-            <app-rs-qualify-panel [binding]="b" (qualified)="onQualified()" />
-            @if (canRelease()) {
-              <button
-                type="button"
-                class="btn btn-danger"
-                [disabled]="!b.activePaper"
-                (click)="openRollback('Paper')"
-                data-testid="rs-rollback-paper"
-              >
-                Roll back Paper…
-              </button>
-              <button
-                type="button"
-                class="btn btn-danger"
-                [disabled]="!b.activeLive"
-                (click)="openRollback('Live')"
-                data-testid="rs-rollback-live"
-              >
-                Roll back Live…
-              </button>
-            }
-          </span>
-        </div>
-        <p class="small">
-          Effective now — Paper: {{ effectiveText(b.activePaper) }} · Live:
-          {{ effectiveText(b.activeLive) }}
-        </p>
-        @if (staged(); as st) {
-          <div
-            class="banner banner--info"
-            role="status"
-            aria-live="polite"
-            data-testid="rs-binding-staged"
-          >
-            <strong
-              >Revision {{ st.revisionNumber }} ({{ st.phase }}, release #{{ st.releaseId }}) is
-              staged.</strong
+        <rk-section
+          title="History"
+          [count]="b.revisions.length"
+          countNoun="revisions"
+          hint="Every revision of both phases, newest first: qualified, staged, switched, superseded or rolled back."
+          testId="rs-binding-history"
+        >
+          <div rkToolbar class="seg" role="group" aria-label="History view">
+            <button
+              type="button"
+              [attr.aria-pressed]="historyView() === 'timeline'"
+              (click)="historyView.set('timeline')"
+              data-testid="rs-binding-history-timeline"
             >
-            {{ wait().text }}
-            @if (st.stageDeadlineUtc) {
-              Deadline {{ st.stageDeadlineUtc | rsUtc: 'd MMM HH:mm:ss' }}: past it the switch fails
-              and the previous revision stays effective.
-            }
-            <span class="muted small" data-testid="rs-binding-watch">{{
-              watch.mode() === 'live'
-                ? 'Live: the switch and each replica report update this view as they happen.'
-                : 'Live updates unavailable: checking periodically until they are back.'
-            }}</span>
+              Timeline
+            </button>
+            <button
+              type="button"
+              [attr.aria-pressed]="historyView() === 'table'"
+              (click)="historyView.set('table')"
+              data-testid="rs-binding-history-table"
+            >
+              Table
+            </button>
           </div>
-        }
-        @for (ph of phases; track ph) {
-          @let list = intervals()[ph];
-          <h4>{{ ph }}</h4>
-          @if (list.length) {
-            @let span = spanOf(list);
-            @if (span) {
-              <div
-                class="track"
-                role="img"
-                [attr.aria-label]="ph + ' effective intervals; the table below lists them'"
-              >
-                @for (i of list; track i.revision.id) {
-                  @let pos = position(i, span);
-                  @if (pos) {
-                    <span
-                      [class]="
-                        'seg' + (i.current ? ' seg--current' : '') + ' seg--' + i.revision.status
-                      "
-                      [style.left.%]="pos.left"
-                      [style.width.%]="pos.width"
-                      [title]="'Revision ' + i.revision.revisionNumber + ' — ' + i.revision.status"
-                    ></span>
-                  }
-                }
-              </div>
+          @if (historyView() === 'timeline') {
+            <rk-timeline
+              [items]="history()"
+              emptyText="No revision yet: nothing has qualified into this binding."
+            />
+          } @else {
+            @for (ph of phases; track ph) {
+              @let list = intervals()[ph];
+              <h4 class="h4">{{ ph }}</h4>
+              @if (list.length) {
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  [attr.aria-label]="ph + ' revisions table (scrolls sideways)'"
+                >
+                  <table class="rk-table" [attr.data-testid]="'rs-binding-revisions-' + ph">
+                    <caption class="sr-only">
+                      {{
+                        ph
+                      }}
+                      revisions of binding
+                      {{
+                        b.alias
+                      }}
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Revision</th>
+                        <th scope="col">Kind</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Release / trial</th>
+                        <th scope="col">Effective from (UTC)</th>
+                        <th scope="col">Effective to (UTC)</th>
+                        <th scope="col">Switched at (UTC)</th>
+                        <th scope="col">Predecessor</th>
+                        <th scope="col">Bundle</th>
+                        <th scope="col">Runtime contract</th>
+                        <th scope="col">By (UTC)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (i of list; track i.revision.id) {
+                        @let r = i.revision;
+                        <tr [class.rk-row-active]="i.current">
+                          <th scope="row">{{ revisionRef(r) }}</th>
+                          <td>{{ r.kind }}</td>
+                          <td>
+                            <rk-chip size="sm" [state]="revState(r.status)" />
+                          </td>
+                          <td>#{{ r.releaseId }} / #{{ r.trialId }}</td>
+                          <td>
+                            {{
+                              r.effectiveFromUtc
+                                ? utc(r.effectiveFromUtc)
+                                : i.neverEffective
+                                  ? 'never effective'
+                                  : '—'
+                            }}
+                          </td>
+                          <td>
+                            {{ r.effectiveToUtc ? utc(r.effectiveToUtc) : i.current ? 'now' : '—' }}
+                          </td>
+                          <td>{{ utc(r.resolvedAtUtc) }}</td>
+                          <td>{{ predecessor(b, r) }}</td>
+                          <td class="mono" [title]="r.bundleHash">{{ sha(r.bundleHash) }}</td>
+                          <td class="mono small">{{ r.runtimeContract }}</td>
+                          <td class="small">{{ r.createdBy }} · {{ utc(r.createdAtUtc) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else {
+                <p class="muted small">
+                  No {{ ph }} revision: nothing has qualified for {{ ph }} yet{{
+                    b.usage === 'Required' ? ' — Required reads abstain' : ''
+                  }}.
+                </p>
+              }
             }
-            <div class="scroll">
-              <table class="tbl" [attr.data-testid]="'rs-binding-revisions-' + ph">
+          }
+
+          @if (b.revisions.length) {
+            <div class="records" aria-label="Revision records">
+              <h4 class="h4">Qualification and replica records</h4>
+              @for (r of revisionsNewest(); track r.id) {
+                <details [attr.data-testid]="'rs-binding-record-' + r.id">
+                  <summary>
+                    <strong>{{ r.phase }} {{ revisionRef(r) }}</strong>
+                    <rk-chip size="sm" [state]="revState(r.status)" />
+                    <span class="sub"
+                      >{{ r.kind }} · release #{{ r.releaseId }} ·
+                      {{ r.reason ?? 'no reason recorded' }}
+                      @if (r.replicas.length) {
+                        · {{ r.replicas.length }} replica report(s)
+                      }
+                    </span>
+                  </summary>
+                  <app-rs-qualification-record [record]="r.qualification" />
+                  <p class="small" [attr.data-testid]="'rs-replica-summary-' + r.id">
+                    {{ replicaSummaryText(r.replicaSummary) }}
+                  </p>
+                  @if (r.replicaSummary?.reports?.length) {
+                    <div
+                      class="rk-table-wrap"
+                      tabindex="0"
+                      role="region"
+                      [attr.aria-label]="'Replica reports of ' + revisionRef(r)"
+                    >
+                      <table class="rk-table">
+                        <caption class="sr-only">
+                          Replica reports recorded for
+                          {{
+                            revisionRef(r)
+                          }}
+                        </caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">Process</th>
+                            <th scope="col">State</th>
+                            <th scope="col">Bundle</th>
+                            <th scope="col" class="num">Load (ms)</th>
+                            <th
+                              scope="col"
+                              class="num"
+                              title="Largest difference on the known vectors (probability units)"
+                            >
+                              Max vector Δ (p)
+                            </th>
+                            <th scope="col">Error</th>
+                            <th scope="col">Reported (UTC)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (x of r.replicaSummary!.reports; track x.processKey) {
+                            <tr>
+                              <th scope="row">{{ x.role }} · {{ x.hostName }}</th>
+                              <td><rk-chip size="sm" [state]="repState(x.state)" /></td>
+                              <td>
+                                <code>{{ sha(x.loadedBundleHash) }}</code>
+                              </td>
+                              <td class="num">{{ fmt(x.loadMilliseconds, 0) }}</td>
+                              <td class="num">{{ fmtSmall(x.maxVectorDifference) }}</td>
+                              <td>{{ x.error ?? '—' }}</td>
+                              <td>{{ utc(x.reportedAtUtc) }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  }
+                  @if (r.replicas.length) {
+                    <div
+                      class="rk-table-wrap"
+                      tabindex="0"
+                      role="region"
+                      [attr.aria-label]="'Replicas of ' + revisionRef(r)"
+                    >
+                      <table class="rk-table">
+                        <caption class="sr-only">
+                          Replicas of
+                          {{
+                            revisionRef(r)
+                          }}
+                        </caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">Process</th>
+                            <th scope="col">State</th>
+                            <th scope="col">Loaded bundle</th>
+                            <th scope="col" class="num">Load (ms)</th>
+                            <th scope="col">Last seen</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (x of r.replicas; track x.processKey) {
+                            <tr>
+                              <th scope="row">{{ x.role }} · {{ x.hostName }}</th>
+                              <td><rk-chip size="sm" [state]="repState(x.state)" /></td>
+                              <td class="mono">{{ sha(x.loadedBundleHash) }}</td>
+                              <td class="num">{{ fmt(x.loadMilliseconds, 0) }}</td>
+                              <td [title]="utc(x.lastSeenAtUtc)">{{ ago(x.lastSeenAtUtc) }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                  }
+                </details>
+              }
+            </div>
+          }
+        </rk-section>
+
+        <rk-section
+          title="Model health"
+          hint="ECE = expected calibration error and Brier = mean squared error of p; both 0–1, lower is better. Coverage = share of decisions that got a score."
+          testId="rs-binding-health"
+        >
+          <app-refresh-button
+            rkToolbar
+            variant="outline"
+            label="Refresh health"
+            [refreshing]="inspectorState().status === 'loading'"
+            (refresh)="loadInspector()"
+          />
+          <app-rs-panel-state [state]="inspectorState()" (retry)="loadInspector()" />
+          @if (inspector(); as ins) {
+            <rk-kpi-strip
+              [kpis]="healthKpis()"
+              [asOf]="inspectorAt()"
+              source="read from the binding inspector"
+              label="Model health"
+            />
+            <div class="mt" data-testid="rs-binding-inspector">
+              <rk-fact-grid [facts]="inspectorFacts()" [columns]="3" />
+            </div>
+            <h4 class="h4">Outputs</h4>
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Outputs table">
+              <table class="rk-table">
                 <caption class="sr-only">
-                  {{
-                    ph
-                  }}
-                  revisions of binding
+                  Outputs of binding
                   {{
                     b.alias
                   }}
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">Rev</th>
-                    <th scope="col">Kind</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Release / trial</th>
-                    <th scope="col">Effective from</th>
-                    <th scope="col">Effective to</th>
-                    <th scope="col">Predecessor</th>
-                    <th scope="col">Bundle</th>
-                    <th scope="col">Runtime contract</th>
-                    <th scope="col">By</th>
+                    <th scope="col">Output</th>
+                    <th scope="col">Source</th>
+                    <th scope="col">Meaning</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (i of list; track i.revision.id) {
-                    @let r = i.revision;
-                    <tr [class.sel]="i.current">
-                      <th scope="row">{{ r.revisionNumber }}</th>
-                      <td>{{ r.kind }}</td>
-                      <td>
-                        <span [class]="'badge badge--' + r.status">{{ r.status }}</span>
-                        @if (i.current) {
-                          <span class="small"> (effective)</span>
-                        }
-                      </td>
-                      <td>#{{ r.releaseId }} / #{{ r.trialId }}</td>
-                      <td>
-                        {{
-                          r.effectiveFromUtc
-                            ? (r.effectiveFromUtc | rsUtc: 'd MMM y HH:mm')
-                            : i.neverEffective
-                              ? 'never effective'
-                              : '—'
-                        }}
-                      </td>
-                      <td>
-                        {{
-                          r.effectiveToUtc
-                            ? (r.effectiveToUtc | rsUtc: 'd MMM y HH:mm')
-                            : i.current
-                              ? 'now'
-                              : '—'
-                        }}
-                      </td>
-                      <td>{{ r.predecessorRevisionId ? '#' + r.predecessorRevisionId : '—' }}</td>
-                      <td class="mono" [title]="r.bundleHash">{{ short(r.bundleHash) }}</td>
-                      <td class="mono small">{{ r.runtimeContract }}</td>
-                      <td class="small">
-                        {{ r.createdBy }}<br />{{ r.createdAtUtc | rsUtc: 'd MMM HH:mm' }}
-                      </td>
-                    </tr>
+                  @for (o of inspectorOutputs(); track o.name) {
                     <tr>
-                      <td colspan="10">
-                        <details>
-                          <summary>
-                            Revision {{ r.revisionNumber }}:
-                            {{ r.reason ?? 'qualification record' }}
-                            @if (r.replicas.length) {
-                              · {{ r.replicas.length }} replica report(s)
-                            }
-                          </summary>
-                          <app-rs-qualification-record [record]="recordOf(r)" />
-                          <p class="small" [attr.data-testid]="'rs-replica-summary-' + r.id">
-                            {{ replicaSummaryText(r.replicaSummary) }}
-                          </p>
-                          @if (r.replicaSummary?.reports?.length) {
-                            <table class="tbl">
-                              <caption class="sr-only">
-                                Replica reports recorded for revision
-                                {{
-                                  r.revisionNumber
-                                }}
-                              </caption>
-                              <thead>
-                                <tr>
-                                  <th scope="col">Process</th>
-                                  <th scope="col">State</th>
-                                  <th scope="col">Bundle</th>
-                                  <th scope="col">Load ms</th>
-                                  <th scope="col">Max vector Δ</th>
-                                  <th scope="col">Error</th>
-                                  <th scope="col">Reported</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                @for (x of r.replicaSummary!.reports; track x.processKey) {
-                                  <tr>
-                                    <th scope="row">{{ x.role }} · {{ x.hostName }}</th>
-                                    <td>{{ x.state }}</td>
-                                    <td>
-                                      <code>{{ short(x.loadedBundleHash) }}</code>
-                                    </td>
-                                    <td>{{ num(x.loadMilliseconds, 1) }}</td>
-                                    <td>{{ num(x.maxVectorDifference, 12) }}</td>
-                                    <td>{{ x.error ?? '—' }}</td>
-                                    <td>{{ x.reportedAtUtc | rsUtc: 'd MMM HH:mm:ss' }}</td>
-                                  </tr>
-                                }
-                              </tbody>
-                            </table>
-                          }
-                          @if (r.replicas.length) {
-                            <ng-container
-                              [ngTemplateOutlet]="replicaTable"
-                              [ngTemplateOutletContext]="{ rows: r.replicas }"
-                            />
-                          }
-                        </details>
-                      </td>
+                      <th scope="row">
+                        <code>{{ o.name }}</code>
+                      </th>
+                      <td>{{ o.source }}</td>
+                      <td>{{ o.meaning || 'no meaning sent by the engine' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <h4 class="h4"><code>lascodia.ml.confidence</code></h4>
+            <p class="small" data-testid="rs-binding-confidence">{{ ins.confidenceDefinition }}</p>
+            <h4 class="h4">Availability rule</h4>
+            <p class="small">{{ ins.availabilityRule }}</p>
+          }
+        </rk-section>
+
+        <rk-section
+          title="Contract and Pine usage"
+          hint="Fixed by the trial the binding was created from; every revision must match it."
+          testId="rs-binding-contract-section"
+        >
+          <div data-testid="rs-binding-contract">
+            <rk-fact-grid [facts]="contractFacts()" [columns]="3" />
+          </div>
+          <h4 class="h4">Pine usage</h4>
+          <div class="pine">
+            <pre class="usage" data-testid="rs-binding-pine">{{ pine().join('\\n') }}</pre>
+            <button type="button" class="btn btn-sm copy" (click)="copyPine()">
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+          </div>
+          <p class="muted small">
+            Aliases are string literals (computed names do not compile). Each decision reads the
+            revision effective at its decision time; a paper session reads Paper (else Live), a live
+            session Live only.
+          </p>
+        </rk-section>
+
+        <rk-section
+          title="Replicas"
+          [count]="b.replicas.length"
+          countNoun="replicas"
+          hint="Every process that serves scores loads a staged bundle, checks its hash and known vectors, then reports; the switch waits for every expected replica alive within the stale window."
+          [flush]="b.replicas.length > 0"
+          testId="rs-binding-replicas"
+        >
+          @if (b.replicas.length) {
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Replicas table">
+              <table class="rk-table" data-testid="rs-replicas">
+                <caption class="sr-only">
+                  Replicas of binding
+                  {{
+                    b.alias
+                  }}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Process</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Host</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Loaded bundle</th>
+                    <th scope="col" class="num">Load (ms)</th>
+                    <th scope="col">Error</th>
+                    <th scope="col">Reported (UTC)</th>
+                    <th scope="col">Last seen</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of b.replicas; track r.processKey) {
+                    <tr>
+                      <td class="mono small">{{ r.processKey }}</td>
+                      <td>{{ r.role }}</td>
+                      <td>{{ r.hostName }}</td>
+                      <td><rk-chip size="sm" [state]="repState(r.state)" /></td>
+                      <td class="mono">{{ sha(r.loadedBundleHash) }}</td>
+                      <td class="num">{{ fmt(r.loadMilliseconds, 0) }}</td>
+                      <td class="small">{{ r.error ?? '' }}</td>
+                      <td>{{ utc(r.reportedAtUtc) }}</td>
+                      <td [title]="utc(r.lastSeenAtUtc)">{{ ago(r.lastSeenAtUtc) }}</td>
                     </tr>
                   }
                 </tbody>
               </table>
             </div>
           } @else {
-            <p class="muted small">
-              No {{ ph }} revision: nothing has qualified for {{ ph }} yet{{
-                b.usage === 'Required' ? ' — Required reads abstain' : ''
-              }}.
+            <p class="muted small" data-testid="rs-binding-no-replicas">
+              No replica report for this binding yet.
             </p>
           }
-        }
-      </section>
+        </rk-section>
 
-      <section class="panel" aria-labelledby="rs-bd-replicas">
-        <h3 id="rs-bd-replicas">Replicas</h3>
-        <p class="muted small">
-          Every process that serves scores (money-path, research, monolith roles) loads a staged
-          bundle, checks its hash and known vectors, then reports; the switch waits for every
-          expected replica alive within the stale window.
-        </p>
-        @if (b.replicas.length) {
-          <ng-container
-            [ngTemplateOutlet]="replicaTable"
-            [ngTemplateOutletContext]="{ rows: b.replicas }"
-          />
-        } @else {
-          <p class="muted small" data-testid="rs-binding-no-replicas">
-            No replica report for this binding yet.
-          </p>
-        }
-      </section>
-
-      <section class="panel" aria-labelledby="rs-bd-insp">
-        <div class="panel__head">
-          <h3 id="rs-bd-insp">Inspector</h3>
-          <button type="button" class="btn" (click)="loadInspector()">Refresh</button>
-        </div>
-        <app-rs-panel-state [state]="inspectorState()" (retry)="loadInspector()" />
-        @if (inspector(); as ins) {
-          <dl class="kv" data-testid="rs-binding-inspector">
-            <dt>Pine alias</dt>
-            <dd class="mono">{{ ins.pineAlias }}</dd>
-            <dt>Usage</dt>
-            <dd>{{ ins.usage }} — {{ ins.usageMeaning }}</dd>
-            <dt>Estimator</dt>
-            <dd>{{ ins.estimator }}</dd>
-            <dt>Calibration</dt>
-            <dd>{{ ins.calibration }}</dd>
-            <dt>Decision threshold</dt>
-            <dd>{{ ins.decisionThreshold }}</dd>
-            <dt>Calibration window</dt>
-            <dd>
-              ECE {{ num(ins.calibrationWindowEce, 4) }} · Brier
-              {{ num(ins.calibrationWindowBrier, 4) }} · {{ ins.calibrationRows ?? '—' }} rows
-            </dd>
-            <dt>Live calibration</dt>
-            <dd>ECE {{ num(ins.liveEce, 4) }} over {{ ins.liveResolved }} resolved decisions</dd>
-            <dt>Coverage</dt>
-            <dd>
-              @for (c of coverageEntries(); track c[0]) {
-                {{ c[0] }} {{ pct(c[1]) }}{{ $last ? '' : ' · ' }}
-              } @empty {
-                no decisions yet
-              }
-            </dd>
-            <dt>Effective</dt>
-            <dd>
-              Paper {{ effectiveText(ins.effectivePaper) }} · Live
-              {{ effectiveText(ins.effectiveLive) }}
-            </dd>
-          </dl>
-          <h4>Outputs</h4>
-          <table class="tbl">
-            <thead>
-              <tr>
-                <th scope="col">Output</th>
-                <th scope="col">Source</th>
-                <th scope="col">Meaning</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (o of inspectorOutputs(); track o.name) {
-                <tr>
-                  <th scope="row">
-                    <code>{{ o.name }}</code>
-                  </th>
-                  <td>{{ o.source }}</td>
-                  <td>{{ o.meaning }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-          <h4><code>lascodia.ml.confidence</code></h4>
-          <p class="small" data-testid="rs-binding-confidence">{{ ins.confidenceDefinition }}</p>
-          <h4>Availability rule</h4>
-          <p class="small">{{ ins.availabilityRule }}</p>
-        }
-      </section>
-
-      <section class="panel" aria-labelledby="rs-bd-dec">
-        <div class="panel__head">
-          <h3 id="rs-bd-dec">Decision records</h3>
-          <span class="row">
+        <rk-section
+          title="Decision records"
+          [count]="decisions().length ? rangeText() : null"
+          countNoun="decisions on this page"
+          hint="Each decision a bound strategy took on a tradable bar, with the revision it read and the engine's score quality flags. Open a row's record for its feed, timings, training and digests."
+          [flush]="decisions().length > 0"
+          testId="rs-binding-decisions-section"
+        >
+          <div rkToolbar class="toolbar">
             <label class="field">
-              Strategy id
+              <span class="sr-only">Strategy id</span>
               <input
                 class="input"
                 inputmode="numeric"
+                style="width: 9em"
+                placeholder="Strategy id"
+                aria-label="Strategy id filter for decisions"
+                list="rs-bd-strategies"
                 [ngModel]="decisionStrategy()"
                 (ngModelChange)="decisionStrategy.set($event)"
                 (keydown.enter)="loadDecisions(0)"
-                style="width: 8em"
               />
             </label>
-            <button type="button" class="btn" (click)="loadDecisions(0)">Apply</button>
-          </span>
-        </div>
-        <app-rs-panel-state
-          [state]="decisionState()"
-          emptyText="No decision recorded for this binding (no bound strategy has taken a tradable bar yet)."
-          (retry)="loadDecisions(decisionSkip())"
-        />
-        @if (decisions().length) {
-          <div class="scroll">
-            <table class="tbl" data-testid="rs-binding-decisions">
-              <caption class="sr-only">
-                Decision records with score quality
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Decision</th>
-                  <th scope="col">Strategy / mode</th>
-                  <th scope="col">Revision / release</th>
-                  <th scope="col">Score</th>
-                  <th scope="col">Quality</th>
-                  <th scope="col">Calibrated / raw</th>
-                  <th scope="col">Required</th>
-                  <th scope="col">Entries (attempted / refused)</th>
-                  <th scope="col">Missing / refusal</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (d of decisions(); track d.id) {
-                  @let q = d.score ? readRecord(d) : null;
+            <datalist id="rs-bd-strategies">
+              @for (s of decisionStrategies(); track s) {
+                <option [value]="s"></option>
+              }
+            </datalist>
+            <button type="button" class="btn btn-sm" (click)="loadDecisions(0)">Apply</button>
+            <app-refresh-button
+              variant="outline"
+              [refreshing]="decisionState().status === 'loading'"
+              (refresh)="loadDecisions(decisionSkip())"
+            />
+          </div>
+          <app-rs-panel-state
+            [state]="decisionState()"
+            emptyText="No decision recorded for this binding (no bound strategy has taken a tradable bar yet)."
+            (retry)="loadDecisions(decisionSkip())"
+          />
+          @if (decisions().length) {
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Decision records table (scrolls sideways)"
+            >
+              <table class="rk-table" data-testid="rs-binding-decisions">
+                <caption class="sr-only">
+                  Decision records with score quality
+                </caption>
+                <thead>
                   <tr>
-                    <td>{{ d.decisionTimeUtc | rsUtc: 'd MMM y HH:mm' }}</td>
-                    <td>#{{ d.strategyId }} · {{ d.mode }}</td>
-                    <td>
-                      {{ d.bindingRevisionId ? '#' + d.bindingRevisionId : '—' }} /
-                      {{ d.releaseId ? '#' + d.releaseId : '—' }}
-                    </td>
-                    <td>
-                      @if (d.score; as sc) {
-                        <details>
-                          <summary>record</summary>
-                          <dl class="kv small">
-                            <dt>Feed</dt>
-                            <dd>{{ sc.feedKey ?? '—' }}</dd>
-                            <dt>Features available</dt>
-                            <dd>
-                              {{
-                                sc.featureAvailableAtUtc
-                                  ? (sc.featureAvailableAtUtc | rsUtc: 'd MMM HH:mm:ss')
-                                  : '—'
-                              }}
-                              ({{ sc.featuresAvailable ?? '—' }} finite)
-                            </dd>
-                            <dt>Score available</dt>
-                            <dd>{{ sc.scoreAvailableAtUtc | rsUtc: 'd MMM HH:mm:ss' }}</dd>
-                            <dt>Expires</dt>
-                            <dd>
-                              {{
-                                sc.expiresAtUtc ? (sc.expiresAtUtc | rsUtc: 'd MMM HH:mm:ss') : '—'
-                              }}
-                            </dd>
-                            <dt>Inference</dt>
-                            <dd>
-                              {{ num(sc.inferenceMilliseconds, 1) }} ms · delay
-                              {{ sc.inferenceDelayMilliseconds ?? '—' }} ms
-                            </dd>
-                            <dt>Training</dt>
-                            <dd>
-                              {{ sc.trainingRef ?? '—' }} · cutoff
-                              {{
-                                sc.trainingCutoffUtc
-                                  ? (sc.trainingCutoffUtc | rsUtc: 'd MMM y')
-                                  : '—'
-                              }}
-                              · labels
-                              {{ sc.labelCutoffUtc ? (sc.labelCutoffUtc | rsUtc: 'd MMM y') : '—' }}
-                            </dd>
-                            <dt>Digests</dt>
-                            <dd class="mono">
-                              features {{ short(sc.featureManifestDigest) }} · model
-                              {{ short(sc.modelDigest) }} · calibrator
-                              {{ short(sc.calibratorDigest) }}
-                            </dd>
-                            <dt>Source / phase</dt>
-                            <dd>{{ sc.source }} / {{ sc.phase }}</dd>
-                            <dt>Outcome</dt>
-                            <dd>
-                              {{ sc.label ?? 'unresolved' }}
-                              @if (sc.netR !== null) {
-                                · {{ sc.netR | rsR }}
-                              }
-                            </dd>
-                          </dl>
-                        </details>
-                      } @else {
-                        no score record
-                      }
-                    </td>
-                    <td>
-                      @if (q) {
-                        <span
-                          [class]="'state state--' + q.state"
-                          [title]="q.detail"
-                          data-testid="rs-score-quality"
-                          >{{ q.label }}</span
-                        >
-                        @for (f of q.flags; track f) {
-                          <span class="badge">{{ f }}</span>
-                        }
-                      } @else {
-                        —
-                      }
-                    </td>
-                    <td>{{ num(d.calibrated, 4) }} / {{ num(d.raw, 4) }}</td>
-                    <td>{{ d.required ? 'yes' : 'no' }}</td>
-                    <td>{{ d.entriesAttempted }} / {{ d.entriesRefused }}</td>
-                    <td class="small">
-                      {{ d.missingReason ?? '' }}{{ d.missingReason && d.refusalReason ? ' · ' : ''
-                      }}{{ d.refusalReason ?? '' }}
-                    </td>
+                    <th scope="col">Decision (UTC)</th>
+                    <th scope="col">Strategy · mode</th>
+                    <th scope="col">Revision / release</th>
+                    <th scope="col" class="num">p calibrated</th>
+                    <th scope="col" class="num">p raw</th>
+                    <th scope="col">Quality</th>
+                    <th scope="col">Required</th>
+                    <th scope="col" class="num">Entries attempted / refused</th>
+                    <th scope="col">Missing / refusal</th>
+                    <th scope="col">Record</th>
                   </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-          <div class="row mt">
-            <button
-              type="button"
-              class="btn"
-              [disabled]="decisionSkip() === 0"
-              (click)="loadDecisions(decisionSkip() - pageSize)"
-            >
-              Newer
-            </button>
-            <span class="small"
-              >{{ decisionSkip() + 1 }}–{{ decisionSkip() + decisions().length }}</span
-            >
-            <button
-              type="button"
-              class="btn"
-              [disabled]="decisions().length < pageSize"
-              (click)="loadDecisions(decisionSkip() + pageSize)"
-            >
-              Older
-            </button>
-          </div>
-        }
+                </thead>
+                <tbody>
+                  @for (d of decisions(); track d.id) {
+                    @let q = d.score ? readRecord(d) : null;
+                    <tr [class.rk-row-active]="selectedDecisionId() === d.id">
+                      <td>{{ utc(d.decisionTimeUtc) }}</td>
+                      <td>
+                        <a [routerLink]="['/strategies', d.strategyId]">#{{ d.strategyId }}</a> ·
+                        {{ d.mode }}
+                      </td>
+                      <td>
+                        {{ decisionRevision(b, d) }} /
+                        {{ d.releaseId ? '#' + d.releaseId : '—' }}
+                      </td>
+                      <td class="num">{{ fmt(d.calibrated, 4) }}</td>
+                      <td class="num">{{ fmt(d.raw, 4) }}</td>
+                      <td>
+                        @if (q) {
+                          <span class="flags">
+                            <rk-chip
+                              size="sm"
+                              [state]="qualityChip(q.state, q.label, q.detail)"
+                              data-testid="rs-score-quality"
+                            />
+                            @for (f of q.flags; track f) {
+                              <rk-chip size="sm" kind="fact" [label]="f" />
+                            }
+                          </span>
+                        } @else {
+                          —
+                        }
+                      </td>
+                      <td>{{ d.required ? 'yes' : 'no' }}</td>
+                      <td class="num">{{ d.entriesAttempted }} / {{ d.entriesRefused }}</td>
+                      <td class="small">
+                        {{ d.missingReason ?? ''
+                        }}{{ d.missingReason && d.refusalReason ? ' · ' : ''
+                        }}{{ d.refusalReason ?? '' }}
+                      </td>
+                      <td>
+                        @if (d.score) {
+                          <button
+                            type="button"
+                            class="link"
+                            [attr.aria-expanded]="selectedDecisionId() === d.id"
+                            (click)="toggleDecision(d.id)"
+                          >
+                            {{ selectedDecisionId() === d.id ? 'Hide' : 'Record' }}
+                          </button>
+                        } @else {
+                          <span class="sub">no score record</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (selectedDecision(); as sd) {
+              <div class="score" data-testid="rs-score-record">
+                <h4>
+                  Score record of the decision at {{ utc(sd.decisionTimeUtc) }} (strategy #{{
+                    sd.strategyId
+                  }})
+                </h4>
+                <rk-fact-grid [facts]="scoreFacts(sd)" [columns]="3" />
+              </div>
+            }
+            <div class="pager" data-testid="rs-binding-decisions-pager">
+              <button
+                type="button"
+                class="btn btn-sm"
+                [disabled]="decisionSkip() === 0"
+                (click)="loadDecisions(decisionSkip() - pageSize)"
+              >
+                ‹ Newer
+              </button>
+              <span
+                >{{ rangeText() }} · {{ pageSize }} a page · read
+                {{ utc(decisionsAt() ?? null) }}</span
+              >
+              <button
+                type="button"
+                class="btn btn-sm"
+                [disabled]="decisions().length < pageSize"
+                (click)="loadDecisions(decisionSkip() + pageSize)"
+              >
+                Older ›
+              </button>
+            </div>
+          }
+        </rk-section>
       </section>
 
       <app-rs-reason-dialog
         [open]="rollbackPhase() !== null"
-        [title]="'Roll back ' + (rollbackPhase() ?? '') + ' of binding:' + b.alias"
-        [message]="rollbackText()"
-        confirmLabel="Roll back now"
+        [title]="'Roll back ' + (rollbackPhase() ?? '') + ' of binding:' + b.alias + '?'"
+        [message]="
+          rollbackPhase() === 'Live'
+            ? 'This changes what every LIVE strategy reading the alias receives, immediately.'
+            : 'This changes what paper sessions reading the alias receive, immediately.'
+        "
+        [confirmLabel]="'Roll back ' + (rollbackPhase() ?? '')"
         tone="danger"
+        initialFocus="cancel"
+        [word]="rollbackPhase() === 'Live' ? rollbackWord : null"
         [busy]="busy()"
         [error]="rollbackError()"
         (confirmed)="rollback($event)"
         (cancelled)="rollbackPhase.set(null)"
-      />
+      >
+        @if (rollbackPlanNow(); as plan) {
+          <dl class="kv small" data-testid="rs-rollback-plan">
+            <dt>What changes</dt>
+            <dd>
+              <ul class="list">
+                @for (c of plan.changes; track $index) {
+                  <li>{{ c }}</li>
+                }
+              </ul>
+            </dd>
+            <dt>What does not change</dt>
+            <dd>
+              <ul class="list">
+                @for (c of plan.unchanged; track $index) {
+                  <li>{{ c }}</li>
+                }
+              </ul>
+            </dd>
+            <dt>Undo</dt>
+            <dd>{{ plan.undo }}</dd>
+          </dl>
+        }
+      </app-rs-reason-dialog>
       <app-confirm-dialog
         [open]="confirmKind() !== null"
         [title]="confirmTitle()"
         [message]="confirmMessage()"
         [confirmLabel]="
-          confirmKind() === 'archive' ? 'Archive' : confirmKind() === 'restore' ? 'Restore' : 'Save'
+          confirmKind() === 'archive'
+            ? 'Archive binding'
+            : confirmKind() === 'restore'
+              ? 'Restore binding'
+              : 'Save changes'
         "
         [confirmVariant]="confirmKind() === 'archive' ? 'destructive' : 'primary'"
         [loading]="busy()"
@@ -743,49 +1084,6 @@ const DECISIONS_PAGE = 50;
         (cancelled)="confirmKind.set(null)"
       />
     }
-
-    <ng-template #replicaTable let-rows="rows">
-      <div class="scroll">
-        <table class="tbl" data-testid="rs-replicas">
-          <thead>
-            <tr>
-              <th scope="col">Process</th>
-              <th scope="col">Role</th>
-              <th scope="col">Host</th>
-              <th scope="col">State</th>
-              <th scope="col">Loaded bundle</th>
-              <th scope="col">Load</th>
-              <th scope="col">Error</th>
-              <th scope="col">Reported</th>
-              <th scope="col">Last seen</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of rows; track r.processKey) {
-              <tr>
-                <td class="mono small">{{ r.processKey }}</td>
-                <td>{{ r.role }}</td>
-                <td>{{ r.hostName }}</td>
-                <td>
-                  <span [class]="'badge badge--' + r.state">{{ r.state }}</span>
-                </td>
-                <td class="mono">{{ short(r.loadedBundleHash) }}</td>
-                <td>
-                  {{ r.loadMilliseconds !== null ? num(r.loadMilliseconds, 0) + ' ms' : '—' }}
-                </td>
-                <td class="small">{{ r.error ?? '' }}</td>
-                <td>
-                  {{ r.reportedAtUtc ? (r.reportedAtUtc | rsUtc: 'd MMM HH:mm:ss') : '—' }}
-                </td>
-                <td>
-                  {{ r.lastSeenAtUtc ? (r.lastSeenAtUtc | rsUtc: 'd MMM HH:mm:ss') : '—' }}
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </ng-template>
   `,
 })
 export class BindingDetailComponent {
@@ -800,21 +1098,48 @@ export class BindingDetailComponent {
   readonly usages = USAGES;
   readonly phases = ['Paper', 'Live'] as const;
   readonly pageSize = DECISIONS_PAGE;
+  readonly rollbackWord = ROLLBACK_LIVE_WORD;
   readonly usageMeaning = usageMeaning;
-  readonly short = (h: string | null | undefined) => shortHash(h);
-  readonly num = numText;
-  readonly pct = (v: number | null | undefined) => pctText(v);
+  readonly revisionRef = revisionRef;
+  readonly revState = revisionState;
+  readonly repState = replicaState;
+  readonly predecessor = predecessorText;
+  readonly decisionRevision = decisionRevisionText;
+  readonly replicaSummaryText = replicaSummaryText;
+  readonly utc = (v: string | null | undefined) => bindingUtc(v);
+  readonly sha = (h: string | null | undefined) => (h ? shortSha(h) : '—');
+  readonly fmt = (v: number | null | undefined, d?: number) => num(v, d);
+  readonly fmtSmall = (v: number | null | undefined) =>
+    v == null || !Number.isFinite(v) ? '—' : v === 0 ? '0' : v.toExponential(2);
+  readonly ago = (v: string | null | undefined) => age(v);
 
   readonly state = signal<PanelState<ResearchBinding>>(IDLE);
   readonly binding = computed(() => this.state().data);
+  readonly refreshing = signal(false);
   readonly inspectorState = signal<PanelState<BindingInspector>>(IDLE);
   readonly inspector = computed(() => this.inspectorState().data);
+  readonly inspectorAt = signal<string | undefined>(undefined);
   readonly decisionState = signal<PanelState<BindingDecision[]>>(IDLE);
   readonly decisions = computed(() => this.decisionState().data ?? []);
+  readonly decisionsAt = signal<string | undefined>(undefined);
   readonly decisionSkip = signal(0);
   readonly decisionStrategy = signal('');
+  readonly selectedDecisionId = signal<number | null>(null);
+  readonly selectedDecision = computed(
+    () => this.decisions().find((d) => d.id === this.selectedDecisionId()) ?? null,
+  );
+  readonly decisionStrategies = computed(() =>
+    [...new Set(this.decisions().map((d) => d.strategyId))].sort((a, b) => a - b),
+  );
+  readonly rangeText = computed(() =>
+    this.decisions().length
+      ? `${this.decisionSkip() + 1}–${this.decisionSkip() + this.decisions().length}`
+      : 'none',
+  );
   readonly notice = signal<{ tone: 'ok' | 'error' | 'warn' | 'info'; text: string } | null>(null);
   readonly busy = signal(false);
+  readonly copied = signal(false);
+  readonly historyView = signal<'timeline' | 'table'>('timeline');
 
   readonly canBind = computed(() => this.auth.hasPermission('studio.bind'));
   readonly canRelease = computed(() => this.auth.hasPermission('studio.release'));
@@ -837,18 +1162,120 @@ export class BindingDetailComponent {
 
   readonly rollbackPhase = signal<BindingPhase | null>(null);
   readonly rollbackError = signal<string | null>(null);
-  readonly rollbackText = computed(() => {
+  readonly rollbackPlanNow = computed(() => {
     const b = this.binding();
     const ph = this.rollbackPhase();
-    return b && ph ? rollbackConsequence(b, ph) : '';
+    return b && ph ? rollbackPlan(b, ph) : null;
   });
 
+  readonly scope = computed(() => scopeOf(this.binding() ?? { strategyId: null }));
+  readonly usageChip = computed<RkState>(() => usageState(this.binding()?.usage));
+  readonly phaseViews = computed<PhaseView[]>(() => {
+    const b = this.binding();
+    return b ? [phaseView(b, 'Paper'), phaseView(b, 'Live')] : [];
+  });
+  readonly history = computed(() => {
+    const b = this.binding();
+    return b ? bindingHistory(b) : [];
+  });
+  readonly revisionsNewest = computed(() =>
+    [...(this.binding()?.revisions ?? [])].sort((a, b) => b.id - a.id),
+  );
   readonly pine = computed(() => {
     const b = this.binding();
     return b ? pineUsage(b) : [];
   });
-  readonly outputEntries = computed(() => Object.entries(this.binding()?.outputs ?? {}));
-  readonly coverageEntries = computed(() => Object.entries(this.inspector()?.coverage ?? {}));
+  readonly contractFacts = computed<RkFact[]>(() => {
+    const b = this.binding();
+    if (!b) return [];
+    const outputs = Object.entries(b.outputs ?? {});
+    const scope = scopeOf(b);
+    return [
+      { label: 'Market', value: `${b.symbol} ${b.timeframe}` },
+      { label: 'Target key', value: b.targetKey, mono: true },
+      {
+        label: 'Scope',
+        value: scope.label,
+        route: scope.route ?? undefined,
+        aside: b.strategyId ? 'wins over an organisation binding of the same alias' : undefined,
+      },
+      { label: 'Usage', value: b.usage, aside: usageMeaning(b.usage) },
+      {
+        label: 'Decision threshold',
+        value: `p ≥ ${num(b.decisionThreshold)}`,
+        hint: 'The binding’s decision threshold on the calibrated probability (0–1).',
+      },
+      {
+        label: 'Outputs',
+        value: outputs.length
+          ? outputs.map(([k, v]) => `${k} → ${v}`).join(', ')
+          : 'probability (default), raw',
+        mono: outputs.length > 0,
+      },
+      { label: 'Pine alias', value: b.pineAlias, mono: true },
+      {
+        label: 'Created',
+        value: bindingUtc(b.createdAtUtc),
+        aside: `by ${b.createdBy} · version ${b.version}`,
+      },
+      ...(b.description ? [{ label: 'Description', value: b.description, wide: true }] : []),
+    ];
+  });
+  readonly healthKpis = computed<RkKpi[]>(() => {
+    const ins = this.inspector();
+    if (!ins) return [];
+    const cov = ins.coverage ?? {};
+    return [
+      {
+        label: 'ECE, calibration window',
+        value: num(ins.calibrationWindowEce, 4),
+        caption:
+          ins.calibrationRows != null ? `over ${num(ins.calibrationRows)} rows` : 'rows not sent',
+      },
+      {
+        label: 'Brier, calibration window',
+        value: num(ins.calibrationWindowBrier, 4),
+        caption: '0–1, lower is better',
+      },
+      {
+        label: 'Live ECE',
+        value: num(ins.liveEce, 4),
+        caption: `over ${num(ins.liveResolved)} resolved decisions`,
+      },
+      {
+        label: 'Coverage, Paper',
+        value: 'Paper' in cov ? pctText(cov['Paper']) : 'no decisions',
+        caption: 'share of decisions scored',
+      },
+      {
+        label: 'Coverage, Live',
+        value: 'Live' in cov ? pctText(cov['Live']) : 'no decisions',
+        caption: 'share of decisions scored',
+      },
+    ];
+  });
+  readonly inspectorFacts = computed<RkFact[]>(() => {
+    const ins = this.inspector();
+    if (!ins) return [];
+    const eff = (r: BindingRevision | null) =>
+      r
+        ? `${revisionRef(r)} · release #${r.releaseId} since ${bindingUtc(r.effectiveFromUtc)}`
+        : 'nothing';
+    return [
+      { label: 'Estimator', value: ins.estimator },
+      { label: 'Calibration', value: ins.calibration },
+      {
+        label: 'Decision threshold',
+        value: `p ≥ ${num(ins.decisionThreshold)}`,
+      },
+      { label: 'Usage', value: ins.usage, aside: ins.usageMeaning },
+      { label: 'Effective on Paper', value: eff(ins.effectivePaper) },
+      { label: 'Effective on Live', value: eff(ins.effectiveLive) },
+      ...Object.entries(ins.coverage ?? {})
+        .filter(([k]) => k !== 'Paper' && k !== 'Live')
+        .map(([k, v]) => ({ label: `Coverage, ${k}`, value: pctText(v) })),
+    ];
+  });
   readonly inspectorOutputs = computed(() => {
     const ins = this.inspector();
     if (!ins) return [];
@@ -863,11 +1290,6 @@ export class BindingDetailComponent {
     const b = this.binding();
     return b ? stagedRevision(b) : null;
   });
-  readonly wait = computed(() => {
-    const st = this.staged();
-    const b = this.binding();
-    return replicaWait(st?.replicas.length ? st.replicas : (b?.replicas ?? []), st?.bundleHash);
-  });
 
   readonly watch = inject(BindingWatchService);
 
@@ -876,6 +1298,7 @@ export class BindingDetailComponent {
       this.bindingId();
       untracked(() => {
         this.decisionSkip.set(0);
+        this.selectedDecisionId.set(null);
         this.load();
         this.loadInspector();
         this.loadDecisions(0);
@@ -899,12 +1322,117 @@ export class BindingDetailComponent {
     });
   }
 
+  phaseFacts(r: BindingRevision): RkFact[] {
+    return [
+      { label: 'Revision', value: revisionRef(r), aside: r.kind },
+      { label: 'Release / trial', value: `#${r.releaseId} / #${r.trialId}` },
+      { label: 'Bundle', value: shortSha(r.bundleHash), mono: true, hint: r.bundleHash },
+      { label: 'Runtime contract', value: r.runtimeContract, mono: true },
+      {
+        label: 'Qualified',
+        value: bindingUtc(r.createdAtUtc),
+        aside: `by ${r.createdBy}${r.reason ? ` · “${r.reason}”` : ''}`,
+        wide: true,
+      },
+    ];
+  }
+
+  qualityChip(state: string, label: string, detail: string): RkState {
+    return {
+      tone: state === 'scored' ? 'ok' : state === 'pending' ? 'info' : 'warn',
+      label,
+      hint: detail,
+    };
+  }
+
+  scoreFacts(d: BindingDecision): RkFact[] {
+    const sc = d.score;
+    if (!sc) return [];
+    const q = readScoreRecord(sc);
+    return [
+      { label: 'Quality', value: null, state: this.qualityChip(q.state, q.label, q.detail) },
+      { label: 'Feed', value: sc.feedKey, mono: true },
+      {
+        label: 'Features available',
+        value: bindingUtc(sc.featureAvailableAtUtc),
+        aside: sc.featuresAvailable != null ? `${sc.featuresAvailable} finite` : 'count not sent',
+      },
+      { label: 'Score computed', value: bindingUtc(sc.computedAtUtc) },
+      { label: 'Score available', value: bindingUtc(sc.scoreAvailableAtUtc) },
+      { label: 'Expires', value: bindingUtc(sc.expiresAtUtc) },
+      {
+        label: 'Inference',
+        value: num(sc.inferenceMilliseconds, 1),
+        unit: 'ms',
+        aside:
+          sc.inferenceDelayMilliseconds != null
+            ? `delay ${num(sc.inferenceDelayMilliseconds)} ms`
+            : 'delay not sent',
+      },
+      {
+        label: 'Training',
+        value: sc.trainingRef,
+        aside: `cutoff ${bindingUtc(sc.trainingCutoffUtc, false)} · labels ${bindingUtc(sc.labelCutoffUtc, false)}`,
+      },
+      { label: 'Source / phase', value: `${sc.source} / ${sc.phase}` },
+      { label: 'Release', value: `#${sc.releaseId}` },
+      { label: 'Abstain reason', value: sc.abstainReason, empty: 'none' },
+      {
+        label: 'Outcome',
+        value: sc.label ?? 'unresolved',
+        aside: sc.netR !== null ? rText(sc.netR) : undefined,
+      },
+      { label: 'Recorded', value: bindingUtc(d.recordedAtUtc) },
+      {
+        label: 'Feature manifest digest',
+        value: shortSha(sc.featureManifestDigest),
+        mono: true,
+        hint: sc.featureManifestDigest ?? undefined,
+      },
+      {
+        label: 'Model digest',
+        value: shortSha(sc.modelDigest),
+        mono: true,
+        hint: sc.modelDigest ?? undefined,
+      },
+      {
+        label: 'Calibrator digest',
+        value: shortSha(sc.calibratorDigest),
+        mono: true,
+        hint: sc.calibratorDigest ?? undefined,
+      },
+    ];
+  }
+
+  toggleDecision(id: number): void {
+    this.selectedDecisionId.set(this.selectedDecisionId() === id ? null : id);
+  }
+
+  refreshAll(): void {
+    this.load(!!this.binding());
+    this.loadInspector();
+    this.loadDecisions(this.decisionSkip());
+  }
+
+  copyPine(): void {
+    const text = this.pine().join('\n');
+    void navigator.clipboard?.writeText(text).then(
+      () => {
+        this.copied.set(true);
+        setTimeout(() => this.copied.set(false), 1500);
+      },
+      () => undefined,
+    );
+  }
+
   load(quiet = false): void {
     const id = this.bindingId();
     const wasStaged = this.staged();
     if (!quiet) this.state.set(LOADING);
+    else this.refreshing.set(true);
     this.api.binding(id).subscribe({
       next: (r) => {
+        this.refreshing.set(false);
         const s = envelopeState(r, 'The binding could not be read.');
         if (quiet && s.status !== 'ready') return; // a failed poll keeps the last answer
         this.state.set(s);
@@ -929,6 +1457,7 @@ export class BindingDetailComponent {
         }
       },
       error: (e: unknown) => {
+        this.refreshing.set(false);
         if (!quiet) this.state.set(failureState(e, 'The binding could not be read.'));
       },
     });
@@ -937,7 +1466,10 @@ export class BindingDetailComponent {
   loadInspector(): void {
     this.inspectorState.set(LOADING);
     this.api.inspector(this.bindingId()).subscribe({
-      next: (r) => this.inspectorState.set(envelopeState(r, 'The inspector could not be read.')),
+      next: (r) => {
+        this.inspectorState.set(envelopeState(r, 'The inspector could not be read.'));
+        this.inspectorAt.set(new Date().toISOString());
+      },
       error: (e: unknown) =>
         this.inspectorState.set(failureState(e, 'The inspector could not be read.')),
     });
@@ -946,6 +1478,7 @@ export class BindingDetailComponent {
   loadDecisions(skip: number): void {
     const sid = this.decisionStrategy().trim();
     this.decisionSkip.set(Math.max(0, skip));
+    this.selectedDecisionId.set(null);
     this.decisionState.set(LOADING);
     this.api
       .decisions(this.bindingId(), {
@@ -954,8 +1487,10 @@ export class BindingDetailComponent {
         take: DECISIONS_PAGE,
       })
       .subscribe({
-        next: (r) =>
-          this.decisionState.set(envelopeState(r, 'The decision records could not be read.')),
+        next: (r) => {
+          this.decisionState.set(envelopeState(r, 'The decision records could not be read.'));
+          this.decisionsAt.set(new Date().toISOString());
+        },
         error: (e: unknown) =>
           this.decisionState.set(failureState(e, 'The decision records could not be read.')),
       });
@@ -963,25 +1498,6 @@ export class BindingDetailComponent {
 
   readRecord(d: BindingDecision) {
     return readScoreRecord(d.score!);
-  }
-
-  recordOf(r: BindingRevision) {
-    return r.qualification;
-  }
-
-  readonly replicaSummaryText = replicaSummaryText;
-
-  spanOf(list: RevisionInterval[]) {
-    return timelineSpan(list);
-  }
-
-  position(i: RevisionInterval, span: { min: number; max: number }) {
-    return timelinePosition(i, span);
-  }
-
-  effectiveText(r: BindingRevision | null | undefined): string {
-    if (!r) return 'nothing';
-    return `revision ${r.revisionNumber} (release #${r.releaseId}) since ${formatUtc(r.effectiveFromUtc, 'yyyy-MM-dd HH:mm')}`;
   }
 
   private resetEdit(b: ResearchBinding): void {
@@ -994,21 +1510,22 @@ export class BindingDetailComponent {
 
   confirmTitle(): string {
     const k = this.confirmKind();
+    const a = this.binding()?.alias;
     return k === 'archive'
-      ? 'Archive this binding?'
+      ? `Archive binding:${a}?`
       : k === 'restore'
-        ? 'Restore this binding?'
-        : 'Save the binding changes?';
+        ? `Restore binding:${a}?`
+        : `Save the changes to binding:${a}?`;
   }
 
   confirmMessage(): string {
     const k = this.confirmKind();
     const b = this.binding();
     if (k === 'archive')
-      return `binding:${b?.alias} stops resolving for strategies and charts. Its revisions and history are kept.`;
+      return `binding:${b?.alias} stops resolving for strategies and charts. Its revisions and history are kept, and it can be restored.`;
     if (k === 'restore')
       return `binding:${b?.alias} resolves again with its current effective revisions.`;
-    return 'A usage, output or threshold change makes the model-reading evidence of every bound strategy stale (their next gate needs a new backtest).';
+    return 'A usage, output or threshold change makes the model-reading evidence of every bound strategy stale (their next gate needs a new backtest). It can be changed back the same way.';
   }
 
   applyConfirmed(): void {

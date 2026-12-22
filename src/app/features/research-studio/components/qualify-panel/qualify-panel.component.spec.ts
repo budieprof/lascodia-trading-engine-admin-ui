@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import {
@@ -164,7 +164,9 @@ describe('QualifyPanelComponent (W6 qualification)', () => {
     setup({ permissions: ['studio.read'] });
     await render();
     expect(q('rs-qualify-open')).toBeNull();
-    expect(el.textContent).toContain('needs the studio.release permission');
+    // A disabled button that names the permission, like rollback (not a bare sentence).
+    expect((q('rs-qualify-locked') as HTMLButtonElement).disabled).toBe(true);
+    expect(el.textContent).toContain('studio.release');
   });
 
   it('cannot open on an archived binding', async () => {
@@ -218,6 +220,58 @@ describe('QualifyPanelComponent (W6 qualification)', () => {
     expect(q('rs-qrec-bundle')!.textContent).toContain('abcdef012345');
     expect(q('rs-evidence-verdict')!.textContent).toContain('would refuse now');
     expect(q('rs-evidence-problems')!.textContent).toContain('3 shadow decisions; 50 needed');
+    // The gates at a glance: shadow refuses, contract and lifecycle are the qualify call's.
+    const gates = q('rs-evidence-gates')!.textContent!.replace(/\s+/g, ' ');
+    expect(gates).toContain('Shadow');
+    expect(gates).toContain('would refuse');
+    expect(gates).toContain('checked on qualify');
+  });
+
+  it('runs the preview on its own once a release id is entered, and offers the binding’s releases', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      setup({
+        binding: {
+          ...BINDING,
+          revisions: [
+            {
+              id: 9,
+              revisionNumber: 1,
+              phase: 'Live',
+              kind: 'Qualification',
+              status: 'Active',
+              releaseId: 80,
+              trialId: 501,
+              bundleHash: 'b'.repeat(64),
+              runtimeContract: 'bundle:v2',
+              effectiveFromUtc: '2026-12-10T00:00:00Z',
+              effectiveToUtc: null,
+              predecessorRevisionId: null,
+              qualification: null,
+              replicaSummary: null,
+              reason: null,
+              createdBy: 'e2e',
+              createdAtUtc: '2026-12-09T00:00:00Z',
+              stageDeadlineUtc: null,
+              resolvedAtUtc: null,
+              replicas: [],
+            },
+          ],
+        },
+      });
+      q('rs-qualify-open')!.click();
+      fixture.detectChanges();
+      expect(el.querySelector('#rs-qualify-releases option[value="80"]')).not.toBeNull();
+      type('rs-qualify-release', '88');
+      fixture.detectChanges();
+      http.expectNone((r) => r.url.includes('/evidence'));
+      vi.advanceTimersByTime(600);
+      const r = req('/bindings/61/evidence');
+      expect(r.request.urlWithParams).toContain('releaseId=88');
+      r.flush(fail('Release 88 belongs to another market.', '-11'));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('review fix: reads the trial, bundle, status, market and decision counts from the preview itself — no release read', async () => {

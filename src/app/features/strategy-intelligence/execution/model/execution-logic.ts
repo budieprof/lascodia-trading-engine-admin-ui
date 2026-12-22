@@ -611,16 +611,33 @@ export interface RouteAbsence {
 }
 
 /**
- * Why a divergence shows no route (engine F-4, feat/ri 16180fd31: a route that names hidden research is WITHHELD —
- * `routeId` / `route` null, no other signal). A ROUTABLE class with no route is therefore "hidden from you or does not
- * exist" (the route may also not be written yet); any other class was never routed. Null when a route is shown.
+ * Why a divergence shows no route. The engine says so (`routeState`, engine 5381633de): `withheld` = a route exists but rests on
+ * research hidden from you; `none` = no route written (a routable class may still be routed; any other class never is). From an
+ * older engine without `routeState`, a ROUTABLE class with no route is "hidden from you or does not exist" (F-4 inference).
+ * Null when a route is shown.
  */
 export function routeAbsence(
-  d: { classification: string; routeId: number | null },
+  d: { classification: string; routeId: number | null; routeState?: string | null },
   route?: unknown,
 ): RouteAbsence | null {
-  if (d.routeId != null || route) return null;
-  return ROUTABLE_CLASSES.includes(String(d.classification))
+  if (d.routeId != null || route || d.routeState === 'routed') return null;
+  const routable = ROUTABLE_CLASSES.includes(String(d.classification));
+  if (d.routeState === 'withheld')
+    return {
+      kind: 'hidden',
+      text: 'Its research route is hidden from you (it names sealed or private research).',
+    };
+  if (d.routeState === 'none')
+    return routable
+      ? {
+          kind: 'notRouted',
+          text: 'No research route written yet: a persistent change of this class is routed to an RI question.',
+        }
+      : {
+          kind: 'notRouted',
+          text: 'Not routed: only a persistent economic change, feed defect or execution defect becomes an RI question.',
+        };
+  return routable
     ? {
         kind: 'hidden',
         text: 'Its research route is hidden from you or does not exist (a route that names sealed or private research is withheld).',

@@ -10,10 +10,20 @@ import {
 import { FormsModule } from '@angular/forms';
 
 import { AuthService } from '@core/auth/auth.service';
-import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
+import {
+  RkChipComponent,
+  RkConfirmActionComponent,
+  RkFactGridComponent,
+  RkPageShellComponent,
+  RkSectionComponent,
+  RkStateComponent,
+  num,
+  type RkFact,
+  type RkKpi,
+  type RkState,
+} from '@shared/components/research-kit';
 
-import { PanelStateComponent } from '../../components/panel-state/panel-state.component';
 import {
   IDLE,
   LOADING,
@@ -23,12 +33,14 @@ import {
   type PanelState,
 } from '../../model/panel-state';
 import {
-  elapsedText,
+  elapsedOnlyText,
   pseudonymProblem,
+  sessionDurationText,
   sessionTotalText,
   taskTone,
   withinTargetText,
 } from '../../model/ops-logic';
+import { formatUtc } from '../../model/studio-format';
 import { StudioOpsApiService } from '../../services/studio-ops-api.service';
 import {
   USABILITY_MARKS,
@@ -36,6 +48,7 @@ import {
   type UsabilityMark,
   type UsabilitySessionReport,
   type UsabilitySessionSummary,
+  type UsabilityTaskReport,
 } from '../../types/ops.types';
 import type { PagedData } from '@core/api/api.types';
 import { StudioUtcPipe } from '../../components/studio-pipes';
@@ -47,6 +60,15 @@ const MARK_LABEL: Record<UsabilityMark, string> = {
   assisted: 'Assisted',
   abandoned: 'Abandoned',
   accessibility: 'Accessibility note',
+};
+/** The key that sends each mark (shown on its button). */
+const MARK_KEY_OF: Record<UsabilityMark, string> = {
+  started: 'S',
+  completed: 'C',
+  mistake: 'M',
+  assisted: 'A',
+  abandoned: 'X',
+  accessibility: 'N',
 };
 /** Single-key shortcuts while the marking panel has focus (documented on the page). */
 const MARK_KEYS: Record<string, UsabilityMark> = {
@@ -64,6 +86,11 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
  * six protocol tasks (started / completed / mistake / assisted / abandoned, plus accessibility feedback) and reads the
  * report, whose task times come from the participant's own audit events or the marks. Sessions are listed by the engine
  * (`GET usability/sessions`, paged, newest first; W11c) and any report can also be opened by id.
+ *
+ * Research UI kit (console redesign 2026-12-22): one "Sessions" list (open-by-id is its toolbar field), the start form
+ * behind "Start a session…", the moderation bar and report ABOVE the list while a session is open, a neutral selected
+ * row (never the green "good" tone), the last mark echoed with its time, "End session…" confirmed (no more marks), and
+ * the report's Elapsed and Target in separate columns with each task's start / completion / abandonment times.
  */
 @Component({
   selector: 'app-usability-page',
@@ -72,369 +99,447 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
   imports: [
     StudioUtcPipe,
     FormsModule,
-    PageHeaderComponent,
     RefreshButtonComponent,
-    PanelStateComponent,
+    RkChipComponent,
+    RkConfirmActionComponent,
+    RkFactGridComponent,
+    RkPageShellComponent,
+    RkSectionComponent,
+    RkStateComponent,
   ],
   styleUrls: ['../../styles/rs-ops.scss'],
   template: `
-    <app-page-header
+    <rk-page-shell
+      [level]="1"
+      eyebrow="Research Studio · T16 usability"
       title="Usability sessions"
-      subtitle="Research Studio T16 — moderated sessions, task marks and reports"
-    />
-
-    @if (canMark()) {
-      <section class="panel" aria-labelledby="rs-us-start">
-        <h3 id="rs-us-start">Start a session</h3>
-        <p class="notice notice--warn small">
-          Participants are pseudonymous: use a code such as <strong>P07</strong>, never a name or
-          e-mail. The pseudonym and notes are kept in the organisation’s Studio history.
-        </p>
-        <div class="row">
-          <label class="col">
-            Participant pseudonym
-            <input
-              class="input"
-              maxlength="40"
-              [ngModel]="participant()"
-              (ngModelChange)="participant.set($event)"
-              [attr.aria-invalid]="!!participant() && !!pseudonymError()"
-              aria-describedby="rs-us-pseudo"
-              data-testid="rs-us-participant"
-            />
-          </label>
-          <label class="col">
-            Participant’s console actor (optional)
-            <input
-              class="input"
-              maxlength="200"
-              [ngModel]="actor()"
-              (ngModelChange)="actor.set($event)"
-              placeholder="so task times come from their own events"
-            />
-          </label>
-          <label class="col">
-            Assistive technology (optional)
-            <input
-              class="input"
-              maxlength="200"
-              [ngModel]="assistive()"
-              (ngModelChange)="assistive.set($event)"
-              placeholder="e.g. VoiceOver, 200% zoom"
-            />
-          </label>
-        </div>
-        <label class="col">
-          Notes (optional)
-          <textarea
-            rows="2"
-            maxlength="1000"
-            [ngModel]="notes()"
-            (ngModelChange)="notes.set($event)"
-          ></textarea>
-        </label>
-        <p id="rs-us-pseudo" class="small" [class.err]="!!participant() && !!pseudonymError()">
-          {{
-            participant()
-              ? (pseudonymError() ?? 'Pseudonym OK.')
-              : '1–40 letters, digits, “_” or “-”.'
-          }}
-        </p>
-        @if (startError()) {
-          <p class="err" role="alert">{{ startError() }}</p>
-        }
-        <button
-          type="button"
-          class="btn btn-primary btn-lg"
-          [disabled]="!!pseudonymError() || starting()"
-          (click)="start()"
-          data-testid="rs-us-start"
-        >
-          {{ starting() ? 'Starting…' : 'Start session' }}
-        </button>
-      </section>
-    } @else {
-      <p class="notice notice--warn" role="status">
-        Starting sessions and marking tasks needs <code>studio.edit</code>; you can read reports.
-      </p>
-    }
-
-    <section class="panel" aria-labelledby="rs-us-open">
-      <h3 id="rs-us-open">Sessions</h3>
-      <div class="row">
-        <label class="col">
-          Open a report by session id
-          <input
-            class="input"
-            type="number"
-            min="1"
-            step="1"
-            [ngModel]="openId()"
-            (ngModelChange)="openId.set($event)"
-            (keydown.enter)="openById()"
-            data-testid="rs-us-open-id"
-          />
-        </label>
-        <button
-          type="button"
-          class="btn"
-          [disabled]="!(+openId()! > 0)"
-          (click)="openById()"
-          data-testid="rs-us-open"
-        >
-          Open
-        </button>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="rs-us-list" data-testid="rs-us-sessions">
-      <div class="row">
-        <h3 id="rs-us-list">Sessions</h3>
-        <label class="col"
-          >Status
-          <select
-            class="input"
-            [ngModel]="listStatus()"
-            (ngModelChange)="listStatus.set($event); loadSessions(1)"
-            data-testid="rs-us-status"
+      lede="Moderated sessions with pseudonymous participants: mark the six protocol tasks as they happen and read each session's report. Task times come from the participant's own audit events or from the marks."
+      [kpis]="kpis()"
+      kpiLabel="Sessions at a glance"
+      [asOf]="sessions().data ? listReadAt() : undefined"
+      [source]="sessions().data ? 'engine GET research-studio/usability/sessions · derived from the page shown' : null"
+      testId="rs-us-shell"
+    >
+      <ng-container rkActions>
+        <app-refresh-button
+          [refreshing]="sessions().status === 'loading'"
+          (refresh)="loadSessions(listPage())"
+        />
+        @if (canMark()) {
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            [attr.aria-expanded]="startOpen()"
+            aria-controls="rs-us-start-form"
+            (click)="startOpen.set(!startOpen())"
+            data-testid="rs-us-start-open"
           >
-            <option value="">All</option>
-            <option value="open">Open</option>
-            <option value="ended">Ended</option>
-          </select>
-        </label>
-        <button type="button" class="btn btn-sm" (click)="loadSessions(listPage())">Refresh</button>
-      </div>
-      <app-rs-panel-state
-        [state]="sessions()"
-        emptyText="No usability session yet."
-        loadingText="Loading sessions…"
-        (retry)="loadSessions(listPage())"
-      />
-      @if (sessions().data?.data?.length) {
-        <table class="tbl mt">
-          <caption class="sr-only">
-            Usability sessions, newest first
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Session</th>
-              <th scope="col">Participant</th>
-              <th scope="col">Status</th>
-              <th scope="col">Tasks completed</th>
-              <th scope="col">Marks</th>
-              <th scope="col">Mistakes</th>
-              <th scope="col">Started</th>
-              <th scope="col"><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (x of sessions().data!.data; track x.sessionId) {
-              <tr
-                [class.ok]="x.sessionId === sessionId()"
-                [attr.data-testid]="'rs-us-session-' + x.sessionId"
+            Start a session…
+          </button>
+        }
+      </ng-container>
+
+      @if (!canMark()) {
+        <div rkNotice>
+          <rk-state
+            status="noPermission"
+            [compact]="true"
+            title="Read only"
+            permission="studio.edit"
+            why="starting sessions and marking tasks writes audited records; you can read reports"
+          />
+        </div>
+      }
+
+      @if (canMark() && startOpen()) {
+        <rk-section
+          id="rs-us-start-form"
+          title="Start a session"
+          hint="Creates an audited session record in the organisation's Studio history."
+          testId="rs-us-start-form"
+        >
+          <p class="notice notice--info small" data-testid="rs-us-pseudo-advice">
+            Participants are pseudonymous: use a code such as <strong>P07</strong>, never a name or
+            e-mail. The pseudonym and notes are kept in the organisation’s Studio history.
+          </p>
+          <div class="form-grid">
+            <label class="col">
+              Participant pseudonym
+              <input
+                class="input"
+                maxlength="40"
+                [ngModel]="participant()"
+                (ngModelChange)="participant.set($event)"
+                [attr.aria-invalid]="!!participant() && !!pseudonymError()"
+                aria-describedby="rs-us-pseudo"
+                data-testid="rs-us-participant"
+              />
+            </label>
+            <label class="col">
+              Participant’s console actor (optional)
+              <input
+                class="input"
+                maxlength="200"
+                [ngModel]="actor()"
+                (ngModelChange)="actor.set($event)"
+                aria-describedby="rs-us-actor-help"
+              />
+              <span id="rs-us-actor-help" class="muted small"
+                >So task times come from their own audit events.</span
               >
-                <th scope="row">#{{ x.sessionId }}</th>
-                <td>
-                  {{ x.participant }}
-                  @if (x.assistiveTechnology) {
-                    <span class="muted small">· {{ x.assistiveTechnology }}</span>
-                  }
-                </td>
-                <td>{{ x.status }}</td>
-                <td>{{ x.tasksMarkedCompleted }} / {{ tasks.length }}</td>
-                <td>{{ x.marks }}</td>
-                <td>{{ x.mistakes }}</td>
-                <td>{{ x.startedAtUtc | rsUtc: 'd MMM y, HH:mm' }} · {{ x.startedBy }}</td>
-                <td>
+            </label>
+            <label class="col">
+              Assistive technology (optional)
+              <input
+                class="input"
+                maxlength="200"
+                [ngModel]="assistive()"
+                (ngModelChange)="assistive.set($event)"
+                placeholder="e.g. VoiceOver, 200% zoom"
+              />
+            </label>
+          </div>
+          <label class="col mt">
+            Notes (optional)
+            <textarea
+              class="input"
+              rows="2"
+              maxlength="1000"
+              [ngModel]="notes()"
+              (ngModelChange)="notes.set($event)"
+            ></textarea>
+          </label>
+          <p id="rs-us-pseudo" class="small" [class.err]="!!participant() && !!pseudonymError()">
+            {{
+              participant()
+                ? (pseudonymError() ?? 'Pseudonym OK.')
+                : '1–40 letters, digits, “_” or “-”.'
+            }}
+          </p>
+          @if (startError()) {
+            <p class="err" role="alert">{{ startError() }}</p>
+          }
+          <div class="row">
+            <button
+              type="button"
+              class="btn btn-sm btn-primary"
+              [disabled]="!!pseudonymError() || starting()"
+              (click)="start()"
+              data-testid="rs-us-start"
+            >
+              {{ starting() ? 'Starting…' : 'Start session' }}
+            </button>
+            <button type="button" class="btn btn-sm" (click)="startOpen.set(false)">Cancel</button>
+          </div>
+        </rk-section>
+      }
+
+      @if (sessionId(); as id) {
+        @if (canMark() && !ended() && report().data) {
+          <div
+            class="moderation"
+            tabindex="-1"
+            (keydown)="onKey($event)"
+            data-testid="rs-us-marking"
+          >
+            <rk-section
+              [title]="'Mark tasks — session #' + id"
+              hint="Choose a task with 1–6, then S started, C completed, M mistake, A assisted, X abandoned, N accessibility note (uses the note field). Shortcuts work while focus is in this panel and not in a text field. Each mark is written at once and audited."
+              tone="info"
+            >
+              <fieldset class="tasks">
+                <legend class="sr-only">Task</legend>
+                @for (t of tasks; track t.id; let i = $index) {
+                  <label class="task" [class.task--on]="task() === t.id">
+                    <input
+                      type="radio"
+                      name="rs-us-task"
+                      [value]="t.id"
+                      [ngModel]="task()"
+                      (ngModelChange)="task.set($event)"
+                    />
+                    <kbd aria-hidden="true">{{ i + 1 }}</kbd>
+                    <span>{{ t.title }}</span>
+                    <span class="muted small">{{ t.targetMinutes }} min</span>
+                  </label>
+                }
+              </fieldset>
+              <label class="col mt">
+                Note (optional; required for an accessibility note)
+                <input
+                  class="input"
+                  maxlength="1000"
+                  [ngModel]="markNote()"
+                  (ngModelChange)="markNote.set($event)"
+                  data-testid="rs-us-note"
+                />
+              </label>
+              <div class="row mt" role="group" aria-label="Mark the selected task">
+                @for (m of marks; track m) {
                   <button
                     type="button"
-                    class="btn btn-sm nowrap"
-                    (click)="select(x.sessionId)"
-                    [attr.aria-label]="'Open session ' + x.sessionId"
-                    data-testid="rs-us-open-row"
+                    class="btn btn-sm"
+                    [disabled]="marking() || (m === 'accessibility' && !markNote().trim())"
+                    [attr.data-testid]="'rs-us-mark-' + m"
+                    (click)="mark(m)"
                   >
-                    Open
+                    {{ markLabel[m] }} <kbd aria-hidden="true">{{ markKey[m] }}</kbd>
                   </button>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-        <nav class="row" aria-label="Pages of sessions">
-          <button
-            type="button"
-            class="btn btn-sm"
-            [disabled]="listPage() <= 1"
-            (click)="loadSessions(listPage() - 1)"
-          >
-            Previous
-          </button>
-          <span role="status" data-testid="rs-us-page"
-            >Page {{ listPage() }} of {{ pageCount() }} · {{ total() }} session(s)</span
-          >
-          <button
-            type="button"
-            class="btn btn-sm"
-            [disabled]="listPage() >= pageCount()"
-            (click)="loadSessions(listPage() + 1)"
-          >
-            Next
-          </button>
-        </nav>
-      }
-    </section>
-
-    @if (sessionId(); as id) {
-      @if (canMark() && !ended()) {
-        <section
-          class="panel"
-          aria-labelledby="rs-us-mark"
-          tabindex="-1"
-          (keydown)="onKey($event)"
-          data-testid="rs-us-marking"
-        >
-          <h3 id="rs-us-mark">Mark tasks — session #{{ id }}</h3>
-          <p class="muted small">
-            Keyboard: choose a task with <kbd>1</kbd>–<kbd>6</kbd>, then <kbd>S</kbd> started,
-            <kbd>C</kbd> completed, <kbd>M</kbd> mistake, <kbd>A</kbd> assisted,
-            <kbd>X</kbd> abandoned, <kbd>N</kbd> accessibility note (uses the note field). Shortcuts
-            work while focus is in this panel and not in a text field.
-          </p>
-          <fieldset class="row">
-            <legend class="sr-only">Task</legend>
-            @for (t of tasks; track t.id; let i = $index) {
-              <label class="chip">
-                <input
-                  type="radio"
-                  name="rs-us-task"
-                  [value]="t.id"
-                  [ngModel]="task()"
-                  (ngModelChange)="task.set($event)"
+                }
+              </div>
+              <p class="small last-mark" role="status" aria-live="polite" data-testid="rs-us-mark-status">
+                {{ markStatus() || 'No mark sent from this page yet.' }}
+              </p>
+              <div rkFooter class="end">
+                <rk-confirm-action
+                  label="End session…"
+                  [title]="'End session #' + id + ' for ' + (report().data?.participant ?? 'this participant') + '?'"
+                  summary="Marks the session completed. Open tasks are timed to the session end."
+                  [changes]="['The session ends now; its report keeps every mark recorded so far.']"
+                  [unchanged]="['Marks already written stay as they are.']"
+                  undo="Cannot be undone: no more marks can be added to an ended session."
+                  confirmLabel="End session"
+                  variant="destructive"
+                  [busy]="marking()"
+                  busyLabel="Sending…"
+                  testId="rs-us-end"
+                  (confirmed)="endSession()"
                 />
-                {{ i + 1 }}. {{ t.title }}
-                <span class="muted small">({{ t.targetMinutes }} min)</span>
-              </label>
-            }
-          </fieldset>
-          <label class="col mt">
-            Note (optional; required for an accessibility note)
-            <input
-              class="input"
-              maxlength="1000"
-              [ngModel]="markNote()"
-              (ngModelChange)="markNote.set($event)"
-              data-testid="rs-us-note"
-            />
-          </label>
-          <div class="row mt" role="group" aria-label="Mark the selected task">
-            @for (m of marks; track m) {
-              <button
-                type="button"
-                class="btn btn-lg"
-                [disabled]="marking() || (m === 'accessibility' && !markNote().trim())"
-                [attr.data-testid]="'rs-us-mark-' + m"
-                (click)="mark(m)"
-              >
-                {{ markLabel[m] }}
-              </button>
-            }
+              </div>
+            </rk-section>
           </div>
-          <p class="small" role="status" aria-live="polite" data-testid="rs-us-mark-status">
-            {{ markStatus() }}
-          </p>
-          <button
-            type="button"
-            class="btn btn-danger mt"
-            [disabled]="marking()"
-            (click)="endSession()"
-            data-testid="rs-us-end"
-          >
-            End session
-          </button>
-        </section>
-      }
+        }
 
-      <section class="panel" aria-labelledby="rs-us-report" data-testid="rs-us-report">
-        <div class="panel__head">
-          <h3 id="rs-us-report">Report — session #{{ id }}</h3>
+        <rk-section
+          [title]="'Report — session #' + id"
+          testId="rs-us-report"
+        >
           <app-refresh-button
+            rkToolbar
             [refreshing]="report().status === 'loading'"
             (refresh)="loadReport()"
           />
+          @if (report().data; as r) {
+            <span rkTitleAfter>
+              <rk-chip size="sm" [state]="reportState(r)" />
+            </span>
+          }
+          <rk-state
+            [panel]="report()"
+            emptyText="The engine has no report for this session yet."
+            (retry)="loadReport()"
+          />
+          @if (report().data; as r) {
+            <rk-fact-grid [facts]="reportFacts(r)" [columns]="4" />
+            <div
+              class="rk-table-wrap mt"
+              tabindex="0"
+              role="region"
+              aria-label="Tasks of this session table"
+            >
+              <table class="rk-table">
+                <caption>
+                  Tasks
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Task</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="num">Elapsed (m:ss)</th>
+                    <th scope="col" class="num">Target</th>
+                    <th scope="col">Within target</th>
+                    <th scope="col">Times (UTC)</th>
+                    <th scope="col">Completed by</th>
+                    <th scope="col" class="num">Mistakes</th>
+                    <th scope="col" class="num">Assists</th>
+                    <th scope="col">Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (t of r.tasks; track t.task) {
+                    <tr [attr.data-testid]="'rs-us-task-' + t.task">
+                      <th scope="row" class="rk-wrap">{{ t.title }}</th>
+                      <td><rk-chip size="sm" [state]="taskState(t)" /></td>
+                      <td class="num rk-wrap">{{ elapsedOnlyText(t) }}</td>
+                      <td class="num">{{ t.targetMinutes }} min</td>
+                      <td>{{ withinTargetText(t) }}</td>
+                      <td class="small times">
+                        <span>started {{ t.startedAtUtc ? (t.startedAtUtc | rsUtc: 'HH:mm:ss') : 'not marked' }}</span>
+                        @if (t.completedAtUtc) {
+                          <span>completed {{ t.completedAtUtc | rsUtc: 'HH:mm:ss' }}</span>
+                        }
+                        @if (t.abandonedAtUtc) {
+                          <span>abandoned {{ t.abandonedAtUtc | rsUtc: 'HH:mm:ss' }}</span>
+                        }
+                      </td>
+                      <td>{{ t.completedBy ?? '—' }}</td>
+                      <td class="num">{{ t.mistakes }}</td>
+                      <td class="num">{{ t.assists }}</td>
+                      <td class="small rk-wrap">{{ t.notes.join(' · ') || '—' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <h4 class="sub">Accessibility feedback ({{ r.accessibilityFeedback.length }})</h4>
+            @if (r.accessibilityFeedback.length) {
+              <ul class="feedback">
+                @for (f of r.accessibilityFeedback; track $index) {
+                  <li>{{ f }}</li>
+                }
+              </ul>
+            } @else {
+              <p class="muted small">None recorded.</p>
+            }
+          }
+        </rk-section>
+      }
+
+      <rk-section
+        title="Sessions"
+        [count]="total()"
+        countNoun="sessions"
+        hint="Newest first. Open a row for its report (and, while it runs, the moderation bar)."
+        testId="rs-us-sessions"
+      >
+        <div rkToolbar class="toolbar">
+          <label class="inline">
+            Status
+            <select
+              class="input"
+              [ngModel]="listStatus()"
+              (ngModelChange)="listStatus.set($event); loadSessions(1)"
+              data-testid="rs-us-status"
+            >
+              <option value="">All</option>
+              <option value="open">Open</option>
+              <option value="ended">Ended</option>
+            </select>
+          </label>
+          <label class="inline">
+            Open session id
+            <input
+              class="input id"
+              type="number"
+              min="1"
+              step="1"
+              [ngModel]="openId()"
+              (ngModelChange)="openId.set($event)"
+              (keydown.enter)="openById()"
+              data-testid="rs-us-open-id"
+            />
+          </label>
+          <button
+            type="button"
+            class="btn btn-sm"
+            [disabled]="!(+openId()! > 0)"
+            (click)="openById()"
+            data-testid="rs-us-open"
+          >
+            Open
+          </button>
         </div>
-        <app-rs-panel-state
-          [state]="report()"
-          emptyText="The engine has no report for this session yet."
-          (retry)="loadReport()"
+        <rk-state
+          [panel]="sessions()"
+          emptyText="No usability session yet. A moderator with studio.edit starts one with “Start a session…”."
+          (retry)="loadSessions(listPage())"
         />
-        @if (report().data; as r) {
-          <dl class="kv">
-            <dt>Participant</dt>
-            <dd>{{ r.participant }}</dd>
-            <dt>Protocol</dt>
-            <dd>{{ r.protocol }}</dd>
-            <dt>Assistive technology</dt>
-            <dd>{{ r.assistiveTechnology ?? 'none stated' }}</dd>
-            <dt>Started</dt>
-            <dd>{{ r.startedAtUtc | rsUtc: 'd MMM y, HH:mm:ss' }}</dd>
-            <dt>Ended</dt>
-            <dd>
-              {{ r.endedAtUtc ? (r.endedAtUtc | rsUtc: 'd MMM y, HH:mm:ss') : 'in progress' }}
-            </dd>
-            <dt>Completed</dt>
-            <dd data-testid="rs-us-completed">{{ r.completed }} of {{ r.tasks.length }} task(s)</dd>
-            <dt>Mistakes</dt>
-            <dd>{{ r.mistakes }}</dd>
-            <dt>Total time</dt>
-            <dd>{{ sessionTotalText(r.totalSeconds) }}</dd>
-          </dl>
-          <div class="tbl-wrap">
-            <table class="tbl">
-              <caption>
-                Tasks
+        @if (sessions().data?.data?.length) {
+          <div
+            class="rk-table-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Usability sessions table"
+          >
+            <table class="rk-table">
+              <caption class="sr-only">
+                Usability sessions, newest first
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">Task</th>
+                  <th scope="col">Session</th>
+                  <th scope="col">Participant</th>
                   <th scope="col">Status</th>
-                  <th scope="col">Elapsed (target)</th>
-                  <th scope="col">Within target</th>
-                  <th scope="col">Completed by</th>
-                  <th scope="col">Mistakes</th>
-                  <th scope="col">Assists</th>
-                  <th scope="col">Notes</th>
+                  <th scope="col">Tasks completed</th>
+                  <th scope="col" class="num">Marks</th>
+                  <th scope="col" class="num">Mistakes</th>
+                  <th scope="col">Started (UTC)</th>
+                  <th scope="col">Ended (UTC)</th>
+                  <th scope="col">Duration</th>
+                  <th scope="col"><span class="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
-                @for (t of r.tasks; track t.task) {
-                  <tr [attr.data-testid]="'rs-us-task-' + t.task">
-                    <th scope="row">{{ t.title }}</th>
-                    <td [class]="taskTone(t)">{{ t.status }}</td>
-                    <td>{{ elapsedText(t) }}</td>
-                    <td>{{ withinTargetText(t) }}</td>
-                    <td>{{ t.completedBy ?? '—' }}</td>
-                    <td>{{ t.mistakes }}</td>
-                    <td>{{ t.assists }}</td>
-                    <td class="small">{{ t.notes.join(' · ') || '—' }}</td>
+                @for (x of sessions().data!.data; track x.sessionId) {
+                  @let on = x.sessionId === sessionId();
+                  <tr
+                    [class.selected]="on"
+                    [attr.aria-current]="on ? 'true' : null"
+                    [attr.data-testid]="'rs-us-session-' + x.sessionId"
+                  >
+                    <th scope="row">#{{ x.sessionId }}</th>
+                    <td>
+                      <span class="mono">{{ x.participant }}</span>
+                      @if (x.assistiveTechnology) {
+                        <span class="muted small"> · {{ x.assistiveTechnology }}</span>
+                      }
+                      <span class="muted small"> · {{ x.protocol }}</span>
+                    </td>
+                    <td><rk-chip size="sm" [state]="sessionState(x.status)" /></td>
+                    <td>
+                      <span class="progress" aria-hidden="true"
+                        ><span
+                          class="progress__fill"
+                          [style.width.%]="(x.tasksMarkedCompleted / tasks.length) * 100"
+                        ></span
+                      ></span>
+                      {{ x.tasksMarkedCompleted }} of {{ tasks.length }}
+                    </td>
+                    <td class="num">{{ x.marks }}</td>
+                    <td class="num">{{ x.mistakes }}</td>
+                    <td>{{ x.startedAtUtc | rsUtc: 'd MMM y, HH:mm' }} · {{ x.startedBy }}</td>
+                    <td>{{ x.endedAtUtc ? (x.endedAtUtc | rsUtc: 'd MMM y, HH:mm') : '—' }}</td>
+                    <td>{{ sessionDurationText(x.startedAtUtc, x.endedAtUtc) }}</td>
+                    <td>
+                      <button
+                        type="button"
+                        class="btn btn-sm nowrap"
+                        (click)="select(x.sessionId)"
+                        [attr.aria-label]="'Open session ' + x.sessionId"
+                        data-testid="rs-us-open-row"
+                      >
+                        Open
+                      </button>
+                    </td>
                   </tr>
                 }
               </tbody>
             </table>
           </div>
-          <h4>Accessibility feedback</h4>
-          @if (r.accessibilityFeedback.length) {
-            <ul>
-              @for (f of r.accessibilityFeedback; track $index) {
-                <li>{{ f }}</li>
-              }
-            </ul>
-          } @else {
-            <p class="muted small">None recorded.</p>
-          }
+          <nav class="pager" aria-label="Pages of sessions" data-testid="rs-us-pager">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="listPage() <= 1"
+              (click)="loadSessions(listPage() - 1)"
+            >
+              ‹ Previous
+            </button>
+            <span role="status" data-testid="rs-us-page"
+              >Page {{ listPage() }} of {{ pageCount() }} · {{ total() }} session(s)</span
+            >
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="listPage() >= pageCount()"
+              (click)="loadSessions(listPage() + 1)"
+            >
+              Next ›
+            </button>
+          </nav>
         }
-      </section>
-    }
+      </rk-section>
+    </rk-page-shell>
   `,
   styles: [
     `
@@ -442,27 +547,128 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
       .nowrap {
         white-space: nowrap;
       }
-      .chip {
-        display: inline-flex;
-        gap: 4px;
-        align-items: center;
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 4px 8px;
-      }
       .mt {
         margin-top: 8px;
       }
+      .form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+        gap: 8px 12px;
+      }
       kbd {
-        border: 1px solid var(--border);
+        border: 1px solid var(--rk-hairline-strong, var(--border));
         border-radius: 3px;
-        padding: 0 3px;
-        font-size: 0.75rem;
+        padding: 0 4px;
+        font-size: 0.72rem;
+        font-family: var(--font-mono);
+        color: var(--text-secondary);
       }
       fieldset {
         border: 0;
         padding: 0;
         margin: 0;
+      }
+      .moderation {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+      }
+      .moderation:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: 2px;
+      }
+      .tasks {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+        gap: 6px;
+      }
+      .task {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        min-width: 0;
+        border: 1px solid var(--rk-hairline, var(--border));
+        border-radius: 8px;
+        padding: 5px 8px;
+        font-size: 12.5px;
+        cursor: pointer;
+      }
+      /* Selected = neutral accent outline, never a "good" green. */
+      .task--on {
+        border-color: var(--accent);
+        background: var(--rk-surface-hover, var(--bg-secondary));
+      }
+      .last-mark {
+        margin: 6px 0 0;
+      }
+      .end {
+        display: flex;
+        justify-content: flex-end;
+        padding: 8px 14px 12px;
+        border-top: 1px solid var(--rk-hairline, var(--border));
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        align-items: center;
+      }
+      .inline {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      .input.id {
+        width: 7rem;
+      }
+      /* Selected row: a neutral highlight with an accent rule (was the green "ok" text). */
+      tr.selected > * {
+        background: var(--rk-surface-hover, var(--bg-secondary));
+      }
+      tr.selected > th:first-child {
+        box-shadow: inset 3px 0 0 var(--accent);
+      }
+      .progress {
+        display: inline-block;
+        width: 48px;
+        height: 6px;
+        margin-right: 6px;
+        border-radius: 3px;
+        background: var(--rk-hairline, var(--border));
+        overflow: hidden;
+        vertical-align: middle;
+      }
+      .progress__fill {
+        display: block;
+        height: 100%;
+        background: var(--rk-tone-info, var(--accent));
+      }
+      .times {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        white-space: nowrap;
+      }
+      .sub {
+        margin: 12px 0 4px;
+        font-size: 13px;
+        font-weight: 650;
+      }
+      .feedback {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 12.5px;
+      }
+      .pager {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        justify-content: flex-end;
+        margin-top: 8px;
+        font-size: 12px;
       }
     `,
   ],
@@ -475,10 +681,96 @@ export class UsabilityPageComponent implements OnInit {
   readonly tasks = USABILITY_TASKS;
   readonly marks = USABILITY_MARKS;
   readonly markLabel = MARK_LABEL;
-  readonly elapsedText = elapsedText;
+  readonly markKey = MARK_KEY_OF;
+  readonly elapsedOnlyText = elapsedOnlyText;
   readonly withinTargetText = withinTargetText;
-  readonly sessionTotalText = sessionTotalText;
-  readonly taskTone = taskTone;
+  readonly sessionDurationText = sessionDurationText;
+
+  /** The start form is behind "Start a session…" (kit: ≤ 1 primary action in the header). */
+  readonly startOpen = signal(false);
+  /** When the shown list page was read (the strip's one as-of). */
+  readonly listReadAt = signal<string | null>(null);
+
+  /** Derived from the rows of the page shown (never from sessions the engine did not send). */
+  readonly kpis = computed<RkKpi[]>(() => {
+    const d = this.sessions().data;
+    if (!d) return [];
+    const rows = d.data ?? [];
+    const open = rows.filter((r) => r.status === 'open').length;
+    const done = rows.reduce((n, r) => n + r.tasksMarkedCompleted, 0);
+    const of = rows.length * USABILITY_TASKS.length;
+    return [
+      {
+        label: 'Sessions',
+        value: d.pager?.totalItemCount ?? rows.length,
+        unit: 'sessions',
+        caption: `${open} open · ${rows.length - open} ended on this page`,
+      },
+      {
+        label: 'Tasks completed',
+        value: done,
+        unit: of ? `of ${num(of)}` : undefined,
+        caption: `over the ${rows.length} session(s) shown (6 tasks each)`,
+      },
+      {
+        label: 'Marks',
+        value: rows.reduce((n, r) => n + r.marks, 0),
+        unit: 'marks',
+        caption: 'over the sessions shown',
+      },
+      {
+        label: 'Mistakes',
+        value: rows.reduce((n, r) => n + r.mistakes, 0),
+        unit: 'mistakes',
+        caption: 'over the sessions shown',
+        tone: rows.some((r) => r.mistakes > 0) ? 'warn' : undefined,
+      },
+    ];
+  });
+
+  sessionState(status: string): RkState {
+    return status === 'open'
+      ? { tone: 'info', label: 'Open', hint: 'The session is running; marks can be added.' }
+      : status === 'ended'
+        ? { tone: 'neutral', label: 'Ended', hint: 'No more marks can be added.' }
+        : { tone: 'neutral', label: status || 'unknown' };
+  }
+
+  reportState(r: UsabilitySessionReport): RkState {
+    return r.endedAtUtc ? this.sessionState('ended') : this.sessionState('open');
+  }
+
+  taskState(t: UsabilityTaskReport): RkState {
+    const tone = taskTone(t);
+    if (t.status === 'completed')
+      return {
+        tone: tone === 'ok' ? 'ok' : 'warn',
+        label: t.withinTarget ? 'Completed' : 'Completed, over target',
+      };
+    if (t.status === 'abandoned') return { tone: 'bad', label: 'Abandoned' };
+    return { tone: 'neutral', label: t.status === 'open' ? 'Open' : t.status || 'unknown' };
+  }
+
+  reportFacts(r: UsabilitySessionReport): RkFact[] {
+    return [
+      { label: 'Participant', value: r.participant, mono: true },
+      { label: 'Protocol', value: r.protocol, mono: true },
+      { label: 'Assistive technology', value: r.assistiveTechnology, empty: 'none stated' },
+      { label: 'Started', value: formatUtc(r.startedAtUtc, 'd MMM y, HH:mm:ss') },
+      {
+        label: 'Ended',
+        value: r.endedAtUtc ? formatUtc(r.endedAtUtc, 'd MMM y, HH:mm:ss') : null,
+        empty: 'in progress',
+      },
+      {
+        label: 'Completed',
+        value: `${r.completed} of ${r.tasks.length} task(s)`,
+        testId: 'rs-us-completed',
+      },
+      { label: 'Mistakes', value: r.mistakes, unit: 'mistakes' },
+      { label: 'Total time', value: sessionTotalText(r.totalSeconds) },
+    ];
+  }
 
   readonly participant = signal('');
   readonly actor = signal('');
@@ -518,10 +810,12 @@ export class UsabilityPageComponent implements OnInit {
         itemCountPerPage: this.pageSize,
       })
       .subscribe({
-        next: (r) =>
-          this.sessions.set(
-            envelopeState(r, 'The sessions could not be read.', (d) => !d.data?.length),
-          ),
+        next: (r) => {
+          const s = envelopeState(r, 'The sessions could not be read.', (d) => !d.data?.length);
+          if (s.status === 'ready' || s.status === 'empty')
+            this.listReadAt.set(new Date().toISOString());
+          this.sessions.set(s);
+        },
         error: (e: unknown) =>
           this.sessions.set(failureState(e, 'The sessions could not be read.')),
       });
@@ -547,6 +841,7 @@ export class UsabilityPageComponent implements OnInit {
             return;
           }
           this.loadSessions(1);
+          this.startOpen.set(false);
           this.participant.set('');
           this.actor.set('');
           this.assistive.set('');
@@ -621,7 +916,9 @@ export class UsabilityPageComponent implements OnInit {
           task === 'session'
             ? 'Session'
             : (USABILITY_TASKS.find((t) => t.id === task)?.title ?? task);
-        this.markStatus.set(`${title}: ${MARK_LABEL[m].toLowerCase()} recorded.`);
+        this.markStatus.set(
+          `${title}: ${MARK_LABEL[m].toLowerCase()} recorded at ${formatUtc(new Date().toISOString(), 'HH:mm:ss')} (this console's clock).`,
+        );
         this.markNote.set('');
         this.loadReport();
       },

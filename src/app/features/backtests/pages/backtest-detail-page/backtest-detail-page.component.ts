@@ -183,8 +183,6 @@ const MIN_TRADES_FOR_SAMPLE_CHARTS = 3;
         <app-evidence-invalidated [run]="backtest()" />
         @if (backtest(); as rb) {
           <app-rs-entry-link
-            variant="link"
-            label="Study in Research Studio"
             [entry]="{
               source: 'trial-report',
               backtestId: rb.id,

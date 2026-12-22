@@ -131,9 +131,10 @@ export function ownerCandidateName(c: StudyOwnerCandidate): string {
         padding: 0.25rem 0;
         max-height: 14rem;
         overflow: auto;
-        border: 1px solid var(--border);
+        border: 1px solid var(--rk-hairline-strong, var(--border));
         border-radius: 6px;
-        background: var(--surface, var(--bg));
+        background: var(--rk-surface, var(--bg-primary));
+        font-size: 13px;
       }
       .listbox li {
         padding: 0.3rem 0.6rem;
@@ -142,8 +143,13 @@ export function ownerCandidateName(c: StudyOwnerCandidate): string {
         gap: 0.4rem;
         align-items: baseline;
       }
+      .listbox li:hover {
+        background: var(--rk-surface-hover, var(--bg-secondary));
+      }
+      /* Neutral selection (never a state colour): a hover tint plus the focus ring. */
       .listbox li.active {
-        outline: 2px solid var(--accent, currentColor);
+        background: var(--rk-surface-hover, var(--bg-secondary));
+        outline: 2px solid var(--rk-focus, var(--accent));
         outline-offset: -2px;
       }
       .listbox li[aria-selected='true'] {

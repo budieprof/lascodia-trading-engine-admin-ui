@@ -1,3 +1,5 @@
+import type { LinkState } from '../model/pi-availability';
+
 /**
  * PI-5 "Observe" — EXACT engine shapes (feat/ri 548e89e6d: `PortfolioIntelligence/Observe/PortfolioObserveApi.cs`,
  * `Scorecard.cs`, `Calibration.cs`, `AuthorityCriteria.cs`, enums `PortfolioIntelligenceObserveEnums.cs`). camelCase, enum
@@ -94,6 +96,9 @@ export interface PortfolioDecision {
   comparisonId: number;
   proposalId: number | null;
   commissionId: number | null;
+  /** `linked` | `withheld` (rests on research hidden from you; the id is null on purpose) | `none` (engine 5381633de). */
+  proposalLink?: LinkState | string;
+  commissionLink?: LinkState | string;
   disposition: DecisionDisposition | string;
   dispositionReason: string;
   levelAtDecision: AuthorityLevel | string;

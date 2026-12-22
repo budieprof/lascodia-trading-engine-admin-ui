@@ -77,4 +77,35 @@ describe('ReasonDialogComponent — no audited change from one click', () => {
     f.detectChanges();
     expect(el.querySelector('[role="dialog"]')).toBeNull();
   });
+
+  it('a typed word keeps confirm disabled until it matches, with no error before anything is typed', async () => {
+    const { f, el, confirmed } = open({ word: 'ROLLBACK', initialFocus: 'cancel' });
+    const btn = () => el.querySelector('[data-testid="rs-reason-confirm"]') as HTMLButtonElement;
+    expect(el.querySelector('[data-testid="rs-reason-word"]')).not.toBeNull();
+    expect(el.querySelector('.problem')).toBeNull();
+    await type(f, el, 'Live model misbehaving');
+    expect(btn().disabled).toBe(true);
+    const word = el.querySelector('[data-testid="typed-confirm"]') as HTMLInputElement;
+    word.value = 'rollback';
+    word.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    await settle();
+    f.detectChanges();
+    expect(btn().disabled).toBe(true);
+    word.value = 'ROLLBACK';
+    word.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    await settle();
+    f.detectChanges();
+    expect(btn().disabled).toBe(false);
+    btn().click();
+    expect(confirmed).toEqual(['Live model misbehaving']);
+  });
+
+  it('initialFocus="cancel" marks Cancel as the safe autofocus; wide widens the dialog', () => {
+    const { el } = open({ initialFocus: 'cancel', width: 'wide' });
+    const cancel = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!;
+    expect(cancel.hasAttribute('data-autofocus')).toBe(true);
+    expect(el.querySelector('[role="dialog"]')!.classList.contains('wide')).toBe(true);
+  });
 });

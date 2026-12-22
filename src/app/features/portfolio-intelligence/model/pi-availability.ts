@@ -62,3 +62,22 @@ export const HIDDEN_OR_MISSING = 'hidden from you or does not exist';
 export function hiddenOrMissing<T>(s: PiState<T>, what: string): PiState<T> {
   return s.status === 'notFound' ? { ...s, message: `This ${what} is ${HIDDEN_OR_MISSING}.` } : s;
 }
+
+/** A link's state beside its id (engine 5381633de, `ResearchLinkStates`): withheld = exists but rests on research hidden from you. */
+export type LinkState = 'linked' | 'withheld' | 'none';
+
+/** "hidden from you": a withheld link (it exists; the engine names it so) — never "none". */
+export const WITHHELD = 'hidden from you';
+
+/**
+ * How to show a link: the engine's state when it sends one; from an older engine without the field, an id is `linked` and a null
+ * id is `unknown` (it cannot tell withheld from none — the caller keeps its "hidden from you or does not exist" wording).
+ */
+export function linkStateOf(
+  id: number | null | undefined,
+  state: string | null | undefined,
+): LinkState | 'unknown' {
+  if (state === 'linked' || state === 'withheld' || state === 'none')
+    return id == null && state === 'linked' ? 'unknown' : state;
+  return id != null ? 'linked' : 'unknown';
+}

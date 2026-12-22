@@ -1,5 +1,6 @@
 import { PiWhatAddedComponent } from '@features/portfolio-intelligence/components/pi-what-added/pi-what-added.component';
 import { StudioEntryLinkComponent } from '@features/research-studio/components/entry-link/studio-entry-link.component';
+import { StrategyBindingsLinkComponent } from '@features/research-studio/components/strategy-bindings-link/strategy-bindings-link.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -93,6 +94,7 @@ import {
   imports: [
     RouterLink,
     StudioEntryLinkComponent,
+    StrategyBindingsLinkComponent,
     PiWhatAddedComponent,
     StrategyExecutionCardComponent,
     PageHeaderComponent,
@@ -240,7 +242,6 @@ import {
                 symbol: strategy()!.symbol,
                 timeframe: strategy()!.timeframe,
               }"
-              label="Study a model filter"
             />
             <button
               type="button"
@@ -262,6 +263,11 @@ import {
             <button class="btn btn-ghost" (click)="goBack()">← Back</button>
           </div>
         </app-page-header>
+
+        <!-- Console UX 2026-12-22: the model bindings listed for this strategy (studio.read; renders nothing without it). -->
+        @if (!isSentinel()) {
+          <app-rs-strategy-bindings-link [strategyId]="strategyId" />
+        }
 
         <!--
           LLM-authored rationale for the strategy's most recent activation

@@ -207,6 +207,8 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
     await render();
     expect(q('rs-bindings-table')).not.toBeNull();
     expect(q('rs-panel-error')).toBeNull();
+    // …and says so: the rows are from the last successful read.
+    expect(q('rs-bindings-stale')!.textContent).toContain('Could not refresh');
     rt.push('researchStudioBindingRevision', { nothing: true });
     http.expectNone((r) => r.url.endsWith('/bindings'));
   });
@@ -348,5 +350,51 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
     expect(q('rs-qualify-result-refused')).not.toBeNull();
     expect(q('rs-qualification-gates')!.textContent).toMatch(/Shadow/i);
     expect(q('rs-qualify-result-refused')!.textContent).toContain('3 shadow decisions; 50 needed');
+  });
+
+  it('leads with the list figures under one as-of, links a strategy scope, and narrows the table to search', async () => {
+    setup();
+    req('/bindings').flush(
+      ok([
+        BINDING,
+        {
+          ...BINDING,
+          id: 62,
+          alias: 'gbpusd-mr',
+          symbol: 'GBPUSD',
+          strategyId: 42,
+          scope: 'strategy:42',
+        },
+      ]),
+    );
+    await render();
+    expect(q('rs-bl-kpi-total')!.textContent).toContain('2');
+    expect(el.textContent).toContain('as of');
+    expect(el.textContent).toContain('UTC');
+    const link = q('rs-binding-strategy-62') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/strategies/42');
+    type(q('rs-bindings-search'), 'gbpusd');
+    await render();
+    expect(q('rs-bindings-table')!.textContent).toContain('binding:gbpusd-mr');
+    expect(q('rs-bindings-table')!.textContent).not.toContain('binding:eurusd-trend');
+  });
+
+  it('without studio.bind the New button is disabled and names the permission (not silently gone)', async () => {
+    setup('studio.read');
+    req('/bindings').flush(ok([]));
+    await render();
+    expect(q('rs-binding-new')).toBeNull();
+    expect((q('rs-binding-new-locked') as HTMLButtonElement).disabled).toBe(true);
+    expect(el.textContent).toContain('studio.bind');
+  });
+
+  it('the alias preflight opens on demand', async () => {
+    setup();
+    req('/bindings').flush(ok([]));
+    await render();
+    expect(q('rs-alias-source')).toBeNull();
+    q('rs-alias-open')!.click();
+    await render();
+    expect(q('rs-alias-source')).not.toBeNull();
   });
 });
