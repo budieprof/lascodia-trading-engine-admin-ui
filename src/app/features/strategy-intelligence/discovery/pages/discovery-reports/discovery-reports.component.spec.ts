@@ -25,8 +25,11 @@ describe('DiscoveryReportsPageComponent', () => {
       .expectOne((r) => r.url.startsWith(`${DQ_URL}/reports/list`))
       .flush(ok(paged([dqReportSummary(), dqReportSummary({ id: 60, version: 1 })])));
     await s.render();
-    expect(s.q('dq-rep-group-2026-11')!.textContent).toContain('version 2');
+    // every version is a row (newest month first, the engine's order): month, version, zero admissions as a valid outcome
+    expect(s.q('dq-rep-version-61')!.textContent).toContain('2026-11');
+    expect(s.q('dq-rep-version-61')!.textContent).toContain('version 2');
     expect(s.q('dq-rep-version-61')!.textContent).toContain('zero admissions — a valid outcome');
+    expect(s.q('dq-rep-version-60')!.textContent).toContain('version 1');
     expect(s.q('dq-rep-generate')).toBeNull();
   });
 

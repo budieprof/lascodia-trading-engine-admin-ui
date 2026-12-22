@@ -57,15 +57,14 @@ export function defaults(c: Call, e: Engine): Reply | undefined {
   // fill origins on every divergence.
   if (c.method === 'GET' && path === '/comparisons/95')
     return { json: ok(p2Comparison({ id: 95 })) };
-  if (c.method === 'GET' && path === '/comparisons/95/divergences')
-    return {
-      json: ok(
-        paged([
-          p2Divergence(),
-          p2Divergence({ id: 602, sequence: 2, alternativeFill: null, alternativeFillBasis: null }),
-        ]),
-      ),
-    };
+  if (c.method === 'GET' && path === '/comparisons/95/divergences') {
+    // As the engine: `firstOnly=true` answers the FIRST divergence per (alternative, baseline) only.
+    const rows = [
+      p2Divergence(),
+      p2Divergence({ id: 602, sequence: 2, alternativeFill: null, alternativeFillBasis: null }),
+    ];
+    return { json: ok(paged(c.query.get('firstOnly') === 'true' ? rows.slice(0, 1) : rows)) };
+  }
   if (c.method === 'GET' && path === '/comparisons/95/attribution') return { json: ok([]) };
   // feat/ri 16180fd31: the engine export — decisions, divergences and fills with their origin, paged (≤ 200), with notes.
   if (c.method === 'GET' && path === '/comparisons/95/export') {

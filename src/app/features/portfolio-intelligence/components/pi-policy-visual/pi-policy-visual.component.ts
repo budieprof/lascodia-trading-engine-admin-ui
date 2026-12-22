@@ -92,7 +92,7 @@ export function safeId(id: string): string {
               type="button"
               class="link-btn small"
               (click)="jumpLine.emit(node.line)"
-              [attr.aria-label]="'Show ' + node.enginePath + ' in source, line ' + node.line"
+              [attr.aria-label]="'line ' + node.line + ' — show ' + node.enginePath + ' in source'"
             >
               line {{ node.line }}
             </button>
@@ -350,7 +350,7 @@ export function safeId(id: string): string {
               type="button"
               class="link-btn small"
               (click)="jumpSpan.emit(s)"
-              [attr.aria-label]="'Show ' + s.enginePath + ' in source (line ' + s.line + ')'"
+              [attr.aria-label]="'Show in source (line ' + s.line + ') — ' + s.enginePath"
             >
               Show in source (line {{ s.line }})
             </button>

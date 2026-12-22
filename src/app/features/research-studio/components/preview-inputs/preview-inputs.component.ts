@@ -119,6 +119,7 @@ import { StudioUtcPipe } from '../studio-pipes';
       </p>
     }
   `,
+  styleUrls: ['../../styles/rs-ops.scss'],
   styles: [
     `
       .verdict {

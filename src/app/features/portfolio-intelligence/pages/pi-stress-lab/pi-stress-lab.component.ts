@@ -241,7 +241,7 @@ interface ScenarioRow {
       </form>
       <app-rs-panel-state [state]="state()" (retry)="load()" emptyText="No stress run yet." />
       @if (runs().length) {
-        <div class="tbl-wrap" tabindex="0" aria-label="Stress runs">
+        <div class="tbl-wrap" tabindex="0" role="region" aria-label="Stress runs">
           <table class="tbl" data-testid="pi-stress-table">
             <caption class="sr-only">
               Stress runs, newest first

@@ -31,6 +31,22 @@ import {
 } from '../../testing/ri-fixtures-design';
 
 // RI-9 inspector, RI-10 timeline and RI-12 boundary reads, answered empty unless a test asserts them.
+/** The empty answer of each RI-9 / RI-10 read, in its real shape (a timeline is an object, the lists are pages). */
+const emptyAnswer = (url: string) =>
+  url.endsWith('/timeline')
+    ? ok({ investigationId: 21, chain: [21], entries: [], currentSummary: null })
+    : url.endsWith('/objections')
+      ? ok({
+          investigationId: 21,
+          questionId: 41,
+          findingIds: [],
+          blocking: false,
+          unresolved: false,
+          evaluatedAtUtc: '2026-12-22T08:00:00Z',
+          entries: [],
+        })
+      : ok(paged([]));
+
 const RI9 =
   /\/(designs|critic-passes|critic-resolutions|boundary-checks)\/|\/investigations\/\d+\/(objections|timeline)$/;
 
@@ -67,7 +83,8 @@ describe('RiInvestigationPageComponent', () => {
 
   afterEach(() => {
     // The RI-9 inspector reads designs, Critic passes and resolutions with every detail (asserted in its own test).
-    for (const r of http?.match((req) => RI9.test(req.url)) ?? []) r.flush(ok(paged([])));
+    for (const r of http?.match((req) => RI9.test(req.url)) ?? [])
+      r.flush(emptyAnswer(r.request.url));
     http?.verify();
     fixture?.destroy();
     TestBed.resetTestingModule();
@@ -186,7 +203,7 @@ describe('RiInvestigationPageComponent', () => {
     http.expectOne(URL).flush(ok(riInvestigationDetail()));
     await render();
     for (const r of http.match((req) => RI9.test(req.url) && !req.url.endsWith('/objections')))
-      r.flush(ok(paged([])));
+      r.flush(emptyAnswer(r.request.url));
     http
       .expectOne(`${RI_URL}/investigations/21/objections`)
       .flush(refused('Investigation not found', '-14'));

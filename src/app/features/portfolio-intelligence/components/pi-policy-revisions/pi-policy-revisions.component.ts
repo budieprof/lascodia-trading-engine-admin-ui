@@ -38,7 +38,7 @@ import { PiPolicyDiffComponent } from '../pi-policy-diff/pi-policy-diff.componen
   template: `
     <app-rs-panel-state [state]="state()" (retry)="reload()" emptyText="No revision yet." />
     @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" aria-label="Revisions">
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Revisions">
         <table class="tbl" data-testid="pi-rev-table">
           <caption class="sr-only">
             Revisions of policy #{{

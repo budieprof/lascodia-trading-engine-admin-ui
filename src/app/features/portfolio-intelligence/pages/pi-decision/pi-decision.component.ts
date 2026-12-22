@@ -339,11 +339,17 @@ import type { PortfolioDecision, PortfolioDecisionFollowUp } from '../../types/p
                   Net {{ signed(a.net) }} · costs {{ signed(a.costs) }} ·
                   {{ a.fills ?? '—' }} closed fill(s)
                 </p>
+                <!-- The live account's closed fills ARE the record: recorded, never hypothetical. -->
+                <p class="small" [attr.data-testid]="'pi-d-fu-actual-fills-' + f.sequence">
+                  Fill origin: {{ actualFills(a.fills) ?? 'fill count not recorded' }}
+                </p>
                 <p class="small">
                   Replay of the live policy against them: residual {{ signed(f.replayResidual) }} —
                   {{
                     f.replayWithinTolerance === null
-                      ? 'not judged'
+                      ? d.appliedAtUtc
+                        ? 'not judged after an application (the account no longer runs the frozen policy)'
+                        : 'not judged'
                       : f.replayWithinTolerance
                         ? 'within tolerance'
                         : 'OUTSIDE tolerance'

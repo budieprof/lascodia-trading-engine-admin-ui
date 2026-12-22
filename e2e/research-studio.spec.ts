@@ -4958,16 +4958,16 @@ test.describe('the 10/10 Studio journey (roadmap S1–S4)', () => {
         return undefined;
       },
     });
-    await page.setViewportSize({ width: 1280, height: 900 });
+    // 200 % zoom measured the way the editor-shell review does it: a true 720 px viewport (CSS `zoom` mixes zoomed and
+    // unzoomed pixels in the scroll metrics — see CLAUDE.md, "keyboard-only tabs … at 200% zoom").
+    await page.setViewportSize({ width: 720, height: 450 });
     await openStudy(page, 'features');
-    await page.evaluate(() => {
-      document.documentElement.style.zoom = '200%';
-    });
     // keyboard: the preview button, then the readings' details by Enter
     const run = page.getByRole('button', { name: /Preview features & target|Refresh preview/ });
     await run.focus();
     await page.keyboard.press('Enter');
-    const details = page.getByTestId('rs-pi-details').locator('summary');
+    // the readings' own summary (the feed coverage inside nests its own details)
+    const details = page.getByTestId('rs-pi-details').locator(':scope > summary');
     await details.focus();
     await expect(details).toBeFocused();
     await page.keyboard.press('Enter');
@@ -4983,13 +4983,12 @@ test.describe('the 10/10 Studio journey (roadmap S1–S4)', () => {
     await page.getByTestId('rs-impact-run').focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('rs-impact-binding-4')).toContainText('untouched');
-    const overflow = await page
-      .locator('app-study-editor-page')
-      .evaluate((el) => el.scrollWidth - el.clientWidth);
-    expect(overflow).toBeLessThanOrEqual(1);
-    await page.evaluate(() => {
-      document.documentElement.style.zoom = '';
-    });
+    // the PAGE never scrolls sideways at 200 % (tables and long notes scroll inside their own panels)
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(sideways).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 1280, height: 900 });
     const axe = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .include('app-rs-change-impact')

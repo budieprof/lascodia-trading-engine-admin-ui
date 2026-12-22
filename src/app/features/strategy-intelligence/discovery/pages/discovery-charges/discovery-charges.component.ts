@@ -89,7 +89,7 @@ import { DISCOVERY_QUEUES, type DiscoveryCharge } from '../../types/discovery.ty
     </form>
     <app-rs-panel-state [state]="state()" (retry)="load()" emptyText="No charge matches." />
     @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" aria-label="Charges">
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Charges">
         <table class="tbl" data-testid="dq-ch-table">
           <caption class="sr-only">
             Charges with their ledger source

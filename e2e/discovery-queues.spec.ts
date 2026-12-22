@@ -90,7 +90,12 @@ test('monthly reports: zero admissions is a valid outcome; versions by month; mo
   await expect(page.getByTestId('dq-rep-version-61')).toContainText(
     'zero admissions — a valid outcome',
   );
-  await expect(page.getByTestId('dq-rep-group-2026-11')).toContainText('version 1');
+  // newest version per month by default; "every version" asks the engine for the rest (latestOnly=false)
+  await expect(page.getByTestId('dq-rep-version-61')).toContainText('2026-11');
+  await expect(page.getByTestId('dq-rep-version-60')).toHaveCount(0);
+  await page.getByTestId('dq-rep-all').check();
+  await page.getByTestId('dq-rep-apply').click();
+  await expect(page.getByTestId('dq-rep-version-60')).toContainText('version 1');
   await page.getByTestId('dq-rep-version-61').getByRole('link').click();
   await expect(page.getByTestId('dq-rep-admissions')).toContainText('a valid outcome');
   await expect(page.getByTestId('dq-rep-ruled-out')).toContainText('cost ×2');

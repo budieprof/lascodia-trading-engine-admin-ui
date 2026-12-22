@@ -95,7 +95,7 @@ const PAGE = 20;
       <app-rs-panel-state [state]="panel()" (retry)="load()" emptyText="No commission yet." />
     }
     @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" aria-label="Commissions">
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Commissions">
         <table class="tbl" data-testid="pi-cms-table">
           <caption class="sr-only">
             Commissions, newest first

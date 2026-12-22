@@ -77,7 +77,7 @@ import type { DiscoveryQueueBudget, DiscoveryStatus } from '../../types/discover
           <a routerLink="/research-studio/intelligence/programmes">change on the research policy</a>
         </p>
         <p class="small" data-testid="dq-monthly">Monthly budget: {{ res(s.monthlyBudget) }}</p>
-        <div class="tbl-wrap" tabindex="0" aria-label="Queues this month">
+        <div class="tbl-wrap" tabindex="0" role="region" aria-label="Queues this month">
           <table class="tbl" data-testid="dq-queues">
             <caption class="sr-only">
               Per queue: allotted, charged, open reserved and headroom
@@ -154,7 +154,7 @@ import type { DiscoveryQueueBudget, DiscoveryStatus } from '../../types/discover
         emptyText="No budget row stored for this filter."
       />
       @if (budgets().data?.length) {
-        <div class="tbl-wrap" tabindex="0" aria-label="Budget rows">
+        <div class="tbl-wrap" tabindex="0" role="region" aria-label="Budget rows">
           <table class="tbl" data-testid="dq-budgets">
             <caption class="sr-only">
               Budget rows by month, queue and policy version

@@ -208,7 +208,7 @@ import type { AccountCapacityDto, CapacityReserveReason } from '../../types/pi-a
                 the counts are complete.
               </p>
             }
-            <div class="tbl-wrap" tabindex="0" aria-label="Unclassified refusals">
+            <div class="tbl-wrap" tabindex="0" role="region" aria-label="Unclassified refusals">
               <table class="tbl" data-testid="pi-cap-unclassified-table">
                 <caption class="sr-only">
                   Refusals the engine could not classify, with why

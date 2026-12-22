@@ -50,7 +50,9 @@ test('fills are labelled recorded / hypothetical in the inspector and the table,
   await mockAuthorEngine(page);
   await open(page, '/comparisons/95');
   await page.getByTestId('pi-cmp-view-divergence').click();
-  await expect(page.getByTestId('pi-div-fills')).toContainText('alternative: hypothetical');
+  await expect(page.getByTestId('pi-div-first').getByTestId('pi-div-fills')).toContainText(
+    'alternative: hypothetical',
+  );
   await expect(page.getByTestId('pi-div-fill-1')).toContainText('recorded · hypothetical');
   await expect(page.getByTestId('pi-div-fill-2')).toContainText('recorded · not filled');
   const download = page.waitForEvent('download');

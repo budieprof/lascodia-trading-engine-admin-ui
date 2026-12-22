@@ -85,6 +85,15 @@ describe('PiCommissionPageComponent', () => {
         duplicateOfInvestigationId: 790,
         returnVerdict: null,
         returnComparisonId: null,
+        // a refused duplicate created no research question: the engine answers the pre-registration as `none`
+        preRegistration: {
+          state: 'none',
+          researchQuestionId: null,
+          decision: null,
+          decisionRule: null,
+          declaredAtUtc: null,
+          sealed: false,
+        },
       }),
     );
     await t.render();

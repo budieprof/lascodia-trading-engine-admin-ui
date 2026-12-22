@@ -322,7 +322,7 @@ export const STRESS_POLL_MS = 10_000;
             @if (x.note) {
               <p class="small notice notice--warn">{{ x.note }}</p>
             }
-            <div class="tbl-wrap" tabindex="0" aria-label="Ledger entries">
+            <div class="tbl-wrap" tabindex="0" role="region" aria-label="Ledger entries">
               <table class="tbl" data-testid="pi-sr-ledger">
                 <caption class="sr-only">
                   Exposure-ledger entries charged by this run

@@ -32,7 +32,7 @@ test('policy workspace: visual ⇄ source round trip keeps comments, trailing co
   const engine = await mockAuthorEngine(page);
   await open(page, '/policies');
   await expect(page.getByTestId('pi-pols-row-41')).toContainText('Fund the candidate');
-  await page.getByTestId('pi-pols-row-41').getByRole('link').click();
+  await page.getByTestId('pi-pols-row-41').getByRole('link', { name: /^#41 / }).click();
   await expect(page.getByTestId('pi-pol-never-live')).toContainText(
     'never changes the live account',
   );

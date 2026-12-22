@@ -73,7 +73,7 @@ import type { DiscoveryReopen } from '../../types/discovery.types';
       emptyText="No correction has reached an ended investigation."
     />
     @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" aria-label="Reopen decisions">
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Reopen decisions">
         <table class="tbl" data-testid="dq-ro-table">
           <caption class="sr-only">
             Reopen decisions

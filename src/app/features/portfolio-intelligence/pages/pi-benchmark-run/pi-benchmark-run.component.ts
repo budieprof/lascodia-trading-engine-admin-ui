@@ -120,7 +120,7 @@ import type { PortfolioBenchmarkRunDto } from '../../types/pi-investigate.types'
                 (m.blockedCases?.length ?? 0) > 0 ? ' (' + m.blockedCases!.join(', ') + ')' : ''
               }}
             </p>
-            <div class="tbl-wrap" tabindex="0" aria-label="Per-family scores">
+            <div class="tbl-wrap" tabindex="0" role="region" aria-label="Per-family scores">
               <table class="tbl" data-testid="pi-bmr-families">
                 <caption class="sr-only">
                   Per-family scores with denominators

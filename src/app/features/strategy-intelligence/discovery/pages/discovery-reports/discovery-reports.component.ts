@@ -126,7 +126,7 @@ const PAGE = 24;
       emptyText="No report stored for this filter: the first is written after the month ends."
     />
     @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" aria-label="Report versions">
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Report versions">
         <table class="tbl" data-testid="dq-rep-table">
           <caption class="sr-only">
             Report versions, newest month first

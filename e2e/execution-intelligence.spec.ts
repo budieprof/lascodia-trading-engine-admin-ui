@@ -122,7 +122,7 @@ test('divergence → its route → the RI question', async ({ page }) => {
     .getByRole('link', { name: 'revision #501' })
     .click();
   await expect(page).toHaveURL(/\/chains\/by-id\/501\?asOf=/);
-  await expect(page.locator('h2')).toContainText('Chain revision #501');
+  await expect(page.getByRole('heading', { name: /Chain revision #501/ })).toBeVisible();
   await page.goBack();
   await expect(page.getByTestId('ei-route-question').getByRole('link')).toHaveAttribute(
     'href',

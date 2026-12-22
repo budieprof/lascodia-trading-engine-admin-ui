@@ -242,7 +242,7 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
         @if (rep.pairs.length) {
           <details class="panel" data-testid="pi-dep-pairs">
             <summary>Every pair ({{ rep.pairs.length }})</summary>
-            <div class="tbl-wrap" tabindex="0" aria-label="Pair measures">
+            <div class="tbl-wrap" tabindex="0" role="region" aria-label="Pair measures">
               <table class="tbl">
                 <caption class="sr-only">
                   Pairwise measures

@@ -33,6 +33,7 @@ import {
   utcDate,
   viewsOf,
   EMPTY_FILTER,
+  ALL_PI_VIEWS,
 } from './pi-logic';
 import {
   piCostModel,
@@ -320,7 +321,8 @@ describe('realtime tickles', () => {
     ]);
     // PI-2 comparisons share the channel (engine PortfolioComparisonActivity: `comparison.<status>`).
     expect(viewsOf({ kind: 'comparison.queued' })).toEqual(['comparisons']);
-    expect(viewsOf({ kind: 'something.new' }).length).toBe(7);
+    // an unknown kind refreshes EVERY view (safe) — the whole set, whatever its size
+    expect(viewsOf({ kind: 'something.new' })).toEqual(ALL_PI_VIEWS);
   });
   it('an event concerns its own account (or every account when it names none)', () => {
     expect(concernsAccount({ kind: 'x', tradingAccountId: 7 }, 7)).toBe(true);

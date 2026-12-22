@@ -58,7 +58,7 @@ import type { DiscoveryReport } from '../../types/discovery.types';
       <p class="small" data-testid="dq-rep-summary">{{ c.summary }}</p>
 
       <h3>Per queue</h3>
-      <div class="tbl-wrap" tabindex="0" aria-label="Per-queue section">
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Per-queue section">
         <table class="tbl" data-testid="dq-rep-queues">
           <caption class="sr-only">
             Per queue: budget, admissions, outcomes and spending advice
@@ -192,7 +192,7 @@ import type { DiscoveryReport } from '../../types/discovery.types';
         {{ c.preserved.trialsOutsideQueues }} trial(s)
       </p>
       @if (c.preserved.freshHistory.length) {
-        <div class="tbl-wrap" tabindex="0" aria-label="Fresh history">
+        <div class="tbl-wrap" tabindex="0" role="region" aria-label="Fresh history">
           <table class="tbl">
             <caption class="sr-only">
               Fresh history per instrument and family

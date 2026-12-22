@@ -18,11 +18,18 @@ const FU = `${PI_URL}/decisions/41/follow-ups?includeShadows=true`;
 describe('PiDecisionPageComponent (PI-5 decision memory, shadow, score)', () => {
   beforeAll(async () => resolveJitResources());
   let s: PiSetup<PiDecisionPageComponent> | null = null;
-  afterEach(() => {
-    // feat/ri 16180fd31: the embedded propose-time refusals read GET applications/refusals (answered empty unless asserted)
+  /** The embedded propose-time refusals read GET applications/refusals (feat/ri 16180fd31): answered empty unless asserted. */
+  function answerRefusals(): void {
     for (const r of s?.http.match((x) => x.url.includes('/applications/refusals')) ?? [])
       r.flush(ok(paged([])));
+  }
+  /** Every teardown — the final one and any mid-test one — first answers the refusals the page asked for. */
+  function close(): void {
+    answerRefusals();
     teardown(s);
+  }
+  afterEach(() => {
+    close();
     s = null;
   });
 
@@ -120,13 +127,13 @@ describe('PiDecisionPageComponent (PI-5 decision memory, shadow, score)', () => 
     s!.http.expectOne(FU).flush(ok([]));
     await s!.render();
     expect(s!.q('pi-d-halt')).toBeNull();
-    teardown(s);
+    close();
     open();
     s!.http.expectOne(D).flush(refused('Decision not found', '-14'));
     s!.http.expectOne(FU).flush(refused('Decision not found', '-14'));
     await s!.render();
     expect(s!.q('rs-panel-notFound')).not.toBeNull();
-    teardown(s);
+    close();
     open();
     s!.http.expectOne(D).flush(null, { status: 404, statusText: 'Not Found' });
     s!.http.expectOne(FU).flush(null, { status: 404, statusText: 'Not Found' });

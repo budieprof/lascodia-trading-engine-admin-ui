@@ -637,12 +637,17 @@ describe('realtime', () => {
     expect(viewsOf({ kind: 'performance.recorded', subjectType: 'performance' })).toEqual([
       'performance',
     ]);
-    expect(viewsOf({ kind: 'something.new', subjectType: 'x' }).length).toBe(11);
+    // an unknown kind refreshes EVERY view (safe): the same set as the neutral sealing event
+    expect(viewsOf({ kind: 'something.new', subjectType: 'x' })).toEqual(
+      viewsOf({ kind: 'evaluation.sealingChanged', subjectType: 'evaluation' }),
+    );
   });
 
   it('RI-8: benchmark and descriptor events refresh the judgment views; a sealing change refreshes EVERY view', () => {
+    // every benchmark.* kind concerns the judgment view and the design & critique view (design / critic suites)
     expect(viewsOf({ kind: 'benchmark.queued', subjectType: 'benchmarkRun' })).toEqual([
       'judgment',
+      'design',
     ]);
     expect(viewsOf({ kind: 'benchmark.completed', subjectType: 'benchmarkRun' })).toEqual([
       'judgment',

@@ -498,6 +498,21 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
         ]),
       };
   }
+  // RI-11: registering a Director comparison (intel.admin) answers the new comparison's id, in the engine's words.
+  // RI-10: a reopening event (intel.admin) answers the engine's ReopenProcessResult.
+  if (method === 'POST' && path === '/stops/events')
+    return {
+      json: ok({
+        evaluated: 1,
+        reopened: 1,
+        invalidated: 0,
+        replayed: 0,
+        noAuthority: 0,
+        wokenInvestigationIds: [23],
+      }),
+    };
+  if (method === 'POST' && path === '/method-learning/comparisons')
+    return { json: ok(6, 'Comparison #6 registered (retry-1); digest d1d2d3d4d5d6d7d8d9.') };
   if (method === 'POST' && path === '/design-benchmark/runs')
     return { json: ok(901, 'Benchmark run queued.') };
   return undefined;

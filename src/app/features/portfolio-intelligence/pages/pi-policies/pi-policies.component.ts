@@ -91,7 +91,7 @@ const PAGE = 20;
       emptyText="No policy matches. A policy is a bounded definition the replay runs; create one to compare alternatives."
     />
     @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" aria-label="Policies">
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Policies">
         <table class="tbl" data-testid="pi-pols-table">
           <caption class="sr-only">
             Portfolio policies, most recently changed first

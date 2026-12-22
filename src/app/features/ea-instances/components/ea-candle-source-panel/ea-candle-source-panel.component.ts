@@ -133,7 +133,7 @@ interface PendingChange {
           } @else {
             <!-- Bounded: a fleet with ~100 overrides otherwise grew this card (and the whole
                  settings row beside it) to thousands of pixels. -->
-            <div class="csp-overrides" tabindex="0" aria-label="Per-symbol overrides">
+            <div class="csp-overrides" tabindex="0" role="region" aria-label="Per-symbol overrides">
               @for (ov of visibleOverrides(); track ov.symbol) {
                 <div class="csp-override">
                   <span class="csp-sym mono">{{ ov.symbol }}</span>

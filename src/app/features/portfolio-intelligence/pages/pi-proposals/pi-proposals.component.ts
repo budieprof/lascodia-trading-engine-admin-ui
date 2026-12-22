@@ -79,7 +79,7 @@ import { PROPOSAL_STATUSES, type PortfolioProposalDto } from '../../types/pi-inv
       <app-rs-panel-state [state]="panel()" (retry)="load()" emptyText="No proposal recorded." />
     }
     @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" aria-label="Proposals">
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Proposals">
         <table class="tbl" data-testid="pi-props-table">
           <caption class="sr-only">
             Proposals, newest first

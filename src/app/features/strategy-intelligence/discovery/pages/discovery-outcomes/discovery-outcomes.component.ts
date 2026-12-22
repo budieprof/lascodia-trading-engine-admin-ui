@@ -99,7 +99,7 @@ import {
       emptyText="No investigation ended in this filter."
     />
     @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" aria-label="Outcomes">
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Outcomes">
         <table class="tbl" data-testid="dq-out-table">
           <caption class="sr-only">
             Outcomes, negative results included

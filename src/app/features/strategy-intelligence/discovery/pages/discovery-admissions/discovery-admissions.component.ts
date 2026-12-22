@@ -94,7 +94,7 @@ import { DISCOVERY_QUEUES, type DiscoveryAdmission } from '../../types/discovery
     </form>
     <app-rs-panel-state [state]="state()" (retry)="load()" emptyText="No admission matches." />
     @if (rows().length) {
-      <div class="tbl-wrap" tabindex="0" aria-label="Admissions">
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Admissions">
         <table class="tbl" data-testid="dq-adm-table">
           <caption class="sr-only">
             Admissions

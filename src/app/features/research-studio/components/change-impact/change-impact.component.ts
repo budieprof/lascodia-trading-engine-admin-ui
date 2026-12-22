@@ -251,13 +251,32 @@ import { StudioUtcPipe } from '../studio-pipes';
       }
     }
   `,
+  styleUrls: ['../../styles/rs-ops.scss'],
   styles: [
     `
+      :host {
+        display: block;
+        max-width: 100%;
+        min-width: 0;
+      }
       .pick {
         display: flex;
         flex-wrap: wrap;
         gap: 0.5rem;
         align-items: flex-end;
+        max-width: 100%;
+      }
+      /* A long revision note must never widen the page: the select shrinks to the panel (the note stays in the option). */
+      .pick label {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        max-width: 100%;
+      }
+      .pick select {
+        max-width: 100%;
+        min-width: 0;
+        text-overflow: ellipsis;
       }
       .summary {
         font-weight: 600;

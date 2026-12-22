@@ -32,16 +32,6 @@ import type { PolicyDiagnostic } from '../../types/pi-author.types';
               [class]="'diag diag--' + tone(d.severity)"
               (click)="jump.emit(d)"
               [disabled]="!d.line"
-              [attr.aria-label]="
-                d.severity +
-                ' ' +
-                d.code +
-                ' at ' +
-                d.path +
-                (d.line
-                  ? ', line ' + d.line + ', column ' + (d.column ?? 1) + ' — go to source'
-                  : '')
-              "
               [attr.data-testid]="'pi-diag-' + d.code"
             >
               <span class="sev">{{ d.severity }}</span>
@@ -56,6 +46,9 @@ import type { PolicyDiagnostic } from '../../types/pi-author.types';
                 >
               }
               <span class="msg">{{ d.message }}</span>
+              @if (d.line) {
+                <span class="sr-only"> — go to source</span>
+              }
             </button>
           </li>
         }
@@ -64,6 +57,14 @@ import type { PolicyDiagnostic } from '../../types/pi-author.types';
   `,
   styles: [
     `
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
       .diags {
         list-style: none;
         margin: 0;

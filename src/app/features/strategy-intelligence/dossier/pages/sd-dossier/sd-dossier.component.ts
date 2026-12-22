@@ -94,7 +94,7 @@ import type { StrategyDossier } from '../../types/dossier.types';
       }
     </form>
 
-    @if (!id()) {
+    @if (!id() && state().status === 'idle') {
       <p class="small muted" data-testid="sd-d-hint">Give a strategy id to read its dossier.</p>
     } @else {
       <app-rs-panel-state

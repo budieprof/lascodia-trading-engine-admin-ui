@@ -176,7 +176,7 @@ import type {
         emptyText="No benchmark run yet."
       />
       @if (runRows().length) {
-        <div class="tbl-wrap" tabindex="0" aria-label="Benchmark runs">
+        <div class="tbl-wrap" tabindex="0" role="region" aria-label="Benchmark runs">
           <table class="tbl" data-testid="pi-bm-runs-table">
             <caption class="sr-only">
               Benchmark runs, newest first

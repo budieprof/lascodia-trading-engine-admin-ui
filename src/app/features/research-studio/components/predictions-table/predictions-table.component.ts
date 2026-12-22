@@ -58,7 +58,7 @@ const PAGE = 100;
         <button type="button" class="link" (click)="loadMore.emit()">Load more</button>
       }
     </div>
-    <div class="scroll" tabindex="0" aria-label="Predictions table">
+    <div class="scroll" tabindex="0" role="region" aria-label="Predictions table">
       <table class="tbl">
         <caption class="sr-only">
           Out-of-sample predictions of

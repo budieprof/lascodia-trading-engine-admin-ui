@@ -197,9 +197,12 @@ describe('PiPolicyEditorPageComponent (policy workspace)', () => {
     t.fixture.componentInstance.save('Fewer slots');
     t.http.expectOne(`${PI_URL}/policies/41`).flush(ok(piSaveResult(), 'Saved v3.'));
     await settle();
-    t.http
-      .match(() => true)
-      .forEach((r) =>
+    // The reload comes in waves: the policy (and its revisions / validation), then the revisions panel re-reads once the
+    // new version arrives. Answer every wave until nothing is open (bounded), then assert.
+    for (let wave = 0; wave < 5; wave++) {
+      const open = t.http.match(() => true);
+      if (!open.length) break;
+      open.forEach((r) =>
         r.flush(
           ok(
             r.request.url.includes('revisions')
@@ -210,7 +213,8 @@ describe('PiPolicyEditorPageComponent (policy workspace)', () => {
           ),
         ),
       );
-    await t.render();
+      await t.render();
+    }
     const n = t.q('pi-pol-notice')!.textContent!;
     expect(n).toContain('v3');
     expect(n).toContain('caps');

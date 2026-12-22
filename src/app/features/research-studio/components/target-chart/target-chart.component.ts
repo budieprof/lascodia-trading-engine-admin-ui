@@ -66,7 +66,7 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
         Bars as a table ({{ rows().length }} of {{ preview().times.length
         }}{{ rows().length < preview().times.length ? ', sampled' : '' }})
       </summary>
-      <div class="scroll" tabindex="0" aria-label="Preview bars table">
+      <div class="scroll" tabindex="0" role="region" aria-label="Preview bars table">
         <table class="tbl">
           <caption class="sr-only">
             Preview bars: prices, target outcome and features

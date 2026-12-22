@@ -61,7 +61,8 @@ test('the timeline keeps the engine order with the correction beside its finding
     'invalidated',
   );
   await page.getByTestId('ri-tl-summary').getByRole('link', { name: 'all versions' }).click();
-  await expect(page).toHaveURL(/\/decisions\/investigation%3A21$/);
+  // the router writes the subject key as is (':' is legal in a path segment)
+  await expect(page).toHaveURL(/\/decisions\/investigation:21$/);
   await expect(page.getByTestId('ri-dec-version-30')).toContainText('superseded');
   await expect(page.getByTestId('ri-dec-version-31')).toContainText('A distinct mechanism');
 });
@@ -94,7 +95,8 @@ test('the briefing’s Decisions section shows "what would change this decision"
   await open(page, '');
   await expect(page.getByTestId('ri-briefing-would-change')).toContainText('a new registration');
   await page.getByRole('link', { name: 'decision on investigation:21' }).click();
-  await expect(page).toHaveURL(/\/decisions\/investigation%3A21$/);
+  // the router writes the subject key as is (':' is legal in a path segment)
+  await expect(page).toHaveURL(/\/decisions\/investigation:21$/);
 });
 
 test('intel.admin posts a reopening event (reason + REOPEN); without intel.admin there is no form', async ({
