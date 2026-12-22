@@ -8,7 +8,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Subject, catchError, forkJoin, of, takeUntil, timer } from 'rxjs';
 
@@ -35,6 +35,7 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RouterLink,
     CurrencyPipe,
     DatePipe,
     PageHeaderComponent,
@@ -50,6 +51,14 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
         [subtitle]="subtitle()"
       >
         <button class="btn btn-secondary" (click)="goBack()">← Back</button>
+        @if (accountId(); as id) {
+          <a
+            class="btn btn-secondary"
+            routerLink="/trading-accounts/swap-policy"
+            [queryParams]="{ account: id }"
+            >Swap policy</a
+          >
+        }
         <button class="btn btn-secondary" (click)="loadAll()" [disabled]="loading()">
           {{ loading() ? 'Refreshing…' : '↻ Refresh' }}
         </button>
