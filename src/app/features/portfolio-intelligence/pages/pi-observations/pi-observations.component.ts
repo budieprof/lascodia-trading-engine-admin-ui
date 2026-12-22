@@ -23,6 +23,8 @@ import {
   piFailure,
   type PiState,
   HIDDEN_OR_MISSING,
+  WITHHELD,
+  linkStateOf,
 } from '../../model/pi-availability';
 import { OUTCOME_LABEL, outcomeOfAction, statusTone } from '../../model/pi-investigate';
 import { positiveId } from '../../model/pi-logic';
@@ -178,18 +180,31 @@ import type { CommissionOutcome, PortfolioObservationDto } from '../../types/pi-
           </dd>
         </dl>
         <p class="small">
-          @if (o.commissionId) {
-            Existing commission
-            <a [routerLink]="['/portfolio-intelligence/commissions', o.commissionId]"
-              >#{{ o.commissionId }}</a
-            >
-            <span class="pill" [class]="'pill tone-' + tone(o.commissionStatus ?? '')">{{
-              o.commissionStatus
-            }}</span>
-          } @else {
-            <span [attr.data-testid]="'pi-obs-no-commission-' + o.fingerprint"
-              >No commission visible to you (none yet, or one on research {{ hidden }}).</span
-            >
+          @switch (link(o.commissionId, o.commissionLink)) {
+            @case ('linked') {
+              Existing commission
+              <a [routerLink]="['/portfolio-intelligence/commissions', o.commissionId]"
+                >#{{ o.commissionId }}</a
+              >
+              <span class="pill" [class]="'pill tone-' + tone(o.commissionStatus ?? '')">{{
+                o.commissionStatus
+              }}</span>
+            }
+            @case ('withheld') {
+              <span [attr.data-testid]="'pi-obs-withheld-' + o.fingerprint"
+                >A commission exists, on research {{ withheld }}.</span
+              >
+            }
+            @case ('none') {
+              <span [attr.data-testid]="'pi-obs-no-commission-' + o.fingerprint"
+                >Not commissioned.</span
+              >
+            }
+            @default {
+              <span [attr.data-testid]="'pi-obs-no-commission-' + o.fingerprint"
+                >No commission visible to you (none yet, or one on research {{ hidden }}).</span
+              >
+            }
           }
           @if (canManage) {
             <button
@@ -219,6 +234,8 @@ import type { CommissionOutcome, PortfolioObservationDto } from '../../types/pi-
 export class PiObservationsPageComponent implements OnInit {
   /** I3 F-4: a withheld link reads the same as a missing one. */
   readonly hidden = HIDDEN_OR_MISSING;
+  readonly withheld = WITHHELD;
+  readonly link = linkStateOf;
   private readonly api = inject(PiInvestigateApiService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute, { optional: true });
