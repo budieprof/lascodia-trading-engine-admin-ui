@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ResearchStudyDetail } from '../research-studio.types';
 import type {
+  ResearchQuarantine as RQ,
   EffectiveDataUsePolicy,
   ExperimentLimits,
   ResearchDatasetRight,
@@ -10,6 +11,14 @@ import type {
   ResearchStudyShare,
 } from '../types/governance.types';
 import {
+  EXPORT_FLAGS,
+  flagsOn,
+  govUtc,
+  policyChangeSummary,
+  policyVersionText,
+  quarantineStateChip,
+  quarantineSubjectLink,
+  ruleRemoval,
   acceptanceReading,
   candidateRightRefusal,
   limitsText,
@@ -714,5 +723,139 @@ describe('W11c engine answers', () => {
       ),
     ).toEqual([]);
     expect(limitsText(L)).toContain('Trials 1–16');
+  });
+});
+
+// ── Governance page helpers (research kit redesign, 2026-12-22) ───────────────
+
+const BASE_POLICY: EffectiveDataUsePolicy = {
+  allowResearchUse: true,
+  allowSharing: true,
+  allowRowLevelExport: true,
+  allowWeightsExport: true,
+  allowInputExport: true,
+  allowAssistantProposals: true,
+  allowScheduledExperiments: true,
+  allowNotebooks: true,
+  version: 2,
+  consentWithdrawnAtUtc: null,
+  updatedBy: null,
+  updatedAtUtc: null,
+  reason: null,
+};
+
+function rule(
+  id: number,
+  symbol: string,
+  timeframe: string,
+  allowResearch: boolean,
+): ResearchDatasetRight {
+  return {
+    id,
+    symbol,
+    timeframe,
+    allowResearch,
+    licensed: false,
+    allowRowLevelExport: true,
+    licenseRef: null,
+    note: null,
+    updatedBy: 'ana',
+    updatedAtUtc: '2026-12-15T10:00:00Z',
+    version: 1,
+  };
+}
+
+function quarantine(extra: Partial<RQ>): RQ {
+  return {
+    id: 1,
+    subjectType: 'Study',
+    subjectId: 7,
+    studyId: 7,
+    cause: 'Manual',
+    source: 'ana',
+    reason: 'r',
+    state: 'Open',
+    openedBy: 'ana',
+    openedAtUtc: '2026-12-15T09:00:00Z',
+    reviewedBy: null,
+    reviewedAtUtc: null,
+    reviewNote: null,
+    version: 1,
+    ...extra,
+  };
+}
+
+describe('governance page helpers', () => {
+  it('govUtc reads a zone-less engine instant as UTC and labels it', () => {
+    expect(govUtc('2026-12-15T10:00:00')).toBe('15 Dec 2026, 10:00 UTC');
+    expect(govUtc('2026-12-15T10:00:00Z', false)).toBe('15 Dec 2026');
+    expect(govUtc(null)).toBe('—');
+  });
+
+  it('the version line leaves missing parts out (no "· ·")', () => {
+    expect(policyVersionText(BASE_POLICY)).toBe('Version 2');
+    expect(
+      policyVersionText({ ...BASE_POLICY, updatedBy: 'ana', updatedAtUtc: '2026-12-15T10:00:00Z' }),
+    ).toBe('Version 2 · by ana · 15 Dec 2026, 10:00 UTC');
+    expect(policyVersionText({ ...BASE_POLICY, version: 0 })).toContain('Never set');
+  });
+
+  it('counts the switches that are on and names those that are off', () => {
+    expect(flagsOn({ ...BASE_POLICY, allowInputExport: false }, EXPORT_FLAGS)).toEqual({
+      on: 2,
+      total: 3,
+      off: ['Input export'],
+    });
+  });
+
+  it('summarises a policy change', () => {
+    expect(
+      policyChangeSummary({
+        narrowed: ['allowNotebooks'],
+        widened: ['allowSharing'],
+        withdrawsConsent: false,
+      }),
+    ).toBe('2 changes — narrows Notebooks · widens Sharing');
+    expect(policyChangeSummary({ narrowed: [], widened: [], withdrawsConsent: false })).toBe(
+      'No changes',
+    );
+  });
+
+  it('quarantine states: Open attention, Confirmed problem, Cleared good', () => {
+    expect(quarantineStateChip('Open').tone).toBe('warn');
+    expect(quarantineStateChip('Confirmed').tone).toBe('bad');
+    expect(quarantineStateChip('Cleared').tone).toBe('ok');
+  });
+
+  it('links a subject only where its page exists and the row names its study', () => {
+    expect(quarantineSubjectLink(quarantine({}))).toEqual({
+      commands: ['/research-studio', 7],
+      queryParams: null,
+    });
+    expect(quarantineSubjectLink(quarantine({ subjectType: 'Run', subjectId: 31 }))).toEqual({
+      commands: ['/research-studio', 7],
+      queryParams: { tab: 'results', run: 31 },
+    });
+    expect(
+      quarantineSubjectLink(quarantine({ subjectType: 'Release', subjectId: 4 }))!.queryParams,
+    ).toEqual({
+      tab: 'releases',
+    });
+    expect(
+      quarantineSubjectLink(quarantine({ subjectType: 'DatasetSnapshot', subjectId: 12 })),
+    ).toBeNull();
+    expect(quarantineSubjectLink(quarantine({ subjectType: 'Run', studyId: null }))).toBeNull();
+  });
+
+  it('removing a rule: the next broader rule applies, and narrowing is flagged', () => {
+    const broad = rule(1, '*', 'H1', false);
+    const exact = rule(2, 'EURUSD', 'H1', true);
+    const r = ruleRemoval([broad, exact], exact);
+    expect(r.after?.id).toBe(1);
+    expect(r.narrows).toBe(true);
+    const lone = ruleRemoval([rule(3, 'GBPUSD', '*', false)], rule(3, 'GBPUSD', '*', false));
+    expect(lone.after).toBeNull();
+    expect(lone.narrows).toBe(false);
+    expect(lone.text).toContain('defaults apply');
   });
 });

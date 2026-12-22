@@ -2042,6 +2042,7 @@ test('W8 governance: consent policy saved with a reason; a quarantine is reviewe
   await page.getByTestId('rs-quarantine-confirm-4').click();
   const dlg = page.getByRole('dialog');
   await dlg.getByTestId('rs-reason').fill('Confirmed bad data');
+  await dlg.getByTestId('typed-confirm').fill('CONFIRM');
   await dlg.getByTestId('rs-reason-confirm').click();
   await expect
     .poll(() => engine.calls.find((c) => c.path === '/quarantines/4/review')?.body)
@@ -2146,6 +2147,7 @@ test('W10 operations: kill switch and a capability, each with a reason and the e
   await expect(page.getByTestId('rs-ops-state')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('rs-ops-toggle-admissions').click();
   await page.getByTestId('rs-reason').fill('Database maintenance window');
+  await page.getByTestId('typed-confirm').fill('PAUSE');
   await page.getByTestId('rs-reason-confirm').click();
   await expect
     .poll(() => engine.calls.find((c) => c.path === '/ops/admissions')?.body)
@@ -2239,6 +2241,7 @@ test('W10 usability: a moderator starts a session, marks a task and reads the re
   await page.goto('/research-studio/usability');
   // W11c: past sessions come from the engine (nothing is remembered in the browser).
   await expect(page.getByTestId('rs-us-session-69')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('rs-us-start-open').click();
   await page.getByTestId('rs-us-participant').fill('p-07');
   await page.getByTestId('rs-us-start').click();
   await expect(page.getByTestId('rs-us-marking')).toBeVisible();
@@ -3989,11 +3992,11 @@ test.describe('review fixes (engine contracts)', () => {
     await page.goto('/research-studio/usability');
     await page.getByRole('button', { name: 'Open session 69' }).click({ timeout: 20_000 });
     const abandoned = page.getByTestId('rs-us-task-create-study');
-    await expect(abandoned).toContainText('5:12 of 5 min until abandoned at 10:05:12 UTC');
+    await expect(abandoned).toContainText('5:12 until abandoned at 10:05:12 UTC');
     await expect(abandoned).not.toContainText('not timed');
     await expect(abandoned).toContainText('n/a (abandoned)');
     await expect(page.getByTestId('rs-us-task-explain-abstention')).toContainText(
-      '10:00 of 8 min until the session ended (never completed)',
+      '10:00 until the session ended (never completed)',
     );
   });
 

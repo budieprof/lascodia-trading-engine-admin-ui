@@ -94,6 +94,9 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'ML Models', route: '/ml-models', icon: navIcon.Brain },
       { label: 'Research Studio', route: '/research-studio', icon: navIcon.FlaskConical },
       { label: 'Model bindings', route: '/research-studio/bindings', icon: navIcon.Plug },
+      // Console UX 2026-12-22: governance and usability were reachable only from the studies page.
+      { label: 'Research governance', route: '/research-studio/governance', icon: navIcon.Scale },
+      { label: 'Usability sessions', route: '/research-studio/usability', icon: navIcon.ClipboardCheck },
       {
         label: 'Research Intelligence',
         route: '/research-studio/intelligence',

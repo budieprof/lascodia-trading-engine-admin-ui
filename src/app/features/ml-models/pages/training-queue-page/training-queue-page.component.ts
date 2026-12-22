@@ -63,7 +63,7 @@ import { RefreshButtonComponent } from '@shared/components/refresh-button/refres
         subtitle="Live snapshot of every Queued or Running training run"
       >
         <a routerLink="/ml-models" class="btn btn-secondary">← ML Models</a>
-        <app-rs-entry-link [entry]="{ source: 'training-queue' }" label="Study privately in Research Studio" />
+        <app-rs-entry-link [entry]="{ source: 'training-queue' }" />
         <app-refresh-button [refreshing]="resource.refreshing()" (refresh)="resource.refresh()" />
       </app-page-header>
 
@@ -256,7 +256,6 @@ import { RefreshButtonComponent } from '@shared/components/refresh-button/refres
                     <td class="actions">
                       <app-rs-entry-link
                         variant="link"
-                        label="Study"
                         [entry]="{ source: 'training-queue', symbol: r.symbol, timeframe: r.timeframe, trainingRunId: r.id, architecture: r.learnerArchitecture }"
                       />
                       <button

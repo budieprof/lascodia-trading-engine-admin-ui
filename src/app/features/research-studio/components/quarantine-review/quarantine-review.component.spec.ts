@@ -116,30 +116,77 @@ describe('QuarantineReviewComponent — a manager clears or confirms, never from
     expect(q('rs-quarantine-4')!.querySelector('a')).toBeNull();
   });
 
-  it('confirms with the note, the edit token and the descendants choice, then tells the caller', async () => {
+  it('confirms with the note, the typed word, the edit token and the descendants choice (unticked by default)', async () => {
     setup([row()]);
     q('rs-quarantine-confirm-4')!.click();
     await render();
     expect(q('rs-reason-confirm')!.hasAttribute('disabled')).toBe(true);
+    // Irreversible: says so, focus starts on Cancel, no problem text before anything is typed.
+    expect(q('rs-reason-dialog')!.textContent).toContain('Cannot be undone.');
+    const cancel = [...q('rs-reason-dialog')!.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Cancel',
+    )!;
+    expect(cancel.hasAttribute('data-autofocus')).toBe(true);
+    expect(q('rs-reason-dialog')!.querySelector('.problem')).toBeNull();
     const desc = q('rs-quarantine-descendants') as HTMLInputElement;
-    expect(desc.checked).toBe(true);
+    expect(desc.checked).toBe(false);
     desc.click();
     await render();
     type('rs-reason', 'Confirmed bad data');
     await render();
+    // The reason alone is not enough: the typed word CONFIRM is required.
+    expect(q('rs-reason-confirm')!.hasAttribute('disabled')).toBe(true);
+    type('typed-confirm', 'CONFIRM');
+    await render();
+    expect(q('rs-reason-confirm')!.hasAttribute('disabled')).toBe(false);
     q('rs-reason-confirm')!.click();
     const req = http.expectOne(`${BASE}/quarantines/4/review`);
     expect(req.request.body).toEqual({
       decision: 'confirm',
       note: 'Confirmed bad data',
       expectedVersion: 3,
-      includeDescendants: false,
+      includeDescendants: true,
     });
     req.flush(ok(true, 'Quarantine #4 confirmed.'));
     await render();
     expect(reviewed).toBe(1);
     expect(q('rs-reason-dialog')).toBeNull();
     expect(el.textContent).toContain('Quarantine #4 confirmed.');
+  });
+
+  it('clearing takes no typed word and sends includeDescendants false unless ticked', async () => {
+    setup([row()]);
+    q('rs-quarantine-clear-4')!.click();
+    await render();
+    expect(q('rs-reason-word')).toBeNull();
+    type('rs-reason', 'Feed restored');
+    await render();
+    q('rs-reason-confirm')!.click();
+    const req = http.expectOne(`${BASE}/quarantines/4/review`);
+    expect(req.request.body).toMatchObject({ decision: 'clear', includeDescendants: false });
+    req.flush(ok(true));
+    await render();
+  });
+
+  it('states are chips by meaning (Open attention, Confirmed problem) and subjects link to their study page', () => {
+    setup([
+      row(),
+      row({ id: 5, state: 'Confirmed' }),
+      row({ id: 6, subjectType: 'Run', subjectId: 31 }),
+      row({ id: 7, subjectType: 'Run', subjectId: 32, studyId: null }),
+    ]);
+    expect(q('rs-quarantine-4')!.querySelector('.t-warn')!.textContent).toContain('Open');
+    expect(q('rs-quarantine-5')!.querySelector('.t-bad')!.textContent).toContain('Confirmed');
+    // A dataset snapshot has no page: text only, the first link is the study.
+    expect(q('rs-quarantine-4')!.querySelector('a')!.getAttribute('href')).toBe(
+      '/research-studio/7',
+    );
+    const run = q('rs-quarantine-6')!.querySelector('a')!;
+    expect(run.textContent).toContain('Run #31');
+    expect(run.getAttribute('href')).toBe('/research-studio/7?tab=results&run=31');
+    // No study id: no guess.
+    expect(q('rs-quarantine-7')!.querySelector('a')).toBeNull();
+    expect(q('rs-quarantine-7')!.textContent).toContain('Run #32');
   });
 
   it('shows a refused clear ("the cause still holds") in place and keeps the dialog open', async () => {

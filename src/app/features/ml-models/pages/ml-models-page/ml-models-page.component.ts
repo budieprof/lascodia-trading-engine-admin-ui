@@ -189,7 +189,7 @@ function windowLabel(noun: string, sampleSize: number, total: number): string {
         title="ML Models"
         subtitle="Model registry, monitoring, training, and shadow evaluation"
       >
-        <app-rs-entry-link [entry]="{ source: 'ml-models' }" label="Research Studio" />
+        <app-rs-entry-link [entry]="{ source: 'ml-models' }" />
       </app-page-header>
 
       <ui-tabs [tabs]="tabs" [(activeTab)]="activeTab">

@@ -190,6 +190,10 @@ describe('GovernancePageComponent (W8 research governance)', () => {
     await render();
     http.expectNone(`${BASE}/studies/list`);
     expect(q('rs-gov-studies')).toBeNull();
+    // Not silently omitted: the section says which permission would show it, and why.
+    const locked = q('rs-gov-studies-locked')!;
+    expect(locked.textContent).toContain('studio.manage');
+    expect(q('rs-gov-role-chip')!.textContent).toContain('Read only');
     expect(q('rs-gov-policy-save')).toBeNull();
     expect((q('rs-gov-flag-allowNotebooks') as HTMLInputElement).disabled).toBe(true);
     // Empty queue: a SUCCESSFUL read with nothing in it.
@@ -373,5 +377,120 @@ describe('GovernancePageComponent (W8 research governance)', () => {
     again.flush(page([26, 27], 30, 2));
     await render();
     expect(el.textContent).toContain('Study #27 now belongs to Bea Smith.');
+  });
+
+  it('leads with the answer: KPI strip with one UTC as-of, the queue first, a version line without empty parts', async () => {
+    setup('studio.read', 'studio.manage');
+    policyReq().flush(
+      ok({ ...POLICY, policy: { ...POLICY.policy, updatedBy: null, allowWeightsExport: false } }),
+    );
+    quarantinesReq().flush(ok([QUARANTINE]));
+    studiesReq().flush(page([1, 2, 3], 3));
+    await render();
+    expect(q('rs-gov-kpi-consent')!.textContent).toContain('Given');
+    expect(q('rs-gov-kpi-exports')!.textContent).toContain('2 of 3');
+    expect(q('rs-gov-kpi-open')!.textContent).toContain('1');
+    expect(q('rs-gov-kpi-studies')!.textContent).toContain('1');
+    expect(el.textContent).toMatch(/as of \d{1,2} \w{3} \d{4}, \d{2}:\d{2} UTC/);
+    const policyText = q('rs-gov-policy')!.textContent!;
+    expect(policyText).toContain('Version 2 · 15 Dec 2026, 10:00 UTC');
+    expect(policyText).not.toMatch(/·\s*·/);
+    // The review queue comes before the policy in reading order.
+    const order = [...el.querySelectorAll('[data-testid]')].map((n) =>
+      n.getAttribute('data-testid'),
+    );
+    expect(order.indexOf('rs-gov-quarantines')).toBeLessThan(order.indexOf('rs-gov-policy'));
+    expect(q('rs-gov-go-queue')).not.toBeNull();
+    // An Open quarantine reads as attention, not as a problem.
+    expect(q('rs-quarantine-4')!.querySelector('.t-warn')).not.toBeNull();
+  });
+
+  it('a policy never set says the defaults apply', async () => {
+    setup('studio.read');
+    policyReq().flush(
+      ok({
+        ...POLICY,
+        policy: { ...POLICY.policy, version: 0, updatedBy: null, updatedAtUtc: null },
+      }),
+    );
+    quarantinesReq().flush(ok([]));
+    await render();
+    expect(q('rs-gov-policy')!.textContent).toContain('Never set — the defaults apply');
+  });
+
+  it('Save / Discard appear only once a switch changed, with a summary of what narrows', async () => {
+    setup('studio.read', 'studio.manage');
+    policyReq().flush(ok(POLICY));
+    quarantinesReq().flush(ok([]));
+    studiesReq().flush(page([], 0));
+    await render();
+    expect(q('rs-gov-policy-save')).toBeNull();
+    const notebooks = q('rs-gov-flag-allowNotebooks') as HTMLInputElement;
+    notebooks.checked = false;
+    notebooks.dispatchEvent(new Event('change'));
+    await render();
+    expect(q('rs-gov-change-summary')!.textContent).toContain('1 change — narrows Notebooks');
+    expect(q('rs-gov-policy-save')!.classList.contains('btn-danger')).toBe(true);
+  });
+
+  it('withdrawing consent needs the typed word WITHDRAW, with no error before anything is typed', async () => {
+    setup('studio.read', 'studio.manage');
+    policyReq().flush(ok(POLICY));
+    quarantinesReq().flush(ok([]));
+    studiesReq().flush(page([], 0));
+    await render();
+    const consent = q('rs-gov-flag-allowResearchUse') as HTMLInputElement;
+    consent.checked = false;
+    consent.dispatchEvent(new Event('change'));
+    await render();
+    (q('rs-gov-policy-save') as HTMLButtonElement).click();
+    await render();
+    const dlg = q('rs-reason-dialog')!;
+    expect(dlg.textContent).toContain('Withdraw research consent?');
+    expect(dlg.querySelector('.problem')).toBeNull();
+    const reason = q('rs-reason') as HTMLTextAreaElement;
+    reason.value = 'Data-protection review';
+    reason.dispatchEvent(new Event('input'));
+    await render();
+    const confirm = q('rs-reason-confirm') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    const word = q('typed-confirm') as HTMLInputElement;
+    word.value = 'WITHDRAW';
+    word.dispatchEvent(new Event('input'));
+    await render();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    const put = http.expectOne((r) => r.method === 'PUT' && r.url === `${BASE}/data-policy`);
+    expect(put.request.body).toMatchObject({
+      allowResearchUse: false,
+      reason: 'Data-protection review',
+    });
+    put.flush(ok(3));
+    policyReq().flush(ok(POLICY));
+    quarantinesReq().flush(ok([]));
+    await render();
+  });
+
+  it('Open / All re-reads the queue; Refresh keeps what is shown while it reads', async () => {
+    setup('studio.read');
+    policyReq().flush(ok(POLICY));
+    quarantinesReq().flush(ok([QUARANTINE]));
+    await render();
+    (q('rs-gov-show-all') as HTMLButtonElement).click();
+    await render();
+    const all = quarantinesReq();
+    expect(all.request.url).toContain('openOnly=false');
+    all.flush(ok([QUARANTINE, { ...QUARANTINE, id: 9, state: 'Confirmed' }]));
+    await render();
+    expect(q('rs-quarantine-9')).not.toBeNull();
+    (el.querySelector('app-refresh-button button') as HTMLButtonElement).click();
+    await render();
+    // Still on screen during the refresh.
+    expect(q('rs-quarantine-9')).not.toBeNull();
+    policyReq().flush(fail('Engine busy.'));
+    quarantinesReq().flush(ok([QUARANTINE]));
+    await render();
+    expect(q('rs-gov-refresh-error')!.textContent).toContain('Engine busy.');
+    expect(q('rs-gov-kpi-consent')).not.toBeNull();
   });
 });

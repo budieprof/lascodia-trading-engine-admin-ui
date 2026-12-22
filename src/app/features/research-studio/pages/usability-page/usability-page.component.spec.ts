@@ -127,14 +127,31 @@ describe('UsabilityPageComponent (W10 T16 moderated sessions)', () => {
     r.flush(page([SUMMARY], 45));
     await render();
     expect(q('rs-us-session-70')!.textContent).toContain('p-07');
-    expect(q('rs-us-session-70')!.textContent).toContain('1 / 6');
+    expect(q('rs-us-session-70')!.textContent).toContain('1 of 6');
+    expect(q('rs-us-session-70')!.textContent).toContain('t16/v1');
+    expect(q('rs-us-session-70')!.textContent).toContain('still open');
     expect(q('rs-us-page')!.textContent).toContain('Page 1 of 3');
     (q('rs-us-session-70')!.querySelector('button') as HTMLButtonElement).click();
     await render();
     http.expectOne(`${BASE}/70/report`).flush(ok(REPORT));
     await render();
     expect(q('rs-us-report')).not.toBeNull();
+    // The selected row is marked neutrally (aria-current + .selected), never with the green "ok" tone.
+    const row = q('rs-us-session-70')!;
+    expect(row.getAttribute('aria-current')).toBe('true');
+    expect(row.classList.contains('selected')).toBe(true);
+    expect(row.classList.contains('ok')).toBe(false);
     expect(localStorage.length).toBe(0);
+  });
+
+  it('has one "Sessions" heading (open-by-id is its toolbar field) and an as-of on the strip', async () => {
+    await ready([SUMMARY], 'studio.read');
+    const headings = [...el.querySelectorAll('h2, h3')].filter((h) => h.textContent!.trim() === 'Sessions');
+    expect(headings).toHaveLength(1);
+    expect(q('rs-us-sessions')!.querySelector('[data-testid="rs-us-open-id"]')).not.toBeNull();
+    expect(el.textContent).toMatch(/as of \d+ \w+ \d{4}, \d\d:\d\d UTC/);
+    expect(q('rs-us-start-open')).toBeNull();
+    expect(el.textContent).toContain('studio.edit');
   });
 
   it('shows one moment the same way in the list and the report — UTC, labelled — and an abandoned task as untimed', async () => {
@@ -175,6 +192,11 @@ describe('UsabilityPageComponent (W10 T16 moderated sessions)', () => {
     const abandoned = q('rs-us-task-explain-abstention')!.textContent!;
     expect(abandoned).toContain('not timed — abandoned (started 11:20:05 UTC)');
     expect(abandoned).toContain('n/a (abandoned)');
+    // Elapsed and target are separate columns.
+    const created = q('rs-us-task-create-study')!.querySelectorAll('td');
+    expect(created[1].textContent!.trim()).toBe('3:00');
+    expect(created[2].textContent!.trim()).toBe('5 min');
+    expect(created[4].textContent).toContain('completed 10:03:00 UTC');
   });
 
   it('filters by status and pages; empty, error and forbidden lists are their own states', async () => {
@@ -203,6 +225,11 @@ describe('UsabilityPageComponent (W10 T16 moderated sessions)', () => {
 
   it('starts a session under a pseudonym, opens its report and refreshes the engine’s list', async () => {
     await ready([], 'studio.read', 'studio.edit');
+    expect(q('rs-us-participant')).toBeNull();
+    q('rs-us-start-open')!.click();
+    await render();
+    // The pseudonym advice is information, not an error.
+    expect(q('rs-us-pseudo-advice')!.classList.contains('notice--info')).toBe(true);
     await type('rs-us-participant', 'p-07');
     (q('rs-us-start') as HTMLButtonElement).click();
     await render();
@@ -224,6 +251,8 @@ describe('UsabilityPageComponent (W10 T16 moderated sessions)', () => {
 
   it('refuses a real-looking name before anything is sent', async () => {
     await ready([], 'studio.read', 'studio.edit');
+    q('rs-us-start-open')!.click();
+    await render();
     await type('rs-us-participant', 'jane.doe@example.com');
     const start = q('rs-us-start') as HTMLButtonElement;
     if (!start.disabled) start.click();
@@ -246,7 +275,7 @@ describe('UsabilityPageComponent (W10 T16 moderated sessions)', () => {
     await render();
     http.expectOne(`${BASE}/70/report`).flush(ok(REPORT));
     await render();
-    expect(q('rs-us-mark-status')!.textContent).toContain('recorded');
+    expect(q('rs-us-mark-status')!.textContent).toMatch(/recorded at \d\d:\d\d:\d\d UTC/);
   });
 
   it('an accessibility note needs the note; End session marks `session` completed', async () => {
@@ -257,7 +286,15 @@ describe('UsabilityPageComponent (W10 T16 moderated sessions)', () => {
     http.expectOne(`${BASE}/70/report`).flush(ok(REPORT));
     await render();
     expect((q('rs-us-mark-accessibility') as HTMLButtonElement).disabled).toBe(true);
+    // End session is confirmed first: one click sends nothing; focus starts on Cancel.
     (q('rs-us-end') as HTMLButtonElement).click();
+    await render();
+    http.expectNone(`${BASE}/70/marks`);
+    const dialog = el.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog.textContent).toContain('no more marks can be added');
+    const buttons = [...dialog.querySelectorAll('button')];
+    expect(buttons.find((b) => b.textContent!.trim() === 'Cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    buttons.find((b) => b.textContent!.trim() === 'End session')!.click();
     await render();
     const end = http.expectOne(`${BASE}/70/marks`);
     expect(end.request.body).toMatchObject({ task: 'session', mark: 'completed' });
