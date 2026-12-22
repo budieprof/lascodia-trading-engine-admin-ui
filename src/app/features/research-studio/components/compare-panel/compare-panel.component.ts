@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  OnInit,
   computed,
   effect,
   inject,
@@ -11,8 +12,11 @@ import {
   untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { Subscription } from 'rxjs';
 import { formatUtc } from '../../model/studio-format';
+import type { PanelState } from '../../model/panel-state';
+import { PanelStateComponent } from '../panel-state/panel-state.component';
 
 import { errorText } from '@features/iam/iam.logic';
 
@@ -26,6 +30,8 @@ import { comparisonVerdict, fmt, pct, signed } from '../../research-studio.logic
 
 type MetricRow = {
   label: string;
+  /** The unit (or scale) the row's values are in — every number is labelled (kit §7). */
+  unit: string;
   get: (m: ProbabilityMetrics) => number | null;
   digits: number;
   percent?: boolean;
@@ -33,13 +39,25 @@ type MetricRow = {
 };
 
 const METRICS: MetricRow[] = [
-  { label: 'Common rows', get: (m) => m.n, digits: 0 },
-  { label: 'Base rate', get: (m) => m.baseRate, digits: 2, percent: true },
-  { label: 'Brier', get: (m) => m.brier, digits: 5, lowerIsBetter: true },
-  { label: 'Baseline Brier', get: (m) => m.baselineBrier, digits: 5 },
-  { label: 'Brier skill', get: (m) => m.brierSkill, digits: 2, percent: true },
-  { label: 'Log loss', get: (m) => m.logLoss, digits: 4, lowerIsBetter: true },
-  { label: 'AUC', get: (m) => m.auc, digits: 3 },
+  { label: 'Common rows', unit: 'decisions', get: (m) => m.n, digits: 0 },
+  { label: 'Base rate', unit: '% of rows', get: (m) => m.baseRate, digits: 2, percent: true },
+  {
+    label: 'Brier',
+    unit: '0–1, lower is better',
+    get: (m) => m.brier,
+    digits: 5,
+    lowerIsBetter: true,
+  },
+  { label: 'Baseline Brier', unit: '0–1', get: (m) => m.baselineBrier, digits: 5 },
+  { label: 'Brier skill', unit: '% vs baseline', get: (m) => m.brierSkill, digits: 2, percent: true },
+  {
+    label: 'Log loss',
+    unit: 'nats, lower is better',
+    get: (m) => m.logLoss,
+    digits: 4,
+    lowerIsBetter: true,
+  },
+  { label: 'AUC', unit: '0–1, 0.5 = chance', get: (m) => m.auc, digits: 3 },
 ];
 
 /**
@@ -52,8 +70,20 @@ const METRICS: MetricRow[] = [
   selector: 'app-rs-compare-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink, PanelStateComponent],
   template: `
+    @if (ledgerState(); as ls) {
+      <!-- The trial ledger's own read: loading / failure are never an empty picker (failure ≠ empty). -->
+      @if (ls.status !== 'ready' && ls.status !== 'idle') {
+        <app-rs-panel-state
+          data-testid="rs-compare-ledger-state"
+          [state]="ls"
+          loadingText="Loading the trial ledger…"
+          emptyText="No trial yet: Freeze & run creates the first trials to compare."
+          (retry)="retryLedger.emit()"
+        />
+      }
+    }
     <div class="pick" role="group" aria-label="Choose two trials">
       <label>
         Control (baseline)
@@ -103,6 +133,58 @@ const METRICS: MetricRow[] = [
         {{ r.controlOnlyRows }} only in the control · {{ r.candidateOnlyRows }} only in the
         candidate — those are excluded from every figure below.
       </p>
+      <!-- Each side named: which trial, of which run and revision, with which learner and feature set. -->
+      <div class="sides" data-testid="rs-compare-sides">
+        @for (side of sides(); track side.role) {
+          <dl class="side" [attr.aria-label]="side.role + ' trial'">
+            <div class="side__role">{{ side.role }}</div>
+            <div>
+              <dt>Trial</dt>
+              <dd>
+                <code>#{{ side.id }} {{ side.key }}</code>
+              </dd>
+            </div>
+            @if (side.trial; as t) {
+              <div>
+                <dt>Run</dt>
+                <dd>
+                  <a
+                    [routerLink]="[]"
+                    [queryParams]="{ tab: 'results', run: t.researchStudyRunId, trial: t.id }"
+                    queryParamsHandling="merge"
+                    [attr.data-testid]="'rs-compare-run-' + side.role"
+                    >run #{{ t.researchStudyRunId }}</a
+                  >
+                </dd>
+              </div>
+              <div>
+                <dt>Revision</dt>
+                <dd>
+                  <a [routerLink]="[]" [queryParams]="{ tab: 'history' }" queryParamsHandling="merge"
+                    >revision {{ t.revisionNumber }}</a
+                  >
+                </dd>
+              </div>
+              <div>
+                <dt>Learner</dt>
+                <dd>{{ t.learnerId }} <span class="muted small">({{ t.learnerType }})</span></dd>
+              </div>
+              <div>
+                <dt>Feature set</dt>
+                <dd>
+                  <code>{{ t.featureSet }}</code>
+                </dd>
+              </div>
+            } @else {
+              <div>
+                <dt>Run</dt>
+                <dd class="muted">not in the ledger shown</dd>
+              </div>
+            }
+          </dl>
+        }
+      </div>
+      <div class="wrap" tabindex="0" role="region" aria-label="Paired comparison table">
       <table class="tbl">
         <caption class="sr-only">
           Both trials on their common decisions
@@ -110,9 +192,10 @@ const METRICS: MetricRow[] = [
         <thead>
           <tr>
             <th scope="col">Metric</th>
-            <th scope="col">{{ r.controlKey }} (control)</th>
-            <th scope="col">{{ r.candidateKey }} (candidate)</th>
-            <th scope="col">Difference</th>
+            <th scope="col">Unit</th>
+            <th scope="col" class="num">{{ r.controlKey }} (control)</th>
+            <th scope="col" class="num">{{ r.candidateKey }} (candidate)</th>
+            <th scope="col" class="num">Difference (candidate − control)</th>
           </tr>
         </thead>
         <tbody>
@@ -121,14 +204,18 @@ const METRICS: MetricRow[] = [
             @let b = m.get(r.candidate);
             <tr>
               <th scope="row">{{ m.label }}</th>
-              <td>{{ show(a, m) }}</td>
-              <td>{{ show(b, m) }}</td>
-              <td>{{ a !== null && b !== null && m.digits > 0 ? signedShow(b - a, m) : '' }}</td>
+              <td class="muted small">{{ m.unit }}</td>
+              <td class="num">{{ show(a, m) }}</td>
+              <td class="num">{{ show(b, m) }}</td>
+              <td class="num">
+                {{ a !== null && b !== null && m.digits > 0 ? signedShow(b - a, m) : '' }}
+              </td>
             </tr>
           }
         </tbody>
       </table>
-      <h5>Paired Brier difference (candidate − control)</h5>
+      </div>
+      <h5>Paired Brier difference (candidate − control; negative = the candidate is better)</h5>
       <p>
         Pooled {{ signed(r.brierDelta.pooledDelta, 5) }} · mean per fold
         {{ signed(r.brierDelta.meanFoldDelta, 5) }} · 95% CI [{{ signed(r.brierDelta.ciLow, 5) }},
@@ -148,6 +235,64 @@ const METRICS: MetricRow[] = [
     `
       :host {
         display: block;
+        min-width: 0;
+      }
+      .wrap {
+        overflow-x: auto;
+        max-width: 100%;
+        contain: inline-size;
+      }
+      .wrap:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: 2px;
+      }
+      .num {
+        text-align: right;
+      }
+      .tbl thead th {
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+        word-break: keep-all;
+      }
+      .sides {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+        gap: 8px;
+        margin: 8px 0;
+      }
+      .side {
+        margin: 0;
+        padding: 8px 10px;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 120px), 1fr));
+        gap: 4px 12px;
+        background: var(--rk-surface-sunken, var(--bg-secondary));
+        border: 1px solid var(--rk-hairline, var(--border));
+        border-radius: 8px;
+        font-size: 12.5px;
+      }
+      .side__role {
+        grid-column: 1 / -1;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .side dt {
+        font-size: 10.5px;
+        color: var(--text-secondary);
+      }
+      .side dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      a {
+        color: var(--accent);
       }
       .pick {
         display: flex;
@@ -168,7 +313,8 @@ const METRICS: MetricRow[] = [
         padding: 5px 8px;
         background: transparent;
         color: inherit;
-        max-width: 360px;
+        max-width: min(100%, 360px);
+        min-width: 0;
       }
       .btn {
         border: 1px solid var(--border);
@@ -242,8 +388,10 @@ const METRICS: MetricRow[] = [
     `,
   ],
 })
-export class ComparePanelComponent {
+export class ComparePanelComponent implements OnInit {
   private readonly api = inject(ResearchStudioApiService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   readonly signed = signed;
   readonly metrics = METRICS;
 
@@ -252,6 +400,9 @@ export class ComparePanelComponent {
   readonly request = input<{ controlId: number; candidateId: number } | null>(null);
   readonly pinnedId = input<number | null>(null);
   readonly pin = output<number>();
+  /** The trial ledger read's state (the page's), so loading / failure never look like an empty picker. */
+  readonly ledgerState = input<PanelState<unknown> | null>(null);
+  readonly retryLedger = output<void>();
 
   readonly controlId = signal(0);
   readonly candidateId = signal(0);
@@ -274,6 +425,35 @@ export class ComparePanelComponent {
     });
   });
 
+  /** Control and candidate side by side, each with its ledger record when the ledger has it. */
+  readonly sides = computed(() => {
+    const r = this.result();
+    if (!r) return [];
+    const byId = (id: number) => this.trials().find((t) => t.id === id) ?? null;
+    return [
+      { role: 'Control', id: r.controlTrialId, key: r.controlKey, trial: byId(r.controlTrialId) },
+      {
+        role: 'Candidate',
+        id: r.candidateTrialId,
+        key: r.candidateKey,
+        trial: byId(r.candidateTrialId),
+      },
+    ];
+  });
+
+  /** `?a=&b=` (trial ids) open the comparison a shared link names. */
+  ngOnInit(): void {
+    if (this.request()) return;
+    const q = this.route.snapshot?.queryParamMap;
+    const a = Number(q?.get('a'));
+    const b = Number(q?.get('b'));
+    if (Number.isSafeInteger(a) && a > 0 && Number.isSafeInteger(b) && b > 0 && a !== b) {
+      this.controlId.set(a);
+      this.candidateId.set(b);
+      this.compare();
+    }
+  }
+
   constructor() {
     effect(() => {
       const req = this.request();
@@ -292,7 +472,8 @@ export class ComparePanelComponent {
   }
 
   optionLabel(t: ResearchStudyTrial): string {
-    return `#${t.id} ${t.key} — run ${t.researchStudyRunId}, rev ${t.revisionNumber}${t.reused ? ' (reused)' : ''} · ${formatUtc(t.createdAtUtc, 'd MMM HH:mm')}`;
+    const skill = t.pooledBrierSkill == null ? '' : ` · skill ${pct(t.pooledBrierSkill, 1)}`;
+    return `#${t.id} ${t.key} — run ${t.researchStudyRunId}, rev ${t.revisionNumber}${t.reused ? ' (reused)' : ''}${skill} · ${formatUtc(t.createdAtUtc, 'd MMM y, HH:mm')}`;
   }
 
   swap(): void {
@@ -307,7 +488,16 @@ export class ComparePanelComponent {
     this.sub?.unsubscribe();
     this.loading.set(true);
     this.error.set(null);
-    this.sub = this.api.compare(this.controlId(), this.candidateId()).subscribe({
+    const a = this.controlId();
+    const b = this.candidateId();
+    // The pair is kept in the URL (?a=&b=), so a reload or a shared link shows the same comparison.
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { a, b },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+    this.sub = this.api.compare(a, b).subscribe({
       next: (r) => {
         this.loading.set(false);
         if (r.status && r.data) this.result.set(r.data);

@@ -3,10 +3,16 @@ import { describe, expect, it } from 'vitest';
 import {
   archiveConfirm,
   cancelRunConfirm,
+  discardRecoveryConfirm,
+  dropCopyConfirm,
   forkCopy,
   forkDefaultName,
   notebookConfirm,
+  loadRevisionConfirm,
+  releaseActionConfirm,
   releaseTrialConfirm,
+  resetTemplateConfirm,
+  spendHoldoutConfirm,
 } from './editor-confirm';
 import { SHORTCUTS, matchShortcut } from './shortcuts';
 
@@ -108,5 +114,39 @@ describe('Go to tab shortcut', () => {
       matchShortcut(key({ key: 'G', altKey: true, shiftKey: true, code: 'KeyG' }), false, false),
     ).toBeNull();
     expect(SHORTCUTS.some((s) => s.action === 'goToTab' && s.keys === 'Alt+G')).toBe(true);
+  });
+});
+
+describe('console UX redesign: one click never writes', () => {
+  it('the holdout spend needs the typed word SPEND and says what does not change', () => {
+    const c = spendHoldoutConfirm(
+      'candidate/trees',
+      { symbol: 'EURUSD', timeframe: 'H1', from: '1 Jan 2024', to: '1 Jan 2025' },
+      41,
+    );
+    expect(c.word).toBe('SPEND');
+    expect(c.variant).toBe('destructive');
+    expect(c.details.some((d) => d.startsWith('What does not change'))).toBe(true);
+    expect(c.confirmLabel).toBe('Spend holdout and evaluate candidate/trees');
+  });
+
+  it('Withdraw asks for a typed word AND a required reason; Release for the acknowledgement and a reason', () => {
+    const r = { id: 55, pineUsage: 'lascodia.ml.predict("x")', predecessorReleaseId: null };
+    const w = releaseActionConfirm(r, 'Withdrawn');
+    expect(w.word).toBe('WITHDRAW');
+    expect(w.reason?.required).toBe(true);
+    const rel = releaseActionConfirm(r, 'Released');
+    expect(rel.ack).toBeTruthy();
+    expect(rel.reason?.required).toBe(true);
+    expect(releaseActionConfirm(r, 'Shadow').reason?.required).toBe(false);
+    expect(releaseActionConfirm(r, 'Shadow').testId).toBe('rs-confirm-shadow');
+    expect(releaseActionConfirm(r, 'Rollback').message).toContain('no predecessor');
+  });
+
+  it('local, undoable replacements still ask first and say how to undo', () => {
+    expect(resetTemplateConfirm().details.join(' ')).toContain('Undo');
+    expect(loadRevisionConfirm(2, true).details[0]).toContain('unsaved edits');
+    expect(dropCopyConfirm('merge copy').details).toContain('Cannot be undone.');
+    expect(discardRecoveryConfirm('15 Dec 2026, 14:05 UTC').variant).toBe('destructive');
   });
 });

@@ -13,6 +13,8 @@ import {
 
 import type { Subscription } from 'rxjs';
 
+import { RkConfirmActionComponent } from '@shared/components/research-kit';
+
 import type { ResearchStudyRun } from '../../research-studio.types';
 import type { ResearchReproductionReport } from '../../types/models.types';
 import { StudioModelsApiService } from '../../services/studio-models-api.service';
@@ -56,7 +58,7 @@ import { StudioFoldPipe, StudioUtcPipe } from '../studio-pipes';
   selector: 'app-rs-reproduction-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StudioUtcPipe, PanelStateComponent, StudioFoldPipe],
+  imports: [StudioUtcPipe, PanelStateComponent, StudioFoldPipe, RkConfirmActionComponent],
   providers: [ReproductionWatchService],
   styleUrl: '../models-tab/w5-panels.scss',
   template: `
@@ -94,15 +96,27 @@ import { StudioFoldPipe, StudioUtcPipe } from '../studio-pipes';
           />
           require identical model digests</label
         >
-        <button
-          type="button"
-          class="btn"
-          [disabled]="submitting()"
-          (click)="reproduce()"
-          data-testid="rs-reproduce"
-        >
-          {{ submitting() ? 'Queuing…' : 'Reproduce this run' }}
-        </button>
+        <!-- Kit §10: reproducing queues a worker run (it spends compute) — one click never queues it. -->
+        <rk-confirm-action
+          label="Reproduce this run…"
+          title="Reproduce this run"
+          summary="Queues a Reproduction run that refits this run's frozen revision on a worker and compares every prediction and metric with the source run."
+          [changes]="[
+            'A new Reproduction run is queued for run #' + run().id + ' (it uses worker time like any run).',
+            'Its parity report appears here when the worker publishes it.',
+          ]"
+          [unchanged]="[
+            'Run #' + run().id + ', its trials and its results stay exactly as they are.',
+            'No draft, revision, release or binding changes.',
+          ]"
+          undo="Cannot be undone once queued; the reproduction can be cancelled like any run."
+          confirmLabel="Reproduce this run"
+          variant="secondary"
+          [busy]="submitting()"
+          busyLabel="Queuing…"
+          testId="rs-reproduce"
+          (confirmed)="reproduce()"
+        />
       </div>
     } @else if (!isReproduction() && reason(); as why) {
       <p class="muted small">{{ why }}</p>

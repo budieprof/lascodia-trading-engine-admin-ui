@@ -34,7 +34,7 @@ import { StudioUtcPipe } from '../studio-pipes';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [StudioUtcPipe, FormsModule, RouterLink, ReasonDialogComponent],
   template: `
-    <div class="tbl-wrap">
+    <div class="tbl-wrap" tabindex="0" role="region" aria-label="Quarantines table">
       <table class="tbl" data-testid="rs-quarantines">
         <caption>
           {{
@@ -60,7 +60,18 @@ import { StudioUtcPipe } from '../studio-pipes';
           @for (q of rows(); track q.id) {
             <tr [attr.data-testid]="'rs-quarantine-' + q.id">
               <td>{{ q.id }}</td>
-              <td>{{ subject(q) }}</td>
+              <td>
+                @if (subjectLink(q); as l) {
+                  <a
+                    [routerLink]="['/research-studio', q.studyId]"
+                    [queryParams]="l"
+                    [attr.data-testid]="'rs-quarantine-subject-' + q.id"
+                    >{{ subject(q) }}</a
+                  >
+                } @else {
+                  {{ subject(q) }}
+                }
+              </td>
               @if (showStudy()) {
                 <td>
                   @if (q.studyId) {
@@ -165,6 +176,27 @@ export class QuarantineReviewComponent {
   readonly rows = input.required<readonly ResearchQuarantine[]>();
   readonly isManager = input(false);
   readonly showStudy = input(true);
+  /** Where the quarantined record is shown in its study (null: no page shows it, e.g. a dataset snapshot). */
+  subjectLink(q: ResearchQuarantine): Record<string, string | number> | null {
+    if (!q.studyId) return null;
+    switch (q.subjectType) {
+      case 'Study':
+        return { tab: 'sharing' };
+      case 'Run':
+        return { tab: 'results', run: q.subjectId };
+      case 'Release':
+        return { tab: 'releases', release: q.subjectId };
+      case 'Proposal':
+      case 'Schedule':
+        return { tab: 'sharing' };
+      case 'NotebookSession':
+      case 'ModelImport':
+        return { tab: 'notebooks' };
+      default:
+        return null;
+    }
+  }
+
   readonly caption = input('Quarantines');
   /** A review succeeded: the caller reloads. */
   readonly reviewed = output<void>();

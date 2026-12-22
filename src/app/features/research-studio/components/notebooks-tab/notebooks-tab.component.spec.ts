@@ -167,4 +167,60 @@ describe('NotebooksTabComponent (W9)', () => {
     const submit = q('rs-mi-submit') as HTMLButtonElement | null;
     expect(submit === null || submit.disabled).toBe(true);
   });
+
+  it('a session row says when it started and expires (UTC), its CPU and memory, and opens the gateway', async () => {
+    setup('studio.read', 'studio.notebook');
+    http.expectOne(`${RS}/notebooks/quota`).flush(ok(QUOTA));
+    http
+      .expectOne(`${RS}/notebooks`)
+      .flush(ok([{ ...SESSION, url: 'https://nb.example/s/11' }]));
+    http.expectOne(`${RS}/studies/7/model-imports`).flush(ok([]));
+    contract();
+    await render();
+    http.expectOne(`${RS}/notebooks/11/manifests`).flush(ok([]));
+    await render();
+    const row = q('rs-nb-session-11')!;
+    expect(row.textContent).toContain('15 Dec 2026, 09:01 UTC');
+    expect(row.textContent).toContain('15 Dec 2026, 11:00 UTC');
+    expect(row.textContent).toContain('1024');
+    const open = q('rs-nb-open-11') as HTMLAnchorElement;
+    expect(open.getAttribute('href')).toBe('https://nb.example/s/11');
+    expect(open.getAttribute('rel')).toContain('noopener');
+    // The quota strip carries its denominators and one as-of.
+    expect(q('rs-nb-meter-cpu')!.textContent).toContain('30 of 600');
+    expect(q('rs-nb-quota')!.textContent).toContain('as of');
+  });
+
+  it('an import names the revision NUMBER it is bound to, linked to History', async () => {
+    setup('studio.read');
+    fixture.componentRef.setInput('study', {
+      id: 7,
+      revisions: [{ id: 902, revisionNumber: 2 }],
+    } as never);
+    http.expectOne(`${RS}/studies/7/model-imports`).flush(
+      ok([
+        {
+          id: 5,
+          status: 'Verified',
+          rejectReason: null,
+          format: 'onnx',
+          revisionId: 902,
+          featureSet: 'core',
+          featureNames: ['momentum'],
+          trainerName: 't',
+          trainerVersion: '1',
+          contractVersion: 'v1',
+          contentHash: 'h'.repeat(64),
+          sizeBytes: 10,
+          importedAtUtc: '2026-12-15T09:00:00Z',
+          importedBy: 'e2e',
+          verification: null,
+        },
+      ]),
+    );
+    contract();
+    await render();
+    expect(q('rs-nb-import-rev-5')!.textContent).toContain('revision 2');
+    expect(q('rs-nb-import-rev-5')!.getAttribute('href')).toContain('tab=history');
+  });
 });

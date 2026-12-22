@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
@@ -14,6 +15,7 @@ import { RouterLink } from '@angular/router';
 import type { Subscription } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
+import { utcStamp } from '@shared/components/research-kit';
 
 import { PanelStateComponent } from '../panel-state/panel-state.component';
 import { FeedCoverageComponent } from '../feed-coverage/feed-coverage.component';
@@ -74,11 +76,22 @@ import { StudioUtcPipe } from '../studio-pipes';
             <option [ngValue]="null">— choose a run —</option>
             @for (r of runs(); track r.id) {
               <option [ngValue]="r.id">
-                #{{ r.id }} · rev {{ r.revisionNumber }} · {{ r.kind }} · {{ r.status }}
+                #{{ r.id }} · rev {{ r.revisionNumber }} · {{ r.kind }} · {{ r.status }} ·
+                {{ runWhen(r) }}
               </option>
             }
           </select>
         </label>
+        @if (runId() !== null) {
+          <button
+            type="button"
+            class="link small"
+            data-testid="rs-rd-open-run"
+            (click)="openRun.emit({ runId: runId()! })"
+          >
+            Open run #{{ runId() }} in Runs &amp; results
+          </button>
+        }
       </header>
       @if (runId() === null) {
         <p class="muted small" role="status">
@@ -482,10 +495,18 @@ export class RunDatasetComponent {
   readonly runs = input<readonly ResearchStudyRun[]>([]);
   /** The run selected elsewhere (Runs & results); preselected when it is set. */
   readonly run = input<ResearchStudyRun | null>(null);
+  /** A run named here opens in Runs & results (the page owns the tab switch). */
+  readonly openRun = output<{ runId: number; trialId?: number | null }>();
   readonly runId = signal<number | null>(null);
   readonly state = signal<PanelState<RunDataset>>(IDLE);
   private sub: Subscription | null = null;
   readonly fmt = fmt;
+  /** "queued 15 Dec 2026, 14:05 UTC" — the run picker names a date, not only an id. */
+  runWhen(r: ResearchStudyRun): string {
+    return r.completedAtUtc
+      ? `completed ${utcStamp(r.completedAtUtc)}`
+      : `queued ${utcStamp(r.queuedAtUtc)}`;
+  }
   readonly identity = snapshotIdentity;
   readonly coverage = snapshotCoverage;
   readonly inputs = snapshotInputs;

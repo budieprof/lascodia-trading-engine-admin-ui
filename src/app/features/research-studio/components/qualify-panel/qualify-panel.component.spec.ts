@@ -187,6 +187,23 @@ describe('QualifyPanelComponent (W6 qualification)', () => {
     expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('Live adds a typed word on top of the reason: confirm stays disabled until LIVE is typed', async () => {
+    setup();
+    q('rs-qualify-open')!.click();
+    await render();
+    type('rs-qualify-release', '88');
+    type('rs-reason', 'Paper month complete');
+    const phase = q('rs-qualify-phase') as HTMLSelectElement;
+    phase.value = 'Live';
+    phase.dispatchEvent(new Event('change'));
+    await render();
+    expect(q('rs-qualify-live-note')).not.toBeNull();
+    expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);
+    type('typed-confirm', 'LIVE');
+    await render();
+    expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('previews the gate evidence for the chosen release and phase (read-only)', async () => {
     setup();
     q('rs-qualify-open')!.click();

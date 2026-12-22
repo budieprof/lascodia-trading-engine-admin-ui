@@ -198,4 +198,15 @@ describe('PreflightPanelComponent — W10 retryable admission', () => {
     expect(q('rs-preflight-close')!.textContent!.trim()).toBe('Cancel');
     expect(el.textContent).not.toContain('keep the revision');
   });
+
+  it('puts the initial focus on the safe button, dates the digest expiry and shows the steps', async () => {
+    await setup();
+    expect(q('rs-preflight-close')!.hasAttribute('data-autofocus')).toBe(true);
+    expect(q('rs-preflight-submit')!.hasAttribute('data-autofocus')).toBe(false);
+    expect(q('rs-pf-expires')!.textContent).toContain('1 Jan 2099');
+    const steps = q('rs-pf-steps')!;
+    expect(steps.textContent).toContain('Check the plan');
+    expect(steps.querySelector('[aria-current="step"]')!.textContent).toContain('Run');
+  });
 });
+

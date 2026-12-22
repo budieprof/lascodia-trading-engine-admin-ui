@@ -5,12 +5,15 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
+
+import { RkConfirmActionComponent, signed, utcStamp } from '@shared/components/research-kit';
 
 import { PanelStateComponent } from '../panel-state/panel-state.component';
 import {
@@ -45,7 +48,7 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
   selector: 'app-rs-cost-scenarios',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StudioUtcPipe, FormsModule, PanelStateComponent, StudioRPipe],
+  imports: [StudioUtcPipe, FormsModule, PanelStateComponent, StudioRPipe, RkConfirmActionComponent],
   template: `
     <section class="panel" aria-labelledby="rs-cs-title" data-testid="rs-cost-scenarios">
       <header class="panel__head">
@@ -60,13 +63,16 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
           >
             <option [ngValue]="null">— choose —</option>
             @for (r of completed(); track r.id) {
-              <option [ngValue]="r.id">
-                #{{ r.id }} · rev {{ r.revisionNumber }} · {{ r.kind }}
-              </option>
+              <!-- The run picker names when each run finished (UTC) and its revision, not only an id. -->
+              <option [ngValue]="r.id">{{ runOption(r) }}</option>
             }
           </select>
         </label>
       </header>
+      <p class="hint">
+        Re-walks a completed run's stored scores with other costs on the same bars (no refit). Each
+        replay is persisted and audited.
+      </p>
       @if (!completed().length) {
         <p class="small muted" role="status">
           No completed run yet: a replay re-walks a completed run's stored scores.
@@ -101,41 +107,45 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
                 data-testid="rs-cs-adhoc-id"
             /></label>
             <label class="field"
-              ><span>Spread</span
+              ><span>Spread (pips)</span
               ><input
                 class="input num"
                 type="number"
                 min="0"
                 step="0.1"
+                placeholder="unchanged"
                 [(ngModel)]="adhocSpread"
                 data-testid="rs-cs-adhoc-spread"
             /></label>
             <label class="field"
-              ><span>Slippage</span
+              ><span>Slippage (pips)</span
               ><input
                 class="input num"
                 type="number"
                 min="0"
                 step="0.1"
+                placeholder="unchanged"
                 [(ngModel)]="adhocSlippage"
             /></label>
             <label class="field"
-              ><span>Commission</span
+              ><span>Commission (pips)</span
               ><input
                 class="input num"
                 type="number"
                 min="0"
                 step="0.1"
+                placeholder="unchanged"
                 [(ngModel)]="adhocCommission"
             /></label>
             <label class="field"
-              ><span>Financing ×</span
+              ><span>Financing (× multiplier)</span
               ><input
                 class="input num"
                 type="number"
                 min="0"
                 max="100"
                 step="0.1"
+                placeholder="unchanged"
                 [(ngModel)]="adhocFinancing"
             /></label>
           </div>
@@ -143,15 +153,29 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
             <p class="problems">{{ adhocProblem() }}</p>
           }
           @if (canReplay()) {
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              [disabled]="busy() || !payload().length || !!adhocProblem()"
-              (click)="replay()"
-              data-testid="rs-cs-replay"
-            >
-              {{ busy() ? 'Replaying…' : 'Replay ' + payload().length + ' scenario(s)' }}
-            </button>
+            <!-- Kit §10: a replay is persisted and audited (a cost chosen after looking is a recorded trial) — it is
+                 confirmed first. rs-cs-replay stays on the button that opens the confirmation. -->
+            <rk-confirm-action
+              [label]="'Replay ' + payload().length + ' scenario(s)…'"
+              title="Replay cost scenarios"
+              [summary]="replayConfirmSummary()"
+              [changes]="[
+                'A replay of run #' + runId() + ' is stored for each scenario and added to the audit log.',
+                'Each replay counts as a recorded trial: choosing a cost after looking at its result is visible to reviewers.'
+              ]"
+              [unchanged]="[
+                'The run, its stored scores and its trials are not refitted or changed.',
+                'The study draft and its cost model are not changed.'
+              ]"
+              undo="Cannot be undone: the replays stay in the run's record."
+              confirmLabel="Replay and record"
+              variant="primary"
+              [busy]="busy()"
+              busyLabel="Replaying…"
+              [disabled]="!payload().length || !!adhocProblem()"
+              testId="rs-cs-replay"
+              (confirmed)="replay()"
+            />
           } @else {
             <p class="small muted">Replaying needs studio.run on a study you can write.</p>
           }
@@ -176,9 +200,27 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
           (retry)="loadHistory()"
         />
         @if (rows().length) {
-          <div class="tbl-wrap">
+          <p class="small">
+            Replays of
+            <button
+              type="button"
+              class="link"
+              data-testid="rs-cs-open-run"
+              (click)="openRun.emit({ runId: runId()! })"
+            >
+              run #{{ runId() }}
+            </button>
+            (stored scores, same bars, no refit).
+          </p>
+          <!-- Kit §6: the table scrolls inside its own labelled region; it never clips a column or widens the page. -->
+          <div
+            class="tbl-wrap rk-table-wrap"
+            tabindex="0"
+            role="region"
+            [attr.aria-label]="'Cost scenario replays of run ' + runId() + ' table'"
+          >
             <table class="tbl" data-testid="rs-cs-results">
-              <caption>
+              <caption class="sr-only">
                 Replays of run #{{
                   runId()
                 }}
@@ -188,14 +230,15 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
                 <tr>
                   <th scope="col">Scenario</th>
                   <th scope="col">Trial</th>
-                  <th scope="col">Rows</th>
-                  <th scope="col">Repriced</th>
-                  <th scope="col">Dropped</th>
-                  <th scope="col">Base net R</th>
-                  <th scope="col">Scenario net R</th>
-                  <th scope="col">Δ net R</th>
-                  <th scope="col">Trades (of opportunities)</th>
-                  <th scope="col">When / who</th>
+                  <th scope="col" class="num">Rows</th>
+                  <th scope="col" class="num">Repriced (rows)</th>
+                  <th scope="col" class="num">Dropped (rows)</th>
+                  <th scope="col" class="num">Base net R (R)</th>
+                  <th scope="col" class="num">Scenario net R (R)</th>
+                  <th scope="col" class="num">Δ net R (R)</th>
+                  <th scope="col" class="num">Trades of opportunities</th>
+                  <th scope="col" class="num">Threshold</th>
+                  <th scope="col">When (UTC) / who</th>
                 </tr>
               </thead>
               <tbody>
@@ -205,27 +248,38 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
                       <code>{{ x.scenarioId }}</code>
                     </th>
                     <td>{{ x.key }}</td>
-                    <td>{{ x.rows }}</td>
-                    <td>{{ x.repriced }}</td>
-                    <td [class.warn]="x.dropped > 0">{{ x.dropped }}</td>
-                    <td>{{ x.baseNetR | rsR }}</td>
-                    <td>{{ x.scenarioNetR | rsR }}</td>
-                    <td [class.bad]="x.deltaNetR < 0" [class.good]="x.deltaNetR > 0">
-                      {{ x.deltaNetR | rsR }}
+                    <td class="num">{{ x.rows }}</td>
+                    <td class="num">{{ x.repriced }}</td>
+                    <td class="num" [class.warn]="x.dropped > 0">{{ x.dropped }}</td>
+                    <td class="num">{{ x.baseNetR | rsR }}</td>
+                    <td class="num">{{ x.scenarioNetR | rsR }}</td>
+                    <td
+                      class="num"
+                      [class.bad]="x.deltaNetR < 0"
+                      [class.good]="x.deltaNetR > 0"
+                      [attr.data-testid]="'rs-cs-delta-' + x.key"
+                    >
+                      {{ signedR(x.deltaNetR) }}
                     </td>
-                    <td>
+                    <td class="num">
                       {{ x.trades }}
                       @if (x.opportunities !== null) {
                         <span class="small muted">of {{ x.opportunities }}</span>
                       }
                     </td>
-                    <td class="small">
-                      {{ x.createdAtUtc | rsUtc: 'd MMM HH:mm' }} · {{ x.createdBy }}
+                    <td class="num">
+                      {{ x.threshold === null ? 'not sent' : x.threshold }}
+                      @if (x.thresholdKind) {
+                        <span class="small muted">{{ x.thresholdKind }}</span>
+                      }
+                    </td>
+                    <td class="small nowrap">
+                      {{ x.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }} · {{ x.createdBy }}
                     </td>
                   </tr>
                   @if (zeroTradeReason(x); as why) {
                     <tr class="why">
-                      <td colspan="10" class="small" [attr.data-testid]="'rs-cs-why-' + x.key">
+                      <td colspan="11" class="small" [attr.data-testid]="'rs-cs-why-' + x.key">
                         {{ why }}
                       </td>
                     </tr>
@@ -258,6 +312,8 @@ export class CostScenariosComponent {
   readonly studyJson = input('');
   /** studio.run held and the study writable for this person. */
   readonly canReplay = input(false);
+  /** A run named here opens in Runs & results (the page owns the tab switch). */
+  readonly openRun = output<{ runId: number; trialId?: number | null }>();
 
   readonly zeroTradeReason = zeroTradeReason;
   readonly replaySummary = replaySummaryText;
@@ -280,6 +336,22 @@ export class CostScenariosComponent {
     readCostScenarios(this.studyJson()).filter((s) => isStudyIdentifier(s.id)),
   );
   readonly rows = computed(() => scenarioRows(this.history().data ?? []));
+
+  /** "#41 · rev 3 · Development · completed 15 Dec 2026, 14:05 UTC". */
+  runOption(r: ResearchStudyRun): string {
+    const when = r.completedAtUtc ?? r.queuedAtUtc;
+    return `#${r.id} · rev ${r.revisionNumber} · ${r.kind} · ${r.completedAtUtc ? 'completed' : 'queued'} ${utcStamp(when)}`;
+  }
+
+  /** A signed R delta with a true minus ("+0.40 R", "−1.20 R"). */
+  signedR(v: number): string {
+    return signed(v, 'R', 2);
+  }
+
+  replayConfirmSummary(): string {
+    const ids = this.payload().map((s) => s.id);
+    return `Replay run #${this.runId()} with ${ids.length} cost scenario(s) (${ids.join(', ')}) on its stored scores.`;
+  }
 
   adhoc(): StudyCostScenario | null {
     const id = this.adhocId.trim();

@@ -12,10 +12,11 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { KeyValuePipe } from '@angular/common';
+import { KeyValuePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
-import { Subject, type Subscription, debounceTime } from 'rxjs';
+import { ActivatedRoute, type ParamMap, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, type Subscription, debounceTime, skip } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 
 import { AuthService } from '@core/auth/auth.service';
@@ -30,6 +31,18 @@ import {
 import { errorText } from '@features/iam/iam.logic';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
+import { TypedConfirmComponent, typedMatches } from '@shared/components/typed-confirm/typed-confirm.component';
+import {
+  RkChipComponent,
+  RkFactGridComponent,
+  RkKpiStripComponent,
+  RkPageShellComponent,
+  type RkCrumb,
+  type RkFact,
+  type RkKpi,
+  shortSha,
+  utcStamp,
+} from '@shared/components/research-kit';
 
 import { ResearchStudioApiService } from '../../research-studio-api.service';
 import { NotebookTokenComponent } from '../../components/notebook-token/notebook-token.component';
@@ -89,9 +102,27 @@ import {
   cancelRunConfirm,
   forkCopy,
   forkDefaultName,
+  discardRecoveryConfirm,
+  dropCopyConfirm,
+  loadRevisionConfirm,
   notebookConfirm,
+  releaseActionConfirm,
   releaseTrialConfirm,
+  resetTemplateConfirm,
+  spendHoldoutConfirm,
 } from '../../model/editor-confirm';
+import {
+  headerKpis,
+  holdoutState,
+  marketText,
+  ratePct,
+  releaseState,
+  runRow,
+  skillPct,
+  studyEyebrow,
+  studyMarket,
+  visibilityState,
+} from '../../model/editor-header';
 import {
   type DraftSnapshot,
   type EditOrigin,
@@ -252,6 +283,28 @@ export const TABS: readonly { label: string; value: Tab }[] = [
   { label: 'Notebooks', value: 'notebooks' },
 ];
 
+/**
+ * Console UX redesign (2026-12-22): the 14 tabs are shown in four groups in workflow order — build the study, read its
+ * results, ship a model, keep the record. The NUMBERS stay those of `TABS` (Alt+1 … Alt+8, "Alt+G then 12" = Deploy), so
+ * shortcuts, deep links (`?tab=`) and the help keep working; arrow keys move in the order shown.
+ */
+export const TAB_GROUPS: readonly { label: string; hint: string; tabs: readonly Tab[] }[] = [
+  {
+    label: 'Build',
+    hint: 'the program, the document, its data, features and models',
+    tabs: ['features', 'study', 'data', 'featureStudio', 'models'],
+  },
+  { label: 'Results', hint: 'runs, candidates and paired comparisons', tabs: ['results', 'compare'] },
+  { label: 'Ship', hint: 'holdout, releases and bindings', tabs: ['final', 'releases', 'deploy'] },
+  {
+    label: 'Record',
+    hint: 'revisions, the audit trail, sharing and notebooks',
+    tabs: ['history', 'activity', 'sharing', 'notebooks'],
+  },
+];
+/** The tabs in the order they are shown (arrow keys, Home / End). */
+export const TAB_ORDER: readonly Tab[] = TAB_GROUPS.flatMap((g) => g.tabs);
+
 const MODE_KEY = 'lascodia.researchStudio.editorMode';
 const FIX_ERRORS = 'Fix the errors before freezing a revision.';
 const GRAPH_KEY = 'lascodia.researchStudio.graphOpen';
@@ -342,6 +395,13 @@ function positiveIdOrNull(v: string | null): number | null {
     StudioFoldPipe,
     StudioRPipe,
     RiEntryComponent,
+    NgTemplateOutlet,
+    RouterLink,
+    TypedConfirmComponent,
+    RkPageShellComponent,
+    RkChipComponent,
+    RkFactGridComponent,
+    RkKpiStripComponent,
   ],
   providers: [StudyActivityService],
   templateUrl: './study-editor-page.component.html',
@@ -374,6 +434,23 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly releaseStage = releaseStage;
   readonly tabs = TABS;
   readonly tabLabels = TABS.map((t) => t.label);
+  /** The grouped tab row: each tab keeps its number (its place in `TABS`) for the shortcuts. */
+  readonly tabGroups = TAB_GROUPS.map((g) => ({
+    ...g,
+    items: g.tabs.map((v) => {
+      const n = TABS.findIndex((t) => t.value === v);
+      return { value: v, label: TABS[n].label, n: n + 1 };
+    }),
+  }));
+  readonly activeGroup = computed(
+    () => TAB_GROUPS.find((g) => g.tabs.includes(this.tab()))?.label ?? null,
+  );
+  readonly skillPct = skillPct;
+  readonly ratePct = ratePct;
+  readonly utcStamp = utcStamp;
+  readonly shortSha = shortSha;
+  readonly releaseState = releaseState;
+  readonly holdoutState = holdoutState;
   readonly plural = plural;
   readonly isMac = isMacPlatform();
   readonly paramText = (p: { name: string; default: number; min: number; max: number }) =>
@@ -436,10 +513,14 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   readonly validation = signal<StudyValidation | null>(null);
   readonly validating = signal(false);
+  /** When the shown check answered (its as-of; the DTO carries no time). */
+  readonly validatedAt = signal<string | null>(null);
 
   // Preview + inspector.
   readonly preview = signal<StudyPreview | null>(null);
   readonly previewing = signal(false);
+  /** When the shown preview's answer arrived (the DTO carries no computed-at): its as-of. */
+  readonly previewAt = signal<string | null>(null);
   readonly previewFeatures = signal<string[]>([]);
   readonly autoPreview = signal(true);
   private readonly sequencer = new PreviewSequencer();
@@ -522,6 +603,222 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     () => this.auth.hasPermission('studio.edit') && !this.study()?.isArchived && this.writable(),
   );
   readonly canRun = computed(() => this.auth.hasPermission('studio.run') && this.writable());
+
+  // ── Header (console UX redesign 2026-12-22: what the study is and where it stands) ─────────────────
+  readonly market = computed(() => studyMarket(this.normalized()));
+  readonly eyebrow = computed(() => studyEyebrow(this.id(), this.market()));
+  readonly marketLine = computed(() => marketText(this.market()));
+  readonly visibility = computed(() => visibilityState(this.study()?.visibility));
+  /** Related records above the title: the studies list and, for a fork, the study and revision it came from. */
+  readonly trail = computed<RkCrumb[]>(() => {
+    const s = this.study();
+    if (!s) return [];
+    // Kit §3: a trail of RELATED records, not the URL — the console's breadcrumbs already name the Studio.
+    if (!s.forkedFromStudyId) return [];
+    const out: RkCrumb[] = [{ label: 'Research Studio', route: '/research-studio' }];
+    out.push({
+        kind: 'Forked from',
+        label: `study #${s.forkedFromStudyId}${s.forkedFromRevisionId ? ` (revision id ${s.forkedFromRevisionId})` : ''}`,
+        route: ['/research-studio', s.forkedFromStudyId],
+      });
+    out.push({ label: s.name });
+    return out;
+  });
+  /** Set once the runs list has answered (a list that was never read reads "—", never 0). */
+  readonly runsRead = signal(false);
+  readonly headerKpis = computed<RkKpi[]>(() => {
+    const s = this.study();
+    if (!s) return [];
+    return headerKpis({
+      study: s,
+      runs: this.runs(),
+      runsKnown: this.runsRead(),
+      holdouts: this.holdouts(),
+      holdoutsKnown: this.holdoutsState() === 'ready',
+      releases: this.releases(),
+      releasesKnown: this.releasesLoaded(),
+    });
+  });
+  /** The provenance line under the strip: who owns it, who made it, when the engine record last changed. */
+  readonly provenance = computed(() => {
+    const s = this.study();
+    if (!s) return null;
+    return [
+      `draft v${this.draftVersion()}`,
+      `owner ${s.ownerDisplayName ?? s.createdBy}`,
+      `created by ${s.createdBy} ${utcStamp(s.createdAtUtc, false)}`,
+      `engine record updated ${utcStamp(s.updatedAtUtc)}`,
+    ].join(' · ');
+  });
+  /** One row per run from its list summary (W11c), newest first as the engine sends them. */
+  readonly runRows = computed(() => this.runs().map(runRow));
+  /** One read-only reason (archived / shared read-only / quarantined), most binding first — the notice says only this. */
+  readonly readOnlyNotice = computed<{ kind: 'shared' | 'quarantined' | 'archived'; tone: 'info' | 'warn' | 'neutral' } | null>(() => {
+    const s = this.study();
+    if (!s) return null;
+    if (this.readOnlyShare()) return { kind: 'shared', tone: 'info' };
+    if (s.quarantineId) return { kind: 'quarantined', tone: 'warn' };
+    if (s.isArchived) return { kind: 'archived', tone: 'neutral' };
+    return null;
+  });
+  readonly moreOpen = signal(false);
+  /** The KPI strip is open on a wide screen and one line at 200 % zoom (it can be opened there too). */
+  readonly glanceOpen = signal(typeof window === 'undefined' || (window.innerWidth ?? 1024) >= 1000);
+  readonly glanceLine = computed(() => {
+    const s = this.study();
+    const parts = this.headerKpis().map(
+      (k) => `${k.label} ${k.value ?? '—'}${k.unit ? ' ' + k.unit : ''}`,
+    );
+    return parts.join(' · ') + (s ? ` · as of ${utcStamp(s.updatedAtUtc)}` : '');
+  });
+  /** The selected run's identity and timeline (queued, started and completed times used to be hidden). */
+  runFacts(run: ResearchStudyRun): RkFact[] {
+    const d = run.summary?.dataset;
+    const holdoutRun = run.kind === 'FinalEvaluation';
+    return [
+      { label: 'Kind', value: run.kind === 'FinalEvaluation' ? 'Final evaluation (holdout)' : run.kind },
+      { label: 'Revision', value: `R${run.revisionNumber}`, aside: `revision id ${run.researchStudyRevisionId}` },
+      { label: 'Status', value: null, state: runRow(run).state },
+      { label: 'Queued', value: utcStamp(run.queuedAtUtc), aside: run.queuedBy },
+      { label: 'Started', value: run.startedAtUtc ? utcStamp(run.startedAtUtc) : null, empty: 'not yet' },
+      {
+        label: 'Completed',
+        value: run.completedAtUtc ? utcStamp(run.completedAtUtc) : null,
+        empty: run.cancelRequestedAtUtc ? 'cancel requested ' + utcStamp(run.cancelRequestedAtUtc) : 'not yet',
+      },
+      { label: 'Fits', value: `${run.fitsExecuted} executed · ${run.fitsReused} reused` },
+      ...(d
+        ? [
+            {
+              label: 'Data (UTC)',
+              value: `${d.symbol} ${d.timeframe} · ${utcStamp(d.firstBarUtc, false)} → ${utcStamp(d.lastBarUtc, false)}`,
+              aside: `${d.decisionBars} decision bars · ${d.gaps} gaps`,
+              wide: true,
+            } as RkFact,
+            { label: 'Data hash', value: shortSha(d.contentHash, 8), mono: true, hint: d.contentHash } as RkFact,
+          ]
+        : []),
+      ...(holdoutRun && run.researchHoldoutEvaluationId
+        ? [{ label: 'Holdout evaluation', value: `#${run.researchHoldoutEvaluationId}` } as RkFact]
+        : []),
+    ];
+  }
+  /** The resolved plan as numbers (fit counts used to be inside sentences). */
+  readonly planKpis = computed<RkKpi[]>(() => {
+    const p = this.validation()?.plan;
+    if (!p) return [];
+    return [
+      { label: 'Candidates', value: p.candidates, unit: p.candidates === 1 ? 'config' : 'configs', caption: 'feature set × learner' },
+      { label: 'Folds', value: p.folds.length, unit: p.folds.length === 1 ? 'fold' : 'folds', caption: 'outer, walk-forward' },
+      { label: 'Outer fits', value: p.outerFits, unit: 'fits', caption: 'candidates × folds' },
+      { label: 'Baseline fits', value: p.baselineFits, unit: 'fits', caption: 'training-only baseline' },
+      { label: 'Calibration fits', value: p.calibrationFits, unit: 'fits', caption: 'one per fold and candidate' },
+    ];
+  });
+  /** The study's own block in words, for the tabs' read-only notice (empty when the study is open to writes). */
+  readonly readOnlyReason = computed(() => {
+    const ro = this.readOnlyNotice();
+    if (ro?.kind === 'shared')
+      return 'This study is shared with you read-only: only its owner (or a full share) can change it.';
+    if (ro?.kind === 'quarantined')
+      return 'The study is quarantined for review: nothing can be changed until a research manager clears it.';
+    if (ro?.kind === 'archived') return 'The study is archived: restore it before changing it.';
+    return '';
+  });
+  /** Why the editors are read-only, naming the actual block (not a permission key when the study's state is the cause). */
+  readonly readOnlyWhy = computed(() => {
+    const ro = this.readOnlyNotice();
+    if (ro?.kind === 'shared') return 'the study is shared with you read-only.';
+    if (ro?.kind === 'quarantined') return 'the study is quarantined for review.';
+    if (ro?.kind === 'archived') return 'the study is archived — restore it to edit.';
+    return this.auth.hasPermission('studio.edit') ? '' : 'editing needs studio.edit.';
+  });
+  /** The preview's data window as facts (the window END used to be missing). */
+  readonly previewFacts = computed<RkFact[]>(() => {
+    const p = this.preview();
+    const d = p?.dataset;
+    if (!p || !d) return [];
+    return [
+      { label: 'Market', value: `${d.symbol} ${d.timeframe}` },
+      {
+        label: 'Window (UTC)',
+        value: `${utcStamp(d.firstBarUtc ?? p.times[0] ?? null)} → ${utcStamp(d.lastBarUtc ?? p.times[p.times.length - 1] ?? null)}`,
+        aside: p.truncated ? 'capped at ' + p.times.length + ' bars' : undefined,
+        wide: true,
+      },
+      { label: 'Decision bars', value: d.decisionBars, unit: 'bars' },
+      { label: 'Warm-up', value: d.warmupBarsLoaded, unit: 'bars' },
+      {
+        label: 'Gaps',
+        value: d.gaps,
+        unit: d.gaps === 1 ? 'unexpected gap' : 'unexpected gaps',
+        aside: `${d.weekendGaps} weekend`,
+        state: d.gaps > 0 ? { tone: 'warn', label: `${d.gaps} unexpected` } : undefined,
+      },
+      { label: 'Development cutoff', value: utcStamp(d.developmentCutoffUtc, false), aside: 'nothing on or after it is read' },
+      { label: 'Content hash', value: shortSha(d.contentHash, 8), mono: true, hint: d.contentHash },
+    ];
+  });
+  readonly previewKpis = computed<RkKpi[]>(() => {
+    const p = this.preview();
+    if (!p) return [];
+    const l = p.labels;
+    const present = p.coverage.filter((c) => c.present > 0).length;
+    return [
+      {
+        label: 'Event rate',
+        value: l?.eventRate == null ? '—' : ratePct(l.eventRate).replace(' %', ''),
+        unit: l?.eventRate == null ? undefined : '%',
+        caption: l ? `over ${l.labelled} labelled bars` : 'no target labels',
+      },
+      {
+        label: 'Mean net R',
+        value: l?.meanNetR == null ? '—' : (l.meanNetR >= 0 ? '+' : '−') + Math.abs(l.meanNetR).toFixed(3),
+        unit: l?.meanNetR == null ? undefined : 'R',
+        caption: 'per labelled bar, after costs',
+      },
+      {
+        label: 'Labelled',
+        value: l ? `${l.labelled} of ${p.times.length}` : '—',
+        unit: 'bars',
+        caption: 'bars whose outcome resolved',
+      },
+      {
+        label: 'Features present',
+        value: `${present} of ${p.coverage.length}`,
+        caption: 'outputs with at least one value',
+        tone: present < p.coverage.length ? 'warn' : undefined,
+      },
+    ];
+  });
+  /** Facts of the selected release (protocol, phases, bundle) for its fact grid. */
+  releaseFacts(r: ResearchRelease): RkFact[] {
+    const facts: RkFact[] = [
+      { label: 'Market', value: `${r.symbol} ${r.timeframe}` },
+      { label: 'Trial', value: `#${r.trialId}`, aside: r.candidateKey },
+      { label: 'Revision', value: `R${r.revisionNumber}` },
+      { label: 'Training cutoff', value: utcStamp(r.trainingCutoffUtc) },
+      { label: 'Created', value: utcStamp(r.createdAtUtc), aside: r.createdBy },
+      { label: 'Bundle', value: r.bundleHash ? shortSha(r.bundleHash, 8) : null, empty: 'not built yet', mono: true, hint: r.bundleHash ?? undefined },
+      { label: 'Shadow since', value: r.shadowStartedAtUtc ? utcStamp(r.shadowStartedAtUtc) : null, empty: 'not started' },
+      { label: 'Paper since', value: r.paperStartedAtUtc ? utcStamp(r.paperStartedAtUtc) : null, empty: 'not started' },
+      { label: 'Released since', value: r.releasedAtUtc ? utcStamp(r.releasedAtUtc) : null, empty: 'not released' },
+      { label: 'Ended', value: r.endedAtUtc ? utcStamp(r.endedAtUtc) : null, empty: 'live' },
+      { label: 'Version', value: r.version, aside: 'edit token' },
+    ];
+    const p = r.protocol as unknown as Record<string, unknown> | null;
+    if (p) {
+      for (const [k, v] of Object.entries(p)) {
+        if (v === null || v === undefined || typeof v === 'object') continue;
+        facts.push({
+          label: 'Protocol · ' + k.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(),
+          value: typeof v === 'string' && /Utc$/.test(k) ? utcStamp(v) : String(v),
+          mono: /hash|key|seed/i.test(k),
+        });
+      }
+    }
+    return facts;
+  }
   readonly pineDiags = computed(() => pineDiagnostics(this.validation()?.diagnostics ?? []));
   readonly docDiags = computed(() => documentDiagnostics(this.validation()?.diagnostics ?? []));
   /** One reading of the validation for the header AND the Checks panel (they used to disagree). */
@@ -691,7 +988,14 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.loadStudy(true);
     this.loadRuns(false, positiveIdOrNull(q.get('run')), positiveIdOrNull(q.get('trial')));
     if (this.tab() === 'final') this.onTab('final');
-    if (this.tab() === 'releases') this.loadReleases();
+    // The header names the furthest release, so the list is read once on open (its polling still runs only while a
+    // release is Building). `?release=` selects one.
+    this.pendingReleaseId = positiveIdOrNull(q.get('release'));
+    this.loadReleases();
+    // Links inside the editor change only the query (`?tab=…&run=…&trial=…&release=…`): follow them without a remount.
+    this.route.queryParamMap
+      .pipe(skip(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe((m) => this.followQuery(m));
     this.edits.pipe(debounceTime(600)).subscribe(() => this.validate());
     this.autosave.pipe(debounceTime(400)).subscribe(() => this.writeRecovery());
     this.activity.start(id);
@@ -712,6 +1016,40 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   // ── Tabs ─────────────────────────────────────────────────────────────────
 
+  /** `?release=` asked for on open, selected once the list arrives. */
+  private pendingReleaseId: number | null = null;
+
+  /** Apply a query the editor did not write itself (an in-editor link, Back / Forward). */
+  private followQuery(m: ParamMap): void {
+    const tab = m.get('tab') as Tab | null;
+    if (tab && TABS.some((t) => t.value === tab) && tab !== this.tab()) this.onTab(tab);
+    const run = positiveIdOrNull(m.get('run'));
+    const trial = positiveIdOrNull(m.get('trial'));
+    if (run && run !== this.selectedRun()?.id) this.selectRun(run, trial);
+    else if (trial && trial !== this.selectedTrialId()) {
+      const t = this.selectedRun()?.trials.find((x) => x.id === trial);
+      if (t) this.selectTrial(t);
+    }
+    const rel = positiveIdOrNull(m.get('release'));
+    if (rel && rel !== this.selectedReleaseId()) {
+      if (this.releases().some((x) => x.id === rel)) this.selectRelease(rel);
+      else this.pendingReleaseId = rel;
+    }
+  }
+
+  /** Keep the selection (run, trial, release) in the URL so a view can be linked, shared and reloaded. */
+  private writeQuery(params: Record<string, number | string | null>): void {
+    const cur = this.route.snapshot.queryParamMap;
+    if (Object.entries(params).every(([k, v]) => (cur.get(k) ?? null) === (v == null ? null : String(v))))
+      return;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: params,
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
   onTab(t: Tab, focus = false): void {
     // A page banner belongs to the tab it was raised on (review 2026-12-16: one stayed on every tab). Conflicts,
     // recovery, the remote-save notice, the archived/quarantine notices and the notebook token are separate and stay.
@@ -723,11 +1061,17 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       this.loadHoldouts();
     }
     if (t === 'releases') this.loadReleases();
-    if (t === 'compare' || t === 'history' || t === 'deploy')
+    // Releases reads the ledger too: a release names its trial, the ledger names that trial's run (for the link).
+    if (t === 'compare' || t === 'history' || t === 'deploy' || t === 'releases')
       this.api.trials(this.id()).subscribe((r) => this.ledger.set(r.data ?? []));
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { tab: t },
+      // A sub-selection belongs to its tab: Feature studio's section and Compare's pair go when their tab is left.
+      queryParams: {
+        tab: t,
+        ...(t !== 'featureStudio' ? { section: null } : {}),
+        ...(t !== 'compare' ? { a: null, b: null } : {}),
+      },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
@@ -736,8 +1080,9 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   }
 
   /** Arrow keys, Home and End move between tabs (WAI-ARIA tabs pattern, automatic activation). */
-  onTabKey(e: KeyboardEvent, index: number): void {
-    const n = TABS.length;
+  onTabKey(e: KeyboardEvent, tab: Tab): void {
+    const index = TAB_ORDER.indexOf(tab);
+    const n = TAB_ORDER.length;
     let next: number | null = null;
     if (e.key === 'ArrowRight') next = (index + 1) % n;
     else if (e.key === 'ArrowLeft') next = (index - 1 + n) % n;
@@ -745,7 +1090,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     else if (e.key === 'End') next = n - 1;
     if (next == null) return;
     e.preventDefault();
-    this.onTab(TABS[next].value, true);
+    this.onTab(TAB_ORDER[next], true);
   }
 
   setMode(m: 'visual' | 'source'): void {
@@ -887,6 +1232,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.api.runs(this.id()).subscribe((r) => {
       const runs = r.data ?? [];
       this.runs.set(runs);
+      if (r.status !== false) this.runsRead.set(true);
       // Review fix (memory admission): the engine's queued sentence names time only; once the queued run is listed,
       // its stored admission adds the memory estimate and both bases to the notice.
       const notice = this.admissionNoticeFor;
@@ -1097,6 +1443,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
           this.validating.set(false);
           if (r.data) {
             this.validation.set(r.data);
+            this.validatedAt.set(new Date().toISOString());
             if (this.errors() === 0 && this.banner()?.text === FIX_ERRORS) this.banner.set(null);
             if (!this.previewFeatures().length)
               this.previewFeatures.set(r.data.featureOutputs.slice(0, 2));
@@ -1485,6 +1832,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
           const prevTime =
             this.selectedBar() != null ? this.preview()?.times[this.selectedBar()!] : null;
           this.preview.set(r.data);
+          this.previewAt.set(new Date().toISOString());
           if (!this.previewFeatures().length)
             this.previewFeatures.set(Object.keys(r.data.features).slice(0, 2));
           if (prevTime) {
@@ -1713,24 +2061,64 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   // ── Confirmations of one-click consequential actions ───────────────────────
 
-  readonly pendingConfirm = signal<(ConfirmCopy & { action: () => void }) | null>(null);
+  readonly pendingConfirm = signal<(ConfirmCopy & { action: (input: { reason: string }) => void }) | null>(
+    null,
+  );
+  /** The typed word, reason and acknowledgement of the open confirmation (reset each time one opens). */
+  readonly confirmTyped = signal('');
+  readonly confirmReason = signal('');
+  readonly confirmAck = signal(false);
 
   /** Re-review B3: the notebook quota read inside a confirmation that needs it (null = none read yet). */
   readonly confirmQuota = signal<QuotaGate | null>(null);
-  readonly confirmBlocked = computed(
-    () => !!this.pendingConfirm()?.notebookQuota && !this.confirmQuota()?.canConfirm,
-  );
+  readonly confirmBlocked = computed(() => {
+    const c = this.pendingConfirm();
+    if (!c) return false;
+    if (c.notebookQuota && !this.confirmQuota()?.canConfirm) return true;
+    if (c.word && !typedMatches(this.confirmTyped(), c.word)) return true;
+    if (c.reason?.required && this.confirmReason().trim().length < 1) return true;
+    if (c.ack && !this.confirmAck()) return true;
+    return false;
+  });
 
-  private ask(copy: ConfirmCopy, action: () => void): void {
+  private ask(copy: ConfirmCopy, action: (input: { reason: string }) => void): void {
     this.confirmQuota.set(null);
+    this.confirmTyped.set('');
+    this.confirmReason.set('');
+    this.confirmAck.set(false);
     this.pendingConfirm.set({ ...copy, action });
   }
 
   confirmPending(): void {
     const c = this.pendingConfirm();
     if (this.confirmBlocked()) return;
+    const reason = this.confirmReason().trim();
     this.pendingConfirm.set(null);
-    c?.action();
+    c?.action({ reason });
+  }
+
+  // ── One click never writes (console UX redesign): local replacements and deletions ask first ──────
+
+  askDiscardRecovery(): void {
+    const rec = this.recovery();
+    if (rec.kind === 'none') return;
+    this.ask(discardRecoveryConfirm(formatUtc(rec.draft.savedAtUtc, 'd MMM y, HH:mm') + ' UTC'), () =>
+      this.discardRecovery(),
+    );
+  }
+
+  askUseTemplate(): void {
+    this.ask(resetTemplateConfirm(), () => this.useTemplate());
+  }
+
+  askLoadRevision(rev: { id: number; revisionNumber: number }): void {
+    this.ask(loadRevisionConfirm(rev.revisionNumber, this.dirty()), () =>
+      this.loadRevisionIntoDraft(rev.id),
+    );
+  }
+
+  askDropCopy(c: ConflictCopy): void {
+    this.ask(dropCopyConfirm(c.note), () => this.dropCopy(c.id));
   }
 
   /** A later success leaves no stale error behind (review 2026-12-16). */
@@ -1749,6 +2137,12 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     const to = e.relatedTarget as Node | null;
     const box = e.currentTarget as HTMLElement | null;
     if (!to || !box?.contains(to)) this.tabMenuOpen.set(false);
+  }
+
+  onMoreBlur(e: FocusEvent): void {
+    const to = e.relatedTarget as Node | null;
+    const box = e.currentTarget as HTMLElement | null;
+    if (!to || !box?.contains(to)) this.moreOpen.set(false);
   }
 
   openTabMenu(): void {
@@ -1773,7 +2167,9 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       this.typedDigits = now - this.typedAt < 800 ? this.typedDigits + e.key : e.key;
       this.typedAt = now;
       const n = Number(this.typedDigits);
-      if (n >= 1 && n <= items.length) next = n - 1;
+      // The menu is grouped; a digit still names the tab's number (12 = Deploy), not its place in the list.
+      const at2 = items.findIndex((it) => it.dataset['tabN'] === String(n));
+      if (at2 >= 0) next = at2;
     }
     if (next == null) return;
     e.preventDefault();
@@ -1792,6 +2188,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.api.run(runId).subscribe((r) => {
       if (!r.data) return;
       this.selectedRun.set(r.data);
+      if (this.tab() === 'results') this.writeQuery({ run: r.data.id });
       this.runDetails.update((m) => ({ ...m, [r.data!.id]: r.data! }));
       this.loadRunSymbols(r.data.researchStudyRevisionId);
       const wanted = trialId != null ? r.data.trials.find((t) => t.id === trialId) : null;
@@ -1815,6 +2212,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   selectTrial(t: ResearchStudyTrial): void {
     this.selectedTrialId.set(t.id);
+    if (this.tab() === 'results') this.writeQuery({ run: this.selectedRun()?.id ?? null, trial: t.id });
     this.replay.set(t.metrics?.replay ?? null);
     if (t.metrics) this.threshold.set(t.metrics.replay.threshold);
     this.loadPredictions(t);
@@ -1971,7 +2369,17 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   // ── Final evaluation ─────────────────────────────────────────────────────
 
-  readonly sourceTrials = signal<{ runId: number; keys: string[] } | null>(null);
+  readonly sourceTrials = signal<{
+    runId: number;
+    keys: string[];
+    /** Each candidate's development figures, so the choice is made with its skill in view. */
+    rows?: { id: number; key: string; skill: number | null; testRows: number; learner: string }[];
+  } | null>(null);
+  readonly candidateRows = computed(() => {
+    const run = this.sourceRun();
+    const loaded = this.sourceTrials();
+    return run && loaded?.runId === run.id ? (loaded.rows ?? loaded.keys.map((key, i) => ({ id: -i - 1, key, skill: null, testRows: 0, learner: '' }))) : [];
+  });
   readonly candidateKeys = computed(() => {
     const run = this.sourceRun();
     const loaded = this.sourceTrials();
@@ -2095,11 +2503,45 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
         this.sourceTrialsLoading = null;
         if (!r.data) return;
         const keys = r.data.trials.map((t) => t.key);
-        this.sourceTrials.set({ runId: r.data.id, keys });
+        this.sourceTrials.set({
+          runId: r.data.id,
+          keys,
+          rows: r.data.trials.map((t) => ({
+            id: t.id,
+            key: t.key,
+            skill: t.metrics?.pooled?.brierSkill ?? null,
+            testRows: t.testRows,
+            learner: t.learnerType,
+          })),
+        });
         if (!keys.includes(this.finalCandidate())) this.finalCandidate.set(keys[0] ?? '');
       },
       error: () => (this.sourceTrialsLoading = null),
     });
+  }
+
+  /** Opens the typed confirmation (SPEND) for the irreversible spend; its confirm is `spendHoldout`. */
+  askSpendHoldout(): void {
+    const run = this.sourceRun();
+    const key = this.finalCandidate();
+    const fs = this.finalState();
+    if (!run || !key || fs?.kind !== 'open' || !this.canEvaluate()) return;
+    this.ask(
+      spendHoldoutConfirm(
+        key,
+        {
+          symbol: fs.window.symbol,
+          timeframe: fs.window.timeframe,
+          from: utcStamp(fs.window.fromUtc, false),
+          to: utcStamp(fs.window.toExclusiveUtc, false),
+        },
+        run.id,
+      ),
+      () => {
+        this.spendAcknowledged.set(true);
+        this.spendHoldout();
+      },
+    );
   }
 
   /** Second step of a two-step, irreversible action: spends the holdout for the study family. */
@@ -2274,7 +2716,10 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   // ── Releases (S7) ────────────────────────────────────────────────────────
 
-  readonly canRelease = computed(() => this.auth.hasPermission(Permission.StudioRelease));
+  readonly canRelease = computed(
+    () =>
+      this.auth.hasPermission(Permission.StudioRelease) && this.writable() && !this.study()?.isArchived,
+  );
   readonly releases = signal<ResearchRelease[]>([]);
   readonly releasesLoaded = signal(false);
   readonly selectedReleaseId = signal<number | null>(null);
@@ -2322,7 +2767,11 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       const list = r.data ?? [];
       this.releases.set(list);
       this.releasesLoaded.set(true);
-      if (!list.some((x) => x.id === this.selectedReleaseId()) && list.length)
+      const wanted = this.pendingReleaseId;
+      if (wanted && list.some((x) => x.id === wanted)) {
+        this.pendingReleaseId = null;
+        this.selectRelease(wanted);
+      } else if (!list.some((x) => x.id === this.selectedReleaseId()) && list.length)
         this.selectRelease(list[0].id);
       if (list.some((x) => x.status === 'Building')) this.startReleasePolling();
       else this.stopReleasePolling();
@@ -2331,6 +2780,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   selectRelease(id: number): void {
     this.selectedReleaseId.set(id);
+    if (this.tab() === 'releases') this.writeQuery({ release: id });
     this.releaseScores.set([]);
     this.api.releaseScores(id, 0, 200).subscribe((r) => {
       if (this.selectedReleaseId() === id) this.releaseScores.set(r.data ?? []);
@@ -2406,12 +2856,20 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.releaseAck.set(false);
     this.releaseReason.set('');
     this.confirmAction.set({ releaseId: r.id, action });
+    // Console UX redesign: one dialog for every transition — Withdraw needs the typed word and a reason, Release the
+    // acknowledgement and a reason (kit §10). The confirm re-checks the gate and sends the reason typed there.
+    this.ask(releaseActionConfirm(r, action), ({ reason }) => {
+      this.releaseReason.set(reason);
+      if (action === 'Released') this.releaseAck.set(true);
+      this.confirmReleaseAction(r);
+    });
   }
 
   cancelReleaseAction(): void {
     this.confirmAction.set(null);
     this.releaseAck.set(false);
     this.releaseReason.set('');
+    if (this.pendingConfirm()) this.pendingConfirm.set(null);
   }
 
   confirmReleaseAction(r: ResearchRelease): void {
@@ -2425,7 +2883,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       if (!this.releaseAck()) return;
       this.transition(r, 'Released', reason || null);
     } else if (c.action === 'Withdrawn') {
-      this.transition(r, 'Withdrawn', reason || null);
+      if (!reason) return;
+      this.transition(r, 'Withdrawn', reason);
     } else if (c.action === 'Shadow' || c.action === 'Paper') {
       this.transition(r, c.action, reason || null);
     }
@@ -2511,8 +2970,31 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
           if (this.copiedReleaseId() === r.id) this.copiedReleaseId.set(null);
         }, 1500);
       },
-      () => undefined,
+      () => this.copyFailedId.set(r.id),
     );
+  }
+  /** The release whose alias could not be copied (the browser refused the clipboard): say so, never fail silently. */
+  readonly copyFailedId = signal<number | null>(null);
+  /** A copied hash's key (the revision whose hash was copied), for the "copied" word. */
+  readonly copiedKey = signal<string | null>(null);
+  copyText(text: string, key: string): void {
+    void navigator.clipboard?.writeText(text).then(
+      () => {
+        this.copiedKey.set(key);
+        setTimeout(() => {
+          if (this.copiedKey() === key) this.copiedKey.set(null);
+        }, 1500);
+      },
+      () => this.banner.set({ kind: 'error', text: 'The browser refused the clipboard: select the hash and copy it.' }),
+    );
+  }
+  /** The run a release's trial came from (from the trial ledger or a run already read), null when not known yet. */
+  releaseRunId(r: ResearchRelease): number | null {
+    const t = this.ledger().find((x) => x.id === r.trialId);
+    if (t) return t.researchStudyRunId;
+    for (const run of Object.values(this.runDetails()))
+      if (run.trials.some((x) => x.id === r.trialId)) return run.id;
+    return null;
   }
 
   private startReleasePolling(): void {
@@ -2530,7 +3012,10 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   // ── Notebook (S9) ────────────────────────────────────────────────────────
 
-  readonly canNotebook = computed(() => this.auth.hasPermission(Permission.StudioNotebook));
+  readonly canNotebook = computed(
+    () =>
+      this.auth.hasPermission(Permission.StudioNotebook) && this.writable() && !this.study()?.isArchived,
+  );
   readonly notebookBusy = signal(false);
   readonly issuedNotebook = signal<RequestedNotebook | null>(null);
 

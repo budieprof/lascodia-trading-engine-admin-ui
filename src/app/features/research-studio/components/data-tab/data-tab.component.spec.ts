@@ -253,6 +253,15 @@ describe('DataTabComponent (W3 data & costs)', () => {
   const req = (path: string, method = 'GET'): TestRequest =>
     http.expectOne((r) => r.method === method && r.url.split('?')[0] === `${BASE}${path}`);
   const q = (id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+  /** Presses the confirmation dialog's "Replay and record". */
+  function confirmReplay(): void {
+    const btn = [...el.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (b) => b.textContent?.trim() === 'Replay and record',
+    );
+    expect(btn, 'the replay confirmation').toBeTruthy();
+    btn!.click();
+    fixture.detectChanges();
+  }
   async function render(): Promise<void> {
     await settle();
     fixture.detectChanges();
@@ -434,6 +443,11 @@ describe('DataTabComponent (W3 data & costs)', () => {
     const replay = cs.querySelector<HTMLButtonElement>('[data-testid="rs-cs-replay"]')!;
     expect(replay.disabled).toBe(false);
     replay.click();
+    await render();
+    // Kit §10: the replay is persisted and audited — one click opens the confirmation, nothing is sent yet.
+    http.expectNone((r) => r.method === 'POST' && r.url.endsWith('/runs/41/cost-scenarios'));
+    expect(el.querySelector('[role="dialog"]')!.textContent).toContain('recorded trial');
+    confirmReplay();
     const post = req('/runs/41/cost-scenarios', 'POST');
     expect(post.request.body).toEqual({
       scenarios: [expect.objectContaining({ id: 'wide', spreadPips: 3 })],
@@ -461,6 +475,8 @@ describe('DataTabComponent (W3 data & costs)', () => {
     spread.dispatchEvent(new Event('input'));
     await render();
     cs.querySelector<HTMLButtonElement>('[data-testid="rs-cs-replay"]')!.click();
+    await render();
+    confirmReplay();
     req('/runs/41/cost-scenarios', 'POST').flush(
       fail(
         'data.corrected: EURUSD H1 changed since run 41 (2021-03); an as-traded replay never sees a revision.',
@@ -504,6 +520,49 @@ describe('DataTabComponent (W3 data & costs)', () => {
     req('/runs/41/cost-scenarios').flush(ok([]));
     await render();
     expect(q('rs-cs-replay')).toBeNull();
+  });
+
+  it('an archived study offers no replay (one write gate: archived is read-only)', async () => {
+    setup({ runs: [run(41)], study: study({ isArchived: true }) });
+    req('/data-sources').flush(ok(SOURCES));
+    catalog();
+    req('/runs/41/dataset').flush(ok({ runId: 41, snapshots: [], sideInputs: [] }));
+    req('/runs/41/cost-scenarios').flush(ok([]));
+    await render();
+    expect(q('rs-cs-replay')).toBeNull();
+  });
+
+  it('names each run with its date and revision, and a run reference opens it in Runs & results', async () => {
+    setup({ runs: [{ ...run(41), completedAtUtc: '2026-12-15T14:05:00Z' }] });
+    req('/data-sources').flush(ok(SOURCES));
+    catalog();
+    req('/runs/41/dataset').flush(ok({ runId: 41, snapshots: [], sideInputs: [] }));
+    req('/runs/41/cost-scenarios').flush(ok([]));
+    await render();
+    const opened: unknown[] = [];
+    fixture.componentInstance.openRun.subscribe((e) => opened.push(e));
+    const option = q('rs-cs-run')!.querySelectorAll('option')[1];
+    expect(option!.textContent).toContain('rev 1');
+    expect(option!.textContent).toContain('15 Dec 2026, 14:05 UTC');
+    q('rs-rd-open-run')!.click();
+    expect(opened).toEqual([{ runId: 41 }]);
+  });
+
+  it('has an in-page nav to its five sections', async () => {
+    setup({ runs: [] });
+    req('/data-sources').flush(ok(SOURCES));
+    catalog();
+    await render();
+    const nav = el.querySelector('nav[aria-label="Data and costs sections"]')!;
+    expect([...nav.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual([
+      'Inputs',
+      'Costs',
+      'Cost replay',
+      'What a run read',
+      'Instruments',
+    ]);
+    q('rs-data-nav-replay')!.click();
+    expect(document.activeElement?.id).toBe('rs-data-sec-replay');
   });
 
   // ── Usability review 2026-12-16 (Major #1): server-side search and paging, no 1,000 cap ──

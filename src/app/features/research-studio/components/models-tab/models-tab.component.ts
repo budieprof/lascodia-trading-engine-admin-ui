@@ -14,6 +14,7 @@ import { KeyValuePipe } from '@angular/common';
 import type { Subscription } from 'rxjs';
 
 import { AuthService } from '@core/auth/auth.service';
+import { RkKpiStripComponent, age, type RkKpi } from '@shared/components/research-kit';
 
 import type {
   ResearchStudyDetail,
@@ -86,7 +87,7 @@ const VALIDATION_TYPE = ALL_FIELDS.find((f) => f.path.join('.') === 'validation.
   selector: 'app-rs-models-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StudioUtcPipe, KeyValuePipe, PanelStateComponent],
+  imports: [StudioUtcPipe, KeyValuePipe, PanelStateComponent, RkKpiStripComponent],
   templateUrl: './models-tab.component.html',
   styleUrl: './w5-panels.scss',
 })
@@ -204,6 +205,41 @@ export class ModelsTabComponent {
   );
   readonly pool = computed(() => this.capabilities()?.workerPool ?? null);
   readonly poolStale = computed(() => poolIsStale(this.pool()));
+  /**
+   * The pool at a glance, from the capabilities answer only: live workers, the newest report's age, and how many
+   * catalogue architectures the pool can run now (of the catalogue). Unknown stays "—", never 0.
+   */
+  readonly poolKpis = computed<RkKpi[]>(() => {
+    const p = this.pool();
+    const rows = this.rows();
+    const runnable = rows.filter((r) => r.status === 'runnable').length;
+    return [
+      {
+        label: 'Live workers',
+        value: p ? p.liveWorkers : null,
+        unit: 'workers',
+        caption: p ? (p.liveWorkers === 0 ? 'none: runs wait' : 'reporting now') : 'pool view not sent',
+        tone: p && p.liveWorkers === 0 ? 'bad' : undefined,
+      },
+      {
+        label: 'Newest report',
+        value: p ? (p.newestReportUtc ? age(p.newestReportUtc) : 'never') : null,
+        caption: this.poolStale() ? `stale: older than ${p?.staleAfterSeconds} s` : 'worker probe-fits',
+        tone: this.poolStale() ? 'warn' : undefined,
+      },
+      {
+        label: 'Runnable architectures',
+        value: p ? runnable : null,
+        caption: p ? `of ${rows.length} in the catalogue` : 'needs the pool view',
+      },
+      {
+        label: 'Learners in this study',
+        value: this.model().learners.length,
+        unit: 'learners',
+        caption: `task: ${this.task()}`,
+      },
+    ];
+  });
 
   readonly validationType = computed(() => {
     const v = (this.model().value?.['validation'] ?? {}) as Record<string, unknown>;

@@ -6,75 +6,265 @@
   min-width: 0;
 }
 
-// ── Header (review 2026-12-16: at 200 % zoom the header and the tabs filled the first screen) ──────────────────
-.ed-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px 16px;
-  margin-bottom: 12px;
+// ── Header (console UX redesign 2026-12-22): rk-page-shell owns trail, title, chips, actions, KPIs and the as-of line;
+// the page styles only what it projects into the shell's slots.
+.ed-shell {
+  display: block;
+  margin-bottom: 4px;
 }
-.ed-head__title {
-  flex: 1 1 320px;
+.hstatus {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
-.ed-title {
-  font-size: 1.375rem;
-  font-weight: 600;
-  margin: 0;
-  overflow-wrap: anywhere;
+.hchip-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: 999px;
+}
+.hchip-link:focus-visible {
+  outline: 2px solid var(--rk-focus, var(--accent));
+  outline-offset: 2px;
+}
+.hactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.hmore {
+  position: relative;
+}
+.hmore__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 25;
+  display: grid;
+  min-width: 220px;
+  padding: 4px;
+  background: var(--bg-primary);
+  border: 1px solid var(--rk-hairline-strong, var(--border));
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+}
+.hmore__menu button {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.hmore__menu button:hover,
+.hmore__menu button:focus-visible {
+  background: var(--rk-surface-hover, var(--bg-secondary));
+}
+.hmore__menu button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.hlede {
+  margin-top: 4px;
 }
 .ed-desc {
-  margin: 4px 0 0;
-  font-size: 0.875rem;
+  margin: 0;
+  max-width: 92ch;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
-.ed-desc__toggle {
-  font-size: 0.8rem;
-  // Only a narrow editor folds the description.
-  display: none;
+.ed-desc--folded {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
-.ed-head__actions {
-  flex: 0 1 auto;
-  justify-content: flex-end;
+.hwarn {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--rk-tone-warn, var(--warning));
+}
+.glance {
+  display: grid;
+  gap: 2px;
   min-width: 0;
 }
+.glance__line {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.glance__toggle {
+  justify-self: start;
+}
 @container rs-editor (max-width: 900px) {
-  .ed-head {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    margin-bottom: 6px;
-  }
-  .ed-head__title {
-    flex: 0 0 auto;
-  }
-  .ed-title {
-    font-size: 1.125rem;
-  }
-  .ed-desc__toggle {
-    display: inline;
-  }
   .ed-desc--folded {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
   }
-  .ed-head__actions {
-    justify-content: flex-start;
-    gap: 6px;
+  .tabgroup__label {
+    display: none;
   }
-  .ed-head__actions .status {
-    flex-basis: 100%;
+  .tabgroup + .tabgroup {
+    padding-left: 6px;
   }
-  .ed-head__actions .btn {
-    padding: 3px 8px;
-    min-height: 26px;
-    font-size: 0.8125rem;
+}
+.notices {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.notices:empty {
+  display: none;
+}
+// A tinted band with a tone rule (kit §12 `.notice`), never the error tone for a normal state.
+.notice {
+  margin: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--rk-hairline, var(--border));
+  border-left: 3px solid var(--rk-tone-neutral, var(--border));
+  border-radius: 8px;
+  background: var(--rk-surface-sunken, var(--bg-secondary));
+  font-size: 13px;
+  line-height: 1.45;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.notice--info {
+  border-left-color: var(--rk-tone-info, var(--accent));
+}
+.notice--warn {
+  border-left-color: var(--rk-tone-warn, var(--warning));
+}
+.notice--bad {
+  border-left-color: var(--rk-tone-bad, var(--loss));
+}
+.notice--row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+// ── Tab body layouts (container-driven: the sidebar may take room) ────────────────────────────────────────────
+.ws {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  min-width: 0;
+}
+.ws--stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container rs-editor (min-width: 1000px) {
+  .ws--pair {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
   }
+  .ws--features {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+  // The document gets the room (more fields per row = a shorter page); Checks sticks beside it.
+  .ws--study {
+    grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+  }
+  .ws--study > .checks {
+    position: sticky;
+    top: 8px;
+    max-height: calc(100vh - 16px);
+    overflow: auto;
+  }
+}
+.rules {
+  margin: 0 0 8px;
+}
+.rules > summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+.pv-facts,
+.pv-kpis {
+  display: block;
+  margin: 8px 0;
+}
+.readings > summary {
+  cursor: pointer;
+  list-style: revert;
+}
+.readings > summary h4 {
+  display: inline;
+}
+// Two short tables side by side when they fit, stacked when not — they never overlap.
+.pv-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  align-items: start;
+}
+.inpage {
+  margin: 6px 0 10px;
+  color: var(--text-secondary);
+}
+.run-facts {
+  display: block;
+  margin: 4px 0 8px;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.warnnum {
+  color: var(--rk-tone-warn, var(--warning));
+  font-weight: 600;
+}
+.wrap {
+  flex-wrap: wrap;
+}
+.usage-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.cell-more > summary {
+  cursor: pointer;
+}
+.confirm-ack {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.confirm-reason textarea {
+  width: 100%;
+  resize: vertical;
+}
+.tag--sealed {
+  border-color: var(--rk-tone-info, var(--accent));
 }
 
 .actions {
@@ -107,15 +297,13 @@
   color: var(--loss);
 }
 
+// Pairs side by side only when each half has room for its tables (it used to squeeze the replay table and clip
+// "Δ net R"); a viewport @media query ignored the sidebar — the editor's own width decides.
 .grid2 {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
   gap: 16px;
-}
-@media (max-width: 1100px) {
-  .grid2 {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  align-items: start;
 }
 
 .panel {
@@ -283,40 +471,18 @@ h4 {
 }
 
 .runs {
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
-}
-@media (max-width: 1100px) {
-  .runs {
-    flex-direction: column;
-    // In a column, `flex-start` sized each panel to its widest table (974 px at 200 % zoom): stretch to the editor.
-    align-items: stretch;
-  }
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
 }
 .runs > .panel {
   min-width: 0;
-  max-width: 100%;
 }
-.runs > .panel:first-child {
-  width: 300px;
-  flex-shrink: 0;
+.runs-wrap {
+  max-height: 340px;
 }
-@media (max-width: 1100px) {
-  .runs > .panel:first-child {
-    width: auto;
-    align-self: stretch;
-  }
-}
-@container rs-editor (max-width: 900px) {
-  .runs {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .runs > .panel:first-child {
-    width: auto;
-    align-self: stretch;
-  }
+.runs-tbl .runbtn {
+  font-variant-numeric: tabular-nums;
 }
 .runlist {
   list-style: none;
@@ -578,23 +744,51 @@ h4 {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  border-bottom: 1px solid var(--border);
-  margin-top: 8px;
+  border-bottom: 1px solid var(--rk-hairline, var(--border));
+  margin-top: 10px;
+  min-width: 0;
 }
+// Four groups in one compact row (kit §3 area tabs: 34 px links, the active one underlined); a group label sits above
+// its tabs. Narrow: one row that scrolls inside itself (the focused tab scrolls into view) plus "All tabs".
 .tablist {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px 14px;
   flex: 1 1 auto;
   min-width: 0;
 }
-// A narrow editor: ONE row of tabs that scrolls inside itself (the focused tab scrolls into view; ← → reach all
-// 14) plus "All tabs" — never three rows of tabs pushing the content off the first screen.
+.tabgroup {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tabgroup + .tabgroup {
+  padding-left: 14px;
+  border-left: 1px solid var(--rk-hairline, var(--border));
+}
+.tabgroup__label {
+  padding: 0 10px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.tabgroup--on .tabgroup__label {
+  color: var(--accent);
+}
+.tabgroup__tabs {
+  display: flex;
+  flex-wrap: nowrap;
+}
 @container rs-editor (max-width: 900px) {
   .tablist {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: thin;
+  }
+  .tabgroup {
+    flex: 0 0 auto;
   }
   .tab {
     white-space: nowrap;
@@ -653,6 +847,22 @@ h4 {
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
+.tabmenu__group {
+  display: grid;
+}
+.tabmenu__group + .tabmenu__group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--rk-hairline, var(--border));
+}
+.tabmenu__glabel {
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
 .tabmenu__k {
   margin-left: auto;
   font-size: 0.75rem;
@@ -685,7 +895,9 @@ h4 {
   border: none;
   background: transparent;
   color: var(--text-secondary, inherit);
-  padding: 8px 12px;
+  height: 32px;
+  padding: 0 10px;
+  white-space: nowrap;
   font: inherit;
   font-size: 13px;
   font-weight: 500;

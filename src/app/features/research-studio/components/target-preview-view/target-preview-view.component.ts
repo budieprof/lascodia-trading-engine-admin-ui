@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
 import { fmt, pct } from '../../research-studio.logic';
 import {
@@ -47,12 +47,18 @@ import { resolvedText } from '../../model/studio-format';
         · window capped
       }
       @if (p.inspectionId) {
-        · stored as inspection #{{ p.inspectionId }}
+        · stored as
+        <button
+          type="button"
+          class="link"
+          data-testid="rs-te-open-inspection"
+          (click)="openInspection.emit(p.inspectionId)"
+        >inspection #{{ p.inspectionId }}</button>
       }
     </p>
     <p class="note">{{ p.note }}</p>
     @if (p.rows.length) {
-      <div class="tbl-wrap">
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="Target preview decisions table">
         <table class="tbl" data-testid="rs-te-rows">
           <caption>
             {{
@@ -63,15 +69,15 @@ import { resolvedText } from '../../model/studio-format';
           <thead>
             <tr>
               <th scope="col">Decision (UTC)</th>
-              <th scope="col">ATR</th>
-              <th scope="col">Entry</th>
-              <th scope="col">Profit</th>
-              <th scope="col">Stop</th>
-              <th scope="col">Expiry</th>
+              <th scope="col" class="num">ATR (price)</th>
+              <th scope="col" class="num">Entry (price)</th>
+              <th scope="col" class="num">Profit barrier (price)</th>
+              <th scope="col" class="num">Stop barrier (price)</th>
+              <th scope="col">Expiry (UTC)</th>
               <th scope="col">Outcome</th>
               <th scope="col">Label / class</th>
-              <th scope="col">Value</th>
-              <th scope="col">Net R</th>
+              <th scope="col" class="num">Value</th>
+              <th scope="col" class="num">Net R (R)</th>
               <th scope="col">Resolved (bar open → close)</th>
             </tr>
           </thead>
@@ -88,11 +94,11 @@ import { resolvedText } from '../../model/studio-format';
                     {{ r.anchorUtc | rsUtc: 'd MMM y HH:mm' }}
                   </button>
                 </th>
-                <td>{{ fmt(r.atr ?? null, 6) }}</td>
-                <td>{{ fmt(r.entryPrice, 5) }}</td>
-                <td>{{ fmt(r.profitBarrier, 5) }}</td>
-                <td>{{ fmt(r.stopBarrier, 5) }}</td>
-                <td>{{ r.expiryUtc | rsUtc: 'd MMM HH:mm' }}</td>
+                <td class="num">{{ fmt(r.atr ?? null, 6) }}</td>
+                <td class="num">{{ fmt(r.entryPrice, 5) }}</td>
+                <td class="num">{{ fmt(r.profitBarrier, 5) }}</td>
+                <td class="num">{{ fmt(r.stopBarrier, 5) }}</td>
+                <td class="nowrap">{{ r.expiryUtc | rsUtc: 'd MMM y, HH:mm' : false }}</td>
                 <td>{{ r.outcome }}</td>
                 <td>
                   {{ r.label ?? '—' }}
@@ -100,8 +106,8 @@ import { resolvedText } from '../../model/studio-format';
                     ({{ r.className }})
                   }
                 </td>
-                <td>{{ fmt(r.value, 4) }}</td>
-                <td>{{ r.netR | rsR: 3 }}</td>
+                <td class="num">{{ fmt(r.value, 4) }}</td>
+                <td class="num">{{ r.netR | rsR: 3 }}</td>
                 <td>
                   {{
                     r.resolveBarOpenUtc
@@ -239,6 +245,8 @@ import { resolvedText } from '../../model/studio-format';
 })
 export class TargetPreviewViewComponent {
   readonly preview = input.required<TargetPreview>();
+  /** "stored as inspection #N" opens it under Past inspections. */
+  readonly openInspection = output<number>();
   readonly fmt = fmt;
   readonly pct = pct;
   readonly resolvedText = resolvedText;

@@ -24,6 +24,7 @@ import {
   type PanelState,
 } from '../../model/panel-state';
 import { PanelStateComponent } from '../panel-state/panel-state.component';
+import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import type { ResearchStudyRevisionSummary, ResearchStudyRun } from '../../research-studio.types';
 import {
   SHARE_RIGHTS,
@@ -50,7 +51,7 @@ let nextId = 0;
   selector: 'app-rs-share-form',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, PanelStateComponent],
+  imports: [FormsModule, PanelStateComponent, ConfirmDialogComponent],
   template: `
     <form
       class="share"
@@ -279,7 +280,7 @@ let nextId = 0;
           [disabled]="busy() || !canShare()"
           data-testid="rs-share-submit"
         >
-          {{ busy() ? 'Sharing…' : 'Share' }}
+          {{ busy() ? 'Sharing…' : chosen()?.alreadyShared ? 'Change share…' : 'Share…' }}
         </button>
       </div>
       <p class="muted small">
@@ -287,10 +288,66 @@ let nextId = 0;
         Revoking stops their reads at once in every engine process.
       </p>
     </form>
+
+    <!-- Kit §10: a share (and above all a re-share, which narrows rights) never fires from one click. -->
+    <app-confirm-dialog
+      [open]="confirming()"
+      [title]="chosen()?.alreadyShared ? 'Change the share with ' + (chosen()?.name ?? '') + '?' : 'Share with ' + (chosen()?.name ?? '') + '?'"
+      [message]="scopeText()"
+      [confirmLabel]="chosen()?.alreadyShared ? 'Change share' : 'Share'"
+      [loading]="busy()"
+      (confirm)="send()"
+      (cancelled)="confirming.set(false)"
+    >
+      <dl class="cons" data-testid="rs-share-confirm">
+        <dt>What changes</dt>
+        @if (chosen()?.alreadyShared) {
+          <dd data-testid="rs-share-diff-removes">
+            Removes: {{ rightsDiff().removes.length ? rightsDiff().removes.join(', ') : 'nothing' }}
+          </dd>
+          <dd data-testid="rs-share-diff-adds">
+            Adds: {{ rightsDiff().adds.length ? rightsDiff().adds.join(', ') : 'nothing' }}
+          </dd>
+        } @else {
+          <dd>
+            They can read {{ scopeText() }} with
+            {{ sendRights().length ? 'the rights ' + sendRights().join(', ') : 'the summary only' }}.
+          </dd>
+        }
+        <dd>Expires: {{ expires() || 'never' }}.</dd>
+        <dt>What does not change</dt>
+        <dd>They never write, run, fork, release or share it on.</dd>
+        <dt>Undo</dt>
+        <dd>Revoke the share at any time; their reads stop at once.</dd>
+      </dl>
+    </app-confirm-dialog>
   `,
   styles: [
     GOVERNANCE_STYLES,
     `
+      /* A disabled Share reads as a normal disabled button, never a dashed placeholder (2026-12-22 review). */
+      .btn:disabled {
+        border-style: solid;
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .cons {
+        margin: 8px 0 0;
+        display: grid;
+        gap: 2px;
+        font-size: 13px;
+      }
+      .cons dt {
+        margin-top: 6px;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
+      }
+      .cons dd {
+        margin: 0;
+      }
       .share {
         border-top: 1px solid var(--border);
         padding-top: 0.75rem;
@@ -411,13 +468,42 @@ export class ShareFormComponent implements OnInit, OnDestroy {
     this.rights.update((xs) => (on ? [...new Set([...xs, r])] : xs.filter((x) => x !== r)));
   }
 
+  /** The rights that would be sent (a right the policy refuses is never sent). */
+  readonly sendRights = computed(() => this.rights().filter((r) => !this.refusal(r)));
+  /** A re-share REPLACES the recipient's rights: what it removes and what it adds. */
+  readonly rightsDiff = computed(() => {
+    const now = this.chosen()?.currentRights ?? [];
+    const next = this.sendRights();
+    return {
+      removes: now.filter((r) => !next.includes(r as ShareRight)),
+      adds: next.filter((r) => !now.includes(r)),
+    };
+  });
+  readonly scopeText = computed(() => {
+    const s = this.scope();
+    if (s === 'Study') return 'the whole study (every revision and run, now and later)';
+    const id = this.subjectId();
+    if (s === 'Revision') {
+      const r = this.revisions().find((x) => x.id === id);
+      return r ? `revision ${r.revisionNumber} and its runs` : 'one revision and its runs';
+    }
+    return id ? `run #${id}` : 'one run';
+  });
+  readonly confirming = signal(false);
+
+  /** Checks the form, then asks first (kit §10): the write happens in `send()`. */
   submit(): void {
     this.touched.set(true);
     this.done.set(null);
     this.error.set(null);
     if (this.problems().length || this.busy() || !this.canShare()) return;
+    this.confirming.set(true);
+  }
+
+  send(): void {
+    if (this.busy() || !this.canShare()) return;
     this.busy.set(true);
-    const rights = this.rights().filter((r) => !this.refusal(r));
+    const rights = this.sendRights();
     this.gov
       .share(this.studyId(), {
         scope: this.scope(),
@@ -431,6 +517,7 @@ export class ShareFormComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (res) => {
           this.busy.set(false);
+          this.confirming.set(false);
           if (!res.status || !res.data) {
             this.error.set(res.message ?? 'The share was refused.');
             return;
@@ -445,6 +532,7 @@ export class ShareFormComponent implements OnInit, OnDestroy {
         },
         error: (e: unknown) => {
           this.busy.set(false);
+          this.confirming.set(false);
           this.error.set(writeFailure(e, 'The share was refused.').message);
         },
       });

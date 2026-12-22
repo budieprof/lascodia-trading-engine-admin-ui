@@ -847,6 +847,8 @@ test('a stale save shows both versions and the chosen one is saved against the v
   await expect(panel).toContainText('Nothing was overwritten');
   await expect(panel).toContainText('merge cleanly');
   await panel.getByRole('button', { name: 'Use the merge (both edits)' }).click();
+  // UX redesign: each conflict choice saves, so it asks first (both sides are kept as copies).
+  await page.getByRole('dialog').getByRole('button', { name: 'Save the merge' }).click();
   await expect(page.getByText('Draft v6 saved')).toBeVisible();
   const puts = engine.calls.filter((c) => c.method === 'PUT');
   const last = puts[puts.length - 1].body as {
@@ -1221,6 +1223,11 @@ test('W3 data & costs: sources with external dependencies, cost-scenario replay 
   await cs.getByTestId('rs-cs-adhoc-id').fill('wide');
   await cs.getByTestId('rs-cs-adhoc-spread').fill('3');
   await cs.getByTestId('rs-cs-replay').click();
+  // UX redesign: the replay is a recorded, audited trial — it asks first.
+  await page
+    .getByRole('dialog', { name: 'Replay cost scenarios' })
+    .getByRole('button', { name: 'Replay and record' })
+    .click();
   await expect(cs.getByTestId('rs-cs-results')).toContainText('candidate/trees');
   const post = engine.calls.find(
     (c) => c.path === '/runs/41/cost-scenarios' && c.method === 'POST',
@@ -1322,6 +1329,11 @@ test('W4 target editor: catalogue, engine preview, target-only save against the 
   };
   expect(traced.studyJson).toMatch(/"horizonBars":\s*48/);
   await te.getByTestId('rs-te-save-only').click();
+  // UX redesign: saving the target alone changes the saved draft — it asks first.
+  await page
+    .getByRole('dialog', { name: 'Save the target only' })
+    .getByRole('button', { name: 'Save the target', exact: true })
+    .click();
   await expect
     .poll(() => engine.calls.find((c) => c.path === '/studies/7/draft/target')?.body)
     .toMatchObject({
@@ -1529,6 +1541,8 @@ test('W5 run insights: reproduce with one idempotency key, first divergence, sig
   const insights = page.getByTestId('rs-run-insights');
   await insights.getByTestId('rs-insight-reproduce').click();
   await insights.getByTestId('rs-reproduce').click();
+  // UX redesign: reproducing queues a worker run — it asks first.
+  await page.getByRole('dialog', { name: 'Reproduce this run' }).getByRole('button', { name: 'Reproduce this run' }).click();
   await expect(insights.getByTestId('rs-first-divergence')).toContainText('predictions');
   const repro = engine.calls.filter((c) => c.path === '/runs/41/reproduce');
   expect((repro[0]?.body as { idempotencyKey: string }).idempotencyKey).toBeTruthy();
@@ -1865,6 +1879,8 @@ test('W8 sharing: the owner shares with rights and revokes through a reason; a p
   await form.getByTestId('rs-share-cand-2').locator('input').check();
   await form.getByTestId('rs-share-right-Source').check();
   await form.getByTestId('rs-share-submit').click();
+  // UX redesign: a share (or a re-share that narrows rights) asks first.
+  await page.getByRole('dialog').getByRole('button', { name: 'Share', exact: true }).click();
   await expect(page.getByTestId('rs-share-15')).toBeVisible();
   expect(
     engine.calls.find((c) => c.path === '/studies/7/shares' && c.method === 'POST')?.body,
@@ -3579,6 +3595,12 @@ test.describe('review fixes (engine contracts)', () => {
     const insights = page.getByTestId('rs-run-insights');
     await insights.getByTestId('rs-insight-reproduce').click();
     await insights.getByTestId('rs-reproduce').click();
+    await page
+      .getByRole('dialog', { name: 'Reproduce this run' })
+      .getByRole('button', { name: 'Reproduce this run' })
+      .click();
+  // UX redesign: reproducing queues a worker run — it asks first.
+  await page.getByRole('dialog', { name: 'Reproduce this run' }).getByRole('button', { name: 'Reproduce this run' }).click();
     // Queued, no report yet: a pending card and the live note — never "not reproduced yet".
     await expect(insights.getByTestId('rs-reproduction-queued')).toContainText('#77');
     await expect(insights.getByTestId('rs-reproduction-watch')).toContainText('Live');
@@ -3888,6 +3910,15 @@ test.describe('review fixes (engine contracts)', () => {
     await cs.getByTestId('rs-cs-adhoc-id').fill('wide');
     await cs.getByTestId('rs-cs-adhoc-spread').fill('3');
     await cs.getByTestId('rs-cs-replay').click();
+    await page
+      .getByRole('dialog', { name: 'Replay cost scenarios' })
+      .getByRole('button', { name: 'Replay and record' })
+      .click();
+  // UX redesign: the replay is a recorded, audited trial — it asks first.
+  await page
+    .getByRole('dialog', { name: 'Replay cost scenarios' })
+    .getByRole('button', { name: 'Replay and record' })
+    .click();
     const results = cs.getByTestId('rs-cs-results');
     await expect(results).toContainText('0 of 12');
     const why = cs.getByTestId('rs-cs-why-candidate/trees');
@@ -4091,6 +4122,10 @@ test.describe('review fixes (engine contracts)', () => {
     const mf = page.getByTestId('rs-mined-features');
     await mf.getByTestId('rs-mf-load').click();
     await mf.getByTestId('rs-mf-copy-732').click();
+    await page
+      .getByRole('dialog', { name: 'Copy mined feature #732 into this study' })
+      .getByRole('button', { name: 'Copy into the saved draft' })
+      .click();
     const result = mf.getByTestId('rs-mf-result');
     await expect(result).toContainText('3 insertion(s) in 3 step(s)');
     await expect(result).toContainText(
@@ -4113,6 +4148,10 @@ test.describe('review fixes (engine contracts)', () => {
     // The tab was left, so the panel is new: the catalogue is read again.
     await mf.getByTestId('rs-mf-load').click();
     await mf.getByTestId('rs-mf-copy-732').click();
+    await page
+      .getByRole('dialog', { name: 'Copy mined feature #732 into this study' })
+      .getByRole('button', { name: 'Copy into the saved draft' })
+      .click();
     const refusal = mf.getByTestId('rs-mf-refusal');
     await expect(refusal).toContainText('already declared');
     await expect(refusal).toContainText('Nothing was changed.');
@@ -4591,7 +4630,14 @@ test.describe('re-review fixes', () => {
       timeout: 10_000,
     });
     await page.getByRole('button', { name: 'Evaluate on the holdout…' }).click();
-    await expect(page.getByRole('group', { name: 'Confirm spending the holdout' })).toBeVisible();
+    // UX redesign: the irreversible spend is a dialog that needs the typed word SPEND (focus on Cancel, nothing sent yet).
+    const spend = page.getByRole('dialog', { name: 'Spend the holdout?' });
+    await expect(spend).toBeVisible();
+    await expect(spend.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    const confirmSpend = spend.getByRole('button', { name: /Spend holdout and evaluate/ });
+    await expect(confirmSpend).toBeDisabled();
+    await spend.getByTestId('typed-confirm').fill('SPEND');
+    await expect(confirmSpend).toBeEnabled();
   });
 
   test('B2: unreadable reservations never offer the irreversible action', async ({ page }) => {

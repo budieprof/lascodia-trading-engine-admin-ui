@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
@@ -113,7 +113,14 @@ import { StudioUtcPipe } from '../studio-pipes';
       @if (view().data; as d) {
         @if (d.inspectionId) {
           <p class="small muted">
-            Stored as inspection #{{ d.inspectionId }} (read it back under Past inspections).
+            Stored as
+            <button
+              type="button"
+              class="link"
+              data-testid="rs-fd-open-inspection"
+              (click)="openInspection.emit(d.inspectionId)"
+            >inspection #{{ d.inspectionId }}</button>
+            (opens it under Past inspections).
           </p>
         }
         @if (d.diagnostics.length) {
@@ -446,6 +453,8 @@ export class FeatureDiagnosticsComponent {
   readonly draftVersion = input<number | null>(null);
   /** A stored answer to show read-only (the inspections read-back); no run controls then. */
   readonly stored = input<FeatureDiagnostics | null>(null);
+  /** "Stored as inspection #N" opens that inspection under Past inspections. */
+  readonly openInspection = output<number>();
   /** What is shown: the stored answer, else this component's own run. */
   readonly view = computed<PanelState<FeatureDiagnostics>>(() => {
     const st = this.stored();

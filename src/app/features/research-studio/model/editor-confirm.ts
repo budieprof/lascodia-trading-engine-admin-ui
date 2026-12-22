@@ -18,6 +18,168 @@ export interface ConfirmCopy {
    * confirm stays disabled while it loads, when it is full and when it could not be read.
    */
   notebookQuota?: boolean;
+  /**
+   * Console UX redesign (kit §10): an irreversible or live-affecting action also needs this word typed (`app-typed-confirm`);
+   * confirm stays disabled until it matches, and no error shows before anything is typed.
+   */
+  word?: string;
+  /** An audit reason the engine records with the action (sent only when the action sends one). */
+  reason?: { label: string; required: boolean };
+  /** A sentence the person ticks to acknowledge (e.g. live sessions will read this release). */
+  ack?: string;
+  /** A test id on the consequences list (kept from the inline confirmations this replaces). */
+  testId?: string;
+}
+
+/** Discarding the edits this browser kept: they are deleted from this browser for good. */
+export function discardRecoveryConfirm(savedAtText: string): ConfirmCopy {
+  return {
+    title: 'Discard the recovered edits?',
+    message: `Deletes the unsaved edits this browser kept from ${savedAtText}.`,
+    details: [
+      'Only this browser’s copy is deleted; the saved draft and every revision stay as they are.',
+      'Cannot be undone. “Compare” first keeps them as a copy under History instead.',
+    ],
+    confirmLabel: 'Discard the edits',
+    variant: 'destructive',
+  };
+}
+
+/** Replacing the document and program with the worked example (an undoable, unsaved draft edit). */
+export function resetTemplateConfirm(): ConfirmCopy {
+  return {
+    title: 'Reset to the worked example?',
+    message: 'Replaces the study document AND the feature program in the editor with the worked example.',
+    details: [
+      'Your current document and program are replaced in the editor (not yet saved).',
+      'Undo (⌘Z / Ctrl+Z) brings them back; the saved draft and revisions are untouched until you save.',
+    ],
+    confirmLabel: 'Replace with the example',
+    variant: 'destructive',
+  };
+}
+
+/** Loading a frozen revision into the editor (an undoable, unsaved draft edit). */
+export function loadRevisionConfirm(revisionNumber: number, dirty: boolean): ConfirmCopy {
+  return {
+    title: `Load revision ${revisionNumber} into the draft?`,
+    message: `Replaces the document and the feature program in the editor with revision ${revisionNumber}.`,
+    details: [
+      dirty
+        ? 'Your unsaved edits are replaced too (undo brings them back).'
+        : 'The editor’s current content is replaced (undo brings it back).',
+      'Nothing is saved until you press Save; revision ' +
+        revisionNumber +
+        ' itself never changes.',
+    ],
+    confirmLabel: `Load revision ${revisionNumber}`,
+    variant: 'primary',
+  };
+}
+
+/** Dropping a kept copy (this browser only, permanent). */
+export function dropCopyConfirm(note: string): ConfirmCopy {
+  return {
+    title: 'Drop this kept copy?',
+    message: `Deletes the copy “${note}” from this browser.`,
+    details: ['The saved draft and every revision stay as they are.', 'Cannot be undone.'],
+    confirmLabel: 'Drop the copy',
+    variant: 'destructive',
+  };
+}
+
+/** Spending the study family's holdout: irreversible for every study of the family. */
+export function spendHoldoutConfirm(
+  candidate: string,
+  window: { symbol: string; timeframe: string; from: string; to: string },
+  runId: number,
+): ConfirmCopy {
+  return {
+    title: 'Spend the holdout?',
+    message: `Evaluates ${candidate} (from development run #${runId}) once on ${window.symbol} ${window.timeframe} ${window.from} → ${window.to}.`,
+    details: [
+      'What changes: the holdout window is reserved for good for this study AND every study of its family (forks included), even if the evaluation fails or disappoints.',
+      'What changes: a final evaluation run is queued (it fits the candidate and its control on the windows before the holdout).',
+      'What does not change: the development runs, trials, releases and bindings.',
+      'Cannot be undone. A new confirmatory claim needs a genuinely unused window (a later revision with a new holdout).',
+    ],
+    confirmLabel: `Spend holdout and evaluate ${candidate}`,
+    variant: 'destructive',
+    word: 'SPEND',
+  };
+}
+
+/** A release transition or rollback (`POST releases/{id}/transition` / `…/rollback`), in the words the tab used. */
+export function releaseActionConfirm(
+  r: { id: number; pineUsage: string; predecessorReleaseId: number | null },
+  action: 'Shadow' | 'Paper' | 'Released' | 'Withdrawn' | 'Rollback',
+): ConfirmCopy {
+  switch (action) {
+    case 'Shadow':
+      return {
+        title: `Start shadow for #${r.id}?`,
+        message: `#${r.id} scores every newly closed bar from now on and records its decisions (realised labels fill in once the horizon has passed).`,
+        details: [
+          'It places no orders, and no paper or live session reads it.',
+          'This scoring is the evidence the move to Paper is gated on.',
+          'Withdraw it to stop.',
+        ],
+        confirmLabel: `Start shadow for #${r.id}`,
+        variant: 'primary',
+        reason: { label: 'Reason (optional)', required: false },
+        testId: 'rs-confirm-shadow',
+      };
+    case 'Paper':
+      return {
+        title: `Move #${r.id} to paper?`,
+        message: `Paper sessions of every strategy calling ${r.pineUsage} read #${r.id}.`,
+        details: [
+          'Live sessions still read only a Released bundle.',
+          'The engine refuses it until enough shadow decisions and coverage are recorded.',
+        ],
+        confirmLabel: `Move #${r.id} to paper`,
+        variant: 'primary',
+        reason: { label: 'Reason (optional)', required: false },
+      };
+    case 'Released':
+      return {
+        title: `Release #${r.id}?`,
+        message: `#${r.id} becomes the bundle that paper AND live sessions of every strategy calling ${r.pineUsage} read.`,
+        details: [
+          'Any release of this trial already Released is superseded (and becomes the rollback target).',
+          'The strategy itself still needs its own approval and activation — a release never activates a strategy.',
+          'Undo: Roll back restores the predecessor.',
+        ],
+        confirmLabel: `Release #${r.id}`,
+        variant: 'primary',
+        ack: 'I understand live sessions of strategies calling this alias will read this release.',
+        reason: { label: 'Reason (recorded in the release history)', required: true },
+      };
+    case 'Withdrawn':
+      return {
+        title: `Withdraw #${r.id}?`,
+        message: `Withdrawing #${r.id} ends it for good: no session reads it afterwards and it records no more scores.`,
+        details: [
+          'Cannot be undone: a withdrawn release never comes back (build a new release from the trial instead).',
+          'The trial, its run and the study are not changed.',
+        ],
+        confirmLabel: `Withdraw #${r.id}`,
+        variant: 'destructive',
+        word: 'WITHDRAW',
+        reason: { label: 'Reason (required, recorded in the release history)', required: true },
+      };
+    case 'Rollback':
+      return {
+        title: `Roll back #${r.id}?`,
+        message: r.predecessorReleaseId
+          ? `Rolling back #${r.id} restores its predecessor (#${r.predecessorReleaseId}).`
+          : `Rolling back #${r.id}: it has no predecessor, so the trial is left with no released bundle and required bindings abstain.`,
+        details: ['Sessions read the restored bundle from their next decision.'],
+        confirmLabel: `Roll back #${r.id}`,
+        variant: 'destructive',
+        reason: { label: 'Reason (required)', required: true },
+      };
+  }
 }
 
 export function notebookConfirm(

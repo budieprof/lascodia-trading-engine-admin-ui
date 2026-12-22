@@ -57,7 +57,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
       }
 
       <h4>Asserted source</h4>
-      <p class="note">
+      <p class="hint">
         Optional: the run refuses to start (<code>dataset.identityMismatch</code>) if the loaded
         data is not what you assert here.
       </p>
@@ -103,10 +103,11 @@ import { TIMEFRAMES } from '../../model/study-schema';
           </select>
         </label>
         <label class="field">
-          <span>Settlement currency</span>
+          <span>Settlement currency (ISO code)</span>
           <input
             class="input num"
             maxlength="3"
+            placeholder="not asserted (e.g. USD)"
             [value]="src().settlementCurrency ?? ''"
             [readOnly]="locked()"
             (change)="
@@ -115,10 +116,11 @@ import { TIMEFRAMES } from '../../model/study-schema';
           />
         </label>
         <label class="field">
-          <span>Calendar</span>
+          <span>Calendar (trading-session calendar)</span>
           <input
             class="input"
             maxlength="40"
+            placeholder="not asserted"
             [value]="src().calendar ?? ''"
             [readOnly]="locked()"
             (change)="setSource('calendar', $any($event.target).value.trim())"
@@ -136,7 +138,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
       <h4>
         Context series <span class="muted small">({{ ctx().length }}/{{ maxContext }})</span>
       </h4>
-      <p class="note">
+      <p class="hint">
         A feature program may call <code>request.security</code> only on a series declared here
         (literal symbol and timeframe, lookahead off, never below the study's
         {{ studyTimeframe() }}). A decision whose context is older than its age cap is excluded
@@ -309,7 +311,7 @@ import { TIMEFRAMES } from '../../model/study-schema';
       <h4>
         Side inputs <span class="muted small">({{ side().length }}/{{ maxSide }})</span>
       </h4>
-      <p class="note">
+      <p class="hint">
         Each side input becomes a feature column named by its id, joined point in time: the last
         fact available at or before the decision, older than its age cap → na (never filled
         forward). Economic inputs read the FIRST print.

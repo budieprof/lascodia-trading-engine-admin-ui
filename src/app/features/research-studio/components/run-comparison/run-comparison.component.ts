@@ -34,7 +34,7 @@ import { StudioUtcPipe } from '../studio-pipes';
       </header>
       <p class="muted small">
         {{ stageLabel() }} · baseline completed
-        {{ baseline().completedAtUtc | rsUtc: 'd MMM, HH:mm' }}.
+        {{ baseline().completedAtUtc | rsUtc: 'd MMM y, HH:mm' }}.
         @if (running()) {
           The baseline stays here while the new run executes; its candidates appear as they finish.
         }
@@ -42,6 +42,8 @@ import { StudioUtcPipe } from '../studio-pipes';
           Pinned baseline.
         }
       </p>
+      <!-- Never wider than its card: the table scrolls inside its own region (it had no wrapper). -->
+      <div class="wrap" tabindex="0" role="region" aria-label="Baseline and new run candidates table">
       <table class="tbl">
         <caption class="sr-only">
           Candidates of both runs, paired by key
@@ -49,11 +51,11 @@ import { StudioUtcPipe } from '../studio-pipes';
         <thead>
           <tr>
             <th scope="col">Candidate</th>
-            <th scope="col">Brier (baseline → new)</th>
-            <th scope="col">Δ</th>
-            <th scope="col">Skill (baseline → new)</th>
-            <th scope="col">Δ</th>
-            <th scope="col">AUC Δ</th>
+            <th scope="col" class="num">Brier, 0–1 (baseline → new)</th>
+            <th scope="col" class="num">Δ Brier (lower is better)</th>
+            <th scope="col" class="num">Skill, % vs baseline (baseline → new)</th>
+            <th scope="col" class="num">Δ skill (pp)</th>
+            <th scope="col" class="num">Δ AUC</th>
             <th scope="col"><span class="sr-only">Actions</span></th>
           </tr>
         </thead>
@@ -66,23 +68,23 @@ import { StudioUtcPipe } from '../studio-pipes';
                   <span class="tag">same fit</span>
                 }
               </th>
-              <td>
+              <td class="num">
                 {{ fmt(d.baseline?.pooledBrier ?? null, 5) }} →
                 {{ d.current ? fmt(d.current.pooledBrier, 5) : running() ? 'pending…' : 'not run' }}
               </td>
-              <td [class]="tone(d.brierDelta, true)">{{ signed(d.brierDelta, 5) }}</td>
-              <td>
+              <td class="num" [class]="tone(d.brierDelta, true)">{{ signed(d.brierDelta, 5) }}</td>
+              <td class="num">
                 {{ pct(d.baseline?.pooledBrierSkill ?? null, 2) }} →
                 {{ d.current ? pct(d.current.pooledBrierSkill, 2) : '…' }}
               </td>
-              <td [class]="tone(d.skillDelta, false)">
+              <td class="num" [class]="tone(d.skillDelta, false)">
                 {{
                   d.skillDelta === null
                     ? '—'
                     : (d.skillDelta * 100 > 0 ? '+' : '') + (d.skillDelta * 100).toFixed(2) + ' pp'
                 }}
               </td>
-              <td>{{ signed(d.aucDelta, 3) }}</td>
+              <td class="num">{{ signed(d.aucDelta, 3) }}</td>
               <td>
                 @if (d.baseline && d.current) {
                   <button
@@ -104,6 +106,7 @@ import { StudioUtcPipe } from '../studio-pipes';
           }
         </tbody>
       </table>
+      </div>
       <p class="muted small">
         Δ = new − baseline; for Brier, negative is better. Differences across revisions may also
         reflect changed data or folds — use the paired comparison for a verdict on common rows.
@@ -121,6 +124,23 @@ import { StudioUtcPipe } from '../studio-pipes';
   `,
   styles: [
     `
+      :host {
+        display: block;
+        min-width: 0;
+      }
+      .wrap {
+        overflow-x: auto;
+        max-width: 100%;
+        contain: inline-size;
+      }
+      .wrap:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: 2px;
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
       .cmp {
         border: 1px dashed var(--accent, #0071e3);
         border-radius: 10px;

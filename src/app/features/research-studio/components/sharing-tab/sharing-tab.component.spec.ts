@@ -242,7 +242,68 @@ describe('SharingTabComponent (W8 sharing, visibility and experiments)', () => {
     await render();
   }
 
+  async function clickDialog(label: string): Promise<void> {
+    const btn = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
+      (b) => b.textContent?.trim() === label,
+    );
+    expect(btn, `dialog button ${label}`).toBeTruthy();
+    btn!.click();
+    await render();
+  }
+
   afterEach(() => http.verify());
+
+  it('Private is a neutral chip (never the error tone); an archived study offers no visibility change', async () => {
+    setup(study({}, { isArchived: true }), false, 'studio.read', 'studio.share');
+    await ownerReady();
+    const chip = q('rs-visibility-badge')!.querySelector('.chip')!;
+    expect(chip.textContent).toContain('Private');
+    expect(chip.className).toContain('neutral');
+    expect(chip.className).not.toContain('bad');
+    expect(q('rs-visibility-change')).toBeNull();
+    expect(q('rs-visibility-archived')).not.toBeNull();
+  });
+
+  it('a revision share links to History, a run share to Runs & results', async () => {
+    setup(study({}), false, 'studio.read', 'studio.share');
+    await ownerReady([
+      { ...SHARE, id: 21, scope: 'Revision', subjectId: 902 },
+      { ...SHARE, id: 22, scope: 'Run', subjectId: 41 },
+    ]);
+    expect(q('rs-share-subject-21')!.textContent).toContain('1');
+    expect(q('rs-share-subject-21')!.getAttribute('href')).toContain('tab=history');
+    expect(q('rs-share-subject-22')!.getAttribute('href')).toContain('run=41');
+  });
+
+  it('proposing asks first: nothing is recorded until the confirmation', async () => {
+    setup(
+      study({}),
+      false,
+      'studio.read',
+      'studio.share',
+      'studio.edit',
+      'studio.run',
+      'studio.propose',
+    );
+    await ownerReady([], []);
+    (q('rs-propose-open') as HTMLButtonElement).click();
+    await render();
+    type('rs-propose-reason', 'Try a longer horizon');
+    await render();
+    (q('rs-propose-submit') as HTMLButtonElement).click();
+    await render();
+    http.expectNone(`${BASE}/studies/7/proposals`);
+    expect(q('rs-propose-confirm')).not.toBeNull();
+    await clickDialog('Propose');
+    const post = http.expectOne(
+      (r) => r.method === 'POST' && r.url === `${BASE}/studies/7/proposals`,
+    );
+    expect(post.request.body).toMatchObject({ reason: 'Try a longer horizon', trialBudget: 4 });
+    post.flush(ok(5, 'Proposal #5 recorded.'));
+    await render();
+    answer('/studies/7/proposals', ok([]));
+    await render();
+  });
 
   it('the owner sees visibility, the shares (loading first) and the form; forbidden rights are disabled with the policy reason', async () => {
     setup(study({}), false, 'studio.read', 'studio.share', 'studio.edit', 'studio.run');
@@ -268,6 +329,9 @@ describe('SharingTabComponent (W8 sharing, visibility and experiments)', () => {
     await render();
     (q('rs-share-submit') as HTMLButtonElement).click();
     await render();
+    // Kit §10: nothing is sent until the share is confirmed.
+    expect(pending('/studies/7/shares').filter((r) => r.request.method === 'POST')).toHaveLength(0);
+    await clickDialog('Share');
     const post = http.expectOne((r) => r.method === 'POST' && r.url === `${BASE}/studies/7/shares`);
     expect(post.request.body).toEqual({
       scope: 'Study',

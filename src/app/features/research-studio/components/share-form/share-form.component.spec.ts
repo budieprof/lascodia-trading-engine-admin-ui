@@ -126,6 +126,15 @@ describe('ShareFormComponent — engine share candidates and grantable rights (W
     await settle();
     fixture.detectChanges();
   };
+  /** Kit §10: the share is confirmed in a dialog before anything is sent. */
+  const confirmShare = async (label = 'Share') => {
+    const btn = Array.from(el.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
+      (b) => b.textContent?.trim() === label,
+    );
+    expect(btn, `confirm button ${label}`).toBeTruthy();
+    btn!.click();
+    await render();
+  };
   const candidatesReq = () =>
     http.expectOne((r) => r.url.startsWith(`${STUDIO}/studies/7/share-candidates`));
 
@@ -221,6 +230,10 @@ describe('ShareFormComponent — engine share candidates and grantable rights (W
     await render();
     (q('rs-share-form') as HTMLFormElement).dispatchEvent(new Event('submit'));
     await render();
+    // Nothing is sent before the confirmation.
+    http.expectNone(`${STUDIO}/studies/7/shares`);
+    expect(q('rs-share-confirm')!.textContent).toContain('Predictions');
+    await confirmShare();
     const post = http.expectOne(`${STUDIO}/studies/7/shares`);
     expect(post.request.body).toMatchObject({
       scope: 'Study',
@@ -245,6 +258,7 @@ describe('ShareFormComponent — engine share candidates and grantable rights (W
     await render();
     (q('rs-share-form') as HTMLFormElement).dispatchEvent(new Event('submit'));
     await render();
+    await confirmShare();
     http.expectOne(`${STUDIO}/studies/7/shares`).flush({
       status: false,
       data: null,
@@ -254,5 +268,26 @@ describe('ShareFormComponent — engine share candidates and grantable rights (W
     await render();
     expect(q('rs-share-error')!.textContent).toContain('A dataset rule forbids this right.');
     expect(shared).toEqual([]);
+  });
+
+  it('a re-share shows the rights it removes and adds before it changes the share', async () => {
+    setup();
+    candidatesReq().flush(ok(CANDIDATES));
+    await render();
+    (q('rs-share-cand-3')!.querySelector('input') as HTMLInputElement).click();
+    await render();
+    q<HTMLInputElement>('rs-share-right-Source')!.click();
+    q<HTMLInputElement>('rs-share-right-Predictions')!.click();
+    await render();
+    (q('rs-share-form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await render();
+    expect(q('rs-share-diff-removes')!.textContent).toContain('Source');
+    expect(q('rs-share-diff-adds')!.textContent).toContain('Predictions');
+    http.expectNone(`${STUDIO}/studies/7/shares`);
+    await confirmShare('Change share');
+    http.expectOne(`${STUDIO}/studies/7/shares`).flush(ok(16, 'Changed'));
+    await render();
+    expect(shared).toEqual([16]);
+    candidatesReq().flush(ok(CANDIDATES));
   });
 });

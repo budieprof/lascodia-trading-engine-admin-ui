@@ -56,7 +56,8 @@ const PAGE_SIZE = 10;
   template: `
     <section class="panel" aria-labelledby="rs-ins-title" data-testid="rs-inspections">
       <header class="panel__head">
-        <h3 id="rs-ins-title">Past diagnostics and previews</h3>
+        <!-- The heading says what its Feature studio button says (brief §10). -->
+        <h3 id="rs-ins-title">Past inspections</h3>
         <span class="row">
           <label class="field"
             ><span>Kind</span>
@@ -76,9 +77,9 @@ const PAGE_SIZE = 10;
           </button>
         </span>
       </header>
-      <p class="small muted">
-        Stored by the engine for a limited time, verified by SHA-256 on every read. Development data
-        only.
+      <p class="hint">
+        Past feature diagnostics and target previews, stored by the engine for a limited time and
+        verified by SHA-256 on every read. Development data only.
       </p>
       <app-rs-panel-state
         [state]="list()"
@@ -88,7 +89,7 @@ const PAGE_SIZE = 10;
       />
       @if (list().data; as page) {
         @if (page.data.length) {
-          <div class="tbl-wrap">
+          <div class="tbl-wrap" tabindex="0" role="region" aria-label="Stored inspections table">
             <table class="tbl" data-testid="rs-ins-table">
               <caption>
                 {{
@@ -102,10 +103,10 @@ const PAGE_SIZE = 10;
                   <th scope="col">Summary</th>
                   <th scope="col">Symbol</th>
                   <th scope="col">Draft</th>
-                  <th scope="col">Rows</th>
-                  <th scope="col">Server ms</th>
+                  <th scope="col" class="num">Rows</th>
+                  <th scope="col" class="num">Server time (ms)</th>
                   <th scope="col">By</th>
-                  <th scope="col">Expires</th>
+                  <th scope="col">Expires (UTC)</th>
                 </tr>
               </thead>
               <tbody>
@@ -126,8 +127,8 @@ const PAGE_SIZE = 10;
                     <td>{{ r.summary }}</td>
                     <td>{{ r.symbol }}</td>
                     <td>{{ r.draftVersion === null ? '—' : 'v' + r.draftVersion }}</td>
-                    <td>{{ r.rowCount }}</td>
-                    <td>{{ r.serverMilliseconds | number: '1.0-0' }}</td>
+                    <td class="num">{{ r.rowCount }}</td>
+                    <td class="num">{{ r.serverMilliseconds | number: '1.0-0' }}</td>
                     <td>{{ r.createdBy }}</td>
                     <td>{{ r.expiresAtUtc | rsUtc: 'd MMM y' }}</td>
                   </tr>
@@ -190,6 +191,8 @@ const PAGE_SIZE = 10;
 export class InspectionsPanelComponent {
   private readonly api = inject(StudioDataApiService);
   readonly studyId = input(0);
+  /** An inspection to open on arrival ("stored as inspection #N" elsewhere in Feature studio). */
+  readonly focusId = input<number | null>(null);
 
   readonly kind = signal<InspectionKind | null>(null);
   readonly pageNo = signal(1);
@@ -216,6 +219,16 @@ export class InspectionsPanelComponent {
     effect(() => {
       this.studyId();
       untracked(() => this.load());
+    });
+    // A link from a diagnosis or a preview opens that stored inspection (its read is independent of the page).
+    effect(() => {
+      const id = this.focusId();
+      if (id === null) return;
+      untracked(() => {
+        if (this.openId() === id) return;
+        this.openId.set(id);
+        this.reopen();
+      });
     });
     inject(DestroyRef).onDestroy(() => {
       this.listSub?.unsubscribe();

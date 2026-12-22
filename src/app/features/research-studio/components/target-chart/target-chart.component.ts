@@ -52,6 +52,9 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
         aria-hidden="true"
       ></div>
     </div>
+    <!-- The page projects the bar inspector here, right under the chart it inspects (it used to open below the
+         bars table, ~1,300 px away). -->
+    <ng-content select="[rsAfterChart]" />
     <p [id]="helpId" class="help">
       Click a bar, or focus the chart and use ← → (one bar), Page Up / Page Down (20 bars), Home /
       End, to inspect it. Click a feature line to open its definition. Outcome markers:
@@ -66,7 +69,9 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
         Bars as a table ({{ rows().length }} of {{ preview().times.length
         }}{{ rows().length < preview().times.length ? ', sampled' : '' }})
       </summary>
-      <div class="scroll" tabindex="0" role="region" aria-label="Preview bars table">
+      <!-- Kit §6 "no clipped data": the table scrolls inside its own labelled region and never widens the page
+           (contain: inline-size keeps its width out of the grid column's min-content — 135 px of page overflow before). -->
+      <div class="scroll rk-table-wrap" tabindex="0" role="region" aria-label="Preview bars table">
         <table class="tbl">
           <caption class="sr-only">
             Preview bars: prices, target outcome and features
@@ -74,14 +79,14 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
           <thead>
             <tr>
               <th scope="col">Bar (UTC open)</th>
-              <th scope="col">Open</th>
-              <th scope="col">High</th>
-              <th scope="col">Low</th>
-              <th scope="col">Close</th>
+              <th scope="col" class="num">Open (price)</th>
+              <th scope="col" class="num">High (price)</th>
+              <th scope="col" class="num">Low (price)</th>
+              <th scope="col" class="num">Close (price)</th>
               <th scope="col">Outcome</th>
-              <th scope="col">Net R</th>
+              <th scope="col" class="num">Net R (R)</th>
               @for (f of features(); track f) {
-                <th scope="col">{{ f }}</th>
+                <th scope="col" class="num">{{ f }}</th>
               }
               <th scope="col"><span class="sr-only">Inspect</span></th>
             </tr>
@@ -90,14 +95,14 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
             @for (i of rows(); track i) {
               <tr [class.sel]="i === selected()">
                 <th scope="row">{{ preview().times[i] | rsUtc: 'd MMM y, HH:mm' }}</th>
-                <td>{{ fmt(preview().open[i], 5) }}</td>
-                <td>{{ fmt(preview().high[i], 5) }}</td>
-                <td>{{ fmt(preview().low[i], 5) }}</td>
-                <td>{{ fmt(preview().close[i], 5) }}</td>
+                <td class="num">{{ fmt(preview().open[i], 5) }}</td>
+                <td class="num">{{ fmt(preview().high[i], 5) }}</td>
+                <td class="num">{{ fmt(preview().low[i], 5) }}</td>
+                <td class="num">{{ fmt(preview().close[i], 5) }}</td>
                 <td>{{ preview().outcomes[i] ?? '—' }}</td>
-                <td>{{ preview().netR[i] | rsR }}</td>
+                <td class="num">{{ preview().netR[i] | rsR }}</td>
                 @for (f of features(); track f) {
-                  <td>{{ fmt(preview().features[f]?.[i] ?? null, 5) }}</td>
+                  <td class="num">{{ fmt(preview().features[f]?.[i] ?? null, 5) }}</td>
                 }
                 <td>
                   <button
@@ -120,6 +125,12 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
     `
       :host {
         display: block;
+        min-width: 0;
+        max-width: 100%;
+      }
+      .tab {
+        min-width: 0;
+        max-width: 100%;
       }
       .chart {
         position: relative;
@@ -144,7 +155,24 @@ import { StudioRPipe, StudioUtcPipe } from '../studio-pipes';
       }
       .scroll {
         max-height: 320px;
+        max-width: 100%;
         overflow: auto;
+        contain: inline-size;
+        border: 1px solid var(--rk-hairline, var(--border));
+        border-radius: 8px;
+      }
+      .scroll:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: 2px;
+      }
+      .tbl thead th {
+        position: sticky;
+        top: 0;
+        background: var(--rk-surface-sunken, var(--bg-secondary));
+        word-break: keep-all;
+      }
+      .tbl .num {
+        text-align: right;
       }
       .tbl {
         width: 100%;
@@ -204,13 +232,32 @@ export class TargetChartComponent {
   readonly theme = computed(() =>
     this.themeService.theme() === 'dark' ? 'lascodia-dark' : 'lascodia-light',
   );
-  readonly options = computed(() =>
-    targetChartOptions(this.preview(), {
+  /**
+   * The builder's legend scrolled and cut its last entry ("Outcome: Prof…", page 1/3): a plain legend wraps onto as
+   * many lines as it needs, and the price grid starts below it (two legend lines reserved).
+   */
+  readonly options = computed(() => {
+    const o = targetChartOptions(this.preview(), {
       features: this.features(),
       selected: this.selected(),
       inspection: this.inspection(),
-    }),
-  );
+    }) as unknown as Record<string, unknown>;
+    const grids = Array.isArray(o['grid']) ? (o['grid'] as Record<string, unknown>[]) : null;
+    return {
+      ...o,
+      legend: {
+        ...((o['legend'] as Record<string, unknown> | undefined) ?? {}),
+        type: 'plain',
+        left: 8,
+        right: 8,
+        top: 0,
+        itemGap: 10,
+      },
+      ...(grids
+        ? { grid: grids.map((g, i) => (i === 0 ? { ...g, top: 58 } : g)) }
+        : {}),
+    } as unknown as ReturnType<typeof targetChartOptions>;
+  });
   readonly rows = computed(() =>
     sampleIndexes(
       this.preview().times.length,

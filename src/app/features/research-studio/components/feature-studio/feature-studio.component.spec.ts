@@ -3,7 +3,7 @@ import { ɵresolveComponentResources as resolveComponentResources } from '@angul
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
@@ -95,16 +95,24 @@ describe('FeatureStudioComponent (W4 shell)', () => {
     // Hidden, not destroyed: the target editor is still in the DOM with its state.
     expect(q('rs-target-editor')).not.toBeNull();
 
+    // Diagnostics run on demand: showing the section asks the engine for nothing.
+    http.expectNone((r) => r.url.includes('/feature-diagnostics'));
     q('rs-fs-mined')!.click();
     await render();
     expect(visible('rs-mined-features')).toBe(true);
+    // Mined features load on their first visit, filtered on the study's market (no "List" click needed).
+    const mined = http.expectOne((r) => r.url.includes('/mined-features'));
+    expect(mined.request.params.get('symbol') ?? mined.request.urlWithParams).toContain('EURUSD');
+    mined.flush(ok([]));
     q('rs-fs-metadata')!.click();
     await render();
     expect(visible('rs-feature-metadata')).toBe(true);
-    // Switching sections asks the engine for nothing (diagnostics and mined lists run on demand).
-    http.expectNone(
-      (r) => r.url.includes('/feature-diagnostics') || r.url.includes('/mined-features'),
-    );
+    // A second visit does not read again.
+    q('rs-fs-mined')!.click();
+    await render();
+    http.expectNone((r) => r.url.includes('/mined-features'));
+    q('rs-fs-metadata')!.click();
+    await render();
     // The stored-inspections panel is created on its first visit and reads the engine then.
     expect(q('rs-inspections')).toBeNull();
     http.expectNone((r) => r.url.includes('/inspections'));
@@ -131,5 +139,60 @@ describe('FeatureStudioComponent (W4 shell)', () => {
       });
     await render();
     expect(q('rs-panel-empty')).not.toBeNull();
+  });
+
+  it('keeps the section in the URL (?section=) and opens it from the URL', async () => {
+    setup();
+    http.expectOne(`${BASE}/target-catalog`).flush(ok({
+        taskTypes: ['binary'],
+        families: [],
+        binaryLearners: [],
+        valueLearners: [],
+        expressionIdentifiers: {},
+        expressionFutureOperators: {},
+        expressionFunctions: {},
+        sideInputKinds: [],
+        sideInputFields: {},
+        financingModes: [],
+        featureTypes: [],
+        notes: [],
+      }));
+    await render();
+    const router = TestBed.inject(Router);
+    q('rs-fs-diagnostics')!.click();
+    await render();
+    await fixture.whenStable();
+    expect(router.url).toContain('section=diagnostics');
+  });
+
+  it('a "stored as inspection #N" link opens Past inspections on that record', async () => {
+    setup();
+    http.expectOne(`${BASE}/target-catalog`).flush(ok({
+        taskTypes: ['binary'],
+        families: [],
+        binaryLearners: [],
+        valueLearners: [],
+        expressionIdentifiers: {},
+        expressionFutureOperators: {},
+        expressionFunctions: {},
+        sideInputKinds: [],
+        sideInputFields: {},
+        financingModes: [],
+        featureTypes: [],
+        notes: [],
+      }));
+    await render();
+    fixture.componentInstance.openInspection(12);
+    await render();
+    expect(q('rs-fs-inspections')!.getAttribute('aria-current')).toBe('true');
+    http.expectOne((r) => r.url.includes('/studies/7/inspections')).flush(
+      ok({
+        pager: { totalItemCount: 0, currentPage: 1, itemCountPerPage: 10, pageNo: 1, pageSize: 10, filter: null },
+        data: [],
+      }),
+    );
+    http.expectOne((r) => r.url.endsWith('/inspections/12')).flush(ok(null));
+    await render();
+    expect(el.textContent).toContain('Past inspections');
   });
 });

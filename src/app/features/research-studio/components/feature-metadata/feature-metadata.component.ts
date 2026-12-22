@@ -28,6 +28,7 @@ import {
   type MetaKey,
 } from '../../model/feature-edits';
 import { fmt, signed } from '../../research-studio.logic';
+import { StudioUtcPipe } from '../studio-pipes';
 import type { ResearchStudyRun } from '../../research-studio.types';
 
 /**
@@ -40,7 +41,7 @@ import type { ResearchStudyRun } from '../../research-studio.types';
   selector: 'app-rs-feature-metadata',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule],
+  imports: [FormsModule, StudioUtcPipe],
   template: `
     <section class="panel" aria-labelledby="rs-fm-title" data-testid="rs-feature-metadata">
       <h3 id="rs-fm-title">Feature metadata</h3>
@@ -249,30 +250,47 @@ import type { ResearchStudyRun } from '../../research-studio.types';
             data-testid="rs-fm-ablation-run"
           >
             @for (r of completed(); track r.id) {
-              <option [ngValue]="r.id">#{{ r.id }} · rev {{ r.revisionNumber }}</option>
+              <option [ngValue]="r.id">
+                #{{ r.id }} · rev {{ r.revisionNumber }} · {{ r.completedAtUtc ?? r.queuedAtUtc | rsUtc: 'd MMM y, HH:mm' : true }}
+              </option>
             }
           </select>
         </label>
       }
       @if (ablationRun(); as run) {
-        <div class="tbl-wrap">
+        <p class="small">
+          Ablation results of run #{{ run.id }} (Brier skill of the base set and of each variant).
+          The paired delta with its interval is in
+          <button
+            type="button"
+            class="link"
+            data-testid="rs-fm-open-run"
+            (click)="openRun.emit({ runId: run.id })"
+          >
+            Runs &amp; results, run #{{ run.id }}</button
+          >.
+        </p>
+        <div
+          class="tbl-wrap"
+          tabindex="0"
+          role="region"
+          [attr.aria-label]="'Ablation results of run ' + run.id + ' table'"
+        >
           <table class="tbl" data-testid="rs-fm-ablation-results">
-            <caption>
+            <caption class="sr-only">
               Ablation results of run #{{
                 run.id
               }}
-              (Brier skill of the base set and of each variant; the paired delta with its interval
-              is in Runs &amp; results)
             </caption>
             <thead>
               <tr>
                 <th scope="col">Dropped</th>
                 <th scope="col">Variant set</th>
                 <th scope="col">Learner</th>
-                <th scope="col">Rows</th>
-                <th scope="col">Base skill</th>
-                <th scope="col">Variant skill</th>
-                <th scope="col">Variant − base</th>
+                <th scope="col" class="num">Rows</th>
+                <th scope="col" class="num">Base skill (fraction)</th>
+                <th scope="col" class="num">Variant skill (fraction)</th>
+                <th scope="col" class="num">Variant − base</th>
               </tr>
             </thead>
             <tbody>
@@ -285,10 +303,10 @@ import type { ResearchStudyRun } from '../../research-studio.types';
                     <code>{{ r.variantSet }}</code>
                   </td>
                   <td>{{ r.learnerId }}</td>
-                  <td>{{ r.rows }}</td>
-                  <td>{{ fmt(r.baseSkill, 4) }}</td>
-                  <td>{{ fmt(r.variantSkill, 4) }}</td>
-                  <td>
+                  <td class="num">{{ r.rows }}</td>
+                  <td class="num">{{ fmt(r.baseSkill, 4) }}</td>
+                  <td class="num">{{ fmt(r.variantSkill, 4) }}</td>
+                  <td class="num">
                     {{
                       r.baseSkill === null || r.variantSkill === null
                         ? '—'
@@ -321,6 +339,8 @@ export class FeatureMetadataComponent {
   readonly featureOutputs = input<readonly string[]>([]);
   readonly runs = input<readonly ResearchStudyRun[]>([]);
   readonly edit = output<VisualEdit>();
+  /** A run named here opens in Runs & results (the page owns the tab switch). */
+  readonly openRun = output<{ runId: number; trialId?: number | null }>();
 
   readonly types = FEATURE_TYPES;
   readonly onViolation = ON_VIOLATION;
