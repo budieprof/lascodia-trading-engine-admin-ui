@@ -48,7 +48,7 @@ async function asAliceOnAdmin(page: Page, who: { current: SessionIdentity }) {
     },
   });
   await mockPi(page);
-  await page.goto(ADMIN);
+  await page.goto(ADMIN, { waitUntil: 'commit' });
   await settled(page);
   await expect(page.getByTestId('ri-admin-state')).toBeVisible();
   await expect(page.getByRole('banner')).toContainText('Alice');
@@ -59,14 +59,13 @@ async function asAliceOnAdmin(page: Page, who: { current: SessionIdentity }) {
 test('sign out as Alice, sign in as Bob in the same tab: nothing of Alice’s session survives', async ({
   page,
 }) => {
-  test.setTimeout(90_000); // sign-in, sign-out and a forced reload
   const who = { current: ALICE };
   await asAliceOnAdmin(page, who);
   await page.getByRole('button', { name: 'Sign out' }).click();
   // the sign-out is a full navigation (BFF: to the engine's end-session page; here the mock answers "/")
   await expect.poll(() => marked(page).catch(() => false)).toBe(false);
   who.current = BOB; // Bob signs in (Keycloak brings him back with a fresh page load)
-  await page.goto(ADMIN);
+  await page.goto(ADMIN, { waitUntil: 'commit' });
   await settled(page);
   await expect(page.getByRole('banner')).toContainText('Bob');
   await expect(page.getByRole('heading', { name: NO_ACCESS })).toBeVisible();
@@ -78,7 +77,6 @@ test('sign out as Alice, sign in as Bob in the same tab: nothing of Alice’s se
 test('Bob signs in elsewhere while Alice’s tab is open: the first re-read of the session reloads her tab for Bob', async ({
   page,
 }) => {
-  test.setTimeout(90_000); // sign-in, sign-out and a forced reload
   const who = { current: ALICE };
   const ri = await asAliceOnAdmin(page, who);
   who.current = BOB;
@@ -100,7 +98,6 @@ test('Bob signs in elsewhere while Alice’s tab is open: the first re-read of t
 test('another tab signed in as Bob: Alice’s open tab reloads at once (same organisation)', async ({
   context,
 }) => {
-  test.setTimeout(90_000); // sign-in, sign-out and a forced reload
   const who = { current: ALICE };
   const alice = await context.newPage();
   await asAliceOnAdmin(alice, who);
@@ -108,7 +105,7 @@ test('another tab signed in as Bob: Alice’s open tab reloads at once (same org
   const bob = await context.newPage();
   await signInAs(bob, () => who.current);
   await mockRi(bob);
-  await bob.goto('/research-studio/intelligence');
+  await bob.goto('/research-studio/intelligence', { waitUntil: 'commit' });
   await settled(bob);
   await expect(bob.getByRole('banner')).toContainText('Bob');
   await expect.poll(() => marked(alice).catch(() => false), { timeout: 10_000 }).toBe(false);
@@ -125,7 +122,7 @@ test('a refusal does not outlive a grant: reloading the refused page re-checks i
   };
   await signInAs(page, () => who.current);
   await mockPi(page);
-  await page.goto('/portfolio-intelligence/accounts/7/timeline');
+  await page.goto('/portfolio-intelligence/accounts/7/timeline', { waitUntil: 'commit' });
   await settled(page);
   await expect(page.getByRole('heading', { name: NO_ACCESS })).toBeVisible();
   who.current = { ...BOB, permissions: ['studio.read', 'intel.read', 'portfolio.read'] };

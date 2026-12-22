@@ -23,8 +23,9 @@ async function both(page: Page, admin = true) {
   return { ri: await mockRi(page, { admin }), pi: await mockPi(page) };
 }
 
+/** Navigates and waits on the page's own condition (`settled`), not on the dev server's slow `load` event. */
 async function go(page: Page, url: string): Promise<void> {
-  await page.goto(url);
+  await page.goto(url, { waitUntil: 'commit' });
   await settled(page);
 }
 
@@ -34,7 +35,9 @@ const navLink = (page: Page, name: string) =>
 test('permission sets, one tab, four sign-ins: every key → RI only → PI only → readers of both', async ({
   page,
 }) => {
-  test.setTimeout(150_000); // many full page loads in one test (slow under load)
+  // By design ~16 full page loads in one test (four identities on ONE page — the sequence that exposed the stale
+  // refusal): slow, not flaky, so it is marked slow rather than waiting on anything but the page's own conditions.
+  test.slow();
   // One page on purpose: each re-sign-in reloads the same URLs the previous identity was refused or allowed on. Before
   // the security review of 2026-12-22 a refusal's history entry re-opened the refusal on reload (Angular restored
   // `ɵrouterUrl`), so this sequence failed; the refusal page now forgets it and every load re-checks.
@@ -129,7 +132,6 @@ test('event streams: with the hub refused both panes say so and keep up by polli
 test('deep links: RI-8 and PI views open directly, link across, and survive back/forward in one session', async ({
   page,
 }) => {
-  test.setTimeout(150_000); // many full page loads in one test (slow under load)
   await signIn(page);
   const { ri, pi } = await both(page);
   await go(page, `${RI}/descriptors/31`);

@@ -1,7 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { permissionsForLegacyRoles } from '../src/app/core/auth/legacy-role-permissions';
-import { canSee, landingFor, type AccessSubject } from '../src/app/core/auth/route-access';
+import {
+  canSee,
+  landingFor,
+  rulesFor,
+  satisfies,
+  type AccessSubject,
+} from '../src/app/core/auth/route-access';
 import {
   VIEWPORTS,
   axeViolations,
@@ -27,7 +33,9 @@ import { signIn, signInAs, signedOut, type SessionIdentity } from './support/con
  *   modal, close on Escape and give focus back to their trigger;
  * - roles: the ladder roles (Viewer, Trader, Analyst, Operator — the console's mirror of the engine's
  *   DefaultRoles) and the import-only Pine role, without platform staff: a page the role may not open
- *   is absent from the navigation and its URL lands elsewhere; every in-app link offered can be opened;
+ *   is absent from the navigation, and its URL shows the "no access" page (review 2026-12-16) with the
+ *   requested URL kept, the permission it needs named, no page content rendered, no read beyond what the
+ *   shell itself makes, and no axe violation; every in-app link offered can be opened;
  *   write actions the role lacks are absent, not disabled; the shell asks the engine for nothing the
  *   role may not read.
  *
@@ -80,7 +88,8 @@ async function fixtures(page: Page): Promise<void> {
     const ok = (data: unknown) => route.fulfill({ json: { status: true, data } });
     if (path === '/strategy/list')
       return ok({ data: [STRATEGY], pager: { totalItemCount: 1, itemCountPerPage: 25 } });
-    if (path === `/strategy/${STRATEGY_ID}` && route.request().method() === 'GET') return ok(STRATEGY);
+    if (path === `/strategy/${STRATEGY_ID}` && route.request().method() === 'GET')
+      return ok(STRATEGY);
     return route.fallback();
   });
 }
@@ -112,8 +121,66 @@ const SHELL_READS: ReadonlyArray<{ path: RegExp; key: string }> = [
   { path: /\/admin\/notifications\/feed$/, key: 'access.operator' },
 ];
 
+const NO_ACCESS = 'You do not have access to this page';
+
+/** Engine API paths a page load asks for (the BFF session excluded). */
+function apiReads(page: Page): string[] {
+  const seen: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().startsWith(API)) seen.push(new URL(r.url()).pathname);
+  });
+  return seen;
+}
+
+/**
+ * A page the person may not open (review 2026-12-16): the "no access" page, the requested URL kept in the address bar,
+ * the key the refusing rule needs named, NOTHING of the page rendered and no engine read beyond the ones the console
+ * shell makes for the refusal page opened on its own — and the refusal page itself is axe-clean.
+ */
+async function expectRefused(
+  page: Page,
+  path: string,
+  me: AccessSubject,
+  readsDuringRefusal: readonly string[],
+): Promise<void> {
+  const refusal = page.getByTestId('no-access-page');
+  await expect(refusal.getByRole('heading', { name: NO_ACCESS })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe(path);
+  await expect(refusal.getByTestId('no-access-from')).toHaveText(path);
+  // The keys named are the refusing rule's (any one opens the page) and the person holds none of them.
+  const keys = (await refusal.getByTestId('no-access-key').locator('code').allTextContents()).map(
+    (k) => k.trim(),
+  );
+  expect(keys.length, `${path}: a needed permission is named`).toBeGreaterThan(0);
+  expect(
+    keys.filter((k) => me.hasPermission(k)),
+    `${path}: keys the person already holds`,
+  ).toEqual([]);
+  const tableRule = rulesFor(path).find((r) => !satisfies(r, me));
+  if (tableRule) expect([...keys].sort()).toEqual([...tableRule.anyOf].sort());
+  // the main content is the refusal and nothing else: one page heading, no page component under it
+  await expect(page.locator('main h1')).toHaveCount(1);
+  await expect(page.locator('main').getByTestId('no-access-page')).toHaveCount(1);
+  expect(await axeViolations(page)).toEqual([]);
+
+  // No protected read: every engine call of the refused load is one the console shell also makes when the refusal page
+  // is opened directly (the shell and the refusal, no page behind it).
+  const refusedReads = [...readsDuringRefusal]; // snapshot before the baseline load adds to it
+  const shell = apiReads(page);
+  await page.goto(
+    `/no-access?from=${encodeURIComponent(path)}&need=${encodeURIComponent(keys.join(','))}&reason=permission`,
+    { waitUntil: 'commit' },
+  );
+  await settled(page);
+  await expect(refusal.getByRole('heading', { name: NO_ACCESS })).toBeVisible();
+  const extra = [...new Set(refusedReads)].filter((r) => !shell.includes(r));
+  expect(extra, `${path}: reads beyond the shell's`).toEqual([]);
+}
+
+/** Navigates and waits on the page's own condition (`settled`: the main landmark, then the network) — not on the
+ * browser's `load` event, which the dev server's many module requests make slow under load. */
 async function open(page: Page, path: string): Promise<void> {
-  await page.goto(path);
+  await page.goto(path, { waitUntil: 'commit' });
   await settled(page);
 }
 
@@ -177,7 +244,10 @@ for (const name of ['desktop', 'zoom200'] as const) {
           if (!stop.indicator) noIndicator.push(stop.key);
         }
         expect(left, `Tab never left the content: ${reached.slice(-5).join(' → ')}`).toBe(true);
-        expect(expected.filter((k) => !reached.includes(k)), 'controls Tab never reached').toEqual([]);
+        expect(
+          expected.filter((k) => !reached.includes(k)),
+          'controls Tab never reached',
+        ).toEqual([]);
         expect(noIndicator, 'stops without a visible focus indicator').toEqual([]);
       });
     }
@@ -201,7 +271,10 @@ test.describe('focus recovery', () => {
     await expect(dialog).toBeVisible();
     await expect.poll(() => dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
     // The symbol is required for assistive technology too, and the blocked Import says why in text.
-    await expect(dialog.getByRole('combobox', { name: /Symbol/ })).toHaveAttribute('aria-required', 'true');
+    await expect(dialog.getByRole('combobox', { name: /Symbol/ })).toHaveAttribute(
+      'aria-required',
+      'true',
+    );
     await expect(dialog.getByRole('button', { name: 'Import' })).toHaveAccessibleDescription(/.+/);
     for (let i = 0; i < 25; i++) {
       // The editor keeps Tab for indenting; Escape releases it, so step over it the documented way.
@@ -225,7 +298,9 @@ test.describe('focus recovery', () => {
     const editor = page.getByRole('dialog').getByRole('textbox', { name: /Paste the script/ });
     await editor.focus();
     await expect(editor).toHaveAccessibleDescription(/Esc, then Tab/);
-    await expect(page.getByText('Tab indents. Press Esc, then Tab, to leave the editor.')).toBeVisible();
+    await expect(
+      page.getByText('Tab indents. Press Esc, then Tab, to leave the editor.'),
+    ).toBeVisible();
     await page.keyboard.press('Tab');
     await expect(editor).toBeFocused(); // Tab indents
     await page.keyboard.press('Escape');
@@ -306,8 +381,22 @@ test('a chart carries its plotted values as text', async ({ page }) => {
       json: {
         status: true,
         data: [
-          { id: 1, strategyId: 1, strategyName: 'Alpha', weight: 0.6, rollingSharpRatio: 1.2, lastRebalancedAt: '2026-12-01T00:00:00Z' },
-          { id: 2, strategyId: 2, strategyName: 'Beta', weight: 0.4, rollingSharpRatio: 0.8, lastRebalancedAt: '2026-12-01T00:00:00Z' },
+          {
+            id: 1,
+            strategyId: 1,
+            strategyName: 'Alpha',
+            weight: 0.6,
+            rollingSharpRatio: 1.2,
+            lastRebalancedAt: '2026-12-01T00:00:00Z',
+          },
+          {
+            id: 2,
+            strategyId: 2,
+            strategyName: 'Beta',
+            weight: 0.4,
+            rollingSharpRatio: 0.8,
+            lastRebalancedAt: '2026-12-01T00:00:00Z',
+          },
         ],
       },
     }),
@@ -342,7 +431,10 @@ for (const [role, who] of Object.entries(ROLES)) {
         .evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
       const internal = links.filter((h) => h.startsWith('/'));
       expect(internal.length).toBeGreaterThan(0);
-      expect(internal.filter((h) => !canSee(h, me)), 'links the role cannot open').toEqual([]);
+      expect(
+        internal.filter((h) => !canSee(h, me)),
+        'links the role cannot open',
+      ).toEqual([]);
 
       for (const wf of WORKFLOWS) {
         const allowed = canSee(wf.path, me);
@@ -353,7 +445,10 @@ for (const [role, who] of Object.entries(ROLES)) {
       const denied = SHELL_READS.filter(
         (s) => !who.permissions.includes(s.key) && requested.some((p) => s.path.test(p)),
       );
-      expect(denied.map((s) => `${s.path} needs ${s.key}`), 'refused shell reads').toEqual([]);
+      expect(
+        denied.map((s) => `${s.path} needs ${s.key}`),
+        'refused shell reads',
+      ).toEqual([]);
     });
 
     for (const wf of WORKFLOWS) {
@@ -361,11 +456,17 @@ for (const [role, who] of Object.entries(ROLES)) {
         await signInAs(page, who);
         await fixtures(page);
         const me = subject(who);
-        await page.goto(wf.path);
-        await settled(page);
+        const reads = apiReads(page);
+        await open(page, wf.path);
         if (!canSee(wf.path, me)) {
-          // Refused by the route guard: lands on the person's home, never on the page.
-          await expect.poll(() => new URL(page.url()).pathname).toBe(landingFor(me));
+          if (wf.path === '/dashboard') {
+            // The default landing is not a page the person asked for: they go to their own home, silently.
+            await expect.poll(() => new URL(page.url()).pathname).toBe(landingFor(me));
+            await expect(page.getByTestId('no-access-page')).toHaveCount(0);
+            return;
+          }
+          // Refused by the route guard: the "no access" page, the URL kept, nothing of the page.
+          await expectRefused(page, wf.path, me, reads);
           return;
         }
         expect(new URL(page.url()).pathname).toBe(wf.path);
@@ -387,7 +488,9 @@ for (const [role, who] of Object.entries(ROLES)) {
         }
         if (wf.path === '/strategies') {
           const importer = who.permissions.includes('strategies.import');
-          await expect(page.getByRole('button', { name: 'Import Pine…' })).toHaveCount(importer ? 1 : 0);
+          await expect(page.getByRole('button', { name: 'Import Pine…' })).toHaveCount(
+            importer ? 1 : 0,
+          );
         }
       });
     }
@@ -395,12 +498,14 @@ for (const [role, who] of Object.entries(ROLES)) {
     test('the strategy editor route is guarded', async ({ page }) => {
       await signInAs(page, who);
       await fixtures(page);
-      await page.goto(`/strategies/${STRATEGY_ID}/edit`);
-      await settled(page);
+      const reads = apiReads(page);
+      const editor = `/strategies/${STRATEGY_ID}/edit`;
+      await open(page, editor);
       const operator = who.permissions.includes('access.operator');
-      const path = new URL(page.url()).pathname;
-      if (operator) expect(path).toBe(`/strategies/${STRATEGY_ID}/edit`);
-      else expect(path).not.toContain('/edit');
+      if (operator) {
+        expect(new URL(page.url()).pathname).toBe(editor);
+        await expect(page.getByTestId('no-access-page')).toHaveCount(0);
+      } else await expectRefused(page, editor, subject(who), reads);
     });
   });
 }
