@@ -171,38 +171,4 @@ describe('RiStopPageComponent (RI-10 stop record)', () => {
       'woke an investigation hidden from you',
     );
   });
-
-  it('engine 5381633de: a withheld woken investigation reads "hidden from you", never as not reopened', async () => {
-    setup('7');
-    const stop = riStop();
-    http.expectOne(`${RI_URL}/stops/7`).flush(
-      ok(
-        riStop({
-          summary: {
-            ...stop.summary,
-            status: 'Reopened',
-            reopenedByEventKey: 'api:reg-1300',
-            reopenedInvestigationId: null,
-            reopenedInvestigationLink: 'withheld',
-          },
-          events: [
-            {
-              ...stop.events[0],
-              decision: 'Reopened',
-              wokenInvestigationId: null,
-              wokenInvestigationLink: 'withheld',
-            },
-          ],
-        }),
-      ),
-    );
-    await render();
-    expect(q('ri-stop-reopened-withheld')!.textContent).toContain(
-      'an investigation hidden from you',
-    );
-    expect(q('ri-stop-reopen')!.querySelector('a')).toBeNull();
-    expect(q('ri-stop-woke-withheld-90')!.textContent).toContain(
-      'woke an investigation hidden from you',
-    );
-  });
 });
