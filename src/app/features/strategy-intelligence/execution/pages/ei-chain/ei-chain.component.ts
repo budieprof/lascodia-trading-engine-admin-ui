@@ -53,7 +53,14 @@ import type { ExecutionChainDetail } from '../../types/execution.types';
   ],
   template: `
     <div class="panel__head">
-      <h2>Order #{{ orderId() }} execution chain</h2>
+      <h2>
+        @if (chainId()) {
+          Chain revision #{{ chainId()
+          }}{{ state().data ? ' · order #' + state().data!.chain.orderId : '' }}
+        } @else {
+          Order #{{ orderId() }} execution chain
+        }
+      </h2>
       <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
     </div>
     <p class="small">
@@ -315,6 +322,8 @@ export class EiChainPageComponent implements OnInit {
   readonly utc = utc;
   readonly flagTone = flagTone;
   readonly orderId = signal<string>('');
+  /** Set on `chains/by-id/:chainId` (a divergence's evidence): one revision by row id. */
+  readonly chainId = signal<string>('');
   asOf: string | null = null;
   readonly state = signal<PanelState<ExecutionChainDetail>>(IDLE);
   readonly loading = signal(false);
@@ -331,6 +340,7 @@ export class EiChainPageComponent implements OnInit {
   ngOnInit(): void {
     const snap = this.route.snapshot;
     this.orderId.set(snap.paramMap.get('orderId') ?? '');
+    this.chainId.set(snap.paramMap.get('chainId') ?? '');
     this.asOf = snap.queryParamMap.get('asOf');
     this.load();
     // A revision link changes only `?asOf=` on the same route: re-read the chain as of that instant.
@@ -351,14 +361,19 @@ export class EiChainPageComponent implements OnInit {
   }
 
   load(quiet = false): void {
-    const id = positiveId(this.orderId());
+    const byId = !!this.chainId();
+    const id = positiveId(byId ? this.chainId() : this.orderId());
     if (id === null) {
-      this.state.set({ status: 'notFound', data: null, message: 'No such order id.' });
+      this.state.set({
+        status: 'notFound',
+        data: null,
+        message: byId ? 'No such chain id.' : 'No such order id.',
+      });
       return;
     }
     this.loading.set(true);
     if (!quiet || this.state().status !== 'ready') this.state.set(LOADING);
-    this.api.chain(id, this.asOf).subscribe({
+    (byId ? this.api.chainById(id, this.asOf) : this.api.chain(id, this.asOf)).subscribe({
       next: (r) => {
         this.loading.set(false);
         this.state.set(envelopeState(r, 'The chain could not be read.'));

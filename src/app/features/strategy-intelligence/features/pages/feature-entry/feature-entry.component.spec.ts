@@ -11,12 +11,25 @@ import {
 } from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { FeatureEntryPageComponent } from './feature-entry.component';
-import { FC_URL, fcDiagnosticEntry, fcEntry } from '../../testing/feature-fixtures';
+import {
+  FC_URL,
+  fcDiagnosticEntry,
+  fcEntry,
+  fcPaged,
+  fcRevision,
+} from '../../testing/feature-fixtures';
 
 const dialogButton = (text: string) =>
   [...document.querySelectorAll('.dialog button')].find(
     (b) => b.textContent?.trim() === text,
   ) as HTMLButtonElement;
+
+const refusedWith = (data: number, message: string) => ({
+  status: false,
+  data,
+  message,
+  responseCode: '-11',
+});
 
 describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluations, operational history)', () => {
   beforeAll(async () => resolveJitResources());
@@ -33,6 +46,18 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id })) } },
       ],
     });
+    // smx.manage: the evaluation picker lists the frozen Studio revisions (GET features/revisions)
+    if (permissions.includes('smx.manage'))
+      s.http
+        .expectOne((r) => r.url.startsWith(`${FC_URL}/revisions?`))
+        .flush(
+          ok(
+            fcPaged([
+              fcRevision(),
+              fcRevision({ revisionId: 5, revisionNumber: 6, label: 'EURUSD H1 compression · r6' }),
+            ]),
+          ),
+        );
   }
 
   it('shows every fact; equivalents are reported, never merged; trials and history', async () => {
@@ -76,9 +101,10 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
     await s!.render();
     s!.q('fc-e-eval-start')!.click();
     await s!.render();
-    expect(s!.el.textContent).toContain('The Studio revision id is a positive whole number.');
+    expect(s!.el.textContent).toContain('Pick the Studio revision to evaluate on.');
     typeInto(s!.q('fc-e-eval-rev'), '3');
     await s!.render();
+    expect(s!.q('fc-e-eval-rev-detail')!.textContent).toContain('feature sets: core, volatility');
     s!.q('fc-e-eval-start')!.click();
     await s!.render();
     dialogButton('Queue evaluation').click();
@@ -116,17 +142,22 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
     s!.http
       .expectOne((r) => r.method === 'POST')
       .flush(
-        ok(
+        refusedWith(
           84,
-          'Evaluation Refused: the candidate is DIAGNOSTIC (it depends on observations after the decision time) and is never evaluated as a predictor (FR-X12); evaluate its predictor variant instead',
+          'features.diagnosticCandidate: the candidate depends on observations after the decision; evaluate its predictor variant',
         ),
       );
     await s!.render();
+    // the refusal is stored as a Refused evaluation: the entry re-reads
     s!.http.expectOne(`${FC_URL}/entries/44`).flush(ok(fcDiagnosticEntry()));
     await s!.render();
     const n = s!.q('fc-e-eval-notice')!;
-    expect(n.className).toContain('notice--warn');
-    expect(n.textContent).toContain('the candidate is DIAGNOSTIC');
+    expect(n.className).toContain('notice--bad');
+    expect(n.textContent).toContain('Refused (features.diagnosticCandidate)');
+    expect(n.textContent).toContain('evaluate its predictor variant');
+    expect(n.querySelector('a')!.getAttribute('href')).toBe(
+      '/strategy-intelligence/features/evaluations/84',
+    );
   });
 
   it('-11 and a 400 with field errors are shown, not swallowed', async () => {

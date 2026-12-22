@@ -640,8 +640,9 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   versions, equivalents REPORTED never merged, evaluations, operational history), Equivalences, Evaluations (every window,
   Brier without / with, NaN as "—", the decision comparison, "forecast only" as its own outcome). Writes: declare
   (`smx.manage`; the timing preview mirrors `FeatureTimingClassifier` timing-v1, the engine states the class it decided),
-  queue an evaluation (`smx.manage`; a diagnostic is refused in a SUCCESS envelope `Evaluation Refused: …`, shown as a
-  warning in the engine's words), rebuild (`smx.admin`, typed REBUILD). A private study's features read `-14` and are in no
+  queue an evaluation (`smx.manage`; the revision is PICKED from `GET features/revisions` — frozen revisions with a feature
+  manifest, ≤ 200 a page, searchable; a typed refusal is `status:false`, `-11`, data = the stored Refused evaluation id,
+  message `features.diagnosticCandidate: …` — shown as a REFUSAL linking that evaluation, `evaluationOutcome`), rebuild (`smx.admin`, typed REBUILD). A private study's features read `-14` and are in no
   count. Realtime `smxFeatureActivity` (neutral `features.changed`, smx.read holders). E2E `e2e/feature-catalogue.spec.ts`.
 - **SMX SX-5 Execution Intelligence (engine `ExecutionIntelligenceController`, feat/sx5 51ada99af; `docs/claude/smx.md`
   "SX-5").** `features/strategy-intelligence/execution/` (`/strategy-intelligence/execution/*`, route `smx.read`; "Run the
@@ -649,9 +650,12 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   its clock; an unknown stage or delay is "unknown", never 0), the strategy decomposition (`strategies/{id}/decomposition`;
   spread + delay + slippage + commission re-added EXACTLY in BigInt decimals beside the engine's `exactlyReconciled`),
   rejection / partial-fill rates apart and labelled hypothetical, divergences with materiality (excess, comparable fills,
-  sessions against the plan §13 default bars — the API does not serve the configured bars), routes → RI question, the
-  health input and the cost replay (a dry run that writes nothing). Realtime `smxExecutionActivity` (`execution.*`).
-  SX-3 and SX-5 route names may still shift as they merge into feat/ri. E2E `e2e/execution-intelligence.spec.ts`.
+  sessions against the bars THAT analysis used — `thresholds` / the live analysis's `bars`, `{name, value, source, key}`,
+  `barsOf`; the status page shows the bars in effect with their source; a row before the field says "not recorded", the
+  defaults are never assumed), every piece of evidence linked (`chainOrderIds` → `chains/:orderId`, `evidence.chainIds` →
+  `chains/by-id/:chainId?asOf=` as the analysis read them), the paper / live filter (`chains/list?venue=`), routes → RI
+  question, the health input and the cost replay (a dry run that writes nothing). Realtime `smxExecutionActivity`
+  (`execution.*`). Final contract: feat/ri f70d554c1. E2E `e2e/execution-intelligence.spec.ts`.
 - **Research Intelligence RI-8 (engine `ResearchIntelligenceJudgmentController`, feat/ri 0e5820bac; area doc §"Decision
   benchmark and experiment understanding").** Tabs Descriptors, Related work, Benchmark, Sealing (`intel.admin`, route
   `research-studio/intelligence/sealing`). DTOs `types/ri-judgment.types.ts`, calls `services/ri-judgment-api.service.ts`,

@@ -8,7 +8,11 @@ import {
   rateRows,
   reconcile,
 } from '../../model/execution-logic';
-import type { DivergenceComponent, DivergenceRate } from '../../types/execution.types';
+import type {
+  DivergenceComponent,
+  DivergenceRate,
+  MaterialityBars,
+} from '../../types/execution.types';
 
 /** What one decomposition is built from (a stored divergence or the live analysis). */
 export interface DecompositionInput {
@@ -30,6 +34,8 @@ export interface DecompositionInput {
   exactlyReconciled: boolean | null;
   reason: string;
   limitations: string[];
+  /** The bars THIS analysis used (engine `thresholds` / `bars`); null = not recorded (a row before the field). */
+  thresholds: MaterialityBars | null;
 }
 
 /**
@@ -98,9 +104,13 @@ export interface DecompositionInput {
           </tbody>
         </table>
       </div>
-      <p class="small muted">
-        Bars: the plan §13 defaults (an organisation may configure others — the engine's verdict
-        above is authoritative).
+      <p class="small muted" data-testid="ei-dec-bars-note">
+        @if (d.thresholds) {
+          Bars: the ones this analysis used, with where each comes from.
+        } @else {
+          The bars were not recorded with this analysis (it predates them); the engine's verdict
+          above is authoritative.
+        }
         {{ d.decisions }} decision(s) in the window.
         @if (d.feedFlaggedExcessShare !== null) {
           {{ pct(d.feedFlaggedExcessShare) }} of the excess sits on feed-flagged chains.
@@ -227,6 +237,6 @@ export class EiDecompositionComponent {
       d.exactlyReconciled,
     );
   });
-  readonly materiality = computed(() => materialityRows(this.data()));
+  readonly materiality = computed(() => materialityRows(this.data(), this.data().thresholds));
   readonly rates = computed(() => rateRows(this.data().rates));
 }

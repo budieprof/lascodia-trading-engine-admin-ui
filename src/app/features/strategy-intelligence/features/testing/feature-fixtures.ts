@@ -2,6 +2,7 @@
  * SX-3 feature catalogue fixtures — EXACT engine shapes (feat/sx3 48805af81). No Angular imports: the E2E loads this in Node.
  */
 import type {
+  FeatureEvaluableRevision,
   FeatureCatalogEntry,
   FeatureCatalogEntrySummary,
   FeatureCatalogueStatus,
@@ -347,3 +348,32 @@ export function fcDiagnosticEntry(): FeatureCatalogEntry {
     evaluations: [fcRefusedEvaluation()],
   });
 }
+
+/** A frozen Studio revision with a feature manifest (the evaluation picker). */
+export function fcRevision(p: Partial<FeatureEvaluableRevision> = {}): FeatureEvaluableRevision {
+  return {
+    studyId: 7,
+    studyName: 'EURUSD H1 compression',
+    revisionId: 3,
+    revisionNumber: 4,
+    label: 'EURUSD H1 compression · r4',
+    frozenAtUtc: '2026-12-20T09:00:00Z',
+    symbol: 'EURUSD',
+    timeframe: 'H1',
+    featureSets: ['core', 'volatility'],
+    outputs: ['atr_ratio', 'rsi_14'],
+    ...p,
+  };
+}
+
+export const fcPaged = <T>(data: T[]) => ({
+  pager: {
+    totalItemCount: data.length,
+    filter: null,
+    currentPage: 1,
+    itemCountPerPage: 200,
+    pageNo: 1,
+    pageSize: 200,
+  },
+  data,
+});

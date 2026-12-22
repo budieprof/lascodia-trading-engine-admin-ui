@@ -103,18 +103,40 @@ import type { ExecutionDivergenceDetail } from '../../types/execution.types';
 
       <app-ei-decomposition [data]="input()!" />
 
-      @if (evidence().chainIds.length) {
-        <details class="panel" data-testid="ei-dd-chains">
-          <summary>The {{ evidence().chainIds.length }} chain(s) analysed</summary>
-          <p class="small">
-            @for (c of evidence().chainIds; track c) {
-              <code>#{{ c }}</code
-              >&nbsp;
-            }
-          </p>
-          <p class="small muted">
-            Chain row ids (one per order revision); open an order from the chains list.
-          </p>
+      @if (evidence().chainOrderIds.length || evidence().chainIds.length) {
+        <details class="panel" open data-testid="ei-dd-chains">
+          <summary>
+            The evidence:
+            {{ evidence().chainOrderIds.length || evidence().chainIds.length }} chain(s) analysed
+          </summary>
+          @if (evidence().chainOrderIds.length) {
+            <p class="small">Comparable fills, by order:</p>
+            <ul class="plain row" data-testid="ei-dd-chain-orders">
+              @for (o of evidence().chainOrderIds; track o) {
+                <li>
+                  <a
+                    [routerLink]="[area, 'chains', o]"
+                    [queryParams]="{ asOf: d.divergence.knownAtUtc }"
+                    >order #{{ o }}</a
+                  >
+                </li>
+              }
+            </ul>
+          }
+          @if (evidence().chainIds.length) {
+            <p class="small">Chain revisions as the analysis read them:</p>
+            <ul class="plain row" data-testid="ei-dd-chain-revisions">
+              @for (c of evidence().chainIds; track c) {
+                <li>
+                  <a
+                    [routerLink]="[area, 'chains', 'by-id', c]"
+                    [queryParams]="{ asOf: d.divergence.knownAtUtc }"
+                    >revision #{{ c }}</a
+                  >
+                </li>
+              }
+            </ul>
+          }
         </details>
       }
 
@@ -148,6 +170,7 @@ export class EiDivergencePageComponent implements OnInit {
       ? evidenceOf(d)
       : {
           chainIds: [],
+          chainOrderIds: [],
           costModelKeys: [],
           fills: null,
           comparableFills: null,
@@ -177,6 +200,7 @@ export class EiDivergencePageComponent implements OnInit {
       exactlyReconciled: doc.exactlyReconciled,
       reason: v.reason,
       limitations: stringsOf(v.limitations),
+      thresholds: this.evidence().thresholds,
     };
   });
 

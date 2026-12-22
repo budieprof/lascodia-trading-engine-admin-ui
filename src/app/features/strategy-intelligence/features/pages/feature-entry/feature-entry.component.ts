@@ -11,6 +11,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { AuthService } from '@core/auth/auth.service';
+import type { PagedData } from '@core/api/api.types';
 import { Permission } from '@core/auth/permissions.generated';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
@@ -38,7 +39,7 @@ import {
   entriesOf,
   equivalenceText,
   evaluationBody,
-  evaluationNotice,
+  evaluationOutcome,
   evaluationProblems,
   lineageOf,
   noveltyOf,
@@ -46,10 +47,11 @@ import {
   timingReasonsOf,
   trialsText,
   type EvaluationDraft,
+  type EvaluationOutcome,
 } from '../../model/feature-logic';
 import { FeatureActivityService } from '../../services/feature-activity.service';
 import { FeatureApiService } from '../../services/feature-api.service';
-import type { FeatureCatalogEntry } from '../../types/feature.types';
+import type { FeatureCatalogEntry, FeatureEvaluableRevision } from '../../types/feature.types';
 
 /**
  * One catalogue entry (`entries/{id}`): the five facts (meaning, what would falsify it, lineage, timing with every reason,
@@ -369,14 +371,42 @@ import type { FeatureCatalogEntry } from '../../types/feature.types';
             data-testid="fc-e-eval-form"
           >
             <label>
-              Studio revision id
+              Find a revision
               <input
                 class="input"
+                name="revsearch"
+                type="search"
+                maxlength="120"
+                [(ngModel)]="revisionSearch"
+                (keydown.enter)="$event.preventDefault(); loadRevisions()"
+                (change)="loadRevisions()"
+                data-testid="fc-e-eval-rev-search"
+              />
+            </label>
+            <label>
+              Studio revision
+              <select
+                class="input"
                 name="rev"
-                inputmode="numeric"
                 [(ngModel)]="draft.revisionId"
                 data-testid="fc-e-eval-rev"
-              />
+              >
+                <option value="">
+                  {{
+                    revisions().status === 'loading'
+                      ? 'Loading…'
+                      : revisions().data?.data?.length
+                        ? 'Pick a frozen revision'
+                        : 'No frozen revision with a feature manifest'
+                  }}
+                </option>
+                @for (r of revisions().data?.data ?? []; track r.revisionId) {
+                  <option [value]="'' + r.revisionId">
+                    {{ r.label }} · {{ r.symbol ?? 'any symbol' }} {{ r.timeframe ?? '' }} · frozen
+                    {{ utc(r.frozenAtUtc) }}
+                  </option>
+                }
+              </select>
             </label>
             <label>
               Symbol (optional)
@@ -402,6 +432,15 @@ import type { FeatureCatalogEntry } from '../../types/feature.types';
               Queue evaluation…
             </button>
           </form>
+          @if (pickedRevision(); as r) {
+            <p class="small" data-testid="fc-e-eval-rev-detail">
+              {{ r.label }} — feature sets: {{ r.featureSets.join(', ') || 'none' }} · outputs:
+              {{ r.outputs.join(', ') || 'none' }}
+            </p>
+          }
+          @if (revisions().status === 'error' || revisions().status === 'forbidden') {
+            <p class="small bad" role="alert">{{ revisions().message }}</p>
+          }
           @for (p of evalProblems(); track p) {
             <p class="small bad" role="alert">{{ p }}</p>
           }
@@ -413,6 +452,11 @@ import type { FeatureCatalogEntry } from '../../types/feature.types';
               data-testid="fc-e-eval-notice"
             >
               <span>{{ n.text }}</span>
+              @if (n.evaluationId) {
+                <a [routerLink]="[area, 'evaluations', n.evaluationId]"
+                  >evaluation #{{ n.evaluationId }}</a
+                >
+              }
             </p>
           }
         }
@@ -502,8 +546,15 @@ export class FeatureEntryPageComponent implements OnInit {
   readonly confirming = signal(false);
   readonly busy = signal(false);
   readonly evalProblems = signal<string[]>([]);
-  readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
+  readonly notice = signal<EvaluationOutcome | null>(null);
   draft: EvaluationDraft = emptyEvaluation();
+  revisionSearch = '';
+  readonly revisions = signal<PanelState<PagedData<FeatureEvaluableRevision>>>(LOADING);
+  /** The picked revision's facts (a method: the draft is a plain ngModel object). */
+  pickedRevision(): FeatureEvaluableRevision | null {
+    const id = Number(this.draft.revisionId);
+    return (this.revisions().data?.data ?? []).find((r) => r.revisionId === id) ?? null;
+  }
 
   readonly reasons = computed(() => timingReasonsOf(this.state().data?.timingReasons));
   readonly lineage = computed(() => lineageOf(this.state().data?.lineage));
@@ -515,6 +566,7 @@ export class FeatureEntryPageComponent implements OnInit {
       this.id.set(Number(p.get('id')));
       this.load();
     });
+    if (this.canManage) this.loadRevisions();
     this.destroyRef.onDestroy(() => sub.unsubscribe());
     if (this.activity) {
       const t = this.activity.changes().subscribe(() => !this.loading() && this.load(true));
@@ -554,6 +606,17 @@ export class FeatureEntryPageComponent implements OnInit {
     });
   }
 
+  loadRevisions(): void {
+    this.revisions.set(LOADING);
+    this.api
+      .revisions({ search: this.revisionSearch.trim() || null, itemCountPerPage: 200 })
+      .subscribe({
+        next: (r) =>
+          this.revisions.set(envelopeState(r, 'The engine refused the revisions.', () => false)),
+        error: (e) => this.revisions.set(failureState(e, 'Could not load the Studio revisions.')),
+      });
+  }
+
   review(): void {
     const p = evaluationProblems(this.id(), this.draft);
     this.evalProblems.set(p);
@@ -566,17 +629,11 @@ export class FeatureEntryPageComponent implements OnInit {
       next: (r) => {
         this.busy.set(false);
         this.confirming.set(false);
-        if (r?.status) {
-          this.notice.set(evaluationNotice(r.message, r.data ?? null));
-          this.draft = emptyEvaluation();
-          this.load(true);
-        } else if (r?.responseCode === '-202-approval')
-          this.notice.set({ tone: 'warn', text: r.message || 'Sent for approval.' });
-        else
-          this.notice.set({
-            tone: 'bad',
-            text: r?.message || 'The engine refused the evaluation.',
-          });
+        const outcome = evaluationOutcome(r);
+        this.notice.set(outcome);
+        if (r?.status) this.draft = emptyEvaluation();
+        // queued, or refused and stored as Refused: either way the evaluations list changed
+        if (outcome.evaluationId) this.load(true);
       },
       error: (e) => {
         this.busy.set(false);
@@ -584,6 +641,8 @@ export class FeatureEntryPageComponent implements OnInit {
         this.notice.set({
           tone: 'bad',
           text: writeFailure(e, 'The engine refused the evaluation.').message,
+          refusal: null,
+          evaluationId: null,
         });
       },
     });

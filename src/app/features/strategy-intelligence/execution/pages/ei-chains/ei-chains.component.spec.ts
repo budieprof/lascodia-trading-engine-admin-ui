@@ -46,4 +46,18 @@ describe('EiChainsPageComponent', () => {
     await s.render();
     expect(s.el.textContent).toContain('positive whole number');
   });
+
+  it('the venue filter sends venue=paper|live; omitted means both', async () => {
+    s = setupPi(EiChainsPageComponent, { permissions: ['smx.read'], query: { venue: 'paper' } });
+    const first = s.http.expectOne((r) => r.url.startsWith(`${EI_URL}/chains/list`));
+    expect(first.request.url).toContain('venue=paper');
+    first.flush(ok(paged([])));
+    await s.render();
+    s.fixture.componentInstance.venue = '';
+    s.fixture.componentInstance.apply();
+    const both = s.http.expectOne((r) => r.url.startsWith(`${EI_URL}/chains/list`));
+    expect(both.request.url).not.toContain('venue=');
+    both.flush(ok(paged([])));
+    await s.render();
+  });
 });

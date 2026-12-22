@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import type { FeatureEvaluableRevision, FeatureRevisionQuery } from '../types/feature.types';
 import type { Observable } from 'rxjs';
 
 import { ApiService } from '@core/api/api.service';
@@ -100,7 +101,26 @@ export class FeatureApiService {
     return this.api.post(`${FEATURE_BASE}/declare`, { declaration }, SILENT);
   }
 
-  /** smx.manage. Queued; a DIAGNOSTIC candidate is refused at once (`Evaluation Refused: …` in the message). */
+  /** smx.read: the frozen Studio revisions an evaluation may run on (newest first, ≤ 200 a page). */
+  revisions(
+    q: FeatureRevisionQuery = {},
+  ): Observable<ResponseData<PagedData<FeatureEvaluableRevision>>> {
+    return this.api.get(
+      `${FEATURE_BASE}/revisions` +
+        piQuery({
+          studyId: q.studyId,
+          search: q.search,
+          currentPage: q.currentPage ?? 1,
+          itemCountPerPage: Math.min(q.itemCountPerPage ?? 200, 200),
+        }),
+      SILENT,
+    );
+  }
+
+  /**
+   * smx.manage. Accepted: `00`, data = the evaluation id. A DIAGNOSTIC candidate is a REFUSAL envelope: `status:false`,
+   * `-11`, data = the (stored, Refused) evaluation id, message `features.diagnosticCandidate: …`. Other `-11` / `-14`: data 0.
+   */
   requestEvaluation(body: RequestFeatureEvaluation): Observable<ResponseData<number>> {
     return this.api.post(`${FEATURE_BASE}/evaluations`, body, SILENT);
   }

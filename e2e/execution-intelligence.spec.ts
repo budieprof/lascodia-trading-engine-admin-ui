@@ -28,6 +28,7 @@ test('status: switches, backlog and limitations; smx.admin runs the pass after t
   await open(page, '');
   await expect(page.getByTestId('ei-st-backlog')).toContainText('1 parked');
   await expect(page.getByTestId('ei-st-limitations')).toContainText('market depth');
+  await expect(page.getByTestId('ei-st-bar-fills')).toContainText('≥ 40 · your organisation');
   await page.getByTestId('ei-st-analyse-start').click();
   const dialog = page.getByRole('dialog');
   const run = dialog.getByRole('button', { name: 'Run the pass' });
@@ -50,9 +51,15 @@ test('without smx.admin there is no pass control', async ({ page }) => {
 test('chains: list → one order; every stage with its clock, the unknown acknowledgement unknown, costs exact', async ({
   page,
 }) => {
-  await mockExecutionEngine(page);
+  const engine = await mockExecutionEngine(page);
   await open(page, '/chains');
   await expect(page.getByTestId('ei-ch-row-9002')).toContainText('no fill');
+  // paper / live filter
+  await page.getByTestId('ei-ch-venue').selectOption('live');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect
+    .poll(() => eiSent(engine, 'GET', '/chains/list').some((c) => c.query.get('venue') === 'live'))
+    .toBe(true);
   await page.getByTestId('ei-ch-row-9001').getByRole('link').first().click();
   await expect(page).toHaveURL(/\/strategy-intelligence\/execution\/chains\/9001/);
   await expect(page.getByTestId('ei-cd-stage-quote')).toContainText(
@@ -75,7 +82,8 @@ test('strategy decomposition: exact sum, materiality bars, hypothetical rates, t
   await page.getByTestId('ei-st-symbol').fill('eurusd');
   await page.getByTestId('ei-st-load').click();
   await expect(page.getByTestId('ei-dec-reconciliation')).toContainText('add up exactly');
-  await expect(page.getByTestId('ei-dec-mat-sessions')).toContainText('≥ 5');
+  await expect(page.getByTestId('ei-dec-mat-sessions')).toContainText('≥ 5 (platform setting)');
+  await expect(page.getByTestId('ei-dec-mat-fills')).toContainText('≥ 40 (your organisation)');
   await expect(page.getByTestId('ei-dec-rate-Rejection')).toContainText('hypothetical');
   await expect(page.getByTestId('ei-st-health-61')).toContainText('execution deterioration');
   expect(eiSent(engine, 'GET', '/strategies/42/decomposition')[0].query.get('symbol')).toBe(
@@ -88,6 +96,18 @@ test('divergence → its route → the RI question', async ({ page }) => {
   await open(page, '/divergences');
   await page.getByTestId('ei-dv-row-61').getByRole('link').first().click();
   await expect(page.getByTestId('ei-dec-mat-excess')).toContainText('66.7 %');
+  await expect(page.getByTestId('ei-dec-mat-excess')).toContainText('plan default');
+  // every piece of evidence links: the order chains, then a chain revision as the analysis read it
+  await expect(
+    page.getByTestId('ei-dd-chain-orders').getByRole('link', { name: 'order #9001' }),
+  ).toBeVisible();
+  await page
+    .getByTestId('ei-dd-chain-revisions')
+    .getByRole('link', { name: 'revision #501' })
+    .click();
+  await expect(page).toHaveURL(/\/chains\/by-id\/501\?asOf=/);
+  await expect(page.locator('h2')).toContainText('Chain revision #501');
+  await page.goBack();
   await expect(page.getByTestId('ei-route-question').getByRole('link')).toHaveAttribute(
     'href',
     '/research-studio/intelligence/questions/141',

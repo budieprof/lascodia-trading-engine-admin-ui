@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { eiAnalysis, eiChain, eiDivergence, eiRejectedChain } from '../testing/execution-fixtures';
+import {
+  EI_BARS,
+  eiAnalysis,
+  eiChain,
+  eiDivergence,
+  eiRejectedChain,
+} from '../testing/execution-fixtures';
 import {
   analysisReconciliation,
   chainCostRows,
@@ -16,6 +22,8 @@ import {
   executionViewsOf,
   hypotheticalOf,
   isExecutionKind,
+  barSourceText,
+  barsOf,
   materialityRows,
   rateRows,
   reconcile,
@@ -131,25 +139,44 @@ describe('divergence', () => {
     expect(divergenceDocument(eiDivergence({ components: 'garbled' })).components).toEqual([]);
   });
 
-  it('materiality: excess, comparable fills and sessions against their bars', () => {
-    const rows = materialityRows({
-      excessRatio: 0.6667,
-      comparableFills: 34,
-      sessions: 9,
-      excessRatioLower: 0.41,
-      excessRatioUpper: 0.92,
-    });
+  it('materiality: excess, comparable fills and sessions against the bars THAT analysis used, with their source', () => {
+    const rows = materialityRows(
+      {
+        excessRatio: 0.6667,
+        comparableFills: 34,
+        sessions: 9,
+        excessRatioLower: 0.41,
+        excessRatioUpper: 0.92,
+      },
+      EI_BARS,
+    );
+    // the organisation raised the fills bar to 40: 34 fills do not meet it
     expect(rows.map((r) => [r.key, r.met])).toEqual([
       ['excess', true],
-      ['fills', true],
+      ['fills', false],
       ['sessions', true],
     ]);
     expect(rows[0].value).toContain('95 %');
-    const thin = materialityRows({ excessRatio: 0.2, comparableFills: 29, sessions: 4 });
+    expect(rows[0].bar).toBe('> 25 % (plan default)');
+    expect(rows[1].bar).toBe('≥ 40 (your organisation)');
+    expect(rows[2].bar).toBe('≥ 5 (platform setting)');
+    const thin = materialityRows({ excessRatio: 0.2, comparableFills: 29, sessions: 4 }, EI_BARS);
     expect(thin.map((r) => r.met)).toEqual([false, false, false]);
     expect(
-      materialityRows({ excessRatio: null, comparableFills: 0, sessions: 0 })[0].met,
+      materialityRows({ excessRatio: null, comparableFills: 0, sessions: 0 }, EI_BARS)[0].met,
     ).toBeNull();
+    // a row written before the field: nothing judged, never the defaults assumed
+    const old = materialityRows({ excessRatio: 0.6667, comparableFills: 34, sessions: 9 }, null);
+    expect(old.map((r) => r.met)).toEqual([null, null, null]);
+    expect(old[0].bar).toBe('not recorded for this analysis');
+  });
+
+  it('bars are read defensively', () => {
+    expect(barsOf(EI_BARS)).toEqual(EI_BARS);
+    expect(barsOf(null)).toBeNull();
+    expect(barsOf({ excess: EI_BARS.excess, fills: EI_BARS.fills })).toBeNull();
+    expect(barsOf('plan §13: > 25%')).toBeNull();
+    expect(barSourceText('organisation')).toBe('your organisation');
   });
 
   it('rejection and partial-fill rates are separate rates', () => {
@@ -172,10 +199,19 @@ describe('divergence', () => {
   it('evidence', () => {
     expect(evidenceOf(eiDivergence())).toMatchObject({
       chainIds: [501, 503],
+      chainOrderIds: [9001, 9003],
       comparableFills: 34,
       medianDecisionToSubmitMs: 1800,
+      thresholds: EI_BARS,
     });
-    expect(evidenceOf(eiDivergence({ evidence: null })).chainIds).toEqual([]);
+    const bare = evidenceOf(
+      eiDivergence({ evidence: null, thresholds: null, chainOrderIds: null }),
+    );
+    expect(bare.chainIds).toEqual([]);
+    expect(bare.chainOrderIds).toEqual([]);
+    expect(bare.thresholds).toBeNull();
+    // the top-level field wins; the evidence copy is the fallback
+    expect(evidenceOf(eiDivergence({ chainOrderIds: null })).chainOrderIds).toEqual([9001, 9003]);
   });
 });
 

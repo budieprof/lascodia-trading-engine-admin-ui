@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   OnInit,
+  computed,
   inject,
   signal,
 } from '@angular/core';
@@ -23,7 +24,7 @@ import {
 } from '@features/research-studio/model/panel-state';
 import { utc } from '@features/portfolio-intelligence/model/pi-logic';
 
-import { ANALYSE_CONFIRM_WORD } from '../../model/execution-logic';
+import { ANALYSE_CONFIRM_WORD, barSourceText, barsOf, pctText } from '../../model/execution-logic';
 import { ExecutionActivityService } from '../../services/execution-activity.service';
 import { ExecutionApiService } from '../../services/execution-api.service';
 import type { ExecutionPassResult, ExecutionStatus } from '../../types/execution.types';
@@ -105,6 +106,34 @@ import type { ExecutionPassResult, ExecutionStatus } from '../../types/execution
           <dt>Newest chain known</dt>
           <dd>{{ s.latestChainKnownAtUtc ? utc(s.latestChainKnownAtUtc) : 'none yet' }}</dd>
         </dl>
+      </section>
+      <section class="panel" aria-labelledby="ei-st-b-h" data-testid="ei-st-thresholds">
+        <h3 id="ei-st-b-h">Materiality bars in effect</h3>
+        @if (bars(); as b) {
+          <dl class="kv">
+            <dt>Excess over the assumption</dt>
+            <dd data-testid="ei-st-bar-excess">
+              &gt; {{ pct(b.excess.value) }} · {{ source(b.excess.source) }}
+              <code class="small">{{ b.excess.key }}</code>
+            </dd>
+            <dt>Comparable fills</dt>
+            <dd data-testid="ei-st-bar-fills">
+              ≥ {{ b.fills.value }} · {{ source(b.fills.source) }}
+              <code class="small">{{ b.fills.key }}</code>
+            </dd>
+            <dt>Distinct sessions</dt>
+            <dd data-testid="ei-st-bar-sessions">
+              ≥ {{ b.sessions.value }} · {{ source(b.sessions.source) }}
+              <code class="small">{{ b.sessions.key }}</code>
+            </dd>
+          </dl>
+          <p class="small muted">
+            An organisation can never go below 30 fills or 5 sessions. Each divergence keeps the
+            bars it was judged against.
+          </p>
+        } @else {
+          <p class="small">This engine did not report the bars.</p>
+        }
       </section>
       @if (s.dataLimitations.length) {
         <section class="panel" aria-labelledby="ei-st-l-h" data-testid="ei-st-limitations">
@@ -192,6 +221,9 @@ export class EiStatusPageComponent implements OnInit {
   readonly confirmWord = ANALYSE_CONFIRM_WORD;
   readonly utc = utc;
   readonly state = signal<PanelState<ExecutionStatus>>(LOADING);
+  readonly bars = computed(() => barsOf(this.state().data?.thresholds));
+  readonly pct = (v: number) => pctText(v, 0);
+  readonly source = barSourceText;
   readonly loading = signal(false);
   readonly confirming = signal(false);
   readonly busy = signal(false);

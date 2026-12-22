@@ -279,3 +279,30 @@ export interface FeatureActivityEvent {
   summary?: string | null;
   atUtc?: string;
 }
+
+/**
+ * `FeatureEvaluableRevisionDto` (`GET strategy-intelligence/features/revisions`, smx.read; feat/ri f70d554c1): a frozen Studio
+ * revision with a feature manifest whose study is not archived — the evaluation picker. A private study the caller cannot
+ * open is never listed (and not counted).
+ */
+export interface FeatureEvaluableRevision {
+  studyId: number;
+  studyName: string;
+  revisionId: number;
+  revisionNumber: number;
+  /** `"{studyName} · r{revisionNumber}"`. */
+  label: string;
+  frozenAtUtc: string;
+  symbol: string | null;
+  timeframe: string | null;
+  featureSets: string[];
+  outputs: string[];
+}
+
+export interface FeatureRevisionQuery {
+  studyId?: number | null;
+  search?: string | null;
+  currentPage?: number;
+  /** ≤ 200. */
+  itemCountPerPage?: number;
+}

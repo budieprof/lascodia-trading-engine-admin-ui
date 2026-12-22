@@ -25,6 +25,13 @@ export const EXECUTION_INTELLIGENCE_ROUTES: Routes = [
           import('./pages/ei-chains/ei-chains.component').then((m) => m.EiChainsPageComponent),
       },
       {
+        // One chain REVISION by row id (a divergence's evidence), as known at `?asOf=`.
+        path: 'chains/by-id/:chainId',
+        data: { breadcrumb: 'Chain revision', [REMOUNT_ON_PARAM_CHANGE]: true },
+        loadComponent: () =>
+          import('./pages/ei-chain/ei-chain.component').then((m) => m.EiChainPageComponent),
+      },
+      {
         path: 'chains/:orderId',
         data: { breadcrumb: 'Order chain', [REMOUNT_ON_PARAM_CHANGE]: true },
         loadComponent: () =>

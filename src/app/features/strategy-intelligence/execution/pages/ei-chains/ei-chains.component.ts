@@ -81,6 +81,14 @@ import { CHAIN_OUTCOMES, type ExecutionChain } from '../../types/execution.types
         </select>
       </label>
       <label>
+        Venue
+        <select class="input" name="venue" [(ngModel)]="venue" data-testid="ei-ch-venue">
+          <option value="">Paper and live</option>
+          <option value="paper">Paper (demo accounts)</option>
+          <option value="live">Live</option>
+        </select>
+      </label>
+      <label>
         Decided from (UTC)
         <input class="input" type="datetime-local" name="from" [(ngModel)]="from" />
       </label>
@@ -189,6 +197,7 @@ export class EiChainsPageComponent implements OnInit {
   account = '';
   symbol = '';
   outcome = '';
+  venue: '' | 'paper' | 'live' = '';
   from = '';
   to = '';
   asOf = '';
@@ -204,6 +213,8 @@ export class EiChainsPageComponent implements OnInit {
     const q = this.route?.snapshot.queryParamMap;
     this.strategy = q?.get('strategyId') ?? '';
     this.symbol = q?.get('symbol') ?? '';
+    const venue = q?.get('venue');
+    if (venue === 'paper' || venue === 'live') this.venue = venue;
     this.load();
     if (this.activity) {
       const sub = this.activity
@@ -247,6 +258,7 @@ export class EiChainsPageComponent implements OnInit {
         tradingAccountId: accountId,
         symbol: this.symbol.trim() || null,
         outcome: this.outcome || null,
+        venue: this.venue || null,
         from: f,
         to: t,
         asOf: asOfIso(this.asOf),

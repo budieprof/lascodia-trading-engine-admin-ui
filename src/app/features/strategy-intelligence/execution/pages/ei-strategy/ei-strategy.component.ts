@@ -29,6 +29,7 @@ import {
   CLASS_TONE,
   EXECUTION_AREA,
   RI_INVESTIGATION,
+  barsOf,
   delayText,
   pctText,
 } from '../../model/execution-logic';
@@ -247,6 +248,7 @@ export class EiStrategyPageComponent implements OnInit {
       exactlyReconciled: a.exactlyReconciled ?? null,
       reason: a.reason,
       limitations: a.limitations ?? [],
+      thresholds: barsOf(a.bars),
     };
   });
 

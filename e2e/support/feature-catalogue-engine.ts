@@ -8,6 +8,7 @@ import {
   fcEquivalence,
   fcEvaluation,
   fcRefusedEvaluation,
+  fcRevision,
   fcStatus,
   fcSummary,
   fcVectorSummary,
@@ -72,6 +73,25 @@ export async function mockFeatureEngine(
 function answer(c: FcCall): { status?: number; json: unknown } | undefined {
   const { method, path, query } = c;
   if (method === 'GET') {
+    // The evaluation picker (feat/ri f70d554c1): frozen revisions with a feature manifest, ≤ 200 a page.
+    if (path === '/revisions') {
+      const search = (c.query.get('search') ?? '').toLowerCase();
+      const rows = [
+        fcRevision(),
+        fcRevision({
+          studyId: 8,
+          studyName: 'GBPUSD M15 breakout',
+          revisionId: 9,
+          revisionNumber: 2,
+          label: 'GBPUSD M15 breakout · r2',
+          symbol: 'GBPUSD',
+          timeframe: 'M15',
+        }),
+      ];
+      return {
+        json: ok(paged(search ? rows.filter((r) => r.label.toLowerCase().includes(search)) : rows)),
+      };
+    }
     if (path === '/status') return { json: ok(fcStatus()) };
     if (path === '/entries/list') {
       let rows = [fcSummary(), fcVectorSummary(), fcDiagnosticSummary()];
@@ -133,12 +153,16 @@ function answer(c: FcCall): { status?: number; json: unknown } | undefined {
     }
     if (path === '/evaluations') {
       const id = (c.body as { candidateEntryId?: number })?.candidateEntryId;
+      // A diagnostic candidate is a REFUSAL envelope: -11, data = the stored (Refused) evaluation id.
       return id === 44
         ? {
-            json: ok(
-              82,
-              'Evaluation Refused: the candidate is DIAGNOSTIC (it depends on observations after the decision time) and is never evaluated as a predictor (FR-X12); evaluate its predictor variant instead',
-            ),
+            json: {
+              status: false,
+              data: 82,
+              responseCode: '-11',
+              message:
+                'features.diagnosticCandidate: the candidate depends on observations after the decision; evaluate its predictor variant',
+            },
           }
         : { json: ok(83, 'Evaluation Queued') };
     }

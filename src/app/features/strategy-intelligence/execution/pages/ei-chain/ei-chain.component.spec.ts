@@ -63,6 +63,20 @@ describe('EiChainPageComponent (FR-X18)', () => {
     expect(s.q('rs-panel-notFound')).not.toBeNull();
   });
 
+  it('a chain revision by row id (divergence evidence) reads chains/by-id as of the analysis', async () => {
+    s = setupPi(EiChainPageComponent, {
+      permissions: ['smx.read'],
+      params: { chainId: '501' },
+      query: { asOf: '2026-12-20T00:00:00.000Z' },
+    });
+    const req = s.http.expectOne((r) => r.url.startsWith(`${EI_URL}/chains/by-id/501?`));
+    expect(req.request.url).toContain('asOf=2026-12-20');
+    req.flush(ok(eiChainDetail()));
+    await s.render();
+    expect(s.el.querySelector('h2')!.textContent).toContain('Chain revision #501');
+    expect(s.el.querySelector('h2')!.textContent).toContain('order #9001');
+  });
+
   it('an invalid order id never calls the engine', async () => {
     s = setupPi(EiChainPageComponent, { permissions: ['smx.read'], params: { orderId: 'abc' } });
     await s.render();

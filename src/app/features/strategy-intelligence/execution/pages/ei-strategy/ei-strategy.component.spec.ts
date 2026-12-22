@@ -40,6 +40,8 @@ describe('EiStrategyPageComponent (decomposition + health input)', () => {
     s.http.expectOne(`${EI_URL}/strategies/42/health-input`).flush(ok([eiHealthInput()]));
     await s.render();
     expect(s.q('ei-dec-mat-excess')!.textContent).toContain('95 %');
+    // the live analysis's own bars (`bars`)
+    expect(s.q('ei-dec-mat-fills')!.textContent).toContain('≥ 40 (your organisation)');
     expect(s.q('ei-dec-reconciliation')!.textContent).toContain('add up exactly');
     expect(s.q('ei-st-health-61')!.textContent).toContain('execution deterioration');
   });

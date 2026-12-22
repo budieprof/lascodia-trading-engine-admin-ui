@@ -148,7 +148,7 @@ export interface ExecutionDivergence {
   dominantComponent: ExecutionCostComponent | string | null;
   /** `{components: DivergenceComponent[], rates: DivergenceRate[], feedFlaggedExcessShare, exactlyReconciled}`. */
   components: unknown;
-  /** `{chainIds, costModelKeys, fills, comparableFills, medianDecisionToSubmitMs, assumedLatencyMs, thresholds}`. */
+  /** `{chainIds, chainOrderIds, costModelKeys, fills, comparableFills, medianDecisionToSubmitMs, assumedLatencyMs, thresholds}`. */
   evidence: unknown;
   /** `string[]`. */
   limitations: unknown;
@@ -156,6 +156,27 @@ export interface ExecutionDivergence {
   routeId: number | null;
   analyzerVersion: number;
   knownAtUtc: string;
+  /** The bars THAT analysis used (feat/ri f70d554c1); null on rows written before the field. */
+  thresholds?: MaterialityBars | null;
+  /** The comparable fills' order ids (`GET chains/{orderId}` reads each). */
+  chainOrderIds?: number[] | null;
+}
+
+/** One materiality bar in effect (`MaterialityBar`). `value` for the excess is a RATIO (0.25 = 25 %). */
+export interface MaterialityBar {
+  name: 'materialExcessRatio' | 'minFills' | 'minSessions' | string;
+  value: number;
+  /** `default` (plan §13 compiled default) | `platform` | `organisation` (the organisation's override). */
+  source: 'default' | 'platform' | 'organisation' | string;
+  /** The layered configuration key, e.g. `Smx:ExecutionIntelligence:MaterialExcessRatio`. */
+  key: string;
+}
+
+/** `ExecutionMaterialityBars`: the bars a materiality verdict is judged against. */
+export interface MaterialityBars {
+  excess: MaterialityBar;
+  fills: MaterialityBar;
+  sessions: MaterialityBar;
 }
 
 /** `ExecutionRouteDto`: a divergence routed to research (one per fingerprint, ever). */
@@ -244,6 +265,9 @@ export interface DivergenceAnalysis {
   /** Engine: Σ component excess == realised − assumed, exactly (decimal). */
   exactlyReconciled?: boolean;
   routable?: boolean;
+  /** The bars this live analysis used (`DivergenceAnalysis.Bars`). */
+  bars?: MaterialityBars | null;
+  chainOrderIds?: number[] | null;
 }
 
 /** `ExecutionHealthInput` (FR-X20): the newest divergence per symbol / mode with its route. */
@@ -280,6 +304,8 @@ export interface ExecutionStatus {
   openRoutes: number;
   latestChainKnownAtUtc: string | null;
   dataLimitations: string[];
+  /** The organisation's materiality bars in effect now (feat/ri f70d554c1). */
+  thresholds?: MaterialityBars | null;
 }
 
 /** `ReplaySide`. `costByComponent` is keyed by component NAME. */
@@ -357,6 +383,8 @@ export interface ChainQuery {
   tradingAccountId?: number | null;
   symbol?: string | null;
   outcome?: string | null;
+  /** `paper` (demo broker accounts) | `live`; omitted = both; anything else is `-11`. */
+  venue?: 'paper' | 'live' | null;
   from?: string | null;
   to?: string | null;
   asOf?: string | null;

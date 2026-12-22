@@ -34,6 +34,13 @@ describe('EiStatusPageComponent', () => {
     expect(s.q('ei-st-backlog')!.textContent).toContain('1 parked');
     expect(s.q('ei-st-limitations')!.textContent).toContain('market depth');
     expect(s.q('ei-st-analyse')).toBeNull();
+    // the bars in effect, with their source and layered key
+    expect(s.q('ei-st-bar-excess')!.textContent).toContain('25 %');
+    expect(s.q('ei-st-bar-excess')!.textContent).toContain('plan default');
+    expect(s.q('ei-st-bar-fills')!.textContent).toContain('≥ 40 · your organisation');
+    expect(s.q('ei-st-bar-fills')!.textContent).toContain(
+      'Smx:ExecutionIntelligence:MinFillsForMateriality',
+    );
   });
 
   it('forbidden and error are their own states', async () => {

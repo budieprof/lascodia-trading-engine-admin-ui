@@ -10,7 +10,7 @@ import {
   emptyEvaluation,
   equivalenceText,
   evaluationBody,
-  evaluationNotice,
+  evaluationOutcome,
   evaluationProblems,
   evaluationResultOf,
   isoOf,
@@ -199,9 +199,7 @@ describe('SX-3 feature catalogue model', () => {
 
   it('evaluation request: mirrors the validator; the body carries only what was given', () => {
     const d = emptyEvaluation();
-    expect(evaluationProblems(41, d)).toEqual([
-      'The Studio revision id is a positive whole number.',
-    ]);
+    expect(evaluationProblems(41, d)).toEqual(['Pick the Studio revision to evaluate on.']);
     d.revisionId = '3';
     d.windows = 1;
     expect(evaluationProblems(41, d)).toContain('Windows: 2 to 20 (or empty: the default 5).');
@@ -219,14 +217,56 @@ describe('SX-3 feature catalogue model', () => {
     });
   });
 
-  it('notices: a diagnostic refusal (a success envelope) is a warning in the engine’s words', () => {
-    expect(evaluationNotice('Evaluation Queued', 81)).toEqual({
+  it('the evaluation answer: queued is ok; a typed refusal (-11, data = the stored id) is a REFUSAL, not a warning', () => {
+    expect(
+      evaluationOutcome({
+        status: true,
+        responseCode: '00',
+        message: 'Evaluation Queued',
+        data: 81,
+      }),
+    ).toEqual({
       tone: 'ok',
       text: 'Evaluation Queued (evaluation #81)',
+      refusal: null,
+      evaluationId: 81,
     });
-    const refused = evaluationNotice('Evaluation Refused: the candidate is DIAGNOSTIC …', 82);
-    expect(refused.tone).toBe('warn');
-    expect(refused.text).toContain('the candidate is DIAGNOSTIC');
+    const refused = evaluationOutcome({
+      status: false,
+      responseCode: '-11',
+      data: 82,
+      message:
+        'features.diagnosticCandidate: the candidate depends on observations after the decision',
+    });
+    expect(refused).toMatchObject({
+      tone: 'bad',
+      refusal: 'features.diagnosticCandidate',
+      evaluationId: 82,
+    });
+    expect(refused.text).toBe(
+      'Refused (features.diagnosticCandidate): the candidate depends on observations after the decision — recorded as evaluation #82',
+    );
+    // other -11 / -14 carry data 0: a plain refusal, nothing stored
+    expect(
+      evaluationOutcome({
+        status: false,
+        responseCode: '-14',
+        data: 0,
+        message: 'Revision not found',
+      }),
+    ).toEqual({
+      tone: 'bad',
+      text: 'Revision not found',
+      refusal: null,
+      evaluationId: null,
+    });
+    expect(
+      evaluationOutcome({
+        status: false,
+        responseCode: '-202-approval',
+        message: 'Sent for approval',
+      }).tone,
+    ).toBe('warn');
     expect(declareNotice('Declared declared:x v1: Diagnostic (never a predictor)', 44).tone).toBe(
       'warn',
     );

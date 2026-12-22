@@ -12,6 +12,8 @@ import type {
   ExecutionChain,
   ExecutionDivergence,
   ExecutionStage,
+  MaterialityBar,
+  MaterialityBars,
 } from '../types/execution.types';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'muted';
@@ -21,12 +23,41 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
+const BAR_SOURCE: Record<string, string> = {
+  default: 'plan default',
+  platform: 'platform setting',
+  organisation: 'your organisation',
+};
+
+/** Where a bar comes from, in words (`default` → "plan default", `organisation` → "your organisation"). */
+export function barSourceText(source: string | null | undefined): string {
+  return (source && BAR_SOURCE[source]) || String(source ?? 'unknown');
+}
+
+function barOf(v: unknown): MaterialityBar | null {
+  if (!isObj(v)) return null;
+  const value = num(v['value']);
+  if (value === null) return null;
+  return {
+    name: String(v['name'] ?? ''),
+    value,
+    source: String(v['source'] ?? ''),
+    key: String(v['key'] ?? ''),
+  };
+}
+
 /**
- * The plan §13 bars the engine judges materiality against (MIRRORS `ExecutionIntelligenceOptions` defaults:
- * `MaterialExcessRatio` 0.25, `MinFillsForMateriality` 30, `MinSessionsForMateriality` 5). The engine does not send the
- * organisation's configured values — the console labels these as the defaults.
+ * The materiality bars as the engine sent them (status `thresholds`, a divergence's `thresholds` or `evidence.thresholds`,
+ * a live analysis's `bars`). Null when absent or malformed — e.g. a divergence written before the field: the console
+ * then says the bars were not recorded, never assumes the defaults.
  */
-export const MATERIALITY_DEFAULTS = { excessRatio: 0.25, fills: 30, sessions: 5 } as const;
+export function barsOf(v: unknown): MaterialityBars | null {
+  if (!isObj(v)) return null;
+  const excess = barOf(v['excess']);
+  const fills = barOf(v['fills']);
+  const sessions = barOf(v['sessions']);
+  return excess && fills && sessions ? { excess, fills, sessions } : null;
+}
 
 export const ANALYSE_CONFIRM_WORD = 'ANALYSE';
 
@@ -358,17 +389,21 @@ export interface MaterialityRow {
 }
 
 /**
- * The materiality evidence against its bars (plan §13 defaults): excess ratio > 25 % (material), ≥ 30 comparable fills
- * and ≥ 5 distinct FX trading days (persistent). The engine's own `material` / `persistent` verdicts are shown beside;
- * where they differ from the default bars the organisation configured other values.
+ * The materiality evidence against the bars THAT analysis used (the engine's `thresholds` / `bars`, with their source):
+ * excess ratio over the excess bar (material), comparable fills and distinct FX trading days at or over their bars
+ * (persistent). Without recorded bars (a row written before the field) every bar reads "not recorded" and nothing is
+ * judged here — the engine's own `material` / `persistent` verdicts stay authoritative.
  */
-export function materialityRows(x: {
-  excessRatio: number | null;
-  comparableFills: number;
-  sessions: number;
-  excessRatioLower?: number | null;
-  excessRatioUpper?: number | null;
-}): MaterialityRow[] {
+export function materialityRows(
+  x: {
+    excessRatio: number | null;
+    comparableFills: number;
+    sessions: number;
+    excessRatioLower?: number | null;
+    excessRatioUpper?: number | null;
+  },
+  bars: MaterialityBars | null,
+): MaterialityRow[] {
   const ci =
     x.excessRatioLower !== null &&
     x.excessRatioLower !== undefined &&
@@ -376,28 +411,30 @@ export function materialityRows(x: {
     x.excessRatioUpper !== undefined
       ? ` (95 % ${pctText(x.excessRatioLower)} … ${pctText(x.excessRatioUpper)})`
       : '';
+  const none = 'not recorded for this analysis';
+  const src = (b: MaterialityBar) => ` (${barSourceText(b.source)})`;
   return [
     {
       key: 'excess',
       label: 'Excess over the assumption',
       value:
         x.excessRatio === null ? 'unknown (no comparable assumption)' : pctText(x.excessRatio) + ci,
-      bar: `> ${pctText(MATERIALITY_DEFAULTS.excessRatio, 0)}`,
-      met: x.excessRatio === null ? null : x.excessRatio > MATERIALITY_DEFAULTS.excessRatio,
+      bar: bars ? `> ${pctText(bars.excess.value, 0)}${src(bars.excess)}` : none,
+      met: !bars || x.excessRatio === null ? null : x.excessRatio > bars.excess.value,
     },
     {
       key: 'fills',
       label: 'Comparable fills',
       value: String(x.comparableFills),
-      bar: `≥ ${MATERIALITY_DEFAULTS.fills}`,
-      met: x.comparableFills >= MATERIALITY_DEFAULTS.fills,
+      bar: bars ? `≥ ${bars.fills.value}${src(bars.fills)}` : none,
+      met: bars ? x.comparableFills >= bars.fills.value : null,
     },
     {
       key: 'sessions',
       label: 'Distinct sessions (FX trading days, New York 17:00)',
       value: String(x.sessions),
-      bar: `≥ ${MATERIALITY_DEFAULTS.sessions}`,
-      met: x.sessions >= MATERIALITY_DEFAULTS.sessions,
+      bar: bars ? `≥ ${bars.sessions.value}${src(bars.sessions)}` : none,
+      met: bars ? x.sessions >= bars.sessions.value : null,
     },
   ];
 }
@@ -426,26 +463,33 @@ export function rateRows(rates: readonly DivergenceRate[]): RateRow[] {
 
 export interface EvidenceView {
   chainIds: number[];
+  /** The comparable fills' ORDER ids — each links to its chain page. */
+  chainOrderIds: number[];
   costModelKeys: string[];
   fills: number | null;
   comparableFills: number | null;
   medianDecisionToSubmitMs: number | null;
   assumedLatencyMs: number | null;
-  thresholds: string | null;
+  thresholds: MaterialityBars | null;
 }
+
+const ids = (v: unknown): number[] =>
+  Array.isArray(v)
+    ? (v.filter((x) => typeof x === 'number' && Number.isInteger(x) && x > 0) as number[])
+    : [];
 
 export function evidenceOf(d: ExecutionDivergence): EvidenceView {
   const e = isObj(d.evidence) ? d.evidence : {};
+  const orderIds = ids(d.chainOrderIds);
   return {
-    chainIds: Array.isArray(e['chainIds'])
-      ? (e['chainIds'].filter((x) => typeof x === 'number') as number[])
-      : [],
+    chainIds: ids(e['chainIds']),
+    chainOrderIds: orderIds.length ? orderIds : ids(e['chainOrderIds']),
     costModelKeys: stringsOf(e['costModelKeys']),
     fills: num(e['fills']),
     comparableFills: num(e['comparableFills']),
     medianDecisionToSubmitMs: num(e['medianDecisionToSubmitMs']),
     assumedLatencyMs: num(e['assumedLatencyMs']),
-    thresholds: str(e['thresholds']),
+    thresholds: barsOf(d.thresholds) ?? barsOf(e['thresholds']),
   };
 }
 

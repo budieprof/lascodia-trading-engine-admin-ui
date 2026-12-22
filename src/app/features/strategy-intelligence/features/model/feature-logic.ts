@@ -620,8 +620,7 @@ export function emptyEvaluation(): EvaluationDraft {
 export function evaluationProblems(candidateEntryId: number, d: EvaluationDraft): string[] {
   const p: string[] = [];
   if (!(candidateEntryId > 0)) p.push('Pick a catalogued feature.');
-  if (!/^[1-9]\d*$/.test(d.revisionId.trim()))
-    p.push('The Studio revision id is a positive whole number.');
+  if (!/^[1-9]\d*$/.test(d.revisionId.trim())) p.push('Pick the Studio revision to evaluate on.');
   if (d.windows !== null && (!Number.isInteger(d.windows) || d.windows < 2 || d.windows > 20))
     p.push('Windows: 2 to 20 (or empty: the default 5).');
   if (lines(d.baseline.replace(/,/g, '\n')).length > 100) p.push('At most 100 baseline outputs.');
@@ -645,16 +644,71 @@ export function evaluationBody(
   };
 }
 
+/** The typed refusal reasons of `POST features/evaluations` (`FeatureEvaluationRefusals`). */
+export const EVALUATION_REFUSALS: Record<string, string> = {
+  'features.diagnosticCandidate':
+    'The candidate depends on observations after the decision (a diagnostic): evaluate its predictor variant.',
+};
+
+export interface EvaluationOutcome {
+  tone: 'ok' | 'warn' | 'bad';
+  text: string;
+  /** The typed refusal reason (`features.diagnosticCandidate`), when refused. */
+  refusal: string | null;
+  /** The evaluation the engine stored (queued, or refused and kept as `Refused`); null for data 0. */
+  evaluationId: number | null;
+}
+
 /**
- * The engine answers a queued request with `Evaluation Queued` and a diagnostic candidate with `Evaluation Refused: …` — both
- * as success envelopes. The tone follows what was said: a refusal is a warning in the engine's own words.
+ * The answer to `POST features/evaluations` (feat/ri f70d554c1): `00` = queued; a typed refusal is a REFUSAL envelope
+ * (`status:false`, `-11`, data = the stored evaluation id, message `<reason>: <text>`) and is shown as one, in the engine's
+ * words; any other `-11` / `-14` (data 0) is a plain refusal; `-202-approval` is pending.
  */
-export function evaluationNotice(
-  message: string | null | undefined,
-  id: number | null,
-): { tone: 'ok' | 'warn'; text: string } {
-  const m = (message ?? '').trim() || 'Evaluation requested.';
-  return { tone: /refused/i.test(m) ? 'warn' : 'ok', text: id ? `${m} (evaluation #${id})` : m };
+export function evaluationOutcome(
+  r:
+    | {
+        status?: boolean;
+        responseCode?: string | null;
+        message?: string | null;
+        data?: number | null;
+      }
+    | null
+    | undefined,
+): EvaluationOutcome {
+  const message = (r?.message ?? '').trim();
+  const id = typeof r?.data === 'number' && r.data > 0 ? r.data : null;
+  if (r?.status) {
+    const m = message || 'Evaluation Queued';
+    return {
+      tone: 'ok',
+      text: id ? `${m} (evaluation #${id})` : m,
+      refusal: null,
+      evaluationId: id,
+    };
+  }
+  if (r?.responseCode === '-202-approval')
+    return {
+      tone: 'warn',
+      text: message || 'Sent for approval.',
+      refusal: null,
+      evaluationId: null,
+    };
+  const typed = /^([a-z]+\.[A-Za-z]+):\s*(.*)$/s.exec(message);
+  if (r?.responseCode === '-11' && typed) {
+    const text = typed[2] || EVALUATION_REFUSALS[typed[1]] || message;
+    return {
+      tone: 'bad',
+      text: `Refused (${typed[1]}): ${text}${id ? ` — recorded as evaluation #${id}` : ''}`,
+      refusal: typed[1],
+      evaluationId: id,
+    };
+  }
+  return {
+    tone: 'bad',
+    text: message || 'The engine refused the evaluation.',
+    refusal: null,
+    evaluationId: null,
+  };
 }
 
 /** The declare answer states the timing class the code decided. */

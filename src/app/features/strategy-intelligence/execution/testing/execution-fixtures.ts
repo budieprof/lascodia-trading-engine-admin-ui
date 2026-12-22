@@ -13,10 +13,32 @@ import type {
   ExecutionPassResult,
   ExecutionRoute,
   ExecutionStatus,
+  MaterialityBars,
 } from '../types/execution.types';
 
 export const EI_URL = 'http://test/api/v1/lascodia-trading-engine/execution-intelligence';
 const T0 = '2026-12-21T09:00:00Z';
+
+export const EI_BARS: MaterialityBars = {
+  excess: {
+    name: 'materialExcessRatio',
+    value: 0.25,
+    source: 'default',
+    key: 'Smx:ExecutionIntelligence:MaterialExcessRatio',
+  },
+  fills: {
+    name: 'minFills',
+    value: 40,
+    source: 'organisation',
+    key: 'Smx:ExecutionIntelligence:MinFillsForMateriality',
+  },
+  sessions: {
+    name: 'minSessions',
+    value: 5,
+    source: 'platform',
+    key: 'Smx:ExecutionIntelligence:MinSessionsForMateriality',
+  },
+};
 
 export function eiStatus(p: Partial<ExecutionStatus> = {}): ExecutionStatus {
   return {
@@ -33,6 +55,7 @@ export function eiStatus(p: Partial<ExecutionStatus> = {}): ExecutionStatus {
     divergences: 6,
     openRoutes: 1,
     latestChainKnownAtUtc: T0,
+    thresholds: EI_BARS,
     dataLimitations: [
       'MT5 reports no market depth: market impact cannot be separated from slippage.',
       'Stored ticks are kept 14 days (permanently only around High-impact releases): older decision quotes are unknown, never zero.',
@@ -297,7 +320,8 @@ export function eiDivergence(p: Partial<ExecutionDivergence> = {}): ExecutionDiv
       comparableFills: 34,
       medianDecisionToSubmitMs: 1800,
       assumedLatencyMs: 0,
-      thresholds: 'plan §13: > 25% over ≥ 30 fills in ≥ 5 distinct sessions',
+      chainOrderIds: [9001, 9003],
+      thresholds: EI_BARS,
     },
     limitations: ['MT5 reports no market depth: market impact cannot be separated from slippage.'],
     reason:
@@ -305,6 +329,8 @@ export function eiDivergence(p: Partial<ExecutionDivergence> = {}): ExecutionDiv
     routeId: 11,
     analyzerVersion: 1,
     knownAtUtc: T0,
+    thresholds: EI_BARS,
+    chainOrderIds: [9001, 9003],
     ...p,
   };
 }
@@ -377,6 +403,8 @@ export function eiAnalysis(p: Partial<DivergenceAnalysis> = {}): DivergenceAnaly
     excessRatioUpper: 0.92,
     exactlyReconciled: true,
     routable: true,
+    bars: EI_BARS,
+    chainOrderIds: [9001, 9003],
     ...p,
   };
 }

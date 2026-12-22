@@ -90,12 +90,21 @@ test('evaluations: forecast only is its own outcome with every window; a refusal
   await expect(page.getByTestId('fc-ev-refusal')).toContainText('never evaluated as a predictor');
 });
 
-test('smx.manage: queue an evaluation; a diagnostic is refused at once in the engine’s words', async ({
+test('smx.manage: queue an evaluation on a picked revision; a diagnostic is a refusal in the engine’s words', async ({
   page,
 }) => {
   const engine = await mockFeatureEngine(page);
   await open(page, '/entries/41');
-  await page.getByTestId('fc-e-eval-rev').fill('3');
+  // the picker lists frozen revisions; a search narrows it
+  await page.getByTestId('fc-e-eval-rev-search').fill('gbpusd');
+  await page.getByTestId('fc-e-eval-rev-search').press('Enter');
+  await expect
+    .poll(() => fcSent(engine, 'GET', '/revisions').some((c) => c.query.get('search') === 'gbpusd'))
+    .toBe(true);
+  await page.getByTestId('fc-e-eval-rev-search').fill('');
+  await page.getByTestId('fc-e-eval-rev-search').press('Enter');
+  await page.getByTestId('fc-e-eval-rev').selectOption('3');
+  await expect(page.getByTestId('fc-e-eval-rev-detail')).toContainText('core, volatility');
   await page.getByTestId('fc-e-eval-windows').fill('5');
   await page.getByTestId('fc-e-eval-start').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Queue evaluation' }).click();
@@ -112,10 +121,16 @@ test('smx.manage: queue an evaluation; a diagnostic is refused at once in the en
   });
   await open(page, '/entries/44');
   await expect(page.getByTestId('fc-e-diagnostic-note')).toBeVisible();
-  await page.getByTestId('fc-e-eval-rev').fill('3');
+  await page.getByTestId('fc-e-eval-rev').selectOption('3');
   await page.getByTestId('fc-e-eval-start').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Queue evaluation' }).click();
-  await expect(page.getByTestId('fc-e-eval-notice')).toContainText('the candidate is DIAGNOSTIC');
+  const notice = page.getByTestId('fc-e-eval-notice');
+  await expect(notice).toContainText('Refused (features.diagnosticCandidate)');
+  await expect(notice).toHaveClass(/notice--bad/);
+  await expect(notice.getByRole('link', { name: 'evaluation #82' })).toHaveAttribute(
+    'href',
+    '/strategy-intelligence/features/evaluations/82',
+  );
 });
 
 test('smx.manage: declare — the timing preview, then the class the engine decided', async ({

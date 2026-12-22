@@ -49,6 +49,7 @@ export class ExecutionApiService {
           tradingAccountId: q.tradingAccountId,
           symbol: q.symbol,
           outcome: q.outcome,
+          venue: q.venue,
           from: q.from,
           to: q.to,
           asOf: q.asOf,
@@ -64,6 +65,14 @@ export class ExecutionApiService {
     asOf: string | null = null,
   ): Observable<ResponseData<ExecutionChainDetail>> {
     return this.api.get(`${EXECUTION_BASE}/chains/${orderId}` + piQuery({ asOf }), SILENT);
+  }
+
+  /** One chain REVISION by its row id (a divergence's `evidence.chainIds`), as known at `asOf`; `-14` if unknown then. */
+  chainById(
+    chainId: number,
+    asOf: string | null = null,
+  ): Observable<ResponseData<ExecutionChainDetail>> {
+    return this.api.get(`${EXECUTION_BASE}/chains/by-id/${chainId}` + piQuery({ asOf }), SILENT);
   }
 
   divergences(q: DivergenceQuery = {}): Observable<ResponseData<PagedData<ExecutionDivergence>>> {

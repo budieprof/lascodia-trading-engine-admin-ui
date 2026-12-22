@@ -64,8 +64,24 @@ function answer(c: EiCall): { status?: number; json: unknown } | undefined {
   const { method, path } = c;
   if (method === 'GET') {
     if (path === '/status') return { json: ok(eiStatus()) };
-    if (path === '/chains/list') return { json: ok(paged([eiChain(), eiRejectedChain()])) };
-    let m = /^\/chains\/(\d+)$/.exec(path);
+    if (path === '/chains/list') {
+      const venue = c.query.get('venue');
+      if (venue && venue !== 'paper' && venue !== 'live')
+        return { json: refused('venue must be paper or live.', '-11') };
+      const rows = [eiChain(), eiRejectedChain()];
+      return {
+        json: ok(
+          paged(venue ? rows.filter((r) => r.isPaperAccount === (venue === 'paper')) : rows),
+        ),
+      };
+    }
+    // One chain revision by row id (divergence evidence), as known at ?asOf.
+    let m = /^\/chains\/by-id\/(\d+)$/.exec(path);
+    if (m)
+      return m[1] === '501' || m[1] === '503'
+        ? { json: ok(eiChainDetail()) }
+        : { json: refused('No execution chain revision with this id', '-14') };
+    m = /^\/chains\/(\d+)$/.exec(path);
     if (m)
       return m[1] === '9002'
         ? { json: ok(eiChainDetail({ chain: eiRejectedChain() })) }
