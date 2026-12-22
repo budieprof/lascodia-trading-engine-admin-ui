@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { RouterLink, ActivatedRoute } from '@angular/router';
 import type { Subscription } from 'rxjs';
 
 import type { PagedData } from '@core/api/api.types';
@@ -35,6 +35,7 @@ import {
   type HeatCell,
   type HeatRow,
 } from '../../model/ri-logic';
+import { RiLedgerWritesComponent } from '../../components/ri-ledger-writes/ri-ledger-writes.component';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiExposureApiService } from '../../services/ri-api.service';
 import {
@@ -99,6 +100,7 @@ export function stateGlyph(state: string): string {
     RouterLink,
     RefreshButtonComponent,
     PanelStateComponent,
+    RiLedgerWritesComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   styles: [
@@ -565,6 +567,11 @@ export function stateGlyph(state: string): string {
         </div>
       }
     </ng-template>
+
+    <section class="panel" aria-labelledby="ri-fr-write">
+      <h3 id="ri-fr-write">Record in the ledger (optional)</h3>
+      <app-ri-ledger-writes (registered)="openRegistration($event)" (declared)="load(true)" />
+    </section>
   `,
 })
 export class RiFreshnessPageComponent implements OnInit {
@@ -572,6 +579,7 @@ export class RiFreshnessPageComponent implements OnInit {
   private readonly activity = inject(RiActivityService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly route = inject(ActivatedRoute, { optional: true });
 
   readonly timeframes = TIMEFRAMES;
   readonly families = OUTCOME_FAMILIES_V1;
@@ -631,6 +639,9 @@ export class RiFreshnessPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.apply();
+    // Deep link from a descriptor whose source is a trial registration: `?registration=<id>`.
+    const reg = Number(this.route?.snapshot.queryParamMap.get('registration'));
+    if (Number.isInteger(reg) && reg > 0) this.openRegistration(reg);
     if (this.activity) {
       const subs = [
         this.activity.freshnessPushes().subscribe((e) => {

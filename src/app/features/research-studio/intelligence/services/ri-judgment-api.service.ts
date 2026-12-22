@@ -31,7 +31,9 @@ import { RI_BASE, riQuery } from './ri-api.service';
 export class RiJudgmentApiService {
   private readonly api = inject(ApiService);
 
-  descriptors(q: DescriptorsQuery = {}): Observable<ResponseData<PagedData<ResearchDescriptorSummary>>> {
+  descriptors(
+    q: DescriptorsQuery = {},
+  ): Observable<ResponseData<PagedData<ResearchDescriptorSummary>>> {
     return this.api.get(
       `${RI_BASE}/descriptors/list${riQuery({
         sourceKind: q.sourceKind,

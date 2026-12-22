@@ -139,6 +139,51 @@ export const RI_ROUTES: Routes = [
           import('./pages/ri-imports/ri-imports.component').then((m) => m.RiImportsPageComponent),
       },
       {
+        path: 'descriptors',
+        data: { breadcrumb: 'Descriptors' },
+        loadComponent: () =>
+          import('./pages/ri-descriptors/ri-descriptors.component').then(
+            (m) => m.RiDescriptorsPageComponent,
+          ),
+      },
+      {
+        path: 'descriptors/:id',
+        data: { breadcrumb: 'Descriptor' },
+        loadComponent: () =>
+          import('./pages/ri-descriptor-detail/ri-descriptor-detail.component').then(
+            (m) => m.RiDescriptorDetailPageComponent,
+          ),
+      },
+      {
+        path: 'related',
+        data: { breadcrumb: 'Related work' },
+        loadComponent: () =>
+          import('./pages/ri-related/ri-related.component').then((m) => m.RiRelatedPageComponent),
+      },
+      {
+        path: 'benchmark',
+        data: { breadcrumb: 'Decision benchmark' },
+        loadComponent: () =>
+          import('./pages/ri-benchmark/ri-benchmark.component').then(
+            (m) => m.RiBenchmarkPageComponent,
+          ),
+      },
+      {
+        path: 'benchmark/runs/:id',
+        data: { breadcrumb: 'Benchmark run' },
+        loadComponent: () =>
+          import('./pages/ri-benchmark-run/ri-benchmark-run.component').then(
+            (m) => m.RiBenchmarkRunPageComponent,
+          ),
+      },
+      {
+        path: 'sealing',
+        data: { breadcrumb: 'Evaluation sealing' },
+        canActivate: [canAccessPath('research-studio/intelligence/sealing')],
+        loadComponent: () =>
+          import('./pages/ri-sealing/ri-sealing.component').then((m) => m.RiSealingPageComponent),
+      },
+      {
         path: 'admin',
         data: { breadcrumb: 'Admin' },
         canActivate: [canAccessPath('research-studio/intelligence/admin')],

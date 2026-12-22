@@ -36,6 +36,10 @@ const TABS: Tab[] = [
   { path: 'performance', label: 'Research performance' },
   { path: 'deployment', label: 'Autonomous deployment' },
   { path: 'imports', label: 'Imports' },
+  { path: 'descriptors', label: 'Descriptors' },
+  { path: 'related', label: 'Related work' },
+  { path: 'benchmark', label: 'Benchmark' },
+  { path: 'sealing', label: 'Sealing', permission: Permission.IntelAdmin },
   { path: 'admin', label: 'Admin', permission: Permission.IntelAdmin },
 ];
 

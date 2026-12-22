@@ -38,6 +38,7 @@ import {
   importChecks,
 } from '../../model/ri-agents';
 import { prettyJson } from '../../model/ri-logic';
+import { visibleToViewer } from '../../model/ri-judgment';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiMemoryApiService } from '../../services/ri-api.service';
 import {
@@ -161,7 +162,7 @@ function extractedText(p: ImportExtraction): string {
     />
 
     @if (state().data; as page) {
-      @for (c of page.data; track c.id) {
+      @for (c of visible(page.data); track c.id) {
         <article
           class="panel"
           [attr.aria-labelledby]="'ri-import-h-' + c.id"
@@ -173,6 +174,14 @@ function extractedText(p: ImportExtraction): string {
               <span class="muted">{{ c.sourceAnchor }}</span>
             </h3>
             <span [class]="'pill tone-' + statusTone(c.status)">{{ c.status }}</span>
+            @if (c.sealedForEvaluation) {
+              <span
+                class="pill tone-warn"
+                title="Sealed for evaluation — visible only to intel.admin"
+                data-testid="ri-sealed-badge"
+                >Sealed</span
+              >
+            }
           </div>
           @if (c.injectionSuspected) {
             <p
@@ -545,6 +554,12 @@ export class RiImportsPageComponent implements OnInit {
   readonly page_ = signal(1);
   readonly state = signal<PanelState<PagedData<ResearchImportCandidate>>>(IDLE);
   readonly canReview = computed(() => this.auth.hasPermission(Permission.IntelReview));
+  readonly isAdmin = computed(() => this.auth.hasPermission(Permission.IntelAdmin));
+
+  /** Defence in depth (FR-26): sealed candidates render only for intel.admin (the engine already removed them otherwise). */
+  visible(rows: ResearchImportCandidate[]): ResearchImportCandidate[] {
+    return visibleToViewer(rows, this.isAdmin(), (c) => !!c.sealedForEvaluation);
+  }
 
   readonly editing = signal<ResearchImportCandidate | null>(null);
   readonly draft = signal<ImportExtraction | null>(null);

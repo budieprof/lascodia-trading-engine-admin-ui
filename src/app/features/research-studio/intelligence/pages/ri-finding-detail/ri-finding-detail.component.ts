@@ -169,7 +169,7 @@ const DISPOSE_TEXT: Record<DisposeAction, { title: string; message: string; conf
       </p>
     }
 
-    <app-rs-panel-state [state]="state()" (retry)="load()" />
+    <app-rs-panel-state [state]="shownState()" (retry)="load()" />
 
     @if (finding(); as f) {
       <section class="panel" aria-labelledby="ri-finding-h" data-testid="ri-finding-main">
@@ -179,6 +179,14 @@ const DISPOSE_TEXT: Record<DisposeAction, { title: string; message: string; conf
           </h2>
           <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
         </div>
+        @if (f.sealedForEvaluation) {
+          <p class="notice notice--warn" role="note" data-testid="ri-sealed-badge">
+            <span
+              >Sealed for evaluation — visible only to intel.admin. Agents and other people cannot
+              see it, and it is counted nowhere else.</span
+            >
+          </p>
+        }
         @if (!f.isCurrent) {
           <p class="notice notice--warn" role="status">
             <span>
@@ -772,7 +780,19 @@ export class RiFindingDetailPageComponent implements OnInit {
 
   readonly id = signal(0);
   readonly state = signal<PanelState<ResearchFinding>>(IDLE);
-  readonly finding = computed(() => this.state().data);
+  readonly isAdmin = computed(() => this.auth.hasPermission('intel.admin'));
+  /** Defence in depth (FR-26): a sealed finding never renders for a viewer without intel.admin. */
+  /** A sealed record reaching a viewer without intel.admin reads exactly like the engine's -14 (missing or invisible). */
+  readonly shownState = computed<PanelState<unknown>>(() => {
+    const s = this.state();
+    return s.data?.sealedForEvaluation && !this.isAdmin()
+      ? { status: 'notFound', data: null, message: 'Finding not found.' }
+      : s;
+  });
+  readonly finding = computed(() => {
+    const f = this.state().data;
+    return f && (!f.sealedForEvaluation || this.isAdmin()) ? f : null;
+  });
   readonly loading = signal(false);
   readonly canReview = computed(() => this.auth.hasPermission('intel.review'));
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);

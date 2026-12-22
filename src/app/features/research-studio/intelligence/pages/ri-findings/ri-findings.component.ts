@@ -14,6 +14,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { PagedData } from '@core/api/api.types';
 import { AuthService } from '@core/auth/auth.service';
 import { AuthResponseCode } from '@core/auth/bff.types';
+import { Permission } from '@core/auth/permissions.generated';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 
@@ -27,7 +28,9 @@ import {
   type PanelState,
 } from '../../../model/panel-state';
 import { evidenceLabel, evidenceTone, linkTarget } from '../../model/ri-logic';
+import { SEALED_BADGE, visibleToViewer } from '../../model/ri-judgment';
 import { orderHits } from '../../model/ri-memory';
+import { RiQuestionFormComponent } from '../../components/ri-question-form/ri-question-form.component';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService, RiMemoryApiService } from '../../services/ri-api.service';
 import {
@@ -58,6 +61,7 @@ const PAGE = 20;
     ConfirmDialogComponent,
     RefreshButtonComponent,
     PanelStateComponent,
+    RiQuestionFormComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
@@ -149,6 +153,14 @@ const PAGE = 20;
                     <span>{{ h.kind }} #{{ h.id }}</span>
                   }
                   — {{ h.title }}
+                  @if (h.sealed) {
+                    <span
+                      class="pill tone-warn"
+                      [attr.title]="sealedBadge"
+                      data-testid="ri-sealed-badge"
+                      >Sealed</span
+                    >
+                  }
                   @if (h.evidenceState) {
                     <span [class]="'tone-' + evidenceTone(h.evidenceState)"
                       >({{ evidenceLabel(h.evidenceState) }})</span
@@ -235,7 +247,7 @@ const PAGE = 20;
                 </tr>
               </thead>
               <tbody>
-                @for (f of p.data; track f.id) {
+                @for (f of findingRows(); track f.id) {
                   <tr [attr.data-testid]="'ri-findings-row-' + f.id">
                     <th scope="row" class="clip">
                       <a [routerLink]="['/research-studio/intelligence/findings', f.id]"
@@ -244,6 +256,14 @@ const PAGE = 20;
                       <span class="muted small"
                         >v{{ f.version }}{{ f.isCurrent ? '' : ' (old)' }}</span
                       >
+                      @if (f.sealedForEvaluation) {
+                        <span
+                          class="pill tone-warn"
+                          [attr.title]="sealedBadge"
+                          data-testid="ri-sealed-badge"
+                          >Sealed</span
+                        >
+                      }
                       <div>{{ f.statement }}</div>
                     </th>
                     <td [class]="'tone-' + evidenceTone(f.evidenceState)">
@@ -348,13 +368,21 @@ const PAGE = 20;
                 </tr>
               </thead>
               <tbody>
-                @for (x of p.data; track x.id) {
-                  <tr>
+                @for (x of questionRows(); track x.id) {
+                  <tr [attr.data-testid]="'ri-findings-qrow-' + x.id">
                     <th scope="row" class="clip">
                       <a [routerLink]="['/research-studio/intelligence/questions', x.id]"
                         >#{{ x.id }}</a
                       >
                       {{ x.title }}
+                      @if (x.sealedForEvaluation) {
+                        <span
+                          class="pill tone-warn"
+                          [attr.title]="sealedBadge"
+                          data-testid="ri-sealed-badge"
+                          >Sealed</span
+                        >
+                      }
                     </th>
                     <td>{{ x.status }}</td>
                     <td>{{ x.decisionOwner }}</td>
@@ -459,6 +487,15 @@ const PAGE = 20;
       }
     </section>
 
+    <section class="panel" aria-labelledby="ri-findings-new-h">
+      <h2 id="ri-findings-new-h">Record a question (optional)</h2>
+      <p class="muted small">
+        A question with the decision it serves and, optionally, a decision rule declared before any
+        result. The loop frames its own questions; this is never required.
+      </p>
+      <app-ri-question-form (created)="loadQuestions(true)" />
+    </section>
+
     <app-confirm-dialog
       [open]="askOpen()"
       title="Ask the research system"
@@ -493,7 +530,14 @@ export class RiFindingsPageComponent implements OnInit {
   // Search
   readonly query = signal('');
   readonly searchState = signal<PanelState<ResearchSearchResult>>(IDLE);
-  readonly hits = computed(() => orderHits(this.searchState().data?.hits ?? []));
+  readonly isAdmin = computed(() => this.auth.hasPermission(Permission.IntelAdmin));
+  readonly sealedBadge = SEALED_BADGE;
+  /** Defence in depth (FR-26): sealed records render only for intel.admin (the engine already removed them otherwise). */
+  readonly hits = computed(() =>
+    orderHits(
+      visibleToViewer(this.searchState().data?.hits ?? [], this.isAdmin(), (h) => !!h.sealed),
+    ),
+  );
 
   // Findings
   readonly evidenceState = signal('');
@@ -502,6 +546,13 @@ export class RiFindingsPageComponent implements OnInit {
   readonly findingsPage = signal(1);
   readonly findingsState = signal<PanelState<PagedData<ResearchFindingSummary>>>(IDLE);
   readonly findingsLoading = signal(false);
+  readonly findingRows = computed(() =>
+    visibleToViewer(
+      this.findingsState().data?.data ?? [],
+      this.isAdmin(),
+      (f) => !!f.sealedForEvaluation,
+    ),
+  );
 
   // Questions
   readonly questionStatus = signal('');
@@ -509,6 +560,13 @@ export class RiFindingsPageComponent implements OnInit {
   readonly questionsPage = signal(1);
   readonly questionsState = signal<PanelState<PagedData<ResearchQuestionSummary>>>(IDLE);
   readonly questionsLoading = signal(false);
+  readonly questionRows = computed(() =>
+    visibleToViewer(
+      this.questionsState().data?.data ?? [],
+      this.isAdmin(),
+      (q) => !!q.sealedForEvaluation,
+    ),
+  );
 
   // Ask
   readonly askQuestion = signal('');

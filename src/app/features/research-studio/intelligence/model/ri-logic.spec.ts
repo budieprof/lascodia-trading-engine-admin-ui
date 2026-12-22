@@ -611,7 +611,10 @@ describe('realtime', () => {
       'findings',
       'briefing',
     ]);
-    expect(viewsOf({ kind: 'import.accepted', subjectType: 'import' })).toEqual(['imports']);
+    expect(viewsOf({ kind: 'import.accepted', subjectType: 'import' })).toEqual([
+      'imports',
+      'judgment',
+    ]);
     expect(viewsOf({ kind: 'briefing.delivered', subjectType: 'briefing' })).toEqual(['briefing']);
     expect(viewsOf({ kind: 'freshness.changed', subjectType: 'x' })).toEqual(['freshness']);
     expect(viewsOf({ kind: 'handoff.created', subjectType: 'x' })).toEqual(['deployment']);
@@ -622,7 +625,38 @@ describe('realtime', () => {
     expect(viewsOf({ kind: 'performance.recorded', subjectType: 'performance' })).toEqual([
       'performance',
     ]);
-    expect(viewsOf({ kind: 'something.new', subjectType: 'x' }).length).toBe(10);
+    expect(viewsOf({ kind: 'something.new', subjectType: 'x' }).length).toBe(11);
+  });
+
+  it('RI-8: benchmark and descriptor events refresh the judgment views; a sealing change refreshes EVERY view', () => {
+    expect(viewsOf({ kind: 'benchmark.queued', subjectType: 'benchmarkRun' })).toEqual([
+      'judgment',
+    ]);
+    expect(viewsOf({ kind: 'benchmark.completed', subjectType: 'benchmarkRun' })).toEqual([
+      'judgment',
+    ]);
+    expect(viewsOf({ kind: 'descriptor.written', subjectType: 'descriptor' })).toEqual([
+      'judgment',
+    ]);
+    // The sealing event is neutral (no id, no text): visibility may have changed anywhere, so everything re-reads.
+    const all = viewsOf({ kind: 'evaluation.sealingChanged', subjectType: 'evaluation' });
+    expect(all).toHaveLength(11);
+    expect(all).toContain('findings');
+    expect(all).toContain('judgment');
+  });
+
+  it('RI-8 link targets: descriptors and benchmark runs open their own views', () => {
+    expect(linkTarget('descriptor', 9).route).toEqual([
+      '/research-studio/intelligence',
+      'descriptors',
+      9,
+    ]);
+    expect(linkTarget('BenchmarkRun', 4).route).toEqual([
+      '/research-studio/intelligence',
+      'benchmark',
+      'runs',
+      4,
+    ]);
   });
 
   it('activity payload shape', () => {

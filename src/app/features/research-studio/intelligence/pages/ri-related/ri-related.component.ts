@@ -59,9 +59,9 @@ import {
     <section class="panel" aria-labelledby="ri-related-h">
       <h2 id="ri-related-h">Related work</h2>
       <p class="muted small">
-        Which earlier experiments bear on a question, and how: identity, structured overlap,
-        lexical and link channels ranked separately, each result with what matches, what differs
-        and what can be reused. Read-only — nothing is merged, no confirmation status transfers.
+        Which earlier experiments bear on a question, and how: identity, structured overlap, lexical
+        and link channels ranked separately, each result with what matches, what differs and what
+        can be reused. Read-only — nothing is merged, no confirmation status transfers.
       </p>
       <form class="filters" (submit)="$event.preventDefault(); submit()" aria-label="Related work">
         <label class="grow">
@@ -169,10 +169,7 @@ import {
 
           @if (none()) {
             <p class="notice notice--warn" role="status" data-testid="ri-related-none">
-              <span
-                ><strong>No relevant precedent.</strong>
-                {{ r.note }}</span
-              >
+              <span><strong>No relevant precedent.</strong> {{ r.note }}</span>
             </p>
           } @else {
             <p class="muted small" data-testid="ri-related-note">{{ r.note }}</p>
@@ -190,14 +187,17 @@ import {
                       data-testid="ri-related-class"
                       >{{ classLabel[it.classification] ?? it.classification }}</span
                     >
-                    @if (route(it); as link) {
+                    @if (itemRoute(it); as link) {
                       <a [routerLink]="link">{{ it.kind }} #{{ it.id }}</a>
                     } @else {
                       <span>{{ it.kind }} #{{ it.id }}</span>
                     }
                     <span class="clip">{{ it.title }}</span>
                     @if (it.sealed) {
-                      <span class="pill tone-warn" [attr.title]="sealedBadge" data-testid="ri-sealed-badge"
+                      <span
+                        class="pill tone-warn"
+                        [attr.title]="sealedBadge"
+                        data-testid="ri-sealed-badge"
                         >Sealed</span
                       >
                     }
@@ -209,7 +209,9 @@ import {
                   <p class="small">
                     Channels:
                     @for (c of ranks(it); track c.channel) {
-                      <span class="pill tone-info" [attr.title]="channelLabel[c.channel] ?? c.channel"
+                      <span
+                        class="pill tone-info"
+                        [attr.title]="channelLabel[c.channel] ?? c.channel"
                         >{{ c.channel }} #{{ c.rank }}</span
                       >
                     }
@@ -395,7 +397,7 @@ export class RiRelatedPageComponent implements OnInit {
     if (!this.problems().length) this.run();
   }
 
-  route(it: RelatedWorkItem): string | null {
+  itemRoute(it: RelatedWorkItem): string | null {
     return relatedItemRoute(it);
   }
 

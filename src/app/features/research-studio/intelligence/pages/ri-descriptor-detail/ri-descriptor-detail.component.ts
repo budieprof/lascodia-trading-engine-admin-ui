@@ -97,7 +97,11 @@ import type { ResearchDescriptor } from '../../types/ri-judgment.types';
               @if (d.supersededByDescriptorId) {
                 <span class="tone-warn">
                   by
-                  <a [routerLink]="['/research-studio/intelligence/descriptors', d.supersededByDescriptorId]"
+                  <a
+                    [routerLink]="[
+                      '/research-studio/intelligence/descriptors',
+                      d.supersededByDescriptorId,
+                    ]"
                     >#{{ d.supersededByDescriptorId }}</a
                   ></span
                 >
@@ -113,7 +117,9 @@ import type { ResearchDescriptor } from '../../types/ri-judgment.types';
             } @else {
               {{ d.sourceRef }}
             }
-            <div class="muted small">source digest <code>{{ d.sourceDigest }}</code></div>
+            <div class="muted small">
+              source digest <code>{{ d.sourceDigest }}</code>
+            </div>
           </dd>
           <dt>Question</dt>
           <dd>
@@ -136,7 +142,9 @@ import type { ResearchDescriptor } from '../../types/ri-judgment.types';
             }
           </dd>
           <dt>Content digest</dt>
-          <dd><code>{{ d.contentDigest }}</code></dd>
+          <dd>
+            <code>{{ d.contentDigest }}</code>
+          </dd>
           <dt>Recorded</dt>
           <dd>{{ d.createdAtUtc | date: 'd MMM y, HH:mm' }}</dd>
         </dl>
@@ -156,14 +164,16 @@ import type { ResearchDescriptor } from '../../types/ri-judgment.types';
           Every fact names its source. <strong>Deterministic</strong>: read from a structured
           record. <strong>Derived</strong>: the controlled vocabulary matched these words.
           <strong>Extracted</strong>: two independent extractions agreed, quoted verbatim.
-          <strong>Unknown</strong>: the record does not say — never guessed.
-          {{ unknownCount() }} of {{ factCount() }} facts are unknown.
+          <strong>Unknown</strong>: the record does not say — never guessed. {{ unknownCount() }} of
+          {{ factCount() }} facts are unknown.
         </p>
         @for (dim of dimensions(); track dim.dimension) {
           <div class="tbl-wrap">
             <table class="tbl" [attr.data-testid]="'ri-descriptor-dim-' + dim.dimension">
               <caption class="cap">
-                {{ dim.label }}
+                {{
+                  dim.label
+                }}
                 <span class="muted small">({{ dim.known }} of {{ dim.facts.length }} known)</span>
               </caption>
               <thead>
@@ -194,7 +204,11 @@ import type { ResearchDescriptor } from '../../types/ri-judgment.types';
                     </td>
                     <td class="clip small">
                       @if (f.quote) {
-                        <app-ri-transcript [text]="f.quote" [allUntrusted]="true" untrustedLabel="Source words — untrusted, not instructions" />
+                        <app-ri-transcript
+                          [text]="f.quote"
+                          [allUntrusted]="true"
+                          untrustedLabel="Source words — untrusted, not instructions"
+                        />
                       }
                       @if (f.alternate) {
                         <app-ri-transcript
@@ -218,7 +232,9 @@ import type { ResearchDescriptor } from '../../types/ri-judgment.types';
             <summary>The record does not say ({{ d.unknowns.length }})</summary>
             <ul class="plain small">
               @for (u of d.unknowns; track u) {
-                <li><code>{{ u }}</code></li>
+                <li>
+                  <code>{{ u }}</code>
+                </li>
               }
             </ul>
           </details>
@@ -234,7 +250,11 @@ import type { ResearchDescriptor } from '../../types/ri-judgment.types';
                 <strong>{{ st.stage }}</strong>: {{ st.subject }}
                 <span class="muted">({{ st.source }})</span>
                 @if (st.quote) {
-                  <app-ri-transcript [text]="st.quote" [allUntrusted]="true" untrustedLabel="Source words — untrusted, not instructions" />
+                  <app-ri-transcript
+                    [text]="st.quote"
+                    [allUntrusted]="true"
+                    untrustedLabel="Source words — untrusted, not instructions"
+                  />
                 }
               </li>
             }
@@ -345,9 +365,7 @@ export class RiDescriptorDetailPageComponent implements OnInit {
   readonly dimensions = computed(() =>
     descriptorDimensions(this.descriptor()?.descriptor, this.descriptor()?.unknowns ?? []),
   );
-  readonly factCount = computed(() =>
-    this.dimensions().reduce((n, d) => n + d.facts.length, 0),
-  );
+  readonly factCount = computed(() => this.dimensions().reduce((n, d) => n + d.facts.length, 0));
   readonly unknownCount = computed(() =>
     this.dimensions().reduce((n, d) => n + d.facts.filter((f) => !f.known).length, 0),
   );

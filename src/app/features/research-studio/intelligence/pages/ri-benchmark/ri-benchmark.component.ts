@@ -173,7 +173,9 @@ const PAGE = 20;
                     </th>
                     <td class="small">
                       {{ r.mode }} · {{ r.retrieval }}
-                      <div class="muted"><code>{{ r.retrievalVersion }}</code></div>
+                      <div class="muted">
+                        <code>{{ r.retrievalVersion }}</code>
+                      </div>
                     </td>
                     <td [class]="'tone-' + statusTone(r.status)">
                       {{ r.status }}
@@ -183,9 +185,11 @@ const PAGE = 20;
                     </td>
                     <td>{{ r.casesScored }}/{{ r.caseCount }}</td>
                     <td class="small">
-                      @if (r.metrics?.casesWithRequired != null) {
-                        {{ r.metrics!.allRequiredTopFive }}/{{ r.metrics!.casesWithRequired }}
-                        ({{ (r.metrics!.topFiveRate ?? 0) * 100 | number: '1.1-1' }} %)
+                      @if (r.metrics?.casesWithRequired !== undefined && r.metrics?.casesWithRequired !== null) {
+                        {{ r.metrics!.allRequiredTopFive }}/{{ r.metrics!.casesWithRequired }} ({{
+                          (r.metrics!.topFiveRate ?? 0) * 100 | number: '1.1-1'
+                        }}
+                        %)
                       } @else {
                         <span class="muted">—</span>
                       }
@@ -207,7 +211,9 @@ const PAGE = 20;
             >
               Previous
             </button>
-            <span class="small">Page {{ page() }} of {{ pages(p) }} · {{ p.pager.totalItemCount }} runs</span>
+            <span class="small"
+              >Page {{ page() }} of {{ pages(p) }} · {{ p.pager.totalItemCount }} runs</span
+            >
             <button
               type="button"
               class="btn btn-sm"
@@ -238,7 +244,9 @@ const PAGE = 20;
               data-testid="ri-bench-mode"
             >
               @for (m of modes; track m) {
-                <option [value]="m">{{ m === 'offline' ? 'Offline (recorded)' : 'Real model (sealed)' }}</option>
+                <option [value]="m">
+                  {{ m === 'offline' ? 'Offline (recorded)' : 'Real model (sealed)' }}
+                </option>
               }
             </select>
           </label>
@@ -250,7 +258,9 @@ const PAGE = 20;
               data-testid="ri-bench-retrieval"
             >
               @for (m of retrievals; track m) {
-                <option [value]="m">{{ m === 'relatedWork' ? 'Related work (RI-8)' : 'Memory search (A2 baseline)' }}</option>
+                <option [value]="m">
+                  {{ m === 'relatedWork' ? 'Related work (RI-8)' : 'Memory search (A2 baseline)' }}
+                </option>
               }
             </select>
           </label>
@@ -350,7 +360,9 @@ const PAGE = 20;
         <app-typed-confirm [word]="typedWord" [(typed)]="typed" />
       }
       @if (startError()) {
-        <p class="tone-bad small" role="alert" data-testid="ri-bench-start-error">{{ startError() }}</p>
+        <p class="tone-bad small" role="alert" data-testid="ri-bench-start-error">
+          {{ startError() }}
+        </p>
       }
     </app-confirm-dialog>
   `,

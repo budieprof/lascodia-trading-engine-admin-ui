@@ -79,7 +79,7 @@ import type {
       </p>
     }
 
-    <app-rs-panel-state [state]="state()" (retry)="load()" />
+    <app-rs-panel-state [state]="shownState()" (retry)="load()" />
 
     @if (question(); as x) {
       <section class="panel" aria-labelledby="ri-question-h" data-testid="ri-question-main">
@@ -87,6 +87,14 @@ import type {
           <h2 id="ri-question-h">Question #{{ x.id }}: {{ x.title }}</h2>
           <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
         </div>
+        @if (x.sealedForEvaluation) {
+          <p class="notice notice--warn" role="note" data-testid="ri-sealed-badge">
+            <span
+              >Sealed for evaluation — visible only to intel.admin. Agents and other people cannot
+              see it, and it is counted nowhere else.</span
+            >
+          </p>
+        }
         <dl class="kv">
           <dt>Decision it serves</dt>
           <dd>{{ x.decision }}</dd>
@@ -130,6 +138,14 @@ import type {
             }
           </dd>
         </dl>
+        <p class="small">
+          <a
+            routerLink="/research-studio/intelligence/related"
+            [queryParams]="{ subjectKind: 'question', subjectId: x.id }"
+            data-testid="ri-question-related"
+            >Related earlier work →</a
+          >
+        </p>
         <h3>Competing explanations</h3>
         <ul>
           @for (c of x.competingExplanations; track c) {
@@ -345,7 +361,19 @@ export class RiQuestionDetailPageComponent implements OnInit {
 
   readonly id = signal(0);
   readonly state = signal<PanelState<ResearchQuestion>>(IDLE);
-  readonly question = computed(() => this.state().data);
+  readonly isAdmin = computed(() => this.auth.hasPermission('intel.admin'));
+  /** Defence in depth (FR-26): a sealed question never renders for a viewer without intel.admin. */
+  /** A sealed record reaching a viewer without intel.admin reads exactly like the engine's -14 (missing or invisible). */
+  readonly shownState = computed<PanelState<unknown>>(() => {
+    const s = this.state();
+    return s.data?.sealedForEvaluation && !this.isAdmin()
+      ? { status: 'notFound', data: null, message: 'Question not found.' }
+      : s;
+  });
+  readonly question = computed(() => {
+    const q = this.state().data;
+    return q && (!q.sealedForEvaluation || this.isAdmin()) ? q : null;
+  });
   readonly loading = signal(false);
   readonly canReview = computed(() => this.auth.hasPermission('intel.review'));
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);

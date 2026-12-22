@@ -112,6 +112,9 @@ export const ROUTE_ACCESS = {
   // pages (intel.review / intel.mandate / intel.admin). Admin reads GET research-intelligence/admin/status (intel.admin).
   'research-studio/intelligence': rule(P.IntelRead),
   'research-studio/intelligence/admin': rule(P.IntelAdmin),
+  // RI-8 evaluation sealing: GET research-intelligence/sealing/list (intel.admin). Descriptors, related work and the
+  // benchmark read intel.read (the area's own rule).
+  'research-studio/intelligence/sealing': rule(P.IntelAdmin),
   'composite-ml': rule(P.MlRead),
   llm: rule(P.AccessOperator, P.StrategiesRead), // each child decides
   'llm/invocations': rule(P.AccessOperator),

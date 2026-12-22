@@ -158,10 +158,7 @@ export function descriptorStatusText(status: string): string {
 }
 
 /** Human route of a source record (Studio run → its study is unknown here, so the run is shown as text). */
-export function descriptorSourceRoute(
-  sourceKind: string,
-  sourceId: number | null,
-): string | null {
+export function descriptorSourceRoute(sourceKind: string, sourceId: number | null): string | null {
   if (sourceId == null) return null;
   if (sourceKind === 'TrialRegistration') return `${AREA}/freshness?registration=${sourceId}`;
   return null;
@@ -229,7 +226,9 @@ export function channelRanks(item: RelatedWorkItem): { channel: string; rank: nu
 }
 
 /** The route of a related record (descriptor → its detail, question → question detail). Null when it has none. */
-export function relatedItemRoute(item: Pick<RelatedWorkItem, 'kind' | 'id' | 'descriptorId' | 'questionId'>): string | null {
+export function relatedItemRoute(
+  item: Pick<RelatedWorkItem, 'kind' | 'id' | 'descriptorId' | 'questionId'>,
+): string | null {
   if (item.kind === 'descriptor') return `${AREA}/descriptors/${item.descriptorId ?? item.id}`;
   if (item.kind === 'question') return `${AREA}/questions/${item.questionId ?? item.id}`;
   return null;
@@ -272,7 +271,11 @@ export function metricRows(m: BenchmarkMetrics | null | undefined): MetricRow[] 
       tone: (m.topFiveRate ?? 0) >= 0.9 ? 'ok' : 'warn',
     },
     { label: 'Held-out families (top five)', value: ratioText(m.heldOutTopFive), tone: 'info' },
-    { label: 'Development families (top five)', value: ratioText(m.developmentTopFive), tone: 'info' },
+    {
+      label: 'Development families (top five)',
+      value: ratioText(m.developmentTopFive),
+      tone: 'info',
+    },
     {
       label: 'Incorrect duplicate classifications',
       value: String(m.incorrectDuplicates ?? 0),
@@ -316,7 +319,8 @@ export function runStatusTone(status: string): Tone {
 /** `StartResearchBenchmarkRunCommandValidator` mirror. */
 export function startRunProblems(r: StartBenchmarkRunRequest): string[] {
   const out: string[] = [];
-  if (!(BENCHMARK_MODES as readonly string[]).includes(r.mode)) out.push('mode is offline or realModel.');
+  if (!(BENCHMARK_MODES as readonly string[]).includes(r.mode))
+    out.push('mode is offline or realModel.');
   if (!(BENCHMARK_RETRIEVALS as readonly string[]).includes(r.retrieval))
     out.push('retrieval is relatedWork or memorySearch.');
   if ((r.label ?? '').trim().length > 64) out.push('The label is at most 64 characters.');
@@ -364,9 +368,11 @@ export function sealProblems(
   const out: string[] = [];
   if (!(SEAL_KINDS as readonly string[]).includes(kind))
     out.push('kind is question, finding, descriptor or import.');
-  if (!(Number.isInteger(id) && (id ?? 0) > 0)) out.push('Give the record id (a positive whole number).');
+  if (!(Number.isInteger(id) && (id ?? 0) > 0))
+    out.push('Give the record id (a positive whole number).');
   const n = (reason ?? '').trim().length;
-  if (seal && n < 5) out.push('Say why the record is sealed for evaluation (at least 5 characters).');
+  if (seal && n < 5)
+    out.push('Say why the record is sealed for evaluation (at least 5 characters).');
   if (n > 500) out.push(`The reason is ${n} characters; at most 500.`);
   return out;
 }

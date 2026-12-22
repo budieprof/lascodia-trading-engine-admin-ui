@@ -27,11 +27,7 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import {
-  SEALED_BADGE,
-  descriptorStatusTone,
-  visibleToViewer,
-} from '../../model/ri-judgment';
+import { SEALED_BADGE, descriptorStatusTone, visibleToViewer } from '../../model/ri-judgment';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiJudgmentApiService } from '../../services/ri-judgment-api.service';
 import {
@@ -148,11 +144,7 @@ const PAGE = 20;
         <button type="submit" class="btn btn-sm" data-testid="ri-descriptors-apply">Filter</button>
       </form>
 
-      <app-rs-panel-state
-        [state]="state()"
-        emptyText="No descriptors match."
-        (retry)="load()"
-      />
+      <app-rs-panel-state [state]="state()" emptyText="No descriptors match." (retry)="load()" />
       @if (state().data; as p) {
         @if (rows().length) {
           <div class="tbl-wrap">
@@ -189,7 +181,9 @@ const PAGE = 20;
                         >
                       }
                       <div>{{ d.title }}</div>
-                      <div class="muted small"><code>{{ d.lineageKey }}</code></div>
+                      <div class="muted small">
+                        <code>{{ d.lineageKey }}</code>
+                      </div>
                     </th>
                     <td class="small">
                       {{ d.sourceKind }}
@@ -273,8 +267,8 @@ const PAGE = 20;
         @if (backfilled(); as b) {
           <p class="small" role="status" data-testid="ri-descriptors-backfilled">
             {{ b.written }} written, {{ b.unchanged }} unchanged — Studio runs {{ b.studioRuns }},
-            registrations {{ b.registrations }}, ledger units {{ b.ledgerUnits }}, programme
-            studies {{ b.programmeStudies }}.
+            registrations {{ b.registrations }}, ledger units {{ b.ledgerUnits }}, programme studies
+            {{ b.programmeStudies }}.
           </p>
         }
       </section>
@@ -324,7 +318,8 @@ export class RiDescriptorsPageComponent implements OnInit {
   ngOnInit(): void {
     const qp = this.route.snapshot.queryParamMap;
     const status = qp.get('status');
-    if (status && (DESCRIPTOR_STATUSES as readonly string[]).includes(status)) this.status.set(status);
+    if (status && (DESCRIPTOR_STATUSES as readonly string[]).includes(status))
+      this.status.set(status);
     const search = qp.get('search');
     if (search) this.search.set(search.slice(0, 200));
     this.load();
@@ -386,7 +381,10 @@ export class RiDescriptorsPageComponent implements OnInit {
       error: (e: unknown) => {
         this.busy.set(false);
         this.backfillOpen.set(false);
-        this.notice.set({ tone: 'bad', text: writeFailure(e, 'The backfill was refused.').message });
+        this.notice.set({
+          tone: 'bad',
+          text: writeFailure(e, 'The backfill was refused.').message,
+        });
       },
     });
   }

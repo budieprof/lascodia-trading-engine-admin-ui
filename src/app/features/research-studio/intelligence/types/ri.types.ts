@@ -1364,7 +1364,15 @@ export interface CreateQuestionRequest {
 }
 
 /** Decision-rule operators the engine accepts (`CreateResearchQuestionCommandValidator`). */
-export const DECISION_RULE_OPS = ['>=', '>', '<=', '<', '==', 'intervalAbove', 'intervalBelow'] as const;
+export const DECISION_RULE_OPS = [
+  '>=',
+  '>',
+  '<=',
+  '<',
+  '==',
+  'intervalAbove',
+  'intervalBelow',
+] as const;
 
 /** `CreateResearchTrialRegistrationCommand` (`POST registrations`, intel.register). Purpose Development | Confirmation. */
 export interface CreateRegistrationRequest {
