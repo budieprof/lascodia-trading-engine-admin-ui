@@ -10,15 +10,23 @@ export class PiAccountContext {
   readonly accountId = signal<number | null>(null);
   /** The account's display name when the trading-account read answered (advisory). */
   readonly accountName = signal<string | null>(null);
+  /**
+   * The account's currency from the same trading-account read (advisory: null when that read was refused). A view whose
+   * own DTO names a currency prefers it; one whose DTO does not (decisions, dependencies, authority Σ) labels money with
+   * this one — never with a guess.
+   */
+  readonly currency = signal<string | null>(null);
 }
 
 /** A context for specs / hosts with a fixed account. */
 export function piAccountContext(
   accountId: number | null,
   name: string | null = null,
+  currency: string | null = null,
 ): PiAccountContext {
   const c = new PiAccountContext();
   c.accountId.set(accountId);
   c.accountName.set(name);
+  c.currency.set(currency);
   return c;
 }

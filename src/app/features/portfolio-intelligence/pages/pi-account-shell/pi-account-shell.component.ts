@@ -205,6 +205,7 @@ export class PiAccountShellComponent implements OnInit {
         next: (r) => {
           this.ctx.accountName.set(r?.status && r.data?.accountName ? r.data.accountName : null);
           this.account.set(r?.status && r.data ? r.data : null);
+          this.ctx.currency.set(r?.status && r.data?.currency ? r.data.currency : null);
         },
         error: () => undefined,
       });

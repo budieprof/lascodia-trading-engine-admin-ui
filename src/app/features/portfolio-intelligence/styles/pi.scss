@@ -149,3 +149,112 @@ summary:focus-visible,
   white-space: nowrap;
   border: 0;
 }
+
+// ── Research kit v2 migration (PI area, 22 Dec 2026) ─────────────────────────────────────────────────────────────
+// Links look like links (UX review §0 finding 1: record ids in tables and fact rows read as body text). A plain anchor
+// in a PI template is the accent colour with a quiet underline that firms up on hover; buttons styled as links (`.btn`)
+// and kit components (their own encapsulated styles) are untouched.
+a:not(.btn):not(.rk-chip) {
+  color: var(--accent, #2563eb);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 2px;
+}
+a:not(.btn):not(.rk-chip):hover {
+  text-decoration-color: currentColor;
+}
+// A record link inside a dense table: semibold so the id stands out from the cell's other words.
+.tbl a:not(.btn),
+.rk-table a:not(.btn) {
+  font-weight: 600;
+}
+// Inline spacing (UX review §0 finding 4): a chip or a monospace key never butts into the next word.
+.pill + *,
+.pill + .pill {
+  margin-inline-start: 0.35em;
+}
+code + span,
+code + a,
+.pill + code {
+  margin-inline-start: 0.3em;
+}
+// The live-account marker inside a cell or fact (the full-width banner is `app-pi-live-banner`).
+.live-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: var(--loss, #c62828);
+  white-space: nowrap;
+}
+.live-chip::before {
+  content: '●';
+  font-size: 0.85em;
+}
+// A toolbar of filters synced to the URL: compact inputs in one wrapping row.
+.pi-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: flex-end;
+  min-width: 0;
+}
+.pi-toolbar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.pi-toolbar label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.pi-toolbar .input {
+  height: 28px;
+  padding: 0 6px;
+  font-size: 12.5px;
+}
+// A page's stack of kit sections (12 px rhythm) and paired sections side by side (kit §13.6).
+.pi-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.pi-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+// A horizontal share bar (part-to-whole ≤ 6 parts, kit §8) — the value is always also printed as text.
+.pi-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--rk-surface-sunken, var(--bg-tertiary));
+  overflow: hidden;
+  min-width: 48px;
+}
+.pi-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--rk-series-1, var(--accent));
+}
+.pi-bar--warn > span {
+  background: var(--rk-tone-warn, var(--warning));
+}
+.pi-bar--bad > span {
+  background: var(--rk-tone-bad, var(--loss));
+}
+.pi-bar--ok > span {
+  background: var(--rk-tone-ok, var(--profit));
+}
+.pos {
+  color: var(--profit);
+}
+.neg {
+  color: var(--loss);
+}
