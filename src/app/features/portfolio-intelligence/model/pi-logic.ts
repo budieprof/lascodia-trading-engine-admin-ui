@@ -20,6 +20,7 @@ import type {
   PeriodAvailability,
   PortfolioActivityEvent,
   PortfolioDocumentSource,
+  PortfolioIntelligenceStatusDto,
   PortfolioStatisticDto,
   StatisticClock,
   TimelineDayView,
@@ -654,6 +655,10 @@ export function viewsOf(e: PortfolioActivityEvent): PiView[] {
       return ['reconciliation'];
     case 'costModel.changed':
       return ['costModel', 'timeline'];
+    case 'admin.paused':
+    case 'admin.resumed':
+      // The kill switch: the admin page re-reads its state (every view re-reads anyway on the next poll).
+      return ['admin'];
     case 'stream.captureStarted':
       // The organisation's first captured opportunity: coverage changes (history before it is unavailable).
       return ['opportunities', 'reconciliation', 'admin'];
@@ -681,4 +686,26 @@ export function positiveId(value: string | null | undefined): number | null {
   if (!value || !/^[1-9]\d{0,17}$/.test(value)) return null;
   const n = Number(value);
   return Number.isSafeInteger(n) ? n : null;
+}
+
+// ── Kill switch (PROVISIONAL engine pause / resume) ──
+
+export const PAUSE_CONFIRM_WORD = 'PAUSE';
+export const RESUME_CONFIRM_WORD = 'RESUME';
+
+export interface PauseSwitch {
+  /** The engine reports a paused state, so it has the switch. */
+  available: boolean;
+  tenantPaused: boolean;
+  globalPaused: boolean;
+}
+
+/** Whether this engine has the pause switch (it sends `paused`) and its state. */
+export function pauseSwitch(s: PortfolioIntelligenceStatusDto | null | undefined): PauseSwitch {
+  const available = !!s && typeof s.paused === 'boolean';
+  return {
+    available,
+    tenantPaused: available && s!.paused === true,
+    globalPaused: available && s!.globalPaused === true,
+  };
 }

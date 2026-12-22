@@ -506,8 +506,10 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   objective edit and queueing a comparison in the pages). ZERO-TOUCH: objectives are derived, timelines /
   reconciliations / comparisons are built by workers — every view is for an optional observer; say so. Account views
   (`accounts/:accountId/{timeline|objective|opportunities|cost-model|reconciliation|comparisons}`, context in
-  `PiAccountContext`), `statistics/:id`, `comparisons/:id?view=alternatives|divergence|attribution`, `admin` (status only:
-  the engine exposes no pause/resume yet). DTOs (exact engine shapes, enum NAMES) in `types/pi.types.ts` (PI-1) and
+  `PiAccountContext`), `statistics/:id`, `comparisons/:id?view=alternatives|divergence|attribution`, `admin` (status + the
+  kill switch: `POST admin/pause|resume` `{ scope: tenant|global, reason }`, reason AND the typed word `PAUSE` / `RESUME`,
+  platform-wide only while acting in House; PROVISIONAL until the engine SHA lands — the switch is "not available yet"
+  until `GET admin/status` reports `paused`, or a write answers a plain 404; `admin.paused` / `admin.resumed` re-read it). DTOs (exact engine shapes, enum NAMES) in `types/pi.types.ts` (PI-1) and
   `types/pi-compare.types.ts` (PI-2 DTOs carry JSON STRINGS — `model/pi-compare.ts` parses them defensively: unparsable =
   unavailable, never guessed); calls in `services/pi-api.service.ts` (`PiApiService`, `PiCompareApiService`), decisions in
   `model/pi-logic.ts` — `objectiveProblems`, `costMismatchLabel`, `canCompareStatistics` MIRROR the engine's

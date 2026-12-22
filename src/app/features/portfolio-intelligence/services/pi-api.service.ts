@@ -21,6 +21,7 @@ import type {
   AccountRulesDto,
   AccountTimelineView,
   OpportunityStage,
+  PiPauseRequest,
   PortfolioIntelligenceStatusDto,
   PortfolioStatisticDto,
   UpdateAccountObjectiveRequest,
@@ -133,6 +134,18 @@ export class PiApiService {
 
   status(): Observable<ResponseData<PortfolioIntelligenceStatusDto>> {
     return this.api.get(`${PI_BASE}/admin/status`, SILENT);
+  }
+
+  /**
+   * PROVISIONAL (engine pause / resume, not landed yet): pause or resume the organisation's Portfolio Intelligence work
+   * (`scope: 'global'` = platform-wide, House only). Answers the status DTO. Until the engine serves the route it
+   * answers a plain 404, which the admin page words as "not available yet".
+   */
+  setPause(
+    pause: boolean,
+    body: PiPauseRequest,
+  ): Observable<ResponseData<PortfolioIntelligenceStatusDto>> {
+    return this.api.post(`${PI_BASE}/admin/${pause ? 'pause' : 'resume'}`, body, SILENT);
   }
 }
 

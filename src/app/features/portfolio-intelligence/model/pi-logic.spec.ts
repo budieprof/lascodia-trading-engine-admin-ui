@@ -13,6 +13,7 @@ import {
   isVersionConflict,
   maxUnderwater,
   memberMismatch,
+  pauseSwitch,
   money,
   objectiveDiff,
   objectiveProblems,
@@ -39,6 +40,7 @@ import {
   piOpportunities,
   piReconciliation,
   piStatistic,
+  piStatus,
   piTimeline,
 } from '../testing/pi-fixtures';
 
@@ -295,6 +297,8 @@ describe('realtime tickles', () => {
     expect(viewsOf({ kind: 'objective.versioned' })).toEqual(['objective']);
     expect(viewsOf({ kind: 'reconciliation.completed' })).toEqual(['reconciliation']);
     expect(viewsOf({ kind: 'costModel.changed' })).toContain('costModel');
+    expect(viewsOf({ kind: 'admin.paused' })).toEqual(['admin']);
+    expect(viewsOf({ kind: 'admin.resumed' })).toEqual(['admin']);
     expect(viewsOf({ kind: 'stream.captureStarted' })).toEqual([
       'opportunities',
       'reconciliation',
@@ -315,5 +319,26 @@ describe('realtime tickles', () => {
     expect(positiveId('-1')).toBeNull();
     expect(positiveId('abc')).toBeNull();
     expect(positiveId('99999999999999999999')).toBeNull();
+  });
+});
+
+describe('kill switch (PROVISIONAL engine pause / resume)', () => {
+  it('available only when the engine reports a paused state', () => {
+    expect(pauseSwitch(piStatus())).toEqual({
+      available: false,
+      tenantPaused: false,
+      globalPaused: false,
+    });
+    expect(pauseSwitch(null).available).toBe(false);
+    expect(pauseSwitch(piStatus({ paused: false }))).toEqual({
+      available: true,
+      tenantPaused: false,
+      globalPaused: false,
+    });
+    expect(pauseSwitch(piStatus({ paused: true, globalPaused: true }))).toEqual({
+      available: true,
+      tenantPaused: true,
+      globalPaused: true,
+    });
   });
 });

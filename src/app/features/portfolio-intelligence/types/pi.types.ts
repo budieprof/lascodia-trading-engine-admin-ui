@@ -440,6 +440,25 @@ export interface PortfolioIntelligenceStatusDto {
   records: number;
   accountsWithTimeline: number;
   lastTimelineBuildUtc: string | null;
+  // ── PROVISIONAL (engine pause / resume, announced 2026-12-22, not landed yet): the paused state. Every field is
+  //    optional — an engine without the switch omits them, and the console reads that as "not available yet"
+  //    (`pauseSwitch` in model/pi-logic.ts). Names mirror the Research Intelligence kill switch; re-check against the
+  //    engine SHA when it lands. ──
+  /** The organisation's Portfolio Intelligence work is paused (absent = this engine has no switch yet). */
+  paused?: boolean;
+  pausedReason?: string | null;
+  pausedAtUtc?: string | null;
+  pausedBy?: string | null;
+  /** The platform-wide switch (set from House only). */
+  globalPaused?: boolean;
+  globalPausedReason?: string | null;
+}
+
+/** PROVISIONAL `POST admin/pause` / `POST admin/resume` body (portfolio.admin); answers the status DTO. */
+export type PiPauseScope = 'tenant' | 'global';
+export interface PiPauseRequest {
+  scope: PiPauseScope;
+  reason: string;
 }
 
 // ── Realtime (`portfolioIntelligenceActivity`) ──

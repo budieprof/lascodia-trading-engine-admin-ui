@@ -105,6 +105,20 @@ describe('Portfolio Intelligence API services (routes, verbs, bodies — engine 
     },
     { name: 'status', call: () => pi.status(), method: 'get', url: `${PI_BASE}/admin/status` },
     {
+      name: 'pause (organisation)',
+      call: () => pi.setPause(true, { scope: 'tenant', reason: 'incident' }),
+      method: 'post',
+      url: `${PI_BASE}/admin/pause`,
+      body: { scope: 'tenant', reason: 'incident' },
+    },
+    {
+      name: 'resume (platform-wide)',
+      call: () => pi.setPause(false, { scope: 'global', reason: 'over' }),
+      method: 'post',
+      url: `${PI_BASE}/admin/resume`,
+      body: { scope: 'global', reason: 'over' },
+    },
+    {
       name: 'comparison list',
       call: () => cmp.list({ strategyId: 3, itemCountPerPage: 10 }),
       method: 'get',

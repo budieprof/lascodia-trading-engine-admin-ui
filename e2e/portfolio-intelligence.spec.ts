@@ -355,14 +355,63 @@ test('"What did this strategy add?": not available yet until PI-2 serves, then t
   });
 });
 
-test('admin: capture, breaker, backlog and timelines; no pause control the engine does not expose', async ({
+test('admin: until the engine has the kill switch it says "not available yet" and offers no control', async ({
   page,
 }) => {
   await mockEngine(page);
   await open(page, '/admin');
   await expect(page.getByTestId('pi-admin-capture')).toContainText('breaker closed');
   await expect(page.getByTestId('pi-admin-backlog')).toContainText('2 pending');
+  await expect(page.getByTestId('pi-admin-pause-unavailable')).toContainText('Not available yet');
   await expect(page.getByRole('button', { name: /pause|resume/i })).toHaveCount(0);
+});
+
+test('admin: pausing needs a reason and PAUSE; platform-wide is offered in House; the state follows', async ({
+  page,
+}) => {
+  let paused = false;
+  const engine = await mockEngine(page, {
+    extra: (c) => {
+      if (c.method === 'GET' && c.path === '/admin/status')
+        return {
+          json: ok(
+            piStatus({
+              paused,
+              pausedReason: paused ? 'Bad reconciliation' : null,
+              globalPaused: false,
+            }),
+          ),
+        };
+      if (c.method === 'POST' && c.path === '/admin/pause') {
+        paused = true;
+        return {
+          json: ok(
+            piStatus({ paused: true, pausedReason: 'Bad reconciliation', globalPaused: false }),
+            'Paused.',
+          ),
+        };
+      }
+      return undefined;
+    },
+  });
+  await open(page, '/admin');
+  // The e2e session acts in House: both switches are offered.
+  await expect(page.getByTestId('pi-admin-global-toggle')).toBeVisible();
+  await page.getByTestId('pi-admin-tenant-toggle').click();
+  const dialog = page.getByTestId('rs-reason-dialog');
+  await dialog.getByTestId('rs-reason').fill('Bad reconciliation');
+  await expect(dialog.getByTestId('rs-reason-confirm')).toBeDisabled();
+  await dialog.getByTestId('pi-typed-confirm').fill('PAUSE');
+  await dialog.getByTestId('rs-reason-confirm').click();
+  await expect(page.getByTestId('pi-admin-notice')).toContainText('Paused.');
+  await expect(page.getByTestId('pi-admin-tenant-paused')).toContainText('PAUSED');
+  await expect(page.getByTestId('pi-admin-tenant-toggle')).toContainText(
+    'Resume this organisation',
+  );
+  const post = sent(engine, 'POST', '/admin/pause');
+  expect(post).toHaveLength(1);
+  expect(post[0].body).toEqual({ scope: 'tenant', reason: 'Bad reconciliation' });
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 test('without portfolio.admin no Admin tab and the route is refused; without portfolio.read no area at all', async ({
