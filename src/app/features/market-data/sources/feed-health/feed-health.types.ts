@@ -24,6 +24,16 @@ export interface FeedHealthSymbolRow {
   onFallback?: boolean;
   fallbackSourceId?: string | null;
   fallbackSinceUtc?: string | null;
+  /**
+   * "Stale, skipped" (engine 2026-12-16): an active symbol with no candle and no tick for `MarketData:StaleSymbolSkipDays`
+   * days. Status is `idle`; the per-symbol workers skip it (and the stale alert leaves it alone) until data returns —
+   * nothing deactivates it. Not an error. Absent on older engines.
+   */
+  staleSkipped?: boolean;
+  /** Its newest candle or tick (set for a stale-skipped symbol). */
+  lastDataUtc?: string | null;
+  /** Candle series of a live symbol skipped as stale (e.g. ["H4","D1"]: no new bar for the skip days). */
+  staleSeries?: string[];
   lastReceivedUtc: string | null;
   secondsSinceLast: number | null;
   /** The EA instance that delivered it last. */
@@ -67,6 +77,10 @@ export interface FeedHealthReport {
   idle: number;
   /** Symbols on a live-price fallback episode (engine 2026-12-14; absent on older engines). */
   onFallback?: number;
+  /** Active symbols skipped as stale (counted in `idle` too; engine 2026-12-16, absent on older engines). */
+  staleSkipped?: number;
+  /** `MarketData:StaleSymbolSkipDays` in force (0 = the skip is off). */
+  staleSymbolSkipDays?: number;
   symbols: FeedHealthSymbolRow[];
   instances: FeedHealthInstanceRow[];
 }

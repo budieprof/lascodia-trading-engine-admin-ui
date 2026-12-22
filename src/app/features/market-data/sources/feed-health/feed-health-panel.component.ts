@@ -9,9 +9,10 @@ import {
   fmtAgo,
   fmtMs,
   fmtOffset,
+  lastDataText,
+  rowStatus,
   sortRows,
-  statusLabel,
-  statusTone,
+  staleSeriesText,
   summaryText,
 } from './feed-health.logic';
 
@@ -52,6 +53,17 @@ import {
       }
       .fb {
         margin-left: 6px;
+      }
+      .dot.skip {
+        color: var(--text-secondary);
+      }
+      .dot.skip::before {
+        background: transparent;
+        border: 1px dashed var(--text-tertiary);
+        opacity: 1;
+      }
+      tr.skipped td {
+        color: var(--text-tertiary);
       }
       .head-link {
         font-size: var(--text-xs);
@@ -105,6 +117,11 @@ import {
         is open; <strong>slow</strong> = prices come rarely <em>and</em> late;
         <strong>closed</strong> = its market is shut, so silence is expected;
         <strong>idle</strong> = it does not stream steadily, so silence is not alerted.
+        @if (report()?.staleSymbolSkipDays) {
+          <strong>Stale, skipped</strong> = an active symbol with no candle and no tick for
+          {{ report()!.staleSymbolSkipDays }} days: the per-symbol workers skip it and it is not
+          alerted until data returns by itself (nothing deactivates it) — expected, not an error.
+        }
         <strong>On fallback</strong> = while the designated source is late, the symbol's live
         consumers (risk, order validation, signal pricing) read a trusted secondary's quote; history
         stays on the designated source.
@@ -142,18 +159,26 @@ import {
             </thead>
             <tbody>
               @for (s of rows(); track s.symbol) {
-                <tr>
+                <tr [class.skipped]="s.staleSkipped">
                   <td>
                     <span class="ident">{{ s.symbol }}</span>
                   </td>
                   <td>
                     <span
                       class="dot nowrap"
-                      [class]="tone(s.status)"
+                      [class]="state(s).tone"
                       [title]="s.reason ?? ''"
-                      [attr.data-status]="s.status"
-                      >{{ label(s.status) }}</span
+                      [attr.data-status]="state(s).key"
+                      >{{ state(s).label }}</span
                     >
+                    @if (series(s); as text) {
+                      <span
+                        class="chip fb"
+                        data-testid="fh-stale-series"
+                        [title]="s.reason ?? ''"
+                        >{{ text }}</span
+                      >
+                    }
                     @if (fallback(s); as fb) {
                       <span
                         class="chip fb"
@@ -172,7 +197,13 @@ import {
                   <td class="num">{{ ms(s.cadenceP50Ms) }}</td>
                   <td class="num">{{ ms(s.cadenceP95Ms) }}</td>
                   <td class="num">{{ ms(s.delayP95Ms) }}</td>
-                  <td class="small nowrap">{{ ago(s.secondsSinceLast) }}</td>
+                  <td class="small nowrap">
+                    @if (s.staleSkipped && lastData(s)) {
+                      {{ lastData(s) }}
+                    } @else {
+                      {{ ago(s.secondsSinceLast) }}
+                    }
+                  </td>
                   <td class="small">
                     <span class="mono">{{ s.instanceId ?? '—' }}</span>
                     @if (s.sources > 1) {
@@ -248,8 +279,9 @@ export class MarketDataFeedHealthPanelComponent {
     return r.stale || r.slow || r.onFallback ? 'warn' : r.ok ? 'ok' : '';
   });
 
-  protected readonly label = statusLabel;
-  protected readonly tone = statusTone;
+  protected readonly state = rowStatus;
+  protected readonly series = staleSeriesText;
+  protected readonly lastData = lastDataText;
   protected readonly ms = fmtMs;
   protected readonly ago = fmtAgo;
   protected readonly offset = fmtOffset;
