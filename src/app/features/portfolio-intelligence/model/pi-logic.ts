@@ -8,6 +8,8 @@
  * Nothing here invents a number: a missing balance stays missing (a gap in a series, never zero), and every period the
  * engine marked unavailable is shown as unavailable with its reason.
  */
+import { typedMatches } from '@shared/components/typed-confirm/typed-matches';
+
 import type {
   AccountCostModelView,
   AccountObjectiveDocument,
@@ -136,11 +138,14 @@ export interface TimelinePoint {
   swap: number;
   costs: number;
   netResult: number;
-  intended: number;
-  permitted: number;
-  realised: number;
-  rejected: number;
-  blocked: number;
+  /** Lots of the day's allocation. Null (a GAP) when the day's opportunities are unknown or no signal reached the
+   * allocator — never drawn as zero lots. */
+  intended: number | null;
+  permitted: number | null;
+  realised: number | null;
+  /** Null when the day's opportunity stream is unknown (`FeedUnavailable` / `NotYetExisting`). */
+  rejected: number | null;
+  blocked: number | null;
   /** Data sources that were NOT observed this day (balances, risk snapshots, opportunities). */
   gaps: string[];
 }
@@ -177,14 +182,40 @@ export function timelinePoints(days: readonly TimelineDayView[]): TimelinePoint[
       swap: d.swap,
       costs: d.commission + d.swap,
       netResult: d.netResult,
-      intended: d.allocation?.intendedLots ?? 0,
-      permitted: d.allocation?.permittedLots ?? 0,
-      realised: d.allocation?.realisedLots ?? 0,
-      rejected: d.opportunities?.rejected ?? 0,
-      blocked: d.opportunities?.blocked ?? 0,
+      ...dayAllocation(d),
+      rejected: opportunitiesKnown(d) ? (d.opportunities?.rejected ?? null) : null,
+      blocked: opportunitiesKnown(d) ? (d.opportunities?.blocked ?? null) : null,
       gaps,
     };
   });
+}
+
+/**
+ * Whether the day's opportunity counts are evidence. `Observed` = the captured stream; `BeforeCapture` = the engine
+ * counted the Tier-2 attempt rows (still evidence). `FeedUnavailable` / `NotYetExisting` (or no availability) = unknown.
+ */
+export function opportunitiesKnown(d: TimelineDayView): boolean {
+  const a = d.availability?.opportunities;
+  return (a === 'Observed' || a === 'BeforeCapture') && !!d.opportunities;
+}
+
+/**
+ * The day's allocation lots, or nulls (a gap). The engine sums lots over the day's signal attempts and fills; a day whose
+ * opportunities are unknown, or on which no signal reached the allocator and nothing filled, has NO allocation — that is
+ * a gap, not "0 lots intended". (The DTO carries no attempt count of its own: engine gap `AllocationTotals`.)
+ */
+export function dayAllocation(d: TimelineDayView): {
+  intended: number | null;
+  permitted: number | null;
+  realised: number | null;
+} {
+  const a = d.allocation;
+  const o = d.opportunities;
+  const none = { intended: null, permitted: null, realised: null };
+  if (!a || !opportunitiesKnown(d)) return none;
+  const signals = (o?.submitted ?? 0) + (o?.rejected ?? 0) + (o?.blocked ?? 0) + (o?.filled ?? 0);
+  if (signals === 0 && !a.intendedLots && !a.permittedLots && !a.realisedLots) return none;
+  return { intended: a.intendedLots, permitted: a.permittedLots, realised: a.realisedLots };
 }
 
 /** The deepest underwater point (null when no equity was observed). */
@@ -460,7 +491,22 @@ export function objectiveDiff(
 }
 
 /** The typed-confirmation rule, shared with `app-typed-confirm` (one implementation for RI and PI). */
-export { typedMatches } from '@shared/components/typed-confirm/typed-matches';
+export { typedMatches };
+
+/**
+ * The typed-word line of a confirmation, shown only once something WRONG has been typed — never as an error on
+ * opening (the RI rule). The dialog stays disabled meanwhile through `typedBlocked` (`app-rs-reason-dialog [blocked]`).
+ */
+export function typedWordProblems(typed: string | null | undefined, word: string): string[] {
+  return (typed ?? '').trim() !== '' && !typedMatches(typed, word)
+    ? [`Type ${word} to confirm.`]
+    : [];
+}
+
+/** True while the typed word does not match: the confirm button stays disabled without printing a problem. */
+export function typedBlocked(typed: string | null | undefined, word: string): boolean {
+  return !typedMatches(typed, word);
+}
 
 export const OBJECTIVE_CONFIRM_WORD = 'CHANGE';
 

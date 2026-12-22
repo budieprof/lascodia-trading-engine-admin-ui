@@ -264,7 +264,11 @@ describe('chart options', () => {
       series: { data: unknown[]; connectNulls: boolean }[];
     };
     expect(o.xAxis.data).toEqual(['d1', 'd2']);
-    expect(o.series[0].data).toEqual([1, null]);
+    // an isolated point carries its own marker (lineData), a gap stays null
+    expect(o.series[0].data).toEqual([
+      { value: 1, symbol: 'circle' },
+      { value: null, symbol: 'none' },
+    ]);
     expect(o.series[0].connectNulls).toBe(false);
     const ov = overlayChart(
       [{ label: 'Keep', equity: [['t', 1]], underwater: [], margin: [] }],

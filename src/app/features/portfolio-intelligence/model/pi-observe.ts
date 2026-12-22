@@ -13,6 +13,7 @@ import type {
   PortfolioDecisionScore,
   ScoreRatio,
 } from '../types/pi-observe.types';
+import { utc } from './pi-logic';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'muted';
 
@@ -76,6 +77,49 @@ export function signed(v: number | null | undefined, digits = 2): string {
   return v > 0 ? `+${s}` : s;
 }
 
+/** A signed amount labelled with its currency when the engine sent one ("+12.50 USD"); a missing value stays "—". */
+export function amount(
+  v: number | null | undefined,
+  currency: string | null | undefined,
+  digits = 2,
+): string {
+  const t = signed(v, digits);
+  return t !== '—' && currency ? `${t} ${currency}` : t;
+}
+
+/**
+ * The account currency of a decision DETAIL: the frozen state's context (`stateContext.currency`), else the frozen
+ * start (`state.currency`). The list rows carry neither (engine gap) — null there, never a guess.
+ */
+export function decisionCurrency(
+  d: Pick<PortfolioDecision, 'stateContext' | 'state'> | null | undefined,
+): string | null {
+  for (const doc of [d?.stateContext, d?.state]) {
+    const c = isObj(doc) ? doc['currency'] : null;
+    if (typeof c === 'string' && c.trim()) return c.trim();
+  }
+  return null;
+}
+
+/** Whether a decision changed a live account, in words (the list's "Live account" column and the decision banner). */
+export interface DecisionLiveState {
+  /** True once PI-6 applied the decision's change to the account's allocation. */
+  live: boolean;
+  /** The state in words: "Applied to the live account" / "Not applied (observe only)" / "Halted — not applied". */
+  label: string;
+  /** When it was applied (or halted), UTC with the zone written; null otherwise. */
+  at: string | null;
+}
+
+export function decisionLiveState(
+  d: Pick<PortfolioDecision, 'appliedAtUtc' | 'haltedAtUtc'>,
+): DecisionLiveState {
+  if (d.appliedAtUtc)
+    return { live: true, label: 'Applied to the live account', at: utc(d.appliedAtUtc) };
+  if (d.haltedAtUtc) return { live: false, label: 'Halted — not applied', at: utc(d.haltedAtUtc) };
+  return { live: false, label: 'Not applied (observe only)', at: null };
+}
+
 export function pct(v: number | null | undefined, digits = 1): string {
   return v === null || v === undefined || !Number.isFinite(v)
     ? '—'
@@ -95,6 +139,7 @@ export interface OptionRow {
 /** Every alternative, in the engine's order, each with what ruled it out and its registered prediction. */
 export function optionRows(
   options: readonly PortfolioDecisionOption[] | null | undefined,
+  currency: string | null = null,
 ): OptionRow[] {
   return [...(options ?? [])]
     .sort((a, b) => a.ordinal - b.ordinal)
@@ -104,8 +149,8 @@ export function optionRows(
       ruledOut: o.isChosen ? null : (o.ruledOutByConstraint ?? o.rejectedReason ?? null),
       interval:
         o.predictedLow !== null && o.predictedHigh !== null
-          ? `${signed(o.expectedEffect)} [${signed(o.predictedLow)}, ${signed(o.predictedHigh)}]`
-          : signed(o.expectedEffect),
+          ? `${signed(o.expectedEffect)} [${signed(o.predictedLow)}, ${signed(o.predictedHigh)}]${currency ? ` ${currency}` : ''}`
+          : amount(o.expectedEffect, currency),
       shadow: o.shadowSelected
         ? `shadowed (p = ${o.inclusionProbability.toFixed(2)}${o.samplingReason ? `, ${o.samplingReason}` : ''})`
         : null,
@@ -270,9 +315,11 @@ export function scoreRows(s: PortfolioDecisionScore): ScoreRow[] {
 /** "Would doing nothing have been better?" — its own answer, with the margin. */
 export function doingNothingText(
   s: Pick<PortfolioDecisionScore, 'doingNothingBetter' | 'doingNothingMargin'>,
+  currency: string | null = null,
 ): string {
   if (s.doingNothingBetter === null) return 'Not determinable from the stored outcome.';
-  const m = s.doingNothingMargin !== null ? ` (margin ${signed(s.doingNothingMargin)})` : '';
+  const m =
+    s.doingNothingMargin !== null ? ` (margin ${amount(s.doingNothingMargin, currency)})` : '';
   return s.doingNothingBetter
     ? `Yes — doing nothing would have been better${m}.`
     : `No — the decision beat doing nothing${m}.`;

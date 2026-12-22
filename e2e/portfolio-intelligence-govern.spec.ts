@@ -89,10 +89,14 @@ test('allocation: the claim and multipliers; portfolio.admin reverts with REVERT
   const engine = await mockObserveEngine(page);
   await open(page, '/accounts/7/allocation');
   await expect(page.getByTestId('pi-al-live')).toBeVisible();
+  await expect(page.getByTestId('pi-al-live')).toContainText('Live account: a change is in effect');
   await expect(page.getByTestId('pi-al-ov-31')).toContainText('× 0.6');
   await page.getByTestId('pi-al-revert').click();
   const dialog = page.getByTestId('rs-reason-dialog');
   await expect(dialog).toContainText('Affects this LIVE account');
+  // Focus starts on Cancel, and nothing is flagged before anything is typed.
+  await expect(dialog.getByTestId('rs-reason-cancel')).toBeFocused();
+  await expect(dialog).not.toContainText('Type REVERT to confirm.');
   await dialog.getByTestId('rs-reason').fill('Back out the change');
   await dialog.getByTestId('typed-confirm').fill('REVERT');
   await dialog.getByTestId('rs-reason-confirm').click();

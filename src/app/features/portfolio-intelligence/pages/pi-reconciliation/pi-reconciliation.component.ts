@@ -258,7 +258,9 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                               —
                             }
                           </td>
-                          <td>{{ signedMoney(t.netResult) }}</td>
+                          <td [attr.data-testid]="'pi-rec-trade-net-' + t.positionId">
+                            {{ signedMoney(t.netResult, r.currency) }}
+                          </td>
                           <td>
                             @if (t.matched) {
                               <span class="pill tone-ok">matched</span>

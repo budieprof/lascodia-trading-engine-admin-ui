@@ -30,7 +30,13 @@ import {
   recheckView,
   refusalOf,
 } from '../../model/pi-govern';
-import { isVersionConflict, positiveId, typedMatches, utc } from '../../model/pi-logic';
+import {
+  isVersionConflict,
+  positiveId,
+  typedBlocked,
+  typedWordProblems,
+  utc,
+} from '../../model/pi-logic';
 import { docRows } from '../../model/pi-observe';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiGovernApiService } from '../../services/pi-observe-api.service';
@@ -330,6 +336,8 @@ import type {
       confirmLabel="Revoke"
       tone="danger"
       [problems]="confirmProblems()"
+      [blocked]="confirmBlocked()"
+      [focusCancel]="true"
       [busy]="busy()"
       [error]="error()"
       (confirmed)="revoke($event)"
@@ -376,9 +384,8 @@ export class PiApplicationPageComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly typed = signal('');
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
-  readonly confirmProblems = computed(() =>
-    typedMatches(this.typed(), REVOKE_WORD) ? [] : [`Type ${REVOKE_WORD} to confirm.`],
-  );
+  readonly confirmProblems = computed(() => typedWordProblems(this.typed(), REVOKE_WORD));
+  readonly confirmBlocked = computed(() => typedBlocked(this.typed(), REVOKE_WORD));
 
   readonly refusal = computed(() =>
     this.app()
@@ -439,7 +446,7 @@ export class PiApplicationPageComponent implements OnInit {
 
   revoke(reason: string): void {
     const a = this.app();
-    if (!a || this.confirmProblems().length) return;
+    if (!a || this.confirmProblems().length || this.confirmBlocked()) return;
     this.busy.set(true);
     this.error.set(null);
     this.api.revoke(a.id, { reason }).subscribe({

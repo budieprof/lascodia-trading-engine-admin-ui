@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { piDecision, piFollowUp, piScore, piScorecard } from '../testing/pi-observe-fixtures';
 import {
   actualAccount,
+  amount,
   assumptionRows,
   calibrationText,
+  decisionCurrency,
+  decisionLiveState,
   doingNothingText,
   haltProblems,
   hypotheticalPaths,
@@ -26,6 +29,38 @@ describe('PI-5 Observe model', () => {
     expect(rows[1].shadow).toContain('p = 1.00');
     expect(rows[2].shadow).toBeNull();
     expect(optionRows(null)).toEqual([]);
+  });
+
+  it('the live-account state of a decision, in words', () => {
+    expect(decisionLiveState(piDecision())).toEqual({
+      live: false,
+      label: 'Not applied (observe only)',
+      at: null,
+    });
+    expect(decisionLiveState(piDecision({ appliedAtUtc: '2026-12-22T09:00:00Z' }))).toEqual({
+      live: true,
+      label: 'Applied to the live account',
+      at: '2026-12-22 09:00 UTC',
+    });
+    expect(decisionLiveState(piDecision({ haltedAtUtc: '2026-12-21T08:30:00Z' })).label).toBe(
+      'Halted — not applied',
+    );
+  });
+
+  it("amounts carry the decision's account currency when the detail sends it, never a guess", () => {
+    expect(decisionCurrency(piDecision())).toBe('USD');
+    expect(decisionCurrency({ stateContext: null, state: { currency: 'EUR' } })).toBe('EUR');
+    expect(decisionCurrency({ stateContext: {}, state: {} })).toBeNull();
+    expect(decisionCurrency(null)).toBeNull();
+    expect(amount(12.5, 'USD')).toBe('+12.50 USD');
+    expect(amount(null, 'USD')).toBe('—');
+    expect(amount(-3, null)).toBe('-3.00');
+    expect(optionRows(piDecision().options, 'USD')[1].interval).toBe(
+      '+40.00 [-60.00, +140.00] USD',
+    );
+    expect(doingNothingText(piScore(), 'USD')).toBe(
+      'Yes — doing nothing would have been better (margin +120.00 USD).',
+    );
   });
 
   it('actual (the live account) and hypothetical (shadow paths) are read apart, never merged', () => {

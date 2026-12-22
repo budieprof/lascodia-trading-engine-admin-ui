@@ -32,6 +32,8 @@ describe('PiReconciliationPageComponent (FR-P04)', () => {
     expect(s.q('pi-rec-labels')!.textContent).toContain('external position');
     expect(s.q('pi-rec-missing-list')!.textContent).toContain('before capture started');
     expect(s.q('pi-rec-months-table')!.textContent).toContain('outside');
+    // Trade nets carry the report's currency.
+    expect(s.q('pi-rec-trade-net-501')!.textContent).toMatch(/USD/);
   });
 
   it('“Compute now” asks for a fresh, read-only report over the window', async () => {

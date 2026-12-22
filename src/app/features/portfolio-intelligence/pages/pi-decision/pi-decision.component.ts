@@ -1,4 +1,5 @@
 import { PiProposalRefusalsComponent } from '../../components/pi-proposal-refusals/pi-proposal-refusals.component';
+import { PiLiveBannerComponent } from '../../components/pi-live-banner/pi-live-banner.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -27,7 +28,13 @@ import {
   WITHHELD,
   linkStateOf,
 } from '../../model/pi-availability';
-import { isVersionConflict, positiveId, typedMatches, utc } from '../../model/pi-logic';
+import {
+  isVersionConflict,
+  positiveId,
+  typedBlocked,
+  typedWordProblems,
+  utc,
+} from '../../model/pi-logic';
 import {
   DECISION_STATUS_TONE,
   DISPOSITION_TEXT,
@@ -35,7 +42,9 @@ import {
   OUTCOME_TEXT,
   OUTCOME_TONE,
   actualAccount,
+  amount,
   assumptionRows,
+  decisionCurrency,
   docRows,
   doingNothingText,
   hypotheticalPaths,
@@ -45,7 +54,6 @@ import {
   predictionRows,
   scoreRows,
   shadowNotes,
-  signed,
 } from '../../model/pi-observe';
 import { fillCountsText, fillLabel } from '../../model/pi-compare';
 import { PiActivityService } from '../../services/pi-activity.service';
@@ -66,6 +74,7 @@ import type { PortfolioDecision, PortfolioDecisionFollowUp } from '../../types/p
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PiLiveBannerComponent,
     RouterLink,
     PiProposalRefusalsComponent,
     PanelStateComponent,
@@ -117,12 +126,13 @@ import type { PortfolioDecision, PortfolioDecisionFollowUp } from '../../types/p
         </h3>
         <p data-testid="pi-d-disposition">{{ d.dispositionReason }}</p>
         @if (d.appliedAtUtc) {
-          <p class="notice notice--warn" role="note" data-testid="pi-d-applied">
-            <span
-              ><strong>Live account:</strong> this decision's change was APPLIED to the account's
-              allocation at {{ utc(d.appliedAtUtc) }} (PI-6).</span
-            >
-          </p>
+          <app-pi-live-banner
+            label="Live account: this decision was applied"
+            data-testid="pi-d-applied"
+          >
+            Its change was applied to the account's allocation at {{ utc(d.appliedAtUtc) }} (PI-6).
+            Halting it queues the revert of that change.
+          </app-pi-live-banner>
         } @else {
           <p class="small muted" data-testid="pi-d-observe-only">
             Observe only: nothing of this decision was applied to the account.
@@ -542,6 +552,8 @@ import type { PortfolioDecision, PortfolioDecisionFollowUp } from '../../types/p
       confirmLabel="Halt"
       tone="danger"
       [problems]="confirmProblems()"
+      [blocked]="confirmBlocked()"
+      [focusCancel]="true"
       [busy]="busy()"
       [error]="error()"
       (confirmed)="halt($event)"
@@ -565,8 +577,11 @@ export class PiDecisionPageComponent implements OnInit {
   readonly canManage = this.auth.hasPermission(Permission.PortfolioManage);
   readonly word = HALT_WORD;
   readonly utc = utc;
-  readonly signed = signed;
   readonly pct = pct;
+  /** Every amount on this page is in the account's currency. */
+  signed(v: number | null | undefined): string {
+    return amount(v, this.currency());
+  }
   readonly dispositionText = DISPOSITION_TEXT;
   readonly statusTone = DECISION_STATUS_TONE;
   readonly outcomeText = OUTCOME_TEXT;
@@ -577,6 +592,8 @@ export class PiDecisionPageComponent implements OnInit {
   readonly state = signal<PiState<PortfolioDecision>>(LOADING);
   readonly panel = computed(() => asPanel(this.state()));
   readonly decision = computed(() => (this.state().status === 'ready' ? this.state().data : null));
+  /** The account currency of the frozen state (null when the detail does not carry it: amounts unlabelled). */
+  readonly currency = computed(() => decisionCurrency(this.decision()));
   readonly followUps = signal<PiState<PortfolioDecisionFollowUp[]>>(LOADING);
   readonly halting = signal(false);
   readonly busy = signal(false);
@@ -585,7 +602,7 @@ export class PiDecisionPageComponent implements OnInit {
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
 
   readonly terminal = computed(() => isTerminal(String(this.decision()?.status ?? '')));
-  readonly options = computed(() => optionRows(this.decision()?.options));
+  readonly options = computed(() => optionRows(this.decision()?.options, this.currency()));
   readonly prediction = computed(() => (this.decision() ? predictionRows(this.decision()!) : []));
   readonly stateRows = computed(() => docRows(this.decision()?.state));
   readonly contextRows = computed(() => docRows(this.decision()?.stateContext));
@@ -595,12 +612,11 @@ export class PiDecisionPageComponent implements OnInit {
     this.decision()?.score ? scoreRows(this.decision()!.score!) : [],
   );
   readonly nothing = computed(() =>
-    this.decision()?.score ? doingNothingText(this.decision()!.score!) : '',
+    this.decision()?.score ? doingNothingText(this.decision()!.score!, this.currency()) : '',
   );
   readonly explanation = computed(() => docRows(this.decision()?.score?.explanation));
-  readonly confirmProblems = computed(() =>
-    typedMatches(this.typed(), HALT_WORD) ? [] : [`Type ${HALT_WORD} to confirm.`],
-  );
+  readonly confirmProblems = computed(() => typedWordProblems(this.typed(), HALT_WORD));
+  readonly confirmBlocked = computed(() => typedBlocked(this.typed(), HALT_WORD));
 
   readonly recordedLabel = fillLabel('Recorded');
   readonly hypotheticalLabel = fillLabel('Hypothetical');
@@ -672,7 +688,7 @@ export class PiDecisionPageComponent implements OnInit {
 
   halt(reason: string): void {
     const d = this.decision();
-    if (!d || this.confirmProblems().length) return;
+    if (!d || this.confirmProblems().length || this.confirmBlocked()) return;
     this.busy.set(true);
     this.error.set(null);
     this.api.halt(d.id, { reason, expectedVersion: d.version }).subscribe({

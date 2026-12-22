@@ -567,9 +567,16 @@ const PRESETS = [30, 90, 180, 365];
                         </td>
                         <td class="num">{{ money(p.costs) }}</td>
                         <td class="num">
-                          {{ lots(p.intended) }} / {{ lots(p.permitted) }} / {{ lots(p.realised) }}
+                          @if (p.intended === null) {
+                            <span class="muted">no allocation recorded</span>
+                          } @else {
+                            {{ lots(p.intended) }} / {{ lots(p.permitted) }} / {{ lots(p.realised) }}
+                          }
                         </td>
-                        <td class="num">{{ p.rejected }} / {{ p.blocked }}</td>
+                        <td class="num">
+                          {{ p.rejected === null ? 'unknown' : p.rejected }} /
+                          {{ p.blocked === null ? 'unknown' : p.blocked }}
+                        </td>
                         <td [class.gap-cell]="p.gaps.length > 0">{{ p.gaps.join('; ') || '—' }}</td>
                       </tr>
                     }
@@ -791,9 +798,15 @@ export class PiTimelinePageComponent implements OnInit {
     this.points().map((p) => [p.day, money(p.commission), money(p.swap)]),
   );
   readonly allocationRows = computed(() =>
-    this.points().map((p) => [p.day, lots(p.intended), lots(p.permitted), lots(p.realised)]),
+    this.points().map((p) =>
+      p.intended === null
+        ? [p.day, 'no allocation recorded', '', '']
+        : [p.day, lots(p.intended), lots(p.permitted), lots(p.realised)],
+    ),
   );
-  readonly refusalRows = computed(() => this.points().map((p) => [p.day, p.rejected, p.blocked]));
+  readonly refusalRows = computed(() =>
+    this.points().map((p) => [p.day, p.rejected ?? 'unknown', p.blocked ?? 'unknown']),
+  );
   private cell(v: number | null): string {
     return v === null ? 'unavailable' : money(v);
   }

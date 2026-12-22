@@ -36,6 +36,7 @@ describe('PiCommissionPageComponent', () => {
     expect(t.q('pi-cm-alt-reduce')!.textContent).toContain('Reduce-only control');
     expect(t.q('pi-cm-rivals')!.textContent).toContain('minimum lot rounding');
     expect(t.q('pi-cm-first-test')!.textContent).toContain('0 new freshness bucket(s)');
+    expect(t.q('pi-cm-first-test-compute')!.textContent).toContain('120 s compute');
     expect(t.q('pi-cm-stopping-rule')!.textContent).toContain('at most 3 iteration(s)');
     expect(t.q('pi-cm-forecast')!.textContent).toContain('decision value 0.42');
     expect(t.q('pi-cm-ri10')!.textContent).toContain('RI-10');
@@ -48,6 +49,26 @@ describe('PiCommissionPageComponent', () => {
     expect(t.q('pi-cm-decision-rule')!.textContent).toContain('pi-commission-plan/1');
     t.http.expectNone((r) => r.url.includes('/research-intelligence/'));
     expect(t.q('pi-cm-proposals')!.textContent).toContain('Held');
+  });
+
+  it('a first test / forecast without compute or buckets says "not recorded", never 0', async () => {
+    const t = open(
+      ['portfolio.read'],
+      piCommission({
+        firstTest: { description: 'Replay', method: 'portfolio.compare', history: 'dev' },
+        forecast: { decisionValue: 0.42 },
+      }),
+    );
+    await t.render();
+    t.http.expectOne((r) => r.url.startsWith(`${PI_URL}/proposals/list`)).flush(ok(paged([])));
+    await t.render();
+    expect(t.q('pi-cm-first-test-compute')!.textContent).toContain('not recorded');
+    expect(t.q('pi-cm-first-test-buckets')!.textContent).toContain('not recorded');
+    expect(t.q('pi-cm-first-test')!.textContent).not.toContain(' 0 ');
+    const f = t.q('pi-cm-forecast')!.textContent!.replace(/\s+/g, ' ');
+    expect(f).toContain('tokens: not recorded');
+    expect(f).toContain('change probability not recorded');
+    expect(f).not.toContain('undefined');
   });
 
   it('an unavailable pre-registration is shown as such, never fetched another way', async () => {

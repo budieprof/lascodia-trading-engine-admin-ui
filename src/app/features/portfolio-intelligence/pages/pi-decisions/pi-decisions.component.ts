@@ -17,7 +17,7 @@ import { LOADING } from '@features/research-studio/model/panel-state';
 
 import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
 import { positiveId, utc } from '../../model/pi-logic';
-import { DECISION_STATUS_TONE, DISPOSITION_TEXT } from '../../model/pi-observe';
+import { DECISION_STATUS_TONE, DISPOSITION_TEXT, decisionLiveState } from '../../model/pi-observe';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiObserveApiService } from '../../services/pi-observe-api.service';
 import {
@@ -44,8 +44,9 @@ const PAGE = 20;
       <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
     </div>
     <p class="small muted" role="note">
-      Observe only: each decision is registered before its outcome is known, shadowed from a frozen
-      start and scored at its horizon. Nothing here changes an account.
+      Each decision is registered before its outcome is known, shadowed from a frozen start and
+      scored at its horizon. Observing changes nothing; a decision reaches a live account only when
+      PI-6 applies it — the <strong>Live account</strong> column says whether and when.
     </p>
     <form class="filters" (ngSubmit)="apply()" aria-label="Filter decisions">
       <label>
@@ -117,6 +118,7 @@ const PAGE = 20;
               <th scope="col">Decision</th>
               <th scope="col">Disposition</th>
               <th scope="col">Status</th>
+              <th scope="col">Live account</th>
               <th scope="col">Horizon</th>
               <th scope="col">Recorded</th>
             </tr>
@@ -149,6 +151,18 @@ const PAGE = 20;
                   }}</span>
                   @if (d.quantityViolations > 0) {
                     <div class="small bad">{{ d.quantityViolations }} quantity violation(s)</div>
+                  }
+                </td>
+                @let lv = liveState(d);
+                <td [attr.data-testid]="'pi-dec-live-' + d.id" [class.live-cell]="lv.live">
+                  @if (lv.live) {
+                    <strong class="tone-bad">{{ lv.label }}</strong>
+                    <div class="small">at {{ lv.at }}</div>
+                  } @else {
+                    <span class="small muted">{{ lv.label }}</span>
+                    @if (lv.at) {
+                      <div class="small muted">{{ lv.at }}</div>
+                    }
                   }
                 </td>
                 <td class="small">
@@ -188,6 +202,7 @@ export class PiDecisionsPageComponent implements OnInit {
   readonly dispositionText = DISPOSITION_TEXT;
   readonly statusTone = DECISION_STATUS_TONE;
   readonly utc = utc;
+  readonly liveState = decisionLiveState;
   accountText = '';
   disposition = '';
   status = '';

@@ -1,4 +1,5 @@
 import { PiProposalRefusalsComponent } from '../../components/pi-proposal-refusals/pi-proposal-refusals.component';
+import { PiLiveBannerComponent } from '../../components/pi-live-banner/pi-live-banner.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -20,7 +21,7 @@ import { LOADING, writeFailure } from '@features/research-studio/model/panel-sta
 
 import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
 import { REVERT_WORD, claimText, membersOf, multiplierText } from '../../model/pi-govern';
-import { isVersionConflict, typedMatches, utc } from '../../model/pi-logic';
+import { isVersionConflict, typedBlocked, typedWordProblems, utc } from '../../model/pi-logic';
 import { PiAccountContext } from '../../services/pi-account-context';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiGovernApiService } from '../../services/pi-observe-api.service';
@@ -38,6 +39,7 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
+    PiLiveBannerComponent,
     PiProposalRefusalsComponent,
     PanelStateComponent,
     RefreshButtonComponent,
@@ -69,6 +71,29 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
       <app-rs-panel-state [state]="panel()" (retry)="load()" />
     }
     @if (alloc(); as a) {
+      @if (a.activeApplicationId) {
+        <app-pi-live-banner label="Live account: a change is in effect" data-testid="pi-al-live">
+          <a [routerLink]="['/portfolio-intelligence/applications', a.activeApplicationId]"
+            >Application #{{ a.activeApplicationId }}</a
+          >
+          sizes this account's next entries since {{ utc(a.lastChangedAtUtc) }}.
+          @if (canAdmin) {
+            <button
+              liveAction
+              type="button"
+              class="btn btn-sm btn-destructive"
+              (click)="openRevert()"
+              data-testid="pi-al-revert"
+            >
+              Revert the change in effect…
+            </button>
+          }
+        </app-pi-live-banner>
+      } @else {
+        <p class="small muted" data-testid="pi-al-no-live">
+          No change of Portfolio Intelligence is in effect on this account.
+        </p>
+      }
       <section class="panel" aria-labelledby="pi-al-h" data-testid="pi-al-summary">
         <h3 id="pi-al-h">
           {{
@@ -76,9 +101,6 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
               ? 'Managed by Portfolio Intelligence'
               : 'Not managed (the baseline allocation applies)'
           }}
-          @if (a.activeApplicationId) {
-            <span class="pill tone-warn" data-testid="pi-al-live">live change in effect</span>
-          }
         </h3>
         @if (a.managed) {
           <p class="notice notice--warn" role="note">
@@ -114,16 +136,6 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
         </dl>
         @if (a.note) {
           <p class="small muted">{{ a.note }}</p>
-        }
-        @if (canAdmin && a.activeApplicationId) {
-          <button
-            type="button"
-            class="btn btn-sm btn-destructive"
-            (click)="openRevert()"
-            data-testid="pi-al-revert"
-          >
-            Revert the change in effect…
-          </button>
         }
       </section>
 
@@ -205,6 +217,8 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
       confirmLabel="Revert"
       tone="danger"
       [problems]="confirmProblems()"
+      [blocked]="confirmBlocked()"
+      [focusCancel]="true"
       [busy]="busy()"
       [error]="error()"
       (confirmed)="revert($event)"
@@ -235,9 +249,8 @@ export class PiAllocationPageComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly typed = signal('');
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
-  readonly confirmProblems = computed(() =>
-    typedMatches(this.typed(), REVERT_WORD) ? [] : [`Type ${REVERT_WORD} to confirm.`],
-  );
+  readonly confirmProblems = computed(() => typedWordProblems(this.typed(), REVERT_WORD));
+  readonly confirmBlocked = computed(() => typedBlocked(this.typed(), REVERT_WORD));
 
   claim(a: PortfolioAllocation): string {
     return claimText(a.claimed, a.capacity);
@@ -279,7 +292,7 @@ export class PiAllocationPageComponent implements OnInit {
 
   revert(reason: string): void {
     const id = this.ctx.accountId();
-    if (id === null || this.confirmProblems().length) return;
+    if (id === null || this.confirmProblems().length || this.confirmBlocked()) return;
     this.busy.set(true);
     this.error.set(null);
     this.api.revertAllocation(id, { reason }).subscribe({

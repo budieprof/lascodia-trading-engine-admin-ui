@@ -13,7 +13,7 @@ import { ReasonDialogComponent } from '@features/research-studio/components/reas
 import { writeFailure } from '@features/research-studio/model/panel-state';
 import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
 
-import { isVersionConflict, typedMatches } from '../../model/pi-logic';
+import { isVersionConflict, typedBlocked, typedWordProblems } from '../../model/pi-logic';
 import {
   DAILY_LOSS_REFERENCES,
   DAYS,
@@ -343,6 +343,8 @@ export interface RulesNotice {
       confirmLabel="Write version"
       [max]="500"
       [problems]="confirmProblems()"
+      [blocked]="confirmBlocked()"
+      [focusCancel]="true"
       [busy]="saving()"
       [error]="saveError()"
       (confirmed)="save($event)"
@@ -351,8 +353,7 @@ export interface RulesNotice {
       <ul class="diff-list" data-testid="pi-rules-diff">
         @for (c of changes(); track c.path) {
           <li>
-            <code>{{ c.path }}</code
-            >: {{ c.before }} → {{ c.after }}
+            <code>{{ c.path }}</code>: {{ c.before }} → {{ c.after }}
           </li>
         }
       </ul>
@@ -393,12 +394,11 @@ export class PiRulesEditorComponent {
     const d = this.draft();
     return d && this.base ? rulesDiff(this.base, d) : [];
   });
-  readonly confirmProblems = computed(() => {
-    const p = [...this.problems()];
-    if (!typedMatches(this.typed(), this.confirmWord))
-      p.push(`Type ${this.confirmWord} to confirm.`);
-    return p;
-  });
+  readonly confirmProblems = computed(() => [
+    ...this.problems(),
+    ...typedWordProblems(this.typed(), this.confirmWord),
+  ]);
+  readonly confirmBlocked = computed(() => typedBlocked(this.typed(), this.confirmWord));
 
   start(): void {
     this.base = this.current();
@@ -479,7 +479,7 @@ export class PiRulesEditorComponent {
   save(reason: string): void {
     const d = this.draft();
     const base = this.base;
-    if (!d || !base || this.confirmProblems().length) return;
+    if (!d || !base || this.confirmProblems().length || this.confirmBlocked()) return;
     this.saving.set(true);
     this.saveError.set(null);
     this.api.updateRules(this.accountId(), rulesBody(base, d, reason)).subscribe({

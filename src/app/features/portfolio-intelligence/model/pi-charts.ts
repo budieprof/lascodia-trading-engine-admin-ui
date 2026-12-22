@@ -9,7 +9,9 @@ import type { EChartsOption } from 'echarts';
 import type { OverlaySeries } from './pi-compare';
 import type { TimelinePoint } from './pi-logic';
 
-const GRID = { left: 64, right: 16, top: 36, bottom: 36, containLabel: false };
+/** Legend BELOW the plot (it never collides with the y-axis name above it) and wraps instead of paging. */
+const GRID = { left: 64, right: 16, top: 32, bottom: 64, containLabel: false };
+const LEGEND = { bottom: 0, type: 'plain' as const };
 
 interface Line {
   name: string;
@@ -19,28 +21,66 @@ interface Line {
   stack?: string;
 }
 
+/** One point of a line series: an ISOLATED value (no neighbour on either side) carries its own marker. */
+export interface LinePoint {
+  value: number | null;
+  symbol: 'circle' | 'none';
+}
+
+/**
+ * The data of a line series with gaps. A line between nulls joins nothing, so a value whose neighbours are both
+ * missing would draw NOTHING with markers off — it gets a marker of its own; every other point draws none.
+ */
+export function lineData(values: readonly (number | null)[]): LinePoint[] {
+  return values.map((v, i) => {
+    const prev = i > 0 ? values[i - 1] : null;
+    const next = i < values.length - 1 ? values[i + 1] : null;
+    const isolated =
+      v !== null && (prev === null || prev === undefined) && (next === null || next === undefined);
+    return { value: v, symbol: isolated ? 'circle' : 'none' };
+  });
+}
+
+interface DayChartOptions {
+  /** The y-axis starts at zero (always so for bars: a bar's length IS its value). */
+  zeroBased?: boolean;
+}
+
 /** A chart over the timeline's trading days (category axis). */
 export function dayChart(
   days: readonly string[],
   lines: readonly Line[],
   yName: string,
+  opts: DayChartOptions = {},
 ): EChartsOption {
+  const bars = lines.some((l) => l.type === 'bar');
   return {
     animation: false,
     tooltip: { trigger: 'axis' },
-    legend: { top: 0, type: 'scroll' },
+    legend: LEGEND,
     grid: GRID,
-    xAxis: { type: 'category', data: [...days], boundaryGap: lines.some((l) => l.type === 'bar') },
-    yAxis: { type: 'value', name: yName, scale: true },
-    series: lines.map((l) => ({
-      name: l.name,
-      type: l.type ?? 'line',
-      data: l.data,
-      showSymbol: false,
-      connectNulls: false,
-      ...(l.stack ? { stack: l.stack } : {}),
-      ...(l.area ? { areaStyle: { opacity: 0.25 } } : {}),
-    })),
+    xAxis: { type: 'category', data: [...days], boundaryGap: bars },
+    // `scale: false` keeps 0 inside the extent: bars on a non-zero baseline looked full height (and hid a series).
+    yAxis: { type: 'value', name: yName, scale: !(bars || opts.zeroBased) },
+    series: lines.map((l) =>
+      (l.type ?? 'line') === 'bar'
+        ? {
+            name: l.name,
+            type: 'bar',
+            data: [...l.data],
+            ...(l.stack ? { stack: l.stack } : {}),
+          }
+        : {
+            name: l.name,
+            type: 'line',
+            data: lineData(l.data),
+            showSymbol: true,
+            showAllSymbol: true,
+            symbolSize: 6,
+            connectNulls: false,
+            ...(l.area ? { areaStyle: { opacity: 0.25 } } : {}),
+          },
+    ),
   } as EChartsOption;
 }
 
@@ -66,6 +106,7 @@ export function underwaterChart(points: readonly TimelinePoint[]): EChartsOption
       },
     ],
     '%',
+    { zeroBased: true },
   );
 }
 
@@ -74,6 +115,7 @@ export function marginChart(points: readonly TimelinePoint[], currency: string):
     points.map((p) => p.day),
     [{ name: 'Margin used', data: points.map((p) => p.marginUsed) }],
     currency,
+    { zeroBased: true },
   );
 }
 
@@ -104,8 +146,8 @@ export function refusalsChart(points: readonly TimelinePoint[]): EChartsOption {
   return dayChart(
     points.map((p) => p.day),
     [
-      { name: 'Rejected', data: points.map((p) => p.rejected), type: 'bar', stack: 'refused' },
-      { name: 'Blocked', data: points.map((p) => p.blocked), type: 'bar', stack: 'refused' },
+      { name: 'Rejected', data: points.map((p) => p.rejected), type: 'bar' },
+      { name: 'Blocked', data: points.map((p) => p.blocked), type: 'bar' },
     ],
     'count',
   );

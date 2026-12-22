@@ -24,7 +24,9 @@ describe('PiAllocationPageComponent (PI-6 per-account allocation)', () => {
     s = setupPi(PiAllocationPageComponent, { permissions: ['portfolio.read', 'portfolio.manage'] });
     s.http.expectOne(AL).flush(ok(piAllocation()));
     await s.render();
-    expect(s.q('pi-al-live')).not.toBeNull();
+    // The live state is a labelled banner in words, not a pill.
+    expect(s.q('pi-live-state')!.textContent).toContain('Live account: a change is in effect');
+    expect(s.q('pi-al-live')!.textContent).toContain('Application #');
     expect(s.q('pi-al-claim')!.textContent).toContain('0.8667 of 1.0000');
     expect(s.q('pi-al-ov-31')!.textContent).toContain('× 0.6');
     expect(s.q('pi-al-revert')).toBeNull();
@@ -61,6 +63,8 @@ describe('PiAllocationPageComponent (PI-6 per-account allocation)', () => {
     await s.render();
     s.q('pi-al-revert')!.click();
     await s.render();
+    expect(s.q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    expect(s.el.ownerDocument.body.textContent).not.toContain('Type REVERT to confirm.');
     typeInto(s.q('rs-reason'), 'Back out the change');
     typeInto(s.q('typed-confirm'), 'REVERT');
     await s.render();

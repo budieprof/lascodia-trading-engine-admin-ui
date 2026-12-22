@@ -150,7 +150,9 @@ const PAGE = 20;
                     a.status
                   }}</span>
                   @if (a.status === 'Applied') {
-                    <span class="pill tone-warn">live</span>
+                    <div class="small tone-bad" [attr.data-testid]="'pi-apps-live-' + a.id">
+                      <strong>In effect on the live account</strong>
+                    </div>
                   }
                 </td>
                 <td class="small" [attr.data-testid]="'pi-apps-refusal-' + a.id">

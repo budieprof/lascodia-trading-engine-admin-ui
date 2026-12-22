@@ -21,7 +21,7 @@ import { LOADING, writeFailure } from '@features/research-studio/model/panel-sta
 import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
 import { LEVELS, TIGHTEN_WORD, ceilingProblems, ceilingSourceText } from '../../model/pi-govern';
 import type { PortfolioAuthorityCeiling } from '../../types/pi-govern.types';
-import { typedMatches, utc } from '../../model/pi-logic';
+import { typedBlocked, typedWordProblems, utc } from '../../model/pi-logic';
 import { calibrationText, criteriaRows } from '../../model/pi-observe';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiGovernApiService, PiObserveApiService } from '../../services/pi-observe-api.service';
@@ -302,6 +302,8 @@ const PAGE = 20;
       tone="danger"
       [max]="500"
       [problems]="confirmProblems()"
+      [blocked]="confirmBlocked()"
+      [focusCancel]="true"
       [busy]="busy()"
       [error]="error()"
       (confirmed)="setCeiling($event)"
@@ -349,9 +351,8 @@ export class PiAuthorityPageComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly typed = signal('');
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
-  readonly confirmProblems = computed(() =>
-    typedMatches(this.typed(), TIGHTEN_WORD) ? [] : [`Type ${TIGHTEN_WORD} to confirm.`],
-  );
+  readonly confirmProblems = computed(() => typedWordProblems(this.typed(), TIGHTEN_WORD));
+  readonly confirmBlocked = computed(() => typedBlocked(this.typed(), TIGHTEN_WORD));
 
   ngOnInit(): void {
     this.load();
@@ -423,7 +424,7 @@ export class PiAuthorityPageComponent implements OnInit {
   }
 
   setCeiling(reason: string): void {
-    if (this.confirmProblems().length) return;
+    if (this.confirmProblems().length || this.confirmBlocked()) return;
     this.busy.set(true);
     this.error.set(null);
     this.govern.setCeiling({ level: this.level, reason }).subscribe({
