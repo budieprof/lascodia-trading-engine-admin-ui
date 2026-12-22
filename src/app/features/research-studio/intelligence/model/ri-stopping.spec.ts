@@ -15,6 +15,7 @@ import {
   refRoute,
   summaryHistories,
   timelineRows,
+  linkOf,
   words,
 } from './ri-stopping';
 
@@ -106,5 +107,13 @@ describe('RI-10 stopping model', () => {
       mechanism: null,
       succeeded: true,
     });
+  });
+
+  it('link states (engine 5381633de): withheld is never shown as "not reopened"; an older engine falls back to the id', () => {
+    expect(linkOf(null, 'withheld')).toBe('withheld');
+    expect(linkOf(null, 'none')).toBe('none');
+    expect(linkOf(23, 'linked')).toBe('linked');
+    expect(linkOf(23, undefined)).toBe('linked');
+    expect(linkOf(null, undefined)).toBe('none');
   });
 });

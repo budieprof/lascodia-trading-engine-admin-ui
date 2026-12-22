@@ -4,6 +4,8 @@ import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
 import { signIn } from './support/console-session';
 import { AREA, sent } from './support/pi-engine';
 import { mockObserveEngine } from './support/pi-observe-engine';
+import { piDecision } from '../src/app/features/portfolio-intelligence/testing/pi-observe-fixtures';
+import { ok } from '../src/app/features/portfolio-intelligence/testing/pi-fixtures';
 
 /**
  * PI-5 Observe end to end against the mocked engine: decisions (frozen state, alternatives with the constraint that ruled
@@ -172,4 +174,27 @@ test('every PI-5 view at 200% zoom: no horizontal scroll; the tabs work by keybo
     await expect(page).toHaveURL(new RegExp(`/portfolio-intelligence/${t}$`));
   }
   await context.close();
+});
+
+test('a link withheld for visibility says "hidden from you" (engine 5381633de); a link that never existed says "none"', async ({
+  page,
+}) => {
+  await mockObserveEngine(page, {
+    extra: (c) =>
+      c.method === 'GET' && c.path === '/decisions/41'
+        ? {
+            json: ok(
+              piDecision({
+                proposalId: null,
+                proposalLink: 'withheld',
+                commissionId: null,
+                commissionLink: 'none',
+              }),
+            ),
+          }
+        : undefined,
+  });
+  await open(page, '/decisions/41');
+  await expect(page.getByTestId('pi-d-proposal-hidden')).toHaveText('proposal: hidden from you');
+  await expect(page.getByTestId('pi-d-commission-none')).toHaveText('commission: none');
 });

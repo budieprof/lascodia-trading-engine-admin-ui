@@ -1,3 +1,5 @@
+import type { LinkState } from '../model/pi-availability';
+
 /**
  * Portfolio Intelligence PI-4 "Investigate" DTOs — the EXACT engine shapes (engine `feat/pi4` 2be6cf64b:
  * `Commissioning/PortfolioCommissionApi.cs`, `Commissioning/CommissionPlanning.cs`, `Commissioning/PortfolioCommissionReturn.cs`,
@@ -76,6 +78,8 @@ export interface PortfolioObservationDto {
   classKey: string;
   commissionId: number | null;
   commissionStatus: PortfolioCommissionStatus | string | null;
+  /** `linked` | `withheld` (a commission on research hidden from you exists; the id is null on purpose) | `none` (engine 5381633de). */
+  commissionLink?: LinkState | string;
 }
 
 export interface ObservationQuery {
@@ -120,6 +124,10 @@ export interface PortfolioCommissionDto {
   findingId: number | null;
   relatedCommissionId: number | null;
   duplicateOfInvestigationId: number | null;
+  /** `linked` | `withheld` | `none` for `relatedCommissionId` (engine 5381633de). */
+  relatedCommissionLink?: LinkState | string;
+  /** `linked` | `withheld` | `none` for `duplicateOfInvestigationId` (engine 5381633de). */
+  duplicateOfInvestigationLink?: LinkState | string;
   returnComparisonId: number | null;
   replayCount: number;
   lastReplayAtUtc: string | null;

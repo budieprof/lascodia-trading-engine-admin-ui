@@ -71,7 +71,8 @@
 :is(button, a, input, label, summary):where(.btn.btn-danger, .btn.btn-destructive) {
   background: var(--loss);
   border-color: var(--loss);
-  color: #fff;
+  // The theme's label colour for a --loss fill (white in light, black in dark): AA in both themes, hover included.
+  color: var(--loss-contrast, #fff);
 }
 :is(button, a, input, label, summary):where(
     .btn.btn-danger:hover,

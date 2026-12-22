@@ -229,6 +229,22 @@ describe('withheld routes (engine F-4)', () => {
       'notRouted',
     );
     expect(routeAbsence({ classification: 'EconomicChange', routeId: 11 })).toBeNull();
+    // engine 5381633de: the route's state decides when sent — withheld is "hidden from you", none is "none yet"
+    expect(
+      routeAbsence({ classification: 'EconomicChange', routeId: null, routeState: 'withheld' }),
+    ).toEqual({
+      kind: 'hidden',
+      text: 'Its research route is hidden from you (it names sealed or private research).',
+    });
+    expect(
+      routeAbsence({ classification: 'EconomicChange', routeId: null, routeState: 'none' })!.text,
+    ).toContain('No research route written yet');
+    expect(
+      routeAbsence({ classification: 'WithinAssumption', routeId: null, routeState: 'none' })!.kind,
+    ).toBe('notRouted');
+    expect(
+      routeAbsence({ classification: 'EconomicChange', routeId: null, routeState: 'routed' }),
+    ).toBeNull();
   });
 });
 

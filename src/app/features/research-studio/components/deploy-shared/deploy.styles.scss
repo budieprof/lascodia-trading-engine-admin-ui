@@ -88,9 +88,12 @@ textarea.mono,
   color: var(--accent-contrast, #fff);
   border-color: transparent;
 }
-.btn-danger {
-  border-color: var(--loss);
-  color: var(--loss);
+/* An OUTLINED danger control (a link-styled or bare element). A `.btn.btn-danger` is the global FILLED danger button —
+   --loss fill with --loss-contrast text (styles.scss) — and must not be recoloured here: red text on the red fill made every
+   kill switch, "Disable…" and "End session" label invisible (console UX review, 2026-12-22). */
+.btn-danger:not(.btn) {
+  border-color: var(--loss, #d33);
+  color: var(--loss, #d33);
 }
 .btn:focus-visible,
 .link:focus-visible,
