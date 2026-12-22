@@ -10,8 +10,6 @@ import {
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import type { PagedData } from '@core/api/api.types';
-import { AuthService } from '@core/auth/auth.service';
-import { Permission } from '@core/auth/permissions.generated';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
 import {
@@ -20,8 +18,6 @@ import {
   failureState,
   type PanelState,
 } from '@features/research-studio/model/panel-state';
-import { RiMemoryApiService } from '@features/research-studio/intelligence/services/ri-api.service';
-import type { ResearchQuestion } from '@features/research-studio/intelligence/types/ri.types';
 
 import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
 import {
@@ -31,6 +27,7 @@ import {
   commissionView,
   outcomeOfCommission,
   proposalTone,
+  preRegistrationView,
   ri10Note,
   statusTone,
 } from '../../model/pi-investigate';
@@ -46,7 +43,7 @@ import type {
  * One commission (FR-P17): the bounded question as the engine planned it — the observation and its evidence, the rival
  * explanations, the alternatives (Keep and the reduce-only control always), the cheapest test, the stopping rule, where
  * the answer returns, the Director's forecast and the decision fixed in advance (the RI question's pre-registered decision
- * rule, read from RI when the viewer may read it) — the outcome kind, the links to the RI investigation, finding and the
+ * rule, projected by the commission under portfolio.read: available / none / unavailable) — the outcome kind, the links to the RI investigation, finding and the
  * returned comparison with its deterministic verdict (`applied: false`), the stopping outcome with the engine's "RI-10
  * pending" note, and the proposals recorded on it. Every number is the engine's; nothing is applied.
  */
@@ -293,32 +290,43 @@ import type {
             </dd>
             <dt>Decision fixed in advance</dt>
             <dd data-testid="pi-cm-decision-rule">
-              @if (question(); as q) {
-                {{ q.decision }}
-                @if (q.decisionRule; as rule) {
-                  <ul>
-                    @for (cr of rule.criteria; track cr.label) {
-                      <li>
-                        <code>{{ cr.label }} {{ cr.op }} {{ cr.threshold }}</code
-                        >{{ cr.description ? ' — ' + cr.description : '' }}
-                      </li>
-                    }
-                  </ul>
-                  <span class="muted"
-                    >combine {{ rule.combine }} · declared
-                    {{ rule.declaredBeforeResults ? 'before' : 'after' }} results{{
-                      q.decisionRuleDeclaredAtUtc ? ' · ' + utc(q.decisionRuleDeclaredAtUtc) : ''
-                    }}</span
-                  >
+              @let pr = preReg()!;
+              <span
+                class="pill"
+                [class]="
+                  'pill tone-' +
+                  (pr.state === 'available' ? 'ok' : pr.state === 'none' ? 'muted' : 'warn')
+                "
+                data-testid="pi-cm-prereg-state"
+                >{{ pr.state }}</span
+              >
+              @if (pr.state === 'available') {
+                {{ pr.decision }}
+                @if (pr.sealed) {
+                  <span class="pill tone-warn">sealed (shown to you as intel.admin)</span>
                 }
-              } @else if (c.researchQuestionId) {
-                Pre-registered on
-                <a [routerLink]="['/research-studio/intelligence/questions', c.researchQuestionId]"
-                  >RI question #{{ c.researchQuestionId }}</a
-                >
-                {{ canReadRi ? '' : '(reading it needs intel.read)' }}
+                <ul>
+                  @for (cr of pr.criteria; track $index) {
+                    <li>
+                      <code>{{ cr.metric }} {{ cr.op }} {{ cr.threshold }}</code
+                      >{{ cr.description ? ' — ' + cr.description : '' }}
+                    </li>
+                  }
+                </ul>
+                <span class="muted">
+                  {{ pr.combine ? 'combine ' + pr.combine + ' · ' : '' }}declared
+                  {{ pr.declaredBeforeResults === false ? 'after' : 'before' }} results{{
+                    pr.declaredAtUtc ? ' · ' + utc(pr.declaredAtUtc) : ''
+                  }}{{ pr.source ? ' · ' + pr.source : '' }}
+                  @if (pr.researchQuestionId) {
+                    · RI question #{{ pr.researchQuestionId }}
+                  }
+                </span>
               } @else {
-                none — no RI question was created for this outcome
+                {{ pr.text }}
+                @if (pr.state === 'unavailable' && pr.researchQuestionId) {
+                  <span class="muted"> (RI question #{{ pr.researchQuestionId }})</span>
+                }
               }
             </dd>
             <dt>Memory check</dt>
@@ -433,13 +441,10 @@ import type {
 })
 export class PiCommissionPageComponent implements OnInit {
   private readonly api = inject(PiInvestigateApiService);
-  private readonly ri = inject(RiMemoryApiService);
-  private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly activity = inject(PiActivityService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly canReadRi = this.auth.hasPermission(Permission.IntelRead);
   readonly utc = utc;
   readonly tone = statusTone;
   readonly ptone = proposalTone;
@@ -449,7 +454,6 @@ export class PiCommissionPageComponent implements OnInit {
 
   readonly state = signal<PiState<PortfolioCommissionDto>>(LOADING);
   readonly proposals = signal<PanelState<PagedData<PortfolioProposalDto>>>(LOADING);
-  readonly question = signal<ResearchQuestion | null>(null);
   readonly loading = signal(false);
   readonly panel = computed(() => asPanel(this.state()));
   readonly c = computed(() => (this.state().status === 'ready' ? this.state().data : null));
@@ -457,6 +461,7 @@ export class PiCommissionPageComponent implements OnInit {
   readonly outcome = computed(() =>
     this.c() ? OUTCOME_LABEL[outcomeOfCommission(this.c()!)] : '',
   );
+  readonly preReg = computed(() => (this.c() ? preRegistrationView(this.c()!) : null));
   readonly ri10 = computed(() => (this.view() ? ri10Note(this.view()!) : null));
 
   ngOnInit(): void {
@@ -493,7 +498,6 @@ export class PiCommissionPageComponent implements OnInit {
         this.state.set(s);
         if (s.status === 'ready' && s.data) {
           this.loadProposals();
-          this.loadQuestion(s.data.researchQuestionId);
         }
       },
       error: (e) => {
@@ -511,15 +515,6 @@ export class PiCommissionPageComponent implements OnInit {
           envelopeState(r, 'The engine refused the proposals.', (d) => !d?.data?.length),
         ),
       error: (e) => this.proposals.set(failureState(e, 'Could not load the proposals.')),
-    });
-  }
-
-  /** The pre-registered decision rule lives on the RI question; read it only when the viewer may (intel.read). */
-  private loadQuestion(id: number | null): void {
-    if (!id || !this.canReadRi) return;
-    this.ri.question(id).subscribe({
-      next: (r) => this.question.set(r?.status && r.data ? r.data : null),
-      error: () => this.question.set(null),
     });
   }
 }

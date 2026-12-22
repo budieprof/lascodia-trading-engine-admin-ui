@@ -25,16 +25,18 @@ import {
 } from '@features/research-studio/model/panel-state';
 import { utc } from '@features/portfolio-intelligence/model/pi-logic';
 
-import { asOfIso, isMonth, versionsByMonth } from '../../model/discovery-logic';
+import { asOfIso, isMonth, monthKey } from '../../model/discovery-logic';
 import { DiscoveryActivityService } from '../../services/discovery-activity.service';
 import { DiscoveryApiService } from '../../services/discovery-api.service';
 import type { DiscoveryReportSummary } from '../../types/discovery.types';
 
+const PAGE = 24;
+
 /**
- * Monthly discovery reports (FR-X06): every stored version by month (append-only; `asOf` reads the versions known then),
- * the month to date (built now, not stored), a month's newest version by `yyyy-MM`, and — `smx.admin` — regenerate a
- * finished month's report (a new version only when its content changed; confirmed). A month with ZERO admissions is a
- * valid outcome and is listed as such.
+ * Monthly discovery reports (FR-X06). The ENGINE filters (`reports/list?month&latestOnly&asOf`, engine 87d57c2fd): by
+ * default each month's newest version known as of `asOf`; "every version" lists them all; a month shows only its own
+ * versions. Also the month to date (built now, not stored), a month's newest version, and — `smx.admin` — regenerating a
+ * finished month (a new version only when its content changed; confirmed). ZERO admissions is a valid outcome.
  */
 @Component({
   selector: 'app-discovery-reports',
@@ -61,9 +63,9 @@ import type { DiscoveryReportSummary } from '../../types/discovery.types';
         <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
       </span>
     </div>
-    <form class="filters" (ngSubmit)="openMonth()" aria-label="Open a month's report">
+    <form class="filters" (ngSubmit)="apply()" aria-label="Filter reports">
       <label>
-        Month (yyyy-MM)
+        Month (yyyy-MM, optional)
         <input
           class="input"
           name="month"
@@ -82,9 +84,18 @@ import type { DiscoveryReportSummary } from '../../types/discovery.types';
           data-testid="dq-rep-asof"
         />
       </label>
-      <button type="submit" class="btn btn-sm" data-testid="dq-rep-open-month">Open month</button>
-      <button type="button" class="btn btn-sm" (click)="load()" data-testid="dq-rep-list-asof">
-        List versions as of
+      <label>
+        <input type="checkbox" name="all" [(ngModel)]="allVersions" data-testid="dq-rep-all" />
+        every version
+      </label>
+      <button type="submit" class="btn btn-sm" data-testid="dq-rep-apply">Apply</button>
+      <button
+        type="button"
+        class="btn btn-sm"
+        (click)="openMonth()"
+        data-testid="dq-rep-open-month"
+      >
+        Open month's report
       </button>
       @if (canAdmin) {
         <button type="button" class="btn btn-sm" (click)="review()" data-testid="dq-rep-generate">
@@ -108,39 +119,64 @@ import type { DiscoveryReportSummary } from '../../types/discovery.types';
         }
       </div>
     }
+    <p class="small muted" role="status" data-testid="dq-rep-scope">{{ scope() }}</p>
     <app-rs-panel-state
       [state]="state()"
       (retry)="load()"
-      emptyText="No report stored yet: the first is written after the month ends."
+      emptyText="No report stored for this filter: the first is written after the month ends."
     />
-    @for (g of groups(); track g.month) {
-      <section
-        class="panel"
-        [attr.aria-labelledby]="'dq-rep-m-' + g.month"
-        [attr.data-testid]="'dq-rep-group-' + g.month"
-      >
-        <h3 [id]="'dq-rep-m-' + g.month">{{ g.month }}</h3>
-        <ul class="small">
-          @for (v of g.versions; track v.id) {
-            <li [attr.data-testid]="'dq-rep-version-' + v.id">
-              <a [routerLink]="[v.id]">version {{ v.version }}</a> · {{ utc(v.generatedAtUtc) }} ·
-              @if (v.noAdmissions) {
-                <span class="pill tone-ok">zero admissions — a valid outcome</span>
-              } @else {
-                {{ v.admissions }} admission(s)
-              }
-              · {{ v.investigationsEnded }} ended · {{ v.ruledOut }} ruled out ·
-              {{ v.uncertain }} uncertain ·
-              {{
-                v.furtherSpendingWouldHelp
-                  ? 'more spending would help'
-                  : 'more spending would not help'
-              }}
-              <div class="muted">{{ v.summary }}</div>
-            </li>
-          }
-        </ul>
-      </section>
+    @if (rows().length) {
+      <div class="tbl-wrap" tabindex="0" aria-label="Report versions">
+        <table class="tbl" data-testid="dq-rep-table">
+          <caption class="sr-only">
+            Report versions, newest month first
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Month</th>
+              <th scope="col">Version</th>
+              <th scope="col">Admissions</th>
+              <th scope="col">Ended · ruled out · uncertain</th>
+              <th scope="col">More spending?</th>
+              <th scope="col">Generated (UTC)</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (v of rows(); track v.id) {
+              <tr [attr.data-testid]="'dq-rep-version-' + v.id">
+                <td>{{ monthOf(v.periodStartUtc) }}</td>
+                <td>
+                  <a [routerLink]="[v.id]">version {{ v.version }}</a>
+                </td>
+                <td>
+                  @if (v.noAdmissions) {
+                    <span class="pill tone-ok">zero admissions — a valid outcome</span>
+                  } @else {
+                    {{ v.admissions }}
+                  }
+                </td>
+                <td>{{ v.investigationsEnded }} · {{ v.ruledOut }} · {{ v.uncertain }}</td>
+                <td>{{ v.furtherSpendingWouldHelp ? 'would help' : 'would not help' }}</td>
+                <td>{{ utc(v.generatedAtUtc) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">
+          Previous
+        </button>
+        <span class="small">Page {{ page() }} · {{ total() }} version(s)</span>
+        <button
+          type="button"
+          class="btn btn-sm"
+          [disabled]="page() * size >= total()"
+          (click)="go(page() + 1)"
+        >
+          Next
+        </button>
+      </div>
     }
 
     <app-confirm-dialog
@@ -163,15 +199,22 @@ export class DiscoveryReportsPageComponent implements OnInit {
 
   readonly canAdmin = this.auth.hasPermission(Permission.SmxAdmin);
   readonly utc = utc;
+  readonly monthOf = monthKey;
+  readonly size = PAGE;
   month = '';
   asOf = '';
+  allVersions = false;
+  private sent = { month: null as string | null, latestOnly: true };
+  readonly page = signal(1);
   readonly problem = signal<string | null>(null);
   readonly loading = signal(false);
   readonly busy = signal(false);
   readonly confirming = signal(false);
+  readonly scope = signal('Each month’s newest version.');
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string; id?: number } | null>(null);
   readonly state = signal<PanelState<PagedData<DiscoveryReportSummary>>>(LOADING);
-  readonly groups = computed(() => versionsByMonth(this.state().data?.data ?? []));
+  readonly rows = computed(() => this.state().data?.data ?? []);
+  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
 
   ngOnInit(): void {
     this.load();
@@ -183,21 +226,51 @@ export class DiscoveryReportsPageComponent implements OnInit {
     }
   }
 
+  apply(): void {
+    const m = this.month.trim();
+    if (m && !isMonth(m)) {
+      this.problem.set('The month is yyyy-MM.');
+      return;
+    }
+    this.problem.set(null);
+    this.page.set(1);
+    this.load();
+  }
+
+  go(p: number): void {
+    this.page.set(p);
+    this.load();
+  }
+
   load(quiet = false): void {
+    const m = this.month.trim();
+    this.sent = { month: m && isMonth(m) ? m : null, latestOnly: !this.allVersions };
+    const at = asOfIso(this.asOf);
+    this.scope.set(
+      `${this.sent.month ? `${this.sent.month}: ` : ''}${this.sent.latestOnly ? 'the newest version of each month' : 'every version'}${at ? ` known as of ${utc(at)}` : ''}.`,
+    );
     this.loading.set(true);
     if (!quiet || this.state().status !== 'ready') this.state.set(LOADING);
-    this.api.reports({ asOf: asOfIso(this.asOf), itemCountPerPage: 120 }).subscribe({
-      next: (r) => {
-        this.loading.set(false);
-        this.state.set(
-          envelopeState(r, 'The engine refused the reports.', (d) => !d?.data?.length),
-        );
-      },
-      error: (e) => {
-        this.loading.set(false);
-        this.state.set(failureState(e, 'Could not load the reports.'));
-      },
-    });
+    this.api
+      .reports({
+        month: this.sent.month,
+        latestOnly: this.sent.latestOnly,
+        asOf: at,
+        currentPage: this.page(),
+        itemCountPerPage: PAGE,
+      })
+      .subscribe({
+        next: (r) => {
+          this.loading.set(false);
+          this.state.set(
+            envelopeState(r, 'The engine refused the reports.', (d) => !d?.data?.length),
+          );
+        },
+        error: (e) => {
+          this.loading.set(false);
+          this.state.set(failureState(e, 'Could not load the reports.'));
+        },
+      });
   }
 
   private monthOk(): boolean {

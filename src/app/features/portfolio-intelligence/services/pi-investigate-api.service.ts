@@ -5,10 +5,12 @@ import { ApiService } from '@core/api/api.service';
 import type { PagedData, ResponseData } from '@core/api/api.types';
 
 import type {
+  BenchmarkResultsQuery,
   CommissionListQuery,
   CommissionOutcome,
   CommissionRequest,
   ObservationQuery,
+  PortfolioBenchmarkCaseResult,
   PortfolioBenchmarkRunDto,
   PortfolioBenchmarkSuiteDto,
   PortfolioCommissionDto,
@@ -100,6 +102,24 @@ export class PiInvestigateApiService {
 
   run(id: number): Observable<ResponseData<PortfolioBenchmarkRunDto>> {
     return this.api.get(`${PI_BASE}/benchmark/runs/${id}`, SILENT);
+  }
+
+  /** Per-case results of a run (outcome for every viewer; expectation for people; inputs only for a retired case read by a person). */
+  results(
+    id: number,
+    q: BenchmarkResultsQuery = {},
+  ): Observable<ResponseData<PagedData<PortfolioBenchmarkCaseResult>>> {
+    return this.api.get(
+      `${PI_BASE}/benchmark/runs/${id}/results` +
+        piQuery({
+          passed: q.passed === null || q.passed === undefined ? null : q.passed,
+          family: q.family,
+          variant: q.variant,
+          currentPage: q.currentPage,
+          itemCountPerPage: q.itemCountPerPage,
+        }),
+      SILENT,
+    );
   }
 
   queueRun(body: QueueBenchmarkRunRequest): Observable<ResponseData<number>> {

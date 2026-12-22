@@ -49,9 +49,18 @@ test('admissions: a refused revisit — every basis failed with its evidence, no
   await expect(page.getByTestId('dq-ad-basis-newData')).toContainText('failed');
   await expect(page.getByTestId('dq-ad-basis-materialControl')).toContainText('0.71');
   await expect(page.getByTestId('dq-ad-refusal')).toContainText('unchanged revisit');
+  await page.goto(`${DQ_AREA}/admissions/22?asOf=2026-12-01T00:00:00.000Z`, {
+    waitUntil: 'commit',
+  });
+  await expect(page.getByTestId('dq-ad-asofutc')).toContainText('as it stood at');
+  await expect(page.getByTestId('dq-ad-reservation')).toContainText('None');
   await open(page, '/charges');
   await expect(page.getByTestId('dq-ch-row-31')).toContainText('exposure:9001');
   await expect(page.getByTestId('dq-ch-row-32')).toContainText('RefusedAttempt');
+  await page.getByTestId('dq-ch-row-31').getByRole('link').first().click();
+  await expect(page.getByTestId('dq-cd-source')).toContainText('exposure:9001');
+  await page.goto(`${DQ_AREA}/charges/31?asOf=2026-11-01T00:00:00.000Z`, { waitUntil: 'commit' });
+  await expect(page.locator('main')).toContainText('Not found, or not visible to you');
   await open(page, '/outcomes');
   await expect(page.getByTestId('dq-out-row-41')).toContainText('RuledOut');
   await expect(page.getByTestId('dq-out-row-42')).toContainText('Inconclusive');

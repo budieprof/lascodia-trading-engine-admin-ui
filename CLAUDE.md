@@ -600,12 +600,15 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   now" is an optional `portfolio.manage` override, confirmed — the engine decides the outcome), **Commissions**
   (`commissions(/:id)`: outcome kind via `outcomeOfAction` / `outcomeOfCommission` — replay, answer from memory, duplicate
   / loop refused, commissioned, reopened — the bounded question's rivals, alternatives incl. Keep and the reduce-only
-  control, cheapest test, stopping rule, return path, Director's forecast; the decision fixed in advance is read from the
-  RI question (`questions/{id}`) only for `intel.read`, else linked; links to the RI investigation / finding and the
+  control, cheapest test, stopping rule, return path, Director's forecast; the decision fixed in advance is the
+  commission's own `preRegistration` (engine 87d57c2fd, list AND detail, under portfolio.read: `available` / `none` /
+  `unavailable` — shown as such, never fetched from RI another way); links to the RI investigation / finding and the
   returned comparison with its verdict and `applied: false`; the engine's "RI-10 pending" note), **Proposals**
   (`proposals(/:id)`: a Held proposal lists the blocking objection-register entries; every status says nothing is
   applied) and **Benchmark** (`benchmark(/runs/:id)`: suite counts with denominators, RI-10 cases blocked, per-family
-  "passed/scored"; the 90 % bar is labelled a PLAN DEFAULT; a new run is `portfolio.admin` + typed `RUN`, and a real-model
+  "passed/scored", and per-case results `benchmark/runs/{id}/results` (`app-pi-benchmark-results`: failed cases first,
+  filters passed / family / variant; expectation and failures may be absent for a service viewer — "not shown"; inputs and
+  the model's reason only when `inputsVisible`); the 90 % bar is labelled a PLAN DEFAULT; a new run is `portfolio.admin` + typed `RUN`, and a real-model
   run names the mandate it spends). DTOs `types/pi-investigate.types.ts`, calls `services/pi-investigate-api.service.ts`,
   decisions `model/pi-investigate.ts`; a plain 404 is "not available yet". Kinds `commission.*`, `proposal.*`,
   `benchmark.*` map to views `commissions|observations`, `proposals|commissions`, `benchmark`. E2E
@@ -615,13 +618,15 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   Analysis → "Discovery queues"; route `smx.read`, report regeneration `smx.admin`; `smx.*` keys in the catalog copy and
   in `legacy-role-permissions.ts` — Analyst `smx.read`, Admin every key). Tabs: Status & budgets (switches, mode, policy
   version, shares, monthly budget; per queue allotted / charged / open reserved / headroom — the engine's numbers; budget
-  rows by month × queue × policy version with `asOf`), Admissions (+ detail: classification reason, Revisit bases each
-  verified / failed with evidence, refusal, reservation), Charges (ledger source key, attribution, report-only flags),
+  rows by month × queue × policy version with `asOf`), Admissions (+ detail `admissions/{id}?asOf` — the engine rewinds the
+  reservation and echoes `asOfUtc`: classification reason, Revisit bases each verified / failed with evidence, refusal,
+  reservation), Charges (+ detail `charges/{id}?asOf`: ledger source key, attribution, report-only flags),
   Outcomes (negative / inconclusive kept), Reopens, Revisit check (`revisits/check`, a dry run), Monthly reports
-  (versions by month, `asOf`, month to date — "NOT stored" —, `reports/month/:month`; ZERO admissions is presented as a
-  valid outcome; regenerate = confirmed POST `reports/generate`). Realtime: SX-1 history rides `researchIntelligenceActivity`
-  with kinds `discovery.*` (+ `policy.changed`) — `DiscoveryActivityService` (area shell) tickles the pages, polls while the
-  hub is down. The split is edited on the RI programmes page by `app-ri-discovery-shares` (`PUT research-intelligence/policy`,
+  (`reports/list?month&latestOnly&asOf` — the engine filters, the console never groups; month to date — "NOT stored" —,
+  `reports/month/:month`; ZERO admissions is presented as a
+  valid outcome; regenerate = confirmed POST `reports/generate`). Realtime: `smxDiscoveryActivity` (REALTIME_EVENTS; audience: members
+  holding smx.read at push time) carries `discovery.*`; from `researchIntelligenceActivity` only RI's `policy.changed` (the
+  split) is read — `DiscoveryActivityService` (area shell) tickles the pages, polls while the hub is down. The split is edited on the RI programmes page by `app-ri-discovery-shares` (`PUT research-intelligence/policy`,
   `intel.mandate`): the three shares together, summing to 1 (`sharesProblem` MIRRORS `DiscoveryQueueRules.SharesRefusal`),
   monthly totals (0 = derived), reason + typed `CHANGE POLICY`, `-409` re-reads. E2E `e2e/discovery-queues.spec.ts`
   (mock `e2e/support/discovery-engine.ts`, fixtures `discovery/testing/discovery-fixtures.ts`).

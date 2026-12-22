@@ -64,8 +64,14 @@ export class DiscoveryApiService {
     );
   }
 
-  admission(id: number): Observable<ResponseData<DiscoveryAdmission>> {
-    return this.api.get(`${DISCOVERY_BASE}/admissions/${id}`, SILENT);
+  /** The admission as it stood at `asOf` (reservation rewound; `asOfUtc` echoes the instant; `-14` when recorded later). */
+  admission(id: number, asOf?: string | null): Observable<ResponseData<DiscoveryAdmission>> {
+    return this.api.get(`${DISCOVERY_BASE}/admissions/${id}` + piQuery({ asOf }), SILENT);
+  }
+
+  /** One charge (append-only; `asOf` only decides whether it was known then, else `-14`). */
+  charge(id: number, asOf?: string | null): Observable<ResponseData<DiscoveryCharge>> {
+    return this.api.get(`${DISCOVERY_BASE}/charges/${id}` + piQuery({ asOf }), SILENT);
   }
 
   charges(q: ChargeQuery = {}): Observable<ResponseData<PagedData<DiscoveryCharge>>> {
@@ -125,12 +131,27 @@ export class DiscoveryApiService {
     );
   }
 
+  /**
+   * Stored versions, newest month first then newest version: `month` (yyyy-MM) = only that month's versions,
+   * `latestOnly` = only each month's newest version known as of `asOf` (the engine filters; the console never groups).
+   */
   reports(
-    q: AsOfQuery & { currentPage?: number; itemCountPerPage?: number } = {},
+    q: AsOfQuery & {
+      month?: string | null;
+      latestOnly?: boolean;
+      currentPage?: number;
+      itemCountPerPage?: number;
+    } = {},
   ): Observable<ResponseData<PagedData<DiscoveryReportSummary>>> {
     return this.api.get(
       `${DISCOVERY_BASE}/reports/list` +
-        piQuery({ asOf: q.asOf, currentPage: q.currentPage, itemCountPerPage: q.itemCountPerPage }),
+        piQuery({
+          month: q.month,
+          latestOnly: q.latestOnly ? true : null,
+          asOf: q.asOf,
+          currentPage: q.currentPage,
+          itemCountPerPage: q.itemCountPerPage,
+        }),
       SILENT,
     );
   }

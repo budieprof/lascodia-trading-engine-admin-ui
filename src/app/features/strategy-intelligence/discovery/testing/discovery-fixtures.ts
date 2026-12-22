@@ -147,11 +147,12 @@ export function dqAdmission(p: Partial<DiscoveryAdmission> = {}): DiscoveryAdmis
     wouldRefuseDispatch: null,
     actor: 'Agent:Director',
     knownAtUtc: T0,
+    asOfUtc: null,
     ...p,
   };
 }
 
-export function dqAdmitted(): DiscoveryAdmission {
+export function dqAdmitted(p: Partial<DiscoveryAdmission> = {}): DiscoveryAdmission {
   return dqAdmission({
     id: 22,
     investigationId: 802,
@@ -168,6 +169,7 @@ export function dqAdmitted(): DiscoveryAdmission {
     reservationState: 'Reserved',
     reserved: r(1000, 0, 0, 0),
     reservedAtUtc: T0,
+    ...p,
   });
 }
 

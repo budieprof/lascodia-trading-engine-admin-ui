@@ -47,6 +47,14 @@ export const DISCOVERY_ROUTES: Routes = [
           ),
       },
       {
+        path: 'charges/:id',
+        data: { breadcrumb: 'Charge', [REMOUNT_ON_PARAM_CHANGE]: true },
+        loadComponent: () =>
+          import('./pages/discovery-charge/discovery-charge.component').then(
+            (m) => m.DiscoveryChargePageComponent,
+          ),
+      },
+      {
         path: 'outcomes',
         data: { breadcrumb: 'Outcomes' },
         loadComponent: () =>

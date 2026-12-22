@@ -65,6 +65,11 @@ test('commissions: outcome kinds; the bounded question; links to the investigati
   );
   await expect(page.getByTestId('pi-cm-applied')).toContainText('applied: false');
   await expect(page.getByTestId('pi-cm-ri10')).toContainText('RI-10');
+  // The decision fixed in advance comes with the commission (portfolio.read; engine 87d57c2fd).
+  await expect(page.getByTestId('pi-cm-prereg-state')).toContainText('available');
+  await expect(page.getByTestId('pi-cm-decision-rule')).toContainText(
+    'incrementalNetPctOfEquity >= 0.5',
+  );
 });
 
 test('proposals: held at Keep by a blocking objection; nothing is ever shown as applied', async ({
@@ -103,6 +108,17 @@ test('benchmark: denominators, RI-10 cases blocked, the plan-default bar; an adm
   await open(page, '/benchmark/runs/31');
   await expect(page.getByTestId('pi-bmr-family-commission-from-memory')).toContainText('4 / 5');
   await expect(page.getByTestId('pi-bmr-passrate')).toContainText('92.3 %');
+  // Per-case results: the failed cases; inputs only for a retired case; a sealed case's expectation not shown.
+  await expect(page.getByTestId('pi-bmc-case-commission-from-memory/one-fact-2')).toContainText(
+    'failed',
+  );
+  await expect(page.getByTestId('pi-bmc-case-joint-losses/sound')).toHaveCount(0);
+  await expect(page.getByTestId('pi-bmc-inputs-commission-from-memory/one-fact-2')).toBeVisible();
+  await expect(page.getByTestId('pi-bmc-inputs-renamed-duplicate/base')).toHaveCount(0);
+  await expect(page.getByTestId('pi-bmc-expected-renamed-duplicate/base')).toContainText(
+    'not shown to this viewer',
+  );
+  expect(sent(engine, 'GET', '/benchmark/runs/31/results')[0].query.get('passed')).toBe('false');
 });
 
 test('permission-refused role: portfolio.read only — no commission, no benchmark run; nothing written', async ({

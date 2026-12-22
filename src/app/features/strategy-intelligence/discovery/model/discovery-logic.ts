@@ -6,7 +6,6 @@
 import type {
   DiscoveryBasisCheck,
   DiscoveryReportContent,
-  DiscoveryReportSummary,
   DiscoveryResource,
 } from '../types/discovery.types';
 
@@ -80,13 +79,11 @@ export const BASIS_LABEL: Record<string, string> = {
 
 export function basesOf(v: unknown): DiscoveryBasisCheck[] {
   return Array.isArray(v)
-    ? v
-        .filter(isObj)
-        .map((b) => ({
-          basis: String(b['basis'] ?? '—'),
-          verified: b['verified'] === true,
-          evidence: String(b['evidence'] ?? ''),
-        }))
+    ? v.filter(isObj).map((b) => ({
+        basis: String(b['basis'] ?? '—'),
+        verified: b['verified'] === true,
+        evidence: String(b['evidence'] ?? ''),
+      }))
     : [];
 }
 
@@ -116,23 +113,6 @@ export function isMonth(v: string): boolean {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 }
 
-/** Report versions grouped by month (newest month first, newest version first). */
-export function versionsByMonth(
-  rows: readonly DiscoveryReportSummary[],
-): { month: string; versions: DiscoveryReportSummary[] }[] {
-  const m = new Map<string, DiscoveryReportSummary[]>();
-  for (const r of rows) {
-    const k = monthKey(r.periodStartUtc);
-    m.set(k, [...(m.get(k) ?? []), r]);
-  }
-  return [...m.entries()]
-    .sort((a, b) => b[0].localeCompare(a[0]))
-    .map(([month, versions]) => ({
-      month,
-      versions: versions.sort((a, b) => b.version - a.version),
-    }));
-}
-
 /** "Zero admissions" is a valid outcome — the words the report page leads with. */
 export function admissionsHeadline(
   c: Pick<DiscoveryReportContent, 'admissions' | 'noAdmissions' | 'admissionsNote'>,
@@ -149,7 +129,12 @@ export function asOfIso(v: string | null | undefined): string | null {
   return Number.isNaN(t) ? null : new Date(t).toISOString();
 }
 
-/** Realtime: SX-1 history rows ride `researchIntelligenceActivity` with kinds `discovery.*` (and `policy.changed` moves the split). */
-export function concernsDiscovery(kind: string | null | undefined): boolean {
-  return !!kind && (kind.startsWith('discovery.') || kind === 'policy.changed');
+/** Realtime: `smxDiscoveryActivity` carries the `discovery.*` kinds (engine 87d57c2fd; never on researchIntelligenceActivity). */
+export function isDiscoveryKind(kind: string | null | undefined): boolean {
+  return !!kind && kind.startsWith('discovery.');
+}
+
+/** RI's `policy.changed` (on researchIntelligenceActivity) moves the split and the monthly totals: the status view re-reads. */
+export function isPolicyChange(kind: string | null | undefined): boolean {
+  return kind === 'policy.changed';
 }

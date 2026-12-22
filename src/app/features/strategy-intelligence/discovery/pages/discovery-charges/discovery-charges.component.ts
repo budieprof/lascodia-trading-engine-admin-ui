@@ -107,7 +107,13 @@ import { DISCOVERY_QUEUES, type DiscoveryCharge } from '../../types/discovery.ty
           <tbody>
             @for (c of rows(); track c.id) {
               <tr [attr.data-testid]="'dq-ch-row-' + c.id">
-                <td>#{{ c.id }}</td>
+                <td>
+                  <a
+                    [routerLink]="['/strategy-intelligence/discovery/charges', c.id]"
+                    [queryParams]="{ asOf: asOfParam() }"
+                    >#{{ c.id }}</a
+                  >
+                </td>
                 <td>{{ c.queue }}</td>
                 <td class="small">
                   {{ c.sourceKind }} <code>{{ c.sourceKey }}</code>
@@ -175,6 +181,7 @@ export class DiscoveryChargesPageComponent implements OnInit {
   investigation = '';
   asOf = '';
   readonly page = signal(1);
+  readonly asOfParam = () => asOfIso(this.asOf);
   readonly problem = signal<string | null>(null);
   readonly loading = signal(false);
   readonly state = signal<PanelState<PagedData<DiscoveryCharge>>>(LOADING);

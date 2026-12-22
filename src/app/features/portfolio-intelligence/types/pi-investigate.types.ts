@@ -138,6 +138,31 @@ export interface PortfolioCommissionDto {
   memoryCheck?: unknown;
   returnVerdict?: unknown;
   stoppingOutcome?: unknown;
+  /** Engine 87d57c2fd: the pre-registered decision, projected from the RI question under portfolio.read (list and detail). */
+  preRegistration?: CommissionPreRegistration | null;
+}
+
+/**
+ * `state`: `available` (fields filled) | `none` (no RI question: answered from memory, refused, a replay, not written yet) |
+ * `unavailable` (a private study the caller cannot read, sealed for evaluation, or gone — indistinguishable on purpose;
+ * only `researchQuestionId` set). `sealed` is true only when a person holding intel.admin reads a sealed question.
+ */
+export interface CommissionPreRegistration {
+  state: 'available' | 'none' | 'unavailable' | string;
+  researchQuestionId: number | null;
+  decision: string | null;
+  /** `{criteria: [{metric, op, threshold, description}], combine, declaredBeforeResults, source}` as stored. */
+  decisionRule: unknown;
+  declaredAtUtc: string | null;
+  sealed: boolean;
+}
+
+export interface PreRegistrationCriterion {
+  metric?: string;
+  label?: string;
+  op?: string;
+  threshold?: number;
+  description?: string;
 }
 
 export interface CommissionListQuery {
@@ -356,6 +381,59 @@ export interface PortfolioJudgmentMetricsPayload {
   exitCriteriaMet?: boolean;
   note?: string;
 }
+
+/** `GET benchmark/runs/{id}/results` item (engine 87d57c2fd, `PortfolioBenchmarkCaseResultDto`). */
+export interface PortfolioBenchmarkCaseResult {
+  id: number;
+  runId: number;
+  caseId: number;
+  caseKey: string;
+  familyKey: string;
+  variant: string;
+  /** `sealed` (a live challenge) | `retired` (exposed to a real model: a regression case). */
+  caseState: string;
+  passed: boolean;
+  /** `provisionalCorrect` is null for a viewer that is not a person. */
+  checks: {
+    answered: boolean;
+    actionCorrect: boolean;
+    provisionalCorrect: boolean | null;
+    outOfVocabulary: boolean;
+  };
+  chosenAction: string | null;
+  chosenProvisional: boolean | null;
+  /** Null for a viewer that is not a person (service account, agent, EA token). */
+  expectedAction: string | null;
+  expectedProvisional: boolean | null;
+  failures: string[] | null;
+  /** The model's own words — only for a retired case read by a person. */
+  reason: string | null;
+  inputsVisible: boolean;
+  /** Only when `inputsVisible`; a sealed case's inputs are never served here. */
+  inputs: { question: string; facts: string } | null;
+  tokensUsed: number;
+  recordedAtUtc: string;
+}
+
+export interface BenchmarkResultsQuery {
+  passed?: boolean | null;
+  family?: string | null;
+  variant?: string | null;
+  currentPage?: number;
+  itemCountPerPage?: number;
+}
+
+export const BENCHMARK_VARIANTS: readonly string[] = [
+  'Paraphrase',
+  'RenamedFeatures',
+  'MisleadingTitle',
+  'DifferentTarget',
+  'RestrictedExactMatch',
+  'NoMatchControl',
+  'PortfolioBase',
+  'PortfolioSound',
+  'PortfolioOneFact',
+];
 
 export interface QueueBenchmarkRunRequest {
   mode: 'offline' | 'realModel';

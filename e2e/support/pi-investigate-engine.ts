@@ -4,6 +4,8 @@ import { ok, paged } from '../../src/app/features/portfolio-intelligence/testing
 import {
   piBenchmarkRun,
   piBenchmarkSuite,
+  piCaseResult,
+  piSealedCaseResult,
   piCommission,
   piCommissionListRow,
   piCommissionOutcome,
@@ -113,6 +115,17 @@ function answer(c: Call, served: boolean): Reply | undefined {
   if (method === 'GET' && path === '/benchmark/runs')
     return { json: ok(paged([piBenchmarkRun()])) };
   if (method === 'GET' && path === '/benchmark/runs/31') return { json: ok(piBenchmarkRun()) };
+  if (method === 'GET' && path === '/benchmark/runs/31/results') {
+    const all = [
+      piCaseResult(),
+      piSealedCaseResult(),
+      piCaseResult({ id: 9003, caseKey: 'joint-losses/sound', passed: true, failures: [] }),
+    ];
+    const passed = c.query.get('passed');
+    return {
+      json: ok(paged(passed === null ? all : all.filter((r) => String(r.passed) === passed))),
+    };
+  }
   if (method === 'POST' && path === '/benchmark/runs')
     return { json: ok(32, 'Benchmark run queued.') };
   return undefined;

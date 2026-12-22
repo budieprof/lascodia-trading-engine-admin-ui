@@ -6,7 +6,8 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
 import {
@@ -17,16 +18,20 @@ import {
 } from '@features/research-studio/model/panel-state';
 import { positiveId, utc } from '@features/portfolio-intelligence/model/pi-logic';
 
-import { BASIS_LABEL, basesOf, monthKey, resourceText } from '../../model/discovery-logic';
+import { BASIS_LABEL, asOfIso, basesOf, monthKey, resourceText } from '../../model/discovery-logic';
 import { DiscoveryApiService } from '../../services/discovery-api.service';
 import type { DiscoveryAdmission } from '../../types/discovery.types';
 
-/** One admission: classification, the Revisit bases (each verified or failed with its evidence), refusal, reservation. */
+/**
+ * One admission: classification, the Revisit bases (each verified or failed with its evidence), refusal, reservation —
+ * optionally AS IT STOOD at an instant (`?asOf=`: the engine rewinds the reservation and echoes `asOfUtc`; an admission
+ * recorded later is not found).
+ */
 @Component({
   selector: 'app-discovery-admission',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PanelStateComponent],
+  imports: [FormsModule, RouterLink, PanelStateComponent],
   styleUrls: [
     '../../../../research-studio/styles/rs-ops.scss',
     '../../../../portfolio-intelligence/styles/pi.scss',
@@ -42,6 +47,26 @@ import type { DiscoveryAdmission } from '../../types/discovery.types';
         <h2>Admission #{{ id }}</h2>
         <a class="small" routerLink="/strategy-intelligence/discovery/admissions">All admissions</a>
       </div>
+      <form
+        class="filters"
+        (ngSubmit)="applyAsOf()"
+        aria-label="Read the admission as of an instant"
+      >
+        <label>
+          As of (UTC)
+          <input
+            class="input"
+            type="datetime-local"
+            name="asOf"
+            [(ngModel)]="asOfInput"
+            data-testid="dq-ad-asof"
+          />
+        </label>
+        <button type="submit" class="btn btn-sm">Read as of</button>
+        @if (asOf) {
+          <button type="button" class="btn btn-sm" (click)="clearAsOf()">Read now</button>
+        }
+      </form>
       <app-rs-panel-state [state]="panel()" (retry)="load()" />
       @if (a(); as a) {
         <section class="panel" aria-labelledby="dq-ad-h">
@@ -117,6 +142,10 @@ import type { DiscoveryAdmission } from '../../types/discovery.types';
               <dt>Dispatch (Report mode)</dt>
               <dd>{{ a.wouldRefuseDispatch }}</dd>
             }
+            <dt>Read</dt>
+            <dd data-testid="dq-ad-asofutc">
+              {{ a.asOfUtc ? 'as it stood at ' + utc(a.asOfUtc) : 'now' }}
+            </dd>
             <dt>Actor · known</dt>
             <dd>
               <code>{{ a.actor }}</code> · {{ utc(a.knownAtUtc) }}
@@ -146,8 +175,11 @@ export class DiscoveryAdmissionPageComponent implements OnInit {
   readonly utc = utc;
   readonly month = monthKey;
   readonly res = resourceText;
+  private readonly router = inject(Router);
   raw = '';
   id: number | null = null;
+  asOf: string | null = null;
+  asOfInput = '';
   readonly state = signal<PanelState<DiscoveryAdmission>>(LOADING);
   readonly panel = computed(() =>
     this.state().status === 'ready'
@@ -160,7 +192,22 @@ export class DiscoveryAdmissionPageComponent implements OnInit {
   ngOnInit(): void {
     this.raw = this.route.snapshot.paramMap.get('id') ?? '';
     this.id = positiveId(this.raw);
+    this.asOf = this.route.snapshot.queryParamMap.get('asOf');
+    if (this.asOf) this.asOfInput = this.asOf.slice(0, 16);
     if (this.id !== null) this.load();
+  }
+
+  applyAsOf(): void {
+    this.asOf = asOfIso(this.asOfInput);
+    void this.router.navigate([], { queryParams: { asOf: this.asOf }, replaceUrl: true });
+    this.load();
+  }
+
+  clearAsOf(): void {
+    this.asOf = null;
+    this.asOfInput = '';
+    void this.router.navigate([], { queryParams: { asOf: null }, replaceUrl: true });
+    this.load();
   }
 
   label(b: string): string {
@@ -170,7 +217,7 @@ export class DiscoveryAdmissionPageComponent implements OnInit {
   load(): void {
     if (this.id === null) return;
     this.state.set(LOADING);
-    this.api.admission(this.id).subscribe({
+    this.api.admission(this.id, this.asOf).subscribe({
       next: (r) => this.state.set(envelopeState(r, 'The engine refused the admission.')),
       error: (e) => this.state.set(failureState(e, 'Could not load the admission.')),
     });

@@ -124,6 +124,8 @@ export interface DiscoveryAdmission {
   wouldRefuseDispatch: string | null;
   actor: string;
   knownAtUtc: string;
+  /** Engine 87d57c2fd: the `asOf` instant this row was projected to (null = read now). */
+  asOfUtc?: string | null;
 }
 
 export interface DiscoveryCharge {

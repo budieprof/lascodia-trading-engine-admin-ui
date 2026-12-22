@@ -13,6 +13,7 @@ import { RefreshButtonComponent } from '@shared/components/refresh-button/refres
 import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
 import { LOADING } from '@features/research-studio/model/panel-state';
 
+import { PiBenchmarkResultsComponent } from '../../components/pi-benchmark-results/pi-benchmark-results.component';
 import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
 import {
   PASS_RATE_LABEL,
@@ -32,7 +33,7 @@ import type { PortfolioBenchmarkRunDto } from '../../types/pi-investigate.types'
   selector: 'app-pi-benchmark-run',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PanelStateComponent, RefreshButtonComponent],
+  imports: [RouterLink, PanelStateComponent, RefreshButtonComponent, PiBenchmarkResultsComponent],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
   template: `
     @if (id === null) {
@@ -155,6 +156,7 @@ import type { PortfolioBenchmarkRunDto } from '../../types/pi-investigate.types'
             </p>
           }
         </section>
+        <app-pi-benchmark-results [runId]="r.id" />
       }
     }
   `,

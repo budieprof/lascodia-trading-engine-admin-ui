@@ -135,6 +135,12 @@ export const REALTIME_EVENTS = [
   //    'PortfolioComparison', subjectId, tradingAccountId, status, summary, atUtc }` (at least once, deterministic ids).
   //    Tickles: `PiActivityService` re-reads the views they concern. ──
   'portfolioIntelligenceActivity',
+  // ── SMX SX-1 discovery queues (engine feat/ri 87d57c2fd; per-person audience: active members holding smx.read at push
+  //    time). `smxDiscoveryActivity` has the RI activity shape `{ id, tenantId, dedupeKey, eventId, kind (discovery.
+  //    budgetsAllotted|admitted|revisitRefused|revisitWouldRefuse|reserved|dispatchRefused|ranked|settled|reopened|
+  //    reportPublished), subjectType, subjectId, summary, atUtc }`; discovery.* no longer rides researchIntelligenceActivity.
+  //    Tickles: `DiscoveryActivityService` re-reads the discovery views. ──
+  'smxDiscoveryActivity',
   // ── Market-data integrity (2026-12-14, platform audience only — House's group, never broadcast).
   //    `liveFallbackChanged`: a symbol entered / left the live-price fallback, its serving source changed, an unsafe
   //    secondary was refused, or an operator changed an override or the settings. `marketDataIntegrityViolation`: a

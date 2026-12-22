@@ -113,7 +113,9 @@ import { DISCOVERY_QUEUES, type DiscoveryAdmission } from '../../types/discovery
             @for (a of rows(); track a.id) {
               <tr [attr.data-testid]="'dq-adm-row-' + a.id">
                 <td>
-                  <a [routerLink]="['/strategy-intelligence/discovery/admissions', a.id]"
+                  <a
+                    [routerLink]="['/strategy-intelligence/discovery/admissions', a.id]"
+                    [queryParams]="{ asOf: asOfParam() }"
                     >#{{ a.id }}</a
                   >
                   {{ a.title }}
@@ -182,6 +184,7 @@ export class DiscoveryAdmissionsPageComponent implements OnInit {
   wouldRefuse = false;
   asOf = '';
   readonly page = signal(1);
+  readonly asOfParam = () => asOfIso(this.asOf);
   readonly problem = signal<string | null>(null);
   readonly loading = signal(false);
   readonly state = signal<PanelState<PagedData<DiscoveryAdmission>>>(LOADING);

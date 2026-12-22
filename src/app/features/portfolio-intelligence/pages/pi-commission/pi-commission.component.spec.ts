@@ -42,30 +42,36 @@ describe('PiCommissionPageComponent', () => {
     expect(t.q('pi-cm-comparison-link')!.textContent).toContain('#95');
     expect(t.q('pi-cm-applied')!.textContent).toContain('applied: false');
     expect(t.q('pi-cm-investigation-link')).not.toBeNull();
-    // Without intel.read the decision rule is linked, not fetched.
-    expect(t.q('pi-cm-decision-rule')!.textContent).toContain('needs intel.read');
+    // The pre-registration comes with the commission (portfolio.read): no RI read, no intel.read needed.
+    expect(t.q('pi-cm-prereg-state')!.textContent).toContain('available');
+    expect(t.q('pi-cm-decision-rule')!.textContent).toContain('incrementalNetPctOfEquity >= 0.5');
+    expect(t.q('pi-cm-decision-rule')!.textContent).toContain('pi-commission-plan/1');
+    t.http.expectNone((r) => r.url.includes('/research-intelligence/'));
     expect(t.q('pi-cm-proposals')!.textContent).toContain('Held');
   });
 
-  it('with intel.read the pre-registered decision rule is read from the RI question', async () => {
-    const t = open(['portfolio.read', 'intel.read']);
-    await t.render();
-    t.http.expectOne((r) => r.url.startsWith(`${PI_URL}/proposals/list`)).flush(ok(paged([])));
-    t.http.expectOne(`${RI_URL}/questions/701`).flush(
-      ok({
-        id: 701,
-        decision: 'Fund strategy 1300 more, or keep the incumbent',
-        decisionRule: {
-          criteria: [{ label: 'incrementalNetPctOfEquity', op: '>=', threshold: 0.5 }],
-          combine: 'all',
-          declaredBeforeResults: true,
+  it('an unavailable pre-registration is shown as such, never fetched another way', async () => {
+    const t = open(
+      ['portfolio.read', 'intel.read'],
+      piCommission({
+        preRegistration: {
+          state: 'unavailable',
+          researchQuestionId: 701,
+          decision: null,
+          decisionRule: null,
+          declaredAtUtc: null,
+          sealed: false,
         },
-        decisionRuleDeclaredAtUtc: '2026-12-20T09:00:00Z',
       }),
     );
     await t.render();
-    expect(t.q('pi-cm-decision-rule')!.textContent).toContain('incrementalNetPctOfEquity >= 0.5');
-    expect(t.q('pi-cm-decision-rule')!.textContent).toContain('declared before results');
+    t.http.expectOne((r) => r.url.startsWith(`${PI_URL}/proposals/list`)).flush(ok(paged([])));
+    await t.render();
+    expect(t.q('pi-cm-prereg-state')!.textContent).toContain('unavailable');
+    expect(t.q('pi-cm-decision-rule')!.textContent).toContain(
+      'private, sealed for evaluation, or gone',
+    );
+    t.http.expectNone(`${RI_URL}/questions/701`);
   });
 
   it('a refused duplicate names no research it did not commission', async () => {
@@ -86,5 +92,6 @@ describe('PiCommissionPageComponent', () => {
     await t.render();
     expect(t.q('pi-cm-outcome')!.textContent).toContain('Duplicate refused');
     expect(t.q('pi-cm-links')!.textContent).toContain('duplicate of');
+    expect(t.q('pi-cm-decision-rule')!.textContent).toContain('no research question was created');
   });
 });

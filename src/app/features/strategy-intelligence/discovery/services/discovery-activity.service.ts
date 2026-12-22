@@ -6,7 +6,13 @@ import { Subject, type Observable, type Subscription, filter, pairwise, startWit
 import { RealtimeService } from '@core/realtime/realtime.service';
 import { type FeedMode, pollIntervalMs } from '@features/research-studio/model/activity';
 
-import { concernsDiscovery } from '../model/discovery-logic';
+import { isDiscoveryKind, isPolicyChange } from '../model/discovery-logic';
+
+interface ActivityPush {
+  id?: string;
+  eventId?: number;
+  kind?: string;
+}
 
 export interface DiscoveryTickle {
   cause: 'push' | 'poll' | 'reconnect' | 'visible';
@@ -14,9 +20,10 @@ export interface DiscoveryTickle {
 }
 
 /**
- * Keeps the discovery views current. The engine writes SX-1 history (`discovery.budgetsAllotted|admitted|revisitRefused|
- * revisitWouldRefuse|reserved|dispatchRefused|ranked|settled|reopened|reportPublished`, and RI's `policy.changed` for the
- * split) to RI's history outbox, relayed as `researchIntelligenceActivity` — a tickle; each page re-reads. While the hub is
+ * Keeps the discovery views current. The engine pushes SX-1 history (`discovery.budgetsAllotted|admitted|revisitRefused|
+ * revisitWouldRefuse|reserved|dispatchRefused|ranked|settled|reopened|reportPublished`) on its own hub method
+ * `smxDiscoveryActivity` (audience: members holding smx.read at push time); RI's `policy.changed` on
+ * `researchIntelligenceActivity` moves the split. Both are tickles; each page re-reads. While the hub is
  * down the area polls (10 s; 60 s safety poll while live; nothing while hidden). Redeliveries are dropped by id.
  */
 @Injectable()
@@ -46,17 +53,19 @@ export class DiscoveryActivityService {
     );
     this.mode.set(this.realtime.state() === HubConnectionState.Connected ? 'live' : 'polling');
     void this.realtime.connect().catch(() => undefined);
+    // SX-1 history: its own hub method, delivered only to members holding smx.read (engine 87d57c2fd).
     this.subs.push(
       this.realtime
-        .on<{ id?: string; eventId?: number; kind?: string }>('researchIntelligenceActivity')
-        .pipe(filter((e) => !!e && concernsDiscovery(e.kind)))
-        .subscribe((e) => {
-          const key = `${e.id ?? ''}:${e.eventId ?? ''}:${e.kind}`;
-          if (this.seen.has(key)) return;
-          this.seen.add(key);
-          if (this.seen.size > 2000) this.seen.delete(this.seen.values().next().value as string);
-          this.tickles.next({ cause: 'push', kind: e.kind });
-        }),
+        .on<ActivityPush>('smxDiscoveryActivity')
+        .pipe(filter((e) => !!e && isDiscoveryKind(e.kind)))
+        .subscribe((e) => this.push(e)),
+    );
+    // The split lives on RI's standing policy: its change (`policy.changed`) is the only RI kind read here.
+    this.subs.push(
+      this.realtime
+        .on<ActivityPush>('researchIntelligenceActivity')
+        .pipe(filter((e) => !!e && isPolicyChange(e.kind)))
+        .subscribe((e) => this.push(e)),
     );
     if (typeof document !== 'undefined') {
       this.visibility = () => {
@@ -73,6 +82,14 @@ export class DiscoveryActivityService {
         document.removeEventListener('visibilitychange', this.visibility);
       this.tickles.complete();
     });
+  }
+
+  private push(e: ActivityPush): void {
+    const key = `${e.id ?? ''}:${e.eventId ?? ''}:${e.kind}`;
+    if (this.seen.has(key)) return;
+    this.seen.add(key);
+    if (this.seen.size > 2000) this.seen.delete(this.seen.values().next().value as string);
+    this.tickles.next({ cause: 'push', kind: e.kind });
   }
 
   changes(): Observable<DiscoveryTickle> {

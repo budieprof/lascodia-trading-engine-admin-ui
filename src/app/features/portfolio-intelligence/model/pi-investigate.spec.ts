@@ -10,6 +10,7 @@ import {
   familyScores,
   outcomeOfAction,
   outcomeOfCommission,
+  preRegistrationView,
   proposalAppliedText,
   ratioText,
   ri10Note,
@@ -96,6 +97,46 @@ describe('PI-4 commissions', () => {
   it('a returned verdict says it is not applied only from the engine flag', () => {
     expect(appliedText({ applied: false })).toContain('applied: false');
     expect(appliedText({})).toContain('did not state');
+  });
+});
+
+describe('PI-4 pre-registration (engine 87d57c2fd)', () => {
+  it('available: the decision and its criteria as stored', () => {
+    const v = preRegistrationView(piCommission());
+    expect(v.state).toBe('available');
+    expect(v.criteria).toEqual([
+      {
+        metric: 'incrementalNetPctOfEquity',
+        op: '>=',
+        threshold: '0.5',
+        description: 'minimum worthwhile change',
+      },
+    ]);
+    expect(v.source).toBe('pi-commission-plan/1');
+  });
+
+  it('none, unavailable and an older engine are each worded, never filled in', () => {
+    const none = {
+      state: 'none',
+      researchQuestionId: null,
+      decision: null,
+      decisionRule: null,
+      declaredAtUtc: null,
+      sealed: false,
+    };
+    expect(preRegistrationView(piCommission({ preRegistration: none })).state).toBe('none');
+    expect(
+      preRegistrationView(
+        piCommission({
+          preRegistration: { ...none, state: 'unavailable', researchQuestionId: 701 },
+        }),
+      ),
+    ).toMatchObject({
+      state: 'unavailable',
+      researchQuestionId: 701,
+      criteria: [],
+    });
+    expect(preRegistrationView(piCommission({ preRegistration: undefined })).state).toBe('notSent');
   });
 });
 

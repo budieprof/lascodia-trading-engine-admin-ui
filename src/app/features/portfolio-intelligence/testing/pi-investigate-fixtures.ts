@@ -3,6 +3,7 @@
  */
 import type {
   CommissionOutcome,
+  PortfolioBenchmarkCaseResult,
   PortfolioBenchmarkRunDto,
   PortfolioBenchmarkSuiteDto,
   PortfolioCommissionDto,
@@ -189,6 +190,26 @@ export function piCommission(p: Partial<PortfolioCommissionDto> = {}): Portfolio
       investigationStage: 'Concluded',
       investigationOutcome: 'Supported',
     },
+    preRegistration: {
+      state: 'available',
+      researchQuestionId: 701,
+      decision: 'Fund strategy 1300 more, or keep the incumbent',
+      decisionRule: {
+        criteria: [
+          {
+            metric: 'incrementalNetPctOfEquity',
+            op: '>=',
+            threshold: 0.5,
+            description: 'minimum worthwhile change',
+          },
+        ],
+        combine: 'all',
+        declaredBeforeResults: true,
+        source: 'pi-commission-plan/1',
+      },
+      declaredAtUtc: '2026-12-20T09:00:00Z',
+      sealed: false,
+    },
     ...p,
   };
 }
@@ -326,4 +347,63 @@ export function piBenchmarkRun(
     completedAtUtc: '2026-12-21T07:40:00Z',
     ...p,
   };
+}
+
+export function piCaseResult(
+  p: Partial<PortfolioBenchmarkCaseResult> = {},
+): PortfolioBenchmarkCaseResult {
+  return {
+    id: 9001,
+    runId: 31,
+    caseId: 77,
+    caseKey: 'commission-from-memory/one-fact-2',
+    familyKey: 'commission-from-memory',
+    variant: 'PortfolioOneFact',
+    caseState: 'retired',
+    passed: false,
+    checks: {
+      answered: true,
+      actionCorrect: false,
+      provisionalCorrect: true,
+      outOfVocabulary: false,
+    },
+    chosenAction: 'commission',
+    chosenProvisional: false,
+    expectedAction: 'answer-from-memory',
+    expectedProvisional: false,
+    failures: ['expected answer-from-memory, chose commission'],
+    reason: 'The evidence looked new to me.',
+    inputsVisible: true,
+    inputs: {
+      question: 'Should the portfolio commission research on …?',
+      facts: 'prior commission #12 settled; evidence +10 %',
+    },
+    tokensUsed: 4200,
+    recordedAtUtc: '2026-12-21T07:30:00Z',
+    ...p,
+  };
+}
+
+/** A live sealed case read by a service viewer: outcome only. */
+export function piSealedCaseResult(): PortfolioBenchmarkCaseResult {
+  return piCaseResult({
+    id: 9002,
+    caseId: 78,
+    caseKey: 'renamed-duplicate/base',
+    familyKey: 'renamed-duplicate',
+    variant: 'PortfolioBase',
+    caseState: 'sealed',
+    checks: {
+      answered: true,
+      actionCorrect: false,
+      provisionalCorrect: null,
+      outOfVocabulary: false,
+    },
+    expectedAction: null,
+    expectedProvisional: null,
+    failures: null,
+    reason: null,
+    inputsVisible: false,
+    inputs: null,
+  });
 }

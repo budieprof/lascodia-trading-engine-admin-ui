@@ -66,7 +66,23 @@ function answer(c: DqCall): unknown {
       case '/admissions/list':
         return ok(paged([dqAdmission(), dqAdmitted()]));
       case '/admissions/21':
-        return ok(dqAdmission());
+        return ok(dqAdmission({ asOfUtc: c.query.get('asOf') }));
+      case '/admissions/22':
+        return ok(
+          c.query.get('asOf')
+            ? dqAdmitted({
+                reservationState: 'None',
+                reservedAtUtc: null,
+                mandateId: null,
+                reserved: { computeSeconds: 0, llmTokens: 0, trials: 0, exposureBuckets: 0 },
+                asOfUtc: c.query.get('asOf'),
+              })
+            : dqAdmitted(),
+        );
+      case '/charges/31':
+        return c.query.get('asOf') && c.query.get('asOf')! < '2026-12-21'
+          ? { status: false, data: null, message: 'Charge not found', responseCode: '-14' }
+          : ok(dqCharge());
       case '/charges/list':
         return ok(
           paged([
@@ -111,8 +127,30 @@ function answer(c: DqCall): unknown {
         return ok(
           dqRevisitCheck({ priorInvestigationId: Number(c.query.get('priorInvestigationId')) }),
         );
-      case '/reports/list':
-        return ok(paged([dqReportSummary(), dqReportSummary({ id: 60, version: 1 })]));
+      case '/reports/list': {
+        // The engine filters (87d57c2fd): month=yyyy-MM, latestOnly=true.
+        const month = c.query.get('month');
+        if (month && !/^\d{4}-\d{2}$/.test(month))
+          return {
+            status: false,
+            data: null,
+            message: 'month must be yyyy-MM.',
+            responseCode: '-11',
+          };
+        const all = [
+          dqReportSummary(),
+          dqReportSummary({ id: 60, version: 1 }),
+          dqReportSummary({ id: 55, version: 1, periodStartUtc: '2026-10-01T00:00:00Z' }),
+        ];
+        const rows = all
+          .filter((r) => !month || r.periodStartUtc.startsWith(month))
+          .filter(
+            (r, _i, arr) =>
+              c.query.get('latestOnly') !== 'true' ||
+              !arr.some((o) => o.periodStartUtc === r.periodStartUtc && o.version > r.version),
+          );
+        return ok(paged(rows));
+      }
       case '/reports/current':
         return ok(dqReport({ stored: false }));
       case '/reports/61':

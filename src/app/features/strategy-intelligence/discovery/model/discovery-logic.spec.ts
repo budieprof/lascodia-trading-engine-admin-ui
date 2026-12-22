@@ -4,20 +4,15 @@ import {
   admissionsHeadline,
   asOfIso,
   basesOf,
-  concernsDiscovery,
   contentOf,
   exhausted,
   isMonth,
   sharesProblem,
   totalProblem,
-  versionsByMonth,
+  isDiscoveryKind,
+  isPolicyChange,
 } from './discovery-logic';
-import {
-  dqAdmission,
-  dqReportContent,
-  dqReportSummary,
-  dqStatus,
-} from '../testing/discovery-fixtures';
+import { dqAdmission, dqReportContent, dqStatus } from '../testing/discovery-fixtures';
 
 describe('discovery shares (MIRRORS DiscoveryQueueRules.SharesRefusal)', () => {
   it('accepts a split that sums to 1, refuses anything else with the engine words', () => {
@@ -66,16 +61,6 @@ describe('discovery views', () => {
     expect(contentOf({ nope: 1 })).toBeNull();
   });
 
-  it('groups report versions by month, newest first', () => {
-    const g = versionsByMonth([
-      dqReportSummary({ id: 1, version: 1 }),
-      dqReportSummary({ id: 2, version: 2 }),
-      dqReportSummary({ id: 3, version: 1, periodStartUtc: '2026-10-01T00:00:00Z' }),
-    ]);
-    expect(g.map((x) => x.month)).toEqual(['2026-11', '2026-10']);
-    expect(g[0].versions.map((v) => v.version)).toEqual([2, 1]);
-  });
-
   it('month and asOf inputs', () => {
     expect(isMonth('2026-12')).toBe(true);
     expect(isMonth('2026-13')).toBe(false);
@@ -83,11 +68,12 @@ describe('discovery views', () => {
     expect(asOfIso('')).toBeNull();
   });
 
-  it('realtime: discovery.* kinds and the policy change concern the views', () => {
-    expect(concernsDiscovery('discovery.admitted')).toBe(true);
-    expect(concernsDiscovery('discovery.reportPublished')).toBe(true);
-    expect(concernsDiscovery('policy.changed')).toBe(true);
-    expect(concernsDiscovery('finding.recorded')).toBe(false);
-    expect(concernsDiscovery(null)).toBe(false);
+  it('realtime: discovery.* come on smxDiscoveryActivity; only RI policy.changed is read from the RI stream', () => {
+    expect(isDiscoveryKind('discovery.admitted')).toBe(true);
+    expect(isDiscoveryKind('discovery.reportPublished')).toBe(true);
+    expect(isDiscoveryKind('policy.changed')).toBe(false);
+    expect(isPolicyChange('policy.changed')).toBe(true);
+    expect(isPolicyChange('discovery.admitted')).toBe(false);
+    expect(isDiscoveryKind(null)).toBe(false);
   });
 });

@@ -178,13 +178,11 @@ export interface BlockingEntry {
 /** The objection-register entries holding a proposal (a held proposal's `critiqueJson.blocking[]`). */
 export function blockingEntries(c: ProposalCritiquePayload | null): BlockingEntry[] {
   if (!c || !Array.isArray(c.blocking)) return [];
-  return c.blocking
-    .filter(isObj)
-    .map((b) => ({
-      id: String(b['id'] ?? '—'),
-      kind: String(b['kind'] ?? '—'),
-      summary: String(b['summary'] ?? ''),
-    }));
+  return c.blocking.filter(isObj).map((b) => ({
+    id: String(b['id'] ?? '—'),
+    kind: String(b['kind'] ?? '—'),
+    summary: String(b['summary'] ?? ''),
+  }));
 }
 
 export function proposalTone(s: string): 'ok' | 'warn' | 'bad' | 'info' | 'muted' {
@@ -206,6 +204,78 @@ export function proposalAppliedText(p: PortfolioProposalDto): string {
   if (p.status === 'Lapsed')
     return 'Lapsed — the investigation ended before a review; nothing is applied.';
   return 'Cleared by the Critic — a recommendation only; nothing is applied at this level.';
+}
+
+// ── Pre-registration (engine 87d57c2fd) ──
+
+export interface PreRegistrationView {
+  state: 'available' | 'none' | 'unavailable' | 'notSent';
+  text: string;
+  researchQuestionId: number | null;
+  decision: string | null;
+  criteria: { metric: string; op: string; threshold: string; description: string | null }[];
+  combine: string | null;
+  declaredBeforeResults: boolean | null;
+  source: string | null;
+  declaredAtUtc: string | null;
+  sealed: boolean;
+}
+
+/** The commission's own pre-registration projection, shown as sent (an older engine without it says so — never a fallback). */
+export function preRegistrationView(c: PortfolioCommissionDto): PreRegistrationView {
+  const p = c.preRegistration;
+  const base = {
+    researchQuestionId: p?.researchQuestionId ?? null,
+    decision: null,
+    criteria: [],
+    combine: null,
+    declaredBeforeResults: null,
+    source: null,
+    declaredAtUtc: null,
+    sealed: false,
+  };
+  if (!p)
+    return {
+      ...base,
+      state: 'notSent',
+      text: 'The engine did not send the pre-registration for this commission.',
+    };
+  if (p.state === 'none')
+    return {
+      ...base,
+      state: 'none',
+      text: 'None: no research question was created for this outcome.',
+    };
+  if (p.state !== 'available')
+    return {
+      ...base,
+      state: 'unavailable',
+      text: 'Unavailable to you: the question is private, sealed for evaluation, or gone.',
+    };
+  const rule = isObj(p.decisionRule) ? p.decisionRule : null;
+  const criteria = Array.isArray(rule?.['criteria'])
+    ? (rule!['criteria'] as unknown[]).filter(isObj).map((x) => ({
+        metric: String(x['metric'] ?? x['label'] ?? '—'),
+        op: String(x['op'] ?? '?'),
+        threshold: String(x['threshold'] ?? '—'),
+        description: typeof x['description'] === 'string' ? (x['description'] as string) : null,
+      }))
+    : [];
+  return {
+    state: 'available',
+    text: p.decision ?? '',
+    researchQuestionId: p.researchQuestionId,
+    decision: p.decision,
+    criteria,
+    combine: typeof rule?.['combine'] === 'string' ? (rule['combine'] as string) : null,
+    declaredBeforeResults:
+      typeof rule?.['declaredBeforeResults'] === 'boolean'
+        ? (rule['declaredBeforeResults'] as boolean)
+        : null,
+    source: typeof rule?.['source'] === 'string' ? (rule['source'] as string) : null,
+    declaredAtUtc: p.declaredAtUtc,
+    sealed: !!p.sealed,
+  };
 }
 
 // ── Benchmark ──

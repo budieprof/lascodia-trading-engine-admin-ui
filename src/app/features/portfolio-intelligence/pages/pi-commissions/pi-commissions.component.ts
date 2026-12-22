@@ -16,7 +16,12 @@ import { PanelStateComponent } from '@features/research-studio/components/panel-
 import { LOADING } from '@features/research-studio/model/panel-state';
 
 import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
-import { OUTCOME_LABEL, outcomeOfCommission, statusTone } from '../../model/pi-investigate';
+import {
+  OUTCOME_LABEL,
+  outcomeOfCommission,
+  preRegistrationView,
+  statusTone,
+} from '../../model/pi-investigate';
 import { positiveId, utc } from '../../model/pi-logic';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiInvestigateApiService } from '../../services/pi-investigate-api.service';
@@ -102,6 +107,7 @@ const PAGE = 20;
               <th scope="col">Status</th>
               <th scope="col">Observation</th>
               <th scope="col">Research</th>
+              <th scope="col">Decision fixed in advance</th>
               <th scope="col">Created (UTC)</th>
             </tr>
           </thead>
@@ -138,6 +144,18 @@ const PAGE = 20;
                       >comparison #{{ c.returnComparisonId }}</a
                     >
                   }
+                </td>
+                <td class="small" [attr.data-testid]="'pi-cms-prereg-' + c.id">
+                  @let pr = preReg(c);
+                  <span
+                    class="pill"
+                    [class]="
+                      'pill tone-' +
+                      (pr.state === 'available' ? 'ok' : pr.state === 'none' ? 'muted' : 'warn')
+                    "
+                    >{{ pr.state }}</span
+                  >
+                  {{ pr.state === 'available' ? pr.decision : pr.text }}
                 </td>
                 <td>{{ utc(c.createdAtUtc) }}</td>
               </tr>
@@ -196,6 +214,8 @@ export class PiCommissionsPageComponent implements OnInit {
       this.destroyRef.onDestroy(() => sub.unsubscribe());
     }
   }
+
+  readonly preReg = preRegistrationView;
 
   outcome(c: PortfolioCommissionDto): string {
     return OUTCOME_LABEL[outcomeOfCommission(c)];
