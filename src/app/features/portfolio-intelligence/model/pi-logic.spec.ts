@@ -295,6 +295,13 @@ describe('realtime tickles', () => {
     expect(viewsOf({ kind: 'objective.versioned' })).toEqual(['objective']);
     expect(viewsOf({ kind: 'reconciliation.completed' })).toEqual(['reconciliation']);
     expect(viewsOf({ kind: 'costModel.changed' })).toContain('costModel');
+    expect(viewsOf({ kind: 'stream.captureStarted' })).toEqual([
+      'opportunities',
+      'reconciliation',
+      'admin',
+    ]);
+    // PI-2 comparisons share the channel (engine PortfolioComparisonActivity: `comparison.<status>`).
+    expect(viewsOf({ kind: 'comparison.queued' })).toEqual(['comparisons']);
     expect(viewsOf({ kind: 'something.new' }).length).toBe(7);
   });
   it('an event concerns its own account (or every account when it names none)', () => {

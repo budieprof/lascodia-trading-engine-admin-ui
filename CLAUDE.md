@@ -501,7 +501,7 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
 
 - **Portfolio Intelligence (engine module PI; plan `docs/portfolio-intelligence-implementation-plan.md` §7/§9, area docs
   `docs/claude/portfolio-intelligence.md` (PI-1, feat/ri d9b92af83) and `docs/claude/portfolio-intelligence-compare.md`
-  (PI-2, feat/pi2 39c134ee2)).** `features/portfolio-intelligence/` (`/portfolio-intelligence/*`, sidebar Analysis →
+  (PI-2, final on feat/ri 7e32901e7)).** `features/portfolio-intelligence/` (`/portfolio-intelligence/*`, sidebar Analysis →
   "Portfolio Intelligence"; route `portfolio.read`, Admin `portfolio.admin`; `portfolio.manage` gates the optional
   objective edit and queueing a comparison in the pages). ZERO-TOUCH: objectives are derived, timelines /
   reconciliations / comparisons are built by workers — every view is for an optional observer; say so. Account views
@@ -518,7 +518,7 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   from `-14` not-found. "What did this strategy add?" = `app-pi-what-added` (inline styles; rendered only for
   `portfolio.read`) on strategy detail (Research tab), account detail and portfolio backtest detail; host specs swap it for
   `testing/pi-what-added.stub.ts`. Queueing (`POST comparisons`) is confirmed first (it charges a look at history to the
-  trial family) and carries an idempotency key. Realtime: `portfolioIntelligenceActivity` (REALTIME_EVENTS) is a tickle
+  trial family) and carries an idempotency key. Realtime: `portfolioIntelligenceActivity` (REALTIME_EVENTS; PI-1 history kinds incl. `stream.captureStarted` and PI-2 `comparison.<status>` share it) is a tickle
   (`PiActivityService`, provided by the area shell; `viewsOf` maps kinds → views). The objective edit needs a reason AND
   the typed word `CHANGE` (`app-pi-typed-confirm`, same behaviour as RI's `app-ri-typed-confirm` — fold them together when
   feat/ri-console merges); `-409` reloads, `-202-approval` is pending. Specs: `testing/pi-testbed.ts` (`setupPiAsync`

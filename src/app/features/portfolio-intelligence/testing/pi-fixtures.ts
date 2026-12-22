@@ -1,5 +1,5 @@
 /**
- * Portfolio Intelligence fixtures — EXACT engine shapes (PI-1 feat/ri d9b92af83, PI-2 feat/pi2 39c134ee2) for the
+ * Portfolio Intelligence fixtures — EXACT engine shapes (PI-1 feat/ri d9b92af83, PI-2 final on feat/ri 7e32901e7) for the
  * component specs (HttpTestingController) and the Playwright E2E (mocked engine). No Angular imports: the E2E loads
  * this file in Node.
  */

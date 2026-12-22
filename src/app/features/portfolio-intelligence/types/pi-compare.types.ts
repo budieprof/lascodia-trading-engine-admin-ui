@@ -1,5 +1,5 @@
 /**
- * Portfolio Intelligence PI-2 "Compare" DTOs — engine `feat/pi2` 39c134ee2 (`Comparisons/PortfolioComparisonApi.cs`,
+ * Portfolio Intelligence PI-2 "Compare" DTOs — engine `feat/ri` 7e32901e7 (PI-2 final, merged) (`Comparisons/PortfolioComparisonApi.cs`,
  * `Replay/ReplayModel.cs`, `Divergence/DivergenceInspector.cs`, `Uncertainty/ComparisonUncertainty.cs`,
  * `Decision/ComparisonDecisionRule.cs`, `Rules/AccountRules.cs`). The DTOs carry several payloads as JSON STRINGS
  * (`resultJson`, `decisionJson`, `uncertaintyJson`, …) serialised camelCase with enum names (`ReplayJson.Options`, nulls

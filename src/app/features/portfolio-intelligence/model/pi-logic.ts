@@ -654,6 +654,9 @@ export function viewsOf(e: PortfolioActivityEvent): PiView[] {
       return ['reconciliation'];
     case 'costModel.changed':
       return ['costModel', 'timeline'];
+    case 'stream.captureStarted':
+      // The organisation's first captured opportunity: coverage changes (history before it is unavailable).
+      return ['opportunities', 'reconciliation', 'admin'];
     default:
       return ALL_PI_VIEWS;
   }

@@ -137,7 +137,7 @@ export class PiApiService {
 }
 
 /**
- * PI-2 "Compare" (engine `PortfolioComparisonsController`, feat/pi2 39c134ee2): queue a comparison (portfolio.manage)
+ * PI-2 "Compare" (engine `PortfolioComparisonsController`, feat/ri 7e32901e7, PI-2 final): queue a comparison (portfolio.manage)
  * and read comparisons, their divergences and attribution (portfolio.read). Until an engine serves these routes they
  * answer a plain 404 with no envelope — `model/pi-availability.ts` reads that as "not available yet", never as an error.
  */
