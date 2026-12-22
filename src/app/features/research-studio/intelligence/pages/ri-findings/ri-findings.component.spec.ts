@@ -165,4 +165,89 @@ describe('RiFindingsPageComponent (research memory)', () => {
     expect(p.q('ri-pending')).toBeNull();
     expect(p.q('ri-findings-notice')).not.toBeNull();
   });
+
+  it('LEAK CHECK: sealed findings, questions and search hits are marked for intel.admin and never rendered otherwise', async () => {
+    const findings = ok(
+      paged(
+        [
+          riFindingSummary(),
+          riFindingSummary({
+            id: 105,
+            statement: 'SEALED-FINDING statement',
+            sealedForEvaluation: true,
+          }),
+        ],
+        2,
+      ),
+    );
+    const questions = ok(
+      paged(
+        [
+          riQuestionSummary(),
+          riQuestionSummary({ id: 77, title: 'SEALED-QUESTION-TITLE', sealedForEvaluation: true }),
+        ],
+        2,
+      ),
+    );
+    const search = ok(
+      riSearch({
+        hits: [
+          {
+            kind: 'finding',
+            id: 101,
+            questionId: 41,
+            title: 'visible',
+            evidenceState: 'Exploratory',
+            match: 'lexical',
+            rank: 1,
+            matchedKeys: [],
+            via: null,
+          },
+          {
+            kind: 'question',
+            id: 77,
+            questionId: 77,
+            title: 'SEALED-QUESTION-TITLE',
+            evidenceState: null,
+            match: 'identity',
+            rank: 2,
+            matchedKeys: ['T19'],
+            via: null,
+            sealed: true,
+          },
+        ],
+      }),
+    );
+    await open('/ri/findings?q=T19', ['intel.read', 'intel.admin']);
+    p.http.expectOne((r) => r.url.startsWith(`${RI_URL}/search`)).flush(search);
+    p.http.expectOne(FINDINGS).flush(findings);
+    p.http.expectOne(QUESTIONS).flush(questions);
+    await p.render();
+    expect(
+      p.q('ri-findings-row-105')!.querySelector('[data-testid="ri-sealed-badge"]'),
+    ).not.toBeNull();
+    expect(
+      p.q('ri-findings-qrow-77')!.querySelector('[data-testid="ri-sealed-badge"]'),
+    ).not.toBeNull();
+    expect(
+      p.q('ri-findings-hit-question-77')!.querySelector('[data-testid="ri-sealed-badge"]'),
+    ).not.toBeNull();
+    TestBed.resetTestingModule();
+
+    await open('/ri/findings?q=T19', ['intel.read']);
+    p.http.expectOne((r) => r.url.startsWith(`${RI_URL}/search`)).flush(search);
+    p.http.expectOne(FINDINGS).flush(findings);
+    p.http.expectOne(QUESTIONS).flush(questions);
+    await p.render();
+    const text = p.el().textContent ?? '';
+    expect(text).not.toContain('SEALED-FINDING');
+    expect(text).not.toContain('SEALED-QUESTION-TITLE');
+    expect(p.q('ri-findings-row-105')).toBeNull();
+    expect(p.q('ri-findings-qrow-77')).toBeNull();
+    expect(p.q('ri-findings-hit-question-77')).toBeNull();
+    const hrefs = [...p.el().querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).not.toContain('/research-studio/intelligence/questions/77');
+    expect(hrefs).not.toContain('/research-studio/intelligence/findings/105');
+    expect(p.el().querySelector('[data-testid="ri-sealed-badge"]')).toBeNull();
+  });
 });

@@ -171,4 +171,30 @@ describe('RiImportsPageComponent (import review queue)', () => {
     await render();
     expect(q('rs-reason-error')!.textContent).toContain('corrected record');
   });
+
+  it('LEAK CHECK: a sealed candidate is marked for intel.admin and never rendered otherwise', async () => {
+    const page = ok(
+      paged(
+        [
+          riImport(),
+          riImport({ id: 32, sourcePath: 'SEALED-FINDING.md', sealedForEvaluation: true }),
+        ],
+        2,
+      ),
+    );
+    setup('intel.read', 'intel.admin');
+    http.expectOne(isList).flush(page);
+    await render();
+    expect(
+      q('ri-imports-item-32')!.querySelector('[data-testid="ri-sealed-badge"]'),
+    ).not.toBeNull();
+    fixture.destroy();
+    TestBed.resetTestingModule();
+    setup('intel.read');
+    http.expectOne(isList).flush(page);
+    await render();
+    expect(q('ri-imports-item-32')).toBeNull();
+    expect(el.textContent).not.toContain('SEALED-FINDING');
+    expect(q('ri-imports-item-31')).not.toBeNull();
+  });
 });

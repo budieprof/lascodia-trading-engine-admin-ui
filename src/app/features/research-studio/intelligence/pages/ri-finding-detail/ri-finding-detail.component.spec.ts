@@ -229,4 +229,24 @@ describe('RiFindingDetailPageComponent', () => {
     expect(nav).toHaveBeenCalledWith(['/research-studio/intelligence/findings', 150]);
     p.http.expectOne(FINDING).flush(ok(riFinding()));
   });
+
+  it('LEAK CHECK: a sealed finding is marked for intel.admin; for anyone else it reads exactly like -14', async () => {
+    await open(['intel.read', 'intel.admin']);
+    p.http
+      .expectOne(FINDING)
+      .flush(ok(riFinding({ statement: 'SEALED-FINDING statement', sealedForEvaluation: true })));
+    p.http.expectOne(LINKS).flush(ok([]));
+    await p.render();
+    expect(p.q('ri-sealed-badge')).not.toBeNull();
+    TestBed.resetTestingModule();
+    await open();
+    p.http
+      .expectOne(FINDING)
+      .flush(ok(riFinding({ statement: 'SEALED-FINDING statement', sealedForEvaluation: true })));
+    p.http.expectOne(LINKS).flush(ok([]));
+    await p.render();
+    expect(p.q('rs-panel-notFound')).not.toBeNull();
+    expect(p.q('ri-finding-main')).toBeNull();
+    expect(p.el().textContent).not.toContain('SEALED-FINDING');
+  });
 });

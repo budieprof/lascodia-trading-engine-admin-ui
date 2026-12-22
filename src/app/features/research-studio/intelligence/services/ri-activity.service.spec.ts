@@ -14,6 +14,7 @@ import { Subject, filter, map } from 'rxjs';
 import { RealtimeService } from '@core/realtime/realtime.service';
 
 import type { FreshnessChangedEvent } from '../types/ri.types';
+import { SEALING_EVENT } from '../testing/ri-fixtures-judgment';
 import { RiActivityService, type RiTickle } from './ri-activity.service';
 
 function setup(initial: HubConnectionState) {
@@ -117,6 +118,37 @@ describe('RiActivityService', () => {
     t.push('researchIntelligenceActivity', { nope: true });
     expect(t.tickles.length).toBe(1);
     expect(t.svc.recent().length).toBe(1);
+    t.destroy();
+  });
+
+  it('RI-8: a neutral sealing push (no id, no text of the record) re-reads EVERY view and shows only the engine’s neutral words', () => {
+    const t = setup(HubConnectionState.Connected);
+    const judgment: RiTickle[] = [];
+    const findings: RiTickle[] = [];
+    const subs = [
+      t.svc.changes('judgment').subscribe((x) => judgment.push(x)),
+      t.svc.changes('findings').subscribe((x) => findings.push(x)),
+    ];
+    t.push('researchIntelligenceActivity', SEALING_EVENT);
+    expect(t.tickles).toHaveLength(1); // agents
+    expect(judgment).toHaveLength(1);
+    expect(findings).toHaveLength(1);
+    expect(judgment[0].event).toMatchObject({ subjectId: null });
+    expect(t.svc.recent()[0].summary).toBe(
+      'Evaluation sealing changed: records were sealed for evaluation.',
+    );
+    // a benchmark push concerns the judgment views only
+    t.push('researchIntelligenceActivity', {
+      ...SEALING_EVENT,
+      eventId: 'b1',
+      dedupeKey: 'b1',
+      kind: 'benchmark.completed',
+      subjectType: 'benchmarkRun',
+      subjectId: 4,
+    });
+    expect(judgment).toHaveLength(2);
+    expect(findings).toHaveLength(1);
+    subs.forEach((x) => x.unsubscribe());
     t.destroy();
   });
 

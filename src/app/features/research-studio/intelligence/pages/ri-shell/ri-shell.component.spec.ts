@@ -66,9 +66,13 @@ describe('RiShellComponent (area navigation, policy banner, feed)', () => {
       'performance',
       'deployment',
       'imports',
+      'descriptors',
+      'related',
+      'benchmark',
     ])
       expect(q(`ri-tab-${t}`), t).not.toBeNull();
     expect(q('ri-tab-admin')).toBeNull();
+    expect(q('ri-tab-sealing')).toBeNull();
     expect(el.querySelector('nav')!.getAttribute('aria-label')).toBe('Research Intelligence');
     fixture.destroy();
     TestBed.resetTestingModule();
@@ -76,6 +80,7 @@ describe('RiShellComponent (area navigation, policy banner, feed)', () => {
     http.expectOne(`${RI_URL}/policy`).flush(ok(riPolicy()));
     await render();
     expect(q('ri-tab-admin')).not.toBeNull();
+    expect(q('ri-tab-sealing')).not.toBeNull();
   });
 
   it.each([

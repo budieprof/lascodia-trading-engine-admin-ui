@@ -123,4 +123,22 @@ describe('RiQuestionDetailPageComponent', () => {
     expect(p.q('ri-question-status')!.textContent).toContain('Closed');
     expect(p.q('ri-question-close')).toBeNull();
   });
+
+  it('LEAK CHECK: a sealed question is marked for intel.admin; for anyone else it reads exactly like -14', async () => {
+    await open(['intel.read', 'intel.admin']);
+    flushAll(ok(riQuestion({ title: 'SEALED-QUESTION-TITLE', sealedForEvaluation: true })));
+    await p.render();
+    expect(p.q('ri-sealed-badge')).not.toBeNull();
+    expect(p.q('ri-question-related')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/related?subjectKind=question&subjectId=41',
+    );
+    TestBed.resetTestingModule();
+    await open();
+    flushAll(ok(riQuestion({ title: 'SEALED-QUESTION-TITLE', sealedForEvaluation: true })));
+    await p.render();
+    expect(p.q('rs-panel-notFound')).not.toBeNull();
+    expect(p.q('rs-panel-notFound')!.textContent).toContain('Question not found.');
+    expect(p.q('ri-question-main')).toBeNull();
+    expect(p.el().textContent).not.toContain('SEALED-QUESTION-TITLE');
+  });
 });

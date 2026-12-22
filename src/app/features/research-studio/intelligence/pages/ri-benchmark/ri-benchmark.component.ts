@@ -185,7 +185,10 @@ const PAGE = 20;
                     </td>
                     <td>{{ r.casesScored }}/{{ r.caseCount }}</td>
                     <td class="small">
-                      @if (r.metrics?.casesWithRequired !== undefined && r.metrics?.casesWithRequired !== null) {
+                      @if (
+                        r.metrics?.casesWithRequired !== undefined &&
+                        r.metrics?.casesWithRequired !== null
+                      ) {
                         {{ r.metrics!.allRequiredTopFive }}/{{ r.metrics!.casesWithRequired }} ({{
                           (r.metrics!.topFiveRate ?? 0) * 100 | number: '1.1-1'
                         }}

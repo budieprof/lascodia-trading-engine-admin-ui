@@ -270,11 +270,11 @@ import {
             </ol>
           }
 
-          @if (r.contradictions.length) {
+          @if (contradictions().length) {
             <section aria-labelledby="ri-related-contra-h" data-testid="ri-related-contradictions">
               <h3 id="ri-related-contra-h" class="tone-bad">Contradictions (both kept)</h3>
               <ul class="plain small">
-                @for (c of r.contradictions; track c.keyA + c.keyB) {
+                @for (c of contradictions(); track c.keyA + c.keyB) {
                   <li class="untrusted">
                     <code>{{ c.keyA }}</code> vs <code>{{ c.keyB }}</code>: {{ c.why }}
                     <span class="muted">(overlap: {{ c.scopeOverlap }})</span>
@@ -285,7 +285,7 @@ import {
           }
 
           <details class="small">
-            <summary>Channels ({{ r.channels.length }})</summary>
+            <summary>Channels ({{ channels().length }})</summary>
             <div class="tbl-wrap">
               <table class="tbl" data-testid="ri-related-channels">
                 <caption class="sr-only">
@@ -299,7 +299,7 @@ import {
                   </tr>
                 </thead>
                 <tbody>
-                  @for (ch of r.channels; track ch.channel) {
+                  @for (ch of channels(); track ch.channel) {
                     <tr>
                       <th scope="row">{{ channelLabel[ch.channel] ?? ch.channel }}</th>
                       <td>{{ ch.candidates }}</td>
@@ -376,6 +376,23 @@ export class RiRelatedPageComponent implements OnInit {
   readonly problems = computed(() => relatedQueryProblems(this.request()));
   readonly items = computed(() =>
     visibleToViewer(this.state().data?.results ?? [], this.isAdmin(), (i) => i.sealed),
+  );
+  /** Keys of sealed results: for a viewer without intel.admin no channel hit or contradiction may name them either. */
+  private readonly hiddenKeys = computed(() =>
+    this.isAdmin()
+      ? new Set<string>()
+      : new Set((this.state().data?.results ?? []).filter((i) => i.sealed).map((i) => i.key)),
+  );
+  readonly channels = computed(() =>
+    (this.state().data?.channels ?? []).map((c) => ({
+      ...c,
+      hits: c.hits.filter((h) => !this.hiddenKeys().has(h.key)),
+    })),
+  );
+  readonly contradictions = computed(() =>
+    (this.state().data?.contradictions ?? []).filter(
+      (c) => !this.hiddenKeys().has(c.keyA) && !this.hiddenKeys().has(c.keyB),
+    ),
   );
   readonly none = computed(() => {
     const r = this.state().data;
