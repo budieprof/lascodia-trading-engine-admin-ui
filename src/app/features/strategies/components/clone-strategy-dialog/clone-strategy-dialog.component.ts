@@ -18,6 +18,7 @@ import { CurrencyPairsService } from '@core/services/currency-pairs.service';
 import { NotificationService } from '@core/notifications/notification.service';
 import { authoringModeOf } from '@features/scripting/components/script-authoring/authoring-mode';
 import { failureMessage } from '../../util/api-failure';
+import { cloneDefaultName } from './clone-default-name';
 
 const ENGINE_TIMEFRAMES: readonly Timeframe[] = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'];
 
@@ -371,10 +372,4 @@ export class CloneStrategyDialogComponent {
         },
       });
   }
-}
-
-/** A clone's default name: the source name without the engine-reserved `Auto-` prefix, plus " (copy)". */
-export function cloneDefaultName(name: string | null | undefined): string {
-  const base = (name ?? '').replace(/^\s*auto-/i, '').trim();
-  return `${base || 'Strategy'} (copy)`;
 }

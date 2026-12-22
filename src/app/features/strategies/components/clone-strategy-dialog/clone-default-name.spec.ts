@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cloneDefaultName } from './clone-strategy-dialog.component';
+import { cloneDefaultName } from './clone-default-name';
 
 describe('cloneDefaultName', () => {
   it('drops the engine-reserved Auto- prefix (any case, leading spaces)', () => {
