@@ -61,6 +61,7 @@ export const ROUTE_ACCESS = {
   'trade-recommendations': rule(P.AccessOperator),
   'pending-signal-recs': rule(P.AccessOperator),
   'trading-accounts': rule(P.AccountsRead),
+  'trading-accounts/swap-policy': rule(P.AccountsRead), // POST trading-account/swap-policy/list (changes: accounts.manage)
   brokers: rule(P.AccountsRead),
   'risk-profiles': rule(P.RiskRead),
   'currency-pairs': rule(P.MarketdataRead),

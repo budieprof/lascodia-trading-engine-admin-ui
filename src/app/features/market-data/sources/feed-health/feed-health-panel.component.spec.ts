@@ -176,4 +176,39 @@ describe('MarketDataFeedHealthPanelComponent', () => {
     expect(el.querySelector('[data-testid="fh-fallback"]')).toBeNull();
     expect(el.querySelector('a[href="/market-data/integrity"]')).toBeNull();
   });
+
+  it('shows stale-skipped symbols distinctly, not as an error (engine 2026-12-16)', async () => {
+    await setup();
+    const r = report([
+      sym({ symbol: 'EURUSD' }),
+      sym({
+        symbol: 'BTCUSD',
+        status: 'idle',
+        expected: false,
+        staleSkipped: true,
+        lastDataUtc: '2024-11-02T00:00:00Z',
+        reason:
+          'stale, skipped: no data since 2024-11-02; per-symbol workers skip it until data returns',
+        secondsSinceLast: null,
+      }),
+      sym({ symbol: 'USDNGN', staleSeries: ['H4', 'D1'] }),
+    ]);
+    http.expectOne(URL).flush(ok({ ...r, staleSkipped: 1, staleSymbolSkipDays: 14 }));
+    await settle();
+    fixture.detectChanges();
+
+    const rows = [...el.querySelectorAll('[data-testid="fh-symbols"] tbody tr')];
+    const btc = rows.find((x) => x.querySelector('.ident')!.textContent!.trim() === 'BTCUSD')!;
+    expect(rows.at(-1)).toBe(btc);
+    const status = btc.querySelector('[data-status]')!;
+    expect(status.getAttribute('data-status')).toBe('stale-skipped');
+    expect(status.textContent).toContain('Stale, skipped');
+    expect(status.classList.contains('bad')).toBe(false);
+    expect(btc.textContent).toContain('last data 2024-11-02');
+    expect(el.querySelector('[data-testid="fh-stale-series"]')!.textContent).toContain('H4, D1');
+    expect(el.querySelector('[data-testid="fh-summary"]')!.textContent).toContain(
+      '1 stale, skipped',
+    );
+    expect(el.textContent).toContain('14 days');
+  });
 });

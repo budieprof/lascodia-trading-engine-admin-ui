@@ -52,6 +52,19 @@ import {
 import { MfaHintComponent } from '@features/iam/shared/mfa-hint.component';
 import { ConfigHistoryCardComponent } from '@features/strategies/components/config-history-card/config-history-card.component';
 import { pagedOrThrow } from '@core/api/load-error';
+import {
+  LIMIT_LABEL,
+  NO_LIMIT_PCT,
+  PERCENT_LIMIT_FIELDS,
+  type PercentLimitField,
+  describeLimitPct,
+  fieldIsNoLimit,
+  invalidProfiles,
+  isNoLimitPct,
+  limitProblems,
+  limitValueToSend,
+  percentLimitError,
+} from '../../risk-profile-limits';
 
 @Component({
   selector: 'app-risk-profiles-page',
@@ -90,6 +103,17 @@ import { pagedOrThrow } from '@core/api/load-error';
                   &times;
                 </button>
               </div>
+              @if (editingProblems().length > 0) {
+                <div class="rp-invalid-banner" role="alert" data-testid="rp-edit-problems">
+                  <strong>The engine refuses every account on this profile.</strong>
+                  Tier 2 rejects its signals as "Invalid account risk limits" until these are fixed:
+                  <ul>
+                    @for (p of editingProblems(); track p) {
+                      <li class="mono">{{ p }}</li>
+                    }
+                  </ul>
+                </div>
+              }
               <div class="panel-body">
                 <app-form-field label="Name" [required]="true" [control]="form.controls.name">
                   <input
@@ -138,6 +162,7 @@ import { pagedOrThrow } from '@core/api/load-error';
                 <app-form-field
                   label="Daily Drawdown %"
                   [required]="true"
+                  hint="100 or more = no limit"
                   [control]="form.controls.maxDailyDrawdownPct"
                 >
                   <input
@@ -147,10 +172,19 @@ import { pagedOrThrow } from '@core/api/load-error';
                     step="0.1"
                     min="0"
                   />
+                  <label class="rp-nolimit-toggle">
+                    <input
+                      type="checkbox"
+                      formControlName="maxDailyDrawdownNoLimit"
+                      [attr.data-testid]="'nolimit-maxDailyDrawdownPct'"
+                    />
+                    No limit
+                  </label>
                 </app-form-field>
                 <app-form-field
                   label="Total Drawdown %"
                   [required]="true"
+                  hint="100 or more = no limit"
                   [control]="form.controls.maxTotalDrawdownPct"
                 >
                   <input
@@ -160,10 +194,19 @@ import { pagedOrThrow } from '@core/api/load-error';
                     step="0.1"
                     min="0"
                   />
+                  <label class="rp-nolimit-toggle">
+                    <input
+                      type="checkbox"
+                      formControlName="maxTotalDrawdownNoLimit"
+                      [attr.data-testid]="'nolimit-maxTotalDrawdownPct'"
+                    />
+                    No limit
+                  </label>
                 </app-form-field>
                 <app-form-field
                   label="Risk / Trade %"
                   [required]="true"
+                  hint="100 or more = no limit"
                   [control]="form.controls.maxRiskPerTradePct"
                 >
                   <input
@@ -173,6 +216,14 @@ import { pagedOrThrow } from '@core/api/load-error';
                     step="0.1"
                     min="0"
                   />
+                  <label class="rp-nolimit-toggle">
+                    <input
+                      type="checkbox"
+                      formControlName="maxRiskPerTradeNoLimit"
+                      [attr.data-testid]="'nolimit-maxRiskPerTradePct'"
+                    />
+                    No limit
+                  </label>
                 </app-form-field>
                 <app-form-field
                   label="Max Symbol Exposure %"
@@ -681,6 +732,29 @@ import { pagedOrThrow } from '@core/api/load-error';
             </section>
           }
 
+          @if (invalid().length > 0) {
+            <div class="rp-invalid-banner" role="alert" data-testid="rp-invalid-banner">
+              <strong
+                >{{ invalid().length }} risk profile{{
+                  invalid().length === 1 ? ' is' : 's are'
+                }}
+                invalid.</strong
+              >
+              Tier 2 refuses every signal to the accounts on
+              {{ invalid().length === 1 ? 'it' : 'them' }}, and the engine raises the
+              <span class="mono">risk-profile-invalid</span> alert (High) until fixed. A percentage
+              limit of 100 or more means no limit; zero or less is invalid.
+              <ul>
+                @for (p of invalid(); track p.id) {
+                  <li>
+                    <strong>{{ p.name }}</strong> (#{{ p.id }}):
+                    <span class="mono">{{ p.problems.join('; ') }}</span>
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+
           <header class="rp-section-head">
             <h3>Sizing &amp; drawdown limits</h3>
             <span class="muted">Click a profile to edit it</span>
@@ -804,9 +878,27 @@ import { pagedOrThrow } from '@core/api/load-error';
                       <td class="num mono">{{ row.strategies }}</td>
                       <td class="num mono">{{ row.activeStrategies }}</td>
                       <td class="num mono">{{ row.openPositions }}</td>
-                      <td class="num mono">{{ fmtPct(row.maxRiskPerTradePct) }}</td>
-                      <td class="num mono">{{ fmtPct(row.maxDailyDrawdownPct) }}</td>
-                      <td class="num mono">{{ fmtPct(row.maxTotalDrawdownPct) }}</td>
+                      <td class="num mono">
+                        @if (noLimit(row.maxRiskPerTradePct)) {
+                          <span class="rp-pill nolimit">No limit</span>
+                        } @else {
+                          {{ fmtPct(row.maxRiskPerTradePct) }}
+                        }
+                      </td>
+                      <td class="num mono">
+                        @if (noLimit(row.maxDailyDrawdownPct)) {
+                          <span class="rp-pill nolimit">No limit</span>
+                        } @else {
+                          {{ fmtPct(row.maxDailyDrawdownPct) }}
+                        }
+                      </td>
+                      <td class="num mono">
+                        @if (noLimit(row.maxTotalDrawdownPct)) {
+                          <span class="rp-pill nolimit">No limit</span>
+                        } @else {
+                          {{ fmtPct(row.maxTotalDrawdownPct) }}
+                        }
+                      </td>
                       <td>
                         <span class="rp-pill" [class.on]="row.used">
                           {{ row.used ? 'Used' : 'Unused' }}
@@ -914,10 +1006,28 @@ import { pagedOrThrow } from '@core/api/load-error';
                         </span>
                       </td>
                       <td class="mono">{{ row.profileName }}</td>
-                      <td class="num mono">{{ fmtPct(row.maxRiskPerTradePct) }}</td>
+                      <td class="num mono">
+                        @if (noLimit(row.maxRiskPerTradePct)) {
+                          <span class="rp-pill nolimit">No limit</span>
+                        } @else {
+                          {{ fmtPct(row.maxRiskPerTradePct) }}
+                        }
+                      </td>
                       <td class="num mono">{{ fmtCount(row.maxOpenPositions) }}</td>
-                      <td class="num mono">{{ fmtPct(row.maxDailyDrawdownPct) }}</td>
-                      <td class="num mono">{{ fmtPct(row.maxTotalDrawdownPct) }}</td>
+                      <td class="num mono">
+                        @if (noLimit(row.maxDailyDrawdownPct)) {
+                          <span class="rp-pill nolimit">No limit</span>
+                        } @else {
+                          {{ fmtPct(row.maxDailyDrawdownPct) }}
+                        }
+                      </td>
+                      <td class="num mono">
+                        @if (noLimit(row.maxTotalDrawdownPct)) {
+                          <span class="rp-pill nolimit">No limit</span>
+                        } @else {
+                          {{ fmtPct(row.maxTotalDrawdownPct) }}
+                        }
+                      </td>
                       <td>
                         <span class="rp-pill" [class.on]="row.guarded" [class.warn]="!row.guarded">
                           {{ row.guarded ? 'Guarded' : 'Unguarded' }}
@@ -1478,6 +1588,30 @@ import { pagedOrThrow } from '@core/api/load-error';
         background: rgba(255, 149, 0, 0.14);
         color: var(--tone-amber);
       }
+      .rp-pill.nolimit {
+        background: rgba(142, 142, 147, 0.16);
+        color: var(--text-secondary);
+      }
+      .rp-nolimit-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 4px;
+        font-size: var(--text-xs);
+        color: var(--text-secondary);
+      }
+      .rp-invalid-banner {
+        margin: 0 0 var(--space-3);
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid rgba(255, 59, 48, 0.35);
+        background: rgba(255, 59, 48, 0.08);
+        border-radius: var(--radius-sm);
+        font-size: var(--text-sm);
+      }
+      .rp-invalid-banner ul {
+        margin: 6px 0 0;
+        padding-left: 18px;
+      }
       .rp-pill.default {
         background: rgba(0, 113, 227, 0.12);
         color: var(--tone-blue);
@@ -1636,6 +1770,18 @@ export class RiskProfilesPageComponent implements OnInit {
     effect(() => {
       if (this.activeTab() === 'monitor') this.loadMonitorData();
     });
+    // "No limit" toggles: the number input is disabled while checked and shows what is sent (100).
+    const pairs: [
+      PercentLimitField,
+      'maxDailyDrawdownNoLimit' | 'maxTotalDrawdownNoLimit' | 'maxRiskPerTradeNoLimit',
+    ][] = [
+      ['maxDailyDrawdownPct', 'maxDailyDrawdownNoLimit'],
+      ['maxTotalDrawdownPct', 'maxTotalDrawdownNoLimit'],
+      ['maxRiskPerTradePct', 'maxRiskPerTradeNoLimit'],
+    ];
+    for (const [field, flag] of pairs) {
+      this.form.controls[flag].valueChanges.subscribe((on) => this.applyNoLimit(field, on));
+    }
     // Lazy-load the global Tier-2 option keys the first time the tab opens.
     effect(() => {
       if (this.activeTab() === 'global') this.loadGlobalOptions();
@@ -1679,6 +1825,20 @@ export class RiskProfilesPageComponent implements OnInit {
     if (v == null || !Number.isFinite(v)) return '—';
     return this.isUnlimitedCount(v) ? 'Unlimited' : new Intl.NumberFormat('en-US').format(v);
   }
+  /**
+   * Daily / total drawdown and risk per trade: 100 or more means "no limit" (engine RiskProfileLimits, 2026-12-16),
+   * a lower threshold than the sentinel reading above.
+   */
+  noLimit(v: number | null | undefined): boolean {
+    return isNoLimitPct(v);
+  }
+  fmtLimit(v: number | null | undefined): string {
+    return describeLimitPct(v);
+  }
+  /** Profiles the engine reports unusable (`limitProblems`), for the banner over the grid. */
+  readonly invalid = computed(() => invalidProfiles(this.profilesSample()));
+  /** The engine's problems with the profile being edited (as stored, not as typed). */
+  readonly editingProblems = computed(() => limitProblems(this.editing()));
   private avgOrNull(values: number[]): number | null {
     return values.length > 0 ? values.reduce((a, b) => a + b, 0) / values.length : null;
   }
@@ -1698,16 +1858,15 @@ export class RiskProfilesPageComponent implements OnInit {
         withMinRR: 0,
       };
     }
-    const totalDDs = rows.map((r) => r.maxTotalDrawdownPct).filter((v) => !this.isUnlimitedPct(v));
-    const risks = rows.map((r) => r.maxRiskPerTradePct).filter((v) => !this.isUnlimitedPct(v));
+    const totalDDs = rows.map((r) => r.maxTotalDrawdownPct).filter((v) => !this.noLimit(v));
+    const risks = rows.map((r) => r.maxRiskPerTradePct).filter((v) => !this.noLimit(v));
     const positions = rows.map((r) => r.maxOpenPositions).filter((v) => !this.isUnlimitedCount(v));
     const avgRisk = this.avgOrNull(risks);
     const avgPos = this.avgOrNull(positions);
     return {
       total: rows.length,
       unlimited: rows.filter(
-        (r) =>
-          this.isUnlimitedPct(r.maxTotalDrawdownPct) || this.isUnlimitedCount(r.maxOpenPositions),
+        (r) => this.noLimit(r.maxTotalDrawdownPct) || this.isUnlimitedCount(r.maxOpenPositions),
       ).length,
       minTotalDD: totalDDs.length > 0 ? +Math.min(...totalDDs).toFixed(2) : null,
       maxTotalDD: totalDDs.length > 0 ? +Math.max(...totalDDs).toFixed(2) : null,
@@ -1732,8 +1891,7 @@ export class RiskProfilesPageComponent implements OnInit {
   /** Profiles with real (non-sentinel) limits — the only ones a bar chart can show. */
   readonly boundedProfiles = computed(() =>
     this.profilesSample().filter(
-      (r) =>
-        !this.isUnlimitedPct(r.maxTotalDrawdownPct) && !this.isUnlimitedPct(r.maxDailyDrawdownPct),
+      (r) => !this.noLimit(r.maxTotalDrawdownPct) && !this.noLimit(r.maxDailyDrawdownPct),
     ),
   );
 
@@ -1825,7 +1983,7 @@ export class RiskProfilesPageComponent implements OnInit {
         title: 'Risk / trade',
         color: '#FF9500',
         value: (r) => r.maxRiskPerTradePct,
-        unlimited: (v) => this.isUnlimitedPct(v),
+        unlimited: (v) => this.noLimit(v),
         fmt: (v) => `${nf.format(v)}%`,
       },
       {
@@ -1925,7 +2083,7 @@ export class RiskProfilesPageComponent implements OnInit {
                 label: {
                   show: true,
                   position: 'insideLeft' as const,
-                  formatter: 'Unlimited',
+                  formatter: panel.title === 'Risk / trade' ? 'No limit' : 'Unlimited',
                   fontSize: 10,
                   color: text,
                 },
@@ -2538,6 +2696,10 @@ export class RiskProfilesPageComponent implements OnInit {
     maxDailyDrawdownPct: [2.0, [Validators.required, Validators.min(0)]],
     maxTotalDrawdownPct: [10.0, [Validators.required, Validators.min(0)]],
     maxRiskPerTradePct: [1.0, [Validators.required, Validators.min(0)]],
+    // "No limit" toggles (engine: 100 or more = no limit). Checked → the number is sent as 100.
+    maxDailyDrawdownNoLimit: [false],
+    maxTotalDrawdownNoLimit: [false],
+    maxRiskPerTradeNoLimit: [false],
     maxSymbolExposurePct: [25.0, [Validators.required, Validators.min(0)]],
     recoveryLotSizeMultiplier: [0.5, [Validators.required, Validators.min(0)]],
     isDefault: [false],
@@ -2584,9 +2746,14 @@ export class RiskProfilesPageComponent implements OnInit {
       wrapHeaderText: false,
       cellRenderer: (p: { value: string | null; data?: RiskProfileDto }) => {
         const name = rpEsc(p.value ?? (p.data ? `#${p.data.id}` : ''));
-        const badge = p.data?.isDefault
-          ? ` <span style="background:rgba(0,113,227,0.12);color:var(--tone-blue);padding:0 8px;margin-left:6px;border-radius:999px;font-size:11px;font-weight:600;line-height:20px">Default</span>`
-          : '';
+        const problems = limitProblems(p.data);
+        const badge =
+          (p.data?.isDefault
+            ? ` <span style="background:rgba(0,113,227,0.12);color:var(--tone-blue);padding:0 8px;margin-left:6px;border-radius:999px;font-size:11px;font-weight:600;line-height:20px">Default</span>`
+            : '') +
+          (problems.length > 0
+            ? ` <span data-testid="rp-invalid-badge" title="${rpEsc(problems.join('; '))}" style="background:rgba(255,59,48,0.14);color:var(--tone-red);padding:0 8px;margin-left:6px;border-radius:999px;font-size:11px;font-weight:600;line-height:20px">Invalid</span>`
+            : '');
         // One block-level span that may shrink inside the flex cell (min-width:0), so a long name ends in "…".
         return (
           `<span style="display:block;flex:1 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">` +
@@ -2622,21 +2789,30 @@ export class RiskProfilesPageComponent implements OnInit {
       field: 'maxRiskPerTradePct',
       width: 118,
       wrapHeaderText: false,
-      valueFormatter: (p) => this.fmtPct(p.value as number | null),
+      headerTooltip: '100 or more = no limit',
+      valueFormatter: (p) => this.fmtLimit(p.value as number | null),
+      cellRenderer: (p: { value: number | null; data?: RiskProfileDto }) =>
+        fieldIsNoLimit(p.data, 'maxRiskPerTradePct') ? NO_LIMIT_PILL : rpEsc(this.fmtPct(p.value)),
     },
     {
       headerName: 'Daily DD',
       field: 'maxDailyDrawdownPct',
       width: 100,
       wrapHeaderText: false,
-      valueFormatter: (p) => this.fmtPct(p.value as number | null),
+      headerTooltip: '100 or more = no limit',
+      valueFormatter: (p) => this.fmtLimit(p.value as number | null),
+      cellRenderer: (p: { value: number | null; data?: RiskProfileDto }) =>
+        fieldIsNoLimit(p.data, 'maxDailyDrawdownPct') ? NO_LIMIT_PILL : rpEsc(this.fmtPct(p.value)),
     },
     {
       headerName: 'Total DD',
       field: 'maxTotalDrawdownPct',
       width: 100,
       wrapHeaderText: false,
-      valueFormatter: (p) => this.fmtPct(p.value as number | null),
+      headerTooltip: '100 or more = no limit',
+      valueFormatter: (p) => this.fmtLimit(p.value as number | null),
+      cellRenderer: (p: { value: number | null; data?: RiskProfileDto }) =>
+        fieldIsNoLimit(p.data, 'maxTotalDrawdownPct') ? NO_LIMIT_PILL : rpEsc(this.fmtPct(p.value)),
     },
     {
       headerName: 'Per symbol',
@@ -2660,6 +2836,9 @@ export class RiskProfilesPageComponent implements OnInit {
       maxDailyDrawdownPct: 2.0,
       maxTotalDrawdownPct: 10.0,
       maxRiskPerTradePct: 1.0,
+      maxDailyDrawdownNoLimit: false,
+      maxTotalDrawdownNoLimit: false,
+      maxRiskPerTradeNoLimit: false,
       maxSymbolExposurePct: 25.0,
       recoveryLotSizeMultiplier: 0.5,
       isDefault: false,
@@ -2698,6 +2877,9 @@ export class RiskProfilesPageComponent implements OnInit {
       maxDailyDrawdownPct: row.maxDailyDrawdownPct,
       maxTotalDrawdownPct: row.maxTotalDrawdownPct,
       maxRiskPerTradePct: row.maxRiskPerTradePct,
+      maxDailyDrawdownNoLimit: fieldIsNoLimit(row, 'maxDailyDrawdownPct'),
+      maxTotalDrawdownNoLimit: fieldIsNoLimit(row, 'maxTotalDrawdownPct'),
+      maxRiskPerTradeNoLimit: fieldIsNoLimit(row, 'maxRiskPerTradePct'),
       maxSymbolExposurePct: row.maxSymbolExposurePct,
       recoveryLotSizeMultiplier: row.recoveryLotSizeMultiplier,
       isDefault: row.isDefault,
@@ -2731,18 +2913,41 @@ export class RiskProfilesPageComponent implements OnInit {
     this.editing.set(null);
   }
 
+  private applyNoLimit(field: PercentLimitField, on: boolean): void {
+    const ctl = this.form.controls[field];
+    if (on) {
+      if (!isNoLimitPct(ctl.value)) ctl.setValue(NO_LIMIT_PCT, { emitEvent: false });
+      ctl.disable({ emitEvent: false });
+    } else {
+      if (isNoLimitPct(ctl.value)) ctl.setValue(null as unknown as number, { emitEvent: false });
+      ctl.enable({ emitEvent: false });
+    }
+  }
+
   submit(): void {
     const v = this.form.getRawValue();
     const editing = this.editing();
+    const noLimit: Record<PercentLimitField, boolean> = {
+      maxDailyDrawdownPct: v.maxDailyDrawdownNoLimit,
+      maxTotalDrawdownPct: v.maxTotalDrawdownNoLimit,
+      maxRiskPerTradePct: v.maxRiskPerTradeNoLimit,
+    };
+    for (const f of PERCENT_LIMIT_FIELDS) {
+      const problem = percentLimitError(noLimit[f], v[f]);
+      if (problem) {
+        this.notifications.error(`${LIMIT_LABEL[f]}: ${problem}`);
+        return;
+      }
+    }
     this.busy.set(true);
     const payload = {
       name: v.name,
       maxLotSizePerTrade: v.maxLotSizePerTrade,
-      maxDailyDrawdownPct: v.maxDailyDrawdownPct,
-      maxTotalDrawdownPct: v.maxTotalDrawdownPct,
+      maxDailyDrawdownPct: limitValueToSend(noLimit.maxDailyDrawdownPct, v.maxDailyDrawdownPct),
+      maxTotalDrawdownPct: limitValueToSend(noLimit.maxTotalDrawdownPct, v.maxTotalDrawdownPct),
       maxOpenPositions: v.maxOpenPositions,
       maxDailyTrades: v.maxDailyTrades,
-      maxRiskPerTradePct: v.maxRiskPerTradePct,
+      maxRiskPerTradePct: limitValueToSend(noLimit.maxRiskPerTradePct, v.maxRiskPerTradePct),
       maxSymbolExposurePct: v.maxSymbolExposurePct,
       recoveryLotSizeMultiplier: v.recoveryLotSizeMultiplier,
       isDefault: v.isDefault,
@@ -2841,6 +3046,10 @@ interface GlobalOptionRow extends GlobalOptionSpec {
   exists: boolean;
   saving: boolean;
 }
+
+/** Grid cell for a percentage limit of 100 or more (engine: "no limit"). */
+const NO_LIMIT_PILL =
+  '<span data-testid="rp-nolimit" style="background:rgba(142,142,147,0.16);color:var(--text-secondary);padding:0 8px;border-radius:999px;font-size:11px;font-weight:600;line-height:20px">No limit</span>';
 
 /** Cell-renderer / tooltip strings go straight into innerHTML; profile names must be escaped. */
 function rpEsc(s: string): string {

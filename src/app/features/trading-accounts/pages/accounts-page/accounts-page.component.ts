@@ -10,7 +10,7 @@ import {
 import type { ColDef } from 'ag-grid-community';
 import type { EChartsOption } from 'echarts';
 import { DatePipe, formatDate } from '@angular/common';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 
 import { TradingAccountsService } from '@core/services/trading-accounts.service';
@@ -46,6 +46,7 @@ type AccountEnvironment = 'Live' | 'Demo' | 'Paper';
     ErrorStateComponent,
     MetricCardComponent,
     DatePipe,
+    RouterLink,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -56,7 +57,9 @@ type AccountEnvironment = 'Live' | 'Demo' | 'Paper';
       <app-page-header
         title="Trading Accounts"
         subtitle="Broker trading accounts — each one registers itself when an EA attaches to its broker login; activate, sync and size them here"
-      />
+      >
+        <a class="btn btn-secondary" routerLink="/trading-accounts/swap-policy">Swap policies</a>
+      </app-page-header>
 
       @if (loadError()) {
         <app-error-state

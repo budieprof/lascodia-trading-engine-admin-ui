@@ -29,10 +29,41 @@ export function statusTone(status: string): 'ok' | 'warn' | 'bad' | '' {
   }
 }
 
+/** Stale-skipped symbols sort after every other status: they are parked on purpose, not a problem. */
+function rank(row: FeedHealthSymbolRow): number {
+  return row.staleSkipped ? 5 : (ORDER[row.status] ?? 9);
+}
+
 export function sortRows(rows: readonly FeedHealthSymbolRow[]): FeedHealthSymbolRow[] {
-  return [...rows].sort(
-    (a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || a.symbol.localeCompare(b.symbol),
+  return [...rows].sort((a, b) => rank(a) - rank(b) || a.symbol.localeCompare(b.symbol));
+}
+
+/**
+ * How a row's status is shown. A stale-skipped symbol (engine `staleSkipped`, status `idle`) gets its own neutral
+ * state "Stale, skipped" — the workers skip it until data returns; it is not alerted and not an error.
+ */
+export function rowStatus(row: FeedHealthSymbolRow): {
+  label: string;
+  tone: 'ok' | 'warn' | 'bad' | 'skip' | '';
+  key: string;
+} {
+  if (row.staleSkipped) return { label: 'Stale, skipped', tone: 'skip', key: 'stale-skipped' };
+  return { label: statusLabel(row.status), tone: statusTone(row.status), key: row.status };
+}
+
+/** "since 2024-03-01" from the stale-skipped row's newest data; null when the engine sent none. */
+export function lastDataText(row: FeedHealthSymbolRow): string | null {
+  if (!row.lastDataUtc) return null;
+  const ms = Date.parse(
+    /[zZ]|[+-]\d\d:?\d\d$/.test(row.lastDataUtc) ? row.lastDataUtc : `${row.lastDataUtc}Z`,
   );
+  return Number.isNaN(ms) ? null : `last data ${new Date(ms).toISOString().slice(0, 10)}`;
+}
+
+/** "H4, D1 series skipped (stale)" for a live symbol with silent series; null when none. */
+export function staleSeriesText(row: FeedHealthSymbolRow): string | null {
+  const series = (row.staleSeries ?? []).filter((s) => !!s);
+  return !row.staleSkipped && series.length > 0 ? `${series.join(', ')} skipped (stale)` : null;
 }
 
 /** "250 ms", "1.5 s", "42 s", "3.0 min", or "—" when there is no number. */
@@ -71,12 +102,17 @@ export function summaryText(r: {
   closed: number;
   idle: number;
   onFallback?: number;
+  staleSkipped?: number;
 }): string {
   const parts = [`${r.ok} ok`];
+  // The engine counts a stale-skipped symbol as idle too; say it once, under its own name.
+  const skipped = r.staleSkipped ?? 0;
+  const idle = Math.max(0, r.idle - skipped);
   if (r.slow) parts.push(`${r.slow} slow`);
   if (r.stale) parts.push(`${r.stale} stale`);
   if (r.closed) parts.push(`${r.closed} closed`);
-  if (r.idle) parts.push(`${r.idle} idle`);
+  if (idle) parts.push(`${idle} idle`);
+  if (skipped) parts.push(`${skipped} stale, skipped`);
   if (r.onFallback) parts.push(`${r.onFallback} on fallback`);
   return parts.join(' · ');
 }

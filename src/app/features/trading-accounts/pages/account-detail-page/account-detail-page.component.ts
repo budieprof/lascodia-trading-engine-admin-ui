@@ -37,6 +37,7 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RouterLink,
     CurrencyPipe,
     DatePipe,
     PageHeaderComponent,
@@ -45,7 +46,6 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
     RelativeTimePipe,
     ConfirmDialogComponent,
     PiWhatAddedComponent,
-    RouterLink,
     LscCanDirective,
   ],
   template: `
@@ -55,6 +55,14 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
         [subtitle]="subtitle()"
       >
         <button class="btn btn-secondary" (click)="goBack()">← Back</button>
+        @if (accountId(); as id) {
+          <a
+            class="btn btn-secondary"
+            routerLink="/trading-accounts/swap-policy"
+            [queryParams]="{ account: id }"
+            >Swap policy</a
+          >
+        }
         <button class="btn btn-secondary" (click)="loadAll()" [disabled]="loading()">
           {{ loading() ? 'Refreshing…' : '↻ Refresh' }}
         </button>
@@ -1310,7 +1318,9 @@ export class AccountDetailPageComponent implements OnInit, OnDestroy {
     if (p.profileId === null)
       return `Clear the per-account risk profile on ${acct}? Trades revert to the strategy / default risk sizing.`;
     const prof = this.riskProfiles().find((r) => r.id === p.profileId);
-    const label = prof ? `${prof.name} (risk ${prof.maxRiskPerTradePct}% / trade)` : `#${p.profileId}`;
+    const label = prof
+      ? `${prof.name} (risk ${prof.maxRiskPerTradePct}% / trade)`
+      : `#${p.profileId}`;
     return `Assign ${label} to ${acct}? Every trade on this account is then sized to that % of equity, overriding the strategy profile.`;
   });
 
@@ -1371,8 +1381,7 @@ export class AccountDetailPageComponent implements OnInit, OnDestroy {
           );
           this.loadAll();
         },
-        error: (e) =>
-          fail(e?.error?.message ?? e?.message ?? 'Failed to assign risk profile.'),
+        error: (e) => fail(e?.error?.message ?? e?.message ?? 'Failed to assign risk profile.'),
       });
   }
 
