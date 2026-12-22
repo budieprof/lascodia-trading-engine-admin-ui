@@ -485,7 +485,7 @@ export class HeaderComponent {
   }
 
   onLogout() {
-    // Legacy: clears the session and routes to /login. BFF: ends the session at the engine and
+    // Legacy: clears the session and leaves for /login with a full navigation. BFF: ends the session at the engine and
     // leaves for Keycloak's end-session page, which comes back to the console.
     this.auth.logout();
   }

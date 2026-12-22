@@ -26,7 +26,7 @@ import { IdleTimeoutService } from './idle-timeout.service';
 import { SessionSyncService } from './session-sync.service';
 import { permissionsForLegacyRoles } from './legacy-role-permissions';
 import { Permission, type PermissionKey } from './permissions.generated';
-import { canSee, type AccessSubject } from './route-access';
+import { canSee, landingFor, type AccessSubject } from './route-access';
 
 export interface AuthUser {
   passportId: string;
@@ -496,8 +496,17 @@ export class AuthService {
   /** Re-reads `/bff/session` (fresh CSRF token, permissions, MFA time). */
   async refreshSession(): Promise<BffSession | null> {
     if (this.mode !== 'bff') return null;
+    const before = this.bff.session();
     const s = await this.bff.load();
     this.afterBffSessionChange();
+    // The cookie is shared by every tab: a re-read can find ANOTHER person signed in (Bob signed in elsewhere while
+    // this tab still shows Alice's pages). Never carry on in place — the pages, stores and permission-gated controls on
+    // screen were built for the previous person. Reload for the new one (security review 2026-12-22).
+    if (before && s && personChanged(before, s)) {
+      this.sessionSync.identityChanged(
+        () => void this.router.navigateByUrl(landingFor(this.accessSubject())),
+      );
+    }
     return s;
   }
 
@@ -526,9 +535,9 @@ export class AuthService {
     const returnParams = returnUrlQueryParams(this.router.url);
     this.bff.clear();
     this.afterBffSessionChange();
-    void this.router
-      .navigate(['/login'], { queryParams: { ...returnParams, reason: 'expired' } })
-      .finally(() => (this.endingSession = false));
+    // A full navigation, not the router: nothing of the ended session (page data, stores, caches) may stay in memory
+    // for whoever signs in next in this tab (security review 2026-12-22).
+    this.browser.assign(loginUrl({ ...returnParams, reason: 'expired' }));
   }
 
   private afterBffSessionChange(): void {
@@ -738,7 +747,9 @@ export class AuthService {
     const returnParams = reason ? returnUrlQueryParams(this.router.url) : {};
 
     this.clearSession();
-    this.router.navigate(['/login'], { queryParams: returnParams });
+    // A full navigation, not the router: the next person to sign in on this tab starts from a fresh console — no page
+    // data, store or permission-gated control of this session survives (security review 2026-12-22).
+    this.browser.assign(loginUrl(returnParams));
   }
 
   private async logoutBff(reason: SignOutReason | undefined): Promise<void> {
@@ -982,4 +993,23 @@ export function isStepUpError(err: unknown): boolean {
   if (e.error && typeof e.error === 'object' && e.error.responseCode === '-401-stepup') return true;
   const www = e.headers?.get?.('WWW-Authenticate') ?? '';
   return /insufficient_user_authentication/i.test(www);
+}
+
+/**
+ * Whether a re-read session belongs to another person than the one before: another user (impersonation shows the
+ * TARGET as `user`), or another person acting through impersonation.
+ */
+export function personChanged(before: BffSession, after: BffSession): boolean {
+  return (
+    before.user?.id !== after.user?.id ||
+    (before.impersonation?.actorUserId ?? null) !== (after.impersonation?.actorUserId ?? null)
+  );
+}
+
+/** `/login` with the given query parameters (empty ones left out). */
+export function loginUrl(params: Record<string, string | null | undefined>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
+  const qs = q.toString();
+  return qs ? `/login?${qs}` : '/login';
 }

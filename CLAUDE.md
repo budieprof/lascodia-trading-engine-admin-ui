@@ -195,7 +195,14 @@ localhost rather than a blank page.
   (`lascodia.u<id>.t<tenant>.…`). A static spec fails on direct use. Global on purpose: the theme and
   the idle stamp.
 - **Switching organisation reloads the console** (`AuthService.switchTenant`): nothing of the previous
-  organisation may survive in memory. Step-up (`-401-stepup`) sends the person to
+  organisation may survive in memory. **The same holds for a change of PERSON (security review 2026-12-22):** every
+  sign-out (legacy `logout`, BFF `sessionEnded`) leaves with a FULL navigation (`BrowserLocation.assign`, never the
+  router); a re-read of `/bff/session` that finds another user (or another impersonating actor) behind the shared cookie
+  reloads the tab (`personChanged` → `SessionSyncService.identityChanged`); a load as another person announces
+  `identity-changed` (global `lascodia.session.lastUser`) and every tab still showing the previous person reloads at once.
+  The refusal page drops the router's `ɵrouterUrl` from its history entry (`forgetRestoredRefusal`), so a reload or
+  Back/Forward re-checks the page in the address bar — before, a refusal outlived a grant. E2E:
+  `e2e/session-identity.spec.ts`. Step-up (`-401-stepup`) sends the person to
   `/bff/login?acr=mfa` and offers to finish the refused action on return (one click, never automatic);
   a two-person action answers 202 `-202-approval` and is announced as sent for approval.
 - **New screens:** `/iam/*` (members, invitations, roles, grants + "why can they?", teams, account

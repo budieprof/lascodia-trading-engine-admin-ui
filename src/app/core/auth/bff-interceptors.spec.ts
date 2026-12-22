@@ -32,7 +32,7 @@ function setup(bffAuth: boolean, routerUrl = '/iam/grants') {
     navigate: vi.fn(() => Promise.resolve(true)),
     events: new Subject(),
   };
-  const browser = { assign: vi.fn(), currentPath: () => routerUrl };
+  const browser = { assign: vi.fn(), reload: vi.fn(), currentPath: () => routerUrl };
   const notify = { error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() };
   TestBed.configureTestingModule({
     providers: [
@@ -166,6 +166,11 @@ describe('error interceptor — BFF', () => {
       t.ctl.expectOne(`${API}/bff/session`).flush(next);
       await vi.waitFor(() => expect(refusal).toBe(403));
       t.ctl.expectNone(url);
+      // Another PERSON behind the cookie (security review 2026-12-22): the tab reloads instead of carrying on in place
+      // with the previous person's pages; the same person with fewer keys or a new session id does not.
+      if (change === 'new user' || change === 'impersonating')
+        expect(t.browser.reload).toHaveBeenCalledTimes(1);
+      else expect(t.browser.reload).not.toHaveBeenCalled();
     },
   );
 
@@ -257,9 +262,9 @@ describe('error interceptor — BFF', () => {
       .flush({ status: false, responseCode: '-401' }, { status: 401, statusText: 'Unauthorized' });
     await expect(done).rejects.toMatchObject({ status: 401 });
     expect(t.auth.isAuthenticated()).toBe(false);
-    expect(t.router.navigate).toHaveBeenCalledWith(['/login'], {
-      queryParams: { returnUrl: '/orders', reason: 'expired' },
-    });
+    // A full navigation: nothing of the ended session stays in memory for the next person (review 2026-12-22).
+    expect(t.browser.assign).toHaveBeenCalledWith('/login?returnUrl=%2Forders&reason=expired');
+    expect(t.router.navigate).not.toHaveBeenCalled();
     expect(t.notify.error).toHaveBeenCalledTimes(1);
   });
 
@@ -267,16 +272,14 @@ describe('error interceptor — BFF', () => {
     const t = setup(true);
     await signIn(t);
     const done = firstValueFrom(t.http.delete(`${ENGINE}/iam/teams/4`));
-    t.ctl
-      .expectOne(`${ENGINE}/iam/teams/4`)
-      .flush(
-        {
-          status: false,
-          responseCode: '-403',
-          message: 'You are viewing the console as another user, read-only.',
-        },
-        { status: 403, statusText: 'Forbidden' },
-      );
+    t.ctl.expectOne(`${ENGINE}/iam/teams/4`).flush(
+      {
+        status: false,
+        responseCode: '-403',
+        message: 'You are viewing the console as another user, read-only.',
+      },
+      { status: 403, statusText: 'Forbidden' },
+    );
     await expect(done).rejects.toMatchObject({ status: 403 });
     expect(t.notify.error).toHaveBeenCalledWith(
       'You are viewing the console as another user, read-only.',
@@ -289,16 +292,14 @@ describe('approval interceptor', () => {
     const t = setup(true);
     await signIn(t);
     const done = firstValueFrom(t.http.post(`${ENGINE}/admin/kill-switch/global`, {}));
-    t.ctl
-      .expectOne(`${ENGINE}/admin/kill-switch/global`)
-      .flush(
-        {
-          status: true,
-          responseCode: '-202-approval',
-          data: { approvalId: 41, expiresAtUtc: '2026-10-21T10:00:00Z' },
-        },
-        { status: 202, statusText: 'Accepted' },
-      );
+    t.ctl.expectOne(`${ENGINE}/admin/kill-switch/global`).flush(
+      {
+        status: true,
+        responseCode: '-202-approval',
+        data: { approvalId: 41, expiresAtUtc: '2026-10-21T10:00:00Z' },
+      },
+      { status: 202, statusText: 'Accepted' },
+    );
     await done;
     expect(t.notify.info).toHaveBeenCalledWith(
       expect.stringContaining('Sent for approval (request #41)'),

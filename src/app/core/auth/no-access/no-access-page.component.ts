@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
 import { Location } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { map } from 'rxjs';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
+import { filter, map } from 'rxjs';
 
 import { AuthService } from '../auth.service';
 import { defaultRolesHolding } from '../legacy-role-permissions';
@@ -181,9 +181,35 @@ export class NoAccessPageComponent {
   );
   readonly landing = computed(() => landingFor(this.auth.accessSubject()));
 
+  constructor() {
+    // After the router has written this entry (deferred URL update), and again on every return to it.
+    const sub = inject(Router)
+      .events.pipe(filter((e) => e instanceof NavigationEnd))
+      .subscribe(() => setTimeout(() => forgetRestoredRefusal(), 0));
+    inject(DestroyRef).onDestroy(() => sub.unsubscribe());
+    setTimeout(() => forgetRestoredRefusal(), 0);
+  }
+
   back(): void {
     // With no history in this tab (a pasted link) "back" would leave the console: go to the landing instead.
     if (typeof history !== 'undefined' && history.length > 1) this.location.back();
     else window.location.assign(this.landing());
   }
+}
+
+/**
+ * The guard shows this page with `browserUrl` = the page asked for, so the address bar keeps that URL. The router stores
+ * its own URL (`/no-access?…`) in the history entry as `ɵrouterUrl` and, on a reload or Back/Forward to that entry,
+ * re-opens THAT URL instead of the one in the address bar — the guard never re-checks. A refusal then outlived a grant
+ * (and a change of person): "reload this page" kept saying no (security review 2026-12-22). Dropping the field from this
+ * entry makes a reload or a return re-run the guard for the page in the address bar, with the permissions held then.
+ */
+export function forgetRestoredRefusal(
+  h: Pick<History, 'state' | 'replaceState'> | undefined = globalThis.history,
+): void {
+  const state = h?.state as Record<string, unknown> | null | undefined;
+  if (!h || !state || typeof state !== 'object' || !('ɵrouterUrl' in state)) return;
+  const rest = { ...state };
+  delete rest['ɵrouterUrl'];
+  h.replaceState(rest, '');
 }

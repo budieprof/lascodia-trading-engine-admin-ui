@@ -33,7 +33,7 @@ function setup(bffAuth: boolean, routerUrl = '/orders') {
     navigate: vi.fn(() => Promise.resolve(true)),
     events: new Subject(),
   };
-  const browser = { assign: vi.fn(), currentPath: () => routerUrl };
+  const browser = { assign: vi.fn(), reload: vi.fn(), currentPath: () => routerUrl };
   const config: RuntimeConfig = { apiBaseUrl: API, featureFlags: { bffAuth } };
   TestBed.configureTestingModule({
     providers: [
@@ -52,7 +52,9 @@ function setup(bffAuth: boolean, routerUrl = '/orders') {
 describe('authModeFrom (the bffAuth flag)', () => {
   it('is on only for an explicit true or { enabled: true }', () => {
     expect(authModeFrom({ featureFlags: { bffAuth: true } })).toBe('bff');
-    expect(authModeFrom({ featureFlags: { bffAuth: { enabled: true, roles: ['x'] } } })).toBe('bff');
+    expect(authModeFrom({ featureFlags: { bffAuth: { enabled: true, roles: ['x'] } } })).toBe(
+      'bff',
+    );
     expect(authModeFrom({ featureFlags: { bffAuth: false } })).toBe('legacy');
     expect(authModeFrom({ featureFlags: { bffAuth: 'true' } })).toBe('legacy');
     expect(authModeFrom({ featureFlags: {} })).toBe('legacy');
@@ -68,7 +70,10 @@ describe('AuthService — legacy sign-in (bffAuth off)', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
   it('gives a role-only trading-account token the bundles of its roles', () => {
-    sessionStorage.setItem('lascodia.auth.token', jwt({ tradingAccountId: '17', [ROLE]: ['Trader'] }));
+    sessionStorage.setItem(
+      'lascodia.auth.token',
+      jwt({ tradingAccountId: '17', [ROLE]: ['Trader'] }),
+    );
     const { auth } = setup(false);
     expect(auth.mode).toBe('legacy');
     expect(auth.isAuthenticated()).toBe(true);
@@ -96,7 +101,16 @@ describe('AuthService — legacy sign-in (bffAuth off)', () => {
     const { auth, http } = setup(false);
     http.expectOne(`${API}/api/v1/lascodia-trading-engine/admin/auth/me`).flush({
       status: true,
-      data: { id: 7, username: 'ops', displayName: 'Ops', email: '', isSuperAdmin: false, mustChangePassword: false, roles: ['Admin'], permissions: ['orders.read', 'audit.read'] },
+      data: {
+        id: 7,
+        username: 'ops',
+        displayName: 'Ops',
+        email: '',
+        isSuperAdmin: false,
+        mustChangePassword: false,
+        roles: ['Admin'],
+        permissions: ['orders.read', 'audit.read'],
+      },
     });
     expect(auth.hasPermission('audit.read')).toBe(true);
     // The Admin ROLE claim does not grant anything the engine did not report.
@@ -111,7 +125,16 @@ describe('AuthService — legacy sign-in (bffAuth off)', () => {
     const done = auth.initialize();
     http.expectOne(`${API}/api/v1/lascodia-trading-engine/admin/auth/me`).flush({
       status: true,
-      data: { id: 7, username: 'root', displayName: 'Root', email: '', isSuperAdmin: true, mustChangePassword: false, roles: [], permissions: [] },
+      data: {
+        id: 7,
+        username: 'root',
+        displayName: 'Root',
+        email: '',
+        isSuperAdmin: true,
+        mustChangePassword: false,
+        roles: [],
+        permissions: [],
+      },
     });
     await done;
     // A super admin holds everything, as the engine treats them.
@@ -123,19 +146,27 @@ describe('AuthService — legacy sign-in (bffAuth off)', () => {
     sessionStorage.setItem('lascodia.auth.token', token);
     sessionStorage.setItem('lascodia.auth.perms', JSON.stringify(['orders.read']));
     const { auth, http } = setup(false);
-    http.expectOne(`${API}/api/v1/lascodia-trading-engine/admin/auth/me`).flush({ status: false, data: null });
+    http
+      .expectOne(`${API}/api/v1/lascodia-trading-engine/admin/auth/me`)
+      .flush({ status: false, data: null });
     expect(auth.getToken()).toBe(token);
     expect(auth.csrfHeaders()).toEqual({});
     expect(auth.session()).toBeNull();
   });
 
-  it('signs out locally and routes to /login', () => {
-    sessionStorage.setItem('lascodia.auth.token', jwt({ tradingAccountId: '17', [ROLE]: ['Viewer'] }));
-    const { auth, http, router } = setup(false);
+  it('signs out locally and leaves for /login with a FULL navigation (no state survives for the next person)', () => {
+    sessionStorage.setItem(
+      'lascodia.auth.token',
+      jwt({ tradingAccountId: '17', [ROLE]: ['Viewer'] }),
+    );
+    const { auth, http, router, browser } = setup(false);
     auth.logout();
     http.expectOne(`${API}/api/v1/lascodia-trading-engine/auth/logout`).flush({});
     expect(auth.isAuthenticated()).toBe(false);
-    expect(router.navigate).toHaveBeenCalledWith(['/login'], { queryParams: {} });
+    expect(auth.hasPermission('orders.read')).toBe(false);
+    expect(sessionStorage.getItem('lascodia.auth.perms')).toBeNull();
+    expect(browser.assign).toHaveBeenCalledWith('/login');
+    expect(router.navigate).not.toHaveBeenCalled();
     expect(appStorage.namespace).toBeNull();
   });
 });
@@ -216,7 +247,9 @@ describe('AuthService — BFF sign-in (bffAuth on)', () => {
     const req = http.expectOne(`${API}/bff/logout`);
     expect(req.request.method).toBe('POST');
     req.flush({ logoutUrl: 'https://idp.example/end?x=1' });
-    await vi.waitFor(() => expect(browser.assign).toHaveBeenCalledWith('https://idp.example/end?x=1'));
+    await vi.waitFor(() =>
+      expect(browser.assign).toHaveBeenCalledWith('https://idp.example/end?x=1'),
+    );
     expect(auth.isAuthenticated()).toBe(false);
     expect(JSON.parse(sessionStorage.getItem(SIGNED_OUT_NOTE_KEY)!)).toEqual({
       reason: 'idle',
@@ -227,17 +260,39 @@ describe('AuthService — BFF sign-in (bffAuth on)', () => {
   });
 
   it('a session that ended goes to /login with the route to come back to', async () => {
-    const { auth, http, router } = setup(true, '/iam/members');
+    const { auth, http, router, browser } = setup(true, '/iam/members');
     const init = auth.initialize();
     http.expectOne(`${API}/bff/session`).flush(session());
     await init;
     auth.sessionEnded();
     auth.sessionEnded(); // a burst of 401s navigates once
     expect(auth.isAuthenticated()).toBe(false);
-    expect(router.navigate).toHaveBeenCalledTimes(1);
-    expect(router.navigate).toHaveBeenCalledWith(['/login'], {
-      queryParams: { returnUrl: '/iam/members', reason: 'expired' },
+    // A full navigation, not the router: nothing of the ended session stays in memory (review 2026-12-22).
+    expect(browser.assign).toHaveBeenCalledTimes(1);
+    expect(browser.assign).toHaveBeenCalledWith('/login?returnUrl=%2Fiam%2Fmembers&reason=expired');
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('a re-read that finds ANOTHER person behind the cookie reloads; the same person does not (review 2026-12-22)', async () => {
+    const { auth, http, browser } = setup(true, '/research-studio/intelligence/admin');
+    const init = auth.initialize();
+    http.expectOne(`${API}/bff/session`).flush(session());
+    await init;
+    expect(auth.isAuthenticated()).toBe(true);
+    // same person, fresh CSRF token: carries on
+    const same = auth.refreshSession();
+    http.expectOne(`${API}/bff/session`).flush(session());
+    await same;
+    expect(browser.reload).not.toHaveBeenCalled();
+    // another person signed in elsewhere in this browser
+    const other = auth.refreshSession();
+    http.expectOne(`${API}/bff/session`).flush({
+      ...session(),
+      user: { id: 99, username: 'bob', displayName: 'Bob' },
+      permissions: ['intel.read'],
     });
+    await other;
+    expect(browser.reload).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -34,13 +34,28 @@ const PERMISSIONS = [
 export interface SessionIdentity {
   readonly permissions: readonly string[];
   readonly staff: boolean;
+  /** Who it is (default user #1 "E2E Operator"); a different id is a different person. */
+  readonly user?: { id: number; username: string; displayName: string };
+  /** The BFF session id (default 'e2e'); a new sign-in is a new session. */
+  readonly sessionId?: string;
 }
 
-function session({ permissions, staff }: SessionIdentity): Record<string, unknown> {
+/** Every permission key the console knows (the generated catalogue). */
+export const ALL_PERMISSIONS: readonly string[] = PERMISSIONS;
+
+function session({
+  permissions,
+  staff,
+  user,
+  sessionId,
+}: SessionIdentity): Record<string, unknown> {
   // A fixed clock keeps the session identical between runs (visual baselines).
   const signedInAt = '2026-01-01T00:00:00.000Z';
   return {
-    user: { id: 1, username: 'e2e', displayName: 'E2E Operator', email: 'e2e@example.test' },
+    user: {
+      ...(user ?? { id: 1, username: 'e2e', displayName: 'E2E Operator' }),
+      email: `${user?.username ?? 'e2e'}@example.test`,
+    },
     activeTenant: { id: 1, slug: 'house', name: 'House', kind: 'House' },
     memberships: [{ tenantId: 1, slug: 'house', name: 'House', status: 'Active' }],
     permissions,
@@ -48,7 +63,7 @@ function session({ permissions, staff }: SessionIdentity): Record<string, unknow
     impersonation: null,
     csrfToken: 'e2e',
     mfa: { satisfied: true, authTimeUtc: signedInAt },
-    sessionId: 'e2e',
+    sessionId: sessionId ?? 'e2e',
     expiresAtUtc: '2099-01-01T00:00:00.000Z',
     idleTimeoutSeconds: 8 * 3600,
   };

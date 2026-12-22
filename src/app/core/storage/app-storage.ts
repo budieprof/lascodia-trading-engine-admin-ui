@@ -40,12 +40,19 @@ export const STORAGE_MIGRATION_MARKER = 'lascodia.storage.migrated.v1';
  */
 export const LAST_TENANT_KEY = 'lascodia.session.lastTenant';
 
+/**
+ * The person this browser's console last ran as. Global by nature: it is how a tab still showing one person learns that
+ * the shared cookie session now belongs to ANOTHER person (SessionSyncService) — even in the same organisation.
+ */
+export const LAST_USER_KEY = 'lascodia.session.lastUser';
+
 /** Keys that stay global to the browser. */
 export const GLOBAL_STORAGE_KEYS: ReadonlySet<string> = new Set([
   'lascodia.theme',
   'lascodia.idle.lastActivity',
   STORAGE_MIGRATION_MARKER,
   LAST_TENANT_KEY,
+  LAST_USER_KEY,
 ]);
 
 const MANAGED_PREFIXES = ['lascodia.', 'tradingChart.'] as const;

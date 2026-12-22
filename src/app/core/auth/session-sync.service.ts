@@ -3,7 +3,7 @@ import { Injectable, OnDestroy, inject } from '@angular/core';
 import { BrowserLocation } from '@core/browser/browser-location';
 import { NotificationService } from '@core/notifications/notification.service';
 import { BffSessionService } from './bff-session.service';
-import { appStorage, LAST_TENANT_KEY } from '@core/storage/app-storage';
+import { appStorage, LAST_TENANT_KEY, LAST_USER_KEY } from '@core/storage/app-storage';
 
 /** The channel every console tab of this origin listens on. */
 export const SESSION_CHANNEL = 'lascodia-session';
@@ -14,7 +14,12 @@ export const TENANT_CHANGED_RELOAD_DELAY_MS = 1200;
 /** What one tab tells the others about the shared (cookie) session. */
 export type SessionSyncMessage =
   | { type: 'tenant-switched'; tenantId: number; userId: number | null }
+  | { type: 'identity-changed'; tenantId: number; userId: number | null }
   | { type: 'signed-out' };
+
+/** Shown while a tab that still showed one person reloads for the person now signed in. */
+export const IDENTITY_CHANGED_NOTICE =
+  'Someone else is now signed in in this browser — reloading so nothing of the previous session stays on screen.';
 
 export const TENANT_CHANGED_NOTICE = 'Your organisation changed in another tab — reloading.';
 
@@ -76,14 +81,47 @@ export class SessionSyncService implements OnDestroy {
    */
   noteSessionAtStartup(tenantId: number, userId: number | null): void {
     let last: string | null = null;
+    let lastUser: string | null = null;
     try {
       last = appStorage.getItem(LAST_TENANT_KEY);
+      lastUser = appStorage.getItem(LAST_USER_KEY);
     } catch {
       /* storage unavailable: the 409 path still protects the other tabs */
     }
     this.rememberTenant(tenantId);
+    this.rememberUser(userId);
     if (last !== null && last !== String(tenantId))
       this.post({ type: 'tenant-switched', tenantId, userId });
+    // Another PERSON signed in in this browser (same organisation or not): every tab still showing the previous
+    // person must reload — their pages, stores and permission-gated controls belong to someone else.
+    else if (userId !== null && lastUser !== null && lastUser !== String(userId))
+      this.post({ type: 'identity-changed', tenantId, userId });
+  }
+
+  private rememberUser(userId: number | null): void {
+    if (userId === null) return;
+    try {
+      appStorage.setItem(LAST_USER_KEY, String(userId));
+    } catch {
+      /* best effort */
+    }
+  }
+
+  /**
+   * The cookie session now belongs to another person than this tab shows (a re-read of `/bff/session`, or another tab's
+   * announcement). Reloads at once: nothing of the previous person — page data, stores, permission-gated controls — may
+   * stay on screen for the next. If the reload is cancelled (an unsaved-changes prompt), the tab still leaves the page
+   * for the landing page, so the previous person's view is gone either way.
+   */
+  identityChanged(onCancelled?: () => void): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.notify.warning(IDENTITY_CHANGED_NOTICE);
+    this.browser.reload();
+    setTimeout(() => {
+      this.leaving = false;
+      onCancelled?.();
+    }, TENANT_RELOAD_CANCELLED_AFTER_MS);
   }
 
   /**
@@ -133,9 +171,14 @@ export class SessionSyncService implements OnDestroy {
     const msg = data as Partial<SessionSyncMessage> | null;
     if (!msg || typeof msg !== 'object') return;
     const current = this.bff.session();
-    if (msg.type === 'tenant-switched') {
-      // Nothing to protect on a signed-out tab, and nothing to do if it already shows that one.
+    if (msg.type === 'tenant-switched' || msg.type === 'identity-changed') {
+      // Nothing to protect on a signed-out tab.
       if (!current || typeof msg.tenantId !== 'number') return;
+      // Another person: whatever the organisation, this tab must not keep the previous person's view.
+      if (typeof msg.userId === 'number' && current.user?.id !== msg.userId) {
+        this.identityChanged();
+        return;
+      }
       if (current.activeTenant?.id === msg.tenantId) return;
       this.tenantChangedElsewhere();
       return;
