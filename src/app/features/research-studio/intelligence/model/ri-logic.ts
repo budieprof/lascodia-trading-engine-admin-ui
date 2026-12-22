@@ -549,6 +549,10 @@ export function linkTarget(kind: string, id: number | string): LinkTarget {
       return { text, route: [INTEL, 'deployment'] };
     case 'registration':
       return { text, route: [INTEL, 'freshness'] };
+    case 'descriptor':
+      return { text, route: [INTEL, 'descriptors', id] };
+    case 'benchmarkrun':
+      return { text, route: [INTEL, 'benchmark', 'runs', id] };
     default:
       return { text, route: null };
   }
@@ -1064,7 +1068,8 @@ export type RiView =
   | 'performance'
   | 'deployment'
   | 'imports'
-  | 'admin';
+  | 'admin'
+  | 'judgment';
 
 /** Which views an activity event concerns (by its kind / subject type). Unknown kinds concern every view (safe). */
 export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>): RiView[] {
@@ -1097,7 +1102,25 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
     case 'director':
       return ['briefing', 'performance', 'findings'];
     case 'import':
-      return ['imports'];
+      return ['imports', 'judgment'];
+    case 'benchmark':
+    case 'descriptor':
+      return ['judgment'];
+    case 'evaluation':
+      // RI-8 sealing changed (a NEUTRAL event: no id, no text). Visibility may have changed anywhere: every view re-reads.
+      return [
+        'briefing',
+        'programmes',
+        'mandates',
+        'agents',
+        'findings',
+        'freshness',
+        'performance',
+        'deployment',
+        'imports',
+        'admin',
+        'judgment',
+      ];
     case 'briefing':
       return ['briefing'];
     case 'freshness':
@@ -1122,6 +1145,7 @@ export function viewsOf(e: Pick<ResearchActivityEvent, 'kind' | 'subjectType'>):
         'deployment',
         'imports',
         'admin',
+        'judgment',
       ];
   }
 }

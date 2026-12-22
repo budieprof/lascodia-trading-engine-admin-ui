@@ -27,7 +27,7 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiTypedConfirmComponent } from '../../components/ri-typed-confirm/ri-typed-confirm.component';
+import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
 import {
   POLICY_FIELDS,
   compactNumber,
@@ -89,7 +89,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
     PanelStateComponent,
     ReasonDialogComponent,
     RiWatchesEditorComponent,
-    RiTypedConfirmComponent,
+    TypedConfirmComponent,
     RiMandateFormComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
@@ -763,7 +763,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                 }
               </ul>
             }
-            <app-ri-typed-confirm word="ISSUE" [(typed)]="issueTyped" />
+            <app-typed-confirm word="ISSUE" [(typed)]="issueTyped" />
             <div class="row">
               <button type="button" class="btn" (click)="issuing.set(false)">Cancel</button>
               <button
@@ -831,7 +831,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
           </li>
         }
       </ul>
-      <app-ri-typed-confirm word="CHANGE POLICY" [(typed)]="policyTyped" />
+      <app-typed-confirm word="CHANGE POLICY" [(typed)]="policyTyped" />
     </app-rs-reason-dialog>
   `,
 })

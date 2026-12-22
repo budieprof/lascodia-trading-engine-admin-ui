@@ -148,7 +148,7 @@ describe('RiFindingDetailPageComponent', () => {
     await p.render();
     const confirm = p.q('rs-reason-confirm') as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
-    typeInto(p.q('ri-typed-confirm'), 'INVALIDATE');
+    typeInto(p.q('typed-confirm'), 'INVALIDATE');
     await p.render();
     expect(confirm.disabled).toBe(false);
     confirm.click();
@@ -169,7 +169,7 @@ describe('RiFindingDetailPageComponent', () => {
     await loaded(['intel.read', 'intel.review']);
     p.q('ri-finding-dispute')!.click();
     await p.render();
-    expect(p.q('ri-typed-confirm')).toBeNull();
+    expect(p.q('typed-confirm')).toBeNull();
     typeInto(p.q('rs-reason'), 'Interval crosses the minimum');
     await p.render();
     (p.q('rs-reason-confirm') as HTMLButtonElement).click();

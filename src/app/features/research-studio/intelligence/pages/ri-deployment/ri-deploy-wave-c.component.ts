@@ -26,7 +26,7 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiTypedConfirmComponent } from '../../components/ri-typed-confirm/ri-typed-confirm.component';
+import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
 import { isVersionConflict, prettyJson, typedMatches, type Tone } from '../../model/ri-logic';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiDeployApiService } from '../../services/ri-deploy-api.service';
@@ -95,7 +95,7 @@ export function confirmationTone(s: string): Tone {
     RouterLink,
     PanelStateComponent,
     ReasonDialogComponent,
-    RiTypedConfirmComponent,
+    TypedConfirmComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
@@ -614,7 +614,7 @@ export function confirmationTone(s: string): Tone {
       (cancelled)="closeDialog()"
     >
       @if (typedWord(); as w) {
-        <app-ri-typed-confirm [word]="w" [(typed)]="typed" />
+        <app-typed-confirm [word]="w" [(typed)]="typed" />
       }
     </app-rs-reason-dialog>
   `,

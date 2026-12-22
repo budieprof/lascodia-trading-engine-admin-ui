@@ -6,6 +6,9 @@ import type { PagedData, ResponseData } from '@core/api/api.types';
 
 import type {
   AskQuestionRequest,
+  CreateQuestionRequest,
+  CreateRegistrationRequest,
+  DeclareExposureRequest,
   ChangeStateRequest,
   DisposeFindingRequest,
   ExposureListQuery,
@@ -56,6 +59,7 @@ import type {
   UpdateMandateRequest,
   UpdatePolicyRequest,
 } from '../types/ri.types';
+import type { ResearchEvalCase } from '../types/ri-judgment.types';
 
 /** Base of every Research Intelligence route (`api/v1/lascodia-trading-engine/research-intelligence`). */
 export const RI_BASE = '/research-intelligence';
@@ -259,6 +263,19 @@ export class RiExposureApiService {
   registration(id: number): Observable<ResponseData<ResearchTrialRegistration>> {
     return this.api.get(`${RI_BASE}/registrations/${id}`, { silent: true });
   }
+
+  /** `POST registrations` (intel.register): a pre-registration; idempotent by `idempotencyKey`. Answers the id. */
+  register(body: CreateRegistrationRequest): Observable<ResponseData<number>> {
+    return this.api.post(`${RI_BASE}/registrations`, body, { silent: true });
+  }
+
+  /**
+   * `POST exposure` (intel.register): an external producer's looks. The message says registered or UNREGISTERED (+ the
+   * reason); the same key with different content is `-11`.
+   */
+  declareExposure(body: DeclareExposureRequest): Observable<ResponseData<number>> {
+    return this.api.post(`${RI_BASE}/exposure`, body, { silent: true });
+  }
 }
 
 /** Research memory, search and the import queue (engine wave A2, `ResearchIntelligenceMemoryController`, feat/ri-a2). */
@@ -275,6 +292,11 @@ export class RiMemoryApiService {
 
   question(id: number): Observable<ResponseData<ResearchQuestion>> {
     return this.api.get(`${RI_BASE}/questions/${id}`, { silent: true });
+  }
+
+  /** `POST questions` (intel.review, optional): a question with its decision rule declared before results. Answers the id. */
+  createQuestion(body: CreateQuestionRequest): Observable<ResponseData<number>> {
+    return this.api.post(`${RI_BASE}/questions`, body, { silent: true });
   }
 
   /** Optional human close (intel.review). Body is `CloseResearchQuestionCommand` ({ id, reason }; the route sets the id). */
@@ -496,6 +518,11 @@ export class RiAgentsApiService {
       `${RI_BASE}/director/forecast-history${riQuery({ investigationId: q.investigationId, phase: q.phase, awaitingEvidence: q.awaitingEvidence, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 50 })}`,
       { silent: true },
     );
+  }
+
+  /** `GET evals/cases`: the agent eval harness catalogue (suite, role, title, number of checks). */
+  evalCases(): Observable<ResponseData<ResearchEvalCase[]>> {
+    return this.api.get(`${RI_BASE}/evals/cases`, { silent: true });
   }
 
   roles(): Observable<ResponseData<ResearchRole[]>> {

@@ -337,7 +337,7 @@ async function confirmWithReason(page: Page, reason: string, typed?: string): Pr
   const dialog = page.getByTestId('rs-reason-dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByTestId('rs-reason').fill(reason);
-  if (typed) await dialog.getByTestId('ri-typed-confirm').fill(typed);
+  if (typed) await dialog.getByTestId('typed-confirm').fill(typed);
   await dialog.getByTestId('rs-reason-confirm').click();
 }
 
@@ -443,7 +443,7 @@ test('mandate: budgets spent vs remaining; revoking needs a reason and the typed
   const dialog = page.getByTestId('rs-reason-dialog');
   await dialog.getByTestId('rs-reason').fill('The question was answered elsewhere');
   await expect(dialog.getByTestId('rs-reason-confirm')).toBeDisabled();
-  await dialog.getByTestId('ri-typed-confirm').fill('REVOKE');
+  await dialog.getByTestId('typed-confirm').fill('REVOKE');
   await dialog.getByTestId('rs-reason-confirm').click();
   await expect.poll(() => sent(engine, 'POST', '/mandates/12/revoke').length).toBe(1);
   expect(sent(engine, 'POST', '/mandates/12/revoke')[0].body).toMatchObject({
@@ -611,7 +611,7 @@ test('research performance; autonomous deployment: caps, confirmations, handoffs
   const dialog = page.getByTestId('rs-reason-dialog');
   await dialog.getByTestId('rs-reason').fill('Diverging from its prediction');
   await expect(dialog.getByTestId('rs-reason-confirm')).toBeDisabled();
-  await dialog.getByTestId('ri-typed-confirm').fill('HALT');
+  await dialog.getByTestId('typed-confirm').fill('HALT');
   await dialog.getByTestId('rs-reason-confirm').click();
   await expect.poll(() => sent(engine, 'POST', '/handoffs/7/halt').length).toBe(1);
   expect(sent(engine, 'POST', '/handoffs/7/halt')[0].body).toEqual({

@@ -91,7 +91,7 @@ describe('RiMandateDetailPageComponent', () => {
     expect(h.q('ri-mandate-problems')!.textContent).toContain(
       'Narrowing cannot raise the trial budget',
     );
-    typeInto(h.q('ri-typed-confirm'), 'NARROW');
+    typeInto(h.q('typed-confirm'), 'NARROW');
     await h.render();
     expect((h.q('ri-mandate-edit-send') as HTMLButtonElement).disabled).toBe(true);
     typeInto(h.q('ri-mandate-form-trials'), '20');
@@ -127,7 +127,7 @@ describe('RiMandateDetailPageComponent', () => {
     await h.render();
     h.q('ri-mandate-extend-open')!.click();
     await h.render();
-    typeInto(h.q('ri-typed-confirm'), 'EXTEND');
+    typeInto(h.q('typed-confirm'), 'EXTEND');
     await h.render();
     h.q('ri-mandate-edit-send')!.click();
     await h.render();
@@ -152,7 +152,7 @@ describe('RiMandateDetailPageComponent', () => {
     await h.render();
     const confirm = h.q('rs-reason-confirm') as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
-    typeInto(h.q('ri-typed-confirm'), 'REVOKE');
+    typeInto(h.q('typed-confirm'), 'REVOKE');
     await h.render();
     expect(confirm.disabled).toBe(false);
     confirm.click();

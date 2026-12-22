@@ -27,7 +27,7 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiTypedConfirmComponent } from '../../components/ri-typed-confirm/ri-typed-confirm.component';
+import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
 import { isVersionConflict, levelLabel, typedMatches } from '../../model/ri-logic';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiGovernanceApiService, RiMemoryApiService } from '../../services/ri-api.service';
@@ -55,7 +55,7 @@ type Pending =
     RefreshButtonComponent,
     PanelStateComponent,
     ReasonDialogComponent,
-    RiTypedConfirmComponent,
+    TypedConfirmComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
@@ -330,7 +330,7 @@ type Pending =
       (cancelled)="closeDialog()"
     >
       @if (needsTyped()) {
-        <app-ri-typed-confirm [word]="typedWord" [(typed)]="typed" />
+        <app-typed-confirm [word]="typedWord" [(typed)]="typed" />
       }
     </app-rs-reason-dialog>
   `,

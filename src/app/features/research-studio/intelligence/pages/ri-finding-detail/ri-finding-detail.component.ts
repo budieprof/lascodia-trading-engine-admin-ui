@@ -26,7 +26,7 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiTypedConfirmComponent } from '../../components/ri-typed-confirm/ri-typed-confirm.component';
+import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
 import { evidenceLabel, evidenceTone, prettyJson, typedMatches } from '../../model/ri-logic';
 import { linkGraph, relationGroups } from '../../model/ri-memory';
 import { RiActivityService } from '../../services/ri-activity.service';
@@ -102,7 +102,7 @@ const DISPOSE_TEXT: Record<DisposeAction, { title: string; message: string; conf
     RefreshButtonComponent,
     PanelStateComponent,
     ReasonDialogComponent,
-    RiTypedConfirmComponent,
+    TypedConfirmComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   styles: [
@@ -754,7 +754,7 @@ const DISPOSE_TEXT: Record<DisposeAction, { title: string; message: string; conf
       (cancelled)="closeDialog()"
     >
       @if (needsTyped()) {
-        <app-ri-typed-confirm word="INVALIDATE" [(typed)]="typed" />
+        <app-typed-confirm word="INVALIDATE" [(typed)]="typed" />
       }
     </app-rs-reason-dialog>
   `,

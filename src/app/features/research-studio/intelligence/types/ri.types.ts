@@ -825,6 +825,8 @@ export interface ResearchQuestion {
   findingCount: number;
   decisions: ResearchDecisionRecord[];
   planLifecycle: ResearchPlanLifecycle[];
+  /** RI-8: sealed for evaluation — sent only to a person holding intel.admin (marked), absent/false otherwise. */
+  sealedForEvaluation?: boolean;
 }
 
 /** `ResearchQuestionSummaryDto` (record). */
@@ -837,6 +839,8 @@ export interface ResearchQuestionSummary {
   createdAtUtc: UtcString;
   findingCount: number;
   identityKeys: string;
+  /** RI-8: sealed for evaluation — sent only to a person holding intel.admin (marked), absent/false otherwise. */
+  sealedForEvaluation?: boolean;
 }
 
 /** `ResearchFindingNumberDto` (record): a number and where it is read from. Suppressed = unverified, never evidence. */
@@ -902,6 +906,8 @@ export interface ResearchFinding {
   numbers: ResearchFindingNumber[];
   flags: ResearchDependencyFlag[];
   versions: ResearchFindingVersion[];
+  /** RI-8: sealed for evaluation — sent only to a person holding intel.admin (marked), absent/false otherwise. */
+  sealedForEvaluation?: boolean;
 }
 
 /** `ResearchFindingSummaryDto` (record). */
@@ -916,6 +922,8 @@ export interface ResearchFindingSummary {
   verifiedNumbers: number;
   suppressedNumbers: number;
   createdAtUtc: UtcString;
+  /** RI-8: sealed for evaluation — sent only to a person holding intel.admin (marked), absent/false otherwise. */
+  sealedForEvaluation?: boolean;
 }
 
 /** `GET findings/list` (`[FromQuery] GetResearchFindingsQuery`). */
@@ -987,6 +995,8 @@ export interface ResearchSearchHit {
   rank: number;
   matchedKeys: string[];
   via: string | null;
+  /** RI-8: a sealed record (only ever sent to intel.admin). */
+  sealed?: boolean;
 }
 
 /** `ResearchSearchResultDto` (record) — `GET search?q&take`. */
@@ -1023,6 +1033,8 @@ export interface ResearchImportCandidate {
   reviewNote: string | null;
   createdAtUtc: UtcString;
   updatedAtUtc: UtcString;
+  /** RI-8: sealed for evaluation — sent only to a person holding intel.admin (marked), absent/false otherwise. */
+  sealedForEvaluation?: boolean;
 }
 
 /** `ExtractedStage`. */
@@ -1330,6 +1342,63 @@ export interface ResearchProgrammeDefinition {
 }
 
 /** `POST investigations/ask` body (intel.review): an optional human question; answers the trigger it raised. */
+/** `CreateResearchQuestionCommand` (`POST questions`, intel.review). The engine marks the rule declared before results. */
+export interface CreateQuestionRequest {
+  title: string;
+  decision: string;
+  decisionOwner?: string | null;
+  competingExplanations?: string[] | null;
+  stopRule?: string | null;
+  decisionRule?: {
+    criteria: {
+      label: string;
+      op: string;
+      threshold: number;
+      lowLabel?: string | null;
+      highLabel?: string | null;
+    }[];
+    combine: 'all' | 'any';
+  } | null;
+  priority: number;
+  identityKeys?: string[] | null;
+}
+
+/** Decision-rule operators the engine accepts (`CreateResearchQuestionCommandValidator`). */
+export const DECISION_RULE_OPS = ['>=', '>', '<=', '<', '==', 'intervalAbove', 'intervalBelow'] as const;
+
+/** `CreateResearchTrialRegistrationCommand` (`POST registrations`, intel.register). Purpose Development | Confirmation. */
+export interface CreateRegistrationRequest {
+  hypothesis: string;
+  family: string;
+  symbol: string;
+  timeframe: string;
+  fromUtc: UtcString;
+  toUtc: UtcString;
+  purpose: 'Development' | 'Confirmation';
+  design?: Record<string, unknown> | null;
+  plannedTrials: number;
+  expiresAtUtc?: UtcString | null;
+  externalRef?: string | null;
+  idempotencyKey?: string | null;
+}
+
+/** `DeclareResearchExposureCommand` (`POST exposure`, intel.register): an external producer's looks at a window. */
+export interface DeclareExposureRequest {
+  producerKey: string;
+  symbol: string;
+  timeframe: string;
+  fromUtc: UtcString;
+  toUtc: UtcString;
+  family: string;
+  trialCount: number;
+  outcomesVisible: boolean;
+  purpose: ExposurePurpose;
+  registrationId?: number | null;
+  linkedRunKind?: 'backtest' | 'walk-forward' | 'optimization' | 'studio-run' | null;
+  linkedRunId?: number | null;
+  notes?: string | null;
+}
+
 export interface AskQuestionRequest {
   question: string;
   context?: string | null;

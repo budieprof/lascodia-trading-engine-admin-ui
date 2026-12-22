@@ -126,7 +126,7 @@ describe('RiProgrammesPageComponent', () => {
     h.q('ri-programmes-policy-review')!.click();
     await h.render();
     typeInto(h.q('rs-reason'), 'Briefing for the New York desk');
-    typeInto(h.q('ri-typed-confirm'), 'CHANGE POLICY');
+    typeInto(h.q('typed-confirm'), 'CHANGE POLICY');
     await h.render();
     (h.q('rs-reason-confirm') as HTMLButtonElement).click();
     await h.render();
@@ -162,7 +162,7 @@ describe('RiProgrammesPageComponent', () => {
     await h.render();
     const confirm = h.q('rs-reason-confirm') as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
-    typeInto(h.q('ri-typed-confirm'), 'CHANGE POLICY');
+    typeInto(h.q('typed-confirm'), 'CHANGE POLICY');
     await h.render();
     expect(confirm.disabled).toBe(false);
     confirm.click();
@@ -191,7 +191,7 @@ describe('RiProgrammesPageComponent', () => {
     h.q('ri-programmes-policy-review')!.click();
     await h.render();
     typeInto(h.q('rs-reason'), 'Shorter runs please');
-    typeInto(h.q('ri-typed-confirm'), 'CHANGE POLICY');
+    typeInto(h.q('typed-confirm'), 'CHANGE POLICY');
     await h.render();
     (h.q('rs-reason-confirm') as HTMLButtonElement).click();
     await h.render();
@@ -218,7 +218,7 @@ describe('RiProgrammesPageComponent', () => {
       'above the policy ceiling 200',
     );
     typeInto(h.q('ri-programmes-issue-form-trials'), '30');
-    typeInto(h.q('ri-typed-confirm'), 'ISSUE');
+    typeInto(h.q('typed-confirm'), 'ISSUE');
     await h.render();
     expect(h.q('ri-programmes-issue-problems')).toBeNull();
     const send = h.q('ri-programmes-issue-send') as HTMLButtonElement;

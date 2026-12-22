@@ -28,7 +28,7 @@ import {
   type PanelState,
 } from '../../../model/panel-state';
 import { RiBudgetComponent } from '../../components/ri-budget/ri-budget.component';
-import { RiTypedConfirmComponent } from '../../components/ri-typed-confirm/ri-typed-confirm.component';
+import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
 import {
   isVersionConflict,
   levelLabel,
@@ -81,7 +81,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
     ReasonDialogComponent,
     RiBudgetComponent,
     RiWatchesEditorComponent,
-    RiTypedConfirmComponent,
+    TypedConfirmComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
@@ -486,7 +486,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
       (cancelled)="close()"
     >
       @if (pending() === 'revoke') {
-        <app-ri-typed-confirm word="REVOKE" [(typed)]="typed" />
+        <app-typed-confirm word="REVOKE" [(typed)]="typed" />
       }
     </app-rs-reason-dialog>
   `,

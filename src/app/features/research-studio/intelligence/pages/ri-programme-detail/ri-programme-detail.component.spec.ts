@@ -117,7 +117,7 @@ describe('RiProgrammeDetailPageComponent', () => {
     typeInto(h.q('rs-reason'), 'Question answered');
     await h.render();
     expect((h.q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);
-    typeInto(h.q('ri-typed-confirm'), 'REVOKE');
+    typeInto(h.q('typed-confirm'), 'REVOKE');
     await h.render();
     (h.q('rs-reason-confirm') as HTMLButtonElement).click();
     await h.render();

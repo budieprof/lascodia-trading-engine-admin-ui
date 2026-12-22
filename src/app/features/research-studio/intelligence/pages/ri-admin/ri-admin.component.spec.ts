@@ -90,7 +90,7 @@ describe('RiAdminPageComponent (kill switches and tools)', () => {
     await render();
     const confirm = q('rs-reason-confirm') as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
-    typeInto(q('ri-typed-confirm'), 'PAUSE');
+    typeInto(q('typed-confirm'), 'PAUSE');
     await render();
     expect(confirm.disabled).toBe(false);
     confirm.click();

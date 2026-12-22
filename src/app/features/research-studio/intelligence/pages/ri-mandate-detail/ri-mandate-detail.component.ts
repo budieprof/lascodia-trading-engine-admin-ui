@@ -29,7 +29,7 @@ import {
 } from '../../../model/panel-state';
 import { RiBudgetComponent } from '../../components/ri-budget/ri-budget.component';
 import { RiTranscriptComponent } from '../../components/ri-transcript/ri-transcript.component';
-import { RiTypedConfirmComponent } from '../../components/ri-typed-confirm/ri-typed-confirm.component';
+import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
 import {
   actionCost,
   decisionLabel,
@@ -87,7 +87,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
     ReasonDialogComponent,
     RiBudgetComponent,
     RiTranscriptComponent,
-    RiTypedConfirmComponent,
+    TypedConfirmComponent,
     RiMandateFormComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
@@ -283,7 +283,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                 }
               </ul>
             }
-            <app-ri-typed-confirm [word]="editWord()" [(typed)]="editTyped" />
+            <app-typed-confirm [word]="editWord()" [(typed)]="editTyped" />
             <div class="row">
               <button type="button" class="btn" (click)="editing.set(null)">Cancel</button>
               <button
@@ -425,7 +425,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
       (cancelled)="closeLifecycle()"
     >
       @if (pending() === 'revoke') {
-        <app-ri-typed-confirm word="REVOKE" [(typed)]="revokeTyped" />
+        <app-typed-confirm word="REVOKE" [(typed)]="revokeTyped" />
       }
     </app-rs-reason-dialog>
   `,

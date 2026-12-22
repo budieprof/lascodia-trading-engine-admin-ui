@@ -153,7 +153,7 @@ describe('RiDeployWaveCComponent (engine wave C)', () => {
     const confirm = q('rs-reason-confirm') as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     typeInto(q('rs-reason'), 'Diverging from the prediction');
-    typeInto(q('ri-typed-confirm'), 'HALT');
+    typeInto(q('typed-confirm'), 'HALT');
     await render();
     expect(confirm.disabled).toBe(false);
     confirm.click();
@@ -174,10 +174,10 @@ describe('RiDeployWaveCComponent (engine wave C)', () => {
     q('ri-deploy-halt-all')!.click();
     await render();
     typeInto(q('rs-reason'), 'Incident drill in progress');
-    typeInto(q('ri-typed-confirm'), 'HALT');
+    typeInto(q('typed-confirm'), 'HALT');
     await render();
     expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);
-    typeInto(q('ri-typed-confirm'), 'HALT ALL');
+    typeInto(q('typed-confirm'), 'HALT ALL');
     await render();
     (q('rs-reason-confirm') as HTMLButtonElement).click();
     http

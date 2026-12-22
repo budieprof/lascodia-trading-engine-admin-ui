@@ -28,6 +28,7 @@ const ALL_VIEWS: RiView[] = [
   'deployment',
   'imports',
   'admin',
+  'judgment',
 ];
 
 /** One refresh request: the views it concerns and why (`push` = a realtime event, `poll` = the safety poll, …). */
