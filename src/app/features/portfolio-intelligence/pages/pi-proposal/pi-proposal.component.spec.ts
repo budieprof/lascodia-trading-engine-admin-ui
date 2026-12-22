@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
 import { PiProposalPageComponent } from './pi-proposal.component';
-import { PI_URL, ok } from '../../testing/pi-fixtures';
+import { PI_URL, ok, refused } from '../../testing/pi-fixtures';
 import { piProposal } from '../../testing/pi-investigate-fixtures';
 import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
 
@@ -34,5 +34,21 @@ describe('PiProposalPageComponent', () => {
     await s.render();
     expect(s.q('pi-prop-critique')!.textContent).toContain('Not reviewed yet');
     expect(s.q('pi-prop-not-applied')!.textContent).toContain('Awaiting the Critic');
+  });
+
+  it('I3 F-4: a proposal of hidden research is withheld whole (-14 reads hidden-or-missing); a null commission link likewise', async () => {
+    s = setupPi(PiProposalPageComponent, { params: { id: '603' } });
+    s.http.expectOne(`${PI_URL}/proposals/603`).flush(refused('Proposal not found', '-14'));
+    await s.render();
+    expect(s.q('rs-panel-notFound')!.textContent).toContain(
+      'This proposal is hidden from you or does not exist.',
+    );
+    teardown(s);
+    s = setupPi(PiProposalPageComponent, { params: { id: '601' } });
+    s.http.expectOne(`${PI_URL}/proposals/601`).flush(ok(piProposal({ commissionId: null })));
+    await s.render();
+    expect(s.q('pi-prop-commission-hidden')!.textContent).toContain(
+      'hidden from you or does not exist',
+    );
   });
 });

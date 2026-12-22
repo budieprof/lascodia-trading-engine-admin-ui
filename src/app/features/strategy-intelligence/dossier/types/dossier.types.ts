@@ -96,7 +96,7 @@ export interface StrategyAdmission {
   evidence: unknown;
   gates: unknown;
   funding: unknown;
-  /** `BehaviourEnvelope` (camelCase; `basis` may be the enum NUMBER — see the logic). */
+  /** `BehaviourEnvelope` (camelCase; enums arrive as NAMES — engine CG-X7). */
   envelope: unknown;
   /** `string[]` (detail only). */
   reopenConditions: unknown;
@@ -252,6 +252,10 @@ export interface RetirementQuery {
 }
 export interface RehabilitationQuery {
   retiredStrategyId?: number | null;
+  /** The retirement review the rehabilitation answers (`retirementRecordId`; engine CG-X8). */
+  retirementId?: number | null;
+  /** The NEW paused draft the rehabilitation created. */
+  candidateStrategyId?: number | null;
   state?: string | null;
   asOf?: string | null;
   currentPage?: number;

@@ -23,6 +23,7 @@ import {
   hypotheticalOf,
   isExecutionKind,
   barSourceText,
+  routeAbsence,
   barsOf,
   materialityRows,
   rateRows,
@@ -212,6 +213,22 @@ describe('divergence', () => {
     expect(bare.thresholds).toBeNull();
     // the top-level field wins; the evidence copy is the fallback
     expect(evidenceOf(eiDivergence({ chainOrderIds: null })).chainOrderIds).toEqual([9001, 9003]);
+  });
+});
+
+describe('withheld routes (engine F-4)', () => {
+  it('a routable class without a route is hidden or missing; other classes were never routed; a route shows nothing', () => {
+    expect(routeAbsence({ classification: 'EconomicChange', routeId: null })!.kind).toBe('hidden');
+    expect(routeAbsence({ classification: 'FeedDefect', routeId: null })!.text).toContain(
+      'hidden from you or does not exist',
+    );
+    expect(routeAbsence({ classification: 'WithinAssumption', routeId: null })!.kind).toBe(
+      'notRouted',
+    );
+    expect(routeAbsence({ classification: 'InsufficientEvidence', routeId: null })!.kind).toBe(
+      'notRouted',
+    );
+    expect(routeAbsence({ classification: 'EconomicChange', routeId: 11 })).toBeNull();
   });
 });
 

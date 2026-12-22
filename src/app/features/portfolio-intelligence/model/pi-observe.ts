@@ -147,6 +147,12 @@ export interface HypotheticalPath {
   turnover: number | null;
   taken: number | null;
   refused: number | null;
+  /**
+   * The path's taken fills that exist in the record at this size (Recorded) and those only this replay produces (Hypothetical) —
+   * the engine's counts (`pi-fill-origin/1`); null on a follow-up computed before they were stored ("not recorded", never derived).
+   */
+  recordedFillCount: number | null;
+  hypotheticalFillCount: number | null;
   /** Against the previous policy's path (both hypothetical, from the same frozen start). */
   netEffect: number | null;
   mechanism: string | null;
@@ -176,6 +182,8 @@ export function hypotheticalPaths(
       turnover: num(p['turnover']),
       taken: num(p['taken']),
       refused: num(p['refused']),
+      recordedFillCount: num(p['recordedFillCount']),
+      hypotheticalFillCount: num(p['hypotheticalFillCount']),
       netEffect: d ? num(d['netEffect']) : null,
       mechanism: d ? str(d['mechanism']) : null,
       firstDivergence: first,

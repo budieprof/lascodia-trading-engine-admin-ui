@@ -119,7 +119,7 @@ describe('RiStrategyProvenanceComponent', () => {
     flushEntries();
   });
 
-  it('-14 says research did not create it (neutral); a refusal is an error; nothing is pending', async () => {
+  it('-14 says research did not create it OR its research is hidden (I3 F-4, the same answer); a refusal is an error', async () => {
     setup(['intel.read']);
     http
       .expectOne(HANDOFF)
@@ -127,6 +127,7 @@ describe('RiStrategyProvenanceComponent', () => {
     await settle();
     fixture.detectChanges();
     expect(q('ri-provenance-none')!.textContent).toContain('No Research Intelligence handoff');
+    expect(q('ri-provenance-none')!.textContent).toContain('hidden from you');
     expect(q('ri-provenance-error')).toBeNull();
     expect(q('ri-pending')).toBeNull();
     flushEntries();

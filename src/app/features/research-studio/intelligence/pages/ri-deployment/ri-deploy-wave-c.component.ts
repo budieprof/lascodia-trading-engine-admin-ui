@@ -27,7 +27,14 @@ import {
   type PanelState,
 } from '../../../model/panel-state';
 import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
-import { isVersionConflict, prettyJson, typedMatches, type Tone } from '../../model/ri-logic';
+import {
+  hiddenOrMissing,
+  hiddenText,
+  isVersionConflict,
+  prettyJson,
+  typedMatches,
+  type Tone,
+} from '../../model/ri-logic';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiDeployApiService } from '../../services/ri-deploy-api.service';
 import {
@@ -781,9 +788,14 @@ export class RiDeployWaveCComponent implements OnInit {
     this.openConf.set(c.id);
     this.confDetail.set(LOADING);
     this.api.confirmation(c.id).subscribe({
-      next: (r) => this.confDetail.set(envelopeState(r, 'The confirmation could not be read.')),
+      next: (r) =>
+        this.confDetail.set(
+          hiddenOrMissing(envelopeState(r, 'The confirmation could not be read.'), 'confirmation'),
+        ),
       error: (e: unknown) =>
-        this.confDetail.set(failureState(e, 'The confirmation could not be read.')),
+        this.confDetail.set(
+          hiddenOrMissing(failureState(e, 'The confirmation could not be read.'), 'confirmation'),
+        ),
     });
   }
 
@@ -832,6 +844,12 @@ export class RiDeployWaveCComponent implements OnInit {
             tone: 'warn',
             text: r.message ?? 'Sent for a second approver; nothing changed yet.',
           });
+          return;
+        }
+        if (!r.status && r.responseCode === '-14') {
+          // I3 F-4: the handoff is hidden from this person now (or gone) — the same answer; the lists are re-read.
+          this.dialogError.set(hiddenText('handoff'));
+          this.loadAll(true);
           return;
         }
         if (!r.status) {

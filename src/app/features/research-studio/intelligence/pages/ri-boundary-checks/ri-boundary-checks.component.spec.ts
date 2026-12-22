@@ -44,6 +44,21 @@ describe('RiBoundaryChecksPageComponent (RI-12 list)', () => {
     await p.render();
   });
 
+  it('filters by question and investigation on the engine (deep links too)', async () => {
+    p = await routedPage(
+      RiBoundaryChecksPageComponent,
+      'boundary-checks',
+      '/ri/boundary-checks?investigationId=21&questionId=41',
+      ['intel.read'],
+    );
+    const req = p.http.expectOne(LIST);
+    expect(req.request.urlWithParams).toContain('investigationId=21');
+    expect(req.request.urlWithParams).toContain('questionId=41');
+    req.flush(ok(paged([riBoundaryStopped()])));
+    await p.render();
+    expect((p.q('ri-bc-question') as HTMLInputElement).value).toBe('41');
+  });
+
   it('a malformed id is refused without a call; the engine -11 is shown', async () => {
     p = await routedPage(RiBoundaryChecksPageComponent, 'boundary-checks', '/ri/boundary-checks', [
       'intel.read',

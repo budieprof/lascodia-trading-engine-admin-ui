@@ -20,7 +20,7 @@ import {
 import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
 
 import { SdAdmissionViewComponent } from '../../components/sd-admission-view/sd-admission-view.component';
-import { DOSSIER_AREA, entriesOf } from '../../model/dossier-logic';
+import { DOSSIER_AREA, entriesOf, withHidden } from '../../model/dossier-logic';
 import { DossierApiService } from '../../services/dossier-api.service';
 import type { StrategyAdmission } from '../../types/dossier.types';
 
@@ -92,11 +92,21 @@ export class SdAdmissionPageComponent implements OnInit {
     this.api.admission(id).subscribe({
       next: (r) => {
         this.loading.set(false);
-        this.state.set(envelopeState(r, 'The admission record could not be read.'));
+        this.state.set(
+          withHidden(
+            envelopeState(r, 'The admission record could not be read.'),
+            'admission record',
+          ),
+        );
       },
       error: (e) => {
         this.loading.set(false);
-        this.state.set(failureState(e, 'The admission record could not be read.'));
+        this.state.set(
+          withHidden(
+            failureState(e, 'The admission record could not be read.'),
+            'admission record',
+          ),
+        );
       },
     });
   }

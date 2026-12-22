@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { SOURCE_REFUSAL, piAccountAuthority, piApplication } from '../testing/pi-observe-fixtures';
+import {
+  APPLY_REFUSAL,
+  piAccountAuthority,
+  piApplication,
+  piCeiling,
+  piProposalRefusal,
+} from '../testing/pi-observe-fixtures';
 import {
   applicationRefusal,
+  barText,
+  barsOf,
+  ceilingSourceText,
+  numericBar,
+  proposalRefusalCause,
   canRevoke,
   ceilingProblems,
   claimText,
@@ -89,13 +100,38 @@ describe('PI-6 Govern model', () => {
     expect(eligibilityView({ eligible: false, rules: [] }).eligible).toBe(false);
   });
 
-  it('P3 progress against the bars the criteria state (60 days, 20 episodes), with plan defaults as the fallback', () => {
+  it('P3 progress from the ENGINE numbers (current vs required); no numbers = not reported, never parsed from the text', () => {
     const p = p3Progress(piAccountAuthority().current);
     expect(p.days).toEqual({ value: 42, bar: 60, met: false, share: 0.7 });
     expect(p.episodes).toMatchObject({ value: 21, bar: 20, met: true, share: 1 });
+    // text only (a PI-5 P2 criterion, or an older engine): nothing is read from "≥ 60"
     expect(
-      p3Progress({ shadowTradingDays: 10, independentEpisodes: 2, criteria: [] }).days.bar,
-    ).toBe(60);
+      p3Progress({
+        criteria: [
+          { key: 'p3.shadowDays', statement: 's', measured: '10', bar: '≥ 60', met: false },
+        ],
+      }).days,
+    ).toBeNull();
+  });
+
+  it('numeric bars: single, compound (parts) and their words', () => {
+    const c = piAccountAuthority().current.criteria;
+    const beats = c.find((x) => x.key === 'p3.beatsIncumbent')!;
+    expect(numericBar(beats)).toMatchObject({
+      current: 140,
+      required: 0,
+      comparator: '>',
+      unit: 'accountCurrency',
+    });
+    expect(barText(numericBar(beats)!)).toBe('140 > 0 account currency');
+    const dd = c.find((x) => x.key === 'p3.drawdown')!;
+    expect(numericBar(dd)).toBeNull(); // compound: no single bar
+    expect(barsOf(dd).map((b) => b.name)).toEqual([
+      'drawdownDepthChange',
+      'drawdownDurationChange',
+    ]);
+    expect(barText(barsOf(dd)[0])).toBe('-0.2 ≤ 0 percentage points');
+    expect(barsOf({ key: 'x', statement: '', measured: '', bar: '', met: true })).toEqual([]);
   });
 
   it('scorecard comparisons, other criteria and the demotion reasons that fired', () => {
@@ -108,13 +144,20 @@ describe('PI-6 Govern model', () => {
       'p3.prerequisite',
       'p3.ceiling.organisation',
     ]);
+    // on demotion rows `met` means TRIGGERED
     expect(demotionReasons(c.demotion).map((x) => x.key)).toEqual(['demote.outOfBounds']);
   });
 
-  it('the ceiling can only tighten; revoke only an Apply that is Proposed or Applied', () => {
-    expect(ceilingProblems('P2', 'P3', 'r', 'TIGHTEN')).toEqual([
-      'The ceiling can only tighten: pick a level below P2.',
+  it('the ceiling can only tighten, against the ceiling IN FORCE; revoke only an Apply that is Proposed or Applied', () => {
+    expect(ceilingProblems(piCeiling().ceiling.inForce, 'P3', 'r', 'TIGHTEN')).toEqual([
+      'The ceiling can only tighten: pick a level below P2 (the ceiling in force).',
     ]);
+    // without the ceiling in force nothing is offered (never approximated)
+    expect(ceilingProblems(null, 'P1', 'r', 'TIGHTEN')).toEqual([
+      'The ceiling in force could not be read: nothing can be tightened until it is.',
+    ]);
+    expect(ceilingSourceText('notOptedIn')).toBe('not opted in to P3');
+    expect(ceilingSourceText('somethingNew')).toBe('somethingNew');
     expect(ceilingProblems('P2', 'P2', 'r', 'TIGHTEN')).toHaveLength(1);
     expect(ceilingProblems('P2', 'P1', 'r', 'TIGHTEN')).toEqual([]);
     expect(ceilingProblems('P2', 'P1', '', 'x')).toEqual([
@@ -127,25 +170,26 @@ describe('PI-6 Govern model', () => {
     expect(claimText(0.8667, 1)).toBe('0.8667 of 1.0000 (86.7 %)');
   });
 
-  it('the source-comparison refusal is recognised and shown in the engine’s words', () => {
-    expect(refusalOf(SOURCE_REFUSAL)).toEqual({ text: SOURCE_REFUSAL, sourceComparison: true });
-    expect(
-      refusalOf(
-        'the source comparison is Deferred, not Completed: a deferred comparison is a recorded Defer decision, never an application',
-      )!.sourceComparison,
-    ).toBe(true);
-    expect(refusalOf('capacity exceeded')).toEqual({
-      text: 'capacity exceeded',
-      sourceComparison: false,
-    });
+  it('refusals are shown in the engine’s words; nothing is inferred from the text', () => {
+    expect(refusalOf(APPLY_REFUSAL)).toEqual({ text: APPLY_REFUSAL });
+    expect(refusalOf('capacity exceeded')).toEqual({ text: 'capacity exceeded' });
     expect(refusalOf('  ')).toBeNull();
     expect(
       applicationRefusal({
         status: 'Refused',
         failureKind: 'NotEligible',
-        statusReason: SOURCE_REFUSAL,
-      })!.sourceComparison,
-    ).toBe(true);
+        statusReason: APPLY_REFUSAL,
+      })!.text,
+    ).toBe(APPLY_REFUSAL);
+    // a propose-time refusal names its cause from the recorded fields
+    expect(proposalRefusalCause(piProposalRefusal())).toBe(
+      'verdict InsufficientEvidence (not ShadowCandidate)',
+    );
+    expect(
+      proposalRefusalCause(
+        piProposalRefusal({ comparisonStatus: 'Deferred', proposalVerdict: null }),
+      ),
+    ).toBe('comparison Deferred (not Completed)');
     expect(
       applicationRefusal({ status: 'Applied', failureKind: 'None', statusReason: 'applied' }),
     ).toBeNull();

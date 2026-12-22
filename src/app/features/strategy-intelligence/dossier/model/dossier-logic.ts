@@ -4,13 +4,13 @@
  * route the engine serves — pauses, resumes, retires or reactivates a strategy. A rehabilitation is a NEW paused draft.
  */
 import {
-  ENVELOPE_BASES,
   PREMISE_CHANGES,
   type ProposeRehabilitationRequest,
   type StrategyAdmission,
   type StrategyRehabilitation,
   type StrategyRetirement,
 } from '../types/dossier.types';
+import type { PanelState } from '@features/research-studio/model/panel-state';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'muted';
 
@@ -219,19 +219,17 @@ export interface EnvelopeView {
 }
 
 /**
- * The admission's behaviour envelope. The stored document is serialised without an enum converter, so `basis` may arrive
- * as the enum NUMBER (0 None, 1 RegisteredPrediction, 2 EvidenceBacktest) — mapped back to its name; the record's own
- * `envelopeBasis` (a name) wins when given. Without a usable envelope a review can only say "insufficient evidence".
+ * The admission's behaviour envelope. Enums always arrive as NAMES (engine CG-X7, feat/ri 16180fd31: older rows are
+ * rewritten on read), so `basis` is shown as given; the record's own `envelopeBasis` wins when given. Without a usable
+ * envelope a review can only say "insufficient evidence".
  */
 export function envelopeOf(
   a: Pick<StrategyAdmission, 'envelope' | 'envelopeBasis'>,
 ): EnvelopeView | null {
   const e = a.envelope;
   if (!isObj(e)) return null;
-  const raw = e['basis'];
   const basis =
-    a.envelopeBasis ||
-    (typeof raw === 'number' ? (ENVELOPE_BASES[raw] ?? String(raw)) : String(raw ?? 'None'));
+    a.envelopeBasis || (typeof e['basis'] === 'string' ? (e['basis'] as string) : 'None');
   const mu = num(e['expectedNetRPerTrade']);
   const sd = num(e['perTradeSdR']);
   const lo = num(e['registeredLow']);
@@ -430,4 +428,32 @@ export function canProposeFrom(r: Pick<StrategyRetirement, 'state' | 'situation'
     r.situation !== 'InsufficientEvidence' &&
     r.situation !== 'WithinRegisteredRange'
   );
+}
+
+/** What a `-14` means since the visibility fix (CG-X6): a record of hidden research is withheld WHOLE, exactly like a missing one. */
+export const HIDDEN_OR_MISSING = 'Hidden from you or does not exist.';
+
+/** A not-found panel's message, worded for withheld records (`-14` is never "another organisation" only). */
+export function hiddenMessage(what: string): string {
+  return `This ${what} is hidden from you or does not exist.`;
+}
+
+/** The rehabilitation list filters: every id is a positive whole number or empty. */
+export function rehabilitationFilterProblem(f: {
+  strategy: string;
+  retirement: string;
+  candidate: string;
+}): string | null {
+  for (const [v, label] of [
+    [f.strategy, 'retired strategy id'],
+    [f.retirement, 'retirement review id'],
+    [f.candidate, 'candidate strategy id'],
+  ] as const)
+    if (v.trim() && !/^[1-9]\d*$/.test(v.trim())) return `The ${label} is a positive whole number.`;
+  return null;
+}
+
+/** A detail panel state: `-14` / 404 (notFound) reads "hidden from you or does not exist" (withheld whole, CG-X6). */
+export function withHidden<T>(s: PanelState<T>, what: string): PanelState<T> {
+  return s.status === 'notFound' ? { ...s, message: hiddenMessage(what) } : s;
 }

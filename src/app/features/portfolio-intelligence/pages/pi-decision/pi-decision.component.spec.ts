@@ -3,8 +3,13 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
 import { PiDecisionPageComponent } from './pi-decision.component';
-import { PI_URL, ok, refused, typeInto } from '../../testing/pi-fixtures';
-import { piDecision, piFollowUp, piScore } from '../../testing/pi-observe-fixtures';
+import { PI_URL, ok, refused, typeInto, paged } from '../../testing/pi-fixtures';
+import {
+  piDecision,
+  piFollowUp,
+  piProposalRefusal,
+  piScore,
+} from '../../testing/pi-observe-fixtures';
 import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
 
 const D = `${PI_URL}/decisions/41`;
@@ -14,6 +19,9 @@ describe('PiDecisionPageComponent (PI-5 decision memory, shadow, score)', () => 
   beforeAll(async () => resolveJitResources());
   let s: PiSetup<PiDecisionPageComponent> | null = null;
   afterEach(() => {
+    // feat/ri 16180fd31: the embedded propose-time refusals read GET applications/refusals (answered empty unless asserted)
+    for (const r of s?.http.match((x) => x.url.includes('/applications/refusals')) ?? [])
+      r.flush(ok(paged([])));
     teardown(s);
     s = null;
   });
@@ -42,8 +50,9 @@ describe('PiDecisionPageComponent (PI-5 decision memory, shadow, score)', () => 
     // fork B's fill labels: the account's fills are recorded, every shadow path's hypothetical
     expect(s!.q('pi-d-fu-actual-fills-1')!.textContent).toContain('4 recorded · 0 hypothetical');
     expect(s!.q('pi-d-fu-actual-1')!.textContent).toContain('recorded');
-    expect(s!.q('pi-d-fu-path-fills-1-1')!.textContent).toContain('0 recorded · 3 hypothetical');
-    expect(s!.q('pi-d-fu-path-fills-1-1')!.textContent).toContain('hypothetical');
+    // the ENGINE's per-path fill counts (recorded at this size vs only this replay); an old row reads "not recorded"
+    expect(s!.q('pi-d-fu-path-fills-1-1')!.textContent).toContain('2 recorded · 1 hypothetical');
+    expect(s!.q('pi-d-fu-path-fills-1-0')!.textContent).toContain('fill origin not recorded');
     expect(s!.q('pi-d-fu-assumptions-1')!.textContent).toContain('effect.aboveLowerBound:1');
     expect(s!.q('pi-d-score')!.textContent).toContain('Not scored yet');
     expect(s!.q('pi-d-halt')).toBeNull(); // portfolio.read only
@@ -123,5 +132,26 @@ describe('PiDecisionPageComponent (PI-5 decision memory, shadow, score)', () => 
     s!.http.expectOne(FU).flush(null, { status: 404, statusText: 'Not Found' });
     await s!.render();
     expect(s!.q('pi-d-unavailable')).not.toBeNull();
+  });
+
+  it('propose-time refusals of this decision are listed; a null proposal / commission link reads hidden-or-missing', async () => {
+    open();
+    s!.http.expectOne(D).flush(ok(piDecision({ proposalId: null, commissionId: null })));
+    s!.http.expectOne(FU).flush(ok([]));
+    await s!.render();
+    const req = s!.http.expectOne((r) => r.url.startsWith(`${PI_URL}/applications/refusals?`));
+    expect(req.request.url).toContain('decisionId=41');
+    req.flush(ok(paged([piProposalRefusal({ decisionId: 41 })])));
+    await s!.render();
+    expect(s!.q('pi-pr-cause-4401')!.textContent).toContain(
+      'verdict InsufficientEvidence (not ShadowCandidate)',
+    );
+    expect(s!.q('pi-proposal-refusals')!.textContent).toContain('never a change to an account');
+    expect(s!.q('pi-d-proposal-hidden')!.textContent).toContain(
+      'hidden from you or does not exist',
+    );
+    expect(s!.q('pi-d-commission-hidden')!.textContent).toContain(
+      'hidden from you or does not exist',
+    );
   });
 });

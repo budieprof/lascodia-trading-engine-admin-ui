@@ -22,7 +22,13 @@ import {
 import { positiveId, utc, utcDate } from '@features/portfolio-intelligence/model/pi-logic';
 import { asOfIso } from '@features/strategy-intelligence/discovery/model/discovery-logic';
 
-import { CLASS_LABEL, CLASS_TONE, EXECUTION_AREA, pctText } from '../../model/execution-logic';
+import {
+  CLASS_LABEL,
+  CLASS_TONE,
+  EXECUTION_AREA,
+  pctText,
+  routeAbsence,
+} from '../../model/execution-logic';
 import { ExecutionActivityService } from '../../services/execution-activity.service';
 import { ExecutionApiService } from '../../services/execution-api.service';
 import { DIVERGENCE_CLASSES, type ExecutionDivergence } from '../../types/execution.types';
@@ -133,7 +139,15 @@ import { DIVERGENCE_CLASSES, type ExecutionDivergence } from '../../types/execut
                 </td>
                 <td>{{ d.fills }} · {{ d.sessions }}</td>
                 <td class="small">{{ date(d.windowFromUtc) }} – {{ date(d.windowToUtc) }}</td>
-                <td>{{ d.routeId ? 'route #' + d.routeId : '—' }}</td>
+                <td [attr.data-testid]="'ei-dv-route-' + d.id">
+                  @if (d.routeId) {
+                    route #{{ d.routeId }}
+                  } @else if (absent(d)?.kind === 'hidden') {
+                    <span class="small warn">hidden from you or does not exist</span>
+                  } @else {
+                    not routed
+                  }
+                </td>
               </tr>
             }
           </tbody>
@@ -157,6 +171,7 @@ import { DIVERGENCE_CLASSES, type ExecutionDivergence } from '../../types/execut
   `,
 })
 export class EiDivergencesPageComponent implements OnInit {
+  readonly absent = (d: { classification: string; routeId: number | null }) => routeAbsence(d);
   private readonly api = inject(ExecutionApiService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly activity = inject(ExecutionActivityService, { optional: true });

@@ -1160,19 +1160,18 @@ export function stressFillsText(a: StressAlternativeResultPayload): string | nul
 }
 
 /**
- * A scenario's mode as one of the three the engine can produce (feat/ri 2da30212e): `re-simulated`, `stored-stream fallback`, or
- * `no bar source` — a delayed-fill stress whose re-simulation had no bar to step entries to (engine reason "no bar source for
- * the delayed-fill model…"). The engine's reason is shown beside it, verbatim.
+ * A scenario's mode as one of the three the engine produces (feat/ri 16180fd31): `ReSimulated` → re-simulated, `StoredStream` →
+ * stored-stream fallback, `NoBarSource` → no bar source (its own enum value now; the reason text is not matched). The engine's
+ * reason is shown beside it, verbatim.
  */
 export type ScenarioModeLabel = 're-simulated' | 'stored-stream fallback' | 'no bar source';
 
 export function scenarioModeLabel(
-  sim: Pick<StressScenarioSimulationPayload, 'mode' | 'reason'>,
+  sim: Pick<StressScenarioSimulationPayload, 'mode'>,
 ): ScenarioModeLabel {
   if (sim.mode === 'ReSimulated') return 're-simulated';
-  return /^no bar source/i.test((sim.reason ?? '').trim())
-    ? 'no bar source'
-    : 'stored-stream fallback';
+  if (sim.mode === 'NoBarSource') return 'no bar source';
+  return 'stored-stream fallback';
 }
 
 export const SCENARIO_MODE_TONE: Record<ScenarioModeLabel, 'ok' | 'warn' | 'bad'> = {

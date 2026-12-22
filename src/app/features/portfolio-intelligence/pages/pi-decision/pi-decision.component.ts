@@ -1,3 +1,4 @@
+import { PiProposalRefusalsComponent } from '../../components/pi-proposal-refusals/pi-proposal-refusals.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -17,7 +18,13 @@ import { PanelStateComponent } from '@features/research-studio/components/panel-
 import { ReasonDialogComponent } from '@features/research-studio/components/reason-dialog/reason-dialog.component';
 import { LOADING, writeFailure } from '@features/research-studio/model/panel-state';
 
-import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
+import {
+  asPanel,
+  piEnvelope,
+  piFailure,
+  type PiState,
+  HIDDEN_OR_MISSING,
+} from '../../model/pi-availability';
 import { isVersionConflict, positiveId, typedMatches, utc } from '../../model/pi-logic';
 import {
   DECISION_STATUS_TONE,
@@ -58,6 +65,7 @@ import type { PortfolioDecision, PortfolioDecisionFollowUp } from '../../types/p
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
+    PiProposalRefusalsComponent,
     PanelStateComponent,
     RefreshButtonComponent,
     ReasonDialogComponent,
@@ -134,10 +142,18 @@ import type { PortfolioDecision, PortfolioDecisionFollowUp } from '../../types/p
               <a [routerLink]="['/portfolio-intelligence/proposals', d.proposalId]"
                 >proposal #{{ d.proposalId }}</a
               >
+            } @else {
+              <span class="small muted" data-testid="pi-d-proposal-hidden"
+                >proposal: {{ hidden }}</span
+              >
             }
             @if (d.commissionId) {
               <a [routerLink]="['/portfolio-intelligence/commissions', d.commissionId]"
                 >commission #{{ d.commissionId }}</a
+              >
+            } @else {
+              <span class="small muted" data-testid="pi-d-commission-hidden"
+                >commission: {{ hidden }}</span
               >
             }
           </dd>
@@ -377,8 +393,8 @@ import type { PortfolioDecision, PortfolioDecisionFollowUp } from '../../types/p
                                 'pi-d-fu-path-fills-' + f.sequence + '-' + p.ordinal
                               "
                             >
-                              {{ pathFills(p.taken) ?? '—' }}
-                              <span class="pill tone-warn">{{ hypotheticalLabel }}</span>
+                              {{ pathFills(p) }}
+                              <span class="pill tone-warn">replayed path</span>
                               · refused {{ p.refused ?? '—' }}
                             </td>
                           </tr>
@@ -486,6 +502,7 @@ import type { PortfolioDecision, PortfolioDecisionFollowUp } from '../../types/p
           </p>
         }
       </section>
+      <app-pi-proposal-refusals [decisionId]="d.id" />
     }
 
     <app-rs-reason-dialog
@@ -505,6 +522,8 @@ import type { PortfolioDecision, PortfolioDecisionFollowUp } from '../../types/p
   `,
 })
 export class PiDecisionPageComponent implements OnInit {
+  /** I3 F-4: a withheld link reads the same as a missing one. */
+  readonly hidden = HIDDEN_OR_MISSING;
   private readonly api = inject(PiObserveApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthService);
@@ -557,9 +576,15 @@ export class PiDecisionPageComponent implements OnInit {
   actualFills(n: number | null): string | null {
     return n === null ? null : fillCountsText(n, 0);
   }
-  /** A shadow path's fills are replayed: every one HYPOTHETICAL (never the account's). */
-  pathFills(n: number | null): string | null {
-    return n === null ? null : fillCountsText(0, n);
+  /**
+   * A shadow path's fills as the ENGINE counted them (recorded at this size vs only this replay); "not recorded" on a follow-up
+   * computed before the counts were stored — never derived from `taken`.
+   */
+  pathFills(p: { recordedFillCount: number | null; hypotheticalFillCount: number | null }): string {
+    return p.recordedFillCount === null || p.hypotheticalFillCount === null
+      ? 'fill origin not recorded'
+      : (fillCountsText(p.recordedFillCount, p.hypotheticalFillCount) ??
+          'fill origin not recorded');
   }
   readonly haltMessage = computed(() =>
     this.decision()?.appliedAtUtc

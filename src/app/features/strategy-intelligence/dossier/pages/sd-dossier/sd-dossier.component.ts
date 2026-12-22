@@ -32,6 +32,7 @@ import {
   REHAB_STATE_TONE,
   admissionVersions,
   words,
+  withHidden,
 } from '../../model/dossier-logic';
 import { DossierActivityService } from '../../services/dossier-activity.service';
 import { DossierApiService } from '../../services/dossier-api.service';
@@ -40,7 +41,7 @@ import type { StrategyDossier } from '../../types/dossier.types';
 /**
  * One strategy's dossier (`GET dossier/{strategyId}?asOf`, smx.read): admission record versions (newest first), retirement
  * reviews with their diagnosis, negative knowledge and reopen triggers (RI-10 stop links), rehabilitations with their
- * eligibility, and the timeline — "as of" an instant shows only what was known then. `-14` = not this organisation's.
+ * eligibility, and the timeline — "as of" an instant shows only what was known then. `-14` = hidden from you or does not exist (a hidden record is withheld whole).
  */
 @Component({
   selector: 'app-sd-dossier',
@@ -151,6 +152,20 @@ import type { StrategyDossier } from '../../types/dossier.types';
 
       <section class="panel" aria-labelledby="sd-d-h-h" data-testid="sd-d-rehabilitations">
         <h3 id="sd-d-h-h">Rehabilitations</h3>
+        <p class="small row">
+          <a
+            [routerLink]="[area, 'rehabilitations']"
+            [queryParams]="{ retiredStrategyId: d.strategyId }"
+            data-testid="sd-d-rehabs-of"
+            >Rehabilitations of this strategy</a
+          >
+          <a
+            [routerLink]="[area, 'rehabilitations']"
+            [queryParams]="{ candidateStrategyId: d.strategyId }"
+            data-testid="sd-d-rehabs-created"
+            >The rehabilitation that created it</a
+          >
+        </p>
         @for (x of d.rehabilitations; track x.id) {
           <article class="panel" [attr.data-testid]="'sd-d-rehab-' + x.id">
             <h4>
@@ -252,11 +267,16 @@ export class SdDossierPageComponent implements OnInit {
     this.api.dossier(id, asOfIso(this.asOf)).subscribe({
       next: (r) => {
         this.loading.set(false);
-        this.state.set(envelopeState(r, 'The dossier could not be read.', () => false));
+        this.state.set(
+          withHidden(
+            envelopeState(r, 'The dossier could not be read.', () => false),
+            'strategy',
+          ),
+        );
       },
       error: (e) => {
         this.loading.set(false);
-        this.state.set(failureState(e, 'The dossier could not be read.'));
+        this.state.set(withHidden(failureState(e, 'The dossier could not be read.'), 'strategy'));
       },
     });
   }

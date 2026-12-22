@@ -18,7 +18,10 @@ import type {
   PortfolioAccountAuthority,
   PortfolioAccountAuthorityEvaluation,
   PortfolioAllocation,
+  GovernCeiling,
   PortfolioApplication,
+  PortfolioApplicationRefusal,
+  PortfolioAuthorityCeiling,
   PortfolioApplicationAttempt,
 } from '../types/pi-govern.types';
 
@@ -229,6 +232,8 @@ export function piFollowUp(p: Partial<PortfolioDecisionFollowUp> = {}): Portfoli
           turnover: 2,
           taken: 3,
           refused: 1,
+          recordedFillCount: 2,
+          hypotheticalFillCount: 1,
         },
       ],
       differences: [
@@ -351,6 +356,22 @@ export function piScorecard(p: Partial<ScorecardReport> = {}): ScorecardReport {
     ...p,
   };
 }
+
+/** A single-bar criterion's numbers (top level and its one part), as the engine sends them. */
+const bar = (
+  name: string,
+  current: number | null,
+  required: number,
+  comparator: string,
+  unit: string,
+  met: boolean,
+) => ({
+  current,
+  required,
+  comparator,
+  unit,
+  parts: [{ name, current, required, comparator, unit, met }],
+});
 
 const criterion = (
   key: string,
@@ -567,31 +588,69 @@ export function piAccountAuthority(
       incrementalNet: 140,
       criteria: [
         criterion('p3.prerequisite', 'the organisation holds P2', 'P2', 'P2', true),
-        criterion(
-          'p3.shadowDays',
-          'trading days of continuous Shadow on the account',
-          '42',
-          '≥ 60',
-          false,
-          4,
-        ),
-        criterion('p3.episodes', 'independent collision / stress episodes', '21', '≥ 20', true, 4),
-        criterion(
-          'p3.beatsIncumbent',
-          'Σ realised effect against the incumbent',
-          '140.00',
-          '> 0',
-          true,
-          3,
-        ),
-        criterion(
-          'p3.drawdown',
-          'drawdown depth and duration not worse than the incumbent',
-          '-0.2 / -0.5',
-          '≤ 0',
-          true,
-          3,
-        ),
+        // feat/ri 16180fd31: the bars as numbers beside the text (the text is never parsed)
+        {
+          ...criterion(
+            'p3.shadowDays',
+            'trading days of continuous Shadow on the account',
+            '42',
+            '≥ 60',
+            false,
+            4,
+          ),
+          ...bar('shadowTradingDays', 42, 60, '>=', 'tradingDays', false),
+        },
+        {
+          ...criterion(
+            'p3.episodes',
+            'independent collision / stress episodes',
+            '21',
+            '≥ 20',
+            true,
+            4,
+          ),
+          ...bar('independentEpisodes', 21, 20, '>=', 'episodes', true),
+        },
+        {
+          ...criterion(
+            'p3.beatsIncumbent',
+            'Σ realised effect against the incumbent',
+            '140.00',
+            '> 0',
+            true,
+            3,
+          ),
+          ...bar('incrementalNet', 140, 0, '>', 'accountCurrency', true),
+        },
+        {
+          // a compound criterion: no top-level numbers, every bar in parts
+          ...criterion(
+            'p3.drawdown',
+            'drawdown depth and duration not worse than the incumbent',
+            '-0.2 / -0.5',
+            '≤ 0',
+            true,
+            3,
+          ),
+          parts: [
+            {
+              name: 'drawdownDepthChange',
+              current: -0.2,
+              required: 0,
+              comparator: '<=',
+              unit: 'percentagePoints',
+              met: true,
+            },
+            {
+              name: 'drawdownDurationChange',
+              current: -0.5,
+              required: 0,
+              comparator: '<=',
+              unit: 'days',
+              met: true,
+            },
+          ],
+        },
         criterion(
           'p3.ceiling.organisation',
           'the organisation ceiling allows P3',
@@ -600,15 +659,28 @@ export function piAccountAuthority(
           false,
         ),
       ],
+      // on demotion rows `met` means the trigger FIRED
       demotion: [
-        criterion(
-          'demote.outOfBounds',
-          'an applied change outside its registered bounds',
-          '1 in 30 d',
-          '0',
-          true,
-        ),
-        criterion('demote.capacity', 'a concurrent-capacity violation', '0 in 30 d', '0', false),
+        {
+          ...criterion(
+            'demote.outOfBounds',
+            'an applied change outside its registered bounds',
+            '1 in 30 d',
+            '0',
+            true,
+          ),
+          ...bar('outOfBoundsReverts', 1, 0, '>', 'events', true),
+        },
+        {
+          ...criterion(
+            'demote.capacity',
+            'a concurrent-capacity violation',
+            '0 in 30 d',
+            '0',
+            false,
+          ),
+          ...bar('capacityViolations', 0, 0, '>', 'events', false),
+        },
       ],
       reasons: ['demoted: an applied change left its registered bounds'],
     },
@@ -685,16 +757,20 @@ export function piFailureBehaviours(): FailureResponse[] {
   ];
 }
 
-/** The source-comparison refusal (feat/ri 2da30212e), in the engine's words. */
+/** The source-comparison refusal, in the engine's words — recorded at PROPOSAL time (no application row ever carries it). */
 export const SOURCE_REFUSAL =
   "the proposal's comparison verdict is InsufficientEvidence, not ShadowCandidate: only a shadow candidate can be applied (insufficient evidence never becomes an application)";
+
+/** An application refused at APPLY time (its recheck failed), in the engine's words. */
+export const APPLY_REFUSAL =
+  'authority recheck: the account no longer holds P3 (demoted at 09:00); nothing was changed';
 
 export function piRefusedApplication(): PortfolioApplication {
   return piApplication({
     id: 83,
     status: 'Refused',
     failureKind: 'NotEligible',
-    statusReason: SOURCE_REFUSAL,
+    statusReason: APPLY_REFUSAL,
     appliedAtUtc: null,
     toStateVersion: null,
     attemptLog: [
@@ -702,9 +778,59 @@ export function piRefusedApplication(): PortfolioApplication {
         id: 903,
         outcome: 'Refused',
         failureKind: 'NotEligible',
-        reason: SOURCE_REFUSAL,
+        reason: APPLY_REFUSAL,
         rechecks: null,
       }),
     ],
   });
+}
+
+/** A propose-time refusal (`GET applications/refusals`, feat/ri 16180fd31): no application row exists for it. */
+export function piProposalRefusal(
+  p: Partial<PortfolioApplicationRefusal> = {},
+): PortfolioApplicationRefusal {
+  return {
+    id: 4401,
+    decisionId: 3,
+    tradingAccountId: 7,
+    comparisonId: 91,
+    comparisonStatus: 'Completed',
+    proposalVerdict: 'InsufficientEvidence',
+    failureKind: 'NotEligible',
+    reason: SOURCE_REFUSAL,
+    summary: 'Decision #3: proposal refused by its source comparison',
+    actor: 'system:govern',
+    atUtc: T0,
+    ruleVersion: 'pi-proposal-refusal/1',
+    ...p,
+  };
+}
+
+/** `GET admin/level`: an organisation not opted in to P3 — the ceiling in force is P2. */
+export function piCeiling(p: Partial<GovernCeiling> = {}): PortfolioAuthorityCeiling {
+  return {
+    ceiling: {
+      inForce: 'P2',
+      inForceSource: 'notOptedIn',
+      platformCeiling: 'P3',
+      platformCeilingSource: 'platformOption',
+      platformCeilingKey: 'PortfolioGovernOptions:MaxLevel',
+      organisationCeiling: 'P2',
+      organisationCeilingSource: 'notOptedIn',
+      organisationBaseCeiling: 'P2',
+      organisationBaseCeilingSource: 'notOptedIn',
+      isHouse: false,
+      optIn: false,
+      optInValue: 'false',
+      optInSource: 'compiledDefault',
+      optInKey: 'PortfolioIntelligence:Govern:P3OptIn',
+      ownCeiling: 'P3',
+      ownCeilingSource: 'compiledDefault',
+      ownCeilingKey: 'PortfolioIntelligence:Govern:MaxLevel',
+      ...p,
+    },
+    governEnabled: false,
+    governDetail: 'PortfolioGovernOptions:Enabled is false',
+    note: 'The ceiling in force is min(platform, organisation).',
+  };
 }

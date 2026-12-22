@@ -21,6 +21,8 @@ import type {
   PortfolioAllocation,
   PortfolioApplication,
   PortfolioApplicationAttempt,
+  PortfolioApplicationRefusal,
+  PortfolioAuthorityCeiling,
   ReasonRequest,
   SetCeilingRequest,
 } from '../types/pi-govern.types';
@@ -119,6 +121,35 @@ export class PiGovernApiService {
         }),
       SILENT,
     );
+  }
+
+  /**
+   * portfolio.read (feat/ri 16180fd31): decisions refused at PROPOSAL time because of their source comparison (not Completed /
+   * verdict not ShadowCandidate) — recorded as history rows, never as applications.
+   */
+  refusals(
+    q: {
+      accountId?: number | null;
+      decisionId?: number | null;
+      currentPage?: number;
+      itemCountPerPage?: number;
+    } = {},
+  ): Observable<ResponseData<PagedData<PortfolioApplicationRefusal>>> {
+    return this.api.get(
+      `${PI_BASE}/applications/refusals` +
+        piQuery({
+          accountId: q.accountId,
+          decisionId: q.decisionId,
+          currentPage: q.currentPage,
+          itemCountPerPage: q.itemCountPerPage,
+        }),
+      SILENT,
+    );
+  }
+
+  /** portfolio.read: the organisation's authority ceiling IN FORCE with the source of every part, and the Govern switch. */
+  level(): Observable<ResponseData<PortfolioAuthorityCeiling>> {
+    return this.api.get(`${PI_BASE}/admin/level`, SILENT);
   }
 
   application(id: number): Observable<ResponseData<PortfolioApplication>> {

@@ -54,15 +54,13 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
 
   it('a divergence written before the bars field says so and judges nothing itself', async () => {
     s = setupPi(EiDivergencePageComponent, { permissions: ['smx.read'], params: { id: '61' } });
-    s.http
-      .expectOne(`${EI_URL}/divergences/61`)
-      .flush(
-        ok(
-          eiDivergenceDetail({
-            divergence: eiDivergence({ thresholds: null, evidence: { chainIds: [501] } }),
-          }),
-        ),
-      );
+    s.http.expectOne(`${EI_URL}/divergences/61`).flush(
+      ok(
+        eiDivergenceDetail({
+          divergence: eiDivergence({ thresholds: null, evidence: { chainIds: [501] } }),
+        }),
+      ),
+    );
     await s.render();
     expect(s.q('ei-dec-mat-fills')!.textContent).toContain('not recorded');
     expect(s.q('ei-dec-mat-fills')!.textContent).toContain('unknown');
@@ -74,14 +72,29 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
     s.http.expectOne(`${EI_URL}/divergences/61`).flush(
       ok(
         eiDivergenceDetail({
-          divergence: eiDivergence({ realisedCostPerFill: 0.0003 }),
+          divergence: eiDivergence({
+            realisedCostPerFill: 0.0003,
+            classification: 'WithinAssumption',
+            routeId: null,
+          }),
           route: null,
         }),
       ),
     );
     await s.render();
     expect(s.q('ei-dec-reconciliation')!.textContent).toContain('do NOT add up');
-    expect(s.q('ei-dd-route')!.textContent).toContain('Not routed');
+    expect(s.q('ei-dd-route-notRouted')!.textContent).toContain('Not routed');
+  });
+
+  it('a routable divergence whose route names hidden research: route withheld → hidden from you or does not exist', async () => {
+    s = setupPi(EiDivergencePageComponent, { permissions: ['smx.read'], params: { id: '61' } });
+    s.http
+      .expectOne(`${EI_URL}/divergences/61`)
+      .flush(ok(eiDivergenceDetail({ divergence: eiDivergence({ routeId: null }), route: null })));
+    await s.render();
+    expect(s.q('ei-dd-route-hidden')!.textContent).toContain('hidden from you or does not exist');
+    expect(s.q('ei-dd-route-notRouted')).toBeNull();
+    expect(s.q('ei-route-question')).toBeNull();
   });
 
   it('another organisation’s id (-14) is not found', async () => {

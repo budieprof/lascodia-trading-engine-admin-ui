@@ -141,6 +141,8 @@ export class RiMethodApiService {
       `${RI_BASE}/boundary-checks/list${riQuery({
         boundary: q.boundary,
         outcome: q.outcome,
+        questionId: q.questionId,
+        investigationId: q.investigationId,
         registrationId: q.registrationId,
         confirmationId: q.confirmationId,
         agentRunId: q.agentRunId,

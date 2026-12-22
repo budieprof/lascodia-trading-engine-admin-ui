@@ -19,7 +19,8 @@ import { ReasonDialogComponent } from '@features/research-studio/components/reas
 import { LOADING, writeFailure } from '@features/research-studio/model/panel-state';
 
 import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
-import { LEVELS, TIGHTEN_WORD, ceilingProblems } from '../../model/pi-govern';
+import { LEVELS, TIGHTEN_WORD, ceilingProblems, ceilingSourceText } from '../../model/pi-govern';
+import type { PortfolioAuthorityCeiling } from '../../types/pi-govern.types';
 import { typedMatches, utc } from '../../model/pi-logic';
 import { calibrationText, criteriaRows } from '../../model/pi-observe';
 import { PiActivityService } from '../../services/pi-activity.service';
@@ -88,7 +89,7 @@ const PAGE = 20;
           }
         </h3>
         <p class="small muted">
-          Computed now, not recorded · ceiling {{ a.maxLevel }} · {{ a.note }}
+          Computed now, not recorded · platform ceiling {{ a.maxLevel }} · {{ a.note }}
         </p>
         <p class="small">
           {{ a.current.scoredProposals }} proposal(s) scored at their horizon ·
@@ -226,6 +227,50 @@ const PAGE = 20;
             can only be TIGHTENED here (never raised).</span
           >
         </p>
+        @if (ceiling(); as c) {
+          <dl class="kv" data-testid="pi-au-in-force">
+            <dt>In force</dt>
+            <dd>
+              <strong data-testid="pi-au-in-force-level">{{ c.ceiling.inForce }}</strong> ({{
+                source(c.ceiling.inForceSource)
+              }})
+            </dd>
+            <dt>Platform</dt>
+            <dd>
+              {{ c.ceiling.platformCeiling }} · {{ source(c.ceiling.platformCeilingSource) }}
+              <code class="small">{{ c.ceiling.platformCeilingKey }}</code>
+            </dd>
+            <dt>Organisation</dt>
+            <dd>
+              {{ c.ceiling.organisationCeiling }} ·
+              {{ source(c.ceiling.organisationCeilingSource) }} — base
+              {{ c.ceiling.organisationBaseCeiling }} ({{
+                source(c.ceiling.organisationBaseCeilingSource)
+              }}{{ c.ceiling.isHouse ? ', House' : '' }})
+            </dd>
+            <dt>P3 opt-in</dt>
+            <dd>
+              {{ c.ceiling.optIn ? 'yes' : 'no' }} · {{ source(c.ceiling.optInSource) }}
+              <code class="small">{{ c.ceiling.optInKey }}</code>
+            </dd>
+            <dt>Your own ceiling</dt>
+            <dd>
+              {{ c.ceiling.ownCeiling }} · {{ source(c.ceiling.ownCeilingSource) }}
+              <code class="small">{{ c.ceiling.ownCeilingKey }}</code>
+            </dd>
+            <dt>Govern</dt>
+            <dd>{{ c.governEnabled ? 'ON' : 'off' }} — {{ c.governDetail }}</dd>
+          </dl>
+          <p class="small muted">{{ c.note }}</p>
+        } @else {
+          @if (ceilingState().status === 'unavailable') {
+            <p class="small" role="status" data-testid="pi-au-in-force-unavailable">
+              This engine does not report the ceiling in force: nothing can be tightened here.
+            </p>
+          } @else {
+            <app-rs-panel-state [state]="ceilingPanel()" (retry)="loadCeiling()" />
+          }
+        }
         <form
           class="filters"
           (ngSubmit)="openCeiling()"
@@ -282,6 +327,13 @@ export class PiAuthorityPageComponent implements OnInit {
   readonly state = signal<PiState<PortfolioAuthority>>(LOADING);
   readonly panel = computed(() => asPanel(this.state()));
   readonly authority = computed(() => (this.state().status === 'ready' ? this.state().data : null));
+  /** `GET admin/level`: the ceiling IN FORCE with every part's source — the exact basis of the tighten-only check. */
+  readonly ceilingState = signal<PiState<PortfolioAuthorityCeiling>>(LOADING);
+  readonly ceiling = computed(() =>
+    this.ceilingState().status === 'ready' ? this.ceilingState().data : null,
+  );
+  readonly source = ceilingSourceText;
+  readonly ceilingPanel = computed(() => asPanel(this.ceilingState()));
   readonly historyState = signal<PiState<PagedData<PortfolioAuthorityEvaluation>>>(LOADING);
   readonly historyPanel = computed(() => asPanel(this.historyState()));
   readonly history = computed(() =>
@@ -337,6 +389,17 @@ export class PiAuthorityPageComponent implements OnInit {
       },
     });
     this.loadHistory();
+    this.loadCeiling();
+  }
+
+  loadCeiling(): void {
+    this.govern.level().subscribe({
+      next: (r) =>
+        this.ceilingState.set(
+          piEnvelope(r, 'The engine refused the ceiling in force.', () => false),
+        ),
+      error: (e) => this.ceilingState.set(piFailure(e, 'Could not load the ceiling in force.')),
+    });
   }
 
   loadHistory(): void {
@@ -350,9 +413,8 @@ export class PiAuthorityPageComponent implements OnInit {
   }
 
   openCeiling(): void {
-    const current = String(this.authority()?.maxLevel ?? 'P3');
-    // The reason and the typed word are asked in the dialog; here only the tighten-only rule.
-    const p = ceilingProblems(current, this.level, 'reason', TIGHTEN_WORD);
+    // The reason and the typed word are asked in the dialog; here only the tighten-only rule, against the ceiling IN FORCE.
+    const p = ceilingProblems(this.ceiling()?.ceiling.inForce, this.level, 'reason', TIGHTEN_WORD);
     this.formProblems.set(p);
     if (p.length) return;
     this.typed.set('');

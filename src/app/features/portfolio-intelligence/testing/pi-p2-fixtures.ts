@@ -265,7 +265,8 @@ export const P2_NO_BAR_SIM: StressScenarioSimulationPayload = {
   ordinal: 0,
   scenario: 'capacity × 0.5',
   kind: 'ReducedCapacity',
-  mode: 'StoredStream',
+  // feat/ri 16180fd31: its own mode (the reason text is kept, never matched)
+  mode: 'NoBarSource',
   reason: 'no bar source for the delayed-fill model: the stored stream is stressed',
   engineChanges: [],
 };

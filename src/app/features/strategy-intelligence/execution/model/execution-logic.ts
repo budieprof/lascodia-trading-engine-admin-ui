@@ -597,3 +597,36 @@ export const EXECUTION_AREA = '/strategy-intelligence/execution';
 /** RI question deep link (a routed divergence is ONE RI question). */
 export const RI_QUESTION = '/research-studio/intelligence/questions';
 export const RI_INVESTIGATION = '/research-studio/intelligence/investigations';
+
+/** The classes the engine routes to research (`DivergenceAnalysis.Routable`: economic change, feed defect, execution defect). */
+export const ROUTABLE_CLASSES: readonly string[] = [
+  'EconomicChange',
+  'FeedDefect',
+  'ExecutionDefect',
+];
+
+export interface RouteAbsence {
+  kind: 'hidden' | 'notRouted';
+  text: string;
+}
+
+/**
+ * Why a divergence shows no route (engine F-4, feat/ri 16180fd31: a route that names hidden research is WITHHELD —
+ * `routeId` / `route` null, no other signal). A ROUTABLE class with no route is therefore "hidden from you or does not
+ * exist" (the route may also not be written yet); any other class was never routed. Null when a route is shown.
+ */
+export function routeAbsence(
+  d: { classification: string; routeId: number | null },
+  route?: unknown,
+): RouteAbsence | null {
+  if (d.routeId != null || route) return null;
+  return ROUTABLE_CLASSES.includes(String(d.classification))
+    ? {
+        kind: 'hidden',
+        text: 'Its research route is hidden from you or does not exist (a route that names sealed or private research is withheld).',
+      }
+    : {
+        kind: 'notRouted',
+        text: 'Not routed: only a persistent economic change, feed defect or execution defect becomes an RI question.',
+      };
+}

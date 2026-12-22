@@ -50,3 +50,15 @@ export function piEnvelope<T>(
 export function asPanel<T>(s: PiState<T>): PanelState<T> {
   return s.status === 'unavailable' ? { status: 'idle', data: null, message: null } : s;
 }
+
+/**
+ * Research visibility (I3 F-4, feat/ri 16180fd31): a commission or proposal of research hidden from the caller is withheld WHOLE
+ * (`-14`, exactly like a missing id), and a link to hidden research reads null. Both are worded the same — the console can never
+ * tell "hidden" from "missing", and never shows a broken link.
+ */
+export const HIDDEN_OR_MISSING = 'hidden from you or does not exist';
+
+/** A state whose not-found (`-14` / plain-envelope 404) is worded as hidden-or-missing. */
+export function hiddenOrMissing<T>(s: PiState<T>, what: string): PiState<T> {
+  return s.status === 'notFound' ? { ...s, message: `This ${what} is ${HIDDEN_OR_MISSING}.` } : s;
+}

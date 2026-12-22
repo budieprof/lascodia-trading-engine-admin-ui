@@ -44,7 +44,7 @@ test('a deferred comparison: insufficient evidence, the next observation, frozen
   await expect(page.getByTestId('pi-p2-suff-3')).toContainText('Smallest useful next observation');
 });
 
-test('fills are labelled recorded / hypothetical in the inspector and the table, and the CSV export carries them', async ({
+test('fills are labelled recorded / hypothetical in the inspector and the table, and the ENGINE export carries them', async ({
   page,
 }) => {
   await mockAuthorEngine(page);
@@ -56,12 +56,16 @@ test('fills are labelled recorded / hypothetical in the inspector and the table,
   const download = page.waitForEvent('download');
   await page.getByTestId('pi-div-export').click();
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/comparison-95-divergences-p1\.csv$/);
+  expect(file.suggestedFilename()).toMatch(/comparison-95-all\.csv$/);
+  // the engine's notes are shown, never hidden
+  await expect(page.getByTestId('pi-div-export-note')).toContainText('no decision rows');
+  await expect(page.getByTestId('pi-div-export-result')).toContainText('3 row(s) exported');
   const path = await file.path();
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(path!, 'utf8');
-  expect(text).toContain('baselineFill,alternativeFill,alternativeFillBasis');
-  expect(text).toContain('recorded,hypothetical,"resized: recorded 10 lots, replayed 5"');
+  expect(text).toContain('baselineFill,alternativeFill,fillOrigin,fillBasis');
+  expect(text).toContain('fills,403,1,Reduce momentum,Proposal');
+  expect(text).toContain('hypothetical,"resized: recorded 10 lots, replayed 5"');
 });
 
 test('a stress run states its simulation mode and the reason per scenario; stressed fills are hypothetical', async ({

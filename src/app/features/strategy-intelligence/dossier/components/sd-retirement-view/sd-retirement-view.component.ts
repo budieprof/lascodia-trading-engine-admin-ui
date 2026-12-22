@@ -237,6 +237,14 @@ import type { StrategyRetirement } from '../../types/dossier.types';
           </ul>
         </details>
       }
+      <p class="small">
+        <a
+          [routerLink]="[area, 'rehabilitations']"
+          [queryParams]="{ retirementId: r.id }"
+          [attr.data-testid]="'sd-ret-rehabs-' + r.id"
+          >Rehabilitations answering this review</a
+        >
+      </p>
       @if (proposable() && canPropose()) {
         <p>
           <a

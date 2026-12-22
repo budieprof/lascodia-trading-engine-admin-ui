@@ -17,6 +17,8 @@ import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-ava
 import {
   demotionReasons,
   otherCriteria,
+  barText,
+  barsOf,
   p3Progress,
   scorecardComparisons,
 } from '../../model/pi-govern';
@@ -86,26 +88,32 @@ const PAGE = 20;
         @let pr = progress();
         <div class="row">
           <div class="col" data-testid="pi-p3-days">
-            <label [attr.for]="'pi-p3-days-bar'"
-              >Trading days of continuous Shadow: {{ pr.days.value }} of {{ pr.days.bar }}</label
-            >
-            <progress id="pi-p3-days-bar" [value]="pr.days.value" [max]="pr.days.bar">
-              {{ pr.days.value }} / {{ pr.days.bar }}
-            </progress>
-            <span class="small" [class.ok]="pr.days.met">{{
-              pr.days.met ? 'met' : 'not yet'
-            }}</span>
+            @if (pr.days; as d) {
+              <label [attr.for]="'pi-p3-days-bar'"
+                >Trading days of continuous Shadow: {{ d.value }} of {{ d.bar }}</label
+              >
+              <progress id="pi-p3-days-bar" [value]="d.value" [max]="d.bar">
+                {{ d.value }} / {{ d.bar }}
+              </progress>
+              <span class="small" [class.ok]="d.met">{{ d.met ? 'met' : 'not yet' }}</span>
+            } @else {
+              <p class="small muted">
+                Trading days of continuous Shadow: the engine reported no numeric bar.
+              </p>
+            }
           </div>
           <div class="col" data-testid="pi-p3-episodes">
-            <label [attr.for]="'pi-p3-ep-bar'"
-              >Independent episodes: {{ pr.episodes.value }} of {{ pr.episodes.bar }}</label
-            >
-            <progress id="pi-p3-ep-bar" [value]="pr.episodes.value" [max]="pr.episodes.bar">
-              {{ pr.episodes.value }} / {{ pr.episodes.bar }}
-            </progress>
-            <span class="small" [class.ok]="pr.episodes.met">{{
-              pr.episodes.met ? 'met' : 'not yet'
-            }}</span>
+            @if (pr.episodes; as e) {
+              <label [attr.for]="'pi-p3-ep-bar'"
+                >Independent episodes: {{ e.value }} of {{ e.bar }}</label
+              >
+              <progress id="pi-p3-ep-bar" [value]="e.value" [max]="e.bar">
+                {{ e.value }} / {{ e.bar }}
+              </progress>
+              <span class="small" [class.ok]="e.met">{{ e.met ? 'met' : 'not yet' }}</span>
+            } @else {
+              <p class="small muted">Independent episodes: the engine reported no numeric bar.</p>
+            }
           </div>
         </div>
         <p class="small">
@@ -134,7 +142,20 @@ const PAGE = 20;
                     {{ c.measured
                     }}{{ (c.denominator ?? null) !== null ? ' (n = ' + c.denominator + ')' : '' }}
                   </td>
-                  <td>{{ c.bar }}</td>
+                  <td>
+                    @for (b of bars(c); track b.name) {
+                      <div [attr.data-testid]="'pi-p3-bar-' + c.key + '-' + b.name">
+                        {{ barText(b)
+                        }}{{
+                          bars(c).length > 1
+                            ? ' (' + b.name + ': ' + (b.met ? 'met' : 'not met') + ')'
+                            : ''
+                        }}
+                      </div>
+                    } @empty {
+                      {{ c.bar }}
+                    }
+                  </td>
                   <td [class.bad]="!c.met">{{ c.met ? 'yes' : 'no' }}</td>
                 </tr>
               }
@@ -155,7 +176,12 @@ const PAGE = 20;
         @if (demotions().length) {
           <ul class="plain" data-testid="pi-p3-demotion">
             @for (d of demotions(); track d.key) {
-              <li class="bad">{{ d.statement }}: {{ d.measured }}</li>
+              <li class="bad" [attr.data-testid]="'pi-p3-demote-' + d.key">
+                Triggered — {{ d.statement }}: {{ d.measured }}
+                @for (b of bars(d); track b.name) {
+                  <span class="small">({{ barText(b) }})</span>
+                }
+              </li>
             }
           </ul>
         } @else {
@@ -242,6 +268,8 @@ export class PiAccountAuthorityPageComponent implements OnInit {
   readonly panel = computed(() => asPanel(this.state()));
   readonly authority = computed(() => (this.state().status === 'ready' ? this.state().data : null));
   readonly progress = computed(() => p3Progress(this.authority()!.current));
+  readonly bars = barsOf;
+  readonly barText = barText;
   readonly comparisons = computed(() =>
     scorecardComparisons(this.authority()?.current.criteria ?? []),
   );

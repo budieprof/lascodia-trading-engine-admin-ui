@@ -90,6 +90,8 @@ export class DossierApiService {
       `${DOSSIER_BASE}/rehabilitations/list` +
         piQuery({
           retiredStrategyId: q.retiredStrategyId,
+          retirementId: q.retirementId,
+          candidateStrategyId: q.candidateStrategyId,
           state: q.state,
           asOf: q.asOf,
           currentPage: q.currentPage ?? 1,

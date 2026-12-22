@@ -25,11 +25,12 @@ import {
   boundaryVerdict,
   rowsOf,
 } from '../../model/ri-method';
+import { hiddenOrMissing, hiddenText } from '../../model/ri-logic';
 import { RiMethodApiService } from '../../services/ri-method-api.service';
 import type { BoundaryCheck } from '../../types/ri-method.types';
 
 /**
- * One boundary check (`GET boundary-checks/{id}`, intel.read; `-14` not found): the six rechecks in the engine's order with each
+ * One boundary check (`GET boundary-checks/{id}`, intel.read; `-14` = hidden from the viewer or missing, feat/ri 16180fd31): the six rechecks in the engine's order with each
  * verdict — the failed premise flagged, the checks after it "not reached" —, the premises read (digest, and at the handoff the
  * names that changed since the confirmation crossing), the authority it ran under, and what the step touched.
  */
@@ -192,7 +193,7 @@ export class RiBoundaryCheckPageComponent implements OnInit {
   load(): void {
     const id = this.id();
     if (!Number.isInteger(id) || id <= 0) {
-      this.state.set({ status: 'notFound', data: null, message: 'No such boundary check id.' });
+      this.state.set({ status: 'notFound', data: null, message: hiddenText('boundary check') });
       return;
     }
     this.state.set(LOADING);
@@ -200,11 +201,21 @@ export class RiBoundaryCheckPageComponent implements OnInit {
     this.api.boundaryCheck(id).subscribe({
       next: (r) => {
         this.loading.set(false);
-        this.state.set(envelopeState(r, 'The boundary check could not be read.'));
+        this.state.set(
+          hiddenOrMissing(
+            envelopeState(r, 'The boundary check could not be read.'),
+            'boundary check',
+          ),
+        );
       },
       error: (e) => {
         this.loading.set(false);
-        this.state.set(failureState(e, 'The boundary check could not be read.'));
+        this.state.set(
+          hiddenOrMissing(
+            failureState(e, 'The boundary check could not be read.'),
+            'boundary check',
+          ),
+        );
       },
     });
   }

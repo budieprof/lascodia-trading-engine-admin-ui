@@ -12,6 +12,7 @@ import type {
   ChainLinkPayload,
   CompetingOrderPayload,
   ComparisonDecisionPayload,
+  ComparisonExportRow,
   ComparisonStatisticEntryPayload,
   ComparisonUncertaintyPayload,
   DivergenceCapacityPayload,
@@ -553,39 +554,100 @@ const csvCell = (v: unknown): string => {
 };
 
 /**
- * The divergence rows as CSV — with the fill origin of both paths and its basis, so an export never presents a hypothetical
- * fill as a recorded one (roadmap P2). A missing fill reads "not filled".
+ * The engine export (`GET comparisons/{id}/export`) as CSV, one line per row in the engine's order: every row names its section;
+ * a fill carries its ORIGIN (Recorded | Hypothetical) and basis, a divergence both paths' fill origin — so an export never
+ * presents a hypothetical fill as a recorded one (roadmap P2). Nothing is computed here: the rows are the engine's.
  */
-export function divergenceCsv(rows: readonly PortfolioDivergenceDto[]): string {
+export function comparisonExportCsv(rows: readonly ComparisonExportRow[]): string {
   const head = [
+    'section',
+    'alternativeId',
+    'ordinal',
+    'label',
+    'role',
+    'verdict',
+    'disposition',
+    'ruledOutByConstraint',
     'sequence',
     'kind',
     'atUtc',
     'opportunityId',
-    'strategyId',
+    'memberKey',
+    'lots',
     'netEffect',
     'bindingConstraint',
     'baselineFill',
     'alternativeFill',
-    'alternativeFillBasis',
-    'label',
+    'fillOrigin',
+    'fillBasis',
   ];
-  const lines = rows.map((r) =>
-    [
-      r.sequence,
-      r.kind,
-      r.atUtc,
-      r.opportunityId,
-      r.strategyId,
-      r.netEffect,
-      r.bindingConstraint,
-      fillLabel(r.baselineFill) ?? 'not filled',
-      fillLabel(r.alternativeFill) ?? 'not filled',
-      r.alternativeFillBasis,
-      r.label,
-    ]
-      .map(csvCell)
-      .join(','),
-  );
+  const lines = rows.map((r) => {
+    const d = r.decision;
+    const v = r.divergence;
+    const f = r.fill;
+    const cells: unknown[] =
+      r.section === 'decisions' && d
+        ? [
+            r.section,
+            d.alternativeId,
+            d.ordinal,
+            d.label,
+            d.role,
+            d.verdict,
+            d.disposition,
+            d.ruledOutByConstraint,
+            '',
+            d.kind,
+          ]
+        : r.section === 'divergences' && v
+          ? [
+              r.section,
+              v.alternativeId,
+              '',
+              v.label,
+              '',
+              '',
+              '',
+              '',
+              v.sequence,
+              v.kind,
+              v.atUtc,
+              v.opportunityId,
+              '',
+              '',
+              v.netEffect,
+              v.bindingConstraint,
+              fillLabel(v.baselineFill) ?? 'not filled',
+              fillLabel(v.alternativeFill) ?? 'not filled',
+              '',
+              v.alternativeFillBasis,
+            ]
+          : f
+            ? [
+                r.section,
+                f.alternativeId,
+                f.alternativeOrdinal,
+                f.alternativeLabel,
+                f.alternativeRole,
+                '',
+                '',
+                '',
+                f.sequence,
+                '',
+                '',
+                f.opportunityId,
+                f.memberKey,
+                f.lots,
+                '',
+                '',
+                '',
+                '',
+                fillLabel(f.origin) ?? String(f.origin),
+                f.basis,
+              ]
+            : [r.section];
+    while (cells.length < head.length) cells.push('');
+    return cells.map(csvCell).join(',');
+  });
   return [head.join(','), ...lines].join('\r\n') + '\r\n';
 }

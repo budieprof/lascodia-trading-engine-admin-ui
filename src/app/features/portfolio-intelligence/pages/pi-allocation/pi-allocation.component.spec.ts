@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
 import { PiAllocationPageComponent } from './pi-allocation.component';
-import { PI_URL, ok, refused, typeInto } from '../../testing/pi-fixtures';
+import { PI_URL, ok, refused, typeInto, paged } from '../../testing/pi-fixtures';
 import { piAllocation } from '../../testing/pi-observe-fixtures';
 import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
 
@@ -13,6 +13,9 @@ describe('PiAllocationPageComponent (PI-6 per-account allocation)', () => {
   beforeAll(async () => resolveJitResources());
   let s: PiSetup<PiAllocationPageComponent> | null = null;
   afterEach(() => {
+    // feat/ri 16180fd31: the embedded propose-time refusals read GET applications/refusals (answered empty unless asserted)
+    for (const r of s?.http.match((x) => x.url.includes('/applications/refusals')) ?? [])
+      r.flush(ok(paged([])));
     teardown(s);
     s = null;
   });

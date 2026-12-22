@@ -62,7 +62,7 @@ export function sdAdmission(p: Partial<StrategyAdmission> = {}): StrategyAdmissi
       accounts: [{ tradingAccountId: 7, lotMultiplier: 0.5, enabled: true }],
     },
     envelope: {
-      basis: 1, // the stored document carries the enum NUMBER
+      basis: 'RegisteredPrediction',
       expectedNetRPerTrade: 0.06,
       perTradeSdR: 1.1,
       registeredLow: 0.02,
@@ -94,7 +94,7 @@ export function sdBackfilledAdmission(): StrategyAdmission {
     hypothesis: null,
     hypothesisSource: 'not stated',
     envelopeBasis: 'None',
-    envelope: { basis: 0, source: 'no usable evidence' },
+    envelope: { basis: 'None', source: 'no usable evidence' },
   });
 }
 

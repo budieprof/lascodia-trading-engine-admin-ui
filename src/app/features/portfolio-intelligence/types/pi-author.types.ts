@@ -680,7 +680,10 @@ export interface StressAlternativeResultPayload {
   simulator?: string;
 }
 
-/** `StressScenarioSimulation` (PI-3 stress re-simulation, engine feat/pi-p2). `mode`: `ReSimulated` | `StoredStream`. */
+/**
+ * `StressScenarioSimulation` (PI-3 stress re-simulation, final on feat/ri 16180fd31). `mode`: `ReSimulated` | `StoredStream` |
+ * `NoBarSource` (a fallback for want of a bar source is its own mode; the reason text is kept).
+ */
 export interface StressScenarioSimulationPayload {
   ordinal: number;
   scenario: string;
@@ -691,7 +694,7 @@ export interface StressScenarioSimulationPayload {
 }
 
 /** `PortfolioStressSimulationMode`. */
-export type StressSimulationMode = 'StoredStream' | 'ReSimulated' | 'Mixed';
+export type StressSimulationMode = 'StoredStream' | 'ReSimulated' | 'Mixed' | 'NoBarSource';
 
 export interface StressScenarioResultPayload {
   scenario: string;
@@ -954,7 +957,7 @@ export interface PortfolioStressRunDto {
   exposure?: StressExposureRecord | null;
   /** Detail only: per scenario, the deterministic binding constraint (`pi-stress-binding/1`). */
   bindingConstraints?: StressScenarioBindingEntry[] | null;
-  /** PI-3 (feat/pi-p2): `ReSimulated` | `StoredStream` | `Mixed`; null before the run completes. Also on list rows. */
+  /** PI-3: `ReSimulated` | `StoredStream` | `Mixed` | `NoBarSource` (every scenario lacked a bar source); null before the run completes. */
   simulationMode?: StressSimulationMode | string | null;
   /** Why the stored-stream fallback was used (whole run or the scenarios that fell back); null when none did. */
   simulationReason?: string | null;

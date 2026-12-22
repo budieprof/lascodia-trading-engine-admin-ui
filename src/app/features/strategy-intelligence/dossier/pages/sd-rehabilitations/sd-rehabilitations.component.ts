@@ -24,7 +24,13 @@ import {
 import { utc } from '@features/portfolio-intelligence/model/pi-logic';
 import { asOfIso } from '@features/strategy-intelligence/discovery/model/discovery-logic';
 
-import { DOSSIER_AREA, REHAB_STATE_TONE, eligibilityOf, words } from '../../model/dossier-logic';
+import {
+  DOSSIER_AREA,
+  REHAB_STATE_TONE,
+  eligibilityOf,
+  rehabilitationFilterProblem,
+  words,
+} from '../../model/dossier-logic';
 import { DossierActivityService } from '../../services/dossier-activity.service';
 import { DossierApiService } from '../../services/dossier-api.service';
 import { REHABILITATION_STATES, type StrategyRehabilitation } from '../../types/dossier.types';
@@ -70,6 +76,26 @@ import { REHABILITATION_STATES, type StrategyRehabilitation } from '../../types/
           inputmode="numeric"
           [(ngModel)]="strategy"
           data-testid="sd-h-strategy"
+        />
+      </label>
+      <label>
+        Retirement review id
+        <input
+          class="input"
+          name="rid"
+          inputmode="numeric"
+          [(ngModel)]="retirement"
+          data-testid="sd-h-retirement"
+        />
+      </label>
+      <label>
+        New draft (candidate) id
+        <input
+          class="input"
+          name="cid"
+          inputmode="numeric"
+          [(ngModel)]="candidate"
+          data-testid="sd-h-candidate"
         />
       </label>
       <label>
@@ -158,6 +184,8 @@ export class SdRehabilitationsPageComponent implements OnInit {
   readonly states = REHABILITATION_STATES;
   strategy = '';
   stateFilter = '';
+  retirement = '';
+  candidate = '';
   asOf = '';
   readonly problem = signal<string | null>(null);
   readonly loading = signal(false);
@@ -166,7 +194,10 @@ export class SdRehabilitationsPageComponent implements OnInit {
   readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
 
   ngOnInit(): void {
-    this.strategy = this.route?.snapshot.queryParamMap.get('retiredStrategyId') ?? '';
+    const q = this.route?.snapshot.queryParamMap;
+    this.strategy = q?.get('retiredStrategyId') ?? '';
+    this.retirement = q?.get('retirementId') ?? '';
+    this.candidate = q?.get('candidateStrategyId') ?? '';
     this.load();
     if (this.activity) {
       const sub = this.activity
@@ -183,8 +214,11 @@ export class SdRehabilitationsPageComponent implements OnInit {
 
   load(quiet = false): void {
     const s = this.strategy.trim();
-    if (s && !/^[1-9]\d*$/.test(s)) {
-      this.problem.set('The strategy id is a positive whole number.');
+    const rid = this.retirement.trim();
+    const cid = this.candidate.trim();
+    const bad = rehabilitationFilterProblem({ strategy: s, retirement: rid, candidate: cid });
+    if (bad) {
+      this.problem.set(bad);
       return;
     }
     this.problem.set(null);
@@ -193,6 +227,8 @@ export class SdRehabilitationsPageComponent implements OnInit {
     this.api
       .rehabilitations({
         retiredStrategyId: s ? Number(s) : null,
+        retirementId: rid ? Number(rid) : null,
+        candidateStrategyId: cid ? Number(cid) : null,
         state: this.stateFilter || null,
         asOf: asOfIso(this.asOf),
       })

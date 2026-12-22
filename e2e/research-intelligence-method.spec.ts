@@ -86,7 +86,7 @@ test('intel.admin registers a comparison with a reason and REGISTER; without int
 test('decision boundary: Stopped names the premise that failed; the inspector links this question’s checks', async ({
   page,
 }) => {
-  await mockEngine(page);
+  const engine = await mockEngine(page);
   await open(page, '/boundary-checks');
   await expect(page.getByTestId('ri-bc-row-71')).toContainText('Stopped at objections');
   await page.getByTestId('ri-bc-row-71').getByRole('link').click();
@@ -96,8 +96,19 @@ test('decision boundary: Stopped names the premise that failed; the inspector li
   await expect(page.getByTestId('ri-bcd-check-budget')).toContainText('not reached');
   await open(page, '/investigations/21');
   await expect(page.getByTestId('ri-insp-boundary-71')).toContainText('Stopped');
+  // the engine filters by the investigation (feat/ri 16180fd31), never the newest page in the browser
+  expect(
+    sent(engine, 'GET', '/boundary-checks/list').some(
+      (c) => c.query.get('investigationId') === '21',
+    ),
+  ).toBe(true);
   await page.getByTestId('ri-insp-boundary-71').getByRole('link').click();
   await expect(page).toHaveURL(/\/boundary-checks\/71$/);
+  // a check hidden from you (its question, confirmation, handoff or strategy) reads like a missing one
+  await open(page, '/boundary-checks/999');
+  await expect(page.getByTestId('rs-panel-notFound')).toContainText(
+    'This boundary check is hidden from you or does not exist.',
+  );
 });
 
 const VIEWS = [

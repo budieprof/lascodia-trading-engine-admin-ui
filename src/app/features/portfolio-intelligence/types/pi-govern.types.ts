@@ -194,3 +194,57 @@ export interface SetCeilingRequest {
   level: AuthorityLevel;
   reason: string;
 }
+
+/**
+ * `GovernCeiling` (`GET admin/level`, feat/ri 16180fd31): the organisation's authority ceiling IN FORCE and the source of every part.
+ * `inForce` = min(platform, organisation); organisation = min(House P3 / opt-in P3 / otherwise P2, its own tighten-only ceiling).
+ * Sources: `platformOption` | `compiledDefault` | `platformConfig` | `organisationOverride` | `accountOverride` | `legacyAccountKey` |
+ * `houseRule` | `optIn` | `notOptedIn` | `ownCeiling` (additive vocabulary).
+ */
+export interface GovernCeiling {
+  inForce: AuthorityLevel | string;
+  inForceSource: string;
+  platformCeiling: AuthorityLevel | string;
+  platformCeilingSource: string;
+  platformCeilingKey: string;
+  organisationCeiling: AuthorityLevel | string;
+  organisationCeilingSource: string;
+  organisationBaseCeiling: AuthorityLevel | string;
+  organisationBaseCeilingSource: string;
+  isHouse: boolean;
+  optIn: boolean;
+  optInValue: string;
+  optInSource: string;
+  optInKey: string;
+  ownCeiling: AuthorityLevel | string;
+  ownCeilingSource: string;
+  ownCeilingKey: string;
+}
+
+/** `PortfolioAuthorityCeilingDto` (`GET admin/level`, portfolio.read). */
+export interface PortfolioAuthorityCeiling {
+  ceiling: GovernCeiling;
+  governEnabled: boolean;
+  governDetail: string;
+  note: string;
+}
+
+/**
+ * `PortfolioApplicationRefusalDto` (`GET applications/refusals?accountId&decisionId`, feat/ri 16180fd31): a decision refused at
+ * PROPOSAL time because of its source comparison (not Completed, or the proposal's verdict not ShadowCandidate). `id` is the history
+ * row's id — there is NO application row for it.
+ */
+export interface PortfolioApplicationRefusal {
+  id: number;
+  decisionId: number;
+  tradingAccountId: number | null;
+  comparisonId: number | null;
+  comparisonStatus: string | null;
+  proposalVerdict: string | null;
+  failureKind: string;
+  reason: string;
+  summary: string;
+  actor: string;
+  atUtc: string;
+  ruleVersion: string;
+}

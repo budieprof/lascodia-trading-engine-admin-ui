@@ -1201,3 +1201,22 @@ export function isAgentProposal(p: {
 }): boolean {
   return /^agent:ri-agent-/i.test(p.initiatedBy ?? '');
 }
+
+// ─────────────────────────────── visibility (I3 F-4) ───────────────────────────────
+
+/** What the console says for a research record the engine answers `-14`: hidden and missing are the same answer. */
+export function hiddenText(what: string): string {
+  return `This ${what} is hidden from you or does not exist.`;
+}
+
+/**
+ * I3 F-4 (feat/ri 16180fd31): a confirmation, handoff, accountability record or boundary check downstream of a sealed or
+ * private question reads `-14` exactly like a missing id. The panel says "hidden from you or does not exist" — never that it
+ * is missing for certain, and never anything about it.
+ */
+export function hiddenOrMissing<T extends { status: string; message: string | null }>(
+  state: T,
+  what: string,
+): T {
+  return state.status === 'notFound' ? { ...state, message: hiddenText(what) } : state;
+}

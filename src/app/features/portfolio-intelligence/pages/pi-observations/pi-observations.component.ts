@@ -17,7 +17,13 @@ import { RefreshButtonComponent } from '@shared/components/refresh-button/refres
 import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
 import { LOADING, writeFailure } from '@features/research-studio/model/panel-state';
 
-import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
+import {
+  asPanel,
+  piEnvelope,
+  piFailure,
+  type PiState,
+  HIDDEN_OR_MISSING,
+} from '../../model/pi-availability';
 import { OUTCOME_LABEL, outcomeOfAction, statusTone } from '../../model/pi-investigate';
 import { positiveId } from '../../model/pi-logic';
 import { PiActivityService } from '../../services/pi-activity.service';
@@ -181,7 +187,9 @@ import type { CommissionOutcome, PortfolioObservationDto } from '../../types/pi-
               o.commissionStatus
             }}</span>
           } @else {
-            No commission yet.
+            <span [attr.data-testid]="'pi-obs-no-commission-' + o.fingerprint"
+              >No commission visible to you (none yet, or one on research {{ hidden }}).</span
+            >
           }
           @if (canManage) {
             <button
@@ -209,6 +217,8 @@ import type { CommissionOutcome, PortfolioObservationDto } from '../../types/pi-
   `,
 })
 export class PiObservationsPageComponent implements OnInit {
+  /** I3 F-4: a withheld link reads the same as a missing one. */
+  readonly hidden = HIDDEN_OR_MISSING;
   private readonly api = inject(PiInvestigateApiService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute, { optional: true });

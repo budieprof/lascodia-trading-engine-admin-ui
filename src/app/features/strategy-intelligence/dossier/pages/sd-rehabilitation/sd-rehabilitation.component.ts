@@ -27,6 +27,7 @@ import {
   entriesOf,
   stringsOf,
   words,
+  withHidden,
 } from '../../model/dossier-logic';
 import { DossierActivityService } from '../../services/dossier-activity.service';
 import { DossierApiService } from '../../services/dossier-api.service';
@@ -191,11 +192,15 @@ export class SdRehabilitationPageComponent implements OnInit {
     this.api.rehabilitation(id).subscribe({
       next: (r) => {
         this.loading.set(false);
-        this.state.set(envelopeState(r, 'The rehabilitation could not be read.'));
+        this.state.set(
+          withHidden(envelopeState(r, 'The rehabilitation could not be read.'), 'rehabilitation'),
+        );
       },
       error: (e) => {
         this.loading.set(false);
-        this.state.set(failureState(e, 'The rehabilitation could not be read.'));
+        this.state.set(
+          withHidden(failureState(e, 'The rehabilitation could not be read.'), 'rehabilitation'),
+        );
       },
     });
   }

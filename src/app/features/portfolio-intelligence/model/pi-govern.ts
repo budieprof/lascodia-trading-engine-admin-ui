@@ -4,7 +4,11 @@
  * defensively, shows every recheck the application read at apply time, and flags anything that would contradict the
  * engine's invariants (a multiplier above 1.0 is shown as a violation, never clamped).
  */
-import type { AuthorityCriterion, AuthorityLevel } from '../types/pi-observe.types';
+import type {
+  AuthorityBarValue,
+  AuthorityCriterion,
+  AuthorityLevel,
+} from '../types/pi-observe.types';
 import type { P3Verdict } from '../types/pi-govern.types';
 import { criteriaRows, type Tone } from './pi-observe';
 
@@ -16,10 +20,6 @@ const arr = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.fil
 export const REVOKE_WORD = 'REVOKE';
 export const REVERT_WORD = 'REVERT';
 export const TIGHTEN_WORD = 'TIGHTEN';
-
-/** Plan default bars (§17.2) when a criterion's bar cannot be read. */
-export const P3_DEFAULT_DAYS = 60;
-export const P3_DEFAULT_EPISODES = 20;
 
 export const APPLICATION_STATUS_TONE: Record<string, Tone> = {
   Proposed: 'info',
@@ -176,27 +176,59 @@ export interface Progress {
   share: number;
 }
 
-function barOf(criteria: readonly AuthorityCriterion[], key: string, fallback: number): number {
-  const c = criteria.find((x) => x.key === key);
-  const m = c ? /(\d+(?:\.\d+)?)/.exec(c.bar) : null;
-  return m ? Number(m[1]) : fallback;
+/** The criterion's single numeric bar (top level, else its only part); null when the engine sent no numbers. */
+export function numericBar(c: AuthorityCriterion | undefined): AuthorityBarValue | null {
+  if (!c) return null;
+  if (typeof c.required === 'number' && c.comparator)
+    return {
+      name: c.key,
+      current: typeof c.current === 'number' ? c.current : null,
+      required: c.required,
+      comparator: c.comparator,
+      unit: c.unit ?? '',
+      met: c.met,
+    };
+  return c.parts?.length === 1 ? c.parts[0] : null;
 }
 
-/** P3's two database-stamped bars: trading days of continuous Shadow and independent episodes, against their bars. */
-export function p3Progress(
-  v: Pick<P3Verdict, 'shadowTradingDays' | 'independentEpisodes' | 'criteria'>,
-): { days: Progress; episodes: Progress } {
+/**
+ * P3's two database-stamped bars — trading days of continuous Shadow and independent episodes — from the ENGINE's numbers
+ * (`p3.shadowDays` / `p3.episodes` `current` vs `required`, feat/ri 16180fd31; the bar text is no longer parsed). Null for a
+ * bar the engine did not send numbers for (shown as "not reported").
+ */
+export function p3Progress(v: Pick<P3Verdict, 'criteria'>): {
+  days: Progress | null;
+  episodes: Progress | null;
+} {
   const criteria = v.criteria ?? [];
-  const mk = (value: number, bar: number): Progress => ({
-    value,
-    bar,
-    met: value >= bar,
-    share: bar > 0 ? Math.min(1, value / bar) : 1,
-  });
+  const mk = (b: AuthorityBarValue | null): Progress | null =>
+    b && b.required !== null
+      ? {
+          value: b.current ?? 0,
+          bar: b.required,
+          met: b.met,
+          share: b.required > 0 ? Math.min(1, (b.current ?? 0) / b.required) : 1,
+        }
+      : null;
   return {
-    days: mk(v.shadowTradingDays, barOf(criteria, 'p3.shadowDays', P3_DEFAULT_DAYS)),
-    episodes: mk(v.independentEpisodes, barOf(criteria, 'p3.episodes', P3_DEFAULT_EPISODES)),
+    days: mk(numericBar(criteria.find((c) => c.key === 'p3.shadowDays'))),
+    episodes: mk(numericBar(criteria.find((c) => c.key === 'p3.episodes'))),
   };
+}
+
+const COMPARATOR_TEXT: Record<string, string> = { '>=': '≥', '>': '>', '<=': '≤', '==': '=' };
+
+/** A bar as words: "34 ≥ 20 episodes" (current comparator required unit); "— ≥ 20" when nothing is measured yet. */
+export function barText(b: AuthorityBarValue): string {
+  const unit = b.unit ? ` ${b.unit.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}` : '';
+  return `${b.current ?? '—'} ${COMPARATOR_TEXT[b.comparator] ?? b.comparator} ${b.required ?? '—'}${unit}`;
+}
+
+/** Every numeric bar of a criterion (a compound criterion lists several); empty when the engine sent none. */
+export function barsOf(c: AuthorityCriterion): AuthorityBarValue[] {
+  if (c.parts?.length) return c.parts;
+  const one = numericBar(c);
+  return one ? [one] : [];
 }
 
 const SCORECARD_KEYS = [
@@ -222,7 +254,7 @@ export function otherCriteria(criteria: readonly AuthorityCriterion[]): Authorit
   );
 }
 
-/** Demotion triggers that fired (`met` = the trigger is present). */
+/** Demotion triggers that FIRED — on a demotion row `met` means triggered (feat/ri 16180fd31). */
 export function demotionReasons(
   demotion: readonly AuthorityCriterion[] | unknown,
 ): AuthorityCriterion[] {
@@ -235,23 +267,47 @@ export function demotionReasons(
 
 export const LEVELS: readonly AuthorityLevel[] = ['P0', 'P1', 'P2', 'P3'];
 
-/** The organisation's ceiling may only TIGHTEN: a lower level than the one in force. */
+/**
+ * The organisation's own ceiling may only TIGHTEN (`PUT admin/level`): a level strictly below the ceiling IN FORCE
+ * (`GET admin/level` → `ceiling.inForce`, the exact min(platform, organisation) — feat/ri 16180fd31). Without the ceiling in
+ * force nothing is offered: the check is never approximated.
+ */
 export function ceilingProblems(
-  current: string,
+  inForce: string | null | undefined,
   requested: string,
   reason: string,
   typed: string,
 ): string[] {
   const p: string[] = [];
-  const cur = LEVELS.indexOf(current as AuthorityLevel);
+  const cur = LEVELS.indexOf(String(inForce ?? '') as AuthorityLevel);
   const req = LEVELS.indexOf(requested as AuthorityLevel);
+  if (cur < 0)
+    p.push('The ceiling in force could not be read: nothing can be tightened until it is.');
   if (req < 0) p.push('Pick a level P0–P3.');
   else if (cur >= 0 && req >= cur)
-    p.push(`The ceiling can only tighten: pick a level below ${current}.`);
+    p.push(`The ceiling can only tighten: pick a level below ${inForce} (the ceiling in force).`);
   if (!reason.trim()) p.push('Give a reason.');
   else if (reason.trim().length > 500) p.push('The reason is at most 500 characters.');
   if (typed.trim() !== TIGHTEN_WORD) p.push(`Type ${TIGHTEN_WORD} to confirm.`);
   return p;
+}
+
+const CEILING_SOURCE_TEXT: Record<string, string> = {
+  platformOption: 'host setting',
+  compiledDefault: 'compiled default',
+  platformConfig: 'platform configuration',
+  organisationOverride: 'your organisation’s setting',
+  accountOverride: 'account setting',
+  legacyAccountKey: 'legacy account key',
+  houseRule: 'House rule',
+  optIn: 'P3 opt-in',
+  notOptedIn: 'not opted in to P3',
+  ownCeiling: 'your own ceiling',
+};
+
+/** A ceiling source in words (the vocabulary is additive: an unknown source is shown as written). */
+export function ceilingSourceText(source: string | null | undefined): string {
+  return (source && CEILING_SOURCE_TEXT[source]) || String(source ?? '—');
 }
 
 export function reasonProblems(reason: string, typed: string, word: string, max = 1000): string[] {
@@ -276,17 +332,16 @@ export function claimText(claimed: number | null, capacity: number | null): stri
 export interface RefusalView {
   /** The engine's words, verbatim. */
   text: string;
-  /** PI-6 refused it because of its SOURCE comparison (not Completed, or the proposal's verdict not ShadowCandidate). */
-  sourceComparison: boolean;
 }
 
-const SOURCE_REFUSAL =
-  /source comparison is .* not Completed|comparison verdict is .* not ShadowCandidate/i;
-
-/** A refusal reason in the engine's words, flagged when it is the source-comparison refusal (feat/ri 2da30212e). */
+/**
+ * A refusal reason in the engine's words. A refusal BY ITS SOURCE COMPARISON (not Completed / verdict not ShadowCandidate)
+ * never reaches an application row: it is a recorded propose-time refusal (`GET applications/refusals`, feat/ri 16180fd31),
+ * shown by `pi-proposal-refusals` — so nothing is inferred from the text here.
+ */
 export function refusalOf(reason: string | null | undefined): RefusalView | null {
   const t = (reason ?? '').trim();
-  return t ? { text: t, sourceComparison: SOURCE_REFUSAL.test(t) } : null;
+  return t ? { text: t } : null;
 }
 
 /** An application's refusal: Refused, or any failure kind, with its status reason (null when it was not refused). */
@@ -299,7 +354,19 @@ export function applicationRefusal(a: {
   return (
     refusalOf(a.statusReason) ?? {
       text: `${a.status}${a.failureKind && a.failureKind !== 'None' ? ` (${a.failureKind})` : ''}`,
-      sourceComparison: false,
     }
   );
+}
+
+/** Why a propose-time refusal happened, in words: the source comparison's status and the proposal's verdict as recorded. */
+export function proposalRefusalCause(r: {
+  comparisonStatus: string | null;
+  proposalVerdict: string | null;
+}): string {
+  const parts: string[] = [];
+  if (r.comparisonStatus && r.comparisonStatus !== 'Completed')
+    parts.push(`comparison ${r.comparisonStatus} (not Completed)`);
+  if (r.proposalVerdict && r.proposalVerdict !== 'ShadowCandidate')
+    parts.push(`verdict ${r.proposalVerdict} (not ShadowCandidate)`);
+  return parts.join(' · ') || 'its source comparison';
 }

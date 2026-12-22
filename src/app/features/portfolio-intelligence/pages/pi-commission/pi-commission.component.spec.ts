@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
 import { PiCommissionPageComponent } from './pi-commission.component';
-import { PI_URL, ok, paged } from '../../testing/pi-fixtures';
+import { PI_URL, ok, paged, refused } from '../../testing/pi-fixtures';
 import { piCommission, piProposal } from '../../testing/pi-investigate-fixtures';
 import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
 
@@ -93,5 +93,29 @@ describe('PiCommissionPageComponent', () => {
     expect(t.q('pi-cm-outcome')!.textContent).toContain('Duplicate refused');
     expect(t.q('pi-cm-links')!.textContent).toContain('duplicate of');
     expect(t.q('pi-cm-decision-rule')!.textContent).toContain('no research question was created');
+  });
+
+  it('I3 F-4: a commission of hidden research is withheld whole; a duplicate whose investigation is hidden says so', async () => {
+    s = setupPi(PiCommissionPageComponent, {
+      permissions: ['portfolio.read'],
+      params: { id: '99' },
+    });
+    s.http.expectOne(`${PI_URL}/commissions/99`).flush(refused('Commission not found', '-14'));
+    await s.render();
+    expect(s.q('rs-panel-notFound')!.textContent).toContain(
+      'This commission is hidden from you or does not exist.',
+    );
+    teardown(s);
+    const t = open(
+      ['portfolio.read'],
+      piCommission({ status: 'RefusedDuplicate', duplicateOfInvestigationId: null }),
+    );
+    await t.render();
+    for (const r of t.http.match((x) => x.url.startsWith(`${PI_URL}/proposals/list`)))
+      r.flush(ok(paged([])));
+    await t.render();
+    expect(t.q('pi-cm-duplicate-hidden')!.textContent).toContain(
+      'hidden from you or does not exist',
+    );
   });
 });

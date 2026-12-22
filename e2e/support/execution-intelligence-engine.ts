@@ -88,12 +88,23 @@ function answer(c: EiCall): { status?: number; json: unknown } | undefined {
         : m[1] === '9001'
           ? { json: ok(eiChainDetail()) }
           : { json: refused('No execution chain for this order', '-14') };
-    if (path === '/divergences/list') return { json: ok(paged([eiDivergence()])) };
+    // Divergence 62 is routable but its route names hidden research (F-4): routeId withheld.
+    if (path === '/divergences/list')
+      return { json: ok(paged([eiDivergence(), eiDivergence({ id: 62, routeId: null })])) };
     m = /^\/divergences\/(\d+)$/.exec(path);
     if (m)
       return m[1] === '61'
         ? { json: ok(eiDivergenceDetail()) }
-        : { json: refused('Execution divergence not found', '-14') };
+        : m[1] === '62'
+          ? {
+              json: ok(
+                eiDivergenceDetail({
+                  divergence: eiDivergence({ id: 62, routeId: null }),
+                  route: null,
+                }),
+              ),
+            }
+          : { json: refused('Execution divergence not found', '-14') };
     if (path === '/routes/list') return { json: ok(paged([eiRoute()])) };
     m = /^\/strategies\/(\d+)\/decomposition$/.exec(path);
     if (m)

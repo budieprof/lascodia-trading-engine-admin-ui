@@ -19,7 +19,14 @@ import {
   type PanelState,
 } from '@features/research-studio/model/panel-state';
 
-import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
+import {
+  asPanel,
+  piEnvelope,
+  piFailure,
+  type PiState,
+  HIDDEN_OR_MISSING,
+  hiddenOrMissing,
+} from '../../model/pi-availability';
 import {
   OUTCOME_LABEL,
   ROLE_LABEL,
@@ -165,12 +172,18 @@ import type {
                   ]"
                   >investigation #{{ c.duplicateOfInvestigationId }}</a
                 >
+              } @else if (c.status === 'RefusedDuplicate') {
+                · duplicate of an investigation
+                <span class="muted" data-testid="pi-cm-duplicate-hidden">{{ hidden }}</span>
               }
               @if (c.relatedCommissionId) {
                 · related
                 <a [routerLink]="['/portfolio-intelligence/commissions', c.relatedCommissionId]"
                   >commission #{{ c.relatedCommissionId }}</a
                 >
+              } @else if (c.replayCount > 0 || c.status === 'RefusedLoop') {
+                · related commission
+                <span class="muted" data-testid="pi-cm-related-hidden">{{ hidden }}</span>
               }
               @if (!c.researchQuestionId && !c.investigationId) {
                 none — no research was commissioned for this outcome
@@ -440,6 +453,8 @@ import type {
   `,
 })
 export class PiCommissionPageComponent implements OnInit {
+  /** I3 F-4: a withheld link reads the same as a missing one. */
+  readonly hidden = HIDDEN_OR_MISSING;
   private readonly api = inject(PiInvestigateApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly activity = inject(PiActivityService, { optional: true });
@@ -494,7 +509,10 @@ export class PiCommissionPageComponent implements OnInit {
     this.api.commissionDetail(this.id).subscribe({
       next: (r) => {
         this.loading.set(false);
-        const s = piEnvelope(r, 'The engine refused the commission.');
+        const s = hiddenOrMissing(
+          piEnvelope(r, 'The engine refused the commission.'),
+          'commission',
+        );
         this.state.set(s);
         if (s.status === 'ready' && s.data) {
           this.loadProposals();
@@ -502,7 +520,9 @@ export class PiCommissionPageComponent implements OnInit {
       },
       error: (e) => {
         this.loading.set(false);
-        this.state.set(piFailure(e, 'Could not load the commission.'));
+        this.state.set(
+          hiddenOrMissing(piFailure(e, 'Could not load the commission.'), 'commission'),
+        );
       },
     });
   }

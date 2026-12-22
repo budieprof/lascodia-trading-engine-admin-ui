@@ -105,8 +105,17 @@ function answer(c: SdCall): { status?: number; json: unknown } | undefined {
               ? ok(sdAwaitingRetirement())
               : refused('Retirement review not found', '-14'),
       };
-    if (path === '/rehabilitations/list')
-      return { json: ok(paged([sdRehabilitation(), sdRefusedRehabilitation()])) };
+    if (path === '/rehabilitations/list') {
+      // CG-X8 filters: retirementId (the review answered) and candidateStrategyId (the NEW draft created).
+      const rid = c.query.get('retirementId');
+      const cid = c.query.get('candidateStrategyId');
+      const rows = [sdRehabilitation(), sdRefusedRehabilitation()].filter(
+        (x) =>
+          (!rid || String(x.retirementRecordId) === rid) &&
+          (!cid || String(x.candidateStrategyId) === cid),
+      );
+      return { json: ok(paged(rows)) };
+    }
     m = /^\/rehabilitations\/(\d+)$/.exec(path);
     if (m)
       return {

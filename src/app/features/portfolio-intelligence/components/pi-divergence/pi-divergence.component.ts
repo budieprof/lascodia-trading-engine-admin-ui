@@ -22,7 +22,7 @@ import {
 
 import {
   DIVERGENCE_KIND_LABEL,
-  divergenceCsv,
+  comparisonExportCsv,
   divergenceView,
   fillLabel,
   type DivergenceView,
@@ -30,12 +30,16 @@ import {
 import { money, signedMoney, utc } from '../../model/pi-logic';
 import { PiCompareApiService } from '../../services/pi-api.service';
 import {
+  COMPARISON_EXPORT_SECTIONS,
   DIVERGENCE_KINDS,
+  type ComparisonExportRow,
   type PortfolioAlternativeDto,
   type PortfolioDivergenceDto,
 } from '../../types/pi-compare.types';
 
 const PAGE_SIZE = 50;
+/** The engine export's page bound. */
+const EXPORT_PAGE = 200;
 
 /**
  * First-divergence inspector (FR-P07): for an alternative against its baseline (Keep, or its reduce control), the first
@@ -248,16 +252,55 @@ const PAGE_SIZE = 50;
             }
           </select>
         </label>
+      </form>
+      <form
+        class="filters"
+        (ngSubmit)="exportCsv()"
+        aria-label="Export the comparison"
+        data-testid="pi-div-export-form"
+      >
+        <label>
+          Export
+          <select
+            class="input"
+            name="exportSection"
+            [(ngModel)]="exportSection"
+            data-testid="pi-div-export-section"
+          >
+            <option value="">Decisions, divergences and fills</option>
+            @for (x of exportSections; track x) {
+              <option [value]="x">{{ x }} only</option>
+            }
+          </select>
+        </label>
         <button
-          type="button"
+          type="submit"
           class="btn btn-sm"
-          [disabled]="!all().data?.data?.length"
-          (click)="exportCsv()"
+          [disabled]="exporting()"
           data-testid="pi-div-export"
         >
-          Export this page (CSV, with fill origin)
+          {{
+            exporting()
+              ? 'Exporting… ' + exportProgress()
+              : 'Export the comparison (CSV, every fill with its origin)'
+          }}
         </button>
       </form>
+      @if (exportResult(); as x) {
+        <div class="small" role="status" data-testid="pi-div-export-result">
+          <p>
+            {{ x.rows }} row(s) exported — {{ x.decisions }} decision(s),
+            {{ x.divergences }} divergence(s), {{ x.fills }} fill(s) · fill rule
+            {{ x.fillRuleVersion }}
+          </p>
+          @for (n of x.notes; track n) {
+            <p class="warn" data-testid="pi-div-export-note">{{ n }}</p>
+          }
+        </div>
+      }
+      @if (exportError(); as e) {
+        <p class="small bad" role="alert" data-testid="pi-div-export-error">{{ e }}</p>
+      }
       <app-rs-panel-state
         [state]="all()"
         emptyText="No divergence of this kind."
@@ -361,15 +404,78 @@ export class PiDivergenceComponent implements OnInit {
     return fillLabel(origin) ?? 'not filled';
   }
 
-  /** The shown page as CSV, with both paths' fill origin and the basis (nothing leaves the browser). */
+  readonly exportSections = COMPARISON_EXPORT_SECTIONS;
+  exportSection = '';
+  readonly exporting = signal(false);
+  readonly exportProgress = signal('');
+  readonly exportError = signal<string | null>(null);
+  readonly exportResult = signal<{
+    rows: number;
+    decisions: number;
+    divergences: number;
+    fills: number;
+    fillRuleVersion: string;
+    notes: string[];
+  } | null>(null);
+
+  /**
+   * The ENGINE's export (`GET comparisons/{id}/export`, feat/ri 16180fd31): every page (≤ 200 rows) in the engine's order, every
+   * fill with its origin, then one CSV download. The engine's notes (a path listed only up to 500 fills; a result stored before
+   * fill origins) are shown — never hidden.
+   */
   exportCsv(): void {
-    const rows = this.all().data?.data ?? [];
-    if (!rows.length || typeof document === 'undefined') return;
-    const blob = new Blob([divergenceCsv(rows)], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
+    if (this.exporting()) return;
+    const id = this.comparisonId();
+    const section = this.exportSection || null;
+    const rows: ComparisonExportRow[] = [];
+    const notes = new Set<string>();
+    this.exporting.set(true);
+    this.exportError.set(null);
+    this.exportResult.set(null);
+    const next = (page: number): void => {
+      this.exportProgress.set(`page ${page}`);
+      this.api.exportPage(id, section, page, EXPORT_PAGE).subscribe({
+        next: (r) => {
+          if (!r?.status || !r.data) {
+            this.exporting.set(false);
+            this.exportError.set(
+              r?.responseCode === '-14'
+                ? 'This comparison is hidden from you or does not exist.'
+                : r?.message || 'The engine refused the export.',
+            );
+            return;
+          }
+          const d = r.data;
+          rows.push(...(d.data ?? []));
+          for (const n of d.notes ?? []) notes.add(n);
+          const total = d.pager?.totalItemCount ?? rows.length;
+          if (page * EXPORT_PAGE < total && (d.data ?? []).length) return next(page + 1);
+          this.exporting.set(false);
+          this.exportResult.set({
+            rows: rows.length,
+            decisions: d.decisionCount,
+            divergences: d.divergenceCount,
+            fills: d.fillCount,
+            fillRuleVersion: d.fillRuleVersion,
+            notes: [...notes],
+          });
+          this.download(comparisonExportCsv(rows), `comparison-${id}-${section ?? 'all'}.csv`);
+        },
+        error: (e) => {
+          this.exporting.set(false);
+          this.exportError.set(failureState(e, 'Could not export the comparison.').message);
+        },
+      });
+    };
+    next(1);
+  }
+
+  private download(csv: string, name: string): void {
+    if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return;
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `comparison-${this.comparisonId()}-divergences-p${this.pageNo()}.csv`;
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }

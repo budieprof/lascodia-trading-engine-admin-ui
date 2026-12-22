@@ -666,3 +666,65 @@ export interface ComparisonResidualsPayload {
   sufficiency?: EvidenceSufficiencyPayload[];
   [k: string]: unknown;
 }
+
+/** The sections of a comparison export (`section` filter and each row's `section`). */
+export const COMPARISON_EXPORT_SECTIONS = ['decisions', 'divergences', 'fills'] as const;
+export type ComparisonExportSection = (typeof COMPARISON_EXPORT_SECTIONS)[number];
+
+/** One judged alternative of the comparison's decision (`PortfolioComparisonExportDecisionDto`). */
+export interface ComparisonExportDecision {
+  alternativeId: number | null;
+  ordinal: number;
+  label: string;
+  kind: string;
+  role: string;
+  verdict: string;
+  reasons: string[];
+  ruledOutByConstraint: string | null;
+  isShadowCandidate: boolean;
+  disposition: string;
+  portfolioDecisionId: number | null;
+}
+
+/** One taken fill of an alternative's stored path WITH ITS ORIGIN (`PortfolioComparisonExportFillDto`). */
+export interface ComparisonExportFill {
+  alternativeId: number;
+  alternativeOrdinal: number;
+  alternativeLabel: string;
+  alternativeRole: string;
+  sequence: number;
+  opportunityId: string | null;
+  memberKey: string | null;
+  lots: number | null;
+  /** `Recorded` | `Hypothetical` (`pi-fill-origin/1`). */
+  origin: FillOrigin | string;
+  basis: string | null;
+}
+
+/** One export row: exactly one of `decision`, `divergence`, `fill` is set, named by `section`. */
+export interface ComparisonExportRow {
+  section: ComparisonExportSection | string;
+  decision: ComparisonExportDecision | null;
+  divergence: PortfolioDivergenceDto | null;
+  fill: ComparisonExportFill | null;
+}
+
+/**
+ * `GET comparisons/{id}/export?section&currentPage&itemCountPerPage` (portfolio.read, feat/ri 16180fd31): the comparison's decisions,
+ * divergences and fills as ONE paged JSON sequence in a fixed order (pages of ≤ 200; page until currentPage × size ≥ total). `notes`
+ * say what it cannot show (a stored path lists at most 500 fills; a result stored before fill origins has none). `-14` = not found.
+ */
+export interface ComparisonExportPage {
+  comparisonId: number;
+  comparisonStatus: string;
+  resultDigest: string | null;
+  section: ComparisonExportSection | string | null;
+  decisionCount: number;
+  divergenceCount: number;
+  fillCount: number;
+  fillRuleVersion: string;
+  fillRule: string;
+  notes: string[];
+  pager: { totalItemCount: number; currentPage: number; itemCountPerPage: number };
+  data: ComparisonExportRow[];
+}

@@ -268,6 +268,23 @@ export interface ScorecardReport {
 
 // ── P2 authority (§8.3) ──
 
+/** One numeric bar of a criterion (`AuthorityBarValue`): `current comparator required`, in `unit`; `met` is that comparison. */
+export interface AuthorityBarValue {
+  name: string;
+  current: number | null;
+  required: number | null;
+  /** `>=` | `>` | `<=` | `==`. */
+  comparator: string;
+  /** `authorityLevel` | `tradingDays` | `episodes` | `proposals` | `accountCurrency` | `percentagePoints` | `days` | … */
+  unit: string;
+  met: boolean;
+}
+
+/**
+ * `AuthorityCriterion`. The text (`measured`, `bar`) is unchanged; the numbers (feat/ri 16180fd31) sit beside it: a single-bar
+ * criterion has `current` / `required` / `comparator` / `unit` and one part; a compound one leaves the top level null and lists
+ * every bar in `parts`. Null on the PI-5 P2 criteria. On DEMOTION rows `met` means the trigger FIRED.
+ */
 export interface AuthorityCriterion {
   key: string;
   statement: string;
@@ -275,6 +292,11 @@ export interface AuthorityCriterion {
   bar: string;
   met: boolean;
   denominator?: number | null;
+  current?: number | null;
+  required?: number | null;
+  comparator?: string | null;
+  unit?: string | null;
+  parts?: AuthorityBarValue[] | null;
 }
 
 export interface AuthorityVerdict {

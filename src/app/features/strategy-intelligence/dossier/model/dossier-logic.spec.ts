@@ -10,6 +10,9 @@ import {
 } from '../testing/dossier-fixtures';
 import {
   admissionVersions,
+  hiddenMessage,
+  rehabilitationFilterProblem,
+  withHidden,
   canProposeFrom,
   checksOf,
   claimsOf,
@@ -60,9 +63,9 @@ describe('SX-4 dossier model', () => {
     expect(idsOf('garbled')).toEqual([]);
   });
 
-  it('the envelope maps a numeric basis back to its name; a None basis is not usable', () => {
+  it('the envelope basis arrives as a name (CG-X7); a None basis is not usable', () => {
     const e = envelopeOf({ ...sdAdmission(), envelopeBasis: '' })!;
-    expect(e.basis).toBe('RegisteredPrediction');
+    expect(e.basis).toBe('RegisteredPrediction'); // the document's own name
     expect(e.usable).toBe(true);
     expect(envelopeOf(sdAdmission())!.basis).toBe('RegisteredPrediction'); // the record's own name wins
     expect(envelopeOf(sdBackfilledAdmission())!.usable).toBe(false);
@@ -169,5 +172,29 @@ describe('SX-4 dossier model', () => {
         message: 'Sent for approval',
       }).tone,
     ).toBe('warn');
+  });
+
+  it('withheld records (CG-X6): -14 reads hidden from you or does not exist; other states unchanged', () => {
+    expect(
+      withHidden(
+        { status: 'notFound', data: null, message: 'Rehabilitation not found' },
+        'rehabilitation',
+      ).message,
+    ).toBe(hiddenMessage('rehabilitation'));
+    expect(hiddenMessage('review')).toBe('This review is hidden from you or does not exist.');
+    const forbidden = { status: 'forbidden' as const, data: null, message: 'no' };
+    expect(withHidden(forbidden, 'review')).toBe(forbidden);
+  });
+
+  it('rehabilitation filters (CG-X8): retired strategy, retirement review and candidate ids are positive whole numbers', () => {
+    expect(
+      rehabilitationFilterProblem({ strategy: '', retirement: '501', candidate: '77' }),
+    ).toBeNull();
+    expect(rehabilitationFilterProblem({ strategy: '', retirement: 'x', candidate: '' })).toContain(
+      'retirement review id',
+    );
+    expect(rehabilitationFilterProblem({ strategy: '', retirement: '', candidate: '0' })).toContain(
+      'candidate strategy id',
+    );
   });
 });

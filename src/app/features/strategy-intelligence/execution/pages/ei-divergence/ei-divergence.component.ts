@@ -30,6 +30,7 @@ import {
   divergenceDocument,
   evidenceOf,
   stringsOf,
+  routeAbsence,
 } from '../../model/execution-logic';
 import { ExecutionApiService } from '../../services/execution-api.service';
 import type { ExecutionDivergenceDetail } from '../../types/execution.types';
@@ -144,10 +145,13 @@ import type { ExecutionDivergenceDetail } from '../../types/execution.types';
         <h3 id="ei-dd-r-h">Route to research</h3>
         @if (d.route; as r) {
           <app-ei-route-card [route]="r" />
-        } @else {
-          <p class="small">
-            Not routed: only a persistent economic change, feed defect or execution defect becomes
-            an RI question.
+        } @else if (absence(); as a) {
+          <p
+            class="small"
+            [class.warn]="a.kind === 'hidden'"
+            [attr.data-testid]="'ei-dd-route-' + a.kind"
+          >
+            {{ a.text }}
           </p>
         }
       </section>
@@ -164,6 +168,10 @@ export class EiDivergencePageComponent implements OnInit {
   readonly id = signal('');
   readonly state = signal<PanelState<ExecutionDivergenceDetail>>(IDLE);
   readonly loading = signal(false);
+  readonly absence = computed(() => {
+    const d = this.state().data;
+    return d ? routeAbsence(d.divergence, d.route) : null;
+  });
   readonly evidence = computed(() => {
     const d = this.state().data?.divergence;
     return d

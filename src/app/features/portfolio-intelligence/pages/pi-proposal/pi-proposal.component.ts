@@ -13,7 +13,14 @@ import { RefreshButtonComponent } from '@shared/components/refresh-button/refres
 import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
 import { LOADING } from '@features/research-studio/model/panel-state';
 
-import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
+import {
+  asPanel,
+  piEnvelope,
+  piFailure,
+  type PiState,
+  HIDDEN_OR_MISSING,
+  hiddenOrMissing,
+} from '../../model/pi-availability';
 import {
   blockingEntries,
   critiqueOf,
@@ -99,6 +106,9 @@ import type { PortfolioProposalDto } from '../../types/pi-investigate.types';
                 <a [routerLink]="['/portfolio-intelligence/commissions', p.commissionId]"
                   >commission #{{ p.commissionId }}</a
                 >
+              } @else {
+                commission
+                <span class="muted" data-testid="pi-prop-commission-hidden">{{ hidden }}</span>
               }
               @if (p.investigationId) {
                 ·
@@ -155,6 +165,8 @@ import type { PortfolioProposalDto } from '../../types/pi-investigate.types';
   `,
 })
 export class PiProposalPageComponent implements OnInit {
+  /** I3 F-4: a withheld link reads the same as a missing one. */
+  readonly hidden = HIDDEN_OR_MISSING;
   private readonly api = inject(PiInvestigateApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly activity = inject(PiActivityService, { optional: true });
@@ -190,11 +202,13 @@ export class PiProposalPageComponent implements OnInit {
     this.api.proposal(this.id).subscribe({
       next: (r) => {
         this.loading.set(false);
-        this.state.set(piEnvelope(r, 'The engine refused the proposal.'));
+        this.state.set(
+          hiddenOrMissing(piEnvelope(r, 'The engine refused the proposal.'), 'proposal'),
+        );
       },
       error: (e) => {
         this.loading.set(false);
-        this.state.set(piFailure(e, 'Could not load the proposal.'));
+        this.state.set(hiddenOrMissing(piFailure(e, 'Could not load the proposal.'), 'proposal'));
       },
     });
   }

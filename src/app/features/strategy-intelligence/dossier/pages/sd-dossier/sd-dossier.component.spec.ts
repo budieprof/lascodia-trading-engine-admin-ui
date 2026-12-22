@@ -62,11 +62,29 @@ describe('SdDossierPageComponent (SX-4 per-strategy dossier)', () => {
     expect(s.q('sd-ret-propose-502')).toBeNull();
   });
 
-  it('another organisation’s strategy (-14) is not found; a malformed id never calls', async () => {
+  it('deep links the rehabilitation filters: of this strategy, the one that created it, those answering a review', async () => {
+    s = setupPi(SdDossierPageComponent, {
+      permissions: ['smx.read'],
+      params: { strategyId: '42' },
+    });
+    s.http.expectOne((r) => r.url.startsWith(`${SD_URL}/dossier/42`)).flush(ok(sdDossier()));
+    await s.render();
+    expect(s.q('sd-d-rehabs-of')!.getAttribute('href')).toContain(
+      'rehabilitations?retiredStrategyId=42',
+    );
+    expect(s.q('sd-d-rehabs-created')!.getAttribute('href')).toContain(
+      'rehabilitations?candidateStrategyId=42',
+    );
+    expect(s.q('sd-ret-rehabs-501')!.getAttribute('href')).toContain(
+      'rehabilitations?retirementId=501',
+    );
+  });
+
+  it('a hidden or missing strategy (-14) reads "hidden from you or does not exist"; a malformed id never calls', async () => {
     s = setupPi(SdDossierPageComponent, { permissions: ['smx.read'], params: { strategyId: '9' } });
     s.http.expectOne(`${SD_URL}/dossier/9`).flush(refused('Strategy not found', '-14'));
     await s.render();
-    expect(s.q('rs-panel-notFound')).not.toBeNull();
+    expect(s.q('rs-panel-notFound')!.textContent).toContain('hidden from you or does not exist');
     teardown(s);
     s = setupPi(SdDossierPageComponent, { permissions: ['smx.read'], params: { strategyId: 'x' } });
     await s.render();

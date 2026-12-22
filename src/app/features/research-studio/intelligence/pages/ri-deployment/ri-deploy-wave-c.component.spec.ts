@@ -131,6 +131,17 @@ describe('RiDeployWaveCComponent (engine wave C)', () => {
     expect(acc.querySelector('.tone-bad')).not.toBeNull();
   });
 
+  it('a confirmation hidden from the viewer (I3 F-4, -14) reads "hidden from you or does not exist"', async () => {
+    setup();
+    await flushAll();
+    (q('ri-deploy-conf-5')!.querySelector('button') as HTMLButtonElement).click();
+    http.expectOne(`${RI_URL}/confirmations/5`).flush(refused('Confirmation not found', '-14'));
+    await render();
+    expect(q('rs-panel-notFound')!.textContent).toContain(
+      'This confirmation is hidden from you or does not exist.',
+    );
+  });
+
   it('every section keeps its own failure state (a 404 is not-found, never "not available yet")', async () => {
     setup();
     http.expectOne(STATUS).flush(null, { status: 404, statusText: 'Not Found' });

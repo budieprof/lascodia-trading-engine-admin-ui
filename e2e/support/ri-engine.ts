@@ -331,6 +331,9 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
     if (m) return { json: ok(riInvestigationDetail()) };
     m = /^\/registrations\/(\d+)$/.exec(path);
     if (m) return { json: ok(riRegistration({ id: Number(m[1]) })) };
+    // I3 F-4 (feat/ri 16180fd31): id 999 stands for a record downstream of a sealed / private question — -14 like a missing one.
+    if (/^\/(confirmations|handoffs|boundary-checks)\/999$/.test(path))
+      return { json: { status: false, data: null, message: 'Not found', responseCode: '-14' } };
     m = /^\/confirmations\/(\d+)$/.exec(path);
     if (m)
       return {
@@ -378,8 +381,27 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
       };
     m = /^\/method-learning\/decisions\/(\d+)$/.exec(path);
     if (m) return { json: ok(riMethodDecisionDetail()) };
-    if (path === '/boundary-checks/list')
-      return { json: ok(paged([riBoundaryStopped(), riBoundaryCrossed()])) };
+    if (path === '/boundary-checks/list') {
+      // Engine filters (feat/ri 16180fd31): questionId, investigationId (its question; a missing or hidden one → an empty
+      // page), boundary (Confirmation | Handoff; anything else -11).
+      const b = query.get('boundary');
+      if (b && !['confirmation', 'handoff'].includes(b.toLowerCase()))
+        return {
+          json: {
+            status: false,
+            data: null,
+            message: 'boundary is Confirmation or Handoff.',
+            responseCode: '-11',
+          },
+        };
+      let rows = [riBoundaryStopped(), riBoundaryCrossed()];
+      const inv = query.get('investigationId');
+      if (inv) rows = inv === '21' ? rows.filter((r) => r.questionId === 41) : [];
+      const q = query.get('questionId');
+      if (q) rows = rows.filter((r) => r.questionId === Number(q));
+      if (b) rows = rows.filter((r) => String(r.boundary).toLowerCase() === b.toLowerCase());
+      return { json: ok(paged(rows)) };
+    }
     m = /^\/boundary-checks\/(\d+)$/.exec(path);
     if (m)
       return {

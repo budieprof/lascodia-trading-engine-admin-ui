@@ -650,6 +650,21 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   paths). Stress runs: each scenario's mode — re-simulated / stored-stream fallback / no bar source (`scenarioModeLabel`,
   the last from the engine's reason) — and which capacity bound (`Capacity:MaxOpenRisk`, `Capacity:Margin`,
   `capacityBound`). E2E `e2e/portfolio-intelligence-p2.spec.ts`.
+- **Contract gaps closed (engine feat/ri 16180fd31).**
+  - PI-6: propose-time refusals come from `GET applications/refusals` (`pi-proposal-refusals`, on applications, decision and
+    allocation); no text heuristics. The tighten-only level is checked against `GET admin/level` → `ceiling.inForce` (every
+    part's source and key shown); unreadable → nothing can be tightened.
+  - P3 bars use the engine's numbers (`current` / `required` / `comparator` / `unit` / `parts`); on demotion rows `met` =
+    TRIGGERED. Shadow-path fills use `recordedFillCount` / `hypotheticalFillCount` (null → "not recorded"). Stress
+    `NoBarSource` is its own mode.
+  - Comparison export: the engine's `GET comparisons/{id}/export` (all pages, origin per fill, `notes` shown;
+    `comparisonExportCsv`); the page-only CSV is gone.
+  - RI-12: `boundary-checks/list?questionId|investigationId|boundary`; the inspector filters server-side.
+  - SX-4: `rehabilitations/list?retirementId|candidateStrategyId` (deep links from the dossier and each review); enums
+    always arrive as names. SX-5: a routable divergence with a null `routeId` / `route` reads hidden (`routeAbsence`).
+  - I3 visibility: a withheld record (`-14`) or a null research link reads "hidden from you or does not exist" — PI-4
+    commissions / proposals and their links (`hiddenOrMissing`, pi-availability), RI-7 confirmations / handoffs /
+    accountability and RI-12 checks (`hiddenOrMissing`, ri-logic), SX-4 records (`withHidden`).
 - **SMX SX-1 discovery queues (engine `StrategyIntelligenceController`, feat/sx1 83b3a22ae; engine `docs/claude/smx.md`
   "Discovery queues").** `features/strategy-intelligence/discovery/` (`/strategy-intelligence/discovery/*`, sidebar
   Analysis → "Discovery queues"; route `smx.read`, report regeneration `smx.admin`; `smx.*` keys in the catalog copy and

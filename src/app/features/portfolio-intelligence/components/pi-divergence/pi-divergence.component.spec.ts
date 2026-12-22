@@ -121,17 +121,103 @@ describe('PiDivergenceComponent (first-divergence inspector, FR-P07)', () => {
     expect(s.q('pi-div-fills')!.textContent).toContain('resized: recorded 10 lots, replayed 5');
     expect(s.q('pi-div-fill-1')!.textContent).toContain('recorded · hypothetical');
     expect(s.q('pi-div-fill-2')!.textContent).toContain('recorded · not filled');
+    // the export is the ENGINE's (GET comparisons/91/export): every page in order, every fill with its origin, notes shown
     const created: Blob[] = [];
     const orig = URL.createObjectURL;
     URL.createObjectURL = ((b: Blob) => (created.push(b), 'blob:x')) as typeof URL.createObjectURL;
     try {
       (s.q('pi-div-export') as HTMLButtonElement).click();
+      await s.render();
+      const exp = (page: number) =>
+        s!.http.expectOne(
+          (r) =>
+            r.url.startsWith(`${PI_URL}/comparisons/91/export?`) &&
+            r.url.includes(`currentPage=${page}`),
+        );
+      const page1 = exp(1);
+      expect(page1.request.url).toContain('itemCountPerPage=200');
+      expect(page1.request.url).not.toContain('section=');
+      const exportPage = (rows: unknown[], page: number) => ({
+        comparisonId: 91,
+        comparisonStatus: 'Completed',
+        resultDigest: 'd',
+        section: null,
+        decisionCount: 1,
+        divergenceCount: 200,
+        fillCount: 1,
+        fillRuleVersion: 'pi-fill-origin/1',
+        fillRule: 'Recorded only at exactly this size',
+        notes: ["'Reduce': its stored path lists the first 500 fills only"],
+        pager: { totalItemCount: 201, currentPage: page, itemCountPerPage: 200 },
+        data: rows,
+      });
+      page1.flush(
+        ok(
+          exportPage(
+            Array.from({ length: 200 }, () => ({
+              section: 'divergences',
+              decision: null,
+              divergence: p2Divergence(),
+              fill: null,
+            })),
+            1,
+          ),
+        ),
+      );
+      await s.render();
+      exp(2).flush(
+        ok(
+          exportPage(
+            [
+              {
+                section: 'fills',
+                decision: null,
+                divergence: null,
+                fill: {
+                  alternativeId: 403,
+                  alternativeOrdinal: 1,
+                  alternativeLabel: 'Reduce',
+                  alternativeRole: 'Proposal',
+                  sequence: 0,
+                  opportunityId: 'o',
+                  memberKey: 'm',
+                  lots: 5,
+                  origin: 'Hypothetical',
+                  basis: 'replayed',
+                },
+              },
+            ],
+            2,
+          ),
+        ),
+      );
+      await s.render();
     } finally {
       URL.createObjectURL = orig;
     }
     expect(created).toHaveLength(1);
     const text = await created[0].text();
-    expect(text).toContain('baselineFill,alternativeFill,alternativeFillBasis');
-    expect(text).toContain('recorded,hypothetical');
+    expect(text.trim().split('\r\n')).toHaveLength(202); // header + 201 rows
+    expect(text).toContain('fillOrigin,fillBasis');
+    expect(text).toContain('fills,403,1,Reduce,Proposal');
+    expect(text).toContain('hypothetical,replayed');
+    expect(s.q('pi-div-export-result')!.textContent).toContain('201 row(s) exported');
+    expect(s.q('pi-div-export-note')!.textContent).toContain('first 500 fills only');
+  });
+
+  it('a hidden or missing comparison (-14) stops the export with that wording', async () => {
+    s = setup();
+    s.http.expectOne((r) => r.url.includes('firstOnly=true')).flush(ok(paged([])));
+    s.http
+      .expectOne((r) => r.url.startsWith(DIV + '?') && !r.url.includes('firstOnly='))
+      .flush(ok(paged([])));
+    await s.render();
+    (s.q('pi-div-export') as HTMLButtonElement).click();
+    await s.render();
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/comparisons/91/export?`))
+      .flush(refused('Comparison not found', '-14'));
+    await s.render();
+    expect(s.q('pi-div-export-error')!.textContent).toContain('hidden from you or does not exist');
   });
 });

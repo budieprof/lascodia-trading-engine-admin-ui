@@ -5,7 +5,7 @@ import { resolveJitResources } from '@shared/testing/jit-resources';
 import { PiApplicationPageComponent } from './pi-application.component';
 import { PI_URL, ok, typeInto } from '../../testing/pi-fixtures';
 import {
-  SOURCE_REFUSAL,
+  APPLY_REFUSAL,
   piApplication,
   piAttempt,
   piRefusedApplication,
@@ -107,7 +107,7 @@ describe('PiApplicationPageComponent (PI-6 governed application)', () => {
     expect(s!.q('pi-app-revoke')).toBeNull();
   });
 
-  it('a refusal by the source comparison is shown in the engine’s words on the detail and its attempt', async () => {
+  it('an apply-time refusal is shown in the engine’s words on the detail and its attempt (nothing inferred from the text)', async () => {
     s = setupPi(PiApplicationPageComponent, {
       permissions: ['portfolio.read', 'portfolio.manage'],
       params: { id: '83' },
@@ -118,9 +118,10 @@ describe('PiApplicationPageComponent (PI-6 governed application)', () => {
       .flush(ok(piRefusedApplication().attemptLog));
     await s.render();
     const r = s.q('pi-app-refusal')!;
-    expect(r.textContent).toContain('by its source comparison');
-    expect(r.textContent).toContain(SOURCE_REFUSAL);
-    expect(s.q('pi-app-attempt-reason-1')!.textContent).toContain('not ShadowCandidate');
+    expect(r.textContent).toContain('Refused:');
+    expect(r.textContent).toContain(APPLY_REFUSAL);
+    expect(r.textContent).not.toContain('source comparison');
+    expect(s.q('pi-app-attempt-reason-1')!.textContent).toContain('no longer holds P3');
     expect(s.q('pi-app-revoke')).toBeNull();
   });
 });

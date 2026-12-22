@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import type { ComparisonExportPage } from '../types/pi-compare.types';
 import type { Observable } from 'rxjs';
 
 import { ApiService } from '@core/api/api.service';
@@ -191,6 +192,19 @@ export class PiCompareApiService {
           currentPage: q.currentPage,
           itemCountPerPage: q.itemCountPerPage,
         }),
+      SILENT,
+    );
+  }
+
+  /** One page (≤ 200 rows) of the comparison export — decisions, divergences and fills with their origin, in a fixed order. */
+  exportPage(
+    id: number,
+    section: string | null,
+    currentPage: number,
+    itemCountPerPage = 200,
+  ): Observable<ResponseData<ComparisonExportPage>> {
+    return this.api.get(
+      `${PI_BASE}/comparisons/${id}/export` + piQuery({ section, currentPage, itemCountPerPage }),
       SILENT,
     );
   }

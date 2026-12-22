@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { resolveJitResources } from '@shared/testing/jit-resources';
-import { ok } from '@features/portfolio-intelligence/testing/pi-fixtures';
+import { ok, refused } from '@features/portfolio-intelligence/testing/pi-fixtures';
 import {
   setupPi,
   teardown,
@@ -37,5 +37,14 @@ describe('SdRehabilitationPageComponent (FR-X17)', () => {
     expect(s.q('sd-rh-state')!.textContent).toContain('refused');
     expect(s.q('sd-rh-new-draft')!.textContent).toContain('No candidate was created');
     expect(s.q('sd-elig-changes-what-trades')!.textContent).toContain('failed');
+  });
+
+  it('a rehabilitation of hidden research is withheld whole (-14): hidden from you or does not exist', async () => {
+    s = setupPi(SdRehabilitationPageComponent, { permissions: ['smx.read'], params: { id: '79' } });
+    s.http
+      .expectOne(`${SD_URL}/rehabilitations/79`)
+      .flush(refused('Rehabilitation not found', '-14'));
+    await s.render();
+    expect(s.q('rs-panel-notFound')!.textContent).toContain('hidden from you or does not exist');
   });
 });

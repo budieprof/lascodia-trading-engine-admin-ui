@@ -20,6 +20,7 @@ import { APPLICATION_STATUS_TONE, applicationRefusal } from '../../model/pi-gove
 import { positiveId, utc } from '../../model/pi-logic';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiGovernApiService } from '../../services/pi-observe-api.service';
+import { PiProposalRefusalsComponent } from '../../components/pi-proposal-refusals/pi-proposal-refusals.component';
 import { APPLICATION_STATUSES, type PortfolioApplication } from '../../types/pi-govern.types';
 
 const PAGE = 20;
@@ -32,7 +33,13 @@ const PAGE = 20;
   selector: 'app-pi-applications',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, PanelStateComponent, RefreshButtonComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    PanelStateComponent,
+    RefreshButtonComponent,
+    PiProposalRefusalsComponent,
+  ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
   template: `
     <div class="panel__head">
@@ -150,9 +157,6 @@ const PAGE = 20;
                   {{ a.failureKind === 'None' ? '—' : a.failureKind }}
                   @if (refusal(a); as rf) {
                     <div [class.bad]="a.status === 'Refused'">
-                      @if (rf.sourceComparison) {
-                        <span class="pill tone-bad">source comparison</span>
-                      }
                       {{ rf.text }}
                     </div>
                   }
@@ -183,6 +187,9 @@ const PAGE = 20;
         </button>
       </div>
     }
+
+    <!-- Propose-time refusals (no application row): they follow the account / decision filters above. -->
+    <app-pi-proposal-refusals [accountId]="filterAccount()" [decisionId]="filterDecision()" />
   `,
 })
 export class PiApplicationsPageComponent implements OnInit {
@@ -201,6 +208,9 @@ export class PiApplicationsPageComponent implements OnInit {
   kind = '';
   readonly problem = signal<string | null>(null);
   readonly page = signal(1);
+  /** The filters as applied (the propose-time refusals follow them). */
+  readonly filterAccount = signal<number | null>(null);
+  readonly filterDecision = signal<number | null>(null);
   readonly loading = signal(false);
   readonly state = signal<PiState<PagedData<PortfolioApplication>>>(LOADING);
   readonly panel = computed(() => asPanel(this.state()));
@@ -245,6 +255,8 @@ export class PiApplicationsPageComponent implements OnInit {
       return;
     }
     this.problem.set(null);
+    this.filterAccount.set(accountId);
+    this.filterDecision.set(decisionId);
     this.loading.set(true);
     if (!quiet || this.state().status !== 'ready') this.state.set(LOADING);
     this.api

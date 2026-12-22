@@ -67,6 +67,58 @@ export function defaults(c: Call, e: Engine): Reply | undefined {
       ),
     };
   if (c.method === 'GET' && path === '/comparisons/95/attribution') return { json: ok([]) };
+  // feat/ri 16180fd31: the engine export — decisions, divergences and fills with their origin, paged (≤ 200), with notes.
+  if (c.method === 'GET' && path === '/comparisons/95/export') {
+    const section = c.query.get('section');
+    const all = [
+      { section: 'divergences', decision: null, fill: null, divergence: p2Divergence() },
+      {
+        section: 'divergences',
+        decision: null,
+        fill: null,
+        divergence: p2Divergence({
+          id: 602,
+          sequence: 2,
+          alternativeFill: null,
+          alternativeFillBasis: null,
+        }),
+      },
+      {
+        section: 'fills',
+        decision: null,
+        divergence: null,
+        fill: {
+          alternativeId: 403,
+          alternativeOrdinal: 1,
+          alternativeLabel: 'Reduce momentum',
+          alternativeRole: 'Proposal',
+          sequence: 0,
+          opportunityId: 'opp-9',
+          memberKey: 'strategy:1300',
+          lots: 5,
+          origin: 'Hypothetical',
+          basis: 'resized: recorded 10 lots, replayed 5',
+        },
+      },
+    ];
+    const rows = section ? all.filter((r) => r.section === section) : all;
+    return {
+      json: ok({
+        comparisonId: 95,
+        comparisonStatus: 'Deferred',
+        resultDigest: 'p2digest',
+        section,
+        decisionCount: 0,
+        divergenceCount: 2,
+        fillCount: 1,
+        fillRuleVersion: 'pi-fill-origin/1',
+        fillRule: 'Recorded only when the record filled it at exactly this size',
+        notes: ['the comparison has no recorded decision yet (not completed): no decision rows'],
+        pager: { totalItemCount: rows.length, currentPage: 1, itemCountPerPage: 200 },
+        data: rows,
+      }),
+    };
+  }
   if (method === 'GET') {
     switch (path) {
       case '/accounts/7/objective':

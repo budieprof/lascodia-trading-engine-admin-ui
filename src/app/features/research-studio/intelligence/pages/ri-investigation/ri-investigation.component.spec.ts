@@ -19,7 +19,7 @@ import {
   settle,
 } from '../../testing/ri-fixtures';
 import { riTimeline } from '../../testing/ri-fixtures-stopping';
-import { riBoundaryCrossed, riBoundaryStopped } from '../../testing/ri-fixtures-method';
+import { riBoundaryStopped } from '../../testing/ri-fixtures-method';
 import {
   riBlindPass,
   riChallengePass,
@@ -215,19 +215,32 @@ describe('RiInvestigationPageComponent', () => {
     ).not.toBeNull();
   });
 
-  it('embeds the RI-12 decision boundary: this question’s checks only, each linked', async () => {
+  it('embeds the RI-12 decision boundary: the engine filters by the investigation (its question), each check linked', async () => {
     setup();
     http.expectOne(URL).flush(ok(riInvestigationDetail()));
     await render();
-    http
-      .expectOne((r) => r.urlWithParams.startsWith(`${RI_URL}/boundary-checks/list?`))
-      .flush(ok(paged([riBoundaryStopped(), riBoundaryCrossed({ id: 72, questionId: 999 })])));
+    const req = http.expectOne((r) =>
+      r.urlWithParams.startsWith(`${RI_URL}/boundary-checks/list?`),
+    );
+    // feat/ri 16180fd31: server-side, never the newest page narrowed in the browser
+    expect(req.request.urlWithParams).toContain('investigationId=21');
+    req.flush(ok(paged([riBoundaryStopped()])));
     await render();
     expect(q('ri-insp-boundary-71')!.textContent).toContain('Stopped at objections');
     expect(q('ri-insp-boundary-71')!.querySelector('a')!.getAttribute('href')).toBe(
       '/research-studio/intelligence/boundary-checks/71',
     );
-    expect(q('ri-insp-boundary-72')).toBeNull(); // another question's check
+  });
+
+  it('a hidden or missing investigation filters to an empty page: no boundary check for this question', async () => {
+    setup();
+    http.expectOne(URL).flush(ok(riInvestigationDetail()));
+    await render();
+    http
+      .expectOne((r) => r.urlWithParams.startsWith(`${RI_URL}/boundary-checks/list?`))
+      .flush(ok(paged([])));
+    await render();
+    expect(q('ri-insp-boundary-none')).not.toBeNull();
   });
 
   it('not found / not visible is its own state', async () => {

@@ -24,7 +24,7 @@ import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
 import { asOfIso } from '@features/strategy-intelligence/discovery/model/discovery-logic';
 
 import { SdRetirementViewComponent } from '../../components/sd-retirement-view/sd-retirement-view.component';
-import { DOSSIER_AREA } from '../../model/dossier-logic';
+import { DOSSIER_AREA, withHidden } from '../../model/dossier-logic';
 import { DossierActivityService } from '../../services/dossier-activity.service';
 import { DossierApiService } from '../../services/dossier-api.service';
 import type { StrategyRetirement } from '../../types/dossier.types';
@@ -120,11 +120,11 @@ export class SdRetirementPageComponent implements OnInit {
     this.api.retirement(id, asOfIso(this.asOf)).subscribe({
       next: (r) => {
         this.loading.set(false);
-        this.state.set(envelopeState(r, 'The review could not be read.'));
+        this.state.set(withHidden(envelopeState(r, 'The review could not be read.'), 'review'));
       },
       error: (e) => {
         this.loading.set(false);
-        this.state.set(failureState(e, 'The review could not be read.'));
+        this.state.set(withHidden(failureState(e, 'The review could not be read.'), 'review'));
       },
     });
   }

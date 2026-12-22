@@ -8,9 +8,11 @@ import {
   piAttempt,
   piAuthority,
   piAuthorityEvaluation,
+  piCeiling,
   piDecision,
   piFailureBehaviours,
   piFollowUp,
+  piProposalRefusal,
   piRefusedApplication,
   piScore,
   piScorecard,
@@ -85,6 +87,25 @@ export function observeAnswer(c: Call): Reply | undefined {
     if (path === '/accounts/7/authority/evaluations')
       return { json: ok(paged([piAccountAuthorityEvaluation()])) };
     if (path === '/govern/failure-behaviours') return { json: ok(piFailureBehaviours()) };
+    // feat/ri 16180fd31: propose-time refusals (no application row) and the ceiling in force
+    if (path === '/applications/refusals') {
+      const decisionId = c.query.get('decisionId');
+      const rows = [
+        piProposalRefusal(),
+        piProposalRefusal({
+          id: 4402,
+          decisionId: 41,
+          comparisonStatus: 'Deferred',
+          proposalVerdict: null,
+        }),
+      ];
+      return {
+        json: ok(
+          paged(decisionId ? rows.filter((r) => String(r.decisionId) === decisionId) : rows),
+        ),
+      };
+    }
+    if (path === '/admin/level') return { json: ok(piCeiling()) };
   }
   if (method === 'POST' && path === '/decisions/41/halt')
     return { json: ok(true, 'Decision halted.') };

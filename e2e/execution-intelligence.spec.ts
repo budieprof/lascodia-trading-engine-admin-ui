@@ -91,6 +91,22 @@ test('strategy decomposition: exact sum, materiality bars, hypothetical rates, t
   );
 });
 
+test('a routable divergence whose route names hidden research reads hidden, not "not routed" (F-4)', async ({
+  page,
+}) => {
+  await mockExecutionEngine(page);
+  await open(page, '/divergences');
+  await expect(page.getByTestId('ei-dv-route-62')).toContainText(
+    'hidden from you or does not exist',
+  );
+  await expect(page.getByTestId('ei-dv-route-61')).toContainText('route #11');
+  await open(page, '/divergences/62');
+  await expect(page.getByTestId('ei-dd-route-hidden')).toContainText(
+    'hidden from you or does not exist',
+  );
+  await expect(page.getByTestId('ei-route-question')).toHaveCount(0);
+});
+
 test('divergence → its route → the RI question', async ({ page }) => {
   await mockExecutionEngine(page);
   await open(page, '/divergences');

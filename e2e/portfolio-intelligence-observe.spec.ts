@@ -42,8 +42,12 @@ test('decisions → one decision: frozen state, every alternative and what ruled
   await expect(page.getByTestId('pi-d-fu-actual-fills-1')).toContainText(
     '4 recorded · 0 hypothetical',
   );
+  // the engine's per-path counts; an old row reads "not recorded" (never derived)
   await expect(page.getByTestId('pi-d-fu-path-fills-1-1')).toContainText(
-    '0 recorded · 3 hypothetical',
+    '2 recorded · 1 hypothetical',
+  );
+  await expect(page.getByTestId('pi-d-fu-path-fills-1-0')).toContainText(
+    'fill origin not recorded',
   );
 });
 

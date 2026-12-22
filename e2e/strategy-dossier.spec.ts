@@ -79,6 +79,43 @@ test('lists: admissions (backfilled filter), retirements (situation filter), reh
   await expect(page.getByTestId('sd-elig-changes-what-trades')).toContainText('failed');
 });
 
+test('rehabilitation filters (CG-X8) from the dossier and a review; a withheld record reads hidden or missing (CG-X6)', async ({
+  page,
+}) => {
+  const engine = await mockDossierEngine(page);
+  await open(page, '/strategies/42');
+  await page.getByTestId('sd-d-rehabs-created').click();
+  await expect(page).toHaveURL(/rehabilitations\?candidateStrategyId=42/);
+  await expect
+    .poll(() =>
+      sdSent(engine, 'GET', '/rehabilitations/list').some(
+        (c) => c.query.get('candidateStrategyId') === '42',
+      ),
+    )
+    .toBe(true);
+  await open(page, '/strategies/42');
+  await page.getByTestId('sd-ret-rehabs-501').click();
+  await expect(page.getByTestId('sd-h-row-71')).toBeVisible();
+  await expect(page.getByTestId('sd-h-row-72')).toBeVisible();
+  expect(
+    sdSent(engine, 'GET', '/rehabilitations/list').some(
+      (c) => c.query.get('retirementId') === '501',
+    ),
+  ).toBe(true);
+  await page.getByTestId('sd-h-candidate').fill('77');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.getByTestId('sd-h-row-71')).toBeVisible();
+  await expect(page.getByTestId('sd-h-row-72')).toHaveCount(0);
+  await open(page, '/rehabilitations/99');
+  await expect(page.getByTestId('rs-panel-notFound')).toContainText(
+    'hidden from you or does not exist',
+  );
+  await open(page, '/strategies/9');
+  await expect(page.getByTestId('rs-panel-notFound')).toContainText(
+    'hidden from you or does not exist',
+  );
+});
+
 test('smx.manage proposes a rehabilitation: a NEW paused draft, typed PROPOSE; a reactivation is refused with its checks', async ({
   page,
 }) => {

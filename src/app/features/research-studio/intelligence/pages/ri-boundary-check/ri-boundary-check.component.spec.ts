@@ -70,10 +70,12 @@ describe('RiBoundaryCheckPageComponent (RI-12)', () => {
     expect(q('ri-bcd-changed')!.textContent).toContain('none');
   });
 
-  it('missing is not found', async () => {
+  it('hidden (its question, confirmation, handoff or strategy is hidden from you) reads exactly like missing', async () => {
     setup('9');
     http.expectOne(`${RI_URL}/boundary-checks/9`).flush(refused('Boundary check not found', '-14'));
     await render();
-    expect(q('rs-panel-notFound')).not.toBeNull();
+    expect(q('rs-panel-notFound')!.textContent).toContain(
+      'This boundary check is hidden from you or does not exist.',
+    );
   });
 });

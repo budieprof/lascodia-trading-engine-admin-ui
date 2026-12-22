@@ -48,6 +48,10 @@ type Lookup =
  * not create it (said plainly, not as an error). The research memory is also searched for `strategy:{id}` and the
  * evidence backtest. Inline styles: it sits on the strategy page, whose specs do not resolve `styleUrls`.
  */
+/** `handoffs?strategyId=` answers `-14` both when research did not create the strategy and when that handoff is hidden. */
+const NO_PROVENANCE =
+  'No Research Intelligence handoff you can see created this strategy (research did not create it, or its research is hidden from you).';
+
 @Component({
   selector: 'app-ri-strategy-provenance',
   standalone: true,
@@ -264,10 +268,8 @@ export class RiStrategyProvenanceComponent {
       next: (r) => {
         if (r.status && r.data) return this.lookup.set({ status: 'found', handoff: r.data });
         if (r.responseCode === '-14')
-          return this.lookup.set({
-            status: 'none',
-            message: r.message || 'No Research Intelligence handoff created this strategy.',
-          });
+          // I3 F-4: research did not create it, or the handoff that did is hidden from you — the engine answers the same.
+          return this.lookup.set({ status: 'none', message: NO_PROVENANCE });
         this.lookup.set({
           status: 'error',
           message: r.message ?? 'The handoff could not be read.',
@@ -277,7 +279,7 @@ export class RiStrategyProvenanceComponent {
         const s = failureState(e, 'The handoff could not be read.');
         this.lookup.set(
           s.status === 'notFound'
-            ? { status: 'none', message: 'No Research Intelligence handoff created this strategy.' }
+            ? { status: 'none', message: NO_PROVENANCE }
             : { status: 'error', message: s.message ?? 'The handoff could not be read.' },
         );
       },

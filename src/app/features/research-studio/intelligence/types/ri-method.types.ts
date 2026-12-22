@@ -446,11 +446,19 @@ export interface BoundaryCheck {
 }
 
 export interface BoundaryCheckQuery {
+  /** `Confirmation` | `Handoff` (case-insensitive; anything else `-11`). */
   boundary?: string | null;
   outcome?: string | null;
   registrationId?: number | null;
   confirmationId?: number | null;
   agentRunId?: number | null;
+  /** feat/ri 16180fd31: the checks about one research question. */
+  questionId?: number | null;
+  /**
+   * feat/ri 16180fd31: the checks about one investigation's QUESTION (a check carries the question, not the investigation); a
+   * missing or hidden investigation filters to an empty page, never an error naming it.
+   */
+  investigationId?: number | null;
   currentPage?: number;
   itemCountPerPage?: number;
 }

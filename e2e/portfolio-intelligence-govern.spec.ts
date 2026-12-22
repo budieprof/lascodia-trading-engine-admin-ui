@@ -36,19 +36,27 @@ test('applications → one application: live label, multipliers ≤ 1.0, recheck
   await expect(page.getByTestId('pi-app-attempt-1')).toContainText('Applied');
 });
 
-test('a refusal by the source comparison is shown in the engine’s words on the list, the detail and the attempt', async ({
+test('refusals in the engine’s words: apply-time on the application, propose-time (no application) from applications/refusals', async ({
   page,
 }) => {
   await mockObserveEngine(page);
   await open(page, '/applications');
-  await expect(page.getByTestId('pi-apps-refusal-83')).toContainText('not ShadowCandidate');
-  await expect(page.getByTestId('pi-apps-refusal-83')).toContainText('source comparison');
-  await open(page, '/applications/83');
-  await expect(page.getByTestId('pi-app-refusal')).toContainText('by its source comparison');
-  await expect(page.getByTestId('pi-app-refusal')).toContainText(
-    'insufficient evidence never becomes an application',
+  await expect(page.getByTestId('pi-apps-refusal-83')).toContainText('no longer holds P3');
+  // a decision refused by its source comparison never became an application: listed apart, with its cause
+  const refusals = page.getByTestId('pi-proposal-refusals');
+  await expect(refusals).toContainText('never a change to an account');
+  await expect(page.getByTestId('pi-pr-cause-4401')).toContainText(
+    'verdict InsufficientEvidence (not ShadowCandidate)',
   );
-  await expect(page.getByTestId('pi-app-attempt-reason-1')).toContainText('not ShadowCandidate');
+  await expect(page.getByTestId('pi-pr-cause-4402')).toContainText(
+    'comparison Deferred (not Completed)',
+  );
+  await open(page, '/applications/83');
+  await expect(page.getByTestId('pi-app-refusal')).toContainText('no longer holds P3');
+  await expect(page.getByTestId('pi-app-refusal')).not.toContainText('source comparison');
+  await open(page, '/decisions/41');
+  await expect(page.getByTestId('pi-pr-4402')).toBeVisible();
+  await expect(page.getByTestId('pi-pr-4401')).toHaveCount(0);
 });
 
 test('revoke (portfolio.manage, REVOKE) states it affects a live account; without the key there is no revoke', async ({
@@ -114,9 +122,14 @@ test('the failure-behaviours catalogue, and the tighten-only ceiling (portfolio.
   );
   await open(page, '/authority');
   await expect(page.getByTestId('pi-au-ceiling')).toContainText('Affects live accounts');
-  await page.getByTestId('pi-au-level').selectOption('P3');
+  // the exact ceiling in force (GET admin/level) with its sources — the basis of the tighten-only check
+  await expect(page.getByTestId('pi-au-in-force-level')).toHaveText('P2');
+  await expect(page.getByTestId('pi-au-in-force')).toContainText('not opted in to P3');
+  await page.getByTestId('pi-au-level').selectOption('P2');
   await page.getByTestId('pi-au-level-open').click();
-  await expect(page.getByTestId('pi-au-ceiling')).toContainText('can only tighten');
+  await expect(page.getByTestId('pi-au-ceiling')).toContainText(
+    'pick a level below P2 (the ceiling in force)',
+  );
   await page.getByTestId('pi-au-level').selectOption('P1');
   await page.getByTestId('pi-au-level-open').click();
   const dialog = page.getByTestId('rs-reason-dialog');

@@ -344,13 +344,10 @@ export class RiInvestigationInspectorComponent implements OnChanges {
   readonly boundaryTone = BOUNDARY_OUTCOME_TONE;
   readonly boundaryVerdict = boundaryVerdict;
   /**
-   * The boundary checks of THIS question. The engine's list filters by registration / confirmation / agent run only (no
-   * question or investigation filter), so the newest page is read and narrowed by `questionId` here — only rows it sent.
+   * The boundary checks of THIS investigation's question, filtered by the engine (`boundary-checks/list?investigationId=`,
+   * feat/ri 16180fd31); checks the viewer may not see are removed by the engine before counting.
    */
-  readonly boundaryRows = computed(() => {
-    const q = this.detail().investigation.questionId;
-    return q == null ? [] : (this.boundary().data?.data ?? []).filter((b) => b.questionId === q);
-  });
+  readonly boundaryRows = computed(() => this.boundary().data?.data ?? []);
   private lastFor: number | null = null;
   private alive = true;
 
@@ -429,13 +426,17 @@ export class RiInvestigationInspectorComponent implements OnChanges {
   }
 
   loadBoundary(): void {
-    this.methodApi.boundaryChecks({ itemCountPerPage: 100 }).subscribe({
-      next: (r) =>
-        this.alive &&
-        this.boundary.set(envelopeState(r, 'The engine refused the boundary checks.', () => false)),
-      error: (e) =>
-        this.alive && this.boundary.set(failureState(e, 'Could not load the boundary checks.')),
-    });
+    this.methodApi
+      .boundaryChecks({ investigationId: this.detail().investigation.id, itemCountPerPage: 50 })
+      .subscribe({
+        next: (r) =>
+          this.alive &&
+          this.boundary.set(
+            envelopeState(r, 'The engine refused the boundary checks.', () => false),
+          ),
+        error: (e) =>
+          this.alive && this.boundary.set(failureState(e, 'Could not load the boundary checks.')),
+      });
   }
 
   loadRegister(): void {

@@ -23,7 +23,9 @@ import { BOUNDARY_KINDS, BOUNDARY_OUTCOMES, type BoundaryCheck } from '../../typ
  * RI-12 decision-boundary checks (FR-35, `GET boundary-checks/list`, intel.read): what was re-read immediately before each
  * irreversible step of `holdout.confirm` (the holdout window is spent) and `candidate.handoff` (a Paused draft strategy is
  * created) — Crossed exactly once, Stopped with the premise that failed (nothing irreversible ran), or Replayed (a lost
- * acknowledgement answered from the record). Filter by boundary, outcome, registration, confirmation or agent run.
+ * acknowledgement answered from the record). Filter by boundary, outcome, question, investigation (its question), registration,
+ * confirmation or agent run (feat/ri 16180fd31). Checks whose question, confirmation, handoff or strategy is hidden from the
+ * viewer are removed by the engine before counting.
  */
 @Component({
   selector: 'app-ri-boundary-checks',
@@ -59,6 +61,26 @@ import { BOUNDARY_KINDS, BOUNDARY_OUTCOMES, type BoundaryCheck } from '../../typ
             <option [value]="o">{{ o }}</option>
           }
         </select>
+      </label>
+      <label>
+        Question id
+        <input
+          class="input"
+          name="question"
+          inputmode="numeric"
+          [(ngModel)]="question"
+          data-testid="ri-bc-question"
+        />
+      </label>
+      <label>
+        Investigation id
+        <input
+          class="input"
+          name="inv"
+          inputmode="numeric"
+          [(ngModel)]="investigation"
+          data-testid="ri-bc-investigation"
+        />
       </label>
       <label>
         Registration id
@@ -142,6 +164,8 @@ export class RiBoundaryChecksPageComponent implements OnInit {
   readonly verdict = boundaryVerdict;
   boundary = '';
   outcome = '';
+  question = '';
+  investigation = '';
   registration = '';
   confirmation = '';
   run = '';
@@ -155,6 +179,8 @@ export class RiBoundaryChecksPageComponent implements OnInit {
       ['registrationId', (v: string) => (this.registration = v)],
       ['confirmationId', (v: string) => (this.confirmation = v)],
       ['agentRunId', (v: string) => (this.run = v)],
+      ['questionId', (v: string) => (this.question = v)],
+      ['investigationId', (v: string) => (this.investigation = v)],
     ] as const) {
       const v = q?.get(k);
       if (v && /^\d+$/.test(v)) set(v);
@@ -174,6 +200,8 @@ export class RiBoundaryChecksPageComponent implements OnInit {
       [this.registration, 'registration'],
       [this.confirmation, 'confirmation'],
       [this.run, 'agent run'],
+      [this.question, 'question'],
+      [this.investigation, 'investigation'],
     ] as const) {
       const t = v.trim();
       if (t && !/^[1-9]\d*$/.test(t)) {
@@ -192,6 +220,8 @@ export class RiBoundaryChecksPageComponent implements OnInit {
         registrationId: ids[0],
         confirmationId: ids[1],
         agentRunId: ids[2],
+        questionId: ids[3],
+        investigationId: ids[4],
         itemCountPerPage: 50,
       })
       .subscribe({

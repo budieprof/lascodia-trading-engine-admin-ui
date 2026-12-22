@@ -29,9 +29,41 @@ describe('PiAccountAuthorityPageComponent (PI-6 per-account P3)', () => {
     expect(s.q('pi-p3-days')!.textContent).toContain('not yet');
     expect(s.q('pi-p3-episodes')!.textContent).toContain('21 of 20');
     expect(s.q('pi-p3-c-p3.beatsIncumbent')!.textContent).toContain('140.00');
+    // the engine's numbers beside the text: a single bar, and a compound criterion's every part
+    expect(s.q('pi-p3-bar-p3.beatsIncumbent-incrementalNet')!.textContent).toContain(
+      '140 > 0 account currency',
+    );
+    expect(s.q('pi-p3-bar-p3.drawdown-drawdownDepthChange')!.textContent).toContain(
+      '-0.2 ≤ 0 percentage points',
+    );
+    expect(s.q('pi-p3-bar-p3.drawdown-drawdownDurationChange')!.textContent).toContain('met');
+    // demotion: `met` = triggered
+    expect(s.q('pi-p3-demote-demote.outOfBounds')!.textContent).toContain('Triggered');
+    expect(s.q('pi-p3-demote-demote.capacity')).toBeNull();
     expect(s.q('pi-p3-switch')!.textContent).toContain('Govern off');
     expect(s.q('pi-p3-demotion')!.textContent).toContain('outside its registered bounds');
     expect(s.q('pi-p3-eval-15')!.textContent).toContain('demoted');
     expect(s.q('pi-p3-eval-15')!.textContent).toContain('outside its registered bounds');
+  });
+
+  it('without numeric bars the progress says so — the bar text is never parsed', async () => {
+    s = setupPi(PiAccountAuthorityPageComponent, { permissions: ['portfolio.read'] });
+    const a = piAccountAuthority();
+    const textOnly = a.current.criteria.map(({ key, statement, measured, bar, met }) => ({
+      key,
+      statement,
+      measured,
+      bar,
+      met,
+    }));
+    s.http
+      .expectOne(`${PI_URL}/accounts/7/authority`)
+      .flush(ok({ ...a, current: { ...a.current, criteria: textOnly } }));
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/accounts/7/authority/evaluations`))
+      .flush(ok(paged([])));
+    await s.render();
+    expect(s.q('pi-p3-days')!.textContent).toContain('no numeric bar');
+    expect(s.q('pi-p3-episodes')!.textContent).toContain('no numeric bar');
   });
 });

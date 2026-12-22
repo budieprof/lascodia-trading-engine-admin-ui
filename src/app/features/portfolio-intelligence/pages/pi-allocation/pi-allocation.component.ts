@@ -1,3 +1,4 @@
+import { PiProposalRefusalsComponent } from '../../components/pi-proposal-refusals/pi-proposal-refusals.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -37,6 +38,7 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
+    PiProposalRefusalsComponent,
     PanelStateComponent,
     RefreshButtonComponent,
     ReasonDialogComponent,
@@ -192,6 +194,9 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
         </p>
       </section>
     }
+    @if (ctx.accountId(); as acc) {
+      <app-pi-proposal-refusals [accountId]="acc" />
+    }
 
     <app-rs-reason-dialog
       [open]="reverting()"
@@ -211,7 +216,7 @@ import type { PortfolioAllocation } from '../../types/pi-govern.types';
 })
 export class PiAllocationPageComponent implements OnInit {
   private readonly api = inject(PiGovernApiService);
-  private readonly ctx = inject(PiAccountContext);
+  protected readonly ctx = inject(PiAccountContext);
   private readonly auth = inject(AuthService);
   private readonly activity = inject(PiActivityService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);

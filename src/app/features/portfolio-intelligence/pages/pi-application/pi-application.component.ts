@@ -112,15 +112,8 @@ import type {
         @if (refusal(); as rf) {
           <p class="notice notice--bad" role="alert" data-testid="pi-app-refusal">
             <span>
-              <strong
-                >Refused{{ rf.sourceComparison ? ' — by its source comparison' : '' }}:</strong
-              >
+              <strong>Refused:</strong>
               {{ rf.text }}
-              @if (rf.sourceComparison) {
-                <br />Only a Completed comparison whose proposal is a ShadowCandidate can be
-                applied; a deferred or insufficient-evidence comparison is a recorded decision,
-                never a change.
-              }
             </span>
           </p>
         } @else if (a.statusReason) {
@@ -310,9 +303,6 @@ import type {
                 t.outcome
               }}</span>
               {{ t.failureKind !== 'None' ? t.failureKind : '' }} ·
-              @if (attemptRefusal(t)?.sourceComparison) {
-                <span class="pill tone-bad">source comparison</span>
-              }
               <span [attr.data-testid]="'pi-app-attempt-reason-' + t.sequence">{{ t.reason }}</span>
             </summary>
             <p class="small muted">
