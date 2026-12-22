@@ -49,6 +49,23 @@ describe('FeatureStatusPageComponent (SX-3 status, coverage gaps, rebuild)', () 
     expect(s.q('fc-cov-none')!.textContent).toContain('unknown, not complete');
   });
 
+  it('a kind missing from the coverage document is shown as unknown, not dropped', async () => {
+    s = setupPi(FeatureStatusPageComponent, { permissions: ['smx.read'] });
+    s.http.expectOne(`${FC_URL}/status`).flush(
+      ok(
+        fcStatus({
+          coverage: { vector: { enumerated: 120, catalogued: 120, missing: [], complete: true } },
+        }),
+      ),
+    );
+    await s.render();
+    expect(s.q('fc-cov-Vector')!.textContent).toContain('complete');
+    for (const k of ['Symbolic', 'Studio']) {
+      expect(s.q(`fc-cov-${k}`)!.textContent).toContain('unknown');
+      expect(s.q(`fc-cov-${k}`)!.textContent).toContain('neither complete nor missing');
+    }
+  });
+
   it('forbidden and error are distinct states', async () => {
     s = setupPi(FeatureStatusPageComponent, { permissions: ['smx.read'] });
     s.http

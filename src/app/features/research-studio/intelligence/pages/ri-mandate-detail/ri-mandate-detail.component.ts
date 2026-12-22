@@ -419,13 +419,15 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
       [tone]="pending() === 'resume' ? 'primary' : 'danger'"
       [max]="1000"
       [problems]="lifecycleProblems()"
+      [blocked]="typedBlocked()"
+      [focusCancel]="!!typedWord()"
       [busy]="busy()"
       [error]="dialogError()"
       (confirmed)="sendLifecycle($event)"
       (cancelled)="closeLifecycle()"
     >
-      @if (pending() === 'revoke') {
-        <app-typed-confirm word="REVOKE" [(typed)]="revokeTyped" />
+      @if (typedWord(); as w) {
+        <app-typed-confirm [word]="w" [(typed)]="revokeTyped" />
       }
     </app-rs-reason-dialog>
   `,
@@ -489,11 +491,22 @@ export class RiMandateDetailPageComponent implements OnInit {
   readonly busy = signal(false);
   readonly dialogError = signal<string | null>(null);
   readonly revokeTyped = signal('');
-  readonly lifecycleProblems = computed(() =>
-    this.pending() === 'revoke' && !typedMatches(this.revokeTyped(), 'REVOKE')
-      ? ['Type REVOKE to confirm.']
-      : [],
+  /** Pause and revoke are confirmed with a typed word (coordinator decision 2026-12-22); resume is not. */
+  readonly typedWord = computed(() =>
+    this.pending() === 'revoke' ? 'REVOKE' : this.pending() === 'pause' ? 'PAUSE' : null,
   );
+  /** The confirm stays disabled until the word is typed — without an error on opening. */
+  readonly typedBlocked = computed(() => {
+    const w = this.typedWord();
+    return !!w && !typedMatches(this.revokeTyped(), w);
+  });
+  /** A problem only once something WRONG has been typed. */
+  readonly lifecycleProblems = computed(() => {
+    const w = this.typedWord();
+    return w && this.revokeTyped().trim() !== '' && !typedMatches(this.revokeTyped(), w)
+      ? [`Type ${w} to confirm.`]
+      : [];
+  });
   readonly lifecycleTitle = computed(() => {
     const p = this.pending();
     const m = this.mandate();
@@ -619,7 +632,7 @@ export class RiMandateDetailPageComponent implements OnInit {
   sendLifecycle(reason: string): void {
     const m = this.mandate();
     const a = this.pending();
-    if (!m || !a) return;
+    if (!m || !a || this.typedBlocked()) return;
     this.busy.set(true);
     this.dialogError.set(null);
     this.api.changeMandate(m.id, a, { expectedVersion: m.version, reason }).subscribe({

@@ -47,6 +47,23 @@ export interface CommissionView {
   subjects: number[];
 }
 
+/** The words for a payload field the engine left out: never a zero. */
+export const NOT_RECORDED_TEXT = 'not recorded';
+
+/** A count / amount from a JSON payload with its unit, or "not recorded" (a missing field is not 0). */
+export function recorded(v: unknown, unit: string): string {
+  return typeof v === 'number' && Number.isFinite(v)
+    ? `${v} ${unit}`
+    : `${unit}: ${NOT_RECORDED_TEXT}`;
+}
+
+/** A probability (0..1) from a payload as a percentage, or "not recorded". */
+export function probabilityText(v: unknown): string {
+  return typeof v === 'number' && Number.isFinite(v)
+    ? `${(v * 100).toFixed(0)} %`
+    : NOT_RECORDED_TEXT;
+}
+
 export function commissionView(c: PortfolioCommissionDto): CommissionView {
   return {
     observation: obj(c.observation),

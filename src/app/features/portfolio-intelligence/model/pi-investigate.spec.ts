@@ -11,8 +11,10 @@ import {
   outcomeOfAction,
   outcomeOfCommission,
   preRegistrationView,
+  probabilityText,
   proposalAppliedText,
   ratioText,
+  recorded,
   ri10Note,
 } from './pi-investigate';
 import { viewsOf } from './pi-logic';
@@ -39,6 +41,16 @@ describe('PI-4 commissions', () => {
     expect(v.forecast?.decisionValue).toBe(0.42);
     expect(v.returnVerdict?.applied).toBe(false);
     expect(v.subjects).toEqual([1300]);
+  });
+
+  it('a missing compute / bucket / probability reads "not recorded", never 0', () => {
+    expect(recorded(0, 'bucket(s)')).toBe('0 bucket(s)');
+    expect(recorded(120, 's compute')).toBe('120 s compute');
+    expect(recorded(undefined, 's compute')).toBe('s compute: not recorded');
+    expect(recorded(null, 'bucket(s)')).toBe('bucket(s): not recorded');
+    expect(recorded(Number.NaN, 'tokens')).toBe('tokens: not recorded');
+    expect(probabilityText(0.3)).toBe('30 %');
+    expect(probabilityText(undefined)).toBe('not recorded');
   });
 
   it('an unreadable payload is unavailable, never invented', () => {

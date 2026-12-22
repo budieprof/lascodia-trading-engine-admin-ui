@@ -30,9 +30,12 @@ import {
   hiddenOrMissing,
 } from '../../model/pi-availability';
 import {
+  NOT_RECORDED_TEXT,
   OUTCOME_LABEL,
   ROLE_LABEL,
   appliedText,
+  probabilityText,
+  recorded,
   commissionView,
   outcomeOfCommission,
   proposalTone,
@@ -275,8 +278,13 @@ import type {
             <dd data-testid="pi-cm-first-test">
               @if (v.firstTest; as t) {
                 {{ t.description }} — {{ t.method }} · history: {{ t.history }} ·
-                {{ t.computeSeconds ?? 0 }} s compute · {{ t.exposureBuckets ?? 0 }} new freshness
-                bucket(s)
+                <span data-testid="pi-cm-first-test-compute">{{
+                  recorded(t.computeSeconds, 's compute')
+                }}</span>
+                ·
+                <span data-testid="pi-cm-first-test-buckets">{{
+                  recorded(t.exposureBuckets, 'new freshness bucket(s)')
+                }}</span>
               } @else {
                 unavailable
               }
@@ -284,8 +292,8 @@ import type {
             <dt>Stopping rule</dt>
             <dd data-testid="pi-cm-stopping-rule">
               @if (v.stoppingRule; as s) {
-                {{ s.criterion }} · at most {{ s.maxIterations }} iteration(s),
-                {{ s.maxComputeSeconds }} s
+                {{ s.criterion }} · at most {{ recorded(s.maxIterations, 'iteration(s)') }},
+                {{ recorded(s.maxComputeSeconds, 's') }}
                 <ul>
                   @for (x of s.closeIf ?? []; track $index) {
                     <li>close if: {{ x }}</li>
@@ -311,12 +319,14 @@ import type {
             <dt>Director's forecast</dt>
             <dd data-testid="pi-cm-forecast">
               @if (v.forecast; as f) {
-                decision value {{ f.decisionValue }} · change probability
-                {{ f.decisionChangeProbability }} · resolution probability
-                {{ f.resolutionProbability }} · familiarity {{ f.familiarity }} ·
-                {{ f.computeSeconds }} s · {{ f.llmTokens }} tokens ·
-                {{ f.exposureBuckets }} bucket(s) · {{ f.horizonDays }} day(s) · difficulty
-                {{ f.difficulty }}
+                decision value {{ f.decisionValue ?? notRecorded }} · change probability
+                {{ probabilityText(f.decisionChangeProbability) }} · resolution probability
+                {{ probabilityText(f.resolutionProbability) }} · familiarity
+                {{ f.familiarity ?? notRecorded }} · {{ recorded(f.computeSeconds, 's') }} ·
+                {{ recorded(f.llmTokens, 'tokens') }} ·
+                {{ recorded(f.exposureBuckets, 'bucket(s)') }} ·
+                {{ recorded(f.horizonDays, 'day(s)') }} · difficulty
+                {{ f.difficulty ?? notRecorded }}
               } @else {
                 unavailable
               }
@@ -486,6 +496,9 @@ export class PiCommissionPageComponent implements OnInit {
   readonly tone = statusTone;
   readonly ptone = proposalTone;
   readonly applied = appliedText;
+  readonly recorded = recorded;
+  readonly probabilityText = probabilityText;
+  readonly notRecorded = NOT_RECORDED_TEXT;
   raw = '';
   id: number | null = null;
 

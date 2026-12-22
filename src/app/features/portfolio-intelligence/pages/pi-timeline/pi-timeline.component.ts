@@ -357,9 +357,16 @@ const PRESETS = [30, 90, 180, 365];
                     <td>{{ money(p.netResult) }}</td>
                     <td>{{ money(p.costs) }}</td>
                     <td>
-                      {{ lots(p.intended) }} / {{ lots(p.permitted) }} / {{ lots(p.realised) }}
+                      @if (p.intended === null) {
+                        <span class="muted">no allocation recorded</span>
+                      } @else {
+                        {{ lots(p.intended) }} / {{ lots(p.permitted) }} / {{ lots(p.realised) }}
+                      }
                     </td>
-                    <td>{{ p.rejected }} / {{ p.blocked }}</td>
+                    <td>
+                      {{ p.rejected === null ? 'unknown' : p.rejected }} /
+                      {{ p.blocked === null ? 'unknown' : p.blocked }}
+                    </td>
                     <td class="small">{{ p.gaps.join('; ') || '—' }}</td>
                   </tr>
                 }

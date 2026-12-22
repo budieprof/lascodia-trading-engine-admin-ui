@@ -24,14 +24,15 @@ import {
 
 import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-confirm.component';
 import {
-  OBJECTIVE_CONFIRM_WORD,
   clockLabel,
   cloneDocument,
   isVersionConflict,
+  OBJECTIVE_CONFIRM_WORD,
   objectiveDiff,
   objectiveProblems,
   sourceLabel,
-  typedMatches,
+  typedBlocked,
+  typedWordProblems,
   utc,
 } from '../../model/pi-logic';
 import {
@@ -556,6 +557,8 @@ const CONSTRAINT_LABELS: [keyof ObjectiveHardConstraints, string, string][] = [
       message="Every simulation, comparison and decision from now on carries the new version. The previous version is kept."
       confirmLabel="Write version"
       [problems]="confirmProblems()"
+      [blocked]="confirmBlocked()"
+      [focusCancel]="true"
       [busy]="saving()"
       [error]="saveError()"
       (confirmed)="save($event)"
@@ -607,12 +610,11 @@ export class PiObjectivePageComponent implements OnInit {
     const d = this.draft();
     return d && this.base ? objectiveDiff(this.base.document, d) : [];
   });
-  readonly confirmProblems = computed(() => {
-    const p = [...this.draftProblems()];
-    if (!typedMatches(this.typed(), this.confirmWord))
-      p.push(`Type ${this.confirmWord} to confirm.`);
-    return p;
-  });
+  readonly confirmProblems = computed(() => [
+    ...this.draftProblems(),
+    ...typedWordProblems(this.typed(), this.confirmWord),
+  ]);
+  readonly confirmBlocked = computed(() => typedBlocked(this.typed(), this.confirmWord));
 
   ngOnInit(): void {
     this.load();
@@ -732,7 +734,8 @@ export class PiObjectivePageComponent implements OnInit {
   save(reason: string): void {
     const id = this.ctx.accountId();
     const d = this.draft();
-    if (id === null || !d || !this.base || this.confirmProblems().length) return;
+    if (id === null || !d || !this.base || this.confirmProblems().length || this.confirmBlocked())
+      return;
     this.saving.set(true);
     this.saveError.set(null);
     this.api

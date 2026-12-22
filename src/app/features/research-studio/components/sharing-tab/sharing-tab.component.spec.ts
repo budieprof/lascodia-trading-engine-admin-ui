@@ -441,4 +441,16 @@ describe('SharingTabComponent (W8 sharing, visibility and experiments)', () => {
     expect(el.textContent).toContain('The trial budget must be 1–16.');
     http.expectNone(`${BASE}/studies/7/proposals`);
   });
+
+  it('an owner of an archived or quarantined study is told the study’s state; no share form, no visibility change', async () => {
+    const archived = 'The study is archived: restore it from History before changing it.';
+    setup(study({}, { isArchived: true }), true, 'studio.read', 'studio.share', 'studio.edit');
+    fixture.componentRef.setInput('readOnlyReason', archived);
+    await ownerReady();
+    expect(q('rs-visibility-change')).toBeNull();
+    expect(q('rs-visibility-readonly')!.textContent).toContain(archived);
+    expect(q('rs-share-blocked')!.textContent).toContain(archived);
+    expect(el.querySelector('app-rs-share-form')).toBeNull();
+    expect(q('rs-propose-open')).toBeNull();
+  });
 });

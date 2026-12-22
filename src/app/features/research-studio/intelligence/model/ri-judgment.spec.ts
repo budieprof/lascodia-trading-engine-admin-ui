@@ -18,6 +18,7 @@ import {
   failureLines,
   metricRows,
   noRelevantPrecedent,
+  rateText,
   ratioText,
   relatedItemRoute,
   relatedQueryProblems,
@@ -201,5 +202,15 @@ describe('sealing', () => {
     expect(sealedItemRoute('question', 7)).toBe('/research-studio/intelligence/questions/7');
     expect(sealedItemRoute('descriptor', 7)).toBe('/research-studio/intelligence/descriptors/7');
     expect(sealedItemRoute('benchmarkCase', 7)).toBeNull();
+  });
+});
+
+describe('rateText', () => {
+  it('a missing rate is named, never 0.0 %', () => {
+    expect(rateText(0.9031)).toBe('90.3 %');
+    expect(rateText(0)).toBe('0.0 %');
+    expect(rateText(null)).toBe('rate not recorded');
+    expect(rateText(undefined)).toBe('rate not recorded');
+    expect(rateText(Number.NaN)).toBe('rate not recorded');
   });
 });

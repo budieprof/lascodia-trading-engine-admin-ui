@@ -61,7 +61,10 @@ import type { StrategyTimeline } from '../../types/investigation.types';
       <p class="small">
         Research investigations stitched in:
         @for (r of t.researchInvestigations; track r) {
-          <a [routerLink]="['/research-studio/intelligence/investigations', r]">#{{ r }}</a
+          <a
+            [routerLink]="['/research-studio/intelligence/investigations', r]"
+            [queryParams]="asOfParams()"
+            >#{{ r }}</a
           >{{ ' ' }}
         }
       </p>
@@ -90,7 +93,7 @@ import type { StrategyTimeline } from '../../types/investigation.types';
                 </td>
                 <td>
                   @if (route(e.ref); as link) {
-                    <a [routerLink]="link">{{ e.summary }}</a>
+                    <a [routerLink]="link" [queryParams]="asOfParams()">{{ e.summary }}</a>
                   } @else {
                     {{ e.summary }}
                   }
@@ -122,6 +125,12 @@ import type { StrategyTimeline } from '../../types/investigation.types';
 })
 export class CiTimelineComponent {
   readonly timeline = input.required<StrategyTimeline>();
+  /** The as-of the timeline was read at (ISO UTC): every link keeps it, so a record opens as it stood then. */
+  readonly asOf = input<string | null>(null);
+  readonly asOfParams = computed(() => {
+    const a = this.asOf();
+    return a ? { asOf: a } : {};
+  });
   readonly selected = signal<string[]>([]);
   readonly utc = utc;
   readonly areaText = areaText;

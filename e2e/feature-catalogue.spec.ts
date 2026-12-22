@@ -3,6 +3,8 @@ import { type Page, expect, test } from '@playwright/test';
 import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
 import { signIn } from './support/console-session';
 import { FC_AREA, fcSent, mockFeatureEngine } from './support/feature-catalogue-engine';
+import { ok, paged } from '../src/app/features/portfolio-intelligence/testing/pi-fixtures';
+import { fcStatus } from '../src/app/features/strategy-intelligence/features/testing/feature-fixtures';
 
 /**
  * SMX SX-3 feature catalogue end to end against a mocked engine: status with coverage gaps, the catalogue (filters, every
@@ -35,6 +37,35 @@ test('status: switches, coverage gaps with their missing keys, counts linked to 
     .poll(() => fcSent(engine, 'GET', '/entries/list').at(-1)?.query.get('timing'))
     .toBe('Diagnostic');
   await expect(page.getByTestId('fc-ent-row-44')).toContainText('Diagnostic');
+  // the list's 0 is also what the engine sends for a feature never scanned: never shown as "0 equivalents"
+  await expect(page.getByTestId('fc-ent-eq-44')).toContainText('none found or not scanned');
+});
+
+test('unknown is unknown: an empty equivalences page is not "novel" when no scan ran; a kind missing from coverage is unknown', async ({
+  page,
+}) => {
+  const noScan = (c: { method: string; path: string }) => {
+    if (c.method !== 'GET') return undefined;
+    if (c.path === '/status')
+      return {
+        json: ok(
+          fcStatus({
+            lastScanAtUtc: null,
+            coverage: { vector: { enumerated: 120, catalogued: 120, missing: [], complete: true } },
+          }),
+        ),
+      };
+    if (c.path === '/equivalences/list') return { json: ok(paged([])) };
+    return undefined;
+  };
+  await mockFeatureEngine(page, { extra: noScan });
+  await open(page, '/equivalences');
+  await expect(page.getByTestId('rs-panel-empty')).toContainText('no equivalence scan has run yet');
+  await expect(page.getByTestId('rs-panel-empty')).not.toContainText('novel on the populations');
+  await open(page, '');
+  await expect(page.getByTestId('fc-cov-Vector')).toContainText('120');
+  await expect(page.getByTestId('fc-cov-Symbolic')).toContainText('unknown');
+  await expect(page.getByTestId('fc-cov-Studio')).toContainText('neither complete nor missing');
 });
 
 test('catalogue filters go to the engine; an entry shows its five facts, equivalents (never merged), versions and history', async ({
@@ -90,7 +121,7 @@ test('evaluations: forecast only is its own outcome with every window; a refusal
   await expect(page.getByTestId('fc-ev-refusal')).toContainText('never evaluated as a predictor');
 });
 
-test('smx.manage: queue an evaluation on a picked revision; a diagnostic is a refusal in the engine’s words', async ({
+test('smx.manage: queue an evaluation on a picked revision, once per intent; a diagnostic is not offered', async ({
   page,
 }) => {
   const engine = await mockFeatureEngine(page);
@@ -107,30 +138,28 @@ test('smx.manage: queue an evaluation on a picked revision; a diagnostic is a re
   await expect(page.getByTestId('fc-e-eval-rev-detail')).toContainText('core, volatility');
   await page.getByTestId('fc-e-eval-windows').fill('5');
   await page.getByTestId('fc-e-eval-start').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Queue evaluation' }).click();
+  // a double click on the confirmation queues (and charges) once
+  await page.getByRole('dialog').getByRole('button', { name: 'Queue evaluation' }).dblclick();
   await expect(page.getByTestId('fc-e-eval-notice')).toContainText(
     'Evaluation Queued (evaluation #83)',
   );
-  expect(fcSent(engine, 'POST', '/evaluations')[0].body).toEqual({
+  const posts = fcSent(engine, 'POST', '/evaluations');
+  expect(posts).toHaveLength(1);
+  expect(posts[0].body).toEqual({
     candidateEntryId: 41,
     researchStudyRevisionId: 3,
     baseline: null,
     symbol: null,
     windows: 5,
-    idempotencyKey: null,
+    idempotencyKey: expect.stringMatching(/^fc-eval:/),
   });
+  // a diagnostic: the engine refuses it, so the console does not offer it
   await open(page, '/entries/44');
-  await expect(page.getByTestId('fc-e-diagnostic-note')).toBeVisible();
-  await page.getByTestId('fc-e-eval-rev').selectOption('3');
-  await page.getByTestId('fc-e-eval-start').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Queue evaluation' }).click();
-  const notice = page.getByTestId('fc-e-eval-notice');
-  await expect(notice).toContainText('Refused (features.diagnosticCandidate)');
-  await expect(notice).toHaveClass(/notice--bad/);
-  await expect(notice.getByRole('link', { name: 'evaluation #82' })).toHaveAttribute(
-    'href',
-    '/strategy-intelligence/features/evaluations/82',
+  await expect(page.getByTestId('fc-e-diagnostic-note')).toContainText(
+    'No evaluation can be queued',
   );
+  await expect(page.getByTestId('fc-e-eval-form')).toHaveCount(0);
+  expect(fcSent(engine, 'POST', '/evaluations')).toHaveLength(1);
 });
 
 test('smx.manage: declare — the timing preview, then the class the engine decided', async ({

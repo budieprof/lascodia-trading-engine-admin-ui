@@ -52,10 +52,11 @@ test('the timeline keeps the engine order with the correction beside its finding
 }) => {
   await mockEngine(page);
   await open(page, '/investigations/21');
-  const refs = await page
-    .getByTestId('ri-tl-entries')
-    .locator(':scope > li')
-    .evaluateAll((els) => els.map((e) => e.getAttribute('data-ref')));
+  // the timeline loads after the investigation: read its order once every entry is on screen
+  const entries = page.getByTestId('ri-tl-entries').locator(':scope > li');
+  await expect(entries.first()).toBeVisible({ timeout: 15_000 });
+  await expect(entries).toHaveCount(8);
+  const refs = await entries.evaluateAll((els) => els.map((e) => e.getAttribute('data-ref')));
   expect(refs.indexOf('design:4')).toBeLessThan(refs.indexOf('action:5'));
   expect(refs.indexOf('critique:8')).toBeLessThan(refs.indexOf('critique:8:resolution'));
   await expect(page.locator('[data-ref="finding:101"]').getByRole('note')).toContainText(

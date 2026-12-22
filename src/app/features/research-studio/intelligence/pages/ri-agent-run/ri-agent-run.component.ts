@@ -384,7 +384,6 @@ function decisionText(d: StepDecision): string {
       message="The run stops at its next check (≤ one step, about 30 s). Tool calls already executed are kept; its mandate stays as it is."
       confirmLabel="Stop run"
       tone="danger"
-      [min]="1"
       [max]="1000"
       [busy]="busy()"
       [error]="stopError()"

@@ -5051,19 +5051,219 @@ test('danger buttons (kill switch, Disable…) have a readable label in both the
   await expect(danger.first()).toBeVisible({ timeout: 20_000 });
   for (const theme of ['light', 'dark']) {
     await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+    // .btn transitions background-color: measure the settled colours, not a frame mid-transition
+    await page.evaluate(() =>
+      Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+    );
     const colours = await danger.evaluateAll((els) =>
       els.map((el) => {
         const s = getComputedStyle(el);
-        return { label: el.textContent?.trim() ?? '', fg: s.color, bg: s.backgroundColor };
+        return {
+          label: el.textContent?.trim() ?? '',
+          fg: s.color,
+          bg: s.backgroundColor,
+          disabled: (el as HTMLButtonElement).disabled,
+        };
       }),
     );
     expect(colours.length, `${theme}: danger buttons found`).toBeGreaterThan(0);
     for (const c of colours) {
       expect(c.fg, `${theme} "${c.label}": text colour must differ from its fill`).not.toBe(c.bg);
-      expect(
-        contrastOf(c.fg, c.bg),
-        `${theme} "${c.label}": WCAG AA (4.5:1)`,
-      ).toBeGreaterThanOrEqual(4.5);
+      // WCAG 1.4.3 exempts inactive (disabled) controls; every ENABLED danger button meets AA
+      if (!c.disabled)
+        expect(
+          contrastOf(c.fg, c.bg),
+          `${theme} "${c.label}": WCAG AA (4.5:1)`,
+        ).toBeGreaterThanOrEqual(4.5);
     }
+    expect(
+      colours.some((c) => !c.disabled),
+      `${theme}: an enabled danger button was measured`,
+    ).toBe(true);
   }
+});
+
+test.describe('release review: one write gate and failure ≠ empty', () => {
+  const SHARED_ACCESS = {
+    level: 'Shared',
+    rights: ['Source'],
+    wholeStudy: true,
+    revisionIds: [],
+    runIds: [],
+    canWrite: false,
+    canManage: false,
+  };
+  const STATES: { name: string; patch: Record<string, unknown>; reason: RegExp }[] = [
+    // the signed-in E2E operator (user 1) owns this private study, so the share form is what the archive withdraws
+    {
+      name: 'archived',
+      patch: { isArchived: true, ownerAdminUserId: 1, visibility: 'Private' },
+      reason: /The study is archived/,
+    },
+    {
+      name: 'shared read-only',
+      patch: { ownerAdminUserId: 9, access: SHARED_ACCESS },
+      reason: /shared with you read-only/,
+    },
+    {
+      name: 'quarantined',
+      patch: { quarantineId: 12, quarantineReason: 'bad data' },
+      reason: /quarantined for review/,
+    },
+  ];
+
+  test('an open study offers the release and notebook affordances (control)', async ({ page }) => {
+    await mockStudio(page);
+    await openStudy(page, 'results');
+    await expect(page.getByTestId('rs-open-notebook')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Release this trial…' }).first()).toBeVisible();
+    await page.getByRole('tab', { name: 'Deploy' }).click();
+    await expect(page.getByTestId('rs-deploy-readonly')).toHaveCount(0);
+  });
+
+  for (const st of STATES) {
+    test(`${st.name}: every tab's write affordance is withdrawn and the refusal names the study's state`, async ({
+      page,
+    }) => {
+      await mockStudio(page, { studyPatch: st.patch });
+      await openStudy(page, 'results');
+      // header + Runs & results
+      await expect(page.getByTestId('rs-open-notebook')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /Freeze & run/ })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Release this trial…' })).toHaveCount(0);
+      // Deploy
+      await page.getByRole('tab', { name: 'Deploy' }).click();
+      await expect(page.getByTestId('rs-deploy-readonly')).toContainText(st.reason);
+      await expect(page.locator('[data-testid^="rs-candidate-freeze-"]')).toHaveCount(0);
+      await expect(page.getByText('needs the studio.release permission')).toHaveCount(0);
+      // Notebooks
+      await page.getByRole('tab', { name: 'Notebooks' }).click();
+      await expect(page.getByTestId('rs-nb-readonly')).toContainText(st.reason);
+      // Sharing & experiments: no visibility change, no share form for the owner
+      await page.getByRole('tab', { name: 'Sharing & experiments' }).click();
+      await expect(page.getByTestId('rs-visibility-change')).toHaveCount(0);
+      await expect(page.locator('app-rs-share-form')).toHaveCount(0);
+      if (st.name === 'archived')
+        await expect(page.getByTestId('rs-share-blocked')).toContainText(st.reason);
+    });
+  }
+
+  test('releases: a failed list is an error with Retry, never "Loading…" forever; Retry recovers', async ({
+    page,
+  }) => {
+    let fail = true;
+    await mockStudio(page, {
+      extra: ({ path }) =>
+        path === '/studies/7/releases' && fail
+          ? {
+              status: 500,
+              json: { status: false, message: 'release store down', responseCode: '-1' },
+            }
+          : undefined,
+    });
+    await openStudy(page, 'releases');
+    const state = page.getByTestId('rs-releases-state');
+    await expect(state.getByRole('alert')).toContainText('release store down');
+    await expect(page.getByText('Loading…', { exact: true })).toHaveCount(0);
+    fail = false;
+    await state.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByText('No release of this study yet.')).toBeVisible();
+  });
+
+  test('runs, the run detail, the trial ledger and holdouts: a failure is its own state, never "No runs yet"', async ({
+    page,
+  }) => {
+    await mockStudio(page, {
+      extra: ({ path }) => {
+        if (path === '/studies/7/runs')
+          return {
+            json: { status: false, message: 'runs unreadable', responseCode: '-1', data: null },
+          };
+        if (path === '/studies/7/trials')
+          return { status: 403, json: { status: false, message: 'no', responseCode: '-403' } };
+        if (path === '/studies/7/holdouts')
+          return { json: { status: false, message: 'holdouts unreadable', responseCode: '-1' } };
+        return undefined;
+      },
+    });
+    await openStudy(page, 'results');
+    await expect(page.getByTestId('rs-runs-state').getByRole('alert')).toContainText(
+      'runs unreadable',
+    );
+    await expect(page.getByText(/No runs yet/)).toHaveCount(0);
+    await page.getByRole('tab', { name: 'History' }).click();
+    await expect(
+      page.getByTestId('rs-ledger-state').getByTestId('rs-panel-forbidden'),
+    ).toBeVisible();
+    await expect(page.locator('#rs-ledger-title')).not.toContainText('0 trials');
+    await page.getByRole('tab', { name: 'Final evaluation' }).click();
+    await expect(page.getByTestId('rs-holdouts-state').getByRole('alert')).toContainText(
+      'holdouts unreadable',
+    );
+    await expect(page.getByText('No holdout has been spent by this study family.')).toHaveCount(0);
+  });
+
+  test('the run detail: a failed read is its own state with Retry, never "Select a run"', async ({
+    page,
+  }) => {
+    let fail = true;
+    await mockStudio(page, {
+      extra: ({ path }) =>
+        path === '/runs/41' && fail
+          ? { json: { status: false, message: 'Run not found', responseCode: '-14' } }
+          : undefined,
+    });
+    await openStudy(page, 'results');
+    const state = page.getByTestId('rs-run-state');
+    await expect(state.getByTestId('rs-panel-notFound')).toContainText('Run not found');
+    await expect(page.getByText('Select a run.')).toHaveCount(0);
+    fail = false;
+    await state.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.locator('#rs-run-title')).toContainText('Run #41');
+  });
+
+  test('release scores: a failed read is an error with Retry, not "No scores recorded"', async ({
+    page,
+  }) => {
+    const RELEASE = {
+      id: 88,
+      researchStudyId: 7,
+      trialId: 501,
+      revisionNumber: 2,
+      candidateKey: 'candidate/trees',
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      status: 'Shadow',
+      statusReason: null,
+      trainingCutoffUtc: '2024-01-01T00:00:00Z',
+      bundleHash: 'abc',
+      parity: null,
+      protocol: null,
+      predecessorReleaseId: null,
+      history: [],
+      createdBy: 'e2e',
+      createdAtUtc: '2026-12-15T10:00:00Z',
+      shadowStartedAtUtc: '2026-12-15T11:00:00Z',
+      paperStartedAtUtc: null,
+      releasedAtUtc: null,
+      endedAtUtc: null,
+      version: 1,
+      scores: null,
+      pineUsage: 'lascodia.ml.release(88)',
+      nextStepRequirements: [],
+    };
+    await mockStudio(page, {
+      extra: ({ path }) => {
+        if (path === '/studies/7/releases') return { json: ok([RELEASE]) };
+        if (path === '/releases/88/scores')
+          return { json: { status: false, message: 'score store down', responseCode: '-1' } };
+        return undefined;
+      },
+    });
+    await openStudy(page, 'releases');
+    await expect(page.getByTestId('rs-release-scores-state').getByRole('alert')).toContainText(
+      'score store down',
+    );
+    await expect(page.getByText('No scores recorded.')).toHaveCount(0);
+  });
 });

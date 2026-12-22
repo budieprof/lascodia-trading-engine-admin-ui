@@ -250,6 +250,19 @@ export function envelopeOf(
   };
 }
 
+/**
+ * A count the record may not carry: null is UNKNOWN, never 0 (the area's contract). `what` names the count
+ * ("evidence trades"); `reason` is the record's own reason when it gives one.
+ */
+export function countText(
+  n: number | null | undefined,
+  what: string,
+  reason?: string | null,
+): string {
+  if (typeof n === 'number' && Number.isFinite(n)) return `${n} ${what}`;
+  return `${what} unknown — ${reason?.trim() || 'not recorded'}`;
+}
+
 /** A free-form stored object (affected, mandatory detail, gates, funding, evidence) as label → text rows. */
 export function entriesOf(v: unknown): { key: string; value: string }[] {
   if (Array.isArray(v)) return v.map((x, i) => ({ key: String(i + 1), value: show(x) }));

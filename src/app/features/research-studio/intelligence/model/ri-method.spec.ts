@@ -9,6 +9,7 @@ import {
 import {
   armProbabilities,
   boundaryRows,
+  boundaryStrategyNote,
   boundaryVerdict,
   decisionsByKind,
   followUpSplit,
@@ -129,5 +130,30 @@ describe('RI-12 decision boundary model', () => {
     expect(boundaryVerdict({ outcome: 'Replayed', stopCheck: null, reason: null })).toContain(
       'answered from the record',
     );
+  });
+});
+
+describe('boundary strategy note', () => {
+  it('only a Crossed handoff created the Paused draft; anything else claims no state', () => {
+    expect(boundaryStrategyNote({ boundary: 'Handoff', outcome: 'Crossed', strategyId: 5 })).toBe(
+      'created as a Paused draft by this handoff',
+    );
+    expect(
+      boundaryStrategyNote({ boundary: 'Handoff', outcome: 'Stopped', strategyId: 5 }),
+    ).toBeNull();
+    expect(
+      boundaryStrategyNote({ boundary: 'Handoff', outcome: 'Replayed', strategyId: 5 }),
+    ).toBeNull();
+    expect(
+      boundaryStrategyNote({ boundary: 'Confirmation', outcome: 'Crossed', strategyId: 5 }),
+    ).toBeNull();
+    expect(
+      boundaryStrategyNote({ boundary: 'Handoff', outcome: 'Crossed', strategyId: null }),
+    ).toBeNull();
+  });
+
+  it('pct shows a fraction as a percentage and missing as missing', () => {
+    expect(pct(0.8333)).toBe('83.3 %');
+    expect(pct(null)).toBe('—');
   });
 });

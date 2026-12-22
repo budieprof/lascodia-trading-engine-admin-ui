@@ -52,7 +52,14 @@ export function observeAnswer(c: Call): Reply | undefined {
   const { method, path } = c;
   if (method === 'GET') {
     if (path === '/decisions/list')
-      return { json: ok(paged([piDecision(), piDecision({ id: 42, status: 'Scored' })])) };
+      return {
+        json: ok(
+          paged([
+            piDecision(),
+            piDecision({ id: 42, status: 'Scored', appliedAtUtc: '2026-12-22T09:00:00Z' }),
+          ]),
+        ),
+      };
     let m = /^\/decisions\/(\d+)$/.exec(path);
     if (m)
       return m[1] === '41'

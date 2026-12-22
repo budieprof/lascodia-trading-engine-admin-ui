@@ -40,7 +40,7 @@ import type { PortfolioAttributionDto } from '../../types/pi-compare.types';
       <h3 id="pi-attr-title">Attribution</h3>
       <p class="muted small">
         Recorded, removal and replacement effects answer different questions and are never added
-        together. Amounts are the account's net result in its currency.
+        together. Amounts are the account's net result in {{ currency() ?? 'its currency' }}.
       </p>
       <app-rs-panel-state
         [state]="state()"
@@ -121,6 +121,8 @@ import type { PortfolioAttributionDto } from '../../types/pi-compare.types';
 })
 export class PiAttributionComponent implements OnInit {
   readonly comparisonId = input.required<number>();
+  /** The account currency from the comparison's frozen start state (null = not sent). */
+  readonly currency = input<string | null>(null);
   private readonly api = inject(PiCompareApiService);
 
   readonly state = signal<PanelState<PortfolioAttributionDto[]>>(LOADING);
@@ -140,6 +142,6 @@ export class PiAttributionComponent implements OnInit {
   }
 
   effect(v: number | null): string {
-    return v === null ? 'not measured' : signedMoney(v);
+    return v === null ? 'not measured' : signedMoney(v, this.currency());
   }
 }

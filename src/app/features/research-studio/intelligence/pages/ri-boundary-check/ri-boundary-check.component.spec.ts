@@ -70,6 +70,28 @@ describe('RiBoundaryCheckPageComponent (RI-12)', () => {
     expect(q('ri-bcd-changed')!.textContent).toContain('none');
   });
 
+  it('the strategy note reads the check: only a Crossed handoff says "Paused draft"', async () => {
+    setup('72');
+    http
+      .expectOne(`${RI_URL}/boundary-checks/72`)
+      .flush(ok(riBoundaryStopped({ id: 72, strategyId: 5 })));
+    await render();
+    expect(q('ri-bcd-strategy')!.textContent).toContain('Strategy #5');
+    expect(q('ri-bcd-strategy-note')).toBeNull();
+    expect(el.textContent).not.toContain('Paused draft');
+    fixture.destroy();
+    TestBed.resetTestingModule();
+
+    setup('73');
+    http
+      .expectOne(`${RI_URL}/boundary-checks/73`)
+      .flush(ok(riBoundaryCrossed({ id: 73, boundary: 'Handoff', strategyId: 5 })));
+    await render();
+    expect(q('ri-bcd-strategy-note')!.textContent).toContain(
+      'created as a Paused draft by this handoff',
+    );
+  });
+
   it('hidden (its question, confirmation, handoff or strategy is hidden from you) reads exactly like missing', async () => {
     setup('9');
     http.expectOne(`${RI_URL}/boundary-checks/9`).flush(refused('Boundary check not found', '-14'));

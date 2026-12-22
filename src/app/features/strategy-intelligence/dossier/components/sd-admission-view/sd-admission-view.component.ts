@@ -3,7 +3,14 @@ import { RouterLink } from '@angular/router';
 
 import { utc } from '@features/portfolio-intelligence/model/pi-logic';
 
-import { DOSSIER_AREA, entriesOf, envelopeOf, stringsOf, words } from '../../model/dossier-logic';
+import {
+  DOSSIER_AREA,
+  countText,
+  entriesOf,
+  envelopeOf,
+  stringsOf,
+  words,
+} from '../../model/dossier-logic';
 import type { StrategyAdmission } from '../../types/dossier.types';
 
 /**
@@ -64,7 +71,14 @@ import type { StrategyAdmission } from '../../types/dossier.types';
             @if (e.maxDrawdownR !== null) {
               · drawdown bound {{ e.maxDrawdownR }}R
             }
-            · {{ e.evidenceTrades ?? 0 }} evidence trades
+            ·
+            <span [attr.data-testid]="'sd-adm-evidence-' + a.id">{{
+              count(
+                e.evidenceTrades,
+                'evidence trades',
+                'the envelope does not record how many trades it rests on'
+              )
+            }}</span>
             @if (!e.usable) {
               <span class="pill tone-warn"
                 >not usable — a review can only say insufficient evidence</span
@@ -82,7 +96,10 @@ import type { StrategyAdmission } from '../../types/dossier.types';
             <a [routerLink]="['/strategies', a.lineageRootStrategyId]"
               >strategy #{{ a.lineageRootStrategyId }}</a
             >
-            · {{ a.lineageTrialCount ?? 0 }} inherited trials
+            ·
+            <span [attr.data-testid]="'sd-adm-lineage-trials-' + a.id">{{
+              count(a.lineageTrialCount, 'inherited trials', 'the lineage's trial count is not recorded')
+            }}</span>
           </dd>
         }
         @if (a.rehabilitationId) {
@@ -145,6 +162,7 @@ export class SdAdmissionViewComponent {
   readonly area = DOSSIER_AREA;
   readonly utc = utc;
   readonly words = words;
+  readonly count = countText;
   readonly env = computed(() => envelopeOf(this.admission()));
   readonly gaps = computed(() => stringsOf(this.admission().evidenceGaps));
   readonly reopen = computed(() => stringsOf(this.admission().reopenConditions));

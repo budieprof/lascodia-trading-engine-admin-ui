@@ -132,21 +132,28 @@ import type { FeatureCatalogueStatus } from '../../types/feature.types';
                 @for (c of rows; track c.kind) {
                   <tr [attr.data-testid]="'fc-cov-' + c.kind">
                     <td>{{ c.kind }}</td>
-                    <td>{{ c.enumerated }}</td>
-                    <td>{{ c.catalogued }}</td>
-                    <td>
-                      @if (c.complete) {
-                        <span class="pill tone-ok">complete</span>
-                      } @else {
-                        <span class="pill tone-bad">{{ c.gap }} not catalogued</span>
-                      }
-                    </td>
-                    <td class="small">
-                      {{ c.missing.join(', ') || '—' }}
-                      @if (c.missingTruncated) {
-                        <span class="muted">(first {{ c.missing.length }} shown)</span>
-                      }
-                    </td>
+                    @if (!c.recorded) {
+                      <td colspan="4" class="small">
+                        <span class="pill tone-muted">unknown</span>
+                        not in the last build's coverage — neither complete nor missing
+                      </td>
+                    } @else {
+                      <td>{{ c.enumerated }}</td>
+                      <td>{{ c.catalogued }}</td>
+                      <td>
+                        @if (c.complete) {
+                          <span class="pill tone-ok">complete</span>
+                        } @else {
+                          <span class="pill tone-bad">{{ c.gap }} not catalogued</span>
+                        }
+                      </td>
+                      <td class="small">
+                        {{ c.missing.join(', ') || '—' }}
+                        @if (c.missingTruncated) {
+                          <span class="muted">(first {{ c.missing.length }} shown)</span>
+                        }
+                      </td>
+                    }
                   </tr>
                 }
               </tbody>

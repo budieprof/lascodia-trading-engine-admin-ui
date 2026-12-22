@@ -3,11 +3,13 @@ import {
   Component,
   DestroyRef,
   OnInit,
+  computed,
   inject,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { combineLatest } from 'rxjs';
 
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
@@ -18,7 +20,7 @@ import {
   failureState,
   type PanelState,
 } from '@features/research-studio/model/panel-state';
-import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
+import { positiveId, utc } from '@features/portfolio-intelligence/model/pi-logic';
 import { asOfIso } from '@features/strategy-intelligence/discovery/model/discovery-logic';
 
 import { CiTimelineComponent } from '../../components/ci-timeline/ci-timeline.component';
@@ -80,13 +82,22 @@ import type { StrategyTimeline } from '../../types/investigation.types';
     </form>
     @if (strategyId()) {
       <p class="small">
-        <a [routerLink]="['/strategy-intelligence/dossier/strategies', strategyId()]">Dossier</a> ·
+        <a
+          [routerLink]="['/strategy-intelligence/dossier/strategies', strategyId()]"
+          [queryParams]="asOfParams()"
+          data-testid="ci-st-dossier"
+          >Dossier</a
+        >
+        ·
         <a
           [routerLink]="area"
-          [queryParams]="{ strategyId: strategyId() }"
+          [queryParams]="{ strategyId: strategyId(), asOf: readAt() }"
           data-testid="ci-st-investigations"
           >Investigations of this strategy</a
         >
+        @if (readAt(); as at) {
+          · <span data-testid="ci-st-asof-shown">as of {{ utc(at) }}</span>
+        }
       </p>
     }
     @if (state().status !== 'idle') {
@@ -95,7 +106,7 @@ import type { StrategyTimeline } from '../../types/investigation.types';
       <p class="small muted">Give a strategy id to read its timeline.</p>
     }
     @if (state().data; as t) {
-      <app-ci-timeline [timeline]="t" />
+      <app-ci-timeline [timeline]="t" [asOf]="readAt()" />
     }
   `,
 })
@@ -107,24 +118,42 @@ export class CiStrategyTimelinePageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly area = INVESTIGATION_AREA;
+  readonly utc = utc;
   strategyText = '';
   asOf = '';
   readonly strategyId = signal<number | null>(null);
+  /** The as-of (ISO UTC) the timeline is read at — from `?asOf`, kept on every link and when opening another strategy. */
+  readonly readAt = signal<string | null>(null);
+  readonly asOfParams = computed(() => {
+    const a = this.readAt();
+    return a ? { asOf: a } : {};
+  });
   readonly problem = signal<string | null>(null);
   readonly loading = signal(false);
   readonly state = signal<PanelState<StrategyTimeline>>(IDLE);
 
   ngOnInit(): void {
-    const id = positiveId(this.route.snapshot.paramMap.get('strategyId'));
-    if (id) {
-      this.strategyId.set(id);
-      this.strategyText = String(id);
-      this.load();
-    }
+    // The route is reused between strategies (and as-of changes): follow the URL, not the first snapshot.
+    const url = combineLatest([this.route.paramMap, this.route.queryParamMap]).subscribe(
+      ([p, q]) => {
+        const id = positiveId(p.get('strategyId'));
+        const at = asOfIso(q.get('asOf'));
+        this.readAt.set(at);
+        this.asOf = at ? at.slice(0, 16) : '';
+        this.strategyId.set(id);
+        if (id) {
+          this.strategyText = String(id);
+          this.load();
+        } else {
+          this.state.set(IDLE);
+        }
+      },
+    );
+    this.destroyRef.onDestroy(() => url.unsubscribe());
     if (this.activity) {
       const sub = this.activity
         .changes('timeline')
-        .subscribe(() => !this.loading() && !this.asOf && this.load(true));
+        .subscribe(() => !this.loading() && !this.readAt() && this.load(true));
       this.destroyRef.onDestroy(() => sub.unsubscribe());
     }
   }
@@ -140,8 +169,12 @@ export class CiStrategyTimelinePageComponent implements OnInit {
       return;
     }
     this.problem.set(null);
-    if (id !== this.strategyId()) {
-      void this.router.navigate([this.area, 'strategies', id]);
+    const at = asOfIso(this.asOf);
+    if (id !== this.strategyId() || at !== this.readAt()) {
+      // another strategy or another as-of: put both in the URL (the as-of is never dropped)
+      void this.router.navigate([this.area, 'strategies', id], {
+        queryParams: at ? { asOf: at } : {},
+      });
       return;
     }
     this.load();
@@ -152,7 +185,7 @@ export class CiStrategyTimelinePageComponent implements OnInit {
     if (id === null) return;
     if (!quiet || this.state().status !== 'ready') this.state.set(LOADING);
     this.loading.set(true);
-    this.api.strategyTimeline(id, asOfIso(this.asOf)).subscribe({
+    this.api.strategyTimeline(id, this.readAt()).subscribe({
       next: (r) => {
         this.loading.set(false);
         const s = envelopeState(r, 'The timeline could not be read.', () => false);

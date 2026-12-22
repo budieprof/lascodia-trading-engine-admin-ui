@@ -8,7 +8,7 @@ import {
   signal,
   type WritableSignal,
 } from '@angular/core';
-import { DatePipe, DecimalPipe, KeyValuePipe } from '@angular/common';
+import { DatePipe, KeyValuePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import type { Observable } from 'rxjs';
@@ -33,7 +33,7 @@ import {
   writeFailure,
   type PanelState,
 } from '../../../model/panel-state';
-import { runStatusTone, startRunProblems } from '../../model/ri-judgment';
+import { rateText, runStatusTone, startRunProblems } from '../../model/ri-judgment';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService } from '../../services/ri-api.service';
 import { RiJudgmentApiService } from '../../services/ri-judgment-api.service';
@@ -63,7 +63,6 @@ const PAGE = 20;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatePipe,
-    DecimalPipe,
     KeyValuePipe,
     FormsModule,
     RouterLink,
@@ -189,10 +188,10 @@ const PAGE = 20;
                         r.metrics?.casesWithRequired !== undefined &&
                         r.metrics?.casesWithRequired !== null
                       ) {
-                        {{ r.metrics!.allRequiredTopFive }}/{{ r.metrics!.casesWithRequired }} ({{
-                          (r.metrics!.topFiveRate ?? 0) * 100 | number: '1.1-1'
-                        }}
-                        %)
+                        {{ r.metrics!.allRequiredTopFive }}/{{ r.metrics!.casesWithRequired }}
+                        <span [attr.data-testid]="'ri-bench-rate-' + r.id"
+                          >({{ rateText(r.metrics!.topFiveRate) }})</span
+                        >
                       } @else {
                         <span class="muted">—</span>
                       }
@@ -378,6 +377,7 @@ export class RiBenchmarkPageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly modes = BENCHMARK_MODES;
+  readonly rateText = rateText;
   readonly retrievals = BENCHMARK_RETRIEVALS;
   readonly statusTone = runStatusTone;
   readonly typedWord = 'SPEND';

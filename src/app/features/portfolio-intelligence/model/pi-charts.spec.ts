@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  allocationChart,
+  costsChart,
+  equityChart,
+  lineData,
+  marginChart,
+  refusalsChart,
+  underwaterChart,
+} from './pi-charts';
+import { dayAllocation, timelinePoints } from './pi-logic';
+import { piDay, piTimeline } from '../testing/pi-fixtures';
+
+const seriesOf = (o: unknown): any[] => (o as any).series;
+const yAxisOf = (o: unknown): any => (o as any).yAxis;
+const values = (data: unknown[]): unknown[] =>
+  data.map((d) => (d !== null && typeof d === 'object' && 'value' in d ? (d as any).value : d));
+const drawable = (s: any): boolean =>
+  s.type === 'bar'
+    ? s.data.some((v: unknown) => v !== null)
+    : s.data.some((p: any) => p.value !== null && p.symbol === 'circle') ||
+      s.data.some((p: any, i: number) => p.value !== null && i > 0 && s.data[i - 1].value !== null);
+
+describe('timeline chart series (FR-P02)', () => {
+  // The fixture: day 1 observed, day 2 balances / risk FeedUnavailable (equity, balance, margin null), day 3 observed.
+  const pts = timelinePoints(piTimeline().days);
+
+  it('an isolated value between gaps carries its own marker; joined values none', () => {
+    expect(lineData([1, null, 3])).toEqual([
+      { value: 1, symbol: 'circle' },
+      { value: null, symbol: 'none' },
+      { value: 3, symbol: 'circle' },
+    ]);
+    expect(lineData([1, 2, null, 4, 5]).map((p) => p.symbol)).toEqual([
+      'none',
+      'none',
+      'none',
+      'none',
+      'none',
+    ]);
+    expect(lineData([5])).toEqual([{ value: 5, symbol: 'circle' }]);
+  });
+
+  it('equity / balance, underwater and margin draw with the fixture (gaps stay null)', () => {
+    const eq = seriesOf(equityChart(pts, 'USD'));
+    expect(eq.map((s) => s.name)).toEqual(['Equity', 'Balance']);
+    expect(values(eq[0].data)).toEqual([10_100, null, 9_595]);
+    expect(eq[0].data[0].symbol).toBe('circle');
+    expect(eq[0].data[2].symbol).toBe('circle');
+    expect(eq[0].showSymbol).toBe(true);
+    expect(eq[0].connectNulls).toBe(false);
+
+    const uw = seriesOf(underwaterChart(pts));
+    expect(values(uw[0].data)[1]).toBeNull();
+    expect(yAxisOf(underwaterChart(pts)).scale).toBe(false);
+
+    const mg = seriesOf(marginChart(pts, 'USD'));
+    expect(values(mg[0].data)).toEqual([400, null, 400]);
+    expect(yAxisOf(marginChart(pts, 'USD')).scale).toBe(false);
+
+    for (const o of [
+      equityChart(pts, 'USD'),
+      underwaterChart(pts),
+      marginChart(pts, 'USD'),
+      costsChart(pts, 'USD'),
+      allocationChart(pts),
+      refusalsChart(pts),
+    ])
+      for (const s of seriesOf(o)) expect(drawable(s), s.name).toBe(true);
+  });
+
+  it('bars start at zero: costs, allocation and refusals never use a scaled baseline', () => {
+    for (const o of [costsChart(pts, 'USD'), allocationChart(pts), refusalsChart(pts)]) {
+      expect(yAxisOf(o).scale).toBe(false);
+      expect(seriesOf(o).every((s) => s.type === 'bar')).toBe(true);
+    }
+    // Equity keeps a scaled axis (a balance near 10 000 is not drawn from 0).
+    expect(yAxisOf(equityChart(pts, 'USD')).scale).toBe(true);
+  });
+
+  it('rejected and blocked are side by side (a stack hid Rejected under Blocked)', () => {
+    const rf = seriesOf(refusalsChart(pts));
+    expect(rf.map((s) => s.name)).toEqual(['Rejected', 'Blocked']);
+    expect(rf.every((s) => s.stack === undefined)).toBe(true);
+    expect(rf[0].data).toEqual([1, 1, 1]);
+    expect(rf[1].data).toEqual([2, 2, 2]);
+  });
+
+  it('a missing allocation day is a gap, never 0 lots', () => {
+    const days = [
+      piDay({ day: '2026-12-14T00:00:00Z' }),
+      piDay({
+        day: '2026-12-15T00:00:00Z',
+        availability: {
+          balances: 'Observed',
+          riskSnapshots: 'Observed',
+          opportunities: 'FeedUnavailable',
+          members: {},
+        },
+      }),
+      piDay({
+        day: '2026-12-16T00:00:00Z',
+        opportunities: { eligible: 0, rejected: 0, blocked: 0, submitted: 0, filled: 0 },
+        allocation: { intendedLots: 0, permittedLots: 0, realisedLots: 0 },
+      }),
+    ];
+    const p = timelinePoints(days);
+    const al = seriesOf(allocationChart(p));
+    expect(al.map((s) => s.name)).toEqual(['Intended lots', 'Permitted lots', 'Realised lots']);
+    expect(al[0].data).toEqual([1, null, null]);
+    expect(al[1].data).toEqual([0.6, null, null]);
+    expect(al[2].data).toEqual([0.5, null, null]);
+    // Unknown opportunities → unknown counts, not zero.
+    expect(seriesOf(refusalsChart(p))[0].data).toEqual([1, null, 0]);
+    // A day the engine counted from attempt rows (before capture) is evidence.
+    expect(
+      dayAllocation(
+        piDay({
+          availability: {
+            balances: 'Observed',
+            riskSnapshots: 'Observed',
+            opportunities: 'BeforeCapture',
+            members: {},
+          },
+        }),
+      ).intended,
+    ).toBe(1);
+  });
+
+  it('costs stack commission and swap from zero (negative bars hang below it)', () => {
+    const c = seriesOf(costsChart(pts, 'USD'));
+    expect(c.map((s) => s.data)).toEqual([
+      [-7, -7, -7],
+      [-1.2, -1.2, -1.2],
+    ]);
+    expect(c.every((s) => s.stack === 'cost')).toBe(true);
+  });
+});

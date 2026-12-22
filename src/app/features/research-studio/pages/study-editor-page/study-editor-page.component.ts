@@ -19,7 +19,6 @@ import { Subject, type Subscription, debounceTime } from 'rxjs';
 import type { EChartsOption } from 'echarts';
 
 import { AuthService } from '@core/auth/auth.service';
-import { Permission } from '@core/auth/permissions.generated';
 import { appStorage } from '@core/storage/app-storage';
 import { ChartCardComponent } from '@shared/components/chart-card/chart-card.component';
 import { PineEditorComponent } from '@features/scripting/components/pine-editor/pine-editor.component';
@@ -28,6 +27,7 @@ import {
   warnBeforeUnload,
 } from '@features/scripting/shared/unsaved-changes';
 import { errorText } from '@features/iam/iam.logic';
+import type { ResponseData } from '@core/api/api.types';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
 
@@ -125,6 +125,21 @@ import {
 } from '../../model/draft-conflict';
 import { StudyTabSync, type TabMessage } from '../../model/tab-sync';
 import { PreviewSequencer, contentKey } from '../../model/preview-sequencer';
+import {
+  blockText,
+  canWrite,
+  gateRefusal,
+  studyBlock,
+  type WriteGate,
+} from '../../model/write-gate';
+import {
+  envelopeState,
+  failureState,
+  IDLE,
+  LOADING,
+  type PanelState,
+} from '../../model/panel-state';
+import { PanelStateComponent } from '../../components/panel-state/panel-state.component';
 import { holdoutAnswer } from '../../model/change-impact';
 import { ChangeImpactComponent } from '../../components/change-impact/change-impact.component';
 import { PreviewInputsComponent } from '../../components/preview-inputs/preview-inputs.component';
@@ -342,6 +357,7 @@ function positiveIdOrNull(v: string | null): number | null {
     StudioFoldPipe,
     StudioRPipe,
     RiEntryComponent,
+    PanelStateComponent,
   ],
   providers: [StudyActivityService],
   templateUrl: './study-editor-page.component.html',
@@ -465,6 +481,15 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly replaying = signal(false);
   readonly ledger = signal<ResearchStudyTrial[]>([]);
   readonly holdouts = signal<ResearchHoldout[]>([]);
+  /**
+   * Release review (failure ≠ empty): each list's read has its own loading / empty / failure state, so a refused or
+   * failed read is never shown as "No runs yet". A failed REFRESH keeps the rows already shown beside the failure.
+   */
+  readonly runsState = signal<PanelState<unknown>>(LOADING);
+  readonly ledgerState = signal<PanelState<unknown>>(LOADING);
+  /** The selected run's detail read (IDLE until a run is selected). */
+  readonly runState = signal<PanelState<unknown>>(IDLE);
+  private lastRunRequest: { runId: number; trialId: number | null } | null = null;
   /** Re-review B2: the family's reservations decide whether the holdout can be spent — never offered blind. */
   readonly holdoutsState = signal<'loading' | 'ready' | 'error'>('loading');
   readonly holdoutsError = signal<string | null>(null);
@@ -495,10 +520,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly finalCandidate = signal<string>('');
   readonly confirmingSpend = signal(false);
   readonly spendAcknowledged = signal(false);
-  readonly canEvaluate = computed(
-    () =>
-      this.auth.hasPermission('studio.evaluate') && !this.study()?.isArchived && this.writable(),
-  );
+  readonly canEvaluate = computed(() => this.gate('evaluate'));
 
   readonly tab = signal<Tab>('features');
   readonly helpOpen = signal(false);
@@ -513,15 +535,25 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
    * W8: a read-only share recipient (`access.canWrite === false`) never writes, runs, forks or releases, whatever keys
    * they hold — the engine refuses it (`-403`); the console does not offer it. A quarantined study is read-only too.
    */
-  readonly writable = computed(() => {
-    const s = this.study();
-    return !!s && s.access?.canWrite !== false && !s.quarantineId;
-  });
+  readonly writable = computed(() => !!this.study() && this.studyBlock() === null);
+  /**
+   * Release fix (console UX review 2026-12-22): ONE gate for every write — permission, archived, read-only share and
+   * quarantine (`model/write-gate.ts`). `writable()` is the study's own state (now archived-aware); each can* adds its key.
+   */
+  readonly studyBlock = computed(() => studyBlock(this.study()));
+  /** The study's own block in words, for the tabs' read-only notice (empty when the study is open to writes). */
+  readonly readOnlyReason = computed(() => blockText(this.studyBlock()));
+  private readonly has = (k: string) => this.auth.hasPermission(k);
+  gate(g: WriteGate): boolean {
+    return canWrite(g, this.study(), this.has);
+  }
+  /** The refusal of one gate naming the actual block (archived / shared read-only / quarantined / the missing key). */
+  refusal(g: WriteGate): string {
+    return gateRefusal(g, this.study(), this.has);
+  }
   readonly readOnlyShare = computed(() => this.study()?.access?.level === 'Shared');
-  readonly canEdit = computed(
-    () => this.auth.hasPermission('studio.edit') && !this.study()?.isArchived && this.writable(),
-  );
-  readonly canRun = computed(() => this.auth.hasPermission('studio.run') && this.writable());
+  readonly canEdit = computed(() => this.gate('edit'));
+  readonly canRun = computed(() => this.gate('run'));
   readonly pineDiags = computed(() => pineDiagnostics(this.validation()?.diagnostics ?? []));
   readonly docDiags = computed(() => documentDiagnostics(this.validation()?.diagnostics ?? []));
   /** One reading of the validation for the header AND the Checks panel (they used to disagree). */
@@ -723,8 +755,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       this.loadHoldouts();
     }
     if (t === 'releases') this.loadReleases();
-    if (t === 'compare' || t === 'history' || t === 'deploy')
-      this.api.trials(this.id()).subscribe((r) => this.ledger.set(r.data ?? []));
+    if (t === 'compare' || t === 'history' || t === 'deploy') this.loadLedger();
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { tab: t },
@@ -884,30 +915,56 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   }
 
   loadRuns(selectLatest = false, runId: number | null = null, trialId: number | null = null): void {
-    this.api.runs(this.id()).subscribe((r) => {
-      const runs = r.data ?? [];
-      this.runs.set(runs);
-      // Review fix (memory admission): the engine's queued sentence names time only; once the queued run is listed,
-      // its stored admission adds the memory estimate and both bases to the notice.
-      const notice = this.admissionNoticeFor;
-      if (notice) {
-        const queued = runs.find((x) => x.id === notice.runId);
-        if (queued) {
-          this.admissionNoticeFor = null;
-          if (queued.admission)
-            this.banner.set({
-              kind: 'info',
-              text: admissionNoticeText(notice.message, queued.admission),
-            });
-        }
-      }
-      if (runId && runs.some((x) => x.id === runId)) this.selectRun(runId, trialId);
-      else if ((selectLatest || !this.selectedRun()) && runs.length) this.selectRun(runs[0].id);
-      if (runs.some((x) => !isTerminal(x.status))) this.startPolling();
-      this.refreshComparisonRuns();
+    if (!this.runs().length) this.runsState.set(LOADING);
+    this.api.runs(this.id()).subscribe({
+      next: (r) => this.onRuns(r, selectLatest, runId, trialId),
+      error: (e: unknown) => this.runsState.set(failureState(e, 'The runs could not be read.')),
     });
-    this.api.trials(this.id()).subscribe((r) => this.ledger.set(r.data ?? []));
+    this.loadLedger();
     this.loadHoldouts();
+  }
+
+  private onRuns(
+    r: ResponseData<ResearchStudyRun[]>,
+    selectLatest: boolean,
+    runId: number | null,
+    trialId: number | null,
+  ): void {
+    this.runsState.set(envelopeState(r, 'The runs could not be read.'));
+    if (!r || r.status === false) return;
+    const runs = r.data ?? [];
+    this.runs.set(runs);
+    // Review fix (memory admission): the engine's queued sentence names time only; once the queued run is listed,
+    // its stored admission adds the memory estimate and both bases to the notice.
+    const notice = this.admissionNoticeFor;
+    if (notice) {
+      const queued = runs.find((x) => x.id === notice.runId);
+      if (queued) {
+        this.admissionNoticeFor = null;
+        if (queued.admission)
+          this.banner.set({
+            kind: 'info',
+            text: admissionNoticeText(notice.message, queued.admission),
+          });
+      }
+    }
+    if (runId && runs.some((x) => x.id === runId)) this.selectRun(runId, trialId);
+    else if ((selectLatest || !this.selectedRun()) && runs.length) this.selectRun(runs[0].id);
+    if (runs.some((x) => !isTerminal(x.status))) this.startPolling();
+    this.refreshComparisonRuns();
+  }
+
+  /** The trial ledger, with its own loading / empty / failure state (a failure is never "0 trials"). */
+  loadLedger(): void {
+    if (!this.ledger().length) this.ledgerState.set(LOADING);
+    this.api.trials(this.id()).subscribe({
+      next: (r) => {
+        this.ledgerState.set(envelopeState(r, 'The trial ledger could not be read.'));
+        if (r && r.status !== false) this.ledger.set(r.data ?? []);
+      },
+      error: (e: unknown) =>
+        this.ledgerState.set(failureState(e, 'The trial ledger could not be read.')),
+    });
   }
 
   /** Keeps full details of the active run and its baseline (comparison panel) and the active run's revision. */
@@ -1789,19 +1846,47 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   // ── Results ──────────────────────────────────────────────────────────────
 
   selectRun(runId: number, trialId: number | null = null): void {
-    this.api.run(runId).subscribe((r) => {
-      if (!r.data) return;
-      this.selectedRun.set(r.data);
-      this.runDetails.update((m) => ({ ...m, [r.data!.id]: r.data! }));
-      this.loadRunSymbols(r.data.researchStudyRevisionId);
-      const wanted = trialId != null ? r.data.trials.find((t) => t.id === trialId) : null;
-      const first = wanted ?? r.data.trials[0];
-      if (first && (wanted || !r.data.trials.some((t) => t.id === this.selectedTrialId())))
-        this.selectTrial(first);
-      this.api
-        .runEvents(runId)
-        .subscribe((ev) => this.runEventsOf.set({ runId, events: ev.data?.events ?? [] }));
+    this.lastRunRequest = { runId, trialId };
+    if (this.selectedRun()?.id !== runId) this.runState.set(LOADING);
+    this.api.run(runId).subscribe({
+      next: (r) => this.onRun(r, runId, trialId),
+      error: (e: unknown) => {
+        if (this.lastRunRequest?.runId === runId)
+          this.runState.set(failureState(e, `Run #${runId} could not be read.`));
+      },
     });
+  }
+
+  /** Retry the last run-detail read that failed. */
+  retryRun(): void {
+    const last = this.lastRunRequest;
+    if (last) this.selectRun(last.runId, last.trialId);
+  }
+
+  private onRun(r: ResponseData<ResearchStudyRun>, runId: number, trialId: number | null): void {
+    if (this.lastRunRequest?.runId !== runId) return;
+    const state = envelopeState(r, `Run #${runId} could not be read.`, () => false);
+    const run = r?.data;
+    if (state.status !== 'ready' || !run) {
+      // A successful answer without a run is a failure here (the list named it): never a silent no-op.
+      this.runState.set(
+        state.status === 'empty'
+          ? { status: 'notFound', data: null, message: `Run #${runId} was not returned.` }
+          : state,
+      );
+      return;
+    }
+    this.runState.set(IDLE);
+    this.selectedRun.set(run);
+    this.runDetails.update((m) => ({ ...m, [run.id]: run }));
+    this.loadRunSymbols(run.researchStudyRevisionId);
+    const wanted = trialId != null ? run.trials.find((t) => t.id === trialId) : null;
+    const first = wanted ?? run.trials[0];
+    if (first && (wanted || !run.trials.some((t) => t.id === this.selectedTrialId())))
+      this.selectTrial(first);
+    this.api
+      .runEvents(runId)
+      .subscribe((ev) => this.runEventsOf.set({ runId, events: ev.data?.events ?? [] }));
   }
 
   readonly selectedRunAttempts = computed(() => {
@@ -1926,7 +2011,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
         this.refreshComparisonRuns();
         if (!runs.some((x) => !isTerminal(x.status))) {
           this.stopPolling();
-          this.api.trials(this.id()).subscribe((t) => this.ledger.set(t.data ?? []));
+          this.loadLedger();
         }
       });
     }, 3000);
@@ -2135,7 +2220,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   // ── History ──────────────────────────────────────────────────────────────
 
   /** Fork (and archive) need studio.edit on a study this person may write (a read-only share never forks). */
-  readonly canFork = computed(() => this.auth.hasPermission('studio.edit') && this.writable());
+  readonly canFork = computed(() => this.gate('fork'));
   readonly forkDialog = signal<(ForkRequest & { name: string }) | null>(null);
   readonly forkBusy = signal(false);
   readonly forkError = signal<string | null>(null);
@@ -2274,14 +2359,16 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   // ── Releases (S7) ────────────────────────────────────────────────────────
 
-  readonly canRelease = computed(() => this.auth.hasPermission(Permission.StudioRelease));
+  readonly canRelease = computed(() => this.gate('release'));
   readonly releases = signal<ResearchRelease[]>([]);
-  readonly releasesLoaded = signal(false);
+  /** The releases list read: loading / empty / failure distinct (a failure no longer reads "Loading…" forever). */
+  readonly releasesState = signal<PanelState<unknown>>(LOADING);
   readonly selectedReleaseId = signal<number | null>(null);
   readonly selectedRelease = computed(
     () => this.releases().find((r) => r.id === this.selectedReleaseId()) ?? null,
   );
   readonly releaseScores = signal<ResearchModelScore[]>([]);
+  readonly releaseScoresState = signal<PanelState<unknown>>(IDLE);
   readonly releaseBusy = signal(false);
   /** The engine's refusal of the last release action, shown beside the release (not only as the page banner). */
   readonly releaseRefusal = signal<{ releaseId: number; action: string; text: string } | null>(
@@ -2318,24 +2405,65 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   }
 
   loadReleases(): void {
-    this.api.releases(this.id()).subscribe((r) => {
-      const list = r.data ?? [];
-      this.releases.set(list);
-      this.releasesLoaded.set(true);
-      if (!list.some((x) => x.id === this.selectedReleaseId()) && list.length)
-        this.selectRelease(list[0].id);
-      if (list.some((x) => x.status === 'Building')) this.startReleasePolling();
-      else this.stopReleasePolling();
+    if (!this.releases().length) this.releasesState.set(LOADING);
+    this.api.releases(this.id()).subscribe({
+      next: (r) => {
+        this.releasesState.set(envelopeState(r, 'The releases could not be read.'));
+        if (!r || r.status === false) {
+          this.stopReleasePolling();
+          return;
+        }
+        const list = r.data ?? [];
+        this.releases.set(list);
+        if (!list.some((x) => x.id === this.selectedReleaseId()) && list.length)
+          this.selectRelease(list[0].id);
+        if (list.some((x) => x.status === 'Building')) this.startReleasePolling();
+        else this.stopReleasePolling();
+      },
+      error: (e: unknown) => {
+        this.releasesState.set(failureState(e, 'The releases could not be read.'));
+        this.stopReleasePolling();
+      },
     });
   }
 
   selectRelease(id: number): void {
     this.selectedReleaseId.set(id);
     this.releaseScores.set([]);
-    this.api.releaseScores(id, 0, 200).subscribe((r) => {
-      if (this.selectedReleaseId() === id) this.releaseScores.set(r.data ?? []);
+    this.releaseScoresState.set(LOADING);
+    this.api.releaseScores(id, 0, 200).subscribe({
+      next: (r) => {
+        if (this.selectedReleaseId() !== id) return;
+        this.releaseScoresState.set(envelopeState(r, 'The release’s scores could not be read.'));
+        if (r && r.status !== false) this.releaseScores.set(r.data ?? []);
+      },
+      error: (e: unknown) => {
+        if (this.selectedReleaseId() === id)
+          this.releaseScoresState.set(failureState(e, 'The release’s scores could not be read.'));
+      },
     });
   }
+
+  retryReleaseScores(): void {
+    const id = this.selectedReleaseId();
+    if (id != null) this.selectRelease(id);
+  }
+
+  /** The holdout reservations list as a panel state (the final-evaluation gate reads `holdoutsState`). */
+  readonly holdoutsPanel = computed<PanelState<unknown>>(() => {
+    const st = this.holdoutsState();
+    if (st === 'loading') return LOADING;
+    if (st === 'error')
+      return {
+        status: 'error',
+        data: null,
+        message:
+          this.holdoutsError() || 'The study family’s holdout reservations could not be read.',
+      };
+    return this.holdouts().length
+      ? { status: 'ready', data: null, message: null }
+      : { status: 'empty', data: null, message: null };
+  });
 
   private readonly revisionSymbols = signal<{ revisionId: number; symbols: string[] } | null>(null);
   readonly runSymbols = computed(() => {
@@ -2530,7 +2658,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   // ── Notebook (S9) ────────────────────────────────────────────────────────
 
-  readonly canNotebook = computed(() => this.auth.hasPermission(Permission.StudioNotebook));
+  readonly canNotebook = computed(() => this.gate('notebook'));
   readonly notebookBusy = signal(false);
   readonly issuedNotebook = signal<RequestedNotebook | null>(null);
 

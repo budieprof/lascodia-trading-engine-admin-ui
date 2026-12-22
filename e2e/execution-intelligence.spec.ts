@@ -3,6 +3,8 @@ import { type Page, expect, test } from '@playwright/test';
 import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
 import { signIn } from './support/console-session';
 import { EI_AREA, eiSent, mockExecutionEngine } from './support/execution-intelligence-engine';
+import { ok } from '../src/app/features/portfolio-intelligence/testing/pi-fixtures';
+import { eiStatus } from '../src/app/features/strategy-intelligence/execution/testing/execution-fixtures';
 
 /**
  * SMX SX-5 Execution Intelligence end to end against a mocked engine: status (and the smx.admin pass, typed ANALYSE),
@@ -37,6 +39,23 @@ test('status: switches, backlog and limitations; smx.admin runs the pass after t
   await run.click();
   await expect(page.getByTestId('ei-st-result')).toContainText('3 written of 20 examined');
   expect(eiSent(engine, 'POST', '/admin/analyse')).toHaveLength(1);
+});
+
+test('while the module is off "Run the pass" is disabled with the reason; nothing is sent', async ({
+  page,
+}) => {
+  const engine = await mockExecutionEngine(page, {
+    extra: (c) =>
+      c.method === 'GET' && c.path === '/status'
+        ? { json: ok(eiStatus({ enabled: false, source: 'default' })) }
+        : undefined,
+  });
+  await open(page, '');
+  await expect(page.getByTestId('ei-st-analyse-start')).toBeDisabled();
+  await expect(page.getByTestId('ei-st-analyse-off')).toContainText(
+    'off for the organisation (default)',
+  );
+  expect(eiSent(engine, 'POST', '/admin/analyse')).toHaveLength(0);
 });
 
 test('without smx.admin there is no pass control', async ({ page }) => {
@@ -84,6 +103,12 @@ test('strategy decomposition: exact sum, materiality bars, hypothetical rates, t
   await expect(page.getByTestId('ei-dec-reconciliation')).toContainText('add up exactly');
   await expect(page.getByTestId('ei-dec-mat-sessions')).toContainText('≥ 5 (platform setting)');
   await expect(page.getByTestId('ei-dec-mat-fills')).toContainText('≥ 40 (your organisation)');
+  // #42: the headline is derived from the same rows — 34 comparable fills against ≥ 40 is not material
+  await expect(page.getByTestId('ei-dec-material')).toContainText('not material on these bars');
+  await expect(page.getByTestId('ei-dec-verdict-source')).toContainText(
+    'comparable fills 34 against ≥ 40',
+  );
+  await expect(page.getByTestId('ei-dec-verdict-disagrees')).toBeVisible();
   await expect(page.getByTestId('ei-dec-rate-Rejection')).toContainText('hypothetical');
   await expect(page.getByTestId('ei-st-health-61')).toContainText('execution deterioration');
   expect(eiSent(engine, 'GET', '/strategies/42/decomposition')[0].query.get('symbol')).toBe(

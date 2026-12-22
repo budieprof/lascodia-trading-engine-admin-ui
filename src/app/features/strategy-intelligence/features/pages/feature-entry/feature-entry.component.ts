@@ -39,6 +39,7 @@ import {
   entriesOf,
   equivalenceText,
   evaluationBody,
+  evaluationIntent,
   evaluationOutcome,
   evaluationProblems,
   lineageOf,
@@ -47,6 +48,7 @@ import {
   timingReasonsOf,
   trialsText,
   type EvaluationDraft,
+  type EvaluationIntent,
   type EvaluationOutcome,
 } from '../../model/feature-logic';
 import { FeatureActivityService } from '../../services/feature-activity.service';
@@ -357,107 +359,109 @@ import type { FeatureCatalogEntry, FeatureEvaluableRevision } from '../../types/
           @if (s.timingClass === 'Diagnostic') {
             <p class="notice notice--warn" role="note" data-testid="fc-e-diagnostic-note">
               <span>
-                This feature is a diagnostic: the engine refuses to evaluate it as a predictor
-                (FR-X12). Evaluate its predictor variant instead{{
+                No evaluation can be queued: this feature is a diagnostic and the engine refuses to
+                evaluate it as a predictor (FR-X12). Evaluate its predictor variant instead{{
                   d.counterpartFeatureKey ? ' (' + d.counterpartFeatureKey + ')' : ''
                 }}.
               </span>
             </p>
-          }
-          <form
-            class="filters"
-            (ngSubmit)="review()"
-            aria-label="Queue an add/remove evaluation"
-            data-testid="fc-e-eval-form"
-          >
-            <label>
-              Find a revision
-              <input
-                class="input"
-                name="revsearch"
-                type="search"
-                maxlength="120"
-                [(ngModel)]="revisionSearch"
-                (keydown.enter)="$event.preventDefault(); loadRevisions()"
-                (change)="loadRevisions()"
-                data-testid="fc-e-eval-rev-search"
-              />
-            </label>
-            <label>
-              Studio revision
-              <select
-                class="input"
-                name="rev"
-                [(ngModel)]="draft.revisionId"
-                data-testid="fc-e-eval-rev"
-              >
-                <option value="">
-                  {{
-                    revisions().status === 'loading'
-                      ? 'Loading…'
-                      : revisions().data?.data?.length
-                        ? 'Pick a frozen revision'
-                        : 'No frozen revision with a feature manifest'
-                  }}
-                </option>
-                @for (r of revisions().data?.data ?? []; track r.revisionId) {
-                  <option [value]="'' + r.revisionId">
-                    {{ r.label }} · {{ r.symbol ?? 'any symbol' }} {{ r.timeframe ?? '' }} · frozen
-                    {{ utc(r.frozenAtUtc) }}
-                  </option>
-                }
-              </select>
-            </label>
-            <label>
-              Symbol (optional)
-              <input class="input" name="sym" maxlength="20" [(ngModel)]="draft.symbol" />
-            </label>
-            <label>
-              Windows (2–20)
-              <input
-                class="input"
-                type="number"
-                name="win"
-                min="2"
-                max="20"
-                [(ngModel)]="draft.windows"
-                data-testid="fc-e-eval-windows"
-              />
-            </label>
-            <label>
-              Baseline outputs (comma separated, optional)
-              <input class="input" name="base" [(ngModel)]="draft.baseline" />
-            </label>
-            <button type="submit" class="btn btn-sm btn-primary" data-testid="fc-e-eval-start">
-              Queue evaluation…
-            </button>
-          </form>
-          @if (pickedRevision(); as r) {
-            <p class="small" data-testid="fc-e-eval-rev-detail">
-              {{ r.label }} — feature sets: {{ r.featureSets.join(', ') || 'none' }} · outputs:
-              {{ r.outputs.join(', ') || 'none' }}
-            </p>
-          }
-          @if (revisions().status === 'error' || revisions().status === 'forbidden') {
-            <p class="small bad" role="alert">{{ revisions().message }}</p>
-          }
-          @for (p of evalProblems(); track p) {
-            <p class="small bad" role="alert">{{ p }}</p>
-          }
-          @if (notice(); as n) {
-            <p
-              class="notice"
-              [class]="'notice notice--' + n.tone"
-              role="status"
-              data-testid="fc-e-eval-notice"
+          } @else {
+            <form
+              class="filters"
+              (ngSubmit)="review()"
+              aria-label="Queue an add/remove evaluation"
+              data-testid="fc-e-eval-form"
             >
-              <span>{{ n.text }}</span>
-              @if (n.evaluationId) {
-                <a [routerLink]="[area, 'evaluations', n.evaluationId]"
-                  >evaluation #{{ n.evaluationId }}</a
+              <label>
+                Find a revision
+                <input
+                  class="input"
+                  name="revsearch"
+                  type="search"
+                  maxlength="120"
+                  [(ngModel)]="revisionSearch"
+                  (keydown.enter)="$event.preventDefault(); loadRevisions()"
+                  (change)="loadRevisions()"
+                  data-testid="fc-e-eval-rev-search"
+                />
+              </label>
+              <label>
+                Studio revision
+                <select
+                  class="input"
+                  name="rev"
+                  [(ngModel)]="draft.revisionId"
+                  data-testid="fc-e-eval-rev"
                 >
-              }
-            </p>
+                  <option value="">
+                    {{
+                      revisions().status === 'loading'
+                        ? 'Loading…'
+                        : revisions().data?.data?.length
+                          ? 'Pick a frozen revision'
+                          : 'No frozen revision with a feature manifest'
+                    }}
+                  </option>
+                  @for (r of revisions().data?.data ?? []; track r.revisionId) {
+                    <option [value]="'' + r.revisionId">
+                      {{ r.label }} · {{ r.symbol ?? 'any symbol' }} {{ r.timeframe ?? '' }} ·
+                      frozen
+                      {{ utc(r.frozenAtUtc) }}
+                    </option>
+                  }
+                </select>
+              </label>
+              <label>
+                Symbol (optional)
+                <input class="input" name="sym" maxlength="20" [(ngModel)]="draft.symbol" />
+              </label>
+              <label>
+                Windows (2–20)
+                <input
+                  class="input"
+                  type="number"
+                  name="win"
+                  min="2"
+                  max="20"
+                  [(ngModel)]="draft.windows"
+                  data-testid="fc-e-eval-windows"
+                />
+              </label>
+              <label>
+                Baseline outputs (comma separated, optional)
+                <input class="input" name="base" [(ngModel)]="draft.baseline" />
+              </label>
+              <button type="submit" class="btn btn-sm btn-primary" data-testid="fc-e-eval-start">
+                Queue evaluation…
+              </button>
+            </form>
+            @if (pickedRevision(); as r) {
+              <p class="small" data-testid="fc-e-eval-rev-detail">
+                {{ r.label }} — feature sets: {{ r.featureSets.join(', ') || 'none' }} · outputs:
+                {{ r.outputs.join(', ') || 'none' }}
+              </p>
+            }
+            @if (revisions().status === 'error' || revisions().status === 'forbidden') {
+              <p class="small bad" role="alert">{{ revisions().message }}</p>
+            }
+            @for (p of evalProblems(); track p) {
+              <p class="small bad" role="alert">{{ p }}</p>
+            }
+            @if (notice(); as n) {
+              <p
+                class="notice"
+                [class]="'notice notice--' + n.tone"
+                role="status"
+                data-testid="fc-e-eval-notice"
+              >
+                <span>{{ n.text }}</span>
+                @if (n.evaluationId) {
+                  <a [routerLink]="[area, 'evaluations', n.evaluationId]"
+                    >evaluation #{{ n.evaluationId }}</a
+                  >
+                }
+              </p>
+            }
           }
         }
       </section>
@@ -548,6 +552,8 @@ export class FeatureEntryPageComponent implements OnInit {
   readonly evalProblems = signal<string[]>([]);
   readonly notice = signal<EvaluationOutcome | null>(null);
   draft: EvaluationDraft = emptyEvaluation();
+  /** The queueing intent in flight or last refused/failed: its key is reused until the body changes or it succeeds. */
+  private intent: EvaluationIntent | null = null;
   revisionSearch = '';
   readonly revisions = signal<PanelState<PagedData<FeatureEvaluableRevision>>>(LOADING);
   /** The picked revision's facts (a method: the draft is a plain ngModel object). */
@@ -624,14 +630,21 @@ export class FeatureEntryPageComponent implements OnInit {
   }
 
   start(): void {
+    if (this.busy()) return;
+    const body = evaluationBody(this.id(), this.draft);
+    // one key per intent: a double click or a retry charges once; an edit is a new intent
+    this.intent = evaluationIntent(this.intent, body);
     this.busy.set(true);
-    this.api.requestEvaluation(evaluationBody(this.id(), this.draft)).subscribe({
+    this.api.requestEvaluation({ ...body, idempotencyKey: this.intent.key }).subscribe({
       next: (r) => {
         this.busy.set(false);
         this.confirming.set(false);
         const outcome = evaluationOutcome(r);
         this.notice.set(outcome);
-        if (r?.status) this.draft = emptyEvaluation();
+        if (r?.status) {
+          this.draft = emptyEvaluation();
+          this.intent = null;
+        }
         // queued, or refused and stored as Refused: either way the evaluations list changed
         if (outcome.evaluationId) this.load(true);
       },

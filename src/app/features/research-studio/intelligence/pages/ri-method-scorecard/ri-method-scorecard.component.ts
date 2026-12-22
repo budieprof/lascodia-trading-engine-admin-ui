@@ -19,6 +19,7 @@ import {
 } from '../../../model/panel-state';
 
 import { RiScorecardComponent } from '../../components/ri-scorecard/ri-scorecard.component';
+import { pct } from '../../model/ri-method';
 import { RiMethodApiService } from '../../services/ri-method-api.service';
 import type { PublishedScorecard, ScorecardDocument } from '../../types/ri-method.types';
 
@@ -42,7 +43,7 @@ import type { PublishedScorecard, ScorecardDocument } from '../../types/ri-metho
     @if (state().data; as s) {
       <p class="small" data-testid="ri-msc-summary">
         {{ s.summary.period }} · {{ s.summary.decisions }} decisions · coverage
-        {{ s.summary.coverage ?? '—' }} · rule {{ s.summary.ruleVersion }} · digest
+        {{ pct(s.summary.coverage) }} · rule {{ s.summary.ruleVersion }} · digest
         <code>{{ s.summary.contentDigest }}</code>
       </p>
       @if (doc(); as d) {
@@ -58,6 +59,7 @@ export class RiMethodScorecardPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly pct = pct;
   readonly id = signal(0);
   readonly state = signal<PanelState<PublishedScorecard>>(IDLE);
   readonly doc = computed<ScorecardDocument | null>(() => {

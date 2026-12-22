@@ -127,9 +127,10 @@ test('a challenge pass page shows the blind reconstruction first; a resolution r
 }) => {
   await mockEngine(page);
   await open(page, '/critic-passes/52');
-  const ids = await page
-    .locator('article[data-testid^="ri-pass-"]')
-    .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
+  // the blind pass is read after the challenge: read the order once both are on screen
+  const passes = page.locator('article[data-testid^="ri-pass-"]');
+  await expect(passes).toHaveCount(2, { timeout: 15_000 });
+  const ids = await passes.evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
   expect(ids).toEqual(['ri-pass-51', 'ri-pass-52']);
   await expect(page.getByTestId('ri-pass-hidden-51')).toContainText('recommendation');
   await open(page, '/critic-resolutions/61');

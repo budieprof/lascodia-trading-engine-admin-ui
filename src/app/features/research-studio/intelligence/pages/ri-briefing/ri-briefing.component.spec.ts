@@ -136,12 +136,14 @@ describe('RiBriefingPageComponent', () => {
     const req = http.expectOne(`${RI_URL}/briefings/15/acknowledge`);
     expect(req.request.method).toBe('POST');
     req.flush(
-      ok(riBriefing({ acknowledgedAtUtc: '2026-12-16T09:00:00Z', acknowledgedBy: 'owner' })),
+      ok(riBriefing({ acknowledgedAtUtc: '2026-12-16T23:30:00Z', acknowledgedBy: 'owner' })),
     );
     await render();
     http.expectOne(LIST).flush(ok(paged([riBriefing()])));
     await render();
     expect(q('ri-briefing-ack')!.textContent).toContain('by owner');
+    // Shown in UTC with the zone named, never the viewer's local time.
+    expect(q('ri-briefing-ack')!.textContent).toContain('Acknowledged 16 Dec 2026, 23:30 UTC');
     expect(q('ri-briefing-acknowledge')).toBeNull();
   });
 
@@ -151,6 +153,16 @@ describe('RiBriefingPageComponent', () => {
     flushRest();
     await render();
     q('ri-briefing-request')!.click();
+    await render();
+    // A confirmation first: it spends LLM budget; nothing is sent until confirmed.
+    http.expectNone(`${RI_URL}/briefings/request`);
+    const dialog = fixture.nativeElement.querySelector(
+      'app-confirm-dialog [role="dialog"]',
+    ) as HTMLElement;
+    expect(dialog.textContent).toContain('spends LLM budget');
+    const buttons = dialog.querySelectorAll('.dialog-actions button');
+    expect(buttons[0].hasAttribute('data-autofocus')).toBe(true);
+    (buttons[1] as HTMLButtonElement).click();
     await render();
     http.expectOne(`${RI_URL}/briefings/request`).flush(
       ok(

@@ -12,6 +12,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import type { PagedData, ResponseData } from '@core/api/api.types';
+import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 
 import { PanelStateComponent } from '../../../components/panel-state/panel-state.component';
@@ -50,6 +51,7 @@ const PAGE = 20;
     RefreshButtonComponent,
     PanelStateComponent,
     RiTranscriptComponent,
+    ConfirmDialogComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   template: `
@@ -61,9 +63,9 @@ const PAGE = 20;
           class="btn"
           [disabled]="requesting()"
           data-testid="ri-briefing-request"
-          (click)="requestNow()"
+          (click)="briefConfirm.set(true)"
         >
-          {{ requesting() ? 'Requesting…' : 'Brief me now' }}
+          {{ requesting() ? 'Requesting…' : 'Brief me now…' }}
         </button>
         <app-refresh-button [refreshing]="loading()" (refresh)="loadAll()" />
       </div>
@@ -181,7 +183,7 @@ const PAGE = 20;
         <div class="row" data-testid="ri-briefing-ack">
           @if (b.acknowledgedAtUtc) {
             <span class="tone-ok small">
-              Acknowledged {{ b.acknowledgedAtUtc | date: 'd MMM y, HH:mm' }}
+              Acknowledged {{ b.acknowledgedAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC
               @if (b.acknowledgedBy) {
                 by {{ b.acknowledgedBy }}
               }
@@ -221,7 +223,7 @@ const PAGE = 20;
           <dd>{{ l.openConfirmationRequests }}</dd>
           @if (l.latestRankingAtUtc) {
             <dt>Director's latest ranking</dt>
-            <dd>{{ l.latestRankingAtUtc | date: 'd MMM y, HH:mm' }}</dd>
+            <dd>{{ l.latestRankingAtUtc | date: 'd MMM y, HH:mm' : 'UTC' }} UTC</dd>
           }
         </dl>
         @if (stages().length) {
@@ -351,6 +353,16 @@ const PAGE = 20;
         </div>
       }
     </section>
+
+    <app-confirm-dialog
+      [open]="briefConfirm()"
+      title="Build a briefing now?"
+      message="The Briefing agent builds an on-demand briefing now. This spends LLM budget (the organisation's tokens); the daily briefing still comes on its own."
+      confirmLabel="Brief me now"
+      [loading]="requesting()"
+      (confirm)="requestNow()"
+      (cancelled)="briefConfirm.set(false)"
+    />
   `,
 })
 export class RiBriefingPageComponent implements OnInit {
@@ -527,7 +539,11 @@ export class RiBriefingPageComponent implements OnInit {
     });
   }
 
+  /** "Brief me now" spends LLM budget: it is confirmed first (coordinator decision 2026-12-22). */
+  readonly briefConfirm = signal(false);
+
   requestNow(): void {
+    this.briefConfirm.set(false);
     this.requesting.set(true);
     this.api.requestBriefing().subscribe({
       next: (r) => {

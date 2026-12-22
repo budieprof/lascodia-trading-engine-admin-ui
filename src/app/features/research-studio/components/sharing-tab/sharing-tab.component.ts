@@ -136,6 +136,8 @@ type ReasonAction =
           >
             Make {{ s.visibility === 'Private' ? 'visible to the organisation' : 'private' }}…
           </button>
+        } @else if (role() === 'owner' && readOnly() && readOnlyReason()) {
+          <p class="muted small" data-testid="rs-visibility-readonly">{{ readOnlyReason() }}</p>
         } @else if (role() === 'owner' && !hasShare()) {
           <p class="muted small">Changing visibility needs studio.share.</p>
         }
@@ -534,6 +536,8 @@ export class SharingTabComponent {
   readonly draftVersion = input(0);
   readonly dirty = input(false);
   readonly readOnly = input(true);
+  /** Why the study is read-only (archived / shared read-only / quarantined) — `model/write-gate.ts`. */
+  readonly readOnlyReason = input('');
   readonly runs = input<readonly ResearchStudyRun[]>([]);
   readonly trials = input<readonly ResearchStudyTrial[]>([]);
   readonly run = input<ResearchStudyRun | null>(null);
@@ -554,7 +558,8 @@ export class SharingTabComponent {
   readonly hasRun = computed(() => this.auth.hasPermission('studio.run'));
   readonly isManager = computed(() => this.auth.hasPermission('studio.manage'));
   readonly canChangeVisibility = computed(
-    () => this.role() === 'owner' && this.hasShare() && !this.study()?.quarantineId,
+    () =>
+      this.role() === 'owner' && this.hasShare() && !this.readOnly() && !this.study()?.quarantineId,
   );
   readonly canRevoke = computed(
     () => this.hasShare() && (this.role() === 'owner' || this.isManager()),
@@ -592,6 +597,9 @@ export class SharingTabComponent {
 
   readonly shareBlocked = computed(() => {
     if (!this.hasShare()) return this.role() === 'owner' ? 'Sharing needs studio.share.' : null;
+    // Release review: the page's one write gate (archived / read-only share / quarantine) names the block first.
+    if (this.role() === 'owner' && this.readOnly() && this.readOnlyReason())
+      return this.readOnlyReason();
     return shareRefusal(this.study(), this.role(), this.policy());
   });
   readonly visibleShares = computed(() => {

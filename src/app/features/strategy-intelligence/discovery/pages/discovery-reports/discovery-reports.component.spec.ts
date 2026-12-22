@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { resolveJitResources } from '@shared/testing/jit-resources';
-import { ok, paged } from '@features/portfolio-intelligence/testing/pi-fixtures';
+import { ok, paged, typeInto } from '@features/portfolio-intelligence/testing/pi-fixtures';
 import {
   setupPi,
   teardown,
@@ -33,23 +33,33 @@ describe('DiscoveryReportsPageComponent', () => {
     expect(s.q('dq-rep-generate')).toBeNull();
   });
 
-  it('smx.admin regenerates a finished month after a confirmation', async () => {
+  it('smx.admin regenerates a finished month from its OWN field, after a confirmation that names the month', async () => {
     s = setupPi(DiscoveryReportsPageComponent, { permissions: ['smx.read', 'smx.admin'] });
     s.http.expectOne((r) => r.url.startsWith(`${DQ_URL}/reports/list`)).flush(ok(paged([])));
     await s.render();
     const c = s.fixture.componentInstance;
-    c.month = '2026-1';
+    // the list filter's month is not the month regenerated
+    c.month = '2026-10';
+    c.regenMonth = '2026-1';
     c.review();
-    expect(c.problem()).toContain('yyyy-MM');
-    c.month = '2026-11';
-    c.review();
+    expect(c.regenProblem()).toContain('yyyy-MM');
+    expect(c.confirming()).toBe(false);
+    typeInto(s.q('dq-rep-regen-month'), '2026-11');
+    await s.render();
+    s.q('dq-rep-generate')!.click();
+    await s.render();
     expect(c.confirming()).toBe(true);
+    const dialog = s.el.ownerDocument.querySelector('.dialog')!;
+    expect(dialog.textContent).toContain('November 2026 (2026-11)');
+    expect(dialog.textContent).not.toContain('2026-10');
+    // editing the field while the confirmation is open does not change what is sent
+    c.regenMonth = '2026-09';
     c.generate();
     const post = s.http.expectOne(`${DQ_URL}/reports/generate`);
     expect(post.request.body).toEqual({ month: '2026-11' });
     post.flush(ok(dqReportSummary({ id: 62, version: 3 }), 'Report generated.'));
     s.http.expectOne((r) => r.url.startsWith(`${DQ_URL}/reports/list`)).flush(ok(paged([])));
     await s.render();
-    expect(s.q('dq-rep-notice')!.textContent).toContain('version 3');
+    expect(s.q('dq-rep-notice')!.textContent).toContain('2026-11 is at version 3');
   });
 });

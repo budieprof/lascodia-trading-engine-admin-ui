@@ -116,7 +116,8 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
       baseline: null,
       symbol: null,
       windows: null,
-      idempotencyKey: null,
+      // one key per intent (the engine is idempotent by it): a double click charges the 2 trials once
+      idempotencyKey: expect.stringMatching(/^fc-eval:/),
     });
     post.flush(ok(83, 'Evaluation Queued'));
     await s!.render();
@@ -125,14 +126,24 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
     expect(s!.q('fc-e-eval-notice')!.textContent).toContain('Evaluation Queued (evaluation #83)');
   });
 
-  it('a diagnostic feature: warned in place, and the engine’s refusal is shown in its own words', async () => {
+  it('a diagnostic feature: the engine refuses it, so no evaluation is offered and nothing is sent', async () => {
     open('44', ['smx.read', 'smx.manage']);
     s!.http.expectOne(`${FC_URL}/entries/44`).flush(ok(fcDiagnosticEntry()));
     await s!.render();
+    expect(s!.q('fc-e-diagnostic-note')!.textContent).toContain('No evaluation can be queued');
     expect(s!.q('fc-e-diagnostic-note')!.textContent).toContain(
       'refuses to evaluate it as a predictor',
     );
     expect(s!.q('fc-e-predictor')!.textContent).toContain('not applicable');
+    expect(s!.q('fc-e-eval-form')).toBeNull();
+    expect(s!.q('fc-e-eval-start')).toBeNull();
+    s!.http.expectNone((r) => r.method === 'POST');
+  });
+
+  it('a diagnosticCandidate refusal (reclassified since the read) is shown in the engine’s words', async () => {
+    open('41', ['smx.read', 'smx.manage']);
+    s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
+    await s!.render();
     typeInto(s!.q('fc-e-eval-rev'), '3');
     await s!.render();
     s!.q('fc-e-eval-start')!.click();
@@ -149,7 +160,7 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
       );
     await s!.render();
     // the refusal is stored as a Refused evaluation: the entry re-reads
-    s!.http.expectOne(`${FC_URL}/entries/44`).flush(ok(fcDiagnosticEntry()));
+    s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
     await s!.render();
     const n = s!.q('fc-e-eval-notice')!;
     expect(n.className).toContain('notice--bad');
@@ -158,6 +169,49 @@ describe('FeatureEntryPageComponent (five facts, versions, equivalents, evaluati
     expect(n.querySelector('a')!.getAttribute('href')).toBe(
       '/strategy-intelligence/features/evaluations/84',
     );
+  });
+
+  it('the idempotency key: reused on a retry of the same pick, new after an edit and after a success', async () => {
+    open('41', ['smx.read', 'smx.manage']);
+    s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
+    await s!.render();
+    const queue = async () => {
+      s!.q('fc-e-eval-start')!.click();
+      await s!.render();
+      dialogButton('Queue evaluation').click();
+      await s!.render();
+      return s!.http.expectOne((r) => r.method === 'POST');
+    };
+    typeInto(s!.q('fc-e-eval-rev'), '3');
+    await s!.render();
+    const a = await queue();
+    const k1 = (a.request.body as { idempotencyKey: string }).idempotencyKey;
+    a.flush({}, { status: 503, statusText: 'Service Unavailable' });
+    await s!.render();
+    // retry of the same intent: the same key (the engine answers the evaluation it stored, never charges twice)
+    const b = await queue();
+    expect((b.request.body as { idempotencyKey: string }).idempotencyKey).toBe(k1);
+    b.flush(refused('The feature catalogue is off for this organisation.', '-11'));
+    await s!.render();
+    // an edited pick is a new intent
+    typeInto(s!.q('fc-e-eval-windows'), '6');
+    await s!.render();
+    const c = await queue();
+    const k2 = (c.request.body as { idempotencyKey: string }).idempotencyKey;
+    expect(k2).not.toBe(k1);
+    c.flush(ok(85, 'Evaluation Queued'));
+    await s!.render();
+    s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
+    await s!.render();
+    // after a success the same pick again is a deliberate new evaluation: a new key
+    typeInto(s!.q('fc-e-eval-rev'), '3');
+    typeInto(s!.q('fc-e-eval-windows'), '6');
+    await s!.render();
+    const d = await queue();
+    expect((d.request.body as { idempotencyKey: string }).idempotencyKey).not.toBe(k2);
+    d.flush(ok(86, 'Evaluation Queued'));
+    await s!.render();
+    s!.http.expectOne(`${FC_URL}/entries/41`).flush(ok(fcEntry()));
   });
 
   it('-11 and a 400 with field errors are shown, not swallowed', async () => {

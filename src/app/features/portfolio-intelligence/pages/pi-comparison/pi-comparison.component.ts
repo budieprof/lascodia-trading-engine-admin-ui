@@ -307,10 +307,14 @@ export const COMPARISON_POLL_MS = 10_000;
               <app-pi-alternatives [comparison]="c" [currency]="currency()" />
             }
             @case ('divergence') {
-              <app-pi-divergence [comparisonId]="c.id" [alternatives]="c.alternatives" />
+              <app-pi-divergence
+                [comparisonId]="c.id"
+                [alternatives]="c.alternatives"
+                [currency]="currency()"
+              />
             }
             @case ('attribution') {
-              <app-pi-attribution [comparisonId]="c.id" />
+              <app-pi-attribution [comparisonId]="c.id" [currency]="currency()" />
             }
             @case ('evidence') {
               <app-pi-p2-evidence [comparison]="c" [currency]="currency()" />

@@ -88,11 +88,7 @@ const PAGE = 50;
         <span class="small bad" role="alert">{{ problem() }}</span>
       }
     </form>
-    <app-rs-panel-state
-      [state]="state()"
-      (retry)="load()"
-      emptyText="No equivalence for this filter: the features are novel on the populations scanned."
-    />
+    <app-rs-panel-state [state]="state()" (retry)="load()" [emptyText]="emptyText()" />
     @if (rows().length) {
       <div class="tbl-wrap" tabindex="0" role="region" aria-label="Equivalences">
         <table class="tbl" data-testid="fc-eq-table">
@@ -179,15 +175,38 @@ export class FeatureEquivalencesPageComponent implements OnInit {
   readonly state = signal<PanelState<PagedData<FeatureEquivalence>>>(LOADING);
   readonly rows = computed(() => this.state().data?.data ?? []);
   readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
+  /** The catalogue's last equivalence scan: undefined = not read (unknown), null = no scan has run. */
+  readonly lastScan = signal<string | null | undefined>(undefined);
+  /** An empty page is "novel" only when a scan ran; otherwise it says nothing about novelty. */
+  readonly emptyText = computed(() => {
+    const s = this.lastScan();
+    if (s === null)
+      return 'No equivalence for this filter — and no equivalence scan has run yet, so this says nothing about novelty.';
+    if (s === undefined)
+      return 'No equivalence for this filter. Whether a scan has run is unknown (the status could not be read), so this does not show the features are novel.';
+    return `No equivalence for this filter on the populations scanned (last scan ${utc(s)}).`;
+  });
 
   ngOnInit(): void {
     const k = this.route?.snapshot.queryParamMap.get('featureKey');
     if (k) this.featureKey = k.slice(0, 300);
     this.load();
+    this.readScan();
     if (this.activity) {
-      const sub = this.activity.changes().subscribe(() => this.load(true));
+      const sub = this.activity.changes().subscribe(() => {
+        this.load(true);
+        this.readScan();
+      });
       this.destroyRef.onDestroy(() => sub.unsubscribe());
     }
+  }
+
+  private readScan(): void {
+    this.api.status().subscribe({
+      next: (r) =>
+        this.lastScan.set(r?.status && r.data ? (r.data.lastScanAtUtc ?? null) : undefined),
+      error: () => this.lastScan.set(undefined),
+    });
   }
 
   text(e: FeatureEquivalence): string {

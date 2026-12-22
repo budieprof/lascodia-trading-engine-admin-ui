@@ -22,6 +22,7 @@ import {
 import {
   BOUNDARY_OUTCOME_TONE,
   boundaryRows,
+  boundaryStrategyNote,
   boundaryVerdict,
   rowsOf,
 } from '../../model/ri-method';
@@ -112,9 +113,12 @@ import type { BoundaryCheck } from '../../types/ri-method.types';
               <span class="small">handoff #{{ b.handoffId }}</span>
             }
             @if (b.strategyId) {
-              <a [routerLink]="['/strategies', b.strategyId]"
-                >Strategy #{{ b.strategyId }} (Paused draft)</a
+              <a [routerLink]="['/strategies', b.strategyId]" data-testid="ri-bcd-strategy"
+                >Strategy #{{ b.strategyId }}</a
               >
+              @if (strategyNote(b); as note) {
+                <span class="small muted" data-testid="ri-bcd-strategy-note">({{ note }})</span>
+              }
             }
           </dd>
           <dt>Checked</dt>
@@ -176,6 +180,7 @@ export class RiBoundaryCheckPageComponent implements OnInit {
 
   readonly tone = BOUNDARY_OUTCOME_TONE;
   readonly verdict = boundaryVerdict;
+  readonly strategyNote = boundaryStrategyNote;
   readonly id = signal(0);
   readonly state = signal<PanelState<BoundaryCheck>>(IDLE);
   readonly loading = signal(false);

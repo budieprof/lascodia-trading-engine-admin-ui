@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 
+import { PiLiveBannerComponent } from '../../components/pi-live-banner/pi-live-banner.component';
 import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import { PanelStateComponent } from '@features/research-studio/components/panel-state/panel-state.component';
@@ -44,7 +45,7 @@ const PAGE = 20;
   selector: 'app-pi-account-authority',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PanelStateComponent, RefreshButtonComponent],
+  imports: [PanelStateComponent, PiLiveBannerComponent, RefreshButtonComponent],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
   template: `
     <div class="panel__head">
@@ -61,23 +62,24 @@ const PAGE = 20;
     }
     @if (authority(); as a) {
       <section class="panel" aria-labelledby="pi-p3-h" data-testid="pi-p3-current">
-        <h3 id="pi-p3-h">
-          Earned now: {{ a.current.earnedLevel }}
-          <span
-            class="pill"
-            [class.tone-warn]="a.current.p3Eligible"
-            [class.tone-muted]="!a.current.p3Eligible"
+        <h3 id="pi-p3-h">Earned now: {{ a.current.earnedLevel }}</h3>
+        @if (a.current.p3Eligible) {
+          <app-pi-live-banner
+            tone="may"
+            label="Live account: changes may be applied"
+            data-testid="pi-p3-live"
           >
-            {{
-              a.current.p3Eligible
-                ? 'P3 — changes may be applied to this live account'
-                : 'P3 not earned'
-            }}
-          </span>
-          @if (a.current.demoted) {
-            <span class="pill tone-bad">demoted</span>
-          }
-        </h3>
+            P3 is earned: Portfolio Intelligence may apply a decision's change to this account's
+            allocation (within the ceilings below).
+          </app-pi-live-banner>
+        } @else {
+          <p class="small" data-testid="pi-p3-live">
+            <strong>P3 not earned</strong> — nothing is applied to this account.
+          </p>
+        }
+        @if (a.current.demoted) {
+          <p class="small bad" data-testid="pi-p3-demoted"><strong>Demoted.</strong></p>
+        }
         <p class="small" data-testid="pi-p3-switch">
           Govern {{ a.governEnabled ? 'ON' : 'off' }} — {{ a.governDetail }} · ceilings: platform
           {{ a.platformCeiling }}, organisation {{ a.organisationCeiling }}

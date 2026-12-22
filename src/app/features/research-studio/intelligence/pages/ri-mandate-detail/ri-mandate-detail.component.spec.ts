@@ -171,6 +171,42 @@ describe('RiMandateDetailPageComponent', () => {
     expect(h.q('ri-mandate-pause')).toBeNull();
   });
 
+  it('pausing needs a reason and the typed word PAUSE', async () => {
+    await boot('intel.read', 'intel.mandate');
+    flushReads(ok(riMandate()));
+    await h.render();
+    h.q('ri-mandate-pause')!.click();
+    await h.render();
+    typeInto(h.q('rs-reason'), 'Budget review first');
+    await h.render();
+    const confirm = h.q('rs-reason-confirm') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    typeInto(h.q('typed-confirm'), 'PAUSE');
+    await h.render();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    await h.render();
+    const post = h.http.expectOne(`${RI_URL}/mandates/12/pause`);
+    expect(post.request.body).toEqual({ expectedVersion: 4, reason: 'Budget review first' });
+    post.flush(ok(riMandate({ status: 'Paused', version: 5 })));
+    await h.render();
+    for (const r of h.http.match(() => true)) r.flush(ok(paged([])));
+    await h.render();
+  });
+
+  it('the revoke dialog starts on Cancel and shows no problem before anything is typed', async () => {
+    await boot('intel.read', 'intel.mandate');
+    flushReads(ok(riMandate()));
+    await h.render();
+    h.q('ri-mandate-revoke')!.click();
+    await h.render();
+    expect(h.q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    expect(h.el().querySelector('[data-testid="rs-reason-dialog"] .problem')).toBeNull();
+    typeInto(h.q('typed-confirm'), 'REV');
+    await h.render();
+    expect(h.q('rs-reason-dialog')!.textContent).toContain('Type REVOKE to confirm.');
+  });
+
   it('a paused mandate offers resume; an approval-pending answer is not a failure', async () => {
     await boot('intel.read', 'intel.mandate');
     flushReads(ok(riMandate({ status: 'Paused' })));

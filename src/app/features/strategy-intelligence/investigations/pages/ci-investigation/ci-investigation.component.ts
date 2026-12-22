@@ -458,7 +458,7 @@ const withHidden = <T>(s: PanelState<T>, what: string): PanelState<T> =>
         <h3 id="ci-d-tl-h">Timeline of strategy #{{ x.strategyId }}</h3>
         <app-rs-panel-state [state]="timeline()" (retry)="loadTimeline()" />
         @if (timeline().data; as t) {
-          <app-ci-timeline [timeline]="t" />
+          <app-ci-timeline [timeline]="t" [asOf]="asOf" />
         }
       </section>
     }

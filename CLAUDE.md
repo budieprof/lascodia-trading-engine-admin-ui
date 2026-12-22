@@ -665,6 +665,33 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   - I3 visibility: a withheld record (`-14`) or a null research link reads "hidden from you or does not exist" — PI-4
     commissions / proposals and their links (`hiddenOrMissing`, pi-availability), RI-7 confirmations / handoffs /
     accountability and RI-12 checks (`hiddenOrMissing`, ri-logic), SX-4 records (`withHidden`).
+- **Studio editor write gate and list states (release fixes 2026-12-22).** Every write in the study editor goes through
+  `model/write-gate.ts`: `blockReason(gate, study, has)` → shared read-only, quarantined, archived (fork exempt), then the
+  missing permission; the page uses `gate()` / `refusal()` / `readOnlyReason()` and never tests a key alone. A refusal names
+  the real block (`blockText`); tabs get `[readOnly]` + `[readOnlyReason]`. Runs, run detail, ledger, holdouts, releases and
+  release scores are `PanelState` signals with `app-rs-panel-state` + Retry — "empty" only after a successful empty read, a
+  failed refresh keeps the rows shown. Engine gaps the console covers: POST notebooks (archived, read-only share), share and
+  visibility (archived; visibility also quarantine), schedules and model import (archived).
+- **RI release fixes (2026-12-22).** Programme / mandate pause and revoke need a reason AND the typed word (PAUSE / REVOKE);
+  revoke opens on Cancel (`focusCancel`) and shows its typed-word line only once something wrong is typed (`blocked`); every
+  RI reason is ≥ 5 characters (Stop run included). "Brief me now" confirms first (it spends LLM budget). Times read UTC with
+  the zone written; a missing rate / coverage reads missing, never 0 % (`rateText`, `pct`). The stops reopen event and the
+  method comparison registration collect a reason the engine does not take (`PostResearchReopenEventCommand`,
+  `RegisterResearchPolicyComparisonCommand`) — engine gaps; keep the fields.
+- **SMX release fixes (2026-12-22).** An unknown count reads unknown, never 0: dossier `evidenceTrades` / lineage trials
+  (`countText`), feature equivalents (`equivalentsCountText` — the list DTO cannot tell "not scanned" from 0, an engine gap).
+  SX-5's headline comes from the same rows as the table (`materialityVerdict`); "Run the pass" is disabled while the module
+  is off. Investigation timelines keep `?asOf` (`ci-timeline [asOf]`). Queuing a feature evaluation sends an idempotency
+  key and offers nothing for a Diagnostic feature (`evaluationIntent`). Discovery "Regenerate" has its own month field and
+  a confirmation naming that month.
+- **PI release fixes (2026-12-22).** Timeline bars start at zero; a line point with no neighbour carries its own marker
+  (`lineData`); allocation lots / refusals are a GAP when the day's opportunities are unknown (`dayAllocation`), Rejected and
+  Blocked sit side by side. A missing payload number reads "not recorded" (`recorded`), never 0. Money carries the
+  currency the DTO sends (comparison `startStateJson`, reconciliation `currency`, decision `stateContext` / `state` —
+  `decisionCurrency`, `amount`); decision list rows, scorecard, authority and objective have none in the engine yet. Live
+  state is `app-pi-live-banner` (worded, full width, undo inside); the decisions list has a "Live account" column
+  (`decisionLiveState`). Every PI reason dialog opens on Cancel and shows its typed-word line only after a wrong entry
+  (`typedWordProblems` / `typedBlocked`). Revoke, revert, level and benchmark run take no client idempotency key (engine gap).
 - **Link states (engine 5381633de, release candidate feat/research-portfolio-closure).** Beside each id that can point at
   research hidden from the viewer, the engine sends `linked | withheld | none`: RI-10 `summary.reopenedInvestigationLink` and
   `events[].wokenInvestigationLink`, PI-4 `observations[].commissionLink`, commission `relatedCommissionLink` /

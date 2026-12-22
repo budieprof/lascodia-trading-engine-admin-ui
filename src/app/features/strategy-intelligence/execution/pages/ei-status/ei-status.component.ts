@@ -158,10 +158,17 @@ import type { ExecutionPassResult, ExecutionStatus } from '../../types/execution
           type="button"
           class="btn btn-sm"
           (click)="review()"
+          [disabled]="!!offReason()"
+          [attr.aria-describedby]="offReason() ? 'ei-st-analyse-off' : null"
           data-testid="ei-st-analyse-start"
         >
           Run the pass now…
         </button>
+        @if (offReason(); as why) {
+          <p class="small muted" id="ei-st-analyse-off" data-testid="ei-st-analyse-off">
+            {{ why }}
+          </p>
+        }
         @if (notice(); as n) {
           <p
             class="notice"
@@ -230,6 +237,19 @@ export class EiStatusPageComponent implements OnInit {
   readonly typed = signal('');
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
   readonly result = signal<ExecutionPassResult | null>(null);
+  /**
+   * Why "Run the pass" cannot run, from the status this page already read: the engine refuses it (`-11`) while the
+   * organisation's effective switch (`enabled`) is off. Null = it can be offered (or the status is not known yet — the
+   * engine still decides).
+   */
+  readonly offReason = computed(() => {
+    const s = this.state().data;
+    if (!s || s.enabled) return null;
+    const parts = [!s.platformEnabled && 'platform off', !s.workerEnabled && 'worker off'].filter(
+      Boolean,
+    );
+    return `Not available: execution intelligence is off for the organisation (${s.source}${parts.length ? '; ' + parts.join(', ') : ''}) — the engine refuses the pass while it is off.`;
+  });
 
   ngOnInit(): void {
     this.load();
@@ -257,6 +277,7 @@ export class EiStatusPageComponent implements OnInit {
   }
 
   review(): void {
+    if (this.offReason()) return;
     this.typed.set('');
     this.notice.set(null);
     this.confirming.set(true);
@@ -283,6 +304,8 @@ export class EiStatusPageComponent implements OnInit {
             tone: 'bad',
             text: r?.message || 'The engine refused to run the pass.',
           });
+          // `-11`: switched off since the status was read — re-read it so the action shows why it is unavailable
+          if (r?.responseCode === '-11') this.load(true);
         }
       },
       error: (e) => {

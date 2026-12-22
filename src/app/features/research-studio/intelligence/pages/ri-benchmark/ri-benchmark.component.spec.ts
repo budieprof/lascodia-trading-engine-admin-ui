@@ -72,6 +72,23 @@ describe('RiBenchmarkPageComponent (suites, runs, eval cases, POST benchmark/run
     expect(p.q('ri-bench-start')).toBeNull();
   });
 
+  it('a missing top-five rate is shown as missing, never 0.0 %', async () => {
+    await open();
+    const base = riBenchRun();
+    flushAll(
+      ok(
+        paged([
+          riBenchRun({ id: 6, metrics: { ...base.metrics, topFiveRate: undefined } }),
+          riBenchRun({ id: 4 }),
+        ]),
+      ),
+    );
+    await p.render();
+    expect(p.q('ri-bench-rate-6')!.textContent).toContain('rate not recorded');
+    expect(p.q('ri-bench-rate-6')!.textContent).not.toContain('0.0 %');
+    expect(p.q('ri-bench-rate-4')!.textContent).toContain('90.3 %');
+  });
+
   it('a suite below its sealed minimum says it needs replenishing; paging', async () => {
     await open();
     p.http

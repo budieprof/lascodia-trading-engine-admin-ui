@@ -28,6 +28,8 @@ export interface FcEngine {
   calls: FcCall[];
   /** Per-test overrides: return a JSON body (or `{ status, json }`) to short-circuit the defaults. */
   extra?: (c: FcCall) => { status?: number; json: unknown } | undefined;
+  /** Idempotency keys already answered → the evaluation id stored for them (the engine's dedupe). */
+  evaluationKeys?: Map<string, number>;
 }
 
 const notFound = (what: string) => ({
@@ -59,7 +61,7 @@ export async function mockFeatureEngine(
       body: req.postDataJSON?.() ?? null,
     };
     engine.calls.push(c);
-    const r = engine.extra?.(c) ?? answer(c);
+    const r = engine.extra?.(c) ?? answer(c, engine);
     if (r === undefined)
       return route.fulfill({
         status: 404,
@@ -70,7 +72,8 @@ export async function mockFeatureEngine(
   return engine;
 }
 
-function answer(c: FcCall): { status?: number; json: unknown } | undefined {
+function answer(c: FcCall, engine: FcEngine): { status?: number; json: unknown } | undefined {
+  const evaluationKeys = (engine.evaluationKeys ??= new Map<string, number>());
   const { method, path, query } = c;
   if (method === 'GET') {
     // The evaluation picker (feat/ri f70d554c1): frozen revisions with a feature manifest, ≤ 200 a page.
@@ -153,6 +156,14 @@ function answer(c: FcCall): { status?: number; json: unknown } | undefined {
     }
     if (path === '/evaluations') {
       const id = (c.body as { candidateEntryId?: number })?.candidateEntryId;
+      // idempotent by key, as the engine is: the same key answers the evaluation already stored
+      const key = (c.body as { idempotencyKey?: string | null })?.idempotencyKey;
+      if (key && id !== 44) {
+        const seen = evaluationKeys.get(key);
+        if (seen) return { json: ok(seen, 'Evaluation Queued') };
+        evaluationKeys.set(key, 83 + evaluationKeys.size);
+        return { json: ok(evaluationKeys.get(key)!, 'Evaluation Queued') };
+      }
       // A diagnostic candidate is a REFUSAL envelope: -11, data = the stored (Refused) evaluation id.
       return id === 44
         ? {

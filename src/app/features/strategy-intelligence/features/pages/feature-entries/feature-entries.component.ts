@@ -27,6 +27,7 @@ import {
   PARITY_TONE,
   PREDICTOR_STATUS_TEXT,
   TIMING_TONE,
+  equivalentsCountText,
   isoOf,
   trialsText,
 } from '../../model/feature-logic';
@@ -172,7 +173,17 @@ const PAGE = 50;
                     >{{ parityText[e.servingParity] ?? e.servingParity }}</span
                   >
                 </td>
-                <td>{{ e.equivalents }}</td>
+                <td
+                  [class.small]="!e.equivalents"
+                  [attr.data-testid]="'fc-ent-eq-' + e.id"
+                  [attr.title]="
+                    e.equivalents
+                      ? null
+                      : 'The engine sends 0 for a feature never scanned too: open the entry to see whether a scan ran.'
+                  "
+                >
+                  {{ eqText(e.equivalents) }}
+                </td>
                 <td class="small">
                   {{ trials(e.searchTrials) }}{{ e.trialFamily ? ' · ' + e.trialFamily : '' }}
                 </td>
@@ -246,6 +257,10 @@ export class FeatureEntriesPageComponent implements OnInit {
 
   trials(n: number | null): string {
     return trialsText(n);
+  }
+
+  eqText(n: number | null): string {
+    return equivalentsCountText(n);
   }
 
   apply(): void {

@@ -194,31 +194,47 @@ export interface CoverageRow {
   /** The first missing keys (the engine sends at most 50). */
   missing: string[];
   missingTruncated: boolean;
+  /** False when the last build's coverage document has no entry for this kind: unknown, never dropped or complete. */
+  recorded: boolean;
 }
 
-/** The last build's coverage per kind; null = no build recorded yet. */
+/** The last build's coverage per kind; null = no build recorded yet. A kind the document omits is kept as unknown. */
 export function coverageOf(s: FeatureCatalogueStatus | null): CoverageRow[] | null {
   const c = s?.coverage;
   if (!isObj(c)) return null;
   const out: CoverageRow[] = [];
   for (const kind of ['vector', 'symbolic', 'studio']) {
     const k = c[kind];
-    if (!isObj(k)) continue;
+    const label = kind[0].toUpperCase() + kind.slice(1);
+    if (!isObj(k)) {
+      out.push({
+        kind: label,
+        enumerated: 0,
+        catalogued: 0,
+        gap: 0,
+        complete: false,
+        missing: [],
+        missingTruncated: false,
+        recorded: false,
+      });
+      continue;
+    }
     const enumerated = int(k['enumerated']);
     const catalogued = int(k['catalogued']);
     const missing = strings(k['missing']);
     const gap = Math.max(0, enumerated - catalogued);
     out.push({
-      kind: kind[0].toUpperCase() + kind.slice(1),
+      kind: label,
       enumerated,
       catalogued,
       gap,
       complete: typeof k['complete'] === 'boolean' ? (k['complete'] as boolean) : gap === 0,
       missing,
       missingTruncated: gap > missing.length,
+      recorded: true,
     });
   }
-  return out.length ? out : null;
+  return out.some((r) => r.recorded) ? out : null;
 }
 
 // ── novelty / equivalence (reported, never merged) ──
@@ -257,6 +273,15 @@ export function noveltyOf(v: unknown): NoveltyView {
     equivalenceId: num(x['equivalenceId']),
   }));
   return { scanned: true, novel: v['novel'] === true, equivalents: int(v['equivalents']), items };
+}
+
+/**
+ * The list's equivalents count. The summary DTO sends 0 both for "scanned, none found" and for "never scanned", so a 0
+ * cannot be read as novel: it says both (the entry page reads the novelty document and can tell them apart).
+ */
+export function equivalentsCountText(n: number | null | undefined): string {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return 'unknown';
+  return n > 0 ? String(n) : 'none found or not scanned';
 }
 
 /** One equivalence in words: never "merged" (FR-X11: equivalence is reported, the features stay separate). */
@@ -642,6 +667,36 @@ export function evaluationBody(
     windows: d.windows,
     idempotencyKey: opt(d.idempotencyKey),
   };
+}
+
+/** One queueing INTENT: the body it was made for (without the key) and the idempotency key sent with it. */
+export interface EvaluationIntent {
+  fingerprint: string;
+  key: string;
+}
+
+/** A fresh idempotency key for one evaluation intent (≤ 120 characters, the engine's limit). */
+export function newEvaluationKey(): string {
+  const rand =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `fc-eval:${rand}`;
+}
+
+/**
+ * The key to send for this body (`POST features/evaluations` is idempotent by `idempotencyKey`; a queued evaluation charges
+ * 2 trials). The SAME intent — a double click, a retry after a failure or a refusal — reuses its key, so the engine answers
+ * the evaluation it already stored instead of charging twice; an edited body is a new intent with a new key. After a
+ * success the caller drops the intent (`null`), so a deliberate repeat is a new one.
+ */
+export function evaluationIntent(
+  prev: EvaluationIntent | null,
+  body: RequestFeatureEvaluation,
+  newKey: () => string = newEvaluationKey,
+): EvaluationIntent {
+  const fingerprint = JSON.stringify({ ...body, idempotencyKey: null });
+  return prev && prev.fingerprint === fingerprint ? prev : { fingerprint, key: newKey() };
 }
 
 /** The typed refusal reasons of `POST features/evaluations` (`FeatureEvaluationRefusals`). */

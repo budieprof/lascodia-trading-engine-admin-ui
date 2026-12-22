@@ -114,7 +114,7 @@ const EXPORT_PAGE = 200;
               }
             </dd>
             <dt>Effect on the account</dt>
-            <dd>{{ signedMoney(d.dto.netEffect) }}</dd>
+            <dd>{{ signedMoney(d.dto.netEffect, currency()) }}</dd>
             <dt>What happened</dt>
             <dd>{{ d.dto.label ?? '—' }}</dd>
           </dl>
@@ -185,22 +185,22 @@ const EXPORT_PAGE = 200;
                         {{ p.snap?.maxPositions ?? 'no limit' }}
                       </td>
                       <td>
-                        {{ money(p.snap?.openRisk) }} /
+                        {{ money(p.snap?.openRisk, currency()) }} /
                         {{
                           p.snap?.openRiskLimit === undefined
                             ? 'no limit'
-                            : money(p.snap?.openRiskLimit)
+                            : money(p.snap?.openRiskLimit, currency())
                         }}
                       </td>
                       <td>
-                        {{ money(p.snap?.marginUsed) }} /
+                        {{ money(p.snap?.marginUsed, currency()) }} /
                         {{
                           p.snap?.marginLimit === undefined
                             ? 'no limit'
-                            : money(p.snap?.marginLimit)
+                            : money(p.snap?.marginLimit, currency())
                         }}
                       </td>
-                      <td>{{ money(p.snap?.equity) }}</td>
+                      <td>{{ money(p.snap?.equity, currency()) }}</td>
                     </tr>
                   }
                 </tbody>
@@ -212,10 +212,11 @@ const EXPORT_PAGE = 200;
           }
           @if (d.paths; as p) {
             <p class="small" data-testid="pi-div-paths">
-              Paths: baseline equity {{ money(p.baselineEquityAt) }} vs this alternative
-              {{ money(p.alternativeEquityAt) }} at the decision; at the end
-              {{ money(p.baselineEnd) }} vs {{ money(p.alternativeEnd) }} ({{
-                signedMoney(p.endDifference)
+              Paths: baseline equity {{ money(p.baselineEquityAt, currency()) }} vs this alternative
+              {{ money(p.alternativeEquityAt, currency()) }} at the decision; at the end
+              {{ money(p.baselineEnd, currency()) }} vs
+              {{ money(p.alternativeEnd, currency()) }} ({{
+                signedMoney(p.endDifference, currency())
               }}).
             </p>
           }
@@ -225,7 +226,8 @@ const EXPORT_PAGE = 200;
               @for (c of d.chain; track c.sequence) {
                 <li>
                   #{{ c.sequence }} {{ utc(c.atUtc) }} · {{ kindLabel(c.kind) }} · {{ c.memberKey }}
-                  <code>{{ c.opportunityId ?? '' }}</code> · {{ signedMoney(c.netEffect) }} —
+                  <code>{{ c.opportunityId ?? '' }}</code> ·
+                  {{ signedMoney(c.netEffect, currency()) }} —
                   {{ c.mechanism }}
                 </li>
               }
@@ -346,7 +348,7 @@ const EXPORT_PAGE = 200;
                       <code>{{ r.opportunityId ?? '—' }}</code>
                     </td>
                     <td>{{ r.bindingConstraint ?? '—' }}</td>
-                    <td>{{ signedMoney(r.netEffect) }}</td>
+                    <td>{{ signedMoney(r.netEffect, currency()) }}</td>
                     <td
                       class="small"
                       [attr.data-testid]="'pi-div-fill-' + r.sequence"
@@ -391,6 +393,8 @@ const EXPORT_PAGE = 200;
 export class PiDivergenceComponent implements OnInit {
   readonly comparisonId = input.required<number>();
   readonly alternatives = input.required<readonly PortfolioAlternativeDto[]>();
+  /** The account currency from the comparison's frozen start state (null = not sent: amounts stay unlabelled). */
+  readonly currency = input<string | null>(null);
 
   private readonly api = inject(PiCompareApiService);
 

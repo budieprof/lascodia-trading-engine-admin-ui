@@ -4,6 +4,7 @@ import {
   CLASS_LABEL,
   CLASS_TONE,
   materialityRows,
+  materialityVerdict,
   pctText,
   rateRows,
   reconcile,
@@ -62,13 +63,39 @@ export interface DecompositionInput {
           data-testid="ei-dec-class"
           >{{ label[d.classification] ?? d.classification }}</span
         >
-        @if (d.material) {
-          <span class="pill tone-warn">material</span>
+        @let v = verdict();
+        @if (v.material === true) {
+          <span class="pill tone-warn" data-testid="ei-dec-material">material</span>
+        } @else if (v.material === false) {
+          <span class="pill tone-muted" data-testid="ei-dec-material"
+            >not material on these bars</span
+          >
         }
         @if (d.persistent) {
-          <span class="pill tone-info">persistent</span>
+          <span class="pill tone-info" data-testid="ei-dec-persistent">persistent</span>
         }
       </h3>
+      @if (!v.fromTable) {
+        <p class="small muted" data-testid="ei-dec-verdict-source">
+          Materiality as the engine recorded it: the bars it was judged against were not recorded
+          with this analysis.
+        </p>
+      } @else if (v.missed.length) {
+        <p class="small" data-testid="ei-dec-verdict-source">
+          Decided by the evidence below:
+          @for (m of v.missed; track m.key; let last = $last) {
+            {{ m.label.toLowerCase() }} {{ m.value }} against {{ m.bar }}{{ last ? '' : ';' }}
+          }
+          — not met.
+        </p>
+      }
+      @if (v.disagrees) {
+        <p class="small warn" role="note" data-testid="ei-dec-verdict-disagrees">
+          The engine recorded this analysis as {{ d.material ? 'material' : 'not material' }}; on
+          the bars shown with it the evidence says {{ v.material ? 'material' : 'not material' }}.
+          The bars in effect now (and the engine's floors) are on the status page.
+        </p>
+      }
       <p>{{ d.reason }}</p>
       @if (d.dominant) {
         <p class="small">
@@ -237,6 +264,7 @@ export class EiDecompositionComponent {
       d.exactlyReconciled,
     );
   });
+  readonly verdict = computed(() => materialityVerdict(this.materiality(), this.data().material));
   readonly materiality = computed(() => materialityRows(this.data(), this.data().thresholds));
   readonly rates = computed(() => rateRows(this.data().rates));
 }

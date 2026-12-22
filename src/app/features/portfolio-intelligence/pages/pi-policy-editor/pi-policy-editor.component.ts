@@ -60,7 +60,7 @@ import {
   unsafeRule,
   type PolicyDraftRecovery,
 } from '../../model/pi-author';
-import { positiveId, typedMatches, utc } from '../../model/pi-logic';
+import { positiveId, typedBlocked, typedWordProblems, utc } from '../../model/pi-logic';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiCompareApiService } from '../../services/pi-api.service';
 import { PiAuthorApiService, idempotencyKey } from '../../services/pi-author-api.service';
@@ -575,6 +575,7 @@ type StatusChange = 'Frozen' | 'Retired';
       }
 
       <app-rs-reason-dialog
+        [focusCancel]="true"
         [open]="saving()"
         [title]="isNew ? 'Create this policy?' : 'Save revision v' + (baseVersion() + 1) + '?'"
         [message]="neverLive"
@@ -625,6 +626,8 @@ type StatusChange = 'Frozen' | 'Retired';
         [confirmLabel]="statusChange() === 'Frozen' ? 'Freeze' : 'Retire'"
         [tone]="statusChange() === 'Retired' ? 'danger' : 'primary'"
         [problems]="statusProblems()"
+        [blocked]="statusBlocked()"
+        [focusCancel]="true"
         [busy]="saveBusy()"
         [error]="saveError()"
         (confirmed)="changeStatus($event)"
@@ -634,6 +637,7 @@ type StatusChange = 'Frozen' | 'Retired';
       </app-rs-reason-dialog>
 
       <app-rs-reason-dialog
+        [focusCancel]="true"
         [open]="forking()"
         title="Fork this policy into a new draft?"
         [message]="
@@ -770,9 +774,8 @@ export class PiPolicyEditorPageComponent implements OnInit {
   readonly statusWord = computed(() =>
     this.statusChange() === 'Retired' ? RETIRE_WORD : FREEZE_WORD,
   );
-  readonly statusProblems = computed(() =>
-    typedMatches(this.typed(), this.statusWord()) ? [] : [`Type ${this.statusWord()} to confirm.`],
-  );
+  readonly statusProblems = computed(() => typedWordProblems(this.typed(), this.statusWord()));
+  readonly statusBlocked = computed(() => typedBlocked(this.typed(), this.statusWord()));
 
   constructor() {
     merge(this.typed$.pipe(debounceTime(350)), this.now$)
@@ -1261,7 +1264,8 @@ export class PiPolicyEditorPageComponent implements OnInit {
 
   changeStatus(reason: string): void {
     const status = this.statusChange();
-    if (!status || this.policyId === null || this.statusProblems().length) return;
+    if (!status || this.policyId === null || this.statusProblems().length || this.statusBlocked())
+      return;
     this.saveBusy.set(true);
     this.saveError.set(null);
     this.api

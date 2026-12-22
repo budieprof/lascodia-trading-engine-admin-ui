@@ -30,12 +30,16 @@ test('decisions → one decision: frozen state, every alternative and what ruled
   await mockObserveEngine(page);
   await open(page, '/decisions');
   await expect(page.getByTestId('pi-dec-row-41')).toContainText('Keep');
+  // Whether and when each decision reached the live account, in words.
+  await expect(page.getByTestId('pi-dec-live-41')).toContainText('Not applied (observe only)');
+  await expect(page.getByTestId('pi-dec-live-42')).toContainText('Applied to the live account');
+  await expect(page.getByTestId('pi-dec-live-42')).toContainText('2026-12-22 09:00 UTC');
   await page.getByTestId('pi-dec-row-41').getByRole('link', { name: '#41' }).click();
   await expect(page).toHaveURL(/\/decisions\/41$/);
   await expect(page.getByTestId('pi-d-observe-only')).toBeVisible();
   await expect(page.getByTestId('pi-d-state')).toContainText('a1b2c3d4');
   await expect(page.getByTestId('pi-d-option-1')).toContainText('changeAllowance.maxLevel');
-  await expect(page.getByTestId('pi-d-fu-actual-1')).toContainText('+85.00');
+  await expect(page.getByTestId('pi-d-fu-actual-1')).toContainText('+85.00 USD');
   await expect(page.getByTestId('pi-d-fu-hypothetical-1')).toContainText('replayed, never filled');
   await expect(page.getByTestId('pi-d-fu-hypothetical-1')).toContainText(
     'Reduce EURUSD momentum to 0.6',

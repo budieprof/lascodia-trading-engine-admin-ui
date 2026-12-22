@@ -130,6 +130,47 @@ describe('RiProgrammeDetailPageComponent', () => {
     expect(h.q('ri-programme-closed')).not.toBeNull();
   });
 
+  it('pausing needs a reason and the typed word PAUSE', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes/3', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    h.q('ri-programme-pause')!.click();
+    await h.render();
+    expect(h.q('typed-confirm')).not.toBeNull();
+    typeInto(h.q('rs-reason'), 'Maintenance window');
+    await h.render();
+    const confirm = h.q('rs-reason-confirm') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    typeInto(h.q('typed-confirm'), 'PAUS');
+    await h.render();
+    expect(h.q('rs-reason-dialog')!.textContent).toContain('Type PAUSE to confirm.');
+    expect(confirm.disabled).toBe(true);
+    typeInto(h.q('typed-confirm'), 'PAUSE');
+    await h.render();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    await h.render();
+    const post = h.http.expectOne(`${RI_URL}/programmes/3/pause`);
+    expect(post.request.body).toEqual({ expectedVersion: 2, reason: 'Maintenance window' });
+    post.flush(ok(riProgramme({ status: 'Dormant', version: 3 })));
+    await h.render();
+    flushReads();
+    await h.render();
+  });
+
+  it('the close dialog starts on Cancel and shows no problem before anything is typed', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes/3', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    h.q('ri-programme-revoke')!.click();
+    await h.render();
+    expect(h.q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    // the typed-word INSTRUCTION is shown (the typed-confirm label); no PROBLEM line is, before anything is typed
+    expect(h.q('typed-confirm')).not.toBeNull();
+    expect(h.el().querySelector('[data-testid="rs-reason-dialog"] .problem')).toBeNull();
+    expect((h.q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('edits through a confirm step; a version conflict reloads', async () => {
     h = await bootAt(ROUTES, '/ri/programmes/3', ['intel.read', 'intel.mandate']);
     flushReads();

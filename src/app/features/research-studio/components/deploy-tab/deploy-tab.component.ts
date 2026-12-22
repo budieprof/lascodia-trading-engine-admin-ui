@@ -83,16 +83,15 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
         <a routerLink="/research-studio/bindings">Open the bindings page</a>.
       </p>
       @if (readOnly()) {
-        <p class="banner banner--info" role="status">
-          Read-only here (a shared or quarantined study): candidates and qualification are not
-          offered.
+        <p class="banner banner--info" role="status" data-testid="rs-deploy-readonly">
+          {{ readOnlyReason() || 'Read-only here.' }} Candidates and qualification are not offered.
         </p>
       }
     </section>
 
     <section class="panel" aria-labelledby="rs-dt-trials">
       <h3 id="rs-dt-trials">Releasable trials</h3>
-      @if (!canRelease()) {
+      @if (!readOnly() && !canRelease()) {
         <p class="muted small">Freezing a candidate needs the studio.release permission.</p>
       }
       @if (releasable().length) {
@@ -306,6 +305,8 @@ export class DeployTabComponent {
   readonly draftVersion = input(0);
   readonly dirty = input(false);
   readonly readOnly = input(true);
+  /** Why the study is read-only (archived / shared read-only / quarantined), in the editor's words — `model/write-gate.ts`. */
+  readonly readOnlyReason = input('');
   readonly runs = input<readonly ResearchStudyRun[]>([]);
   readonly trials = input<readonly ResearchStudyTrial[]>([]);
   readonly run = input<ResearchStudyRun | null>(null);

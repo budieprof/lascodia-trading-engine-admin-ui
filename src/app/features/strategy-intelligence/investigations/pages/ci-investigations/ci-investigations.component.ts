@@ -128,9 +128,11 @@ import {
             @for (x of rows(); track x.id) {
               <tr [attr.data-testid]="'ci-l-row-' + x.id">
                 <td>
-                  <a [routerLink]="[area, x.id]">#{{ x.id }}</a>
+                  <a [routerLink]="[area, x.id]" [queryParams]="asOfParams()">#{{ x.id }}</a>
                   ·
-                  <a [routerLink]="['/strategy-intelligence/dossier/strategies', x.strategyId]"
+                  <a
+                    [routerLink]="['/strategy-intelligence/dossier/strategies', x.strategyId]"
+                    [queryParams]="asOfParams()"
                     >strategy #{{ x.strategyId }}</a
                   >
                   @if (x.priorInvestigationId) {
@@ -214,6 +216,12 @@ export class CiInvestigationsPageComponent implements OnInit {
   readonly rows = computed(() => this.state$().data?.data ?? []);
   readonly total = computed(() => this.state$().data?.pager?.totalItemCount ?? this.rows().length);
   readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / this.size)));
+  /** The as-of the rows were read at: their links keep it (set when a load is sent). */
+  readonly readAt = signal<string | null>(null);
+  readonly asOfParams = computed(() => {
+    const a = this.readAt();
+    return a ? { asOf: a } : {};
+  });
 
   ngOnInit(): void {
     const q = this.route?.snapshot.queryParamMap;
@@ -221,6 +229,8 @@ export class CiInvestigationsPageComponent implements OnInit {
     if (sid && positiveId(sid)) this.strategy = sid;
     const c = q?.get('cause');
     if (c && (CROSS_CAUSES as readonly string[]).includes(c)) this.cause = c;
+    const at = asOfIso(q?.get('asOf'));
+    if (at) this.asOf = at.slice(0, 16);
     this.load();
     if (this.activity) {
       const sub = this.activity
@@ -253,12 +263,14 @@ export class CiInvestigationsPageComponent implements OnInit {
     this.problem.set(null);
     if (!quiet) this.state$.set(LOADING);
     this.loading.set(true);
+    const at = asOfIso(this.asOf);
+    this.readAt.set(at);
     this.api
       .investigations({
         strategyId: sid ? positiveId(sid) : null,
         cause: this.cause || null,
         state: this.state || null,
-        asOf: asOfIso(this.asOf),
+        asOf: at,
         currentPage: this.page(),
         itemCountPerPage: this.size,
       })

@@ -44,6 +44,25 @@ describe('PiAccountAuthorityPageComponent (PI-6 per-account P3)', () => {
     expect(s.q('pi-p3-demotion')!.textContent).toContain('outside its registered bounds');
     expect(s.q('pi-p3-eval-15')!.textContent).toContain('demoted');
     expect(s.q('pi-p3-eval-15')!.textContent).toContain('outside its registered bounds');
+    // P3 not earned and demoted: in words, no live banner.
+    expect(s.q('pi-p3-live')!.textContent).toContain('P3 not earned');
+    expect(s.q('pi-live-state')).toBeNull();
+    expect(s.q('pi-p3-demoted')!.textContent).toContain('Demoted');
+  });
+
+  it('P3 earned: a labelled live-account banner, not a pill in the heading', async () => {
+    s = setupPi(PiAccountAuthorityPageComponent, { permissions: ['portfolio.read'] });
+    const a = piAccountAuthority();
+    s.http
+      .expectOne(`${PI_URL}/accounts/7/authority`)
+      .flush(ok({ ...a, current: { ...a.current, p3Eligible: true, demoted: false } }));
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/accounts/7/authority/evaluations`))
+      .flush(ok(paged([])));
+    await s.render();
+    expect(s.q('pi-live-state')!.textContent).toContain('Live account: changes may be applied');
+    expect(s.el.querySelector('#pi-p3-h .pill')).toBeNull();
+    expect(s.q('pi-p3-demoted')).toBeNull();
   });
 
   it('without numeric bars the progress says so — the bar text is never parsed', async () => {

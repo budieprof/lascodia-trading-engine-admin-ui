@@ -27,10 +27,11 @@ import { TypedConfirmComponent } from '@shared/components/typed-confirm/typed-co
 import { routeNotServed } from '../../model/pi-availability';
 import {
   PAUSE_CONFIRM_WORD,
-  RESUME_CONFIRM_WORD,
   pauseHeadline,
   pauseSwitch,
-  typedMatches,
+  RESUME_CONFIRM_WORD,
+  typedBlocked,
+  typedWordProblems,
   utc,
 } from '../../model/pi-logic';
 import { PiActivityService } from '../../services/pi-activity.service';
@@ -239,6 +240,8 @@ interface PendingSwitch {
       [confirmLabel]="pending()?.pause ? 'Pause' : 'Resume'"
       [tone]="pending()?.pause ? 'danger' : 'primary'"
       [problems]="confirmProblems()"
+      [blocked]="confirmBlocked()"
+      [focusCancel]="true"
       [busy]="busy()"
       [error]="error()"
       (confirmed)="send($event)"
@@ -283,11 +286,8 @@ export class PiAdminPageComponent implements OnInit {
   readonly confirmWord = computed(() =>
     this.pending()?.pause ? PAUSE_CONFIRM_WORD : RESUME_CONFIRM_WORD,
   );
-  readonly confirmProblems = computed(() =>
-    typedMatches(this.typed(), this.confirmWord())
-      ? []
-      : [`Type ${this.confirmWord()} to confirm.`],
-  );
+  readonly confirmProblems = computed(() => typedWordProblems(this.typed(), this.confirmWord()));
+  readonly confirmBlocked = computed(() => typedBlocked(this.typed(), this.confirmWord()));
   readonly dialogTitle = computed(() => {
     const p = this.pending();
     if (!p) return '';
@@ -347,7 +347,7 @@ export class PiAdminPageComponent implements OnInit {
 
   send(reason: string): void {
     const p = this.pending();
-    if (!p || this.busy() || this.confirmProblems().length) return;
+    if (!p || this.busy() || this.confirmProblems().length || this.confirmBlocked()) return;
     this.busy.set(true);
     this.error.set(null);
     this.api.setPause(p.pause, { scope: p.scope, reason }).subscribe({

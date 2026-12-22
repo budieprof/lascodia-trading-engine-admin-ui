@@ -439,6 +439,33 @@ export function materialityRows(
   ];
 }
 
+export interface MaterialityVerdict {
+  /** From the evidence table's own rows: every bar met = true, any missed = false, a bar unknown = null. */
+  material: boolean | null;
+  /** True when the headline comes from the table; false = no bars recorded, so the engine's flag is shown as given. */
+  fromTable: boolean;
+  /** The rows whose bar was not met (in table order). */
+  missed: MaterialityRow[];
+  /** The engine's recorded verdict disagrees with the table — said on the page, never hidden. */
+  disagrees: boolean;
+}
+
+/**
+ * The headline "material" verdict, derived from the SAME rows as the materiality table so the two can never contradict
+ * (an analysis whose chips said "material" above a table whose fills bar was not met). Without recorded bars the table
+ * cannot judge and the engine's flag is shown as the engine's.
+ */
+export function materialityVerdict(
+  rows: readonly MaterialityRow[],
+  engineMaterial: boolean,
+): MaterialityVerdict {
+  const missed = rows.filter((r) => r.met === false);
+  const unknown = rows.some((r) => r.met === null);
+  if (missed.length) return { material: false, fromTable: true, missed, disagrees: engineMaterial };
+  if (unknown) return { material: engineMaterial, fromTable: false, missed, disagrees: false };
+  return { material: true, fromTable: true, missed, disagrees: !engineMaterial };
+}
+
 export interface RateRow {
   component: string;
   label: string;

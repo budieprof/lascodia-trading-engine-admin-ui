@@ -48,7 +48,7 @@ describe('PiDecisionPageComponent (PI-5 decision memory, shadow, score)', () => 
     expect(s!.q('pi-d-option-1')!.textContent).toContain('changeAllowance.maxLevel');
     expect(s!.q('pi-d-option-2')!.textContent).toContain('caps.maxConcurrentPositions');
     expect(s!.q('pi-d-prediction')!.textContent).toContain('minimumEvidence');
-    expect(s!.q('pi-d-fu-actual-1')!.textContent).toContain('+85.00');
+    expect(s!.q('pi-d-fu-actual-1')!.textContent).toContain('+85.00 USD');
     expect(s!.q('pi-d-fu-actual-1')!.textContent).toContain('within tolerance');
     const hyp = s!.q('pi-d-fu-hypothetical-1')!;
     expect(hyp.textContent).toContain('replayed, never filled');
@@ -100,9 +100,18 @@ describe('PiDecisionPageComponent (PI-5 decision memory, shadow, score)', () => 
     s!.q('pi-d-halt')!.click();
     await s!.render();
     expect(s!.el.ownerDocument.body.textContent).toContain('a queued application of it is revoked');
+    // Focus starts on Cancel; no typed-word error before anything is typed.
+    expect(s!.q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    expect(s!.el.ownerDocument.body.textContent).not.toContain('Type HALT to confirm.');
     typeInto(s!.q('rs-reason'), 'Evidence went stale upstream');
     await s!.render();
     const confirm = s!.q('rs-reason-confirm') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    expect(s!.el.ownerDocument.body.textContent).not.toContain('Type HALT to confirm.');
+    // Something WRONG typed: the line appears.
+    typeInto(s!.q('typed-confirm'), 'HAL');
+    await s!.render();
+    expect(s!.el.ownerDocument.body.textContent).toContain('Type HALT to confirm.');
     expect(confirm.disabled).toBe(true);
     typeInto(s!.q('typed-confirm'), 'HALT');
     await s!.render();

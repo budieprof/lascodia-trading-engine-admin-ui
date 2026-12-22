@@ -102,10 +102,15 @@ test('monthly reports: zero admissions is a valid outcome; versions by month; mo
   await open(page, '/reports/current');
   await expect(page.getByTestId('dq-rep-meta')).toContainText('NOT stored');
   await open(page, '/reports');
-  await page.getByTestId('dq-rep-month').fill('2026-11');
+  // Regenerate has its own month: the list filter's month is never the one rewritten
+  await page.getByTestId('dq-rep-month').fill('2026-10');
+  await page.getByTestId('dq-rep-regen-month').fill('2026-11');
   await page.getByTestId('dq-rep-generate').click();
   expect(dqSent(engine, 'POST', '/reports/generate')).toHaveLength(0);
-  await page.getByRole('button', { name: 'Regenerate', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Regenerate the report for November 2026 (2026-11)?');
+  await expect(dialog).not.toContainText('2026-10');
+  await dialog.getByRole('button', { name: 'Regenerate', exact: true }).click();
   await expect(page.getByTestId('dq-rep-notice')).toContainText('version 3');
   expect(dqSent(engine, 'POST', '/reports/generate')[0].body).toEqual({ month: '2026-11' });
 });

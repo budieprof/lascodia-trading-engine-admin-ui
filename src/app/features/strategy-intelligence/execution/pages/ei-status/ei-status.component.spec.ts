@@ -76,10 +76,29 @@ describe('EiStatusPageComponent', () => {
     expect(s.q('ei-st-result')!.textContent).toContain('3 written of 20 examined');
   });
 
-  it('a pass refused while off (-11) shows the engine’s words', async () => {
+  it('while the module is off "Run the pass" is disabled with the reason — nothing to type, nothing sent', async () => {
     s = setupPi(EiStatusPageComponent, { permissions: ['smx.read', 'smx.admin'] });
-    s.http.expectOne(`${EI_URL}/status`).flush(ok(eiStatus({ enabled: false })));
+    s.http
+      .expectOne(`${EI_URL}/status`)
+      .flush(ok(eiStatus({ enabled: false, workerEnabled: false, source: 'default' })));
     await s.render();
+    const start = s.q('ei-st-analyse-start') as HTMLButtonElement;
+    expect(start.disabled).toBe(true);
+    expect(start.getAttribute('aria-describedby')).toBe('ei-st-analyse-off');
+    expect(s.q('ei-st-analyse-off')!.textContent).toContain(
+      'off for the organisation (default; worker off)',
+    );
+    start.click();
+    await s.render();
+    expect(s.el.ownerDocument.querySelector('[data-testid="typed-confirm"]')).toBeNull();
+    s.http.expectNone((r) => r.method === 'POST');
+  });
+
+  it('a pass refused anyway (-11: switched off since the status was read) shows the engine’s words', async () => {
+    s = setupPi(EiStatusPageComponent, { permissions: ['smx.read', 'smx.admin'] });
+    s.http.expectOne(`${EI_URL}/status`).flush(ok(eiStatus()));
+    await s.render();
+    expect(s.q('ei-st-analyse-off')).toBeNull();
     s.q('ei-st-analyse-start')!.click();
     await s.render();
     typeInto(s.el.ownerDocument.querySelector('[data-testid="typed-confirm"]'), 'ANALYSE');
@@ -92,5 +111,9 @@ describe('EiStatusPageComponent', () => {
     await s.render();
     expect(s.q('ei-st-notice')!.textContent).toContain('is off for the organisation');
     expect(s.q('ei-st-result')).toBeNull();
+    // the status is re-read: the action now says why it is unavailable
+    s.http.expectOne(`${EI_URL}/status`).flush(ok(eiStatus({ enabled: false })));
+    await s.render();
+    expect((s.q('ei-st-analyse-start') as HTMLButtonElement).disabled).toBe(true);
   });
 });

@@ -33,6 +33,10 @@ describe('SdDossierPageComponent (SX-4 per-strategy dossier)', () => {
     expect(s.q('sd-adm-backfilled')).not.toBeNull();
     expect(s.q('sd-adm-hypothesis-300')!.textContent).toContain('Not stated');
     expect(s.q('sd-adm-envelope-301')!.textContent).toContain('registered prediction');
+    // unknown is unknown, never 0: the backfilled envelope records no evidence-trade count
+    expect(s.q('sd-adm-evidence-301')!.textContent).toContain('240 evidence trades');
+    expect(s.q('sd-adm-evidence-300')!.textContent).toContain('evidence trades unknown');
+    expect(s.q('sd-adm-evidence-300')!.textContent).not.toContain('0 evidence trades');
     expect(s.q('sd-adm-gaps-301')!.textContent).toContain('funding');
     expect(s.q('sd-ret-situation-501')!.textContent).toContain('Mechanism failed');
     expect(s.q('sd-ret-negative-501')!.textContent).toContain('does not precede expansion');

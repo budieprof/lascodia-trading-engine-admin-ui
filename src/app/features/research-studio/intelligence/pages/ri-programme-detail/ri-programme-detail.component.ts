@@ -480,13 +480,15 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
       [tone]="pending() === 'resume' ? 'primary' : 'danger'"
       [max]="1000"
       [problems]="problems()"
+      [blocked]="typedBlocked()"
+      [focusCancel]="!!typedWord()"
       [busy]="busy()"
       [error]="dialogError()"
       (confirmed)="send($event)"
       (cancelled)="close()"
     >
-      @if (pending() === 'revoke') {
-        <app-typed-confirm word="REVOKE" [(typed)]="typed" />
+      @if (typedWord(); as w) {
+        <app-typed-confirm [word]="w" [(typed)]="typed" />
       }
     </app-rs-reason-dialog>
   `,
@@ -559,11 +561,22 @@ export class RiProgrammeDetailPageComponent implements OnInit {
   readonly busy = signal(false);
   readonly dialogError = signal<string | null>(null);
   readonly typed = signal('');
-  readonly problems = computed(() =>
-    this.pending() === 'revoke' && !typedMatches(this.typed(), 'REVOKE')
-      ? ['Type REVOKE to confirm.']
-      : [],
+  /** Pause and revoke (close) are confirmed with a typed word (coordinator decision 2026-12-22); resume is not. */
+  readonly typedWord = computed(() =>
+    this.pending() === 'revoke' ? 'REVOKE' : this.pending() === 'pause' ? 'PAUSE' : null,
   );
+  /** The confirm stays disabled until the word is typed — without an error on opening. */
+  readonly typedBlocked = computed(() => {
+    const w = this.typedWord();
+    return !!w && !typedMatches(this.typed(), w);
+  });
+  /** A problem only once something WRONG has been typed. */
+  readonly problems = computed(() => {
+    const w = this.typedWord();
+    return w && this.typed().trim() !== '' && !typedMatches(this.typed(), w)
+      ? [`Type ${w} to confirm.`]
+      : [];
+  });
   readonly dialogTitle = computed(() => {
     const a = this.pending();
     const p = this.programme();
@@ -735,7 +748,7 @@ export class RiProgrammeDetailPageComponent implements OnInit {
   send(reason: string): void {
     const p = this.programme();
     const a = this.pending();
-    if (!p || !a) return;
+    if (!p || !a || this.typedBlocked()) return;
     this.busy.set(true);
     this.dialogError.set(null);
     this.api.changeProgramme(p.id, a, { expectedVersion: p.version, reason }).subscribe({

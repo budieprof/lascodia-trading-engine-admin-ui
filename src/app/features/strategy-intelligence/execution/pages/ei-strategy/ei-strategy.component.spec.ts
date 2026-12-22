@@ -46,6 +46,42 @@ describe('EiStrategyPageComponent (decomposition + health input)', () => {
     expect(s.q('ei-st-health-61')!.textContent).toContain('execution deterioration');
   });
 
+  it('#42: the headline never contradicts the evidence table — 34 comparable fills against ≥ 40 is not material', async () => {
+    s = setupPi(EiStrategyPageComponent, {
+      permissions: ['smx.read'],
+      query: { strategyId: '42', symbol: 'EURUSD' },
+    });
+    s.http
+      .expectOne((r) => r.url.startsWith(`${EI_URL}/strategies/42/decomposition?`))
+      .flush(ok(eiAnalysis()));
+    s.http.expectOne(`${EI_URL}/strategies/42/health-input`).flush(ok([eiHealthInput()]));
+    await s.render();
+    // the table: fills bar NOT met
+    expect(s.q('ei-dec-mat-fills')!.querySelectorAll('td')[2].textContent!.trim()).toBe('no');
+    // the headline comes from the same rows: no "material" chip above a missed bar
+    expect(s.q('ei-dec-material')!.textContent).toContain('not material on these bars');
+    expect(s.q('ei-dec-verdict-source')!.textContent).toContain('comparable fills 34 against ≥ 40');
+    // the engine's recorded flag (material: true) is not hidden — the disagreement is said
+    expect(s.q('ei-dec-verdict-disagrees')!.textContent).toContain(
+      'recorded this analysis as material',
+    );
+  });
+
+  it('#42 with every bar met: material in the headline and the table alike, no disagreement', async () => {
+    s = setupPi(EiStrategyPageComponent, {
+      permissions: ['smx.read'],
+      query: { strategyId: '42', symbol: 'EURUSD' },
+    });
+    s.http
+      .expectOne((r) => r.url.startsWith(`${EI_URL}/strategies/42/decomposition?`))
+      .flush(ok(eiAnalysis({ comparableFills: 45 })));
+    s.http.expectOne(`${EI_URL}/strategies/42/health-input`).flush(ok([]));
+    await s.render();
+    expect(s.q('ei-dec-mat-fills')!.querySelectorAll('td')[2].textContent!.trim()).toBe('yes');
+    expect(s.q('ei-dec-material')!.textContent!.trim()).toBe('material');
+    expect(s.q('ei-dec-verdict-disagrees')).toBeNull();
+  });
+
   it('a strategy outside the organisation (-14) is not found; the health input is its own panel', async () => {
     s = setupPi(EiStrategyPageComponent, {
       permissions: ['smx.read'],

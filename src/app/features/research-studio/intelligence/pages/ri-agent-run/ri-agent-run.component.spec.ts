@@ -198,6 +198,11 @@ describe('RiAgentRunPageComponent (runs → steps → actions)', () => {
     await render();
     typeInto(q('rs-reason'), 'stop');
     await render();
+    // The same 5-character minimum as every other RI dialog.
+    expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);
+    typeInto(q('rs-reason'), 'stop it');
+    await render();
+    expect((q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(false);
     (q('rs-reason-confirm') as HTMLButtonElement).click();
     await render();
     http.expectOne(`${RI_URL}/agent-runs/77/stop`).flush(refused('The run already ended.', '-11'));

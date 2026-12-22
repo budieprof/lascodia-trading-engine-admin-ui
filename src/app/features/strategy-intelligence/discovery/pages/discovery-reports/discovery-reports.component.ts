@@ -97,15 +97,38 @@ const PAGE = 24;
       >
         Open month's report
       </button>
-      @if (canAdmin) {
-        <button type="button" class="btn btn-sm" (click)="review()" data-testid="dq-rep-generate">
-          Regenerate month…
-        </button>
-      }
       @if (problem()) {
         <span class="small bad" role="alert">{{ problem() }}</span>
       }
     </form>
+    @if (canAdmin) {
+      <!-- Its OWN month: the filter above only narrows the list; this one names the month rewritten -->
+      <form
+        class="filters"
+        (ngSubmit)="review()"
+        aria-label="Regenerate a month's report"
+        data-testid="dq-rep-regen"
+      >
+        <label>
+          Month to regenerate (yyyy-MM)
+          <input
+            class="input"
+            name="regenMonth"
+            [(ngModel)]="regenMonth"
+            placeholder="2026-11"
+            data-testid="dq-rep-regen-month"
+          />
+        </label>
+        <button type="submit" class="btn btn-sm" data-testid="dq-rep-generate">
+          Regenerate month…
+        </button>
+        @if (regenProblem()) {
+          <span class="small bad" role="alert" data-testid="dq-rep-regen-problem">{{
+            regenProblem()
+          }}</span>
+        }
+      </form>
+    }
     @if (notice(); as n) {
       <div
         class="notice"
@@ -181,8 +204,12 @@ const PAGE = 24;
 
     <app-confirm-dialog
       [open]="confirming()"
-      [title]="'Regenerate the ' + month.trim() + ' report?'"
-      message="Rebuilds a finished month's report from the stored ledgers. A NEW version is written only when the content changed; every earlier version is kept."
+      [title]="'Regenerate the report for ' + monthName(pendingMonth()) + '?'"
+      [message]="
+        'Rebuilds the ' +
+        monthName(pendingMonth()) +
+        ' report from the stored ledgers. A NEW version is written only when the content changed; every earlier version is kept.'
+      "
       confirmLabel="Regenerate"
       [loading]="busy()"
       (confirm)="generate()"
@@ -202,6 +229,11 @@ export class DiscoveryReportsPageComponent implements OnInit {
   readonly monthOf = monthKey;
   readonly size = PAGE;
   month = '';
+  /** The month to regenerate — its own field, never the list filter. */
+  regenMonth = '';
+  /** The month the open confirmation names (frozen when it opened: that is the month sent). */
+  readonly pendingMonth = signal('');
+  readonly regenProblem = signal<string | null>(null);
   asOf = '';
   allVersions = false;
   private sent = { month: null as string | null, latestOnly: true };
@@ -292,20 +324,41 @@ export class DiscoveryReportsPageComponent implements OnInit {
     );
   }
 
+  /** "2026-11" → "November 2026 (2026-11)": the confirmation names the month in words and as sent. */
+  monthName(m: string): string {
+    if (!isMonth(m)) return m;
+    const [y, mo] = m.split('-').map(Number);
+    const name = new Date(Date.UTC(y, mo - 1, 1)).toLocaleString('en-GB', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+    return `${name} (${m})`;
+  }
+
   review(): void {
-    if (this.monthOk()) this.confirming.set(true);
+    const m = this.regenMonth.trim();
+    if (!isMonth(m)) {
+      this.regenProblem.set('The month to regenerate is yyyy-MM.');
+      return;
+    }
+    this.regenProblem.set(null);
+    this.pendingMonth.set(m);
+    this.confirming.set(true);
   }
 
   generate(): void {
+    const month = this.pendingMonth();
+    if (!isMonth(month) || this.busy()) return;
     this.busy.set(true);
-    this.api.generate(this.month.trim()).subscribe({
+    this.api.generate(month).subscribe({
       next: (r) => {
         this.busy.set(false);
         this.confirming.set(false);
         if (r?.status && r.data)
           this.notice.set({
             tone: 'ok',
-            text: `${r.message || 'Report generated.'} ${this.month.trim()} is at version ${r.data.version}.`,
+            text: `${r.message || 'Report generated.'} ${month} is at version ${r.data.version}.`,
             id: r.data.id,
           });
         else
