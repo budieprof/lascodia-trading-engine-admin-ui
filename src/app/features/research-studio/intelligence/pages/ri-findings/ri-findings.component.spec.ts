@@ -69,6 +69,36 @@ describe('RiFindingsPageComponent (research memory)', () => {
       .flush(ok(paged([riFindingSummary({ id: 102 })], 41, 2)));
   });
 
+  it('engine gaps/ri: a flagged row says why; KPIs are the engine totals over every match', async () => {
+    await open();
+    p.http.expectOne(FINDINGS).flush(
+      ok({
+        ...paged(
+          [{ ...riFindingSummary(), dependencyStatus: 'Flagged', flagReason: 'the EURUSD feed was corrected', flagSourceKey: 'feed:eurusd', openFlags: 2 }],
+          41,
+        ),
+        totals: {
+          total: 41,
+          byEvidenceState: { SupportedInScope: 10, RejectedInScope: 20, Inconclusive: 11, Exploratory: 0 },
+          flagged: 6,
+          verifiedNumbers: 90,
+          suppressedNumbers: 9,
+          computedAtUtc: '2026-12-23T10:00:00Z',
+        },
+      }),
+    );
+    p.http.expectOne(QUESTIONS).flush(
+      ok({ ...paged([riQuestionSummary()]), totals: { total: 1, byStatus: { Open: 5 }, computedAtUtc: '2026-12-23T10:00:00Z' } }),
+    );
+    await p.render();
+    const flag = p.q('ri-findings-flag-101')!;
+    expect(flag.textContent).toContain('the EURUSD feed was corrected');
+    expect(flag.textContent).toContain('feed:eurusd');
+    expect(flag.textContent).toContain('2 open flags');
+    expect(p.el().textContent).toContain('of 99 matching the filters');
+    expect(p.el().textContent).not.toContain('on this page');
+  });
+
   it('filters by evidence state and flags; failures and empties are distinct', async () => {
     await open();
     p.http.expectOne(FINDINGS).flush(refused('boom', '-500'));

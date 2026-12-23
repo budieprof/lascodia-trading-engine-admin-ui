@@ -41,8 +41,20 @@ describe('RiDependenciesPageComponent (GET dependents)', () => {
     typeInto(p.q('ri-deps-id'), '3');
     await p.render();
     p.q('ri-deps-check')!.click();
-    p.http.expectOne(deps('Feed', 3)).flush(ok(riDependents()));
+    p.http.expectOne(deps('Feed', 3)).flush(
+      ok(
+        riDependents(undefined, {
+          // Engine gaps/ri: totals over every dependent found — more than the page holds.
+          totals: { total: 140, byKind: { finding: 90, question: 38, study: 12 }, flaggedFindings: 7, deepestHop: 4 },
+        }),
+      ),
+    );
     await p.render();
+    expect(p.q('ri-deps-kpi-findings')!.textContent).toContain('90');
+    expect(p.q('ri-deps-kpi-findings')!.textContent).toContain('7 flagged');
+    expect(p.q('ri-deps-kpi-questions')!.textContent).toContain('38');
+    expect(p.q('ri-deps-kpi-studies')!.textContent).toContain('12');
+    expect(p.q('ri-deps-kpi-depth')!.textContent).toContain('4');
     const subject = p.q('ri-deps-subject')!.textContent!.replace(/\s+/g, ' ');
     expect(subject).toContain('2 dependent records of');
     expect(subject).toContain('Feed #3');

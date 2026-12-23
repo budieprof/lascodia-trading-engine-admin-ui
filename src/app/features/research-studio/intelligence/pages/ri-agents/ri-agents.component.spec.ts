@@ -63,13 +63,23 @@ describe('RiAgentsPageComponent (runs, action audit, identities)', () => {
     http
       .expectOne(isRuns)
       .flush(
-        ok(
-          paged([riRun(), riRun({ id: 78, status: 'Stopped', stopReason: 'budget exhausted' })], 2),
-        ),
+        ok({
+          ...paged([riRun(), riRun({ id: 78, status: 'Stopped', stopReason: 'budget exhausted' })], 2),
+          // Engine gaps/ri: totals over the WHOLE filtered set (here larger than the page, as the engine counts).
+          totals: {
+            total: 2,
+            byStatus: { Running: 1, Stopped: 1 },
+            live: 3,
+            tokensIn: 12_000,
+            tokensOut: 3_000,
+            computeSeconds: 90,
+            computedAtUtc: '2026-12-23T10:00:00Z',
+          },
+        }),
       );
     http.expectOne(isActions).flush(
-      ok(
-        paged([
+      ok({
+        ...paged([
           riAction(),
           riAction({
             id: 3002,
@@ -78,7 +88,13 @@ describe('RiAgentsPageComponent (runs, action audit, identities)', () => {
             tool: 'studio.run.submit',
           }),
         ]),
-      ),
+        totals: {
+          total: 40,
+          byDecision: { Executed: 33, RefusedFreshness: 6, RefusedPermission: 1 },
+          refused: 7,
+          computedAtUtc: '2026-12-23T10:00:00Z',
+        },
+      }),
     );
     http.expectOne(IDS).flush(ok([riIdentity()]));
     const roles = http.expectOne(ROLES);
@@ -142,7 +158,11 @@ describe('RiAgentsPageComponent (runs, action audit, identities)', () => {
     // The result reference is a link chip; the step links to the run page with the step open.
     expect(q('ri-agents-action-3001')!.textContent).toContain('search');
     expect(q('ri-agents-action-3001')!.querySelector('a[href*="#step-901"]')).not.toBeNull();
-    expect(q('ri-agents-kpi-refused')!.textContent).toContain('1');
+    // Engine totals, never the page: 7 refused of 40 calls, one a security refusal.
+    expect(q('ri-agents-kpi-refused')!.textContent).toContain('7');
+    expect(q('ri-agents-kpi-refused')!.textContent).toContain('of 40 calls');
+    expect(q('ri-agents-kpi-refused')!.textContent).toContain('1 security refusal');
+    expect(q('ri-agents-kpi-live')!.textContent).toContain('3');
   });
 
   it('a quiet refresh that fails keeps the rows and says it could not refresh', async () => {

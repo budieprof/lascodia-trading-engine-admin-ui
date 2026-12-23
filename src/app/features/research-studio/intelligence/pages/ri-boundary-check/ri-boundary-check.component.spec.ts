@@ -82,6 +82,37 @@ describe('RiBoundaryCheckPageComponent (RI-12)', () => {
     expect(q('ri-bcd-changed')!.textContent).toContain('none');
   });
 
+  it('each research link reads the engine link state: linked, hidden from you, or none', async () => {
+    setup('74');
+    http.expectOne(`${RI_URL}/boundary-checks/74`).flush(
+      ok(
+        riBoundaryCrossed({
+          id: 74,
+          questionId: 21,
+          questionLink: 'linked',
+          confirmationId: null,
+          confirmationLink: 'withheld',
+          handoffId: null,
+          handoffLink: 'none',
+          strategyId: null,
+          strategyLink: 'none',
+        }),
+      ),
+    );
+    await render();
+    expect(q('ri-bcd-link-question')!.textContent).toContain('#21');
+    expect(q('ri-bcd-link-confirmation')!.textContent).toContain('hidden from you');
+    expect(q('ri-bcd-link-handoff')!.textContent).toContain('none');
+    expect(q('ri-bcd-link-strategy')!.textContent).toContain('none');
+  });
+
+  it('an older engine without link states shows no link facts', async () => {
+    setup('75');
+    http.expectOne(`${RI_URL}/boundary-checks/75`).flush(ok(riBoundaryCrossed({ id: 75 })));
+    await render();
+    expect(q('ri-bcd-link-question')).toBeNull();
+  });
+
   it('the strategy note reads the check: only a Crossed handoff says "Paused draft"', async () => {
     setup('72');
     http

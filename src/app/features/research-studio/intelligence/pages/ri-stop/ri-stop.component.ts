@@ -421,7 +421,16 @@ import type { ResearchStop } from '../../types/ri-stopping.types';
                           }
                         }
                       </td>
-                      <td>{{ e.reason }}</td>
+                      <td>
+                        {{ e.reason }}
+                        @if (e.postedBy || e.postedReason) {
+                          <div class="cell-sub" [attr.data-testid]="'ri-stop-event-posted-' + e.id">
+                            posted by {{ e.postedBy ?? 'a person' }}@if (e.postedReason) {
+                              : “{{ e.postedReason }}”
+                            }
+                          </div>
+                        }
+                      </td>
                       <td class="num">{{ stamp(e.eventAtUtc) }}</td>
                       <td class="num">{{ stamp(e.processedAtUtc) }}</td>
                     </tr>

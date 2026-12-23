@@ -11,7 +11,6 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
@@ -45,6 +44,7 @@ import {
   eventBody,
   eventProblems,
   words,
+  writeReasonProblem,
   type ReopenEventDraft,
 } from '../../model/ri-stopping';
 import { readInt, readStr, writeQuery } from '../../model/ri-url';
@@ -54,11 +54,11 @@ import {
   kindFields,
   newest,
   otherFields,
-  stopCounts,
   type EventField,
 } from '../../model/ri-view-stops';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiStoppingApiService } from '../../services/ri-stopping-api.service';
+import { countOf, type RiPage, type StopTotals } from '../../types/ri-totals.types';
 import {
   REOPEN_EVENT_KINDS,
   STOP_SITUATIONS,
@@ -90,7 +90,7 @@ const FIELD_LABEL: Record<EventField, string> = {
  * stop is "not assessed"), the narrowest conclusion, the action, the reopen trigger, status, last event and when it
  * stopped; the T14 readiness (what prevents the thinning control from running) and, as reference, the engine's seven-row
  * stop table and the stop / reopen exit suite. All `intel.read`. Posting a reopening event (`POST stops/events`) is an
- * optional `intel.admin` override confirmed with the typed word REOPEN; the body carries no reason, so none is asked
+ * optional `intel.admin` override confirmed with the typed word REOPEN and a reason (engine gaps/ri records it with the poster)
  * (release fix 2026-12-22); the engine refuses it `-11` while stopping is off. Observer view: the loop never waits.
  */
 @Component({
@@ -828,7 +828,7 @@ const FIELD_LABEL: Record<EventField, string> = {
     <app-confirm-dialog
       [open]="confirming()"
       title="Post this reopening event?"
-      message="Every active stop that depends on what it touches is evaluated now; a met condition wakes its question once. The event itself is the record — no reason is sent with it."
+      message="Every active stop that depends on what it touches is evaluated now; a met condition wakes its question once. Your reason is recorded on every stop it evaluates and in the history."
       confirmLabel="Post event"
       [confirmDisabled]="!canPost()"
       [loading]="busy()"
@@ -844,6 +844,21 @@ const FIELD_LABEL: Record<EventField, string> = {
           What changes: matching stops may reopen (once, ever) or be invalidated. What does not:
           stops it does not touch, and a key already processed. Cannot be undone.
         </p>
+        <label class="field">
+          Reason (recorded with who posted it)
+          <textarea
+            class="input"
+            rows="2"
+            maxlength="1000"
+            [ngModel]="reason()"
+            (ngModelChange)="reason.set($event)"
+            name="reason"
+            data-testid="ri-ev-reason"
+          ></textarea>
+        </label>
+        @if (reasonShown() && reasonProblem()) {
+          <p class="small bad" data-testid="ri-ev-reason-problem">{{ reasonProblem() }}</p>
+        }
         <app-typed-confirm [word]="word" [(typed)]="typed" />
         @if (typedWrong()) {
           <p class="small bad">Type {{ word }} to confirm.</p>
@@ -887,7 +902,7 @@ export class RiStopsPageComponent implements OnInit {
   readonly loading = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
   readonly refreshError = signal<string | null>(null);
-  readonly stops = signal<PanelState<PagedData<ResearchStopSummary>>>(LOADING);
+  readonly stops = signal<PanelState<RiPage<ResearchStopSummary, StopTotals>>>(LOADING);
   readonly table = signal<PanelState<ResearchStopTable>>(LOADING);
   readonly suite = signal<PanelState<ResearchStopSuite>>(LOADING);
   readonly readiness = signal<PanelState<T14Readiness>>(LOADING);
@@ -898,6 +913,11 @@ export class RiStopsPageComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly typed = signal('');
+  /** The person's reason for the event (engine gaps/ri: stored per processed-event row and in the history). */
+  readonly reason = signal('');
+  readonly reasonProblem = computed(() => writeReasonProblem(this.reason()));
+  /** The reason's problem is shown only once something has been typed (no error before typing). */
+  readonly reasonShown = computed(() => this.reason().trim() !== '');
   readonly notice = signal<{
     tone: 'ok' | 'warn' | 'bad';
     text: string;
@@ -909,29 +929,37 @@ export class RiStopsPageComponent implements OnInit {
   readonly typedOk = computed(() => typedMatches(this.typed(), EVENT_WORD));
   readonly typedWrong = computed(() => this.typed().trim() !== '' && !this.typedOk());
 
+  /** KPIs over EVERY stop that matches the filters — the engine's totals (gaps/ri), never the rows shown. */
   readonly kpis = computed<RkKpi[]>(() => {
-    const rows = this.rows();
     if (!this.stops().data) return [];
-    const c = stopCounts(rows);
-    const over = `over the ${rows.length} shown`;
+    const t = this.stops().data?.totals ?? null;
+    const over = t ? 'visible to you, all pages' : 'not counted by the engine';
     return [
       {
         label: 'Stops',
         value: this.total(),
         caption: 'visible to you (hidden research is in no total)',
       },
-      { label: 'In force', value: c.active, caption: over },
-      { label: 'Reopened', value: c.reopened, caption: over },
+      { label: 'In force', value: t ? countOf(t.byStatus, 'Active') : null, caption: over },
+      { label: 'Reopened', value: t ? countOf(t.byStatus, 'Reopened') : null, caption: over },
+      {
+        label: 'Awaiting authority',
+        value: t ? t.awaitingAuthority : null,
+        caption: t ? 'condition met, no valid mandate yet' : over,
+        tone: attention(t?.awaitingAuthority ?? 0),
+        route: t?.awaitingAuthority ? [INTEL, 'stops'] : undefined,
+        testId: 'ri-stops-kpi-authority',
+      },
       {
         label: 'Operational',
-        value: c.operational,
+        value: t ? t.operational : null,
         caption: `not assessed — never a rejection · ${over}`,
-        tone: attention(c.operational),
+        tone: attention(t?.operational ?? 0),
       },
-      { label: 'Scientific', value: c.scientific, caption: `the evidence decided · ${over}` },
+      { label: 'Scientific', value: t ? t.scientific : null, caption: `the evidence decided · ${over}` },
       {
         label: 'Waiting',
-        value: c.waiting,
+        value: t ? countOf(t.byAction, 'Waiting') : null,
         caption: `action Waiting · ${over}`,
       },
     ];
@@ -1002,7 +1030,7 @@ export class RiStopsPageComponent implements OnInit {
   }
 
   canPost(): boolean {
-    return this.typedOk() && !this.busy() && eventProblems(this.draft).length === 0;
+    return this.typedOk() && !this.busy() && eventProblems(this.draft).length === 0 && !this.reasonProblem();
   }
 
   apply(): void {
@@ -1055,11 +1083,11 @@ export class RiStopsPageComponent implements OnInit {
           }
           this.refreshError.set(null);
           this.stops.set(s);
-          this.readAt.set(new Date().toISOString());
+          this.readAt.set(s.data?.totals?.computedAtUtc ?? null);
         },
         error: (e) => {
           this.loading.set(false);
-          const s = failureState<PagedData<ResearchStopSummary>>(e, 'Could not load the stops.');
+          const s = failureState<RiPage<ResearchStopSummary, StopTotals>>(e, 'Could not load the stops.');
           if (quiet && this.stops().data) {
             this.refreshError.set(s.message);
             return;
@@ -1089,6 +1117,7 @@ export class RiStopsPageComponent implements OnInit {
     this.formProblems.set(p);
     if (p.length) return;
     this.typed.set('');
+    this.reason.set('');
     this.error.set(null);
     this.confirming.set(true);
   }
@@ -1103,13 +1132,14 @@ export class RiStopsPageComponent implements OnInit {
     if (!this.canPost()) return;
     this.busy.set(true);
     this.error.set(null);
-    this.api.postEvent(eventBody(this.draft)).subscribe({
+    this.api.postEvent(eventBody(this.draft, this.reason())).subscribe({
       next: (r) => {
         this.busy.set(false);
         if (r?.status && r.data) {
           const d: ReopenProcessResult = r.data;
           this.confirming.set(false);
           this.typed.set('');
+          this.reason.set('');
           this.draft = emptyEventDraft();
           this.notice.set({
             tone: 'ok',

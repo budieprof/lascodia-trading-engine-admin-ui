@@ -41,20 +41,33 @@ describe('RiDesignPageComponent (RI-9 designs, Critic passes, resolutions, suite
     p.http
       .expectOne(list('designs'))
       .flush(
-        ok(
-          paged([
+        ok({
+          ...paged([
             riDesignSummary(),
             riDesignSummary({
               id: 4,
               status: 'Waiting',
               waitingFor: 'fresh data',
               precedentKey: null,
+              precedentLink: 'withheld',
             }),
+            riDesignSummary({ id: 5, precedentKey: null, precedentLink: 'none' }),
           ]),
-        ),
+          totals: { total: 31, byStatus: { Waiting: 7, Frozen: 11 }, computedAtUtc: '2026-12-23T10:00:00Z' },
+        }),
       );
-    p.http.expectOne(list('critic-passes')).flush(ok(paged([riBlindPass(), riChallengePass()])));
-    p.http.expectOne(list('critic-resolutions')).flush(ok(paged([riResolution()])));
+    p.http.expectOne(list('critic-passes')).flush(
+      ok({
+        ...paged([riBlindPass(), riChallengePass()]),
+        totals: { total: 20, byStatus: { Recorded: 18, Failed: 2 }, byPass: { Blind: 10, Challenge: 10 }, computedAtUtc: '2026-12-23T10:00:00Z' },
+      }),
+    );
+    p.http.expectOne(list('critic-resolutions')).flush(
+      ok({
+        ...paged([riResolution()]),
+        totals: { total: 9, byDisposition: { Withheld: 3 }, blocking: 4, unresolvedReversing: 6, computedAtUtc: '2026-12-23T10:00:00Z' },
+      }),
+    );
     p.http.expectOne(SUITES).flush(ok([riDesignSuite()]));
   }
 
@@ -67,8 +80,16 @@ describe('RiDesignPageComponent (RI-9 designs, Critic passes, resolutions, suite
       '/research-studio/intelligence/designs/3',
     );
     expect(p.q('ri-des-design-4')!.textContent).toContain('waiting for fresh data');
-    // The list DTO cannot tell "none" from "hidden": it says so instead of guessing.
-    expect(p.q('ri-des-design-4')!.textContent).toContain('open the design');
+    // Engine gaps/ri: the list tells a hidden precedent from no precedent.
+    expect(p.q('ri-des-precedent-4')!.textContent).toContain('hidden from you');
+    expect(p.q('ri-des-precedent-5')!.textContent).toContain('no precedent');
+    // KPIs are the engine's totals over every record, not the rows on the page.
+    expect(p.q('ri-des-kpi-designs')!.textContent).toContain('31');
+    expect(p.q('ri-des-kpi-designs')!.textContent).toContain('7 waiting');
+    expect(p.q('ri-des-kpi-frozen')!.textContent).toContain('11');
+    expect(p.q('ri-des-kpi-passes')!.textContent).toContain('18');
+    expect(p.q('ri-des-kpi-blocking')!.textContent).toContain('4');
+    expect(p.q('ri-des-kpi-reversing')!.textContent).toContain('6');
     expect(p.q('ri-des-design-3')!.textContent).toContain('UTC');
     // A pass links its design, finding and run; a resolution links both passes.
     const pass = p.q('ri-des-pass-51')!;

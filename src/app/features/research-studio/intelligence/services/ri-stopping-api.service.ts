@@ -1,3 +1,4 @@
+import type { DecisionSummaryTotals, RiPage, StopTotals } from '../types/ri-totals.types';
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 
@@ -30,13 +31,14 @@ const SILENT = { silent: true } as const;
 export class RiStoppingApiService {
   private readonly api = inject(ApiService);
 
-  stops(q: StopListQuery = {}): Observable<ResponseData<PagedData<ResearchStopSummary>>> {
+  stops(q: StopListQuery = {}): Observable<ResponseData<RiPage<ResearchStopSummary, StopTotals>>> {
     return this.api.get(
       `${RI_BASE}/stops/list${riQuery({
         investigationId: q.investigationId,
         questionId: q.questionId,
         situation: q.situation,
         status: q.status,
+        awaitingAuthority: q.awaitingAuthority,
         currentPage: q.currentPage ?? 1,
         itemCountPerPage: q.itemCountPerPage ?? 20,
       })}`,
@@ -66,7 +68,7 @@ export class RiStoppingApiService {
 
   summaries(
     q: DecisionSummaryQuery = {},
-  ): Observable<ResponseData<PagedData<ResearchDecisionSummary>>> {
+  ): Observable<ResponseData<RiPage<ResearchDecisionSummary, DecisionSummaryTotals>>> {
     return this.api.get(
       `${RI_BASE}/decision-summaries/list${riQuery({
         investigationId: q.investigationId,

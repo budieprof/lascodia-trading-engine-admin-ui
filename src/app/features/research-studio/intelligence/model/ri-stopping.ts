@@ -236,9 +236,22 @@ export function eventProblems(d: ReopenEventDraft): string[] {
   return p;
 }
 
-export function eventBody(d: ReopenEventDraft): PostReopenEvent {
+/** The reason bounds the engine takes on `POST stops/events` and `POST method-learning/comparisons` (gaps/ri validators). */
+export const WRITE_REASON_MIN = 5;
+export const WRITE_REASON_MAX = 1000;
+
+/** Why a write reason is refused (null = acceptable) — MIRRORS the engine's `reason: at least 5 characters`, ≤ 1000. */
+export function writeReasonProblem(reason: string): string | null {
+  const t = reason.trim();
+  if (t.length < WRITE_REASON_MIN) return `Give a reason of at least ${WRITE_REASON_MIN} characters.`;
+  if (reason.length > WRITE_REASON_MAX) return `The reason is at most ${WRITE_REASON_MAX} characters.`;
+  return null;
+}
+
+export function eventBody(d: ReopenEventDraft, reason?: string): PostReopenEvent {
   const opt = (s: string) => (s.trim() ? s.trim() : null);
   return {
+    ...(reason !== undefined ? { reason: reason.trim() } : {}),
     key: d.key.trim(),
     kind: d.kind as PostReopenEvent['kind'],
     subjectRef: d.subjectRef.trim(),

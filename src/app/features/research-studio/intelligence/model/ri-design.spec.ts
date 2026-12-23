@@ -21,6 +21,8 @@ import {
   objectionsOf,
   passPairs,
   registerRow,
+  severityText,
+  severityWords,
   registerVerdict,
   shownOf,
   spendOf,
@@ -107,6 +109,16 @@ describe('RI-9 design model', () => {
       route: ['/research-studio/intelligence', 'designs', 3],
     });
     expect(rows[0].route).toBeNull();
+  });
+
+  it('severity: the engine label wins; the scale words mirror the engine; out of scale is never clamped', () => {
+    expect(registerRow(riObjectionEntry({ severity: 3, severityLabel: 'Decisive' })).severity).toBe('3 · Decisive');
+    expect(registerRow(riObjectionEntry({ severity: 2, severityLabel: null })).severity).toBe('2 · Material');
+    expect(registerRow(riObjectionEntry({ severity: null })).severity).toBeNull();
+    expect(severityWords(1)).toBe('Minor');
+    expect(severityWords(9)).toBe('Outside the scale');
+    expect(severityText(9, null)).toBe('Outside the scale');
+    expect(severityText(2, 'Material')).toBe('Material');
   });
 
   it('a failed lookup is unresolved AND blocking whatever its flags say', () => {

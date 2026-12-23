@@ -10,7 +10,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
@@ -30,6 +29,7 @@ import { num, pct, words } from '../../model/ri-method';
 import { riState } from '../../model/ri-states';
 import { readInt, readStr, writeQuery } from '../../model/ri-url';
 import { newest } from '../../model/ri-view-stops';
+import { countOf, type MethodDecisionTotals, type RiPage } from '../../types/ri-totals.types';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiMethodApiService } from '../../services/ri-method-api.service';
 import { METHOD_DECISION_KINDS, type ResearchMethodDecision } from '../../types/ri-method.types';
@@ -333,26 +333,25 @@ export class RiMethodDecisionsPageComponent implements OnInit {
   readonly loading = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
   readonly refreshError = signal<string | null>(null);
-  readonly state = signal<PanelState<PagedData<ResearchMethodDecision>>>(LOADING);
+  readonly state = signal<PanelState<RiPage<ResearchMethodDecision, MethodDecisionTotals>>>(LOADING);
   readonly rows = computed(() => this.state().data?.data ?? []);
   readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? null);
 
+  /** KPIs over EVERY decision that matches the filters — the engine's totals (gaps/ri), never the rows shown. */
   readonly kpis = computed<RkKpi[]>(() => {
     if (!this.state().data) return [];
-    const rows = this.rows();
-    const over = `over the ${rows.length} shown`;
-    const live = rows.filter((r) => r.role === 'Live').length;
-    const invalid = rows.filter((r) => !r.digestValid).length;
+    const t = this.state().data?.totals ?? null;
+    const over = t ? 'visible to you, all pages' : 'not counted by the engine';
     return [
       { label: 'Decisions', value: this.total(), caption: 'visible to you, all pages' },
-      { label: 'Live', value: live, caption: over },
-      { label: 'Shadow', value: rows.length - live, caption: over },
-      { label: 'Exploration', value: rows.filter((r) => r.exploration).length, caption: over },
+      { label: 'Live', value: t ? countOf(t.byRole, 'Live') : null, caption: over },
+      { label: 'Shadow', value: t ? countOf(t.byRole, 'Shadow') : null, caption: over },
+      { label: 'Exploration', value: t ? t.exploration : null, caption: over },
       {
         label: 'Digest invalid',
-        value: invalid,
-        caption: over,
-        tone: invalid > 0 ? 'bad' : undefined,
+        value: t ? t.digestInvalid : null,
+        caption: t ? 'recomputed by the engine for every record' : over,
+        tone: t?.digestInvalid ? 'bad' : undefined,
       },
     ];
   });
@@ -438,11 +437,11 @@ export class RiMethodDecisionsPageComponent implements OnInit {
           }
           this.refreshError.set(null);
           this.state.set(s);
-          this.readAt.set(new Date().toISOString());
+          this.readAt.set(s.data?.totals?.computedAtUtc ?? null);
         },
         error: (e) => {
           this.loading.set(false);
-          const s = failureState<PagedData<ResearchMethodDecision>>(
+          const s = failureState<RiPage<ResearchMethodDecision, MethodDecisionTotals>>(
             e,
             'Could not load the decisions.',
           );
