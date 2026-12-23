@@ -15,9 +15,11 @@ import { signIn } from './support/console-session';
  *     will diff against committed baselines because of OS-level font
  *     antialiasing differences — that's expected, don't commit the
  *     macOS-rendered images.
- *   - To refresh baselines after intentional UI changes: trigger the
- *     `visual-baseline` workflow_dispatch action. It runs Playwright
- *     with `--update-snapshots` and opens a PR with the new baselines.
+ *   - To check or refresh them on a Mac without hosted CI:
+ *     `scripts/visual-linux.sh check|update` (official Playwright noble
+ *     image in Docker; see CLAUDE.md). Or trigger the `visual-baseline`
+ *     workflow_dispatch action, which runs `--update-snapshots` and opens
+ *     a PR with the new baselines.
  *   - All checks use `expect.soft` so one regression doesn't short-circuit
  *     the rest of the suite — operators see every diff at once in the
  *     Playwright report rather than chasing them one at a time.

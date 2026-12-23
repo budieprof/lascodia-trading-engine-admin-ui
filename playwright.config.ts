@@ -25,9 +25,9 @@ export default defineConfig({
   // Visual regression posture: small per-pixel tolerance + a max
   // diff-pixel cap so anti-aliased text and animation frames don't
   // trigger false positives. Baselines are platform-specific (Ubuntu
-  // for CI; macOS-darker fonts will diff against them) — use the
-  // `visual-baseline` workflow (manual dispatch) to refresh baselines
-  // from CI.
+  // for CI; macOS-darker fonts will diff against them) — use
+  // `scripts/visual-linux.sh check|update` (Docker, on a Mac) or the
+  // `visual-baseline` workflow (manual dispatch) to check or refresh them.
   expect: {
     toHaveScreenshot: {
       maxDiffPixelRatio: 0.002,
