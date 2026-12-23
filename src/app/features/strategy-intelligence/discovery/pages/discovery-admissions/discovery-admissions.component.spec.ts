@@ -9,7 +9,7 @@ import {
 } from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { DiscoveryAdmissionsPageComponent } from './discovery-admissions.component';
-import { DQ_URL, dqAdmission, dqAdmitted } from '../../testing/discovery-fixtures';
+import { DQ_URL, dqAdmission, dqAdmissionTotals, dqAdmitted } from '../../testing/discovery-fixtures';
 
 const isList = (r: { url: string }) => r.url.startsWith(`${DQ_URL}/admissions/list`);
 
@@ -61,5 +61,35 @@ describe('DiscoveryAdmissionsPageComponent', () => {
     c.apply();
     expect(c.problem()).toBe('The month is yyyy-MM.');
     expect(s.http.match(isList)).toHaveLength(0);
+  });
+
+  it('the breakdown is the engine totals over the filtered set (never the page); no totals, no breakdown', async () => {
+    s = setupPi(DiscoveryAdmissionsPageComponent, { permissions: ['smx.read'] });
+    // One row on the page, three in the filtered set: the chips show the engine's counts.
+    const totals = { ...dqAdmissionTotals([dqAdmission(), dqAdmitted(), dqAdmitted({ id: 23 })]) };
+    s.http.expectOne(isList).flush(ok({ ...paged([dqAdmission()]), totals }));
+    await s.render();
+    expect(s.q('dq-adm-totals-Admitted')!.textContent).toContain('Admitted 2');
+    expect(s.q('dq-adm-totals-Refused')!.textContent).toContain('Refused 1');
+    expect(s.q('dq-adm-totals-Challenge')!.textContent).toContain('Challenge 0');
+    expect(s.q('dq-adm-totals-Admitted')!.getAttribute('href')).toContain('decision=Admitted');
+    teardown(s);
+    s = setupPi(DiscoveryAdmissionsPageComponent, { permissions: ['smx.read'] });
+    s.http.expectOne(isList).flush(ok(paged([dqAdmission()])));
+    await s.render();
+    expect(s.q('dq-adm-totals')).toBeNull();
+  });
+
+  it('the investigation filter is read from the URL, sent, and checked', async () => {
+    s = setupPi(DiscoveryAdmissionsPageComponent, { permissions: ['smx.read'], query: { investigationId: '802' } });
+    const req = s.http.expectOne(isList);
+    expect(req.request.url).toContain('investigationId=802');
+    req.flush(ok(paged([dqAdmitted()])));
+    await s.render();
+    expect(s.q('dq-adm-outcome-link-22')!.getAttribute('href')).toContain('investigationId=802');
+    const c = s.fixture.componentInstance;
+    c.investigationId = 'x1';
+    c.apply();
+    expect(c.problem()).toBe('The investigation is a positive id.');
   });
 });

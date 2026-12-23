@@ -12,7 +12,10 @@ import {
   emptyWords,
   errorRateText,
   isActive,
+  isMarketKind,
   labelSourceText,
+  marketViewsOf,
+  newIdempotencyKey,
   offReason,
   parseDetails,
   parseDimensions,
@@ -25,6 +28,7 @@ import {
   regimeSlot,
   shortVersion,
   stalenessText,
+  strategyLabel,
   validateQueue,
   verdictText,
   type QueueForm,
@@ -149,10 +153,12 @@ describe('SX-2 market logic', () => {
     expect(isActive('Completed')).toBe(false);
   });
 
-  it('a comparison subject is the account, or the portfolio backtest named in policy (gap G7)', () => {
+  it('a comparison subject is the account, or the portfolio backtest run the engine sends as its own field (gap G7)', () => {
     expect(comparisonSubject(miComparison()).route).toEqual(['/trading-accounts', 7]);
     expect(comparisonSubject(miComparisonFailed()).route).toEqual(['/portfolio-backtests', 31]);
-    expect(comparisonSubject({ tradingAccountId: null, policy: null }).kind).toBe('none');
+    expect(comparisonSubject({ tradingAccountId: null, portfolioBacktestRunId: null }).kind).toBe('none');
+    // The policy is never parsed for the run any more.
+    expect(comparisonSubject({ ...miComparisonFailed(), portfolioBacktestRunId: null }).kind).toBe('none');
     expect(allowedRows({ s42: ['Trending'] })).toEqual([{ member: 's42', strategyId: 42, regimes: ['Trending'] }]);
     expect(labelSourceText('point-in-time:Configurable/3#a')).toContain('reclassification');
   });
@@ -177,21 +183,54 @@ describe('SX-2 market logic', () => {
     expect(queueBody(form({ policyKind: 'explicit', allowed: [{ member: 's42', regimes: ['Trending'] }] })).allowed).toEqual({ s42: ['Trending'] });
   });
 
-  it('a -403 ENVELOPE on queueing is "switched off" (disabled); HTTP 403 is a missing permission', () => {
+  it('switched off is HTTP 503 / -503 (disabled, gap G5); -403 and HTTP 403 are refusals', () => {
     const off = queueFailure({
       data: null,
       status: false,
-      message: 'Market Intelligence is not enabled for the organisation (Smx:MarketIntelligence:Enabled).',
-      responseCode: '-403',
+      message: 'Market Intelligence is switched off for the organisation (Smx:MarketIntelligence:Enabled).',
+      responseCode: '-503',
     });
     expect(off.status).toBe('disabled');
     expect(off.message).toContain('Smx:MarketIntelligence:Enabled');
+    expect(
+      queueFailure(
+        new HttpErrorResponse({
+          status: 503,
+          error: { data: null, status: false, message: 'switched off', responseCode: '-503' },
+        }),
+      ).status,
+    ).toBe('disabled');
+    expect(queueFailure({ data: null, status: false, message: 'no', responseCode: '-403' }).status).toBe('forbidden');
     expect(queueFailure({ data: null, status: false, message: 'Trading account not found', responseCode: '-14' }).status).toBe('notFound');
     expect(queueFailure({ data: null, status: false, message: 'The window may span at most 400 days.', responseCode: '-11' })).toEqual({
       status: 'error',
       message: 'The window may span at most 400 days.',
     });
     expect(queueFailure(new HttpErrorResponse({ status: 403, statusText: 'Forbidden' })).status).toBe('forbidden');
+  });
+
+  it('strategy names come from the engine (gap G6): named, withheld, not found', () => {
+    expect(strategyLabel(42, 'Breakout', 'named')).toBe('Breakout (#42)');
+    expect(strategyLabel(42, null, 'withheld')).toBe('#42 · name withheld');
+    expect(strategyLabel(42, null, 'notFound')).toBe('#42 · strategy not found');
+    expect(strategyLabel(null, null, null)).toBeNull();
+  });
+
+  it('smxMarketActivity kinds map to the views they concern (gap G1); other kinds are not market kinds', () => {
+    expect(isMarketKind('market.declineFlagged')).toBe(true);
+    expect(isMarketKind('execution.routed')).toBe(false);
+    expect(marketViewsOf('market.declineFlagged')).toEqual(['status', 'declines']);
+    expect(marketViewsOf('market.comparisonCompleted')).toEqual(['status', 'comparisons']);
+    expect(marketViewsOf('market.detectorErrorsJudged')).toContain('errors');
+    expect(marketViewsOf('market.somethingNew')).toEqual(['status', 'records', 'errors', 'declines', 'comparisons']);
+  });
+
+  it('an idempotency key is made per open and bounded by the engine limit (gap G4)', () => {
+    const a = newIdempotencyKey('mi-queue');
+    const b = newIdempotencyKey('mi-queue');
+    expect(a).not.toBe(b);
+    expect(a.startsWith('mi-queue:')).toBe(true);
+    expect(a.length).toBeLessThanOrEqual(120);
   });
 
   it('module off: which switch, the sentence, and unknown is not off', () => {

@@ -93,7 +93,7 @@ describe('SX-3 / SX-5 access', () => {
     expect(STRATEGY_DOSSIER_ROUTES[0].children?.length).toBeGreaterThan(0);
   });
 
-  it('SX-2 market intelligence: every read is smx.read; queueing a comparison needs smx.manage; sidebar, catalogue, no hub event', () => {
+  it('SX-2 market intelligence: every read is smx.read; queueing a comparison needs smx.manage; sidebar, catalogue, smxMarketActivity', () => {
     for (const p of [
       '/strategy-intelligence/market',
       '/strategy-intelligence/market/records',
@@ -120,9 +120,7 @@ describe('SX-3 / SX-5 access', () => {
     expect(paths.indexOf('comparisons/new')).toBeLessThan(paths.indexOf('comparisons/:id'));
     expect(paths.indexOf('classifiers/errors')).toBeLessThan(paths.indexOf('classifiers'));
     expect(findPage('/strategy-intelligence/market/records/9')?.label).toBe('Market intelligence');
-    // SX-2 has no realtime event (engine gap G1): nothing may be invented for it.
-    expect(
-      (REALTIME_EVENTS as readonly string[]).some((e) => /market/i.test(e) && /smx|activity/i.test(e)),
-    ).toBe(false);
+    // Gap G1 (2026-12-23): the engine pushes smxMarketActivity to smx.read holders; the hub must deliver it.
+    expect(REALTIME_EVENTS as readonly string[]).toContain('smxMarketActivity');
   });
 });

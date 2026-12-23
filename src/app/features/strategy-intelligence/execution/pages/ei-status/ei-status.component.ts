@@ -35,7 +35,13 @@ import {
 } from '@features/research-studio/model/panel-state';
 
 import { ANALYSE_CONFIRM_WORD, barSourceText, barsOf, pctText } from '../../model/execution-logic';
-import { ENGINE_FLOOR, eiStatus, keepOnQuietFailure, offSwitches } from '../../model/execution-view';
+import {
+  ENGINE_FLOOR,
+  backlogAgeText,
+  eiStatus,
+  keepOnQuietFailure,
+  offSwitches,
+} from '../../model/execution-view';
 import { ExecutionActivityService } from '../../services/execution-activity.service';
 import { ExecutionApiService } from '../../services/execution-api.service';
 import type { ExecutionPassResult, ExecutionStatus } from '../../types/execution.types';
@@ -392,15 +398,21 @@ export class EiStatusPageComponent implements OnInit {
       {
         label: 'Capture backlog',
         value: `${num(s.outboxPending)} pending`,
-        aside: s.outboxParked
-          ? `· ${num(s.outboxParked)} parked (gave up after the retry limit) · age not sent`
-          : '· age not sent',
+        aside: [
+          s.outboxParked ? `· ${num(s.outboxParked)} parked (gave up after the retry limit)` : null,
+          backlogAgeText(s),
+        ]
+          .filter(Boolean)
+          .join(' '),
         testId: 'ei-st-backlog',
       },
       {
         label: 'Newest chain known',
         value: s.latestChainKnownAtUtc ? utcStamp(s.latestChainKnownAtUtc) : null,
-        aside: s.latestChainKnownAtUtc ? age(s.latestChainKnownAtUtc) : undefined,
+        // Measured to the engine's read time when it sends one (never the console clock as the engine's "now").
+        aside: s.latestChainKnownAtUtc
+          ? age(s.latestChainKnownAtUtc, s.atUtc ? Date.parse(s.atUtc) : undefined)
+          : undefined,
         empty: 'none yet',
       },
     ];

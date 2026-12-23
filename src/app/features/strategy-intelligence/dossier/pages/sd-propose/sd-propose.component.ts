@@ -44,13 +44,14 @@ import {
   reopenOf,
   reviewState,
   subjectLink,
+  strategyLabel,
   triggerText,
   withHidden,
   type ProposalOutcome,
   type RehabilitationDraft,
 } from '../../model/dossier-logic';
 import { DossierApiService } from '../../services/dossier-api.service';
-import { PREMISE_CHANGES, type StrategyRetirement } from '../../types/dossier.types';
+import { PREMISE_CHANGES, type StrategyRehabilitation, type StrategyRetirement } from '../../types/dossier.types';
 
 const POSITIVE = /^[1-9]\d*$/;
 
@@ -403,7 +404,7 @@ const POSITIVE = /^[1-9]\d*$/;
                 · <rk-chip [state]="rehab(x.state)" size="sm" />
                 @if (x.candidateStrategyId) {
                   · new paused draft
-                  <a [routerLink]="['/strategies', x.candidateStrategyId]">strategy #{{ x.candidateStrategyId }}</a>
+                  <a [routerLink]="['/strategies', x.candidateStrategyId]">{{ candidateOf(x) }}</a>
                   (<a [routerLink]="[area, 'strategies', x.candidateStrategyId]">its dossier</a>)
                 }
               </p>
@@ -421,7 +422,7 @@ const POSITIVE = /^[1-9]\d*$/;
                 <dt>Review</dt>
                 <dd>
                   <a [routerLink]="[area, 'retirements', r.id]">Retirement review #{{ r.id }}</a> of
-                  <a [routerLink]="[area, 'strategies', r.strategyId]">strategy #{{ r.strategyId }}</a>
+                  <a [routerLink]="[area, 'strategies', r.strategyId]">{{ reviewedOf(r) }}</a>
                 </dd>
                 <dt>Situation</dt>
                 <dd><rk-chip [state]="headlineOf(r)" /></dd>
@@ -553,7 +554,7 @@ export class SdProposePageComponent implements OnInit {
       d.parametersJson.trim() ? 'parameters JSON' : null,
     ].filter((x): x is string => !!x);
     return [
-      `A NEW strategy (Draft, Paused) if eligible — lineage: strategy #${r?.strategyId ?? '?'}.`,
+      `A NEW strategy (Draft, Paused) if eligible — lineage: ${r ? this.reviewedOf(r) : 'strategy #?'}.`,
       `Answers retirement review #${d.retirementRecordId.trim() || '?'}.`,
       `Premise: “${excerpt(d.premise.trim(), 160)}”`,
       `Changes: ${d.changes.map(premiseText).join(', ') || 'none'}.`,
@@ -565,10 +566,18 @@ export class SdProposePageComponent implements OnInit {
   readonly unchanged = computed<string[]>(() => {
     const r = this.reviewState().data;
     return [
-      `Strategy #${r?.strategyId ?? '?'} is not changed and is never reactivated.`,
+      `${r ? this.reviewedOf(r) : 'The retired strategy'} is not changed and is never reactivated.`,
       'Nothing trades: the new draft is Paused until the gate stack qualifies it.',
     ];
   });
+
+  /** The reviewed (retired) strategy as the engine names it ("#id (not found)" only when the engine says so). */
+  reviewedOf(r: StrategyRetirement): string {
+    return strategyLabel(r.strategyId, r.strategyName, r.strategySymbol, r.strategyNameState);
+  }
+  candidateOf(x: StrategyRehabilitation): string {
+    return strategyLabel(x.candidateStrategyId, x.candidateStrategyName, x.candidateStrategySymbol, x.candidateStrategyNameState);
+  }
 
   ngOnInit(): void {
     const rid = this.route?.snapshot.queryParamMap.get('retirementId');

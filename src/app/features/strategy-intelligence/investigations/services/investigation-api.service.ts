@@ -9,6 +9,7 @@ import type {
   AskInvestigationRequest,
   InvestigationQuery,
   StrategyInvestigation,
+  StrategyInvestigationTotals,
   StrategyTimeline,
 } from '../types/investigation.types';
 
@@ -28,15 +29,21 @@ const SILENT = { silent: true } as const;
 export class InvestigationApiService {
   private readonly api = inject(ApiService);
 
+  /** The page with `totals` over the whole filtered set (engine 52637aa35; absent on an older engine). */
   investigations(
     q: InvestigationQuery = {},
-  ): Observable<ResponseData<PagedData<StrategyInvestigation>>> {
+  ): Observable<
+    ResponseData<PagedData<StrategyInvestigation> & { totals?: StrategyInvestigationTotals | null }>
+  > {
     return this.api.get(
       `${INVESTIGATION_BASE}/investigations/list` +
         piQuery({
           strategyId: q.strategyId,
           cause: q.cause,
           state: q.state,
+          researchInvestigationId: q.researchInvestigationId,
+          portfolioComparisonId: q.portfolioComparisonId,
+          portfolioDivergenceId: q.portfolioDivergenceId,
           asOf: q.asOf,
           currentPage: q.currentPage ?? 1,
           itemCountPerPage: Math.min(q.itemCountPerPage ?? 50, 200),

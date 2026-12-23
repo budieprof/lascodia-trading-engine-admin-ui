@@ -7,6 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
@@ -31,6 +32,7 @@ import {
   type PanelState,
 } from '@features/research-studio/model/panel-state';
 import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
+import { asOfIso } from '@features/strategy-intelligence/discovery/model/discovery-logic';
 
 import { MiAsofComponent } from '../../components/mi-asof/mi-asof.component';
 import { MiOffNoticeComponent } from '../../components/mi-off-notice/mi-off-notice.component';
@@ -39,19 +41,21 @@ import {
   comparisonSubject,
   emptyWords,
   isActive,
+  strategyLabel,
   verdictShort,
 } from '../../model/market-logic';
+import { MarketActivityService } from '../../services/market-activity.service';
 import { VisiblePoll } from '../../services/market-poll';
 import { MarketApiService } from '../../services/market-api.service';
 import { MarketStatusStore } from '../../services/market-status.store';
-import { MiStrategyNames } from '../../services/strategy-names.service';
 import { REGIME_COMPARISON_STATUSES, type RegimeComparison } from '../../types/market.types';
 
 /**
- * Aware vs blind comparisons (`GET regime-comparisons/list`, no as-of): which regime-aware policies were tested against
- * the same policy blind to the label, and what each concluded. There is NO difference column: the engine's
- * `difference` is only in the detail's result, and the console never derives it from the list's figures. Polls every
- * 10 s only while a row on the page is Queued or Running (and the tab is visible).
+ * Aware vs blind comparisons (`GET regime-comparisons/list?asOf`): which regime-aware policies were tested against the
+ * same policy blind to the label, and what each concluded — as it stood at `asOf` when one is chosen (gap G2). Money is
+ * in each row's `currency` (the frozen start's, sent once it completed); strategy names and the portfolio backtest run
+ * are the engine's fields (G6, G7). There is NO difference column: the engine's `difference` is only in the detail's
+ * result. `smxMarketActivity` re-reads the page; while a row is Queued or Running it also polls every 10 s.
  */
 @Component({
   selector: 'app-mi-comparisons',
@@ -96,6 +100,7 @@ import { REGIME_COMPARISON_STATUSES, type RegimeComparison } from '../../types/m
         <form class="toolbar" (submit)="$event.preventDefault(); apply()" aria-label="Filter the comparisons">
           <label class="f">Account id<input class="input input-sm" name="acct" inputmode="numeric" [(ngModel)]="f.tradingAccountId" data-testid="mi-cmp-account" /></label>
           <label class="f">Strategy id<input class="input input-sm" name="sid" inputmode="numeric" [(ngModel)]="f.strategyId" data-testid="mi-cmp-strategy" /></label>
+          <label class="f">Portfolio backtest run<input class="input input-sm" name="run" inputmode="numeric" [(ngModel)]="f.portfolioBacktestRunId" data-testid="mi-cmp-run" /></label>
           <label class="f"
             >Status
             <select class="input input-sm" name="st" [(ngModel)]="f.status" data-testid="mi-cmp-status">
@@ -110,13 +115,13 @@ import { REGIME_COMPARISON_STATUSES, type RegimeComparison } from '../../types/m
             <span class="err" role="alert">{{ problem() }}</span>
           }
         </form>
-        <mi-asof [supported]="false" what="list" [asOf]="carriedAsOf()" />
+        <mi-asof [asOf]="asOf()" (asOfChange)="setAsOf($event)" />
       </rk-section>
 
       @if (state().status === 'loading' && !state().data) {
         <rk-skeleton shape="table" [count]="6" label="Loading the comparisons…" />
       } @else if (state().data?.data?.length) {
-        <rk-section title="Comparisons" [count]="rows().length" countNoun="on this page" [flush]="true">
+        <rk-section title="Comparisons" [count]="total()" countNoun="comparisons" [flush]="true">
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Comparisons table — scrolls sideways">
             <table class="rk-table" data-testid="mi-cmp-table">
               <caption class="sr-only">Comparisons, newest requested first</caption>
@@ -130,6 +135,7 @@ import { REGIME_COMPARISON_STATUSES, type RegimeComparison } from '../../types/m
                   <th scope="col" class="num">Aware net</th>
                   <th scope="col" class="num">Blind net</th>
                   <th scope="col" class="num">Switching cost</th>
+                  <th scope="col">Currency</th>
                   <th scope="col" class="num">Switches</th>
                   <th scope="col" class="num">Episodes</th>
                   <th scope="col">Requested by</th>
@@ -148,7 +154,7 @@ import { REGIME_COMPARISON_STATUSES, type RegimeComparison } from '../../types/m
                         {{ subject(c).label }}
                       }
                       @if (c.strategyId) {
-                        · <a [routerLink]="['/strategies', c.strategyId]">{{ names.label(c.strategyId) }}</a>
+                        · <a [routerLink]="['/strategies', c.strategyId]" [attr.data-testid]="'mi-cmp-strategy-' + c.id">{{ sname(c) }}</a>
                       }
                     </td>
                     <td>{{ day(c.windowFromUtc) }} – {{ day(c.windowToUtc) }}</td>
@@ -159,9 +165,10 @@ import { REGIME_COMPARISON_STATUSES, type RegimeComparison } from '../../types/m
                       }
                     </td>
                     <td><rk-chip [state]="verdict(c.verdict)" size="sm" /></td>
-                    <td class="num">{{ m(c.awareNet) }}</td>
-                    <td class="num">{{ m(c.blindNet) }}</td>
-                    <td class="num">{{ m(c.switchingCost) }}</td>
+                    <td class="num">{{ m(c.awareNet, c.currency) }}</td>
+                    <td class="num">{{ m(c.blindNet, c.currency) }}</td>
+                    <td class="num">{{ m(c.switchingCost, c.currency) }}</td>
+                    <td [attr.data-testid]="'mi-cmp-currency-' + c.id">{{ c.currency ?? (c.status === 'Completed' ? 'not sent' : 'when it completes') }}</td>
                     <td class="num">{{ n(c.switches) }}</td>
                     <td class="num">{{ n(c.episodes) }}</td>
                     <td class="mono">{{ c.requestedBy }}</td>
@@ -173,7 +180,6 @@ import { REGIME_COMPARISON_STATUSES, type RegimeComparison } from '../../types/m
             </table>
           </div>
           <p class="scroll-cue" style="padding: 0 14px">
-            Money is in the account currency of each comparison's frozen terms (named on its page; the list does not send it).
             No difference column: the engine states it only on the comparison's page.
           </p>
           <div class="pager" style="padding: 8px 14px 10px">
@@ -199,7 +205,6 @@ export class MiComparisonsPageComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
   readonly store = inject(MarketStatusStore, { optional: true });
-  readonly names = inject(MiStrategyNames);
   private readonly poll = new VisiblePoll(() => this.load(true), inject(DestroyRef));
 
   readonly area = MARKET_AREA;
@@ -210,29 +215,38 @@ export class MiComparisonsPageComponent implements OnInit {
   readonly status = progressState;
   readonly verdict = verdictShort;
   readonly size = 20;
-  m = (v: number | null) => money(v, null);
+  m = (v: number | null, currency: string | null | undefined) => money(v, currency ?? null);
+  sname = (c: RegimeComparison) => strategyLabel(c.strategyId, c.strategyName, c.strategyNameState) ?? '';
   n = (v: number | null) => num(v);
   day = (iso: string) => utcStamp(iso, false);
   trim = (s: string) => (s.length > 60 ? `${s.slice(0, 60)}…` : s);
 
-  f = { tradingAccountId: '', strategyId: '', status: '' };
-  readonly carriedAsOf = signal<string | null>(null);
+  f = { tradingAccountId: '', strategyId: '', portfolioBacktestRunId: '', status: '' };
+  readonly asOf = signal<string | null>(null);
   readonly page = signal(1);
   readonly problem = signal<string | null>(null);
   readonly stale = signal<string | null>(null);
   readonly state = signal<PanelState<PagedData<RegimeComparison>>>(LOADING);
-  readonly readAt = signal<string | null>(null);
   readonly polling = signal(false);
   readonly rows = computed(() => this.state().data?.data ?? []);
   readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
   readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / this.size)));
   readonly pollText = computed(() =>
-    this.polling()
-      ? 'Refreshing every 10 s while a comparison is queued or running'
-      : this.readAt()
-        ? `Read at ${utcStamp(this.readAt())} · as known now · Refresh to re-read`
-        : '',
+    this.asOf()
+      ? `As they stood at ${utcStamp(this.asOf())}`
+      : this.polling()
+        ? 'Refreshing every 10 s while a comparison is queued or running'
+        : 'Live: re-read on every market change',
   );
+
+  constructor() {
+    inject(MarketActivityService, { optional: true })
+      ?.changes('comparisons')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        if (!this.asOf()) this.load(true);
+      });
+  }
   readonly emptyText = computed(() =>
     emptyWords(
       this.store?.off() ?? null,
@@ -247,23 +261,35 @@ export class MiComparisonsPageComponent implements OnInit {
     this.f = {
       tradingAccountId: q?.get('tradingAccountId') ?? '',
       strategyId: q?.get('strategyId') ?? '',
+      portfolioBacktestRunId: q?.get('portfolioBacktestRunId') ?? '',
       status: (REGIME_COMPARISON_STATUSES as readonly string[]).includes(st) ? st : '',
     };
-    this.carriedAsOf.set(q?.get('asOf') ?? null);
+    this.asOf.set(asOfIso(q?.get('asOf')) ?? null);
     this.load();
   }
 
   apply(): void {
     this.page.set(1);
-    if (!this.load()) return;
+    if (this.load()) this.writeUrl();
+  }
+
+  setAsOf(a: string | null): void {
+    this.asOf.set(a);
+    this.page.set(1);
+    this.writeUrl();
+    this.load();
+  }
+
+  private writeUrl(): void {
     void this.router.navigate([], {
       relativeTo: this.route ?? undefined,
       replaceUrl: true,
       queryParams: {
         tradingAccountId: this.f.tradingAccountId.trim() || null,
         strategyId: this.f.strategyId.trim() || null,
+        portfolioBacktestRunId: this.f.portfolioBacktestRunId.trim() || null,
         status: this.f.status || null,
-        asOf: this.carriedAsOf(),
+        asOf: this.asOf(),
       },
     });
   }
@@ -276,8 +302,9 @@ export class MiComparisonsPageComponent implements OnInit {
   load(quiet = false): boolean {
     const acct = this.f.tradingAccountId.trim();
     const sid = this.f.strategyId.trim();
-    if ((acct && positiveId(acct) === null) || (sid && positiveId(sid) === null)) {
-      this.problem.set('Account and strategy ids are positive whole numbers.');
+    const run = this.f.portfolioBacktestRunId.trim();
+    if ((acct && positiveId(acct) === null) || (sid && positiveId(sid) === null) || (run && positiveId(run) === null)) {
+      this.problem.set('Account, strategy and run ids are positive whole numbers.');
       return false;
     }
     this.problem.set(null);
@@ -286,7 +313,9 @@ export class MiComparisonsPageComponent implements OnInit {
       .comparisons({
         tradingAccountId: acct ? positiveId(acct) : null,
         strategyId: sid ? positiveId(sid) : null,
+        portfolioBacktestRunId: run ? positiveId(run) : null,
         status: this.f.status || null,
+        asOf: this.asOf(),
         currentPage: this.page(),
         itemCountPerPage: this.size,
       })
@@ -299,11 +328,10 @@ export class MiComparisonsPageComponent implements OnInit {
             this.stale.set(null);
             this.state.set(s);
           }
-          this.readAt.set(new Date().toISOString());
-          const active = (s.data?.data ?? []).some((c) => isActive(c.status));
+          // As of a past instant nothing moves: no polling.
+          const active = !this.asOf() && (s.data?.data ?? []).some((c) => isActive(c.status));
           this.poll.set(active);
           this.polling.set(active);
-          this.names.want((s.data?.data ?? []).map((c) => c.strategyId));
         },
         error: (e) => {
           const s = failureState<PagedData<RegimeComparison>>(e, 'Could not load the comparisons.');

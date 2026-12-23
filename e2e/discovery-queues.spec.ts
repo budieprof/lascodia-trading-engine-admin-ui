@@ -76,6 +76,39 @@ test('admissions: a refused revisit — every basis failed with its evidence, no
   await expect(page.getByTestId('dq-ro-pager')).toContainText('Page 1 of 1');
 });
 
+test('admissions and outcomes: engine totals over the filtered set, the investigation filter and the programme', async ({
+  page,
+}) => {
+  const engine = await mockDiscoveryEngine(page);
+  await open(page, '/admissions');
+  // Totals come from the engine (both rows), not from the page; every name present with zeros kept.
+  await expect(page.getByTestId('dq-adm-totals-Admitted')).toContainText('Admitted 1');
+  await expect(page.getByTestId('dq-adm-totals-Refused')).toContainText('Refused 1');
+  await expect(page.getByTestId('dq-adm-totals-Challenge')).toContainText('Challenge 0');
+  // A totals chip lists exactly those rows (the filter in the URL, the engine asked with it).
+  await page.getByTestId('dq-adm-totals-Admitted').click();
+  await expect(page).toHaveURL(/decision=Admitted/);
+  await expect
+    .poll(() => dqSent(engine, 'GET', '/admissions/list').at(-1)?.query.get('decision'))
+    .toBe('Admitted');
+  // The investigation filter is in the URL and reaches the engine.
+  await page.goto(`${DQ_AREA}/admissions?investigationId=802`, { waitUntil: 'commit' });
+  await expect(page.getByTestId('dq-adm-row-22')).toBeVisible();
+  await expect(page.getByTestId('dq-adm-row-21')).toHaveCount(0);
+  await expect
+    .poll(() => dqSent(engine, 'GET', '/admissions/list').at(-1)?.query.get('investigationId'))
+    .toBe('802');
+  // An admitted row links its investigation's outcome; the detail names the mandate's programme.
+  await page.getByTestId('dq-adm-outcome-link-22').click();
+  await expect(page).toHaveURL(/outcomes\?.*investigationId=802/);
+  await expect
+    .poll(() => dqSent(engine, 'GET', '/outcomes/list').at(-1)?.query.get('investigationId'))
+    .toBe('802');
+  await expect(page.getByTestId('dq-out-totals-RuledOut')).toBeVisible();
+  await page.goto(`${DQ_AREA}/admissions/22`, { waitUntil: 'commit' });
+  await expect(page.getByTestId('dq-programme-link')).toContainText('programme #7');
+});
+
 test('revisit check: a dry run — each basis verified or failed, nothing written', async ({
   page,
 }) => {

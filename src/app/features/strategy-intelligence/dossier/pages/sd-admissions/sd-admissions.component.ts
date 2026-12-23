@@ -31,7 +31,7 @@ import { asOfIso } from '@features/strategy-intelligence/discovery/model/discove
 import { SdAsOfComponent } from '../../components/sd-asof/sd-asof.component';
 import { SdPagerComponent } from '../../components/sd-pager/sd-pager.component';
 import { SdStateComponent } from '../../components/sd-state/sd-state.component';
-import { DOSSIER_AREA, asOfParams, envelopeOf, stringsOf, words } from '../../model/dossier-logic';
+import { DOSSIER_AREA, asOfParams, envelopeOf, evidenceTradesOf, strategyLabel, stringsOf, words } from '../../model/dossier-logic';
 import { DossierActivityService } from '../../services/dossier-activity.service';
 import { DossierApiService } from '../../services/dossier-api.service';
 import {
@@ -176,7 +176,8 @@ const PAGE_SIZE = 50;
                     </th>
                     <td>
                       <a [routerLink]="[area, 'strategies', a.strategyId]" [queryParams]="asOfQuery()"
-                        >#{{ a.strategyId }}</a
+                        [attr.data-testid]="'sd-a-strategy-' + a.id"
+                        >{{ strategyOf(a) }}</a
                       >
                       @if (a.rehabilitationId) {
                         <a class="sd-sub" [routerLink]="[area, 'rehabilitations', a.rehabilitationId]"
@@ -205,7 +206,7 @@ const PAGE_SIZE = 50;
                         <rk-chip [tone]="usable(a) ? 'ok' : 'warn'" [label]="usable(a) ? 'Usable' : 'Not usable'" size="sm" />
                       </span>
                     </td>
-                    <td class="num">{{ trades(a) }}</td>
+                    <td class="num" [attr.title]="tradesReason(a)">{{ trades(a) }}</td>
                     <td class="num" [attr.title]="gapText(a)">
                       @if (gaps(a)) {
                         <rk-chip tone="warn" [label]="gaps(a)" kind="count" size="sm" />
@@ -301,8 +302,15 @@ export class SdAdmissionsPageComponent implements OnInit {
   }
   trades(a: StrategyAdmission): string {
     // Unknown is "unknown", never 0 (release fix).
-    const n = envelopeOf(a)?.evidenceTrades ?? null;
+    const n = evidenceTradesOf(a).value;
     return n === null ? 'unknown' : num(n);
+  }
+  /** The engine's reason a count is unknown (a tooltip on "unknown"). */
+  tradesReason(a: StrategyAdmission): string | null {
+    return evidenceTradesOf(a).reason;
+  }
+  strategyOf(a: StrategyAdmission): string {
+    return strategyLabel(a.strategyId, a.strategyName, a.strategySymbol, a.strategyNameState);
   }
   gaps(a: StrategyAdmission): number {
     return stringsOf(a.evidenceGaps).length;

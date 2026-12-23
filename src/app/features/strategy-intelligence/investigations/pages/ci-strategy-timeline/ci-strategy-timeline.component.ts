@@ -39,6 +39,7 @@ import {
   causeState,
   readFailure,
   readState,
+  strategyWords,
   viewStatus,
 } from '../../model/investigation-logic';
 import { InvestigationActivityService } from '../../services/investigation-activity.service';
@@ -74,8 +75,8 @@ const RECENT = 50;
   styleUrls: ['../../styles/ci.scss'],
   template: `
     <rk-page-shell
-      [eyebrow]="strategyId() ? 'Strategy timeline · strategy #' + strategyId() : 'Strategy timeline'"
-      [title]="strategyId() ? 'Strategy #' + strategyId() + ' across every capability' : 'Choose a strategy'"
+      [eyebrow]="strategyId() ? 'Strategy timeline · ' + strategyText() : 'Strategy timeline'"
+      [title]="strategyId() ? titleText() : 'Choose a strategy'"
       lede="Every capability's records for one strategy, in the engine's order, each at its own time — and what is hidden from you, counted by the engine."
       [rail]="!!strategyId()"
       railLabel="Related records"
@@ -155,7 +156,7 @@ const RECENT = 50;
                     [routerLink]="[area, 'strategies', r.strategyId]"
                     [queryParams]="asOfLink()"
                     [attr.data-testid]="'ci-st-recent-' + r.strategyId"
-                    >Strategy #{{ r.strategyId }}</a
+                    >{{ r.name ? r.name + ' (#' + r.strategyId + ')' : 'Strategy #' + r.strategyId }}</a
                   >
                 </li>
               }
@@ -209,7 +210,7 @@ const RECENT = 50;
             <ul class="links">
               <li>
                 <span class="k">Strategy</span>
-                <a [routerLink]="['/strategies', strategyId()]">Strategy #{{ strategyId() }}</a>
+                <a [routerLink]="['/strategies', strategyId()]" data-testid="ci-st-strategy-link">{{ strategyCap() }}</a>
               </li>
               <li>
                 <span class="k">SX-4 dossier</span>
@@ -323,10 +324,22 @@ export class CiStrategyTimelinePageComponent implements OnInit {
   readonly latest = computed(() => this.recentState().data?.data?.[0] ?? null);
   readonly recentRead = computed(() => this.recentState().data?.data?.length ?? 0);
   readonly recent = computed(() => {
-    const m = new Map<number, number>();
-    for (const x of this.recentState().data?.data ?? []) m.set(x.strategyId, (m.get(x.strategyId) ?? 0) + 1);
-    return [...m.entries()].map(([strategyId, count]) => ({ strategyId, count }));
+    const m = new Map<number, { count: number; name: string | null }>();
+    for (const x of this.recentState().data?.data ?? []) {
+      const e = m.get(x.strategyId);
+      m.set(x.strategyId, { count: (e?.count ?? 0) + 1, name: e?.name ?? x.strategyName ?? null });
+    }
+    return [...m.entries()].map(([strategyId, e]) => ({ strategyId, count: e.count, name: e.name }));
   });
+
+  /** The strategy in the engine's words (UX gaps 2026-12-23: the timeline carries its name and symbol); "strategy #N" before it is read. */
+  readonly strategyText = computed(() => {
+    const id = this.strategyId();
+    const t = this.state().data;
+    return id ? strategyWords(t && t.strategyId === id ? t : { strategyId: id }) : '';
+  });
+  readonly strategyCap = computed(() => this.strategyText().charAt(0).toUpperCase() + this.strategyText().slice(1));
+  readonly titleText = computed(() => `${this.strategyCap()} across every capability`);
 
   readonly kpis = computed<RkKpi[]>(() => {
     const t = this.state().data;

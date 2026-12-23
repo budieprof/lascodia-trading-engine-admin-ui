@@ -137,6 +137,16 @@ const DQ = '/strategy-intelligence/discovery';
                     <span class="muted">none</span>
                   }
                 </li>
+                <li>
+                  <span class="k">Programme</span>
+                  @if (c.programmeId) {
+                    <a [routerLink]="[ri + '/programmes', c.programmeId]" data-testid="dq-programme-link"
+                      >programme #{{ c.programmeId }}</a
+                    >
+                  } @else {
+                    <span class="muted">{{ c.mandateId ? 'outside a programme' : 'none' }}</span>
+                  }
+                </li>
                 @if (c.investigationId) {
                   <li>
                     <span class="k">Other charges</span>
@@ -218,6 +228,8 @@ export class DiscoveryChargePageComponent implements OnInit {
         route: [RI + '/investigations', c.investigationId],
       });
     if (c.mandateId) out.push({ kind: 'Mandate', label: `#${c.mandateId}`, route: [RI + '/mandates', c.mandateId] });
+    if (c.programmeId)
+      out.push({ kind: 'Programme', label: `#${c.programmeId}`, route: [RI + '/programmes', c.programmeId] });
     out.push({ kind: 'Charge', label: `#${c.id}` });
     return out;
   });

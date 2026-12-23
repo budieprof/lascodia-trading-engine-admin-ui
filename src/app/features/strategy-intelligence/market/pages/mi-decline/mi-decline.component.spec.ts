@@ -29,7 +29,17 @@ describe('MiDeclinePageComponent (SX-2 one decline flag)', () => {
     expect(s.q('mi-decline-dossier')!.getAttribute('href')).toBe('/strategy-intelligence/dossier/strategies/42');
     expect(s.q('mi-decline-records')!.getAttribute('href')).toContain('strategyId=42');
     expect(s.q('mi-decline-hints')!.textContent).toContain('treat the detector');
-    expect(s.el.textContent).toContain('as known now');
+    expect(s.el.textContent).not.toContain('as known now');
+    expect(s.el.textContent).toContain('EURUSD breakout (#42)');
+  });
+
+  it('as of a time: the as-of goes to the engine; a flag written later reads hidden', async () => {
+    s = await setupMi(MiDeclinePageComponent, { status: miStatus(), params: { id: '3' }, query: { asOf: '2026-12-01T00:00:00.000Z' } });
+    s.http
+      .expectOne(`${MI_URL}/decline-flags/3?asOf=2026-12-01T00%3A00%3A00.000Z`)
+      .flush(refused('Decline flag not found', '-14'));
+    await s.render();
+    expect(s.q('mi-dec-hidden')!.textContent).toContain('written after the as-of you chose');
   });
 
   it('-14 is hidden from you or does not exist', async () => {

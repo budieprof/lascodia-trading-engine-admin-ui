@@ -22,8 +22,6 @@ export class MarketStatusStore {
   /** HTTP 403 on status (the route guard should have stopped it). */
   readonly forbidden = signal(false);
   readonly loading = signal(false);
-  /** When the status was read (the browser's clock at the answer). */
-  readonly readAt = signal<string | null>(null);
 
   readonly off = computed(() => offReason(this.status()));
   readonly effective = computed(() => effectiveState(this.status(), this.failure() !== null));
@@ -45,7 +43,6 @@ export class MarketStatusStore {
           this.status.set(r.data);
           this.failure.set(null);
           this.forbidden.set(false);
-          this.readAt.set(new Date().toISOString());
         } else {
           this.failure.set(r?.message || 'The engine refused the status read.');
         }

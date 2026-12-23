@@ -10,7 +10,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
@@ -41,7 +40,6 @@ import {
   divergencePerFill,
   eiStatus,
   keepOnQuietFailure,
-  matchesVenue,
   meterPct,
   unitNumber,
   unitWord,
@@ -53,7 +51,12 @@ import {
 import { ExecutionActivityService } from '../../services/execution-activity.service';
 import { ExecutionApiService } from '../../services/execution-api.service';
 import { ExecutionPrefsService } from '../../services/execution-prefs.service';
-import { DIVERGENCE_CLASSES, type ExecutionDivergence } from '../../types/execution.types';
+import {
+  DIVERGENCE_CLASSES,
+  type ExecutionDivergence,
+  type ExecutionDivergenceTotals,
+  type PagedWithTotals,
+} from '../../types/execution.types';
 
 const localInput = (iso: string | null): string => {
   if (!iso) return '';
@@ -83,7 +86,8 @@ interface DivergenceRow {
  * per fill (in the area's unit) over the window, the class, material / persistent, the excess against THAT row's bar
  * (a mini bullet; "not recorded" when the row predates the bars), the evidence counts and the route to research
  * (`routeState` → linked / hidden from you / none). `latestOnly` keeps the newest per strategy / symbol / venue. The
- * engine has no venue filter here: the Paper | Live | Both control narrows the rows on this page only (said so). URL:
+ * Paper | Live | Both control is the engine's `venue` filter, and the class chips and the summary line are the engine's
+ * `totals` over every row the filters select (UX gaps 2026-12-23) — never a count over the page shown. URL:
  * `?strategyId&symbol&class&latestOnly&venue&asOf&page`.
  */
 @Component({
@@ -138,7 +142,7 @@ interface DivergenceRow {
     >
       <ng-container rkToolbar>
         <ei-venue-control
-          label="Venue (on this page)"
+          label="Venue"
           [value]="venue"
           testId="ei-dv-venue"
           (changed)="setVenue($event)"
@@ -167,7 +171,7 @@ interface DivergenceRow {
         </form>
         <ei-segmented
           label="Class"
-          [options]="classOptions"
+          [options]="classOptions()"
           [value]="classification"
           testId="ei-dv-class"
           (changed)="setClass($event)"
@@ -176,10 +180,10 @@ interface DivergenceRow {
           <p class="problem" role="alert">{{ problem() }}</p>
         }
         <ei-as-of [asOf]="appliedAsOf()" (back)="backToNow()" />
-        @if (venue !== 'both' && state().data) {
-          <p class="hint">
-            Showing {{ rows().length }} of the {{ allRows().length }} rows on this page ({{ venue }} only; the engine has
-            no venue filter here).
+        @if (totals(); as t) {
+          <p class="hint" data-testid="ei-dv-totals">
+            {{ num(t.total) }} {{ t.total === 1 ? 'analysis' : 'analyses' }} match · {{ num(t.material) }} material ·
+            {{ num(t.persistent) }} persistent (counted by the engine over every page)
           </p>
         }
       </div>
@@ -278,8 +282,6 @@ interface DivergenceRow {
           <span>Page {{ page() }} of {{ pages() }} · {{ num(total()) }} analyses</span>
           <button type="button" class="btn btn-sm" [disabled]="page() >= pages()" (click)="go(page() + 1)">Next</button>
         </div>
-      } @else if (state().data && allRows().length) {
-        <p class="hint st-pad">No {{ venue }} row on this page.</p>
       }
     </rk-section>
   `,
@@ -298,10 +300,16 @@ export class EiDivergencesPageComponent implements OnInit {
   readonly num = num;
   readonly unitNumber = unitNumber;
   readonly size = 50;
-  readonly classOptions = [
-    { value: '', label: 'Any' },
-    ...DIVERGENCE_CLASSES.map((c) => ({ value: c, label: CLASS_LABEL[c] ?? c })),
-  ];
+  /** The class chips, each with the engine's count over every other filter (`totals.byClassification`). */
+  readonly classOptions = computed(() => {
+    const by = this.totals()?.byClassification ?? null;
+    const n = (c: string) => (by && typeof by[c] === 'number' ? ` · ${num(by[c])}` : '');
+    const any = by ? ` · ${num(Object.values(by).reduce((a, b) => a + b, 0))}` : '';
+    return [
+      { value: '', label: 'Any' + any },
+      ...DIVERGENCE_CLASSES.map((c) => ({ value: c, label: (CLASS_LABEL[c] ?? c) + n(c) })),
+    ];
+  });
   strategy = '';
   symbol = '';
   classification = '';
@@ -313,15 +321,15 @@ export class EiDivergencesPageComponent implements OnInit {
   readonly problem = signal<string | null>(null);
   readonly loading = signal(false);
   readonly stale = signal<string | null>(null);
-  readonly venueSig = signal<EiVenue>('both');
-  readonly state = signal<PanelState<PagedData<ExecutionDivergence>>>(LOADING);
+  readonly state = signal<PanelState<PagedWithTotals<ExecutionDivergence, ExecutionDivergenceTotals>>>(LOADING);
+  readonly totals = computed(() => this.state().data?.totals ?? null);
   readonly st = computed(() => {
     const s = this.state();
     return s.status === 'loading' && !s.data ? null : eiStatus(s);
   });
   readonly unitName = computed(() => unitWord(this.prefs.units()));
 
-  readonly allRows = computed<DivergenceRow[]>(() => {
+  readonly rows = computed<DivergenceRow[]>(() => {
     const u = this.prefs.units();
     return (this.state().data?.data ?? []).map((d) => {
       const bar = evidenceOf(d).thresholds?.excess ?? null;
@@ -337,8 +345,7 @@ export class EiDivergencesPageComponent implements OnInit {
       };
     });
   });
-  readonly rows = computed(() => this.allRows().filter((r) => matchesVenue(r.d.isPaperAccount, this.venueSig())));
-  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.allRows().length);
+  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
   readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / this.size)));
 
   /** The route as the engine states it (`routeState`), else the older engine's inference (`routeAbsence`). */
@@ -370,7 +377,6 @@ export class EiDivergencesPageComponent implements OnInit {
     this.classification = (DIVERGENCE_CLASSES as readonly string[]).includes(cls) ? cls : '';
     this.latestOnly = q?.get('latestOnly') !== 'false';
     this.venue = venueOf(q?.get('venue'));
-    this.venueSig.set(this.venue);
     this.asOf = localInput(q?.get('asOf') ?? null);
     const p = positiveId(q?.get('page') ?? '');
     if (p) this.page.set(p);
@@ -385,8 +391,7 @@ export class EiDivergencesPageComponent implements OnInit {
 
   setVenue(v: EiVenue): void {
     this.venue = v;
-    this.venueSig.set(v);
-    this.writeUrl(positiveId(this.strategy.trim()), this.appliedAsOf());
+    this.apply();
   }
 
   setClass(c: string): void {
@@ -422,7 +427,7 @@ export class EiDivergencesPageComponent implements OnInit {
     this.loading.set(true);
     const prev = this.state();
     if (!quiet || prev.status !== 'ready') this.state.set(LOADING);
-    const settle = (next: PanelState<PagedData<ExecutionDivergence>>) => {
+    const settle = (next: PanelState<PagedWithTotals<ExecutionDivergence, ExecutionDivergenceTotals>>) => {
       this.loading.set(false);
       const k = keepOnQuietFailure(prev, next, quiet);
       this.state.set(k.state);
@@ -434,6 +439,7 @@ export class EiDivergencesPageComponent implements OnInit {
         symbol: this.symbol.trim() || null,
         classification: this.classification || null,
         latestOnly: this.latestOnly ? true : null,
+        venue: this.venue === 'both' ? null : this.venue,
         asOf,
         currentPage: this.page(),
         itemCountPerPage: this.size,

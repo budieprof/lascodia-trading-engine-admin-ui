@@ -28,6 +28,7 @@ import {
   warnBeforeUnload,
 } from '@features/scripting/shared/unsaved-changes';
 import { errorText } from '@features/iam/iam.logic';
+import { linkedRevisionOf, linkedRevisionPresent } from '../../model/revision-link';
 import type { ResponseData } from '@core/api/api.types';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
@@ -484,6 +485,19 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   readonly id = signal(0);
   readonly study = signal<ResearchStudyDetail | null>(null);
+
+  /** `?revision=` (SMX UX gaps 2026-12-23): the frozen revision another area linked to, marked in the History tab. */
+  readonly linkedRevisionId = signal<number | null>(null);
+  private linkedRevisionScrolled = false;
+  /** Brings the linked revision's row into view once, when the History tab shows it. */
+  private readonly scrollToLinkedRevision = effect(() => {
+    const id = this.linkedRevisionId();
+    if (this.tab() !== 'history' || !linkedRevisionPresent(this.study()?.revisions, id) || this.linkedRevisionScrolled) return;
+    this.linkedRevisionScrolled = true;
+    setTimeout(() =>
+      this.host.nativeElement.querySelector<HTMLElement>(`[data-revision-id="${id}"]`)?.scrollIntoView({ block: 'center' }),
+    );
+  });
   readonly caps = signal<StudioCapabilities | null>(null);
   readonly loadError = signal<string | null>(null);
 
@@ -1086,6 +1100,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.loadStudy(true);
     this.loadRuns(false, positiveIdOrNull(q.get('run')), positiveIdOrNull(q.get('trial')));
     if (this.tab() === 'final') this.onTab('final');
+    this.followRevisionLink(q.get('revision'));
     // The header names the furthest release, so the list is read once on open (its polling still runs only while a
     // release is Building). `?release=` selects one.
     this.pendingReleaseId = positiveIdOrNull(q.get('release'));
@@ -1127,6 +1142,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       this.queryPatch = Object.fromEntries(rest);
     const tab = m.get('tab') as Tab | null;
     if (tab && TABS.some((t) => t.value === tab) && tab !== this.tab()) this.onTab(tab);
+    this.followRevisionLink(m.get('revision'));
     const run = positiveIdOrNull(m.get('run'));
     const trial = positiveIdOrNull(m.get('trial'));
     if (run && run !== this.selectedRun()?.id) this.selectRun(run, trial);
@@ -1173,6 +1189,15 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       .then((done) => {
         if (done && this.queryPatch === patch) this.queryPatch = {};
       });
+  }
+
+  /** `?revision=`: open History with that revision marked (an invalid value is ignored). */
+  private followRevisionLink(v: string | null): void {
+    const id = linkedRevisionOf(v);
+    if (id === null || id === this.linkedRevisionId()) return;
+    this.linkedRevisionId.set(id);
+    this.linkedRevisionScrolled = false;
+    if (this.tab() !== 'history') this.onTab('history');
   }
 
   onTab(t: Tab, focus = false): void {

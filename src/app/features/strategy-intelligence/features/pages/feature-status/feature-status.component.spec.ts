@@ -39,6 +39,9 @@ describe('FeatureStatusPageComponent (SX-3 status, coverage gaps, rebuild)', () 
     expect(s.q('fc-kpi-coverage')!.textContent).toContain('162 of 164');
     expect(s.q('fc-counts')!.textContent).toContain('reported, never merged');
     expect(s.q('fc-queued-link')!.getAttribute('href')).toBe('/evaluations?status=Queued');
+    // the backlog age is the engine's (5400 s to its atUtc), never computed from the console clock
+    expect(s.q('fc-backlog-age')!.textContent).toContain('1 h 30 min');
+    expect(s.q('fc-backlog-age')!.textContent).toContain('21 Dec 2026');
     expect(s.q('fc-limits')!.textContent).toContain('search trials unknown');
     // Shown, never silently missing: disabled with the key that would allow it.
     expect((s.q('fc-rebuild') as HTMLButtonElement).disabled).toBe(true);

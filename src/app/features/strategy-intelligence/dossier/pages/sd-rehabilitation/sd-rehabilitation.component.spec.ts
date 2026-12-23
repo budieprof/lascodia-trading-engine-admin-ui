@@ -28,6 +28,19 @@ describe('SdRehabilitationPageComponent (FR-X17)', () => {
     expect(s.q('sd-rh-new-draft')!.querySelector('a')!.getAttribute('href')).toBe('/strategies/77');
     expect(s.q('sd-rh-changes')!.textContent).toContain('Scope');
     expect(s.el.querySelectorAll('[data-testid^="sd-elig-"]').length).toBe(4);
+    // UX gaps 2026-12-23: the engine names both strategies; no "strategy #id" fallback.
+    expect(s.q('sd-rh-new-draft')!.textContent).toContain('EURUSD H1 compression · London (EURUSD)');
+    expect(s.q('sd-rh-new-draft')!.textContent).toContain('EURUSD H1 compression (EURUSD)');
+    expect(s.q('sd-rh-new-draft')!.textContent).not.toContain('strategy #');
+  });
+
+  it('UX gaps 2026-12-23: a strategy the engine no longer finds reads "#id (not found)"', async () => {
+    s = setupPi(SdRehabilitationPageComponent, { permissions: ['smx.read'], params: { id: '71' } });
+    s.http
+      .expectOne(`${SD_URL}/rehabilitations/71`)
+      .flush(ok(sdRehabilitation({ retiredStrategyName: null, retiredStrategySymbol: null, retiredStrategyNameState: 'notFound' })));
+    await s.render();
+    expect(s.q('sd-rh-new-draft')!.textContent).toContain('#42 (not found)');
   });
 
   it('a refusal keeps its failed check and created nothing', async () => {

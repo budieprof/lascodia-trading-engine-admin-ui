@@ -5,6 +5,7 @@
  */
 import type {
   StrategyAdmission,
+  StrategyDiscoveryLink,
   StrategyDossier,
   StrategyIntelligenceStatus,
   StrategyRehabilitation,
@@ -81,6 +82,31 @@ export function sdAdmission(p: Partial<StrategyAdmission> = {}): StrategyAdmissi
     evidenceGaps: [
       'funding: no account member history at the admission time — current bindings shown instead',
     ],
+    // UX gaps 2026-12-23 (engine 52637aa35).
+    strategyName: 'EURUSD H1 compression',
+    strategySymbol: 'EURUSD',
+    strategyNameState: 'named',
+    evidenceTrades: 240,
+    evidenceTradesReason: null,
+    lineageTrialCountReason: null,
+    researchHandoffId: 9,
+    researchQuestionId: 41,
+    discovery: null,
+    ...p,
+  };
+}
+
+/** The SX-1 record behind strategy #42 (dossier and admission detail). */
+export function sdDiscovery(p: Partial<StrategyDiscoveryLink> = {}): StrategyDiscoveryLink {
+  return {
+    outcomeId: 611,
+    investigationId: 802,
+    questionId: 41,
+    handoffId: 9,
+    queue: 'Explore',
+    outcomeKind: 'Supported',
+    admissionId: 905,
+    admissionDecision: 'Admitted',
     ...p,
   };
 }
@@ -95,6 +121,14 @@ export function sdBackfilledAdmission(): StrategyAdmission {
     hypothesisSource: 'not stated',
     envelopeBasis: 'None',
     envelope: { basis: 'None', source: 'no usable evidence' },
+    evidenceTrades: null,
+    evidenceTradesReason:
+      'unknown: no evidence trial with a per-trade R distribution was found when the record was built — the envelope’s 0 is not a count',
+    lineageTrialCount: null,
+    lineageTrialCountReason:
+      'unknown: the strategy’s lineage could not be read when the record was built — the inherited trial count is unknown, not zero',
+    researchHandoffId: null,
+    researchQuestionId: null,
   });
 }
 
@@ -134,7 +168,8 @@ export function sdRetirement(p: Partial<StrategyRetirement> = {}): StrategyRetir
         id: 'sample',
         question: 'Enough independent observations?',
         outcome: 'passed',
-        numbers: { trades: 80, minimum: 60 },
+        numbers: { trades: 80, minimum: 60, independentDays: 14 },
+        units: { trades: 'trades', minimum: 'trades', independentDays: 'days' },
         detail: '',
       },
       {
@@ -148,7 +183,8 @@ export function sdRetirement(p: Partial<StrategyRetirement> = {}): StrategyRetir
         id: 'execution',
         question: 'Did execution move?',
         outcome: 'passed',
-        numbers: { excessRatio: null },
+        numbers: { excessRatio: null, divergenceId: 640 },
+        units: { excessRatio: 'ratio', divergenceId: 'id' },
         detail: 'SX-5: no material divergence',
       },
       {
@@ -190,6 +226,9 @@ export function sdRetirement(p: Partial<StrategyRetirement> = {}): StrategyRetir
     ],
     affected: { accounts: [7], openPositions: 0 },
     dataLimits: ['MT5 reports no market depth'],
+    strategyName: 'EURUSD H1 compression',
+    strategySymbol: 'EURUSD',
+    strategyNameState: 'named',
     ...p,
   };
 }
@@ -265,6 +304,12 @@ export function sdRehabilitation(p: Partial<StrategyRehabilitation> = {}): Strat
     ],
     inheritedHistory: { trials: 40 },
     candidateConfig: { sessionFilterJson: '{"sessions":["London"]}' },
+    retiredStrategyName: 'EURUSD H1 compression',
+    retiredStrategySymbol: 'EURUSD',
+    retiredStrategyNameState: 'named',
+    candidateStrategyName: 'EURUSD H1 compression · London',
+    candidateStrategySymbol: 'EURUSD',
+    candidateStrategyNameState: 'named',
     ...p,
   };
 }
@@ -277,6 +322,9 @@ export function sdRefusedRehabilitation(): StrategyRehabilitation {
       'An identical configuration is a reactivation: the premise must change what trades.',
     candidateStrategyId: null,
     candidateAdmissionRecordId: null,
+    candidateStrategyName: null,
+    candidateStrategySymbol: null,
+    candidateStrategyNameState: null,
     eligibility: [
       {
         id: 'diagnosed',
@@ -313,22 +361,35 @@ export function sdDossier(p: Partial<StrategyDossier> = {}): StrategyDossier {
         kind: 'admission',
         id: 301,
         title: 'Admitted v2 (Research)',
+        strategyId: 42,
+        strategyName: 'EURUSD H1 compression',
+        strategySymbol: 'EURUSD',
+        strategyNameState: 'named',
       },
-      { atUtc: T0, kind: 'trigger', id: 501, title: 'EdgeDecay' },
+      { atUtc: T0, kind: 'trigger', id: 501, title: 'EdgeDecay', strategyId: 42, strategyName: 'EURUSD H1 compression', strategySymbol: 'EURUSD', strategyNameState: 'named' },
       {
         atUtc: T1,
         kind: 'diagnosis',
         id: 501,
         title: 'MechanismFailed → FollowRetirementRules: the mechanism failed twice',
+        strategyId: 42,
+        strategyName: 'EURUSD H1 compression',
+        strategySymbol: 'EURUSD',
+        strategyNameState: 'named',
       },
       {
         atUtc: T1,
         kind: 'rehabilitation',
         id: 71,
         title: 'CandidateCreated: London only → candidate #77',
+        strategyId: 77,
+        strategyName: 'EURUSD H1 compression · London',
+        strategySymbol: 'EURUSD',
+        strategyNameState: 'named',
       },
     ],
     asOf: null,
+    discovery: sdDiscovery(),
     ...p,
   };
 }

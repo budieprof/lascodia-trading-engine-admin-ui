@@ -51,8 +51,10 @@ import {
   canProposeFrom,
   claimCounts,
   countText,
+  discoveryLinks,
   eligibilityOf,
   envelopeOf,
+  evidenceTradesOf,
   excerpt,
   idsOf,
   isAwaiting,
@@ -64,6 +66,7 @@ import {
   responseText,
   reviewState,
   situationState,
+  strategyLabel,
   stringsOf,
   timelineRoute,
   triggerText,
@@ -283,7 +286,7 @@ import type {
                 <a [routerLink]="[area, 'rehabilitations', of.id]">rehabilitation #{{ of.id }}</a>
                 (<rk-chip [state]="rehab(of.state)" size="sm" />, eligibility {{ passed(of) }}) of retired
                 <a [routerLink]="[area, 'strategies', of.retiredStrategyId]" [queryParams]="asOfQuery()"
-                  >strategy #{{ of.retiredStrategyId }}</a
+                  >{{ retiredOf(of) }}</a
                 >, answering
                 <a [routerLink]="[area, 'retirements', of.retirementRecordId]" [queryParams]="asOfQuery()"
                   >review #{{ of.retirementRecordId }}</a
@@ -601,7 +604,7 @@ import type {
                       <td>
                         @if (x.candidateStrategyId) {
                           <a [routerLink]="['/strategies', x.candidateStrategyId]"
-                            >New paused draft #{{ x.candidateStrategyId }}</a
+                            >New paused draft: {{ candidateOf(x) }}</a
                           >
                           <a class="sd-sub" [routerLink]="[area, 'strategies', x.candidateStrategyId]" [queryParams]="asOfQuery()"
                             >its dossier</a
@@ -738,6 +741,15 @@ export class SdDossierPageComponent implements OnInit {
     return `${parts.join(' · ')}. Read only: nothing here changes the strategy’s lifecycle.`;
   });
 
+  /** The candidate (new paused draft) of a rehabilitation, as the engine names it. */
+  candidateOf(x: StrategyRehabilitation): string {
+    return strategyLabel(x.candidateStrategyId, x.candidateStrategyName, x.candidateStrategySymbol, x.candidateStrategyNameState);
+  }
+  /** The retired strategy of a rehabilitation, as the engine names it. */
+  retiredOf(x: StrategyRehabilitation): string {
+    return strategyLabel(x.retiredStrategyId, x.retiredStrategyName, x.retiredStrategySymbol, x.retiredStrategyNameState);
+  }
+
   readonly trail = computed<RkCrumb[]>(() => {
     const d = this.state().data;
     if (!d) return [];
@@ -746,7 +758,7 @@ export class SdDossierPageComponent implements OnInit {
       out.push(
         {
           kind: 'Rehabilitation of',
-          label: `strategy #${d.rehabilitationOf.retiredStrategyId}`,
+          label: this.retiredOf(d.rehabilitationOf),
           route: [DOSSIER_AREA, 'strategies', d.rehabilitationOf.retiredStrategyId],
         },
         {
@@ -847,6 +859,19 @@ export class SdDossierPageComponent implements OnInit {
               ? `Retirement review #${t.id}`
               : `Rehabilitation #${t.id}`
           : undefined,
+        // UX gaps 2026-12-23: an entry about ANOTHER strategy (a rehabilitation's candidate, the retired strategy of
+        // rehabilitation-of) names it as the engine does, with a link; the dossier's own strategy needs no repeat.
+        links:
+          t.strategyId && t.strategyId !== d.strategyId
+            ? [
+                {
+                  text: strategyLabel(t.strategyId, t.strategyName, t.strategySymbol, t.strategyNameState),
+                  route: [DOSSIER_AREA, 'strategies', t.strategyId],
+                  queryParams: this.asOfQuery(),
+                  testId: `sd-d-tl-strategy-${t.kind}-${t.id}`,
+                },
+              ]
+            : undefined,
         testId: `sd-d-tl-${t.kind}-${t.id}`,
       } satisfies RkTimelineItem;
     });
@@ -907,7 +932,11 @@ export class SdDossierPageComponent implements OnInit {
       },
     ];
     for (const s of stops) out.push({ kind: 'RI-10 stop', label: `#${s}`, route: [RI_STOP, s] });
-    out.push({ kind: 'SX-1 discovery admission', label: 'not linked — the dossier carries no discovery id' });
+    const discovery = discoveryLinks(d.discovery);
+    for (const l of discovery)
+      out.push({ kind: l.kind, label: l.label, route: l.route, query: l.queryParams, testId: 'sd-d-discovery-' + l.kind.toLowerCase().replace(/\s+/g, '-') });
+    if (!discovery.length)
+      out.push({ kind: 'SX-1 discovery', label: 'none — the strategy did not come from the discovery queues', testId: 'sd-d-discovery-none' });
     return out;
   });
 
@@ -968,7 +997,8 @@ export class SdDossierPageComponent implements OnInit {
   evidenceOf(a: StrategyAdmission): string {
     const e = envelopeOf(a);
     if (!e) return 'no envelope recorded';
-    return countText(e.evidenceTrades, 'evidence trades', 'the envelope does not record how many trades it rests on');
+    const t = evidenceTradesOf(a);
+    return countText(t.value, 'evidence trades', t.reason);
   }
   gapsOf(a: StrategyAdmission): string {
     return num(stringsOf(a.evidenceGaps).length);

@@ -3,9 +3,9 @@ import { DestroyRef } from '@angular/core';
 import { MI_POLL_MS } from '../model/market-logic';
 
 /**
- * SX-2 has NO realtime event (engine gap G1: no `smxMarketActivity`, no SX-2 history kind) — nothing to add to
- * `REALTIME_EVENTS`. The comparison list and detail poll every 10 s ONLY while a comparison is Queued or Running, and
- * only while the tab is visible; every other page reads on open and on Refresh.
+ * Pages are kept current by `smxMarketActivity` (gap G1, `market-activity.service.ts`). This poll is the comparison
+ * list's and detail's fallback while one is Queued or Running: every 10 s, only while the tab is visible — a missed push
+ * then only delays the change.
  */
 export class VisiblePoll {
   private timer: ReturnType<typeof setInterval> | null = null;

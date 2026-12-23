@@ -41,9 +41,8 @@ test('status: switches, coverage gaps with their missing keys, counts linked to 
     .poll(() => fcSent(engine, 'GET', '/entries/list').at(-1)?.query.get('timing'))
     .toBe('Diagnostic');
   await expect(page.getByTestId('fc-ent-row-44')).toContainText('Diagnostic');
-  // the list's 0 is also what the engine sends for a feature never scanned: never shown as "0 equivalents". Here the
-  // status says a scan ran when entry 44 was recorded (lastScanAtUtc = knownAtUtc), so the redesign reads "none"
-  await expect(page.getByTestId('fc-ent-eq-44')).toContainText('none');
+  // the engine's equivalentsState decides (UX gaps 2026-12-23): entry 44 was never scanned — "not scanned", never "0"
+  await expect(page.getByTestId('fc-ent-eq-44')).toContainText('not scanned');
   await expect(page.getByTestId('fc-ent-eq-44')).not.toHaveText('0');
 });
 
@@ -128,6 +127,10 @@ test('evaluations: forecast only is its own outcome with every window; a refusal
   await open(page, '/evaluations');
   await expect(page.getByTestId('fc-evs-row-81')).toContainText('Forecast only');
   await expect(page.getByTestId('fc-evs-row-82')).toContainText('DIAGNOSTIC');
+  // the status chips are the engine's totals over the filter, and the revision link opens that revision in Studio
+  await expect(page.getByTestId('fc-evs-tally-Completed')).toContainText('1');
+  await expect(page.getByTestId('fc-evs-tally-Refused')).toContainText('1');
+  await expect(page.getByTestId('fc-evs-revision-81')).toHaveAttribute('href', '/research-studio/7?tab=history&revision=3');
   await page.getByTestId('fc-evs-link-81').click();
   await expect(page.getByTestId('fc-ev-verdict')).toContainText('Forecast only');
   await expect(page.getByTestId('fc-ev-claim')).toContainText('unresolved');

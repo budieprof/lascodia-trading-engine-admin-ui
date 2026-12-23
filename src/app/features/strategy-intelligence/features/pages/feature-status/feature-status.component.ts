@@ -24,6 +24,7 @@ import { writeFailure } from '@features/research-studio/model/panel-state';
 
 import {
   REBUILD_WORD,
+  backlogAgeText,
   coverageOf,
   coverageTotalsOf,
   entriesOf,
@@ -440,6 +441,14 @@ import { FeatureStatusStore } from '../../services/feature-status.store';
                     >{{ s.evaluationsQueued }}</a
                   >
                 </dd>
+                <dt>Oldest waiting</dt>
+                <dd data-testid="fc-backlog-age">
+                  @if (backlog(); as b) {
+                    {{ b.age }} <span class="muted">(requested {{ b.since }}; engine time {{ b.at }})</span>
+                  } @else {
+                    <span class="muted">nothing waiting</span>
+                  }
+                </dd>
               </dl>
             </div>
           </div>
@@ -567,9 +576,19 @@ export class FeatureStatusPageComponent implements OnInit {
         label: 'Evaluations queued',
         value: num(s.evaluationsQueued),
         unit: 'evaluations',
-        caption: 'queued or running',
+        caption: backlogAgeText(s.evaluationsBacklogAgeSeconds)
+          ? `queued or running · oldest waiting ${backlogAgeText(s.evaluationsBacklogAgeSeconds)}`
+          : 'queued or running',
       },
     ];
+  });
+
+  /** The evaluation backlog's age as the ENGINE measured it (to its `atUtc`); null = nothing waiting or not sent. */
+  readonly backlog = computed(() => {
+    const s = this.s();
+    const age = backlogAgeText(s?.evaluationsBacklogAgeSeconds);
+    if (!s || !age || !s.evaluationsOldestQueuedAtUtc) return null;
+    return { age, since: utcStamp(s.evaluationsOldestQueuedAtUtc), at: s.atUtc ? utcStamp(s.atUtc) : 'not sent' };
   });
 
   readonly switchFacts = computed<RkFact[]>(() => {

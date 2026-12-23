@@ -44,6 +44,10 @@ test('list → one investigation: cause, evidence, actions within authority, bud
   await expect(page).toHaveURL(/[?&]cause=ExecutionCostOnly/);
   await expect(page.getByTestId('ci-l-pager')).toBeVisible();
   await expect(page.getByTestId('ci-l-kpis')).toBeVisible();
+  // UX gaps 2026-12-23: the figures are the engine's totals (the cause chips counted before the cause filter), and the
+  // strategy is named.
+  await expect(page.getByTestId('ci-l-kpi-applied')).toContainText('1 of 1');
+  await expect(page.getByTestId('ci-l-strategy-71')).toHaveText('EURUSD H1 compression');
   const link = page.getByTestId('ci-l-link-71');
   await expect(link).toHaveAccessibleName('#71');
   await link.click();
@@ -56,7 +60,12 @@ test('list → one investigation: cause, evidence, actions within authority, bud
   await expect(page.getByTestId('ci-d-budget-selected')).toContainText('cost-assumption-update');
   await expect(page.getByTestId('ci-d-justified')).toContainText(/change justified/i);
   await expect(page.getByTestId('ci-d-verdict')).toContainText(/agrees/i);
-  await expect(page.getByTestId('ci-d-check-execution-material')).toContainText('Fills 34');
+  await expect(page.getByTestId('ci-d-check-execution-material')).toContainText('Fills 34 fills');
+  await expect(page.getByTestId('ci-d-check-execution-material')).toContainText('Excess 66.7 %');
+  await expect(page.getByTestId('ci-d-asked-from')).toHaveAttribute(
+    'href',
+    '/research-studio/intelligence/investigations/640',
+  );
   await expect(page.getByTestId('ci-d-check-execution-material')).not.toContainText('34.000');
   await expect(page.getByTestId('ci-tl-withheld')).toContainText(
     'hidden from you or does not exist',
@@ -259,4 +268,19 @@ test('every SX-6 view at 200% zoom: no horizontal scroll; tabs and area filters 
   await expect(area).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('ci-tl-entries').locator('[data-ref]')).toHaveCount(1);
   await context.close();
+});
+
+test('back-links: the list filters by the RI investigation or PI comparison a record is tied to', async ({ page }) => {
+  const engine = await mockInvestigationEngine(page);
+  await open(page, '?researchInvestigationId=640');
+  await expect(page.getByTestId('ci-l-row-71')).toBeVisible();
+  await expect(page.getByTestId('ci-l-row-72')).toHaveCount(0);
+  await expect
+    .poll(() => ciSent(engine, 'GET', '/investigations/list').at(-1)?.query.get('researchInvestigationId'))
+    .toBe('640');
+  await open(page, '?portfolioComparisonId=9');
+  await expect(page.getByTestId('ci-l-row-71')).toBeVisible();
+  await expect
+    .poll(() => ciSent(engine, 'GET', '/investigations/list').at(-1)?.query.get('portfolioComparisonId'))
+    .toBe('9');
 });

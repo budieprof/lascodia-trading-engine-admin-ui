@@ -14,6 +14,7 @@ import { MiRegimeChipComponent } from '../../components/mi-regime-chip/mi-regime
 import {
   MARKET_AREA,
   MI_ENABLED_KEY,
+  newIdempotencyKey,
   queueBody,
   queueFailure,
   regimeLabel,
@@ -43,9 +44,10 @@ const blankForm = (): QueueForm => ({
 /**
  * Queue a comparison (`/comparisons/new`, route rule smx.manage → `POST regime-comparisons`): a frozen regime-aware
  * policy against the same policy blind to the label. The status is read FIRST: with the organisation's switch off the
- * form is read-only behind the disabled state (the engine would answer `-403` — "switched off", NOT forbidden). The
- * client mirrors `QueueRegimeComparisonCommandValidator`; the engine stays the authority (`-11` shown in its words).
- * No idempotency key exists (gap G4): the confirm is disabled while the request is in flight.
+ * form is read-only behind the disabled state (the engine would answer HTTP 503 `-503` — "switched off", gap G5; a
+ * refusal is HTTP 403 `-403`). The client mirrors `QueueRegimeComparisonCommandValidator`; the engine stays the authority
+ * (`-11` shown in its words). Every submit carries an idempotency key (gap G4): one per form open, renewed only when the
+ * request body changes, so a retried confirm answers the comparison it first queued instead of queueing a second.
  */
 @Component({
   selector: 'app-mi-queue',
@@ -273,12 +275,20 @@ export class MiQueuePageComponent implements OnInit {
     a.regimes = a.regimes.includes(g) ? a.regimes.filter((x) => x !== g) : [...a.regimes, g];
   }
 
+  /** Gap G4: the key of this form open, and the body it was last sent with. */
+  private idempotencyKey = newIdempotencyKey('mi-queue');
+  private sentBody: string | null = null;
+
   submit(): void {
     this.touched.set(true);
     if (this.hasProblems() || this.saving() || this.switchedOff()) return;
     this.saving.set(true);
     this.failure.set(null);
-    this.api.queueComparison(queueBody(this.f)).subscribe({
+    const body = queueBody(this.f);
+    const signature = JSON.stringify(body);
+    if (this.sentBody !== null && this.sentBody !== signature) this.idempotencyKey = newIdempotencyKey('mi-queue');
+    this.sentBody = signature;
+    this.api.queueComparison({ ...body, idempotencyKey: this.idempotencyKey }).subscribe({
       next: (r) => {
         this.saving.set(false);
         if (r?.status && typeof r.data === 'number') {
@@ -292,7 +302,10 @@ export class MiQueuePageComponent implements OnInit {
       },
       error: (e) => {
         this.saving.set(false);
-        this.failure.set(queueFailure(e));
+        const fl = queueFailure(e);
+        this.failure.set(fl);
+        // HTTP 503 -503: switched off since the status read — re-read it so the page leads with that.
+        if (fl.status === 'disabled') this.store?.load();
       },
     });
   }

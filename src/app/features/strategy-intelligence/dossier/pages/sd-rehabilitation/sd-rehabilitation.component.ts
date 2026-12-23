@@ -44,6 +44,7 @@ import {
   machineJson,
   premiseText,
   rehabState,
+  strategyLabel,
   stringsOf,
   withHidden,
 } from '../../model/dossier-logic';
@@ -160,11 +161,11 @@ interface Step {
             <span>
               @if (x.candidateStrategyId) {
                 A NEW paused draft —
-                <a [routerLink]="['/strategies', x.candidateStrategyId]">strategy #{{ x.candidateStrategyId }}</a>
-                — was created; the full gate stack decides. The retired strategy #{{ x.retiredStrategyId }}
+                <a [routerLink]="['/strategies', x.candidateStrategyId]">{{ candidateOf(x) }}</a>
+                — was created; the full gate stack decides. The retired strategy {{ retiredOf(x) }}
                 was not changed and is never reactivated.
               } @else {
-                No candidate was created. The retired strategy #{{ x.retiredStrategyId }} was not
+                No candidate was created. The retired strategy {{ retiredOf(x) }} was not
                 changed and is never reactivated.
               }
             </span>
@@ -299,23 +300,31 @@ export class SdRehabilitationPageComponent implements OnInit {
     return c.length ? `${c.filter((e) => e.passed).length} of ${c.length}` : null;
   });
 
+  /** The engine's names (UX gaps 2026-12-23); "#id (not found)" only when the engine says so. */
+  retiredOf(x: StrategyRehabilitation): string {
+    return strategyLabel(x.retiredStrategyId, x.retiredStrategyName, x.retiredStrategySymbol, x.retiredStrategyNameState);
+  }
+  candidateOf(x: StrategyRehabilitation): string {
+    return strategyLabel(x.candidateStrategyId, x.candidateStrategyName, x.candidateStrategySymbol, x.candidateStrategyNameState);
+  }
+
   readonly eyebrow = computed(() => {
     const x = this.state().data;
     if (!x) return null;
     const ch = this.changes().map(premiseText).join(', ');
-    return `Rehabilitation #${x.id}${ch ? ' · ' + ch : ''} · of strategy #${x.retiredStrategyId}`;
+    return `Rehabilitation #${x.id}${ch ? ' · ' + ch : ''} · of ${this.retiredOf(x)}`;
   });
 
   readonly trail = computed<RkCrumb[]>(() => {
     const x = this.state().data;
     if (!x) return [];
     const out: RkCrumb[] = [
-      { kind: 'Retired strategy', label: `#${x.retiredStrategyId}`, route: [DOSSIER_AREA, 'strategies', x.retiredStrategyId] },
+      { kind: 'Retired strategy', label: this.retiredOf(x), route: [DOSSIER_AREA, 'strategies', x.retiredStrategyId] },
       { kind: 'Review', label: `#${x.retirementRecordId}`, route: [DOSSIER_AREA, 'retirements', x.retirementRecordId] },
       { kind: 'Rehabilitation', label: `#${x.id}` },
     ];
     if (x.candidateStrategyId)
-      out.push({ kind: 'New draft', label: `#${x.candidateStrategyId}`, route: ['/strategies', x.candidateStrategyId] });
+      out.push({ kind: 'New draft', label: this.candidateOf(x), route: ['/strategies', x.candidateStrategyId] });
     return out;
   });
 
@@ -330,13 +339,13 @@ export class SdRehabilitationPageComponent implements OnInit {
       },
       {
         label: 'Retired strategy',
-        value: `#${x.retiredStrategyId}`,
+        value: this.retiredOf(x),
         route: [DOSSIER_AREA, 'strategies', x.retiredStrategyId],
         aside: 'unchanged',
       },
       {
         label: 'New paused draft',
-        value: x.candidateStrategyId ? `Strategy #${x.candidateStrategyId}` : null,
+        value: x.candidateStrategyId ? this.candidateOf(x) : null,
         route: x.candidateStrategyId ? ['/strategies', x.candidateStrategyId] : undefined,
         empty: 'none created',
       },
@@ -348,7 +357,7 @@ export class SdRehabilitationPageComponent implements OnInit {
       },
       {
         label: 'Lineage root',
-        value: `Strategy #${x.lineageRootStrategyId}`,
+        value: x.lineageRootStrategyId === x.retiredStrategyId ? this.retiredOf(x) : `#${x.lineageRootStrategyId}`,
         route: [DOSSIER_AREA, 'strategies', x.lineageRootStrategyId],
       },
       {
@@ -411,12 +420,12 @@ export class SdRehabilitationPageComponent implements OnInit {
     if (!x) return [];
     const out: SdRelated[] = [
       { kind: 'Retirement review', label: `#${x.retirementRecordId}`, route: [DOSSIER_AREA, 'retirements', x.retirementRecordId] },
-      { kind: 'Retired strategy', label: `#${x.retiredStrategyId} dossier`, route: [DOSSIER_AREA, 'strategies', x.retiredStrategyId] },
+      { kind: 'Retired strategy', label: `${this.retiredOf(x)} dossier`, route: [DOSSIER_AREA, 'strategies', x.retiredStrategyId] },
     ];
     if (x.candidateStrategyId)
       out.push(
-        { kind: 'New paused draft', label: `Strategy #${x.candidateStrategyId}`, route: ['/strategies', x.candidateStrategyId] },
-        { kind: 'Draft dossier', label: `#${x.candidateStrategyId}`, route: [DOSSIER_AREA, 'strategies', x.candidateStrategyId] },
+        { kind: 'New paused draft', label: this.candidateOf(x), route: ['/strategies', x.candidateStrategyId] },
+        { kind: 'Draft dossier', label: x.candidateStrategyName ?? `#${x.candidateStrategyId}`, route: [DOSSIER_AREA, 'strategies', x.candidateStrategyId] },
         {
           kind: 'SX-6 investigations',
           label: 'Of the new draft',
@@ -429,7 +438,7 @@ export class SdRehabilitationPageComponent implements OnInit {
     if (x.evidenceBacktestRunId)
       out.push({ kind: 'Evidence backtest', label: `Run #${x.evidenceBacktestRunId}`, route: ['/backtests', x.evidenceBacktestRunId] });
     out.push(
-      { kind: 'Lineage root', label: `Strategy #${x.lineageRootStrategyId}`, route: ['/strategies', x.lineageRootStrategyId] },
+      { kind: 'Lineage root', label: x.lineageRootStrategyId === x.retiredStrategyId ? this.retiredOf(x) : `#${x.lineageRootStrategyId}`, route: ['/strategies', x.lineageRootStrategyId] },
       {
         kind: 'Other rehabilitations',
         label: 'Answering the same review',

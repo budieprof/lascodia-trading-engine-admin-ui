@@ -52,6 +52,13 @@ test('dossier: admission versions, reviews with negative knowledge and RI-10 sto
   // unknown is unknown, never 0: the backfilled envelope records no evidence-trade count
   await expect(page.getByTestId('sd-adm-evidence-300')).toContainText('evidence trades unknown');
   await expect(page.getByTestId('sd-adm-evidence-301')).toContainText('240 evidence trades');
+  // UX gaps 2026-12-23: the engine's reason, its discovery link and the candidate's name on the timeline.
+  await expect(page.getByTestId('sd-adm-evidence-300')).toContainText('no evidence trial');
+  await expect(page.getByTestId('sd-d-discovery-discovery-admission')).toHaveAttribute(
+    'href',
+    '/strategy-intelligence/discovery/admissions/905',
+  );
+  await expect(page.getByTestId('sd-d-tl-strategy-rehabilitation-71')).toContainText('EURUSD H1 compression · London');
   await expect(page.getByTestId('sd-ret-negative-501')).toContainText('does not precede expansion');
   await expect(page.getByTestId('sd-ret-awaiting-502')).toBeVisible();
   await expect(page.getByTestId('sd-ret-stop-7')).toHaveAttribute(

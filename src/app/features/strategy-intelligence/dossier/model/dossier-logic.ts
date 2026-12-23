@@ -7,6 +7,7 @@ import {
   PREMISE_CHANGES,
   type ProposeRehabilitationRequest,
   type StrategyAdmission,
+  type StrategyDiscoveryLink,
   type StrategyRehabilitation,
   type StrategyRetirement,
 } from '../types/dossier.types';
@@ -146,7 +147,7 @@ export function checksOf(v: unknown): CheckRow[] {
           value: num(x) === null ? 'unknown' : String(x),
         }))
       : [],
-    figures: checkFigures(c['numbers']),
+    figures: checkFigures(c['numbers'], c['units']),
     detail: String(c['detail'] ?? ''),
   }));
 }
@@ -269,6 +270,22 @@ export function countText(
 ): string {
   if (typeof n === 'number' && Number.isFinite(n)) return `${n} ${what}`;
   return `${what} unknown — ${reason?.trim() || 'not recorded'}`;
+}
+
+/**
+ * The trades an admission's envelope rests on and, when unknown, the ENGINE's reason (`evidenceTrades` / `evidenceTradesReason`,
+ * UX gaps 2026-12-23). A payload from before the field falls back to the envelope's own count with no reason of the console's.
+ */
+export function evidenceTradesOf(a: StrategyAdmission): { value: number | null; reason: string | null } {
+  if (a.evidenceTrades !== undefined || a.evidenceTradesReason !== undefined)
+    return { value: a.evidenceTrades ?? null, reason: a.evidenceTrades == null ? (a.evidenceTradesReason ?? null) : null };
+  return { value: envelopeOf(a)?.evidenceTrades ?? null, reason: null };
+}
+
+/** The lineage's trial count and, when unknown, the engine's reason (`lineageTrialCountReason`). */
+export function lineageTrialsOf(a: StrategyAdmission): { value: number | null; reason: string | null } {
+  const v = a.lineageTrialCount ?? null;
+  return { value: v, reason: v === null ? (a.lineageTrialCountReason ?? null) : null };
 }
 
 /** A free-form stored object (affected, mandatory detail, gates, funding, evidence) as label → text rows. */
@@ -492,6 +509,41 @@ export function withHidden<T>(s: PanelState<T>, what: string): PanelState<T> {
 export const RI_QUESTION = '/research-studio/intelligence/questions';
 export const RI_INVESTIGATION = '/research-studio/intelligence/investigations';
 export const INVESTIGATIONS_AREA = '/strategy-intelligence/investigations';
+export const DISCOVERY_AREA = '/strategy-intelligence/discovery';
+export const RI_DEPLOYMENT = '/research-studio/intelligence/deployment';
+
+export interface DiscoveryLinkRow {
+  kind: string;
+  label: string;
+  route: (string | number)[];
+  queryParams?: Record<string, string | number>;
+}
+
+/**
+ * The SX-1 record of the research a strategy came from (engine `discovery`, UX gaps 2026-12-23) as links: the discovery admission,
+ * the outcome (the outcomes list filtered to its investigation), the RI investigation and question, and the handoff (RI-7's
+ * deployment page — the console has no page per handoff). Ids come from the engine, never parsed out of `sourceDetail`.
+ */
+export function discoveryLinks(d: StrategyDiscoveryLink | null | undefined): DiscoveryLinkRow[] {
+  if (!d) return [];
+  const out: DiscoveryLinkRow[] = [];
+  if (d.admissionId)
+    out.push({
+      kind: 'Discovery admission',
+      label: `#${d.admissionId}${d.admissionDecision ? ' · ' + words(d.admissionDecision) : ''} (${words(d.queue)} queue)`,
+      route: [DISCOVERY_AREA, 'admissions', d.admissionId],
+    });
+  out.push({
+    kind: 'Discovery outcome',
+    label: `#${d.outcomeId} · ${words(d.outcomeKind)}`,
+    route: [DISCOVERY_AREA, 'outcomes'],
+    queryParams: { investigationId: d.investigationId },
+  });
+  out.push({ kind: 'RI investigation', label: `#${d.investigationId}`, route: [RI_INVESTIGATION, d.investigationId] });
+  if (d.questionId) out.push({ kind: 'RI question', label: `#${d.questionId}`, route: [RI_QUESTION, d.questionId] });
+  if (d.handoffId) out.push({ kind: 'Research handoff', label: `#${d.handoffId}`, route: [RI_DEPLOYMENT] });
+  return out;
+}
 
 /** A situation as a kit state: within range ok · feed / execution warn · capacity info · mechanism bad · insufficient warn. */
 export function situationState(s: string | null | undefined): RkState {
@@ -668,8 +720,11 @@ const NUMBER_LABEL: Record<string, [string, string]> = {
  * registered 0.02 … 0.1 R/trade"); a key the console does not know keeps its own (spaced) name and no unit; null is
  * "unknown".
  */
-export function checkFigures(numbers: unknown): Figure[] {
+export function checkFigures(numbers: unknown, units?: unknown): Figure[] {
   if (!isObj(numbers)) return [];
+  // UX gaps 2026-12-23: the engine sends each number's unit (`units`, beside `numbers`); the console's table is the fallback
+  // for a row written without it.
+  const sent = isObj(units) ? units : null;
   const n = (k: string) => num(numbers[k]);
   const used = new Set<string>();
   const out: Figure[] = [];
@@ -689,14 +744,45 @@ export function checkFigures(numbers: unknown): Figure[] {
   }
   for (const [key, raw] of Object.entries(numbers)) {
     if (used.has(key)) continue;
-    const [label, unit] = NUMBER_LABEL[key] ?? [spaced(key), ''];
+    const [label, fallback] = NUMBER_LABEL[key] ?? [spaced(key), ''];
+    const engineUnit = sent && typeof sent[key] === 'string' ? (sent[key] as string) : null;
     const v = num(raw);
     out.push({
       label,
-      value: v === null ? 'unknown' : unit ? `${figure(v)} ${unit}` : figure(v),
+      value: v === null ? 'unknown' : engineUnit !== null ? unitFigure(v, engineUnit) : fallback ? `${figure(v)} ${fallback}` : figure(v),
     });
   }
   return out;
+}
+
+/**
+ * A number in the engine's unit (`DiagnosisCheckUnits`): `R`, `trades`, `days`, `fills`, `sessions`, `pips` as words after the
+ * figure; `ratio` as a percentage; `count` bare; `id` as "#n" (a record id, not a quantity).
+ */
+export function unitFigure(v: number, unit: string): string {
+  switch (unit) {
+    case 'ratio':
+      return `${figure(Math.round(v * 1000) / 10)} %`;
+    case 'count':
+      return figure(v);
+    case 'id':
+      return `#${v}`;
+    default:
+      return `${figure(v)} ${unit}`;
+  }
+}
+
+/** A strategy as the engine names it: "EURUSD trend (EURUSD)"; a missing name reads "#id (not found)" — never a guessed "Strategy #id". */
+export function strategyLabel(
+  id: number | null | undefined,
+  name: string | null | undefined,
+  symbol: string | null | undefined,
+  state?: string | null,
+): string {
+  if (id === null || id === undefined) return '—';
+  if (name) return symbol ? `${name} (${symbol})` : name;
+  if (state === 'notFound') return `#${id} (not found)`;
+  return `strategy #${id}`;
 }
 
 export interface KvLink {

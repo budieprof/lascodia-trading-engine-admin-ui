@@ -162,6 +162,56 @@ export interface ExecutionDivergence {
   chainOrderIds?: number[] | null;
   /** `routed` | `withheld` (a route exists but rests on research hidden from you) | `none` (no route written yet). */
   routeState?: 'routed' | 'withheld' | 'none' | string;
+  /** UX gaps 2026-12-23: the pip size the `*Pips` means were divided by; null on an older row or when the chains disagreed. */
+  pipSize?: number | null;
+  /** UX gaps 2026-12-23: which bar decided "persistent"; null when the row recorded no bars (nothing assumed). */
+  persistence?: DivergencePersistence | null;
+}
+
+/**
+ * `DivergencePersistence` (engine UX gaps 2026-12-23): persistent = comparable fills ≥ `minFills` AND distinct FX trading days ≥
+ * `minSessions`. `decidedBy` = both bars when persistent, else only the bar(s) not met. `ratesOverride` = a rejection or
+ * partial-fill rate classified the analysis although it is not persistent.
+ */
+export interface DivergencePersistence {
+  persistent: boolean;
+  comparableFills: number;
+  minFills: number;
+  fillsMet: boolean;
+  sessions: number;
+  minSessions: number;
+  sessionsMet: boolean;
+  decidedBy: ('minFills' | 'minSessions' | string)[];
+  ratesOverride?: boolean;
+}
+
+/** `ExecutionDivergenceTotalsDto`: over every divergence the filters select (never the page). `byClassification` is counted before the class filter. */
+export interface ExecutionDivergenceTotals {
+  total: number;
+  byClassification: Record<string, number>;
+  material: number;
+  persistent: number;
+}
+
+/** `ExecutionRouteTotalsDto`: over every route the filters select and you may see. `byState` is counted before the state filter. */
+export interface ExecutionRouteTotals {
+  total: number;
+  byState: Record<string, number>;
+  byClassification: Record<string, number>;
+}
+
+/** A paged answer with the engine's `totals` (`SmxPagedData`). */
+export interface PagedWithTotals<T, TTotals> {
+  pager: { currentPage: number; itemCountPerPage: number; totalItemCount: number };
+  data: T[];
+  totals?: TTotals | null;
+}
+
+/** `ExecutionRouteDetailDto` (`GET routes/{id}`): the route with the divergences it carried. `-14` when hidden or missing. */
+export interface ExecutionRouteDetail {
+  route: ExecutionRoute;
+  firstDivergence: ExecutionDivergence | null;
+  lastDivergence: ExecutionDivergence | null;
 }
 
 /** One materiality bar in effect (`MaterialityBar`). `value` for the excess is a RATIO (0.25 = 25 %). */
@@ -270,6 +320,10 @@ export interface DivergenceAnalysis {
   /** The bars this live analysis used (`DivergenceAnalysis.Bars`). */
   bars?: MaterialityBars | null;
   chainOrderIds?: number[] | null;
+  /** UX gaps 2026-12-23: the one pip size of the window's chains (null when none or they disagree). */
+  pipSize?: number | null;
+  /** UX gaps 2026-12-23: which bar decided "persistent". */
+  persistence?: DivergencePersistence | null;
 }
 
 /** `ExecutionHealthInput` (FR-X20): the newest divergence per symbol / mode with its route. */
@@ -308,6 +362,12 @@ export interface ExecutionStatus {
   dataLimitations: string[];
   /** The organisation's materiality bars in effect now (feat/ri f70d554c1). */
   thresholds?: MaterialityBars | null;
+  /** UX gaps 2026-12-23 (backlog age): when the oldest still-pending capture was staged (null = nothing pending). */
+  outboxOldestPendingAtUtc?: string | null;
+  /** Its age in whole seconds at `atUtc` (null = nothing pending). */
+  outboxBacklogAgeSeconds?: number | null;
+  /** The instant the engine read the status (the age is measured to it). */
+  atUtc?: string | null;
 }
 
 /** `ReplaySide`. `costByComponent` is keyed by component NAME. */
@@ -399,6 +459,8 @@ export interface DivergenceQuery {
   symbol?: string | null;
   classification?: string | null;
   latestOnly?: boolean | null;
+  /** `paper` | `live`; omitted = both (UX gaps 2026-12-23). */
+  venue?: 'paper' | 'live' | null;
   asOf?: string | null;
   currentPage?: number;
   itemCountPerPage?: number;
@@ -407,6 +469,8 @@ export interface DivergenceQuery {
 export interface RouteQuery {
   strategyId?: number | null;
   state?: string | null;
+  /** `paper` | `live`; omitted = both (UX gaps 2026-12-23). */
+  venue?: 'paper' | 'live' | null;
   currentPage?: number;
   itemCountPerPage?: number;
 }

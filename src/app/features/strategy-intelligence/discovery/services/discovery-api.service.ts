@@ -9,8 +9,10 @@ import type {
   AdmissionQuery,
   ChargeQuery,
   DiscoveryAdmission,
+  DiscoveryAdmissionTotals,
   DiscoveryCharge,
   DiscoveryOutcome,
+  DiscoveryOutcomeTotals,
   DiscoveryQueueBudget,
   DiscoveryReopen,
   DiscoveryReport,
@@ -48,7 +50,10 @@ export class DiscoveryApiService {
     );
   }
 
-  admissions(q: AdmissionQuery = {}): Observable<ResponseData<PagedData<DiscoveryAdmission>>> {
+  /** The page with `totals` over the whole filtered set (engine 52637aa35; absent on an older engine). */
+  admissions(
+    q: AdmissionQuery = {},
+  ): Observable<ResponseData<PagedData<DiscoveryAdmission> & { totals?: DiscoveryAdmissionTotals | null }>> {
     return this.api.get(
       `${DISCOVERY_BASE}/admissions/list` +
         piQuery({
@@ -56,6 +61,7 @@ export class DiscoveryApiService {
           decision: q.decision,
           period: q.period,
           wouldRefuse: q.wouldRefuse ?? null,
+          investigationId: q.investigationId,
           asOf: q.asOf,
           currentPage: q.currentPage,
           itemCountPerPage: q.itemCountPerPage,
@@ -90,13 +96,17 @@ export class DiscoveryApiService {
     );
   }
 
-  outcomes(q: OutcomeQuery = {}): Observable<ResponseData<PagedData<DiscoveryOutcome>>> {
+  /** The page with `totals` over the whole filtered set (engine 52637aa35; absent on an older engine). */
+  outcomes(
+    q: OutcomeQuery = {},
+  ): Observable<ResponseData<PagedData<DiscoveryOutcome> & { totals?: DiscoveryOutcomeTotals | null }>> {
     return this.api.get(
       `${DISCOVERY_BASE}/outcomes/list` +
         piQuery({
           queue: q.queue,
           kind: q.kind,
           period: q.period,
+          investigationId: q.investigationId,
           asOf: q.asOf,
           currentPage: q.currentPage,
           itemCountPerPage: q.itemCountPerPage,

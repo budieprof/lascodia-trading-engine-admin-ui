@@ -7,6 +7,7 @@ import {
   fcEntry,
   fcEquivalence,
   fcEvaluation,
+  fcEvaluationTotals,
   fcRefusedEvaluation,
   fcRevision,
   fcStatus,
@@ -135,8 +136,12 @@ function answer(c: FcCall, engine: FcEngine): { status?: number; json: unknown }
           ]),
         ),
       };
-    if (path === '/evaluations/list')
-      return { json: ok(paged([fcEvaluation(), fcRefusedEvaluation()])) };
+    if (path === '/evaluations/list') {
+      // The engine's totals (UX gaps 2026-12-23): over the whole filter, byStatus counted before the status filter.
+      const status = query.get('status');
+      const rows = [fcEvaluation(), fcRefusedEvaluation()].filter((e) => !status || e.status === status);
+      return { json: ok({ ...paged(rows), totals: fcEvaluationTotals({ total: rows.length }) }) };
+    }
     if (path === '/evaluations/81') return { json: ok(fcEvaluation()) };
     if (path === '/evaluations/82') return { json: ok(fcRefusedEvaluation()) };
     if (/^\/evaluations\/\d+$/.test(path)) return { json: notFound('Evaluation') };

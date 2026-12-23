@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { ThemeService } from '@core/theme/theme.service';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
@@ -27,6 +28,7 @@ import {
   type PanelState,
 } from '@features/research-studio/model/panel-state';
 import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
+import { asOfIso } from '@features/strategy-intelligence/discovery/model/discovery-logic';
 
 import { MiAsofComponent } from '../../components/mi-asof/mi-asof.component';
 import { MiLimitsComponent } from '../../components/mi-limits/mi-limits.component';
@@ -41,10 +43,11 @@ import {
   ppDelta,
   rText,
   shortVersion,
+  strategyLabel,
 } from '../../model/market-logic';
+import { MarketActivityService } from '../../services/market-activity.service';
 import { MarketApiService } from '../../services/market-api.service';
 import { MarketStatusStore } from '../../services/market-status.store';
-import { MiStrategyNames } from '../../services/strategy-names.service';
 import type { DeclineAttribution, DeclineThresholds, RegimeDeclineFlag } from '../../types/market.types';
 
 /** The engine's rate with its denominator ("18 % of 58 scorable"); nothing scorable = "— (none scorable)". */
@@ -90,7 +93,11 @@ function rateOf(rate: number | null | undefined, scorable: number | null | undef
           <app-refresh-button (refresh)="load()" />
         </div>
         @if (state().status === 'notFound') {
-          <rk-state status="hidden" message="Hidden from you or does not exist." data-testid="mi-dec-hidden" />
+          <rk-state
+            status="hidden"
+            [message]="asOf() ? 'Hidden from you, does not exist, or written after the as-of you chose.' : 'Hidden from you or does not exist.'"
+            data-testid="mi-dec-hidden"
+          />
         } @else {
           <rk-state [panel]="state()" permission="smx.read" why="reading a decline flag needs it" (retry)="load()" />
         }
@@ -98,14 +105,14 @@ function rateOf(rate: number | null | undefined, scorable: number | null | undef
     } @else {
       @let d = state().data!;
       <rk-page-shell
-        [eyebrow]="'Decline flag #' + d.id + ' · ' + names.label(d.strategyId)"
+        [eyebrow]="'Decline flag #' + d.id + ' · ' + sname()"
         [title]="diag().label"
         [lede]="a()?.reason ?? null"
         [trail]="trail()"
         [kpis]="kpis()"
         kpiLabel="Detector vs strategy at a glance"
-        [asOf]="readAt()"
-        [source]="'engine record · known at ' + stamp(d.knownAtUtc) + ' · as known now (this route has no as-of)'"
+        [asOf]="d.asOfUtc ?? undefined"
+        [source]="'engine record · known at ' + stamp(d.knownAtUtc)"
         [rail]="true"
         railLabel="Related records and what this means"
         testId="mi-decline"
@@ -122,7 +129,7 @@ function rateOf(rate: number | null | undefined, scorable: number | null | undef
         </ng-container>
         <div rkNotice class="stack">
           <mi-off-notice subject="decline flags" />
-          <mi-asof [supported]="false" what="record" [asOf]="carriedAsOf()" />
+          <mi-asof [asOf]="asOf()" (asOfChange)="setAsOf($event)" />
         </div>
 
         <rk-section
@@ -220,7 +227,7 @@ function rateOf(rate: number | null | undefined, scorable: number | null | undef
         <ng-container rkRail>
           <rk-section title="Related records">
             <ul class="links" data-testid="mi-decline-links">
-              <li><span class="k">Strategy</span><a [routerLink]="['/strategies', d.strategyId]">{{ names.label(d.strategyId) }}</a></li>
+              <li><span class="k">Strategy</span><a [routerLink]="['/strategies', d.strategyId]">{{ sname() }}</a>@if (d.strategySymbol) { <span class="muted small"> {{ d.strategySymbol }}</span> }</li>
               <li>
                 <span class="k">SX-4 dossier</span
                 ><a [routerLink]="['/strategy-intelligence/dossier/strategies', d.strategyId]" data-testid="mi-decline-dossier">Strategy dossier</a>
@@ -261,8 +268,8 @@ export class MiDeclinePageComponent implements OnInit {
   private readonly api = inject(MarketApiService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly theme = inject(ThemeService, { optional: true });
+  private readonly router = inject(Router, { optional: true });
   readonly store = inject(MarketStatusStore, { optional: true });
-  readonly names = inject(MiStrategyNames);
 
   readonly area = MARKET_AREA;
   readonly ri = RI_PROGRAMMES;
@@ -275,10 +282,20 @@ export class MiDeclinePageComponent implements OnInit {
   }
 
   readonly id = signal(0);
-  readonly carriedAsOf = signal<string | null>(null);
+  readonly asOf = signal<string | null>(null);
   readonly state = signal<PanelState<RegimeDeclineFlag>>(IDLE);
   readonly loading = signal(false);
-  readonly readAt = signal<string | null | undefined>(undefined);
+  readonly sname = computed(() => {
+    const d = this.state().data;
+    return d ? (strategyLabel(d.strategyId, d.strategyName, d.strategyNameState) ?? 'no strategy') : '';
+  });
+
+  constructor() {
+    inject(MarketActivityService, { optional: true })
+      ?.changes('declines')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.load());
+  }
 
   readonly a = computed<DeclineAttribution | null>(() => this.state().data?.evidence?.attribution ?? null);
   readonly th = computed<DeclineThresholds>(() => this.state().data?.evidence?.thresholds ?? {});
@@ -290,7 +307,7 @@ export class MiDeclinePageComponent implements OnInit {
     if (!d) return [];
     return [
       { label: 'Decline attribution', route: [MARKET_AREA, 'declines'] },
-      { kind: 'Strategy', label: this.names.label(d.strategyId), route: ['/strategies', d.strategyId] },
+      { kind: 'Strategy', label: this.sname(), route: ['/strategies', d.strategyId] },
       { kind: 'Flag', label: `#${d.id}` },
     ];
   });
@@ -423,7 +440,14 @@ export class MiDeclinePageComponent implements OnInit {
   ngOnInit(): void {
     this.store?.ensure();
     this.id.set(positiveId(this.route?.snapshot.paramMap.get('id')) ?? 0);
-    this.carriedAsOf.set(this.route?.snapshot.queryParamMap.get('asOf') ?? null);
+    this.asOf.set(asOfIso(this.route?.snapshot.queryParamMap.get('asOf')) ?? null);
+    this.load();
+  }
+
+  setAsOf(a: string | null): void {
+    this.asOf.set(a);
+    this.state.set(LOADING);
+    void this.router?.navigate([], { relativeTo: this.route ?? undefined, replaceUrl: true, queryParams: { asOf: a } });
     this.load();
   }
 
@@ -434,13 +458,11 @@ export class MiDeclinePageComponent implements OnInit {
     }
     if (!this.state().data) this.state.set(LOADING);
     this.loading.set(true);
-    this.api.decline(this.id()).subscribe({
+    this.api.decline(this.id(), this.asOf()).subscribe({
       next: (r) => {
         this.loading.set(false);
         const s = envelopeState(r, 'The engine refused the decline flag.', () => false);
         this.state.set(s);
-        this.readAt.set(new Date().toISOString());
-        if (s.data) this.names.want([s.data.strategyId]);
       },
       error: (e) => {
         this.loading.set(false);

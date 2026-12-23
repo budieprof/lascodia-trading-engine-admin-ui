@@ -9,7 +9,7 @@ import {
 } from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { DiscoveryOutcomesPageComponent } from './discovery-outcomes.component';
-import { DQ_URL, dqOutcome } from '../../testing/discovery-fixtures';
+import { DQ_URL, dqOutcome, dqOutcomeTotals } from '../../testing/discovery-fixtures';
 
 const isList = (r: { url: string }) => r.url.startsWith(`${DQ_URL}/outcomes/list`);
 
@@ -75,5 +75,18 @@ describe('DiscoveryOutcomesPageComponent', () => {
     req.flush(ok(paged([dqOutcome()], 51, 2, 50)));
     await s.render();
     expect(s.q('dq-out-pager-text')!.textContent).toContain('Page 2 of 2');
+  });
+
+  it('per-kind totals are the engine totals over the filtered set; the investigation filter is sent and links its admission', async () => {
+    s = setupPi(DiscoveryOutcomesPageComponent, { permissions: ['smx.read'], query: { investigationId: '799' } });
+    const req = s.http.expectOne(isList);
+    expect(req.request.url).toContain('investigationId=799');
+    const totals = dqOutcomeTotals([dqOutcome(), dqOutcome({ id: 2, kind: 'RuledOut' }), dqOutcome({ id: 3, kind: 'Supported' })]);
+    req.flush(ok({ ...paged([dqOutcome()]), totals }));
+    await s.render();
+    expect(s.q('dq-out-totals-Supported')!.textContent).toContain('1');
+    expect(s.q('dq-out-totals-Inconclusive')!.textContent).toContain('0');
+    expect(s.q('dq-out-totals-Supported')!.getAttribute('href')).toContain('kind=Supported');
+    expect(s.q('dq-out-totals-Supported')!.getAttribute('href')).toContain('investigationId=799');
   });
 });

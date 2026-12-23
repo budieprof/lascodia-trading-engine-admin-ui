@@ -3072,8 +3072,18 @@
                 </thead>
                 <tbody>
                   @for (r of s.revisions; track r.id) {
-                    <tr>
-                      <th scope="row">{{ r.revisionNumber }}</th>
+                    <tr
+                      [attr.data-revision-id]="r.id"
+                      [class.rs-rev-linked]="r.id === linkedRevisionId()"
+                      [attr.aria-current]="r.id === linkedRevisionId() ? 'true' : null"
+                      [attr.data-testid]="r.id === linkedRevisionId() ? 'rs-rev-linked' : null"
+                    >
+                      <th scope="row">
+                        {{ r.revisionNumber }}
+                        @if (r.id === linkedRevisionId()) {
+                          <span class="sr-only"> (linked)</span>
+                        }
+                      </th>
                       <td>{{ r.note || '—' }}</td>
                       <td class="nowrap">{{ r.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
                       <td>{{ r.createdBy }}</td>

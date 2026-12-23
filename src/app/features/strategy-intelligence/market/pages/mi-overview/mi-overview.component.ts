@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
@@ -35,6 +36,7 @@ import {
   shortVersion,
 } from '../../model/market-logic';
 import { shareOf } from '../../model/market-charts';
+import { MarketActivityService } from '../../services/market-activity.service';
 import { MarketApiService } from '../../services/market-api.service';
 import { MarketStatusStore } from '../../services/market-status.store';
 import type { RegimeConsumer, RegimeVersionSummary } from '../../types/market.types';
@@ -74,10 +76,10 @@ const onOff = (on: boolean | undefined, onWord = 'On', offWord = 'Off'): RkState
     <div class="stack" data-testid="mi-overview">
       <div class="toolbar">
         <p class="clock" data-testid="mi-ov-clock">
-          @if (readAt()) {
-            Read at {{ stamp(readAt()) }} · Refresh to re-read (no live updates: SX-2 has no hub event)
-          } @else {
+          @if (consumers().status === 'loading' && !consumers().data) {
             Reading…
+          } @else {
+            Live: re-read on every market change · Refresh to re-read now
           }
         </p>
         <app-refresh-button [refreshing]="loading()" (refresh)="refresh()" />
@@ -88,7 +90,6 @@ const onOff = (on: boolean | undefined, onWord = 'On', offWord = 'Off'): RkState
       @if (store?.status(); as s) {
         <rk-kpi-strip
           [kpis]="kpis()"
-          [asOf]="store!.readAt()"
           source="engine GET market-intelligence/status · the organisation's totals, all time"
           label="Market intelligence at a glance"
         />
@@ -249,7 +250,6 @@ export class MiOverviewPageComponent implements OnInit {
   readonly days = signal<number>(7);
   readonly consumers = signal<PanelState<RegimeConsumer[]>>(IDLE);
   readonly versions = signal<PanelState<RegimeVersionSummary[]>>(IDLE);
-  readonly readAt = signal<string | null>(null);
   readonly loading = computed(
     () =>
       this.consumers().status === 'loading' ||
@@ -345,6 +345,17 @@ export class MiOverviewPageComponent implements OnInit {
     ];
   });
 
+  constructor() {
+    // Gap G1: a market.* push re-reads the consumer counts and the versions.
+    inject(MarketActivityService, { optional: true })
+      ?.changes('records')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        this.loadConsumers();
+        this.loadVersions();
+      });
+  }
+
   ngOnInit(): void {
     const d = Number(this.route?.snapshot.queryParamMap.get('days'));
     if ((WINDOWS as readonly number[]).includes(d)) this.days.set(d);
@@ -375,7 +386,6 @@ export class MiOverviewPageComponent implements OnInit {
     this.api.consumers(this.days()).subscribe({
       next: (r) => {
         this.consumers.set(envelopeState(r, 'The engine refused the consumers.', () => false));
-        this.readAt.set(new Date().toISOString());
       },
       error: (e) => this.consumers.set(failureState(e, 'Could not load the consumers.')),
     });

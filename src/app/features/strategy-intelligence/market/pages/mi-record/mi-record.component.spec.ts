@@ -28,7 +28,9 @@ describe('MiRecordPageComponent (SX-2 one record)', () => {
     expect(s.q('mi-view-503')!.textContent).toContain('Operator');
     expect(s.q('mi-dim-liquidity')!.textContent).toContain('rebuilt as-of');
     expect(s.q('mi-dim-crossMarket')!.textContent).toContain('unknown: fewer than three symbols');
-    expect(s.q('mi-record-judgement-link')!.getAttribute('href')).toContain('symbol=EURUSD');
+    // Gap G3: the exact judgement and the other consumers of this classification, by its key.
+    expect(s.q('mi-record-judgement-link')!.getAttribute('href')).toContain('classificationKey=EURUSD%7CH1%7C7781');
+    expect(s.q('mi-record-classification-link')!.getAttribute('href')).toContain('/strategy-intelligence/market/records?classificationKey=');
     // smx.read only: the write is refused by name
     expect(s.q('mi-record-add-denied')!.textContent).toContain('smx.manage');
     expect(s.q('mi-record-add-start')).toBeNull();
@@ -60,7 +62,7 @@ describe('MiRecordPageComponent (SX-2 one record)', () => {
     await s.render();
     const post = s.http.expectOne(`${MI_URL}/regime-records/9/interpretations`);
     expect(post.request.method).toBe('POST');
-    expect(post.request.body).toEqual({ regime: null, note: 'Chop after the headline.' });
+    expect(post.request.body).toEqual({ regime: null, note: 'Chop after the headline.', idempotencyKey: expect.stringMatching(/^mi-view:/) });
     post.flush(ok(777));
     await s.render();
     s.http.expectOne(`${MI_URL}/regime-records/9`).flush(ok(miRecord()));

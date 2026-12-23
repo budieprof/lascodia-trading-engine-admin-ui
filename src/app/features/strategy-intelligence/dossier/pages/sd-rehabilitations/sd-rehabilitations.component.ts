@@ -41,6 +41,7 @@ import {
   rehabState,
   rehabilitationFilterProblem,
   stringsOf,
+  strategyLabel,
 } from '../../model/dossier-logic';
 import { DossierActivityService } from '../../services/dossier-activity.service';
 import { DossierApiService } from '../../services/dossier-api.service';
@@ -188,7 +189,7 @@ const PAGE_SIZE = 50;
                     </td>
                     <td>
                       <a [routerLink]="[area, 'strategies', x.retiredStrategyId]" [queryParams]="asOfQuery()"
-                        >#{{ x.retiredStrategyId }}</a
+                        >{{ retiredOf(x) }}</a
                       >
                     </td>
                     <td>
@@ -208,7 +209,7 @@ const PAGE_SIZE = 50;
                     </td>
                     <td>
                       @if (x.candidateStrategyId) {
-                        <a [routerLink]="['/strategies', x.candidateStrategyId]">#{{ x.candidateStrategyId }}</a>
+                        <a [routerLink]="['/strategies', x.candidateStrategyId]">{{ candidateOf(x) }}</a>
                         <a class="sd-sub" [routerLink]="[area, 'strategies', x.candidateStrategyId]" [queryParams]="asOfQuery()"
                           >its dossier</a
                         >
@@ -313,6 +314,13 @@ export class SdRehabilitationsPageComponent implements OnInit {
   }
   trials(x: StrategyRehabilitation): string {
     return x.inheritedTrialCount === null || x.inheritedTrialCount === undefined ? 'unknown' : num(x.inheritedTrialCount);
+  }
+
+  retiredOf(x: StrategyRehabilitation): string {
+    return strategyLabel(x.retiredStrategyId, x.retiredStrategyName, x.retiredStrategySymbol, x.retiredStrategyNameState);
+  }
+  candidateOf(x: StrategyRehabilitation): string {
+    return strategyLabel(x.candidateStrategyId, x.candidateStrategyName, x.candidateStrategySymbol, x.candidateStrategyNameState);
   }
 
   apply(): void {

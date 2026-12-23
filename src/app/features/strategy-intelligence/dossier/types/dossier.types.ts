@@ -71,6 +71,21 @@ export const PREMISE_CHANGES = [
 ] as const;
 export type StrategyPremiseChange = (typeof PREMISE_CHANGES)[number];
 
+/** `named` (the engine found the strategy) | `notFound` (the id is no longer readable — shown as "#id, not found"). */
+export type StrategyNameState = 'named' | 'notFound' | string;
+
+/** `StrategyDiscoveryLinkDto` (UX gaps 2026-12-23): the SX-1 outcome and admission of the research the strategy came from. */
+export interface StrategyDiscoveryLink {
+  outcomeId: number;
+  investigationId: number;
+  questionId: number | null;
+  handoffId: number | null;
+  queue: string;
+  outcomeKind: string;
+  admissionId: number | null;
+  admissionDecision: string | null;
+}
+
 /** `StrategyAdmissionDto` (FR-X14). A new version is written when what the record is built from changes. */
 export interface StrategyAdmission {
   id: number;
@@ -102,6 +117,20 @@ export interface StrategyAdmission {
   reopenConditions: unknown;
   /** `string[]`: what is missing, named. */
   evidenceGaps: unknown;
+  // ── UX gaps 2026-12-23 (additive; optional so older payloads still type) ──
+  strategyName?: string | null;
+  strategySymbol?: string | null;
+  strategyNameState?: StrategyNameState | null;
+  /** The trades the envelope rests on; null when unknown, with the engine's reason. */
+  evidenceTrades?: number | null;
+  evidenceTradesReason?: string | null;
+  /** Why `lineageTrialCount` is null (null when it is known). */
+  lineageTrialCountReason?: string | null;
+  /** The RI handoff / question of a research-originated strategy (from the recorded evidence). */
+  researchHandoffId?: number | null;
+  researchQuestionId?: number | null;
+  /** Dossier and admission detail only. */
+  discovery?: StrategyDiscoveryLink | null;
 }
 
 /** `StrategyRetirementDto` (FR-X15/X16). Before its diagnosis is known (`asOf`), it reads `AwaitingMandatoryResponse`. */
@@ -139,6 +168,9 @@ export interface StrategyRetirement {
   reopenConditions: unknown;
   affected: unknown;
   dataLimits: unknown;
+  strategyName?: string | null;
+  strategySymbol?: string | null;
+  strategyNameState?: StrategyNameState | null;
 }
 
 /** `StrategyRehabilitationDto` (FR-X17): a NEW Draft + Paused candidate strategy, never a reactivation. */
@@ -166,6 +198,12 @@ export interface StrategyRehabilitation {
   eligibility: unknown;
   inheritedHistory: unknown;
   candidateConfig: unknown;
+  retiredStrategyName?: string | null;
+  retiredStrategySymbol?: string | null;
+  retiredStrategyNameState?: StrategyNameState | null;
+  candidateStrategyName?: string | null;
+  candidateStrategySymbol?: string | null;
+  candidateStrategyNameState?: StrategyNameState | null;
 }
 
 export interface StrategyDossierEntry {
@@ -174,6 +212,11 @@ export interface StrategyDossierEntry {
   kind: string;
   id: number;
   title: string;
+  /** The strategy the entry is about (the dossier's own, a rehabilitation's candidate, or the retired strategy). */
+  strategyId?: number | null;
+  strategyName?: string | null;
+  strategySymbol?: string | null;
+  strategyNameState?: StrategyNameState | null;
 }
 
 /** `StrategyDossierDto`: admission → retirement reviews → rehabilitations, with negative knowledge, as of `asOf`. */
@@ -192,6 +235,8 @@ export interface StrategyDossier {
   rehabilitationOf: StrategyRehabilitation | null;
   timeline: StrategyDossierEntry[];
   asOf: string | null;
+  /** UX gaps 2026-12-23: the SX-1 discovery outcome / admission behind the strategy (null when it did not come from the queues). */
+  discovery?: StrategyDiscoveryLink | null;
 }
 
 /** `StrategyIntelligenceStatusDto`. */

@@ -58,6 +58,7 @@ import { piAccountRoute, tradingRoute } from '../../model/pi-routes';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiCompareApiService } from '../../services/pi-api.service';
 import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
+import { CiBacklinkComponent } from '@features/strategy-intelligence/investigations/components/ci-backlink/ci-backlink.component';
 
 type View = 'alternatives' | 'evidence' | 'divergence' | 'attribution';
 const VIEW_KEYS: readonly View[] = ['alternatives', 'evidence', 'divergence', 'attribution'];
@@ -97,6 +98,7 @@ export const COMPARISON_POLL_MS = 10_000;
     PiP2EvidenceComponent,
     PiComparisonAuthorComponent,
     PiStatisticsListComponent,
+    CiBacklinkComponent,
   ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
   styles: [
@@ -387,6 +389,8 @@ export const COMPARISON_POLL_MS = 10_000;
         </div>
 
         <ng-container rkRail>
+          <!-- UX gaps 2026-12-23: the SX-6 investigations whose evidence cites this comparison (nothing when none / no smx.read). -->
+          <ci-backlink [portfolioComparisonId]="c.id" />
           <rk-section title="Related records" [level]="3">
             <div class="rail-block" data-testid="pi-cmp-related">
               @if (c.tradingAccountId) {
