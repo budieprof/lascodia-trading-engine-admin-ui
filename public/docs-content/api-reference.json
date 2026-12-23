@@ -3,7 +3,7 @@
   "version": "1.0",
   "source": "Generated from the engine's OpenAPI document (Swashbuckle) joined with each action's authorization and rate-limit metadata by ApiReferenceDocumentTests. Do not edit by hand.",
   "basePath": "/api/v1/lascodia-trading-engine",
-  "endpointCount": 1650,
+  "endpointCount": 1658,
   "groups": [
     {
       "name": "Accepted data gaps",
@@ -7119,6 +7119,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/execution-intelligence/divergences/list",
+          "summary": "Stored analyses; `venue=paper|live`; `totals` per class (over every other filter), material and persistent.",
           "access": "permission",
           "permission": "smx.read",
           "rateLimit": "api",
@@ -7148,6 +7149,12 @@
               "type": "bool?"
             },
             {
+              "name": "venue",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
               "name": "asOf",
               "in": "query",
               "required": false,
@@ -7166,7 +7173,7 @@
               "type": "int"
             }
           ],
-          "response": "ResponseData<PagedData<ExecutionDivergenceDto>>"
+          "response": "ResponseData<SmxPagedData<ExecutionDivergenceDto, ExecutionDivergenceTotalsDto>>"
         },
         {
           "method": "GET",
@@ -7198,6 +7205,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/execution-intelligence/routes/list",
+          "summary": "Routes to research the caller may see; `venue=paper|live`; `totals` per state (over every other filter) and class.",
           "access": "permission",
           "permission": "smx.read",
           "rateLimit": "api",
@@ -7215,6 +7223,12 @@
               "type": "string"
             },
             {
+              "name": "venue",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
               "name": "currentPage",
               "in": "query",
               "required": false,
@@ -7227,7 +7241,24 @@
               "type": "int"
             }
           ],
-          "response": "ResponseData<PagedData<ExecutionRouteDto>>"
+          "response": "ResponseData<SmxPagedData<ExecutionRouteDto, ExecutionRouteTotalsDto>>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/execution-intelligence/routes/{id}",
+          "summary": "One route with its first and latest divergence; a route resting on research hidden from the caller answers `-14`.",
+          "access": "permission",
+          "permission": "smx.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<ExecutionRouteDetailDto>"
         },
         {
           "method": "GET",
@@ -8089,6 +8120,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/strategy-intelligence/features/evaluations/list",
+          "summary": "Evaluations the caller may see; `totals` per status (over every other filter) and verdict.",
           "access": "permission",
           "permission": "smx.read",
           "rateLimit": "api",
@@ -8118,7 +8150,7 @@
               "type": "int"
             }
           ],
-          "response": "ResponseData<PagedData<FeatureEvaluationDto>>"
+          "response": "ResponseData<SmxPagedData<FeatureEvaluationDto, FeatureEvaluationTotalsDto>>"
         },
         {
           "method": "GET",
@@ -12683,6 +12715,12 @@
               "type": "bool?"
             },
             {
+              "name": "asOf",
+              "in": "query",
+              "required": false,
+              "type": "datetime?"
+            },
+            {
               "name": "currentPage",
               "in": "query",
               "required": false,
@@ -12699,8 +12737,37 @@
         },
         {
           "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/market-intelligence/decline-flags/totals",
+          "summary": "Per-diagnosis totals of the decline flags known by asOf (every diagnosis, zeros kept), over the list's other filters.",
+          "access": "permission",
+          "permission": "smx.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "strategyId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "versionChangeOnly",
+              "in": "query",
+              "required": false,
+              "type": "bool?"
+            },
+            {
+              "name": "asOf",
+              "in": "query",
+              "required": false,
+              "type": "datetime?"
+            }
+          ],
+          "response": "ResponseData<RegimeDeclineTotalsDto>"
+        },
+        {
+          "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/market-intelligence/decline-flags/{id}",
-          "summary": "One decline flag with every count it rests on.",
+          "summary": "One decline flag with every count it rests on (`-14` when it was written after asOf).",
           "access": "permission",
           "permission": "smx.read",
           "rateLimit": "api",
@@ -12710,6 +12777,12 @@
               "in": "path",
               "required": true,
               "type": "long"
+            },
+            {
+              "name": "asOf",
+              "in": "query",
+              "required": false,
+              "type": "datetime?"
             }
           ],
           "response": "ResponseData<RegimeDeclineFlagDto>"
@@ -12757,6 +12830,42 @@
               "in": "query",
               "required": false,
               "type": "datetime?"
+            },
+            {
+              "name": "classificationKey",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "regime",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "realised",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "tradingAccountId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "tradeSignalId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "strategyId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
             },
             {
               "name": "currentPage",
@@ -12811,6 +12920,18 @@
               "type": "string"
             },
             {
+              "name": "portfolioBacktestRunId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "asOf",
+              "in": "query",
+              "required": false,
+              "type": "datetime?"
+            },
+            {
               "name": "currentPage",
               "in": "query",
               "required": false,
@@ -12828,7 +12949,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/market-intelligence/regime-comparisons/{id}",
-          "summary": "One comparison with its full result: switching cost, delay sensitivity, reversals, episode table, leave-one-out, disclosures.",
+          "summary": "One comparison with its full result: switching cost, delay sensitivity, reversals, episode table, leave-one-out, disclosures. As of a time: `-14` when requested later, Queued / Running without a result when it had not finished by then.",
           "access": "permission",
           "permission": "smx.read",
           "rateLimit": "api",
@@ -12838,6 +12959,12 @@
               "in": "path",
               "required": true,
               "type": "long"
+            },
+            {
+              "name": "asOf",
+              "in": "query",
+              "required": false,
+              "type": "datetime?"
             }
           ],
           "response": "ResponseData<RegimeComparisonDto>"
@@ -12845,7 +12972,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/market-intelligence/regime-records/list",
-          "summary": "Point-in-time regime records (newest first), each with the interpretations known as of asOf.",
+          "summary": "Point-in-time regime records (newest first), each with the interpretations known as of asOf. A classificationKey names one classification (no default window then); regime is the recorded label.",
           "access": "permission",
           "permission": "smx.read",
           "rateLimit": "api",
@@ -12903,6 +13030,30 @@
               "in": "query",
               "required": false,
               "type": "datetime?"
+            },
+            {
+              "name": "classificationKey",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "tradingAccountId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "tradeSignalId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "regime",
+              "in": "query",
+              "required": false,
+              "type": "string"
             },
             {
               "name": "currentPage",
@@ -16496,7 +16647,7 @@
               "type": "int"
             }
           ],
-          "response": "ResponseData<PagedData<PortfolioPolicyDto>>"
+          "response": "ResponseData<PortfolioListPage<PortfolioPolicyDto>>"
         },
         {
           "method": "POST",
@@ -16938,7 +17089,7 @@
               "type": "int"
             }
           ],
-          "response": "ResponseData<PagedData<PortfolioCommissionDto>>"
+          "response": "ResponseData<PortfolioListPage<PortfolioCommissionDto>>"
         },
         {
           "method": "GET",
@@ -17025,7 +17176,7 @@
               "type": "int"
             }
           ],
-          "response": "ResponseData<PagedData<PortfolioProposalDto>>"
+          "response": "ResponseData<PortfolioListPage<PortfolioProposalDto>>"
         },
         {
           "method": "GET",
@@ -17063,7 +17214,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/portfolio-intelligence/comparisons/list",
-          "summary": "The organisation's comparisons, newest first, optionally of one account or subject strategy.",
+          "summary": "The organisation's comparisons, newest first, optionally of one account or subject strategy; `status` takes one status or a comma list; with the filtered list's totals.",
           "access": "permission",
           "permission": "portfolio.read",
           "rateLimit": "api",
@@ -17099,7 +17250,7 @@
               "type": "int"
             }
           ],
-          "response": "ResponseData<PagedData<PortfolioComparisonDto>>"
+          "response": "ResponseData<PortfolioListPage<PortfolioComparisonDto>>"
         },
         {
           "method": "GET",
@@ -17355,7 +17506,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/portfolio-intelligence/applications/list",
-          "summary": "The organisation's governed applications, newest first.",
+          "summary": "The organisation's governed applications, newest first, with the filtered list's totals; `failureKind` takes one kind or a comma list.",
           "access": "permission",
           "permission": "portfolio.read",
           "rateLimit": "api",
@@ -17385,6 +17536,12 @@
               "type": "string"
             },
             {
+              "name": "failureKind",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
               "name": "currentPage",
               "in": "query",
               "required": false,
@@ -17397,7 +17554,7 @@
               "type": "int"
             }
           ],
-          "response": "ResponseData<PagedData<PortfolioApplicationDto>>"
+          "response": "ResponseData<PortfolioListPage<PortfolioApplicationDto>>"
         },
         {
           "method": "GET",
@@ -17501,6 +17658,29 @@
     {
       "name": "Portfolio intelligence",
       "endpoints": [
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/portfolio-intelligence/accounts/summary",
+          "summary": "Every account of the organisation as Portfolio Intelligence sees it (balances, objective, timeline, reconciliation, open work), with totals.",
+          "access": "permission",
+          "permission": "portfolio.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "currentPage",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "itemCountPerPage",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<PortfolioListPage<PortfolioAccountSummaryDto>>"
+        },
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/portfolio-intelligence/accounts/{accountId}/cost-model",
@@ -17744,6 +17924,57 @@
         },
         {
           "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/portfolio-intelligence/pause-status",
+          "summary": "Whether Portfolio Intelligence is paused for this organisation (and by which scope, since when) — the slim read behind the console's pause banner.",
+          "access": "permission",
+          "permission": "portfolio.read",
+          "rateLimit": "api",
+          "parameters": [],
+          "response": "ResponseData<PortfolioIntelligencePauseStatusDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/portfolio-intelligence/statistics/list",
+          "summary": "The organisation's statistics with their provenance, newest first; optionally of one account, one comparison or one name.",
+          "access": "permission",
+          "permission": "portfolio.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "accountId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "comparisonId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "name",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "currentPage",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "itemCountPerPage",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<PortfolioListPage<PortfolioStatisticDto>>"
+        },
+        {
+          "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/portfolio-intelligence/statistics/{id}",
           "summary": "One statistic with its provenance (population, denominator, units, clock, missing-data treatment).",
           "access": "permission",
@@ -17817,7 +18048,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/portfolio-intelligence/decisions/list",
-          "summary": "The organisation's decisions, newest first (no-change decisions and rejected proposals included).",
+          "summary": "The organisation's decisions, newest first (no-change decisions and rejected proposals included), with the filtered list's totals.",
           "access": "permission",
           "permission": "portfolio.read",
           "rateLimit": "api",
@@ -17847,6 +18078,12 @@
               "type": "bool?"
             },
             {
+              "name": "comparisonId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
               "name": "currentPage",
               "in": "query",
               "required": false,
@@ -17859,7 +18096,7 @@
               "type": "int"
             }
           ],
-          "response": "ResponseData<PagedData<PortfolioDecisionDto>>"
+          "response": "ResponseData<PortfolioListPage<PortfolioDecisionDto>>"
         },
         {
           "method": "GET",
@@ -22535,7 +22772,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/research-studio/bindings",
-          "summary": "The organisation's bindings with their effective Paper and Live revisions.",
+          "summary": "The organisation's bindings with their effective Paper and Live revisions. With `strategyId`: that strategy's own bindings AND the organisation-scope ones (every strategy reads an organisation binding unless it has its own of the same alias — each row's `readByStrategy` says which); `includeOrganisationScope=false` lists its own only.",
           "access": "permission",
           "permission": "studio.read",
           "rateLimit": "api",
@@ -22551,6 +22788,12 @@
               "in": "query",
               "required": false,
               "type": "long?"
+            },
+            {
+              "name": "includeOrganisationScope",
+              "in": "query",
+              "required": false,
+              "type": "bool"
             }
           ],
           "response": "ResponseData<List<ResearchBindingDto>>"
@@ -22600,6 +22843,29 @@
           ],
           "body": "UpdateResearchBindingCommand",
           "response": "ResponseData<int>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/research-studio/bindings/{id}/candidates",
+          "summary": "The releases this binding can be qualified with (instrument, target, task, parity, data quarantine, not already serving — qualify's rules before its evidence gates), newest first; `includeIneligible=true` adds the others with their refusal.",
+          "access": "permission",
+          "permission": "studio.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            },
+            {
+              "name": "includeIneligible",
+              "in": "query",
+              "required": false,
+              "type": "bool"
+            }
+          ],
+          "response": "ResponseData<ResearchBindingCandidatesDto>"
         },
         {
           "method": "GET",
@@ -24377,6 +24643,16 @@
           "response": "ResponseData<List<ResearchQuarantineDto>>"
         },
         {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/research-studio/quarantines/summary",
+          "summary": "Quarantine counts over every quarantine you can see (not a page): open by subject and cause, reviewed, studies held.",
+          "access": "permission",
+          "permission": "studio.read",
+          "rateLimit": "api",
+          "parameters": [],
+          "response": "ResponseData<ResearchQuarantineSummaryDto>"
+        },
+        {
           "method": "POST",
           "path": "/api/v1/lascodia-trading-engine/research-studio/quarantines/{id}/review",
           "summary": "Clears (only once its cause no longer holds) or confirms a quarantine.",
@@ -24862,6 +25138,59 @@
           "parameters": [],
           "body": "QuarantineResearchSnapshotCommand",
           "response": "ResponseData<ResearchSnapshotQuarantineDto>"
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/research-studio/ops/snapshots",
+          "summary": "The organisation's dataset snapshots to quarantine from (newest first, paged): symbol, timeframe, study, content-hash prefix and quarantined filters; each row says how many runs read the same content and its open quarantine.",
+          "access": "permission",
+          "permission": "studio.manage",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "symbol",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "timeframe",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "studyId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "contentHash",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "quarantined",
+              "in": "query",
+              "required": false,
+              "type": "bool?"
+            },
+            {
+              "name": "currentPage",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "itemCountPerPage",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<PagedData<StudioSnapshotRowDto>>"
         },
         {
           "method": "GET",
@@ -26544,7 +26873,7 @@
         {
           "method": "POST",
           "path": "/api/v1/lascodia-trading-engine/strategy/llm-proposals/{id}/promote",
-          "summary": "Promotes a Pending LLM proposal into a real Strategy row in !:StrategyStatus.Paused state. Operator activates separately after reviewing — the two-step keeps the human in the loop without making batch onboarding tedious.",
+          "summary": "Promotes a Pending LLM proposal into a real Strategy row, Paused in Draft, and queues its first backtest. No person activates it afterwards: the automated lifecycle approves it to paper trading when the promotion gates pass and activates it only once the ShadowLive graduation gate is met by its own paper evidence (owner decision 2026-12-23).",
           "access": "permission",
           "permission": "platform.research.manage",
           "rateLimit": "api",
@@ -28214,6 +28543,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/strategy-intelligence/discovery/admissions/list",
+          "summary": "Admissions (refusals included); `investigationId` = one RI investigation's; `totals` per decision and queue over the filtered set.",
           "access": "permission",
           "permission": "smx.read",
           "rateLimit": "api",
@@ -28243,6 +28573,12 @@
               "type": "bool?"
             },
             {
+              "name": "investigationId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
               "name": "asOf",
               "in": "query",
               "required": false,
@@ -28261,7 +28597,7 @@
               "type": "int"
             }
           ],
-          "response": "ResponseData<PagedData<DiscoveryAdmissionDto>>"
+          "response": "ResponseData<SmxPagedData<DiscoveryAdmissionDto, DiscoveryAdmissionTotalsDto>>"
         },
         {
           "method": "GET",
@@ -28387,6 +28723,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/strategy-intelligence/discovery/outcomes/list",
+          "summary": "Outcomes (negative results included); `investigationId` = one RI investigation's; `totals` per kind and queue over the filtered set.",
           "access": "permission",
           "permission": "smx.read",
           "rateLimit": "api",
@@ -28410,6 +28747,12 @@
               "type": "string"
             },
             {
+              "name": "investigationId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
               "name": "asOf",
               "in": "query",
               "required": false,
@@ -28428,7 +28771,7 @@
               "type": "int"
             }
           ],
-          "response": "ResponseData<PagedData<DiscoveryOutcomeDto>>"
+          "response": "ResponseData<SmxPagedData<DiscoveryOutcomeDto, DiscoveryOutcomeTotalsDto>>"
         },
         {
           "method": "GET",
@@ -28622,6 +28965,7 @@
         {
           "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/strategy-intelligence/investigations/list",
+          "summary": "The investigations the caller may see; `researchInvestigationId` / `portfolioComparisonId` / `portfolioDivergenceId` = the ones tied to that RI investigation or citing that PI record (the back-links); `totals` per state and cause over the filtered set.",
           "access": "permission",
           "permission": "smx.read",
           "rateLimit": "api",
@@ -28645,6 +28989,24 @@
               "type": "string"
             },
             {
+              "name": "researchInvestigationId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "portfolioComparisonId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
+              "name": "portfolioDivergenceId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
               "name": "asOf",
               "in": "query",
               "required": false,
@@ -28663,7 +29025,7 @@
               "type": "int"
             }
           ],
-          "response": "ResponseData<PagedData<StrategyInvestigationDto>>"
+          "response": "ResponseData<SmxPagedData<StrategyInvestigationDto, StrategyInvestigationTotalsDto>>"
         },
         {
           "method": "GET",
