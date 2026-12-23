@@ -16,6 +16,17 @@ import { StudioUtcPipe } from '../studio-pipes';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [StudioUtcPipe, JsonPipe],
   styleUrl: '../deploy-shared/deploy.styles.scss',
+  styles: [
+    `
+      .digest {
+        word-break: break-all;
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+    `,
+  ],
   template: `
     @let c = candidate();
     <article
@@ -52,15 +63,24 @@ import { StudioUtcPipe } from '../studio-pipes';
       <dl class="kv mt">
         <dt>Bundle</dt>
         <dd class="mono">{{ c.bundleHash ?? 'not built yet' }}</dd>
-        <dt>Digests</dt>
-        <dd class="mono">
-          @if (c.digests; as d) {
-            features {{ short(d.featureManifest) }} · model {{ short(d.model) }} · calibrator
-            {{ short(d.calibrator) }}
-          } @else {
-            —
-          }
-        </dd>
+        <!-- Follow-up (2026-12-23): each digest in full (they identify what a live score must match), not one shortened line. -->
+        @if (c.digests; as d) {
+          <dt>Feature manifest digest</dt>
+          <dd class="mono digest" data-testid="rs-candidate-digest-features">
+            {{ d.featureManifest || 'not sent' }}
+          </dd>
+          <dt>Model digest</dt>
+          <dd class="mono digest" data-testid="rs-candidate-digest-model">
+            {{ d.model || 'not sent' }}
+          </dd>
+          <dt>Calibrator digest</dt>
+          <dd class="mono digest" data-testid="rs-candidate-digest-calibrator">
+            {{ d.calibrator || 'not sent' }}
+          </dd>
+        } @else {
+          <dt>Digests</dt>
+          <dd data-testid="rs-candidate-digests-none">not sent (the bundle is not built yet)</dd>
+        }
         <dt>Runtime contract</dt>
         <dd class="mono">{{ c.runtimeContract ?? '—' }}</dd>
         <dt>Account assumptions</dt>
@@ -89,29 +109,47 @@ import { StudioUtcPipe } from '../studio-pipes';
       </dl>
 
       @if (bounds().length) {
-        <table class="tbl mt" data-testid="rs-candidate-bounds">
-          <caption>
-            Observed feature bounds (calibration window; live inputs outside them are flagged)
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Feature</th>
-              <th scope="col">Min</th>
-              <th scope="col">Mean</th>
-              <th scope="col">Max</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (b of bounds(); track b.name) {
+        <div
+          class="scroll mt"
+          tabindex="0"
+          role="region"
+          aria-label="Observed feature bounds table"
+        >
+          <table class="tbl" data-testid="rs-candidate-bounds">
+            <caption>
+              Observed feature bounds,
+              {{
+                bounds().length
+              }}
+              feature(s) (calibration window; live inputs outside them are flagged). Values are in
+              each feature's own units.
+            </caption>
+            <thead>
               <tr>
-                <th scope="row">{{ b.name }}</th>
-                <td>{{ num(b.min, 6) }}</td>
-                <td>{{ num(b.mean, 6) }}</td>
-                <td>{{ num(b.max, 6) }}</td>
+                <th scope="col">Feature</th>
+                <th scope="col" class="num">Min</th>
+                <th scope="col" class="num">Mean</th>
+                <th scope="col" class="num">Max</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (b of bounds(); track b.name) {
+                <tr>
+                  <th scope="row">
+                    <code>{{ b.name }}</code>
+                  </th>
+                  <td class="num">{{ num(b.min, 6) }}</td>
+                  <td class="num">{{ num(b.mean, 6) }}</td>
+                  <td class="num">{{ num(b.max, 6) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="muted small mt" data-testid="rs-candidate-bounds-none">
+          No observed feature bounds in this record.
+        </p>
       }
 
       @if (c.knownLimitations.length) {

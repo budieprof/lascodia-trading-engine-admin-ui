@@ -119,9 +119,31 @@ describe('CandidateCardComponent (W6 promotion record)', () => {
     expect(el.textContent).toContain('bundle:v2;pine:1;learners:studio-learners/3');
   });
 
+  it('shows each digest in full (follow-up 2026-12-23) and the bounds in a labelled scroll region', () => {
+    render(
+      candidate({
+        digests: {
+          featureManifest: 'a'.repeat(64),
+          model: 'b'.repeat(64),
+          calibrator: 'c'.repeat(64),
+        },
+        observedBounds: { momentum: { min: -0.5, max: 0.75, mean: 0.01 } },
+      }),
+    );
+    expect(q('rs-candidate-digest-features')!.textContent!.trim()).toBe('a'.repeat(64));
+    expect(q('rs-candidate-digest-model')!.textContent!.trim()).toBe('b'.repeat(64));
+    expect(q('rs-candidate-digest-calibrator')!.textContent!.trim()).toBe('c'.repeat(64));
+    const region = el.querySelector('[role="region"][aria-label="Observed feature bounds table"]')!;
+    expect(region.getAttribute('tabindex')).toBe('0');
+    expect(region.textContent).toContain('1 feature(s)');
+    expect(region.querySelectorAll('td.num')).toHaveLength(3);
+  });
+
   it('renders null sections as placeholders, with no bounds table and no parity row', () => {
     render(candidate());
     expect(q('rs-candidate-bounds')).toBeNull();
+    expect(q('rs-candidate-bounds-none')).not.toBeNull();
+    expect(q('rs-candidate-digests-none')!.textContent).toContain('not sent');
     expect(el.textContent).toContain('not built yet');
     expect(el.textContent).not.toContain('Parity');
     expect(el.textContent).not.toContain('Protocol');

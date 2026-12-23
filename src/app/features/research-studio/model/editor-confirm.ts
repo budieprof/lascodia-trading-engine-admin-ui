@@ -49,7 +49,8 @@ export function discardRecoveryConfirm(savedAtText: string): ConfirmCopy {
 export function resetTemplateConfirm(): ConfirmCopy {
   return {
     title: 'Reset to the worked example?',
-    message: 'Replaces the study document AND the feature program in the editor with the worked example.',
+    message:
+      'Replaces the study document AND the feature program in the editor with the worked example.',
     details: [
       'Your current document and program are replaced in the editor (not yet saved).',
       'Undo (⌘Z / Ctrl+Z) brings them back; the saved draft and revisions are untouched until you save.',
@@ -195,7 +196,7 @@ export function notebookConfirm(
     details: [
       `An isolated kernel with the Research Studio client starts now; it counts against your organisation’s notebook quota (active sessions and kernel CPU-minutes) until it is stopped or expires (${lifetime}).`,
       'Its only credential is a token of yours limited to reading studies and running research; the token is shown once, here.',
-      'Stop it from the Notebooks list when you are done.',
+      'Stop it from the study’s Notebooks tab (or the Research Studio list) when you are done.',
     ],
     confirmLabel: 'Start the session',
     variant: 'primary',

@@ -171,9 +171,7 @@ describe('NotebooksTabComponent (W9)', () => {
   it('a session row says when it started and expires (UTC), its CPU and memory, and opens the gateway', async () => {
     setup('studio.read', 'studio.notebook');
     http.expectOne(`${RS}/notebooks/quota`).flush(ok(QUOTA));
-    http
-      .expectOne(`${RS}/notebooks`)
-      .flush(ok([{ ...SESSION, url: 'https://nb.example/s/11' }]));
+    http.expectOne(`${RS}/notebooks`).flush(ok([{ ...SESSION, url: 'https://nb.example/s/11' }]));
     http.expectOne(`${RS}/studies/7/model-imports`).flush(ok([]));
     contract();
     await render();
@@ -235,5 +233,96 @@ describe('NotebooksTabComponent (W9)', () => {
     expect(q('rs-nb-readonly')!.textContent).toContain(reason);
     const submit = q('rs-mi-submit') as HTMLButtonElement | null;
     expect(submit === null || submit.disabled).toBe(true);
+  });
+  // ── Follow-up 2026-12-23: start and stop on this tab ─────────────────────────
+
+  async function withOneSession(over: Record<string, unknown> = {}): Promise<void> {
+    http.expectOne(`${RS}/notebooks/quota`).flush(ok(QUOTA));
+    http.expectOne(`${RS}/notebooks`).flush(ok([{ ...SESSION, ...over }]));
+    http.expectOne(`${RS}/studies/7/model-imports`).flush(ok([]));
+    contract();
+    await render();
+    http.expectOne(`${RS}/notebooks/11/manifests`).flush(ok([]));
+    await render();
+  }
+
+  it('"Start a session…" is offered when the page’s gate allows it and asks the page (which confirms with the quota)', async () => {
+    setup('studio.read', 'studio.notebook');
+    fixture.componentRef.setInput('canStart', true);
+    let asked = 0;
+    fixture.componentInstance.startRequested.subscribe(() => asked++);
+    await withOneSession();
+    const start = q('rs-nb-tab-start') as HTMLButtonElement;
+    expect(start.textContent!.trim()).toBe('Start a session…');
+    start.click();
+    expect(asked).toBe(1);
+    // Busy while the page's request is in flight.
+    fixture.componentRef.setInput('startBusy', true);
+    await render();
+    expect((q('rs-nb-tab-start') as HTMLButtonElement).disabled).toBe(true);
+    expect(q('rs-nb-tab-start')!.textContent).toContain('Starting…');
+  });
+
+  it('without the gate there is no Start, and the refusal names the real block', async () => {
+    setup('studio.read', 'studio.notebook');
+    fixture.componentRef.setInput('canStart', false);
+    fixture.componentRef.setInput(
+      'startRefusal',
+      'Opening a notebook is not offered: the study is archived.',
+    );
+    await withOneSession();
+    expect(q('rs-nb-tab-start')).toBeNull();
+    expect(q('rs-nb-start-refusal')!.textContent).toContain('archived');
+  });
+
+  it('a session the page started is read again (sessionsTick)', async () => {
+    setup('studio.read', 'studio.notebook');
+    await withOneSession();
+    fixture.componentRef.setInput('sessionsTick', 1);
+    fixture.detectChanges();
+    http.expectOne(`${RS}/notebooks`).flush(ok([SESSION, { ...SESSION, id: 13 }]));
+    http.expectOne(`${RS}/notebooks/quota`).flush(ok(QUOTA));
+    await render();
+    expect(q('rs-nb-session-13')).not.toBeNull();
+  });
+
+  it('"Stop…" asks first (focus on keep it running), stays busy until the engine answers, then re-reads', async () => {
+    setup('studio.read', 'studio.notebook');
+    await withOneSession();
+    (q('rs-nb-stop-11') as HTMLButtonElement).click();
+    await render();
+    const dialog = el.querySelector('[role="dialog"], [role="alertdialog"]') as HTMLElement;
+    expect(dialog.textContent).toContain('Stop notebook session #11?');
+    expect(q('rs-nb-stop-details')!.textContent).toContain('is lost');
+    const buttons = Array.from(dialog.querySelectorAll('button'));
+    const keep = buttons.find((b) => b.textContent!.includes('Keep it running'))!;
+    expect(keep.hasAttribute('data-autofocus')).toBe(true);
+    http.expectNone(`${RS}/notebooks/11/stop`);
+    buttons.find((b) => b.textContent!.includes('Stop session #11'))!.click();
+    await render();
+    const stop = http.expectOne(`${RS}/notebooks/11/stop`);
+    expect(stop.request.method).toBe('POST');
+    expect(fixture.componentInstance.stopAsk()).not.toBeNull();
+    stop.flush(ok(true));
+    await render();
+    expect(fixture.componentInstance.stopAsk()).toBeNull();
+    http
+      .expectOne(`${RS}/notebooks`)
+      .flush(ok([{ ...SESSION, status: 'Stopped', endedAtUtc: '2026-12-15T10:00:00Z' }]));
+    http.expectOne(`${RS}/notebooks/quota`).flush(ok(QUOTA));
+    await render();
+    expect(q('rs-nb-stop-11')).toBeNull();
+  });
+
+  it('a refused stop is said in the engine’s words', async () => {
+    setup('studio.read', 'studio.notebook');
+    await withOneSession();
+    fixture.componentInstance.askStop(SESSION as never);
+    fixture.componentInstance.stopConfirmed();
+    http.expectOne(`${RS}/notebooks/11/stop`).flush(refused('-11', 'The launcher is unreachable.'));
+    http.expectOne(`${RS}/notebooks`).flush(ok([SESSION]));
+    http.expectOne(`${RS}/notebooks/quota`).flush(ok(QUOTA));
+    await render();
+    expect(q('rs-nb-stop-error')!.textContent).toContain('The launcher is unreachable.');
   });
 });

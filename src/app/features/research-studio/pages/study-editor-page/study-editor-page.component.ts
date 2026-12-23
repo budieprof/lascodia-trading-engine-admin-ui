@@ -31,15 +31,24 @@ import { errorText } from '@features/iam/iam.logic';
 import type { ResponseData } from '@core/api/api.types';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
-import { TypedConfirmComponent, typedMatches } from '@shared/components/typed-confirm/typed-confirm.component';
+import {
+  TypedConfirmComponent,
+  typedMatches,
+} from '@shared/components/typed-confirm/typed-confirm.component';
 import {
   RkChipComponent,
   RkFactGridComponent,
   RkKpiStripComponent,
   RkPageShellComponent,
+  RkSegmentedComponent,
+  RkTabListComponent,
+  RkTimelineComponent,
   type RkCrumb,
   type RkFact,
   type RkKpi,
+  type RkSegment,
+  type RkTabItem,
+  type RkTimelineItem,
   shortSha,
   utcStamp,
 } from '@shared/components/research-kit';
@@ -238,6 +247,13 @@ import { MetricPopulationComponent } from '../../components/metric-population/me
 import { PreflightPanelComponent } from '../../components/preflight-panel/preflight-panel.component';
 import { ComparePanelComponent } from '../../components/compare-panel/compare-panel.component';
 import { RunComparisonComponent } from '../../components/run-comparison/run-comparison.component';
+import { RunPairComponent } from '../../components/run-pair/run-pair.component';
+import {
+  TRIAL_VIEWS,
+  type TrialView,
+  isTrialView,
+  revisionTimeline,
+} from '../../model/editor-followups';
 import { ActivityFeedComponent } from '../../components/activity-feed/activity-feed.component';
 import { PredictionsTableComponent } from '../../components/predictions-table/predictions-table.component';
 import { StageChipComponent } from '../../components/stage-chip/stage-chip.component';
@@ -309,7 +325,11 @@ export const TAB_GROUPS: readonly { label: string; hint: string; tabs: readonly 
     hint: 'the program, the document, its data, features and models',
     tabs: ['features', 'study', 'data', 'featureStudio', 'models'],
   },
-  { label: 'Results', hint: 'runs, candidates and paired comparisons', tabs: ['results', 'compare'] },
+  {
+    label: 'Results',
+    hint: 'runs, candidates and paired comparisons',
+    tabs: ['results', 'compare'],
+  },
   { label: 'Ship', hint: 'holdout, releases and bindings', tabs: ['final', 'releases', 'deploy'] },
   {
     label: 'Record',
@@ -417,6 +437,10 @@ function positiveIdOrNull(v: string | null): number | null {
     RkChipComponent,
     RkFactGridComponent,
     RkKpiStripComponent,
+    RkTabListComponent,
+    RkSegmentedComponent,
+    RkTimelineComponent,
+    RunPairComponent,
     PanelStateComponent,
   ],
   providers: [StudyActivityService],
@@ -557,6 +581,9 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly runs = signal<ResearchStudyRun[]>([]);
   readonly selectedRun = signal<ResearchStudyRun | null>(null);
   readonly selectedTrialId = signal<number | null>(null);
+  /** Follow-up (2026-12-23): the selected model's sub-tab (`?trialView=`), and the tabs mounted so far for this model. */
+  readonly trialView = signal<TrialView>('evaluation');
+  readonly trialVisited = signal<ReadonlySet<TrialView>>(new Set<TrialView>(['evaluation']));
   readonly threshold = signal(0.6);
   readonly replay = signal<ReplayResult | null>(null);
   readonly replaying = signal(false);
@@ -649,10 +676,10 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     if (!s.forkedFromStudyId) return [];
     const out: RkCrumb[] = [{ label: 'Research Studio', route: '/research-studio' }];
     out.push({
-        kind: 'Forked from',
-        label: `study #${s.forkedFromStudyId}${s.forkedFromRevisionId ? ` (revision id ${s.forkedFromRevisionId})` : ''}`,
-        route: ['/research-studio', s.forkedFromStudyId],
-      });
+      kind: 'Forked from',
+      label: `study #${s.forkedFromStudyId}${s.forkedFromRevisionId ? ` (revision id ${s.forkedFromRevisionId})` : ''}`,
+      route: ['/research-studio', s.forkedFromStudyId],
+    });
     out.push({ label: s.name });
     return out;
   });
@@ -685,7 +712,10 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   /** One row per run from its list summary (W11c), newest first as the engine sends them. */
   readonly runRows = computed(() => this.runs().map(runRow));
   /** One read-only reason (archived / shared read-only / quarantined), most binding first — the notice says only this. */
-  readonly readOnlyNotice = computed<{ kind: 'shared' | 'quarantined' | 'archived'; tone: 'info' | 'warn' | 'neutral' } | null>(() => {
+  readonly readOnlyNotice = computed<{
+    kind: 'shared' | 'quarantined' | 'archived';
+    tone: 'info' | 'warn' | 'neutral';
+  } | null>(() => {
     const s = this.study();
     if (!s) return null;
     if (this.readOnlyShare()) return { kind: 'shared', tone: 'info' };
@@ -695,7 +725,9 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   });
   readonly moreOpen = signal(false);
   /** The KPI strip is open on a wide screen and one line at 200 % zoom (it can be opened there too). */
-  readonly glanceOpen = signal(typeof window === 'undefined' || (window.innerWidth ?? 1024) >= 1000);
+  readonly glanceOpen = signal(
+    typeof window === 'undefined' || (window.innerWidth ?? 1024) >= 1000,
+  );
   readonly glanceLine = computed(() => {
     const s = this.study();
     const parts = this.headerKpis().map(
@@ -708,15 +740,28 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     const d = run.summary?.dataset;
     const holdoutRun = run.kind === 'FinalEvaluation';
     return [
-      { label: 'Kind', value: run.kind === 'FinalEvaluation' ? 'Final evaluation (holdout)' : run.kind },
-      { label: 'Revision', value: `R${run.revisionNumber}`, aside: `revision id ${run.researchStudyRevisionId}` },
+      {
+        label: 'Kind',
+        value: run.kind === 'FinalEvaluation' ? 'Final evaluation (holdout)' : run.kind,
+      },
+      {
+        label: 'Revision',
+        value: `R${run.revisionNumber}`,
+        aside: `revision id ${run.researchStudyRevisionId}`,
+      },
       { label: 'Status', value: null, state: runRow(run).state },
       { label: 'Queued', value: utcStamp(run.queuedAtUtc), aside: run.queuedBy },
-      { label: 'Started', value: run.startedAtUtc ? utcStamp(run.startedAtUtc) : null, empty: 'not yet' },
+      {
+        label: 'Started',
+        value: run.startedAtUtc ? utcStamp(run.startedAtUtc) : null,
+        empty: 'not yet',
+      },
       {
         label: 'Completed',
         value: run.completedAtUtc ? utcStamp(run.completedAtUtc) : null,
-        empty: run.cancelRequestedAtUtc ? 'cancel requested ' + utcStamp(run.cancelRequestedAtUtc) : 'not yet',
+        empty: run.cancelRequestedAtUtc
+          ? 'cancel requested ' + utcStamp(run.cancelRequestedAtUtc)
+          : 'not yet',
       },
       { label: 'Fits', value: `${run.fitsExecuted} executed · ${run.fitsReused} reused` },
       ...(d
@@ -727,7 +772,12 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
               aside: `${d.decisionBars} decision bars · ${d.gaps} gaps`,
               wide: true,
             } as RkFact,
-            { label: 'Data hash', value: shortSha(d.contentHash, 8), mono: true, hint: d.contentHash } as RkFact,
+            {
+              label: 'Data hash',
+              value: shortSha(d.contentHash, 8),
+              mono: true,
+              hint: d.contentHash,
+            } as RkFact,
           ]
         : []),
       ...(holdoutRun && run.researchHoldoutEvaluationId
@@ -740,11 +790,31 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     const p = this.validation()?.plan;
     if (!p) return [];
     return [
-      { label: 'Candidates', value: p.candidates, unit: p.candidates === 1 ? 'config' : 'configs', caption: 'feature set × learner' },
-      { label: 'Folds', value: p.folds.length, unit: p.folds.length === 1 ? 'fold' : 'folds', caption: 'outer, walk-forward' },
+      {
+        label: 'Candidates',
+        value: p.candidates,
+        unit: p.candidates === 1 ? 'config' : 'configs',
+        caption: 'feature set × learner',
+      },
+      {
+        label: 'Folds',
+        value: p.folds.length,
+        unit: p.folds.length === 1 ? 'fold' : 'folds',
+        caption: 'outer, walk-forward',
+      },
       { label: 'Outer fits', value: p.outerFits, unit: 'fits', caption: 'candidates × folds' },
-      { label: 'Baseline fits', value: p.baselineFits, unit: 'fits', caption: 'training-only baseline' },
-      { label: 'Calibration fits', value: p.calibrationFits, unit: 'fits', caption: 'one per fold and candidate' },
+      {
+        label: 'Baseline fits',
+        value: p.baselineFits,
+        unit: 'fits',
+        caption: 'training-only baseline',
+      },
+      {
+        label: 'Calibration fits',
+        value: p.calibrationFits,
+        unit: 'fits',
+        caption: 'one per fold and candidate',
+      },
     ];
   });
   // `readOnlyReason` (the study's block in words) is the write gate's — declared with `writable()` above.
@@ -778,7 +848,11 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
         aside: `${d.weekendGaps} weekend`,
         state: d.gaps > 0 ? { tone: 'warn', label: `${d.gaps} unexpected` } : undefined,
       },
-      { label: 'Development cutoff', value: utcStamp(d.developmentCutoffUtc, false), aside: 'nothing on or after it is read' },
+      {
+        label: 'Development cutoff',
+        value: utcStamp(d.developmentCutoffUtc, false),
+        aside: 'nothing on or after it is read',
+      },
       { label: 'Content hash', value: shortSha(d.contentHash, 8), mono: true, hint: d.contentHash },
     ];
   });
@@ -796,7 +870,10 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       },
       {
         label: 'Mean net R',
-        value: l?.meanNetR == null ? '—' : (l.meanNetR >= 0 ? '+' : '−') + Math.abs(l.meanNetR).toFixed(3),
+        value:
+          l?.meanNetR == null
+            ? '—'
+            : (l.meanNetR >= 0 ? '+' : '−') + Math.abs(l.meanNetR).toFixed(3),
         unit: l?.meanNetR == null ? undefined : 'R',
         caption: 'per labelled bar, after costs',
       },
@@ -822,10 +899,28 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       { label: 'Revision', value: `R${r.revisionNumber}` },
       { label: 'Training cutoff', value: utcStamp(r.trainingCutoffUtc) },
       { label: 'Created', value: utcStamp(r.createdAtUtc), aside: r.createdBy },
-      { label: 'Bundle', value: r.bundleHash ? shortSha(r.bundleHash, 8) : null, empty: 'not built yet', mono: true, hint: r.bundleHash ?? undefined },
-      { label: 'Shadow since', value: r.shadowStartedAtUtc ? utcStamp(r.shadowStartedAtUtc) : null, empty: 'not started' },
-      { label: 'Paper since', value: r.paperStartedAtUtc ? utcStamp(r.paperStartedAtUtc) : null, empty: 'not started' },
-      { label: 'Released since', value: r.releasedAtUtc ? utcStamp(r.releasedAtUtc) : null, empty: 'not released' },
+      {
+        label: 'Bundle',
+        value: r.bundleHash ? shortSha(r.bundleHash, 8) : null,
+        empty: 'not built yet',
+        mono: true,
+        hint: r.bundleHash ?? undefined,
+      },
+      {
+        label: 'Shadow since',
+        value: r.shadowStartedAtUtc ? utcStamp(r.shadowStartedAtUtc) : null,
+        empty: 'not started',
+      },
+      {
+        label: 'Paper since',
+        value: r.paperStartedAtUtc ? utcStamp(r.paperStartedAtUtc) : null,
+        empty: 'not started',
+      },
+      {
+        label: 'Released since',
+        value: r.releasedAtUtc ? utcStamp(r.releasedAtUtc) : null,
+        empty: 'not released',
+      },
       { label: 'Ended', value: r.endedAtUtc ? utcStamp(r.endedAtUtc) : null, empty: 'live' },
       { label: 'Version', value: r.version, aside: 'edit token' },
     ];
@@ -1005,6 +1100,15 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     const q = this.route.snapshot.queryParamMap;
     const tab = q.get('tab') as Tab | null;
     if (tab && TABS.some((t) => t.value === tab)) this.tab.set(tab);
+    this.runPairQuery.set({
+      a: positiveIdOrNull(q.get('runA')),
+      b: positiveIdOrNull(q.get('runB')),
+    });
+    const tv = q.get('trialView');
+    if (isTrialView(tv)) {
+      this.trialView.set(tv);
+      this.trialVisited.set(new Set([tv]));
+    }
     this.readPins();
     this.conflictCopies.set(readConflictCopies(appStorage, id));
     this.api.capabilities().subscribe((r) => this.caps.set(r.data));
@@ -1048,7 +1152,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     const rest = Object.entries(this.queryPatch).filter(
       ([k, v]) => (m.get(k) ?? null) !== (v == null ? null : String(v)),
     );
-    if (rest.length !== Object.keys(this.queryPatch).length) this.queryPatch = Object.fromEntries(rest);
+    if (rest.length !== Object.keys(this.queryPatch).length)
+      this.queryPatch = Object.fromEntries(rest);
     const tab = m.get('tab') as Tab | null;
     if (tab && TABS.some((t) => t.value === tab) && tab !== this.tab()) this.onTab(tab);
     const run = positiveIdOrNull(m.get('run'));
@@ -1058,6 +1163,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       const t = this.selectedRun()?.trials.find((x) => x.id === trial);
       if (t) this.selectTrial(t);
     }
+    const tv = m.get('trialView') ?? 'evaluation';
+    if (isTrialView(tv) && tv !== this.trialView()) this.setTrialView(tv);
     const rel = positiveIdOrNull(m.get('release'));
     if (rel && rel !== this.selectedReleaseId()) {
       if (this.releases().some((x) => x.id === rel)) this.selectRelease(rel);
@@ -1072,7 +1179,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       const v = k in this.queryPatch ? this.queryPatch[k] : (cur.get(k) ?? null);
       return v == null ? null : String(v);
     };
-    if (Object.entries(params).every(([k, v]) => want(k) === (v == null ? null : String(v)))) return;
+    if (Object.entries(params).every(([k, v]) => want(k) === (v == null ? null : String(v))))
+      return;
     this.patchQuery(params);
   }
 
@@ -1115,7 +1223,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.patchQuery({
       tab: t,
       ...(t !== 'featureStudio' ? { section: null } : {}),
-      ...(t !== 'compare' ? { a: null, b: null } : {}),
+      ...(t !== 'compare' ? { a: null, b: null, runA: null, runB: null } : {}),
     });
     if (focus)
       setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>(`#rs-tab-${t}`)?.focus());
@@ -1451,6 +1559,30 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     if (!el) return;
     el.scrollIntoView({ block: 'start' });
     el.focus();
+  }
+
+  /** The selected model's sub-tabs (follow-up 2026-12-23); the predictions tab carries the engine's row total. */
+  readonly trialTabs = computed<RkTabItem[]>(() => {
+    const t = this.selectedTrial();
+    const p = this.predictions();
+    return TRIAL_VIEWS.map((v) => ({
+      id: v.id,
+      label: v.label,
+      testId: v.testId,
+      count: v.id === 'predictions' && t && p?.trialId === t.id ? p.total : null,
+    }));
+  });
+
+  /** Switch the selected model's sub-tab (kept in `?trialView=`); `focus` moves to the section it opens. */
+  setTrialView(v: string | null, focus = false): void {
+    if (!isTrialView(v)) return;
+    this.trialView.set(v);
+    if (!this.trialVisited().has(v)) this.trialVisited.update((s) => new Set([...s, v]));
+    if (this.tab() === 'results') this.writeQuery({ trialView: v === 'evaluation' ? null : v });
+    if (focus) {
+      const anchor = TRIAL_VIEWS.find((x) => x.id === v)!.anchor;
+      setTimeout(() => this.jumpTo(anchor));
+    }
   }
 
   /** The study graph above the visual editor (plan §1 "editable graph"); remembered per person. */
@@ -2129,9 +2261,9 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   // ── Confirmations of one-click consequential actions ───────────────────────
 
-  readonly pendingConfirm = signal<(ConfirmCopy & { action: (input: { reason: string }) => void }) | null>(
-    null,
-  );
+  readonly pendingConfirm = signal<
+    (ConfirmCopy & { action: (input: { reason: string }) => void }) | null
+  >(null);
   /** The typed word, reason and acknowledgement of the open confirmation (reset each time one opens). */
   readonly confirmTyped = signal('');
   readonly confirmReason = signal('');
@@ -2170,8 +2302,9 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   askDiscardRecovery(): void {
     const rec = this.recovery();
     if (rec.kind === 'none') return;
-    this.ask(discardRecoveryConfirm(formatUtc(rec.draft.savedAtUtc, 'd MMM y, HH:mm') + ' UTC'), () =>
-      this.discardRecovery(),
+    this.ask(
+      discardRecoveryConfirm(formatUtc(rec.draft.savedAtUtc, 'd MMM y, HH:mm') + ' UTC'),
+      () => this.discardRecovery(),
     );
   }
 
@@ -2307,8 +2440,11 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   });
 
   selectTrial(t: ResearchStudyTrial): void {
+    // Another model: only the open sub-tab mounts again (a hidden one would read its examples for nothing).
+    if (t.id !== this.selectedTrialId()) this.trialVisited.set(new Set([this.trialView()]));
     this.selectedTrialId.set(t.id);
-    if (this.tab() === 'results') this.writeQuery({ run: this.selectedRun()?.id ?? null, trial: t.id });
+    if (this.tab() === 'results')
+      this.writeQuery({ run: this.selectedRun()?.id ?? null, trial: t.id });
     this.replay.set(t.metrics?.replay ?? null);
     if (t.metrics) this.threshold.set(t.metrics.replay.threshold);
     this.loadPredictions(t);
@@ -2457,6 +2593,27 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     this.onTab('compare');
   }
 
+  /**
+   * Follow-up (2026-12-23): two finished runs side by side on the Compare tab, the pair kept in `?runA=&runB=`. The
+   * query is read when the tab opens; the component seeds itself from it once.
+   */
+  readonly runPairQuery = signal<{ a: number | null; b: number | null }>({ a: null, b: null });
+
+  onRunPair(p: { a: number | null; b: number | null }): void {
+    this.runPairQuery.set(p);
+    if (this.tab() === 'compare') this.writeQuery({ runA: p.a, runB: p.b });
+  }
+
+  /** From a run's detail: Compare with this run as A (B = the newest other finished run, chosen by the component). */
+  compareRunWith(runId: number): void {
+    const other = this.runs().find(
+      (r) => r.id !== runId && (r.status === 'Completed' || r.status === 'Cancelled'),
+    );
+    this.runPairQuery.set({ a: runId, b: other?.id ?? null });
+    this.onTab('compare');
+    this.writeQuery({ runA: runId, runB: other?.id ?? null });
+  }
+
   compareWithBaseline(t: ResearchStudyTrial): void {
     const base = this.pins().trialId;
     if (base && base !== t.id) this.compareTrials({ controlId: base, candidateId: t.id });
@@ -2474,7 +2631,10 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly candidateRows = computed(() => {
     const run = this.sourceRun();
     const loaded = this.sourceTrials();
-    return run && loaded?.runId === run.id ? (loaded.rows ?? loaded.keys.map((key, i) => ({ id: -i - 1, key, skill: null, testRows: 0, learner: '' }))) : [];
+    return run && loaded?.runId === run.id
+      ? (loaded.rows ??
+          loaded.keys.map((key, i) => ({ id: -i - 1, key, skill: null, testRows: 0, learner: '' })))
+      : [];
   });
   readonly candidateKeys = computed(() => {
     const run = this.sourceRun();
@@ -2805,6 +2965,24 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     });
   }
 
+  // ── History: revisions on the kit timeline (follow-up 2026-12-23) ──────────
+
+  readonly historyViews: readonly RkSegment[] = [
+    { value: 'timeline', label: 'Timeline', testId: 'rs-rev-view-timeline' },
+    { value: 'table', label: 'Table', testId: 'rs-rev-view-table' },
+  ];
+  readonly historyView = signal<'timeline' | 'table'>('timeline');
+  /** The revision the timeline's actions act on (default: the newest). */
+  readonly historyRevId = signal<number | null>(null);
+  readonly historyRev = computed(() => {
+    const revs = this.study()?.revisions ?? [];
+    return revs.find((r) => r.id === this.historyRevId()) ?? revs[0] ?? null;
+  });
+  readonly revisionItems = computed<RkTimelineItem[]>(() => {
+    const s = this.study();
+    return s ? revisionTimeline(s, this.runs(), this.draftVersion(), this.dirty()) : [];
+  });
+
   diffRevision(revisionId: number): void {
     this.diffFrom.set(`rev:${revisionId}`);
     this.diffTo.set('draft');
@@ -3126,7 +3304,11 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
           if (this.copiedKey() === key) this.copiedKey.set(null);
         }, 1500);
       },
-      () => this.banner.set({ kind: 'error', text: 'The browser refused the clipboard: select the hash and copy it.' }),
+      () =>
+        this.banner.set({
+          kind: 'error',
+          text: 'The browser refused the clipboard: select the hash and copy it.',
+        }),
     );
   }
   /** The run a release's trial came from (from the trial ledger or a run already read), null when not known yet. */
@@ -3156,6 +3338,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   readonly canNotebook = computed(() => this.gate('notebook'));
   readonly notebookBusy = signal(false);
   readonly issuedNotebook = signal<RequestedNotebook | null>(null);
+  /** Bumped after a session started, so the Notebooks tab reads its list again (follow-up 2026-12-23). */
+  readonly notebookTick = signal(0);
 
   /** Starting a notebook session costs quota: asks first (review 2026-12-16). */
   openInNotebook(): void {
@@ -3172,6 +3356,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
         this.notebookBusy.set(false);
         if (r.status && r.data) {
           this.issuedNotebook.set(r.data);
+          this.notebookTick.update((n) => n + 1);
           this.banner.set({ kind: 'info', text: r.message ?? 'Notebook requested.' });
         } else {
           const msg = r.message ?? 'The notebook was not started.';

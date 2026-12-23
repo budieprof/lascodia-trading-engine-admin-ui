@@ -22,6 +22,8 @@ import {
 } from '@shared/components/research-kit';
 
 import { AuthService } from '@core/auth/auth.service';
+import { errorText } from '@features/iam/iam.logic';
+import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 
 import type { VisualEdit } from '../visual-editor/visual-editor.component';
 import { ResearchStudioApiService } from '../../research-studio-api.service';
@@ -57,11 +59,15 @@ import { ManifestViewComponent } from '../manifest-view/manifest-view.component'
 import { ModelImportComponent } from '../model-import/model-import.component';
 import { CustomTrainerComponent } from '../custom-trainer/custom-trainer.component';
 import { StudioUtcPipe } from '../studio-pipes';
+import { canStopNotebook } from '../../research-studio.logic';
+import type { ConfirmCopy } from '../../model/editor-confirm';
+import { stopNotebookConfirm } from '../../model/editor-followups';
 
 /**
  * The study's Notebooks tab (W9): the organisation's notebook quotas, the person's sessions of this study with their
- * reproducibility manifests, model imports through the supported inference adapter, and custom trainer runs. Starting a
- * session stays on the header's "Open in notebook" (W7). Reads need `studio.notebook` (sessions, quota, manifests) or
+ * reproducibility manifests, model imports through the supported inference adapter, and custom trainer runs. Follow-up
+ * (2026-12-23): a session is started HERE too ("Start a session…" asks the page, which runs the header's confirmation
+ * with the quota gate — one flow, one token display) and stopped here (`POST notebooks/{id}/stop`, confirmed). Reads need `studio.notebook` (sessions, quota, manifests) or
  * `studio.read` (imports, contract, custom trials); imports and custom trainers need `studio.import`.
  */
 @Component({
@@ -78,6 +84,7 @@ import { StudioUtcPipe } from '../studio-pipes';
     RouterLink,
     RkChipComponent,
     RkKpiStripComponent,
+    ConfirmDialogComponent,
   ],
   styleUrls: ['../../styles/rs-ops.scss'],
   template: `
@@ -136,14 +143,35 @@ import { StudioUtcPipe } from '../studio-pipes';
                 all my sessions</label
               >
               <button type="button" class="btn btn-sm" (click)="loadSessions()">Refresh</button>
+              @if (canStart()) {
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  [disabled]="startBusy()"
+                  (click)="startRequested.emit()"
+                  data-testid="rs-nb-tab-start"
+                >
+                  {{ startBusy() ? 'Starting…' : 'Start a session…' }}
+                </button>
+              }
             </span>
           </div>
+          @if (!canStart() && startRefusal()) {
+            <p class="muted small" data-testid="rs-nb-start-refusal">{{ startRefusal() }}</p>
+          }
+          @if (stopError(); as e) {
+            <p class="notice notice--bad small" role="alert" data-testid="rs-nb-stop-error">
+              {{ e }}
+            </p>
+          }
           <app-rs-panel-state
             [state]="sessionsState()"
             [emptyText]="
               showAll()
                 ? 'You have no notebook session.'
-                : 'No notebook session of this study. Start one with “Open in notebook”.'
+                : canStart()
+                  ? 'No notebook session of this study. “Start a session…” opens one bound to it.'
+                  : 'No notebook session of this study.'
             "
             (retry)="loadSessions()"
           />
@@ -163,7 +191,7 @@ import { StudioUtcPipe } from '../studio-pipes';
                     <th scope="col">Expires (UTC)</th>
                     <th scope="col" class="num">CPU (cores)</th>
                     <th scope="col" class="num">Memory (MB)</th>
-                    <th scope="col"><span class="sr-only">Open</span></th>
+                    <th scope="col"><span class="sr-only">Open or stop</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -198,7 +226,9 @@ import { StudioUtcPipe } from '../studio-pipes';
                           <div class="muted small">{{ s.stopReason }}</div>
                         }
                       </td>
-                      <td><code>{{ s.image }}</code></td>
+                      <td>
+                        <code>{{ s.image }}</code>
+                      </td>
                       <td>{{ stamp(s.requestedAtUtc) }}</td>
                       <td>{{ s.startedAtUtc ? stamp(s.startedAtUtc) : 'not started' }}</td>
                       <td>
@@ -216,6 +246,18 @@ import { StudioUtcPipe } from '../studio-pipes';
                             >Open session</a
                           >
                         }
+                        @if (canStopSession(s.status)) {
+                          <button
+                            type="button"
+                            class="btn btn-sm"
+                            [disabled]="stopping() === s.id"
+                            (click)="askStop(s)"
+                            [attr.data-testid]="'rs-nb-stop-' + s.id"
+                            [attr.aria-label]="'Stop session #' + s.id + '…'"
+                          >
+                            {{ stopping() === s.id ? 'Stopping…' : 'Stop…' }}
+                          </button>
+                        }
                       </td>
                     </tr>
                   }
@@ -224,7 +266,8 @@ import { StudioUtcPipe } from '../studio-pipes';
             </div>
             <p class="muted small">
               “Open session” opens the gateway without its access token (shown once, when the
-              session was requested). Stop a session from the Research Studio list.
+              session was requested). “Stop…” ends a session (it asks first); the Research Studio
+              list shows the same sessions.
             </p>
           }
         </section>
@@ -363,6 +406,27 @@ import { StudioUtcPipe } from '../studio-pipes';
     @if (contractError()) {
       <p class="small err" role="alert">Custom-trainer contract: {{ contractError() }}</p>
     }
+
+    <!-- Stopping a session ends its kernel: asks first, focus on the safe choice (keep it running). -->
+    <app-confirm-dialog
+      [open]="!!stopAsk()"
+      [title]="stopAsk()?.copy?.title ?? ''"
+      [message]="stopAsk()?.copy?.message ?? ''"
+      [confirmLabel]="stopAsk()?.copy?.confirmLabel ?? 'Stop'"
+      [cancelLabel]="stopAsk()?.copy?.cancelLabel ?? 'Cancel'"
+      confirmVariant="destructive"
+      [loading]="stopping() !== null"
+      (confirm)="stopConfirmed()"
+      (cancelled)="stopAsk.set(null)"
+    >
+      @if (stopAsk(); as a) {
+        <ul class="list small" data-testid="rs-nb-stop-details">
+          @for (d of a.copy.details; track $index) {
+            <li>{{ d }}</li>
+          }
+        </ul>
+      }
+    </app-confirm-dialog>
   `,
 })
 export class NotebooksTabComponent {
@@ -390,6 +454,16 @@ export class NotebooksTabComponent {
   readonly draftReplaced = output<string>();
   readonly openRun = output<{ runId: number; trialId?: number | null }>();
   readonly studyChanged = output<void>();
+  /** Follow-up (2026-12-23): the page's notebook gate (`write-gate` 'notebook': permission, archived, share, quarantine). */
+  readonly canStart = input(false);
+  /** Why a session cannot be started here (the gate's refusal, naming the real block); empty when it can. */
+  readonly startRefusal = input('');
+  /** The page's start request is in flight. */
+  readonly startBusy = input(false);
+  /** Bumped by the page after it started a session: the list is read again. */
+  readonly sessionsTick = input(0);
+  /** Ask the page to start a session bound to this study (its confirmation reads the quota first). */
+  readonly startRequested = output<void>();
 
   /** Reading quota / sessions / manifests needs studio.notebook; STARTING one is the editor header's gate (write-gate). */
   readonly canNotebook = computed(() => this.auth.hasPermission('studio.notebook'));
@@ -438,6 +512,11 @@ export class NotebooksTabComponent {
 
   readonly formatBytes = formatBytes;
 
+  readonly canStopSession = canStopNotebook;
+  readonly stopAsk = signal<{ session: NotebookSession; copy: ConfirmCopy } | null>(null);
+  readonly stopping = signal<number | null>(null);
+  readonly stopError = signal<string | null>(null);
+
   constructor() {
     effect(() => {
       const id = this.studyId();
@@ -449,6 +528,21 @@ export class NotebooksTabComponent {
         }
         this.loadImports();
         this.loadContract();
+      });
+    });
+    // A session the page just started: read the list again (skip the first run — the effect above read it).
+    let first = true;
+    effect(() => {
+      this.sessionsTick();
+      untracked(() => {
+        if (first) {
+          first = false;
+          return;
+        }
+        if (this.canNotebook()) {
+          this.loadSessions();
+          this.loadQuota();
+        }
       });
     });
     // The filtered list decides the empty state words; recompute the panel state from the full list.
@@ -496,6 +590,35 @@ export class NotebooksTabComponent {
       },
       error: (e: unknown) =>
         this.sessionsState.set(failureState(e, 'Your notebook sessions could not be read.')),
+    });
+  }
+
+  askStop(s: NotebookSession): void {
+    if (!canStopNotebook(s.status)) return;
+    this.stopError.set(null);
+    this.stopAsk.set({ session: s, copy: stopNotebookConfirm(s) });
+  }
+
+  /** `POST notebooks/{id}/stop`; the dialog stays (busy) until the engine answers, then the list is read again. */
+  stopConfirmed(): void {
+    const a = this.stopAsk();
+    if (!a || this.stopping() !== null) return;
+    const id = a.session.id;
+    this.stopping.set(id);
+    this.studio.stopNotebook(id).subscribe({
+      next: (r) => {
+        this.stopping.set(null);
+        this.stopAsk.set(null);
+        if (!r.status) this.stopError.set(r.message ?? `Notebook session #${id} was not stopped.`);
+        this.loadSessions();
+        this.loadQuota();
+      },
+      error: (e: unknown) => {
+        this.stopping.set(null);
+        this.stopAsk.set(null);
+        this.stopError.set(errorText(e, `Notebook session #${id} was not stopped.`));
+        this.loadSessions();
+      },
     });
   }
 

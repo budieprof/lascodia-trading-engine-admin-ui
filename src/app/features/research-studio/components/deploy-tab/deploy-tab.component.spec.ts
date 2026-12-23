@@ -316,4 +316,91 @@ describe('DeployTabComponent (W6 candidates → bindings)', () => {
       expect(el.textContent).not.toContain('needs the studio.release permission');
     }
   });
+  // ── Follow-up 2026-12-23: every candidate of the study, its digests and bounds on demand ─────
+
+  const RELEASE = {
+    id: 88,
+    researchStudyId: 7,
+    trialId: 501,
+    revisionNumber: 2,
+    candidateKey: 'candidate/trees',
+    symbol: 'EURUSD',
+    timeframe: 'H1',
+    status: 'Shadow',
+    statusReason: null,
+    trainingCutoffUtc: '2024-01-01T00:00:00Z',
+    bundleHash: 'f'.repeat(64),
+    parity: null,
+    protocol: null,
+    predecessorReleaseId: null,
+    history: [],
+    createdBy: 'e2e',
+    createdAtUtc: '2026-12-15T10:00:00Z',
+    shadowStartedAtUtc: null,
+    paperStartedAtUtc: null,
+    releasedAtUtc: null,
+    endedAtUtc: null,
+    version: 1,
+    scores: null,
+    pineUsage: 'lascodia.ml.predict("release:88")',
+    nextStepRequirements: [],
+  };
+
+  it('lists the study’s candidates (releases) and reads one record for its digests and bounds', async () => {
+    setup();
+    fixture.componentRef.setInput('releases', [RELEASE]);
+    fixture.componentRef.setInput('releasesState', {
+      status: 'ready',
+      data: [RELEASE],
+      message: null,
+    });
+    req('/bindings').flush(ok([]));
+    await render();
+    const table = q('rs-deploy-candidates-table')!;
+    expect(table.textContent).toContain('release #88');
+    expect(table.textContent).toContain('candidate/trees');
+    expect(table.textContent).toContain('15 Dec 2026, 10:00 UTC');
+    expect(table.querySelector('a[href*="release=88"]')).not.toBeNull();
+    q('rs-deploy-open-candidate-88')!.click();
+    await render();
+    expect(q('rs-deploy-candidate-state')!.textContent).toContain('Reading the candidate record');
+    req('/candidates/88').flush(
+      ok({
+        ...CANDIDATE,
+        digests: {
+          featureManifest: 'a'.repeat(64),
+          model: 'b'.repeat(64),
+          calibrator: 'c'.repeat(64),
+        },
+        observedBounds: { momentum: { min: -0.5, max: 0.75, mean: 0.01 } },
+      }),
+    );
+    await render();
+    expect(q('rs-candidate-digest-model')!.textContent).toContain('b'.repeat(64));
+    expect(q('rs-candidate-bounds')!.textContent).toContain('momentum');
+  });
+
+  it('a failed candidate read is an error with Retry, never an empty record', async () => {
+    setup();
+    fixture.componentRef.setInput('releases', [RELEASE]);
+    req('/bindings').flush(ok([]));
+    await render();
+    q('rs-deploy-open-candidate-88')!.click();
+    req('/candidates/88').flush(fail('The release is hidden.', '-14'));
+    await render();
+    expect(q('rs-candidate')).toBeNull();
+    expect(el.querySelector('[data-testid="rs-panel-notFound"]')).not.toBeNull();
+  });
+
+  it('while the releases are read, or after a failure, the candidates section says so', async () => {
+    setup();
+    fixture.componentRef.setInput('releasesState', {
+      status: 'error',
+      data: null,
+      message: 'down',
+    });
+    req('/bindings').flush(ok([]));
+    await render();
+    expect(q('rs-deploy-candidates-state')!.textContent).toContain('down');
+  });
 });
