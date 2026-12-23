@@ -15,6 +15,8 @@ import type {
   StudyDataSource,
   StudyDataSources,
 } from '../types/data.types';
+import type { PagedData } from '@core/api/api.types';
+import { formatUtc } from './studio-format';
 
 export interface CoverageRead {
   /** Slots the calendar expects the market open for (present + missing). */
@@ -318,4 +320,52 @@ export function snapshotInputs(s: DatasetSnapshot): SnapshotInputs | null {
     out.costUnavailableRows ||
     out.providerReads;
   return anything ? out : null;
+}
+
+// ── The instrument catalogue as a server-paged grid (follow-up 2026-12-23) ────
+
+/** A row's stored history in one line, as the grid cell shows it ("H1: Jan 2015 → 15 Dec 2026 · D1: …"). */
+export function storedHistoryText(src: StudyDataSource): string {
+  const h = storedHistory(src);
+  if (h.kind === 'none') return 'none stored';
+  if (h.kind === 'notReported') return 'not reported by this engine';
+  return h.spans
+    .map(
+      (c) =>
+        `${c.timeframe}: ${c.first ? formatUtc(c.first, 'MMM y', false) : '—'} → ${c.last ? formatUtc(c.last, 'd MMM y', false) : '—'}`,
+    )
+    .join(' · ');
+}
+
+/** The grid's row id: one instrument per symbol AND feed. */
+export function sourceRowId(src: Pick<StudyDataSource, 'symbol' | 'source'>): string {
+  return `${src.symbol}|${src.source}`;
+}
+
+/**
+ * One engine answer as the shared grid's page (`app-data-table` reads `pager.totalItemCount` and `pager.pageNo` = the
+ * page count). The engine's pager is used as sent; only an older engine that answered the whole list without one is
+ * paged here (its own documented limit) — `view.server` says which.
+ */
+export function sourcesGridPage(
+  d: StudyDataSources | null | undefined,
+  search: string,
+  page: number,
+  size: number,
+): { view: SourcesPageView; page: PagedData<StudyDataSource> } {
+  const view = sourcesPage(d, search, page, size);
+  return {
+    view,
+    page: {
+      pager: {
+        totalItemCount: view.total,
+        filter: view.search || null,
+        currentPage: view.page,
+        itemCountPerPage: d?.pager?.itemCountPerPage || size,
+        pageNo: Math.max(1, view.pages),
+        pageSize: d?.pager?.itemCountPerPage || size,
+      },
+      data: view.rows,
+    },
+  };
 }

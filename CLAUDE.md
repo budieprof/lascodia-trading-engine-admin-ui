@@ -439,8 +439,8 @@ localhost rather than a blank page.
   unchanged): **Data & costs** (W3: `data-sources` incl. External dependencies, `runs/{id}/dataset` identity +
   coverage per feed AND session — closed / missing / stale / present-while-closed — and correction notices; side inputs,
   context series, `dataset.source`, cost model, cost scenarios + `POST runs/{id}/cost-scenarios`), **Feature studio** (W4:
-  diagnostics report, metadata, ablation, mined features copy-as-draft, target editor over `target-catalog` /
-  `target-preview` / `PUT draft/target`), **Models** (W5: adapter catalogue vs the live worker pool, expanding
+  diagnostics report, metadata, ablation, mined features copy-as-draft; the target editor over `target-catalog` /
+  `target-preview` / `PUT draft/target` is its own tab, Build › Target, since 2026-12-23), **Models** (W5: adapter catalogue vs the live worker pool, expanding
   validation, preprocessing, halving/tpe search, stacking, robustness, plan estimates), **Deploy** (W6 candidates →
   bindings), **Sharing & experiments** (W8 visibility, shares, proposals as approval cards, schedules, manager
   actions), **Notebooks** (W9 quota, manifests, model imports, custom trainers — research only). In Runs & results each
@@ -708,6 +708,30 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   release scores are `PanelState` signals with `app-rs-panel-state` + Retry — "empty" only after a successful empty read, a
   failed refresh keeps the rows shown. Engine gaps the console covers: POST notebooks (archived, read-only share), share and
   visibility (archived; visibility also quarantine), schedules and model import (archived).
+- **Studio editor follow-ups (2026-12-23, `followups/studio`; view logic in `model/editor-followups.ts`).** The selected
+  model in Runs & results is `rk-tab-list` sub-tabs (`?trialView=` evaluation | replay | examples | predictions | insights;
+  tabs keep the old `rs-model-*` ids; a tab mounts on first visit — each examples page is a data-access event — and stays
+  mounted while hidden; the run-decision inspector sits below the panel). Compare tab: **two finished runs side by side**
+  (`components/run-pair`, `GET runs/{id}` per side, `?runA=&runB=`, B − A with units, candidates paired by key → paired
+  compare; "Compare with another run" on a run). Notebooks tab: "Start a session…" asks the PAGE (the header's confirm +
+  quota gate, `sessionsTick` re-reads), "Stop…" confirms (`stopNotebookConfirm`, focus on Keep it running, busy until the
+  engine answers). Deploy tab: "Candidates of this study" (the page's releases) → `GET candidates/{releaseId}` → the card
+  with each digest in full and the bounds table. History revisions and the Activity feed are `rk-timeline` (draft on top,
+  each revision's runs linked; activity entries link the record they name); the old table / raw-JSON list stays behind a
+  **Table** toggle (`rs-rev-view`, `rs-act-view`); the timeline's revision actions act on the revision picked below it
+  (`rs-rev-actions`, `rs-fork-revision`). Data sources are the shared server-paged `app-data-table` (compact, column
+  chooser, the grid's search box; the engine has no sort key for this list, so columns are not sortable).
+  **Build › Target (owner decision 2026-12-23): ONE target editor.** `app-rs-target-editor` (catalogue, preview, target-only
+  save) is its own tab `target`, shown in Build after Study but APPENDED LAST to `TABS` (15th) so Alt+1…8 and Alt+G 1–14
+  keep their tabs. It carries what the Study tab's form had (`model/target-fields.ts`): explicit / inherited per member with
+  reset to default, the schema's range checks (block Apply and Save), the engine's `$.target.*` diagnostics at their member,
+  source-only members (locked, "edit it in the source" → the Study tab's source on that line, never overwritten:
+  `writeTarget(text, t, keep)`; Save target only is refused while one exists) and entry / both barriers / expiry read-only.
+  The Study tab's Target section is a read-only summary (`rs-ve-target-summary`, `rs-ve-target-edit` → the tab); the graph's
+  target node opens the tab. Feature studio has no Target section (default Diagnostics); `?tab=featureStudio&section=target`
+  is redirected to `tab=target` (`targetRedirect`); the mined-copy links open `section=diagnostics`; "stored as inspection
+  #N" from the Target tab opens Feature studio › Past inspections (`focusInspection`). `?revision={id}` (release/gaps deep
+  link) opens History on the Table view with that revision chosen in the timeline's action row (`revisionLinkOf`).
 - **RI release fixes (2026-12-22).** Programme / mandate pause and revoke need a reason AND the typed word (PAUSE / REVOKE);
   revoke opens on Cancel (`focusCancel`) and shows its typed-word line only once something wrong is typed (`blocked`); every
   RI reason is ≥ 5 characters (Stop run included). "Brief me now" confirms first (it spends LLM budget). Times read UTC with

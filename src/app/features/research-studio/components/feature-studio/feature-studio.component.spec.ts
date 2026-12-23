@@ -65,35 +65,15 @@ describe('FeatureStudioComponent (W4 shell)', () => {
   beforeEach(() => resolveComponentResources(() => Promise.resolve('')));
   afterEach(() => http.verify());
 
-  it('opens on the target, loads only the catalogue, and keeps every section alive while switching', async () => {
+  it('opens on Diagnostics (no target section any more) and keeps every section alive while switching', async () => {
     setup();
-    http.expectOne(`${BASE}/target-catalog`).flush(
-      ok({
-        taskTypes: ['binary'],
-        families: [],
-        binaryLearners: [],
-        valueLearners: [],
-        expressionIdentifiers: {},
-        expressionFutureOperators: {},
-        expressionFunctions: {},
-        sideInputKinds: [],
-        sideInputFields: {},
-        financingModes: [],
-        featureTypes: [],
-        notes: [],
-      }),
-    );
     await render();
-    expect(q('rs-fs-target')!.getAttribute('aria-current')).toBe('true');
-    expect(visible('rs-target-editor')).toBe(true);
-    expect(visible('rs-feature-diagnostics')).toBe(false);
-
-    q('rs-fs-diagnostics')!.click();
-    await render();
+    // Build › Target (2026-12-23): the target editor is its own tab; Feature studio opens on Diagnostics.
+    expect(q('rs-fs-target')).toBeNull();
+    expect(q('rs-target-editor')).toBeNull();
+    http.expectNone(`${BASE}/target-catalog`);
+    expect(q('rs-fs-diagnostics')!.getAttribute('aria-current')).toBe('true');
     expect(visible('rs-feature-diagnostics')).toBe(true);
-    expect(visible('rs-target-editor')).toBe(false);
-    // Hidden, not destroyed: the target editor is still in the DOM with its state.
-    expect(q('rs-target-editor')).not.toBeNull();
 
     // Diagnostics run on demand: showing the section asks the engine for nothing.
     http.expectNone((r) => r.url.includes('/feature-diagnostics'));
@@ -143,54 +123,38 @@ describe('FeatureStudioComponent (W4 shell)', () => {
 
   it('keeps the section in the URL (?section=) and opens it from the URL', async () => {
     setup();
-    http.expectOne(`${BASE}/target-catalog`).flush(ok({
-        taskTypes: ['binary'],
-        families: [],
-        binaryLearners: [],
-        valueLearners: [],
-        expressionIdentifiers: {},
-        expressionFutureOperators: {},
-        expressionFunctions: {},
-        sideInputKinds: [],
-        sideInputFields: {},
-        financingModes: [],
-        featureTypes: [],
-        notes: [],
-      }));
     await render();
     const router = TestBed.inject(Router);
-    q('rs-fs-diagnostics')!.click();
+    q('rs-fs-metadata')!.click();
     await render();
     await fixture.whenStable();
-    expect(router.url).toContain('section=diagnostics');
+    expect(router.url).toContain('section=metadata');
+    // Hidden, not destroyed: the diagnostics section keeps its state while another is shown.
+    expect(q('rs-feature-diagnostics')).not.toBeNull();
+    expect(visible('rs-feature-diagnostics')).toBe(false);
   });
 
-  it('a "stored as inspection #N" link opens Past inspections on that record', async () => {
+  it('a "stored as inspection #N" link (also from the Target tab, focusInspection) opens Past inspections on that record', async () => {
     setup();
-    http.expectOne(`${BASE}/target-catalog`).flush(ok({
-        taskTypes: ['binary'],
-        families: [],
-        binaryLearners: [],
-        valueLearners: [],
-        expressionIdentifiers: {},
-        expressionFutureOperators: {},
-        expressionFunctions: {},
-        sideInputKinds: [],
-        sideInputFields: {},
-        financingModes: [],
-        featureTypes: [],
-        notes: [],
-      }));
     await render();
-    fixture.componentInstance.openInspection(12);
+    fixture.componentRef.setInput('focusInspection', 12);
     await render();
     expect(q('rs-fs-inspections')!.getAttribute('aria-current')).toBe('true');
-    http.expectOne((r) => r.url.includes('/studies/7/inspections')).flush(
-      ok({
-        pager: { totalItemCount: 0, currentPage: 1, itemCountPerPage: 10, pageNo: 1, pageSize: 10, filter: null },
-        data: [],
-      }),
-    );
+    http
+      .expectOne((r) => r.url.includes('/studies/7/inspections'))
+      .flush(
+        ok({
+          pager: {
+            totalItemCount: 0,
+            currentPage: 1,
+            itemCountPerPage: 10,
+            pageNo: 1,
+            pageSize: 10,
+            filter: null,
+          },
+          data: [],
+        }),
+      );
     http.expectOne((r) => r.url.endsWith('/inspections/12')).flush(ok(null));
     await render();
     expect(el.textContent).toContain('Past inspections');

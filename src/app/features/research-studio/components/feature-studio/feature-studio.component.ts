@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   OnInit,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
@@ -13,7 +15,6 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
 import { FeatureDiagnosticsComponent } from '../feature-diagnostics/feature-diagnostics.component';
 import { FeatureMetadataComponent } from '../feature-metadata/feature-metadata.component';
 import { MinedFeaturesComponent } from '../mined-features/mined-features.component';
-import { TargetEditorComponent } from '../target-editor/target-editor.component';
 import { InspectionsPanelComponent } from '../inspections-panel/inspections-panel.component';
 import type {
   ResearchStudyDetail,
@@ -22,13 +23,14 @@ import type {
   StudioCapabilities,
 } from '../../research-studio.types';
 
-type Section = 'target' | 'diagnostics' | 'metadata' | 'mined' | 'inspections';
-const SECTIONS: readonly Section[] = ['target', 'diagnostics', 'metadata', 'mined', 'inspections'];
+type Section = 'diagnostics' | 'metadata' | 'mined' | 'inspections';
+const SECTIONS: readonly Section[] = ['diagnostics', 'metadata', 'mined', 'inspections'];
 
 /**
- * The study's Feature studio tab (W4): the target editor and preview, feature diagnostics, feature metadata and
- * ablation, and mined features copied in as verified Pine or frozen native features. Edits go through the one study
- * text (`edit`); server-side draft changes (target-only save, mined-feature copy) ask the page to reload the draft.
+ * The study's Feature studio tab (W4): feature diagnostics, feature metadata and ablation, mined features copied in as
+ * verified Pine or frozen native features, and past inspections. The target editor moved to its own tab, Build › Target
+ * (owner decision 2026-12-23); `?section=target` is redirected there by the page. Edits go through the one study text
+ * (`edit`); server-side draft changes (mined-feature copy) ask the page to reload the draft.
  */
 @Component({
   selector: 'app-rs-feature-studio',
@@ -38,7 +40,6 @@ const SECTIONS: readonly Section[] = ['target', 'diagnostics', 'metadata', 'mine
     FeatureDiagnosticsComponent,
     FeatureMetadataComponent,
     MinedFeaturesComponent,
-    TargetEditorComponent,
     InspectionsPanelComponent,
   ],
   template: `
@@ -57,20 +58,6 @@ const SECTIONS: readonly Section[] = ['target', 'diagnostics', 'metadata', 'mine
       }
     </nav>
     <!-- Sections stay alive while hidden: a diagnosis or a preview is not lost by looking at another section. -->
-    <div [hidden]="section() !== 'target'">
-      <app-rs-target-editor
-        [studyId]="studyId()"
-        [studyJson]="studyJson()"
-        [featureSource]="featureSource()"
-        [draftVersion]="draftVersion()"
-        [dirty]="dirty()"
-        [readOnly]="readOnly()"
-        [featureOutputs]="featureOutputs()"
-        (edit)="edit.emit($event)"
-        (draftReplaced)="draftReplaced.emit($event)"
-        (openInspection)="openInspection($event)"
-      />
-    </div>
     <div [hidden]="section() !== 'diagnostics'">
       <app-rs-feature-diagnostics
         [studyId]="studyId()"
@@ -132,16 +119,24 @@ export class FeatureStudioComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   readonly sections: readonly { value: Section; label: string }[] = [
-    { value: 'target', label: 'Target' },
     { value: 'diagnostics', label: 'Diagnostics' },
     { value: 'metadata', label: 'Metadata & ablation' },
     { value: 'mined', label: 'Mined features' },
     { value: 'inspections', label: 'Past inspections' },
   ];
-  readonly section = signal<Section>('target');
-  readonly visited = signal<ReadonlySet<Section>>(new Set<Section>(['target']));
+  readonly section = signal<Section>('diagnostics');
+  readonly visited = signal<ReadonlySet<Section>>(new Set<Section>(['diagnostics']));
   /** The stored inspection to open in Past inspections ("stored as inspection #N" links here). */
   readonly inspectionFocus = signal<number | null>(null);
+
+  constructor() {
+    effect(() => {
+      const id = this.focusInspection();
+      untracked(() => {
+        if (id) this.openInspection(id);
+      });
+    });
+  }
 
   /** The section is kept in the URL (`?section=`), so a reload or a shared link opens the same section. */
   ngOnInit(): void {
@@ -179,6 +174,8 @@ export class FeatureStudioComponent implements OnInit {
   readonly trial = input<ResearchStudyTrial | null>(null);
   readonly caps = input<StudioCapabilities | null>(null);
   readonly featureOutputs = input<readonly string[]>([]);
+  /** A stored inspection to open under Past inspections (the Target tab's "stored as inspection #N" lands here). */
+  readonly focusInspection = input<number | null>(null);
   readonly edit = output<VisualEdit>();
   /** The server draft changed outside the editor (target-only save, mined-feature copy). */
   readonly draftReplaced = output<string>();

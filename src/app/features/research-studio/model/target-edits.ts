@@ -258,10 +258,18 @@ export function withTask(
   return next;
 }
 
-/** Writes the staged target into the study text, member by member (unchanged members keep their bytes). */
-export function writeTarget(text: string, t: StudyTargetDoc): string {
+/**
+ * Writes the staged target into the study text, member by member (unchanged members keep their bytes). `keep` names
+ * members written in a form the editor cannot show (source-only): they are left exactly as written, never removed.
+ */
+export function writeTarget(
+  text: string,
+  t: StudyTargetDoc,
+  keep: ReadonlySet<string> = new Set(),
+): string {
   let out = text;
   for (const k of WRITTEN_TARGET_KEYS) {
+    if (keep.has(k)) continue;
     const v = t[k];
     const empty = v === null || v === undefined || v === '';
     if (k === 'type') {

@@ -425,7 +425,7 @@
   }
 
   <!-- Tabs in four groups (workflow order); each keeps its number for Alt+1…8 and "Alt+G then n". ONE tablist with
-       all 14 tabs, so the arrow keys, Home / End and every test reach every tab; it scrolls inside itself when narrow. -->
+       all 15 tabs, so the arrow keys, Home / End and every test reach every tab; it scrolls inside itself when narrow. -->
   <div class="tabbar">
     <div class="tablist" role="tablist" aria-label="Study workspace" data-testid="rs-tablist">
       @for (g of tabGroups; track g.label) {
@@ -910,6 +910,7 @@
                 (edit)="onVisualEdit($event)"
                 (revealSource)="revealSourceLine($event)"
                 (openFeature)="openFeature($event)"
+                (openTarget)="onTab('target', true)"
               >
                 <div rsTargetPreview>
                   <h4 class="sub">Target preview <app-rs-stage-chip stage="preview" /></h4>
@@ -1303,6 +1304,16 @@
                       Pin as baseline
                     </button>
                   }
+                  @if (run.status === 'Completed' || run.status === 'Cancelled') {
+                    <button
+                      type="button"
+                      class="link"
+                      (click)="compareRunWith(run.id)"
+                      data-testid="rs-run-compare-with"
+                    >
+                      Compare with another run
+                    </button>
+                  }
                   <app-rs-run-export [studyId]="id()" [study]="study()" [run]="run" />
                 </span>
               </div>
@@ -1317,7 +1328,7 @@
                 </button>
                 @if (selectedTrial()) {
                   ·
-                  <button type="button" class="link" (click)="jumpTo('rs-trial-split')">
+                  <button type="button" class="link" (click)="jumpTo('rs-trial-detail')">
                     Selected candidate
                   </button>
                 }
@@ -1740,398 +1751,412 @@
               }
 
               @if (selectedTrial(); as t) {
-                <nav
-                  class="mt small"
-                  [attr.aria-label]="'Model ' + t.key"
-                  data-testid="rs-model-links"
-                >
-                  Model <strong>{{ t.key }}</strong>:
-                  <button
-                    type="button"
-                    class="link"
-                    (click)="jumpTo('rs-trial-split')"
-                    data-testid="rs-model-split"
+                <!-- Follow-up (2026-12-23): the selected model in sub-tabs, not one long scroll. A tab mounts on first visit (each
+                     examples page is a data-access event) and keeps its state while hidden; the decision inspector stays below. -->
+                <div class="trial-detail mt" id="rs-trial-detail" tabindex="-1">
+                  <h4 class="trial-detail__title">
+                    Model <code>{{ t.key }}</code>
+                  </h4>
+                  <div data-testid="rs-model-links">
+                    <rk-tab-list
+                      [label]="'Model ' + t.key"
+                      idPrefix="rs-trial-tab"
+                      [tabs]="trialTabs()"
+                      [value]="trialView()"
+                      (valueChange)="setTrialView($event)"
+                    />
+                  </div>
+                  <div
+                    class="trial-panel"
+                    role="tabpanel"
+                    id="rs-trial-tab-panel"
+                    [attr.aria-labelledby]="'rs-trial-tab-' + trialView()"
                   >
-                    split plan
-                  </button>
-                  ·
-                  <button
-                    type="button"
-                    class="link"
-                    (click)="jumpTo('rs-trial-eval')"
-                    data-testid="rs-model-eval"
-                  >
-                    evaluation
-                  </button>
-                  ·
-                  <button
-                    type="button"
-                    class="link"
-                    (click)="jumpTo('rs-trial-examples')"
-                    data-testid="rs-model-examples"
-                  >
-                    training examples
-                  </button>
-                  ·
-                  <button
-                    type="button"
-                    class="link"
-                    (click)="jumpTo('rs-trial-preds')"
-                    data-testid="rs-model-preds"
-                  >
-                    predictions and errors
-                  </button>
-                </nav>
-                <div class="grid2 mt">
-                  <section
-                    aria-label="Split plan and calibration"
-                    id="rs-trial-split"
-                    tabindex="-1"
-                  >
-                    <h4>{{ t.key }} — split plan and calibration (out-of-sample)</h4>
-                    <p class="muted small">
-                      Plot these dated out-of-sample scores on a {{ run.summary?.dataset?.symbol }}
-                      {{ run.summary?.dataset?.timeframe }} chart (indicator, chart previews only):
-                      <code>plot(lascodia.ml.predict("trial:{{ t.id }}"))</code>
-                    </p>
-                    @if (t.metrics; as m) {
-                      @if (m.folds.length) {
-                        <app-rs-fold-timeline
-                          [fromUtc]="m.folds[0].window.fitStartUtc"
-                          [toUtc]="m.folds[m.folds.length - 1].window.testEndUtc"
-                          [folds]="foldWindows(m.folds)"
-                        />
-                      }
-                    }
-                    @if (calibrationOptions(); as co) {
-                      <app-chart-card
-                        title="Reliability"
-                        [options]="co"
-                        height="280px"
-                        [flush]="true"
-                      />
-                      <details>
-                        <summary class="small">Reliability as a table</summary>
-                        <table class="tbl">
-                          <thead>
-                            <tr>
-                              <th scope="col">Bin</th>
-                              <th scope="col">Rows</th>
-                              <th scope="col">Mean predicted</th>
-                              <th scope="col">Observed</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            @for (b of t.metrics?.calibration ?? []; track b.lower) {
-                              <tr>
-                                <th scope="row">{{ fmt(b.lower, 2) }}–{{ fmt(b.upper, 2) }}</th>
-                                <td>{{ b.n }}</td>
-                                <td>{{ pct(b.meanPredicted) }}</td>
-                                <td>{{ pct(b.observedRate) }}</td>
-                              </tr>
+                    @if (trialVisited().has('evaluation')) {
+                      <div [hidden]="trialView() !== 'evaluation'">
+                        <section
+                          aria-label="Split plan and calibration"
+                          id="rs-trial-split"
+                          tabindex="-1"
+                        >
+                          <h4>{{ t.key }} — split plan and calibration (out-of-sample)</h4>
+                          <p class="muted small">
+                            Plot these dated out-of-sample scores on a
+                            {{ run.summary?.dataset?.symbol }}
+                            {{ run.summary?.dataset?.timeframe }} chart (indicator, chart previews
+                            only):
+                            <code>plot(lascodia.ml.predict("trial:{{ t.id }}"))</code>
+                          </p>
+                          @if (t.metrics; as m) {
+                            @if (m.folds.length) {
+                              <app-rs-fold-timeline
+                                [fromUtc]="m.folds[0].window.fitStartUtc"
+                                [toUtc]="m.folds[m.folds.length - 1].window.testEndUtc"
+                                [folds]="foldWindows(m.folds)"
+                              />
                             }
-                          </tbody>
-                        </table>
-                      </details>
-                    }
-                    @if (t.metrics; as m) {
-                      <div
-                        class="rk-table-wrap mt"
-                        tabindex="0"
-                        role="region"
-                        aria-label="Folds table"
-                      >
-                        <table class="tbl">
-                          <caption>
-                            Folds: training examples, calibration and test rows
-                          </caption>
-                          <thead>
-                            <tr>
-                              <th scope="col">#</th>
-                              <th scope="col">Test window (UTC)</th>
-                              <th scope="col" class="num">Fit / cal / test rows</th>
-                              <th scope="col" class="num">
-                                Excluded (purge / embargo / unlabelled)
-                              </th>
-                              <th scope="col" class="num">Training event rate</th>
-                              <th scope="col" class="num">Brier (calibrated)</th>
-                              <th scope="col" class="num">Baseline Brier</th>
-                              <th scope="col" class="num">AUC</th>
-                              <th scope="col">Calibrator</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            @for (f of m.folds; track f.window.index) {
-                              <tr>
-                                <th scope="row">{{ f.window.index | rsFold: 'n' }}</th>
-                                <td class="nowrap">
-                                  {{ f.window.testStartUtc | rsUtc: 'MMM y' }} –
-                                  {{ f.window.testEndUtc | rsUtc: 'MMM y' }}
-                                </td>
-                                <td class="num nowrap">
-                                  {{ f.fitRows }} / {{ f.calibrationRows }} / {{ f.testRows }}
-                                </td>
-                                <td class="num nowrap">
-                                  {{ f.exclusions.fitPurged + f.exclusions.calibrationPurged }} /
-                                  {{
-                                    f.exclusions.calibrationEmbargoed + f.exclusions.testEmbargoed
-                                  }}
-                                  /
-                                  {{ f.exclusions.unlabelled }}
-                                </td>
-                                <td class="num">{{ pct(f.trainingEventRate) }}</td>
-                                <td class="num">{{ fmt(f.calibratedMetrics.brier, 5) }}</td>
-                                <td class="num">{{ fmt(f.calibratedMetrics.baselineBrier, 5) }}</td>
-                                <td class="num">{{ fmt(f.calibratedMetrics.auc, 3) }}</td>
-                                <td>
-                                  {{ f.calibrator.identity ? 'none' : 'Platt' }}
-                                  @if (f.calibrator.reason) {
-                                    <span class="muted small">— {{ f.calibrator.reason }}</span>
+                          }
+                          @if (calibrationOptions(); as co) {
+                            <app-chart-card
+                              title="Reliability"
+                              [options]="co"
+                              height="280px"
+                              [flush]="true"
+                            />
+                            <details>
+                              <summary class="small">Reliability as a table</summary>
+                              <table class="tbl">
+                                <thead>
+                                  <tr>
+                                    <th scope="col">Bin</th>
+                                    <th scope="col">Rows</th>
+                                    <th scope="col">Mean predicted</th>
+                                    <th scope="col">Observed</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  @for (b of t.metrics?.calibration ?? []; track b.lower) {
+                                    <tr>
+                                      <th scope="row">
+                                        {{ fmt(b.lower, 2) }}–{{ fmt(b.upper, 2) }}
+                                      </th>
+                                      <td>{{ b.n }}</td>
+                                      <td>{{ pct(b.meanPredicted) }}</td>
+                                      <td>{{ pct(b.observedRate) }}</td>
+                                    </tr>
                                   }
-                                </td>
-                              </tr>
+                                </tbody>
+                              </table>
+                            </details>
+                          }
+                          @if (t.metrics; as m) {
+                            <div
+                              class="rk-table-wrap mt"
+                              tabindex="0"
+                              role="region"
+                              aria-label="Folds table"
+                            >
+                              <table class="tbl">
+                                <caption>
+                                  Folds: training examples, calibration and test rows
+                                </caption>
+                                <thead>
+                                  <tr>
+                                    <th scope="col">#</th>
+                                    <th scope="col">Test window (UTC)</th>
+                                    <th scope="col" class="num">Fit / cal / test rows</th>
+                                    <th scope="col" class="num">
+                                      Excluded (purge / embargo / unlabelled)
+                                    </th>
+                                    <th scope="col" class="num">Training event rate</th>
+                                    <th scope="col" class="num">Brier (calibrated)</th>
+                                    <th scope="col" class="num">Baseline Brier</th>
+                                    <th scope="col" class="num">AUC</th>
+                                    <th scope="col">Calibrator</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  @for (f of m.folds; track f.window.index) {
+                                    <tr>
+                                      <th scope="row">{{ f.window.index | rsFold: 'n' }}</th>
+                                      <td class="nowrap">
+                                        {{ f.window.testStartUtc | rsUtc: 'MMM y' }} –
+                                        {{ f.window.testEndUtc | rsUtc: 'MMM y' }}
+                                      </td>
+                                      <td class="num nowrap">
+                                        {{ f.fitRows }} / {{ f.calibrationRows }} / {{ f.testRows }}
+                                      </td>
+                                      <td class="num nowrap">
+                                        {{
+                                          f.exclusions.fitPurged + f.exclusions.calibrationPurged
+                                        }}
+                                        /
+                                        {{
+                                          f.exclusions.calibrationEmbargoed +
+                                            f.exclusions.testEmbargoed
+                                        }}
+                                        /
+                                        {{ f.exclusions.unlabelled }}
+                                      </td>
+                                      <td class="num">{{ pct(f.trainingEventRate) }}</td>
+                                      <td class="num">{{ fmt(f.calibratedMetrics.brier, 5) }}</td>
+                                      <td class="num">
+                                        {{ fmt(f.calibratedMetrics.baselineBrier, 5) }}
+                                      </td>
+                                      <td class="num">{{ fmt(f.calibratedMetrics.auc, 3) }}</td>
+                                      <td>
+                                        {{ f.calibrator.identity ? 'none' : 'Platt' }}
+                                        @if (f.calibrator.reason) {
+                                          <span class="muted small"
+                                            >— {{ f.calibrator.reason }}</span
+                                          >
+                                        }
+                                      </td>
+                                    </tr>
+                                  }
+                                </tbody>
+                              </table>
+                            </div>
+                            <p class="muted small">
+                              Pooled:
+                              <button
+                                type="button"
+                                class="metric"
+                                (click)="showTrialMetric(t, 'baseRate')"
+                              >
+                                base rate {{ pct(m.pooled.baseRate) }}
+                              </button>
+                              ·
+                              <button
+                                type="button"
+                                class="metric"
+                                (click)="showTrialMetric(t, 'logLoss')"
+                              >
+                                log loss {{ fmt(m.pooled.logLoss, 4) }}
+                              </button>
+                            </p>
+                          }
+                        </section>
+                      </div>
+                    }
+                    @if (trialVisited().has('replay')) {
+                      <div [hidden]="trialView() !== 'replay'">
+                        <section aria-label="Decision replay" id="rs-trial-eval" tabindex="-1">
+                          <h4>Decision replay (stored predictions, zero fits)</h4>
+                          <div class="flex gap items-end">
+                            <label class="flex-col">
+                              Threshold (probability 0–1)
+                              <input
+                                class="input"
+                                type="number"
+                                min="0.01"
+                                max="0.99"
+                                step="0.01"
+                                [ngModel]="threshold()"
+                                (ngModelChange)="threshold.set(+$event)"
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              class="btn"
+                              [disabled]="replaying()"
+                              (click)="runReplay()"
+                            >
+                              Replay
+                            </button>
+                            @if (canEdit()) {
+                              <button
+                                type="button"
+                                class="btn"
+                                (click)="adoptThreshold()"
+                                title="Write this threshold into the draft (an evaluation-only change: no new fits)"
+                              >
+                                Use in the draft
+                              </button>
                             }
-                          </tbody>
-                        </table>
+                          </div>
+                          @if (replay(); as r) {
+                            <div
+                              class="rk-table-wrap mt replay-wrap"
+                              tabindex="0"
+                              role="region"
+                              aria-label="Decision replay table"
+                            >
+                              <table class="tbl">
+                                <caption class="sr-only">
+                                  Replayed policies; select a figure to see its population
+                                </caption>
+                                <thead>
+                                  <tr>
+                                    <th scope="col">Policy</th>
+                                    <th scope="col">Trades</th>
+                                    <th scope="col">Net R</th>
+                                    <th scope="col">R / trade</th>
+                                    <th scope="col">Max DD (R)</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  <tr>
+                                    <th scope="row">Model ≥ {{ r.threshold }}</th>
+                                    <td>
+                                      <button
+                                        type="button"
+                                        class="metric"
+                                        (click)="showReplayMetric(r, 'model', 'acceptanceRate')"
+                                      >
+                                        {{ r.model.trades }}
+                                      </button>
+                                    </td>
+                                    <td>
+                                      <button
+                                        type="button"
+                                        class="metric"
+                                        (click)="showReplayMetric(r, 'model', 'netR')"
+                                      >
+                                        {{ r.model.netR | rsR }}
+                                      </button>
+                                    </td>
+                                    <td>
+                                      <button
+                                        type="button"
+                                        class="metric"
+                                        (click)="showReplayMetric(r, 'model', 'netRPerTrade')"
+                                      >
+                                        {{ r.model.netRPerTrade | rsR: 3 }}
+                                      </button>
+                                    </td>
+                                    <td>
+                                      <button
+                                        type="button"
+                                        class="metric"
+                                        (click)="showReplayMetric(r, 'model', 'maxDrawdownR')"
+                                      >
+                                        {{ fmt(r.model.maxDrawdownR, 2) }} R
+                                      </button>
+                                    </td>
+                                  </tr>
+                                  <tr>
+                                    <th scope="row">Take every opportunity</th>
+                                    <td>
+                                      <button
+                                        type="button"
+                                        class="metric"
+                                        (click)="showReplayMetric(r, 'takeAll', 'trades')"
+                                      >
+                                        {{ r.takeAll.trades }}
+                                      </button>
+                                    </td>
+                                    <td>
+                                      <button
+                                        type="button"
+                                        class="metric"
+                                        (click)="showReplayMetric(r, 'takeAll', 'netR')"
+                                      >
+                                        {{ r.takeAll.netR | rsR }}
+                                      </button>
+                                    </td>
+                                    <td>
+                                      <button
+                                        type="button"
+                                        class="metric"
+                                        (click)="showReplayMetric(r, 'takeAll', 'netRPerTrade')"
+                                      >
+                                        {{ r.takeAll.netRPerTrade | rsR: 3 }}
+                                      </button>
+                                    </td>
+                                    <td>
+                                      <button
+                                        type="button"
+                                        class="metric"
+                                        (click)="showReplayMetric(r, 'takeAll', 'maxDrawdownR')"
+                                      >
+                                        {{ fmt(r.takeAll.maxDrawdownR, 2) }} R
+                                      </button>
+                                    </td>
+                                  </tr>
+                                  <tr>
+                                    <th scope="row">Random, same acceptance</th>
+                                    <td>—</td>
+                                    <td>{{ r.randomMatched.meanNetR | rsR }}</td>
+                                    <td>—</td>
+                                    <td>—</td>
+                                  </tr>
+                                  <tr data-testid="rs-replay-idle">
+                                    <!-- Re-review B7: through the studio R formatter, like every other row. -->
+                                    <th scope="row">Stay idle</th>
+                                    <td class="num">{{ r.idle?.trades ?? 0 }}</td>
+                                    <td class="num nowrap">{{ r.idle?.netR ?? 0 | rsR }}</td>
+                                    <td class="num">—</td>
+                                    <td class="num nowrap">
+                                      {{ fmt(r.idle?.maxDrawdownR ?? 0, 2) }} R
+                                    </td>
+                                  </tr>
+                                </tbody>
+                              </table>
+                            </div>
+                            @if (replay()!.threshold !== threshold()) {
+                              <p class="muted small" role="note">
+                                The table shows threshold {{ replay()!.threshold }}; press Replay to
+                                read {{ threshold() }} (the predictions' take / skip column already
+                                uses {{ threshold() }}).
+                              </p>
+                            }
+                            <p class="small">
+                              <button
+                                type="button"
+                                class="metric"
+                                (click)="showReplayMetric(r, 'model', 'winRate')"
+                              >
+                                Win rate
+                                {{ r.model.trades ? pct(r.model.wins / r.model.trades) : '—' }}
+                              </button>
+                            </p>
+                            <ul class="plain mt">
+                              @for (line of replaySentences(r); track $index) {
+                                <li>{{ line }}</li>
+                              }
+                            </ul>
+                            <p class="muted small">
+                              One position at a time; each policy is re-run as a full sequence.
+                              Development data only — not evidence for deployment.
+                            </p>
+                          }
+                        </section>
                       </div>
-                      <p class="muted small">
-                        Pooled:
-                        <button
-                          type="button"
-                          class="metric"
-                          (click)="showTrialMetric(t, 'baseRate')"
-                        >
-                          base rate {{ pct(m.pooled.baseRate) }}
-                        </button>
-                        ·
-                        <button
-                          type="button"
-                          class="metric"
-                          (click)="showTrialMetric(t, 'logLoss')"
-                        >
-                          log loss {{ fmt(m.pooled.logLoss, 4) }}
-                        </button>
-                      </p>
                     }
-                  </section>
-                  <section aria-label="Decision replay" id="rs-trial-eval" tabindex="-1">
-                    <h4>Decision replay (stored predictions, zero fits)</h4>
-                    <div class="flex gap items-end">
-                      <label class="flex-col">
-                        Threshold (probability 0–1)
-                        <input
-                          class="input"
-                          type="number"
-                          min="0.01"
-                          max="0.99"
-                          step="0.01"
-                          [ngModel]="threshold()"
-                          (ngModelChange)="threshold.set(+$event)"
+                    @if (trialVisited().has('examples')) {
+                      <div [hidden]="trialView() !== 'examples'">
+                        <app-rs-trial-examples
+                          [trial]="t"
+                          [revisions]="study()?.revisions ?? []"
+                          [timeframe]="timeframe()"
+                          (openRow)="openExampleRow($event, t.id)"
                         />
-                      </label>
-                      <button
-                        type="button"
-                        class="btn"
-                        [disabled]="replaying()"
-                        (click)="runReplay()"
-                      >
-                        Replay
-                      </button>
-                      @if (canEdit()) {
-                        <button
-                          type="button"
-                          class="btn"
-                          (click)="adoptThreshold()"
-                          title="Write this threshold into the draft (an evaluation-only change: no new fits)"
-                        >
-                          Use in the draft
-                        </button>
-                      }
-                    </div>
-                    @if (replay(); as r) {
-                      <div
-                        class="rk-table-wrap mt replay-wrap"
-                        tabindex="0"
-                        role="region"
-                        aria-label="Decision replay table"
-                      >
-                        <table class="tbl">
-                          <caption class="sr-only">
-                            Replayed policies; select a figure to see its population
-                          </caption>
-                          <thead>
-                            <tr>
-                              <th scope="col">Policy</th>
-                              <th scope="col">Trades</th>
-                              <th scope="col">Net R</th>
-                              <th scope="col">R / trade</th>
-                              <th scope="col">Max DD (R)</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            <tr>
-                              <th scope="row">Model ≥ {{ r.threshold }}</th>
-                              <td>
-                                <button
-                                  type="button"
-                                  class="metric"
-                                  (click)="showReplayMetric(r, 'model', 'acceptanceRate')"
-                                >
-                                  {{ r.model.trades }}
-                                </button>
-                              </td>
-                              <td>
-                                <button
-                                  type="button"
-                                  class="metric"
-                                  (click)="showReplayMetric(r, 'model', 'netR')"
-                                >
-                                  {{ r.model.netR | rsR }}
-                                </button>
-                              </td>
-                              <td>
-                                <button
-                                  type="button"
-                                  class="metric"
-                                  (click)="showReplayMetric(r, 'model', 'netRPerTrade')"
-                                >
-                                  {{ r.model.netRPerTrade | rsR: 3 }}
-                                </button>
-                              </td>
-                              <td>
-                                <button
-                                  type="button"
-                                  class="metric"
-                                  (click)="showReplayMetric(r, 'model', 'maxDrawdownR')"
-                                >
-                                  {{ fmt(r.model.maxDrawdownR, 2) }} R
-                                </button>
-                              </td>
-                            </tr>
-                            <tr>
-                              <th scope="row">Take every opportunity</th>
-                              <td>
-                                <button
-                                  type="button"
-                                  class="metric"
-                                  (click)="showReplayMetric(r, 'takeAll', 'trades')"
-                                >
-                                  {{ r.takeAll.trades }}
-                                </button>
-                              </td>
-                              <td>
-                                <button
-                                  type="button"
-                                  class="metric"
-                                  (click)="showReplayMetric(r, 'takeAll', 'netR')"
-                                >
-                                  {{ r.takeAll.netR | rsR }}
-                                </button>
-                              </td>
-                              <td>
-                                <button
-                                  type="button"
-                                  class="metric"
-                                  (click)="showReplayMetric(r, 'takeAll', 'netRPerTrade')"
-                                >
-                                  {{ r.takeAll.netRPerTrade | rsR: 3 }}
-                                </button>
-                              </td>
-                              <td>
-                                <button
-                                  type="button"
-                                  class="metric"
-                                  (click)="showReplayMetric(r, 'takeAll', 'maxDrawdownR')"
-                                >
-                                  {{ fmt(r.takeAll.maxDrawdownR, 2) }} R
-                                </button>
-                              </td>
-                            </tr>
-                            <tr>
-                              <th scope="row">Random, same acceptance</th>
-                              <td>—</td>
-                              <td>{{ r.randomMatched.meanNetR | rsR }}</td>
-                              <td>—</td>
-                              <td>—</td>
-                            </tr>
-                            <tr data-testid="rs-replay-idle">
-                              <!-- Re-review B7: through the studio R formatter, like every other row. -->
-                              <th scope="row">Stay idle</th>
-                              <td class="num">{{ r.idle?.trades ?? 0 }}</td>
-                              <td class="num nowrap">{{ r.idle?.netR ?? 0 | rsR }}</td>
-                              <td class="num">—</td>
-                              <td class="num nowrap">{{ fmt(r.idle?.maxDrawdownR ?? 0, 2) }} R</td>
-                            </tr>
-                          </tbody>
-                        </table>
                       </div>
-                      @if (replay()!.threshold !== threshold()) {
-                        <p class="muted small" role="note">
-                          The table shows threshold {{ replay()!.threshold }}; press Replay to read
-                          {{ threshold() }} (the predictions' take / skip column already uses
-                          {{ threshold() }}).
-                        </p>
-                      }
-                      <p class="small">
-                        <button
-                          type="button"
-                          class="metric"
-                          (click)="showReplayMetric(r, 'model', 'winRate')"
-                        >
-                          Win rate {{ r.model.trades ? pct(r.model.wins / r.model.trades) : '—' }}
-                        </button>
-                      </p>
-                      <ul class="plain mt">
-                        @for (line of replaySentences(r); track $index) {
-                          <li>{{ line }}</li>
-                        }
-                      </ul>
-                      <p class="muted small">
-                        One position at a time; each policy is re-run as a full sequence.
-                        Development data only — not evidence for deployment.
-                      </p>
                     }
-                  </section>
-                </div>
-                <app-rs-trial-examples
-                  [trial]="t"
-                  [revisions]="study()?.revisions ?? []"
-                  [timeframe]="timeframe()"
-                  (openRow)="openExampleRow($event, t.id)"
-                />
-                <app-rs-run-insights
-                  [studyId]="id()"
-                  [study]="study()"
-                  [run]="run"
-                  [trial]="t"
-                  [runs]="runs()"
-                  [readOnly]="!canRun()"
-                  (openRun)="openRunFromTab($event)"
-                />
-                @if (runDecision(); as rd) {
-                  @if (rd.trialId === t.id) {
-                    <div id="rs-run-decision" class="mt">
-                      <app-rs-run-decision [decisionRef]="rd" (closed)="runDecision.set(null)" />
-                    </div>
+                    @if (trialVisited().has('insights')) {
+                      <div [hidden]="trialView() !== 'insights'">
+                        <app-rs-run-insights
+                          [studyId]="id()"
+                          [study]="study()"
+                          [run]="run"
+                          [trial]="t"
+                          [runs]="runs()"
+                          [readOnly]="!canRun()"
+                          (openRun)="openRunFromTab($event)"
+                        />
+                      </div>
+                    }
+                    @if (trialVisited().has('predictions')) {
+                      <div [hidden]="trialView() !== 'predictions'">
+                        <section
+                          class="mt"
+                          aria-labelledby="rs-preds-title"
+                          id="rs-trial-preds"
+                          tabindex="-1"
+                        >
+                          <h4 id="rs-preds-title">Predictions of {{ t.key }}</h4>
+                          <app-rs-predictions-table
+                            [rows]="predictions()?.trialId === t.id ? predictions()!.rows : []"
+                            [total]="predictions()?.trialId === t.id ? predictions()!.total : 0"
+                            [threshold]="threshold()"
+                            [trialKey]="t.key"
+                            [loading]="predictionsLoading()"
+                            (openBar)="openPredictionBar($event, t.id)"
+                            (loadMore)="loadMorePredictions()"
+                          />
+                        </section>
+                      </div>
+                    }
+                  </div>
+                  @if (runDecision(); as rd) {
+                    @if (rd.trialId === t.id) {
+                      <div id="rs-run-decision" class="mt">
+                        <app-rs-run-decision [decisionRef]="rd" (closed)="runDecision.set(null)" />
+                      </div>
+                    }
                   }
-                }
-                <section
-                  class="mt"
-                  aria-labelledby="rs-preds-title"
-                  id="rs-trial-preds"
-                  tabindex="-1"
-                >
-                  <h4 id="rs-preds-title">Predictions of {{ t.key }}</h4>
-                  <app-rs-predictions-table
-                    [rows]="predictions()?.trialId === t.id ? predictions()!.rows : []"
-                    [total]="predictions()?.trialId === t.id ? predictions()!.total : 0"
-                    [threshold]="threshold()"
-                    [trialKey]="t.key"
-                    [loading]="predictionsLoading()"
-                    (openBar)="openPredictionBar($event, t.id)"
-                    (loadMore)="loadMorePredictions()"
-                  />
-                </section>
+                </div>
               }
             } @else if (runState().status === 'idle') {
               <p class="muted">Select a run.</p>
@@ -2173,9 +2198,29 @@
           [readOnly]="!canEdit()"
           [featureOutputs]="validation()?.featureOutputs ?? []"
           [runs]="runs()"
+          [focusInspection]="inspectionToOpen()"
           (edit)="onVisualEdit($event)"
           (draftReplaced)="onDraftReplaced($event)"
           (openRun)="openRunFromTab($event)"
+        />
+      }
+
+      <!-- ── Build › Target (owner decision 2026-12-23): THE target editor (catalogue, preview, target-only save) ── -->
+      @case ('target') {
+        <app-rs-target-editor
+          [studyId]="id()"
+          [studyJson]="studyJson()"
+          [featureSource]="source()"
+          [draftVersion]="draftVersion()"
+          [dirty]="dirty()"
+          [readOnly]="!canEdit()"
+          [featureOutputs]="validation()?.featureOutputs ?? []"
+          [model]="model()"
+          [diagnostics]="docDiags()"
+          (edit)="onVisualEdit($event)"
+          (draftReplaced)="onDraftReplaced($event)"
+          (openInspection)="openInspectionFromTarget($event)"
+          (revealSource)="revealSourceFromTab($event)"
         />
       }
 
@@ -2197,6 +2242,23 @@
 
       <!-- ── Compare any two trials ───────────────────────────────────── -->
       @case ('compare') {
+        <!-- Follow-up (2026-12-23): two finished runs side by side (the run comparison above Runs shows only while one executes). -->
+        <section class="panel mb" aria-labelledby="rs-rp-title" data-testid="rs-run-pair">
+          <header class="panel__head">
+            <h3 id="rs-rp-title">
+              Compare two finished runs <app-rs-stage-chip stage="historical" />
+            </h3>
+            <span class="muted small">Each run's own figures side by side, B − A.</span>
+          </header>
+          <app-rs-run-pair
+            [studyId]="id()"
+            [runs]="runs()"
+            [initialA]="runPairQuery().a"
+            [initialB]="runPairQuery().b"
+            (pairChanged)="onRunPair($event)"
+            (compareTrials)="compareTrials($event)"
+          />
+        </section>
         <section class="panel" aria-labelledby="rs-cmp-title">
           <h3 id="rs-cmp-title">
             Compare two trials on their common decisions <app-rs-stage-chip stage="historical" />
@@ -3017,6 +3079,9 @@
           [readOnly]="!writable() || s.isArchived"
           (openRun)="openRunFromTab($event)"
           [readOnlyReason]="readOnlyReason()"
+          [releases]="releases()"
+          [releasesState]="releasesState()"
+          (retryReleases)="loadReleases()"
         />
       }
 
@@ -3046,6 +3111,11 @@
           [readOnly]="!writable() || s.isArchived"
           (openRun)="openRunFromTab($event)"
           [readOnlyReason]="readOnlyReason()"
+          [canStart]="canNotebook()"
+          [startRefusal]="canNotebook() ? '' : refusal('notebook')"
+          [startBusy]="notebookBusy()"
+          [sessionsTick]="notebookTick()"
+          (startRequested)="openInNotebook()"
         />
       }
 
@@ -3057,81 +3127,154 @@
               <span class="muted small"
                 >draft v{{ draftVersion() }}{{ dirty() ? ' · unsaved edits' : ' · saved' }}</span
               >
+              <rk-segmented
+                label="Show the revisions as"
+                [options]="historyViews"
+                [value]="historyView()"
+                (valueChange)="historyView.set($event === 'table' ? 'table' : 'timeline')"
+                testId="rs-rev-view"
+              />
             </header>
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Revisions table">
-              <table class="tbl">
-                <thead>
-                  <tr>
-                    <th scope="col">Rev</th>
-                    <th scope="col">Note</th>
-                    <th scope="col">Frozen (UTC)</th>
-                    <th scope="col">By</th>
-                    <th scope="col">Content hash</th>
-                    <th scope="col"><span class="sr-only">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (r of s.revisions; track r.id) {
-                    <tr
-                      [attr.data-revision-id]="r.id"
-                      [class.rs-rev-linked]="r.id === linkedRevisionId()"
-                      [attr.aria-current]="r.id === linkedRevisionId() ? 'true' : null"
-                      [attr.data-testid]="r.id === linkedRevisionId() ? 'rs-rev-linked' : null"
+            @if (historyView() === 'timeline') {
+              <!-- Follow-up (2026-12-23): the revisions as a timeline (engine order, the draft on top, each revision's runs
+                   linked); the per-revision actions act on the revision chosen below. The table keeps every column. -->
+              <rk-timeline
+                data-testid="rs-rev-timeline"
+                [items]="revisionItems()"
+                emptyText="No revision frozen yet. “Freeze revision…” names a version with a note."
+              />
+              @if (historyRev(); as r) {
+                <div
+                  class="rev-actions mt"
+                  role="group"
+                  aria-label="Act on a revision"
+                  data-testid="rs-rev-actions"
+                >
+                  <label class="flex-col small">
+                    Revision
+                    <select
+                      class="input"
+                      [ngModel]="r.id"
+                      (ngModelChange)="historyRevId.set(+$event)"
+                      data-testid="rs-rev-pick"
                     >
-                      <th scope="row">
-                        {{ r.revisionNumber }}
-                        @if (r.id === linkedRevisionId()) {
-                          <span class="sr-only"> (linked)</span>
-                        }
-                      </th>
-                      <td>{{ r.note || '—' }}</td>
-                      <td class="nowrap">{{ r.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
-                      <td>{{ r.createdBy }}</td>
-                      <td class="nowrap">
-                        <code [title]="r.contentHash">{{ shortSha(r.contentHash) }}</code>
-                        <button
-                          type="button"
-                          class="link small"
-                          (click)="copyText(r.contentHash, 'rev-' + r.id)"
-                          [attr.aria-label]="
-                            'Copy the content hash of revision ' + r.revisionNumber
-                          "
-                        >
-                          {{ copiedKey() === 'rev-' + r.id ? 'copied' : 'copy' }}
-                        </button>
-                      </td>
-                      <td class="row-actions">
-                        <button type="button" class="link" (click)="diffRevision(r.id)">
-                          Diff with draft
-                        </button>
-                        @if (canEdit()) {
-                          <button type="button" class="link" (click)="askLoadRevision(r)">
-                            Load into draft…
-                          </button>
-                        }
-                        @if (canFork()) {
+                      @for (x of s.revisions; track x.id) {
+                        <option [ngValue]="x.id">
+                          Revision {{ x.revisionNumber }}{{ x.note ? ' — ' + x.note : '' }}
+                        </option>
+                      }
+                    </select>
+                  </label>
+                  <span class="small">
+                    <code [title]="r.contentHash">{{ shortSha(r.contentHash) }}</code>
+                    <button
+                      type="button"
+                      class="link small"
+                      (click)="copyText(r.contentHash, 'rev-' + r.id)"
+                      [attr.aria-label]="'Copy the content hash of revision ' + r.revisionNumber"
+                    >
+                      {{ copiedKey() === 'rev-' + r.id ? 'copied' : 'copy' }}
+                    </button>
+                  </span>
+                  <span class="row-actions">
+                    <button type="button" class="link" (click)="diffRevision(r.id)">
+                      Diff with draft
+                    </button>
+                    @if (canEdit()) {
+                      <button type="button" class="link" (click)="askLoadRevision(r)">
+                        Load into draft…
+                      </button>
+                    }
+                    @if (canFork()) {
+                      <button
+                        type="button"
+                        class="link"
+                        (click)="fork(r.id)"
+                        [attr.aria-label]="'Fork revision ' + r.revisionNumber + '…'"
+                        data-testid="rs-fork-revision"
+                      >
+                        Fork…
+                      </button>
+                    }
+                  </span>
+                </div>
+              }
+            } @else {
+              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Revisions table">
+                <table class="tbl">
+                  <thead>
+                    <tr>
+                      <th scope="col">Rev</th>
+                      <th scope="col">Note</th>
+                      <th scope="col">Frozen (UTC)</th>
+                      <th scope="col">By</th>
+                      <th scope="col">Content hash</th>
+                      <th scope="col"><span class="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of s.revisions; track r.id) {
+                      <tr
+                        [attr.data-revision-id]="r.id"
+                        [class.rs-rev-linked]="r.id === linkedRevisionId()"
+                        [attr.aria-current]="r.id === linkedRevisionId() ? 'true' : null"
+                        [attr.data-testid]="r.id === linkedRevisionId() ? 'rs-rev-linked' : null"
+                      >
+                        <th scope="row">
+                          {{ r.revisionNumber }}
+                          @if (r.id === linkedRevisionId()) {
+                            <span class="sr-only"> (linked)</span>
+                          }
+                        </th>
+                        <td>{{ r.note || '—' }}</td>
+                        <td class="nowrap">{{ r.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
+                        <td>{{ r.createdBy }}</td>
+                        <td class="nowrap">
+                          <code [title]="r.contentHash">{{ shortSha(r.contentHash) }}</code>
                           <button
                             type="button"
-                            class="link"
-                            (click)="fork(r.id)"
-                            [attr.aria-label]="'Fork revision ' + r.revisionNumber + '…'"
-                            data-testid="rs-fork-revision"
+                            class="link small"
+                            (click)="copyText(r.contentHash, 'rev-' + r.id)"
+                            [attr.aria-label]="
+                              'Copy the content hash of revision ' + r.revisionNumber
+                            "
                           >
-                            Fork…
+                            {{ copiedKey() === 'rev-' + r.id ? 'copied' : 'copy' }}
                           </button>
-                        }
-                      </td>
-                    </tr>
-                  } @empty {
-                    <tr>
-                      <td colspan="6" class="muted">
-                        No revision frozen yet. “Freeze revision…” names a version with a note.
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
+                        </td>
+                        <td class="row-actions">
+                          <button type="button" class="link" (click)="diffRevision(r.id)">
+                            Diff with draft
+                          </button>
+                          @if (canEdit()) {
+                            <button type="button" class="link" (click)="askLoadRevision(r)">
+                              Load into draft…
+                            </button>
+                          }
+                          @if (canFork()) {
+                            <button
+                              type="button"
+                              class="link"
+                              (click)="fork(r.id)"
+                              [attr.aria-label]="'Fork revision ' + r.revisionNumber + '…'"
+                              data-testid="rs-fork-revision"
+                            >
+                              Fork…
+                            </button>
+                          }
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="6" class="muted">
+                          No revision frozen yet. “Freeze revision…” names a version with a note.
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
             @if (canFork()) {
               <div class="flex gap mt">
                 <button type="button" class="btn" (click)="fork(null)" data-testid="rs-fork-draft">

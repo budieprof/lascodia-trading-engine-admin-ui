@@ -19,6 +19,9 @@ import {
   DATA_SOURCES_DEBOUNCE_MS,
   DataSourcesComponent,
 } from '../data-sources/data-sources.component';
+import { storedHistoryText } from '../../model/data-coverage';
+import type { PagedData } from '@core/api/api.types';
+import type { StudyDataSource } from '../../types/data.types';
 import type { ResearchStudyDetail, ResearchStudyRun } from '../../research-studio.types';
 
 const BASE = 'http://test/api/v1/lascodia-trading-engine/research-studio';
@@ -290,16 +293,22 @@ describe('DataTabComponent (W3 data & costs)', () => {
 
   afterEach(() => http.verify());
 
-  it('renders the data sources with their identity and the external dependencies', async () => {
+  /** The data-sources panel (its grid adapter is driven directly: jsdom paints only part of an auto-height grid). */
+  const sources = () =>
+    fixture.debugElement.query(By.directive(DataSourcesComponent))
+      .componentInstance as DataSourcesComponent;
+
+  it('renders the data sources in the shared server-paged grid with the external dependencies', async () => {
     setup();
-    expect(q('rs-panel-loading')).not.toBeNull();
+    expect(el.querySelector('[data-testid="rs-data-sources"] app-data-table')).not.toBeNull();
     req('/data-sources').flush(ok(SOURCES));
     catalog();
     await render();
     expect(q('rs-data-tab')).not.toBeNull();
-    expect(q('rs-data-sources')!.textContent).toContain('EURUSD');
-    expect(q('rs-data-sources')!.textContent).toContain('mt5:ea');
+    expect(sources().last()!.instruments[0].source).toBe('mt5:ea');
     expect(q('rs-ds-external')!.textContent).toContain('Exchange depth needs a depth vendor.');
+    // The column chooser of the compact grid.
+    expect(q('table-columns')).not.toBeNull();
   });
 
   it('re-review B5: each row shows its own stored history, "none stored" only when the engine says so, in server order', async () => {
@@ -325,14 +334,36 @@ describe('DataTabComponent (W3 data & costs)', () => {
     );
     catalog();
     await render();
-    expect(q('rs-ds-history-EURUSD')!.textContent).toContain('H1: Jan 2015 → 15 Dec 2026');
-    expect(q('rs-ds-history-EURUSDm')!.textContent!.trim()).toBe('none stored');
-    expect(q('rs-ds-history-AEURUSD')!.textContent).toContain('not reported by this engine');
-    expect(el.textContent).not.toContain('on the study');
-    const symbols = [...el.querySelectorAll('[data-testid="rs-ds-table"] tbody th')].map((t) =>
-      t.textContent!.trim(),
+    // The grid page keeps the engine's order; each row's history comes from its own coverage.
+    let page: PagedData<StudyDataSource> | null = null;
+    sources()
+      .fetch({ currentPage: 1, itemCountPerPage: 50 })
+      .subscribe((p) => (page = p));
+    req('/data-sources').flush(
+      ok({
+        ...SOURCES,
+        pager: { currentPage: 1, itemCountPerPage: 50, totalItemCount: 3 },
+        instruments: [
+          row,
+          {
+            ...row,
+            symbol: 'EURUSDm',
+            coverage: {
+              M1: { firstUtc: null, lastUtc: null },
+              H1: { firstUtc: null, lastUtc: null },
+            },
+          },
+          { ...row, symbol: 'AEURUSD', coverage: null },
+        ],
+      }),
     );
-    expect(symbols).toEqual(['EURUSD', 'EURUSDm', 'AEURUSD']);
+    const rows = page!.data;
+    expect(rows.map((r) => r.symbol)).toEqual(['EURUSD', 'EURUSDm', 'AEURUSD']);
+    expect(storedHistoryText(rows[0])).toBe('H1: Jan 2015 → 15 Dec 2026');
+    expect(storedHistoryText(rows[1])).toBe('none stored');
+    expect(storedHistoryText(rows[2])).toBe('not reported by this engine');
+    expect(page!.pager.totalItemCount).toBe(3);
+    expect(el.textContent).not.toContain('on the study');
   });
 
   it('says empty only for a successful answer with nothing in it', async () => {
@@ -340,8 +371,9 @@ describe('DataTabComponent (W3 data & costs)', () => {
     req('/data-sources').flush(ok({ ...SOURCES, instruments: [], externalDependencies: [] }));
     catalog();
     await render();
-    expect(q('rs-panel-empty')).not.toBeNull();
-    expect(q('rs-panel-error')).toBeNull();
+    const ds = q('rs-data-sources')!;
+    expect(ds.querySelector('.empty-title')!.textContent).toContain('No instrument');
+    expect(ds.querySelector('[data-testid="rs-panel-error"]')).toBeNull();
   });
 
   it('shows a refusal as an error, never as empty', async () => {
@@ -365,10 +397,7 @@ describe('DataTabComponent (W3 data & costs)', () => {
     expect(q('rs-panel-forbidden')!.querySelector('button')).toBeNull();
 
     // Refresh after a forbidden answer (the data-sources panel's own reload).
-    (
-      fixture.debugElement.query(By.directive(DataSourcesComponent))
-        .componentInstance as DataSourcesComponent
-    ).reload();
+    sources().reload();
     await render();
     req('/data-sources').flush(
       fail("Research Studio 'previews' is disabled by a platform operator.", '-503'),
@@ -583,32 +612,37 @@ describe('DataTabComponent (W3 data & costs)', () => {
   const sourcesReq = () =>
     http.expectOne((r) => r.method === 'GET' && r.url.startsWith(`${BASE}/data-sources`));
 
-  it('asks the engine for the first page and shows "N of total" with a pager', async () => {
+  it('asks the engine for the first page (the grid’s 25) and shows "N of total"; the grid pages on the engine', async () => {
     setup();
     const first = sourcesReq();
     expect(first.request.url).toContain('currentPage=1');
-    expect(first.request.url).toContain('itemCountPerPage=50');
+    expect(first.request.url).toContain('itemCountPerPage=25');
     expect(first.request.url).not.toContain('search=');
-    first.flush(PAGED(['AUDCAD', 'AUDCHF'], 1234));
+    first.flush(PAGED(['AUDCAD', 'AUDCHF'], 1234, 1, 25));
     catalog();
     await render();
     expect(q('rs-ds-count')!.textContent).toContain('1–2 of 1,234 instrument(s)');
-    expect(q('rs-ds-page')!.textContent).toContain('Page 1 of 25');
-    q('rs-ds-next')!.click();
+    expect(q('rs-data-sources')!.textContent).toContain('Showing 1–25 of 1,234');
+    (
+      el.querySelector(
+        '[data-testid="rs-data-sources"] button[aria-label="Next page"]',
+      ) as HTMLButtonElement
+    ).click();
     const next = sourcesReq();
     expect(next.request.url).toContain('currentPage=2');
-    next.flush(PAGED(['EURUSD'], 1234, 2));
+    next.flush(PAGED(['EURUSD'], 1234, 2, 25));
     await render();
-    expect(q('rs-ds-count')!.textContent).toContain('51–51 of 1,234');
-    expect(q('rs-ds-page')!.textContent).toContain('Page 2 of 25');
+    expect(q('rs-ds-count')!.textContent).toContain('26–26 of 1,234');
   });
 
-  it('searches on the server (debounced), aborts the previous search and resets to page 1', async () => {
+  it('searches on the server from the grid’s box (debounced), aborts the previous search and resets to page 1', async () => {
     setup();
-    sourcesReq().flush(PAGED(['AUDCAD'], 1234));
+    sourcesReq().flush(PAGED(['AUDCAD'], 1234, 1, 25));
     catalog();
     await render();
-    const box = q('rs-ds-filter') as HTMLInputElement;
+    const box = el.querySelector(
+      '[data-testid="rs-data-sources"] input[aria-label="Search within table"]',
+    ) as HTMLInputElement;
     box.value = 'EUR';
     box.dispatchEvent(new Event('input'));
     await wait(DATA_SOURCES_DEBOUNCE_MS + 30);
@@ -621,28 +655,31 @@ describe('DataTabComponent (W3 data & costs)', () => {
     const second = sourcesReq();
     expect(second.request.url).toContain('search=EUR%2FUSD');
     expect(second.request.url).toContain('currentPage=1');
-    second.flush(PAGED(['EURUSD'], 1, 1, 50, 'EUR/USD'));
+    second.flush(PAGED(['EURUSD'], 1, 1, 25, 'EUR/USD'));
     await render();
-    expect(q('rs-ds-table')!.textContent).toContain('EURUSD');
+    expect(sources().last()!.instruments[0].symbol).toBe('EURUSD');
     expect(q('rs-ds-count')!.textContent).toContain('matching “EUR/USD”');
-    expect(q('rs-ds-pager')).toBeNull();
   });
 
   it('says "no instrument matches" only from the engine’s answer for that search', async () => {
     setup();
-    sourcesReq().flush(PAGED(['AUDCAD'], 3));
+    sourcesReq().flush(PAGED(['AUDCAD'], 3, 1, 25));
     catalog();
     await render();
-    const box = q('rs-ds-filter') as HTMLInputElement;
+    const box = el.querySelector(
+      '[data-testid="rs-data-sources"] input[aria-label="Search within table"]',
+    ) as HTMLInputElement;
     box.value = 'ZZZ';
     box.dispatchEvent(new Event('input'));
     await wait(DATA_SOURCES_DEBOUNCE_MS + 30);
-    sourcesReq().flush(PAGED([], 0, 1, 50, 'ZZZ'));
+    sourcesReq().flush(PAGED([], 0, 1, 25, 'ZZZ'));
     await render();
-    expect(q('rs-ds-none')!.textContent).toContain('No instrument matches “ZZZ”.');
+    expect(q('rs-data-sources')!.querySelector('.empty-title')!.textContent).toContain(
+      'No instrument matches “ZZZ”',
+    );
   });
 
-  it('keeps reading an older engine’s whole list (no pager), filtered and paged here', async () => {
+  it('keeps reading an older engine’s whole list (no pager), paged here and said so', async () => {
     setup();
     sourcesReq().flush(
       ok({
@@ -656,7 +693,7 @@ describe('DataTabComponent (W3 data & costs)', () => {
     catalog();
     await render();
     expect(q('rs-ds-count')!.textContent).toContain('1–3 of 3');
-    expect(q('rs-ds-count')!.textContent).toContain('filtered here');
+    expect(q('rs-ds-count')!.textContent).toContain('paged here');
   });
 
   it('suggests context-series symbols from an engine search (debounced, previous aborted, no cap)', async () => {
