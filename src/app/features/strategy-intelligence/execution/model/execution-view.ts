@@ -7,7 +7,9 @@
  * says so.
  */
 import {
+  duration,
   num,
+  utcStamp,
   verdictState,
   type RkState,
   type RkStatus,
@@ -17,6 +19,7 @@ import type { PanelState } from '@features/research-studio/model/panel-state';
 
 import type {
   DivergenceComponent,
+  DivergencePersistence,
   ExecutionChain,
   ExecutionDivergence,
   ExecutionStatus,
@@ -98,32 +101,49 @@ type Side = 'realised' | 'assumed' | 'excess';
 
 /**
  * One analysis component's mean per comparable fill in the chosen unit: the engine sends realised / assumed in price
- * units, pips and R. The excess in pips / R is realised − assumed of the engine's own figures (derived, said in the
- * header). A null pips / R value falls back to price units.
+ * units, pips and R, and (UX gaps 2026-12-23) the analysis's own `pipSize`. In pips the excess is the engine's price-unit
+ * excess ÷ that pip size (exact); without a pip size it is realised − assumed of the engine's pips (derived, said in the
+ * header). A pips value the engine did not send is the price figure ÷ `pipSize` when it sent one; otherwise (and for a
+ * missing R) the value falls back to price units.
  */
-export function componentInUnit(c: DivergenceComponent, side: Side, unit: EiUnit): InUnit {
+export function componentInUnit(
+  c: DivergenceComponent,
+  side: Side,
+  unit: EiUnit,
+  pipSize: number | null = null,
+): InUnit {
   const price = side === 'realised' ? c.realisedMean : side === 'assumed' ? c.assumedMean : c.excessMean;
   if (unit === 'price') return { value: price ?? null, unit, fellBack: false };
+  const pip = unit === 'pips' && pipSize && Number.isFinite(pipSize) && pipSize > 0 ? pipSize : null;
+  if (pip !== null && side === 'excess' && price !== null && price !== undefined)
+    return { value: price / pip, unit, fellBack: false };
   const r = unit === 'pips' ? c.realisedMeanPips : c.realisedMeanR;
   const a = unit === 'pips' ? c.assumedMeanPips : c.assumedMeanR;
   const v =
     side === 'realised' ? r : side === 'assumed' ? a : r === null || a === null ? null : r - a;
-  if (v === null || v === undefined) return { value: price ?? null, unit: 'price', fellBack: true };
+  if (v === null || v === undefined) {
+    if (pip !== null && price !== null && price !== undefined) return { value: price / pip, unit, fellBack: false };
+    return { value: price ?? null, unit: 'price', fellBack: true };
+  }
   return { value: v, unit, fellBack: false };
 }
 
 /**
  * Realised or assumed cost per comparable fill in the chosen unit: the price-unit total the engine sent, or — in pips / R
- * — the sum of the components' pips / R (every component must carry it; otherwise price units).
+ * — the sum of the components' pips / R (every component must carry it; otherwise price units). In pips with the
+ * analysis's `pipSize` the total is the engine's price total ÷ that pip size.
  */
 export function perFillInUnit(
   components: readonly DivergenceComponent[],
   side: 'realised' | 'assumed',
   priceTotal: number | null | undefined,
   unit: EiUnit,
+  pipSize: number | null = null,
 ): InUnit {
   const total = priceTotal ?? null;
   if (unit === 'price') return { value: total, unit: 'price', fellBack: false };
+  if (unit === 'pips' && pipSize && Number.isFinite(pipSize) && pipSize > 0)
+    return { value: total === null ? null : total / pipSize, unit, fellBack: false };
   if (!components.length) return { value: total, unit: 'price', fellBack: true };
   const parts = components.map((c) => componentInUnit(c, side, unit));
   if (parts.some((p) => p.fellBack || p.value === null))
@@ -131,7 +151,7 @@ export function perFillInUnit(
   return { value: parts.reduce((s, p) => s + (p.value ?? 0), 0), unit, fellBack: false };
 }
 
-/** A stored divergence's realised / assumed per fill in the chosen unit (its `components` document). */
+/** A stored divergence's realised / assumed per fill in the chosen unit (its `components` document and `pipSize`). */
 export function divergencePerFill(
   d: ExecutionDivergence,
   side: 'realised' | 'assumed',
@@ -142,7 +162,42 @@ export function divergencePerFill(
     side,
     side === 'realised' ? d.realisedCostPerFill : d.assumedCostPerFill,
     unit,
+    d.pipSize ?? null,
   );
+}
+
+/** The engine's `persistence` as the page states it. */
+export interface PersistenceWords {
+  decided: string;
+  detail: string;
+  ratesNote: string | null;
+}
+
+/**
+ * Which bar decided "persistent" (UX gaps 2026-12-23), in words, from the engine's `persistence` — never re-judged here.
+ * Null in → null out (the row recorded no bars: the page says "not recorded" and shows the engine's flag as given).
+ */
+export function persistenceText(p: DivergencePersistence | null | undefined): PersistenceWords | null {
+  if (!p) return null;
+  const bar = (k: string) =>
+    k === 'minFills'
+      ? `comparable fills ${num(p.comparableFills)} ${p.fillsMet ? '≥' : '<'} ${num(p.minFills)}`
+      : k === 'minSessions'
+        ? `sessions ${num(p.sessions)} ${p.sessionsMet ? '≥' : '<'} ${num(p.minSessions)}`
+        : k;
+  const names = p.decidedBy.map((k) => (k === 'minFills' ? 'fills bar' : k === 'minSessions' ? 'sessions bar' : k));
+  const decided = p.persistent
+    ? `Persistent: both bars held (${names.join(' and ')})`
+    : names.length
+      ? `Not persistent: decided by the ${names.join(' and the ')}`
+      : 'Not persistent';
+  return {
+    decided,
+    detail: p.decidedBy.map(bar).join(' · '),
+    ratesNote: p.ratesOverride
+      ? 'A rejection or partial-fill rate classified this analysis although it is not persistent (rates are judged on reached orders, not comparable fills).'
+      : null,
+  };
 }
 
 /** The fixed component order on every SX-5 chart and table: the engine's physics (smx.md), delay before spread. */
@@ -194,7 +249,7 @@ export function venueState(isPaper: boolean): RkState {
     : { tone: 'info', label: 'Live', hint: 'Live broker account' };
 }
 
-/** A client-side venue facet over rows the engine sent (the engine has no venue filter there: "on this page"). */
+/** A client-side venue test of one row (every SX-5 list now takes the engine's `venue` filter; kept for row-level checks). */
 export function matchesVenue(isPaper: boolean, v: EiVenue): boolean {
   return v === 'both' || (v === 'paper') === isPaper;
 }
@@ -328,14 +383,27 @@ export function verdictChecks(
     excessRatio: number | null;
     comparableFills: number;
     sessions: number;
+    /** The engine's own "which bar decided persistent" (UX gaps 2026-12-23): when sent it is the persistent check. */
+    persistence?: DivergencePersistence | null;
   },
   bars: MaterialityBars | null,
 ): VerdictCheck[] {
+  const engineP = persistenceText(x.persistence);
+  const persistentByEngine: VerdictCheck | null =
+    engineP && x.persistence
+      ? {
+          key: 'persistent',
+          label: 'Persistent',
+          engine: x.persistent,
+          consistent: x.persistence.persistent === x.persistent,
+          decided: `${engineP.decided} — ${engineP.detail} (the engine's record).${engineP.ratesNote ? ' ' + engineP.ratesNote : ''}`,
+        }
+      : null;
   if (!bars) {
     const none = 'Bars not recorded for this analysis: the engine’s verdict stands; nothing is assumed.';
     return [
       { key: 'material', label: 'Material', engine: x.material, decided: none, consistent: null },
-      { key: 'persistent', label: 'Persistent', engine: x.persistent, decided: none, consistent: null },
+      persistentByEngine ?? { key: 'persistent', label: 'Persistent', engine: x.persistent, decided: none, consistent: null },
     ];
   }
   const src = (b: { source: string }) => barSourceText(b.source);
@@ -353,7 +421,8 @@ export function verdictChecks(
           ? `Decided by the excess bar: ${pctText(x.excessRatio)} ${excessMet ? '>' : '≤'} ${pctText(bars.excess.value, 0)} (${src(bars.excess)}).`
           : `The excess bar (${pctText(bars.excess.value, 0)}, ${src(bars.excess)}) does not explain the engine’s verdict: ${pctText(x.excessRatio)}.`,
   };
-  // persistent
+  if (persistentByEngine) return [material, persistentByEngine];
+  // persistent — an older row without the engine's `persistence`: judged here against the recorded bars
   const fillsMet = x.comparableFills >= bars.fills.value;
   const sessionsMet = x.sessions >= bars.sessions.value;
   const byBars = fillsMet && sessionsMet;
@@ -455,4 +524,22 @@ export function offSwitches(s: ExecutionStatus | null | undefined): string[] | n
   if (!s.platformEnabled) off.push('platform');
   if (!s.enabled) off.push('organisation');
   return off.length ? off : null;
+}
+
+/**
+ * The capture backlog's age as the engine measured it (UX gaps 2026-12-23): the oldest pending capture's age at the engine's
+ * read time (`outboxBacklogAgeSeconds` to `atUtc`) — never the console clock. Nothing pending → "nothing waiting"; an older
+ * engine that sends no age → "age not sent".
+ */
+export function backlogAgeText(s: {
+  outboxPending: number;
+  outboxOldestPendingAtUtc?: string | null;
+  outboxBacklogAgeSeconds?: number | null;
+  atUtc?: string | null;
+}): string {
+  if (s.outboxBacklogAgeSeconds === undefined && s.outboxOldestPendingAtUtc === undefined) return '· age not sent';
+  if (s.outboxBacklogAgeSeconds === null || s.outboxBacklogAgeSeconds === undefined)
+    return s.outboxPending > 0 ? '· age not sent' : '· nothing waiting';
+  const since = s.outboxOldestPendingAtUtc ? ` (oldest staged ${utcStamp(s.outboxOldestPendingAtUtc)})` : '';
+  return `· oldest waiting ${duration(s.outboxBacklogAgeSeconds)}${since}`;
 }

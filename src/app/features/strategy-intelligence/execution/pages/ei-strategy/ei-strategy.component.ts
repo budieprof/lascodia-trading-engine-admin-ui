@@ -415,6 +415,8 @@ export class EiStrategyPageComponent implements OnInit {
       limitations: a.limitations ?? [],
       thresholds: barsOf(a.bars),
       routable: a.routable ?? null,
+      pipSize: a.pipSize ?? null,
+      persistence: a.persistence ?? null,
     };
   });
 
@@ -422,8 +424,8 @@ export class EiStrategyPageComponent implements OnInit {
     const a = this.analysis().data;
     if (!a) return [];
     const u = this.unit();
-    const r = perFillInUnit(a.components ?? [], 'realised', a.realisedCostPerFill, u);
-    const as = perFillInUnit(a.components ?? [], 'assumed', a.assumedCostPerFill, u);
+    const r = perFillInUnit(a.components ?? [], 'realised', a.realisedCostPerFill, u, a.pipSize ?? null);
+    const as = perFillInUnit(a.components ?? [], 'assumed', a.assumedCostPerFill, u, a.pipSize ?? null);
     const ci =
       a.excessRatioLower != null && a.excessRatioUpper != null
         ? `95 % ${pctText(a.excessRatioLower)} – ${pctText(a.excessRatioUpper)}`

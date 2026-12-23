@@ -18,8 +18,12 @@ import type {
   ExecutionDivergenceDetail,
   ExecutionHealthInput,
   ExecutionPassResult,
+  ExecutionDivergenceTotals,
   ExecutionRoute,
+  ExecutionRouteDetail,
+  ExecutionRouteTotals,
   ExecutionStatus,
+  PagedWithTotals,
   RouteQuery,
 } from '../types/execution.types';
 
@@ -75,7 +79,9 @@ export class ExecutionApiService {
     return this.api.get(`${EXECUTION_BASE}/chains/by-id/${chainId}` + piQuery({ asOf }), SILENT);
   }
 
-  divergences(q: DivergenceQuery = {}): Observable<ResponseData<PagedData<ExecutionDivergence>>> {
+  divergences(
+    q: DivergenceQuery = {},
+  ): Observable<ResponseData<PagedWithTotals<ExecutionDivergence, ExecutionDivergenceTotals>>> {
     return this.api.get(
       `${EXECUTION_BASE}/divergences/list` +
         piQuery({
@@ -83,6 +89,7 @@ export class ExecutionApiService {
           symbol: q.symbol,
           classification: q.classification,
           latestOnly: q.latestOnly ?? null,
+          venue: q.venue,
           asOf: q.asOf,
           currentPage: q.currentPage,
           itemCountPerPage: q.itemCountPerPage,
@@ -95,17 +102,25 @@ export class ExecutionApiService {
     return this.api.get(`${EXECUTION_BASE}/divergences/${id}`, SILENT);
   }
 
-  routes(q: RouteQuery = {}): Observable<ResponseData<PagedData<ExecutionRoute>>> {
+  routes(
+    q: RouteQuery = {},
+  ): Observable<ResponseData<PagedWithTotals<ExecutionRoute, ExecutionRouteTotals>>> {
     return this.api.get(
       `${EXECUTION_BASE}/routes/list` +
         piQuery({
           strategyId: q.strategyId,
           state: q.state,
+          venue: q.venue,
           currentPage: q.currentPage,
           itemCountPerPage: q.itemCountPerPage,
         }),
       SILENT,
     );
+  }
+
+  /** One route with its first and latest divergence (UX gaps 2026-12-23); `-14` when missing or resting on research hidden from you. */
+  route(id: number): Observable<ResponseData<ExecutionRouteDetail>> {
+    return this.api.get(`${EXECUTION_BASE}/routes/${id}`, SILENT);
   }
 
   decomposition(

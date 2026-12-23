@@ -256,6 +256,10 @@ describe('SX-6 cross-capability investigation model', () => {
       asOf: '2026-12-15T09:00:00.000Z',
     });
     expect(refQuery('finding:101', '2026-12-15T09:00:00.000Z')).toBeNull();
+    // An SX-5 route opens itself on the routes page (engine GET routes/{id}), with or without an as-of.
+    expect(refRoute('execution-route:12')).toEqual(['/strategy-intelligence/execution/routes']);
+    expect(refQuery('execution-route:12', null)).toEqual({ id: '12' });
+    expect(refQuery('execution-route:12', '2026-12-15T09:00:00.000Z')).toEqual({ id: '12' });
   });
 
   it('as-of in the URL round-trips through the form; counts come only from what was sent', () => {

@@ -4,7 +4,12 @@ import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
 import { signIn } from './support/console-session';
 import { EI_AREA, eiSent, mockExecutionEngine } from './support/execution-intelligence-engine';
 import { ok } from '../src/app/features/portfolio-intelligence/testing/pi-fixtures';
-import { eiStatus } from '../src/app/features/strategy-intelligence/execution/testing/execution-fixtures';
+import {
+  eiDivergence,
+  eiDivergenceDetail,
+  eiPersistence,
+  eiStatus,
+} from '../src/app/features/strategy-intelligence/execution/testing/execution-fixtures';
 
 /**
  * SMX SX-5 Execution Intelligence end to end against a mocked engine: status (and the smx.admin pass, typed ANALYSE),
@@ -179,6 +184,50 @@ test('divergence → its route → the RI question', async ({ page }) => {
   // a route deep link (?id=) opens that route
   await open(page, '/routes?id=11');
   await expect(page.getByTestId('ei-rt-detail')).toContainText('Route #11');
+});
+
+test('UX gaps: venue and totals are the engine\'s; a route opens by id; backlog age, pip size and the deciding bar', async ({
+  page,
+}) => {
+  const engine = await mockExecutionEngine(page, {
+    extra: (c) =>
+      c.method === 'GET' && c.path === '/divergences/63'
+        ? {
+            json: ok(
+              eiDivergenceDetail({
+                divergence: eiDivergence({ id: 63, persistent: false, pipSize: 0.0001, persistence: eiPersistence() }),
+              }),
+            ),
+          }
+        : undefined,
+  });
+  // Status: the backlog age is the engine's, measured to its own read time.
+  await open(page, '');
+  await expect(page.getByTestId('ei-st-backlog')).toContainText('oldest waiting 3 min 00 s');
+  // Divergences: the class chips and the summary are the engine's totals over every page; the venue goes to the engine.
+  await open(page, '/divergences');
+  await expect(page.getByTestId('ei-dv-totals')).toContainText('7 analyses match');
+  await expect(page.getByTestId('ei-dv-class')).toContainText('Economic change · 2');
+  await page.getByTestId('ei-dv-venue').getByRole('button', { name: 'Paper' }).click();
+  await expect
+    .poll(() => eiSent(engine, 'GET', '/divergences/list').some((c) => c.query.get('venue') === 'paper'))
+    .toBe(true);
+  await expect(page.getByText('on this page')).toHaveCount(0);
+  // Routes: the state chips are the engine's totals; a route not on the page opens by id; a hidden one reads hidden, no Retry.
+  await open(page, '/routes');
+  await expect(page.getByTestId('ei-rt-totals')).toContainText('3 routes visible to you');
+  await expect(page.getByTestId('ei-rt-state')).toContainText('Routed · 2');
+  await open(page, '/routes?id=12');
+  await expect(page.getByTestId('ei-rt-detail')).toContainText('Route #12');
+  expect(eiSent(engine, 'GET', '/routes/12')).toHaveLength(1);
+  await open(page, '/routes?id=13');
+  await expect(page.getByTestId('ei-rt-detail-state')).toContainText('Hidden from you or does not exist');
+  await expect(page.getByTestId('ei-rt-detail').getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  // Divergence detail: which bar decided "persistent" and the analysis's pip size, as the engine sent them.
+  await open(page, '/divergences/63');
+  await expect(page.getByTestId('ei-dec-check-persistent')).toContainText('Not persistent: decided by the fills bar');
+  await expect(page.getByTestId('ei-dec-check-persistent')).toContainText('comparable fills 34 < 40');
+  await expect(page.getByTestId('ei-dec-pip')).toContainText('Pip size 0.0001');
 });
 
 test('cost replay: a dry run that writes nothing, decomposed exactly', async ({ page }) => {

@@ -10,7 +10,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
@@ -46,7 +45,6 @@ import {
   classState,
   eiStatus,
   keepOnQuietFailure,
-  matchesVenue,
   routeStateOf,
   venueOf,
   venueState,
@@ -54,15 +52,24 @@ import {
 } from '../../model/execution-view';
 import { ExecutionActivityService } from '../../services/execution-activity.service';
 import { ExecutionApiService } from '../../services/execution-api.service';
-import { ROUTE_STATES, type ExecutionRoute } from '../../types/execution.types';
+import {
+  ROUTE_STATES,
+  type ExecutionRoute,
+  type ExecutionRouteDetail,
+  type ExecutionRouteTotals,
+  type PagedWithTotals,
+} from '../../types/execution.types';
+
+type RouteList = PagedWithTotals<ExecutionRoute, ExecutionRouteTotals>;
 
 /**
  * Routes to research (`GET routes/list`, smx.read; FR-X20): each routable divergence became ONE RI question and ONE
  * Queued investigation on the `execution` track (one per strategy | symbol | venue | class, ever), open first — with its
- * programme, RI-10 stop and reopen history. A row opens the full route card and its history in a split view (there is no
- * route detail page); `?id=` highlights and opens that route, `?strategyId=` and `?state=` filter (read AND written). The
- * engine removes routes that name research hidden from the viewer before counting — the page says so and never counts
- * them.
+ * programme, RI-10 stop and reopen history. A row opens the full route card and its history in a split view; `?id=`
+ * highlights and opens that route — read by id (`GET routes/{id}`) when it is not on the page shown, so a link always
+ * opens it (`-14` = hidden from you or does not exist, no Retry). `?strategyId=`, `?state=` and `?venue=` are the
+ * engine's filters (read AND written); the state chips and the summary are the engine's `totals`. The engine removes
+ * routes that name research hidden from the viewer before counting — the page says so and never counts them.
  */
 @Component({
   selector: 'app-ei-routes',
@@ -130,8 +137,8 @@ import { ROUTE_STATES, type ExecutionRoute } from '../../types/execution.types';
   ],
   template: `
     <rk-split-view
-      [open]="!!selected()"
-      [title]="selected() ? 'Route #' + selected()!.id + ' · ' + selected()!.symbol : 'Route'"
+      [open]="!!selected() || !!wantedId()"
+      [title]="selected() ? 'Route #' + selected()!.id + ' · ' + selected()!.symbol : wantedId() ? 'Route #' + wantedId() : 'Route'"
       [eyebrow]="selected() ? 'Route to research · strategy #' + selected()!.strategyId : null"
       testId="ei-rt-detail"
       (closed)="close()"
@@ -145,7 +152,7 @@ import { ROUTE_STATES, type ExecutionRoute } from '../../types/execution.types';
         [flush]="true"
       >
         <ng-container rkToolbar>
-          <ei-venue-control label="Venue (on this page)" [value]="venue" testId="ei-rt-venue" (changed)="setVenue($event)" />
+          <ei-venue-control label="Venue" [value]="venue" testId="ei-rt-venue" (changed)="setVenue($event)" />
           <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
         </ng-container>
         <div class="filter-block">
@@ -158,7 +165,7 @@ import { ROUTE_STATES, type ExecutionRoute } from '../../types/execution.types';
           </form>
           <ei-segmented
             label="State"
-            [options]="stateOptions"
+            [options]="stateOptions()"
             [value]="routeState"
             testId="ei-rt-state"
             (changed)="setState($event)"
@@ -166,9 +173,13 @@ import { ROUTE_STATES, type ExecutionRoute } from '../../types/execution.types';
           @if (problem()) {
             <p class="problem" role="alert">{{ problem() }}</p>
           }
-          @if (wantedId() && state().status === 'ready' && !wantedRow()) {
-            <p class="hint" data-testid="ei-rt-missing">
-              Route #{{ wantedId() }} is not on this page — it may be on another page, filtered out, or hidden from you.
+          @if (totals(); as t) {
+            <p class="hint" data-testid="ei-rt-totals">
+              {{ num(t.total) }} {{ t.total === 1 ? 'route' : 'routes' }} visible to you ·
+              @for (c of classTotals(); track c.key; let last = $last) {
+                {{ c.label }} {{ num(c.n) }}{{ last ? '' : ' ·' }}
+              }
+              (counted by the engine over every page)
             </p>
           }
         </div>
@@ -275,9 +286,22 @@ import { ROUTE_STATES, type ExecutionRoute } from '../../types/execution.types';
 
       <div rkDetail>
         @if (selected(); as r) {
-          <app-ei-route-card [route]="r" [columns]="2" />
+          <app-ei-route-card [route]="r" [columns]="2" [linkSelf]="false" />
           <p class="drawer-k">History of this route</p>
           <rk-timeline [items]="timeline()" emptyText="No dated event on the record." />
+        } @else if (wantedId()) {
+          @if (detail().status === 'loading') {
+            <rk-skeleton shape="facts" [count]="4" [label]="'Reading route #' + wantedId() + '…'" />
+          } @else {
+            <rk-state
+              [status]="detailStatus()"
+              [title]="detail().status === 'notFound' ? 'Hidden from you or does not exist' : null"
+              [message]="detail().message"
+              permission="smx.read"
+              testId="ei-rt-detail-state"
+              (retry)="loadDetail()"
+            />
+          }
         }
       </div>
     </rk-split-view>
@@ -300,7 +324,13 @@ export class EiRoutesPageComponent implements OnInit {
   readonly venue$ = venueState;
   readonly num = num;
   readonly size = 50;
-  readonly stateOptions = [{ value: '', label: 'Any' }, ...ROUTE_STATES.map((s) => ({ value: s, label: s }))];
+  /** The state chips, each with the engine's count over every other filter (`totals.byState`). */
+  readonly stateOptions = computed(() => {
+    const by = this.totals()?.byState ?? null;
+    const n = (k: string) => (by && typeof by[k] === 'number' ? ` · ${num(by[k])}` : '');
+    const any = by ? ` · ${num(Object.values(by).reduce((a, b) => a + b, 0))}` : '';
+    return [{ value: '', label: 'Any' + any }, ...ROUTE_STATES.map((s) => ({ value: s, label: s + n(s) }))];
+  });
   strategy = '';
   routeState = '';
   venue: EiVenue = 'both';
@@ -310,17 +340,23 @@ export class EiRoutesPageComponent implements OnInit {
   readonly problem = signal<string | null>(null);
   readonly loading = signal(false);
   readonly stale = signal<string | null>(null);
-  readonly venueSig = signal<EiVenue>('both');
-  readonly state = signal<PanelState<PagedData<ExecutionRoute>>>(LOADING);
+  readonly state = signal<PanelState<RouteList>>(LOADING);
+  /** `GET routes/{id}` for a `?id=` that is not on the page shown (another page, filtered out, or hidden: -14). */
+  readonly detail = signal<PanelState<ExecutionRouteDetail>>({ status: 'idle', data: null, message: null });
+  readonly detailStatus = computed(() => eiStatus(this.detail()));
+  readonly totals = computed(() => this.state().data?.totals ?? null);
+  readonly classTotals = computed(() =>
+    Object.entries(this.totals()?.byClassification ?? {})
+      .filter(([, n]) => n > 0)
+      .map(([key, n]) => ({ key, n, label: classState(key).label })),
+  );
   readonly st = computed(() => {
     const s = this.state();
     return s.status === 'loading' && !s.data ? null : eiStatus(s);
   });
-  readonly allRows = computed(() => this.state().data?.data ?? []);
-  readonly rows = computed(() => this.allRows().filter((r) => matchesVenue(r.isPaperAccount, this.venueSig())));
-  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.allRows().length);
+  readonly rows = computed(() => this.state().data?.data ?? []);
+  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
   readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / this.size)));
-  readonly wantedRow = computed(() => this.allRows().find((r) => r.id === this.wantedId()) ?? null);
 
   /** The route's history from the dates on its record (created → updated / stopped), in time order. */
   readonly timeline = computed<RkTimelineItem[]>(() => {
@@ -391,7 +427,6 @@ export class EiRoutesPageComponent implements OnInit {
     this.routeState = (ROUTE_STATES as readonly string[]).includes(st) ? st : '';
     this.wantedId.set(positiveId(q?.get('id') ?? ''));
     this.venue = venueOf(q?.get('venue'));
-    this.venueSig.set(this.venue);
     const p = positiveId(q?.get('page') ?? '');
     if (p) this.page.set(p);
     this.load();
@@ -412,13 +447,28 @@ export class EiRoutesPageComponent implements OnInit {
   close(): void {
     this.selected.set(null);
     this.wantedId.set(null);
+    this.detail.set({ status: 'idle', data: null, message: null });
     this.writeUrl();
   }
 
   setVenue(v: EiVenue): void {
     this.venue = v;
-    this.venueSig.set(v);
-    this.writeUrl();
+    this.apply();
+  }
+
+  /** Reads the wanted route by id (it opens whatever page or filter the list shows). */
+  loadDetail(): void {
+    const id = this.wantedId();
+    if (!id) return;
+    this.detail.set(LOADING);
+    this.api.route(id).subscribe({
+      next: (r) => {
+        const next = envelopeState(r, `The engine refused route #${id}.`, (d) => !d?.route);
+        this.detail.set(next);
+        if (next.status === 'ready' && next.data && this.wantedId() === id) this.selected.set(next.data.route);
+      },
+      error: (e) => this.detail.set(failureState(e, `Could not load route #${id}.`)),
+    });
   }
 
   setState(s: string): void {
@@ -451,6 +501,7 @@ export class EiRoutesPageComponent implements OnInit {
       .routes({
         strategyId,
         state: this.routeState || null,
+        venue: this.venue === 'both' ? null : this.venue,
         currentPage: this.page(),
         itemCountPerPage: this.size,
       })
@@ -461,8 +512,8 @@ export class EiRoutesPageComponent implements OnInit {
   }
 
   private settle(
-    prev: PanelState<PagedData<ExecutionRoute>>,
-    next: PanelState<PagedData<ExecutionRoute>>,
+    prev: PanelState<RouteList>,
+    next: PanelState<RouteList>,
     quiet: boolean,
   ): void {
     this.loading.set(false);
@@ -473,6 +524,7 @@ export class EiRoutesPageComponent implements OnInit {
     const want = this.wantedId();
     const hit = want ? (k.state.data?.data ?? []).find((r) => r.id === want) ?? null : null;
     if (hit) this.selected.set(hit);
+    else if (want && this.selected()?.id !== want && this.detail().status !== 'loading') this.loadDetail();
   }
 
   private writeUrl(): void {

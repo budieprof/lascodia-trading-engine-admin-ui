@@ -757,8 +757,13 @@ export function refKnown(ref: string | null | undefined): boolean {
   return !!ref && refLabel(ref) !== ref;
 }
 
-/** SMX targets that read `?asOf` (subagent link contract); other areas take no as-of. */
+/**
+ * The query a ref's link carries: SMX targets that read `?asOf` (subagent link contract; other areas take no as-of), and an
+ * SX-5 route opens itself on the routes page by `?id=` (engine `GET routes/{id}`, UX gaps 2026-12-23).
+ */
 export function refQuery(ref: string | null | undefined, asOf: string | null): Record<string, string> | null {
+  const route = ref ? /^execution-route:(\d+)$/.exec(ref) : null;
+  if (route) return { id: route[1] };
   if (!asOf || !ref) return null;
   const r = refRoute(ref);
   const first = r ? String(r[0]) : '';

@@ -42,6 +42,8 @@ export const RI_PROGRAMME = '/research-studio/intelligence/programmes';
 })
 export class EiRouteCardComponent {
   readonly route = input.required<ExecutionRoute>();
+  /** Link the route's own id to the routes page (`?id=`); off on the routes page itself. */
+  readonly linkSelf = input(true);
   /** Fact-grid columns (the split view on the routes page uses 2). */
   readonly columns = input(3);
   private readonly auth = inject(AuthService);
@@ -52,7 +54,14 @@ export class EiRouteCardComponent {
     const needs = this.canIntel ? undefined : 'needs intel.read to open';
     const stamp = (v: string | null) => (v ? utcStamp(v) : null);
     return [
-      { label: 'Route', value: `Route #${r.id}`, testId: 'ei-route-id' },
+      {
+        label: 'Route',
+        value: `Route #${r.id}`,
+        // Deep link: the routes page opens the route by id (engine GET routes/{id}) whatever page or filter it shows.
+        route: this.linkSelf() ? [EXECUTION_AREA, 'routes'] : undefined,
+        queryParams: this.linkSelf() ? { id: r.id } : undefined,
+        testId: 'ei-route-id',
+      },
       { label: 'State', value: r.state, state: routeStateOf(r.state), testId: 'ei-route-state' },
       { label: 'Class', value: r.classification, state: classState(r.classification) },
       {
