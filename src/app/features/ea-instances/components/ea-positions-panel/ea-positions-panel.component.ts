@@ -15,6 +15,7 @@ import {
   EATradeChartModalComponent,
   type TradeChartSelection,
 } from '../ea-trade-chart-modal/ea-trade-chart-modal.component';
+import { injectEaCanOperate } from '../../ea-write-access';
 import { spreadBumpDisplay } from './spread-bump-display';
 
 /**
@@ -528,16 +529,19 @@ export class EAPositionsPanelComponent {
       // panel later to include "recently closed".
       exitPrice: null,
       exitTime: null,
-      action: {
-        label: 'Close position',
-        confirmLabel: 'Confirm close',
-        busyLabel: 'Closing…',
-        description:
-          `Closes ${p.openLots} lot${p.openLots === 1 ? '' : 's'} of ${p.symbol} at the current market price. ` +
-          `The engine queues a ClosePosition EA command and transitions Open → Closing; the EA acknowledges ` +
-          `when MT5 confirms the broker-side close.`,
-      },
-      editable: { kind: 'position', id: p.id },
+      // Gaps round 2: an ea.read viewer gets the chart read-only (no close / cancel, no SL/TP drag).
+      action: this.canOperate()
+        ? {
+            label: 'Close position',
+            confirmLabel: 'Confirm close',
+            busyLabel: 'Closing…',
+            description:
+              `Closes ${p.openLots} lot${p.openLots === 1 ? '' : 's'} of ${p.symbol} at the current market price. ` +
+              `The engine queues a ClosePosition EA command and transitions Open → Closing; the EA acknowledges ` +
+              `when MT5 confirms the broker-side close.`,
+          }
+        : null,
+      editable: this.canOperate() ? { kind: 'position', id: p.id } : null,
     });
     this.chartOpen.set(true);
 
@@ -601,10 +605,13 @@ export class EAPositionsPanelComponent {
   protected readonly actionBusy = signal(false);
   private selectedPositionId: number | null = null;
   private readonly positionsSvc = inject(PositionsService);
+  /** Gaps round 2: closing / cancelling / moving SL-TP from the EA page needs `access.operator`. */
+  protected readonly canOperate = injectEaCanOperate();
   private readonly marketData = inject(MarketDataService);
   private readonly notify = inject(NotificationService);
 
   protected onClosePosition(): void {
+    if (!this.canOperate()) return;
     const id = this.selectedPositionId;
     const sel = this.chartSelection();
     if (!id || !sel) return;

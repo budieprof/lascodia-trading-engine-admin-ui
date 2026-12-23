@@ -45,7 +45,12 @@ import { orderHits } from '../../model/ri-memory';
 import { riOptions, riState } from '../../model/ri-states';
 import { readInt, readStr, writeQuery } from '../../model/ri-url';
 import { matchState, numbersText, priorityText } from '../../model/ri-view-memory';
-import { countOf, type FindingTotals, type QuestionTotals, type RiPage } from '../../types/ri-totals.types';
+import {
+  countOf,
+  type FindingTotals,
+  type QuestionTotals,
+  type RiPage,
+} from '../../types/ri-totals.types';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService, RiMemoryApiService } from '../../services/ri-api.service';
 import {
@@ -262,9 +267,9 @@ type Drawer = 'ask' | 'record' | null;
       </ng-container>
       <div rkLede>
         <p class="lede">
-          Evidence states are assigned by rules from verified numbers and the pre-registered decision
-          rule, never by the LLM. The loop frames its own questions — asking or recording one is
-          optional and nothing waits for it.
+          Evidence states are assigned by rules from verified numbers and the pre-registered
+          decision rule, never by the LLM. The loop frames its own questions — asking or recording
+          one is optional and nothing waits for it.
         </p>
         @if (!canReview()) {
           <p class="need" data-testid="ri-findings-need">
@@ -551,7 +556,9 @@ type Drawer = 'ask' | 'record' | null;
                           }
                         </th>
                         <td class="stmt">{{ f.statement }}</td>
-                        <td><rk-chip [state]="riState('evidence', f.evidenceState)" size="sm" /></td>
+                        <td>
+                          <rk-chip [state]="riState('evidence', f.evidenceState)" size="sm" />
+                        </td>
                         <td class="num">{{ numbers(f) }}</td>
                         <td>
                           <rk-chip [state]="riState('dependency', f.dependencyStatus)" size="sm" />
@@ -617,7 +624,9 @@ type Drawer = 'ask' | 'record' | null;
               <select
                 class="input"
                 [ngModel]="questionStatus()"
-                (ngModelChange)="questionStatus.set($event); questionsPage.set(1); onQuestionsFilter()"
+                (ngModelChange)="
+                  questionStatus.set($event); questionsPage.set(1); onQuestionsFilter()
+                "
                 name="qs"
                 data-testid="ri-findings-qstatus"
               >
@@ -637,6 +646,26 @@ type Drawer = 'ask' | 'record' | null;
                 data-testid="ri-findings-qsearch"
               />
             </label>
+            <label>
+              Programme id
+              <input
+                class="input"
+                inputmode="numeric"
+                placeholder="any"
+                [ngModel]="questionProgramme()"
+                (ngModelChange)="questionProgramme.set($event); debounceQuestions()"
+                name="qprogramme"
+                data-testid="ri-findings-qprogramme"
+              />
+            </label>
+            @if (questionProgrammeProblem()) {
+              <span
+                class="small tone-bad"
+                role="alert"
+                data-testid="ri-findings-qprogramme-problem"
+                >{{ questionProgrammeProblem() }}</span
+              >
+            }
           </form>
           @if (questionsState().status === 'loading') {
             <rk-skeleton shape="table" [count]="5" label="Reading the questions…" />
@@ -659,6 +688,7 @@ type Drawer = 'ask' | 'record' | null;
                       <th scope="col">Title</th>
                       <th scope="col">Status</th>
                       <th scope="col">Owner</th>
+                      <th scope="col">Programme</th>
                       <th scope="col" class="num">Priority (−100…100)</th>
                       <th scope="col" class="num">Findings</th>
                       <th scope="col">Identity keys</th>
@@ -683,6 +713,15 @@ type Drawer = 'ask' | 'record' | null;
                         <td class="title">{{ x.title }}</td>
                         <td><rk-chip [state]="riState('question', x.status)" size="sm" /></td>
                         <td>{{ x.decisionOwner }}</td>
+                        <td>
+                          @if (x.programmeId) {
+                            <app-ri-ref kind="programme" [id]="x.programmeId" />
+                          } @else if (x.programmeId === null) {
+                            <span class="muted">none</span>
+                          } @else {
+                            <span class="muted">not sent</span>
+                          }
+                        </td>
                         <td class="num">{{ priority(x.priority) }}</td>
                         <td class="num">{{ num(x.findingCount) }}</td>
                         <td><app-ri-identity-keys [keys]="x.identityKeys" /></td>
@@ -727,8 +766,8 @@ type Drawer = 'ask' | 'record' | null;
         <div rkDetail>
           @if (drawer() === 'ask') {
             <p class="dintro">
-              Research never waits for this: the loop frames its own questions. A question asked here
-              becomes a trigger the Director ranks like any other.
+              Research never waits for this: the loop frames its own questions. A question asked
+              here becomes a trigger the Director ranks like any other.
             </p>
             @if (canReview()) {
               <div class="col">
@@ -786,8 +825,8 @@ type Drawer = 'ask' | 'record' | null;
             }
           } @else if (drawer() === 'record') {
             <p class="dintro">
-              A question with the decision it serves and, optionally, a decision rule declared before
-              any result. The loop frames its own questions; this is never required.
+              A question with the decision it serves and, optionally, a decision rule declared
+              before any result. The loop frames its own questions; this is never required.
             </p>
             <app-ri-question-form (created)="loadQuestions(true)" />
           }
@@ -868,8 +907,22 @@ export class RiFindingsPageComponent implements OnInit {
   // Questions
   readonly questionStatus = signal('');
   readonly questionSearch = signal('');
+  /** Gaps round 2: `questions/list?programmeId=` (the engine filters; `?qprogramme=` in the URL). */
+  readonly questionProgramme = signal('');
+  readonly questionProgrammeId = computed(() => {
+    const t = String(this.questionProgramme() ?? '')
+      .trim()
+      .replace(/^#/, '');
+    return /^[1-9]\d*$/.test(t) ? Number(t) : null;
+  });
+  readonly questionProgrammeProblem = computed(() =>
+    String(this.questionProgramme() ?? '').trim() !== '' && this.questionProgrammeId() === null
+      ? 'The programme id must be a positive whole number.'
+      : null,
+  );
   readonly questionsPage = signal(1);
-  readonly questionsState = signal<PanelState<RiPage<ResearchQuestionSummary, QuestionTotals>>>(IDLE);
+  readonly questionsState =
+    signal<PanelState<RiPage<ResearchQuestionSummary, QuestionTotals>>>(IDLE);
   readonly questionsLoading = signal(false);
   readonly questionRows = computed(() =>
     visibleToViewer(
@@ -898,9 +951,7 @@ export class RiFindingsPageComponent implements OnInit {
 
   readonly anyLoading = computed(
     () =>
-      this.findingsLoading() ||
-      this.questionsLoading() ||
-      this.searchState().status === 'loading',
+      this.findingsLoading() || this.questionsLoading() || this.searchState().status === 'loading',
   );
 
   /** Figures from the pager totals and the rows on screen — each caption says which. */
@@ -920,7 +971,9 @@ export class RiFindingsPageComponent implements OnInit {
       {
         label: 'Flagged',
         value: ft ? ft.flagged : null,
-        caption: ft ? 'matching the filters, all pages — why is on each row' : 'not counted by the engine',
+        caption: ft
+          ? 'matching the filters, all pages — why is on each row'
+          : 'not counted by the engine',
         tone: ft?.flagged ? 'warn' : undefined,
       },
       {
@@ -933,7 +986,10 @@ export class RiFindingsPageComponent implements OnInit {
       {
         label: 'Questions',
         value: q ? q.pager.totalItemCount : null,
-        caption: this.questionStatus() || this.questionSearch() ? 'matching the filters' : 'in total',
+        caption:
+          this.questionStatus() || this.questionSearch() || this.questionProgrammeId()
+            ? 'matching the filters'
+            : 'in total',
       },
       {
         label: 'Open questions',
@@ -963,6 +1019,7 @@ export class RiFindingsPageComponent implements OnInit {
     this.findingsPage.set(readInt(qp, 'page', 1) ?? 1);
     this.questionStatus.set(readStr(qp, 'qstatus'));
     this.questionSearch.set(readStr(qp, 'qsearch'));
+    this.questionProgramme.set(readStr(qp, 'qprogramme'));
     this.questionsPage.set(readInt(qp, 'qpage', 1) ?? 1);
     if (initial) {
       this.query.set(initial);
@@ -1054,6 +1111,7 @@ export class RiFindingsPageComponent implements OnInit {
       page: this.findingsPage() > 1 ? this.findingsPage() : null,
       qstatus: this.questionStatus(),
       qsearch: this.questionSearch().trim(),
+      qprogramme: this.questionProgrammeId(),
       qpage: this.questionsPage() > 1 ? this.questionsPage() : null,
     });
   }
@@ -1127,6 +1185,7 @@ export class RiFindingsPageComponent implements OnInit {
       .questions({
         status: this.questionStatus() || null,
         search: this.questionSearch().trim() || null,
+        programmeId: this.questionProgrammeId(),
         currentPage: this.questionsPage(),
         itemCountPerPage: PAGE,
       })

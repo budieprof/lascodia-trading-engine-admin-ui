@@ -41,133 +41,168 @@
         Each value shows whether it is written in the document (explicit) or comes from the engine
         default (inherited).
       </p>
-      <div class="grid">
-        @for (spec of s.fields; track spec.path.join('.')) {
-          @let f = field(spec);
-          @if (f) {
-            @let fid = fieldId(spec);
-            @let fieldApplies = applies(spec);
-            @let diags = diagsFor(f.id);
-            @let err = formErrors()[spec.path.join('.')];
-            <div
-              class="field"
-              [class.field--na]="!fieldApplies"
-              [class.field--locked]="spec.locked"
-            >
-              <label [for]="fid">{{ spec.label }}</label>
-              @if (!f.representable) {
-                <p class="so">
-                  Written in a form the editor cannot show —
-                  <button
-                    type="button"
-                    class="link"
-                    (click)="revealSource.emit(sourceLine(f.path))"
-                  >
-                    edit it in the source</button
-                  >.
-                </p>
-              } @else if (spec.locked) {
-                <input
-                  class="input"
-                  [id]="fid"
-                  [value]="f.effective"
-                  readonly
-                  [attr.aria-describedby]="fid + '-h'"
-                />
-              } @else if (spec.kind === 'enum') {
-                <select
-                  class="input"
-                  [id]="fid"
-                  [disabled]="readOnly() || !fieldApplies"
-                  [attr.aria-describedby]="fid + '-h'"
-                  [attr.aria-invalid]="!!err || diags.length > 0"
-                  (change)="commitField(spec, $any($event.target).value)"
-                >
-                  @if (!spec.required) {
-                    <option value="" [selected]="!f.present || f.value === null">
-                      {{
-                        spec.nullable && spec.default === undefined
-                          ? '(none)'
-                          : '(default: ' + inheritedText(spec) + ')'
-                      }}
-                    </option>
+      @if (s.id === 'target') {
+        <!-- Build › Target (owner decision 2026-12-23): ONE target editor. Here the target is a read-only summary of the
+             document (explicit / inherited / source-only per member) with the way to the Target tab. -->
+        <div class="tsum" data-testid="rs-ve-target-summary">
+          <dl class="tsum__list">
+            @for (r of targetRows(); track r.key) {
+              <div class="tsum__row" [attr.data-testid]="'rs-ve-target-' + r.key">
+                <dt>{{ r.label }}</dt>
+                <dd>
+                  <span class="tsum__v">{{ r.value }}</span>
+                  @if (r.sourceOnly) {
+                    <span class="badge">source-only</span>
+                  } @else if (r.explicit) {
+                    <span class="badge badge--explicit">explicit</span>
+                  } @else {
+                    <span class="badge">inherited</span>
                   }
-                  @for (o of options(spec); track o) {
-                    <option [value]="o" [selected]="f.present && f.value === o">{{ o }}</option>
+                  @for (d of diagsFor('field:target.' + r.key); track $index) {
+                    <span [class]="'diag diag--' + d.severity">{{ d.message }}</span>
                   }
-                  @if (f.present && f.value && !options(spec).includes($any(f.value))) {
-                    <option [value]="f.value" selected>{{ f.value }} (not supported)</option>
-                  }
-                </select>
-              } @else {
-                <input
-                  class="input"
-                  [id]="fid"
-                  [type]="
-                    spec.kind === 'integer' || spec.kind === 'number'
-                      ? 'number'
-                      : spec.kind === 'date'
-                        ? 'datetime-local'
-                        : 'text'
-                  "
-                  [attr.step]="spec.kind === 'integer' ? 1 : (spec.step ?? 'any')"
-                  [attr.min]="spec.min ?? null"
-                  [attr.max]="spec.max ?? null"
-                  [value]="inputValue(f)"
-                  [placeholder]="
-                    f.present ? '' : inheritedText(spec) ? 'inherits ' + inheritedText(spec) : ''
-                  "
-                  [readOnly]="readOnly()"
-                  [disabled]="!fieldApplies"
-                  [attr.aria-describedby]="fid + '-h'"
-                  [attr.aria-invalid]="!!err || diags.length > 0"
-                  (change)="commitField(spec, $any($event.target).value)"
-                />
-              }
-              <div class="meta" [id]="fid + '-h'">
-                @if (f.present) {
-                  <span class="badge badge--explicit">explicit</span>
-                  @if (
-                    !spec.required &&
-                    !spec.locked &&
-                    !readOnly() &&
-                    (spec.default !== undefined || spec.nullable)
-                  ) {
+                </dd>
+              </div>
+            }
+          </dl>
+          <button
+            type="button"
+            class="btn sm"
+            (click)="openTarget.emit()"
+            data-testid="rs-ve-target-edit"
+          >
+            Edit the target in Build › Target
+          </button>
+        </div>
+      } @else {
+        <div class="grid">
+          @for (spec of s.fields; track spec.path.join('.')) {
+            @let f = field(spec);
+            @if (f) {
+              @let fid = fieldId(spec);
+              @let fieldApplies = applies(spec);
+              @let diags = diagsFor(f.id);
+              @let err = formErrors()[spec.path.join('.')];
+              <div
+                class="field"
+                [class.field--na]="!fieldApplies"
+                [class.field--locked]="spec.locked"
+              >
+                <label [for]="fid">{{ spec.label }}</label>
+                @if (!f.representable) {
+                  <p class="so">
+                    Written in a form the editor cannot show —
                     <button
                       type="button"
                       class="link"
-                      (click)="resetField(spec)"
-                      [attr.aria-label]="'Reset to default: ' + spec.label"
+                      (click)="revealSource.emit(sourceLine(f.path))"
                     >
-                      reset to default
-                    </button>
-                  }
-                } @else if (inheritedText(spec)) {
-                  <span class="badge">inherited: {{ inheritedText(spec) }}</span>
+                      edit it in the source</button
+                    >.
+                  </p>
+                } @else if (spec.locked) {
+                  <input
+                    class="input"
+                    [id]="fid"
+                    [value]="f.effective"
+                    readonly
+                    [attr.aria-describedby]="fid + '-h'"
+                  />
+                } @else if (spec.kind === 'enum') {
+                  <select
+                    class="input"
+                    [id]="fid"
+                    [disabled]="readOnly() || !fieldApplies"
+                    [attr.aria-describedby]="fid + '-h'"
+                    [attr.aria-invalid]="!!err || diags.length > 0"
+                    (change)="commitField(spec, $any($event.target).value)"
+                  >
+                    @if (!spec.required) {
+                      <option value="" [selected]="!f.present || f.value === null">
+                        {{
+                          spec.nullable && spec.default === undefined
+                            ? '(none)'
+                            : '(default: ' + inheritedText(spec) + ')'
+                        }}
+                      </option>
+                    }
+                    @for (o of options(spec); track o) {
+                      <option [value]="o" [selected]="f.present && f.value === o">{{ o }}</option>
+                    }
+                    @if (f.present && f.value && !options(spec).includes($any(f.value))) {
+                      <option [value]="f.value" selected>{{ f.value }} (not supported)</option>
+                    }
+                  </select>
+                } @else {
+                  <input
+                    class="input"
+                    [id]="fid"
+                    [type]="
+                      spec.kind === 'integer' || spec.kind === 'number'
+                        ? 'number'
+                        : spec.kind === 'date'
+                          ? 'datetime-local'
+                          : 'text'
+                    "
+                    [attr.step]="spec.kind === 'integer' ? 1 : (spec.step ?? 'any')"
+                    [attr.min]="spec.min ?? null"
+                    [attr.max]="spec.max ?? null"
+                    [value]="inputValue(f)"
+                    [placeholder]="
+                      f.present ? '' : inheritedText(spec) ? 'inherits ' + inheritedText(spec) : ''
+                    "
+                    [readOnly]="readOnly()"
+                    [disabled]="!fieldApplies"
+                    [attr.aria-describedby]="fid + '-h'"
+                    [attr.aria-invalid]="!!err || diags.length > 0"
+                    (change)="commitField(spec, $any($event.target).value)"
+                  />
                 }
-                @if (spec.kind === 'date') {
-                  <span class="muted">UTC</span>
-                }
-                <span class="help"
-                  >{{ spec.help }}
-                  @if (!fieldApplies) {
-                    (does not apply to this target)
+                <div class="meta" [id]="fid + '-h'">
+                  @if (f.present) {
+                    <span class="badge badge--explicit">explicit</span>
+                    @if (
+                      !spec.required &&
+                      !spec.locked &&
+                      !readOnly() &&
+                      (spec.default !== undefined || spec.nullable)
+                    ) {
+                      <button
+                        type="button"
+                        class="link"
+                        (click)="resetField(spec)"
+                        [attr.aria-label]="'Reset to default: ' + spec.label"
+                      >
+                        reset to default
+                      </button>
+                    }
+                  } @else if (inheritedText(spec)) {
+                    <span class="badge">inherited: {{ inheritedText(spec) }}</span>
                   }
-                </span>
+                  @if (spec.kind === 'date') {
+                    <span class="muted">UTC</span>
+                  }
+                  <span class="help"
+                    >{{ spec.help }}
+                    @if (!fieldApplies) {
+                      (does not apply to this target)
+                    }
+                  </span>
+                </div>
+                @if (err) {
+                  <p class="err" role="alert">{{ err }}</p>
+                }
+                @for (d of diags; track $index) {
+                  <p [class]="'diag diag--' + d.severity">{{ d.message }}</p>
+                }
+                @if (f.problem && !err && !diags.length) {
+                  <p class="err">{{ f.problem }}</p>
+                }
               </div>
-              @if (err) {
-                <p class="err" role="alert">{{ err }}</p>
-              }
-              @for (d of diags; track $index) {
-                <p [class]="'diag diag--' + d.severity">{{ d.message }}</p>
-              }
-              @if (f.problem && !err && !diags.length) {
-                <p class="err">{{ f.problem }}</p>
-              }
-            </div>
+            }
           }
-        }
-      </div>
+        </div>
+      }
 
       @if (s.id === 'target') {
         <div class="preview-slot">

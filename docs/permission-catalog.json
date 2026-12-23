@@ -144,6 +144,15 @@
     "deprecated": false
   },
   {
+    "key": "ea.read",
+    "category": "Engine control",
+    "description": "Read-only view of the organisation's Expert Advisor instances: the fleet, each instance's detail, health, heal events, audit and log timelines, commands, terminal state and settings (fill mode, spread pad, breakeven exit, pending-signal revaluation), config profiles, the canary and the candle stream source. Changes nothing: every EA control (safety stop, kill switch, flatten, restart, config, deploy) keeps its own key.",
+    "scopeable": false,
+    "stepUp": false,
+    "twoPerson": false,
+    "deprecated": false
+  },
+  {
     "key": "engine.config",
     "category": "Engine control",
     "description": "Read and change the organisation's own configuration: values for all of its accounts, or — granted on an account or account group — for those accounts. Risk-loosening values also need risk.loosen.",

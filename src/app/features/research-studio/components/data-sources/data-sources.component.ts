@@ -2,95 +2,84 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  OnInit,
+  type OnInit,
   computed,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { ColDef } from 'ag-grid-community';
+import { type Observable, catchError, map, throwError } from 'rxjs';
 
-import { FormsModule } from '@angular/forms';
-import type { ResponseData } from '@core/api/api.types';
-import { Subject, catchError, map, of, switchMap, tap, timer } from 'rxjs';
+import {
+  ApiError,
+  type PagedData,
+  type PagerRequest,
+  type ResponseData,
+} from '@core/api/api.types';
+import { DataTableComponent } from '@shared/components/data-table/data-table.component';
+import { rkDateCol, rkNumberCol, rkTextCol, utcStamp } from '@shared/components/research-kit';
 
+import { failureState, type PanelState } from '../../model/panel-state';
 import { PanelStateComponent } from '../panel-state/panel-state.component';
-import { LOADING, envelopeState, failureState, type PanelState } from '../../model/panel-state';
-import { sourcesPage, storedHistory } from '../../model/data-coverage';
+import {
+  type DataSourceSort,
+  DEFAULT_SOURCE_SORT,
+  type SourcesPageView,
+  lastCandle,
+  sameSourceSort,
+  sourceRowId,
+  sourceSortKeyOf,
+  sourceSortText,
+  sourcesGridPage,
+  storedHistory,
+  storedHistoryText,
+  storedSpanDays,
+  timeframesStored,
+} from '../../model/data-coverage';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
-import type { StudyDataSource, StudyDataSources } from '../../types/data.types';
+import {
+  DATA_SOURCE_SORT_TIMEFRAMES,
+  type DataSourceSortTimeframe,
+  type StudyDataSource,
+  type StudyDataSources,
+} from '../../types/data.types';
 import { StudioUtcPipe } from '../studio-pipes';
 
-/** Wait after the last keystroke before asking the engine (each new search aborts the previous request). */
+/** The grid waits this long after the last keystroke before asking the engine (`app-data-table`'s own debounce). */
 export const DATA_SOURCES_DEBOUNCE_MS = 300;
-export const DATA_SOURCES_PAGE_SIZES = [25, 50, 100, 200] as const;
-
-interface SourcesRequest {
-  search: string;
-  page: number;
-  size: number;
-  /** Typed searches wait for the debounce; paging, retry and page-size changes ask at once. */
-  debounce: boolean;
-}
 
 /**
  * W3 `GET data-sources` — every instrument the organisation's studies can read, with its identity (asset class, price
  * basis, feed, settlement currency, calendar, time zone, pip size) — searched and paged BY THE ENGINE
- * (`?search=&currentPage=&itemCountPerPage=`: case-insensitive "contains", separators ignored, exact match first). The
- * console never filters a capped list: typing is debounced, the previous request is aborted, and the pager shows the
- * engine's total. An older engine that answers the whole list without a pager is filtered locally (its own limit).
+ * (`?search=&currentPage=&itemCountPerPage=`: case-insensitive "contains", separators ignored, exact match first), shown in
+ * the shared server-paged grid (`app-data-table` compact + column chooser; follow-up 2026-12-23). The console never
+ * filters a capped list: the grid debounces typing, aborts the previous request and pages on the engine's total. An
+ * older engine that answers the whole list without a pager is paged locally (its own limit) and says so.
+ * Gaps round 2: the ENGINE sorts the whole searched list (`sortBy` = symbol | timeframes | coverage | lastUpdate,
+ * `sortDirection`, `sortTimeframe` for the coverage keys); exactly those columns are sortable, the grid shows the engine's
+ * order (no client re-sort of the page) and the sort is kept in the page URL (`?dsSort=&dsDir=&dsTf=`).
  * Each successful answer is emitted (`loaded`): the Data tab reads side-input kinds and economic countries from it.
  */
 @Component({
   selector: 'app-rs-data-sources',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StudioUtcPipe, FormsModule, PanelStateComponent],
+  imports: [StudioUtcPipe, DataTableComponent, PanelStateComponent],
   template: `
     <section class="panel" aria-labelledby="rs-ds-title" data-testid="rs-data-sources">
       <header class="panel__head">
         <h3 id="rs-ds-title">Data sources</h3>
-        <span class="row" role="search">
-          <label class="field">
-            <span>Search symbols</span>
-            <input
-              class="input"
-              type="search"
-              [ngModel]="search()"
-              (ngModelChange)="onSearch($event)"
-              placeholder="EURUSD, EUR/USD, XAU…"
-              aria-describedby="rs-ds-search-hint"
-              maxlength="64"
-              data-testid="rs-ds-filter"
-            />
-          </label>
-          <label class="field">
-            <span>Per page</span>
-            <select
-              class="input"
-              [ngModel]="size()"
-              (ngModelChange)="setSize(+$event)"
-              data-testid="rs-ds-page-size"
-            >
-              @for (n of pageSizes; track n) {
-                <option [ngValue]="n">{{ n }}</option>
-              }
-            </select>
-          </label>
-          <button
-            type="button"
-            class="btn btn-sm"
-            (click)="reload()"
-            [disabled]="state().status === 'loading'"
-          >
-            Refresh
-          </button>
-        </span>
+        <button type="button" class="btn btn-sm" (click)="reload()" data-testid="rs-ds-refresh">
+          Refresh
+        </button>
       </header>
       <p id="rs-ds-search-hint" class="small muted">
-        The engine searches every instrument (separators ignored: EUR/USD finds EURUSD); exact
-        matches first.
+        Search in the grid's box: the engine searches every instrument (separators ignored: EUR/USD
+        finds EURUSD), exact matches first, and pages the answer.
       </p>
       @if (studySymbol()) {
         <p class="small" data-testid="rs-ds-study-coverage">
@@ -124,134 +113,73 @@ interface SourcesRequest {
           }
         </p>
       }
-      <app-rs-panel-state
-        [state]="state()"
-        [emptyText]="emptyText()"
-        loadingText="Searching the engine's instruments…"
-        (retry)="reload()"
-      />
-      @if (state().data; as d) {
-        @let p = page();
-        <div class="tbl-wrap">
-          <table class="tbl" data-testid="rs-ds-table">
-            <caption data-testid="rs-ds-count">
-              @if (p.total === 0) {
-                No instrument
-              } @else {
-                {{ p.from }}–{{ p.to }} of {{ p.total.toLocaleString('en-GB') }} instrument(s)
-              }
-              @if (p.search) {
-                matching “{{ p.search }}”
-              }
-              @if (!p.server) {
-                <span class="muted">(this engine lists without a pager: filtered here)</span>
-              }
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Symbol</th>
-                <th scope="col">Asset class</th>
-                <th scope="col">Price basis</th>
-                <th scope="col">Feed</th>
-                <th scope="col">Settles in</th>
-                <th scope="col">Calendar (time zone)</th>
-                <th scope="col">Pip</th>
-                <th scope="col">Status</th>
-                <th scope="col">Stored history</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (s of p.rows; track s.symbol + s.source) {
-                <tr [class.sel]="s.symbol.toUpperCase() === studySymbol().toUpperCase()">
-                  <th scope="row">{{ s.symbol }}</th>
-                  <td>{{ s.assetClass }}</td>
-                  <td>{{ s.priceBasis }}</td>
-                  <td>
-                    <code>{{ s.source }}</code>
-                  </td>
-                  <td>{{ s.settlementCurrency }}</td>
-                  <td>{{ s.calendar }} ({{ s.timeZone }})</td>
-                  <td>{{ s.pipSize }}</td>
-                  <td>{{ s.status ?? '—' }}</td>
-                  <td [attr.data-testid]="'rs-ds-history-' + s.symbol">
-                    @let h = history(s);
-                    @switch (h.kind) {
-                      @case ('spans') {
-                        @if (h.kind === 'spans') {
-                          @for (c of h.spans; track c.timeframe) {
-                            <div class="small nowrap">
-                              {{ c.timeframe }}: {{ c.first ? (c.first | rsUtc: 'MMM y') : '—' }} →
-                              {{ c.last ? (c.last | rsUtc: 'd MMM y') : '—' }}
-                            </div>
-                          }
-                        }
-                      }
-                      @case ('none') {
-                        <span class="muted small">none stored</span>
-                      }
-                      @default {
-                        <span class="muted small">not reported by this engine</span>
-                      }
-                    }
-                  </td>
-                </tr>
-              } @empty {
-                <tr>
-                  <td colspan="9" class="muted" data-testid="rs-ds-none">
-                    @if (p.search) {
-                      No instrument matches “{{ p.search }}”.
-                    } @else {
-                      The engine lists no instrument on this page.
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-        @if (p.pages > 1) {
-          <nav class="row" aria-label="Data source pages" data-testid="rs-ds-pager">
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="p.page <= 1"
-              (click)="go(1)"
-              aria-label="First page"
-            >
-              «
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="p.page <= 1"
-              (click)="go(p.page - 1)"
-              data-testid="rs-ds-prev"
-            >
-              Previous
-            </button>
-            <span class="small" aria-live="polite" data-testid="rs-ds-page"
-              >Page {{ p.page }} of {{ p.pages }}</span
-            >
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="p.page >= p.pages"
-              (click)="go(p.page + 1)"
-              data-testid="rs-ds-next"
-            >
-              Next
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm"
-              [disabled]="p.page >= p.pages"
-              (click)="go(p.pages)"
-              aria-label="Last page"
-            >
-              »
-            </button>
-          </nav>
+      <!-- Follow-up (2026-12-23): the shared server-paged grid (compact, column chooser). The ENGINE searches, sorts
+           (gaps round 2: symbol, timeframes stored, stored span and last candle on the chosen timeframe) and pages; a
+           failed read is the grid's error state with Retry, never "no instrument". Without a sort the engine's search
+           ranking stands (exact matches first). -->
+      <p class="small">
+        <label for="rs-ds-sort-tf">Span and last candle on</label>
+        <select
+          id="rs-ds-sort-tf"
+          class="input input-sm"
+          data-testid="rs-ds-sort-timeframe"
+          [value]="timeframe()"
+          (change)="setTimeframe($any($event.target).value)"
+        >
+          @for (t of timeframes; track t) {
+            <option [value]="t" [selected]="t === timeframe()">{{ t }}</option>
+          }
+        </select>
+        <span class="muted">
+          Sort by Symbol, Timeframes stored, Stored span or Last candle in their column headers: the
+          engine sorts every matching instrument; one with no history on the timeframe sorts last
+          either way.</span
+        >
+      </p>
+      @if (lastView(); as p) {
+        <p class="small" data-testid="rs-ds-count" aria-live="polite">
+          @if (p.total === 0) {
+            No instrument
+          } @else {
+            {{ p.from }}–{{ p.to }} of {{ p.total.toLocaleString('en-GB') }} instrument(s)
+          }
+          @if (p.search) {
+            matching “{{ p.search }}”
+          }
+          @if (!p.server) {
+            <span class="muted">(this engine lists without a pager: paged here)</span>
+          }
+          @if (sortText(); as st) {
+            <span data-testid="rs-ds-sorted"> · sorted by the engine: {{ st }}</span>
+          }
+          <span class="muted"> · read {{ readAt() }}</span>
+        </p>
+      }
+      <!-- Before a first successful answer a failure has its own state (error with Retry, forbidden without, disabled by an
+           operator, not found) instead of the grid; after one, the grid keeps its rows with a "could not refresh" bar. -->
+      @if (failure(); as f) {
+        @if (!last()) {
+          <app-rs-panel-state [state]="f" (retry)="reload()" />
         }
+      }
+      <app-data-table
+        [hidden]="!!failure() && !last()"
+        data-testid="rs-ds-table"
+        [columnDefs]="columns()"
+        [fetchData]="fetch"
+        [initialSort]="gridInitialSort()"
+        [searchable]="true"
+        density="compact"
+        [columnChooser]="true"
+        maxHeight="560px"
+        gridLabel="Data sources"
+        stateKey=""
+        [rowId]="rowId"
+        [emptyTitle]="emptyTitle()"
+        [emptyDescription]="emptyDescription()"
+        errorTitle="The data sources could not be read"
+      />
+      @if (last(); as d) {
         <h4>Side-input kinds</h4>
         <p class="small">
           {{ d.sideInputKinds.join(', ') || '—' }} · economic countries:
@@ -273,72 +201,234 @@ interface SourcesRequest {
 export class DataSourcesComponent implements OnInit {
   private readonly api = inject(StudioDataApiService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly grid = viewChild(DataTableComponent);
 
   readonly studySymbol = input('');
+  /** Gaps round 2: the sort the page URL carries (`?dsSort=&dsDir=&dsTf=`), read once on init. */
+  readonly initialSort = input<DataSourceSort | null>(null);
+  /** Every sort the grid asks the engine for (column header or timeframe), for the page to keep in its URL. */
+  readonly sortChanged = output<DataSourceSort>();
   /** Every successful answer (the Data tab reads side-input kinds and economic countries from it). */
   readonly loaded = output<StudyDataSources>();
 
-  readonly pageSizes = DATA_SOURCES_PAGE_SIZES;
-  readonly search = signal('');
-  readonly size = signal<number>(50);
-  readonly pageNo = signal(1);
-  readonly state = signal<PanelState<StudyDataSources>>(LOADING);
-  /** The search the shown answer belongs to (not the one being typed). */
-  private readonly answered = signal('');
-  private readonly requests = new Subject<SourcesRequest>();
-
-  readonly page = computed(() =>
-    sourcesPage(this.state().data, this.answered(), this.pageNo(), this.size()),
+  /** The last successful answer and how it reads as a page (count line, externals, side-input kinds). */
+  readonly last = signal<StudyDataSources | null>(null);
+  readonly lastView = signal<SourcesPageView | null>(null);
+  /** The last read's failure as a Studio panel state (null after a successful read). */
+  readonly failure = signal<PanelState<StudyDataSources> | null>(null);
+  private readonly readAtIso = signal<string | null>(null);
+  readonly readAt = computed(() => utcStamp(this.readAtIso()));
+  readonly emptyTitle = computed(() =>
+    this.lastView()?.search
+      ? `No instrument matches “${this.lastView()!.search}”`
+      : 'No instrument',
   );
-  readonly emptyText = computed(() =>
-    this.answered().trim()
-      ? `No instrument matches “${this.answered().trim()}”.`
+  readonly emptyDescription = computed(() =>
+    this.lastView()?.search
+      ? 'The engine found no instrument for this search (separators are ignored).'
       : 'The engine lists no instruments for this organisation.',
   );
+
+  readonly rowId = sourceRowId;
+  readonly timeframes = DATA_SOURCE_SORT_TIMEFRAMES;
+  /** The timeframe the span and last-candle columns read and the engine sorts them on (`sortTimeframe`). */
+  readonly timeframe = signal<DataSourceSortTimeframe>('H1');
+  /** The sort of the last request (what the engine was asked for). */
+  readonly sort = signal<DataSourceSort>(DEFAULT_SOURCE_SORT);
+  readonly sortText = computed(() => sourceSortText(this.sort()));
+  /** The URL's sort for the grid header and its first request (no direction = the engine's default for the key). */
+  readonly gridInitialSort = computed(() => {
+    const s = this.initialSort();
+    if (!s?.by) return null;
+    return {
+      sortBy: s.by,
+      sortDirection: s.direction ?? (s.by === 'symbol' ? 'asc' : 'desc'),
+    } as const;
+  });
+
+  ngOnInit(): void {
+    const s = this.initialSort();
+    if (!s) return;
+    this.timeframe.set(s.timeframe);
+    // The grid sends the header's direction: a URL without one means the engine's default for the key.
+    const g = this.gridInitialSort();
+    this.sort.set({ by: s.by, direction: g?.sortDirection ?? null, timeframe: s.timeframe });
+  }
+
+  /** The engine sorts; the grid must not re-sort the page it answered (ties keep the engine's order). */
+  private static readonly engineOrder = { sortable: true, comparator: () => 0 } as const;
+
+  readonly columns = computed<ColDef<StudyDataSource>[]>(() => {
+    const tf = this.timeframe();
+    return [
+      {
+        ...rkTextCol<StudyDataSource>({
+          header: 'Symbol',
+          field: 'symbol',
+          colId: 'symbol',
+          minWidth: 110,
+        }),
+        ...DataSourcesComponent.engineOrder,
+        valueGetter: (p) =>
+          p.data
+            ? p.data.symbol.toUpperCase() === this.studySymbol().trim().toUpperCase()
+              ? `${p.data.symbol} (this study)`
+              : p.data.symbol
+            : null,
+        cellClass: 'rk-wrap',
+        wrapText: true,
+        autoHeight: true,
+      },
+      rkTextCol<StudyDataSource>({
+        header: 'Asset class',
+        field: 'assetClass',
+        colId: 'assetClass',
+      }),
+      rkTextCol<StudyDataSource>({
+        header: 'Price basis',
+        field: 'priceBasis',
+        colId: 'priceBasis',
+      }),
+      rkTextCol<StudyDataSource>({ header: 'Feed', field: 'source', colId: 'source', mono: true }),
+      rkTextCol<StudyDataSource>({
+        header: 'Settles in',
+        field: 'settlementCurrency',
+        colId: 'settlementCurrency',
+      }),
+      rkTextCol<StudyDataSource>({
+        header: 'Calendar (time zone)',
+        colId: 'calendar',
+        get: (r) => `${r.calendar} (${r.timeZone})`,
+      }),
+      rkNumberCol<StudyDataSource>({
+        header: 'Pip',
+        unit: 'price',
+        field: 'pipSize',
+        colId: 'pipSize',
+        digits: 6,
+      }),
+      rkTextCol<StudyDataSource>({ header: 'Status', field: 'status', colId: 'status' }),
+      {
+        ...rkNumberCol<StudyDataSource>({
+          header: 'Timeframes stored',
+          unit: 'n',
+          colId: 'timeframes',
+          get: (r) => timeframesStored(r),
+          digits: 0,
+          width: 120,
+          tooltip: 'Timeframes with stored history (the engine sorts on this count).',
+        }),
+        ...DataSourcesComponent.engineOrder,
+      },
+      {
+        ...rkNumberCol<StudyDataSource>({
+          header: `Stored span on ${tf}`,
+          unit: 'days',
+          colId: 'coverage',
+          get: (r) => storedSpanDays(r, tf),
+          digits: 1,
+          width: 130,
+          tooltip: `First to last closed ${tf} candle stored (the engine sorts on this span).`,
+        }),
+        ...DataSourcesComponent.engineOrder,
+      },
+      {
+        ...rkDateCol<StudyDataSource>({
+          header: `Last candle on ${tf}`,
+          colId: 'lastUpdate',
+          get: (r) => lastCandle(r, tf),
+          width: 170,
+          tooltip: `The last closed ${tf} candle stored (the engine sorts on it).`,
+        }),
+        ...DataSourcesComponent.engineOrder,
+      },
+      {
+        ...rkTextCol<StudyDataSource>({
+          header: 'Stored history (UTC)',
+          colId: 'history',
+          get: (r) => storedHistoryText(r),
+          minWidth: 220,
+        }),
+        cellClass: 'rk-wrap',
+        wrapText: true,
+        autoHeight: true,
+      },
+    ];
+  });
+
+  /**
+   * The grid's page request → the engine's searched, sorted page (the grid sends `filter: { search }` and the sorted
+   * column's id as `sortBy`; only the engine's keys are sortable columns).
+   */
+  readonly fetch = (params: PagerRequest): Observable<PagedData<StudyDataSource>> => {
+    const search = ((params.filter as { search?: string } | null)?.search ?? '').trim();
+    const page = params.currentPage ?? 1;
+    const size = params.itemCountPerPage ?? 25;
+    const by = sourceSortKeyOf(params.sortBy);
+    const sort: DataSourceSort = {
+      by,
+      direction: by ? (params.sortDirection ?? null) : null,
+      timeframe: this.timeframe(),
+    };
+    this.noteSort(sort);
+    return this.api
+      .searchDataSources({
+        search,
+        currentPage: page,
+        itemCountPerPage: size,
+        sortBy: sort.by,
+        sortDirection: sort.direction,
+        sortTimeframe: sort.timeframe,
+      })
+      .pipe(
+        map((r) => {
+          if (!r || r.status === false || !r.data)
+            throw new ApiError(
+              r?.responseCode ?? '-1',
+              (r?.message && r.message.trim()) || 'The data sources could not be read.',
+              r as ResponseData<unknown>,
+            );
+          const g = sourcesGridPage(r.data, search, page, size);
+          this.last.set(r.data);
+          this.lastView.set(g.view);
+          this.readAtIso.set(new Date().toISOString());
+          this.failure.set(null);
+          this.loaded.emit(r.data);
+          return g.page;
+        }),
+        catchError((e: unknown) => {
+          this.failure.set(
+            failureState<StudyDataSources>(e, 'The data sources could not be read.'),
+          );
+          return throwError(() => e);
+        }),
+      );
+  };
+
+  /** Remember the sort asked for; a new one is told to the page (its URL keeps it). */
+  private noteSort(sort: DataSourceSort): void {
+    if (sameSourceSort(sort, this.sort())) return;
+    this.sort.set(sort);
+    this.sortChanged.emit(sort);
+  }
+
+  /** The span and last-candle columns read another timeframe; a sort on them is asked of the engine again. */
+  setTimeframe(tf: string): void {
+    const t = (DATA_SOURCE_SORT_TIMEFRAMES as readonly string[]).includes(tf)
+      ? (tf as DataSourceSortTimeframe)
+      : 'H1';
+    if (t === this.timeframe()) return;
+    this.timeframe.set(t);
+    const by = this.sort().by;
+    if (by === 'coverage' || by === 'lastUpdate') this.reload();
+    else this.noteSort({ ...this.sort(), timeframe: t });
+  }
+
   /** Re-review B5: each row's stored history from its own coverage (server order kept: no client re-sort). */
   readonly history = storedHistory;
   /** Stored history of the STUDY's symbol (`?symbol=` detail — the paged list carries no per-timeframe coverage). */
   readonly studyCoverage = signal<StudyDataSource | null>(null);
   readonly coverageError = signal<string | null>(null);
-
-  ngOnInit(): void {
-    this.requests
-      .pipe(
-        // switchMap: a newer search or page cancels the pending debounce AND aborts the request in flight.
-        switchMap((q) =>
-          (q.debounce ? timer(DATA_SOURCES_DEBOUNCE_MS) : of(0)).pipe(
-            tap(() => this.state.set(LOADING)),
-            switchMap(() =>
-              this.api
-                .searchDataSources({
-                  search: q.search,
-                  currentPage: q.page,
-                  itemCountPerPage: q.size,
-                })
-                .pipe(
-                  map((r) => ({ q, state: this.toState(r) })),
-                  catchError((e: unknown) =>
-                    of({
-                      q,
-                      state: failureState<StudyDataSources>(
-                        e,
-                        'The data sources could not be read.',
-                      ),
-                    }),
-                  ),
-                ),
-            ),
-          ),
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(({ q, state }) => {
-        this.answered.set(q.search);
-        this.state.set(state);
-        if (state.data) this.loaded.emit(state.data);
-      });
-    this.ask(false);
-  }
 
   /** Reads the study symbol's stored history on request (`?symbol=` detail, the one answer with coverage). */
   loadStudyCoverage(): void {
@@ -361,45 +451,8 @@ export class DataSourcesComponent implements OnInit {
       });
   }
 
-  onSearch(value: string): void {
-    this.search.set(value ?? '');
-    this.pageNo.set(1);
-    this.ask(true);
-  }
-
-  setSize(n: number): void {
-    this.size.set(n);
-    this.pageNo.set(1);
-    this.ask(false);
-  }
-
-  go(page: number): void {
-    const p = this.page();
-    const next = Math.min(Math.max(1, page), Math.max(1, p.pages));
-    if (next === this.pageNo()) return;
-    this.pageNo.set(next);
-    // An older engine (no pager) answered everything: paging is local.
-    if (p.server) this.ask(false);
-  }
-
+  /** Read the current page again (the grid keeps its rows while it refreshes). */
   reload(): void {
-    this.ask(false);
-  }
-
-  private ask(debounce: boolean): void {
-    this.requests.next({
-      search: this.search().trim(),
-      page: this.pageNo(),
-      size: this.size(),
-      debounce,
-    });
-  }
-
-  private toState(r: ResponseData<StudyDataSources>): PanelState<StudyDataSources> {
-    return envelopeState(
-      r,
-      'The data sources could not be read.',
-      (d) => !d.instruments.length && !d.externalDependencies.length && !d.pager?.totalItemCount,
-    );
+    this.grid()?.loadData();
   }
 }

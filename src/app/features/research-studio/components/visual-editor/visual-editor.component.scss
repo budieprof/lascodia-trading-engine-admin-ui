@@ -255,3 +255,34 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* Build › Target (2026-12-23): the read-only target summary. */
+.tsum {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.tsum__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 4px 16px;
+  margin: 0;
+  width: 100%;
+}
+.tsum__row {
+  min-width: 0;
+}
+.tsum__row dt {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.tsum__row dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: baseline;
+}
+.tsum__v {
+  font-variant-numeric: tabular-nums;
+}

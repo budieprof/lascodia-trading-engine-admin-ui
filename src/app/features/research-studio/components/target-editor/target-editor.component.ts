@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { KeyValuePipe } from '@angular/common';
+import { KeyValuePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
 
@@ -47,6 +47,24 @@ import {
   writeTarget,
 } from '../../model/target-edits';
 import { setJsonValue } from '../../model/json-source';
+import type { StudyModel } from '../../model/study-model';
+import {
+  LOCKED_TARGET_KEYS,
+  RANGED_TARGET_KEYS,
+  canReset,
+  diagnosticsOf,
+  inheritedText,
+  isExplicit,
+  isSourceOnly,
+  lockedValue,
+  otherTargetDiagnostics,
+  rangeProblem,
+  rangeProblems,
+  sourceLineOf,
+  sourceOnlyKeys,
+  targetSpec,
+} from '../../model/target-fields';
+import type { StudyDiagnostic } from '../../research-studio.types';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
 import { fmt, pct, signed } from '../../research-studio.logic';
 import type {
@@ -68,7 +86,14 @@ import type {
   selector: 'app-rs-target-editor',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [KeyValuePipe, FormsModule, PanelStateComponent, TargetPreviewViewComponent, RkConfirmActionComponent],
+  imports: [
+    KeyValuePipe,
+    NgTemplateOutlet,
+    FormsModule,
+    PanelStateComponent,
+    TargetPreviewViewComponent,
+    RkConfirmActionComponent,
+  ],
   template: `
     <section class="panel" aria-labelledby="rs-te-title" data-testid="rs-target-editor">
       <header class="panel__head">
@@ -139,80 +164,106 @@ import type {
           </select>
         </label>
       </div>
+      <ng-container *ngTemplateOutlet="meta; context: { $implicit: 'type' }" />
       @if (family(); as f) {
         <p class="note">{{ f.description }}</p>
       }
       <div class="row">
-        <label class="field"
-          ><span>ATR period</span>
-          <input
-            class="input num"
-            type="number"
-            min="2"
-            max="500"
-            [value]="staged().atrPeriod ?? ''"
-            placeholder="14"
-            [readOnly]="locked()"
-            (input)="setNum('atrPeriod', $event)"
-          />
-        </label>
-        <label class="field"
-          ><span>Horizon (bars)</span>
-          <input
-            class="input num"
-            type="number"
-            min="1"
-            max="2000"
-            [value]="staged().horizonBars ?? ''"
-            placeholder="24"
-            [readOnly]="locked()"
-            (input)="setNum('horizonBars', $event)"
-            data-testid="rs-te-horizon"
-          />
-        </label>
-        @if (applies('profitAtr')) {
+        <div class="fcell">
           <label class="field"
-            ><span>Profit (ATR)</span>
+            ><span>ATR period</span>
             <input
               class="input num"
               type="number"
-              min="0"
-              step="0.1"
-              [value]="staged().profitAtr ?? ''"
-              placeholder="2"
-              [readOnly]="locked()"
-              (input)="setNum('profitAtr', $event)"
+              min="2"
+              max="500"
+              [value]="staged().atrPeriod ?? ''"
+              placeholder="14"
+              [readOnly]="locked() || sourceOnly('atrPeriod')"
+              [attr.aria-invalid]="!!rangeOf('atrPeriod') || diagsOf('atrPeriod').length > 0"
+              [attr.aria-describedby]="'rs-te-m-atrPeriod'"
+              (input)="setNum('atrPeriod', $event)"
             />
           </label>
+          <ng-container *ngTemplateOutlet="meta; context: { $implicit: 'atrPeriod' }" />
+        </div>
+        <div class="fcell">
+          <label class="field"
+            ><span>Horizon (bars)</span>
+            <input
+              class="input num"
+              type="number"
+              min="1"
+              max="2000"
+              [value]="staged().horizonBars ?? ''"
+              placeholder="24"
+              [readOnly]="locked() || sourceOnly('horizonBars')"
+              [attr.aria-invalid]="!!rangeOf('horizonBars') || diagsOf('horizonBars').length > 0"
+              [attr.aria-describedby]="'rs-te-m-horizonBars'"
+              (input)="setNum('horizonBars', $event)"
+              data-testid="rs-te-horizon"
+            />
+          </label>
+          <ng-container *ngTemplateOutlet="meta; context: { $implicit: 'horizonBars' }" />
+        </div>
+        @if (applies('profitAtr')) {
+          <div class="fcell">
+            <label class="field"
+              ><span>Profit (ATR)</span>
+              <input
+                class="input num"
+                type="number"
+                min="0"
+                step="0.1"
+                [value]="staged().profitAtr ?? ''"
+                placeholder="2"
+                [readOnly]="locked() || sourceOnly('profitAtr')"
+                [attr.aria-invalid]="!!rangeOf('profitAtr') || diagsOf('profitAtr').length > 0"
+                [attr.aria-describedby]="'rs-te-m-profitAtr'"
+                (input)="setNum('profitAtr', $event)"
+              />
+            </label>
+            <ng-container *ngTemplateOutlet="meta; context: { $implicit: 'profitAtr' }" />
+          </div>
         }
         @if (applies('stopAtr')) {
-          <label class="field"
-            ><span>Stop (ATR)</span>
-            <input
-              class="input num"
-              type="number"
-              min="0"
-              step="0.1"
-              [value]="staged().stopAtr ?? ''"
-              placeholder="1"
-              [readOnly]="locked()"
-              (input)="setNum('stopAtr', $event)"
-            />
-          </label>
+          <div class="fcell">
+            <label class="field"
+              ><span>Stop (ATR)</span>
+              <input
+                class="input num"
+                type="number"
+                min="0"
+                step="0.1"
+                [value]="staged().stopAtr ?? ''"
+                placeholder="1"
+                [readOnly]="locked() || sourceOnly('stopAtr')"
+                [attr.aria-invalid]="!!rangeOf('stopAtr') || diagsOf('stopAtr').length > 0"
+                [attr.aria-describedby]="'rs-te-m-stopAtr'"
+                (input)="setNum('stopAtr', $event)"
+              />
+            </label>
+            <ng-container *ngTemplateOutlet="meta; context: { $implicit: 'stopAtr' }" />
+          </div>
         }
         @if (applies('returnAtr')) {
-          <label class="field"
-            ><span>Return threshold (ATR)</span>
-            <input
-              class="input num"
-              type="number"
-              min="0"
-              step="0.1"
-              [value]="staged().returnAtr ?? ''"
-              [readOnly]="locked()"
-              (input)="setNum('returnAtr', $event)"
-            />
-          </label>
+          <div class="fcell">
+            <label class="field"
+              ><span>Return threshold (ATR)</span>
+              <input
+                class="input num"
+                type="number"
+                min="0"
+                step="0.1"
+                [value]="staged().returnAtr ?? ''"
+                [readOnly]="locked() || sourceOnly('returnAtr')"
+                [attr.aria-invalid]="!!rangeOf('returnAtr') || diagsOf('returnAtr').length > 0"
+                [attr.aria-describedby]="'rs-te-m-returnAtr'"
+                (input)="setNum('returnAtr', $event)"
+              />
+            </label>
+            <ng-container *ngTemplateOutlet="meta; context: { $implicit: 'returnAtr' }" />
+          </div>
         }
         @if (applies('side')) {
           <label class="field"
@@ -360,6 +411,34 @@ import type {
           }
         </fieldset>
       }
+      <!-- Ported from the Study tab's form (owner decision 2026-12-23): schema v1 fixes these; shown, never edited. -->
+      <fieldset class="item" data-testid="rs-te-locked">
+        <legend class="small">Fixed by schema v1 (not editable)</legend>
+        <div class="row">
+          @for (k of lockedKeys; track k) {
+            <label class="field"
+              ><span>{{ labelOf(k) }}</span>
+              <input
+                class="input"
+                [value]="lockedValue(k)"
+                readonly
+                [attr.aria-describedby]="'rs-te-m-' + k"
+                [attr.data-testid]="'rs-te-locked-' + k"
+              />
+            </label>
+            <span class="small muted" [id]="'rs-te-m-' + k">{{ helpOf(k) }}</span>
+          }
+        </div>
+      </fieldset>
+      @if (otherDiags().length) {
+        <ul class="problems" data-testid="rs-te-diags">
+          @for (d of otherDiags(); track $index) {
+            <li [class]="'diag diag--' + d.severity">
+              <code>{{ d.path }}</code> {{ d.message }}
+            </li>
+          }
+        </ul>
+      }
       @if (problems().length) {
         <ul class="problems">
           @for (p of problems(); track p) {
@@ -385,11 +464,11 @@ import type {
             summary="Save the staged target to the study's saved draft on the server, without the rest of the editor's content."
             [changes]="[
               'The saved draft gets the new target and a new draft version (recorded as target.edited).',
-              'Fits that read the labels are recomputed on the next run.'
+              'Fits that read the labels are recomputed on the next run.',
             ]"
             [unchanged]="[
               'Frozen revisions, runs and their results are not changed.',
-              'Nothing else in the document is sent.'
+              'Nothing else in the document is sent.',
             ]"
             undo="Undo by saving the previous target again; earlier revisions keep their target."
             confirmLabel="Save the target"
@@ -464,8 +543,102 @@ import type {
         <app-rs-target-preview-view [preview]="p" (openInspection)="openInspection.emit($event)" />
       }
     </section>
+
+    <!-- One member's state: explicit / inherited (+ reset to default), the schema's range check, the engine's own
+         diagnostics, and a source-only value's way to the source (the form never overwrites it). -->
+    <ng-template #meta let-k>
+      <div class="meta small" [id]="'rs-te-m-' + k" [attr.data-testid]="'rs-te-meta-' + k">
+        @if (sourceOnly(k)) {
+          <span class="so"
+            >Written in a form this editor cannot show —
+            <button
+              type="button"
+              class="link"
+              (click)="revealSource.emit(sourceLine(k))"
+              [attr.data-testid]="'rs-te-source-' + k"
+            >
+              edit it in the source</button
+            >; this form leaves it as written.</span
+          >
+        } @else if (explicit(k)) {
+          <span class="badge badge--explicit">explicit</span>
+          @if (!locked() && resettable(k)) {
+            <button
+              type="button"
+              class="link"
+              (click)="resetKey(k)"
+              [attr.aria-label]="'Reset to default: ' + labelOf(k)"
+              [attr.data-testid]="'rs-te-reset-' + k"
+            >
+              reset to default
+            </button>
+          }
+        } @else if (inherited(k); as i) {
+          <span class="badge">inherited: {{ i }}</span>
+        }
+        @if (rangeOf(k); as r) {
+          <span class="err" role="alert" [attr.data-testid]="'rs-te-range-' + k">{{ r }}</span>
+        }
+        @for (d of diagsOf(k); track $index) {
+          <span [class]="'diag diag--' + d.severity" [attr.data-testid]="'rs-te-diag-' + k">{{
+            d.message
+          }}</span>
+        }
+      </div>
+    </ng-template>
   `,
   styleUrl: '../data-tab/w34-panel.scss',
+  styles: [
+    `
+      .fcell {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+        align-items: baseline;
+        max-width: 280px;
+        color: var(--text-secondary);
+      }
+      .badge {
+        border: 1px solid var(--rk-hairline, var(--border));
+        border-radius: 999px;
+        padding: 0 6px;
+        font-size: 11px;
+      }
+      .badge--explicit {
+        border-color: var(--accent);
+        color: var(--text-primary);
+      }
+      .err,
+      .diag--Error {
+        color: var(--rk-tone-bad, var(--loss));
+      }
+      .diag--Warning {
+        color: var(--rk-tone-warn, var(--warning, #b26a00));
+      }
+      .so {
+        color: var(--text-secondary);
+      }
+      .link {
+        background: none;
+        border: 0;
+        padding: 0;
+        color: var(--accent);
+        cursor: pointer;
+        font: inherit;
+        text-decoration: underline;
+      }
+      .link:focus-visible {
+        outline: 2px solid var(--rk-focus, var(--accent));
+        outline-offset: 2px;
+      }
+    `,
+  ],
 })
 export class TargetEditorComponent {
   private readonly api = inject(StudioDataApiService);
@@ -481,6 +654,54 @@ export class TargetEditorComponent {
   readonly draftReplaced = output<string>();
   /** "stored as inspection #N" on the preview opens it under Past inspections. */
   readonly openInspection = output<number>();
+  /** Build › Target (2026-12-23): the one typed model of the draft (explicit / inherited / source-only members). */
+  readonly model = input<StudyModel | null>(null);
+  /** The engine's validation diagnostics of the draft (`$.target.*` are shown at their member). */
+  readonly diagnostics = input<readonly StudyDiagnostic[]>([]);
+  /** "edit it in the source": the 1-based line of a source-only member. */
+  readonly revealSource = output<number>();
+
+  readonly lockedKeys = LOCKED_TARGET_KEYS;
+  /** Members the form must leave as written (source-only). */
+  readonly keep = computed(() => sourceOnlyKeys(this.model()));
+  readonly otherDiags = computed(() =>
+    otherTargetDiagnostics(this.diagnostics(), ['type', ...RANGED_TARGET_KEYS]),
+  );
+  sourceOnly(k: string): boolean {
+    return isSourceOnly(this.model(), k);
+  }
+  sourceLine(k: string): number {
+    return sourceLineOf(this.model(), k);
+  }
+  explicit(k: string): boolean {
+    return isExplicit(this.staged(), k);
+  }
+  inherited(k: string): string | null {
+    return inheritedText(k);
+  }
+  resettable(k: string): boolean {
+    return k !== 'type' && canReset(k) && !this.sourceOnly(k);
+  }
+  rangeOf(k: string): string | null {
+    return rangeProblem(this.staged(), k);
+  }
+  diagsOf(k: string): StudyDiagnostic[] {
+    return diagnosticsOf(this.diagnostics(), k);
+  }
+  labelOf(k: string): string {
+    return targetSpec(k)?.label ?? k;
+  }
+  helpOf(k: string): string {
+    return targetSpec(k)?.help ?? '';
+  }
+  lockedValue(k: string): string {
+    return lockedValue(this.model(), k);
+  }
+  /** Reset to default: the member is dropped from the staged target (the engine default applies once applied). */
+  resetKey(k: string): void {
+    if (this.locked() || !this.resettable(k)) return;
+    this.set(k as keyof StudyTargetDoc, null);
+  }
 
   readonly fmt = fmt;
   readonly pct = pct;
@@ -541,6 +762,7 @@ export class TargetEditorComponent {
       .map((h) => h.message),
     ...classMapProblems(this.staged().classMap ?? null, this.task()),
     ...valueThresholdProblems(this.valueThreshold(), this.task()),
+    ...rangeProblems(this.staged()),
   ]);
   readonly changed = computed(
     () =>
@@ -554,6 +776,8 @@ export class TargetEditorComponent {
     if (this.valueThreshold() !== this.docValueThreshold())
       return 'the value threshold is part of the evaluation, not the target — apply it to the draft.';
     if (this.studyId() <= 0) return 'no study.';
+    if (this.keep().size)
+      return 'a target value is written in a form this editor cannot show — apply to the draft (it is kept as written) and save the draft.';
     return null;
   });
 
@@ -637,7 +861,7 @@ export class TargetEditorComponent {
   apply(): void {
     if (this.locked() || this.problems().length) return;
     try {
-      let next = writeTarget(this.studyJson(), this.staged());
+      let next = writeTarget(this.studyJson(), this.staged(), this.keep());
       next = setValueThreshold(next, this.task() === 'binary' ? null : this.valueThreshold());
       if (next !== this.studyJson())
         this.edit.emit({ text: next, label: `Change the target (${this.staged().type})` });
@@ -685,7 +909,7 @@ export class TargetEditorComponent {
     if (!this.canPreview()) return;
     this.previewSub?.unsubscribe();
     this.preview.set(LOADING);
-    let json = writeTarget(this.studyJson(), this.staged());
+    let json = writeTarget(this.studyJson(), this.staged(), this.keep());
     if (this.task() !== 'binary' && this.valueThreshold() !== null)
       json = setJsonValue(json, ['evaluation', 'valueThreshold'], this.valueThreshold());
     const from = this.fromLocal ? new Date(`${this.fromLocal}:00Z`).toISOString() : null;

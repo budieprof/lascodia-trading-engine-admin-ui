@@ -29,6 +29,8 @@ const TIER_IMPLIES: Record<string, readonly string[]> = {
     P.PlatformResearchManage,
     P.PlatformDataManage,
     P.PlatformInfrastructureManage,
+    // Gaps round 2 (engine de9288c8e): the EA instance read routes moved to ea.read.
+    P.EaRead,
   ],
   [P.AccessAdmin]: [P.IamMembersRead, P.IamGrantsManage, P.PlatformEngineSecrets],
   [P.AccessEaingest]: [P.OrdersIngest],

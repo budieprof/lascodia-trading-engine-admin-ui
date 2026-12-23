@@ -142,6 +142,12 @@ export interface ResearchCandidate {
   costs: unknown;
   accountAssumptions: string;
   observedBounds: Record<string, FeatureBounds> | null;
+  /**
+   * Gaps round 2: the unit of each `observedBounds` column — the study definition's `features.metadata.{name}.unit`,
+   * else the current feature-catalogue entry of that output, else the explicit `unknown` (never guessed). Absent from an
+   * older engine.
+   */
+  observedBoundUnits?: Record<string, string> | null;
   strategySources: unknown[];
   parity: ParityReport | null;
   protocol: ReleaseProtocol | null;

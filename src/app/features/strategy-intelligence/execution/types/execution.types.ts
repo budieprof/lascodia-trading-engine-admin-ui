@@ -166,6 +166,17 @@ export interface ExecutionDivergence {
   pipSize?: number | null;
   /** UX gaps 2026-12-23: which bar decided "persistent"; null when the row recorded no bars (nothing assumed). */
   persistence?: DivergencePersistence | null;
+  /**
+   * Gaps round 2 (engine `ExecutionDivergenceLinks`, derived from the evidence's chain ids at read time): the trading
+   * account, trade signal and SX-2 regime `classificationKey` — each set only when EVERY chain of the window shares one
+   * (null = unknown or several) — and always the distinct ascending lists. Absent from an older engine.
+   */
+  tradingAccountId?: number | null;
+  tradingAccountIds?: number[];
+  tradeSignalId?: number | null;
+  tradeSignalIds?: number[];
+  classificationKey?: string | null;
+  classificationKeys?: string[];
 }
 
 /**

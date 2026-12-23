@@ -58,6 +58,24 @@ describe('route table', () => {
     expect(canSee('/positions/deltas', who([Permission.AccessOperator]))).toBe(false);
   });
 
+  it('opens the EA area on ea.read alone, and still on access.operator (gaps round 2)', () => {
+    expect(ROUTE_ACCESS['ea-instances'].anyOf).toEqual([
+      Permission.EaRead,
+      Permission.AccessOperator,
+    ]);
+    const eaReader = who([Permission.EaRead]);
+    expect(canSee('/ea-instances', eaReader)).toBe(true);
+    expect(canSee('/ea-instances/49', eaReader)).toBe(true);
+    expect(canSee('/ea-instances/ea-7/logs', eaReader)).toBe(true);
+    expect(canSee('/ea-instances', who([Permission.AccessOperator]))).toBe(true);
+    expect(canSee('/ea-instances', who([Permission.AccessViewer]))).toBe(false);
+    // Terminals (host supervisors) is not an EA instance read: it stays on access.operator.
+    expect(canSee('/terminals', eaReader)).toBe(false);
+    // The sidebar reads the same table, so the EA Instances entry shows for an ea.read holder.
+    const items = NAV_GROUPS.flatMap((g) => g.items).filter((i) => canSee(i.route, eaReader));
+    expect(items.map((i) => i.route)).toContain('/ea-instances');
+  });
+
   it('a standalone rule replaces its parents’ (Research Intelligence needs intel.read, not also studio.read)', () => {
     expect(rulesFor('/research-studio/intelligence/findings')).toEqual([
       ROUTE_ACCESS['research-studio/intelligence'],

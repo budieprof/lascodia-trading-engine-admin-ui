@@ -36,6 +36,7 @@ import {
   type ActionCopy,
 } from './selfheal.logic';
 import { SELFHEAL_PANEL_STYLES } from './selfheal-styles';
+import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../ea-write-access';
 
 type HealthAnswer = { ok: true; dto: EAHealthDto } | { ok: false; message: string };
 
@@ -48,7 +49,7 @@ type HealthAnswer = { ok: true; dto: EAHealthDto } | { ok: false; message: strin
   selector: 'app-ea-health-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EaActionDialogComponent, EaPruneFilesDialogComponent],
+  imports: [EaActionDialogComponent, EaPruneFilesDialogComponent, EaReadOnlyNoteComponent],
   template: `
     <section class="panel health" [attr.data-tone]="tone()" aria-label="EA health">
       @if (answer(); as a) {
@@ -90,7 +91,9 @@ type HealthAnswer = { ok: true; dto: EAHealthDto } | { ok: false; message: strin
                 @if (a.dto.lastHealEvent; as ev) {
                   <div class="reason">
                     Last step: {{ healStep(ev) }} ·
-                    <span [class]="'tone-' + healTone(ev.outcome)">{{ healOutcome(ev.outcome) }}</span>
+                    <span [class]="'tone-' + healTone(ev.outcome)">{{
+                      healOutcome(ev.outcome)
+                    }}</span>
                     · {{ ago(ev.atUtc) }}
                   </div>
                 }
@@ -104,7 +107,7 @@ type HealthAnswer = { ok: true; dto: EAHealthDto } | { ok: false; message: strin
                 <li [attr.data-tone]="sevTone(p.severity)">
                   <span class="dot" [attr.data-tone]="sevTone(p.severity)"></span>
                   <span class="text">{{ p.text }}</span>
-                  @if (p.fix) {
+                  @if (p.fix && canOperate()) {
                     <button
                       type="button"
                       class="btn btn-sm"
@@ -119,6 +122,10 @@ type HealthAnswer = { ok: true; dto: EAHealthDto } | { ok: false; message: strin
                 </li>
               }
             </ul>
+            @if (!canOperate() && hasFix()) {
+              <!-- Gaps round 2: the fixes are writes (access.operator); ea.read sees the problems only. -->
+              <app-ea-read-only-note testId="health-card" />
+            }
           }
 
           @if (transitions().length > 0) {
@@ -128,7 +135,9 @@ type HealthAnswer = { ok: true; dto: EAHealthDto } | { ok: false; message: strin
                 @for (t of transitions(); track $index) {
                   <li>
                     <span class="mono small">{{ ago(t.atUtc) || t.atUtc }}</span>
-                    <span>{{ words(t.from) }} → <strong>{{ words(t.to) }}</strong></span>
+                    <span
+                      >{{ words(t.from) }} → <strong>{{ words(t.to) }}</strong></span
+                    >
                     @if (t.reason) {
                       <span class="muted"> — {{ t.reason }}</span>
                     }
@@ -298,6 +307,9 @@ export class EaHealthCardComponent {
 
   private readonly admin = inject(EAAdminService);
   private readonly ops = inject(EaOpsService);
+  /** Gaps round 2: every fix runs a command (`access.operator`). */
+  protected readonly canOperate = injectEaCanOperate();
+  protected readonly hasFix = computed(() => this.problems().some((p) => !!p.fix));
 
   /** Wall clock, ticking each second so "N s ago" stays true between polls. */
   protected readonly now = signal(Date.now());
@@ -335,7 +347,10 @@ export class EaHealthCardComponent {
   protected readonly tone = computed(() => verdictTone(this.dto()?.verdict));
   protected readonly problems = computed(() => sortProblems(this.dto()?.problems ?? []));
   protected readonly headline = computed(() =>
-    verdictHeadline(this.dto()?.verdict, this.problems().filter((p) => p.severity !== 'info').length),
+    verdictHeadline(
+      this.dto()?.verdict,
+      this.problems().filter((p) => p.severity !== 'info').length,
+    ),
   );
   protected readonly checkedAgo = computed(() => {
     const at = this.resource.lastUpdated();
@@ -367,7 +382,9 @@ export class EaHealthCardComponent {
     const t = agoText(since, this.now());
     return t && t !== 'just now' ? t.replace(/ ago$/, '') : '';
   });
-  protected readonly transitions = computed(() => (this.diag()?.recentTransitions ?? []).slice(0, 5));
+  protected readonly transitions = computed(() =>
+    (this.diag()?.recentTransitions ?? []).slice(0, 5),
+  );
 
   // Fix flow ---------------------------------------------------------------
   protected readonly pending = signal<EAHealthProblem | null>(null);
@@ -378,7 +395,9 @@ export class EaHealthCardComponent {
     const p = this.pending();
     if (!p?.fix) return null;
     const copy = actionCopy(p.fix.action);
-    return p.fix.action === 'deploy' ? { ...copy, title: p.fix.label, confirmLabel: p.fix.label } : copy;
+    return p.fix.action === 'deploy'
+      ? { ...copy, title: p.fix.label, confirmLabel: p.fix.label }
+      : copy;
   });
 
   constructor() {
@@ -407,6 +426,7 @@ export class EaHealthCardComponent {
   }
 
   protected askFix(p: EAHealthProblem): void {
+    if (!this.canOperate()) return;
     if (p.fix?.action === PRUNE_FILES_ACTION) {
       this.pruneOpen.set(true);
       return;

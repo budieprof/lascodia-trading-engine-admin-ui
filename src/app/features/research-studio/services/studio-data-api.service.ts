@@ -54,15 +54,21 @@ export class StudioDataApiService {
 
   /**
    * The searched, paged instrument list (server side: case-insensitive "contains", separators ignored, exact match
-   * first; ≤ 200 per page). Unsubscribing aborts the request — callers switch to the latest search.
+   * first; ≤ 200 per page). Unsubscribing aborts the request — callers switch to the latest search. Gaps round 2: the
+   * engine sorts the whole searched list (`sortBy`, `sortDirection`; `sortTimeframe` only for the coverage keys).
    */
   searchDataSources(q: DataSourcesQuery): Observable<ResponseData<StudyDataSources>> {
     const search = q.search?.trim() || null;
+    const sortBy = q.sortBy ?? null;
+    const timed = sortBy === 'coverage' || sortBy === 'lastUpdate';
     return this.api.get(
       `${BASE}/data-sources${query({
         search,
         currentPage: q.currentPage ?? 1,
         itemCountPerPage: q.itemCountPerPage ?? 50,
+        sortBy,
+        sortDirection: sortBy ? (q.sortDirection ?? null) : null,
+        sortTimeframe: timed ? (q.sortTimeframe ?? null) : null,
       })}`,
       { silent: true },
     );

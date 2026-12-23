@@ -25,6 +25,7 @@ import {
   RkPageShellComponent,
   RkSectionComponent,
   RkSkeletonComponent,
+  RkSplitViewComponent,
   RkStateComponent,
   RkTimelineComponent,
   age,
@@ -69,12 +70,17 @@ import { allowedLevels, budgetSummary, specSummary } from '../../model/ri-mandat
 import { riLabel, riState, rkToneOf, type RiStateKind } from '../../model/ri-states';
 import { readInt, readStr, writeQuery } from '../../model/ri-url';
 import { RiActivityService } from '../../services/ri-activity.service';
-import { RiAgentsApiService, RiGovernanceApiService } from '../../services/ri-api.service';
+import {
+  RiAgentsApiService,
+  RiGovernanceApiService,
+  RiMemoryApiService,
+} from '../../services/ri-api.service';
 import { RiDiscoverySharesComponent } from '../../components/ri-discovery-shares/ri-discovery-shares.component';
 import {
   AUTONOMY_LEVELS,
   MANDATE_STATUSES,
   PROGRAMME_STATUSES,
+  RI_MAX_PAGE_SIZE,
   type MandateSpec,
   type ResearchAutonomyChange,
   type ResearchIdentity,
@@ -89,7 +95,10 @@ import {
   type ProgrammeTotals,
   type RiPage,
 } from '../../types/ri-totals.types';
-import { RiMandateFormComponent } from '../ri-mandate-detail/ri-mandate-form.component';
+import {
+  RiMandateFormComponent,
+  type RiPickOption,
+} from '../ri-mandate-detail/ri-mandate-form.component';
 import { RiWatchesEditorComponent } from '../ri-programme-detail/ri-watches-editor.component';
 import {
   parseWatches,
@@ -133,6 +142,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
     RkPageShellComponent,
     RkSectionComponent,
     RkSkeletonComponent,
+    RkSplitViewComponent,
     RkStateComponent,
     RkTimelineComponent,
     TypedConfirmComponent,
@@ -225,7 +235,11 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
       [kpis]="kpis()"
       kpiLabel="Governance at a glance"
       [asOf]="kpiAsOf()"
-      [source]="policy() ? 'policy v' + policy()!.policyVersion + ' · updated ' + stamp(policy()!.updatedAtUtc) : null"
+      [source]="
+        policy()
+          ? 'policy v' + policy()!.policyVersion + ' · updated ' + stamp(policy()!.updatedAtUtc)
+          : null
+      "
       [rail]="true"
       railLabel="Related pages and what this means"
       testId="ri-programmes-page"
@@ -317,6 +331,18 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
               }
             </select>
           </label>
+          <label>
+            Search
+            <input
+              class="input"
+              type="search"
+              maxlength="200"
+              placeholder="Name, question or #id"
+              [ngModel]="progSearch()"
+              (ngModelChange)="setProgrammeSearch($event)"
+              data-testid="ri-programmes-search"
+            />
+          </label>
           @if (canMandate() && !creating()) {
             <button
               type="button"
@@ -333,7 +359,11 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
         } @else {
           <rk-state
             [panel]="programmesState()"
-            emptyText="No programmes yet — built-in ones install on their own for the House organisation."
+            [emptyText]="
+              progSearch().trim() || progStatus()
+                ? 'No programme matches the filter.'
+                : 'No programmes yet — built-in ones install on their own for the House organisation.'
+            "
             (retry)="loadProgrammes()"
           />
         }
@@ -573,7 +603,11 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                       <div class="cell-sub">{{ m.issuedByAgent ? 'agent' : 'person' }}</div>
                     </td>
                     <td>
-                      <rk-chip [tone]="toneOf(summary(m).tone)" [label]="summary(m).text" size="sm" />
+                      <rk-chip
+                        [tone]="toneOf(summary(m).tone)"
+                        [label]="summary(m).text"
+                        size="sm"
+                      />
                     </td>
                     <td class="muted">
                       {{ stamp(m.expiresAtUtc) }}
@@ -604,7 +638,18 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
             [toolOptions]="toolOptions()"
             testId="ri-programmes-issue-form"
             legend="New mandate"
-            (specChange)="issueSpec.set($event)"
+            [linkable]="true"
+            [programmeOptions]="programmeOptions()"
+            [questionOptions]="questionOptions()"
+            [programmesNote]="programmesNote()"
+            [questionsNote]="questionsNote()"
+            [programmesMore]="programmesMore()"
+            [questionsMore]="questionsMore()"
+            (programmeSearch)="searchProgrammes($event)"
+            (questionSearch)="searchQuestions($event)"
+            (morePrograms)="loadProgrammeOptions(programmeQuery, programmePickPage + 1)"
+            (moreQuestions)="loadQuestionOptions(questionQuery, questionPickPage + 1)"
+            (specChange)="onIssueSpec($event)"
           />
           @if (issueProblems().length) {
             <ul class="small tone-bad" role="alert" data-testid="ri-programmes-issue-problems">
@@ -653,7 +698,12 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
               />
             }
             @if (identitiesState().data?.length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Agent identities table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Agent identities table"
+              >
                 <table class="rk-table" data-testid="ri-programmes-identities">
                   <caption class="sr-only">
                     Agent identities and their earned level
@@ -679,7 +729,9 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                             >{{ i.role }}</a
                           >
                         </th>
-                        <td><code>{{ i.clientId }}</code></td>
+                        <td>
+                          <code>{{ i.clientId }}</code>
+                        </td>
                         <td>{{ levelLabel(i.level) }}</td>
                         <td>
                           <rk-chip
@@ -731,84 +783,101 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
         </div>
       </rk-section>
 
-      <!-- ── Standing research policy ── -->
-      <rk-section
-        title="Standing research policy"
-        testId="ri-programmes-policy"
-        hint="Optional: research runs on these values whether or not anyone changes them (safe defaults apply until a person does). Agents — the Director included — can never change the policy; every mandate stays inside it."
+      <!-- ── Standing research policy (the edit opens in a side drawer beside it) ── -->
+      <rk-split-view
+        [open]="!!draft()"
+        title="Change the standing policy"
+        eyebrow="Standing research policy · optional"
+        width="wide"
+        testId="ri-programmes-policy-drawer"
+        (closed)="cancelPolicyEdit()"
       >
-        @if (policyState().status === 'loading') {
-          <rk-skeleton shape="facts" [count]="8" label="Loading the policy…" />
-        } @else {
-          <rk-state
-            [panel]="policyState()"
-            emptyText="The engine returned no policy."
-            (retry)="loadPolicy()"
-          />
-        }
-        @if (policy(); as p) {
-          <rk-fact-grid [facts]="policyFacts()" [columns]="3" />
-          <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Policy values table">
-            <table class="rk-table" data-testid="ri-programmes-policy-values">
-              <caption class="sr-only">
-                Policy values: stored and effective (effective = the lower of the policy and the
-                platform ceilings)
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Setting</th>
-                  <th scope="col" class="num">Stored</th>
-                  <th scope="col" class="num">Effective</th>
-                  <th scope="col">Unit</th>
-                  <th scope="col">Bound</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (f of fields; track f.key) {
-                  <tr>
-                    <th scope="row">{{ f.label }}</th>
-                    <td class="num">{{ fmt(stored(p, f.key)) }}</td>
-                    <td class="num">
-                      {{ effective(p, f.key) === null ? '—' : fmt(effective(p, f.key)) }}
-                    </td>
-                    <td class="muted">{{ f.unit ?? '' }}</td>
-                    <td>
-                      @if (effective(p, f.key) !== null && effective(p, f.key) !== stored(p, f.key)) {
-                        <rk-chip tone="warn" label="Bounded by the platform" size="sm" />
-                      } @else {
-                        <span class="muted">as stored</span>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-          @if (p.promotionCriteriaJson) {
-            <h4 class="needs">Promotion criteria</h4>
-            <app-ri-doc-facts
-              [doc]="p.promotionCriteriaJson"
-              rawLabel="Promotion criteria (as stored)"
-              testId="ri-programmes-promotion-criteria"
+        <rk-section
+          title="Standing research policy"
+          testId="ri-programmes-policy"
+          hint="Optional: research runs on these values whether or not anyone changes them (safe defaults apply until a person does). Agents — the Director included — can never change the policy; every mandate stays inside it."
+        >
+          @if (policyState().status === 'loading') {
+            <rk-skeleton shape="facts" [count]="8" label="Loading the policy…" />
+          } @else {
+            <rk-state
+              [panel]="policyState()"
+              emptyText="The engine returned no policy."
+              (retry)="loadPolicy()"
             />
           }
+          @if (policy(); as p) {
+            <rk-fact-grid [facts]="policyFacts()" [columns]="3" />
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Policy values table">
+              <table class="rk-table" data-testid="ri-programmes-policy-values">
+                <caption class="sr-only">
+                  Policy values: stored and effective (effective = the lower of the policy and the
+                  platform ceilings)
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Setting</th>
+                    <th scope="col" class="num">Stored</th>
+                    <th scope="col" class="num">Effective</th>
+                    <th scope="col">Unit</th>
+                    <th scope="col">Bound</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (f of fields; track f.key) {
+                    <tr>
+                      <th scope="row">{{ f.label }}</th>
+                      <td class="num">{{ fmt(stored(p, f.key)) }}</td>
+                      <td class="num">
+                        {{ effective(p, f.key) === null ? '—' : fmt(effective(p, f.key)) }}
+                      </td>
+                      <td class="muted">{{ f.unit ?? '' }}</td>
+                      <td>
+                        @if (
+                          effective(p, f.key) !== null && effective(p, f.key) !== stored(p, f.key)
+                        ) {
+                          <rk-chip tone="warn" label="Bounded by the platform" size="sm" />
+                        } @else {
+                          <span class="muted">as stored</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (p.promotionCriteriaJson) {
+              <h4 class="needs">Promotion criteria</h4>
+              <app-ri-doc-facts
+                [doc]="p.promotionCriteriaJson"
+                rawLabel="Promotion criteria (as stored)"
+                testId="ri-programmes-promotion-criteria"
+              />
+            }
 
-          @if (!canMandate()) {
-            <p class="needs" data-testid="ri-programmes-policy-readonly">
-              Changing the policy needs <code>intel.mandate</code>.
-            </p>
-          } @else if (!draft()) {
-            <button
-              type="button"
-              class="btn btn-sm"
-              data-testid="ri-programmes-policy-edit"
-              (click)="editPolicy()"
-            >
-              Change the policy…
-            </button>
-          } @else {
-            <div class="panel" data-testid="ri-programmes-policy-form">
-              <h3>Change the standing policy</h3>
+            @if (!canMandate()) {
+              <p class="needs" data-testid="ri-programmes-policy-readonly">
+                Changing the policy needs <code>intel.mandate</code>.
+              </p>
+            } @else {
+              <button
+                type="button"
+                class="btn btn-sm"
+                data-testid="ri-programmes-policy-edit"
+                [attr.aria-expanded]="!!draft()"
+                (click)="editPolicy()"
+              >
+                Change the policy…
+              </button>
+            }
+          }
+        </rk-section>
+        <div rkDetail>
+          @if (draft()) {
+            <div class="form" data-testid="ri-programmes-policy-form">
+              <p class="needs">
+                Optional: research keeps running on the stored values until a change is saved.
+              </p>
               <div class="grid2">
                 <label class="row small">
                   <input
@@ -924,7 +993,9 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                 <p class="muted small" role="status">Nothing changed yet.</p>
               }
               <div class="row">
-                <button type="button" class="btn btn-sm" (click)="draft.set(null)">Cancel</button>
+                <button type="button" class="btn btn-sm" (click)="cancelPolicyEdit()">
+                  Cancel
+                </button>
                 <button
                   type="button"
                   class="btn btn-sm btn-primary"
@@ -937,8 +1008,8 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
               </div>
             </div>
           }
-        }
-      </rk-section>
+        </div>
+      </rk-split-view>
 
       @if (policy(); as dp) {
         <app-ri-discovery-shares
@@ -979,7 +1050,11 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                 </div>
                 <div class="act">
                   @if (d.installedProgrammeId) {
-                    <a [routerLink]="['/research-studio/intelligence/programmes', d.installedProgrammeId]"
+                    <a
+                      [routerLink]="[
+                        '/research-studio/intelligence/programmes',
+                        d.installedProgrammeId,
+                      ]"
                       >Installed as programme #{{ d.installedProgrammeId }}</a
                     >
                   } @else if (canMandate()) {
@@ -1056,6 +1131,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
 export class RiProgrammesPageComponent implements OnInit {
   private readonly api = inject(RiGovernanceApiService);
   private readonly agents = inject(RiAgentsApiService);
+  private readonly memory = inject(RiMemoryApiService);
   private readonly auth = inject(AuthService);
   private readonly activity = inject(RiActivityService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
@@ -1072,7 +1148,10 @@ export class RiProgrammesPageComponent implements OnInit {
   readonly readAt = signal<string | null | undefined>(undefined);
   /** The engine's count time (list totals) — the strip's as-of; the read time only when the engine sent none. */
   readonly kpiAsOf = computed(
-    () => this.mandatesState().data?.totals?.computedAtUtc ?? this.programmesState().data?.totals?.computedAtUtc ?? this.readAt(),
+    () =>
+      this.mandatesState().data?.totals?.computedAtUtc ??
+      this.programmesState().data?.totals?.computedAtUtc ??
+      this.readAt(),
   );
   readonly showAllAutonomy = signal(false);
   /** A quiet refresh failed while the rows stayed on screen. */
@@ -1115,6 +1194,9 @@ export class RiProgrammesPageComponent implements OnInit {
   // programmes
   readonly programmesState = signal<PanelState<RiPage<ResearchProgramme, ProgrammeTotals>>>(IDLE);
   readonly progStatus = signal('');
+  /** Gaps round 2: `programmes/list?search=` (name or question text, case-insensitive, or #id; `?search=` in the URL). */
+  readonly progSearch = signal('');
+  private progSearchTimer: ReturnType<typeof setTimeout> | null = null;
   readonly progPage = signal(1);
   readonly creating = signal(false);
   readonly newName = signal('');
@@ -1157,6 +1239,27 @@ export class RiProgrammesPageComponent implements OnInit {
   readonly issueInitial = signal<MandateSpec | null>(null);
   readonly issueSpec = signal<MandateSpec | null>(null);
   readonly toolOptions = signal<string[]>([]);
+  /**
+   * Issue form pickers (gaps round 2): `programmes/list?search=` and `questions/list?search=&programmeId=` — the engine
+   * searches (text or #id) and pages ({@link RI_MAX_PAGE_SIZE} rows a page; "Show more" appends the next page). The
+   * question list is the chosen programme's own questions.
+   */
+  readonly programmeOptions = signal<RiPickOption[]>([]);
+  readonly questionOptions = signal<RiPickOption[]>([]);
+  readonly programmesNote = signal<string | null>(null);
+  readonly questionsNote = signal<string | null>(null);
+  readonly programmesMore = signal(false);
+  readonly questionsMore = signal(false);
+  /** The programme each listed question belongs to (from its summary's `programmeId`; absent = not sent). */
+  private readonly questionProgrammes = signal<ReadonlyMap<number, number | null>>(new Map());
+  programmeQuery = '';
+  questionQuery = '';
+  programmePickPage = 1;
+  questionPickPage = 1;
+  /** The programme the question list was read for (undefined = not read yet). */
+  private questionsFor: number | null | undefined = undefined;
+  private programmeSearchTimer: ReturnType<typeof setTimeout> | null = null;
+  private questionTimer: ReturnType<typeof setTimeout> | null = null;
   readonly issueProblems = computed(() => {
     const s = this.issueSpec();
     if (!s) return [];
@@ -1166,6 +1269,16 @@ export class RiProgrammesPageComponent implements OnInit {
       !p.some((x) => x.includes('Level'))
     )
       p.push(`Level ${s.level} is above the policy's maximum.`);
+    // The engine refuses a question of another programme (gaps round 2); say so before sending when the list told us.
+    const qid = s.questionId ?? null;
+    const pid = s.programmeId ?? null;
+    const owner = qid != null ? this.questionProgrammes().get(qid) : undefined;
+    if (qid != null && pid != null && owner !== undefined && owner !== pid)
+      p.push(
+        owner === null
+          ? `Question #${qid} belongs to no programme, so it cannot be researched under programme #${pid}.`
+          : `Question #${qid} belongs to programme #${owner}, not programme #${pid}.`,
+      );
     return p;
   });
   /** The spec is sendable; ISSUE is typed in the one confirm dialog. */
@@ -1185,8 +1298,7 @@ export class RiProgrammesPageComponent implements OnInit {
   readonly researchState = computed<RkState>(() => {
     const p = this.policy();
     if (!p) return { tone: 'neutral', label: 'Research: not read' };
-    if (!p.effective.platformEnabled)
-      return { tone: 'bad', label: 'Research off platform-wide' };
+    if (!p.effective.platformEnabled) return { tone: 'bad', label: 'Research off platform-wide' };
     if (!p.enabled) return { tone: 'neutral', label: 'Research off for this organisation' };
     if (p.paused)
       return { tone: 'warn', label: 'Research paused', hint: p.pausedReason ?? undefined };
@@ -1201,7 +1313,9 @@ export class RiProgrammesPageComponent implements OnInit {
       out.push({
         label: 'Active programmes',
         value: t ? countOf(t.byStatus, 'Active') : null,
-        caption: t ? `of ${num(t.total)} ${this.progStatus() ? 'matching the filter' : 'in all'}` : NOT_COUNTED,
+        caption: t
+          ? `of ${num(t.total)} ${this.progStatus() || this.progSearch().trim() ? 'matching the filter' : 'in all'}`
+          : NOT_COUNTED,
         testId: 'ri-programmes-kpi-active-programmes',
       });
     }
@@ -1212,13 +1326,17 @@ export class RiProgrammesPageComponent implements OnInit {
         {
           label: 'Active mandates',
           value: t ? countOf(t.byStatus, 'Active') : null,
-          caption: t ? `of ${num(t.total)} ${this.mStatus() ? 'matching the filter' : 'in all'}` : NOT_COUNTED,
+          caption: t
+            ? `of ${num(t.total)} ${this.mStatus() ? 'matching the filter' : 'in all'}`
+            : NOT_COUNTED,
           testId: 'ri-programmes-kpi-active-mandates',
         },
         {
           label: 'Mandates near budget',
           value: t ? t.activeNearBudget : null,
-          caption: t ? `active, a dimension ≥ ${Math.round(t.nearBudgetShare * 100)} % spent + reserved` : NOT_COUNTED,
+          caption: t
+            ? `active, a dimension ≥ ${Math.round(t.nearBudgetShare * 100)} % spent + reserved`
+            : NOT_COUNTED,
           tone: t && t.activeNearBudget > 0 ? 'warn' : undefined,
           testId: 'ri-programmes-kpi-near-budget',
         },
@@ -1324,12 +1442,18 @@ export class RiProgrammesPageComponent implements OnInit {
       title: `${c.subject} ${c.subjectKey}: ${c.fromLevel} → ${c.toLevel}`,
       state: riState('autonomyChange', c.kind),
       detail: `${c.reason} · policy v${c.policyVersion}`,
-      route: c.subject === 'Programme' && /^\d+$/.test(c.subjectKey)
-        ? [INTEL, 'programmes', Number(c.subjectKey)]
-        : c.subject === 'AgentRole'
-          ? [INTEL, 'agents']
-          : undefined,
-      routeText: c.subject === 'Programme' ? `Programme #${c.subjectKey}` : c.subject === 'AgentRole' ? 'Agent activity' : undefined,
+      route:
+        c.subject === 'Programme' && /^\d+$/.test(c.subjectKey)
+          ? [INTEL, 'programmes', Number(c.subjectKey)]
+          : c.subject === 'AgentRole'
+            ? [INTEL, 'agents']
+            : undefined,
+      routeText:
+        c.subject === 'Programme'
+          ? `Programme #${c.subjectKey}`
+          : c.subject === 'AgentRole'
+            ? 'Agent activity'
+            : undefined,
     }));
   });
   readonly railLinks = computed<RiRelated[]>(() => [
@@ -1345,9 +1469,15 @@ export class RiProgrammesPageComponent implements OnInit {
     const p = this.policy();
     const out: RiHint[] = [];
     if (p?.deploymentHalted)
-      out.push({ tone: 'bad', text: 'Research deployment is halted: no research strategy goes live until it is resumed.' });
+      out.push({
+        tone: 'bad',
+        text: 'Research deployment is halted: no research strategy goes live until it is resumed.',
+      });
     if (p && p.paused)
-      out.push({ tone: 'warn', text: `Research is paused${p.pausedReason ? `: “${p.pausedReason}”` : ''}. Runs stop at their next check.` });
+      out.push({
+        tone: 'warn',
+        text: `Research is paused${p.pausedReason ? `: “${p.pausedReason}”` : ''}. Runs stop at their next check.`,
+      });
     const near = this.mandatesState().data?.totals?.activeNearBudget ?? 0;
     if (near)
       out.push({
@@ -1355,19 +1485,26 @@ export class RiProgrammesPageComponent implements OnInit {
         text: `${count(near, 'active mandate')} ${near === 1 ? 'has' : 'have'} a budget ≥ 80 % used; work under ${near === 1 ? 'it' : 'them'} stops when it runs out.`,
       });
     if (!out.length && p)
-      out.push({ tone: 'ok', text: 'Research runs on its own within this policy; nothing here needs you.' });
+      out.push({
+        tone: 'ok',
+        text: 'Research runs on its own within this policy; nothing here needs you.',
+      });
     return out.slice(0, 3);
   });
 
   ngOnInit(): void {
     const q = this.route.snapshot.queryParams;
     this.progStatus.set(readStr(q, 'status'));
+    this.progSearch.set(readStr(q, 'search'));
     this.progPage.set(readInt(q, 'page', 1) ?? 1);
     this.mStatus.set(readStr(q, 'mandateStatus'));
     this.mProgramme.set(readInt(q, 'programmeId'));
     this.mPage.set(readInt(q, 'mandatePage', 1) ?? 1);
     this.destroyRef.onDestroy(() => {
       if (this.programmeTimer) clearTimeout(this.programmeTimer);
+      if (this.programmeSearchTimer) clearTimeout(this.programmeSearchTimer);
+      if (this.progSearchTimer) clearTimeout(this.progSearchTimer);
+      if (this.questionTimer) clearTimeout(this.questionTimer);
     });
     this.loadAll();
     if (this.activity) {
@@ -1391,6 +1528,7 @@ export class RiProgrammesPageComponent implements OnInit {
     const prog = Number(this.mProgramme());
     writeQuery(this.router, this.route, {
       status: this.progStatus() || null,
+      search: this.progSearch().trim() || null,
       page: this.progPage() > 1 ? this.progPage() : null,
       mandateStatus: this.mStatus() || null,
       programmeId: Number.isInteger(prog) && prog > 0 ? prog : null,
@@ -1489,11 +1627,33 @@ export class RiProgrammesPageComponent implements OnInit {
   }
 
   loadIdentities(quiet = false): void {
-    this.read(this.identitiesState, this.api.identities(), 'The agent identities could not be read.', quiet);
+    this.read(
+      this.identitiesState,
+      this.api.identities(),
+      'The agent identities could not be read.',
+      quiet,
+    );
   }
 
   loadAutonomy(quiet = false): void {
-    this.read(this.autonomyState, this.api.autonomyChanges(100), 'The autonomy history could not be read.', quiet);
+    this.read(
+      this.autonomyState,
+      this.api.autonomyChanges(100),
+      'The autonomy history could not be read.',
+      quiet,
+    );
+  }
+
+  /** The programmes list search: re-read 300 ms after typing stops, from page 1. */
+  setProgrammeSearch(text: string): void {
+    this.progSearch.set(text ?? '');
+    if (this.progSearchTimer) clearTimeout(this.progSearchTimer);
+    this.progSearchTimer = setTimeout(() => {
+      this.progSearchTimer = null;
+      this.progPage.set(1);
+      this.loadProgrammes();
+      this.syncUrl();
+    }, 300);
   }
 
   loadProgrammes(quiet = false): void {
@@ -1501,6 +1661,7 @@ export class RiProgrammesPageComponent implements OnInit {
       this.programmesState,
       this.api.programmes({
         status: this.progStatus() || null,
+        search: this.progSearch().trim() || null,
         currentPage: this.progPage(),
         itemCountPerPage: PAGE,
       }),
@@ -1535,11 +1696,20 @@ export class RiProgrammesPageComponent implements OnInit {
     );
   }
 
-  // ── policy edit ──
+  // ── policy edit (side drawer) ──
 
   editPolicy(): void {
     const p = this.policy();
-    if (p) this.draft.set(draftFromPolicy(p));
+    if (p && !this.draft()) this.draft.set(draftFromPolicy(p));
+  }
+
+  /**
+   * Closing the drawer (Close, Escape, the scrim, Cancel) discards the draft, as Cancel did inline — never while the
+   * review dialog is open or a write is in flight.
+   */
+  cancelPolicyEdit(): void {
+    if (this.busy() || this.policyDialog()) return;
+    this.draft.set(null);
   }
 
   patchDraft(p: Partial<PolicyDraft>): void {
@@ -1658,10 +1828,185 @@ export class RiProgrammesPageComponent implements OnInit {
   // ── mandates ──
 
   openIssue(): void {
-    const spec = defaultSpec(this.policy()?.effective ?? null);
+    const base = defaultSpec(this.policy()?.effective ?? null);
+    // The mandate-list programme filter preseeds the programme (the person was looking at that programme's mandates).
+    const prog = Number(this.mProgramme());
+    const spec: MandateSpec = {
+      ...base,
+      programmeId: Number.isInteger(prog) && prog > 0 ? prog : (base.programmeId ?? null),
+    };
+    this.programmeQuery = '';
+    this.questionQuery = '';
+    this.questionsFor = undefined;
+    this.questionProgrammes.set(new Map());
+    this.loadProgrammeOptions('');
+    this.loadQuestionOptions('', 1, spec.programmeId ?? null);
     this.issueInitial.set(spec);
     this.issueSpec.set(spec);
     this.issuing.set(true);
+  }
+
+  /** The form's spec; choosing another programme re-reads the question list for it (the engine filters). */
+  onIssueSpec(spec: MandateSpec): void {
+    this.issueSpec.set(spec);
+    const pid = spec.programmeId ?? null;
+    if (this.questionsFor !== undefined && pid !== this.questionsFor) {
+      if (this.questionTimer) clearTimeout(this.questionTimer);
+      this.questionTimer = null;
+      this.loadQuestionOptions(this.questionQuery, 1, pid);
+    }
+  }
+
+  /**
+   * Programme choices: `programmes/list?search=` (name, question or #id; the engine searches), a page of
+   * {@link RI_MAX_PAGE_SIZE} at a time — `page` > 1 appends. Labels are the engine's own names; a non-active one says its state.
+   */
+  loadProgrammeOptions(search: string, page = 1): void {
+    const term = search.trim();
+    this.programmeQuery = search;
+    this.programmePickPage = page;
+    if (page === 1) this.programmesNote.set('Loading programmes…');
+    this.programmesMore.set(false);
+    this.api
+      .programmes({ search: term || null, currentPage: page, itemCountPerPage: RI_MAX_PAGE_SIZE })
+      .subscribe({
+        next: (r) => {
+          if (this.programmeQuery !== search || this.programmePickPage !== page) return;
+          if (!r.status || !r.data) {
+            if (page === 1) this.programmeOptions.set([]);
+            this.programmesNote.set(
+              `Programmes could not be read: ${r.message ?? 'the engine did not answer'}. You can issue without one.`,
+            );
+            return;
+          }
+          const fresh = (r.data.data ?? []).map((p) => ({
+            id: p.id,
+            label: `#${p.id} ${p.name}${p.status !== 'Active' ? ` · ${riLabel('programme', p.status)}` : ''}`,
+          }));
+          const rows = page === 1 ? fresh : appendNew(this.programmeOptions(), fresh);
+          this.programmeOptions.set(rows);
+          const total = r.data.pager?.totalItemCount ?? rows.length;
+          this.programmesMore.set(total > rows.length && fresh.length > 0);
+          this.programmesNote.set(
+            !rows.length
+              ? term
+                ? `No programme matches “${term}”.`
+                : 'No programmes yet.'
+              : total > rows.length
+                ? `${num(rows.length)} of ${num(total)} programmes listed — show more, or search.`
+                : null,
+          );
+        },
+        error: (e: unknown) => {
+          if (this.programmeQuery !== search || this.programmePickPage !== page) return;
+          if (page === 1) this.programmeOptions.set([]);
+          this.programmesNote.set(
+            `Programmes could not be read: ${failureState(e, 'The engine did not answer.').message}`,
+          );
+        },
+      });
+  }
+
+  /**
+   * Question choices: `questions/list?search=&programmeId=` — the chosen programme's own questions (every question
+   * when none is chosen), searched by the engine (title or #id), {@link RI_MAX_PAGE_SIZE} a page; `page` > 1 appends.
+   */
+  loadQuestionOptions(
+    search: string,
+    page = 1,
+    programmeId: number | null = this.issueSpec()?.programmeId ?? null,
+  ): void {
+    const term = search.trim();
+    this.questionQuery = search;
+    this.questionPickPage = page;
+    this.questionsFor = programmeId;
+    if (page === 1) this.questionsNote.set('Loading questions…');
+    this.questionsMore.set(false);
+    this.memory
+      .questions({
+        search: term || null,
+        programmeId,
+        currentPage: page,
+        itemCountPerPage: RI_MAX_PAGE_SIZE,
+      })
+      .subscribe({
+        next: (r) => {
+          if (
+            this.questionQuery !== search ||
+            this.questionPickPage !== page ||
+            this.questionsFor !== programmeId
+          )
+            return;
+          if (!r.status || !r.data) {
+            if (page === 1) this.questionOptions.set([]);
+            this.questionsNote.set(
+              `Questions could not be read: ${r.message ?? 'the engine did not answer'}.`,
+            );
+            return;
+          }
+          const data = r.data.data ?? [];
+          // Kept across reads while the form is open: a chosen question stays known after the list is re-scoped.
+          const owners = new Map<number, number | null>(this.questionProgrammes());
+          for (const q of data)
+            if (q.programmeId !== undefined) owners.set(q.id, q.programmeId ?? null);
+          this.questionProgrammes.set(owners);
+          const fresh = data.map((q) => ({
+            id: q.id,
+            label:
+              `#${q.id} ${q.title} · ${riLabel('question', q.status)}` +
+              (programmeId == null && q.programmeId ? ` · programme #${q.programmeId}` : '') +
+              (q.sealedForEvaluation ? ' · sealed for evaluation' : ''),
+          }));
+          const rows = page === 1 ? fresh : appendNew(this.questionOptions(), fresh);
+          this.questionOptions.set(rows);
+          const total = r.data.pager?.totalItemCount ?? rows.length;
+          this.questionsMore.set(total > rows.length && fresh.length > 0);
+          const scope = programmeId != null ? ` of programme #${programmeId}` : '';
+          this.questionsNote.set(
+            !rows.length
+              ? term
+                ? `No question${scope} matches “${term}”.`
+                : programmeId != null
+                  ? `Programme #${programmeId} has no questions you can see yet.`
+                  : 'No questions yet.'
+              : total > rows.length
+                ? `${num(rows.length)} of ${num(total)} questions${scope} listed — show more, or narrow them with the search.`
+                : programmeId != null
+                  ? `The questions of programme #${programmeId}.`
+                  : null,
+          );
+        },
+        error: (e: unknown) => {
+          if (
+            this.questionQuery !== search ||
+            this.questionPickPage !== page ||
+            this.questionsFor !== programmeId
+          )
+            return;
+          if (page === 1) this.questionOptions.set([]);
+          this.questionsNote.set(
+            `Questions could not be read: ${failureState(e, 'The engine did not answer.').message}`,
+          );
+        },
+      });
+  }
+
+  /** The programme search re-reads after typing stops (no request per keystroke). */
+  searchProgrammes(text: string): void {
+    if (this.programmeSearchTimer) clearTimeout(this.programmeSearchTimer);
+    this.programmeSearchTimer = setTimeout(() => {
+      this.programmeSearchTimer = null;
+      this.loadProgrammeOptions(text);
+    }, 400);
+  }
+
+  /** The question search re-reads after typing stops (no request per keystroke). */
+  searchQuestions(text: string): void {
+    if (this.questionTimer) clearTimeout(this.questionTimer);
+    this.questionTimer = setTimeout(() => {
+      this.questionTimer = null;
+      this.loadQuestionOptions(text);
+    }, 400);
   }
 
   sendIssue(): void {
@@ -1758,4 +2103,10 @@ export class RiProgrammesPageComponent implements OnInit {
   summary(m: ResearchMandate): { text: string; tone: string } {
     return budgetSummary(m);
   }
+}
+
+/** The next page's options after the ones listed (a row the engine sends twice — new rows shift pages — is kept once). */
+function appendNew(listed: readonly RiPickOption[], next: readonly RiPickOption[]): RiPickOption[] {
+  const seen = new Set(listed.map((o) => o.id));
+  return [...listed, ...next.filter((o) => !seen.has(o.id))];
 }

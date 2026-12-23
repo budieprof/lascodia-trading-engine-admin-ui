@@ -208,6 +208,16 @@ export const PERMISSION_CATALOG = [
     deprecated: false,
   },
   {
+    key: 'ea.read',
+    category: 'Engine control',
+    description:
+      "Read-only view of the organisation's Expert Advisor instances: the fleet, each instance's detail, health, heal events, audit and log timelines, commands, terminal state and settings (fill mode, spread pad, breakeven exit, pending-signal revaluation), config profiles, the canary and the candle stream source. Changes nothing: every EA control (safety stop, kill switch, flatten, restart, config, deploy) keeps its own key.",
+    scopeable: false,
+    stepUp: false,
+    twoPerson: false,
+    deprecated: false,
+  },
+  {
     key: 'engine.config',
     category: 'Engine control',
     description:
@@ -1334,6 +1344,7 @@ export const Permission = {
   DealingRead: 'dealing.read',
   DecisionsRead: 'decisions.read',
   DecisionsWrite: 'decisions.write',
+  EaRead: 'ea.read',
   EngineConfig: 'engine.config',
   EngineKillswitch: 'engine.killswitch',
   EngineKillswitchRelease: 'engine.killswitch.release',

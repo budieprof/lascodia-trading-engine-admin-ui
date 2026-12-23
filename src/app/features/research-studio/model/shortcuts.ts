@@ -66,7 +66,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   {
     action: 'goToTab',
     keys: 'Alt+G',
-    description: 'Go to any of the 14 tabs (a list: type its number or arrow to it, Enter)',
+    description: 'Go to any of the 15 tabs (a list: type its number or arrow to it, Enter)',
     whileTyping: true,
   },
   {

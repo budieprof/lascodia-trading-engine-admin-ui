@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { ApiService } from '@core/api/api.service';
@@ -15,6 +22,8 @@ import type { ResponseData, TradingAccountDto } from '@core/api/api.types';
 
 import { positiveId } from '../../model/pi-logic';
 import { PiAccountContext } from '../../services/pi-account-context';
+import { MiRelatedLinksComponent } from '@features/strategy-intelligence/market/components/mi-related-links/mi-related-links.component';
+import { accountMarketLinks } from '@features/strategy-intelligence/market/model/market-links';
 
 const TABS = [
   { path: 'timeline', label: 'Timeline' },
@@ -39,7 +48,14 @@ const TABS = [
   selector: 'app-pi-account-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, RkPageShellComponent, RkChipComponent],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    RkPageShellComponent,
+    RkChipComponent,
+    MiRelatedLinksComponent,
+  ],
   providers: [PiAccountContext],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
   styles: [
@@ -117,12 +133,17 @@ const TABS = [
         </ng-container>
         <ng-container rkActions>
           @if (canSeeAccount()) {
-            <a class="btn btn-sm" [routerLink]="['/trading-accounts', id]" data-testid="pi-account-trading-link"
+            <a
+              class="btn btn-sm"
+              [routerLink]="['/trading-accounts', id]"
+              data-testid="pi-account-trading-link"
               >Trading account</a
             >
           }
           <a class="btn btn-sm" routerLink="/portfolio-intelligence">All accounts</a>
         </ng-container>
+        <!-- Follow-ups 2026-12-23: SX-2 regime history and comparisons of this account (smx.read; nothing without it). -->
+        <app-mi-related-links [links]="marketLinks()" testId="pi-account-market-links" />
         <nav aria-label="Account views">
           <ul class="sub">
             @for (t of tabs; track t.path) {
@@ -132,11 +153,11 @@ const TABS = [
                   routerLinkActive="active"
                   ariaCurrentWhenActive="page"
                   [attr.data-testid]="'pi-acct-tab-' + t.path"
-                  >{{ t.label
-                  }}@if (t.path === 'allocation') {
+                  >{{ t.label }}
+                  @if (t.path === 'allocation') {
                     <span class="live" aria-hidden="true">●</span>
-                  }</a
-                >
+                  }
+                </a>
               </li>
             }
           </ul>
@@ -165,6 +186,11 @@ export class PiAccountShellComponent implements OnInit {
     return this.auth.canSeePath('/trading-accounts');
   }
 
+  /** SX-2: the regime labels behind this account's signals and its aware-vs-blind comparisons (`tradingAccountId`). */
+  readonly marketLinks = computed(() =>
+    accountMarketLinks({ tradingAccountId: this.ctx.accountId() }, 'pi-account-market'),
+  );
+
   readonly trail = computed<RkCrumb[]>(() => [
     { label: 'Portfolio Intelligence', route: '/portfolio-intelligence' },
     { kind: 'Account', label: `#${this.ctx.accountId()}` },
@@ -189,7 +215,9 @@ export class PiAccountShellComponent implements OnInit {
       },
     ].filter((_, k) =>
       sent(
-        (['brokerName', 'accountId', 'currency', 'leverage', 'marginMode', 'lastSyncedAt'] as const)[k],
+        (
+          ['brokerName', 'accountId', 'currency', 'leverage', 'marginMode', 'lastSyncedAt'] as const
+        )[k],
       ),
     );
   });

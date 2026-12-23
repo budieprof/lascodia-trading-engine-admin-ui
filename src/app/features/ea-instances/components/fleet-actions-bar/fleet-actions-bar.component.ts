@@ -21,6 +21,7 @@ import {
   type DropdownMenuItem,
 } from '@shared/components/ui/dropdown-menu/dropdown-menu.component';
 import { isApprovalPendingEnvelope } from '@core/auth/approval.interceptor';
+import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../../ea-write-access';
 
 /**
  * Fleet-bulk operations bar for the EA-instances list page.  Exposes seven
@@ -49,7 +50,7 @@ import { isApprovalPendingEnvelope } from '@core/auth/approval.interceptor';
   // box).  The <dialog> stays a DOM descendant of the host in the top layer,
   // so `app-fleet-actions-bar .modal-dialog::backdrop` still matches.
   encapsulation: ViewEncapsulation.None,
-  imports: [FormsModule, DropdownMenuComponent],
+  imports: [FormsModule, DropdownMenuComponent, EaReadOnlyNoteComponent],
   template: `
     <section class="bar" aria-label="Fleet bulk operations">
       <div class="bar-head">
@@ -59,25 +60,30 @@ import { isApprovalPendingEnvelope } from '@core/auth/approval.interceptor';
         </span>
       </div>
 
-      <div class="actions">
-        @for (action of visibleActions; track action.key) {
-          <button
-            type="button"
-            class="action"
-            (click)="openDialog(action.key)"
-            [disabled]="submitting()"
-          >
-            {{ action.label }}
-          </button>
-        }
+      <!-- Gaps round 2: an ea.read-only viewer sees the bar's scope, not its controls (every action is a write). -->
+      @if (!canOperate()) {
+        <app-ea-read-only-note what="the fleet" testId="fleet-actions" />
+      } @else {
+        <div class="actions">
+          @for (action of visibleActions; track action.key) {
+            <button
+              type="button"
+              class="action"
+              (click)="openDialog(action.key)"
+              [disabled]="submitting()"
+            >
+              {{ action.label }}
+            </button>
+          }
 
-        <ui-dropdown-menu [items]="menuItems" (itemClick)="onMenuAction($event)">
-          <span class="action action-menu" [class.is-disabled]="submitting()">
-            Fleet actions
-            <span class="chevron" aria-hidden="true">▾</span>
-          </span>
-        </ui-dropdown-menu>
-      </div>
+          <ui-dropdown-menu [items]="menuItems" (itemClick)="onMenuAction($event)">
+            <span class="action action-menu" [class.is-disabled]="submitting()">
+              Fleet actions
+              <span class="chevron" aria-hidden="true">▾</span>
+            </span>
+          </ui-dropdown-menu>
+        </div>
+      }
 
       <!--
         Native <dialog> + showModal() promotes the element into the browser's
@@ -444,6 +450,8 @@ export class FleetActionsBarComponent {
   @ViewChild('dialog') private dialogRef!: ElementRef<HTMLDialogElement>;
 
   private readonly admin = inject(EAAdminService);
+  /** Gaps round 2: every fleet action is a write (`access.operator`). */
+  protected readonly canOperate = injectEaCanOperate();
   private readonly notify = inject(NotificationService);
   private readonly cdr = inject(ChangeDetectorRef);
 
@@ -568,6 +576,7 @@ export class FleetActionsBarComponent {
   }
 
   protected openDialog(key: FleetKey): void {
+    if (!this.canOperate()) return;
     this.reason = '';
     this.forceCategory = 'COMPLIANCE';
     this.killClosePositions = true;

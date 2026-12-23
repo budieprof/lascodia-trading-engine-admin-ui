@@ -36,6 +36,7 @@ import {
   type ActionCopy,
 } from './selfheal.logic';
 import { SELFHEAL_PANEL_STYLES } from './selfheal-styles';
+import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../ea-write-access';
 
 type TerminalAnswer = { ok: true; dto: EATerminalDto } | { ok: false; message: string };
 
@@ -51,7 +52,12 @@ const DISK_LOW_BYTES = 2 * 1024 ** 3;
   selector: 'app-ea-terminal-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, EaActionDialogComponent, EaPruneFilesDialogComponent],
+  imports: [
+    FormsModule,
+    EaActionDialogComponent,
+    EaPruneFilesDialogComponent,
+    EaReadOnlyNoteComponent,
+  ],
   template: `
     <section class="panel" aria-label="Terminal">
       <header class="panel-head">
@@ -163,7 +169,9 @@ const DISK_LOW_BYTES = 2 * 1024 ** 3;
               <dd [class.tone-warn]="diskLow()">
                 {{ bytes(t.runtime?.diskFreeBytes) }}
                 @if (diskLow()) {
-                  <span class="small"> — low; the terminal stops writing history when it fills</span>
+                  <span class="small">
+                    — low; the terminal stops writing history when it fills</span
+                  >
                 }
               </dd>
 
@@ -174,7 +182,9 @@ const DISK_LOW_BYTES = 2 * 1024 ** 3;
                   @if (t.eaBinaryIsLatest === true) {
                     <span class="pill" data-tone="ok">latest ({{ rel.version }})</span>
                   } @else if (t.eaBinaryIsLatest === false) {
-                    <span class="pill" data-tone="warn">not the latest — {{ rel.version }} is available</span>
+                    <span class="pill" data-tone="warn"
+                      >not the latest — {{ rel.version }} is available</span
+                    >
                   } @else {
                     <span class="muted small"> · latest release {{ rel.version }}</span>
                   }
@@ -192,80 +202,85 @@ const DISK_LOW_BYTES = 2 * 1024 ** 3;
               </dd>
             </dl>
 
-            @if (blocker()) {
-              <p class="blocker small">{{ blocker() }}</p>
-            }
+            @if (!canOperate()) {
+              <!-- Gaps round 2: start / stop / restart / auto-heal / recovery / clean-up / deploy are writes. -->
+              <app-ea-read-only-note what="the terminal" testId="terminal-card" />
+            } @else {
+              @if (blocker()) {
+                <p class="blocker small">{{ blocker() }}</p>
+              }
 
-            <div class="actions">
-              @if (canStart()) {
+              <div class="actions">
+                @if (canStart()) {
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    (click)="ask('terminal/start')"
+                    [disabled]="!!blocker() || busy()"
+                  >
+                    Start terminal
+                  </button>
+                }
                 <button
                   type="button"
-                  class="btn btn-primary btn-sm"
-                  (click)="ask('terminal/start')"
+                  class="btn btn-secondary btn-sm"
+                  (click)="ask('terminal/restart')"
                   [disabled]="!!blocker() || busy()"
                 >
-                  Start terminal
+                  Restart terminal
                 </button>
-              }
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm"
-                (click)="ask('terminal/restart')"
-                [disabled]="!!blocker() || busy()"
-              >
-                Restart terminal
-              </button>
-              @if (t.desiredState !== 'Stopped' || t.runtime?.running) {
+                @if (t.desiredState !== 'Stopped' || t.runtime?.running) {
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm stop"
+                    (click)="ask('terminal/stop')"
+                    [disabled]="!!blocker() || busy()"
+                  >
+                    Stop terminal
+                  </button>
+                }
                 <button
                   type="button"
-                  class="btn btn-secondary btn-sm stop"
-                  (click)="ask('terminal/stop')"
-                  [disabled]="!!blocker() || busy()"
+                  class="btn btn-secondary btn-sm"
+                  (click)="ask(t.autoHeal ? 'autoheal-off' : 'autoheal')"
+                  [disabled]="busy()"
                 >
-                  Stop terminal
+                  {{ t.autoHeal ? 'Turn auto-heal off' : 'Turn auto-heal on' }}
                 </button>
-              }
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm"
-                (click)="ask(t.autoHeal ? 'autoheal-off' : 'autoheal')"
-                [disabled]="busy()"
-              >
-                {{ t.autoHeal ? 'Turn auto-heal off' : 'Turn auto-heal on' }}
-              </button>
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm"
-                (click)="ask('force-recovery')"
-                [disabled]="busy()"
-                title="Clear a failed start-up recovery and let the EA return to running"
-              >
-                Force recovery
-              </button>
-              <button
-                type="button"
-                class="btn btn-sm"
-                [class.btn-primary]="diskLow()"
-                [class.btn-secondary]="!diskLow()"
-                (click)="pruneOpen.set(true)"
-                [disabled]="!!blocker() || busy()"
-                title="List old logs and files of retired EA instances on the host, then delete them after you confirm"
-              >
-                Clean up old files
-              </button>
-              @if (t.latestRelease) {
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  (click)="ask('force-recovery')"
+                  [disabled]="busy()"
+                  title="Clear a failed start-up recovery and let the EA return to running"
+                >
+                  Force recovery
+                </button>
                 <button
                   type="button"
                   class="btn btn-sm"
-                  [class.btn-primary]="t.eaBinaryIsLatest === false"
-                  [class.btn-secondary]="t.eaBinaryIsLatest !== false"
-                  (click)="ask('deploy')"
+                  [class.btn-primary]="diskLow()"
+                  [class.btn-secondary]="!diskLow()"
+                  (click)="pruneOpen.set(true)"
                   [disabled]="!!blocker() || busy()"
+                  title="List old logs and files of retired EA instances on the host, then delete them after you confirm"
                 >
-                  Update EA to {{ t.latestRelease.version }}
+                  Clean up old files
                 </button>
-              }
-            </div>
+                @if (t.latestRelease) {
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    [class.btn-primary]="t.eaBinaryIsLatest === false"
+                    [class.btn-secondary]="t.eaBinaryIsLatest !== false"
+                    (click)="ask('deploy')"
+                    [disabled]="!!blocker() || busy()"
+                  >
+                    Update EA to {{ t.latestRelease.version }}
+                  </button>
+                }
+              </div>
+            }
           }
         }
       } @else {
@@ -293,14 +308,19 @@ const DISK_LOW_BYTES = 2 * 1024 ** 3;
             <select [(ngModel)]="releaseId">
               <option [ngValue]="null">Latest ({{ dto()?.latestRelease?.version }})</option>
               @for (r of releases(); track r.id) {
-                <option [ngValue]="r.id">{{ r.version }} · {{ r.publishedAtUtc.slice(0, 10) }}</option>
+                <option [ngValue]="r.id">
+                  {{ r.version }} · {{ r.publishedAtUtc.slice(0, 10) }}
+                </option>
               }
             </select>
           </label>
         }
         <label class="check">
           <input type="checkbox" [(ngModel)]="restartAfter" />
-          <span>Restart the EAs on the new build right away (otherwise it loads on their next restart)</span>
+          <span
+            >Restart the EAs on the new build right away (otherwise it loads on their next
+            restart)</span
+          >
         </label>
       }
     </app-ea-action-dialog>
@@ -354,6 +374,8 @@ export class EaTerminalCardComponent {
   private readonly admin = inject(EAAdminService);
   private readonly ops = inject(EaOpsService);
   private readonly auth = inject(AuthService);
+  /** Gaps round 2: every terminal action needs `access.operator` (the release picker also `platform.ea.releases.manage`). */
+  protected readonly canOperate = injectEaCanOperate();
   private readonly security = inject(SecurityApiService);
 
   private readonly now = signal(Date.now());
@@ -452,6 +474,7 @@ export class EaTerminalCardComponent {
   }
 
   protected ask(action: OpsAction): void {
+    if (!this.canOperate()) return;
     if (action === 'deploy') {
       this.releaseId = null;
       this.restartAfter = true;
@@ -462,7 +485,7 @@ export class EaTerminalCardComponent {
 
   protected confirm(reason: string): void {
     const action = this.pending();
-    if (!action) return;
+    if (!action || !this.canOperate()) return;
     const t = this.dto();
     const chosen = this.releases().find((r) => r.id === this.releaseId);
     const version = chosen?.version ?? t?.latestRelease?.version;
@@ -482,7 +505,12 @@ export class EaTerminalCardComponent {
   }
 
   private loadReleases(): void {
-    if (this.releasesLoaded || !this.auth.hasPermission(Permission.PlatformEaReleasesManage)) return;
+    if (
+      this.releasesLoaded ||
+      !this.canOperate() ||
+      !this.auth.hasPermission(Permission.PlatformEaReleasesManage)
+    )
+      return;
     this.releasesLoaded = true;
     this.security
       .eaReleases()

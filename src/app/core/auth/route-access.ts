@@ -205,7 +205,9 @@ export const ROUTE_ACCESS = {
   'kill-switches': rule(P.EngineKillswitch), // A4.1: GET admin/kill-switch/global, /strategy/{id}
   // h8-harden: GET health/workers carries every worker's last error text — platform staff / House only.
   'worker-health': rule(P.PlatformInfrastructureManage),
-  'ea-instances': rule(P.AccessOperator),
+  // Round 2: every EA instance READ route takes ea.read (Operator, RiskManager; access.operator implies it). Writes keep
+  // access.operator (or a platform key) and are gated on the panels (`EaWriteAccess`).
+  'ea-instances': rule(P.EaRead, P.AccessOperator), // GET ea-instance, admin/ea/*
   terminals: rule(P.AccessOperator),
   'dead-letter': rule(P.PlatformInfrastructureManage), // A4.1: POST dead-letter/list
   'alert-triage': rule(P.AccessViewer),

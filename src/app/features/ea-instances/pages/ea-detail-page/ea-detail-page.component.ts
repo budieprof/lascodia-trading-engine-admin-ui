@@ -57,6 +57,14 @@ import { EaCommandHistoryComponent } from '../../selfheal/ea-command-history.com
 import { EaHealTimelineComponent } from '../../selfheal/ea-heal-timeline.component';
 import { EaHostLogsComponent } from '../../selfheal/ea-host-logs.component';
 import { heartbeatFreshness } from '../../selfheal/selfheal.logic';
+import {
+  EaReadOnlyFactsComponent,
+  EaReadOnlyNoteComponent,
+  injectEaCanOperate,
+  onOff,
+  withUnit,
+  type EaReadOnlyFact,
+} from '../../ea-write-access';
 
 /**
  * The instance this page shows. `id` is the numeric row id, known only for Active instances (the
@@ -106,6 +114,8 @@ type FleetRow = EAFleetItem & { id?: number | null };
     EaCommandHistoryComponent,
     EaHealTimelineComponent,
     EaHostLogsComponent,
+    EaReadOnlyFactsComponent,
+    EaReadOnlyNoteComponent,
   ],
   template: `
     <div class="page">
@@ -121,7 +131,7 @@ type FleetRow = EAFleetItem & { id?: number | null };
           >
         }
         <a routerLink="/ea-instances" class="btn btn-secondary">← All EA Instances</a>
-        @if (ea()) {
+        @if (ea() && canOperate()) {
           <!-- Coordinator-only maintenance action; lives with the other
                page-level actions rather than as a lone button at the foot
                of a 3,000px page. -->
@@ -320,7 +330,10 @@ type FleetRow = EAFleetItem & { id?: number | null };
             </span>
           </div>
           <div class="tc-actions">
-            @if (tradingPosture() === 'disabled-compliance') {
+            @if (!canOperate()) {
+              <!-- Gaps round 2: ea.read sees the posture; enabling / disabling needs access.operator. -->
+              <app-ea-read-only-note what="trading" testId="trading-control" />
+            } @else if (tradingPosture() === 'disabled-compliance') {
               <button
                 type="button"
                 class="action-btn ok"
@@ -386,68 +399,73 @@ type FleetRow = EAFleetItem & { id?: number | null };
               </span>
             </div>
             <div class="fm-actions">
-              <div
-                class="fm-toggle"
-                role="radiogroup"
-                aria-label="EA fill mode"
-                [class.is-loading]="fillModeServer() === null"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  class="fm-opt"
-                  [class.active]="(fillModeDraft() ?? fillModeServer()) === 'Market'"
-                  [attr.aria-checked]="(fillModeDraft() ?? fillModeServer()) === 'Market'"
-                  [disabled]="fillModeServer() === null || savingFillMode()"
-                  (click)="setFillMode('Market')"
+              @if (!canOperate()) {
+                <app-ea-read-only-facts [facts]="fillModeFacts()" testId="fill-mode" />
+                <app-ea-read-only-note what="the fill mode" testId="fill-mode" />
+              } @else {
+                <div
+                  class="fm-toggle"
+                  role="radiogroup"
+                  aria-label="EA fill mode"
+                  [class.is-loading]="fillModeServer() === null"
                 >
-                  Market
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  class="fm-opt"
-                  [class.active]="(fillModeDraft() ?? fillModeServer()) === 'Limit'"
-                  [attr.aria-checked]="(fillModeDraft() ?? fillModeServer()) === 'Limit'"
-                  [disabled]="fillModeServer() === null || savingFillMode()"
-                  (click)="setFillMode('Limit')"
-                >
-                  Limit
-                </button>
-              </div>
-              <div class="set-foot">
-                <div class="fm-status small">
-                  @if (savingFillMode()) {
-                    <span class="muted">Saving…</span>
-                  } @else if (fillModeSaveError()) {
-                    <span class="bad">{{ fillModeSaveError() }}</span>
-                  } @else if (fillModeSaved()) {
-                    <span class="ok">Saved · takes effect on next EA poll</span>
-                  } @else if (fillModeDirty()) {
-                    <span class="muted">Unsaved change</span>
-                  } @else {
-                    <span class="muted">Default · Market</span>
-                  }
-                </div>
-                <div class="fm-buttons">
                   <button
                     type="button"
-                    class="btn btn-secondary"
-                    (click)="resetFillMode()"
-                    [disabled]="!fillModeDirty() || savingFillMode()"
+                    role="radio"
+                    class="fm-opt"
+                    [class.active]="(fillModeDraft() ?? fillModeServer()) === 'Market'"
+                    [attr.aria-checked]="(fillModeDraft() ?? fillModeServer()) === 'Market'"
+                    [disabled]="fillModeServer() === null || savingFillMode()"
+                    (click)="setFillMode('Market')"
                   >
-                    Revert
+                    Market
                   </button>
                   <button
                     type="button"
-                    class="btn btn-primary"
-                    (click)="saveFillMode()"
-                    [disabled]="!fillModeDirty() || savingFillMode()"
+                    role="radio"
+                    class="fm-opt"
+                    [class.active]="(fillModeDraft() ?? fillModeServer()) === 'Limit'"
+                    [attr.aria-checked]="(fillModeDraft() ?? fillModeServer()) === 'Limit'"
+                    [disabled]="fillModeServer() === null || savingFillMode()"
+                    (click)="setFillMode('Limit')"
                   >
-                    {{ savingFillMode() ? 'Saving…' : 'Save' }}
+                    Limit
                   </button>
                 </div>
-              </div>
+                <div class="set-foot">
+                  <div class="fm-status small">
+                    @if (savingFillMode()) {
+                      <span class="muted">Saving…</span>
+                    } @else if (fillModeSaveError()) {
+                      <span class="bad">{{ fillModeSaveError() }}</span>
+                    } @else if (fillModeSaved()) {
+                      <span class="ok">Saved · takes effect on next EA poll</span>
+                    } @else if (fillModeDirty()) {
+                      <span class="muted">Unsaved change</span>
+                    } @else {
+                      <span class="muted">Default · Market</span>
+                    }
+                  </div>
+                  <div class="fm-buttons">
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      (click)="resetFillMode()"
+                      [disabled]="!fillModeDirty() || savingFillMode()"
+                    >
+                      Revert
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-primary"
+                      (click)="saveFillMode()"
+                      [disabled]="!fillModeDirty() || savingFillMode()"
+                    >
+                      {{ savingFillMode() ? 'Saving…' : 'Save' }}
+                    </button>
+                  </div>
+                </div>
+              }
             </div>
           </section>
 
@@ -496,101 +514,105 @@ type FleetRow = EAFleetItem & { id?: number | null };
               </span>
             </div>
             <div class="fm-actions">
-              <div
-                class="fm-toggle"
-                role="radiogroup"
-                aria-label="Spread pad enabled"
-                [class.is-loading]="spreadPadServer() === null"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  class="fm-opt"
-                  [class.active]="(spreadPadDraft() ?? spreadPadServer()) === true"
-                  [attr.aria-checked]="(spreadPadDraft() ?? spreadPadServer()) === true"
-                  [disabled]="spreadPadServer() === null || savingSpreadPad()"
-                  (click)="setSpreadPad(true)"
+              @if (!canOperate()) {
+                <app-ea-read-only-facts [facts]="spreadPadFacts()" testId="spread-pad" />
+                <app-ea-read-only-note what="the spread pad" testId="spread-pad" />
+              } @else {
+                <div
+                  class="fm-toggle"
+                  role="radiogroup"
+                  aria-label="Spread pad enabled"
+                  [class.is-loading]="spreadPadServer() === null"
                 >
-                  On
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  class="fm-opt"
-                  [class.active]="(spreadPadDraft() ?? spreadPadServer()) === false"
-                  [attr.aria-checked]="(spreadPadDraft() ?? spreadPadServer()) === false"
-                  [disabled]="spreadPadServer() === null || savingSpreadPad()"
-                  (click)="setSpreadPad(false)"
-                >
-                  Off
-                </button>
-              </div>
-              @if (spreadPadMultiplierServer() !== null) {
-                <div class="fm-multiplier">
-                  <label class="fm-mult-label">
-                    <span class="fm-mult-name">Floor multiplier</span>
-                    <input
-                      class="fm-mult-input"
-                      type="number"
-                      min="1"
-                      max="10"
-                      step="0.1"
-                      [value]="spreadPadMultiplierDraft() ?? spreadPadMultiplierServer()"
-                      [disabled]="savingSpreadPad()"
-                      (input)="setSpreadPadMultiplier($any($event.target).value)"
-                    />
-                  </label>
-                  <span class="muted small fm-mult-hint">
-                    Effective pad = floor × multiplier. Engine-wide default
-                    <strong>{{ spreadPadEngineWideMultiplier() ?? 1 }}</strong
-                    >; this account currently
-                    @if (spreadPadMultiplierIsOverridden()) {
-                      <strong>overrides</strong> the default at
-                      <strong>{{ spreadPadMultiplierServer() }}</strong
-                      >.
+                  <button
+                    type="button"
+                    role="radio"
+                    class="fm-opt"
+                    [class.active]="(spreadPadDraft() ?? spreadPadServer()) === true"
+                    [attr.aria-checked]="(spreadPadDraft() ?? spreadPadServer()) === true"
+                    [disabled]="spreadPadServer() === null || savingSpreadPad()"
+                    (click)="setSpreadPad(true)"
+                  >
+                    On
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    class="fm-opt"
+                    [class.active]="(spreadPadDraft() ?? spreadPadServer()) === false"
+                    [attr.aria-checked]="(spreadPadDraft() ?? spreadPadServer()) === false"
+                    [disabled]="spreadPadServer() === null || savingSpreadPad()"
+                    (click)="setSpreadPad(false)"
+                  >
+                    Off
+                  </button>
+                </div>
+                @if (spreadPadMultiplierServer() !== null) {
+                  <div class="fm-multiplier">
+                    <label class="fm-mult-label">
+                      <span class="fm-mult-name">Floor multiplier</span>
+                      <input
+                        class="fm-mult-input"
+                        type="number"
+                        min="1"
+                        max="10"
+                        step="0.1"
+                        [value]="spreadPadMultiplierDraft() ?? spreadPadMultiplierServer()"
+                        [disabled]="savingSpreadPad()"
+                        (input)="setSpreadPadMultiplier($any($event.target).value)"
+                      />
+                    </label>
+                    <span class="muted small fm-mult-hint">
+                      Effective pad = floor × multiplier. Engine-wide default
+                      <strong>{{ spreadPadEngineWideMultiplier() ?? 1 }}</strong>; this account
+                      currently
+                      @if (spreadPadMultiplierIsOverridden()) {
+                        <strong>overrides</strong> the default at
+                        <strong>{{ spreadPadMultiplierServer() }}</strong>.
+                      } @else {
+                        <strong>inherits</strong> the default. Saving a value here writes a
+                        per-account override.
+                      }
+                      Floor captures the calm spread (≈p50); spikes hit 2-3× on real brokers, so
+                      raise to 2.5-3.5 on live broker accounts so short stops stay clear of
+                      upper-tail spread.
+                    </span>
+                  </div>
+                }
+                <div class="set-foot">
+                  <div class="fm-status small">
+                    @if (savingSpreadPad()) {
+                      <span class="muted">Saving…</span>
+                    } @else if (spreadPadSaveError()) {
+                      <span class="bad">{{ spreadPadSaveError() }}</span>
+                    } @else if (spreadPadSaved()) {
+                      <span class="ok">Saved · takes effect on next pad evaluation</span>
+                    } @else if (spreadPadDirty()) {
+                      <span class="muted">Unsaved change</span>
                     } @else {
-                      <strong>inherits</strong> the default. Saving a value here writes a
-                      per-account override.
+                      <span class="muted">Default · Off</span>
                     }
-                    Floor captures the calm spread (≈p50); spikes hit 2-3× on real brokers, so raise
-                    to 2.5-3.5 on live broker accounts so short stops stay clear of upper-tail
-                    spread.
-                  </span>
+                  </div>
+                  <div class="fm-buttons">
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      (click)="resetSpreadPad()"
+                      [disabled]="!spreadPadDirty() || savingSpreadPad()"
+                    >
+                      Revert
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-primary"
+                      (click)="saveSpreadPad()"
+                      [disabled]="!spreadPadDirty() || savingSpreadPad()"
+                    >
+                      {{ savingSpreadPad() ? 'Saving…' : 'Save' }}
+                    </button>
+                  </div>
                 </div>
               }
-              <div class="set-foot">
-                <div class="fm-status small">
-                  @if (savingSpreadPad()) {
-                    <span class="muted">Saving…</span>
-                  } @else if (spreadPadSaveError()) {
-                    <span class="bad">{{ spreadPadSaveError() }}</span>
-                  } @else if (spreadPadSaved()) {
-                    <span class="ok">Saved · takes effect on next pad evaluation</span>
-                  } @else if (spreadPadDirty()) {
-                    <span class="muted">Unsaved change</span>
-                  } @else {
-                    <span class="muted">Default · Off</span>
-                  }
-                </div>
-                <div class="fm-buttons">
-                  <button
-                    type="button"
-                    class="btn btn-secondary"
-                    (click)="resetSpreadPad()"
-                    [disabled]="!spreadPadDirty() || savingSpreadPad()"
-                  >
-                    Revert
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-primary"
-                    (click)="saveSpreadPad()"
-                    [disabled]="!spreadPadDirty() || savingSpreadPad()"
-                  >
-                    {{ savingSpreadPad() ? 'Saving…' : 'Save' }}
-                  </button>
-                </div>
-              </div>
             </div>
           </section>
 
@@ -628,7 +650,12 @@ type FleetRow = EAFleetItem & { id?: number | null };
               </span>
             </div>
             <div class="be-actions">
-              @if (beDraft() !== null) {
+              @if (beDraft() !== null && !canOperate()) {
+                <app-ea-read-only-facts [facts]="beFacts()" testId="breakeven" />
+                <!-- What the rule actually did on this account (reporting only, 2026-11-24). -->
+                <app-ea-breakeven-effect [tradingAccountId]="ea()?.tradingAccountId ?? null" />
+                <app-ea-read-only-note what="the breakeven exit" testId="breakeven" />
+              } @else if (beDraft() !== null) {
                 <!-- Salvage section -->
                 <div class="be-section">
                   <label class="be-row">
@@ -791,77 +818,85 @@ type FleetRow = EAFleetItem & { id?: number | null };
               </span>
             </div>
             <div class="dpt-actions">
-              <div class="dpt-inputs">
-                <label class="dpt-field">
-                  <span>Target ($)</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    inputmode="decimal"
-                    [ngModel]="dptAbsDraft()"
-                    (ngModelChange)="onDptAbs($event)"
-                    [disabled]="savingDpt() || !dptLoaded()"
-                  />
-                </label>
-                <label class="dpt-field">
-                  <span>Target (% equity)</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.1"
-                    inputmode="decimal"
-                    [ngModel]="dptPctDraft()"
-                    (ngModelChange)="onDptPct($event)"
-                    [disabled]="savingDpt() || !dptLoaded()"
-                  />
-                </label>
-              </div>
-              <div class="set-foot">
-                <div class="dpt-status small">
-                  @if (savingDpt()) {
-                    <span class="muted">Saving…</span>
-                  } @else if (dptSaveError()) {
-                    <span class="bad">{{ dptSaveError() }}</span>
-                  } @else if (dptSaved()) {
-                    <span class="ok">Saved · takes effect on next EA poll</span>
-                  } @else if (dptDirty()) {
-                    <span class="muted">Unsaved change</span>
-                  } @else if (!dptLoaded()) {
-                    <span class="muted">Loading current target…</span>
-                  } @else if (dptEnabled()) {
-                    <span class="muted">Armed</span>
-                  } @else {
-                    <span class="muted">Disabled</span>
-                  }
+              @if (!canOperate()) {
+                <app-ea-read-only-facts [facts]="dptFacts()" testId="daily-profit-target" />
+                <app-ea-read-only-note
+                  what="the daily profit target"
+                  testId="daily-profit-target"
+                />
+              } @else {
+                <div class="dpt-inputs">
+                  <label class="dpt-field">
+                    <span>Target ($)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputmode="decimal"
+                      [ngModel]="dptAbsDraft()"
+                      (ngModelChange)="onDptAbs($event)"
+                      [disabled]="savingDpt() || !dptLoaded()"
+                    />
+                  </label>
+                  <label class="dpt-field">
+                    <span>Target (% equity)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.1"
+                      inputmode="decimal"
+                      [ngModel]="dptPctDraft()"
+                      (ngModelChange)="onDptPct($event)"
+                      [disabled]="savingDpt() || !dptLoaded()"
+                    />
+                  </label>
                 </div>
-                <div class="dpt-buttons">
-                  <button
-                    type="button"
-                    class="btn btn-secondary"
-                    (click)="disableDpt()"
-                    [disabled]="savingDpt() || !dptEnabled()"
-                  >
-                    Disable
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-secondary"
-                    (click)="resetDpt()"
-                    [disabled]="savingDpt() || !dptDirty()"
-                  >
-                    Revert
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-primary"
-                    (click)="saveDpt()"
-                    [disabled]="savingDpt() || !dptDirty()"
-                  >
-                    {{ savingDpt() ? 'Saving…' : 'Save' }}
-                  </button>
+                <div class="set-foot">
+                  <div class="dpt-status small">
+                    @if (savingDpt()) {
+                      <span class="muted">Saving…</span>
+                    } @else if (dptSaveError()) {
+                      <span class="bad">{{ dptSaveError() }}</span>
+                    } @else if (dptSaved()) {
+                      <span class="ok">Saved · takes effect on next EA poll</span>
+                    } @else if (dptDirty()) {
+                      <span class="muted">Unsaved change</span>
+                    } @else if (!dptLoaded()) {
+                      <span class="muted">Loading current target…</span>
+                    } @else if (dptEnabled()) {
+                      <span class="muted">Armed</span>
+                    } @else {
+                      <span class="muted">Disabled</span>
+                    }
+                  </div>
+                  <div class="dpt-buttons">
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      (click)="disableDpt()"
+                      [disabled]="savingDpt() || !dptEnabled()"
+                    >
+                      Disable
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      (click)="resetDpt()"
+                      [disabled]="savingDpt() || !dptDirty()"
+                    >
+                      Revert
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-primary"
+                      (click)="saveDpt()"
+                      [disabled]="savingDpt() || !dptDirty()"
+                    >
+                      {{ savingDpt() ? 'Saving…' : 'Save' }}
+                    </button>
+                  </div>
                 </div>
-              </div>
+              }
             </div>
           </section>
         </div>
@@ -1270,6 +1305,51 @@ export class EaDetailPageComponent {
 
   private readonly pageContext = inject(PageContextService);
   private readonly ops = inject(EaOpsService);
+  /**
+   * Gaps round 2: the page opens on `ea.read`; every control on it (refresh specs, trading on/off, fill mode,
+   * spread pad, breakeven, daily target and the panels' own) needs `access.operator`.
+   */
+  protected readonly canOperate = injectEaCanOperate();
+
+  // The settings cards' values for a viewer who may not change them (forms become values, not blanks).
+  protected readonly fillModeFacts = computed<EaReadOnlyFact[]>(() => [
+    { label: 'Fill mode', value: this.fillModeServer() ?? '—' },
+  ]);
+  protected readonly spreadPadFacts = computed<EaReadOnlyFact[]>(() => {
+    const facts: EaReadOnlyFact[] = [{ label: 'Spread pad', value: onOff(this.spreadPadServer()) }];
+    if (this.spreadPadMultiplierServer() !== null) {
+      facts.push({
+        label: this.spreadPadMultiplierIsOverridden()
+          ? 'Floor multiplier (this account)'
+          : 'Floor multiplier (engine default)',
+        value: withUnit(this.spreadPadMultiplierServer(), '×'),
+      });
+    }
+    return facts;
+  });
+  protected readonly beFacts = computed<EaReadOnlyFact[]>(() => {
+    const b = this.beServer();
+    if (!b) return [];
+    return [
+      { label: 'Salvage exit', value: onOff(b.salvageEnabled) },
+      { label: 'MAE trigger', value: withUnit(b.salvageMaeTriggerR, 'R') },
+      { label: 'Tolerance', value: withUnit(b.salvageToleranceR, 'R') },
+      { label: 'Trail to breakeven', value: onOff(b.trailToBeEnabled) },
+      { label: 'MFE trigger', value: withUnit(b.trailToBeMfeTriggerR, 'R') },
+    ];
+  });
+  protected readonly dptFacts = computed<EaReadOnlyFact[]>(() =>
+    this.dptLoaded()
+      ? [
+          { label: 'Target ($)', value: withUnit(this.dptAbsServer() || null) },
+          { label: 'Target (% equity)', value: withUnit(this.dptPctServer() || null, '%') },
+          {
+            label: 'Status',
+            value: this.dptHit() ? 'Reached today' : this.dptEnabled() ? 'Armed' : 'Off',
+          },
+        ]
+      : [{ label: 'Target', value: 'Loading current target…' }],
+  );
 
   /** In-page jump links, in page order (ids are the section headings in the template). */
   protected readonly sections = [
@@ -1606,6 +1686,7 @@ export class EaDetailPageComponent {
   protected readonly submitting = signal(false);
 
   protected askRefreshSpecs(): void {
+    if (!this.canOperate()) return;
     this.askingRefresh.set(true);
   }
 
@@ -1615,6 +1696,7 @@ export class EaDetailPageComponent {
   }
 
   protected confirmRefresh(): void {
+    if (!this.canOperate()) return;
     const ea = this.ea();
     if (!ea) return;
     this.submitting.set(true);
@@ -1664,12 +1746,14 @@ export class EaDetailPageComponent {
   protected tradingReason = '';
 
   protected askDisableTrading(): void {
+    if (!this.canOperate()) return;
     this.tradingReason = '';
     this.tradingIntent.set('disable');
     this.tradingActionOpen.set(true);
   }
 
   protected askEnableTrading(): void {
+    if (!this.canOperate()) return;
     this.tradingReason = '';
     this.tradingIntent.set('enable');
     this.tradingActionOpen.set(true);
@@ -1682,6 +1766,7 @@ export class EaDetailPageComponent {
   }
 
   protected confirmTradingAction(): void {
+    if (!this.canOperate()) return;
     const ea = this.ea();
     const intent = this.tradingIntent();
     if (!ea || !intent) return;
@@ -1790,6 +1875,7 @@ export class EaDetailPageComponent {
   }
 
   protected saveFillMode(): void {
+    if (!this.canOperate()) return;
     const ea = this.ea();
     const draft = this.fillModeDraft();
     if (!ea || !draft || draft === this.fillModeServer()) return;
@@ -1914,6 +2000,7 @@ export class EaDetailPageComponent {
   }
 
   protected saveSpreadPad(): void {
+    if (!this.canOperate()) return;
     const ea = this.ea();
     const draft = this.spreadPadDraft();
     const multDraft = this.spreadPadMultiplierDraft();
@@ -2054,6 +2141,7 @@ export class EaDetailPageComponent {
   }
 
   protected saveBe(): void {
+    if (!this.canOperate()) return;
     const ea = this.ea();
     const draft = this.beDraft();
     const server = this.beServer();
@@ -2180,12 +2268,14 @@ export class EaDetailPageComponent {
   }
 
   protected disableDpt(): void {
+    if (!this.canOperate()) return;
     this.dptAbsDraft.set(0);
     this.dptPctDraft.set(0);
     this.saveDpt();
   }
 
   protected saveDpt(): void {
+    if (!this.canOperate()) return;
     const ea = this.ea();
     if (!ea || !this.dptDirty()) return;
     const abs = this.dptAbsDraft() ?? 0;

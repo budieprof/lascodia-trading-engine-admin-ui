@@ -93,6 +93,8 @@ const OPERATOR: readonly PermissionKey[] = [
   P.EngineConfig,
   P.EngineKillswitch,
   P.EnginePaper,
+  // Gaps round 2 (engine de9288c8e): the read-only EA instance views (the controls keep their own keys).
+  P.EaRead,
   // Broker module: the organisation's own trade-feed registrations.
   P.DealingManage,
   P.RiskManage,
