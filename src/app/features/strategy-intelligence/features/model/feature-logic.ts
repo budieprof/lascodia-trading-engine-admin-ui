@@ -115,22 +115,45 @@ export function studyIdOfKey(key: string | null | undefined): number | null {
 }
 
 /**
- * The equivalents count in words. The engine writes 0 both for "none found" and for "not scanned yet", so 0 is only a
- * number when a scan is known to have run after the entry was recorded. `lastScanAtUtc` undefined = the scan state is not
- * known on this page; null = never scanned.
+ * The equivalents count in words, from the engine's own scan state (UX gaps 2026-12-23): `equivalentsState` `scanned` →
+ * the count (0 = "none found"), `notScanned` → "not scanned". An older engine without the field cannot tell 0 apart, so a
+ * 0 then says both — never guessed from the status's last scan.
  */
-export function equivalentsText(
-  n: number | null | undefined,
-  lastScanAtUtc: string | null | undefined,
-  knownAtUtc?: string | null,
-): string {
-  if (lastScanAtUtc === null) return 'not scanned';
-  if (n === null || n === undefined || !Number.isFinite(n)) return 'unknown';
-  if (n > 0) return fmtNum(n);
-  if (lastScanAtUtc === undefined) return 'none or not scanned';
-  if (knownAtUtc && new Date(knownAtUtc).getTime() > new Date(lastScanAtUtc).getTime())
-    return 'not scanned yet';
-  return 'none';
+export function equivalentsText(s: {
+  equivalents?: number | null;
+  equivalentsState?: string | null;
+  equivalentsKnown?: number | null;
+}): string {
+  if (s.equivalentsState === 'notScanned') return 'not scanned';
+  if (s.equivalentsState === 'scanned') {
+    const n = typeof s.equivalentsKnown === 'number' ? s.equivalentsKnown : s.equivalents;
+    if (typeof n !== 'number' || !Number.isFinite(n)) return 'unknown';
+    return n > 0 ? fmtNum(n) : 'none found';
+  }
+  const n = s.equivalents;
+  if (typeof n !== 'number' || !Number.isFinite(n)) return 'unknown';
+  return n > 0 ? fmtNum(n) : 'none found or not scanned';
+}
+
+/**
+ * The evaluation backlog's age in words, from the engine's own `evaluationsBacklogAgeSeconds` (measured to the status's
+ * `atUtc`, never the console clock). Null / undefined = nothing waiting (or an older engine that does not send it).
+ */
+export function backlogAgeText(seconds: number | null | undefined): string | null {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return null;
+  const s = Math.floor(seconds);
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+  const d = Math.floor(h / 24);
+  return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
+}
+
+/** True when the engine says the entry has not been scanned for equivalents (nothing is known about them). */
+export function notScanned(s: { equivalentsState?: string | null }): boolean {
+  return s.equivalentsState === 'notScanned';
 }
 
 export function timingReasonsOf(v: unknown): string[] {
@@ -372,15 +395,6 @@ export function noveltyOf(v: unknown): NoveltyView {
     equivalenceId: num(x['equivalenceId']),
   }));
   return { scanned: true, novel: v['novel'] === true, equivalents: int(v['equivalents']), items };
-}
-
-/**
- * The list's equivalents count. The summary DTO sends 0 both for "scanned, none found" and for "never scanned", so a 0
- * cannot be read as novel: it says both (the entry page reads the novelty document and can tell them apart).
- */
-export function equivalentsCountText(n: number | null | undefined): string {
-  if (typeof n !== 'number' || !Number.isFinite(n)) return 'unknown';
-  return n > 0 ? String(n) : 'none found or not scanned';
 }
 
 /** One equivalence in words: never "merged" (FR-X11: equivalence is reported, the features stay separate). */

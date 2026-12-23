@@ -57,7 +57,7 @@ const PAGE = 50;
  * predictors. Filtered by kind, timing, symbol, timeframe and text; current versions by default, every version on
  * request, or the version current AS OF an instant (NFR-X02). Every filter, the page and the as-of live in the URL
  * (read and written), so other areas deep-link a filtered view. The engine filters and counts; the console never
- * derives a total from the rows it was sent. Equivalents 0 reads "not scanned" unless a scan is known to have run.
+ * derives a total from the rows it was sent. Equivalents read the engine's scan state: "not scanned" is never shown as 0.
  */
 @Component({
   selector: 'app-feature-entries',
@@ -368,9 +368,9 @@ const PAGE = 50;
                         class="num"
                         [attr.data-testid]="'fc-ent-eq-' + e.id"
                         [attr.title]="
-                          e.equivalents > 0
-                            ? null
-                            : 'The engine sends 0 for a feature never scanned too: open the feature to see whether a scan ran.'
+                          e.equivalentsState === 'notScanned'
+                            ? 'Not scanned for equivalents yet: nothing is known about them.'
+                            : null
                         "
                       >
                         @if (e.equivalents > 0) {
@@ -533,10 +533,9 @@ export class FeatureEntriesPageComponent implements OnInit {
   trials(n: number | null): string {
     return n === null ? trialsText(null) : num(n);
   }
-  /** "not scanned" unless a scan is known to have run after the entry was recorded (the engine writes 0 for both). */
+  /** The engine's scan state decides: "not scanned" vs "none found" (UX gaps 2026-12-23). */
   eq(e: FeatureCatalogEntrySummary): string {
-    const st = this.statusStore?.status();
-    return equivalentsText(e.equivalents, st ? st.lastScanAtUtc : undefined, e.knownAtUtc);
+    return equivalentsText(e);
   }
   studyOf(e: FeatureCatalogEntrySummary): number | null {
     return studyIdOfKey(e.featureKey);

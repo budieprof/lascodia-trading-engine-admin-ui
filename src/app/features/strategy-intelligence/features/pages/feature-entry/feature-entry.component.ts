@@ -52,6 +52,7 @@ import {
   availabilityText,
   emptyEvaluation,
   equivalentsText,
+  notScanned,
   evaluationBody,
   evaluationKeyPrefix,
   evaluationIntent,
@@ -530,12 +531,16 @@ interface EvidenceRow {
               No evaluation can be queued: this feature is a diagnostic and the engine refuses to evaluate it
               as a predictor (FR-X12). Evaluate its predictor variant instead.
               @if (d.counterpartFeatureKey) {
-                <a
-                  [routerLink]="[area, 'entries']"
-                  [queryParams]="{ search: d.counterpartFeatureKey }"
-                  data-testid="fc-e-counterpart-link"
-                  ><code>{{ d.counterpartFeatureKey }}</code></a
-                >
+                @if (d.counterpartEntryId) {
+                  <a
+                    [routerLink]="[area, 'entries', d.counterpartEntryId]"
+                    data-testid="fc-e-counterpart-link"
+                    ><code>{{ d.counterpartFeatureKey }}</code></a
+                  >
+                } @else {
+                  <code data-testid="fc-e-counterpart-missing">{{ d.counterpartFeatureKey }}</code>
+                  <span class="muted">(not catalogued, or hidden from you)</span>
+                }
               }
             </p>
           }
@@ -816,8 +821,8 @@ interface EvidenceRow {
                 </tbody>
               </table>
             </div>
-          } @else if (!novelty().scanned) {
-            <p class="muted">Not scanned for equivalents yet: nothing is known about equivalents.</p>
+          } @else if (!novelty().scanned || notScanned(s)) {
+            <p class="muted" data-testid="fc-e-not-scanned">Not scanned for equivalents yet: nothing is known about equivalents.</p>
           } @else if (novelty().novel) {
             <p data-testid="fc-e-novel">Novel: no equivalent found on the populations scanned.</p>
           } @else {
@@ -868,10 +873,23 @@ interface EvidenceRow {
               @if (studyId(); as sid) {
                 <li><a [routerLink]="['/research-studio', sid]" data-testid="fc-e-study-link">Studio study #{{ sid }}</a></li>
               }
+              @if (d.researchStudyId && d.researchStudyRevisionId) {
+                <li>
+                  <a
+                    [routerLink]="['/research-studio', d.researchStudyId]"
+                    [queryParams]="{ tab: 'history', revision: d.researchStudyRevisionId }"
+                    data-testid="fc-e-revision-link"
+                    >This version's source: study #{{ d.researchStudyId }} · revision
+                    {{ d.researchStudyRevisionNumber ?? '#' + d.researchStudyRevisionId }}</a
+                  >
+                </li>
+              }
               @for (rv of revisionLinks(); track rv.key) {
                 <li>
-                  <a [routerLink]="['/research-studio', rv.studyId]" [queryParams]="{ tab: 'history' }"
-                    >Study #{{ rv.studyId }} · revision {{ rv.revisionId }} (history)</a
+                  <a
+                    [routerLink]="['/research-studio', rv.studyId]"
+                    [queryParams]="{ tab: 'history', revision: rv.revisionId }"
+                    >Evaluated on study #{{ rv.studyId }} · revision #{{ rv.revisionId }}</a
                   >
                 </li>
               }
@@ -879,19 +897,23 @@ interface EvidenceRow {
                 <li><a routerLink="/ml-models/symbolic-features">Symbolic features (the source)</a></li>
               }
               @if (d.counterpartFeatureKey) {
-                <li>
+                <li data-testid="fc-e-rail-counterpart">
                   Counterpart:
-                  <a [routerLink]="[area, 'entries']" [queryParams]="{ search: d.counterpartFeatureKey }"
-                    ><code>{{ d.counterpartFeatureKey }}</code></a
-                  >
+                  @if (d.counterpartEntryId) {
+                    <a [routerLink]="[area, 'entries', d.counterpartEntryId]"><code>{{ d.counterpartFeatureKey }}</code></a>
+                  } @else {
+                    <code>{{ d.counterpartFeatureKey }}</code> <span class="muted">— not catalogued, or hidden from you</span>
+                  }
                 </li>
               }
               @if (d.implementationFeatureKey) {
-                <li>
+                <li data-testid="fc-e-rail-implementation">
                   Implemented by:
-                  <a [routerLink]="[area, 'entries']" [queryParams]="{ search: d.implementationFeatureKey }"
-                    ><code>{{ d.implementationFeatureKey }}</code></a
-                  >
+                  @if (d.implementationEntryId) {
+                    <a [routerLink]="[area, 'entries', d.implementationEntryId]"><code>{{ d.implementationFeatureKey }}</code></a>
+                  } @else {
+                    <code>{{ d.implementationFeatureKey }}</code> <span class="muted">— not catalogued, or hidden from you</span>
+                  }
                 </li>
               }
               <li>
@@ -997,6 +1019,8 @@ export class FeatureEntryPageComponent implements OnInit {
   readonly search = computed(() => searchOf(this.state().data?.search));
   readonly novelty = computed(() => noveltyOf(this.state().data?.novelty));
   readonly studyId = computed(() => studyIdOfKey(this.state().data?.summary.featureKey));
+  /** The engine's scan state (UX gaps 2026-12-23). */
+  readonly notScanned = notScanned;
 
   /** Why the queue action is not offered (null = it is): permission, a diagnostic, or the catalogue switched off. */
   readonly queueBlocked = computed<string | null>(() => {
@@ -1025,7 +1049,6 @@ export class FeatureEntryPageComponent implements OnInit {
     const d = this.state().data;
     if (!d) return [];
     const s = d.summary;
-    const st = this.statusStore?.status();
     const sid = studyIdOfKey(s.featureKey);
     return [
       { label: 'Key', value: s.featureKey, mono: true },
@@ -1036,7 +1059,12 @@ export class FeatureEntryPageComponent implements OnInit {
         label: 'Source',
         value: d.sourceRef,
         mono: true,
-        route: sid !== null ? ['/research-studio', sid] : undefined,
+        route: d.researchStudyId ? ['/research-studio', d.researchStudyId] : sid !== null ? ['/research-studio', sid] : undefined,
+        queryParams: d.researchStudyId && d.researchStudyRevisionId ? { tab: 'history', revision: d.researchStudyRevisionId } : undefined,
+        aside:
+          d.researchStudyRevisionNumber !== null && d.researchStudyRevisionNumber !== undefined
+            ? `Studio revision ${d.researchStudyRevisionNumber}`
+            : undefined,
       },
       { label: 'Definition', value: shortSha(d.definitionDigest), mono: true, hint: d.definitionDigest },
       { label: 'Latest availability', value: availabilityText(d.latestAvailabilityMinutes) },
@@ -1047,9 +1075,7 @@ export class FeatureEntryPageComponent implements OnInit {
       },
       {
         label: 'Equivalents',
-        value: this.novelty().scanned
-          ? num(this.novelty().equivalents)
-          : equivalentsText(s.equivalents, st ? st.lastScanAtUtc : undefined, s.knownAtUtc),
+        value: s.equivalentsState ? equivalentsText(s) : this.novelty().scanned ? num(this.novelty().equivalents) : equivalentsText(s),
       },
     ];
   });

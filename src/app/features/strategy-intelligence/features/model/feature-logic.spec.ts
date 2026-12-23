@@ -9,7 +9,6 @@ import {
   emptyDeclaration,
   emptyEvaluation,
   equivalenceText,
-  equivalentsCountText,
   evaluationBody,
   evaluationIntent,
   evaluationOutcome,
@@ -29,6 +28,8 @@ import {
   brierWindowsChart,
   coverageTotalsOf,
   equivalentsText,
+  notScanned,
+  backlogAgeText,
   evaluationKeyPrefix,
   evaluationVerdictState,
   labelledFacts,
@@ -72,10 +73,25 @@ describe('SX-3 feature catalogue model', () => {
     expect(coverageOf(fcStatus({ coverage: { enumerated: 0 } }))).toBeNull();
   });
 
-  it('the list count: 0 is "none found or not scanned" (the summary cannot tell them apart)', () => {
-    expect(equivalentsCountText(2)).toBe('2');
-    expect(equivalentsCountText(0)).toBe('none found or not scanned');
-    expect(equivalentsCountText(null)).toBe('unknown');
+  it('the evaluation backlog age reads the engine\'s seconds, never the console clock', () => {
+    expect(backlogAgeText(null)).toBeNull();
+    expect(backlogAgeText(undefined)).toBeNull();
+    expect(backlogAgeText(42)).toBe('42 s');
+    expect(backlogAgeText(5400)).toBe('1 h 30 min');
+    expect(backlogAgeText(7200)).toBe('2 h');
+    expect(backlogAgeText(90_000)).toBe('1 d 1 h');
+  });
+
+  it('the equivalents count follows the engine\'s scan state: "not scanned" is never 0', () => {
+    expect(equivalentsText({ equivalents: 0, equivalentsState: 'notScanned', equivalentsKnown: null })).toBe('not scanned');
+    expect(equivalentsText({ equivalents: 0, equivalentsState: 'scanned', equivalentsKnown: 0 })).toBe('none found');
+    expect(equivalentsText({ equivalents: 2, equivalentsState: 'scanned', equivalentsKnown: 2 })).toBe('2');
+    // An older engine without the state cannot tell a 0 apart: it says both, never guesses.
+    expect(equivalentsText({ equivalents: 0 })).toBe('none found or not scanned');
+    expect(equivalentsText({ equivalents: 3 })).toBe('3');
+    expect(equivalentsText({ equivalents: null })).toBe('unknown');
+    expect(notScanned({ equivalentsState: 'notScanned' })).toBe(true);
+    expect(notScanned({ equivalentsState: 'scanned' })).toBe(false);
   });
 
   it('one idempotency key per evaluation intent: kept for the same body, new for an edited one', () => {
@@ -331,11 +347,6 @@ describe('SX-3 feature catalogue model', () => {
   });
 
   it('unknown words: equivalents, availability, trials', () => {
-    expect(equivalentsText(0, null)).toBe('not scanned');
-    expect(equivalentsText(0, undefined)).toBe('none or not scanned');
-    expect(equivalentsText(0, '2026-12-21T09:00:00Z', '2026-12-22T00:00:00Z')).toBe('not scanned yet');
-    expect(equivalentsText(0, '2026-12-21T09:00:00Z', '2026-12-20T00:00:00Z')).toBe('none');
-    expect(equivalentsText(3, '2026-12-21T09:00:00Z')).toBe('3');
     expect(availabilityText(null)).toBe('unknown');
     expect(availabilityText(0)).toBe('at the decision (0 min)');
     expect(availabilityText(-15)).toBe('15 min before the decision');

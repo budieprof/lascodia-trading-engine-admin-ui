@@ -1026,3 +1026,12 @@ h4 {
   color: var(--warning, #ff9500);
   font-size: 0.8rem;
 }
+
+/* SMX UX gaps 2026-12-23: the revision a `?revision=` deep link names. */
+.rs-rev-linked > th,
+.rs-rev-linked > td {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.rs-rev-linked > th:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
