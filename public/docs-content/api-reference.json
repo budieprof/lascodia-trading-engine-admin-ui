@@ -3,7 +3,7 @@
   "version": "1.0",
   "source": "Generated from the engine's OpenAPI document (Swashbuckle) joined with each action's authorization and rate-limit metadata by ApiReferenceDocumentTests. Do not edit by hand.",
   "basePath": "/api/v1/lascodia-trading-engine",
-  "endpointCount": 1658,
+  "endpointCount": 1660,
   "groups": [
     {
       "name": "Accepted data gaps",
@@ -128,7 +128,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea",
           "summary": "List all registered EA instances (fleet view).",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [],
           "response": "ResponseData<List<EAFleetItem>>"
@@ -215,7 +215,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/canary",
           "summary": "The EA canary probe (EA hardening program W4), read-only: settings, the canary instance, the last health check with every check's verdict, the last run of each drill (kill switch, config round trip, SetInputs reload), the drill in progress, recent runs and open canary alerts. Platform operations — the platform operator's only.",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -232,7 +232,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/candle-shadow",
           "summary": "EA hardening R7 — the candle SHADOW comparison: per market-data source, how many of the EA's closed M5…D1 bars the engine reproduced from the same source's M1, which server clock explains the H4/D1 opens, and whether the exit criteria for letting the EA stream M1 only are met (runbook candle-shadow-aggregation). Observation only.",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -261,7 +261,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/candle-source",
           "summary": "Read the candle-stream-source selection (global default + per-symbol overrides) plus the pickable fleet. Candle market data is global per `(Symbol, Timeframe, Timestamp)`; when several EA instances on different brokers own the same symbol their feeds overwrite each other into \"duplicate\" bars. Designating a single source per symbol makes the ingestion handlers ignore writes from every other instance.",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [],
           "response": "ResponseData<CandleStreamSourceDto>"
@@ -416,7 +416,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/profiles",
           "summary": "List all saved EA config profiles.",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [],
           "response": "ResponseData<List<EaConfigProfileDto>>"
@@ -472,7 +472,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/{instanceId}",
           "summary": "Full detail for one EA instance (includes the rich state envelope).",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -489,7 +489,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/{instanceId}/audit",
           "summary": "Safety-audit timeline for one EA instance (newest-first, defaults to 200 entries).",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -548,7 +548,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/{instanceId}/breakeven-exit",
           "summary": "Read the per-EA rule-based breakeven-exit configuration. Two mechanics: <i>salvage exit</i> (close at breakeven after MAE crossed + price returns near entry) and <i>trail to BE</i> (move SL to entry after MFE crossed). Both off by default. Storage is account-scoped; route key is per-instance to match the EA detail page's mental model.",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -637,7 +637,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/{instanceId}/commands",
           "summary": "The instance's commands, newest first, with derived status (Pending / Delivered / Succeeded / Failed / Expired).",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -666,7 +666,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/{instanceId}/commands/{commandId}",
           "summary": "One command — polled after sending one until its status is final.",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -725,7 +725,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/{instanceId}/fill-mode",
           "summary": "Read the per-EA fill-mode toggle. Controls whether the engine emits the signal's structural entry price on the wire (Limit) or zeroes it so the EA fires at market (Market — default). Hot-reloads through EngineConfigCache; takes effect on the next signal poll without a redeploy.",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -796,7 +796,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/{instanceId}/heal-events",
           "summary": "The auto-heal ladder's steps for this instance, newest first.",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -825,7 +825,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/{instanceId}/health",
           "summary": "The health verdict (Healthy / Degraded / Down / Stopped) with plain-language problems and their one-click fixes.",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -896,7 +896,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/{instanceId}/logs",
           "summary": "Phase-9: live log tail for one EA instance (newest-first, defaults to 200 entries).",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -949,7 +949,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/{instanceId}/pending-signal-reval",
           "summary": "Read the per-EA pending-signal-reval configuration. When enabled, LLM recommendations whose entry is far from market at signal-generation time (measured in ATR units) are parked in PendingReval status until price reaches the recommended entry — at which point a re-validation LLM call decides whether to promote the signal or kill it. Off by default. Storage is account-scoped; route key is per-instance to match the EA detail page's mental model. Schema-first deferral shipped ahead of the gate + worker that read/mutate it — operators can configure thresholds in advance without yet activating the gate.",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -1128,7 +1128,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/{instanceId}/spread-pad",
           "summary": "Read the per-EA spread-pad toggle. Combined with the engine-wide `SpreadReactive:Pad:Enabled` master under AND semantics: either off skips the pad for this account. Defaults to disabled when no row exists — operator must opt each account in. Hot-reloads through EngineConfigCache.",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -1163,7 +1163,7 @@
           "path": "/api/v1/lascodia-trading-engine/admin/ea/{instanceId}/terminal",
           "summary": "The instance's terminal: host, install, desired state, auto-heal, C4 runtime, its beacon, how it was linked.",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "api",
           "parameters": [
             {
@@ -7819,7 +7819,7 @@
           "path": "/api/v1/lascodia-trading-engine/ea/instances",
           "summary": "Get all active EA instances",
           "access": "permission",
-          "permission": "access.operator",
+          "permission": "ea.read",
           "rateLimit": "ea",
           "parameters": []
         },
@@ -16876,6 +16876,41 @@
           "response": "ResponseData<long>"
         },
         {
+          "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/portfolio-backtest/list",
+          "summary": "Portfolio backtests a page at a time (newest first), with a status filter and a text search (name, queued by, cost model, error, #id).",
+          "access": "permission",
+          "permission": "strategies.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "search",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "status",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "currentPage",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            },
+            {
+              "name": "itemCountPerPage",
+              "in": "query",
+              "required": false,
+              "type": "int"
+            }
+          ],
+          "response": "ResponseData<PagedData<PortfolioBacktestRunSummaryDto>>"
+        },
+        {
           "method": "DELETE",
           "path": "/api/v1/lascodia-trading-engine/portfolio-backtest/{id}",
           "summary": "Remove a finished portfolio backtest from the list.",
@@ -21612,6 +21647,12 @@
               "type": "string"
             },
             {
+              "name": "ProgrammeId",
+              "in": "query",
+              "required": false,
+              "type": "long?"
+            },
+            {
               "name": "CurrentPage",
               "in": "query",
               "required": false,
@@ -22481,6 +22522,12 @@
               "in": "query",
               "required": false,
               "type": "int"
+            },
+            {
+              "name": "search",
+              "in": "query",
+              "required": false,
+              "type": "string"
             }
           ],
           "response": "ResponseData<ResearchPagedData<ResearchProgrammeDto, ResearchProgrammeTotalsDto>>"
@@ -23726,6 +23773,35 @@
         },
         {
           "method": "GET",
+          "path": "/api/v1/lascodia-trading-engine/research-studio/studies/{id}/runs/compare",
+          "summary": "Two completed runs of the study compared on the rows both scored (gaps round 2): candidates aligned by trial key, the per-row loss differenced B − A with the run significance report's seeded block bootstrap, Holm-adjusted; refused (with the differences named) when the runs read different data.",
+          "access": "permission",
+          "permission": "studio.read",
+          "rateLimit": "api",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "type": "long"
+            },
+            {
+              "name": "a",
+              "in": "query",
+              "required": false,
+              "type": "long"
+            },
+            {
+              "name": "b",
+              "in": "query",
+              "required": false,
+              "type": "long"
+            }
+          ],
+          "response": "ResponseData<RunComparisonDto>"
+        },
+        {
+          "method": "GET",
           "path": "/api/v1/lascodia-trading-engine/research-studio/studies/{id}/trials",
           "summary": "The study's trial ledger: every candidate ever run, across revisions and runs.",
           "access": "permission",
@@ -24201,6 +24277,24 @@
               "in": "query",
               "required": false,
               "type": "int"
+            },
+            {
+              "name": "sortBy",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "sortDirection",
+              "in": "query",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "name": "sortTimeframe",
+              "in": "query",
+              "required": false,
+              "type": "string"
             }
           ],
           "response": "ResponseData<StudyDataSourcesDto>"
