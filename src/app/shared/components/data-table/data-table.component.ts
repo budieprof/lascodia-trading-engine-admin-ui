@@ -55,6 +55,7 @@ type SortDir = 'asc' | 'desc';
       @if (searchable() || columnChooser()) {
         <div class="table-toolbar">
           @if (searchable()) {
+          <div class="search-wrap">
           <label class="search-box">
             <span class="search-icon" aria-hidden="true">⌕</span>
             <span class="sr-only">Search within table</span>
@@ -62,12 +63,17 @@ type SortDir = 'asc' | 'desc';
               type="search"
               [ngModel]="searchTerm()"
               (ngModelChange)="onSearchChange($event)"
-              placeholder="Search…"
+              [attr.placeholder]="searchPlaceholder()"
               class="search-input"
               aria-label="Search within table"
+              [attr.aria-describedby]="searchHint() ? searchHintId : null"
               autocomplete="off"
             />
           </label>
+          @if (searchHint(); as hint) {
+            <span class="search-hint" [id]="searchHintId">{{ hint }}</span>
+          }
+          </div>
           } @else {
             <span></span>
           }
@@ -179,6 +185,7 @@ type SortDir = 'asc' | 'desc';
           (gridSizeChanged)="fitToContent()"
           [tooltipShowDelay]="400"
           [getRowId]="getRowIdFn()"
+          [getRowClass]="getRowClassFn()"
           (sortChanged)="onSortChanged($event)"
           (rowClicked)="onRowClicked($event)"
           (rowSelected)="onRowSelected($event)"
@@ -251,10 +258,9 @@ type SortDir = 'asc' | 'desc';
               (ngModelChange)="onPageSizeChange($event)"
               aria-label="Rows per page"
             >
-              <option [value]="10">10</option>
-              <option [value]="25">25</option>
-              <option [value]="50">50</option>
-              <option [value]="100">100</option>
+              @for (n of pageSizes(); track n) {
+                <option [value]="n">{{ n }}</option>
+              }
             </select>
           </label>
         </nav>
@@ -309,6 +315,24 @@ type SortDir = 'asc' | 'desc';
         color: var(--text-tertiary);
       }
 
+      .search-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 10px;
+        min-width: 0;
+      }
+      .search-hint {
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      :host ::ng-deep .ag-theme-alpine .rk-row-active {
+        background: color-mix(in srgb, var(--accent) 9%, transparent);
+        box-shadow: inset 3px 0 0 var(--accent);
+      }
+      :host ::ng-deep .ag-theme-alpine .rk-row-muted {
+        color: var(--text-secondary);
+      }
       .toolbar-actions {
         display: flex;
         gap: var(--space-2);
@@ -637,6 +661,23 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
    * refresh keeps selection and focus on the same record). Null = ag-grid's own ids.
    */
   rowId = input<((row: T) => string) | null>(null);
+  /**
+   * Research kit v4: class(es) for a row from its record (`rk-row-active` for the record open in a drawer,
+   * `rk-row-muted` for an archived one). Null = none. The kit styles `rk-row-active` / `rk-row-muted`.
+   */
+  rowClass = input<((row: T) => string | string[] | undefined) | null>(null);
+  readonly getRowClassFn = computed(() => {
+    const f = this.rowClass();
+    return f ? (p: { data?: T }) => (p.data ? f(p.data) : undefined) : undefined;
+  });
+  /** Research kit v4: the page sizes offered (up to 200 — the engine's paged-list ceiling). */
+  pageSizes = input<readonly number[]>([10, 25, 50, 100, 200]);
+  /** Research kit v4: the search box's placeholder — say what it searches ("Name, symbol or id"). */
+  searchPlaceholder = input('Search…');
+  /** Research kit v4: one line beside the search box about what the search matches (read with the box). */
+  searchHint = input<string | null>(null);
+  readonly searchHintId = `dt-search-hint-${DataTableComponent.nextHintId++}`;
+  static nextHintId = 0;
   readonly getRowIdFn = computed(() => {
     const f = this.rowId();
     return f ? (p: { data: T }) => f(p.data) : undefined;

@@ -6,6 +6,7 @@
  * Nothing here invents a value: an unknown stays unknown, a unit the engine did not send falls back to price units and
  * says so.
  */
+import { rkStatusOf } from '@shared/components/research-kit/rk-state-alias';
 import {
   num,
   verdictState,
@@ -429,9 +430,8 @@ export function msText(ms: number | null | undefined): string {
  * (dashed ⊘, no Retry); idle / ready render nothing.
  */
 export function eiStatus(p: { status: string } | null | undefined): RkStatus | null {
-  if (!p || p.status === 'idle' || p.status === 'ready') return null;
-  if (p.status === 'notFound') return 'hidden';
-  return p.status as RkStatus;
+  // Kit v4: the shared alias (same rule, one copy).
+  return rkStatusOf(p);
 }
 
 /**

@@ -1,7 +1,8 @@
 # Research UI kit — the design language of Studio, RI, PI and SMX
 
 Status: **v3** — the owner approved the direction on 22 Dec 2026; the area agents migrate their pages with §13.
-v3 (23 Dec) adds what the six area agents asked for (§14). Every v3 change is additive: existing bindings keep working. Every later agent that touches
+v3 (23 Dec) adds what the six area agents asked for (§14), v4 what the follow-up agents asked for (§15). Every change
+is additive: existing bindings keep working. Every later agent that touches
 a page under `features/research-studio` (Studio, `intelligence/` = RI), `features/portfolio-intelligence` (PI) or
 `features/strategy-intelligence/{discovery,dossier,execution,features,investigations}` (SMX) follows this document.
 The owner's bar: _every page comprehensive, dense, intuitive and very beautiful_.
@@ -293,6 +294,8 @@ launcher. A page migration (§13) now restructures; it does not restyle.
    an answered refusal `refused`; no Retry where nothing can change (v3).
 9a. **Links:** pass `queryParams` wherever the target needs the page's `?asOf` / filter / `?version=` (v3, §14);
    records in grids use `RkLinkCellComponent`, rows get `[rowId]`.
+9c. **Pickers and states (v4):** an id box with a list behind it is `rk-combobox` (the page's list read as its
+   `source`); a panel state's not-found goes through `rkWithHidden` / `rkStatusOf` — no area-local alias.
 9b. **Controls:** use the kit's `rk-tab-list`, `rk-segmented`, `rk-switch`, `rk-pager`, `rk-notice`,
    `rk-stacked-bar` — never a page-local copy.
 9. **Rail:** only on a detail record with related links — Related records, What this means (≤ 3), Provenance.
@@ -347,3 +350,36 @@ is borderless and transparent).
 
 **Not in the kit (engine-gated or area-owned):** run-state rows (RI deployment halt, PI pause banner) — compose them from
 `rk-notice` + `rk-chip` + `rk-confirm-action` once the engine sends the state.
+
+## 15. Kit v4 (23 Dec 2026) — follow-up requests and policies
+
+**`rk-combobox`** (lifted from SMX's `app-smx-id-picker`, same inputs and behaviour): a searchable picker over a list the
+PAGE reads (`source: RkComboSource` — `load(query)` returns `{status:'ready', options}` or `{status:'forbidden'|'error',
+message}`; `serverSearch` sends the typed text, debounced; `permission` + `why` name the key). It is a form control
+(`ngModel` / reactive forms) whose value is the id AS TEXT (`''` = none); typing an id sets it directly (`parseValue`,
+default a positive whole id), so a page's draft, validation and request body do not change. Read lazily (first focus,
+ArrowDown, a search); a refusal or failure is said in the note (with Retry), never as an empty list; `permitted: false`
+names the permission; `reloadKey` marks the list stale (e.g. the strategy a backtest list is read for). Escape closes only
+the list. Test ids: the box carries the page's `testId`, options `<testId>-option-<id>`, the note `<testId>-note`.
+A feature picker (SMX's) becomes a thin wrapper that builds its `source` from its own list read.
+
+**`rk-timeline`** entries take `actions[]` (buttons — `(action)` reports `{item, action}`; never a write on one click)
+and `selected` (the entry shown in a drawer beside the timeline: `aria-current="true"`, an accent rule).
+
+**`app-data-table`**: `[rowClass]` (class(es) from the record; the kit styles `rk-row-active` and `rk-row-muted`),
+`[pageSizes]` (default now 10 / 25 / 50 / 100 / 200 — 200 is the engine's paged-list ceiling), `[searchPlaceholder]`
+(say what it searches: "Symbol or id") and `[searchHint]` (one line read with the box).
+
+**Policies (adopted from the integration and the areas):**
+- **Links in text are underlined**: a quiet underline (40 % of the link colour, 2 px offset) that firms up on hover —
+  in cells, facts, timelines, notes and lists (WCAG 1.4.1; axe `link-in-text-block`: the accent alone is 2.8:1 against
+  body text). Not underlined: chips, KPI tiles, tabs, the related-records trail and buttons styled as links — each is
+  told apart by its own shape.
+- **Every scroller contains its descendants**: a scrolling wrapper (`.rk-table-wrap`, `.tbl-wrap`, a drawer body, the
+  mini-chart table) is `position: relative`, so an absolutely positioned descendant (a chip's visually hidden tone word)
+  cannot escape the clip and widen the page (81–531 px of sideways scroll at 720 px on 14 pages before).
+- **Chip glyph gap**: one fixed 5 px column gap between glyph, key and word, none between wrapped lines; the glyph has
+  its own 8 px box and never leaves its word.
+- **One state alias**: `rkStatusOf(panel)` (not-found → `hidden`, idle/ready → nothing), `rkWithHidden(state, what)` and
+  `rkHiddenMessage(what)` ("This … is hidden from you or does not exist."). The SMX, dossier, investigations and PI
+  helpers now delegate to them; new code calls the kit directly.

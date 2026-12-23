@@ -47,6 +47,24 @@ describe('DataTableComponent', () => {
     return { fixture, root, grid, fetchData };
   }
 
+  it('research kit v4: row classes, page sizes up to 200 and a custom search hint', async () => {
+    const { fixture, root } = await render();
+    const select = root.querySelector('select[aria-label="Rows per page"]') as HTMLSelectElement;
+    expect(Array.from(select.options, (o) => o.value)).toEqual(['10', '25', '50', '100', '200']);
+    fixture.componentRef.setInput('rowClass', (r: typeof row) => (r.lots > 1 ? 'rk-row-active' : undefined));
+    fixture.componentRef.setInput('searchPlaceholder', 'Symbol or id');
+    fixture.componentRef.setInput('searchHint', 'Matches the symbol and the id.');
+    fixture.detectChanges();
+    const fn = fixture.componentInstance.getRowClassFn()!;
+    expect(fn({ data: row })).toBe('rk-row-active');
+    expect(fn({ data: { ...row, lots: 1 } })).toBeUndefined();
+    const search = root.querySelector('input[type="search"]') as HTMLInputElement;
+    expect(search.getAttribute('placeholder')).toBe('Symbol or id');
+    const hint = root.querySelector('.search-hint')!;
+    expect(hint.textContent).toContain('Matches the symbol');
+    expect(search.getAttribute('aria-describedby')).toBe(hint.id);
+  });
+
   it('renders the supplied column headers', async () => {
     const { root } = await render();
     const headers = root.querySelectorAll('.ag-header-cell-text');

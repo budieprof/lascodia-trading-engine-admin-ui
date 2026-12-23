@@ -3,6 +3,7 @@
  * only reads the stored documents defensively and words them. SMX PROPOSES, the lifecycle applies: nothing here — and no
  * route the engine serves — pauses, resumes, retires or reactivates a strategy. A rehabilitation is a NEW paused draft.
  */
+import { rkHiddenMessage, rkWithHidden } from '@shared/components/research-kit/rk-state-alias';
 import {
   PREMISE_CHANGES,
   type ProposeRehabilitationRequest,
@@ -464,7 +465,7 @@ export const HIDDEN_OR_MISSING = 'Hidden from you or does not exist.';
 
 /** A not-found panel's message, worded for withheld records (`-14` is never "another organisation" only). */
 export function hiddenMessage(what: string): string {
-  return `This ${what} is hidden from you or does not exist.`;
+  return rkHiddenMessage(what); // kit v4: the shared wording
 }
 
 /** The rehabilitation list filters: every id is a positive whole number or empty. */
@@ -484,7 +485,7 @@ export function rehabilitationFilterProblem(f: {
 
 /** A detail panel state: `-14` / 404 (notFound) reads "hidden from you or does not exist" (withheld whole, CG-X6). */
 export function withHidden<T>(s: PanelState<T>, what: string): PanelState<T> {
-  return s.status === 'notFound' ? { ...s, message: hiddenMessage(what) } : s;
+  return rkWithHidden(s, what); // kit v4: the shared alias
 }
 
 // ── research kit v2 presentation (docs/design/research-ui-kit.md): states, words, units, links ──

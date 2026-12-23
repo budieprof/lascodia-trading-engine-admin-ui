@@ -6,6 +6,7 @@
  * available in this engine" state that re-probes and becomes the real view on its own once the route serves; the second
  * is the Studio's not-found state. Pure: specs drive it.
  */
+import { RK_HIDDEN_OR_MISSING, rkWithHidden } from '@shared/components/research-kit/rk-state-alias';
 import { HttpErrorResponse } from '@angular/common/http';
 
 import {
@@ -56,11 +57,11 @@ export function asPanel<T>(s: PiState<T>): PanelState<T> {
  * (`-14`, exactly like a missing id), and a link to hidden research reads null. Both are worded the same — the console can never
  * tell "hidden" from "missing", and never shows a broken link.
  */
-export const HIDDEN_OR_MISSING = 'hidden from you or does not exist';
+export const HIDDEN_OR_MISSING = RK_HIDDEN_OR_MISSING; // kit v4: the shared wording
 
 /** A state whose not-found (`-14` / plain-envelope 404) is worded as hidden-or-missing. */
 export function hiddenOrMissing<T>(s: PiState<T>, what: string): PiState<T> {
-  return s.status === 'notFound' ? { ...s, message: `This ${what} is ${HIDDEN_OR_MISSING}.` } : s;
+  return rkWithHidden(s, what); // kit v4: the shared alias
 }
 
 /** A link's state beside its id (engine 5381633de, `ResearchLinkStates`): withheld = exists but rests on research hidden from you. */

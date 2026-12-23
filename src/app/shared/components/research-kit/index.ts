@@ -8,7 +8,13 @@ export { RkFactGridComponent, type RkFact } from './rk-fact-grid.component';
 export { RkChipComponent } from './rk-chip.component';
 export { RkSectionComponent } from './rk-section.component';
 export { RkSplitViewComponent } from './rk-split-view.component';
-export { RkTimelineComponent, type RkTimelineItem, type RkTimelineLink } from './rk-timeline.component';
+export {
+  RkTimelineComponent,
+  type RkTimelineAction,
+  type RkTimelineActionEvent,
+  type RkTimelineItem,
+  type RkTimelineLink,
+} from './rk-timeline.component';
 export { RkMiniChartComponent, type RkChartTable } from './rk-mini-chart.component';
 export { RkStateComponent, type RkStatus } from './rk-state.component';
 export { RkSkeletonComponent } from './rk-skeleton.component';
@@ -33,3 +39,12 @@ export * from './rk-format';
 export * from './rk-chart';
 export * from './rk-table';
 export { RkTabNavComponent, type RkTab } from './rk-tab-nav.component';
+export {
+  RkComboboxComponent,
+  rkComboFilter,
+  rkPositiveId,
+  type RkComboOption,
+  type RkComboResult,
+  type RkComboSource,
+} from './rk-combobox.component';
+export * from './rk-state-alias';
