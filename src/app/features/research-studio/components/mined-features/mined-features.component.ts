@@ -96,9 +96,9 @@ import { StudioUtcPipe } from '../studio-pipes';
           <p class="small warn" role="note">Copy into this study: {{ b }}</p>
         }
         <p class="hint">
-          Copying into this study inserts the feature's metadata (and a frozen native feature when it
-          cannot be translated) into the SAVED document, keeping its layout, and appends the plot to
-          the feature program.
+          Copying into this study inserts the feature's metadata (and a frozen native feature when
+          it cannot be translated) into the SAVED document, keeping its layout, and appends the plot
+          to the feature program.
         </p>
         <div class="tbl-wrap" tabindex="0" role="region" aria-label="Mined features table">
           <table class="tbl">
@@ -161,14 +161,16 @@ import { StudioUtcPipe } from '../studio-pipes';
                           label="Copy into this study…"
                           [title]="'Copy mined feature #' + m.id + ' into this study'"
                           [summary]="
-                            'Insert ' + m.name + ' into this study’s SAVED draft on the server and reload the editor from it.'
+                            'Insert ' +
+                            m.name +
+                            ' into this study’s SAVED draft on the server and reload the editor from it.'
                           "
                           [changes]="[
-                            'The saved draft gets the feature’s metadata (or a frozen native feature) and the plot appended to the feature program, as a new draft version.'
+                            'The saved draft gets the feature’s metadata (or a frozen native feature) and the plot appended to the feature program, as a new draft version.',
                           ]"
                           [unchanged]="[
                             'Frozen revisions and runs are not changed.',
-                            'The mined feature itself is not changed.'
+                            'The mined feature itself is not changed.',
                           ]"
                           undo="Undo by removing the feature from the draft (Undo in the editor does not reach the server save)."
                           confirmLabel="Copy into the saved draft"
@@ -184,9 +186,13 @@ import { StudioUtcPipe } from '../studio-pipes';
                             label="Copy as a new study…"
                             [title]="'Copy mined feature #' + m.id + ' as a new study'"
                             [summary]="
-                              'Create a new private study, “Mined feature ' + m.name + '”, holding this feature, and open it.'
+                              'Create a new private study, “Mined feature ' +
+                              m.name +
+                              '”, holding this feature, and open it.'
                             "
-                            [changes]="['A new study is created in your organisation, private to you.']"
+                            [changes]="[
+                              'A new study is created in your organisation, private to you.',
+                            ]"
                             [unchanged]="['This study and its draft are not changed.']"
                             undo="Archive the new study from its History tab if you do not want it."
                             confirmLabel="Create the study"
@@ -344,7 +350,8 @@ export class MinedFeaturesComponent {
             return;
           }
           void this.router.navigate(['/research-studio', r.data.studyId], {
-            queryParams: { tab: 'featureStudio' },
+            // The new study's copied feature is checked first (Target is no longer Feature studio's default).
+            queryParams: { tab: 'featureStudio', section: 'diagnostics' },
           });
         },
         error: (e: unknown) => {

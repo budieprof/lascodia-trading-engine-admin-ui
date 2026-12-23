@@ -797,6 +797,19 @@ async function openStudy(page: Page, tab?: string): Promise<void> {
   });
 }
 
+/**
+ * Build › Target (owner decision 2026-12-23): the target is edited on its own tab — stage the horizon there and apply it
+ * to the draft (one undoable edit of the shared document), exactly what the Study tab's form did on change.
+ */
+async function applyHorizonOnTargetTab(page: Page, value: string, from?: string): Promise<void> {
+  await page.getByRole('tab', { name: 'Target', exact: true }).click();
+  const te = page.getByTestId('rs-target-editor');
+  const horizon = te.getByLabel('Horizon (bars)', { exact: true });
+  if (from !== undefined) await expect(horizon).toHaveValue(from);
+  await horizon.fill(value);
+  await te.getByTestId('rs-te-apply').click();
+}
+
 test.beforeEach(async ({ page, baseURL }) => {
   const local = new URL(baseURL!);
   if (!['localhost', '127.0.0.1'].includes(local.hostname)) throw new Error('Local UI required');
@@ -809,12 +822,11 @@ test('visual editor writes the shared document: comments and unknown nodes survi
 }) => {
   await mockStudio(page);
   await openStudy(page, 'study');
-  await page.getByRole('radio', { name: 'Visual' }).click();
-  const horizon = page.getByLabel('Horizon (bars)', { exact: true });
-  await expect(horizon).toHaveValue('24');
-  await horizon.fill('48');
-  await horizon.press('Tab');
+  // Build › Target (2026-12-23): the target is edited on its own tab, over the same document.
+  await applyHorizonOnTargetTab(page, '48', '24');
   await expect(page.getByText('Unsaved changes')).toBeVisible();
+  await page.getByRole('tab', { name: 'Study', exact: true }).click();
+  await page.getByRole('radio', { name: 'Visual' }).click();
   // The unknown node is listed as source-only, verbatim.
   await expect(page.getByText('"experimentalCalendar": { "session": "london" }')).toBeVisible();
   // Source view: the edit is there, every other byte is not touched.
@@ -824,13 +836,19 @@ test('visual editor writes the shared document: comments and unknown nodes survi
   await expect(doc).toHaveValue(/\/\/ hand-written: this comment must survive visual edits/);
   await expect(doc).toHaveValue(/"profitAtr": 2\.00/);
   await expect(doc).toHaveValue(/"experimentalCalendar": \{ "session": "london" \}/);
-  // Back to visual: the plan reads the edited value.
+  // Back to visual: the Study tab's target summary reads the edited value (written, not inherited).
   await page.getByRole('radio', { name: 'Visual' }).click();
-  await expect(page.getByLabel('Horizon (bars)', { exact: true })).toHaveValue('48');
-  // Undo (button) returns to the saved draft.
+  const summary = page.getByTestId('rs-ve-target-horizonBars');
+  await expect(summary).toContainText('48');
+  await expect(summary).toContainText('explicit');
+  // Undo (button) returns to the saved draft — in the summary and on the Target tab.
   await page.getByRole('button', { name: /^Undo/ }).click();
-  await expect(page.getByLabel('Horizon (bars)', { exact: true })).toHaveValue('24');
+  await expect(summary).toContainText('24');
   await expect(page.getByText('Draft v3 saved')).toBeVisible();
+  await page.getByRole('tab', { name: 'Target', exact: true }).click();
+  await expect(
+    page.getByTestId('rs-target-editor').getByLabel('Horizon (bars)', { exact: true }),
+  ).toHaveValue('24');
 });
 
 test('a stale save shows both versions and the chosen one is saved against the version just compared', async ({
@@ -1320,7 +1338,13 @@ test('W4 target editor: catalogue, engine preview, target-only save against the 
       return undefined;
     },
   });
-  await openStudy(page, 'featureStudio');
+  // Build › Target (2026-12-23): the target editor is its own tab; the old Feature studio link still lands there.
+  await page.goto('/research-studio/7?tab=featureStudio&section=target');
+  await expect(page.getByRole('tab', { name: 'Target', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+    { timeout: 20_000 },
+  );
   const te = page.getByTestId('rs-target-editor');
   await expect(te).toBeVisible({ timeout: 20_000 });
   await te.getByTestId('rs-te-horizon').fill('48');
@@ -2911,11 +2935,7 @@ test('while a run executes the previous result stays as the baseline; a draft ch
   await expect(cmp).toBeVisible({ timeout: 20_000 });
   await expect(cmp).toContainText('The baseline stays here while the new run executes');
   // Edit the draft: the running revision (horizon 12 in revision 902) differs from the draft (24 → 36).
-  await page.getByRole('tab', { name: 'Study', exact: true }).click();
-  await page.getByRole('radio', { name: 'Visual' }).click();
-  const horizon = page.getByLabel('Horizon (bars)', { exact: true });
-  await horizon.fill('36');
-  await horizon.blur();
+  await applyHorizonOnTargetTab(page, '36', '24');
   const banner = page.getByRole('status', { name: 'Draft changed while a run executes' });
   await expect(banner).toBeVisible();
   await expect(banner).toContainText('target');
@@ -3074,11 +3094,7 @@ test.describe('review fixes (editor shell)', () => {
       .toBe(true);
 
     // An edit now lands on the fork, never on the source study.
-    await page.getByRole('tab', { name: 'Study', exact: true }).click();
-    await page.getByRole('radio', { name: 'Visual' }).click();
-    const horizon = page.getByLabel('Horizon (bars)', { exact: true });
-    await horizon.fill('48');
-    await horizon.blur();
+    await applyHorizonOnTargetTab(page, '48');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(() => state.drafts).toEqual([`/studies/${FORK_ID}/draft`]);
   });
@@ -3089,10 +3105,7 @@ test.describe('review fixes (editor shell)', () => {
     const state = { name: '', forkBodies: [] as unknown[], drafts: [] as string[] };
     await mockStudio(page, { extra: forkEngine(state) });
     await openStudy(page, 'study');
-    await page.getByRole('radio', { name: 'Visual' }).click();
-    const horizon = page.getByLabel('Horizon (bars)', { exact: true });
-    await horizon.fill('36');
-    await horizon.blur();
+    await applyHorizonOnTargetTab(page, '36', '24');
     await expect(page.getByText('Unsaved changes')).toBeVisible();
     await page.getByRole('tab', { name: 'History', exact: true }).click();
 
@@ -3233,7 +3246,7 @@ test.describe('review fixes (editor shell)', () => {
     const box = await tablist.boundingBox();
     expect(box!.y + box!.height).toBeLessThan(450);
     const names = await tablist.getByRole('tab').allInnerTexts();
-    expect(names).toHaveLength(14);
+    expect(names).toHaveLength(15);
     for (const name of names) {
       await tablist.getByRole('tab', { name: name.trim(), exact: true }).click();
       if (name.trim() === 'Notebooks') {
@@ -3252,7 +3265,7 @@ test.describe('review fixes (editor shell)', () => {
     }
   });
 
-  test('every tab is reachable from the keyboard: Alt+G lists all 14, and the help names them', async ({
+  test('every tab is reachable from the keyboard: Alt+G lists all 15, and the help names them', async ({
     page,
   }) => {
     await mockStudio(page);
@@ -3261,7 +3274,7 @@ test.describe('review fixes (editor shell)', () => {
     await page.keyboard.press('Alt+g');
     const menu = page.getByRole('menu', { name: 'Go to tab' });
     await expect(menu).toBeVisible();
-    await expect(menu.getByRole('menuitemradio')).toHaveCount(14);
+    await expect(menu.getByRole('menuitemradio')).toHaveCount(15);
     await page.keyboard.press('1');
     await page.keyboard.press('2');
     await expect(menu.getByRole('menuitemradio', { name: /Deploy/ })).toBeFocused();
@@ -3274,8 +3287,21 @@ test.describe('review fixes (editor shell)', () => {
     await expect(page.getByRole('tab', { name: 'Deploy' })).toBeFocused();
     await page.keyboard.press('?');
     const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
-    await expect(help.getByTestId('rs-keys-tabs').getByRole('row')).toHaveCount(15);
+    await expect(help.getByTestId('rs-keys-tabs').getByRole('row')).toHaveCount(16);
     await expect(help).toContainText('14. Notebooks');
+    // Build › Target was appended LAST, so 1–14 keep their tabs; Alt+G then 1, 5 opens it.
+    await expect(help).toContainText('15. Target');
+    await expect(help).toContainText('Go to any of the 15 tabs');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Alt+g');
+    await page.keyboard.press('1');
+    await page.keyboard.press('5');
+    await expect(menu.getByRole('menuitemradio', { name: /Target/ })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('tab', { name: 'Target', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 });
 
@@ -4339,7 +4365,7 @@ test.describe('review fixes (axe at 200% zoom)', () => {
     await openStudy(page);
     const tablist = page.getByRole('tablist', { name: 'Study workspace' });
     const names = (await tablist.getByRole('tab').allInnerTexts()).map((n) => n.trim());
-    expect(names).toHaveLength(14);
+    expect(names).toHaveLength(15);
     for (const name of names) {
       await tablist.getByRole('tab', { name, exact: true }).click();
       await page.waitForTimeout(200);
@@ -4947,12 +4973,8 @@ test.describe('the 10/10 Studio journey (roadmap S1–S4)', () => {
     await expect(readings.getByTestId('rs-pi-missing-synthetic:demo')).toContainText('2 Mar 2026');
     await expect(readings.getByTestId('rs-pi-context')).toContainText('dxy');
 
-    // 3 — change the target (horizon ×2), save, and read what the change affects
-    await page.getByRole('tab', { name: 'Study', exact: true }).click();
-    await page.getByRole('radio', { name: 'Visual' }).click();
-    const horizon = page.getByLabel('Horizon (bars)', { exact: true });
-    await horizon.fill('48');
-    await horizon.press('Tab');
+    // 3 — change the target (horizon ×2) on Build › Target, save, and read what the change affects
+    await applyHorizonOnTargetTab(page, '48', '24');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect
       .poll(() => engine.calls.some((c) => c.path === '/studies/7/draft' && c.method === 'PUT'))
@@ -5469,6 +5491,49 @@ test.describe('study-editor follow-ups (2026-12-23)', () => {
     await expect(page.getByTestId('rs-candidate-digest-model')).toHaveText('b'.repeat(64));
     await expect(page.getByTestId('rs-candidate-bounds')).toContainText('momentum');
     expect(engine.calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  test('History: a ?revision= deep link opens the Table view with that revision chosen in the action row', async ({
+    page,
+  }) => {
+    await mockStudio(page);
+    await page.goto('/research-studio/7?tab=history&revision=901');
+    await expect(page.getByRole('region', { name: 'Revisions table' })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(
+      page.getByTestId('rs-rev-view').getByRole('button', { name: 'Table' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('rs-rev-view').getByRole('button', { name: 'Timeline' }).click();
+    await expect(page.getByTestId('rs-rev-pick').locator('option:checked')).toHaveText(
+      /Revision 1/,
+    );
+    await expect(
+      page.getByTestId('rs-rev-actions').getByRole('button', { name: 'Fork revision 1…' }),
+    ).toBeVisible();
+  });
+
+  test('Target: the Study tab shows a summary with the way to the tab; the tab shows explicit and fixed values and range checks', async ({
+    page,
+  }) => {
+    await mockStudio(page);
+    await openStudy(page, 'study');
+    await page.getByRole('radio', { name: 'Visual' }).click();
+    const summary = page.getByTestId('rs-ve-target-summary');
+    await expect(summary).toContainText('Horizon (bars)');
+    await expect(summary.locator('input, select, textarea')).toHaveCount(0);
+    await summary.getByTestId('rs-ve-target-edit').click();
+    await expect(page.getByRole('tab', { name: 'Target', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    const te = page.getByTestId('rs-target-editor');
+    await expect(te.getByTestId('rs-te-meta-horizonBars')).toContainText('explicit');
+    await expect(te.getByTestId('rs-te-locked-entry')).toHaveValue('nextOpen');
+    // Out of the schema's range: said at the field, nothing can be applied.
+    await te.getByLabel('Horizon (bars)', { exact: true }).fill('0');
+    await expect(te.getByTestId('rs-te-range-horizonBars')).toContainText('at least 1');
+    await expect(te.getByTestId('rs-te-apply')).toBeDisabled();
   });
 
   test('History: revisions on the timeline link their runs; Table keeps the columns', async ({

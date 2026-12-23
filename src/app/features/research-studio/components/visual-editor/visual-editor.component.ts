@@ -64,6 +64,7 @@ import {
   studyTaskType,
 } from '../../model/models-logic';
 import { FoldTimelineComponent } from '../fold-timeline/fold-timeline.component';
+import { targetSummary } from '../../model/target-fields';
 
 export interface VisualEdit {
   text: string;
@@ -103,6 +104,9 @@ export class VisualEditorComponent {
   readonly edit = output<VisualEdit>();
   readonly revealSource = output<number>();
   readonly openFeature = output<string>();
+  /** Build › Target (2026-12-23): the target is edited on its own tab; this form shows its summary. */
+  readonly openTarget = output<void>();
+  readonly targetRows = computed(() => targetSummary(this.model()));
 
   readonly sections = STUDY_SECTIONS;
   readonly limits = LIMITS;

@@ -425,7 +425,7 @@
   }
 
   <!-- Tabs in four groups (workflow order); each keeps its number for Alt+1…8 and "Alt+G then n". ONE tablist with
-       all 14 tabs, so the arrow keys, Home / End and every test reach every tab; it scrolls inside itself when narrow. -->
+       all 15 tabs, so the arrow keys, Home / End and every test reach every tab; it scrolls inside itself when narrow. -->
   <div class="tabbar">
     <div class="tablist" role="tablist" aria-label="Study workspace" data-testid="rs-tablist">
       @for (g of tabGroups; track g.label) {
@@ -910,6 +910,7 @@
                 (edit)="onVisualEdit($event)"
                 (revealSource)="revealSourceLine($event)"
                 (openFeature)="openFeature($event)"
+                (openTarget)="onTab('target', true)"
               >
                 <div rsTargetPreview>
                   <h4 class="sub">Target preview <app-rs-stage-chip stage="preview" /></h4>
@@ -2197,9 +2198,29 @@
           [readOnly]="!canEdit()"
           [featureOutputs]="validation()?.featureOutputs ?? []"
           [runs]="runs()"
+          [focusInspection]="inspectionToOpen()"
           (edit)="onVisualEdit($event)"
           (draftReplaced)="onDraftReplaced($event)"
           (openRun)="openRunFromTab($event)"
+        />
+      }
+
+      <!-- ── Build › Target (owner decision 2026-12-23): THE target editor (catalogue, preview, target-only save) ── -->
+      @case ('target') {
+        <app-rs-target-editor
+          [studyId]="id()"
+          [studyJson]="studyJson()"
+          [featureSource]="source()"
+          [draftVersion]="draftVersion()"
+          [dirty]="dirty()"
+          [readOnly]="!canEdit()"
+          [featureOutputs]="validation()?.featureOutputs ?? []"
+          [model]="model()"
+          [diagnostics]="docDiags()"
+          (edit)="onVisualEdit($event)"
+          (draftReplaced)="onDraftReplaced($event)"
+          (openInspection)="openInspectionFromTarget($event)"
+          (revealSource)="revealSourceFromTab($event)"
         />
       }
 

@@ -329,3 +329,30 @@ export function stopNotebookConfirm(
     variant: 'destructive',
   };
 }
+
+// ── Build › Target (owner decision 2026-12-23) ────────────────────────────────
+
+/**
+ * The Target editor left Feature studio for its own tab: an old `?tab=featureStudio&section=target` link opens
+ * `tab=target`. Any other tab / section is returned as it came.
+ */
+export function targetRedirect(tab: string | null, section: string | null): string | null {
+  return tab === 'featureStudio' && section === 'target' ? 'target' : tab;
+}
+
+// ── History: the `?revision=` deep link (release/gaps, SMX UX gaps 2026-12-23) ──────────
+
+/**
+ * `?revision={revisionId}` names a frozen revision another area linked to (the same contract as release/gaps'
+ * `model/revision-link.ts`): a positive safe integer, else null — the link is ignored, never an error. The History tab
+ * then opens on its Table view (where the linked row is marked) with that revision chosen in the action row.
+ */
+export function revisionLinkOf(
+  v: string | null | undefined,
+  revisions: readonly { id: number }[] | null | undefined,
+): number | null {
+  if (!v || !/^[1-9]\d{0,15}$/.test(v)) return null;
+  const n = Number(v);
+  if (!Number.isSafeInteger(n)) return null;
+  return revisions?.some((r) => r.id === n) ? n : null;
+}

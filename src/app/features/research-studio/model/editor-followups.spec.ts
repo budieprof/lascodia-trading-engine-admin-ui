@@ -226,3 +226,24 @@ describe('stopNotebookConfirm', () => {
     expect(c.variant).toBe('destructive');
   });
 });
+
+describe('Build › Target routing and the revision deep link (2026-12-23)', () => {
+  it('sends the old Feature studio target link to the Target tab, and nothing else', async () => {
+    const { targetRedirect } = await import('./editor-followups');
+    expect(targetRedirect('featureStudio', 'target')).toBe('target');
+    expect(targetRedirect('featureStudio', 'mined')).toBe('featureStudio');
+    expect(targetRedirect('history', 'target')).toBe('history');
+    expect(targetRedirect(null, null)).toBeNull();
+  });
+
+  it('follows ?revision= only for a positive id the study has', async () => {
+    const { revisionLinkOf } = await import('./editor-followups');
+    const revs = [{ id: 901 }, { id: 902 }];
+    expect(revisionLinkOf('901', revs)).toBe(901);
+    expect(revisionLinkOf('903', revs)).toBeNull();
+    expect(revisionLinkOf('0', revs)).toBeNull();
+    expect(revisionLinkOf('9e2', revs)).toBeNull();
+    expect(revisionLinkOf(null, revs)).toBeNull();
+    expect(revisionLinkOf('901', undefined)).toBeNull();
+  });
+});

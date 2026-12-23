@@ -313,7 +313,7 @@ describe('MinedFeaturesComponent (W4 copy as draft)', () => {
     post.flush(ok({ ...COPIED, studyId: 99 }));
     await render();
     expect(nav[0]).toEqual(['/research-studio', 99]);
-    expect(nav[1]).toEqual({ queryParams: { tab: 'featureStudio' } });
+    expect(nav[1]).toEqual({ queryParams: { tab: 'featureStudio', section: 'diagnostics' } });
   });
 
   it('offers no copy without studio.edit', async () => {
