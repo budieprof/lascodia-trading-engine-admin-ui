@@ -75,7 +75,7 @@ const RECENT = 50;
   styleUrls: ['../../styles/ci.scss'],
   template: `
     <rk-page-shell
-      [eyebrow]="strategyId() ? 'Strategy timeline · ' + strategyText() : 'Strategy timeline'"
+      [eyebrow]="strategyId() ? 'Strategy timeline · ' + strategyLabel() : 'Strategy timeline'"
       [title]="strategyId() ? titleText() : 'Choose a strategy'"
       lede="Every capability's records for one strategy, in the engine's order, each at its own time — and what is hidden from you, counted by the engine."
       [rail]="!!strategyId()"
@@ -333,12 +333,12 @@ export class CiStrategyTimelinePageComponent implements OnInit {
   });
 
   /** The strategy in the engine's words (UX gaps 2026-12-23: the timeline carries its name and symbol); "strategy #N" before it is read. */
-  readonly strategyText = computed(() => {
+  readonly strategyLabel = computed(() => {
     const id = this.strategyId();
     const t = this.state().data;
     return id ? strategyWords(t && t.strategyId === id ? t : { strategyId: id }) : '';
   });
-  readonly strategyCap = computed(() => this.strategyText().charAt(0).toUpperCase() + this.strategyText().slice(1));
+  readonly strategyCap = computed(() => this.strategyLabel().charAt(0).toUpperCase() + this.strategyLabel().slice(1));
   readonly titleText = computed(() => `${this.strategyCap()} across every capability`);
 
   readonly kpis = computed<RkKpi[]>(() => {

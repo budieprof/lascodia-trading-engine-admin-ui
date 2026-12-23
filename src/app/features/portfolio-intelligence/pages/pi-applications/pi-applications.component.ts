@@ -253,7 +253,7 @@ const PAGE = 20;
                       <td class="num" [attr.data-testid]="'pi-apps-claim-' + a.id">
                         <span class="claim">{{ a.claimBefore.toFixed(4) }} → {{ a.claimAfter.toFixed(4) }}</span>
                         <div class="small muted">
-                          {{ a.capacity == null ? 'capacity not sent' : 'of ' + a.capacity.toFixed(4) }}
+                          {{ a.capacity === null || a.capacity === undefined ? 'capacity not sent' : 'of ' + a.capacity.toFixed(4) }}
                           {{ unitText(a) }}
                         </div>
                         @if (a.increasesExposure) {

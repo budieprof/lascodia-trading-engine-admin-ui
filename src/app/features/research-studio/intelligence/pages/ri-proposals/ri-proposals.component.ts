@@ -367,7 +367,7 @@ const DAY_MS = 86_400_000;
               >
             } @else if (selectedId()) {
               @if (byId().status === 'loading') {
-                <rk-skeleton shape="text" [count]="3" label="Reading the proposal…" />
+                <rk-skeleton shape="facts" [count]="3" label="Reading the proposal…" />
               } @else {
                 <p class="sub" data-testid="ri-proposals-not-here">
                   Proposal #{{ selectedId() }} is hidden from you or does not exist (the engine serves

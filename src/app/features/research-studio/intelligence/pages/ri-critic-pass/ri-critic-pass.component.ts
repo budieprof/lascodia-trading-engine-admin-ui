@@ -123,7 +123,7 @@ type BlindRead =
             <rk-chip [state]="agreement()" />
           }
           <rk-chip kind="fact" key="independence" [label]="independence(p.independence)" />
-          @if (p.resolutionId != null) {
+          @if (p.resolutionId !== null && p.resolutionId !== undefined) {
             <span data-testid="ri-cp-resolution"
               >used by <app-ri-ref kind="critic-resolution" [id]="p.resolutionId"
             /></span>
