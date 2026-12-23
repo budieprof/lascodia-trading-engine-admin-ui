@@ -124,7 +124,9 @@ interface SituationBar {
       }
       .go a {
         color: var(--accent);
-        text-decoration: none;
+        text-decoration: underline; /* links in text look like links (WCAG 1.4.1) */
+        text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+        text-underline-offset: 2px;
         font-weight: 600;
       }
       @media (max-width: 560px) {

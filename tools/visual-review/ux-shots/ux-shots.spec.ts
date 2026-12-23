@@ -182,6 +182,8 @@ const VARIANTS: Variant[] = [
   { theme: 'dark', width: 1440, height: 900 },
   // The 200 % zoom proxy: a 1440 px window at 200 % lays out a 720 px CSS viewport.
   { theme: 'light', width: 720, height: 900 },
+  // Opt-in (integration gate): the 200 % proxy in the dark theme too.
+  ...(process.env['UX_DARK_720'] ? [{ theme: 'dark' as const, width: 720, height: 900 }] : []),
 ];
 
 /** A 45-trading-day timeline (equity drift, one feed gap) so the charts and strip read like a real account. */
@@ -458,6 +460,25 @@ for (const shot of selected) {
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
       if (overflow > 1) console.log(`[overflow] ${file}: ${overflow}px sideways`);
+      const clipped = await page.evaluate(() => {
+        // Clipped text: an element that hides its own overflow while its text is wider (or taller) than its box. ag-grid
+        // cells are left out (the grid truncates with a tooltip and the full value in the DOM, kit §6) and so is .sr-only.
+        const out: string[] = [];
+        document.querySelectorAll<HTMLElement>('main *').forEach((el) => {
+          if (el.closest('.ag-cell, .ag-header-cell, .sr-only, [aria-hidden="true"]')) return;
+          const cs = getComputedStyle(el);
+          const hides = (v: string) => v === 'hidden' || v === 'clip';
+          const wide = hides(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
+          const tall = hides(cs.overflowY) && el.scrollHeight > el.clientHeight + 2 && cs.webkitLineClamp === 'none';
+          if (!(wide || tall) || !el.clientWidth) return;
+          const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim());
+          if (!own) return;
+          const id = el.getAttribute('data-testid') ?? el.tagName.toLowerCase() + '.' + [...el.classList].slice(0, 2).join('.');
+          out.push(`${id} "${(el.textContent ?? '').trim().slice(0, 40)}"`);
+        });
+        return out;
+      });
+      if (clipped.length) console.log(`[clipped] ${file}: ${clipped.length} — ${clipped.slice(0, 6).join(' | ')}`);
       await page.screenshot({ path: join(OUT, file), fullPage: true, animations: 'disabled' });
     });
   }

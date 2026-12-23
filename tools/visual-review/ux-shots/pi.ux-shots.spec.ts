@@ -230,6 +230,10 @@ const MODES: Mode[] = [
   { key: 'light-1440', theme: 'light', width: 1440, height: 900, dpr: 1, shoot: true },
   { key: 'dark-1440', theme: 'dark', width: 1440, height: 900, dpr: 1, shoot: true },
   { key: 'light-720', theme: 'light', width: 720, height: 900, dpr: 1, shoot: true },
+  // Opt-in (integration gate): the 200 % proxy in the dark theme too.
+  ...(process.env['UX_DARK_720']
+    ? [{ key: 'dark-720', theme: 'dark' as const, width: 720, height: 900, dpr: 1, shoot: true }]
+    : []),
   // 200% zoom of a 1280×800 window (as e2e/support/a11y.ts): measured only, not shot.
   { key: 'zoom200', theme: 'light', width: 640, height: 400, dpr: 2, shoot: false },
 ];
@@ -343,6 +347,28 @@ for (const mode of MODES) {
             dialogOpen: !!document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]'),
           };
         });
+        const clipped = await page.evaluate(() => {
+          // Clipped text: an element that hides its own overflow while its text is wider (or taller) than its box. ag-grid
+          // cells are left out (the grid truncates with a tooltip and the full value in the DOM, kit §6) and so is .sr-only.
+          const out: string[] = [];
+          document.querySelectorAll<HTMLElement>('main *').forEach((el) => {
+            if (el.closest('.ag-cell, .ag-header-cell, .sr-only, [aria-hidden="true"]')) return;
+            const cs = getComputedStyle(el);
+            const hides = (v: string) => v === 'hidden' || v === 'clip';
+            const wide = hides(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
+            const tall = hides(cs.overflowY) && el.scrollHeight > el.clientHeight + 2 && cs.webkitLineClamp === 'none';
+            if (!(wide || tall) || !el.clientWidth) return;
+            const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim());
+            if (!own) return;
+            const id = el.getAttribute('data-testid') ?? el.tagName.toLowerCase() + '.' + [...el.classList].slice(0, 2).join('.');
+            out.push(`${id} "${(el.textContent ?? '').trim().slice(0, 40)}"`);
+          });
+          return out;
+        });
+        if (metrics.pageOverflowX > 1 && mode.shoot)
+          console.log(`[overflow] ${s.name}--${mode.key}: ${metrics.pageOverflowX}px sideways`);
+        if (clipped.length && mode.shoot)
+          console.log(`[clipped] ${s.name}--${mode.key}: ${clipped.length} — ${clipped.slice(0, 6).join(' | ')}`);
         writeFileSync(
           join(METRICS, `${s.name}--${mode.key}.json`),
           JSON.stringify({ ...metrics, url: page.url(), openError, blocked, mockedReadPosts, consoleErrors: consoleErrors.slice(0, 10) }, null, 2),

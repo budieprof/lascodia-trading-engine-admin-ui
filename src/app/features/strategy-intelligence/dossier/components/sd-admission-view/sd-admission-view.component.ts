@@ -63,7 +63,9 @@ import type { StrategyAdmission } from '../../types/dossier.types';
       }
       .head a {
         color: var(--accent);
-        text-decoration: none;
+        text-decoration: underline; /* links in text look like links (WCAG 1.4.1) */
+        text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+        text-underline-offset: 2px;
       }
       .block {
         margin-top: 12px;
