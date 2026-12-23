@@ -11,6 +11,8 @@ import {
   restoredPriceBased,
   restoredScriptItem,
   workspaceScriptOf,
+  workspaceForSave,
+  WORKSPACE_VERSION,
   type ChartWorkspaceState,
   type DockView,
 } from './workspace-state';
@@ -262,11 +264,109 @@ describe('workspace state v2 (CC-I5, multi-chart)', () => {
     expect(migrateWorkspaceState(v2)).toBe(v2);
   });
 
-  it('reads both versions as workspace states, and nothing else', () => {
-    expect(isWorkspaceState({ v: 1 })).toBe(true);
-    expect(isWorkspaceState({ v: 2 })).toBe(true);
-    expect(isWorkspaceState({ v: 3 })).toBe(false);
-    expect(isWorkspaceState(null)).toBe(false);
+  it('accepts positive integer versions, including future layouts, and rejects garbage', () => {
+    for (const v of [1, 2, 3, 4, 125]) expect(isWorkspaceState({ v })).toBe(true);
+    for (const x of [null, undefined, 1, 'v2', [], {}, Object.create({ v: 2 }), Object.assign([], { v: 3 })])
+      expect(isWorkspaceState(x)).toBe(false);
+    for (const v of [null, true, '3', 0, -1, 1.2, Infinity, NaN, {}, [2]])
+      expect(isWorkspaceState({ v })).toBe(false);
+  });
+
+  it('keeps the R0 writer at v2, including when a v1 layout is edited', () => {
+    expect(WORKSPACE_VERSION).toBe(2);
+    const migrated = migrateWorkspaceState(v1);
+    const edited = workspaceForSave(v1, migrated, { ...migrated, symbol: 'USDJPY' });
+    expect(edited).toEqual({ ...migrated, v: 2, symbol: 'USDJPY' });
+    expect(edited).not.toHaveProperty('display');
+  });
+
+  it.each([true, false, undefined])('adds only display preferences to v2 (tradeLinesFit %s)', (tradeLinesFit) => {
+    const v2 = throughTheEngine({
+      ...migrateWorkspaceState(v1),
+      overlays: { ...v1.overlays, fitTradeLines: true, tradeLinesFit, paperStrategies: [1208, 9999] },
+      sync: { symbol: false, time: true },
+      link: 2,
+    });
+    const expected = throughTheEngine(v2);
+    const migrated = migrateWorkspaceState(v2, true);
+    expect(throughTheEngine(migrated)).toEqual({
+      ...expected,
+      v: 3,
+      display: {
+        fit: tradeLinesFit ? 'all' : 'candles',
+        strategyFilter: { ids: [1208, 9999] },
+      },
+    });
+    expect(migrated.display!.strategyFilter!.ids).not.toBe(v2.overlays!.paperStrategies);
+    expect(v2).toEqual(expected);
+    expect(migrateWorkspaceState(migrated, true)).toBe(migrated);
+  });
+
+  it('runs the v1 split migration before constructing v3 and defaults missing fields', () => {
+    expect(migrateWorkspaceState(v1, true)).toEqual({
+      ...migrateWorkspaceState(v1),
+      v: 3,
+      display: { fit: 'candles', strategyFilter: { ids: [] } },
+    });
+  });
+
+  it.each([3, 4, 100])('round-trips v%s extensions after the page recaptures known fields', (v) => {
+    const a = v1.scripts![0];
+    const b = { ...a, key: 'mine:21' };
+    const c = { ...a, key: 'mine:22' };
+    const extension = { labels: ['old', null, { next: 0 }], enabled: false };
+    const display = { fit: 'orders' as const, density: { external: 'full' as const }, extension };
+    const input = {
+      v,
+      extension,
+      display,
+      scripts: [{ ...a, tag: 'a' }, { ...b, tag: 'b' }, c],
+      overlays: { paperStrategies: [1208], tradeLinesFit: true, extension },
+      charts: [{ symbol: 'GBPUSD', resolution: '60', scripts: [{ ...a, extension }], extension }],
+    };
+    const saved = throughTheEngine(input);
+    expect(migrateWorkspaceState(saved)).toBe(saved);
+    expect(migrateWorkspaceState(saved, true)).toBe(saved);
+    const page = {
+      v: 2,
+      scripts: [a, b, c],
+      overlays: { paperStrategies: [1208], tradeLinesFit: true },
+      charts: [{ symbol: 'GBPUSD', resolution: '60', scripts: [a] }],
+    };
+    const baseline = workspaceForSave(saved, null, page);
+    expect(throughTheEngine(baseline)).toEqual(input);
+    const changed = workspaceForSave(baseline, page, {
+      ...page,
+      scripts: [b, a],
+      overlays: { tradeLinesFit: false },
+    });
+    expect(throughTheEngine(changed)).toEqual({
+      ...input,
+      scripts: [input.scripts[1], input.scripts[0]],
+      overlays: { tradeLinesFit: false, extension },
+    });
+    expect(saved).toEqual(input);
+    expect(changed.display).toBe(saved.display);
+  });
+
+  it('keeps an unknown sibling after the last known setting is reset, without reviving deleted studies', () => {
+    const first = v1.indicators![0];
+    const second = { ...first, uid: 'b' };
+    const page = { v: 2, appearance: { up: '#123456' }, indicators: [first, second] };
+    const state = {
+      v: 4,
+      appearance: { ...page.appearance, extension: { shades: [0, 0.25, 1] } },
+      indicators: [{ ...first, group: 'a' }, { ...second, group: 'b' }],
+    };
+    const newer = throughTheEngine(state);
+    const cleared = workspaceForSave(newer, page, { v: 2, indicators: [second] });
+    expect(throughTheEngine(cleared)).toEqual({
+      v: 4,
+      appearance: { extension: { shades: [0, 0.25, 1] } },
+      indicators: [{ ...second, group: 'b' }],
+    });
+    expect(workspaceForSave(cleared, { v: 2, indicators: [second] }, { v: 2, indicators: [] }))
+      .toEqual({ ...cleared, indicators: [] });
   });
 
   it('link groups and sync defaults', () => {

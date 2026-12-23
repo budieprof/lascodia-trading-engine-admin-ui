@@ -7,9 +7,11 @@ import type { ResponseData } from '@core/api/api.types';
 import { ChartLayoutStore } from './layout-store.service';
 import { readDeviceSizes, rememberDeviceSizes, withDeviceSizes, withoutDeviceSizes } from './device-sizes';
 import {
+  DISPLAY_WORKSPACE_VERSION,
   WORKSPACE_VERSION,
   isWorkspaceState,
   legacyToState,
+  workspaceForSave,
   type ChartWorkspaceState,
 } from './workspace-state';
 import { appStorage } from '@core/storage/app-storage';
@@ -103,6 +105,9 @@ export class ChartWorkspaceSync {
 
   private lastJson: string | null = null;
   private current: ChartWorkspaceState | null = null;
+  /** Only the fields the page knows, before carrying through newer layout fields. */
+  private lastCapture: ChartWorkspaceState | null = null;
+  private baseline: ChartWorkspaceState | null = null;
   private dirty = false;
   private inFlight: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -129,7 +134,9 @@ export class ChartWorkspaceSync {
   }
 
   /** The page's current state; saved after the debounce when it differs from the last one. */
-  markDirty(state: ChartWorkspaceState): void {
+  markDirty(capture: ChartWorkspaceState): void {
+    const state = workspaceForSave(this.current, this.lastCapture, capture);
+    this.lastCapture = capture;
     // Pane heights and panel width stay on this device; a change to only those is remembered here and never saved.
     rememberDeviceSizes(this.active().id, state);
     const json = sharedJson(state);
@@ -150,8 +157,11 @@ export class ChartWorkspaceSync {
    * The page's reading of a state it just applied: the new baseline. Not an edit, so not saved —
    * applying a layout must never write it back (or two tabs would trade saves forever).
    */
-  rebase(state: ChartWorkspaceState): void {
+  rebase(capture: ChartWorkspaceState): void {
+    this.baseline = capture;
+    this.lastCapture = capture;
     if (this.dirty) return; // an unconfirmed edit still has to go up
+    const state = workspaceForSave(this.current, null, capture);
     this.lastJson = sharedJson(state);
     this.current = state;
   }
@@ -211,6 +221,7 @@ export class ChartWorkspaceSync {
     const res = await this.call(this.remote.update(id, { name: trimmed }));
     if (!res?.status || !res.data) return this.fail(res);
     this.active.set({ id, name: res.data.name, version: res.data.version });
+    this.keepServerExtensions(res.data);
     this.writeCache();
     void this.refreshList();
     return true;
@@ -232,6 +243,8 @@ export class ChartWorkspaceSync {
   // ── internals ──────────────────────────────────────────────────────────────
 
   private async doLoad(): Promise<void> {
+    this.baseline = null;
+    this.lastCapture = null;
     this.status.set('loading');
     const cache = readCache();
     let res: ResponseData<ChartLayoutDto | null> | null = null;
@@ -262,10 +275,14 @@ export class ChartWorkspaceSync {
       const serverState = isWorkspaceState(l.state) ? withDeviceSizes(l.state, readDeviceSizes(l.id)) : null;
       if (cache?.dirty && cache.layoutId === l.id && cache.version === l.version && cache.state) {
         // An edit this browser never got confirmed, and nobody saved since: it is the newest.
-        this.initialState = cache.state;
+        // A dirty cache left by a v2-only tab must not replace fields it could not read.
+        const recovered = cache.state.v < DISPLAY_WORKSPACE_VERSION
+          ? workspaceForSave(serverState, null, cache.state)
+          : cache.state;
+        this.initialState = recovered;
         this.active.set({ id: l.id, name: l.name, version: l.version });
-        this.current = cache.state;
-        this.lastJson = sharedJson(cache.state);
+        this.current = recovered;
+        this.lastJson = sharedJson(recovered);
         this.dirty = true;
         this.schedule(0);
       } else {
@@ -342,6 +359,7 @@ export class ChartWorkspaceSync {
 
   private async doSave(conflicts = 0): Promise<void> {
     const state = this.current!;
+    const captured = this.lastCapture;
     const sentJson = this.lastJson;
     const { id, version } = this.active();
     this.status.set('saving');
@@ -371,6 +389,7 @@ export class ChartWorkspaceSync {
 
     if (res?.status && res.data) {
       this.retry = 0;
+      this.baseline = captured;
       this.active.set({ id: res.data.id, name: res.data.name, version: res.data.version });
       // Edits made while this save was in flight are still unsaved.
       this.dirty = this.lastJson !== sentJson;
@@ -382,7 +401,10 @@ export class ChartWorkspaceSync {
     }
     if (res?.responseCode === '-409' && res.data && conflicts < 2) {
       // Saved elsewhere meanwhile. This edit is fresh (the operator just made it): it wins.
+      // A newer client may have added or changed fields our page cannot edit.
       this.active.set({ id: res.data.id, name: res.data.name, version: res.data.version });
+      this.keepServerExtensions(res.data);
+      this.writeCache();
       return this.doSave(conflicts + 1);
     }
     if (res?.responseCode === '-14') {
@@ -417,6 +439,17 @@ export class ChartWorkspaceSync {
     if (l.id !== id || l.version > version) this.adopt(res);
   }
 
+  /** Renames, duplicates and conflict replies can advance the active version without
+   * applying the returned state to the page. Use that version's opaque fields on the next edit. */
+  private keepServerExtensions(layout: ChartLayoutDto): void {
+    const server = layout.state;
+    if (!isWorkspaceState(server) || server.v < DISPLAY_WORKSPACE_VERSION) return;
+    if (this.current && server.v < this.current.v) return;
+    const capture = this.lastCapture ?? (this.dirty ? this.current : null);
+    this.current = capture ? workspaceForSave(server, this.baseline, capture) : server;
+    this.lastJson = sharedJson(this.current);
+  }
+
   /** Make a layout the open one and hand its state to the page. */
   private adopt(res: ResponseData<ChartLayoutDto | null> | null, apply = true): boolean {
     if (!res?.status || !res.data) return this.fail(res);
@@ -424,11 +457,13 @@ export class ChartWorkspaceSync {
     const state = isWorkspaceState(l.state) ? withDeviceSizes(l.state, readDeviceSizes(l.id)) : null;
     this.active.set({ id: l.id, name: l.name, version: l.version });
     if (apply) {
+      this.baseline = null;
+      this.lastCapture = null;
       this.current = state;
       this.lastJson = state ? sharedJson(state) : null;
       this.dirty = false;
       this.incoming.set({ state, seq: ++this.seq });
-    }
+    } else this.keepServerExtensions(l);
     this.writeCache();
     this.status.set('saved');
     void this.refreshList();
@@ -452,11 +487,14 @@ export class ChartWorkspaceSync {
   }
 
   private flushOnUnload(): void {
-    const { id } = this.active();
+    const { id, version } = this.active();
     if (!this.dirty || id === null || !this.current) return;
-    // No expectedVersion: this is the newest edit there is. The cache stays dirty on its old
-    // version, so if the request is lost the next load still uploads it.
-    this.remote.sendOnUnload(`/chart/layouts/${id}`, 'PUT', { state: withoutDeviceSizes(this.current) });
+    // A tab being closed cannot reconcile a conflict. Never blind-write over a newer
+    // layout from another client. The cache stays dirty until the next version check.
+    this.remote.sendOnUnload(`/chart/layouts/${id}`, 'PUT', {
+      state: withoutDeviceSizes(this.current),
+      expectedVersion: version,
+    });
   }
 
   private writeCache(): void {

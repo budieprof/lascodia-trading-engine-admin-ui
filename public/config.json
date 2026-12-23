@@ -2,6 +2,9 @@
   "apiBaseUrl": "http://localhost:5081",
   "featureFlags": {
     "bffAuth": true,
+    "chart-readability": {
+      "enabled": false
+    },
     "chart-annotations": {
       "enabled": true,
       "permissions": ["access.trader"]
