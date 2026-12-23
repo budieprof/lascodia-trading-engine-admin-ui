@@ -1,16 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { PICKER_KINDS, pickerFilter, pickerOptionOf, positivePickerId } from './smx-id-picker.logic';
+import { rkComboFilter } from '@shared/components/research-kit/rk-combobox.component';
+
+import { PICKER_KINDS, pickerOptionOf } from './smx-id-picker.logic';
 
 describe('smx-id-picker logic', () => {
-  it('a positive whole id, with or without #; anything else is not an id', () => {
-    expect(positivePickerId('42')).toBe(42);
-    expect(positivePickerId(' #42 ')).toBe(42);
-    expect(positivePickerId(42)).toBe(42);
-    for (const v of ['', '0', '-1', '4.2', '042', 'EUR', '#', null, undefined, 0, 1.5])
-      expect(positivePickerId(v)).toBeNull();
-  });
-
   it('each kind names the list read’s own permission', () => {
     expect(PICKER_KINDS.strategy.permission).toBe('strategies');
     expect(PICKER_KINDS.backtest.permission).toBe('strategies');
@@ -32,14 +26,14 @@ describe('smx-id-picker logic', () => {
     expect(a.detail).toBe('login 5551 · Exness · Real · USD');
   });
 
-  it('the filter matches every typed word against id, name and details (case-insensitive)', () => {
+  it('the kit filter matches the options built here on id, name and details (case-insensitive)', () => {
     const opts = [
       pickerOptionOf('account', { id: 7, accountName: 'Exness Real9', accountType: 'Real' }),
       pickerOptionOf('account', { id: 9, accountName: 'Exness Trial9', accountType: 'Demo' }),
     ];
-    expect(pickerFilter(opts, '').map((o) => o.id)).toEqual([7, 9]);
-    expect(pickerFilter(opts, 'exness demo').map((o) => o.id)).toEqual([9]);
-    expect(pickerFilter(opts, '#7').map((o) => o.id)).toEqual([7]);
-    expect(pickerFilter(opts, 'nothing')).toEqual([]);
+    expect(rkComboFilter(opts, '').map((o) => o.id)).toEqual([7, 9]);
+    expect(rkComboFilter(opts, 'exness demo').map((o) => o.id)).toEqual([9]);
+    expect(rkComboFilter(opts, '#7').map((o) => o.id)).toEqual([7]);
+    expect(rkComboFilter(opts, 'nothing')).toEqual([]);
   });
 });

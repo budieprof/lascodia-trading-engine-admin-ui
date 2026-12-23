@@ -899,8 +899,9 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
     as issued" (the engine's `Apply` ignores both on edit). Scorecard calibration is a reliability chart
     (`ri-sc-reliability-<kind>`, `model/ri-calibration.ts`); the band table `ri-sc-bands-<kind>` sits behind its Table
     toggle, rows `ri-sc-band-<kind>-<i>` — a spec clicks Table first.
-  - **SMX id pickers.** `features/strategy-intelligence/components/smx-id-picker` (`app-smx-id-picker`, a CVA combobox)
-    replaces typed strategy / backtest / portfolio-backtest / account id boxes on sd-propose, mi-queue, ei-replay and
+  - **SMX id pickers.** `features/strategy-intelligence/components/smx-id-picker` (`app-smx-id-picker`) is a THIN wrapper
+    over the kit's `rk-combobox` (kit v4): it only builds the `source` per kind (`smx-id-picker.logic.ts` maps rows to
+    options), `permitted` from the read's key and `reloadKey` = the strategy a backtest list is read for. It replaces typed strategy / backtest / portfolio-backtest / account id boxes on sd-propose, mi-queue, ei-replay and
     ci-ask. The value stays the id AS TEXT and the page's `data-testid` sits on the text box, so bodies, validation and
     `fill('42')` are unchanged. Lists are read LAZILY (focus / ArrowDown / a name search): `strategy/list` (engine search,
     250 ms debounce), `backtest/list` (filtered by `[strategyId]`), `GET portfolio-backtest?limit=50` — `strategies.read`

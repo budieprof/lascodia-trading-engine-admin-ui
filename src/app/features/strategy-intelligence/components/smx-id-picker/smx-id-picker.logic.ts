@@ -1,7 +1,9 @@
 /**
- * Decisions of the SMX id picker (`app-smx-id-picker`): what each kind reads, which permission it needs, and how a
- * list row becomes an option. Pure, so the spec can drive it without a DOM.
+ * Decisions of the SMX id picker (`app-smx-id-picker`, a thin wrapper over the kit's `rk-combobox` since kit v4): what
+ * each kind reads, which permission it needs, and how a list row becomes an option. The typed-id rule and the client
+ * filter are the kit's (`rkPositiveId`, `rkComboFilter`). Pure, so the spec can drive it without a DOM.
  */
+import type { RkComboOption } from '@shared/components/research-kit/rk-combobox.component';
 
 export type PickerKind = 'strategy' | 'backtest' | 'portfolioBacktest' | 'account';
 
@@ -46,23 +48,8 @@ export const PICKER_KINDS: Record<PickerKind, PickerKindSpec> = {
   },
 };
 
-export interface PickerOption {
-  readonly id: number;
-  /** What the record is called (its name, or a description built from its own fields). */
-  readonly name: string;
-  /** Secondary facts (status, symbol, window, currency…), from the row only. */
-  readonly detail: string | null;
-  /** Lower-cased text the client-side filter matches. */
-  readonly haystack: string;
-}
-
-/** A positive whole id (`12`, ` 12 `, `#12`), else null. */
-export function positivePickerId(v: unknown): number | null {
-  if (typeof v === 'number') return Number.isInteger(v) && v > 0 ? v : null;
-  if (typeof v !== 'string') return null;
-  const t = v.trim().replace(/^#/, '');
-  return /^[1-9]\d*$/.test(t) && Number(t) <= Number.MAX_SAFE_INTEGER ? Number(t) : null;
-}
+/** One option (the kit's shape; SMX ids are numbers). */
+export type PickerOption = RkComboOption & { readonly id: number; readonly detail: string | null; readonly haystack: string };
 
 const day = (iso: unknown): string | null =>
   typeof iso === 'string' && iso.length >= 10 ? iso.slice(0, 10) : null;
@@ -113,11 +100,4 @@ export function pickerOptionOf(kind: PickerKind, row: unknown): PickerOption {
         str(r['currency']),
       ]);
   }
-}
-
-/** The options whose id, name or details contain every word typed (case-insensitive). Empty text = all. */
-export function pickerFilter(options: readonly PickerOption[], text: string): PickerOption[] {
-  const words = text.trim().replace(/^#/, '').toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return [...options];
-  return options.filter((o) => words.every((w) => o.haystack.includes(w)));
 }

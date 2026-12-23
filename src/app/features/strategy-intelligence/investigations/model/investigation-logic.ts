@@ -5,6 +5,7 @@
  * never reconstructed: a withheld record reads "hidden from you or does not exist", a withheld timeline item is counted
  * apart, and a null link is shown as missing.
  */
+import { rkHiddenMessage } from '@shared/components/research-kit/rk-state-alias';
 import type { ResponseData } from '@core/api/api.types';
 import type { RkState, RkTone } from '@shared/components/research-kit/rk-states';
 import { spaced } from '@shared/components/research-kit/rk-states';
@@ -33,7 +34,7 @@ export const HIDDEN_OR_MISSING = 'Hidden from you or does not exist.';
 
 /** A not-found panel's message, worded for withheld records (`-14` covers hidden research too). */
 export function hiddenMessage(what: string): string {
-  return `This ${what} is hidden from you or does not exist.`;
+  return rkHiddenMessage(what); // kit v4: the shared wording
 }
 
 export function words(name: string | null | undefined): string {

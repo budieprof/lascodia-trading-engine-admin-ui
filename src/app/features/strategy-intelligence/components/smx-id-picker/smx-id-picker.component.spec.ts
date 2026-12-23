@@ -32,7 +32,7 @@ const strategies = (rows: { id: number; name: string }[]) => ({
   data: { data: rows.map((r) => ({ ...r, symbol: 'EURUSD', timeframe: 'H1', status: 'Active' })), pager: {} },
 });
 
-describe('app-smx-id-picker — a searchable id picker with the typed id always working', () => {
+describe('app-smx-id-picker — the kit rk-combobox over the SMX list reads, the typed id always working', () => {
   beforeAll(async () => resolveJitResources());
   let f: ComponentFixture<HostComponent> | null = null;
   let http: HttpTestingController | null = null;
@@ -70,6 +70,8 @@ describe('app-smx-id-picker — a searchable id picker with the typed id always 
   it('is a labelled combobox; typing an id sets the value without any read', async () => {
     const el = await render('strategies.read');
     const input = box(el);
+    // A thin wrapper since kit v4: the combobox is the kit's.
+    expect(el.querySelector('rk-combobox')).not.toBeNull();
     expect(input.getAttribute('role')).toBe('combobox');
     expect(el.querySelector(`label[for="${input.id}"]`)!.textContent).toBe('Strategy');
     expect(input.getAttribute('aria-expanded')).toBe('false');

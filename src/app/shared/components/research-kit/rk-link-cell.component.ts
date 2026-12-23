@@ -36,12 +36,15 @@ export interface RkLinkCellParams<T = unknown> {
   `,
   styles: [
     `
+      /* Kit policy (v4): a record link in a cell is underlined — quiet, firmer on hover (WCAG 1.4.1). */
       .lc {
         color: var(--accent);
-        text-decoration: none;
+        text-decoration: underline;
+        text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+        text-underline-offset: 2px;
       }
       .lc:hover {
-        text-decoration: underline;
+        text-decoration-color: currentColor;
       }
       .lc:focus-visible {
         outline: 2px solid var(--accent);
