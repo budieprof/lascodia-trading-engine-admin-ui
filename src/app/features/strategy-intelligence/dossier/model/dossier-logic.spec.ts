@@ -39,6 +39,9 @@ import {
   proposalOutcome,
   rehabilitationBody,
   rehabilitationProblems,
+  regimeGateProblems,
+  sessionFilterProblems,
+  gateOverride,
   reopenOf,
   situationText,
   stringsOf,
@@ -150,7 +153,15 @@ describe('SX-4 dossier model', () => {
       retirementRecordId: 501,
       premise: 'Gate the compression entry on the London session only.',
       premiseChanges: ['Scope'],
-      candidate: { symbol: null, timeframe: 'H1', parametersJson: null },
+      candidate: {
+        symbol: null,
+        timeframe: 'H1',
+        parametersJson: null,
+        scriptSource: null,
+        scriptInputsJson: null,
+        regimeGateJson: null,
+        sessionFilterJson: null,
+      },
       reconstructionBacktestRunId: null,
       prospectiveBacktestRunId: null,
       tradingAccountId: null,
@@ -160,6 +171,65 @@ describe('SX-4 dossier model', () => {
     expect(rehabilitationBody(d).candidate).toBeNull();
     d.changes = ['Scope', 'Reactivate'];
     expect(rehabilitationProblems(d)).toContain('Unknown premise change.');
+  });
+
+  it('script, regime and session overrides mirror the engine gate rules; null inherits, {} removes, "" is never sent', () => {
+    const d = emptyRehabilitation('501');
+    d.premise = 'Gate the compression entry on the London session only.';
+    d.changes = ['Scope'];
+    expect(rehabilitationBody(d).candidate).toBeNull();
+
+    d.scriptMode = 'replace';
+    expect(rehabilitationProblems(d)).toContain('Give the new script source, or keep the script inherited.');
+    d.scriptSource = '//@version=6\nstrategy("x")';
+    d.scriptInputsJson = '[1]';
+    expect(rehabilitationProblems(d)).toContain(
+      'Script inputs must be a JSON object ({ "inputId": value }) — or empty: inherited.',
+    );
+    d.scriptInputsJson = '{"len": 14}';
+    expect(rehabilitationProblems(d)).toEqual([]);
+
+    d.regimeMode = 'replace';
+    d.regimeGateJson = '';
+    expect(rehabilitationProblems(d)).toContain('Give the regime gate to send, or choose Inherited / Remove.');
+    d.regimeGateJson = '{"allowedRegime": ["Trending"]}';
+    expect(rehabilitationProblems(d)[0]).toContain('has none of the keys it reads (allowedRegimes)');
+    d.regimeGateJson = '{"allowedRegimes": ["trending", "Sideways"]}';
+    expect(rehabilitationProblems(d)).toEqual([
+      "allowedRegimes entry 'Sideways' is not one of Trending, Ranging, HighVolatility, LowVolatility, Crisis, Breakout.",
+    ]);
+    d.regimeGateJson = '{"allowedRegimes": ["Trending", "Breakout",]} // trailing comma and comment are read';
+    expect(regimeGateProblems(d.regimeGateJson)).toEqual([]);
+
+    d.sessionMode = 'replace';
+    d.sessionFilterJson = '{"sessionStartUtc": "08:00"}';
+    expect(sessionFilterProblems(d.sessionFilterJson)).toEqual([
+      'A session window needs both sessionStartUtc and sessionEndUtc.',
+    ]);
+    expect(sessionFilterProblems('{"sessionStartUtc": "8", "sessionEndUtc": "08:00"}')).toEqual([
+      "sessionStartUtc '8' is not a UTC time of day (HH:mm).",
+    ]);
+    expect(sessionFilterProblems('{"sessionStartUtc": "08:00", "sessionEndUtc": "08:00"}')[0]).toContain('the window is empty');
+    expect(sessionFilterProblems('{"newsEmbargoMinutesBefore": -5}')).toEqual(['newsEmbargoMinutesBefore -5 is negative.']);
+    expect(sessionFilterProblems('[]')).toEqual(['The session filter must be a JSON object ({ … }).']);
+    d.sessionFilterJson = '{"sessionStartUtc": "07:00", "sessionEndUtc": "16:00", "tradeWeekends": false}';
+    expect(rehabilitationProblems(d)).toEqual([]);
+
+    const c = rehabilitationBody(d).candidate!;
+    expect(c.scriptSource).toBe('//@version=6\nstrategy("x")');
+    expect(c.scriptInputsJson).toBe('{"len": 14}');
+    expect(c.regimeGateJson).toBe(d.regimeGateJson.trim());
+    expect(c.sessionFilterJson).toBe(d.sessionFilterJson);
+
+    d.regimeMode = 'remove';
+    d.sessionMode = 'inherit';
+    d.scriptMode = 'inherit';
+    const c2 = rehabilitationBody(d).candidate!;
+    expect(c2.regimeGateJson).toBe('{}');
+    expect(c2.sessionFilterJson).toBeNull();
+    expect(c2.scriptSource).toBeNull();
+    expect(gateOverride('replace', '   ')).toBeNull();
+    expect(gateOverride('inherit', '{"allowedRegimes":["Crisis"]}')).toBeNull();
   });
 
   it('the answer: a new paused draft; a -11 refusal WITH its stored checks; -14 / pending', () => {

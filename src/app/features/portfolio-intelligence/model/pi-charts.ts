@@ -6,7 +6,10 @@
  */
 import type { EChartsOption } from 'echarts';
 
+import { RK_STATUS } from '@shared/components/research-kit/rk-chart';
+
 import type { OverlaySeries } from './pi-compare';
+import type { ReconciliationMonth } from '../types/pi.types';
 import type { TimelinePoint } from './pi-logic';
 
 /** Legend BELOW the plot (it never collides with the y-axis name above it) and wraps instead of paging. */
@@ -244,4 +247,90 @@ export function barsChart(
     yAxis: { type: 'value', name },
     series: [{ name, type: 'bar', data: [...values] }],
   } as EChartsOption;
+}
+
+/** A reconciliation month's label: the UTC calendar month `YYYY-MM` (not the timeline's trading-day clock). */
+export function reconciliationMonthLabel(monthStartUtc: string): string {
+  return (monthStartUtc ?? '').slice(0, 7);
+}
+
+/**
+ * Reconciliation month by month (FR-P04), from the report the tab already loaded: the ACTUAL balance change beside the
+ * EXPECTED change (trading result + cash flows) as paired bars, and the unexplained difference as a line on the same
+ * money axis (one y-axis, one currency). An unavailable actual change / difference (a missing balance) is a GAP
+ * (`null`), never zero. A month outside the tolerance carries a larger marker ringed in the critical status colour on its difference and is named in
+ * the tooltip; the table view (`reconciliationMonthsTable`) lists the same numbers.
+ */
+export function reconciliationMonthsChart(
+  months: readonly ReconciliationMonth[],
+  currency: string,
+): EChartsOption {
+  const labels = months.map((m) => reconciliationMonthLabel(m.monthStartUtc));
+  const finite = (v: number | null | undefined): number | null =>
+    v === null || v === undefined || !Number.isFinite(v) ? null : v;
+  return {
+    animation: false,
+    tooltip: {
+      trigger: 'axis',
+      valueFormatter: (v: unknown) =>
+        v === null || v === undefined || v === '-' ? 'unavailable' : `${Number(v).toFixed(2)} ${currency}`,
+    },
+    grid: GRID,
+    legend: LEGEND,
+    xAxis: { type: 'category', data: labels },
+    yAxis: { type: 'value', name: currency },
+    series: [
+      {
+        name: `Actual change (${currency})`,
+        type: 'bar',
+        data: months.map((m) => finite(m.actualChange)),
+      },
+      {
+        name: `Expected change (${currency})`,
+        type: 'bar',
+        data: months.map((m) => finite(m.expectedChange)),
+      },
+      {
+        name: `Difference (${currency})`,
+        type: 'line',
+        connectNulls: false,
+        data: months.map((m) => ({
+          value: finite(m.difference),
+          symbol: 'circle',
+          symbolSize: m.withinTolerance ? 6 : 10,
+          itemStyle: m.withinTolerance ? undefined : { borderColor: RK_STATUS.critical, borderWidth: 2 },
+          name: m.withinTolerance ? 'within tolerance' : 'outside tolerance',
+        })),
+        markLine: { silent: true, symbol: 'none', label: { show: false }, data: [{ yAxis: 0 }] },
+      },
+    ],
+  } as EChartsOption;
+}
+
+/** The chart's numbers as a table (kit Table toggle): one row per month, unavailable values worded, never 0. */
+export function reconciliationMonthsTable(
+  months: readonly ReconciliationMonth[],
+  currency: string,
+  fmt: (v: number | null | undefined) => string,
+): { columns: string[]; rows: string[][] } {
+  const word = (v: number | null | undefined): string =>
+    v === null || v === undefined || !Number.isFinite(v) ? 'unavailable' : fmt(v);
+  return {
+    columns: [
+      'Month (UTC)',
+      `Actual change (${currency})`,
+      `Expected change (${currency})`,
+      `Difference (${currency})`,
+      `Tolerance (± ${currency})`,
+      'Within tolerance',
+    ],
+    rows: months.map((m) => [
+      reconciliationMonthLabel(m.monthStartUtc),
+      word(m.actualChange),
+      word(m.expectedChange),
+      word(m.difference),
+      word(m.tolerance),
+      m.withinTolerance ? 'within' : 'outside',
+    ]),
+  };
 }

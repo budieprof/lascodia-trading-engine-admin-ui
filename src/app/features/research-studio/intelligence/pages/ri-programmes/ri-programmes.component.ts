@@ -25,6 +25,7 @@ import {
   RkPageShellComponent,
   RkSectionComponent,
   RkSkeletonComponent,
+  RkSplitViewComponent,
   RkStateComponent,
   RkTimelineComponent,
   age,
@@ -70,7 +71,11 @@ import { allowedLevels, budgetSummary, specSummary } from '../../model/ri-mandat
 import { riLabel, riState, rkToneOf, type RiStateKind } from '../../model/ri-states';
 import { readInt, readStr, writeQuery } from '../../model/ri-url';
 import { RiActivityService } from '../../services/ri-activity.service';
-import { RiAgentsApiService, RiGovernanceApiService } from '../../services/ri-api.service';
+import {
+  RiAgentsApiService,
+  RiGovernanceApiService,
+  RiMemoryApiService,
+} from '../../services/ri-api.service';
 import { RiDiscoverySharesComponent } from '../../components/ri-discovery-shares/ri-discovery-shares.component';
 import {
   AUTONOMY_LEVELS,
@@ -84,7 +89,10 @@ import {
   type ResearchProgramme,
   type ResearchProgrammeDefinition,
 } from '../../types/ri.types';
-import { RiMandateFormComponent } from '../ri-mandate-detail/ri-mandate-form.component';
+import {
+  RiMandateFormComponent,
+  type RiPickOption,
+} from '../ri-mandate-detail/ri-mandate-form.component';
 import { RiWatchesEditorComponent } from '../ri-programme-detail/ri-watches-editor.component';
 import {
   parseWatches,
@@ -126,6 +134,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
     RkPageShellComponent,
     RkSectionComponent,
     RkSkeletonComponent,
+    RkSplitViewComponent,
     RkStateComponent,
     RkTimelineComponent,
     TypedConfirmComponent,
@@ -597,6 +606,12 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
             [toolOptions]="toolOptions()"
             testId="ri-programmes-issue-form"
             legend="New mandate"
+            [linkable]="true"
+            [programmeOptions]="programmeOptions()"
+            [questionOptions]="questionOptions()"
+            [programmesNote]="programmesNote()"
+            [questionsNote]="questionsNote()"
+            (questionSearch)="searchQuestions($event)"
             (specChange)="issueSpec.set($event)"
           />
           @if (issueProblems().length) {
@@ -724,7 +739,15 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
         </div>
       </rk-section>
 
-      <!-- ── Standing research policy ── -->
+      <!-- ── Standing research policy (the edit opens in a side drawer beside it) ── -->
+      <rk-split-view
+        [open]="!!draft()"
+        title="Change the standing policy"
+        eyebrow="Standing research policy · optional"
+        width="wide"
+        testId="ri-programmes-policy-drawer"
+        (closed)="cancelPolicyEdit()"
+      >
       <rk-section
         title="Standing research policy"
         testId="ri-programmes-policy"
@@ -790,18 +813,25 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
             <p class="needs" data-testid="ri-programmes-policy-readonly">
               Changing the policy needs <code>intel.mandate</code>.
             </p>
-          } @else if (!draft()) {
+          } @else {
             <button
               type="button"
               class="btn btn-sm"
               data-testid="ri-programmes-policy-edit"
+              [attr.aria-expanded]="!!draft()"
               (click)="editPolicy()"
             >
               Change the policy…
             </button>
-          } @else {
-            <div class="panel" data-testid="ri-programmes-policy-form">
-              <h3>Change the standing policy</h3>
+          }
+        }
+      </rk-section>
+      <div rkDetail>
+        @if (draft()) {
+          <div class="form" data-testid="ri-programmes-policy-form">
+              <p class="needs">
+                Optional: research keeps running on the stored values until a change is saved.
+              </p>
               <div class="grid2">
                 <label class="row small">
                   <input
@@ -917,7 +947,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                 <p class="muted small" role="status">Nothing changed yet.</p>
               }
               <div class="row">
-                <button type="button" class="btn btn-sm" (click)="draft.set(null)">Cancel</button>
+                <button type="button" class="btn btn-sm" (click)="cancelPolicyEdit()">Cancel</button>
                 <button
                   type="button"
                   class="btn btn-sm btn-primary"
@@ -929,9 +959,9 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                 </button>
               </div>
             </div>
-          }
         }
-      </rk-section>
+      </div>
+      </rk-split-view>
 
       @if (policy(); as dp) {
         <app-ri-discovery-shares
@@ -1049,6 +1079,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
 export class RiProgrammesPageComponent implements OnInit {
   private readonly api = inject(RiGovernanceApiService);
   private readonly agents = inject(RiAgentsApiService);
+  private readonly memory = inject(RiMemoryApiService);
   private readonly auth = inject(AuthService);
   private readonly activity = inject(RiActivityService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
@@ -1146,6 +1177,12 @@ export class RiProgrammesPageComponent implements OnInit {
   readonly issueInitial = signal<MandateSpec | null>(null);
   readonly issueSpec = signal<MandateSpec | null>(null);
   readonly toolOptions = signal<string[]>([]);
+  /** Issue form pickers: `programmes/list` and `questions/list` (100 rows, the engine's page cap). */
+  readonly programmeOptions = signal<RiPickOption[]>([]);
+  readonly questionOptions = signal<RiPickOption[]>([]);
+  readonly programmesNote = signal<string | null>(null);
+  readonly questionsNote = signal<string | null>(null);
+  private questionTimer: ReturnType<typeof setTimeout> | null = null;
   readonly issueProblems = computed(() => {
     const s = this.issueSpec();
     if (!s) return [];
@@ -1360,6 +1397,7 @@ export class RiProgrammesPageComponent implements OnInit {
     this.mPage.set(readInt(q, 'mandatePage', 1) ?? 1);
     this.destroyRef.onDestroy(() => {
       if (this.programmeTimer) clearTimeout(this.programmeTimer);
+      if (this.questionTimer) clearTimeout(this.questionTimer);
     });
     this.loadAll();
     if (this.activity) {
@@ -1527,11 +1565,20 @@ export class RiProgrammesPageComponent implements OnInit {
     );
   }
 
-  // ── policy edit ──
+  // ── policy edit (side drawer) ──
 
   editPolicy(): void {
     const p = this.policy();
-    if (p) this.draft.set(draftFromPolicy(p));
+    if (p && !this.draft()) this.draft.set(draftFromPolicy(p));
+  }
+
+  /**
+   * Closing the drawer (Close, Escape, the scrim, Cancel) discards the draft, as Cancel did inline — never while the
+   * review dialog is open or a write is in flight.
+   */
+  cancelPolicyEdit(): void {
+    if (this.busy() || this.policyDialog()) return;
+    this.draft.set(null);
   }
 
   patchDraft(p: Partial<PolicyDraft>): void {
@@ -1650,10 +1697,105 @@ export class RiProgrammesPageComponent implements OnInit {
   // ── mandates ──
 
   openIssue(): void {
-    const spec = defaultSpec(this.policy()?.effective ?? null);
+    const base = defaultSpec(this.policy()?.effective ?? null);
+    // The mandate-list programme filter preseeds the programme (the person was looking at that programme's mandates).
+    const prog = Number(this.mProgramme());
+    const spec: MandateSpec = {
+      ...base,
+      programmeId: Number.isInteger(prog) && prog > 0 ? prog : (base.programmeId ?? null),
+    };
+    this.loadProgrammeOptions();
+    this.loadQuestionOptions('');
     this.issueInitial.set(spec);
     this.issueSpec.set(spec);
     this.issuing.set(true);
+  }
+
+  /** Programme choices: the engine's programmes list (labels are its own names; a non-active one says its state). */
+  private loadProgrammeOptions(): void {
+    this.programmesNote.set('Loading programmes…');
+    this.api.programmes({ currentPage: 1, itemCountPerPage: 100 }).subscribe({
+      next: (r) => {
+        if (!r.status || !r.data) {
+          this.programmeOptions.set([]);
+          this.programmesNote.set(
+            `Programmes could not be read: ${r.message ?? 'the engine did not answer'}. You can issue without one.`,
+          );
+          return;
+        }
+        const rows = r.data.data ?? [];
+        this.programmeOptions.set(
+          rows.map((p) => ({
+            id: p.id,
+            label: `#${p.id} ${p.name}${p.status !== 'Active' ? ` · ${riLabel('programme', p.status)}` : ''}`,
+          })),
+        );
+        const total = r.data.pager?.totalItemCount ?? rows.length;
+        this.programmesNote.set(
+          !rows.length
+            ? 'No programmes yet.'
+            : total > rows.length
+              ? `${num(rows.length)} of ${num(total)} programmes listed (the first page the engine sent).`
+              : null,
+        );
+      },
+      error: (e: unknown) => {
+        this.programmeOptions.set([]);
+        this.programmesNote.set(
+          `Programmes could not be read: ${failureState(e, 'The engine did not answer.').message}`,
+        );
+      },
+    });
+  }
+
+  /** Question choices: `questions/list?search=` (its summary does not say which programme a question belongs to). */
+  private loadQuestionOptions(search: string): void {
+    this.questionsNote.set('Loading questions…');
+    this.memory
+      .questions({ search: search.trim() || null, currentPage: 1, itemCountPerPage: 100 })
+      .subscribe({
+        next: (r) => {
+          if (!r.status || !r.data) {
+            this.questionOptions.set([]);
+            this.questionsNote.set(
+              `Questions could not be read: ${r.message ?? 'the engine did not answer'}.`,
+            );
+            return;
+          }
+          const rows = r.data.data ?? [];
+          this.questionOptions.set(
+            rows.map((q) => ({
+              id: q.id,
+              label: `#${q.id} ${q.title} · ${riLabel('question', q.status)}${q.sealedForEvaluation ? ' · sealed for evaluation' : ''}`,
+            })),
+          );
+          const total = r.data.pager?.totalItemCount ?? rows.length;
+          this.questionsNote.set(
+            !rows.length
+              ? search.trim()
+                ? `No question matches “${search.trim()}”.`
+                : 'No questions yet.'
+              : total > rows.length
+                ? `${num(rows.length)} of ${num(total)} questions listed — narrow them with the search.`
+                : null,
+          );
+        },
+        error: (e: unknown) => {
+          this.questionOptions.set([]);
+          this.questionsNote.set(
+            `Questions could not be read: ${failureState(e, 'The engine did not answer.').message}`,
+          );
+        },
+      });
+  }
+
+  /** The question search re-reads after typing stops (no request per keystroke). */
+  searchQuestions(text: string): void {
+    if (this.questionTimer) clearTimeout(this.questionTimer);
+    this.questionTimer = setTimeout(() => {
+      this.questionTimer = null;
+      this.loadQuestionOptions(text);
+    }, 400);
   }
 
   sendIssue(): void {

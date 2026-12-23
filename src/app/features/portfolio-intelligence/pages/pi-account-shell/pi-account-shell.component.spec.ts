@@ -36,6 +36,19 @@ describe('PiAccountShellComponent (account context and views)', () => {
       expect(s.q('pi-acct-tab-' + t)).not.toBeNull();
   });
 
+  it('links into SX-2: the regime history and the comparisons of this account', async () => {
+    s = setupPi(PiAccountShellComponent, { params: { accountId: '7' }, permissions: ['portfolio.read', 'smx.read'] });
+    s.http.expectOne(ACCOUNT).flush(ok({ id: 7, accountName: 'Exness Real9' }));
+    await s.render();
+    expect(s.q('pi-account-market-links')).not.toBeNull();
+    expect(s.q('pi-account-market-records')!.getAttribute('href')).toContain(
+      '/strategy-intelligence/market/records?tradingAccountId=7',
+    );
+    expect(s.q('pi-account-market-comparisons')!.getAttribute('href')).toContain(
+      '/strategy-intelligence/market/comparisons?tradingAccountId=7',
+    );
+  });
+
   it('the name is advisory: a refused account read leaves the id', async () => {
     s = setupPi(PiAccountShellComponent, { params: { accountId: '7' } });
     s.http

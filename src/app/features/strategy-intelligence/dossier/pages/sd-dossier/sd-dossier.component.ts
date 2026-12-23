@@ -39,6 +39,7 @@ import { asOfIso } from '@features/strategy-intelligence/discovery/model/discove
 import { SdAdmissionViewComponent } from '../../components/sd-admission-view/sd-admission-view.component';
 import { SdAsOfComponent } from '../../components/sd-asof/sd-asof.component';
 import { SdRailComponent, type SdHint, type SdRelated } from '../../components/sd-rail/sd-rail.component';
+import { MARKET_LINK_AREA, strategyMarketLinks } from '../../../market/model/market-links';
 import { SdStateComponent } from '../../components/sd-state/sd-state.component';
 import {
   DOSSIER_AREA,
@@ -905,6 +906,13 @@ export class SdDossierPageComponent implements OnInit {
         route: [DOSSIER_AREA, 'retirements'],
         query: { ...sid, ...q },
       },
+      // Follow-ups 2026-12-23: SX-2 regime history / declines / comparisons of this strategy (smx.read), as of the dossier.
+      ...(this.auth.canSeePath(MARKET_LINK_AREA)
+        ? strategyMarketLinks(
+            { strategyId: d.strategyId, symbol: d.symbol, timeframe: d.timeframe, asOf: d.asOf ?? this.asOf() },
+            'sd-d-market',
+          ).map((l) => ({ kind: `SX-2 ${l.kind.toLowerCase()}`, label: l.label, route: l.route, query: l.queryParams, testId: l.testId }))
+        : []),
     ];
     for (const s of stops) out.push({ kind: 'RI-10 stop', label: `#${s}`, route: [RI_STOP, s] });
     out.push({ kind: 'SX-1 discovery admission', label: 'not linked — the dossier carries no discovery id' });

@@ -213,6 +213,19 @@ test('the strategy dossier links to its investigations, the stitched timeline an
     '/strategy-intelligence/investigations/ask?strategyId=42',
   );
   await expect(page.getByTestId('sd-d-timeline-stitched')).toBeVisible();
+  // follow-ups 2026-12-23: the rail links into SX-2 (regime history with the dossier's symbol + timeframe, declines, comparisons)
+  await expect(page.getByTestId('sd-d-market-records')).toHaveAttribute(
+    'href',
+    /\/strategy-intelligence\/market\/records\?strategyId=42&symbol=EURUSD&timeframe=H1/,
+  );
+  await expect(page.getByTestId('sd-d-market-declines')).toHaveAttribute(
+    'href',
+    '/strategy-intelligence/market/declines?strategyId=42',
+  );
+  await expect(page.getByTestId('sd-d-market-comparisons')).toHaveAttribute(
+    'href',
+    '/strategy-intelligence/market/comparisons?strategyId=42',
+  );
 });
 
 const VIEWS = ['', '/71', '/72', '/strategies/1209', '/ask?strategyId=1209'];

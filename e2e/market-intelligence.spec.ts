@@ -2,6 +2,7 @@ import { type Page, expect, test } from '@playwright/test';
 
 import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
 import { signIn } from './support/console-session';
+import { ok, paged } from '../src/app/features/portfolio-intelligence/testing/pi-fixtures';
 import { MI_AREA, miSent, mockMarketEngine } from './support/market-intelligence-engine';
 
 /**
@@ -122,6 +123,36 @@ test('queue: off → disabled before submit; on → one POST, then the compariso
   await page.getByRole('dialog').getByRole('button', { name: 'Queue it' }).click();
   await expect(page).toHaveURL(/\/comparisons\/41$/);
   expect(miSent(engine, 'POST', '/regime-comparisons')).toHaveLength(1);
+});
+
+test('queue: the account is PICKED from trading-account/list (combobox, keyboard), the POST carries its id', async ({ page }) => {
+  const engine = await mockMarketEngine(page);
+  await page.route('http://localhost:5081/api/v1/lascodia-trading-engine/trading-account/list', (route) =>
+    route.fulfill({
+      json: ok(
+        paged([
+          { id: 7, accountName: 'Exness Real9', accountId: '5551', brokerName: 'Exness', accountType: 'Real', currency: 'USD' },
+          { id: 9, accountName: 'Exness Trial9', accountId: '5552', brokerName: 'Exness', accountType: 'Demo', currency: 'USD' },
+        ]),
+      ),
+    }),
+  );
+  await open(page, '/comparisons/new');
+  const box = page.getByRole('combobox', { name: 'Trading account' });
+  await box.click();
+  await box.fill('trial');
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await box.press('ArrowDown');
+  await box.press('Enter');
+  await expect(page.getByTestId('mi-queue-account')).toHaveValue('9');
+  await expect(page.getByTestId('mi-queue-account-note')).toContainText('Exness Trial9 · #9');
+  await page.getByTestId('mi-queue-from').fill('2026-12-01T00:00');
+  await page.getByTestId('mi-queue-to').fill('2026-12-21T00:00');
+  await page.getByTestId('mi-queue-submit').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Queue it' }).click();
+  await expect(page).toHaveURL(/\/comparisons\/41$/);
+  const [post] = miSent(engine, 'POST', '/regime-comparisons');
+  expect((post.body as { tradingAccountId: number }).tradingAccountId).toBe(9);
 });
 
 test('smx.read without smx.manage: no queue and no add-view; the queue route is refused', async ({ page }) => {

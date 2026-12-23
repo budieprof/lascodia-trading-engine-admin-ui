@@ -66,6 +66,26 @@ describe('SdDossierPageComponent (SX-4 per-strategy dossier)', () => {
     expect(s.q('sd-ret-propose-502')).toBeNull();
   });
 
+  it('the rail links into SX-2: regime history (symbol + timeframe), declines and comparisons of this strategy, as of the dossier', async () => {
+    s = setupPi(SdDossierPageComponent, {
+      permissions: ['smx.read'],
+      params: { strategyId: '42' },
+      query: { asOf: '2026-12-20T12:00:00.000Z' },
+    });
+    s.http.expectOne((r) => r.url.startsWith(`${SD_URL}/dossier/42`)).flush(ok(sdDossier({ asOf: '2026-12-20T12:00:00.000Z' })));
+    await s.render();
+    const rec = s.q('sd-d-market-records')!.getAttribute('href')!;
+    expect(rec).toContain('/strategy-intelligence/market/records?');
+    expect(rec).toContain('strategyId=42');
+    expect(rec).toContain('symbol=EURUSD');
+    expect(rec).toContain('timeframe=H1');
+    expect(rec).toContain('asOf=2026-12-20T12:00:00.000Z');
+    expect(s.q('sd-d-market-declines')!.getAttribute('href')).toContain('/strategy-intelligence/market/declines?strategyId=42');
+    expect(s.q('sd-d-market-comparisons')!.getAttribute('href')).toContain(
+      '/strategy-intelligence/market/comparisons?strategyId=42',
+    );
+  });
+
   it('deep links the rehabilitation filters: of this strategy, the one that created it, those answering a review', async () => {
     s = setupPi(SdDossierPageComponent, {
       permissions: ['smx.read'],

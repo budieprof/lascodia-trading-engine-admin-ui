@@ -33,6 +33,10 @@ test('method learning: external exit status, the three-forecast scorecard, compa
   await expect(page.getByTestId('ri-sc-missing-DecisionChange')).toContainText(
     'never counted as 0',
   );
+  // Calibration: the reliability chart first, the band table behind its Table toggle.
+  const reliability = page.getByTestId('ri-sc-reliability-DecisionChange');
+  await expect(reliability).toBeVisible();
+  await reliability.getByRole('button', { name: /^Table/ }).click();
   await expect(page.getByTestId('ri-sc-bands-DecisionChange')).toBeVisible();
   await expect(page.getByTestId('ri-sc-group-family:compression')).toBeVisible();
   await expect(page.getByTestId('ri-sc-group-EURUSD')).toBeVisible();

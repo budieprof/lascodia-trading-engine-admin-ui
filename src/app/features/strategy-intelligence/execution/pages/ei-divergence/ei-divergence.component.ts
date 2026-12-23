@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
+import { AuthService } from '@core/auth/auth.service';
 import { ThemeService } from '@core/theme/theme.service';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
@@ -66,6 +67,7 @@ import {
   venueOfPaper,
   venueState,
 } from '../../model/execution-view';
+import { MARKET_LINK_AREA, strategyMarketLinks } from '../../../market/model/market-links';
 import { ExecutionActivityService } from '../../services/execution-activity.service';
 import { ExecutionApiService } from '../../services/execution-api.service';
 import { ExecutionPrefsService } from '../../services/execution-prefs.service';
@@ -259,6 +261,12 @@ import type { ExecutionDivergence, ExecutionDivergenceDetail } from '../../types
               <li>
                 <span class="k">Replay</span><a class="link" [routerLink]="[area, 'replay']" [queryParams]="replayParams()">Replay these costs</a>
               </li>
+              @for (l of marketLinks(); track l.testId) {
+                <li>
+                  <span class="k">{{ l.kind }}</span
+                  ><a class="link" [routerLink]="l.route" [queryParams]="l.queryParams" [attr.data-testid]="l.testId">{{ l.label }}</a>
+                </li>
+              }
               @if (d.route?.researchQuestionId; as q) {
                 <li><span class="k">RI question</span><a class="link" [routerLink]="[question, q]">Question #{{ q }}</a></li>
               }
@@ -303,6 +311,21 @@ export class EiDivergencePageComponent implements OnInit {
     return s.status === 'loading' && !s.data ? null : eiStatus(s);
   });
   private readonly dv = computed(() => this.state().data?.divergence ?? null);
+  private readonly auth = inject(AuthService);
+  /**
+   * Follow-ups 2026-12-23: SX-2 for this divergence's strategy — the regime labels over the analysed window (symbol, from,
+   * to) as known when the analysis ran (`knownAtUtc`, like the chain links), its decline flags and comparisons. The
+   * divergence carries no account, signal or classification key, so those filters are not offered. Only for a person
+   * who can open the market area.
+   */
+  readonly marketLinks = computed(() => {
+    const v = this.dv();
+    if (!v || !this.auth.canSeePath(MARKET_LINK_AREA)) return [];
+    return strategyMarketLinks(
+      { strategyId: v.strategyId, symbol: v.symbol, from: v.windowFromUtc, to: v.windowToUtc, asOf: v.knownAtUtc },
+      'ei-dv-market',
+    );
+  });
   private readonly dark = computed(() => this.theme.theme() === 'dark');
   readonly cls = computed(() => classState(this.dv()?.classification));
   readonly absence = computed(() => {

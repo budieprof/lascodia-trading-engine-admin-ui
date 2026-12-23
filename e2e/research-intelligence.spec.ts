@@ -104,7 +104,10 @@ test('programmes & mandates: the standing policy edit is optional, typed-confirm
     'Compression beyond momentum',
   );
   await page.getByTestId('ri-programmes-policy-edit').click();
-  await page.getByLabel('Maximum autonomy level').selectOption('L2');
+  // The edit opens in a side drawer beside the policy it changes (kit rk-split-view).
+  const drawer = page.getByTestId('ri-programmes-policy-drawer');
+  await expect(drawer).toBeVisible();
+  await drawer.getByLabel('Maximum autonomy level').selectOption('L2');
   await page.getByTestId('ri-programmes-policy-review').click();
   await expect(page.getByTestId('ri-programmes-policy-diff')).toContainText('L2');
   await confirmWithReason(page, 'Hold autonomy at L2 during the review', 'CHANGE POLICY');

@@ -14,6 +14,7 @@ import {
   riMandate,
   riPolicy,
   riProgramme,
+  riQuestionSummary,
   riStatus,
   typeInto,
 } from '../../testing/ri-fixtures';
@@ -96,6 +97,75 @@ describe('RiProgrammesPageComponent', () => {
     ).toContain('role=Researcher');
     // The write keys are named, not hidden silently.
     expect(h.el().textContent).toContain('need');
+  });
+
+  /** The issue form's picker reads: programmes (100, the engine's page cap) and questions. */
+  function flushPickers(programmes = [riProgramme()], questions = [riQuestionSummary()]): void {
+    const pr = h.http.expectOne(
+      (r) => path(r.url) === '/programmes/list' && r.url.includes('itemCountPerPage=100'),
+    );
+    pr.flush(ok(paged(programmes)));
+    const qr = h.http.expectOne((r) => path(r.url) === '/questions/list');
+    expect(qr.request.url).toContain('itemCountPerPage=100');
+    qr.flush(ok(paged(questions)));
+  }
+
+  /** Chooses the option whose text starts with `text` (ngValue selects). */
+  function pick(el: Element | null, text: string): void {
+    const sel = el as HTMLSelectElement;
+    const i = [...sel.options].findIndex((o) => (o.textContent ?? '').trim().startsWith(text));
+    if (i < 0) throw new Error(`pick: no option "${text}"`);
+    sel.selectedIndex = i;
+    sel.dispatchEvent(new Event('change'));
+  }
+
+  it('the issue form preseeds the programme from the mandate filter and names one it could not list', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes?programmeId=77', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    h.q('ri-programmes-issue-open')!.click();
+    await h.render();
+    flushPickers([riProgramme()], []);
+    await h.render();
+    const sel = h.q('ri-programmes-issue-form-programme') as HTMLSelectElement;
+    expect(sel.options[sel.selectedIndex].textContent).toContain(
+      'Programme #77 — not in the list read (hidden from you, missing or not shown)',
+    );
+    expect(h.q('ri-programmes-issue-form-question-note')!.textContent).toContain('No questions yet.');
+    // A failed question read is said in words, never an empty list.
+    typeInto(h.q('ri-programmes-issue-form-question-search'), 'momentum');
+    await new Promise((r) => setTimeout(r, 450));
+    const qr = h.http.expectOne((r) => path(r.url) === '/questions/list');
+    expect(qr.request.url).toContain('search=momentum');
+    qr.flush(refused('Questions are switched off.', '-503'));
+    await h.render();
+    expect(h.q('ri-programmes-issue-form-question-note')!.textContent).toContain(
+      'Questions could not be read: Questions are switched off.',
+    );
+  });
+
+  it('the policy edit opens in a side drawer; closing it discards the draft', async () => {
+    h = await bootAt(ROUTES, '/ri/programmes', ['intel.read', 'intel.mandate']);
+    flushReads();
+    await h.render();
+    expect(h.q('ri-programmes-policy-drawer')).toBeNull();
+    h.q('ri-programmes-policy-edit')!.click();
+    await h.render();
+    const drawer = h.q('ri-programmes-policy-drawer')!;
+    expect(drawer.getAttribute('role')).toBe('dialog');
+    expect(drawer.textContent).toContain('Change the standing policy');
+    expect(drawer.querySelector('[data-testid="ri-programmes-policy-form"]')).not.toBeNull();
+    typeInto(h.q('ri-programmes-policy-maxStepsPerRun'), '40');
+    await h.render();
+    expect(h.q('ri-programmes-policy-diff')).not.toBeNull();
+    (drawer.querySelector('button.close') as HTMLButtonElement).click();
+    await h.render();
+    expect(h.q('ri-programmes-policy-drawer')).toBeNull();
+    expect(h.q('ri-programmes-policy-form')).toBeNull();
+    // Reopening starts from the stored policy again.
+    h.q('ri-programmes-policy-edit')!.click();
+    await h.render();
+    expect(h.q('ri-programmes-policy-diff')).toBeNull();
   });
 
   it('filters and pages are kept in the URL', async () => {
@@ -250,7 +320,13 @@ describe('RiProgrammesPageComponent', () => {
     await h.render();
     h.q('ri-programmes-issue-open')!.click();
     await h.render();
+    flushPickers();
+    await h.render();
     expect(h.q('ri-programmes-issue-problems')!.textContent).toContain('Give the mandate a title.');
+    // Programme and question are real pickers over the engine's lists (issue only; narrow/extend keep them).
+    pick(h.q('ri-programmes-issue-form-programme'), '#3 EURUSD H1 edge programme');
+    pick(h.q('ri-programmes-issue-form-question'), '#41 Does compression');
+    await h.render();
     typeInto(h.q('ri-programmes-issue-form-title'), 'Retest T19 on 2025 data');
     typeInto(h.q('ri-programmes-issue-form-trials'), '500');
     await h.render();
@@ -276,6 +352,8 @@ describe('RiProgrammesPageComponent', () => {
       title: 'Retest T19 on 2025 data',
       budgetTrials: 30,
       level: 'L1',
+      programmeId: 3,
+      questionId: 41,
     });
     post.flush(ok(riMandate({ id: 13 })));
     await h.render();

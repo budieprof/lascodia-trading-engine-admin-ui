@@ -44,6 +44,7 @@ import {
   type AskDraft,
   type AskOutcome,
 } from '../../model/investigation-logic';
+import { SmxIdPickerComponent } from '../../../components/smx-id-picker/smx-id-picker.component';
 import { InvestigationApiService } from '../../services/investigation-api.service';
 import type { StrategyInvestigation } from '../../types/investigation.types';
 
@@ -73,6 +74,7 @@ const CONTEXT_DEBOUNCE_MS = 350;
     RkPageShellComponent,
     RkSectionComponent,
     RkStateComponent,
+    SmxIdPickerComponent,
   ],
   styleUrls: ['../../styles/ci.scss'],
   styles: [
@@ -156,18 +158,17 @@ const CONTEXT_DEBOUNCE_MS = 350;
             data-testid="ci-a-form"
           >
             <div class="ci-field--wide">
-            <label class="ci-field">
-              Strategy id
-              <input
-                class="ci-input ci-id"
-                name="sid"
-                inputmode="numeric"
-                [(ngModel)]="draft.strategyId"
-                (ngModelChange)="strategyChanged()"
-                aria-describedby="ci-a-context"
-                data-testid="ci-a-strategy"
-              />
-            </label>
+            <app-smx-id-picker
+              class="ci-field"
+              kind="strategy"
+              label="Strategy"
+              name="sid"
+              inputClass="input"
+              describedBy="ci-a-context"
+              [(ngModel)]="draft.strategyId"
+              (ngModelChange)="strategyChanged()"
+              testId="ci-a-strategy"
+            />
               <span class="context" id="ci-a-context" data-testid="ci-a-context" aria-live="polite">
                 @if (!strategyId()) {
                   Give the strategy to investigate.

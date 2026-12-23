@@ -891,6 +891,37 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   Standard / SwapFree / Custom per account, detection evidence, suggestions (never applied without a confirm);
   `swap-policy.logic.ts` mirrors `AccountSwapPolicies.Validate`. EA sub-stages `Retry.*` / `GiveUp.*` (EA 8.47.318+)
   carry a "Retrying n/m" / "Gave up" chip on the rejection views (`features/signal-rejections/sub-stage.ts`).
+- **Area follow-ups (followups/areas, 2026-12-23).**
+  - **RI.** The standing-policy edit (`ri-programmes-policy-drawer`) and mandate narrow / extend (`ri-mandate-edit-drawer`)
+    are `rk-split-view` side drawers; closing one discards the draft, but not while the review dialog is open or a write is
+    in flight. The issue form (`app-ri-mandate-form [linkable]`) sends `spec.programmeId` / `spec.questionId` from pickers
+    over `programmes/list` and `questions/list?search=` (100 rows, the engine's cap); narrow and extend show them as "kept
+    as issued" (the engine's `Apply` ignores both on edit). Scorecard calibration is a reliability chart
+    (`ri-sc-reliability-<kind>`, `model/ri-calibration.ts`); the band table `ri-sc-bands-<kind>` sits behind its Table
+    toggle, rows `ri-sc-band-<kind>-<i>` — a spec clicks Table first.
+  - **SMX id pickers.** `features/strategy-intelligence/components/smx-id-picker` (`app-smx-id-picker`, a CVA combobox)
+    replaces typed strategy / backtest / portfolio-backtest / account id boxes on sd-propose, mi-queue, ei-replay and
+    ci-ask. The value stays the id AS TEXT and the page's `data-testid` sits on the text box, so bodies, validation and
+    `fill('42')` are unchanged. Lists are read LAZILY (focus / ArrowDown / a name search): `strategy/list` (engine search,
+    250 ms debounce), `backtest/list` (filtered by `[strategyId]`), `GET portfolio-backtest?limit=50` — `strategies.read`
+    —, `trading-account/list` — `accounts.read`. No key → the note names it and no read is made; a refusal or failure
+    shows the engine's words + Retry, never an empty list. A spec that focuses one must answer its read.
+  - **Rehabilitation overrides.** sd-propose sends `candidate.scriptSource` / `scriptInputsJson` / `regimeGateJson` /
+    `sessionFilterJson` (`RehabilitationCandidateConfig`): Inherited = null (the engine inherits), Remove = `{}` (no
+    gate), never `""`. `regimeGateProblems` / `sessionFilterProblems` in `dossier-logic.ts` MIRROR `RegimeGateRules` /
+    `SessionFilterRules` (the propose command itself does not validate them — engine gap); the typed editors are the
+    strategy form's `app-sub-config-editor`.
+  - **Links into SX-2.** `market/model/market-links.ts` builds every cross-area link into the market pages from the
+    filters they read (records: strategyId / modelId / tradingAccountId / tradeSignalId / classificationKey / symbol /
+    timeframe / from / to / asOf; declines: strategyId / asOf; comparisons: tradingAccountId / strategyId / asOf); a
+    filter the source does not carry is left off, never guessed. `app-mi-related-links` (inline styles) renders them only
+    for `canSeePath('/strategy-intelligence/market')`. Used on strategy detail, ML model detail, the PI account shell, the
+    SX-4 dossier rail and the SX-5 strategy / divergence rails.
+  - **PI reconciliation months chart** (`pi-rec-months-chart`, `reconciliationMonthsChart` / `reconciliationMonthsTable`
+    in `model/pi-charts.ts`): actual vs expected change as paired bars and the difference as a line on ONE money axis,
+    from the report the tab already loaded (no extra read); an unavailable balance is a gap, a month outside the
+    tolerance has a larger ringed dot; Table toggle `pi-rec-months-chart-table` (rows `pi-rec-months-chart-row-<i>`). The
+    full months table `pi-rec-months-table` stays below it. Specs use `setupPiAsync(…, [RkMiniChartComponent])`.
 
 ## Verifying in a browser
 
