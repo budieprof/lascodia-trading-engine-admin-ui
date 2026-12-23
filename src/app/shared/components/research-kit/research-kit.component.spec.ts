@@ -135,7 +135,19 @@ describe('Research kit components', () => {
     expect(el.querySelector('[data-testid="rs-panel-notFound"]')!.textContent).toContain(
       'Investigation not found',
     );
+    // Kit v3: nothing was read, so there is nothing to retry; the title says hidden-or-missing.
+    expect(el.querySelector('button')).toBeNull();
+    expect(el.textContent).toContain('Hidden from you or does not exist');
+    f.componentRef.setInput('showRetry', true);
+    f.detectChanges();
     expect(el.querySelector('button')!.textContent).toContain('Retry');
+    f.componentRef.setInput('showRetry', null);
+    f.componentRef.setInput('panel', { status: 'unavailable', message: null });
+    f.detectChanges();
+    expect(el.querySelector('[data-testid="rk-state-unavailable"]')!.textContent).toContain('Not available yet');
+    f.componentRef.setInput('panel', { status: 'refused', message: 'The window is at most 400 days.' });
+    f.detectChanges();
+    expect(el.querySelector('[data-testid="rk-state-refused"]')!.textContent).toContain('400 days');
     f.componentRef.setInput('panel', { status: 'ready', message: null });
     f.detectChanges();
     expect(el.textContent!.trim()).toBe('');

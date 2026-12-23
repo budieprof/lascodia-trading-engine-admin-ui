@@ -18,6 +18,20 @@ export interface RkTimelineItem {
   readonly detail?: string | null;
   readonly route?: string | readonly (string | number)[];
   readonly routeText?: string;
+  /** Kit v3: query parameters kept on `route`. */
+  readonly queryParams?: Record<string, string | number | boolean | null>;
+  /** Kit v3: more detail lines (each its own line, after `detail`). */
+  readonly details?: readonly string[];
+  /** Kit v3: more links (each a record the entry names). */
+  readonly links?: readonly RkTimelineLink[];
+  readonly testId?: string;
+}
+
+/** A link on a timeline entry. */
+export interface RkTimelineLink {
+  readonly text: string;
+  readonly route: string | readonly (string | number)[];
+  readonly queryParams?: Record<string, string | number | boolean | null>;
   readonly testId?: string;
 }
 
@@ -56,8 +70,26 @@ export interface RkTimelineItem {
               @if (it.detail) {
                 <p class="detail">{{ it.detail }}</p>
               }
-              @if (it.route) {
-                <a class="link" [routerLink]="it.route">{{ it.routeText ?? 'Open' }}</a>
+              @for (d of it.details ?? []; track $index) {
+                <p class="detail">{{ d }}</p>
+              }
+              @if (it.route || it.links?.length) {
+                <div class="links">
+                  @if (it.route) {
+                    <a class="link" [routerLink]="it.route" [queryParams]="it.queryParams ?? null">{{
+                      it.routeText ?? 'Open'
+                    }}</a>
+                  }
+                  @for (l of it.links ?? []; track $index) {
+                    <a
+                      class="link"
+                      [routerLink]="l.route"
+                      [queryParams]="l.queryParams ?? null"
+                      [attr.data-testid]="l.testId ?? null"
+                      >{{ l.text }}</a
+                    >
+                  }
+                </div>
               }
             </div>
           </li>
@@ -130,6 +162,9 @@ export interface RkTimelineItem {
       .t-hidden {
         --c: var(--rk-tone-hidden);
       }
+      .t-off {
+        --c: var(--rk-tone-off, var(--tone-grey));
+      }
       .at {
         font-size: 11.5px;
         color: var(--text-secondary);
@@ -160,6 +195,11 @@ export interface RkTimelineItem {
         font-size: 12.5px;
         color: var(--text-secondary);
         overflow-wrap: anywhere;
+      }
+      .links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 12px;
       }
       .link {
         font-size: 12px;

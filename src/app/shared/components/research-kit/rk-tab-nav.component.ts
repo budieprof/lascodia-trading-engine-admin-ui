@@ -24,6 +24,10 @@ export interface RkTab {
   readonly testId: string;
   /** A small marker after the label (e.g. ● on a tab that acts on a live account), aria-hidden. */
   readonly marker?: string;
+  /** Kit v3: query parameters of the tab (an in-page view: `?view=divergence`); active when they match. */
+  readonly queryParams?: Record<string, string | number | boolean | null>;
+  /** Kit v3: the group the tab belongs to; a new group starts with a divider in the row and a heading in More. */
+  readonly group?: string;
 }
 
 const MORE_WIDTH = 84;
@@ -44,12 +48,16 @@ const MORE_WIDTH = 84;
   template: `
     <nav class="nav" [attr.aria-label]="label()" #nav>
       <ul class="row" #row>
-        @for (t of rowTabs(); track t.path) {
-          <li [attr.data-path]="t.path">
+        @for (t of rowTabs(); track key(t); let i = $index) {
+          @if (startsGroup(rowTabs(), i)) {
+            <li class="divider" aria-hidden="true"></li>
+          }
+          <li [attr.data-path]="key(t)">
             <a
               [routerLink]="t.path"
+              [queryParams]="t.queryParams ?? null"
               routerLinkActive="active"
-              [routerLinkActiveOptions]="{ exact: !!t.exact }"
+              [routerLinkActiveOptions]="activeOptions(t)"
               ariaCurrentWhenActive="page"
               [attr.data-testid]="t.testId"
               >{{ t.label
@@ -80,12 +88,16 @@ const MORE_WIDTH = 84;
             [attr.aria-label]="'More ' + label() + ' pages'"
             [hidden]="!open()"
           >
-            @for (t of menuTabs(); track t.path) {
+            @for (t of menuTabs(); track key(t); let i = $index) {
+              @if (t.group && startsGroup(menuTabs(), i, true)) {
+                <li class="group" role="presentation">{{ t.group }}</li>
+              }
               <li>
                 <a
                   [routerLink]="t.path"
+                  [queryParams]="t.queryParams ?? null"
                   routerLinkActive="active"
-                  [routerLinkActiveOptions]="{ exact: !!t.exact }"
+                  [routerLinkActiveOptions]="activeOptions(t)"
                   ariaCurrentWhenActive="page"
                   [attr.data-testid]="t.testId"
                   (click)="open.set(false)"
@@ -129,6 +141,19 @@ const MORE_WIDTH = 84;
       }
       .row li {
         flex: 0 0 auto;
+      }
+      .row li.divider {
+        width: 1px;
+        margin: 9px 6px;
+        background: var(--rk-hairline-strong, var(--border));
+      }
+      .menu li.group {
+        padding: 8px 10px 2px;
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-secondary);
       }
       a {
         display: inline-flex;
@@ -256,7 +281,7 @@ export class RkTabNavComponent implements AfterViewInit {
     const n = this.fit();
     if (n === null || n >= all.length) return all;
     const row = all.slice(0, Math.max(1, n));
-    const active = all.find((t) => t.path === this.activePath());
+    const active = all.find((t) => this.key(t) === this.activePath());
     if (active && !row.includes(active)) row[row.length - 1] = active;
     return row;
   });
@@ -324,18 +349,18 @@ export class RkTabNavComponent implements AfterViewInit {
       if (path && li.offsetWidth > 0) this.widths.set(path, li.offsetWidth);
     });
     const all = this.tabs();
-    if (all.some((t) => !this.widths.has(t.path))) {
+    if (all.some((t) => !this.widths.has(this.key(t)))) {
       // Not every tab has been measured (first paint, or layout unavailable): show them all.
       if (this.fit() !== null) this.fit.set(null);
       return;
     }
     const avail = nav.clientWidth;
-    const total = all.reduce((s, t) => s + (this.widths.get(t.path) ?? 0) + 2, 0);
+    const total = all.reduce((s, t) => s + (this.widths.get(this.key(t)) ?? 0) + 2, 0);
     if (total <= avail) {
       this.fit.set(null);
       return;
     }
-    const w = (t: RkTab) => (this.widths.get(t.path) ?? 0) + 2;
+    const w = (t: RkTab) => (this.widths.get(this.key(t)) ?? 0) + 2;
     let used = MORE_WIDTH;
     let n = 0;
     for (const t of all) {
@@ -344,7 +369,7 @@ export class RkTabNavComponent implements AfterViewInit {
       n++;
     }
     // The active tab replaces the last one in the row: make sure the row still fits with it.
-    const active = all.find((t) => t.path === this.activePath());
+    const active = all.find((t) => this.key(t) === this.activePath());
     const k = active ? all.indexOf(active) : -1;
     while (n > 1 && k >= n) {
       const row = all.slice(0, n - 1).reduce((s2, t) => s2 + w(t), 0) + w(active!);
@@ -354,16 +379,37 @@ export class RkTabNavComponent implements AfterViewInit {
     this.fit.set(Math.max(1, n));
   }
 
+  /** A tab's identity: its path, plus its query (two tabs may share a path and differ by `?view=`). */
+  key(t: RkTab): string {
+    return t.queryParams ? `${t.path}?${JSON.stringify(t.queryParams)}` : t.path;
+  }
+
+  /** Whether tab `i` of `list` opens a new group (the first tab never does in the row; always does in the menu). */
+  startsGroup(list: readonly RkTab[], i: number, first = false): boolean {
+    if (i === 0) return first && !!list[0].group;
+    return !!list[i].group && list[i].group !== list[i - 1].group;
+  }
+
+  activeOptions(t: RkTab) {
+    return {
+      paths: t.exact ? ('exact' as const) : ('subset' as const),
+      queryParams: t.queryParams ? ('subset' as const) : ('ignored' as const),
+      fragment: 'ignored' as const,
+      matrixParams: 'ignored' as const,
+    };
+  }
+
   private readActive(): void {
     const active = this.tabs().find((t) =>
-      this.router.isActive(this.router.createUrlTree([t.path], { relativeTo: this.route }), {
-        paths: t.exact ? 'exact' : 'subset',
-        queryParams: 'ignored',
-        fragment: 'ignored',
-        matrixParams: 'ignored',
-      }),
+      this.router.isActive(
+        this.router.createUrlTree([t.path], {
+          relativeTo: this.route,
+          queryParams: t.queryParams ?? undefined,
+        }),
+        this.activeOptions(t),
+      ),
     );
-    this.activePath.set(active?.path ?? null);
+    this.activePath.set(active ? this.key(active) : null);
     this.layout();
   }
 }

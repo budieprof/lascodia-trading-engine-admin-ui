@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, linkedSignal } from '@angular/core';
 import type { EChartsOption } from 'echarts';
 
 import { ChartCardComponent } from '../chart-card/chart-card.component';
@@ -46,7 +46,7 @@ export interface RkChartTable {
       </figcaption>
       @if (showTable() && table(); as t) {
         <div class="tbl-wrap" tabindex="0" role="region" [attr.aria-label]="title() + ' — table'">
-          <table class="rk-table rk-table--compact">
+          <table class="rk-table rk-table--compact" [attr.data-testid]="resolvedTableTestId()">
             <thead>
               <tr>
                 @for (c of t.columns; track $index) {
@@ -55,8 +55,8 @@ export interface RkChartTable {
               </tr>
             </thead>
             <tbody>
-              @for (r of t.rows; track $index) {
-                <tr>
+              @for (r of t.rows; track $index; let ri = $index) {
+                <tr [attr.data-testid]="rowTestIdPrefix() ? rowTestIdPrefix() + '-' + ri : null">
                   @for (v of r; track $index) {
                     <td [class.num]="$index > 0">{{ v }}</td>
                   }
@@ -160,6 +160,14 @@ export class RkMiniChartComponent {
   readonly loading = input(false);
   readonly table = input<RkChartTable | null>(null);
   readonly testId = input<string | null>(null);
-  readonly showTable = signal(false);
+  /** Kit v3: open on the Table view (the numbers first; specs read them). The toggle still switches. */
+  readonly startOnTable = input(false);
+  /** Kit v3: test id of the table (default `<testId>-table`) and a prefix for its rows (`<prefix>-<index>`). */
+  readonly tableTestId = input<string | null>(null);
+  readonly rowTestIdPrefix = input<string | null>(null);
+  readonly showTable = linkedSignal(() => this.startOnTable() && !!this.table());
+  resolvedTableTestId(): string | null {
+    return this.tableTestId() ?? (this.testId() ? `${this.testId()}-table` : null);
+  }
   readonly titleId = `rk-chart-${++nextId}`;
 }

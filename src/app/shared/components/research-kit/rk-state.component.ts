@@ -23,7 +23,11 @@ export type RkStatus =
   | 'noPermission'
   | 'forbidden'
   | 'disabled'
-  | 'error';
+  | 'error'
+  /** Kit v3: the engine does not serve this yet (a plain 404 with no envelope); re-probed by the page. */
+  | 'unavailable'
+  /** Kit v3: the engine read the request and refused it (a validation or rule refusal, in its own words). */
+  | 'refused';
 
 interface PanelLike {
   readonly status: string;
@@ -34,11 +38,13 @@ const HEAD: Record<RkStatus, string> = {
   loading: 'Loading…',
   empty: 'Nothing here yet',
   hidden: 'Hidden from you or does not exist',
-  notFound: 'Not found, or not visible to you',
+  notFound: 'Hidden from you or does not exist',
   noPermission: 'You do not have access to this',
   forbidden: 'You do not have access to this',
   disabled: 'Switched off by an operator',
   error: 'Could not load',
+  unavailable: 'Not available yet',
+  refused: 'Refused',
 };
 
 const GLYPH: Record<RkStatus, string> = {
@@ -50,6 +56,8 @@ const GLYPH: Record<RkStatus, string> = {
   forbidden: '🔒',
   disabled: '⏻',
   error: '!',
+  unavailable: '…',
+  refused: '✕',
 };
 
 @Component({
@@ -128,6 +136,14 @@ const GLYPH: Record<RkStatus, string> = {
       .st--disabled {
         border-color: color-mix(in srgb, var(--rk-tone-warn) 55%, transparent);
         background: color-mix(in srgb, var(--rk-tone-warn) 6%, var(--rk-surface-sunken));
+      }
+      .st--unavailable {
+        border-style: dashed;
+        color: var(--text-secondary);
+      }
+      .st--refused {
+        border-color: color-mix(in srgb, var(--rk-tone-warn) 55%, transparent);
+        border-left-width: 3px;
       }
       .st--error {
         border-color: color-mix(in srgb, var(--rk-tone-bad) 55%, transparent);
@@ -226,6 +242,13 @@ export class RkStateComponent {
   /** Why the permission or the state matters, in one clause. */
   readonly why = input<string | null>(null);
   readonly compact = input(false);
+  /**
+   * Kit v3: show Retry or not. Default: only where a retry can help — error and disabled. Not on hidden / not found
+   * (nothing was read), refused (the engine answered), unavailable (the page re-probes on its own) or no permission.
+   */
+  readonly showRetry = input<boolean | null>(null);
+  /** Kit v3: an explicit test id (default `rs-panel-<status>` / `rk-state-<status>`). */
+  readonly testIdOverride = input<string | null>(null, { alias: 'testId' });
   readonly retry = output<void>();
 
   readonly head = HEAD;
@@ -246,14 +269,17 @@ export class RkStateComponent {
   });
 
   readonly retryable = computed(() => {
+    const forced = this.showRetry();
+    if (forced !== null) return forced;
     const s = this.resolved();
-    return s === 'error' || s === 'notFound' || s === 'disabled';
+    return s === 'error' || s === 'disabled';
   });
 
   /** `rs-panel-<status>` for the panel statuses (spec compatibility), `rk-state-<status>` for the kit's own. */
   readonly testId = computed(() => {
     const s = this.resolved();
     if (!s) return null;
+    if (this.testIdOverride()) return this.testIdOverride();
     const panel = ['loading', 'empty', 'error', 'forbidden', 'notFound', 'disabled'];
     return panel.includes(s) ? `rs-panel-${s}` : `rk-state-${s}`;
   });

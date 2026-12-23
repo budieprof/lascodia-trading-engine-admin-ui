@@ -59,6 +59,7 @@ import { ModalA11yDirective } from '@shared/directives/modal-a11y.directive';
               [class.btn-primary]="confirmVariant() === 'primary'"
               (click)="onConfirm()"
               [disabled]="loading() || latched() || confirmDisabled()"
+              [attr.data-testid]="confirmTestId()"
             >
               @if (loading()) {
                 <span class="spinner" aria-label="Loading"></span>
@@ -227,6 +228,8 @@ export class ConfirmDialogComponent {
    * reason belongs in the projected body.
    */
   confirmDisabled = input(false);
+  /** A test id on the confirm button (research kit v3; specs click it). */
+  confirmTestId = input<string | null>(null);
 
   confirm = output<void>();
   cancelled = output<void>();

@@ -26,6 +26,7 @@ let nextId = 0;
       [class]="toneClass()"
       [attr.aria-labelledby]="headingId"
       [attr.data-testid]="testId()"
+      [attr.id]="anchor()"
     >
       <header class="head">
         <div class="titles">
@@ -68,6 +69,7 @@ let nextId = 0;
       }
       .card {
         position: relative;
+        scroll-margin-top: 12px;
         background: var(--rk-surface, var(--bg-primary));
         border: 1px solid var(--rk-hairline, var(--border));
         border-radius: var(--rk-radius, 10px);
@@ -171,6 +173,8 @@ export class RkSectionComponent {
   readonly flush = input(false);
   readonly tone = input<'warn' | 'bad' | 'info' | 'ok' | null>(null);
   readonly testId = input<string | null>(null);
+  /** Kit v3: a stable anchor (`id`) so a link can land on the section (`fragment`, `#critic`). */
+  readonly anchor = input<string | null>(null);
   readonly headingId = `rk-section-${++nextId}`;
   readonly toneClass = computed(() => {
     const t = this.tone();

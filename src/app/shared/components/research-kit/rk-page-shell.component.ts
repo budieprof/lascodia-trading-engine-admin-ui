@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { RkChipComponent } from './rk-chip.component';
@@ -12,6 +12,8 @@ export interface RkCrumb {
   /** What kind of record ("Programme", "Question") — read before the label. */
   readonly kind?: string;
   readonly route?: string | readonly (string | number)[];
+  /** Kit v3: query parameters kept on the link. */
+  readonly queryParams?: Record<string, string | number | boolean | null>;
   /** The engine withheld it: shown dashed, "hidden from you or does not exist". */
   readonly withheld?: boolean;
 }
@@ -49,7 +51,7 @@ export interface RkCrumb {
                     [label]="(c.kind ? c.kind + ' — ' : '') + 'hidden from you or does not exist'"
                   />
                 } @else if (c.route) {
-                  <a [routerLink]="c.route"
+                  <a [routerLink]="c.route" [queryParams]="c.queryParams ?? null"
                     >@if (c.kind) {
                       <span class="k">{{ c.kind }}</span>
                     }
@@ -109,6 +111,25 @@ export interface RkCrumb {
         </div>
         <div class="actions">
           <ng-content select="[rkActions]" />
+          @if (moreActions()) {
+            <!-- Kit v3: overflow actions (rarely used, or many) behind one More button. -->
+            <div class="more" (keydown.escape)="moreOpen.set(false); moreBtn.focus()">
+              <button
+                #moreBtn
+                type="button"
+                class="btn btn-sm"
+                aria-haspopup="true"
+                [attr.aria-expanded]="moreOpen()"
+                [attr.data-testid]="testId() ? testId() + '-more' : null"
+                (click)="moreOpen.set(!moreOpen())"
+              >
+                More actions <span aria-hidden="true">▾</span>
+              </button>
+              <div class="more-menu" role="group" aria-label="More actions" [hidden]="!moreOpen()">
+                <ng-content select="[rkMore]" />
+              </div>
+            </div>
+          }
         </div>
       </header>
 
@@ -282,6 +303,28 @@ export interface RkCrumb {
       .actions:empty {
         display: none;
       }
+      .more {
+        position: relative;
+      }
+      .more-menu {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 4px);
+        z-index: 30;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+        min-width: 200px;
+        padding: 6px;
+        background: var(--bg-primary);
+        border: 1px solid var(--rk-hairline-strong, var(--border));
+        border-radius: 10px;
+        box-shadow: var(--shadow-lg);
+      }
+      .more-menu[hidden] {
+        display: none;
+      }
       .facts {
         padding: 10px 14px;
         background: var(--rk-surface-sunken, var(--bg-secondary));
@@ -332,6 +375,9 @@ export class RkPageShellComponent {
   readonly railLabel = input('Related and next steps');
   readonly testId = input<string | null>(null);
   readonly titleTestId = input<string | null>(null);
+  /** Kit v3: render a "More actions" menu holding the `[rkMore]` content. */
+  readonly moreActions = input(false);
+  readonly moreOpen = signal(false);
   readonly asOfLine = computed(() => asOfText(this.asOf()));
   /** Three facts or fewer sit inline in the header instead of a full-width panel (kit §3). */
   readonly inlineFacts = computed(() => this.facts().length > 0 && this.facts().length <= 3);

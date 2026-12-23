@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { RK_SERIES_DARK, RK_SERIES_LIGHT, rkAssignSlots, rkSeriesColor, rkStyleChart } from './rk-chart';
+import {
+  RK_SERIES_DARK,
+  RK_SERIES_LIGHT,
+  rkAssignSlots,
+  rkIntervalSeries,
+  rkSeriesColor,
+  rkStyleChart,
+} from './rk-chart';
 
 describe('rk-chart (dataviz: fixed order, colour follows the entity, never two y-axes)', () => {
   it('eight validated slots per mode, clamped — a 9th series never gets a generated hue', () => {
@@ -40,5 +47,29 @@ describe('rk-chart (dataviz: fixed order, colour follows the entity, never two y
     expect(o.series[0].data).toEqual([1, null]);
     expect(o.series[0].lineStyle?.width).toBe(2);
     expect(o.series[1].itemStyle?.borderWidth).toBe(1);
+  });
+
+  it('kit v3: the legend can sit below the plot, or be hidden', () => {
+    const below = rkStyleChart({ series: [] }, false, { legend: 'bottom' }) as unknown as {
+      legend: { bottom: number; top: string };
+      grid: { bottom: number };
+    };
+    expect(below.legend.bottom).toBe(0);
+    expect(below.legend.top).toBe('auto');
+    expect(below.grid.bottom).toBe(30);
+    const none = rkStyleChart({ series: [] }, false, { legend: 'none' }) as unknown as {
+      legend: { show: boolean };
+    };
+    expect(none.legend.show).toBe(false);
+  });
+
+  it('kit v3: interval whiskers keep missing ends as null (never zero)', () => {
+    const s = rkIntervalSeries('Brier 95 %', [
+      { x: 'EURUSD', low: 0.18, high: 0.24, mid: 0.21 },
+      { x: 'GBPUSD', low: null, high: null },
+    ], false) as { type: string; data: unknown[][] };
+    expect(s.type).toBe('custom');
+    expect(s.data[0]).toEqual(['EURUSD', 0.18, 0.24, 0.21]);
+    expect(s.data[1]).toEqual(['GBPUSD', null, null, null]);
   });
 });

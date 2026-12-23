@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  computed,
   inject,
   input,
   output,
@@ -30,20 +31,27 @@ let nextId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ModalA11yDirective],
   template: `
-    <div class="split" [class.open]="open()">
+    <div
+      class="split"
+      [class.open]="open()"
+      [class.page-mode]="pageMode()"
+      [style.--rk-detail-w]="detailWidth()"
+    >
       <div class="master">
         <ng-content />
       </div>
       @if (open()) {
-        <div class="scrim" aria-hidden="true" (click)="closed.emit()"></div>
+        @if (!pageMode()) {
+          <div class="scrim" aria-hidden="true" (click)="closed.emit()"></div>
+        }
         <aside
           class="detail"
           role="dialog"
-          [attr.aria-modal]="wide() ? null : 'true'"
+          [attr.aria-modal]="wide() || pageMode() ? null : 'true'"
           [attr.aria-labelledby]="titleId"
           tabindex="-1"
           appModalA11y
-          [appModalA11yTrap]="!wide()"
+          [appModalA11yTrap]="!wide() && !pageMode()"
           (dismiss)="closed.emit()"
           [attr.data-testid]="testId()"
         >
@@ -60,7 +68,11 @@ let nextId = 0;
               (click)="closed.emit()"
               data-autofocus
             >
-              Close <span class="sr-only">{{ title() }}</span>
+              @if (pageMode()) {
+                ‹ Back to the list<span class="sr-only"> from {{ title() }}</span>
+              } @else {
+                Close <span class="sr-only">{{ title() }}</span>
+              }
             </button>
           </header>
           <div class="dbody">
@@ -169,6 +181,18 @@ let nextId = 0;
           animation: rk-fade var(--dur-base, 0.2s) var(--ease-out-soft, ease);
         }
       }
+      /* Kit v3 full-page mode (below 1180 px): the detail replaces the list in the page flow — no drawer, no scrim. */
+      .page-mode.open .master {
+        display: none;
+      }
+      .page-mode .detail {
+        position: static;
+        width: auto;
+        max-height: none;
+        border-radius: var(--rk-radius, 10px);
+        box-shadow: var(--rk-shadow, none);
+        animation: rk-fade var(--dur-base, 0.2s) var(--ease-out-soft, ease);
+      }
       @keyframes rk-fade {
         from {
           opacity: 0;
@@ -194,7 +218,15 @@ export class RkSplitViewComponent {
   readonly title = input('Details');
   readonly eyebrow = input<string | null>(null);
   readonly testId = input<string | null>(null);
+  /** Kit v3: detail pane width beside the list (≥ 1180 px): default 400 px, wide 560 px, xwide 720 px. */
+  readonly width = input<'default' | 'wide' | 'xwide'>('default');
+  /** Kit v3: below 1180 px, `drawer` (default) slides over the page; `page` replaces the list with the detail. */
+  readonly narrowMode = input<'drawer' | 'page'>('drawer');
   readonly closed = output<void>();
+  readonly detailWidth = computed(
+    () => ({ default: '400px', wide: '560px', xwide: '720px' })[this.width()],
+  );
+  readonly pageMode = computed(() => this.narrowMode() === 'page' && !this.wide());
   readonly titleId = `rk-detail-${++nextId}`;
   /** Side panel (≥ 1180 px) or drawer: the drawer is modal and traps Tab, the side panel is not and does not. */
   readonly wide = signal(false);
