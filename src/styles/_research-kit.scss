@@ -72,10 +72,13 @@
   }
   a {
     color: var(--accent);
-    text-decoration: none;
+    // A record link in a cell (WCAG 1.4.1): a quiet underline, firmer on hover.
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+    text-underline-offset: 2px;
   }
   a:hover {
-    text-decoration: underline;
+    text-decoration-color: currentColor;
   }
 }
 .rk-table--compact th,
@@ -84,6 +87,10 @@
   padding: 2px 8px;
 }
 .rk-table-wrap {
+  // The containing block of everything inside: a cell's absolutely positioned descendant (a chip's visually hidden tone
+  // word, `.sr-only`) otherwise escapes this scroller's clip and widens the PAGE — 81–531 px of sideways scroll at 720 px
+  // on 14 research pages (integration gate 2026-12-23).
+  position: relative;
   max-width: 100%;
   overflow: auto;
   border-radius: var(--rk-radius, 10px);

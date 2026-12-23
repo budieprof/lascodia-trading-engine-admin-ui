@@ -148,10 +148,13 @@ export interface RkFact {
       }
       a {
         color: var(--accent);
-        text-decoration: none;
+        /* A fact's link sits in its text (WCAG 1.4.1): a quiet underline, firmer on hover. */
+        text-decoration: underline;
+        text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+        text-underline-offset: 2px;
       }
       a:hover {
-        text-decoration: underline;
+        text-decoration-color: currentColor;
       }
       a:focus-visible {
         outline: 2px solid var(--rk-focus, var(--accent));

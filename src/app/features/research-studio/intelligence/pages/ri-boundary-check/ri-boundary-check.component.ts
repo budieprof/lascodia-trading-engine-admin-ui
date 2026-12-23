@@ -129,8 +129,10 @@ import type { BoundaryCheck } from '../../types/ri-method.types';
         color: var(--rk-tone-bad);
         border-color: var(--rk-tone-bad);
       }
+      /* A tone RULE, not a tint: the row's own chips are already tinted, and a tint under a tint left their text below
+         4.5:1 (axe color-contrast). */
       .steps > li.stopped {
-        background: color-mix(in srgb, var(--rk-tone-bad) var(--rk-tint, 11%), transparent);
+        box-shadow: inset 3px 0 0 var(--rk-tone-bad);
         border-radius: 8px;
       }
       .head {

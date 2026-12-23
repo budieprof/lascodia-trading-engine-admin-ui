@@ -34,6 +34,15 @@ import type { ComparisonReproductionResult } from '../../types/pi-author.types';
     p {
       margin: 6px 0;
     }
+    /* Inline styles (rendered outside pi.scss): links in text look like links (WCAG 1.4.1). */
+    p a:not(.btn),
+    dd a:not(.btn),
+    td a:not(.btn) {
+      color: var(--accent);
+      text-decoration: underline;
+      text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+      text-underline-offset: 2px;
+    }
     .note {
       border-left: 3px solid var(--rk-tone-warn, var(--warning));
       background: color-mix(in srgb, var(--rk-tone-warn, var(--warning)) 9%, transparent);

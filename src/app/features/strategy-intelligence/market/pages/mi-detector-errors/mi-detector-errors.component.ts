@@ -188,7 +188,7 @@ function resultState(e: RegimeDetectorError): RkState {
                       <a
                         [routerLink]="[area, 'records']"
                         [queryParams]="near(e)"
-                        [attr.aria-label]="e.recordCount + ' consumer records — records near this classification'"
+                        [attr.aria-label]="num(e.recordCount) + ' records — consumer records near this classification'"
                         >{{ num(e.recordCount) }} records</a
                       >
                       <span class="muted small"> (near this classification)</span>

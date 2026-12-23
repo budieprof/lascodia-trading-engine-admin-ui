@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 
 import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
+import { revealTab } from './support/area-tabs';
 import { signIn } from './support/console-session';
 import { AREA, mockEngine, sent } from './support/ri-engine';
 
@@ -149,6 +150,8 @@ test('every RI-11 / RI-12 view at 200% zoom: no horizontal scroll; the tabs work
   }
   await open(page, '/findings');
   for (const t of ['method', 'boundary-checks']) {
+    // At 720 px the kit's tab row moves what does not fit into More (rk-tab-nav): open it first.
+    await revealTab(page, `ri-tab-${t}`);
     const tab = page.getByTestId(`ri-tab-${t}`);
     await tab.focus();
     const ring = await tab.evaluate((el) => {

@@ -313,13 +313,7 @@ const DECISIONS_PAGE = 50;
                 <rk-chip size="sm" tone="neutral" label="Archived" />
               }
             </div>
-            <p class="watch" data-testid="rs-binding-watch">
-              {{
-                watch.mode() === 'live'
-                  ? 'Live: switches and replica reports update this view as they happen.'
-                  : 'Live updates unavailable: checking periodically until they are back.'
-              }}
-            </p>
+            <p class="watch" data-testid="rs-binding-watch">{{ watchText() }}</p>
           </div>
           <div class="actions">
             <app-refresh-button
@@ -1292,6 +1286,12 @@ export class BindingDetailComponent {
   });
 
   readonly watch = inject(BindingWatchService);
+  /** The live / polling sentence (text first, no padding: the e2e reads it with ^Live). */
+  readonly watchText = computed(() =>
+    this.watch.mode() === 'live'
+      ? 'Live: switches and replica reports update this view as they happen.'
+      : 'Live updates unavailable: checking periodically until they are back.',
+  );
 
   constructor() {
     effect(() => {

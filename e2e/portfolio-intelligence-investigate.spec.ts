@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 
 import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
+import { revealTab } from './support/area-tabs';
 import { signIn } from './support/console-session';
 import { AREA, sent } from './support/pi-engine';
 import { mockInvestigateEngine } from './support/pi-investigate-engine';
@@ -206,6 +207,8 @@ test('every PI-4 view at 200% zoom: no horizontal scroll; the new tabs are reach
   }
   await open(page, '/observations');
   for (const t of ['commissions', 'proposals', 'benchmark', 'observations']) {
+    // At 720 px the kit's tab row moves what does not fit into More (rk-tab-nav): open it first.
+    await revealTab(page, `pi-tab-${t}`);
     const tab = page.getByTestId(`pi-tab-${t}`);
     await tab.focus();
     await expect(tab).toBeFocused();

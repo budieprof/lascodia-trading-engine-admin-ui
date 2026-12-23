@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 
 import { VIEWPORTS, axeViolations, pageOverflow } from './support/a11y';
+import { revealTab } from './support/area-tabs';
 import { signIn } from './support/console-session';
 import { DQ_AREA, dqSent, mockDiscoveryEngine } from './support/discovery-engine';
 import { mockEngine as mockRi } from './support/ri-engine';
@@ -257,6 +258,8 @@ test('every discovery view at 200% zoom: no horizontal scroll; the tabs are reac
   }
   await open(page, '');
   for (const t of ['admissions', 'charges', 'outcomes', 'reopens', 'revisit-check', 'reports']) {
+    // At 720 px the kit's tab row moves what does not fit into More (rk-tab-nav): open it first.
+    await revealTab(page, `dq-tab-${t}`);
     const tab = page.getByTestId(`dq-tab-${t}`);
     await tab.focus();
     await expect(tab).toBeFocused();

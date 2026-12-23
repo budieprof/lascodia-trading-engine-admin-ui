@@ -1044,6 +1044,11 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
 
   /** Apply a query the editor did not write itself (an in-editor link, Back / Forward). */
   private followQuery(m: ParamMap): void {
+    // Keys the URL now carries are no longer pending (see patchQuery).
+    const rest = Object.entries(this.queryPatch).filter(
+      ([k, v]) => (m.get(k) ?? null) !== (v == null ? null : String(v)),
+    );
+    if (rest.length !== Object.keys(this.queryPatch).length) this.queryPatch = Object.fromEntries(rest);
     const tab = m.get('tab') as Tab | null;
     if (tab && TABS.some((t) => t.value === tab) && tab !== this.tab()) this.onTab(tab);
     const run = positiveIdOrNull(m.get('run'));
@@ -1063,14 +1068,34 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   /** Keep the selection (run, trial, release) in the URL so a view can be linked, shared and reloaded. */
   private writeQuery(params: Record<string, number | string | null>): void {
     const cur = this.route.snapshot.queryParamMap;
-    if (Object.entries(params).every(([k, v]) => (cur.get(k) ?? null) === (v == null ? null : String(v))))
-      return;
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: params,
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+    const want = (k: string): string | null => {
+      const v = k in this.queryPatch ? this.queryPatch[k] : (cur.get(k) ?? null);
+      return v == null ? null : String(v);
+    };
+    if (Object.entries(params).every(([k, v]) => want(k) === (v == null ? null : String(v)))) return;
+    this.patchQuery(params);
+  }
+
+  /**
+   * Every query write of the editor goes through one patch. A navigation still in flight is CANCELLED by the next one,
+   * and `merge` resolves against the URL as it is: opening a run from History wrote `tab=results`, then `run` merged
+   * into the old `tab=history`, and following that query switched the editor back (integration gate 2026-12-23). The
+   * patch accumulates until a navigation carrying it lands, so a later write always repeats every pending key.
+   */
+  private queryPatch: Record<string, number | string | null> = {};
+  private patchQuery(params: Record<string, number | string | null>): void {
+    const patch = { ...this.queryPatch, ...params };
+    this.queryPatch = patch;
+    void this.router
+      .navigate([], {
+        relativeTo: this.route,
+        queryParams: patch,
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      })
+      .then((done) => {
+        if (done && this.queryPatch === patch) this.queryPatch = {};
+      });
   }
 
   onTab(t: Tab, focus = false): void {
@@ -1086,16 +1111,11 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     if (t === 'releases') this.loadReleases();
     // Releases reads the ledger too: a release names its trial, the ledger names that trial's run (for the link).
     if (t === 'compare' || t === 'history' || t === 'deploy' || t === 'releases') this.loadLedger();
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      // A sub-selection belongs to its tab: Feature studio's section and Compare's pair go when their tab is left.
-      queryParams: {
-        tab: t,
-        ...(t !== 'featureStudio' ? { section: null } : {}),
-        ...(t !== 'compare' ? { a: null, b: null } : {}),
-      },
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
+    // A sub-selection belongs to its tab: Feature studio's section and Compare's pair go when their tab is left.
+    this.patchQuery({
+      tab: t,
+      ...(t !== 'featureStudio' ? { section: null } : {}),
+      ...(t !== 'compare' ? { a: null, b: null } : {}),
     });
     if (focus)
       setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>(`#rs-tab-${t}`)?.focus());

@@ -414,7 +414,8 @@ test('admin: pausing the organisation needs a reason and PAUSE; a tool is switch
   await page.getByTestId('ri-admin-tenant-toggle').click();
   // Focus starts on Cancel and no problem is printed before the word is typed.
   await expect(page.getByTestId('rs-reason-cancel')).toBeFocused();
-  await expect(page.getByTestId('rs-reason-dialog')).not.toContainText('Type PAUSE to confirm');
+  // (the typed field's own label reads "Type PAUSE to confirm"; a PROBLEM is a `.problem` line of the dialog)
+  await expect(page.getByTestId('rs-reason-dialog').locator('.problem')).toHaveCount(0);
   await confirmWithReason(page, 'Incident drill', 'PAUSE');
   await expect.poll(() => sent(engine, 'POST', '/admin/pause').length).toBe(1);
   expect(sent(engine, 'POST', '/admin/pause')[0].body).toEqual({
@@ -734,7 +735,8 @@ test('LEAK CHECK (control): with intel.admin the same sealed records are listed 
   ).toBeVisible();
   await expect(page.getByTestId('ri-descriptors-total')).toContainText('3 descriptors');
   await open(page, '/questions/77');
-  await expect(page.getByTestId('ri-sealed-badge')).toBeVisible();
+  // The question's own sealed notice (its sealed findings carry their own row badges too).
+  await expect(page.getByTestId('ri-sealed-badge').and(page.getByRole('note'))).toBeVisible();
   await open(page, '/related?q=compression%20EURUSD');
   await expect(
     page.getByTestId('ri-related-item-question:77').getByTestId('ri-sealed-badge'),
