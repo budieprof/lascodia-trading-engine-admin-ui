@@ -54,7 +54,7 @@ describe('SdResultTabComponent', () => {
     expect(s.q('sd-result-capture')!.textContent).toContain('Confirmation needs exposure capture');
     expect(s.q('sd-result-failed')!.textContent).toContain('cost-margin');
     expect(s.q('sd-sl-101')!.textContent).toContain('Finalist');
-    // Stored PascalCase constraints and the sd-challenge/1 checks are read.
+    // The stored constraints and the sd-challenge/1 checks are read.
     expect(s.q('sd-sl-101')!.textContent).toContain('minTrades >= 100');
     expect(s.q('sd-sl-101')!.textContent).toContain('cost-stress: pass');
     expect(s.q('sd-sl-101')!.textContent).toContain('tca: not measurable');

@@ -23,7 +23,7 @@ import {
   shortlistOf,
 } from './sd-wire';
 
-describe("designs — the stored columns keep their writers' casing", () => {
+describe('designs — stored JSON as the engine serves it (camelCase, enum names: D-41)', () => {
   it('the canonical design (locks array, holes `allowed`) becomes the record a revision sends', () => {
     const d = ruleDesignOf({
       ...(sdDesignWire().design as object),
@@ -34,7 +34,7 @@ describe("designs — the stored columns keep their writers' casing", () => {
     // The importer's record shape reads the same.
     expect(ruleDesignOf(sdDesign()).locks.locks[0].blockId).toBe('entry.trigger');
   });
-  it('a refusal stored PascalCase with numeric enums is read (problems and lock verdicts)', () => {
+  it('a refusal is read (problems and lock verdicts)', () => {
     const v = designOf(sdRefusedDesignWire());
     expect(v.refusal).toEqual({
       problems: [
@@ -52,24 +52,24 @@ describe("designs — the stored columns keep their writers' casing", () => {
     expect(v.emittedSource).toBeNull();
     expect(v.blockSpans).toEqual({});
   });
-  it('an adaptation record: its source-only nodes (numeric status) and equivalence', () => {
+  it('an adaptation record: its source-only nodes and equivalence', () => {
     const v = designOf(
       sdDesignWire({
         importedFromSourceHash: 'orig',
         sourceOnlyNodes: {
-          SourceOnlyNodes: [
+          sourceOnlyNodes: [
             {
-              BlockId: null,
-              Status: 1,
-              StartLine: 3,
-              EndLine: 4,
-              ExactText: 'x = 1',
-              Reason: 'foreign code',
+              blockId: null,
+              status: 'SourceOnly',
+              startLine: 3,
+              endLine: 4,
+              exactText: 'x = 1',
+              reason: 'foreign code',
             },
           ],
-          Equivalent: false,
-          Verdict: null,
-          VerifiedWindow: null,
+          equivalent: false,
+          verdict: null,
+          verifiedWindow: null,
         },
       }),
     );
@@ -112,7 +112,7 @@ describe('attempts, shortlist and report', () => {
       attemptOf(sdAttempt({ developmentMetrics: null, parentAttemptIds: null })).parentAttemptIds,
     ).toEqual([]);
   });
-  it('shortlist: PascalCase constraints, objective metrics, the sd-challenge/1 checks, the nested rule', () => {
+  it('shortlist: constraints, objective metrics, the sd-challenge/1 checks, the nested rule', () => {
     const sl = shortlistOf(sdShortlist());
     const e = sl.entries[0];
     expect(e.constraints[0]).toEqual({

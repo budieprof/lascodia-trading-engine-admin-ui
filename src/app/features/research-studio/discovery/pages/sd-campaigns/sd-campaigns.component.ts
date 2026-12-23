@@ -41,8 +41,8 @@ import { CAMPAIGN_STATUSES, STARTING_POINTS, type CampaignSummary } from '../../
 
 /**
  * The organisation's campaigns (`GET campaigns`, sd.read), newest first, filtered by status and starting point. The rows
- * are flat summaries: the question, design record and mandate by id (the question's title, the market and the progress
- * are on the campaign's own page).
+ * are flat summaries: the question (its title as served), the market, the design record and mandate by id (the progress is
+ * on the campaign's own page).
  */
 @Component({
   selector: 'app-sd-campaigns',
@@ -153,8 +153,13 @@ import { CAMPAIGN_STATUSES, STARTING_POINTS, type CampaignSummary } from '../../
                     </th>
                     <td class="wrap">
                       <a [routerLink]="['/research-studio/intelligence/questions', c.questionId]"
-                        >Question #{{ c.questionId }}</a
+                        >{{ c.questionTitle || 'Question #' + c.questionId }}</a
                       >
+                      @if (c.symbol) {
+                        <div class="cell-sub" [attr.data-testid]="'sd-cl-market-' + c.campaignId">
+                          {{ c.symbol }} {{ c.timeframe }}
+                        </div>
+                      }
                       <div class="cell-sub">
                         <a
                           [routerLink]="['/research-studio/intelligence/designs', c.designRecordId]"

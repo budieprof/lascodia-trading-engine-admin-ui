@@ -1,13 +1,12 @@
 /**
  * Strategy discovery (engine module SD) DTOs, as the console reads them from `api/v1/lascodia-trading-engine/strategy-discovery`.
  *
- * Source of truth: the engine API as built (`integrate/sd` 503a31351): `StrategyDiscoveryController` /
+ * Source of truth: the engine API as built (`integrate/sd`, D-41 and after): `StrategyDiscoveryController` /
  * `StrategyDiscoveryCampaignController` and their DTOs in `Application/StrategyDiscovery/Api/StrategyDiscoveryApiCore.cs`
  * (`Sd*Dto`). The controllers serialise records camelCase with enum NAMES as strings. Several DTO fields are stored JSON
- * columns passed through as they were written (`JsonElement`): those keep the WRITER's casing — the default serializer, so
- * PascalCase properties and enums as numbers for `lockFingerprints`, `sourceOnlyNodes`, `refusal` and the shortlist
- * entries' `constraints`; camelCase for the canonical `design`, `lockSet`, the sd-dev/1 development record and the
- * sd-challenge/1 record. Those arrive as `*Wire` types and `model/sd-wire.ts` turns them into the view types below;
+ * (`JsonElement`); since D-41 they too arrive camelCase with enum names (`lockFingerprints`, `sourceOnlyNodes`, `refusal`
+ * and the shortlist `constraints` through the engine's `SdStoredJson`; the canonical `design`, `lockSet`, sd-dev/1 and
+ * sd-challenge/1 as written). Those arrive as `*Wire` types and `model/sd-wire.ts` turns them into the view types below;
  * every page reads only the view types.
  *
  * Still assumed (no engine shape yet): `CampaignForecast` (the report's `forecast`, null until PI-5 Observe is wired)
@@ -232,7 +231,7 @@ export interface LockFingerprint {
 }
 
 export type ImportNodeStatus = 'Represented' | 'SourceOnly' | 'Unsupported';
-/** Index order of the engine enums, for stored JSON written with numeric enums. */
+/** The engine enum's names (served by name since D-41). */
 export const IMPORT_NODE_STATUSES: readonly ImportNodeStatus[] = [
   'Represented',
   'SourceOnly',
@@ -341,7 +340,7 @@ export interface SlotAvailability {
 /**
  * `SdDesignDto` as served. `design` is the stored CANONICAL sd-rule/1 (locks as an array, holes with `allowed`, every
  * parameter value materialised); `lockSet` the canonical locks array; `lockFingerprints`, `sourceOnlyNodes` (an adaptation
- * record) and `refusal` (`{ problems, locks }`) are stored JSON in the writer's PascalCase with numeric enums.
+ * record) and `refusal` (`{ problems, locks }`) are stored JSON, served camelCase with enum names (D-41).
  */
 export interface SdDesignWire {
   designId: number;
@@ -617,6 +616,11 @@ export interface CampaignSummary {
   createdAtUtc: UtcString;
   updatedAtUtc: UtcString;
   cancelledAtUtc: UtcString | null;
+  /** The campaign's market from its design space (served on list rows since D-41). */
+  symbol?: string | null;
+  timeframe?: string | null;
+  /** The RI question's title (served on list rows since D-41). */
+  questionTitle?: string | null;
 }
 
 export interface CampaignListQuery {
@@ -809,7 +813,7 @@ export interface ChallengeRecord {
   variantAttemptIds: number[];
 }
 
-/** `SdShortlistEntryDto` as served: `constraints` (PascalCase key / op / value), `objectives` and `challenge` stored JSON. */
+/** `SdShortlistEntryDto` as served: `constraints` (key / op / value / actual / passed), `objectives` and `challenge` stored JSON. */
 export interface SdShortlistEntryWire {
   id: number;
   familyId: number;

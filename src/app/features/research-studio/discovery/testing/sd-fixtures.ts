@@ -2,7 +2,7 @@
  * Strategy discovery fixtures: one coherent EURUSD H1 range-breakout campaign (#7) with its design (#31, parent #30), a
  * catalogue, attempts (rejected ones included), families, shortlist and report. Shared by the unit/component specs and
  * the e2e mock engine (`e2e/support/sd-engine.ts`). Builders named `sd*` return what the ENGINE SERVES (the `*Wire`
- * types where a DTO carries stored JSON — PascalCase / numeric enums exactly as the writers store them); the view shape a
+ * types where a DTO carries stored JSON — camelCase with enum names, the engine's one stored-JSON wire since D-41); the view shape a
  * page reads is the matching normaliser applied to it (`sdDesignDto()` = `designOf(sdDesignWire())`, …).
  */
 import { attemptOf, designOf } from '../model/sd-wire';
@@ -385,13 +385,13 @@ export function sdDesignWire(
     compilerVersion: 'pine-compiler 6.4',
     languageVersion: '6',
     lockSet: canonicalDesign(d)['locks'],
-    // Stored by the default serializer: PascalCase.
+    // Served as the engine's stored-JSON wire (D-41): camelCase, enum names.
     lockFingerprints: [
       {
-        BlockId: 'entry.trigger',
-        SemanticHash: 's3m',
-        DependencyHash: 'd3p',
-        DependencySymbols: ['rangeHigh'],
+        blockId: 'entry.trigger',
+        semanticHash: 's3m',
+        dependencyHash: 'd3p',
+        dependencySymbols: ['rangeHigh'],
       },
     ],
     importedFromSourceHash: null,
@@ -405,7 +405,7 @@ export function sdDesignWire(
   };
 }
 
-/** A refused revision: problems and lock verdicts stored as the default serializer writes them (numeric enums). */
+/** A refused revision: problems and lock verdicts as served (camelCase, enum names — D-41). */
 export function sdRefusedDesignWire(): SdDesignWire {
   return sdDesignWire({
     designId: 33,
@@ -421,14 +421,14 @@ export function sdRefusedDesignWire(): SdDesignWire {
     ],
     refusal: {
       problems: [
-        { Code: 'SD3001', BlockId: 'entry.trigger', Message: 'Lock violated: rangeHigh changed.' },
+        { code: 'SD3001', blockId: 'entry.trigger', message: 'Lock violated: rangeHigh changed.' },
       ],
       locks: [
         {
-          BlockId: 'entry.trigger',
-          Verdict: 1,
-          ChangedSymbols: ['rangeHigh'],
-          SplitProposal: null,
+          blockId: 'entry.trigger',
+          verdict: 'Violated',
+          changedSymbols: ['rangeHigh'],
+          splitProposal: null,
         },
       ],
     },
@@ -619,6 +619,9 @@ export function sdCampaignSummary(p: Partial<CampaignSummary> = {}): CampaignSum
     createdAtUtc: '2026-12-22T06:00:00Z',
     updatedAtUtc: '2026-12-22T11:50:00Z',
     cancelledAtUtc: null,
+    symbol: 'EURUSD',
+    timeframe: 'H1',
+    questionTitle: 'Does a session-range breakout pay on EURUSD H1?',
     ...p,
   };
 }
@@ -870,7 +873,7 @@ export function sdChallengeRecord(survived = true) {
   };
 }
 
-/** `GET campaigns/{id}/shortlist` as served: constraints stored PascalCase (default serializer), objectives `{ metrics, … }`. */
+/** `GET campaigns/{id}/shortlist` as served: constraints camelCase (D-41), objectives `{ metrics, … }`. */
 export function sdShortlist(): SdShortlistWire {
   return {
     campaignId: 7,
@@ -882,8 +885,8 @@ export function sdShortlist(): SdShortlistWire {
         familyId: 2,
         attemptId: 101,
         constraints: [
-          { Key: 'minTrades', Op: '>=', Value: 100, actual: 118, passed: true },
-          { Key: 'challengePassed', Op: '==', Value: 1, actual: 1, passed: true },
+          { key: 'minTrades', op: '>=', value: 100, actual: 118, passed: true },
+          { key: 'challengePassed', op: '==', value: 1, actual: 1, passed: true },
         ],
         objectives: {
           metrics: { netReturnAfterCosts: 4.2, drawdown: 6.1 },

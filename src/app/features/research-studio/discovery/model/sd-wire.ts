@@ -1,9 +1,9 @@
 /**
- * Wire → view for the strategy discovery DTOs whose fields are stored JSON passed through as written (`JsonElement` on the
- * engine). Pure, so specs drive them directly. A stored column keeps its WRITER's casing — the default serializer writes
- * PascalCase and numeric enums (`lockFingerprints`, `sourceOnlyNodes`, `refusal`, the shortlist `constraints`), the
- * canonical writers camelCase (`design`, `lockSet`, sd-dev/1, sd-challenge/1) — so every read here accepts both. Anything
- * that is not the expected shape becomes "none" (empty / null), never a guess.
+ * Wire → view for the strategy discovery DTOs whose fields are stored JSON (`JsonElement` on the engine). Pure, so specs
+ * drive them directly. Since the engine's D-41 every stored-JSON field reaches the wire camelCase with enum NAMES (its typed
+ * records through `SdStoredJson`, the canonical writers — design, lockSet, sd-dev/1, sd-challenge/1 — camelCase already), so
+ * reads take camelCase names and enum names only. Anything that is not the expected shape becomes "none" (empty / null),
+ * never a guess.
  */
 import {
   IMPORT_NODE_STATUSES,
@@ -46,12 +46,9 @@ function isObj(v: unknown): v is Obj {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
 
-/** A property by its camelCase name or its PascalCase twin. */
+/** A property by its (camelCase) name. */
 export function prop(o: unknown, name: string): unknown {
-  if (!isObj(o)) return undefined;
-  if (name in o) return o[name];
-  const pascal = name.charAt(0).toUpperCase() + name.slice(1);
-  return o[pascal];
+  return isObj(o) ? o[name] : undefined;
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -63,9 +60,8 @@ const strings = (v: unknown): string[] => arr(v).filter((x): x is string => type
 const ids = (v: unknown): number[] =>
   arr(v).filter((x): x is number => typeof x === 'number' && Number.isSafeInteger(x));
 
-/** An enum written as a name or as its index. */
-function enumName<T extends string>(v: unknown, names: readonly T[]): T | string {
-  if (typeof v === 'number') return names[v] ?? String(v);
+/** An enum, served by name (D-41); anything else is "none". The names list documents the expected values. */
+function enumName<T extends string>(v: unknown, _names: readonly T[]): T | string {
   return typeof v === 'string' ? v : '';
 }
 
@@ -74,8 +70,7 @@ export function numbersOf(v: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   if (!isObj(v)) return out;
   for (const [k, x] of Object.entries(v))
-    if (typeof x === 'number' && Number.isFinite(x))
-      out[k.charAt(0).toLowerCase() + k.slice(1)] = x;
+    if (typeof x === 'number' && Number.isFinite(x)) out[k] = x;
   return out;
 }
 
