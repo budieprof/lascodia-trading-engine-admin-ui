@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+import { ensureTestBed } from '@core/testing/zoneless-test-bed';
 import { ok } from '@features/portfolio-intelligence/testing/pi-fixtures';
 
 import {
@@ -16,6 +17,8 @@ import {
   sdShortlist,
 } from '../testing/sd-fixtures';
 import { SdApiService, sdQuery } from './sd-api.service';
+
+ensureTestBed();
 
 describe('SdApiService — the routes the engine serves', () => {
   let api: SdApiService;

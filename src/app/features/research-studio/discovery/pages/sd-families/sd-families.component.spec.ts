@@ -13,7 +13,6 @@ import {
   sdDesignWire,
   sdFamilies,
   sdFamilyDetail,
-  sdSettingsOn,
 } from '../../testing/sd-fixtures';
 import { setupSd, teardownSd, type SdSetup } from '../../testing/sd-testbed';
 import { SdFamiliesTabComponent } from './sd-families.component';
@@ -33,7 +32,6 @@ describe('SdFamiliesTabComponent', () => {
       data: sdCampaign(),
       message: null,
     });
-    s.http.expectOne(`${SD_URL}/settings`).flush(ok(sdSettingsOn()));
     s.http.expectOne(`${SD_URL}/campaigns/7/families`).flush(ok(sdFamilies()));
     await s.render();
     expect(s.q('sd-family-3')!.textContent).toContain('Rejected');
@@ -69,7 +67,6 @@ describe('SdFamiliesTabComponent', () => {
 
   it('"failed branches only" filters to rejected and pruned families', async () => {
     s = setupSd(SdFamiliesTabComponent, { campaignId: 7 });
-    s.http.expectOne(`${SD_URL}/settings`).flush(ok(sdSettingsOn()));
     s.http.expectOne(`${SD_URL}/campaigns/7/families`).flush(ok(sdFamilies()));
     await s.render();
     const box = s.q('sd-f-failed') as HTMLInputElement;

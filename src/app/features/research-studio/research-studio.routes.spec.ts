@@ -60,6 +60,10 @@ describe('re-review B6: only a study id opens the editor', () => {
       'ops',
       'usability',
       'intelligence',
+      // Strategy discovery's static pages (start, campaigns, builder) also come before the study matcher.
+      'discover',
+      'campaigns',
+      'builder',
       '<study id>',
       '**',
     ]);

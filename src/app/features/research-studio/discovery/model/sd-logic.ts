@@ -720,7 +720,7 @@ export function withBlock(
         ? b
         : {
             ...b,
-            catalogueKey: `${def.key}`,
+            catalogueKey: defKey(def),
             availability: def.availability,
             execution: def.defaultExecution ?? b.execution,
             parameters: def.parameters.map((p) => ({
