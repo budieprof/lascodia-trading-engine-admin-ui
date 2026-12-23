@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
+import { AuthService } from '@core/auth/auth.service';
+
 import {
   RkChipComponent,
   RkKpiStripComponent,
@@ -47,6 +49,7 @@ import {
   venueState,
   type EiVenue,
 } from '../../model/execution-view';
+import { MARKET_LINK_AREA, strategyMarketLinks } from '../../../market/model/market-links';
 import { ExecutionApiService } from '../../services/execution-api.service';
 import { ExecutionPrefsService } from '../../services/execution-prefs.service';
 import type { DivergenceAnalysis, ExecutionHealthInput } from '../../types/execution.types';
@@ -329,6 +332,12 @@ const EVIDENCE_CAP = 12;
                 <span class="k">Routes</span
                 ><a class="link" [routerLink]="[area, 'routes']" [queryParams]="{ strategyId: a.strategyId }">Routes to research</a>
               </li>
+              @for (l of marketLinks(); track l.testId) {
+                <li>
+                  <span class="k">{{ l.kind }}</span
+                  ><a class="link" [routerLink]="l.route" [queryParams]="l.queryParams" [attr.data-testid]="l.testId">{{ l.label }}</a>
+                </li>
+              }
             </ul>
           </rk-section>
           <rk-section title="What this means">
@@ -383,6 +392,19 @@ export class EiStrategyPageComponent implements OnInit {
   readonly showAll = signal(false);
   readonly appliedAsOf = signal<string | null>(null);
   readonly unit = this.prefs.units;
+  private readonly auth = inject(AuthService);
+  /**
+   * Follow-ups 2026-12-23: SX-2 for the decomposed strategy — the regime labels over the analysed window (symbol, from,
+   * to), its decline flags and comparisons — at the as-of applied here. Only for a person who can open the market area.
+   */
+  readonly marketLinks = computed(() => {
+    const a = this.analysis().data;
+    if (!a || !this.auth.canSeePath(MARKET_LINK_AREA)) return [];
+    return strategyMarketLinks(
+      { strategyId: a.strategyId, symbol: a.symbol, from: a.windowFromUtc, to: a.windowToUtc, asOf: this.appliedAsOf() },
+      'ei-sg-market',
+    );
+  });
 
   readonly title = computed(() => {
     const a = this.analysis().data;

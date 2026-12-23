@@ -21,6 +21,7 @@ import {
   RkPageShellComponent,
   RkSectionComponent,
   RkSkeletonComponent,
+  RkSplitViewComponent,
   RkStateComponent,
   count,
   num,
@@ -117,6 +118,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
     RkPageShellComponent,
     RkSectionComponent,
     RkSkeletonComponent,
+    RkSplitViewComponent,
     RkStateComponent,
     TypedConfirmComponent,
     RiMandateFormComponent,
@@ -127,6 +129,11 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
       :host {
         display: block;
         font-size: 13px;
+      }
+      .edit {
+        display: grid;
+        gap: 10px;
+        min-width: 0;
       }
       .lede {
         margin: 4px 0 0;
@@ -216,6 +223,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                 type="button"
                 class="btn btn-sm"
                 [attr.data-testid]="'ri-mandate-' + mode + '-open'"
+                [attr.aria-expanded]="editing() === mode"
                 (click)="openEdit(mode)"
               >
                 {{ mode === 'narrow' ? 'Narrow…' : 'Extend within policy…' }}
@@ -277,56 +285,15 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
           <app-ri-stale [message]="staleMessage()" [readAt]="readAt()" (retry)="load()" />
         </ng-container>
 
-        @if (editing(); as mode) {
-          <rk-section
-            [title]="mode === 'narrow' ? 'Narrow (only shrinks)' : 'Extend (within the standing policy)'"
-            tone="info"
-            testId="ri-mandate-edit"
-          >
-            <app-ri-mandate-form
-              [initial]="editInitial()!"
-              [maxLevel]="mode === 'narrow' ? m.level : (policy()?.effective?.maxLevel ?? m.level)"
-              [toolOptions]="m.allowedTools"
-              [narrowMode]="mode === 'narrow'"
-              testId="ri-mandate-form"
-              (specChange)="editSpec.set($event)"
-            />
-            @if (editProblems().length) {
-              <ul class="small tone-bad" role="alert" data-testid="ri-mandate-problems">
-                @for (p of editProblems(); track p) {
-                  <li>{{ p }}</li>
-                }
-              </ul>
-            }
-            <div class="row-actions">
-              <button type="button" class="btn btn-sm" (click)="editing.set(null)">Cancel</button>
-              <rk-confirm-action
-                [label]="mode === 'narrow' ? 'Narrow…' : 'Extend…'"
-                [title]="(mode === 'narrow' ? 'Narrow mandate #' : 'Extend mandate #') + m.id"
-                [confirmLabel]="mode === 'narrow' ? 'Narrow' : 'Extend'"
-                [summary]="editMessage()"
-                [changes]="editChanges()"
-                [unchanged]="[
-                  'Runs already under way and the spend recorded so far.',
-                  'The standing policy — a mandate never goes past it.'
-                ]"
-                [undo]="
-                  mode === 'narrow'
-                    ? 'Extend within the policy to widen it again.'
-                    : 'Narrow it again to shrink it.'
-                "
-                [word]="editWord()"
-                variant="primary"
-                [busy]="busy()"
-                busyLabel="Sending…"
-                [disabled]="!canSendEdit()"
-                testId="ri-mandate-edit-send"
-                (confirmed)="sendEdit()"
-              />
-            </div>
-          </rk-section>
-        }
-
+        <!-- The narrow / extend form opens in a side drawer beside the mandate (kit rk-split-view). -->
+        <rk-split-view
+          [open]="!!editing()"
+          [title]="editing() === 'narrow' ? 'Narrow (only shrinks)' : 'Extend (within the standing policy)'"
+          [eyebrow]="'Mandate #' + m.id + ' · optional'"
+          width="wide"
+          testId="ri-mandate-edit-drawer"
+          (closed)="closeEdit()"
+        >
         <div class="pair">
           <rk-section
             title="Budgets — spent vs remaining"
@@ -564,6 +531,66 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
             }
           }
         </rk-section>
+        <div rkDetail>
+          @if (editing(); as mode) {
+          <div class="edit" data-testid="ri-mandate-edit">
+            <p class="needs">
+              {{
+                mode === 'narrow'
+                  ? 'Narrowing only shrinks the mandate; the engine refuses anything that would widen it.'
+                  : 'Extending stays inside the standing policy; the engine checks it again on save.'
+              }}
+            </p>
+            @if (mode === 'extend' && policyFailed()) {
+              <p class="notice notice--warn" role="status">
+                <span>The standing policy could not be read, so this form cannot check against it; the engine still does.</span>
+              </p>
+            }
+            <app-ri-mandate-form
+              [initial]="editInitial()!"
+              [maxLevel]="mode === 'narrow' ? m.level : (policy()?.effective?.maxLevel ?? m.level)"
+              [toolOptions]="m.allowedTools"
+              [narrowMode]="mode === 'narrow'"
+              testId="ri-mandate-form"
+              (specChange)="editSpec.set($event)"
+            />
+            @if (editProblems().length) {
+              <ul class="small tone-bad" role="alert" data-testid="ri-mandate-problems">
+                @for (p of editProblems(); track p) {
+                  <li>{{ p }}</li>
+                }
+              </ul>
+            }
+            <div class="row-actions">
+              <button type="button" class="btn btn-sm" (click)="closeEdit()">Cancel</button>
+              <rk-confirm-action
+                [label]="mode === 'narrow' ? 'Narrow…' : 'Extend…'"
+                [title]="(mode === 'narrow' ? 'Narrow mandate #' : 'Extend mandate #') + m.id"
+                [confirmLabel]="mode === 'narrow' ? 'Narrow' : 'Extend'"
+                [summary]="editMessage()"
+                [changes]="editChanges()"
+                [unchanged]="[
+                  'Runs already under way and the spend recorded so far.',
+                  'The standing policy — a mandate never goes past it.'
+                ]"
+                [undo]="
+                  mode === 'narrow'
+                    ? 'Extend within the policy to widen it again.'
+                    : 'Narrow it again to shrink it.'
+                "
+                [word]="editWord()"
+                variant="primary"
+                [busy]="busy()"
+                busyLabel="Sending…"
+                [disabled]="!canSendEdit()"
+                testId="ri-mandate-edit-send"
+                (confirmed)="sendEdit()"
+              />
+            </div>
+          </div>
+          }
+        </div>
+        </rk-split-view>
 
         <ng-container rkRail>
           <app-ri-rail
@@ -971,6 +998,12 @@ export class RiMandateDetailPageComponent implements OnInit {
     this.editInitial.set(spec);
     this.editSpec.set(spec);
     this.editing.set(mode);
+  }
+
+  /** Closing the drawer (Close, Escape, the scrim, Cancel) drops the edit — never while it is being sent. */
+  closeEdit(): void {
+    if (this.busy()) return;
+    this.editing.set(null);
   }
 
   sendEdit(): void {

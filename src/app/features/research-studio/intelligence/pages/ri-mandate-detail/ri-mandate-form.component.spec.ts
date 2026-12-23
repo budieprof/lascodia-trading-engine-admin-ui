@@ -63,4 +63,47 @@ describe('RiMandateFormComponent', () => {
     const disabled = [...el.querySelectorAll('input')].filter((i) => i.disabled);
     expect(disabled.length).toBe(4);
   });
+
+  it('issue mode offers programme and question pickers; a value the lists lack is named, never guessed', async () => {
+    TestBed.configureTestingModule({ imports: [RiMandateFormComponent] });
+    const fixture = TestBed.createComponent(RiMandateFormComponent);
+    const emitted: MandateSpec[] = [];
+    const searches: string[] = [];
+    fixture.componentInstance.specChange.subscribe((s) => emitted.push(s));
+    fixture.componentInstance.questionSearch.subscribe((s) => searches.push(s));
+    fixture.componentRef.setInput('initial', { ...specFromMandate(riMandate()), programmeId: 99, questionId: null });
+    fixture.componentRef.setInput('linkable', true);
+    fixture.componentRef.setInput('programmeOptions', [{ id: 3, label: '#3 EURUSD H1 edge programme' }]);
+    fixture.componentRef.setInput('questionOptions', [{ id: 41, label: '#41 Does compression add?' }]);
+    fixture.componentRef.setInput('questionsNote', '1 of 140 questions listed — narrow them with the search.');
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const prog = el.querySelector('[data-testid="ri-mandate-form-programme"]') as HTMLSelectElement;
+    expect([...prog.options].map((o) => o.textContent?.trim())).toEqual([
+      'None',
+      'Programme #99 — not in the list read (hidden from you, missing or not shown)',
+      '#3 EURUSD H1 edge programme',
+    ]);
+    expect(el.querySelector('[data-testid="ri-mandate-form-question-note"]')!.textContent).toContain('1 of 140');
+    const q = el.querySelector('[data-testid="ri-mandate-form-question"]') as HTMLSelectElement;
+    q.selectedIndex = 1;
+    q.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(emitted.at(-1)!.questionId).toBe(41);
+    expect(emitted.at(-1)!.programmeId).toBe(99);
+    typeInto(el.querySelector('[data-testid="ri-mandate-form-question-search"]'), 'momentum');
+    expect(searches.at(-1)).toBe('momentum');
+    for (const input of el.querySelectorAll('input, select, textarea'))
+      expect(input.closest('label') ?? el.querySelector(`label[for="${input.id}"]`)).not.toBeNull();
+  });
+
+  it('narrow / extend show the programme and question as kept, not as pickers', async () => {
+    const { el } = await make('L3', true);
+    expect(el.querySelector('[data-testid="ri-mandate-form-programme"]')).toBeNull();
+    expect(el.querySelector('[data-testid="ri-mandate-form-links-kept"]')!.textContent).toContain(
+      'programme #3',
+    );
+  });
 });

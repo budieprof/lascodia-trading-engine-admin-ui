@@ -92,6 +92,12 @@ describe('RiMandateDetailPageComponent', () => {
     await h.render();
     h.q('ri-mandate-narrow-open')!.click();
     await h.render();
+    // The form opens in a side drawer titled by its mode; programme and question are kept, not editable.
+    const drawer = h.q('ri-mandate-edit-drawer')!;
+    expect(drawer.getAttribute('role')).toBe('dialog');
+    expect(drawer.textContent).toContain('Narrow (only shrinks)');
+    expect(drawer.querySelector('[data-testid="ri-mandate-form-programme"]')).toBeNull();
+    expect(h.q('ri-mandate-form-links-kept')!.textContent).toContain('Kept as issued: programme #3');
     typeInto(h.q('ri-mandate-form-trials'), '80');
     await h.render();
     expect(h.q('ri-mandate-problems')!.textContent).toContain(
@@ -127,6 +133,21 @@ describe('RiMandateDetailPageComponent', () => {
     for (const r of h.http.match(() => true)) r.flush(ok(paged([])));
     await h.render();
     expect(h.q('ri-mandate-notice')!.textContent).toContain('Mandate narrowed.');
+    expect(h.q('ri-mandate-edit')).toBeNull();
+    expect(h.q('ri-mandate-edit-drawer')).toBeNull();
+  });
+
+  it('closing the drawer drops the edit; extend is titled by its mode', async () => {
+    await boot('intel.read', 'intel.mandate');
+    flushReads(ok(riMandate()));
+    await h.render();
+    h.q('ri-mandate-extend-open')!.click();
+    await h.render();
+    const drawer = h.q('ri-mandate-edit-drawer')!;
+    expect(drawer.textContent).toContain('Extend (within the standing policy)');
+    (drawer.querySelector('button.close') as HTMLButtonElement).click();
+    await h.render();
+    expect(h.q('ri-mandate-edit-drawer')).toBeNull();
     expect(h.q('ri-mandate-edit')).toBeNull();
   });
 

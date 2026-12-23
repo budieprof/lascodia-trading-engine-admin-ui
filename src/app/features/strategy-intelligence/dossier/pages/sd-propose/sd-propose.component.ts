@@ -22,6 +22,10 @@ import {
 } from '@features/research-studio/model/panel-state';
 import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
 
+import { SubConfigEditorComponent } from '@features/strategies/components/sub-config-editor/sub-config-editor.component';
+import { REGIME_GATE_SCHEMA, SESSION_FILTER_SCHEMA } from '@features/strategies/util/sub-config-schema';
+
+import { SmxIdPickerComponent } from '../../../components/smx-id-picker/smx-id-picker.component';
 import { SdEligibilityComponent } from '../../components/sd-eligibility/sd-eligibility.component';
 import { SdStateComponent } from '../../components/sd-state/sd-state.component';
 import {
@@ -80,6 +84,8 @@ const POSITIVE = /^[1-9]\d*$/;
     RkStateComponent,
     SdEligibilityComponent,
     SdStateComponent,
+    SmxIdPickerComponent,
+    SubConfigEditorComponent,
   ],
   styleUrls: [
     '../../../../research-studio/styles/rs-ops.scss',
@@ -130,6 +136,42 @@ const POSITIVE = /^[1-9]\d*$/;
       .card .why {
         font-size: 12px;
         color: var(--text-secondary);
+      }
+      .ovr {
+        margin: 8px 0 0;
+        padding: 8px 10px;
+        border: 1px solid var(--rk-hairline, var(--border));
+        border-radius: 8px;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ovr legend {
+        padding: 0 4px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+      .modes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        font-size: 12.5px;
+      }
+      .modes .check {
+        display: inline-flex;
+        gap: 5px;
+        align-items: center;
+      }
+      .mono {
+        font-family: var(--font-mono, ui-monospace, monospace);
+        font-size: 12px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+        gap: 8px;
       }
       .row2 {
         display: grid;
@@ -285,39 +327,64 @@ const POSITIVE = /^[1-9]\d*$/;
                   </label>
                   <span class="why">{{ evidence[c] }}</span>
                   @if (c === 'CorrectedData' && (draft.changes.includes(c) || draft.reconstructionBacktestRunId)) {
-                    <label class="field">
-                      Reconstruction backtest run id
-                      <input class="input" name="recon" inputmode="numeric" [(ngModel)]="draft.reconstructionBacktestRunId" (ngModelChange)="edited()" data-testid="sd-p-recon" />
+                    <div class="field">
+                      <app-smx-id-picker
+                        kind="backtest"
+                        label="Reconstruction backtest run"
+                        name="recon"
+                        inputClass="input"
+                        [strategyId]="retiredStrategyId()"
+                        [hint]="runsHint()"
+                        [(ngModel)]="draft.reconstructionBacktestRunId"
+                        (ngModelChange)="edited()"
+                        testId="sd-p-recon"
+                      />
                       @if (validId(draft.reconstructionBacktestRunId)) {
                         <a [routerLink]="['/backtests', idOf(draft.reconstructionBacktestRunId)]">Open run #{{ draft.reconstructionBacktestRunId.trim() }}</a>
                       }
-                    </label>
+                    </div>
                   }
                   @if (c === 'ExecutionAssumptions' && (draft.changes.includes(c) || draft.prospectiveBacktestRunId)) {
-                    <label class="field">
-                      Prospective backtest run id
-                      <input class="input" name="prosp" inputmode="numeric" [(ngModel)]="draft.prospectiveBacktestRunId" (ngModelChange)="edited()" data-testid="sd-p-prosp" />
+                    <div class="field">
+                      <app-smx-id-picker
+                        kind="backtest"
+                        label="Prospective backtest run"
+                        name="prosp"
+                        inputClass="input"
+                        [strategyId]="retiredStrategyId()"
+                        [hint]="runsHint()"
+                        [(ngModel)]="draft.prospectiveBacktestRunId"
+                        (ngModelChange)="edited()"
+                        testId="sd-p-prosp"
+                      />
                       @if (validId(draft.prospectiveBacktestRunId)) {
                         <a [routerLink]="['/backtests', idOf(draft.prospectiveBacktestRunId)]">Open run #{{ draft.prospectiveBacktestRunId.trim() }}</a>
                       }
-                    </label>
+                    </div>
                   }
                   @if (c === 'AccountContext' && (draft.changes.includes(c) || draft.tradingAccountId)) {
-                    <label class="field">
-                      Trading account id
-                      <input class="input" name="acct" inputmode="numeric" [(ngModel)]="draft.tradingAccountId" (ngModelChange)="edited()" data-testid="sd-p-account" />
+                    <div class="field">
+                      <app-smx-id-picker
+                        kind="account"
+                        label="Trading account"
+                        name="acct"
+                        inputClass="input"
+                        [(ngModel)]="draft.tradingAccountId"
+                        (ngModelChange)="edited()"
+                        testId="sd-p-account"
+                      />
                       @if (validId(draft.tradingAccountId)) {
                         <a [routerLink]="['/trading-accounts', idOf(draft.tradingAccountId)]">Open account #{{ draft.tradingAccountId.trim() }}</a>
                         <a [routerLink]="['/portfolio-intelligence/accounts', idOf(draft.tradingAccountId), 'objective']">its objective (PI)</a>
                       }
-                    </label>
+                    </div>
                   }
                 </div>
               }
             </fieldset>
           </rk-section>
 
-          <rk-section title="4 · Candidate overrides (optional)" hint="Empty = inherited from the retired strategy.">
+          <rk-section title="4 · Candidate overrides (optional)" hint="Empty or Inherited = the retired strategy's value. Regime and session JSON are checked here as the engine's gate rules check them.">
             <div class="row2">
               <label class="field">
                 Symbol
@@ -344,6 +411,54 @@ const POSITIVE = /^[1-9]\d*$/;
                 data-testid="sd-p-params"
               ></textarea>
             </label>
+
+            <fieldset class="ovr" data-testid="sd-p-script">
+              <legend>Script</legend>
+              <div class="modes" role="radiogroup" aria-label="Script">
+                <label class="check"><input type="radio" name="scriptMode" value="inherit" [(ngModel)]="draft.scriptMode" (ngModelChange)="edited()" data-testid="sd-p-script-inherit" /> Inherited (the retired strategy's script)</label>
+                <label class="check"><input type="radio" name="scriptMode" value="replace" [(ngModel)]="draft.scriptMode" (ngModelChange)="edited()" data-testid="sd-p-script-replace" /> Replace the script</label>
+              </div>
+              @if (draft.scriptMode === 'replace') {
+                <label class="field">
+                  Pine v6 source
+                  <textarea class="input mono" name="scriptSource" rows="8" spellcheck="false" [(ngModel)]="draft.scriptSource" (ngModelChange)="edited()" data-testid="sd-p-script-source"></textarea>
+                </label>
+                <p class="sd-note">The engine does not compile the script when you propose; the candidate's gate stack (backtest, validation) does, and refuses a script that does not compile.</p>
+              }
+              <label class="field">
+                Script inputs JSON (<code>{{ '{ "inputId": value }' }}</code>; empty = inherited)
+                <textarea class="input mono" name="scriptInputs" rows="2" spellcheck="false" [(ngModel)]="draft.scriptInputsJson" (ngModelChange)="edited()" data-testid="sd-p-script-inputs"></textarea>
+              </label>
+            </fieldset>
+
+            <div class="pair">
+              <fieldset class="ovr" data-testid="sd-p-regime">
+                <legend>Regime gate</legend>
+                <div class="modes" role="radiogroup" aria-label="Regime gate">
+                  @for (m of gateModes; track m.value) {
+                    <label class="check"><input type="radio" name="regimeMode" [value]="m.value" [(ngModel)]="draft.regimeMode" (ngModelChange)="edited()" [attr.data-testid]="'sd-p-regime-' + m.value" /> {{ m.label }}</label>
+                  }
+                </div>
+                @if (draft.regimeMode === 'replace') {
+                  <app-sub-config-editor name="regimeGate" [schema]="regimeSchema" placeholder='{"allowedRegimes":["Trending"]}' [(ngModel)]="draft.regimeGateJson" (ngModelChange)="edited()" data-testid="sd-p-regime-editor" />
+                } @else if (draft.regimeMode === 'remove') {
+                  <p class="sd-note">Sends <code>{{ '{}' }}</code>: the candidate trades in every regime.</p>
+                }
+              </fieldset>
+              <fieldset class="ovr" data-testid="sd-p-session">
+                <legend>Session filter</legend>
+                <div class="modes" role="radiogroup" aria-label="Session filter">
+                  @for (m of gateModes; track m.value) {
+                    <label class="check"><input type="radio" name="sessionMode" [value]="m.value" [(ngModel)]="draft.sessionMode" (ngModelChange)="edited()" [attr.data-testid]="'sd-p-session-' + m.value" /> {{ m.label }}</label>
+                  }
+                </div>
+                @if (draft.sessionMode === 'replace') {
+                  <app-sub-config-editor name="sessionFilter" [schema]="sessionSchema" placeholder='{"sessionStartUtc":"08:00","sessionEndUtc":"17:00"}' [(ngModel)]="draft.sessionFilterJson" (ngModelChange)="edited()" data-testid="sd-p-session-editor" />
+                } @else if (draft.sessionMode === 'remove') {
+                  <p class="sd-note">Sends <code>{{ '{}' }}</code>: no session window, weekend rule or news embargo.</p>
+                }
+              </fieldset>
+            </div>
           </rk-section>
 
           <rk-section title="Before you can review it" [tone]="problems().length ? 'warn' : 'ok'">
@@ -502,6 +617,21 @@ export class SdProposePageComponent implements OnInit {
   readonly minPremise = MIN_PREMISE_LENGTH;
   readonly maxPremise = MAX_PREMISE_LENGTH;
   readonly confirmWord = PROPOSE_CONFIRM_WORD;
+  readonly regimeSchema = REGIME_GATE_SCHEMA;
+  readonly sessionSchema = SESSION_FILTER_SCHEMA;
+  readonly gateModes = [
+    { value: 'inherit', label: 'Inherited' },
+    { value: 'replace', label: 'Replace' },
+    { value: 'remove', label: 'Remove' },
+  ] as const;
+  /** The retired strategy: the evidence pickers list its backtest runs. */
+  readonly retiredStrategyId = computed(() => this.reviewState().data?.strategyId ?? null);
+  readonly runsHint = computed(() => {
+    const sid = this.retiredStrategyId();
+    return sid
+      ? `Lists strategy #${sid}'s runs, newest first; type any run id for another strategy's.`
+      : 'Lists the newest runs; load the review to list the retired strategy\'s.';
+  });
   draft: RehabilitationDraft = emptyRehabilitation();
   readonly busy = signal(false);
   readonly touched = signal(false);
@@ -552,6 +682,10 @@ export class SdProposePageComponent implements OnInit {
       d.symbol.trim() ? `symbol ${d.symbol.trim().toUpperCase()}` : null,
       d.timeframe.trim() ? `timeframe ${d.timeframe.trim().toUpperCase()}` : null,
       d.parametersJson.trim() ? 'parameters JSON' : null,
+      d.scriptMode === 'replace' && d.scriptSource.trim() ? 'a new script' : null,
+      d.scriptInputsJson.trim() ? 'script inputs JSON' : null,
+      d.regimeMode === 'replace' ? 'regime gate' : d.regimeMode === 'remove' ? 'no regime gate' : null,
+      d.sessionMode === 'replace' ? 'session filter' : d.sessionMode === 'remove' ? 'no session filter' : null,
     ].filter((x): x is string => !!x);
     return [
       `A NEW strategy (Draft, Paused) if eligible — lineage: ${r ? this.reviewedOf(r) : 'strategy #?'}.`,

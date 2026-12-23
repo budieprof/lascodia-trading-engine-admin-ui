@@ -39,6 +39,7 @@ import {
 } from '../../model/execution-logic';
 import { COMPONENT_SLOT, PHYSICS_ORDER, eiStatus } from '../../model/execution-view';
 import { ExecutionApiService } from '../../services/execution-api.service';
+import { SmxIdPickerComponent } from '../../../components/smx-id-picker/smx-id-picker.component';
 import type { CostReplayReport, ReplayComponentDelta } from '../../types/execution.types';
 
 const localInput = (iso: string | null): string => {
@@ -67,6 +68,7 @@ const localInput = (iso: string | null): string => {
     RkSectionComponent,
     RkSkeletonComponent,
     RkStateComponent,
+    SmxIdPickerComponent,
   ],
   styleUrls: [
     '../../../../research-studio/styles/rs-ops.scss',
@@ -145,10 +147,7 @@ const localInput = (iso: string | null): string => {
           <div class="cols ei-filters">
             <fieldset>
               <legend>Fills</legend>
-              <label>
-                Strategy id
-                <input class="input id" name="strategy" inputmode="numeric" [(ngModel)]="draft.strategyId" data-testid="ei-rp-strategy" />
-              </label>
+              <app-smx-id-picker kind="strategy" label="Strategy" name="strategy" inputClass="input id" [(ngModel)]="draft.strategyId" testId="ei-rp-strategy" />
               <label>
                 Symbol
                 <input class="input id" name="symbol" maxlength="20" [(ngModel)]="draft.symbol" data-testid="ei-rp-symbol" />
@@ -168,14 +167,26 @@ const localInput = (iso: string | null): string => {
             </fieldset>
             <fieldset>
               <legend>Compare</legend>
-              <label>
-                Earlier: backtest run id
-                <input class="input id" name="earlier" inputmode="numeric" [(ngModel)]="draft.earlier" data-testid="ei-rp-earlier" />
-              </label>
-              <label>
-                Updated: backtest run id
-                <input class="input id" name="updated" inputmode="numeric" [(ngModel)]="draft.updated" data-testid="ei-rp-updated" />
-              </label>
+              <app-smx-id-picker
+                kind="backtest"
+                label="Earlier: backtest run"
+                name="earlier"
+                inputClass="input id"
+                [strategyId]="draft.strategyId"
+                [hint]="runsHint(draft.strategyId)"
+                [(ngModel)]="draft.earlier"
+                testId="ei-rp-earlier"
+              />
+              <app-smx-id-picker
+                kind="backtest"
+                label="Updated: backtest run"
+                name="updated"
+                inputClass="input id"
+                [strategyId]="draft.strategyId"
+                [hint]="runsHint(draft.strategyId)"
+                [(ngModel)]="draft.updated"
+                testId="ei-rp-updated"
+              />
               <p class="side-says">
                 Earlier = {{ draft.earlier.trim() ? 'backtest run #' + draft.earlier.trim() + "'s cost model" : "the chains' own research assumption (empty)" }}.
                 Updated = {{ draft.updated.trim() ? 'backtest run #' + draft.updated.trim() + "'s cost model" : 'what the fills really cost (empty)' }}.
@@ -372,6 +383,13 @@ export class EiReplayPageComponent implements OnInit {
   };
   readonly problems = signal<string[]>([]);
   readonly state = signal<PanelState<CostReplayReport>>(IDLE);
+  /** Which runs the cost-model pickers list: the picked strategy's, else the newest of every strategy. */
+  runsHint(strategy: string): string {
+    const sid = strategy.trim();
+    return /^[1-9]\d*$/.test(sid)
+      ? `Lists strategy #${sid}'s runs; type any run id for another one's cost model.`
+      : 'Lists the newest runs; pick a strategy to list its own.';
+  }
   readonly sent = signal<{ earlierBacktestRunId: number | null; updatedBacktestRunId: number | null } | null>(null);
   private readonly dark = computed(() => this.theme.theme() === 'dark');
 

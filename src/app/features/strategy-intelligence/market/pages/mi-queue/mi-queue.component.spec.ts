@@ -9,6 +9,7 @@ import { MI_URL, miStatus, miStatusOrgOff } from '../../testing/market-fixtures'
 import { dialogButton, setupMi } from '../../testing/market-testbed';
 
 const perms = ['smx.read', 'smx.manage'];
+const API = 'http://test/api/v1/lascodia-trading-engine';
 
 async function fill(s: PiSetup<MiQueuePageComponent>) {
   typeInto(s.q('mi-queue-account'), '7');
@@ -106,5 +107,76 @@ describe('MiQueuePageComponent (SX-2 queue a comparison)', () => {
     s.http.expectOne(`${MI_URL}/status`).flush(ok(miStatusOrgOff()));
     await s.render();
     expect(s.q('mi-queue-off')).not.toBeNull();
+  });
+
+  it('pickers: a portfolio backtest from GET portfolio-backtest, a strategy from POST strategy/list; the body keeps the ids', async () => {
+    s = await setupMi(MiQueuePageComponent, {
+      status: miStatus(),
+      permissions: [...perms, 'strategies.read'],
+    });
+    await s.render();
+    (s.q('mi-queue-src-backtest') as HTMLInputElement).click();
+    await s.render();
+    const run = s.q('mi-queue-run') as HTMLInputElement;
+    expect(run.getAttribute('role')).toBe('combobox');
+    run.dispatchEvent(new Event('focus'));
+    await s.render();
+    s.http.expectOne((r) => r.url === `${API}/portfolio-backtest?limit=50`).flush(
+      ok([
+        { id: 12, name: 'Majors basket', status: 'Completed', fromDate: '2026-01-01T00:00:00Z', toDate: '2026-11-30T00:00:00Z', memberCount: 4 },
+        { id: 13, name: 'Gold pair', status: 'Failed', fromDate: '2026-01-01T00:00:00Z', toDate: '2026-11-30T00:00:00Z', memberCount: 2 },
+      ]),
+    );
+    await s.render();
+    expect(s.q('mi-queue-run-option-12')!.textContent).toContain('Majors basket');
+    expect(s.q('mi-queue-run-option-12')!.textContent).toContain('4 members');
+    s.q('mi-queue-run-option-12')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await s.render();
+    expect(run.value).toBe('12');
+
+    const sid = s.q('mi-queue-strategy') as HTMLInputElement;
+    sid.dispatchEvent(new Event('focus'));
+    await s.render();
+    const list = s.http.expectOne((r) => r.url === `${API}/strategy/list`);
+    expect(list.request.body).toMatchObject({ filter: {}, sortBy: 'Id', sortDirection: 'desc' });
+    list.flush(
+      ok({
+        data: [{ id: 42, name: 'EURUSD breakout', symbol: 'EURUSD', timeframe: 'H1', status: 'Active', lifecycleStage: 'Live' }],
+        pager: { totalItemCount: 1, currentPage: 1, itemCountPerPage: 20, pageNo: 1, pageSize: 20, filter: null },
+      }),
+    );
+    await s.render();
+    s.q('mi-queue-strategy-option-42')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await s.render();
+    expect(s.q('mi-queue-strategy-note')!.textContent).toContain('EURUSD breakout · #42');
+
+    typeInto(s.q('mi-queue-from'), '2026-12-01T00:00');
+    typeInto(s.q('mi-queue-to'), '2026-12-21T00:00');
+    await s.render();
+    (s.q('mi-queue-submit') as HTMLButtonElement).click();
+    await s.render();
+    dialogButton(s.el, 'Queue it')!.click();
+    await s.render();
+    const post = s.http.expectOne(`${MI_URL}/regime-comparisons`);
+    expect(post.request.body.portfolioBacktestRunId).toBe(12);
+    expect(post.request.body.tradingAccountId).toBeNull();
+    expect(post.request.body.strategyId).toBe(42);
+    post.flush(ok(41));
+    await s.render();
+  });
+
+  it('a forbidden list read (HTTP 403) names the permission; the typed id still works', async () => {
+    s = await setupMi(MiQueuePageComponent, { status: miStatus(), permissions: [...perms, 'accounts.read'] });
+    await s.render();
+    const acct = s.q('mi-queue-account') as HTMLInputElement;
+    acct.dispatchEvent(new Event('focus'));
+    await s.render();
+    s.http
+      .expectOne((r) => r.url === `${API}/trading-account/list`)
+      .flush({ status: false, responseCode: '-403', message: 'Forbidden', data: null }, { status: 403, statusText: 'Forbidden' });
+    await s.render();
+    expect(s.q('mi-queue-account-note')!.textContent).toContain('accounts.read');
+    await fill(s);
+    expect((s.q('mi-queue-submit') as HTMLButtonElement).disabled).toBe(false);
   });
 });

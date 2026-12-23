@@ -10,6 +10,7 @@ import {
 } from '@shared/components/research-kit';
 import type { PanelStatus } from '@features/research-studio/model/panel-state';
 
+import { SmxIdPickerComponent } from '../../../components/smx-id-picker/smx-id-picker.component';
 import { MiRegimeChipComponent } from '../../components/mi-regime-chip/mi-regime-chip.component';
 import {
   MARKET_AREA,
@@ -61,6 +62,7 @@ const blankForm = (): QueueForm => ({
     RkSectionComponent,
     RkStateComponent,
     MiRegimeChipComponent,
+    SmxIdPickerComponent,
   ],
   styleUrls: ['../../styles/mi.scss'],
   template: `
@@ -102,20 +104,20 @@ const blankForm = (): QueueForm => ({
             </div>
             <div class="toolbar">
               @if (f.source === 'account') {
-                <label class="f">Trading account id
-                  <input class="input input-sm" name="acct" inputmode="numeric" [(ngModel)]="f.tradingAccountId" data-testid="mi-queue-account" />
+                <div class="f pick">
+                  <app-smx-id-picker kind="account" label="Trading account" name="acct" [(ngModel)]="f.tradingAccountId" testId="mi-queue-account" />
                   @if (show() && p().tradingAccountId) { <span class="err">{{ p().tradingAccountId }}</span> }
-                </label>
+                </div>
               } @else {
-                <label class="f">Portfolio backtest run id
-                  <input class="input input-sm" name="run" inputmode="numeric" [(ngModel)]="f.portfolioBacktestRunId" data-testid="mi-queue-run" />
+                <div class="f pick">
+                  <app-smx-id-picker kind="portfolioBacktest" label="Portfolio backtest run" name="run" [(ngModel)]="f.portfolioBacktestRunId" testId="mi-queue-run" />
                   @if (show() && p().portfolioBacktestRunId) { <span class="err">{{ p().portfolioBacktestRunId }}</span> }
-                </label>
+                </div>
               }
-              <label class="f">Strategy id (optional — gate only this member)
-                <input class="input input-sm" name="sid" inputmode="numeric" [(ngModel)]="f.strategyId" data-testid="mi-queue-strategy" />
+              <div class="f pick">
+                <app-smx-id-picker kind="strategy" label="Strategy (optional — gate only this member)" name="sid" [(ngModel)]="f.strategyId" testId="mi-queue-strategy" />
                 @if (show() && p().strategyId) { <span class="err">{{ p().strategyId }}</span> }
-              </label>
+              </div>
             </div>
           </rk-section>
 

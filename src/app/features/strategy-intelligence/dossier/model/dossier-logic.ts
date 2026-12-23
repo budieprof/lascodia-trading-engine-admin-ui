@@ -335,6 +335,114 @@ export function dossierViewsOf(kind: string | null | undefined): DossierView[] {
 
 // ── propose a rehabilitation (mirrors ProposeStrategyRehabilitationCommandValidator) ──
 
+/** A candidate override: keep the retired strategy's value, replace it, or remove it (gates only). */
+export type OverrideMode = 'inherit' | 'replace' | 'remove';
+
+/** `MarketRegime` names (engine `Domain/Enums/MarketRegime.cs`; `RegimeGateRules` matches them case-insensitively). */
+export const REGIME_NAMES = ['Trending', 'Ranging', 'HighVolatility', 'LowVolatility', 'Crisis', 'Breakout'] as const;
+
+const REGIME_GATE_KEYS = ['allowedRegimes'];
+const SESSION_FILTER_KEYS = [
+  'sessionStartUtc',
+  'sessionEndUtc',
+  'tradeWeekends',
+  'newsEmbargoMinutesBefore',
+  'newsEmbargoMinutesAfter',
+];
+
+/** Strips `//` and `/* *\/` comments and trailing commas (the engine reads both: `GateConfigJson.Options`). */
+function lenientJson(raw: string): unknown {
+  const noComments = raw.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str ?? '');
+  return JSON.parse(noComments.replace(/,(\s*[}\]])/g, '$1'));
+}
+
+/** Mirrors `GateConfigJson.TryReadObject`: an object, and — when it has keys — at least one the gate reads. */
+function gateObject(raw: string, label: string, known: string[]): { obj: Record<string, unknown> | null; problems: string[] } {
+  let v: unknown;
+  try {
+    v = lenientJson(raw);
+  } catch (e) {
+    return { obj: null, problems: [`${label} is not valid JSON (${(e as Error).message}).`] };
+  }
+  if (v === null || typeof v !== 'object' || Array.isArray(v))
+    return { obj: null, problems: [`${label} must be a JSON object ({ … }).`] };
+  const o = v as Record<string, unknown>;
+  const names = Object.keys(o);
+  const lower = known.map((k) => k.toLowerCase());
+  if (names.length && !names.some((n) => lower.includes(n.toLowerCase())))
+    return { obj: null, problems: [`${label} has none of the keys it reads (${known.join(', ')}); found: ${names.join(', ')}.`] };
+  return { obj: o, problems: [] };
+}
+
+const field = (o: Record<string, unknown>, key: string): unknown => {
+  const k = Object.keys(o).find((n) => n.toLowerCase() === key.toLowerCase());
+  return k === undefined ? undefined : o[k];
+};
+
+/** Mirrors `RegimeGateRules.ValidateJson`: `{"allowedRegimes": [names…]}`; an empty list is no gate. */
+export function regimeGateProblems(raw: string): string[] {
+  if (!raw.trim()) return ['Give the regime gate to send, or choose Inherited / Remove.'];
+  const { obj, problems } = gateObject(raw, 'The regime gate', REGIME_GATE_KEYS);
+  if (!obj) return problems;
+  const list = field(obj, 'allowedRegimes');
+  if (list === undefined || list === null) return [];
+  if (!Array.isArray(list)) return ['allowedRegimes must be a list of regime names.'];
+  const names = REGIME_NAMES.map((n) => n.toLowerCase());
+  return list
+    .filter((n) => typeof n !== 'string' || !names.includes(n.trim().toLowerCase()) || n.trim() !== n)
+    .map((n) => `allowedRegimes entry '${String(n)}' is not one of ${REGIME_NAMES.join(', ')}.`);
+}
+
+/** A UTC time of day `HH:mm` in [00:00, 24:00) — `SessionFilterRules.TryParseTimeOfDay` (needs a colon, no days). */
+function timeOfDay(v: unknown): number | null {
+  if (typeof v !== 'string') return null;
+  const m = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/.exec(v);
+  if (!m) return null;
+  const [h, min, sec] = [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)];
+  if (h > 23 || min > 59 || sec > 59) return null;
+  return h * 3600 + min * 60 + sec;
+}
+
+/** Mirrors `SessionFilterRules.ValidateJson`: both window ends or neither, distinct UTC times, embargo minutes ≥ 0. */
+export function sessionFilterProblems(raw: string): string[] {
+  if (!raw.trim()) return ['Give the session filter to send, or choose Inherited / Remove.'];
+  const { obj, problems } = gateObject(raw, 'The session filter', SESSION_FILTER_KEYS);
+  if (!obj) return problems;
+  const p: string[] = [];
+  const start = field(obj, 'sessionStartUtc');
+  const end = field(obj, 'sessionEndUtc');
+  const has = (v: unknown) => typeof v === 'string' && v.trim() !== '';
+  if (has(start) !== has(end)) p.push('A session window needs both sessionStartUtc and sessionEndUtc.');
+  else if (has(start)) {
+    const s = timeOfDay(start);
+    const e = timeOfDay(end);
+    if (s === null) p.push(`sessionStartUtc '${String(start)}' is not a UTC time of day (HH:mm).`);
+    if (e === null) p.push(`sessionEndUtc '${String(end)}' is not a UTC time of day (HH:mm).`);
+    if (s !== null && e !== null && s === e)
+      p.push(`sessionStartUtc equals sessionEndUtc (${String(start)}) — the window is empty.`);
+  }
+  for (const k of ['newsEmbargoMinutesBefore', 'newsEmbargoMinutesAfter']) {
+    const v = field(obj, k);
+    if (v === undefined || v === null) continue;
+    if (typeof v !== 'number' || !Number.isInteger(v)) p.push(`${k} must be a whole number of minutes.`);
+    else if (v < 0) p.push(`${k} ${v} is negative.`);
+  }
+  return p;
+}
+
+/** Script inputs: `{ inputId: value }` (the engine stores the text; a non-object cannot be applied). */
+export function scriptInputsProblems(raw: string): string[] {
+  if (!raw.trim()) return [];
+  try {
+    const v = JSON.parse(raw);
+    return v !== null && typeof v === 'object' && !Array.isArray(v)
+      ? []
+      : ['Script inputs must be a JSON object ({ "inputId": value }) — or empty: inherited.'];
+  } catch {
+    return ['Script inputs must be valid JSON (or empty: inherited).'];
+  }
+}
+
 export interface RehabilitationDraft {
   retirementRecordId: string;
   premise: string;
@@ -342,6 +450,17 @@ export interface RehabilitationDraft {
   symbol: string;
   timeframe: string;
   parametersJson: string;
+  /** Script override: `inherit` (null — the retired strategy's script) or `replace` (send `scriptSource`). */
+  scriptMode: OverrideMode;
+  scriptSource: string;
+  /** `{ inputId: value }` overrides of the script's inputs; empty = inherited. */
+  scriptInputsJson: string;
+  /** Regime gate override: inherit (null), replace (send the JSON) or remove (`{}` — no gate). */
+  regimeMode: OverrideMode;
+  regimeGateJson: string;
+  /** Session filter override: inherit (null), replace (send the JSON) or remove (`{}` — no filter). */
+  sessionMode: OverrideMode;
+  sessionFilterJson: string;
   reconstructionBacktestRunId: string;
   prospectiveBacktestRunId: string;
   tradingAccountId: string;
@@ -356,6 +475,13 @@ export function emptyRehabilitation(retirementRecordId = ''): RehabilitationDraf
     symbol: '',
     timeframe: '',
     parametersJson: '',
+    scriptMode: 'inherit',
+    scriptSource: '',
+    scriptInputsJson: '',
+    regimeMode: 'inherit',
+    regimeGateJson: '',
+    sessionMode: 'inherit',
+    sessionFilterJson: '',
     reconstructionBacktestRunId: '',
     prospectiveBacktestRunId: '',
     tradingAccountId: '',
@@ -396,9 +522,24 @@ export function rehabilitationProblems(d: RehabilitationDraft): string[] {
       p.push('Parameters must be valid JSON (or empty: inherited).');
     }
   }
+  if (d.scriptMode === 'replace' && !d.scriptSource.trim())
+    p.push('Give the new script source, or keep the script inherited.');
+  p.push(...scriptInputsProblems(d.scriptInputsJson));
+  if (d.regimeMode === 'replace') p.push(...regimeGateProblems(d.regimeGateJson));
+  if (d.sessionMode === 'replace') p.push(...sessionFilterProblems(d.sessionFilterJson));
   if (d.idempotencyKey.trim().length > 100)
     p.push('The idempotency key is at most 100 characters.');
   return p;
+}
+
+/**
+ * A gate override as the engine reads it (`cfg.X ?? retired.X`): null inherits — so an EMPTY string must never be sent
+ * (it would replace the gate with nothing) —, `{}` is "no gate" (valid in `RegimeGateRules` / `SessionFilterRules`).
+ */
+export function gateOverride(mode: OverrideMode, raw: string): string | null {
+  if (mode === 'remove') return '{}';
+  if (mode === 'replace') return raw.trim() || null;
+  return null;
 }
 
 const optId = (v: string) => (v.trim() ? Number(v.trim()) : null);
@@ -409,6 +550,10 @@ export function rehabilitationBody(d: RehabilitationDraft): ProposeRehabilitatio
     symbol: optText(d.symbol)?.toUpperCase() ?? null,
     timeframe: optText(d.timeframe)?.toUpperCase() ?? null,
     parametersJson: optText(d.parametersJson),
+    scriptSource: d.scriptMode === 'replace' && d.scriptSource.trim() ? d.scriptSource : null,
+    scriptInputsJson: optText(d.scriptInputsJson),
+    regimeGateJson: gateOverride(d.regimeMode, d.regimeGateJson),
+    sessionFilterJson: gateOverride(d.sessionMode, d.sessionFilterJson),
   };
   const any = Object.values(candidate).some((v) => v !== null);
   return {

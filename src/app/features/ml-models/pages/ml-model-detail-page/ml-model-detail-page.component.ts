@@ -21,6 +21,8 @@ import { ErrorStateComponent } from '@shared/components/feedback/error-state.com
 import { EmptyStateComponent } from '@shared/components/feedback/empty-state.component';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 import { MLModelHealthPanelComponent } from '../../components/ml-model-health-panel/ml-model-health-panel.component';
+import { MiRelatedLinksComponent } from '@features/strategy-intelligence/market/components/mi-related-links/mi-related-links.component';
+import { modelMarketLinks } from '@features/strategy-intelligence/market/model/market-links';
 
 @Component({
   selector: 'app-ml-model-detail-page',
@@ -36,6 +38,7 @@ import { MLModelHealthPanelComponent } from '../../components/ml-model-health-pa
     EmptyStateComponent,
     ConfirmDialogComponent,
     MLModelHealthPanelComponent,
+    MiRelatedLinksComponent,
   ],
   template: `
     <div class="page">
@@ -82,6 +85,8 @@ import { MLModelHealthPanelComponent } from '../../components/ml-model-health-pa
             </div>
           </div>
 
+          <!-- Follow-ups 2026-12-23: the SX-2 regime labels this model acted on (smx.read; renders nothing without it). -->
+          <app-mi-related-links [links]="marketLinks()" testId="ml-model-market-links" />
           @if (m.status === 'Failed' && failureMessage(); as msg) {
             <div class="failure-banner" role="alert">
               <div class="failure-title">Training failed</div>
@@ -1294,6 +1299,11 @@ export class MLModelDetailPageComponent {
   private readonly notifications = inject(NotificationService);
 
   readonly model = signal<MLModelDto | null>(null);
+  /** SX-2 regime history of this model (its symbol + timeframe when it has one symbol; null = all symbols, left off). */
+  readonly marketLinks = computed(() => {
+    const m = this.model();
+    return m ? modelMarketLinks({ modelId: m.id, symbol: m.symbol, timeframe: m.timeframe }, 'ml-model-market') : [];
+  });
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly errorMessage = signal<string | null>(null);

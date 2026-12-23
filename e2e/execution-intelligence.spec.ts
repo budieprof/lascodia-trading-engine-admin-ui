@@ -164,6 +164,12 @@ test('divergence → its route → the RI question', async ({ page }) => {
   await page.getByTestId('ei-dv-link-61').click();
   await expect(page.getByTestId('ei-dec-mat-excess')).toContainText('66.7 %');
   await expect(page.getByTestId('ei-dec-mat-excess')).toContainText('plan default');
+  // follow-ups 2026-12-23: the rail links into SX-2 for this strategy, over the analysed window
+  await expect(page.getByTestId('ei-dv-market-records')).toHaveAttribute(
+    'href',
+    /\/strategy-intelligence\/market\/records\?strategyId=42&symbol=EURUSD&from=.+&to=.+&asOf=/,
+  );
+  await expect(page.getByTestId('ei-dv-market-declines')).toHaveAttribute('href', /\/market\/declines\?strategyId=42/);
   // every piece of evidence links: the order chains, then a chain revision as the analysis read it
   await expect(
     page.getByTestId('ei-dd-chain-orders').getByRole('link', { name: 'order #9001' }),

@@ -1,6 +1,8 @@
 import { PiWhatAddedComponent } from '@features/portfolio-intelligence/components/pi-what-added/pi-what-added.component';
 import { StudioEntryLinkComponent } from '@features/research-studio/components/entry-link/studio-entry-link.component';
 import { StrategyBindingsLinkComponent } from '@features/research-studio/components/strategy-bindings-link/strategy-bindings-link.component';
+import { MiRelatedLinksComponent } from '@features/strategy-intelligence/market/components/mi-related-links/mi-related-links.component';
+import { strategyMarketLinks } from '@features/strategy-intelligence/market/model/market-links';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -95,6 +97,7 @@ import {
     RouterLink,
     StudioEntryLinkComponent,
     StrategyBindingsLinkComponent,
+    MiRelatedLinksComponent,
     PiWhatAddedComponent,
     StrategyExecutionCardComponent,
     PageHeaderComponent,
@@ -267,6 +270,8 @@ import {
         <!-- Console UX 2026-12-22: the model bindings listed for this strategy (studio.read; renders nothing without it). -->
         @if (!isSentinel()) {
           <app-rs-strategy-bindings-link [strategyId]="strategyId" />
+          <!-- Follow-ups 2026-12-23: SX-2 market pages filtered to this strategy (smx.read; renders nothing without it). -->
+          <app-mi-related-links [links]="marketLinks()" testId="strategy-market-links" />
         }
 
         <!--
@@ -1204,6 +1209,19 @@ export class StrategyDetailPageComponent implements OnInit, HasUnsavedChanges {
   readonly canOperate = computed(() => this.auth.hasPermission(OPERATOR_PERMISSION));
   /** SX-4: the dossier is smx.read (route `strategy-intelligence/dossier`). */
   readonly canReadDossier = this.auth.hasPermission('smx.read');
+  /**
+   * SX-2: regime history (with the strategy's symbol + timeframe, so the label bands draw — not for a portfolio script,
+   * whose labels span several symbols), declines, comparisons.
+   */
+  readonly marketLinks = computed(() => {
+    const st = this.strategy();
+    if (!st) return [];
+    const one = !isPortfolioStrategy(st);
+    return strategyMarketLinks(
+      { strategyId: st.id, symbol: one ? st.symbol : null, timeframe: one ? st.timeframe : null },
+      'strategy-market',
+    );
+  });
 
   @ViewChild(TabsComponent) private tabsBar?: TabsComponent;
   @ViewChild(StrategyFormComponent) private editForm?: StrategyFormComponent;
