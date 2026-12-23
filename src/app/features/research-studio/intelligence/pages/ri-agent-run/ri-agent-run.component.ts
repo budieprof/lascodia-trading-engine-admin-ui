@@ -427,7 +427,7 @@ const LLM_OUTCOMES: Record<string, string> = {
                           @if (invocationOf(v.step.llmInvocationId); as inv) {
                             @switch (inv.status) {
                               @case ('loading') {
-                                <rk-skeleton [lines]="2" />
+                                <rk-skeleton shape="facts" [count]="2" label="Reading the LLM call…" />
                               }
                               @case ('ready') {
                                 <h4>LLM call #{{ v.step.llmInvocationId }}</h4>
