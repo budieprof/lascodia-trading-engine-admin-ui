@@ -187,6 +187,7 @@ function preview(sequence: number, draftVersion: number, n = 120) {
   const times = Array.from({ length: n }, (_, i) => new Date(t0 + i * 3_600_000).toISOString());
   const close = times.map((_, i) => 1.1 + Math.sin(i / 6) * 0.004);
   return ok({
+    computedAtUtc: '2026-12-16T18:00:00Z',
     draftVersion,
     sequence,
     historyFromUtc: new Date(t0 - 250 * 3_600_000).toISOString(),
@@ -616,6 +617,7 @@ async function mockStudio(page: Page, init: Partial<Engine> = {}): Promise<Engin
           invalidation: { changedStages: [], recompute: [], requiresFits: false },
           compareToRevisionNumber: 2,
           reusableCandidates: [],
+          computedAtUtc: '2026-12-16T18:00:00Z',
         }),
       );
     if (path === '/studies/7/preview') {
@@ -1542,7 +1544,10 @@ test('W5 run insights: reproduce with one idempotency key, first divergence, sig
   await insights.getByTestId('rs-insight-reproduce').click();
   await insights.getByTestId('rs-reproduce').click();
   // UX redesign: reproducing queues a worker run — it asks first.
-  await page.getByRole('dialog', { name: 'Reproduce this run' }).getByRole('button', { name: 'Reproduce this run' }).click();
+  await page
+    .getByRole('dialog', { name: 'Reproduce this run' })
+    .getByRole('button', { name: 'Reproduce this run' })
+    .click();
   await expect(insights.getByTestId('rs-first-divergence')).toContainText('predictions');
   const repro = engine.calls.filter((c) => c.path === '/runs/41/reproduce');
   expect((repro[0]?.body as { idempotencyKey: string }).idempotencyKey).toBeTruthy();
@@ -2018,6 +2023,22 @@ test('W8 governance: consent policy saved with a reason; a quarantine is reviewe
           }),
         };
       if (path === '/data-policy' && method === 'PUT') return { json: ok(3, 'Policy saved') };
+      // Engine 2026-12-23: counts over every quarantine (the KPI no longer counts a page).
+      if (path === '/quarantines/summary')
+        return {
+          json: ok({
+            open: 1,
+            openBySubject: { DatasetSnapshot: 1 },
+            openByCause: { BadData: 1 },
+            confirmed: 0,
+            cleared: 0,
+            studiesQuarantined: 0,
+            studiesPartiallyQuarantined: 1,
+            studiesVisible: 12,
+            wholeOrganisation: true,
+            computedAtUtc: '2026-12-16T09:00:00Z',
+          }),
+        };
       if (path === '/quarantines')
         return {
           json: ok([
@@ -2124,6 +2145,14 @@ test('W10 operations: kill switch and a capability, each with a reason and the e
   let state = { ...OPS_STATE };
   const engine = await mockStudio(page, {
     extra: ({ path, method, body }) => {
+      // Engine 2026-12-23: the snapshots to quarantine from.
+      if (path === '/ops/snapshots')
+        return {
+          json: ok({
+            pager: { currentPage: 1, itemCountPerPage: 10, totalItemCount: 0 },
+            data: [],
+          }),
+        };
       if (path === '/ops' && method === 'GET')
         return {
           json: ok({
@@ -2147,6 +2176,7 @@ test('W10 operations: kill switch and a capability, each with a reason and the e
             oldestQueuedSeconds: 140,
             activeNotebooks: 1,
             activeQuarantines: 0,
+            computedAtUtc: '2026-12-16T09:00:00Z',
           }),
         };
       if (path === '/ops/admissions' && method === 'PUT') {
@@ -2251,6 +2281,17 @@ test('W10 usability: a moderator starts a session, marks a task and reads the re
             mistakes: 0,
             accessibilityFeedback: [],
             totalSeconds: 180,
+            // Engine 2026-12-23: each mark with the server's recorded time (id 1 = what the marks POST returned).
+            marks: [
+              {
+                id: 1,
+                task: 'create-study',
+                mark: 'started',
+                note: null,
+                recordedAtUtc: '2026-12-15T10:00:00Z',
+                recordedBy: 'moderator',
+              },
+            ],
           }),
         };
       return undefined;
@@ -4415,6 +4456,7 @@ function notebookQuota(over: Record<string, unknown> = {}) {
     storageBytes: 136 * 1024,
     storageLimitBytes: 512 * 1024 * 1024,
     notebooksAllowedByPolicy: true,
+    computedAtUtc: '2026-12-16T18:00:00Z',
     ...over,
   };
 }
@@ -5093,6 +5135,7 @@ test('danger buttons (kill switch, Disable…) have a readable label in both the
               oldestQueuedSeconds: 140,
               activeNotebooks: 1,
               activeQuarantines: 0,
+              computedAtUtc: '2026-12-16T09:00:00Z',
             }),
           }
         : undefined,

@@ -671,6 +671,12 @@ const FILTER_DEBOUNCE_MS = 450;
                 Include archived</label
               >
             </div>
+            @if (strategyFilter().trim() && bindings().length) {
+              <p class="tblnote" data-testid="rs-bindings-strategy-note">
+                Strategy #{{ strategyFilter().trim() }}'s own bindings and the organisation's; an
+                organisation binding its own binding of the same alias overrides is marked.
+              </p>
+            }
             <datalist id="rs-bl-strategies">
               @for (s of knownStrategies(); track s) {
                 <option [value]="s"></option>
@@ -740,6 +746,15 @@ const FILTER_DEBOUNCE_MS = 450;
                               <span class="sub mono" [title]="'Target key ' + b.targetKey">{{
                                 b.targetKey
                               }}</span>
+                              @if (b.studyId) {
+                                <a
+                                  class="sub"
+                                  [routerLink]="['/research-studio', b.studyId]"
+                                  (click)="$event.stopPropagation()"
+                                  [attr.data-testid]="'rs-binding-study-' + b.id"
+                                  >serves study #{{ b.studyId }}</a
+                                >
+                              }
                             </div>
                           </th>
                           <td class="wide-only">
@@ -752,6 +767,13 @@ const FILTER_DEBOUNCE_MS = 450;
                               >
                             } @else {
                               {{ scope.label }}
+                            }
+                            @if (b.readByStrategy === false) {
+                              <span
+                                class="sub muted"
+                                [attr.data-testid]="'rs-binding-overridden-' + b.id"
+                                >overridden: the strategy has its own binding:{{ b.alias }}</span
+                              >
                             }
                           </td>
                           <td class="wide-only">{{ b.symbol }} {{ b.timeframe }}</td>

@@ -79,6 +79,20 @@ const QUARANTINE = {
   version: 1,
 };
 
+/** Engine `GET quarantines/summary` (2026-12-23): counts over every quarantine, not a page. */
+const SUMMARY = {
+  open: 4,
+  openBySubject: { Study: 1, Run: 3 },
+  openByCause: { Manual: 4 },
+  confirmed: 0,
+  cleared: 2,
+  studiesQuarantined: 1,
+  studiesPartiallyQuarantined: 1,
+  studiesVisible: 40,
+  wholeOrganisation: true,
+  computedAtUtc: '2026-12-23T09:00:00Z',
+};
+
 function study(id: number) {
   return {
     id,
@@ -146,12 +160,18 @@ describe('GovernancePageComponent (W8 research governance)', () => {
   const policyReq = () => http.expectOne(`${BASE}/data-policy`);
   const quarantinesReq = () => http.expectOne((r) => r.url.startsWith(`${BASE}/quarantines?`));
   const studiesReq = () => http.expectOne(`${BASE}/studies/list`);
+  /** Every pending summary read (one per quarantine load). */
+  const flushSummaries = (data: unknown = SUMMARY) =>
+    http.match(`${BASE}/quarantines/summary`).forEach((r) => r.flush(ok(data)));
   async function render(): Promise<void> {
     await settle();
     fixture.detectChanges();
   }
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    flushSummaries();
+    http.verify();
+  });
 
   it('shows loading first, then the policy, the rules, the quarantine queue and every study (manager)', async () => {
     setup('studio.read', 'studio.manage');
@@ -385,12 +405,16 @@ describe('GovernancePageComponent (W8 research governance)', () => {
       ok({ ...POLICY, policy: { ...POLICY.policy, updatedBy: null, allowWeightsExport: false } }),
     );
     quarantinesReq().flush(ok([QUARANTINE]));
+    flushSummaries();
     studiesReq().flush(page([1, 2, 3], 3));
     await render();
     expect(q('rs-gov-kpi-consent')!.textContent).toContain('Given');
     expect(q('rs-gov-kpi-exports')!.textContent).toContain('2 of 3');
     expect(q('rs-gov-kpi-open')!.textContent).toContain('1');
+    // The engine's count over every study (40), not the 3 rows of this page.
     expect(q('rs-gov-kpi-studies')!.textContent).toContain('1');
+    expect(el.textContent).toContain('of the 40 in the organisation · 1 partly');
+    expect(el.textContent).not.toContain('on this page');
     expect(el.textContent).toMatch(/as of \d{1,2} \w{3} \d{4}, \d{2}:\d{2} UTC/);
     const policyText = q('rs-gov-policy')!.textContent!;
     expect(policyText).toContain('Version 2 · 15 Dec 2026, 10:00 UTC');

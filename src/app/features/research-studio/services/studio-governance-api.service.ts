@@ -19,6 +19,7 @@ import type {
   ResearchDataPolicy,
   ResearchModelImport,
   ResearchProposal,
+  QuarantineSummary,
   ResearchQuarantine,
   ResearchRunExport,
   ResearchSchedule,
@@ -151,6 +152,11 @@ export class StudioGovernanceApiService {
     if (opts.studyId != null) q.push(`studyId=${opts.studyId}`);
     q.push(`openOnly=${opts.openOnly ?? true}`);
     return this.api.get(`${BASE}/quarantines?${q.join('&')}`, { silent: true });
+  }
+
+  /** Quarantine counts over EVERY quarantine the caller can see — the governance KPIs (not a page). */
+  quarantineSummary(): Observable<ResponseData<QuarantineSummary>> {
+    return this.api.get(`${BASE}/quarantines/summary`, { silent: true });
   }
 
   /** Research manager: quarantines a study and everything derived from it (`data` = rows opened). */

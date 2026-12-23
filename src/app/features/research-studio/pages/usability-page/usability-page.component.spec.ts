@@ -146,7 +146,9 @@ describe('UsabilityPageComponent (W10 T16 moderated sessions)', () => {
 
   it('has one "Sessions" heading (open-by-id is its toolbar field) and an as-of on the strip', async () => {
     await ready([SUMMARY], 'studio.read');
-    const headings = [...el.querySelectorAll('h2, h3')].filter((h) => h.textContent!.trim() === 'Sessions');
+    const headings = [...el.querySelectorAll('h2, h3')].filter(
+      (h) => h.textContent!.trim() === 'Sessions',
+    );
     expect(headings).toHaveLength(1);
     expect(q('rs-us-sessions')!.querySelector('[data-testid="rs-us-open-id"]')).not.toBeNull();
     expect(el.textContent).toMatch(/as of \d+ \w+ \d{4}, \d\d:\d\d UTC/);
@@ -273,9 +275,25 @@ describe('UsabilityPageComponent (W10 T16 moderated sessions)', () => {
     expect(mark.request.body).toEqual({ task: 'create-study', mark: 'started', note: null });
     mark.flush(ok(1));
     await render();
-    http.expectOne(`${BASE}/70/report`).flush(ok(REPORT));
+    http.expectOne(`${BASE}/70/report`).flush(
+      ok({
+        ...REPORT,
+        marks: [
+          {
+            id: 1,
+            task: 'create-study',
+            mark: 'started',
+            note: null,
+            recordedAtUtc: '2026-12-23T09:41:07Z',
+            recordedBy: 'moderator',
+          },
+        ],
+      }),
+    );
     await render();
-    expect(q('rs-us-mark-status')!.textContent).toMatch(/recorded at \d\d:\d\d:\d\d UTC/);
+    // The engine's recorded time for THIS mark (by the id the POST returned), never the console's clock.
+    expect(q('rs-us-mark-status')!.textContent).toContain('recorded at 09:41:07 UTC (engine time)');
+    expect(q('rs-us-mark-status')!.textContent).not.toContain("console's clock");
   });
 
   it('an accessibility note needs the note; End session marks `session` completed', async () => {
@@ -293,7 +311,9 @@ describe('UsabilityPageComponent (W10 T16 moderated sessions)', () => {
     const dialog = el.querySelector('[role="dialog"]') as HTMLElement;
     expect(dialog.textContent).toContain('no more marks can be added');
     const buttons = [...dialog.querySelectorAll('button')];
-    expect(buttons.find((b) => b.textContent!.trim() === 'Cancel')!.hasAttribute('data-autofocus')).toBe(true);
+    expect(
+      buttons.find((b) => b.textContent!.trim() === 'Cancel')!.hasAttribute('data-autofocus'),
+    ).toBe(true);
     buttons.find((b) => b.textContent!.trim() === 'End session')!.click();
     await render();
     const end = http.expectOne(`${BASE}/70/marks`);

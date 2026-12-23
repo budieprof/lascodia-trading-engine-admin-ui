@@ -117,7 +117,11 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
       [kpis]="kpis()"
       kpiLabel="Sessions at a glance"
       [asOf]="sessions().data ? listReadAt() : undefined"
-      [source]="sessions().data ? 'engine GET research-studio/usability/sessions · derived from the page shown' : null"
+      [source]="
+        sessions().data
+          ? 'engine GET research-studio/usability/sessions · derived from the page shown'
+          : null
+      "
       testId="rs-us-shell"
     >
       <ng-container rkActions>
@@ -287,13 +291,24 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
                   </button>
                 }
               </div>
-              <p class="small last-mark" role="status" aria-live="polite" data-testid="rs-us-mark-status">
+              <p
+                class="small last-mark"
+                role="status"
+                aria-live="polite"
+                data-testid="rs-us-mark-status"
+              >
                 {{ markStatus() || 'No mark sent from this page yet.' }}
               </p>
               <div rkFooter class="end">
                 <rk-confirm-action
                   label="End session…"
-                  [title]="'End session #' + id + ' for ' + (report().data?.participant ?? 'this participant') + '?'"
+                  [title]="
+                    'End session #' +
+                    id +
+                    ' for ' +
+                    (report().data?.participant ?? 'this participant') +
+                    '?'
+                  "
                   summary="Marks the session completed. Open tasks are timed to the session end."
                   [changes]="['The session ends now; its report keeps every mark recorded so far.']"
                   [unchanged]="['Marks already written stay as they are.']"
@@ -310,10 +325,7 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
           </div>
         }
 
-        <rk-section
-          [title]="'Report — session #' + id"
-          testId="rs-us-report"
-        >
+        <rk-section [title]="'Report — session #' + id" testId="rs-us-report">
           <app-refresh-button
             rkToolbar
             [refreshing]="report().status === 'loading'"
@@ -364,7 +376,12 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
                       <td class="num">{{ t.targetMinutes }} min</td>
                       <td>{{ withinTargetText(t) }}</td>
                       <td class="small times">
-                        <span>started {{ t.startedAtUtc ? (t.startedAtUtc | rsUtc: 'HH:mm:ss') : 'not marked' }}</span>
+                        <span
+                          >started
+                          {{
+                            t.startedAtUtc ? (t.startedAtUtc | rsUtc: 'HH:mm:ss') : 'not marked'
+                          }}</span
+                        >
                         @if (t.completedAtUtc) {
                           <span>completed {{ t.completedAtUtc | rsUtc: 'HH:mm:ss' }}</span>
                         }
@@ -495,7 +512,17 @@ const MARK_KEYS: Record<string, UsabilityMark> = {
                       ></span>
                       {{ x.tasksMarkedCompleted }} of {{ tasks.length }}
                     </td>
-                    <td class="num">{{ x.marks }}</td>
+                    <td class="num">
+                      {{ x.marks }}
+                      @if (x.lastMarkAtUtc) {
+                        <span
+                          class="muted small"
+                          [attr.data-testid]="'rs-us-last-mark-' + x.sessionId"
+                        >
+                          · last {{ x.lastMarkAtUtc | rsUtc: 'HH:mm' }}</span
+                        >
+                      }
+                    </td>
                     <td class="num">{{ x.mistakes }}</td>
                     <td>{{ x.startedAtUtc | rsUtc: 'd MMM y, HH:mm' }} · {{ x.startedBy }}</td>
                     <td>{{ x.endedAtUtc ? (x.endedAtUtc | rsUtc: 'd MMM y, HH:mm') : '—' }}</td>
@@ -866,12 +893,16 @@ export class UsabilityPageComponent implements OnInit {
     this.loadReport();
   }
 
-  loadReport(): void {
+  loadReport(onLoaded?: (report: UsabilitySessionReport) => void): void {
     const id = this.sessionId();
     if (id == null) return;
     this.report.set(this.report().data ? { ...this.report(), status: 'loading' } : LOADING);
     this.api.usabilityReport(id).subscribe({
-      next: (r) => this.report.set(envelopeState(r, 'The report could not be read.')),
+      next: (r) => {
+        const next = envelopeState(r, 'The report could not be read.');
+        this.report.set(next);
+        if (next.data) onLoaded?.(next.data);
+      },
       error: (e: unknown) => this.report.set(failureState(e, 'The report could not be read.')),
     });
   }
@@ -916,11 +947,18 @@ export class UsabilityPageComponent implements OnInit {
           task === 'session'
             ? 'Session'
             : (USABILITY_TASKS.find((t) => t.id === task)?.title ?? task);
-        this.markStatus.set(
-          `${title}: ${MARK_LABEL[m].toLowerCase()} recorded at ${formatUtc(new Date().toISOString(), 'HH:mm:ss')} (this console's clock).`,
-        );
+        const what = `${title}: ${MARK_LABEL[m].toLowerCase()}`;
+        this.markStatus.set(`${what} recorded.`);
         this.markNote.set('');
-        this.loadReport();
+        // The echo carries the time the ENGINE recorded (the report lists each mark by the id this POST returned).
+        const markId = r.data;
+        this.loadReport((rep) => {
+          const rec = rep.marks?.find((x) => x.id === markId);
+          if (rec)
+            this.markStatus.set(
+              `${what} recorded at ${formatUtc(rec.recordedAtUtc, 'HH:mm:ss')} (engine time).`,
+            );
+        });
       },
       error: (e: unknown) => {
         this.marking.set(false);

@@ -516,6 +516,15 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   Cancel via `initialFocus="cancel"`); End session confirms. The qualify dialog is `width="wide"` and previews the
   evidence on its own. Governance and Usability are in the sidebar; strategy detail lists its bindings
   (`components/strategy-bindings-link`).
+  **Engine gap closure 2026-12-23 (`gaps/studio`; engine `docs/claude/research-studio.md` "Console UX gap closure").**
+  As-ofs are the engine's `computedAtUtc` (ops, preview, validate, notebook quota), never this console's clock; a mark's
+  echo is the report's `marks[].recordedAtUtc` for the id the POST returned. Governance's "Studies quarantined" KPI reads
+  `GET quarantines/summary` (every page, not the studies page). Ops lists `GET ops/snapshots` to pick from
+  (`rs-ops-snap-*`), shows each switch's own last change (`state.switches`, `rs-ops-sw-changed-*`,
+  `rs-ops-cap-changed-*`) and links a quarantine's runs / releases to their study and its binding revisions to their
+  binding. Binding revisions and decisions link `studyId` / `runId`; the qualify dialog offers
+  `GET bindings/{id}/candidates` (`rs-qualify-candidate-<release>`). `bindings?strategyId=` includes the organisation's
+  bindings: `readByStrategy` / `isOrganisationScope` say which apply (strategy-detail line, `rs-binding-overridden-*`).
 
 - **Research Studio roadmap S1 (engine feat/ri incl. feat/studio deba1d30f; `docs/claude/research-studio.md` "Roadmap
   S1–S3").** History tab "What this change affects" (`components/change-impact`, `GET studies/{id}/impact`, studio.read): a

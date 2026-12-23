@@ -176,6 +176,23 @@ export interface ResearchQuarantine {
   version: number;
 }
 
+/** `GET quarantines/summary` (engine 2026-12-23): counts over EVERY quarantine the caller can see, not a page. */
+export interface QuarantineSummary {
+  open: number;
+  openBySubject: Record<string, number>;
+  openByCause: Record<string, number>;
+  confirmed: number;
+  cleared: number;
+  /** Studies whose own quarantine is open. */
+  studiesQuarantined: number;
+  /** Studies with only descendants held (runs, releases, proposals, …). */
+  studiesPartiallyQuarantined: number;
+  /** Studies the counts cover (all of the organisation for a research manager). */
+  studiesVisible: number;
+  wholeOrganisation: boolean;
+  computedAtUtc: string;
+}
+
 export interface ReviewQuarantineRequest {
   decision: 'clear' | 'confirm';
   note: string;
@@ -420,6 +437,8 @@ export interface NotebookQuota {
   storageBytes: number;
   storageLimitBytes: number;
   notebooksAllowedByPolicy: boolean;
+  /** Engine 2026-12-23: when the usage was measured (the as-of shown). */
+  computedAtUtc?: string | null;
 }
 
 export interface ManifestPackage {

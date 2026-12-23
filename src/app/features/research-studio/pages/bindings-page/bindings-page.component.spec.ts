@@ -310,6 +310,40 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
     await render();
   });
 
+  it('with a strategy filter marks the organisation binding its own overrides, and links the study it serves', async () => {
+    setup();
+    req('/bindings').flush(ok([]));
+    await render();
+    type(q('rs-bindings-strategy'), '42');
+    await render();
+    await new Promise((r) => setTimeout(r, 500));
+    const own = {
+      ...BINDING,
+      id: 70,
+      strategyId: 42,
+      scope: 'strategy:42',
+      isOrganisationScope: false,
+      readByStrategy: true,
+      studyId: 7,
+    };
+    const org = {
+      ...BINDING,
+      id: 71,
+      isOrganisationScope: true,
+      readByStrategy: false,
+      studyId: null,
+    };
+    req('/bindings').flush(ok([own, org]));
+    await render();
+    expect(q('rs-bindings-strategy-note')!.textContent).toContain(
+      "Strategy #42's own bindings and the organisation's",
+    );
+    expect(q('rs-binding-overridden-71')!.textContent).toContain('overridden');
+    expect(q('rs-binding-overridden-70')).toBeNull();
+    expect(q('rs-binding-study-70')!.getAttribute('href')).toBe('/research-studio/7');
+    expect(q('rs-binding-study-71')).toBeNull();
+  });
+
   it('shows the engine’s words when creation is refused, and keeps the form', async () => {
     setup();
     req('/bindings').flush(ok([]));
