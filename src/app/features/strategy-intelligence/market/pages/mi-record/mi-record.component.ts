@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
@@ -46,9 +47,12 @@ import {
   pct,
   regimeLabel,
   shortVersion,
+  newIdempotencyKey,
   staleState,
   stalenessText,
+  strategyLabel,
 } from '../../model/market-logic';
+import { MarketActivityService } from '../../services/market-activity.service';
 import { MarketApiService } from '../../services/market-api.service';
 import { MarketStatusStore } from '../../services/market-status.store';
 import { MARKET_REGIMES, type MarketRegime, type RegimeRecord } from '../../types/market.types';
@@ -67,8 +71,9 @@ interface Link {
 /**
  * One regime record (`GET regime-records/{id}?asOf`): what this consumer saw when it decided — the label, how sure and
  * how fresh, its inputs and the five dimensions — and every later view of the same label SIDE BY SIDE with it. Adding
- * an Operator view (`POST …/interpretations`, smx.manage, append-only, no idempotency key → confirm disabled while in
- * flight) is allowed even while the module is off: the engine does not gate it. `-14` = hidden or missing, or recorded
+ * an Operator view (`POST …/interpretations`, smx.manage, append-only) carries an idempotency key (gap G4): one per
+ * draft — a retried confirm answers the first view; editing the draft or a successful write starts a new key. It is
+ * allowed even while the module is off: the engine does not gate it. `-14` = hidden or missing, or recorded
  * after the chosen as-of.
  */
 @Component({
@@ -126,7 +131,7 @@ interface Link {
         [trail]="trail()"
         [facts]="facts()"
         [factColumns]="3"
-        [asOf]="readAt()"
+        [asOf]="asOf() ?? undefined"
         [source]="'engine record · known at ' + stamp(r.knownAtUtc) + (asOf() ? ' · read as of ' + stamp(asOf()) : '')"
         [rail]="true"
         railLabel="Related records and what this means"
@@ -205,7 +210,7 @@ interface Link {
             <form class="toolbar" (submit)="$event.preventDefault()" aria-label="Your view">
               <label class="f"
                 >Regime (optional)
-                <select class="input input-sm" name="regime" [(ngModel)]="regime" data-testid="mi-record-add-regime">
+                <select class="input input-sm" name="regime" [(ngModel)]="regime" (ngModelChange)="newDraft()" data-testid="mi-record-add-regime">
                   <option [ngValue]="null">no regime, note only</option>
                   @for (g of regimes; track g) {
                     <option [ngValue]="g">{{ label(g) }}</option>
@@ -220,7 +225,7 @@ interface Link {
                   name="note"
                   [maxlength]="noteMax"
                   [ngModel]="note()"
-                  (ngModelChange)="note.set($event); noteTouched.set(true)"
+                  (ngModelChange)="note.set($event); noteTouched.set(true); newDraft()"
                   data-testid="mi-record-add-note"
                 ></textarea>
                 @if (noteTouched() && noteProblem()) {
@@ -309,13 +314,33 @@ export class MiRecordPageComponent implements OnInit {
   readonly asOf = signal<string | null>(null);
   readonly state = signal<PanelState<RegimeRecord>>(IDLE);
   readonly loading = signal(false);
-  readonly readAt = signal<string | null | undefined>(undefined);
   readonly saving = signal(false);
   readonly added = signal<number | null>(null);
   readonly writeError = signal<{ status: string; message: string } | null>(null);
   regime: MarketRegime | null = null;
   readonly note = signal('');
   readonly noteTouched = signal(false);
+  /** Gap G4: one key per draft of the view. */
+  private idempotencyKey = newIdempotencyKey('mi-view');
+  readonly sname = computed(() => {
+    const r = this.state().data;
+    return r ? strategyLabel(r.strategyId, r.strategyName, r.strategyNameState) : null;
+  });
+
+  constructor() {
+    // Gap G1: a later view (or a person's) re-reads the record — never while viewing a past as-of.
+    inject(MarketActivityService, { optional: true })
+      ?.changes('records')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        if (!this.asOf() && !this.saving()) this.load();
+      });
+  }
+
+  /** The draft changed: a new view, so a new key. */
+  newDraft(): void {
+    this.idempotencyKey = newIdempotencyKey('mi-view');
+  }
 
   glyph(t: RkTone): string {
     return RK_TONES[t].glyph;
@@ -343,7 +368,8 @@ export class MiRecordPageComponent implements OnInit {
     const r = this.state().data;
     if (!r) return [];
     const out: RkCrumb[] = [{ label: 'Regime history', route: [MARKET_AREA, 'records'] }];
-    if (r.strategyId) out.push({ kind: 'Strategy', label: `#${r.strategyId}`, route: ['/strategies', r.strategyId] });
+    if (r.strategyId)
+      out.push({ kind: 'Strategy', label: this.sname() ?? `#${r.strategyId}`, route: ['/strategies', r.strategyId] });
     if (r.mlModelId) out.push({ kind: 'Model', label: `#${r.mlModelId}`, route: ['/ml-models', r.mlModelId] });
     if (r.tradingAccountId)
       out.push({ kind: 'Account', label: `#${r.tradingAccountId}`, route: ['/trading-accounts', r.tradingAccountId] });
@@ -394,7 +420,7 @@ export class MiRecordPageComponent implements OnInit {
     if (!r) return [];
     const out: Link[] = [];
     if (r.strategyId) {
-      out.push({ kind: 'Strategy', text: `Strategy #${r.strategyId}`, route: ['/strategies', r.strategyId] });
+      out.push({ kind: 'Strategy', text: this.sname() ?? `#${r.strategyId}`, route: ['/strategies', r.strategyId] });
       out.push({ kind: 'SX-4 dossier', text: 'Strategy dossier', route: ['/strategy-intelligence/dossier/strategies', r.strategyId] });
       out.push({ kind: 'SX-6 timeline', text: 'Investigation timeline', route: ['/strategy-intelligence/investigations/strategies', r.strategyId] });
       out.push({ kind: 'SX-5', text: 'Execution decomposition', route: ['/strategy-intelligence/execution/strategy'], query: { strategyId: r.strategyId } });
@@ -418,11 +444,17 @@ export class MiRecordPageComponent implements OnInit {
     });
     out.push({
       kind: 'Detector judgement',
-      text: 'Judgements of this version on this symbol',
+      text: 'The judgement of this classification',
       route: [MARKET_AREA, 'classifiers', 'errors'],
-      query: { version: r.classifierVersion, symbol: r.symbol },
-      hint: 'The exact judgement of this classification cannot be deep-linked (no id filter).',
+      query: { version: r.classifierVersion, classificationKey: r.classificationKey, ...(this.asOf() ? { asOf: this.asOf()! } : {}) },
       testId: 'mi-record-judgement-link',
+    });
+    out.push({
+      kind: 'Same classification',
+      text: 'Every consumer that used this classification',
+      route: [MARKET_AREA, 'records'],
+      query: { classificationKey: r.classificationKey, ...(this.asOf() ? { asOf: this.asOf()! } : {}) },
+      testId: 'mi-record-classification-link',
     });
     out.push({ kind: 'Research Intelligence', text: 'Market Intelligence programme (RI)', route: [RI_PROGRAMMES], hint: 'needs intel.read' });
     return out;
@@ -486,7 +518,6 @@ export class MiRecordPageComponent implements OnInit {
       next: (r) => {
         this.loading.set(false);
         this.state.set(envelopeState(r, 'The engine refused the record.', () => false));
-        this.readAt.set(new Date().toISOString());
       },
       error: (e) => {
         this.loading.set(false);
@@ -501,7 +532,7 @@ export class MiRecordPageComponent implements OnInit {
     if (this.noteProblem() || this.saving()) return;
     this.saving.set(true);
     this.writeError.set(null);
-    this.api.addInterpretation(this.id(), { regime: this.regime, note }).subscribe({
+    this.api.addInterpretation(this.id(), { regime: this.regime, note, idempotencyKey: this.idempotencyKey }).subscribe({
       next: (r) => {
         this.saving.set(false);
         if (r?.status) {
@@ -509,6 +540,7 @@ export class MiRecordPageComponent implements OnInit {
           this.note.set('');
           this.regime = null;
           this.noteTouched.set(false);
+          this.newDraft();
           // Re-read as of now so the new view is beside the record.
           if (this.asOf()) this.setAsOf(null);
           else this.load();

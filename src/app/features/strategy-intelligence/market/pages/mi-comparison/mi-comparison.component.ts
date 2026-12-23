@@ -7,7 +7,8 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { ThemeService } from '@core/theme/theme.service';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
@@ -40,6 +41,7 @@ import {
   type PanelState,
 } from '@features/research-studio/model/panel-state';
 import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
+import { asOfIso } from '@features/strategy-intelligence/discovery/model/discovery-logic';
 
 import { MiAsofComponent } from '../../components/mi-asof/mi-asof.component';
 import { MiLimitsComponent } from '../../components/mi-limits/mi-limits.component';
@@ -56,16 +58,18 @@ import {
   isReclassification,
   labelSourceText,
   pct,
+  strategyLabel,
   verdictText,
 } from '../../model/market-logic';
+import { MarketActivityService } from '../../services/market-activity.service';
 import { VisiblePoll } from '../../services/market-poll';
 import { MarketApiService } from '../../services/market-api.service';
 import { MarketStatusStore } from '../../services/market-status.store';
-import { MiStrategyNames } from '../../services/strategy-names.service';
 import type { RegimeComparison, RegimeComparisonResult } from '../../types/market.types';
 
 /**
- * One comparison (`GET regime-comparisons/{id}`, no as-of): after switching costs, did knowing the regime help, by how
+ * One comparison (`GET regime-comparisons/{id}?asOf` — as it stood then: not finished → Queued / Running, no result;
+ * gap G2): after switching costs, did knowing the regime help, by how
  * much and with what uncertainty, and does the answer survive delay, reversals and dropping one episode? Every figure is
  * the engine's `result` (the difference included); money is in `frozenTerms.currency`. Queued / Running polls every
  * 10 s while the tab is visible. No interval → "no interval: <reason>", never a zero-width bar.
@@ -103,7 +107,11 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
           <app-refresh-button (refresh)="load()" />
         </div>
         @if (state().status === 'notFound') {
-          <rk-state status="hidden" message="Hidden from you or does not exist." data-testid="mi-cmp-hidden" />
+          <rk-state
+            status="hidden"
+            [message]="asOf() ? 'Hidden from you, does not exist, or requested after the as-of you chose.' : 'Hidden from you or does not exist.'"
+            data-testid="mi-cmp-hidden"
+          />
         } @else {
           <rk-state [panel]="state()" permission="smx.read" why="reading a comparison needs it" (retry)="load()" />
         }
@@ -117,8 +125,8 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
         [trail]="trail()"
         [kpis]="kpis()"
         kpiLabel="Aware vs blind at a glance"
-        [asOf]="readAt()"
-        [source]="'engine ' + (c.result?.engine ?? 'result') + ' · known at ' + stamp(c.knownAtUtc) + ' · as known now (no as-of)'"
+        [asOf]="c.asOfUtc ?? undefined"
+        [source]="'engine ' + (c.result?.engine ?? 'result') + ' · known at ' + stamp(c.knownAtUtc)"
         [rail]="true"
         railLabel="Related records and provenance"
         testId="mi-comparison"
@@ -136,7 +144,7 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
         </ng-container>
         <div rkNotice class="stack">
           <mi-off-notice subject="comparisons" />
-          <mi-asof [supported]="false" what="record" [asOf]="carriedAsOf()" />
+          <mi-asof [asOf]="asOf()" (asOfChange)="setAsOf($event)" />
           @if (active()) {
             <p class="notice" role="status" data-testid="mi-comparison-polling">
               ◆ {{ c.status }} — refreshing every 10 s while the tab is visible. The comparison worker runs up to 2 per minute
@@ -283,7 +291,7 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
                       <tr>
                         <th scope="row">
                           @if (a.strategyId) {
-                            <a [routerLink]="['/strategies', a.strategyId]">{{ names.label(a.strategyId) }}</a>
+                            <a [routerLink]="['/strategies', a.strategyId]" [attr.data-testid]="'mi-comparison-member-' + a.member">{{ memberName(a.member, a.strategyId) }}</a>
                           }
                           <span class="mono muted"> {{ a.member }}</span>
                         </th>
@@ -338,7 +346,7 @@ import type { RegimeComparison, RegimeComparisonResult } from '../../types/marke
                 </li>
               }
               @if (c.strategyId) {
-                <li><span class="k">Strategy</span><a [routerLink]="['/strategies', c.strategyId]">{{ names.label(c.strategyId) }}</a></li>
+                <li><span class="k">Strategy</span><a [routerLink]="['/strategies', c.strategyId]">{{ sname() }}</a></li>
                 <li><span class="k">SX-4 dossier</span><a [routerLink]="['/strategy-intelligence/dossier/strategies', c.strategyId]">Strategy dossier</a></li>
                 <li><span class="k">SX-6 timeline</span><a [routerLink]="['/strategy-intelligence/investigations/strategies', c.strategyId]">Investigation timeline</a></li>
                 <li>
@@ -374,8 +382,8 @@ export class MiComparisonPageComponent implements OnInit {
   private readonly api = inject(MarketApiService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly theme = inject(ThemeService, { optional: true });
+  private readonly router = inject(Router, { optional: true });
   readonly store = inject(MarketStatusStore, { optional: true });
-  readonly names = inject(MiStrategyNames);
   private readonly poll = new VisiblePoll(() => this.load(true), inject(DestroyRef));
 
   readonly area = MARKET_AREA;
@@ -392,10 +400,28 @@ export class MiComparisonPageComponent implements OnInit {
   }
 
   readonly id = signal(0);
-  readonly carriedAsOf = signal<string | null>(null);
+  readonly asOf = signal<string | null>(null);
   readonly state = signal<PanelState<RegimeComparison>>(IDLE);
   readonly loading = signal(false);
-  readonly readAt = signal<string | null | undefined>(undefined);
+  readonly sname = computed(() => {
+    const c = this.state().data;
+    return c ? (strategyLabel(c.strategyId, c.strategyName, c.strategyNameState) ?? '') : '';
+  });
+
+  /** A policy member as the engine named it (`members`, gap G6). */
+  memberName(key: string, id: number): string {
+    const m = (this.state().data?.members ?? []).find((x) => x.key === key);
+    return strategyLabel(id, m?.name, m?.state ?? null) ?? key;
+  }
+
+  constructor() {
+    inject(MarketActivityService, { optional: true })
+      ?.changes('comparisons')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        if (!this.asOf()) this.load(true);
+      });
+  }
 
   readonly res = computed<RegimeComparisonResult | null>(() => this.state().data?.result?.result ?? null);
   readonly reconciled = computed<RkState>(() =>
@@ -403,9 +429,11 @@ export class MiComparisonPageComponent implements OnInit {
       ? { tone: 'ok', label: 'Reconciled' }
       : { tone: 'warn', label: 'Not reconciled', hint: 'The engine did not reconcile the two paths.' },
   );
-  readonly cur = computed(() => this.res()?.frozenTerms?.currency ?? 'account currency');
-  readonly active = computed(() => isActive(this.state().data?.status));
-  readonly subject = computed(() => comparisonSubject(this.state().data ?? { tradingAccountId: null, policy: null }));
+  readonly cur = computed(() => this.state().data?.currency ?? this.res()?.frozenTerms?.currency ?? 'account currency');
+  readonly active = computed(() => !this.asOf() && isActive(this.state().data?.status));
+  readonly subject = computed(() =>
+    comparisonSubject(this.state().data ?? { tradingAccountId: null, portfolioBacktestRunId: null }),
+  );
   private readonly dark = computed(() => this.theme?.theme() === 'dark');
   readonly policyMode = computed(
     () => this.state().data?.result?.frozenPolicy?.mode ?? this.state().data?.policy?.mode ?? null,
@@ -436,7 +464,7 @@ export class MiComparisonPageComponent implements OnInit {
     const s = this.subject();
     const out: RkCrumb[] = [{ label: 'Comparisons', route: [MARKET_AREA, 'comparisons'] }];
     if (s.route) out.push({ kind: s.kind === 'account' ? 'Account' : 'Portfolio backtest', label: `#${s.id}`, route: s.route });
-    if (c.strategyId) out.push({ kind: 'Strategy', label: `#${c.strategyId}`, route: ['/strategies', c.strategyId] });
+    if (c.strategyId) out.push({ kind: 'Strategy', label: this.sname(), route: ['/strategies', c.strategyId] });
     out.push({ kind: 'Comparison', label: `#${c.id}` });
     return out;
   });
@@ -565,7 +593,14 @@ export class MiComparisonPageComponent implements OnInit {
   ngOnInit(): void {
     this.store?.ensure();
     this.id.set(positiveId(this.route?.snapshot.paramMap.get('id')) ?? 0);
-    this.carriedAsOf.set(this.route?.snapshot.queryParamMap.get('asOf') ?? null);
+    this.asOf.set(asOfIso(this.route?.snapshot.queryParamMap.get('asOf')) ?? null);
+    this.load();
+  }
+
+  setAsOf(a: string | null): void {
+    this.asOf.set(a);
+    this.state.set(LOADING);
+    void this.router?.navigate([], { relativeTo: this.route ?? undefined, replaceUrl: true, queryParams: { asOf: a } });
     this.load();
   }
 
@@ -576,16 +611,13 @@ export class MiComparisonPageComponent implements OnInit {
     }
     if (!quiet && !this.state().data) this.state.set(LOADING);
     this.loading.set(true);
-    this.api.comparison(this.id()).subscribe({
+    this.api.comparison(this.id(), this.asOf()).subscribe({
       next: (r) => {
         this.loading.set(false);
         const s = envelopeState(r, 'The engine refused the comparison.', () => false);
         if (!(quiet && !s.data && this.state().data)) this.state.set(s);
-        this.readAt.set(new Date().toISOString());
-        this.poll.set(isActive(s.data?.status));
-        if (s.data?.strategyId) this.names.want([s.data.strategyId]);
-        const members = allowedRows(s.data?.result?.frozenPolicy?.allowed ?? s.data?.policy?.allowed ?? null);
-        this.names.want(members.map((a) => a.strategyId));
+        // As of a past instant nothing moves: no polling.
+        this.poll.set(!this.asOf() && isActive(s.data?.status));
       },
       error: (e) => {
         this.loading.set(false);

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
@@ -39,10 +40,13 @@ import {
   shortVersion,
   staleState,
   stalenessText,
+  strategyLabel,
 } from '../../model/market-logic';
+import { MarketActivityService } from '../../services/market-activity.service';
 import { MarketApiService } from '../../services/market-api.service';
 import { MarketStatusStore } from '../../services/market-status.store';
 import {
+  MARKET_REGIMES,
   MI_TIMEFRAMES,
   type RegimeConsumer,
   type RegimeRecord,
@@ -53,8 +57,10 @@ const SIZES = [50, 100, 200] as const;
 /**
  * Regime history (`/records`): for this symbol, resolution, strategy or model, which label did each consumer act on, how
  * sure and how fresh was it, and has anything since disagreed? `GET regime-records/list` (default window: the last 7
- * days; newest first); every filter and the page live in the query string. The band strip needs ONE symbol +
- * timeframe and is drawn only from the rows on this page.
+ * days; newest first); every filter and the page live in the query string. Since gap G3 the engine filters by
+ * `classificationKey` (exactly one classification — a detector error's "used by" link; no default window then),
+ * `tradingAccountId`, `tradeSignalId` and the recorded `regime`, so links land on exactly the records they name. The band
+ * strip needs ONE symbol + timeframe and is drawn only from the rows on this page (a sample, labelled as such).
  */
 @Component({
   selector: 'app-mi-records',
@@ -115,9 +121,21 @@ const SIZES = [50, 100, 200] as const;
           <label class="f">Strategy id<input class="input input-sm" name="sid" inputmode="numeric" [(ngModel)]="f.strategyId" data-testid="mi-rec-strategy" /></label>
           <label class="f">Model id<input class="input input-sm" name="mid" inputmode="numeric" [(ngModel)]="f.modelId" data-testid="mi-rec-model" /></label>
           <label class="f">Classifier version<input class="input input-sm mono" name="ver" [(ngModel)]="f.classifierVersion" data-testid="mi-rec-version" /></label>
-          <details class="more" [open]="!!(f.from || f.to)">
-            <summary>More filters (window{{ f.from || f.to ? '' : ': last 7 days' }})</summary>
+          <label class="f"
+            >Regime
+            <select class="input input-sm" name="regime" [(ngModel)]="f.regime" data-testid="mi-rec-regime">
+              <option value="">any label</option>
+              @for (g of regimes; track g) {
+                <option [value]="g">{{ g }}</option>
+              }
+            </select>
+          </label>
+          <details class="more" [open]="!!(f.from || f.to || f.tradingAccountId || f.tradeSignalId || f.classificationKey)">
+            <summary>More filters (window{{ f.from || f.to ? '' : f.classificationKey ? ': the classification’s own' : ': last 7 days' }})</summary>
             <div class="toolbar">
+              <label class="f">Account id<input class="input input-sm" name="acct" inputmode="numeric" [(ngModel)]="f.tradingAccountId" data-testid="mi-rec-account" /></label>
+              <label class="f">Signal id<input class="input input-sm" name="sig" inputmode="numeric" [(ngModel)]="f.tradeSignalId" data-testid="mi-rec-signal" /></label>
+              <label class="f">Classification key<input class="input input-sm mono" name="ck" [(ngModel)]="f.classificationKey" data-testid="mi-rec-classification" /></label>
               <label class="f">From (UTC)<input type="datetime-local" class="input input-sm" name="from" [(ngModel)]="f.from" data-testid="mi-rec-from" /></label>
               <label class="f">To (UTC)<input type="datetime-local" class="input input-sm" name="to" [(ngModel)]="f.to" data-testid="mi-rec-to" /></label>
             </div>
@@ -223,7 +241,7 @@ const SIZES = [50, 100, 200] as const;
                     </td>
                     <td>
                       @if (r.strategyId) {
-                        <a [routerLink]="['/strategies', r.strategyId]">Strategy #{{ r.strategyId }}</a>
+                        <a [routerLink]="['/strategies', r.strategyId]" [attr.data-testid]="'mi-rec-strategy-' + r.id">{{ sname(r) }}</a>
                       } @else if (r.mlModelId) {
                         <a [routerLink]="['/ml-models', r.mlModelId]">Model #{{ r.mlModelId }}</a>
                       } @else if (r.tradingAccountId) {
@@ -337,8 +355,23 @@ export class MiRecordsPageComponent implements OnInit {
   readonly fresh = stalenessText;
   readonly stale = staleState;
   readonly agreement = (r: RegimeRecord) => agreementOf(r.interpretations);
+  readonly regimes = MARKET_REGIMES;
+  sname = (r: RegimeRecord) => strategyLabel(r.strategyId, r.strategyName, r.strategyNameState) ?? '';
 
-  f = { symbol: '', timeframe: '', consumer: '', strategyId: '', modelId: '', classifierVersion: '', from: '', to: '' };
+  f = {
+    symbol: '',
+    timeframe: '',
+    consumer: '',
+    strategyId: '',
+    modelId: '',
+    classifierVersion: '',
+    regime: '',
+    tradingAccountId: '',
+    tradeSignalId: '',
+    classificationKey: '',
+    from: '',
+    to: '',
+  };
   readonly asOf = signal<string | null>(null);
   readonly page = signal(1);
   readonly size = signal<number>(50);
@@ -361,6 +394,15 @@ export class MiRecordsPageComponent implements OnInit {
     ),
   );
 
+  constructor() {
+    inject(MarketActivityService, { optional: true })
+      ?.changes('records')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        if (!this.asOf() && this.page() === 1) this.load(true);
+      });
+  }
+
   knownConsumer(k: string): boolean {
     return this.consumers().some((c) => c.key === k);
   }
@@ -376,6 +418,10 @@ export class MiRecordsPageComponent implements OnInit {
       strategyId: get('strategyId'),
       modelId: get('modelId'),
       classifierVersion: get('classifierVersion'),
+      regime: (MARKET_REGIMES as readonly string[]).includes(get('regime')) ? get('regime') : '',
+      tradingAccountId: get('tradingAccountId'),
+      tradeSignalId: get('tradeSignalId'),
+      classificationKey: get('classificationKey'),
       from: get('from') ? new Date(get('from')).toISOString().slice(0, 16) : '',
       to: get('to') ? new Date(get('to')).toISOString().slice(0, 16) : '',
     };
@@ -429,6 +475,10 @@ export class MiRecordsPageComponent implements OnInit {
         strategyId: f.strategyId.trim() || null,
         modelId: f.modelId.trim() || null,
         classifierVersion: f.classifierVersion.trim() || null,
+        regime: f.regime || null,
+        tradingAccountId: f.tradingAccountId.trim() || null,
+        tradeSignalId: f.tradeSignalId.trim() || null,
+        classificationKey: f.classificationKey.trim() || null,
         from: asOfIso(f.from),
         to: asOfIso(f.to),
         asOf: this.asOf(),
@@ -439,12 +489,19 @@ export class MiRecordsPageComponent implements OnInit {
   }
 
   /** Reads the page; false when a filter is malformed (said beside the filters, nothing sent). */
-  load(): boolean {
+  load(quiet = false): boolean {
     const f = this.f;
     const sid = f.strategyId.trim();
     const mid = f.modelId.trim();
-    if ((sid && positiveId(sid) === null) || (mid && positiveId(mid) === null)) {
-      this.problem.set('Strategy and model ids are positive whole numbers.');
+    const acct = f.tradingAccountId.trim();
+    const sig = f.tradeSignalId.trim();
+    if (
+      (sid && positiveId(sid) === null) ||
+      (mid && positiveId(mid) === null) ||
+      (acct && positiveId(acct) === null) ||
+      (sig && positiveId(sig) === null)
+    ) {
+      this.problem.set('Strategy, model, account and signal ids are positive whole numbers.');
       return false;
     }
     if ((f.from && !asOfIso(f.from)) || (f.to && !asOfIso(f.to))) {
@@ -454,7 +511,7 @@ export class MiRecordsPageComponent implements OnInit {
     this.problem.set(null);
     const symbol = f.symbol.trim().toUpperCase();
     this.applied.set({ symbol, timeframe: f.timeframe });
-    this.state.set(LOADING);
+    if (!quiet || !this.state().data) this.state.set(LOADING);
     this.api
       .records({
         symbol: symbol || null,
@@ -463,6 +520,10 @@ export class MiRecordsPageComponent implements OnInit {
         strategyId: sid ? positiveId(sid) : null,
         modelId: mid ? positiveId(mid) : null,
         classifierVersion: f.classifierVersion.trim() || null,
+        regime: f.regime || null,
+        tradingAccountId: acct ? positiveId(acct) : null,
+        tradeSignalId: sig ? positiveId(sig) : null,
+        classificationKey: f.classificationKey.trim() || null,
         from: asOfIso(f.from),
         to: asOfIso(f.to),
         asOf: this.asOf(),
@@ -470,9 +531,15 @@ export class MiRecordsPageComponent implements OnInit {
         itemCountPerPage: this.size(),
       })
       .subscribe({
-        next: (r) =>
-          this.state.set(envelopeState(r, 'The engine refused the records.', (d) => !d?.data?.length)),
-        error: (e) => this.state.set(failureState(e, 'Could not load the records.')),
+        next: (r) => {
+          const s = envelopeState(r, 'The engine refused the records.', (d) => !d?.data?.length);
+          if (quiet && s.status !== 'ready' && s.status !== 'empty' && this.state().data) return;
+          this.state.set(s);
+        },
+        error: (e) => {
+          if (quiet && this.state().data) return;
+          this.state.set(failureState(e, 'Could not load the records.'));
+        },
       });
     return true;
   }
