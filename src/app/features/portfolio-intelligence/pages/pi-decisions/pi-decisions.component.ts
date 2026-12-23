@@ -135,7 +135,7 @@ const PAGE = 20;
           <app-pi-account-picker
             [value]="accountId()"
             (valueChange)="pickAccount($event)"
-            (invalid)="badAccount($event)"
+            (invalidText)="badAccount($event)"
             testId="pi-dec-account"
           />
           <label>

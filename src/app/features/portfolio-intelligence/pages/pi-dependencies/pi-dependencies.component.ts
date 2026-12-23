@@ -13,7 +13,6 @@ import { RouterLink } from '@angular/router';
 
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
-  RkChipComponent,
   RkKpiStripComponent,
   RkSectionComponent,
   money as rkMoney,
@@ -60,7 +59,6 @@ import { GROUP_KINDS } from '../../types/pi-author.types';
     FormsModule,
     RouterLink,
     RefreshButtonComponent,
-    RkChipComponent,
     RkKpiStripComponent,
     RkSectionComponent,
     PiStateComponent,

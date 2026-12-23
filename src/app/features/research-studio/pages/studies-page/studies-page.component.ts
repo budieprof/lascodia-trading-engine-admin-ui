@@ -67,7 +67,6 @@ import {
   studyHasActiveRuns,
 } from '../../model/study-list';
 import { isActivityPayload, pollIntervalMs } from '../../model/activity';
-import { formatUtc } from '../../model/studio-format';
 
 /**
  * Research Studio — the organisation's private studies. A study turns Pine indicator outputs into

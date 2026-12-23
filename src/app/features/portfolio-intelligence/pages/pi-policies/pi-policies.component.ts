@@ -133,7 +133,7 @@ const PAGE = 20;
             [value]="accountId"
             testId="pi-pols-account"
             (valueChange)="pickAccount($event)"
-            (invalid)="filterProblem.set('The account id is a positive whole number.')"
+            (invalidText)="filterProblem.set('The account id is a positive whole number.')"
           />
           <div class="chips" role="group" aria-label="Status" data-testid="pi-pols-status">
             @for (s of statuses; track s) {

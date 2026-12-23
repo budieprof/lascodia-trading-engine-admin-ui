@@ -65,7 +65,7 @@ describe('app-pi-account-picker — a picker, with the id box as its fallback', 
     expect(box.tagName).toBe('INPUT');
     expect(box.value).toBe('9');
     const bad: string[] = [];
-    f!.componentInstance.invalid.subscribe((t) => bad.push(t));
+    f!.componentInstance.invalidText.subscribe((t) => bad.push(t));
     f!.componentInstance.pick('x7');
     expect(bad).toEqual(['x7']);
   });

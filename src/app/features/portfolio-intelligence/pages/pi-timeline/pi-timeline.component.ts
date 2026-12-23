@@ -694,7 +694,9 @@ export class PiTimelinePageComponent implements OnInit {
 
   private readonly theme = inject(ThemeService);
   /** The area's own chart builders decide WHAT is plotted; the kit only restyles them (palette, chrome, marks). */
-  private readonly styled = <T extends object>(o: T): T => rkStyleChart(o, this.theme.theme() === 'dark');
+  // The release fix keeps the timeline legend BELOW the plot (pi-charts LEGEND): the kit's legend option honours it.
+  private readonly styled = <T extends object>(o: T): T =>
+    rkStyleChart(o, this.theme.theme() === 'dark', { legend: 'bottom' });
   readonly equityOptions = computed(() =>
     this.styled(equityChart(this.points(), this.view()?.currency ?? '')),
   );

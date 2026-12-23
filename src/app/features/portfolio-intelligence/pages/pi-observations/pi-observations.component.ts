@@ -189,7 +189,7 @@ interface ObsNotice {
           <app-pi-account-picker
             [value]="accountId()"
             (valueChange)="accountId.set($event)"
-            (invalid)="badFilter.set('“' + $event + '” is not an account id.')"
+            (invalidText)="badFilter.set('“' + $event + '” is not an account id.')"
             testId="pi-obs-account"
           />
           <label>

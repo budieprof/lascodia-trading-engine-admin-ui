@@ -12,7 +12,6 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
-  RkFactGridComponent,
   RkPageShellComponent,
   RkSectionComponent,
   utcStamp,
@@ -56,7 +55,6 @@ import type { PortfolioProposalDto } from '../../types/pi-investigate.types';
     RouterLink,
     RefreshButtonComponent,
     RkChipComponent,
-    RkFactGridComponent,
     RkPageShellComponent,
     RkSectionComponent,
     PiStateComponent,

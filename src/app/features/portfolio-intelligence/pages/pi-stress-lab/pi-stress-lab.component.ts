@@ -367,7 +367,7 @@ const PAGE = 50;
               [value]="filterAccountId"
               testId="pi-stress-f-account"
               (valueChange)="pickAccount($event)"
-              (invalid)="filterProblem.set('The account id is a positive whole number.')"
+              (invalidText)="filterProblem.set('The account id is a positive whole number.')"
             />
             <button type="submit" class="btn btn-sm" data-testid="pi-stress-f-apply">Filter</button>
             @if (filterProblem()) {

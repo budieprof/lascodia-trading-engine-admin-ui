@@ -43,7 +43,7 @@ export interface RkStackPart {
         <p class="none">{{ emptyText() }}</p>
       }
       <ul class="legend">
-        @for (p of parts(); track p.key) {
+        @for (p of segments(); track p.key) {
           <li [attr.data-testid]="p.testId ?? null">
             <span class="sw" aria-hidden="true" [style.background]="p.color"></span>
             <span class="lbl">{{ p.label }}</span>
@@ -129,7 +129,7 @@ export interface RkStackPart {
   ],
 })
 export class RkStackedBarComponent {
-  readonly items = input.required<readonly RkStackPart[]>({ alias: 'parts' });
+  readonly parts = input.required<readonly RkStackPart[]>();
   readonly title = input<string | null>(null);
   /** Unit of every value ("USD", "lots", "trials"). */
   readonly unit = input('');
@@ -140,20 +140,20 @@ export class RkStackedBarComponent {
   readonly testId = input<string | null>(null);
 
   readonly total = computed(() =>
-    this.items().reduce((s, p) => s + (p.value > 0 ? p.value : 0), 0),
+    this.parts().reduce((s, p) => s + (p.value > 0 ? p.value : 0), 0),
   );
-  readonly negatives = computed(() => this.items().some((p) => p.value < 0));
+  readonly negatives = computed(() => this.parts().some((p) => p.value < 0));
   readonly totalText = computed(() => `${num(this.total(), this.digits())}${this.unit() ? ' ' + this.unit() : ''} in all`);
 
-  readonly parts = computed(() => {
+  readonly segments = computed(() => {
     const t = this.total();
     const palette = this.dark() ? RK_SERIES_DARK : RK_SERIES_LIGHT;
-    return this.items().map((p, i) => ({
+    return this.parts().map((p, i) => ({
       ...p,
       color: p.tone ? `var(--rk-tone-${p.tone})` : palette[Math.min(7, p.slot ?? i)],
       text: `${num(p.value, this.digits())}${this.unit() ? ' ' + this.unit() : ''}`,
       share: t > 0 && p.value > 0 ? `${num((p.value / t) * 100, 0)} %` : '—',
     }));
   });
-  readonly drawn = computed(() => this.parts().filter((p) => p.value > 0));
+  readonly drawn = computed(() => this.segments().filter((p) => p.value > 0));
 }

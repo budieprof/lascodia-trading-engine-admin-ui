@@ -390,7 +390,7 @@ const MONEY_KEY = /(equity|balance|margin|net|cost|risk|pnl|exposure)$/i;
               [count]="options().length"
               countNoun="alternatives"
               [hint]="
-                'Every alternative in the engine\\'s order, the constraint that ruled it out and its registered prediction' +
+                'Every alternative in the engine’s order, the constraint that ruled it out and its registered prediction' +
                 (currency() ? ' · amounts in ' + currency() : '') +
                 '. The chosen one is highlighted.'
               "
@@ -767,7 +767,7 @@ const MONEY_KEY = /(equity|balance|margin|net|cost|risk|pnl|exposure)$/i;
                   [compact]="true"
                   title="Not scored yet"
                   [message]="
-                    'A score is refused before the decision\\'s horizon (' +
+                    'A score is refused before the decision’s horizon (' +
                     utc(d.horizonEndUtc) +
                     '); the scoring worker writes it after that.'
                   "

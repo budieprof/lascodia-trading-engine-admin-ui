@@ -86,7 +86,7 @@ export class PiAccountPickerComponent implements OnInit {
   readonly testId = input<string | null>(null);
   readonly valueChange = output<number | null>();
   /** Emitted with the raw text when the fallback box holds something that is not an id (the page may refuse it). */
-  readonly invalid = output<string>();
+  readonly invalidText = output<string>();
 
   readonly controlId = `pi-account-picker-${nextId++}`;
   readonly accounts = signal<TradingAccountDto[] | null>(null);
@@ -119,6 +119,6 @@ export class PiAccountPickerComponent implements OnInit {
       this.valueChange.emit(Number(t));
       return;
     }
-    this.invalid.emit(t);
+    this.invalidText.emit(t);
   }
 }

@@ -67,7 +67,7 @@ const GLYPH: Record<RkStatus, string> = {
   template: `
     @if (resolved(); as s) {
       @if (s === 'loading') {
-        <p class="st st--loading" role="status" aria-live="polite" [attr.data-testid]="testId()">
+        <p class="st st--loading" role="status" aria-live="polite" [attr.data-testid]="resolvedTestId()">
           <span class="spin" aria-hidden="true"></span>{{ title() ?? head[s] }}
         </p>
       } @else {
@@ -75,7 +75,7 @@ const GLYPH: Record<RkStatus, string> = {
           class="st"
           [class]="'st st--' + s + (compact() ? ' st--compact' : '')"
           [attr.role]="s === 'empty' ? 'status' : 'alert'"
-          [attr.data-testid]="testId()"
+          [attr.data-testid]="resolvedTestId()"
         >
           <span class="glyph" aria-hidden="true">{{ glyph[s] }}</span>
           <div class="text">
@@ -248,7 +248,7 @@ export class RkStateComponent {
    */
   readonly showRetry = input<boolean | null>(null);
   /** Kit v3: an explicit test id (default `rs-panel-<status>` / `rk-state-<status>`). */
-  readonly testIdOverride = input<string | null>(null, { alias: 'testId' });
+  readonly testId = input<string | null>(null);
   readonly retry = output<void>();
 
   readonly head = HEAD;
@@ -276,10 +276,10 @@ export class RkStateComponent {
   });
 
   /** `rs-panel-<status>` for the panel statuses (spec compatibility), `rk-state-<status>` for the kit's own. */
-  readonly testId = computed(() => {
+  readonly resolvedTestId = computed(() => {
     const s = this.resolved();
     if (!s) return null;
-    if (this.testIdOverride()) return this.testIdOverride();
+    if (this.testId()) return this.testId();
     const panel = ['loading', 'empty', 'error', 'forbidden', 'notFound', 'disabled'];
     return panel.includes(s) ? `rs-panel-${s}` : `rk-state-${s}`;
   });

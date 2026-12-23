@@ -125,7 +125,7 @@ const PAGE = 20;
             <app-pi-account-picker
               [value]="accountId()"
               (valueChange)="accountId.set($event); accountProblem.set(null)"
-              (invalid)="accountProblem.set($event)"
+              (invalidText)="accountProblem.set($event)"
               testId="pi-apps-account"
             />
             <label>

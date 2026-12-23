@@ -24,7 +24,7 @@ describe('MiComparisonPageComponent (SX-2 one comparison)', () => {
     s = null;
   });
 
-  const open = async (id: string, body: unknown) => {
+  const open = async (id: string, body: object) => {
     s = await setupMi(MiComparisonPageComponent, { status: miStatus(), params: { id } });
     s.http.expectOne(`${MI_URL}/regime-comparisons/${id}`).flush(body);
     await s.render();
