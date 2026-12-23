@@ -1,9 +1,16 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { catchError, of } from 'rxjs';
 import { EAFleetService } from '@core/services/ea-fleet.service';
 import { TradingWindowConfig } from '@core/api/api.types';
+import {
+  EaReadOnlyFactsComponent,
+  EaReadOnlyNoteComponent,
+  injectEaCanOperate,
+  onOff,
+  type EaReadOnlyFact,
+} from '../../ea-write-access';
 
 const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
@@ -21,7 +28,7 @@ const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
   selector: 'app-ea-trading-window-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, EaReadOnlyFactsComponent, EaReadOnlyNoteComponent],
   template: `
     <section class="panel">
       <header class="panel-head">
@@ -52,6 +59,10 @@ const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
           </span>
           <button type="button" class="btn" (click)="load()">Retry</button>
         </div>
+      } @else if (!canOperate()) {
+        <!-- Gaps round 2: the policy as values for an ea.read viewer; the PUT needs access.operator. -->
+        <app-ea-read-only-facts [facts]="readOnlyFacts()" testId="trading-window" />
+        <app-ea-read-only-note what="the trading window" testId="trading-window" />
       } @else {
         <div class="form-row">
           <label class="inline-check">
@@ -268,6 +279,8 @@ const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 })
 export class EATradingWindowPanelComponent implements OnInit {
   private readonly svc = inject(EAFleetService);
+  /** Gaps round 2: reading is `ea.read`; the full-replace PUT needs `access.operator`. */
+  protected readonly canOperate = injectEaCanOperate();
 
   readonly allDays = [...ALL_DAYS];
   readonly cfg = signal<TradingWindowConfig>(this.defaultCfg());
@@ -279,6 +292,18 @@ export class EATradingWindowPanelComponent implements OnInit {
   readonly dirty = signal(false);
   readonly error = signal<string | null>(null);
   readonly savedAt = signal<Date | null>(null);
+
+  /** The loaded policy, for a viewer who may not change it. */
+  protected readonly readOnlyFacts = computed<EaReadOnlyFact[]>(() => {
+    const c = this.cfg();
+    return [
+      { label: 'Trading window', value: onOff(c.enabled) },
+      { label: 'Flatten at exit', value: onOff(c.flattenOnExit) },
+      { label: 'Start (UTC)', value: c.startUtc },
+      { label: 'End (UTC)', value: c.endUtc },
+      { label: 'Active days', value: c.days.length ? c.days.join(', ') : 'none' },
+    ];
+  });
 
   ngOnInit(): void {
     this.load();
@@ -323,7 +348,7 @@ export class EATradingWindowPanelComponent implements OnInit {
   }
 
   save(): void {
-    if (this.saving() || !this.loaded()) return;
+    if (this.saving() || !this.loaded() || !this.canOperate()) return;
     this.saving.set(true);
     this.error.set(null);
     this.svc

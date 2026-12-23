@@ -61,6 +61,10 @@ describe('ResearchStudioApiService', () => {
 
     svc.cancelRun(5);
     expect(api.post).toHaveBeenLastCalledWith('/research-studio/runs/5/cancel', {}, { silent: true });
+
+    // Gaps round 2: the engine's paired comparison of two runs on their common rows.
+    svc.compareRuns(7, 41, 42);
+    expect(api.get).toHaveBeenLastCalledWith('/research-studio/studies/7/runs/compare?a=41&b=42', { silent: true });
   });
 
   it('calls the release and census routes silently', () => {

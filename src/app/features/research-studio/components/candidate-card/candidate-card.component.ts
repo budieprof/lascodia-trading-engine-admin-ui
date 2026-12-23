@@ -121,12 +121,14 @@ import { StudioUtcPipe } from '../studio-pipes';
               {{
                 bounds().length
               }}
-              feature(s) (calibration window; live inputs outside them are flagged). Values are in
-              each feature's own units.
+              feature(s) (calibration window; live inputs outside them are flagged). Each unit is the
+              one the engine records: the study definition's, else the feature catalogue's; “unknown”
+              where neither states one.
             </caption>
             <thead>
               <tr>
                 <th scope="col">Feature</th>
+                <th scope="col">Unit</th>
                 <th scope="col" class="num">Min</th>
                 <th scope="col" class="num">Mean</th>
                 <th scope="col" class="num">Max</th>
@@ -138,6 +140,17 @@ import { StudioUtcPipe } from '../studio-pipes';
                   <th scope="row">
                     <code>{{ b.name }}</code>
                   </th>
+                  @if (b.unit === 'unknown') {
+                    <td
+                      class="muted"
+                      data-testid="rs-candidate-bound-unit"
+                      title="Neither the study definition nor the feature catalogue states this feature's unit."
+                    >
+                      unknown
+                    </td>
+                  } @else {
+                    <td data-testid="rs-candidate-bound-unit">{{ b.unit }}</td>
+                  }
                   <td class="num">{{ num(b.min, 6) }}</td>
                   <td class="num">{{ num(b.mean, 6) }}</td>
                   <td class="num">{{ num(b.max, 6) }}</td>
@@ -185,9 +198,20 @@ export class CandidateCardComponent {
   readonly candidate = input.required<ResearchCandidate>();
   readonly short = (h: string | null | undefined) => shortHash(h);
   readonly num = numText;
-  readonly bounds = computed(() =>
-    Object.entries(this.candidate().observedBounds ?? {})
-      .map(([name, b]) => ({ name, ...b }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
-  );
+  /**
+   * Each bound with the unit the engine observed (`observedBoundUnits`, gaps round 2). A unit the engine does not state
+   * — `unknown`, or no entry (an older engine) — reads “unknown”; the console never derives or guesses one.
+   */
+  readonly bounds = computed(() => {
+    const units = this.candidate().observedBoundUnits ?? {};
+    return Object.entries(this.candidate().observedBounds ?? {})
+      .map(([name, b]) => ({ name, ...b, unit: boundUnit(units[name]) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+}
+
+/** The engine's unit of a bound; anything empty or missing is `unknown` (said, never invented). */
+export function boundUnit(u: string | null | undefined): string {
+  const t = (u ?? '').trim();
+  return t && t.toLowerCase() !== 'unspecified' ? t : 'unknown';
 }

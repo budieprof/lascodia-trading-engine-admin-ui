@@ -13,6 +13,14 @@ import { EAInstancesService } from '@core/services/ea-instances.service';
 import { AuditTrailService } from '@core/services/audit-trail.service';
 import { NotificationService } from '@core/notifications/notification.service';
 import type { EAPendingSignalRevalConfig } from '@core/api/api.types';
+import {
+  EaReadOnlyFactsComponent,
+  EaReadOnlyNoteComponent,
+  injectEaCanOperate,
+  onOff,
+  withUnit,
+  type EaReadOnlyFact,
+} from '../../ea-write-access';
 
 /**
  * Engine-wide park-and-revalidate config for LLM signals whose entry is
@@ -33,6 +41,7 @@ import type { EAPendingSignalRevalConfig } from '@core/api/api.types';
   selector: 'app-ea-pending-signal-reval-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [EaReadOnlyFactsComponent, EaReadOnlyNoteComponent],
   template: `
     <section class="psr-panel" [attr.data-arm]="draft()?.enabled ? 'on' : 'off'">
       <div class="psr-info">
@@ -60,6 +69,10 @@ import type { EAPendingSignalRevalConfig } from '@core/api/api.types';
       <div class="psr-actions">
         @if (resolveError()) {
           <span class="muted small">{{ resolveError() }}</span>
+        } @else if (draft() !== null && !canOperate()) {
+          <!-- Gaps round 2: ea.read reads the values; saving needs access.operator. -->
+          <app-ea-read-only-facts [facts]="readOnlyFacts()" testId="pending-signal-reval" />
+          <app-ea-read-only-note what="this setting" testId="pending-signal-reval" />
         } @else if (draft() !== null) {
           <div class="psr-section">
             <label class="psr-row">
@@ -420,6 +433,8 @@ export class EAPendingSignalRevalPanelComponent implements OnInit {
   private readonly instances = inject(EAInstancesService);
   private readonly auditTrail = inject(AuditTrailService);
   private readonly notify = inject(NotificationService);
+  /** Gaps round 2: reading is `ea.read`, the PUT `access.operator`. */
+  protected readonly canOperate = injectEaCanOperate();
 
   protected readonly server = signal<EAPendingSignalRevalConfig | null>(null);
   protected readonly draft = signal<{
@@ -441,6 +456,22 @@ export class EAPendingSignalRevalPanelComponent implements OnInit {
   private resolvedInstanceId: string | null = null;
   /** First EA dbId used for audit-trail attribution. */
   private resolvedEaId: number | null = null;
+
+  /** The engine's values, for a viewer who may not change them. */
+  protected readonly readOnlyFacts = computed<EaReadOnlyFact[]>(() => {
+    const d = this.draft();
+    if (!d) return [];
+    return [
+      { label: 'Park & re-validate', value: onOff(d.enabled) },
+      { label: 'ATR trigger', value: withUnit(d.atrTrigger, '× ATR') },
+      { label: 'TTL', value: withUnit(d.ttlHours, 'h') },
+      { label: 'Cooldown', value: withUnit(d.cooldownMinutes, 'min') },
+      { label: 'Max attempts', value: withUnit(d.maxAttempts, 'tries') },
+      { label: 'Sibling validation', value: onOff(d.siblingValidationEnabled) },
+      { label: 'Sibling window', value: withUnit(d.siblingWindowMinutes, 'min') },
+      { label: 'Min sibling confidence', value: withUnit(d.minSiblingConfidence) },
+    ];
+  });
 
   protected readonly dirty = computed(() => {
     const s = this.server();
@@ -519,6 +550,7 @@ export class EAPendingSignalRevalPanelComponent implements OnInit {
   }
 
   protected save(): void {
+    if (!this.canOperate()) return;
     const draft = this.draft();
     const server = this.server();
     const instanceId = this.resolvedInstanceId;

@@ -10,6 +10,7 @@ import { EaOpsService } from './ea-ops.service';
 import { jobStatusText } from './selfheal.logic';
 import { filterLogLines } from './host-logs.logic';
 import { SELFHEAL_PANEL_STYLES } from './selfheal-styles';
+import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../ea-write-access';
 
 const KINDS: { value: HostLogKind; label: string; hint: string }[] = [
   { value: 'ea', label: 'EA log', hint: "This EA's own log file on the terminal" },
@@ -25,7 +26,7 @@ const KINDS: { value: HostLogKind; label: string; hint: string }[] = [
   selector: 'app-ea-host-logs',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule],
+  imports: [FormsModule, EaReadOnlyNoteComponent],
   template: `
     <section class="panel" aria-label="Host logs">
       <header class="panel-head">
@@ -33,6 +34,10 @@ const KINDS: { value: HostLogKind; label: string; hint: string }[] = [
         <span class="meta">Read from the terminal's host on request</span>
       </header>
 
+      <!-- Gaps round 2: a host-log read is a TailLog job on the host (POST, access.operator). -->
+      @if (!canOperate()) {
+        <app-ea-read-only-note what="the host (reading a log runs a job there)" testId="host-logs" />
+      } @else {
       <div class="controls">
         <div class="seg" role="radiogroup" aria-label="Which log">
           @for (k of kinds; track k.value) {
@@ -92,6 +97,7 @@ const KINDS: { value: HostLogKind; label: string; hint: string }[] = [
         </div>
       } @else if (!working()) {
         <p class="empty">Pick a log and press Fetch. The host reads it and sends it back (usually a few seconds).</p>
+      }
       }
     </section>
   `,
@@ -173,6 +179,8 @@ export class EaHostLogsComponent {
   private readonly admin = inject(EAAdminService);
   private readonly ops = inject(EaOpsService);
   private readonly notify = inject(NotificationService);
+  /** Gaps round 2: requesting a log runs a job on the host (`access.operator`). */
+  protected readonly canOperate = injectEaCanOperate();
 
   protected readonly kinds = KINDS;
   protected readonly lineChoices = [200, 500, 1000, 2000];
@@ -196,6 +204,7 @@ export class EaHostLogsComponent {
   }
 
   protected fetch(): void {
+    if (!this.canOperate()) return;
     const id = this.instanceId();
     if (!id) return;
     const kind = this.kind();

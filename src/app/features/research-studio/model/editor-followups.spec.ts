@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ResearchStudyRun, ResearchStudyTrial } from '../research-studio.types';
+import type { RunComparison, RunComparisonCandidate } from '../types/run-compare.types';
 import {
   TRIAL_VIEWS,
   bestTrial,
   isComparableRun,
   isTrialView,
   revisionTimeline,
-  runPairCaution,
-  runPairDeltas,
+  runCompareData,
+  runCompareLevel,
+  runCompareMethod,
+  runCompareMetric,
+  runCompareRefusal,
+  runCompareRow,
+  runCompareRows,
   runPairRows,
   stopNotebookConfirm,
 } from './editor-followups';
@@ -168,7 +174,7 @@ describe('two finished runs side by side', () => {
     expect(isComparableRun({ status: 'Failed' })).toBe(false);
   });
 
-  it('shows B − A with units; better skill is ok; identities read same / differs', () => {
+  it('shows B − A with units for the context counts; identities read same / differs; no pooled skill row', () => {
     const a = run(1);
     const b = run(2, {
       revisionNumber: 3,
@@ -178,17 +184,15 @@ describe('two finished runs side by side', () => {
     const rows = runPairRows(a, b);
     const row = (label: string) => rows.find((r) => r.label === label)!;
     expect(row('Revision')).toMatchObject({ a: 'R2', b: 'R3', diff: 'differs' });
-    expect(row('Data hash').diff).toBe('same');
-    expect(row('Best Brier skill vs baseline')).toMatchObject({
-      unit: '%',
-      a: '2.00 %',
-      b: '5.00 %',
-      diff: '+3.00 pp',
-      tone: 'ok',
-    });
+    expect(row('Market').diff).toBe('same');
+    // Gaps round 2: the pooled per-run skill and the data hash are no longer differenced here — the engine compares the
+    // runs on their common rows and decides whether they read the same data.
+    expect(rows.find((r) => r.label === 'Best Brier skill vs baseline')).toBeUndefined();
+    expect(rows.find((r) => r.label === 'Best candidate (by Brier skill)')).toBeUndefined();
+    expect(rows.find((r) => r.label === 'Data hash')).toBeUndefined();
+    expect(row('Candidates')).toMatchObject({ unit: 'trials', a: '2', b: '2', diff: '±0' });
     expect(row('Fits executed')).toMatchObject({ a: '12', b: '8', diff: '−4', tone: null });
     expect(row('Wall time')).toMatchObject({ unit: 's', a: '120', b: '120', diff: '±0' });
-    expect(runPairCaution(a, b)).toBeNull();
   });
 
   it('an unknown figure reads "not recorded", never 0, and has no difference', () => {
@@ -198,20 +202,146 @@ describe('two finished runs side by side', () => {
     expect(bars.a).toBe('not recorded');
     expect(bars.diff).toBe('—');
     expect(rows.find((r) => r.label === 'Wall time')!.a).toBe('not recorded');
-    expect(runPairCaution(a, run(2))).toMatch(/no data summary/);
+    expect(rows.find((r) => r.label === 'Market')!.a).toBe('not recorded');
   });
 
-  it('warns when the two runs read different data', () => {
-    const b = run(2);
-    (b.summary!.dataset as { contentHash: string }).contentHash = 'f'.repeat(64);
-    expect(runPairCaution(run(1), b)).toMatch(/different data/);
-  });
-
-  it('pairs candidates by key and picks the best by skill', () => {
-    const d = runPairDeltas(run(1), run(2));
-    expect(d.map((x) => x.key)).toEqual(['candidate/linear', 'control/linear']);
+  it('picks the best candidate of a run by skill', () => {
     expect(bestTrial(run(1).trials)?.key).toBe('candidate/linear');
     expect(bestTrial([trial(1, 'x/y', null)])).toBeNull();
+  });
+});
+
+describe('the engine’s paired comparison of two runs (gaps round 2)', () => {
+  const cand = (over: Partial<RunComparisonCandidate> = {}): RunComparisonCandidate => ({
+    key: 'candidate/linear',
+    featureSet: 'candidate',
+    learnerId: 'linear',
+    metric: 'brier',
+    commonRows: 1800,
+    rowsOnlyInA: 12,
+    rowsOnlyInB: 0,
+    meanA: 0.2412,
+    meanB: 0.2389,
+    meanDifference: -0.0023,
+    intervalLow: -0.0041,
+    intervalHigh: -0.0006,
+    pValue: 0.004,
+    holmAdjustedP: 0.008,
+    significantAfterAdjustment: true,
+    note: null,
+    ...over,
+  });
+  const comparison = (over: Partial<RunComparison> = {}): RunComparison => ({
+    studyId: 7,
+    a: { runId: 40, revisionNumber: 1, kind: 'Development', status: 'Completed', completedAtUtc: null, candidates: 2 },
+    b: { runId: 41, revisionNumber: 2, kind: 'Development', status: 'Completed', completedAtUtc: null, candidates: 2 },
+    metric: 'brier',
+    sameData: true,
+    data: [{ kind: 'candles', key: 'EURUSD H1', hashA: 'a'.repeat(64), hashB: 'a'.repeat(64), same: true }],
+    onlyInA: [],
+    onlyInB: [],
+    candidates: [cand(), cand({ key: 'control/linear', meanDifference: 0.0004, significantAfterAdjustment: false, pValue: 0.41, holmAdjustedP: 0.41 })],
+    comparisonFamily: 2,
+    alpha: 0.05,
+    bootstrapResamples: 2000,
+    bootstrapBlock: 24,
+    seed: 1208,
+    method: 'engine words',
+    ...over,
+  });
+
+  it('shows the engine’s figures, interval and adjusted p; a lower loss in B that survives Holm is better', () => {
+    const [better, none] = runCompareRows(comparison());
+    expect(better).toMatchObject({
+      a: '0.24120',
+      b: '0.23890',
+      diff: '−0.00230',
+      interval: '−0.00410 to −0.00060',
+      p: '0.004',
+      holm: '0.008',
+      tone: 'ok',
+    });
+    expect(better.verdict).toContain('lower loss (better)');
+    expect(none.tone).toBeNull();
+    expect(none.verdict).toBe('No difference shown after Holm');
+    expect(runCompareRow(cand({ meanDifference: 0.003 }), 'brier').tone).toBe('bad');
+  });
+
+  it('a candidate the engine could not compare says why (its note), with no figure', () => {
+    const r = runCompareRow(
+      cand({
+        commonRows: 10,
+        meanA: 0.2,
+        meanB: 0.21,
+        meanDifference: null,
+        intervalLow: null,
+        intervalHigh: null,
+        pValue: null,
+        holmAdjustedP: null,
+        significantAfterAdjustment: false,
+        note: 'Too few common rows (10) for the block bootstrap (needs at least 48).',
+      }),
+      'brier',
+    );
+    expect(r.diff).toBe('—');
+    expect(r.interval).toBe('—');
+    expect(r.p).toBe('—');
+    expect(r.verdict).toContain('Too few common rows (10)');
+    expect(r.tone).toBeNull();
+    expect(runCompareRow(cand({ pValue: 0.0002 }), 'brier').p).toBe('< 0.001');
+  });
+
+  it('names the metric with its unit and the method from the engine’s own figures', () => {
+    expect(runCompareMetric('brier')).toEqual({ label: 'Brier term', unit: 'squared probability error, 0–1' });
+    expect(runCompareMetric('squaredError').unit).toBe("the target's unit, squared");
+    expect(runCompareMetric('').unit).toBe('unit not stated by the engine');
+    expect(runCompareLevel({ alpha: 0.05, comparisonFamily: 2 })).toBe('97.5 %');
+    const m = runCompareMethod(comparison());
+    expect(m).toContain('block 24 bar(s)');
+    expect(m).toContain('2,000 resamples');
+    expect(m).toContain('seed 1208');
+    expect(m).toContain('Holm across 2 candidate(s)');
+    expect(m).toContain('97.5 %');
+    expect(runCompareRow(cand({ meanA: 1234.56789 }), 'squaredError').a).toBe('1,234.6');
+  });
+
+  it('lists each shared input with both hashes and same / differs', () => {
+    const rows = runCompareData([
+      { kind: 'candles', key: 'EURUSD H1', hashA: 'a'.repeat(64), hashB: 'b'.repeat(64), same: false },
+      { kind: 'sideInput', key: 'cpi', hashA: null, hashB: 'c'.repeat(64), same: false },
+    ]);
+    expect(rows[0]).toMatchObject({ what: 'EURUSD H1 candles', same: false });
+    expect(rows[0].a).not.toBe(rows[0].b);
+    expect(rows[1]).toMatchObject({ what: 'side input cpi', a: 'nothing recorded' });
+  });
+
+  it('says a different-data refusal in words, input by input; another refusal is the engine’s message', () => {
+    const refused = runCompareRefusal(
+      'No paired comparison: they read different data: candles EURUSD H1 (aaaaaaaaaaaa vs bbbbbbbbbbbb).',
+      {
+        sameData: false,
+        data: [
+          { kind: 'candles', key: 'EURUSD H1', hashA: 'a'.repeat(64), hashB: 'b'.repeat(64), same: false },
+          { kind: 'sideInput', key: 'cpi', hashA: 'c'.repeat(64), hashB: 'c'.repeat(64), same: true },
+        ],
+      },
+    );
+    expect(refused.differentData).toBe(true);
+    expect(refused.headline).toBe('No paired comparison: the runs read different data');
+    expect(refused.reasons).toHaveLength(1);
+    expect(refused.reasons[0]).toMatch(/^Run A and run B read different EURUSD H1 candles: run A .+, run B .+\.$/);
+    expect(refused.engine).toContain('they read different data');
+
+    const unknown = runCompareRefusal('No paired comparison: the runs share no recorded candle snapshot.', {
+      sameData: false,
+      data: [],
+    });
+    expect(unknown.differentData).toBe(true);
+    expect(unknown.headline).toContain('unknown whether the runs read the same data');
+
+    const other = runCompareRefusal('Run #40 has not completed (Cancelled).', null);
+    expect(other).toMatchObject({ differentData: false, reasons: [], engine: 'Run #40 has not completed (Cancelled).' });
+    expect(runCompareRefusal('', null).engine).toBe('The engine refused to compare the two runs.');
   });
 });
 

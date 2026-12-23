@@ -244,6 +244,24 @@ describe('RiFindingsPageComponent (research memory)', () => {
     expect(p.q('ri-stale')!.textContent).toContain('Could not refresh');
   });
 
+  it('questions filter by programme on the server (?qprogramme=) and name their programme', async () => {
+    await open('/ri/findings?qprogramme=3');
+    p.http.expectOne(FINDINGS).flush(ok(paged([])));
+    p.http
+      .expectOne(`${RI_URL}/questions/list?programmeId=3&currentPage=1&itemCountPerPage=20`)
+      .flush(ok(paged([riQuestionSummary(), riQuestionSummary({ id: 42, programmeId: null })])));
+    await p.render();
+    expect((p.q('ri-findings-qprogramme') as HTMLInputElement).value).toBe('3');
+    expect(p.q('ri-findings-qrow-41')!.querySelector('a[href="/research-studio/intelligence/programmes/3"]')).not.toBeNull();
+    expect(p.q('ri-findings-qrow-42')!.textContent).toContain('none');
+    // A typed id that is not one is said, and the list is read unfiltered rather than guessed.
+    typeInto(p.q('ri-findings-qprogramme'), 'abc');
+    await new Promise((r) => setTimeout(r, 350));
+    p.http.expectOne(QUESTIONS).flush(ok(paged([riQuestionSummary()])));
+    await p.render();
+    expect(p.q('ri-findings-qprogramme-problem')!.textContent).toContain('positive whole number');
+  });
+
   it('LEAK CHECK: sealed findings, questions and search hits are marked for intel.admin and never rendered otherwise', async () => {
     const findings = ok(
       paged(

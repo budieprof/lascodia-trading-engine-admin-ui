@@ -36,6 +36,7 @@ import {
   type ActionCopy,
 } from './selfheal.logic';
 import { SELFHEAL_PANEL_STYLES } from './selfheal-styles';
+import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../ea-write-access';
 
 type HealthAnswer = { ok: true; dto: EAHealthDto } | { ok: false; message: string };
 
@@ -48,7 +49,7 @@ type HealthAnswer = { ok: true; dto: EAHealthDto } | { ok: false; message: strin
   selector: 'app-ea-health-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EaActionDialogComponent, EaPruneFilesDialogComponent],
+  imports: [EaActionDialogComponent, EaPruneFilesDialogComponent, EaReadOnlyNoteComponent],
   template: `
     <section class="panel health" [attr.data-tone]="tone()" aria-label="EA health">
       @if (answer(); as a) {
@@ -104,7 +105,7 @@ type HealthAnswer = { ok: true; dto: EAHealthDto } | { ok: false; message: strin
                 <li [attr.data-tone]="sevTone(p.severity)">
                   <span class="dot" [attr.data-tone]="sevTone(p.severity)"></span>
                   <span class="text">{{ p.text }}</span>
-                  @if (p.fix) {
+                  @if (p.fix && canOperate()) {
                     <button
                       type="button"
                       class="btn btn-sm"
@@ -119,6 +120,10 @@ type HealthAnswer = { ok: true; dto: EAHealthDto } | { ok: false; message: strin
                 </li>
               }
             </ul>
+            @if (!canOperate() && hasFix()) {
+              <!-- Gaps round 2: the fixes are writes (access.operator); ea.read sees the problems only. -->
+              <app-ea-read-only-note testId="health-card" />
+            }
           }
 
           @if (transitions().length > 0) {
@@ -298,6 +303,9 @@ export class EaHealthCardComponent {
 
   private readonly admin = inject(EAAdminService);
   private readonly ops = inject(EaOpsService);
+  /** Gaps round 2: every fix runs a command (`access.operator`). */
+  protected readonly canOperate = injectEaCanOperate();
+  protected readonly hasFix = computed(() => this.problems().some((p) => !!p.fix));
 
   /** Wall clock, ticking each second so "N s ago" stays true between polls. */
   protected readonly now = signal(Date.now());
@@ -407,6 +415,7 @@ export class EaHealthCardComponent {
   }
 
   protected askFix(p: EAHealthProblem): void {
+    if (!this.canOperate()) return;
     if (p.fix?.action === PRUNE_FILES_ACTION) {
       this.pruneOpen.set(true);
       return;

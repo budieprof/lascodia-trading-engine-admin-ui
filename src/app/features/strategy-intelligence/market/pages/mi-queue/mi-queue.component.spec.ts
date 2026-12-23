@@ -109,7 +109,7 @@ describe('MiQueuePageComponent (SX-2 queue a comparison)', () => {
     expect(s.q('mi-queue-off')).not.toBeNull();
   });
 
-  it('pickers: a portfolio backtest from GET portfolio-backtest, a strategy from POST strategy/list; the body keeps the ids', async () => {
+  it('pickers: a portfolio backtest from GET portfolio-backtest/list, a strategy from POST strategy/list; the body keeps the ids', async () => {
     s = await setupMi(MiQueuePageComponent, {
       status: miStatus(),
       permissions: [...perms, 'strategies.read'],
@@ -121,11 +121,15 @@ describe('MiQueuePageComponent (SX-2 queue a comparison)', () => {
     expect(run.getAttribute('role')).toBe('combobox');
     run.dispatchEvent(new Event('focus'));
     await s.render();
-    s.http.expectOne((r) => r.url === `${API}/portfolio-backtest?limit=50`).flush(
-      ok([
-        { id: 12, name: 'Majors basket', status: 'Completed', fromDate: '2026-01-01T00:00:00Z', toDate: '2026-11-30T00:00:00Z', memberCount: 4 },
-        { id: 13, name: 'Gold pair', status: 'Failed', fromDate: '2026-01-01T00:00:00Z', toDate: '2026-11-30T00:00:00Z', memberCount: 2 },
-      ]),
+    // Gaps round 2: the paged, engine-searched list (not the newest-50 GET portfolio-backtest?limit=50).
+    s.http.expectOne((r) => r.url === `${API}/portfolio-backtest/list?currentPage=1&itemCountPerPage=50`).flush(
+      ok({
+        data: [
+          { id: 12, name: 'Majors basket', status: 'Completed', fromDate: '2026-01-01T00:00:00Z', toDate: '2026-11-30T00:00:00Z', memberCount: 4 },
+          { id: 13, name: 'Gold pair', status: 'Failed', fromDate: '2026-01-01T00:00:00Z', toDate: '2026-11-30T00:00:00Z', memberCount: 2 },
+        ],
+        pager: { currentPage: 1, itemCountPerPage: 50, totalItemCount: 2 },
+      }),
     );
     await s.render();
     expect(s.q('mi-queue-run-option-12')!.textContent).toContain('Majors basket');

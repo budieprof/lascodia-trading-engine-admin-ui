@@ -82,7 +82,7 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
     expect(s.el.querySelectorAll('app-chart-card').length).toBe(2);
   });
 
-  it('the rail links into SX-2 for its strategy: regime labels over the window as known when the analysis ran', async () => {
+  it('the rail links into SX-2 exactly: the regime record by its classification key, filtered by account and signal', async () => {
     s = await setup({ permissions: ['smx.read'], params: { id: '61' } });
     s.http.expectOne(`${EI_URL}/divergences/61`).flush(ok(eiDivergenceDetail()));
     s.http.expectOne(isHistory).flush(ok(paged([eiDivergence()])));
@@ -90,16 +90,67 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
     const rec = s.q('ei-dv-market-records')!.getAttribute('href')!;
     expect(rec).toContain('/strategy-intelligence/market/records?');
     expect(rec).toContain('strategyId=42');
+    // gaps round 2: every chain shares one account, signal and classification key — the link names them
+    expect(rec).toContain('tradingAccountId=7');
+    expect(rec).toContain('tradeSignalId=3101');
+    expect(rec).toContain('classificationKey=EURUSD%7CH1%7C7781');
+    expect(rec).toContain('asOf=');
+    // an exact link needs no window and no "approximate" note
+    expect(rec).not.toContain('from=');
+    expect(s.q('ei-dv-market-records')!.textContent).toContain('The regime record its decisions used');
+    expect(s.q('ei-dv-market-records-note')).toBeNull();
+    expect(s.q('ei-dv-market-declines')!.getAttribute('href')).toContain('/strategy-intelligence/market/declines?strategyId=42');
+    expect(s.q('ei-dv-market-comparisons')!.getAttribute('href')).toContain(
+      '/strategy-intelligence/market/comparisons?tradingAccountId=7&strategyId=42',
+    );
+  });
+
+  it('without a single classification key the rail falls back to the window link and says why', async () => {
+    s = await setup({ permissions: ['smx.read'], params: { id: '61' } });
+    s.http.expectOne(`${EI_URL}/divergences/61`).flush(
+      ok(
+        eiDivergenceDetail({
+          divergence: eiDivergence({
+            tradingAccountId: null,
+            tradingAccountIds: [7, 9],
+            tradeSignalId: null,
+            tradeSignalIds: [3101, 3102],
+            classificationKey: null,
+            classificationKeys: ['EURUSD|H1|7781', 'EURUSD|H1|7790'],
+          }),
+        }),
+      ),
+    );
+    s.http.expectOne(isHistory).flush(ok(paged([eiDivergence()])));
+    await s.render();
+    const rec = s.q('ei-dv-market-records')!.getAttribute('href')!;
+    expect(rec).toContain('strategyId=42');
     expect(rec).toContain('symbol=EURUSD');
     expect(rec).toContain('from=2026-10-22T00:00:00Z');
     expect(rec).toContain('to=2026-12-21T00:00:00Z');
-    expect(rec).toContain('asOf=');
-    // no account / signal / classification key on a divergence: never guessed
+    // several accounts / signals / keys: none is guessed onto the link
     expect(rec).not.toContain('tradingAccountId');
-    expect(s.q('ei-dv-market-declines')!.getAttribute('href')).toContain('/strategy-intelligence/market/declines?strategyId=42');
-    expect(s.q('ei-dv-market-comparisons')!.getAttribute('href')).toContain(
-      '/strategy-intelligence/market/comparisons?strategyId=42',
-    );
+    expect(rec).not.toContain('tradeSignalId');
+    expect(rec).not.toContain('classificationKey');
+    const note = s.q('ei-dv-market-records-note')!.textContent!;
+    expect(note).toContain('Approximate');
+    expect(note).toContain('its chains span 2 classifications');
+    expect(note).toContain('its chains span 2 trading accounts');
+    expect(note).toContain('its chains span 2 trade signals');
+    expect(s.q('ei-dv-market-comparisons')!.getAttribute('href')).not.toContain('tradingAccountId');
+    expect(s.q('ei-dv-market-comparisons-note')!.textContent).toContain('Every account');
+  });
+
+  it('an older engine that sends no links: the window link, noted as approximate (never guessed)', async () => {
+    s = await setup({ permissions: ['smx.read'], params: { id: '61' } });
+    const old = eiDivergence();
+    for (const k of ['tradingAccountId', 'tradingAccountIds', 'tradeSignalId', 'tradeSignalIds', 'classificationKey', 'classificationKeys'] as const)
+      delete old[k];
+    s.http.expectOne(`${EI_URL}/divergences/61`).flush(ok(eiDivergenceDetail({ divergence: old })));
+    s.http.expectOne(isHistory).flush(ok(paged([eiDivergence()])));
+    await s.render();
+    expect(s.q('ei-dv-market-records')!.getAttribute('href')).toContain('from=2026-10-22T00:00:00Z');
+    expect(s.q('ei-dv-market-records-note')!.textContent).toContain('the engine sent no classifications for its chains');
   });
 
   it('a divergence written before the bars field says so and judges nothing itself', async () => {

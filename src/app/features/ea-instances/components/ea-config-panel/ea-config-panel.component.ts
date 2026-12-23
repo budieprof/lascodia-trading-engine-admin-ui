@@ -64,6 +64,7 @@ import {
   type ReloadBadge,
 } from './ea-config-fields';
 import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.component';
+import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../../ea-write-access';
 
 /**
  * EA configuration editor (EA detail page). Two tabs:
@@ -86,6 +87,7 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
     SkeletonComponent,
     EaActionDialogComponent,
     EaSymbolPickerComponent,
+    EaReadOnlyNoteComponent,
   ],
   styleUrl: './ea-config-panel.component.scss',
   template: `
@@ -100,6 +102,9 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
               Read when the EA starts. Applying restarts the EA (offline for a few seconds).
             }
           </p>
+          @if (!canOperate()) {
+            <app-ea-read-only-note what="this EA's settings" testId="config" />
+          }
         </div>
         <div class="tabs" role="tablist">
           <button
@@ -189,6 +194,7 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
             Changed only
           </label>
           <div class="grow"></div>
+          @if (canOperate()) {
           @if (dirtyCount() > 0 || errorCount() > 0) {
             <button
               type="button"
@@ -220,6 +226,7 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
               No changes
             }
           </button>
+          }
         </div>
 
         @if (filteredGroups().length === 0) {
@@ -288,6 +295,15 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
                       </div>
 
                       <div class="row-ctl">
+                        <!-- Gaps round 2: an ea.read viewer reads the EA's value, with no control. -->
+                        @if (!canOperate()) {
+                          <span class="mono ro-value" data-testid="ea-config-ro-value">{{
+                            currentText(field)
+                          }}</span>
+                          @if (!hasCurrent(field)) {
+                            <span class="was">This EA build does not report it.</span>
+                          }
+                        } @else {
                         @switch (field.kind) {
                           @case ('symbols') {
                             <app-ea-symbol-picker
@@ -378,10 +394,11 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
                             Switch off the gate…
                           </button>
                         }
+                        }
                       </div>
 
                       <div class="row-act">
-                        @if (isDirty(field)) {
+                        @if (canOperate() && isDirty(field)) {
                           <button
                             type="button"
                             class="btn btn-save"
@@ -426,6 +443,7 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
                         {{ gapFill().maxAgeHours ?? '—' }} h back
                       }
                     </p>
+                    @if (canOperate()) {
                     <div class="row" [class.dirty]="gapFillEdit.mode !== undefined">
                       <div class="row-text">
                         <div class="row-label"><span class="label">Gap fill</span></div>
@@ -532,6 +550,7 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
                         }
                       </div>
                     </div>
+                    }
                   }
                 </section>
               }
@@ -578,7 +597,11 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
                     }
                   </div>
                   <div class="row-ctl">
-                    @if (field.key === 'timeframes') {
+                    @if (!canOperate()) {
+                      <span class="mono ro-value" data-testid="ea-config-ro-restart-value">{{
+                        restartCurrentText(field)
+                      }}</span>
+                    } @else if (field.key === 'timeframes') {
                       <div class="tf-grid" role="group" aria-label="Timeframes">
                         @for (tf of MT5_TIMEFRAMES; track tf) {
                           <button
@@ -676,6 +699,7 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
                         }
                       </div>
                     }
+                    @if (canOperate()) {
                     @if (restartError(field); as err) {
                       <span class="err">{{ err }}</span>
                     } @else if (restartDirty(field)) {
@@ -686,6 +710,7 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
                         </button>
                       </span>
                     }
+                    }
                   </div>
                   <div class="row-act"></div>
                 </div>
@@ -693,6 +718,7 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
             </section>
           }
         </div>
+        @if (canOperate()) {
         <div class="ro-foot">
           <span class="muted">
             @if (restartChangeCount() === 0) {
@@ -723,6 +749,7 @@ import { EaSymbolPickerComponent, type SymbolOption } from './ea-symbol-picker.c
             Apply &amp; restart
           </button>
         </div>
+        }
       }
     </section>
 
@@ -860,6 +887,8 @@ export class EAConfigPanelComponent {
   /** Follows the command each push / input change queues (provided by the EA detail page). */
   private readonly ops = inject(EaOpsService, { optional: true });
   private readonly admin = inject(EAAdminService);
+  /** Gaps round 2: every save here is a write (`access.operator`); `ea.read` reads the values only. */
+  protected readonly canOperate = injectEaCanOperate();
   private readonly pairsApi = inject(CurrencyPairsService);
   private readonly notify = inject(NotificationService);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -1184,7 +1213,7 @@ export class EAConfigPanelComponent {
   @HostListener('document:keydown', ['$event'])
   onKey(ev: KeyboardEvent): void {
     if ((ev.metaKey || ev.ctrlKey) && (ev.key === 's' || ev.key === 'S')) {
-      if (this.tab() === 'editable' && this.hasDirty() && !this.submitting()) {
+      if (this.canOperate() && this.tab() === 'editable' && this.hasDirty() && !this.submitting()) {
         ev.preventDefault();
         this.openReview();
       }
@@ -1224,11 +1253,12 @@ export class EAConfigPanelComponent {
   // ── Push ─────────────────────────────────────────────────────────────
 
   protected openReview(): void {
-    if (!this.hasDirty() || this.errorCount() > 0) return;
+    if (!this.canOperate() || !this.hasDirty() || this.errorCount() > 0) return;
     this.reviewing.set(true);
   }
 
   protected submit(): void {
+    if (!this.canOperate()) return;
     if (!this.hasDirty() || this.errorCount() > 0) return;
     const fields = HOT_RELOAD_FIELDS.filter((f) => this.isDirty(f));
     const body = buildConfigBody(this.instanceId(), fields, this.edits);
@@ -1236,6 +1266,7 @@ export class EAConfigPanelComponent {
   }
 
   protected saveField(f: FieldDef): void {
+    if (!this.canOperate()) return;
     if (!this.isDirty(f) || this.submitting()) return;
     const body = buildConfigBody(this.instanceId(), [f], this.edits);
     if (body) this.pushBody(body, [f]);
@@ -1252,6 +1283,7 @@ export class EAConfigPanelComponent {
   }
 
   protected askGateOff(): void {
+    if (!this.canOperate()) return;
     if (this.submitting() || this.dailyLossGateOff()) return;
     this.gateOffAck = false;
     this.confirmingGateOff.set(true);
@@ -1304,6 +1336,7 @@ export class EAConfigPanelComponent {
     this.markEdited();
   }
   protected saveGapFill(): void {
+    if (!this.canOperate()) return;
     const patch = this.gapFillPatch();
     if (!patch || this.submitting()) return;
     this.pushBody({ instanceId: this.instanceId(), ...patch }, [], {
@@ -1585,6 +1618,7 @@ export class EAConfigPanelComponent {
   });
 
   protected askApplyInputs(): void {
+    if (!this.canOperate()) return;
     if (this.restartChangeCount() === 0 || this.restartHasErrors()) return;
     this.dangerAck = false;
     this.confirmingInputs.set(true);

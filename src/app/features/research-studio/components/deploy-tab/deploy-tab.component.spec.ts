@@ -373,11 +373,14 @@ describe('DeployTabComponent (W6 candidates → bindings)', () => {
           calibrator: 'c'.repeat(64),
         },
         observedBounds: { momentum: { min: -0.5, max: 0.75, mean: 0.01 } },
+        observedBoundUnits: { momentum: 'pips' },
       }),
     );
     await render();
     expect(q('rs-candidate-digest-model')!.textContent).toContain('b'.repeat(64));
     expect(q('rs-candidate-bounds')!.textContent).toContain('momentum');
+    // Gaps round 2: the unit the engine observed for the bound.
+    expect(q('rs-candidate-bound-unit')!.textContent!.trim()).toBe('pips');
   });
 
   it('a failed candidate read is an error with Retry, never an empty record', async () => {

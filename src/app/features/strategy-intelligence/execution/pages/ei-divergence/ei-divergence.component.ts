@@ -68,7 +68,7 @@ import {
   venueOfPaper,
   venueState,
 } from '../../model/execution-view';
-import { MARKET_LINK_AREA, strategyMarketLinks } from '../../../market/model/market-links';
+import { MARKET_LINK_AREA, divergenceMarketLinks } from '../../../market/model/market-links';
 import { ExecutionActivityService } from '../../services/execution-activity.service';
 import { ExecutionApiService } from '../../services/execution-api.service';
 import { ExecutionPrefsService } from '../../services/execution-prefs.service';
@@ -266,6 +266,9 @@ import type { ExecutionDivergence, ExecutionDivergenceDetail } from '../../types
                 <li>
                   <span class="k">{{ l.kind }}</span
                   ><a class="link" [routerLink]="l.route" [queryParams]="l.queryParams" [attr.data-testid]="l.testId">{{ l.label }}</a>
+                  @if (l.note) {
+                    <span class="approx" [attr.data-testid]="l.testId + '-note'">{{ l.note }}</span>
+                  }
                 </li>
               }
               @if (d.route?.researchQuestionId; as q) {
@@ -322,18 +325,16 @@ export class EiDivergencePageComponent implements OnInit {
   private readonly dv = computed(() => this.state().data?.divergence ?? null);
   private readonly auth = inject(AuthService);
   /**
-   * Follow-ups 2026-12-23: SX-2 for this divergence's strategy — the regime labels over the analysed window (symbol, from,
-   * to) as known when the analysis ran (`knownAtUtc`, like the chain links), its decline flags and comparisons. The
-   * divergence carries no account, signal or classification key, so those filters are not offered. Only for a person
-   * who can open the market area.
+   * SX-2 for this divergence, as known when the analysis ran (`knownAtUtc`, like the chain links). Gaps round 2: the
+   * divergence names its chains' trading account, trade signal and regime `classificationKey` when every chain shares one,
+   * so the regime link is EXACT (the record by its key, filtered by account and signal) and comparisons take the account.
+   * Only without a single key does it fall back to the strategy's labels over the analysed window — and the note says so
+   * and why (several, none, or not sent). Only for a person who can open the market area.
    */
   readonly marketLinks = computed(() => {
     const v = this.dv();
     if (!v || !this.auth.canSeePath(MARKET_LINK_AREA)) return [];
-    return strategyMarketLinks(
-      { strategyId: v.strategyId, symbol: v.symbol, from: v.windowFromUtc, to: v.windowToUtc, asOf: v.knownAtUtc },
-      'ei-dv-market',
-    );
+    return divergenceMarketLinks(v, 'ei-dv-market');
   });
   private readonly dark = computed(() => this.theme.theme() === 'dark');
   readonly cls = computed(() => classState(this.dv()?.classification));

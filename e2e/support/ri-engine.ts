@@ -240,14 +240,16 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
         };
       case '/investigations/list':
         return { json: ok(paged([riInvestigation()])) };
-      case '/programmes/list':
-        // Engine gaps/ri: list totals over the whole filtered set.
+      case '/programmes/list': {
+        // Engine gaps/ri: list totals over the whole filtered set; gaps round 2: `search` (name, question or #id).
+        const rows = riSearched([riProgramme()], query, (p) => `${p.name} ${p.question}`);
         return {
           json: ok({
-            ...paged([riProgramme()]),
-            totals: { total: 1, byStatus: { Active: 1 }, computedAtUtc: '2026-12-16T12:00:00Z' },
+            ...paged(rows),
+            totals: { total: rows.length, byStatus: rows.length ? { Active: rows.length } : {}, computedAtUtc: '2026-12-16T12:00:00Z' },
           }),
         };
+      }
       case '/programme-definitions':
         return {
           json: ok([
@@ -348,17 +350,20 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
               ];
               return { json: ok(withTotals(paged(rows), findingTotals(rows))) };
             })();
-      case '/questions/list':
+      case '/questions/list': {
+        // Gaps round 2: `programmeId` and `search` (title or #id) are applied the engine's way.
+        const rows = riQuestionsFiltered([riQuestionSummary()], query);
         return {
           json: ok({
-            ...paged([riQuestionSummary()]),
+            ...paged(rows),
             totals: {
-              total: 1,
-              byStatus: { Investigating: 1 },
+              total: rows.length,
+              byStatus: rows.length ? { Investigating: rows.length } : {},
               computedAtUtc: '2026-12-16T12:00:00Z',
             },
           }),
         };
+      }
       case '/search':
         return { json: ok(riSearch({ query: query.get('q') ?? '' })) };
       case '/links':
@@ -688,6 +693,24 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
   return undefined;
 }
 
+/** The engine's list search (gaps round 2): case-insensitive text, or `#id` / a bare id. */
+function riSearched<T extends { id: number }>(rows: T[], query: URLSearchParams, text: (r: T) => string): T[] {
+  const term = (query.get('search') ?? '').trim();
+  if (!term) return rows;
+  const id = /^#?\d+$/.test(term) ? Number(term.replace('#', '')) : null;
+  return rows.filter((r) => text(r).toLowerCase().includes(term.toLowerCase()) || (id !== null && r.id === id));
+}
+
+/** `questions/list?programmeId=&search=` the engine's way (gaps round 2). */
+function riQuestionsFiltered<T extends { id: number; title: string; programmeId?: number | null }>(
+  rows: T[],
+  query: URLSearchParams,
+): T[] {
+  const programme = query.get('programmeId');
+  const scoped = programme ? rows.filter((r) => String(r.programmeId ?? '') === programme) : rows;
+  return riSearched(scoped, query, (r) => r.title);
+}
+
 export async function mockEngine(page: Page, init: Partial<Engine> = {}): Promise<Engine> {
   const engine: Engine = { calls: [], ...init };
   await page.route(`${RI}/**`, async (route: Route) => {
@@ -830,10 +853,10 @@ function judgment(c: Call, admin: boolean): { status?: number; json: unknown } |
               ),
             ),
           };
-    case '/questions/list':
-      return {
-        json: ok(paged([riQuestionSummary(), ...(admin ? [SEALED_QUESTION] : [])], admin ? 2 : 1)),
-      };
+    case '/questions/list': {
+      const rows = riQuestionsFiltered([riQuestionSummary(), ...(admin ? [SEALED_QUESTION] : [])], query);
+      return { json: ok(paged(rows)) };
+    }
   }
   let m = /^\/descriptors\/(\d+)$/.exec(path);
   if (m) {

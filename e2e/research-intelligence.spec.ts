@@ -119,6 +119,36 @@ test('programmes & mandates: the standing policy edit is optional, typed-confirm
   });
 });
 
+test('issue form pickers: the engine searches and pages programmes; questions are the chosen programme\'s own', async ({
+  page,
+}) => {
+  const engine = await mockEngine(page);
+  await open(page, '/programmes');
+  await page.getByTestId('ri-programmes-issue-open').click();
+  await expect(page.getByTestId('ri-programmes-issue-form-programme')).toContainText('#3 EURUSD H1 edge programme');
+  // Gaps round 2: a page of 200 (no 100-row cap), unscoped questions say their programme.
+  const lists = () => sent(engine, 'GET', '/programmes/list').filter((c) => c.query.get('itemCountPerPage') === '200');
+  await expect.poll(() => lists().length).toBe(1);
+  const unscoped = sent(engine, 'GET', '/questions/list').at(-1)!;
+  expect(unscoped.query.get('itemCountPerPage')).toBe('200');
+  expect(unscoped.query.get('programmeId')).toBeNull();
+  await expect(page.getByTestId('ri-programmes-issue-form-question')).toContainText('programme #3');
+  // Choosing the programme re-reads its questions on the server.
+  await page.getByTestId('ri-programmes-issue-form-programme').selectOption({ label: '#3 EURUSD H1 edge programme' });
+  await expect
+    .poll(() => sent(engine, 'GET', '/questions/list').filter((c) => c.query.get('programmeId') === '3').length)
+    .toBe(1);
+  await expect(page.getByTestId('ri-programmes-issue-form-question-note')).toContainText(
+    'The questions of programme #3.',
+  );
+  // The programme search is the engine's (text or #id).
+  await page.getByTestId('ri-programmes-issue-form-programme-search').fill('#9');
+  await expect.poll(() => lists().filter((c) => c.query.get('search') === '#9').length).toBe(1);
+  await expect(page.getByTestId('ri-programmes-issue-form-programme-note')).toContainText(
+    'No programme matches “#9”.',
+  );
+});
+
 test('mandate: budgets spent vs remaining; revoking needs a reason and the typed word', async ({
   page,
 }) => {

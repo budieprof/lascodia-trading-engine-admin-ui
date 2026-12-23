@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import type { StudyDataSource, StudyDataSources } from '../types/data.types';
-import { sourceRowId, sourcesGridPage, storedHistoryText } from './data-coverage';
+import {
+  lastCandle,
+  parseSourceSort,
+  sameSourceSort,
+  sourceRowId,
+  sourceSortKeyOf,
+  sourceSortQuery,
+  sourceSortText,
+  sourcesGridPage,
+  storedHistoryText,
+  storedSpanDays,
+  timeframesStored,
+} from './data-coverage';
 
 const ROW: StudyDataSource = {
   symbol: 'EURUSD',
@@ -82,5 +94,84 @@ describe('the instrument catalogue grid (follow-up 2026-12-23)', () => {
     expect(view.from).toBe(0);
     expect(page.pager.pageNo).toBe(1);
     expect(page.data).toEqual([]);
+  });
+});
+
+describe('the engine sorts the data-source list (gaps round 2)', () => {
+  it('reads a sort from the URL, dropping anything the engine would refuse', () => {
+    expect(parseSourceSort('lastUpdate', 'desc', 'D1')).toEqual({
+      by: 'lastUpdate',
+      direction: 'desc',
+      timeframe: 'D1',
+    });
+    expect(parseSourceSort('pipSize', 'desc', 'M30')).toEqual({
+      by: null,
+      direction: null,
+      timeframe: 'H1',
+    });
+    expect(parseSourceSort('symbol', 'sideways', null)).toEqual({
+      by: 'symbol',
+      direction: null,
+      timeframe: 'H1',
+    });
+    expect(parseSourceSort(null, 'asc', 'H4').direction).toBeNull();
+  });
+
+  it('writes the URL keys back (defaults removed) and compares sorts', () => {
+    expect(sourceSortQuery({ by: 'coverage', direction: 'asc', timeframe: 'H4' })).toEqual({
+      dsSort: 'coverage',
+      dsDir: 'asc',
+      dsTf: 'H4',
+    });
+    expect(sourceSortQuery({ by: null, direction: 'asc', timeframe: 'H1' })).toEqual({
+      dsSort: null,
+      dsDir: null,
+      dsTf: null,
+    });
+    const a = parseSourceSort('symbol', 'asc', null);
+    expect(sameSourceSort(a, { ...a })).toBe(true);
+    expect(sameSourceSort(a, { ...a, direction: 'desc' })).toBe(false);
+  });
+
+  it('only the engine’s keys are sortable columns', () => {
+    expect(sourceSortKeyOf('symbol')).toBe('symbol');
+    expect(sourceSortKeyOf('timeframes')).toBe('timeframes');
+    expect(sourceSortKeyOf('coverage')).toBe('coverage');
+    expect(sourceSortKeyOf('lastUpdate')).toBe('lastUpdate');
+    expect(sourceSortKeyOf('pipSize')).toBeNull();
+    expect(sourceSortKeyOf(undefined)).toBeNull();
+  });
+
+  it('says the sort in words, with the engine’s default directions', () => {
+    expect(sourceSortText({ by: null, direction: null, timeframe: 'H1' })).toBeNull();
+    expect(sourceSortText({ by: 'symbol', direction: null, timeframe: 'H1' })).toBe('symbol, A → Z');
+    expect(sourceSortText({ by: 'lastUpdate', direction: null, timeframe: 'D1' })).toBe(
+      'last candle on D1, newest first',
+    );
+    expect(sourceSortText({ by: 'coverage', direction: 'asc', timeframe: 'H1' })).toBe(
+      'stored span on H1, shortest first',
+    );
+    expect(sourceSortText({ by: 'timeframes', direction: 'desc', timeframe: 'H1' })).toBe(
+      'timeframes stored, most first',
+    );
+  });
+
+  it('shows the values the engine sorts on from each row’s own coverage (not reported ≠ 0)', () => {
+    expect(timeframesStored(ROW)).toBe(2);
+    expect(timeframesStored({ ...ROW, coverage: { H1: { firstUtc: null, lastUtc: null } } })).toBe(0);
+    expect(timeframesStored({ ...ROW, coverage: null })).toBeNull();
+    expect(lastCandle(ROW, 'H1')).toBe('2026-12-15T00:00:00Z');
+    expect(lastCandle(ROW, 'M5')).toBeNull();
+    expect(storedSpanDays(ROW, 'D1')).toBeGreaterThan(6000);
+    expect(storedSpanDays(ROW, 'M5')).toBeNull();
+    expect(
+      storedSpanDays(
+        {
+          ...ROW,
+          coverage: { H1: { firstUtc: '2026-12-01T00:00:00Z', lastUtc: '2026-12-11T12:00:00Z' } },
+        },
+        'H1',
+      ),
+    ).toBe(10.5);
   });
 });

@@ -258,6 +258,11 @@ import {
   revisionLinkOf,
   targetRedirect,
 } from '../../model/editor-followups';
+import {
+  type DataSourceSort,
+  parseSourceSort,
+  sourceSortQuery as sourceSortParams,
+} from '../../model/data-coverage';
 import { ActivityFeedComponent } from '../../components/activity-feed/activity-feed.component';
 import { PredictionsTableComponent } from '../../components/predictions-table/predictions-table.component';
 import { StageChipComponent } from '../../components/stage-chip/stage-chip.component';
@@ -1126,6 +1131,9 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       a: positiveIdOrNull(q.get('runA')),
       b: positiveIdOrNull(q.get('runB')),
     });
+    // Gaps round 2: the Data tab's data-source sort (`?dsSort=&dsDir=&dsTf=`), seeded into the grid once.
+    if (q.get('dsSort') || q.get('dsTf'))
+      this.sourceSortQuery.set(parseSourceSort(q.get('dsSort'), q.get('dsDir'), q.get('dsTf')));
     this.revisionLinkQuery.set(q.get('revision'));
     const tv = q.get('trialView');
     if (isTrialView(tv)) {
@@ -1248,6 +1256,8 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
     // recovery, the remote-save notice, the archived/quarantine notices and the notebook token are separate and stay.
     if (t !== this.tab()) this.banner.set(null);
     if (t !== 'featureStudio') this.inspectionToOpen.set(null);
+    // The data-source sort belongs to the Data tab (its URL keys go below): coming back starts from the engine's order.
+    if (t !== 'data') this.sourceSortQuery.set(null);
     this.tabMenuOpen.set(false);
     this.tab.set(t);
     if (t === 'final') {
@@ -1262,6 +1272,7 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
       tab: t,
       ...(t !== 'featureStudio' ? { section: null } : {}),
       ...(t !== 'compare' ? { a: null, b: null, runA: null, runB: null } : {}),
+      ...(t !== 'data' ? { dsSort: null, dsDir: null, dsTf: null } : {}),
     });
     if (focus)
       setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>(`#rs-tab-${t}`)?.focus());
@@ -2656,6 +2667,17 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   onRunPair(p: { a: number | null; b: number | null }): void {
     this.runPairQuery.set(p);
     if (this.tab() === 'compare') this.writeQuery({ runA: p.a, runB: p.b });
+  }
+
+  /**
+   * Gaps round 2: the data-source grid's sort, kept in `?dsSort=&dsDir=&dsTf=` while the Data tab is open (the grid seeds
+   * itself from it once; leaving the tab removes it, like Compare's pair).
+   */
+  readonly sourceSortQuery = signal<DataSourceSort | null>(null);
+
+  onSourceSort(s: DataSourceSort): void {
+    this.sourceSortQuery.set(s);
+    if (this.tab() === 'data') this.writeQuery(sourceSortParams(s));
   }
 
   /** From a run's detail: Compare with this run as A (B = the newest other finished run, chosen by the component). */

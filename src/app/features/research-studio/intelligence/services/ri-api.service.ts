@@ -30,6 +30,7 @@ import type {
   IssueMandateRequest,
   LifecycleAction,
   OverrideImportRequest,
+  ProgrammesQuery,
   QuestionsQuery,
   ResearchAdminStatus,
   ResearchAgentAction,
@@ -141,11 +142,9 @@ export class RiGovernanceApiService {
     return this.api.post(`${RI_BASE}/mandates/${id}/${action}`, body, { silent: true });
   }
 
-  programmes(
-    q: { status?: string | null; currentPage?: number; itemCountPerPage?: number } = {},
-  ): Observable<ResponseData<RiPage<ResearchProgramme, ProgrammeTotals>>> {
+  programmes(q: ProgrammesQuery = {}): Observable<ResponseData<RiPage<ResearchProgramme, ProgrammeTotals>>> {
     return this.api.get(
-      `${RI_BASE}/programmes/list${riQuery({ status: q.status, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
+      `${RI_BASE}/programmes/list${riQuery({ status: q.status, search: q.search, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
     );
   }
@@ -308,7 +307,7 @@ export class RiMemoryApiService {
 
   questions(q: QuestionsQuery = {}): Observable<ResponseData<RiPage<ResearchQuestionSummary, QuestionTotals>>> {
     return this.api.get(
-      `${RI_BASE}/questions/list${riQuery({ status: q.status, search: q.search, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
+      `${RI_BASE}/questions/list${riQuery({ status: q.status, search: q.search, programmeId: q.programmeId, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
     );
   }

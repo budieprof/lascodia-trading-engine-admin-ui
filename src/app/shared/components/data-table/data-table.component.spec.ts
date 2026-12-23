@@ -16,7 +16,10 @@ describe('DataTableComponent', () => {
     TestBed.inject(TableStateService).clear(key);
   });
 
-  async function render(selectable = false) {
+  async function render(
+    selectable = false,
+    initialSort: { sortBy: string; sortDirection: 'asc' | 'desc' } | null = null,
+  ) {
     const fixture = TestBed.createComponent(DataTableComponent<typeof row>);
     const fetchData = vi.fn(({ currentPage = 1, itemCountPerPage = 25, filter }: PagerRequest) => {
       const page: PagedData<typeof row> = {
@@ -39,6 +42,7 @@ describe('DataTableComponent', () => {
     fixture.componentRef.setInput('fetchData', fetchData);
     fixture.componentRef.setInput('selectable', selectable);
     fixture.componentRef.setInput('stateKey', key);
+    if (initialSort) fixture.componentRef.setInput('initialSort', initialSort);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -125,6 +129,24 @@ describe('DataTableComponent', () => {
     );
     expect(root.querySelector<HTMLInputElement>('input[type="search"]')?.value).toBe('EUR');
     expect(root.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('2');
+  });
+
+  it('sends a seeded initial sort with the first request; a restored sort wins over it', async () => {
+    const { fetchData } = await render(false, { sortBy: 'lots', sortDirection: 'desc' });
+    expect(fetchData).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ sortBy: 'lots', sortDirection: 'desc' }),
+    );
+    new TableStateService().write(key, {
+      currentPage: 1,
+      pageSize: 25,
+      searchTerm: '',
+      sortBy: 'symbol',
+      sortDirection: 'asc',
+    });
+    const again = await render(false, { sortBy: 'lots', sortDirection: 'desc' });
+    expect(again.fetchData).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ sortBy: 'symbol', sortDirection: 'asc' }),
+    );
   });
 
   it('fetches the next page and updates the active page on a pager click', async () => {

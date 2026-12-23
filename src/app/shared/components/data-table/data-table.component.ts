@@ -641,6 +641,11 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
    * to opt out. Defaults to the current pathname (one state slot per route).
    */
   stateKey = input<string | null>(null);
+  /**
+   * The sort to start with when none is restored (a page that keeps its sort in the URL seeds it here); read once on
+   * init, sent with the first fetch and shown on the column header. Null (default) = no initial sort.
+   */
+  initialSort = input<{ sortBy: string; sortDirection: SortDir } | null>(null);
 
   rowClick = output<T>();
   selectionChange = output<T[]>();
@@ -859,6 +864,11 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
       ),
     );
     this.restoreState();
+    const seed = this.initialSort();
+    if (seed && !this.sortBy()) {
+      this.sortBy.set(seed.sortBy);
+      this.sortDirection.set(seed.sortDirection);
+    }
 
     this.search$
       .pipe(debounceTime(300), distinctUntilChanged(), takeUntil(this.destroy$))

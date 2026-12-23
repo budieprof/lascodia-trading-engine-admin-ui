@@ -38,6 +38,28 @@ describe('StudioDataApiService (W3/W4 routes)', () => {
       '/research-studio/data-sources?currentPage=1&itemCountPerPage=50',
       { silent: true },
     );
+    // Gaps round 2: the engine's sort keys; the timeframe rides only with the coverage keys.
+    svc.searchDataSources({
+      currentPage: 2,
+      itemCountPerPage: 25,
+      sortBy: 'lastUpdate',
+      sortDirection: 'desc',
+      sortTimeframe: 'D1',
+    });
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/research-studio/data-sources?currentPage=2&itemCountPerPage=25&sortBy=lastUpdate&sortDirection=desc&sortTimeframe=D1',
+      { silent: true },
+    );
+    svc.searchDataSources({ sortBy: 'symbol', sortDirection: 'asc', sortTimeframe: 'D1' });
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/research-studio/data-sources?currentPage=1&itemCountPerPage=50&sortBy=symbol&sortDirection=asc',
+      { silent: true },
+    );
+    svc.searchDataSources({ sortDirection: 'desc', sortTimeframe: 'H4' });
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/research-studio/data-sources?currentPage=1&itemCountPerPage=50',
+      { silent: true },
+    );
     svc.runDataset(41);
     expect(api.get).toHaveBeenLastCalledWith('/research-studio/runs/41/dataset', { silent: true });
     svc.costScenarios(41);

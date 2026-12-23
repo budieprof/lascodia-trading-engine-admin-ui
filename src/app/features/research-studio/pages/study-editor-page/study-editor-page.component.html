@@ -2181,6 +2181,8 @@
           [readOnly]="!canEdit()"
           [runs]="runs()"
           [run]="selectedRun()"
+          [sourceSort]="sourceSortQuery()"
+          (sourceSortChanged)="onSourceSort($event)"
           (edit)="onVisualEdit($event)"
           (openRun)="openRunFromTab($event)"
         />
@@ -2242,13 +2244,17 @@
 
       <!-- ── Compare any two trials ───────────────────────────────────── -->
       @case ('compare') {
-        <!-- Follow-up (2026-12-23): two finished runs side by side (the run comparison above Runs shows only while one executes). -->
+        <!-- Follow-up (2026-12-23): two finished runs (the run comparison above Runs shows only while one executes). Gaps
+             round 2: the engine compares them on their common rows (GET studies/{id}/runs/compare). -->
         <section class="panel mb" aria-labelledby="rs-rp-title" data-testid="rs-run-pair">
           <header class="panel__head">
             <h3 id="rs-rp-title">
               Compare two finished runs <app-rs-stage-chip stage="historical" />
             </h3>
-            <span class="muted small">Each run's own figures side by side, B − A.</span>
+            <span class="muted small"
+              >The engine compares them on the rows both scored, B − A, and refuses on different
+              data.</span
+            >
           </header>
           <app-rs-run-pair
             [studyId]="id()"

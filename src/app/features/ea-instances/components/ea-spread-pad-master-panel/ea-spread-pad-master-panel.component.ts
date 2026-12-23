@@ -13,6 +13,12 @@ import { EAInstancesService } from '@core/services/ea-instances.service';
 import { AuditTrailService } from '@core/services/audit-trail.service';
 import { NotificationService } from '@core/notifications/notification.service';
 import type { SpreadReactiveConfig } from '@features/spread-reactive/spread-reactive.types';
+import {
+  EaReadOnlyFactsComponent,
+  EaReadOnlyNoteComponent,
+  injectEaCanOperate,
+  onOff,
+} from '../../ea-write-access';
 
 /**
  * Engine-wide master toggle for the spread-pad subsystem
@@ -32,6 +38,7 @@ import type { SpreadReactiveConfig } from '@features/spread-reactive/spread-reac
   selector: 'app-ea-spread-pad-master-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [EaReadOnlyFactsComponent, EaReadOnlyNoteComponent],
   template: `
     <section class="spm-panel" [attr.data-arm]="draft() ? 'on' : 'off'">
       <div class="spm-info">
@@ -59,6 +66,13 @@ import type { SpreadReactiveConfig } from '@features/spread-reactive/spread-reac
       <div class="spm-actions">
         @if (loadError()) {
           <span class="muted small">{{ loadError() }}</span>
+        } @else if (draft() !== null && !canOperate()) {
+          <!-- Gaps round 2: the value for an ea.read viewer; the save needs access.operator. -->
+          <app-ea-read-only-facts
+            [facts]="[{ label: 'Spread padding (engine-wide)', value: onOff(server()) }]"
+            testId="spread-pad-master"
+          />
+          <app-ea-read-only-note what="this setting" testId="spread-pad-master" />
         } @else if (draft() !== null) {
           <div class="spm-section">
             <label class="spm-row">
@@ -250,6 +264,9 @@ export class EASpreadPadMasterPanelComponent implements OnInit {
   private readonly instances = inject(EAInstancesService);
   private readonly auditTrail = inject(AuditTrailService);
   private readonly notify = inject(NotificationService);
+  /** Gaps round 2: the save is a write (`access.operator`). */
+  protected readonly canOperate = injectEaCanOperate();
+  protected readonly onOff = onOff;
 
   protected readonly server = signal<boolean | null>(null);
   protected readonly draft = signal<boolean | null>(null);
@@ -310,6 +327,7 @@ export class EASpreadPadMasterPanelComponent implements OnInit {
   }
 
   protected save(): void {
+    if (!this.canOperate()) return;
     const cfg = this.serverConfig;
     const draft = this.draft();
     if (!cfg || draft === null || !this.dirty()) return;

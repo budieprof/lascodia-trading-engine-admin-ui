@@ -29,6 +29,10 @@ export interface MarketLink {
   readonly route: readonly string[];
   readonly queryParams: MarketQuery;
   readonly testId: string;
+  /** Said beside the link when it is approximate (what is unknown or several), so a reader never takes it as exact. */
+  readonly note?: string | null;
+  /** True when the link names its record(s) exactly (a classification key / account / signal the source shares). */
+  readonly exact?: boolean;
 }
 
 /** What a source page knows about its subject. Unknown fields are left off the link (never guessed). */
@@ -160,3 +164,115 @@ export function modelMarketLinks(s: MarketSubject, prefix: string): MarketLink[]
     },
   ];
 }
+
+/**
+ * What an SX-5 divergence says about the market records behind it (gaps round 2, engine `ExecutionDivergenceDto`):
+ * each single id is set only when every chain of the window shares it (null = unknown or several); the lists are the
+ * distinct values. Absent fields (an older engine) mean "not sent".
+ */
+export interface DivergenceMarketSubject {
+  readonly strategyId: number;
+  readonly symbol?: string | null;
+  readonly windowFromUtc?: string | null;
+  readonly windowToUtc?: string | null;
+  /** When the analysis was known (`knownAtUtc`): the links read the market pages as of then. */
+  readonly knownAtUtc?: string | null;
+  readonly tradingAccountId?: number | null;
+  readonly tradingAccountIds?: readonly number[] | null;
+  readonly tradeSignalId?: number | null;
+  readonly tradeSignalIds?: readonly number[] | null;
+  readonly classificationKey?: string | null;
+  readonly classificationKeys?: readonly string[] | null;
+}
+
+function several(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** Why one of the divergence's filters is not on the link (null = it is, exactly). */
+function missingWhy(single: unknown, list: readonly unknown[] | null | undefined, one: string, many: string): string | null {
+  if (single !== null && single !== undefined && single !== '') return null;
+  if (list === undefined || list === null) return `the engine sent no ${many} for its chains`;
+  if (!list.length) return `its chains name no ${one}`;
+  return `its chains span ${several(list.length, one, many)}`;
+}
+
+/**
+ * A divergence's market links (gaps round 2): EXACT where the engine names one value for every chain — the regime record
+ * by its `classificationKey`, filtered by the chains' trading account and trade signal — and the strategy's labels over
+ * the analysed window (symbol, from, to) only when no single classification key exists, with a note saying so. Declines
+ * are the strategy's; comparisons take the account when the chains share one. All read as of `knownAtUtc`.
+ */
+export function divergenceMarketLinks(d: DivergenceMarketSubject, prefix: string): MarketLink[] {
+  if (!id(d.strategyId)) return [];
+  const account = id(d.tradingAccountId ?? null);
+  const signal = id(d.tradeSignalId ?? null);
+  const key = text(d.classificationKey ?? null);
+  const asOf = d.knownAtUtc ?? null;
+  const records: MarketLink = key
+    ? {
+        kind: 'Regime history',
+        label: 'The regime record its decisions used',
+        route: [MARKET_LINK_AREA, 'records'],
+        queryParams: recordsQuery({
+          strategyId: d.strategyId,
+          tradingAccountId: account,
+          tradeSignalId: signal,
+          classificationKey: key,
+          asOf,
+        }),
+        testId: `${prefix}-records`,
+        exact: true,
+        note: null,
+      }
+    : {
+        kind: 'Regime history',
+        label: signal ? `Regime labels of trade signal #${signal}` : 'Regime labels this strategy acted on',
+        route: [MARKET_LINK_AREA, 'records'],
+        queryParams: recordsQuery({
+          strategyId: d.strategyId,
+          tradingAccountId: account,
+          tradeSignalId: signal,
+          // The window narrows an approximate link; a signal names its own records, so no window then.
+          symbol: signal ? null : d.symbol,
+          from: signal ? null : d.windowFromUtc,
+          to: signal ? null : d.windowToUtc,
+          asOf,
+        }),
+        testId: `${prefix}-records`,
+        exact: false,
+        note: approximateNote(d, account, signal),
+      };
+  return [
+    records,
+    {
+      kind: 'Decline attribution',
+      label: 'Regime decline flags of this strategy',
+      route: [MARKET_LINK_AREA, 'declines'],
+      queryParams: declinesQuery({ strategyId: d.strategyId, asOf }),
+      testId: `${prefix}-declines`,
+    },
+    {
+      kind: 'Aware vs blind',
+      label: account ? `Regime comparisons with this strategy on account #${account}` : 'Regime comparisons with this strategy',
+      route: [MARKET_LINK_AREA, 'comparisons'],
+      queryParams: comparisonsQuery({ strategyId: d.strategyId, tradingAccountId: account, asOf }),
+      testId: `${prefix}-comparisons`,
+      exact: account !== null,
+      note: account
+        ? null
+        : `Every account: ${missingWhy(d.tradingAccountId, d.tradingAccountIds, 'trading account', 'trading accounts')}.`,
+    },
+  ];
+}
+
+function approximateNote(d: DivergenceMarketSubject, account: number | null, signal: number | null): string {
+  const why = [
+    `no single regime classification (${missingWhy(d.classificationKey, d.classificationKeys, 'classification', 'classifications')})`,
+    account ? null : `no single account (${missingWhy(d.tradingAccountId, d.tradingAccountIds, 'trading account', 'trading accounts')})`,
+    signal ? null : `no single signal (${missingWhy(d.tradeSignalId, d.tradeSignalIds, 'trade signal', 'trade signals')})`,
+  ].filter((x): x is string => !!x);
+  const scope = signal ? `the labels of trade signal #${signal}` : "the strategy's labels over the analysed window";
+  return `Approximate — ${scope}: ${why.join('; ')}.`;
+}
+

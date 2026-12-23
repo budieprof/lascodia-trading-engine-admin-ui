@@ -57,6 +57,14 @@ import { EaCommandHistoryComponent } from '../../selfheal/ea-command-history.com
 import { EaHealTimelineComponent } from '../../selfheal/ea-heal-timeline.component';
 import { EaHostLogsComponent } from '../../selfheal/ea-host-logs.component';
 import { heartbeatFreshness } from '../../selfheal/selfheal.logic';
+import {
+  EaReadOnlyFactsComponent,
+  EaReadOnlyNoteComponent,
+  injectEaCanOperate,
+  onOff,
+  withUnit,
+  type EaReadOnlyFact,
+} from '../../ea-write-access';
 
 /**
  * The instance this page shows. `id` is the numeric row id, known only for Active instances (the
@@ -106,6 +114,8 @@ type FleetRow = EAFleetItem & { id?: number | null };
     EaCommandHistoryComponent,
     EaHealTimelineComponent,
     EaHostLogsComponent,
+    EaReadOnlyFactsComponent,
+    EaReadOnlyNoteComponent,
   ],
   template: `
     <div class="page">
@@ -121,7 +131,7 @@ type FleetRow = EAFleetItem & { id?: number | null };
           >
         }
         <a routerLink="/ea-instances" class="btn btn-secondary">← All EA Instances</a>
-        @if (ea()) {
+        @if (ea() && canOperate()) {
           <!-- Coordinator-only maintenance action; lives with the other
                page-level actions rather than as a lone button at the foot
                of a 3,000px page. -->
@@ -320,7 +330,10 @@ type FleetRow = EAFleetItem & { id?: number | null };
             </span>
           </div>
           <div class="tc-actions">
-            @if (tradingPosture() === 'disabled-compliance') {
+            @if (!canOperate()) {
+              <!-- Gaps round 2: ea.read sees the posture; enabling / disabling needs access.operator. -->
+              <app-ea-read-only-note what="trading" testId="trading-control" />
+            } @else if (tradingPosture() === 'disabled-compliance') {
               <button
                 type="button"
                 class="action-btn ok"
@@ -386,6 +399,10 @@ type FleetRow = EAFleetItem & { id?: number | null };
               </span>
             </div>
             <div class="fm-actions">
+              @if (!canOperate()) {
+                <app-ea-read-only-facts [facts]="fillModeFacts()" testId="fill-mode" />
+                <app-ea-read-only-note what="the fill mode" testId="fill-mode" />
+              } @else {
               <div
                 class="fm-toggle"
                 role="radiogroup"
@@ -448,6 +465,7 @@ type FleetRow = EAFleetItem & { id?: number | null };
                   </button>
                 </div>
               </div>
+              }
             </div>
           </section>
 
@@ -496,6 +514,10 @@ type FleetRow = EAFleetItem & { id?: number | null };
               </span>
             </div>
             <div class="fm-actions">
+              @if (!canOperate()) {
+                <app-ea-read-only-facts [facts]="spreadPadFacts()" testId="spread-pad" />
+                <app-ea-read-only-note what="the spread pad" testId="spread-pad" />
+              } @else {
               <div
                 class="fm-toggle"
                 role="radiogroup"
@@ -591,6 +613,7 @@ type FleetRow = EAFleetItem & { id?: number | null };
                   </button>
                 </div>
               </div>
+              }
             </div>
           </section>
 
@@ -628,7 +651,12 @@ type FleetRow = EAFleetItem & { id?: number | null };
               </span>
             </div>
             <div class="be-actions">
-              @if (beDraft() !== null) {
+              @if (beDraft() !== null && !canOperate()) {
+                <app-ea-read-only-facts [facts]="beFacts()" testId="breakeven" />
+                <!-- What the rule actually did on this account (reporting only, 2026-11-24). -->
+                <app-ea-breakeven-effect [tradingAccountId]="ea()?.tradingAccountId ?? null" />
+                <app-ea-read-only-note what="the breakeven exit" testId="breakeven" />
+              } @else if (beDraft() !== null) {
                 <!-- Salvage section -->
                 <div class="be-section">
                   <label class="be-row">
@@ -791,6 +819,10 @@ type FleetRow = EAFleetItem & { id?: number | null };
               </span>
             </div>
             <div class="dpt-actions">
+              @if (!canOperate()) {
+                <app-ea-read-only-facts [facts]="dptFacts()" testId="daily-profit-target" />
+                <app-ea-read-only-note what="the daily profit target" testId="daily-profit-target" />
+              } @else {
               <div class="dpt-inputs">
                 <label class="dpt-field">
                   <span>Target ($)</span>
@@ -862,6 +894,7 @@ type FleetRow = EAFleetItem & { id?: number | null };
                   </button>
                 </div>
               </div>
+              }
             </div>
           </section>
         </div>
@@ -1270,6 +1303,48 @@ export class EaDetailPageComponent {
 
   private readonly pageContext = inject(PageContextService);
   private readonly ops = inject(EaOpsService);
+  /**
+   * Gaps round 2: the page opens on `ea.read`; every control on it (refresh specs, trading on/off, fill mode,
+   * spread pad, breakeven, daily target and the panels' own) needs `access.operator`.
+   */
+  protected readonly canOperate = injectEaCanOperate();
+
+  // The settings cards' values for a viewer who may not change them (forms become values, not blanks).
+  protected readonly fillModeFacts = computed<EaReadOnlyFact[]>(() => [
+    { label: 'Fill mode', value: this.fillModeServer() ?? '—' },
+  ]);
+  protected readonly spreadPadFacts = computed<EaReadOnlyFact[]>(() => {
+    const facts: EaReadOnlyFact[] = [{ label: 'Spread pad', value: onOff(this.spreadPadServer()) }];
+    if (this.spreadPadMultiplierServer() !== null) {
+      facts.push({
+        label: this.spreadPadMultiplierIsOverridden()
+          ? 'Floor multiplier (this account)'
+          : 'Floor multiplier (engine default)',
+        value: withUnit(this.spreadPadMultiplierServer(), '×'),
+      });
+    }
+    return facts;
+  });
+  protected readonly beFacts = computed<EaReadOnlyFact[]>(() => {
+    const b = this.beServer();
+    if (!b) return [];
+    return [
+      { label: 'Salvage exit', value: onOff(b.salvageEnabled) },
+      { label: 'MAE trigger', value: withUnit(b.salvageMaeTriggerR, 'R') },
+      { label: 'Tolerance', value: withUnit(b.salvageToleranceR, 'R') },
+      { label: 'Trail to breakeven', value: onOff(b.trailToBeEnabled) },
+      { label: 'MFE trigger', value: withUnit(b.trailToBeMfeTriggerR, 'R') },
+    ];
+  });
+  protected readonly dptFacts = computed<EaReadOnlyFact[]>(() =>
+    this.dptLoaded()
+      ? [
+          { label: 'Target ($)', value: withUnit(this.dptAbsServer() || null) },
+          { label: 'Target (% equity)', value: withUnit(this.dptPctServer() || null, '%') },
+          { label: 'Status', value: this.dptHit() ? 'Reached today' : this.dptEnabled() ? 'Armed' : 'Off' },
+        ]
+      : [{ label: 'Target', value: 'Loading current target…' }],
+  );
 
   /** In-page jump links, in page order (ids are the section headings in the template). */
   protected readonly sections = [
@@ -1606,6 +1681,7 @@ export class EaDetailPageComponent {
   protected readonly submitting = signal(false);
 
   protected askRefreshSpecs(): void {
+    if (!this.canOperate()) return;
     this.askingRefresh.set(true);
   }
 
@@ -1615,6 +1691,7 @@ export class EaDetailPageComponent {
   }
 
   protected confirmRefresh(): void {
+    if (!this.canOperate()) return;
     const ea = this.ea();
     if (!ea) return;
     this.submitting.set(true);
@@ -1664,12 +1741,14 @@ export class EaDetailPageComponent {
   protected tradingReason = '';
 
   protected askDisableTrading(): void {
+    if (!this.canOperate()) return;
     this.tradingReason = '';
     this.tradingIntent.set('disable');
     this.tradingActionOpen.set(true);
   }
 
   protected askEnableTrading(): void {
+    if (!this.canOperate()) return;
     this.tradingReason = '';
     this.tradingIntent.set('enable');
     this.tradingActionOpen.set(true);
@@ -1682,6 +1761,7 @@ export class EaDetailPageComponent {
   }
 
   protected confirmTradingAction(): void {
+    if (!this.canOperate()) return;
     const ea = this.ea();
     const intent = this.tradingIntent();
     if (!ea || !intent) return;
@@ -1790,6 +1870,7 @@ export class EaDetailPageComponent {
   }
 
   protected saveFillMode(): void {
+    if (!this.canOperate()) return;
     const ea = this.ea();
     const draft = this.fillModeDraft();
     if (!ea || !draft || draft === this.fillModeServer()) return;
@@ -1914,6 +1995,7 @@ export class EaDetailPageComponent {
   }
 
   protected saveSpreadPad(): void {
+    if (!this.canOperate()) return;
     const ea = this.ea();
     const draft = this.spreadPadDraft();
     const multDraft = this.spreadPadMultiplierDraft();
@@ -2054,6 +2136,7 @@ export class EaDetailPageComponent {
   }
 
   protected saveBe(): void {
+    if (!this.canOperate()) return;
     const ea = this.ea();
     const draft = this.beDraft();
     const server = this.beServer();
@@ -2180,12 +2263,14 @@ export class EaDetailPageComponent {
   }
 
   protected disableDpt(): void {
+    if (!this.canOperate()) return;
     this.dptAbsDraft.set(0);
     this.dptPctDraft.set(0);
     this.saveDpt();
   }
 
   protected saveDpt(): void {
+    if (!this.canOperate()) return;
     const ea = this.ea();
     if (!ea || !this.dptDirty()) return;
     const abs = this.dptAbsDraft() ?? 0;

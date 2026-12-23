@@ -203,6 +203,13 @@ a.link:hover,
     font-size: 11px;
     color: var(--text-tertiary);
   }
+  // Gaps round 2: why a market link is approximate (on its own line under the link).
+  .approx {
+    flex-basis: 100%;
+    font-size: 11px;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
 }
 
 .hints {

@@ -16,6 +16,7 @@ import { EAAdminService } from '@core/services/ea-admin.service';
 import type { PruneFilesResult } from '@core/api/ea-selfheal.types';
 
 import { EaActionDialogComponent } from './ea-action-dialog.component';
+import { injectEaCanOperate } from '../ea-write-access';
 import { EaOpsService } from './ea-ops.service';
 import {
   PRUNE_COPY,
@@ -46,7 +47,7 @@ type Phase = 'checking' | 'review' | 'empty' | 'deleting' | 'done' | 'error';
   imports: [EaActionDialogComponent],
   template: `
     <app-ea-action-dialog
-      [open]="open()"
+      [open]="open() && canOperate()"
       [title]="title"
       [description]="description()"
       [warning]="warning()"
@@ -213,6 +214,8 @@ export class EaPruneFilesDialogComponent {
 
   private readonly admin = inject(EAAdminService);
   private readonly ops = inject(EaOpsService);
+  /** Gaps round 2: even the dry run is a host job (`access.operator`); never opened for ea.read. */
+  protected readonly canOperate = injectEaCanOperate();
 
   protected readonly title = PRUNE_COPY.title;
   protected readonly safeText = PRUNE_COPY.safe;
@@ -282,6 +285,7 @@ export class EaPruneFilesDialogComponent {
   }
 
   private startDryRun(): void {
+    if (!this.canOperate()) return;
     const id = this.instanceId();
     this.stopWatching();
     this.dryRun.set(null);
@@ -322,6 +326,7 @@ export class EaPruneFilesDialogComponent {
   }
 
   private runForReal(reason: string): void {
+    if (!this.canOperate()) return;
     const id = this.instanceId();
     const dryRunJobId = this.dryRunJobId();
     if (!dryRunJobId) return;

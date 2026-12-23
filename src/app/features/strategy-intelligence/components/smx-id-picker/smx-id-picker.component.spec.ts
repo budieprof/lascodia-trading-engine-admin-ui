@@ -26,6 +26,22 @@ class HostComponent {
   value = '';
 }
 
+/** The run kinds (gaps round 2: both search on the engine). */
+@Component({
+  standalone: true,
+  imports: [FormsModule, SmxIdPickerComponent],
+  template: `
+    <form>
+      <app-smx-id-picker kind="backtest" label="Backtest run" name="bt" [strategyId]="7" [(ngModel)]="bt" testId="bt" />
+      <app-smx-id-picker kind="portfolioBacktest" label="Portfolio backtest" name="pb" [(ngModel)]="pb" testId="pb" />
+    </form>
+  `,
+})
+class RunsHostComponent {
+  bt = '';
+  pb = '';
+}
+
 const strategies = (rows: { id: number; name: string }[]) => ({
   status: true,
   responseCode: '00',
@@ -152,4 +168,76 @@ describe('app-smx-id-picker — the kit rk-combobox over the SMX list reads, the
     f!.detectChanges();
     expect(el.textContent).toContain('No strategies you can see.');
   });
+
+  async function renderRuns(): Promise<HTMLElement> {
+    TestBed.configureTestingModule({
+      imports: [RunsHostComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+        provideAuthWithPermissions('strategies.read'),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const rf = TestBed.createComponent(RunsHostComponent);
+    f = rf as unknown as ComponentFixture<HostComponent>;
+    rf.detectChanges();
+    await rf.whenStable();
+    rf.detectChanges();
+    return rf.nativeElement as HTMLElement;
+  }
+  const boxOf = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLInputElement;
+  const typeIn = (el: HTMLElement, id: string, v: string) => {
+    boxOf(el, id).value = v;
+    boxOf(el, id).dispatchEvent(new Event('input'));
+  };
+
+  it('backtest runs: the text search is the engine’s (backtest/list filter.search), kept within the strategy', async () => {
+    const el = await renderRuns();
+    vi.useFakeTimers();
+    boxOf(el, 'bt').dispatchEvent(new Event('focus'));
+    f!.detectChanges();
+    const first = http!.expectOne(`${API}/backtest/list`);
+    expect(first.request.body.filter).toEqual({ strategyId: 7 });
+    first.flush({ status: true, responseCode: '00', data: { data: [{ id: 900, strategyId: 7, symbol: 'EURUSD', status: 'Completed' }], pager: {} } });
+    f!.detectChanges();
+    typeIn(el, 'bt', 'gbpusd');
+    f!.detectChanges();
+    http!.expectNone(`${API}/backtest/list`);
+    vi.advanceTimersByTime(260);
+    const search = http!.expectOne(`${API}/backtest/list`);
+    expect(search.request.body.filter).toEqual({ strategyId: 7, search: 'gbpusd' });
+    search.flush({ status: true, responseCode: '00', data: { data: [{ id: 901, strategyId: 7, symbol: 'GBPUSD', status: 'Completed' }], pager: {} } });
+    f!.detectChanges();
+    // The engine filtered: its rows are shown as sent (no second client-side filter on the text).
+    expect(el.querySelector('[data-testid="bt-option-901"]')).not.toBeNull();
+  });
+
+  it('portfolio backtests: GET portfolio-backtest/list (paged, searched by the engine), not the newest-50 list', async () => {
+    const el = await renderRuns();
+    vi.useFakeTimers();
+    boxOf(el, 'pb').dispatchEvent(new Event('focus'));
+    f!.detectChanges();
+    http!.expectNone(`${API}/portfolio-backtest?limit=50`);
+    http!
+      .expectOne(`${API}/portfolio-backtest/list?currentPage=1&itemCountPerPage=50`)
+      .flush({ status: true, responseCode: '00', data: { data: [{ id: 31, name: 'FX majors', status: 'Completed', memberCount: 3 }], pager: { totalItemCount: 240 } } });
+    f!.detectChanges();
+    expect(el.querySelector('[data-testid="pb-option-31"]')!.textContent).toContain('FX majors');
+    typeIn(el, 'pb', 'majors 2025');
+    f!.detectChanges();
+    vi.advanceTimersByTime(260);
+    http!
+      .expectOne(`${API}/portfolio-backtest/list?search=majors%202025&currentPage=1&itemCountPerPage=50`)
+      .flush({ status: true, responseCode: '00', data: { data: [{ id: 30, name: 'Majors 2025 rerun', status: 'Failed', memberCount: 2 }], pager: { totalItemCount: 1 } } });
+    f!.detectChanges();
+    expect(el.querySelector('[data-testid="pb-option-30"]')).not.toBeNull();
+    // A typed id still sets the value directly, without a read.
+    typeIn(el, 'pb', '#30');
+    f!.detectChanges();
+    vi.advanceTimersByTime(260);
+    http!.expectNone((r) => r.url.includes('/portfolio-backtest'));
+  });
 });
+

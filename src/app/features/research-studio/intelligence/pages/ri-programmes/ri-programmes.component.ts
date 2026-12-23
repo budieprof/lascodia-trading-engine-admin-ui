@@ -80,6 +80,7 @@ import {
   AUTONOMY_LEVELS,
   MANDATE_STATUSES,
   PROGRAMME_STATUSES,
+  RI_MAX_PAGE_SIZE,
   type MandateSpec,
   type ResearchAutonomyChange,
   type ResearchIdentity,
@@ -326,6 +327,18 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
               }
             </select>
           </label>
+          <label>
+            Search
+            <input
+              class="input"
+              type="search"
+              maxlength="200"
+              placeholder="Name, question or #id"
+              [ngModel]="progSearch()"
+              (ngModelChange)="setProgrammeSearch($event)"
+              data-testid="ri-programmes-search"
+            />
+          </label>
           @if (canMandate() && !creating()) {
             <button
               type="button"
@@ -342,7 +355,11 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
         } @else {
           <rk-state
             [panel]="programmesState()"
-            emptyText="No programmes yet — built-in ones install on their own for the House organisation."
+            [emptyText]="
+              progSearch().trim() || progStatus()
+                ? 'No programme matches the filter.'
+                : 'No programmes yet — built-in ones install on their own for the House organisation.'
+            "
             (retry)="loadProgrammes()"
           />
         }
@@ -618,8 +635,13 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
             [questionOptions]="questionOptions()"
             [programmesNote]="programmesNote()"
             [questionsNote]="questionsNote()"
+            [programmesMore]="programmesMore()"
+            [questionsMore]="questionsMore()"
+            (programmeSearch)="searchProgrammes($event)"
             (questionSearch)="searchQuestions($event)"
-            (specChange)="issueSpec.set($event)"
+            (morePrograms)="loadProgrammeOptions(programmeQuery, programmePickPage + 1)"
+            (moreQuestions)="loadQuestionOptions(questionQuery, questionPickPage + 1)"
+            (specChange)="onIssueSpec($event)"
           />
           @if (issueProblems().length) {
             <ul class="small tone-bad" role="alert" data-testid="ri-programmes-issue-problems">
@@ -1146,6 +1168,9 @@ export class RiProgrammesPageComponent implements OnInit {
   // programmes
   readonly programmesState = signal<PanelState<RiPage<ResearchProgramme, ProgrammeTotals>>>(IDLE);
   readonly progStatus = signal('');
+  /** Gaps round 2: `programmes/list?search=` (name or question text, case-insensitive, or #id; `?search=` in the URL). */
+  readonly progSearch = signal('');
+  private progSearchTimer: ReturnType<typeof setTimeout> | null = null;
   readonly progPage = signal(1);
   readonly creating = signal(false);
   readonly newName = signal('');
@@ -1188,11 +1213,26 @@ export class RiProgrammesPageComponent implements OnInit {
   readonly issueInitial = signal<MandateSpec | null>(null);
   readonly issueSpec = signal<MandateSpec | null>(null);
   readonly toolOptions = signal<string[]>([]);
-  /** Issue form pickers: `programmes/list` and `questions/list` (100 rows, the engine's page cap). */
+  /**
+   * Issue form pickers (gaps round 2): `programmes/list?search=` and `questions/list?search=&programmeId=` — the engine
+   * searches (text or #id) and pages ({@link RI_MAX_PAGE_SIZE} rows a page; "Show more" appends the next page). The
+   * question list is the chosen programme's own questions.
+   */
   readonly programmeOptions = signal<RiPickOption[]>([]);
   readonly questionOptions = signal<RiPickOption[]>([]);
   readonly programmesNote = signal<string | null>(null);
   readonly questionsNote = signal<string | null>(null);
+  readonly programmesMore = signal(false);
+  readonly questionsMore = signal(false);
+  /** The programme each listed question belongs to (from its summary's `programmeId`; absent = not sent). */
+  private readonly questionProgrammes = signal<ReadonlyMap<number, number | null>>(new Map());
+  programmeQuery = '';
+  questionQuery = '';
+  programmePickPage = 1;
+  questionPickPage = 1;
+  /** The programme the question list was read for (undefined = not read yet). */
+  private questionsFor: number | null | undefined = undefined;
+  private programmeSearchTimer: ReturnType<typeof setTimeout> | null = null;
   private questionTimer: ReturnType<typeof setTimeout> | null = null;
   readonly issueProblems = computed(() => {
     const s = this.issueSpec();
@@ -1203,6 +1243,16 @@ export class RiProgrammesPageComponent implements OnInit {
       !p.some((x) => x.includes('Level'))
     )
       p.push(`Level ${s.level} is above the policy's maximum.`);
+    // The engine refuses a question of another programme (gaps round 2); say so before sending when the list told us.
+    const qid = s.questionId ?? null;
+    const pid = s.programmeId ?? null;
+    const owner = qid != null ? this.questionProgrammes().get(qid) : undefined;
+    if (qid != null && pid != null && owner !== undefined && owner !== pid)
+      p.push(
+        owner === null
+          ? `Question #${qid} belongs to no programme, so it cannot be researched under programme #${pid}.`
+          : `Question #${qid} belongs to programme #${owner}, not programme #${pid}.`,
+      );
     return p;
   });
   /** The spec is sendable; ISSUE is typed in the one confirm dialog. */
@@ -1238,7 +1288,9 @@ export class RiProgrammesPageComponent implements OnInit {
       out.push({
         label: 'Active programmes',
         value: t ? countOf(t.byStatus, 'Active') : null,
-        caption: t ? `of ${num(t.total)} ${this.progStatus() ? 'matching the filter' : 'in all'}` : NOT_COUNTED,
+        caption: t
+          ? `of ${num(t.total)} ${this.progStatus() || this.progSearch().trim() ? 'matching the filter' : 'in all'}`
+          : NOT_COUNTED,
         testId: 'ri-programmes-kpi-active-programmes',
       });
     }
@@ -1399,12 +1451,15 @@ export class RiProgrammesPageComponent implements OnInit {
   ngOnInit(): void {
     const q = this.route.snapshot.queryParams;
     this.progStatus.set(readStr(q, 'status'));
+    this.progSearch.set(readStr(q, 'search'));
     this.progPage.set(readInt(q, 'page', 1) ?? 1);
     this.mStatus.set(readStr(q, 'mandateStatus'));
     this.mProgramme.set(readInt(q, 'programmeId'));
     this.mPage.set(readInt(q, 'mandatePage', 1) ?? 1);
     this.destroyRef.onDestroy(() => {
       if (this.programmeTimer) clearTimeout(this.programmeTimer);
+      if (this.programmeSearchTimer) clearTimeout(this.programmeSearchTimer);
+      if (this.progSearchTimer) clearTimeout(this.progSearchTimer);
       if (this.questionTimer) clearTimeout(this.questionTimer);
     });
     this.loadAll();
@@ -1429,6 +1484,7 @@ export class RiProgrammesPageComponent implements OnInit {
     const prog = Number(this.mProgramme());
     writeQuery(this.router, this.route, {
       status: this.progStatus() || null,
+      search: this.progSearch().trim() || null,
       page: this.progPage() > 1 ? this.progPage() : null,
       mandateStatus: this.mStatus() || null,
       programmeId: Number.isInteger(prog) && prog > 0 ? prog : null,
@@ -1534,11 +1590,24 @@ export class RiProgrammesPageComponent implements OnInit {
     this.read(this.autonomyState, this.api.autonomyChanges(100), 'The autonomy history could not be read.', quiet);
   }
 
+  /** The programmes list search: re-read 300 ms after typing stops, from page 1. */
+  setProgrammeSearch(text: string): void {
+    this.progSearch.set(text ?? '');
+    if (this.progSearchTimer) clearTimeout(this.progSearchTimer);
+    this.progSearchTimer = setTimeout(() => {
+      this.progSearchTimer = null;
+      this.progPage.set(1);
+      this.loadProgrammes();
+      this.syncUrl();
+    }, 300);
+  }
+
   loadProgrammes(quiet = false): void {
     this.read(
       this.programmesState,
       this.api.programmes({
         status: this.progStatus() || null,
+        search: this.progSearch().trim() || null,
         currentPage: this.progPage(),
         itemCountPerPage: PAGE,
       }),
@@ -1712,89 +1781,168 @@ export class RiProgrammesPageComponent implements OnInit {
       ...base,
       programmeId: Number.isInteger(prog) && prog > 0 ? prog : (base.programmeId ?? null),
     };
-    this.loadProgrammeOptions();
-    this.loadQuestionOptions('');
+    this.programmeQuery = '';
+    this.questionQuery = '';
+    this.questionsFor = undefined;
+    this.questionProgrammes.set(new Map());
+    this.loadProgrammeOptions('');
+    this.loadQuestionOptions('', 1, spec.programmeId ?? null);
     this.issueInitial.set(spec);
     this.issueSpec.set(spec);
     this.issuing.set(true);
   }
 
-  /** Programme choices: the engine's programmes list (labels are its own names; a non-active one says its state). */
-  private loadProgrammeOptions(): void {
-    this.programmesNote.set('Loading programmes…');
-    this.api.programmes({ currentPage: 1, itemCountPerPage: 100 }).subscribe({
-      next: (r) => {
-        if (!r.status || !r.data) {
-          this.programmeOptions.set([]);
-          this.programmesNote.set(
-            `Programmes could not be read: ${r.message ?? 'the engine did not answer'}. You can issue without one.`,
-          );
-          return;
-        }
-        const rows = r.data.data ?? [];
-        this.programmeOptions.set(
-          rows.map((p) => ({
-            id: p.id,
-            label: `#${p.id} ${p.name}${p.status !== 'Active' ? ` · ${riLabel('programme', p.status)}` : ''}`,
-          })),
-        );
-        const total = r.data.pager?.totalItemCount ?? rows.length;
-        this.programmesNote.set(
-          !rows.length
-            ? 'No programmes yet.'
-            : total > rows.length
-              ? `${num(rows.length)} of ${num(total)} programmes listed (the first page the engine sent).`
-              : null,
-        );
-      },
-      error: (e: unknown) => {
-        this.programmeOptions.set([]);
-        this.programmesNote.set(
-          `Programmes could not be read: ${failureState(e, 'The engine did not answer.').message}`,
-        );
-      },
-    });
+  /** The form's spec; choosing another programme re-reads the question list for it (the engine filters). */
+  onIssueSpec(spec: MandateSpec): void {
+    this.issueSpec.set(spec);
+    const pid = spec.programmeId ?? null;
+    if (this.questionsFor !== undefined && pid !== this.questionsFor) {
+      if (this.questionTimer) clearTimeout(this.questionTimer);
+      this.questionTimer = null;
+      this.loadQuestionOptions(this.questionQuery, 1, pid);
+    }
   }
 
-  /** Question choices: `questions/list?search=` (its summary does not say which programme a question belongs to). */
-  private loadQuestionOptions(search: string): void {
-    this.questionsNote.set('Loading questions…');
-    this.memory
-      .questions({ search: search.trim() || null, currentPage: 1, itemCountPerPage: 100 })
+  /**
+   * Programme choices: `programmes/list?search=` (name, question or #id; the engine searches), a page of
+   * {@link RI_MAX_PAGE_SIZE} at a time — `page` > 1 appends. Labels are the engine's own names; a non-active one says its state.
+   */
+  loadProgrammeOptions(search: string, page = 1): void {
+    const term = search.trim();
+    this.programmeQuery = search;
+    this.programmePickPage = page;
+    if (page === 1) this.programmesNote.set('Loading programmes…');
+    this.programmesMore.set(false);
+    this.api
+      .programmes({ search: term || null, currentPage: page, itemCountPerPage: RI_MAX_PAGE_SIZE })
       .subscribe({
         next: (r) => {
+          if (this.programmeQuery !== search || this.programmePickPage !== page) return;
           if (!r.status || !r.data) {
-            this.questionOptions.set([]);
+            if (page === 1) this.programmeOptions.set([]);
+            this.programmesNote.set(
+              `Programmes could not be read: ${r.message ?? 'the engine did not answer'}. You can issue without one.`,
+            );
+            return;
+          }
+          const fresh = (r.data.data ?? []).map((p) => ({
+            id: p.id,
+            label: `#${p.id} ${p.name}${p.status !== 'Active' ? ` · ${riLabel('programme', p.status)}` : ''}`,
+          }));
+          const rows = page === 1 ? fresh : appendNew(this.programmeOptions(), fresh);
+          this.programmeOptions.set(rows);
+          const total = r.data.pager?.totalItemCount ?? rows.length;
+          this.programmesMore.set(total > rows.length && fresh.length > 0);
+          this.programmesNote.set(
+            !rows.length
+              ? term
+                ? `No programme matches “${term}”.`
+                : 'No programmes yet.'
+              : total > rows.length
+                ? `${num(rows.length)} of ${num(total)} programmes listed — show more, or search.`
+                : null,
+          );
+        },
+        error: (e: unknown) => {
+          if (this.programmeQuery !== search || this.programmePickPage !== page) return;
+          if (page === 1) this.programmeOptions.set([]);
+          this.programmesNote.set(
+            `Programmes could not be read: ${failureState(e, 'The engine did not answer.').message}`,
+          );
+        },
+      });
+  }
+
+  /**
+   * Question choices: `questions/list?search=&programmeId=` — the chosen programme's own questions (every question
+   * when none is chosen), searched by the engine (title or #id), {@link RI_MAX_PAGE_SIZE} a page; `page` > 1 appends.
+   */
+  loadQuestionOptions(
+    search: string,
+    page = 1,
+    programmeId: number | null = this.issueSpec()?.programmeId ?? null,
+  ): void {
+    const term = search.trim();
+    this.questionQuery = search;
+    this.questionPickPage = page;
+    this.questionsFor = programmeId;
+    if (page === 1) this.questionsNote.set('Loading questions…');
+    this.questionsMore.set(false);
+    this.memory
+      .questions({
+        search: term || null,
+        programmeId,
+        currentPage: page,
+        itemCountPerPage: RI_MAX_PAGE_SIZE,
+      })
+      .subscribe({
+        next: (r) => {
+          if (
+            this.questionQuery !== search ||
+            this.questionPickPage !== page ||
+            this.questionsFor !== programmeId
+          )
+            return;
+          if (!r.status || !r.data) {
+            if (page === 1) this.questionOptions.set([]);
             this.questionsNote.set(
               `Questions could not be read: ${r.message ?? 'the engine did not answer'}.`,
             );
             return;
           }
-          const rows = r.data.data ?? [];
-          this.questionOptions.set(
-            rows.map((q) => ({
-              id: q.id,
-              label: `#${q.id} ${q.title} · ${riLabel('question', q.status)}${q.sealedForEvaluation ? ' · sealed for evaluation' : ''}`,
-            })),
-          );
+          const data = r.data.data ?? [];
+          // Kept across reads while the form is open: a chosen question stays known after the list is re-scoped.
+          const owners = new Map<number, number | null>(this.questionProgrammes());
+          for (const q of data) if (q.programmeId !== undefined) owners.set(q.id, q.programmeId ?? null);
+          this.questionProgrammes.set(owners);
+          const fresh = data.map((q) => ({
+            id: q.id,
+            label:
+              `#${q.id} ${q.title} · ${riLabel('question', q.status)}` +
+              (programmeId == null && q.programmeId ? ` · programme #${q.programmeId}` : '') +
+              (q.sealedForEvaluation ? ' · sealed for evaluation' : ''),
+          }));
+          const rows = page === 1 ? fresh : appendNew(this.questionOptions(), fresh);
+          this.questionOptions.set(rows);
           const total = r.data.pager?.totalItemCount ?? rows.length;
+          this.questionsMore.set(total > rows.length && fresh.length > 0);
+          const scope = programmeId != null ? ` of programme #${programmeId}` : '';
           this.questionsNote.set(
             !rows.length
-              ? search.trim()
-                ? `No question matches “${search.trim()}”.`
-                : 'No questions yet.'
+              ? term
+                ? `No question${scope} matches “${term}”.`
+                : programmeId != null
+                  ? `Programme #${programmeId} has no questions you can see yet.`
+                  : 'No questions yet.'
               : total > rows.length
-                ? `${num(rows.length)} of ${num(total)} questions listed — narrow them with the search.`
-                : null,
+                ? `${num(rows.length)} of ${num(total)} questions${scope} listed — show more, or narrow them with the search.`
+                : programmeId != null
+                  ? `The questions of programme #${programmeId}.`
+                  : null,
           );
         },
         error: (e: unknown) => {
-          this.questionOptions.set([]);
+          if (
+            this.questionQuery !== search ||
+            this.questionPickPage !== page ||
+            this.questionsFor !== programmeId
+          )
+            return;
+          if (page === 1) this.questionOptions.set([]);
           this.questionsNote.set(
             `Questions could not be read: ${failureState(e, 'The engine did not answer.').message}`,
           );
         },
       });
+  }
+
+  /** The programme search re-reads after typing stops (no request per keystroke). */
+  searchProgrammes(text: string): void {
+    if (this.programmeSearchTimer) clearTimeout(this.programmeSearchTimer);
+    this.programmeSearchTimer = setTimeout(() => {
+      this.programmeSearchTimer = null;
+      this.loadProgrammeOptions(text);
+    }, 400);
   }
 
   /** The question search re-reads after typing stops (no request per keystroke). */
@@ -1900,4 +2048,10 @@ export class RiProgrammesPageComponent implements OnInit {
   summary(m: ResearchMandate): { text: string; tone: string } {
     return budgetSummary(m);
   }
+}
+
+/** The next page's options after the ones listed (a row the engine sends twice — new rows shift pages — is kept once). */
+function appendNew(listed: readonly RiPickOption[], next: readonly RiPickOption[]): RiPickOption[] {
+  const seen = new Set(listed.map((o) => o.id));
+  return [...listed, ...next.filter((o) => !seen.has(o.id))];
 }

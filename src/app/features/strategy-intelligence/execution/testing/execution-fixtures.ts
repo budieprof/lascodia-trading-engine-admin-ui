@@ -335,6 +335,13 @@ export function eiDivergence(p: Partial<ExecutionDivergence> = {}): ExecutionDiv
     knownAtUtc: T0,
     thresholds: EI_BARS,
     chainOrderIds: [9001, 9003],
+    // Gaps round 2: both chains share one account, one signal and one regime classification (the SX-2 record key).
+    tradingAccountId: 7,
+    tradingAccountIds: [7],
+    tradeSignalId: 3101,
+    tradeSignalIds: [3101],
+    classificationKey: 'EURUSD|H1|7781',
+    classificationKeys: ['EURUSD|H1|7781'],
     ...p,
   };
 }

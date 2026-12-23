@@ -9,6 +9,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -16,12 +18,16 @@ import { Subscription } from 'rxjs';
 import { RkFactGridComponent, utcStamp, type RkFact } from '@shared/components/research-kit';
 
 import { ResearchStudioApiService } from '../../research-studio-api.service';
-import { fmt, pct, signed } from '../../research-studio.logic';
 import type { ResearchStudyRun } from '../../research-studio.types';
+import type { RunComparison } from '../../types/run-compare.types';
 import {
   isComparableRun,
-  runPairCaution,
-  runPairDeltas,
+  runCompareData,
+  runCompareLevel,
+  runCompareMethod,
+  runCompareMetric,
+  runCompareRefusal,
+  runCompareRows,
   runPairRows,
 } from '../../model/editor-followups';
 import {
@@ -32,20 +38,24 @@ import {
   type PanelState,
 } from '../../model/panel-state';
 import { PanelStateComponent } from '../panel-state/panel-state.component';
+import type { ResponseData } from '@core/api/api.types';
 
 type Side = 'a' | 'b';
 
 /**
- * Two finished runs side by side (study-editor follow-up 2026-12-23). Pick run A and run B from this study's ended runs
- * (Completed, or Cancelled with its finished trials); each is read with `GET runs/{id}` — the same record Runs & results
- * opens — and shown as facts per side, a Metric | A | B | B − A table and the candidates paired by key with a link to
- * their paired comparison on common rows. The pair is the page's to keep in the URL (`?runA=&runB=`). Read only.
+ * Two finished runs compared (study-editor follow-up 2026-12-23; gaps round 2). Pick run A and run B from this study's
+ * ended runs; each is read with `GET runs/{id}` for context (facts per side, what each read and how it ran). The
+ * comparison itself is the ENGINE's — `GET studies/{id}/runs/compare?a=&b=`: candidates aligned by trial key, the
+ * per-row loss on the rows both runs scored, B − A with the seeded moving-block bootstrap, Holm across the candidates
+ * and Bonferroni intervals, shown with its units. When the runs read different data the engine refuses, and the
+ * refusal is said in words with each differing input. The pair is the page's to keep in the URL (`?runA=&runB=`).
+ * Read only.
  */
 @Component({
   selector: 'app-rs-run-pair',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, RkFactGridComponent, PanelStateComponent],
+  imports: [FormsModule, NgTemplateOutlet, RouterLink, RkFactGridComponent, PanelStateComponent],
   template: `
     <div class="pick" role="group" aria-label="Choose two finished runs">
       <label class="field">
@@ -136,10 +146,8 @@ type Side = 'a' | 'b';
         }
       </div>
 
-      @if (caution(); as c) {
-        <p class="note" role="note" data-testid="rs-rp-caution">▲ {{ c }}</p>
-      }
-
+      <!-- Gaps round 2: what each run read and how it ran (context). No pooled per-run figure is differenced here. -->
+      <h4 class="mt">What each run read and how it ran</h4>
       <div class="wrap" tabindex="0" role="region" aria-label="Run A and run B table">
         <table class="tbl" data-testid="rs-rp-table">
           <caption class="sr-only">
@@ -148,7 +156,7 @@ type Side = 'a' | 'b';
             }}
             against run #{{
               p.b.id
-            }}, B minus A
+            }}: what each read and how it ran, B minus A
           </caption>
           <thead>
             <tr>
@@ -169,89 +177,187 @@ type Side = 'a' | 'b';
                 </th>
                 <td class="num">{{ row.a }}</td>
                 <td class="num">{{ row.b }}</td>
-                <td
-                  class="num"
-                  [class.better]="row.tone === 'ok'"
-                  [class.worse]="row.tone === 'bad'"
-                >
-                  {{ row.diff }}
-                </td>
+                <td class="num">{{ row.diff }}</td>
               </tr>
             }
           </tbody>
         </table>
       </div>
+    }
 
-      <h4 class="mt">Candidates, paired by key</h4>
-      <div class="wrap" tabindex="0" role="region" aria-label="Candidates of run A and run B table">
-        <table class="tbl" data-testid="rs-rp-candidates">
+    <!-- Gaps round 2: the ENGINE's comparison (GET studies/{id}/runs/compare): candidates aligned by trial key, the per-row
+         loss on the rows BOTH runs scored, differenced B − A with the seeded block bootstrap, Holm-adjusted. Refused,
+         with the differing inputs named, when the runs read different data. -->
+    @if (aId() && bId() && aId() !== bId()) {
+      <section class="mt" aria-labelledby="rs-rp-cmp-title" data-testid="rs-rp-compare">
+        <h4 id="rs-rp-cmp-title">Paired comparison on the rows both runs scored</h4>
+        @if (refusal(); as f) {
+          <div class="note" role="alert" data-testid="rs-rp-refused">
+            <strong>{{ f.headline }}</strong>
+            @if (f.reasons.length) {
+              <ul class="list">
+                @for (r of f.reasons; track $index) {
+                  <li>{{ r }}</li>
+                }
+              </ul>
+            }
+            <p class="small">
+              @if (f.differentData) {
+                A paired difference is only meaningful on the same rows of the same data, so the
+                engine gives none. Each run's own results stay in Runs &amp; results.
+              }
+              <span class="muted">Engine: {{ f.engine }}</span>
+            </p>
+            <button
+              type="button"
+              class="btn btn-sm"
+              (click)="loadCompare()"
+              data-testid="rs-rp-compare-retry"
+            >
+              Ask again
+            </button>
+          </div>
+          @if (refusedData().length) {
+            <ng-container *ngTemplateOutlet="dataTable; context: { $implicit: refusedData() }" />
+          }
+        } @else {
+          <app-rs-panel-state
+            data-testid="rs-rp-compare-state"
+            [state]="cmpState()"
+            loadingText="The engine is comparing the two runs on their common rows…"
+            (retry)="loadCompare()"
+          />
+        }
+        @if (cmp(); as c) {
+          <p class="small muted" data-testid="rs-rp-method">{{ method() }}</p>
+          <ng-container *ngTemplateOutlet="dataTable; context: { $implicit: cmpData() }" />
+          <div
+            class="wrap mt"
+            tabindex="0"
+            role="region"
+            aria-label="Candidates of run A and run B table"
+          >
+            <table class="tbl" data-testid="rs-rp-candidates">
+              <caption class="sr-only">
+                Candidates of both runs aligned by key, compared on their common rows, B minus A
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Candidate</th>
+                  <th scope="col" class="num">Common rows (rows)</th>
+                  <th scope="col" class="num">Only in A / only in B (rows)</th>
+                  <th scope="col" class="num">{{ metric().label }} A ({{ metric().unit }})</th>
+                  <th scope="col" class="num">{{ metric().label }} B ({{ metric().unit }})</th>
+                  <th scope="col" class="num">B − A (lower is better)</th>
+                  <th scope="col" class="num">Interval of B − A ({{ level() }})</th>
+                  <th scope="col" class="num">p</th>
+                  <th scope="col" class="num">Holm p</th>
+                  <th scope="col">Verdict</th>
+                  <th scope="col"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (d of cmpRows(); track d.key) {
+                  <tr [attr.data-testid]="'rs-rp-cmp-' + d.key">
+                    <th scope="row">
+                      <code>{{ d.key }}</code>
+                    </th>
+                    <td class="num">{{ d.commonRows.toLocaleString('en-GB') }}</td>
+                    <td class="num">
+                      {{ d.rowsOnlyInA.toLocaleString('en-GB') }} /
+                      {{ d.rowsOnlyInB.toLocaleString('en-GB') }}
+                    </td>
+                    <td class="num">{{ d.a }}</td>
+                    <td class="num">{{ d.b }}</td>
+                    <td
+                      class="num"
+                      [class.better]="d.tone === 'ok'"
+                      [class.worse]="d.tone === 'bad'"
+                    >
+                      {{ d.diff }}
+                    </td>
+                    <td class="num">{{ d.interval }}</td>
+                    <td class="num">{{ d.p }}</td>
+                    <td class="num">{{ d.holm }}</td>
+                    <td>
+                      {{ d.verdict }}
+                      @if (d.note) {
+                        <span class="muted small"> — {{ d.note }}</span>
+                      }
+                    </td>
+                    <td>
+                      @if (trialPair(d.key); as tp) {
+                        <button
+                          type="button"
+                          class="link"
+                          [attr.data-testid]="'rs-rp-paired-' + d.key"
+                          (click)="compareTrials.emit(tp)"
+                        >
+                          Paired compare
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="11" class="muted">The two runs have no candidate in common.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (c.onlyInA.length || c.onlyInB.length) {
+            <p class="small" data-testid="rs-rp-only">
+              Not compared (in one run only):
+              @if (c.onlyInA.length) {
+                A only — {{ c.onlyInA.join(', ') }}.
+              }
+              @if (c.onlyInB.length) {
+                B only — {{ c.onlyInB.join(', ') }}.
+              }
+            </p>
+          }
+          <p class="muted small">
+            The engine's figures: B − A of the mean per-row loss on the rows both runs scored
+            (negative = B better), its bootstrap interval and p-values; a verdict only where Holm
+            keeps it. “Paired compare” opens two candidates' comparison on the decisions both made.
+            Read {{ cmpReadAt() }}.
+          </p>
+        }
+      </section>
+    }
+
+    <ng-template #dataTable let-rows>
+      <div class="wrap mt" tabindex="0" role="region" aria-label="Data both runs read table">
+        <table class="tbl" data-testid="rs-rp-data">
           <caption class="sr-only">
-            Candidates of both runs paired by key, B minus A
+            Each shared data input and whether the two runs read the same bytes
           </caption>
           <thead>
             <tr>
-              <th scope="col">Candidate</th>
-              <th scope="col" class="num">Brier, 0–1 (A → B)</th>
-              <th scope="col" class="num">Δ Brier (lower is better)</th>
-              <th scope="col" class="num">Skill, % vs baseline (A → B)</th>
-              <th scope="col" class="num">Δ skill (pp)</th>
-              <th scope="col" class="num">Δ AUC</th>
-              <th scope="col"><span class="sr-only">Actions</span></th>
+              <th scope="col">Shared input</th>
+              <th scope="col">Run A read (hash)</th>
+              <th scope="col">Run B read (hash)</th>
+              <th scope="col">Same data</th>
             </tr>
           </thead>
           <tbody>
-            @for (d of deltas(); track d.key) {
+            @for (d of rows; track d.what) {
               <tr>
-                <th scope="row">
-                  <code>{{ d.key }}</code>
-                  @if (d.reused) {
-                    <span class="tag">same fit</span>
-                  }
-                </th>
-                <td class="num">
-                  {{ d.baseline ? fmt(d.baseline.pooledBrier, 5) : 'not in A' }} →
-                  {{ d.current ? fmt(d.current.pooledBrier, 5) : 'not in B' }}
-                </td>
-                <td class="num" [class]="'num ' + tone(d.brierDelta, true)">
-                  {{ signed(d.brierDelta, 5) }}
-                </td>
-                <td class="num">
-                  {{ d.baseline ? pct(d.baseline.pooledBrierSkill, 2) : '—' }} →
-                  {{ d.current ? pct(d.current.pooledBrierSkill, 2) : '—' }}
-                </td>
-                <td class="num" [class]="'num ' + tone(d.skillDelta, false)">
-                  {{ ppText(d.skillDelta) }}
-                </td>
-                <td class="num">{{ signed(d.aucDelta, 3) }}</td>
-                <td>
-                  @if (d.baseline && d.current) {
-                    <button
-                      type="button"
-                      class="link"
-                      [attr.data-testid]="'rs-rp-paired-' + d.key"
-                      (click)="
-                        compareTrials.emit({ controlId: d.baseline.id, candidateId: d.current.id })
-                      "
-                    >
-                      Paired compare
-                    </button>
-                  }
-                </td>
+                <th scope="row">{{ d.what }}</th>
+                <td class="mono" [attr.title]="d.hashA">{{ d.a }}</td>
+                <td class="mono" [attr.title]="d.hashB">{{ d.b }}</td>
+                <td [class.worse]="!d.same">{{ d.same ? 'same' : 'differs' }}</td>
               </tr>
             } @empty {
               <tr>
-                <td colspan="7" class="muted">Neither run has a candidate.</td>
+                <td colspan="4" class="muted">No shared data input is recorded for both runs.</td>
               </tr>
             }
           </tbody>
         </table>
       </div>
-      <p class="muted small">
-        B − A; for Brier, negative is better. These are each run's own pooled figures: they are not
-        computed on common rows. “Paired compare” scores two candidates on the decisions both made.
-        Read {{ readAt() }}.
-      </p>
-    }
+    </ng-template>
   `,
   styles: [
     `
@@ -406,6 +512,14 @@ type Side = 'a' | 'b';
         font-size: 12px;
         font-weight: 400;
       }
+      .list {
+        margin: 4px 0;
+        padding-left: 18px;
+      }
+      .mono {
+        font-family: var(--font-mono, ui-monospace, monospace);
+        word-break: break-all;
+      }
       .muted {
         color: var(--text-secondary);
       }
@@ -434,9 +548,6 @@ export class RunPairComponent {
   /** Open the paired comparison of two candidates (the Compare tab's trial comparison). */
   readonly compareTrials = output<{ controlId: number; candidateId: number }>();
 
-  readonly fmt = fmt;
-  readonly pct = pct;
-  readonly signed = signed;
   readonly sides: readonly Side[] = ['a', 'b'];
 
   readonly aId = signal<number | null>(null);
@@ -460,13 +571,33 @@ export class RunPairComponent {
     const p = this.pair();
     return p ? runPairRows(p.a, p.b) : [];
   });
-  readonly deltas = computed(() => {
-    const p = this.pair();
-    return p ? runPairDeltas(p.a, p.b) : [];
+
+  /** The engine's comparison of the pair (null until it answers, and on a refusal). */
+  readonly cmpState = signal<PanelState<RunComparison>>(IDLE);
+  /** A refusal of the engine (different data, a run not completed, a final evaluation, …), said in words. */
+  readonly refusal = signal<ReturnType<typeof runCompareRefusal> | null>(null);
+  private readonly refusedDataRaw = signal<RunComparison['data']>([]);
+  readonly refusedData = computed(() => runCompareData(this.refusedDataRaw()));
+  private readonly cmpReadAtIso = signal<string | null>(null);
+  readonly cmpReadAt = computed(() =>
+    this.cmpReadAtIso() ? utcStamp(this.cmpReadAtIso()!) : 'not yet',
+  );
+  private cmpSub: Subscription | null = null;
+
+  readonly cmp = computed(() => this.cmpState().data);
+  readonly cmpRows = computed(() => {
+    const c = this.cmp();
+    return c ? runCompareRows(c) : [];
   });
-  readonly caution = computed(() => {
-    const p = this.pair();
-    return p ? runPairCaution(p.a, p.b) : null;
+  readonly cmpData = computed(() => runCompareData(this.cmp()?.data ?? []));
+  readonly metric = computed(() => runCompareMetric(this.cmp()?.metric ?? ''));
+  readonly level = computed(() => {
+    const c = this.cmp();
+    return c ? runCompareLevel(c) : '';
+  });
+  readonly method = computed(() => {
+    const c = this.cmp();
+    return c ? runCompareMethod(c) : '';
   });
 
   constructor() {
@@ -484,6 +615,7 @@ export class RunPairComponent {
         this.bId.set(b);
         this.load('a');
         this.load('b');
+        this.loadCompare();
         if (a || b) this.pairChanged.emit({ a, b });
       });
     });
@@ -497,6 +629,7 @@ export class RunPairComponent {
   choose(side: Side, id: number | null): void {
     (side === 'a' ? this.aId : this.bId).set(id);
     this.load(side);
+    this.loadCompare();
     this.pairChanged.emit({ a: this.aId(), b: this.bId() });
   }
 
@@ -507,6 +640,8 @@ export class RunPairComponent {
     this.aState.set(this.bState());
     this.bId.set(a);
     this.bState.set(sa);
+    // B − A flips: the engine compares the swapped pair (its bootstrap is seeded, so the figures mirror).
+    this.loadCompare();
     this.pairChanged.emit({ a: this.aId(), b: this.bId() });
   }
 
@@ -534,6 +669,61 @@ export class RunPairComponent {
     });
   }
 
+  /**
+   * Asks the engine to compare the pair on their common rows. A `status:false` answer is a refusal (its words, and on
+   * different data each differing input); a transport failure is the panel's error state with Retry.
+   */
+  loadCompare(): void {
+    this.cmpSub?.unsubscribe();
+    this.refusal.set(null);
+    this.refusedDataRaw.set([]);
+    const a = this.aId();
+    const b = this.bId();
+    if (!a || !b || a === b) {
+      this.cmpState.set(IDLE);
+      return;
+    }
+    this.cmpState.set(LOADING);
+    this.cmpSub = this.api.compareRuns(this.studyId(), a, b).subscribe({
+      next: (r) => {
+        this.cmpReadAtIso.set(new Date().toISOString());
+        if (r && r.status === false && r.responseCode === '-11') {
+          this.refuse(r.message, r.data ?? null);
+          return;
+        }
+        this.cmpState.set(
+          envelopeState(r, 'The engine could not compare the two runs.', () => false),
+        );
+      },
+      error: (e: unknown) => {
+        // A refusal sent with an HTTP error status still carries the envelope (and its data).
+        const body =
+          e instanceof HttpErrorResponse
+            ? (e.error as Partial<ResponseData<RunComparison>> | null)
+            : null;
+        if (body && body.status === false && body.responseCode === '-11') {
+          this.refuse(body.message ?? null, body.data ?? null);
+          return;
+        }
+        this.cmpState.set(failureState(e, 'The engine could not compare the two runs.'));
+      },
+    });
+  }
+
+  private refuse(message: string | null | undefined, data: RunComparison | null): void {
+    this.cmpState.set(IDLE);
+    this.refusal.set(runCompareRefusal(message, data));
+    this.refusedDataRaw.set(data && Array.isArray(data.data) ? data.data : []);
+  }
+
+  /** The two runs' trials of one candidate key (from the per-run reads), for the trial comparison; null when either is missing. */
+  trialPair(key: string): { controlId: number; candidateId: number } | null {
+    const p = this.pair();
+    const ta = p?.a.trials.find((t) => t.key === key);
+    const tb = p?.b.trials.find((t) => t.key === key);
+    return ta && tb ? { controlId: ta.id, candidateId: tb.id } : null;
+  }
+
   facts(r: ResearchStudyRun): RkFact[] {
     const ds = r.summary?.dataset;
     return [
@@ -555,16 +745,5 @@ export class RunPairComponent {
         empty: 'not recorded',
       },
     ];
-  }
-
-  ppText(d: number | null): string {
-    if (d === null) return '—';
-    const v = d * 100;
-    return `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(2)} pp`;
-  }
-
-  tone(d: number | null, lowerIsBetter: boolean): string {
-    if (d == null || d === 0) return '';
-    return (lowerIsBetter ? d < 0 : d > 0) ? 'better' : 'worse';
   }
 }

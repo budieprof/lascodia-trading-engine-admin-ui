@@ -36,6 +36,7 @@ import {
   type ActionCopy,
 } from './selfheal.logic';
 import { SELFHEAL_PANEL_STYLES } from './selfheal-styles';
+import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../ea-write-access';
 
 type TerminalAnswer = { ok: true; dto: EATerminalDto } | { ok: false; message: string };
 
@@ -51,7 +52,7 @@ const DISK_LOW_BYTES = 2 * 1024 ** 3;
   selector: 'app-ea-terminal-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, EaActionDialogComponent, EaPruneFilesDialogComponent],
+  imports: [FormsModule, EaActionDialogComponent, EaPruneFilesDialogComponent, EaReadOnlyNoteComponent],
   template: `
     <section class="panel" aria-label="Terminal">
       <header class="panel-head">
@@ -192,6 +193,10 @@ const DISK_LOW_BYTES = 2 * 1024 ** 3;
               </dd>
             </dl>
 
+            @if (!canOperate()) {
+              <!-- Gaps round 2: start / stop / restart / auto-heal / recovery / clean-up / deploy are writes. -->
+              <app-ea-read-only-note what="the terminal" testId="terminal-card" />
+            } @else {
             @if (blocker()) {
               <p class="blocker small">{{ blocker() }}</p>
             }
@@ -266,6 +271,7 @@ const DISK_LOW_BYTES = 2 * 1024 ** 3;
                 </button>
               }
             </div>
+            }
           }
         }
       } @else {
@@ -354,6 +360,8 @@ export class EaTerminalCardComponent {
   private readonly admin = inject(EAAdminService);
   private readonly ops = inject(EaOpsService);
   private readonly auth = inject(AuthService);
+  /** Gaps round 2: every terminal action needs `access.operator` (the release picker also `platform.ea.releases.manage`). */
+  protected readonly canOperate = injectEaCanOperate();
   private readonly security = inject(SecurityApiService);
 
   private readonly now = signal(Date.now());
@@ -452,6 +460,7 @@ export class EaTerminalCardComponent {
   }
 
   protected ask(action: OpsAction): void {
+    if (!this.canOperate()) return;
     if (action === 'deploy') {
       this.releaseId = null;
       this.restartAfter = true;
@@ -462,7 +471,7 @@ export class EaTerminalCardComponent {
 
   protected confirm(reason: string): void {
     const action = this.pending();
-    if (!action) return;
+    if (!action || !this.canOperate()) return;
     const t = this.dto();
     const chosen = this.releases().find((r) => r.id === this.releaseId);
     const version = chosen?.version ?? t?.latestRelease?.version;
@@ -482,7 +491,12 @@ export class EaTerminalCardComponent {
   }
 
   private loadReleases(): void {
-    if (this.releasesLoaded || !this.auth.hasPermission(Permission.PlatformEaReleasesManage)) return;
+    if (
+      this.releasesLoaded ||
+      !this.canOperate() ||
+      !this.auth.hasPermission(Permission.PlatformEaReleasesManage)
+    )
+      return;
     this.releasesLoaded = true;
     this.security
       .eaReleases()

@@ -16,6 +16,7 @@ import { EAAdminService } from '@core/services/ea-admin.service';
 import { NotificationService } from '@core/notifications/notification.service';
 import type { EaConfigProfile } from '@core/api/api.types';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
+import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../../ea-write-access';
 
 /**
  * Named, reusable EA config profiles.
@@ -37,7 +38,7 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
   selector: 'app-ea-config-profile-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, ConfirmDialogComponent],
+  imports: [DatePipe, FormsModule, ConfirmDialogComponent, EaReadOnlyNoteComponent],
   template: `
     <section class="panel" aria-label="EA config profiles">
       <header class="panel-head">
@@ -61,6 +62,9 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
         Named, reusable snapshots of instance configuration. Identity fields — symbols and instance
         id — are never carried by a profile.
       </p>
+      @if (!canOperate()) {
+        <app-ea-read-only-note what="the profiles" testId="config-profiles" />
+      }
 
       @if (loading()) {
         <div class="skeleton-block" aria-hidden="true">
@@ -70,13 +74,15 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
       } @else if (profiles().length === 0) {
         <div class="empty">
           <span class="empty-title">No profiles yet</span>
-          <span class="empty-hint">
-            Capture this instance's effective configuration below to create the first one.
-          </span>
+          @if (canOperate()) {
+            <span class="empty-hint">
+              Capture this instance's effective configuration below to create the first one.
+            </span>
+          }
         </div>
       } @else {
         <div class="group">
-          <h4 class="group-title">Apply</h4>
+          <h4 class="group-title">{{ canOperate() ? 'Apply' : 'Profiles' }}</h4>
 
           <label class="field">
             <span class="field-label">Profile</span>
@@ -132,6 +138,7 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
               </details>
             </article>
 
+            @if (canOperate()) {
             <p class="note note-warn">
               <span class="note-icon" aria-hidden="true">!</span>
               <span>
@@ -158,10 +165,12 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
                 Delete profile
               </button>
             </div>
+            }
           }
         </div>
       }
 
+      @if (canOperate()) {
       <div class="group group-capture">
         <h4 class="group-title">Capture</h4>
         <form class="capture" (ngSubmit)="capture()">
@@ -204,6 +213,7 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
           </button>
         </form>
       </div>
+      }
 
       <!-- Both actions asked nothing: Apply is a live risk-limit change on the account. -->
       <app-confirm-dialog
@@ -646,6 +656,8 @@ import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confir
 export class EaConfigProfilePanelComponent {
   private readonly svc = inject(EAAdminService);
   private readonly notify = inject(NotificationService);
+  /** Gaps round 2: listing profiles is `ea.read`; apply / delete / capture need `access.operator`. */
+  protected readonly canOperate = injectEaCanOperate();
 
   /** Target instance for apply/capture. */
   readonly instanceId = input<string | null>(null);
@@ -671,6 +683,7 @@ export class EaConfigProfilePanelComponent {
   runConfirmed(): void {
     const action = this.confirming();
     this.confirming.set(null);
+    if (!this.canOperate()) return;
     if (action === 'apply') this.apply();
     else if (action === 'delete') this.remove();
   }
@@ -728,6 +741,7 @@ export class EaConfigProfilePanelComponent {
   }
 
   capture(): void {
+    if (!this.canOperate()) return;
     const target = this.instanceId();
     if (!target || !this.captureName.trim()) return;
     this.busy.set(true);

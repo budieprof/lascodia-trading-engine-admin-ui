@@ -637,6 +637,23 @@ type Drawer = 'ask' | 'record' | null;
                 data-testid="ri-findings-qsearch"
               />
             </label>
+            <label>
+              Programme id
+              <input
+                class="input"
+                inputmode="numeric"
+                placeholder="any"
+                [ngModel]="questionProgramme()"
+                (ngModelChange)="questionProgramme.set($event); debounceQuestions()"
+                name="qprogramme"
+                data-testid="ri-findings-qprogramme"
+              />
+            </label>
+            @if (questionProgrammeProblem()) {
+              <span class="small tone-bad" role="alert" data-testid="ri-findings-qprogramme-problem">{{
+                questionProgrammeProblem()
+              }}</span>
+            }
           </form>
           @if (questionsState().status === 'loading') {
             <rk-skeleton shape="table" [count]="5" label="Reading the questions…" />
@@ -659,6 +676,7 @@ type Drawer = 'ask' | 'record' | null;
                       <th scope="col">Title</th>
                       <th scope="col">Status</th>
                       <th scope="col">Owner</th>
+                      <th scope="col">Programme</th>
                       <th scope="col" class="num">Priority (−100…100)</th>
                       <th scope="col" class="num">Findings</th>
                       <th scope="col">Identity keys</th>
@@ -683,6 +701,15 @@ type Drawer = 'ask' | 'record' | null;
                         <td class="title">{{ x.title }}</td>
                         <td><rk-chip [state]="riState('question', x.status)" size="sm" /></td>
                         <td>{{ x.decisionOwner }}</td>
+                        <td>
+                          @if (x.programmeId) {
+                            <app-ri-ref kind="programme" [id]="x.programmeId" />
+                          } @else if (x.programmeId === null) {
+                            <span class="muted">none</span>
+                          } @else {
+                            <span class="muted">not sent</span>
+                          }
+                        </td>
                         <td class="num">{{ priority(x.priority) }}</td>
                         <td class="num">{{ num(x.findingCount) }}</td>
                         <td><app-ri-identity-keys [keys]="x.identityKeys" /></td>
@@ -868,6 +895,17 @@ export class RiFindingsPageComponent implements OnInit {
   // Questions
   readonly questionStatus = signal('');
   readonly questionSearch = signal('');
+  /** Gaps round 2: `questions/list?programmeId=` (the engine filters; `?qprogramme=` in the URL). */
+  readonly questionProgramme = signal('');
+  readonly questionProgrammeId = computed(() => {
+    const t = String(this.questionProgramme() ?? '').trim().replace(/^#/, '');
+    return /^[1-9]\d*$/.test(t) ? Number(t) : null;
+  });
+  readonly questionProgrammeProblem = computed(() =>
+    String(this.questionProgramme() ?? '').trim() !== '' && this.questionProgrammeId() === null
+      ? 'The programme id must be a positive whole number.'
+      : null,
+  );
   readonly questionsPage = signal(1);
   readonly questionsState = signal<PanelState<RiPage<ResearchQuestionSummary, QuestionTotals>>>(IDLE);
   readonly questionsLoading = signal(false);
@@ -933,7 +971,10 @@ export class RiFindingsPageComponent implements OnInit {
       {
         label: 'Questions',
         value: q ? q.pager.totalItemCount : null,
-        caption: this.questionStatus() || this.questionSearch() ? 'matching the filters' : 'in total',
+        caption:
+          this.questionStatus() || this.questionSearch() || this.questionProgrammeId()
+            ? 'matching the filters'
+            : 'in total',
       },
       {
         label: 'Open questions',
@@ -963,6 +1004,7 @@ export class RiFindingsPageComponent implements OnInit {
     this.findingsPage.set(readInt(qp, 'page', 1) ?? 1);
     this.questionStatus.set(readStr(qp, 'qstatus'));
     this.questionSearch.set(readStr(qp, 'qsearch'));
+    this.questionProgramme.set(readStr(qp, 'qprogramme'));
     this.questionsPage.set(readInt(qp, 'qpage', 1) ?? 1);
     if (initial) {
       this.query.set(initial);
@@ -1054,6 +1096,7 @@ export class RiFindingsPageComponent implements OnInit {
       page: this.findingsPage() > 1 ? this.findingsPage() : null,
       qstatus: this.questionStatus(),
       qsearch: this.questionSearch().trim(),
+      qprogramme: this.questionProgrammeId(),
       qpage: this.questionsPage() > 1 ? this.questionsPage() : null,
     });
   }
@@ -1127,6 +1170,7 @@ export class RiFindingsPageComponent implements OnInit {
       .questions({
         status: this.questionStatus() || null,
         search: this.questionSearch().trim() || null,
+        programmeId: this.questionProgrammeId(),
         currentPage: this.questionsPage(),
         itemCountPerPage: PAGE,
       })

@@ -156,6 +156,15 @@ test('a routable divergence whose route names hidden research reads hidden, not 
     'hidden from you or does not exist',
   );
   await expect(page.getByTestId('ei-route-question')).toHaveCount(0);
+  // gaps round 2: its chains span two classifications, accounts and signals — the SX-2 link falls back to the window and says so
+  await expect(page.getByTestId('ei-dv-market-records')).toHaveAttribute(
+    'href',
+    /\/market\/records\?strategyId=42&symbol=EURUSD&from=.+&to=.+&asOf=/,
+  );
+  await expect(page.getByTestId('ei-dv-market-records-note')).toContainText(
+    'Approximate — the strategy\'s labels over the analysed window: no single regime classification (its chains span 2 classifications)',
+  );
+  await expect(page.getByTestId('ei-dv-market-comparisons-note')).toContainText('its chains span 2 trading accounts');
 });
 
 test('divergence → its route → the RI question', async ({ page }) => {
@@ -164,10 +173,15 @@ test('divergence → its route → the RI question', async ({ page }) => {
   await page.getByTestId('ei-dv-link-61').click();
   await expect(page.getByTestId('ei-dec-mat-excess')).toContainText('66.7 %');
   await expect(page.getByTestId('ei-dec-mat-excess')).toContainText('plan default');
-  // follow-ups 2026-12-23: the rail links into SX-2 for this strategy, over the analysed window
+  // gaps round 2: the chains share one account, signal and regime classification, so the SX-2 link is exact
   await expect(page.getByTestId('ei-dv-market-records')).toHaveAttribute(
     'href',
-    /\/strategy-intelligence\/market\/records\?strategyId=42&symbol=EURUSD&from=.+&to=.+&asOf=/,
+    /\/strategy-intelligence\/market\/records\?strategyId=42&tradingAccountId=7&tradeSignalId=3101&classificationKey=EURUSD%7CH1%7C7781&asOf=/,
+  );
+  await expect(page.getByTestId('ei-dv-market-records-note')).toHaveCount(0);
+  await expect(page.getByTestId('ei-dv-market-comparisons')).toHaveAttribute(
+    'href',
+    /\/market\/comparisons\?tradingAccountId=7&strategyId=42/,
   );
   await expect(page.getByTestId('ei-dv-market-declines')).toHaveAttribute('href', /\/market\/declines\?strategyId=42/);
   // every piece of evidence links: the order chains, then a chain revision as the analysis read it

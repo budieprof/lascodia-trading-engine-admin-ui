@@ -859,6 +859,8 @@ export interface ResearchQuestionSummary {
   identityKeys: string;
   /** RI-8: sealed for evaluation — sent only to a person holding intel.admin (marked), absent/false otherwise. */
   sealedForEvaluation?: boolean;
+  /** Gaps round 2: the programme the question belongs to (null = none; absent from an older engine). */
+  programmeId?: number | null;
 }
 
 /** `ResearchFindingNumberDto` (record): a number and where it is read from. Suppressed = unverified, never evidence. */
@@ -960,10 +962,14 @@ export interface FindingsQuery {
   itemCountPerPage?: number;
 }
 
-/** `GET questions/list` (`[FromQuery] GetResearchQuestionsQuery`). */
+/**
+ * `GET questions/list` (`[FromQuery] GetResearchQuestionsQuery`). `search` = case-insensitive title text or `#id` / a bare id;
+ * `programmeId` = only that programme's questions (gaps round 2). Pages up to {@link RI_MAX_PAGE_SIZE}.
+ */
 export interface QuestionsQuery {
   status?: string | null;
   search?: string | null;
+  programmeId?: number | null;
   currentPage?: number;
   itemCountPerPage?: number;
 }

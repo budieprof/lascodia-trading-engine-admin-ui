@@ -21,6 +21,7 @@ import { CostModelComponent } from '../cost-model/cost-model.component';
 import { CostScenariosComponent } from '../cost-scenarios/cost-scenarios.component';
 import { RunDatasetComponent } from '../run-dataset/run-dataset.component';
 import { docValue } from '../../model/data-edits';
+import type { DataSourceSort } from '../../model/data-coverage';
 import { StudioDataApiService } from '../../services/studio-data-api.service';
 import type {
   ResearchStudyDetail,
@@ -106,7 +107,12 @@ export const SYMBOL_SUGGESTIONS = 25;
         <app-rs-run-dataset [runs]="runs()" [run]="run()" (openRun)="openRun.emit($event)" />
       </div>
       <div class="sec" id="rs-data-sec-instruments" tabindex="-1">
-        <app-rs-data-sources [studySymbol]="studySymbol()" (loaded)="sourcesLoaded($event)" />
+        <app-rs-data-sources
+          [studySymbol]="studySymbol()"
+          [initialSort]="sourceSort()"
+          (sortChanged)="sourceSortChanged.emit($event)"
+          (loaded)="sourcesLoaded($event)"
+        />
       </div>
     </div>
   `,
@@ -138,6 +144,9 @@ export class DataTabComponent implements OnInit {
   readonly trial = input<ResearchStudyTrial | null>(null);
   readonly caps = input<StudioCapabilities | null>(null);
   readonly featureOutputs = input<readonly string[]>([]);
+  /** Gaps round 2: the data-source grid's sort from the page URL (`?dsSort=&dsDir=&dsTf=`), and each new one asked for. */
+  readonly sourceSort = input<DataSourceSort | null>(null);
+  readonly sourceSortChanged = output<DataSourceSort>();
   readonly edit = output<VisualEdit>();
   readonly draftReplaced = output<string>();
   readonly openRun = output<{ runId: number; trialId?: number | null }>();

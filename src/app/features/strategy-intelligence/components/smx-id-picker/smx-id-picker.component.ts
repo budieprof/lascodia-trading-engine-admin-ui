@@ -31,11 +31,16 @@ import type { PortfolioRunSummary } from '@features/scripting/backtest/portfolio
 
 import { PICKER_KINDS, pickerOptionOf, type PickerKind } from './smx-id-picker.logic';
 
+/** The kinds whose list read searches on the server (the typed text goes to the engine, debounced by the kit). */
+const SERVER_SEARCH: ReadonlySet<PickerKind> = new Set<PickerKind>(['strategy', 'backtest', 'portfolioBacktest']);
+
 /**
  * SMX id picker: a thin wrapper over the kit's `rk-combobox` (kit v4, lifted from this picker) that builds its `source`
- * from the engine's existing list read for each kind — `POST strategy/list` (server search on name / symbol,
- * `strategies.read`), `POST backtest/list` (filtered by `strategyId` when the page knows one, `strategies.read`),
- * `GET portfolio-backtest?limit=50` (`strategies.read`) and `POST trading-account/list` (`accounts.read`). Everything
+ * from the engine's existing list read for each kind — `POST strategy/list` (server search on name / symbol / id,
+ * case-insensitive on every provider, `strategies.read`), `POST backtest/list` (server search on symbol / strategy name /
+ * error / id since gaps round 2, filtered by `strategyId` when the page knows one, `strategies.read`),
+ * `GET portfolio-backtest/list` (paged, server search on name / queued by / cost model / error / id — gaps round 2,
+ * `strategies.read`) and `POST trading-account/list` (`accounts.read`, filtered here). Everything
  * else — the combobox, the typed-id path, lazy reads, the forbidden / error notes with Retry, Escape closing only the
  * list, test ids (`<testId>`, `<testId>-option-<id>`, `<testId>-note`) — is the kit's. The form value stays the id AS
  * TEXT (`''` = none), so the pages' drafts, validation and request bodies are unchanged.
@@ -121,7 +126,8 @@ export class SmxIdPickerComponent implements ControlValueAccessor {
       placeholder: spec.placeholder,
       permission: this.permissionKey(),
       why: spec.why,
-      serverSearch: kind === 'strategy',
+      // The engine searches strategies, backtests and portfolio backtests (gaps round 2); accounts are filtered here.
+      serverSearch: SERVER_SEARCH.has(kind),
       load: (query) => this.read(kind, query),
     };
   });
@@ -199,7 +205,10 @@ export class SmxIdPickerComponent implements ControlValueAccessor {
             {
               currentPage: 1,
               itemCountPerPage: 50,
-              filter: sid !== null ? { strategyId: sid } : {},
+              filter: {
+                ...(sid !== null ? { strategyId: sid } : {}),
+                ...(query ? { search: query } : {}),
+              },
               sortBy: 'Id',
               sortDirection: 'desc',
             },
@@ -210,10 +219,11 @@ export class SmxIdPickerComponent implements ControlValueAccessor {
       }
       case 'portfolioBacktest':
         return answer(
-          this.api.get<ResponseData<PortfolioRunSummary[]>>('/portfolio-backtest?limit=50', {
-            silent: true,
-          }),
-          (d) => (d ?? []) as unknown[],
+          this.api.get<ResponseData<PagedData<PortfolioRunSummary>>>(
+            `/portfolio-backtest/list?${query ? `search=${encodeURIComponent(query)}&` : ''}currentPage=1&itemCountPerPage=50`,
+            { silent: true },
+          ),
+          page,
         );
       case 'account':
         return answer(

@@ -3436,6 +3436,65 @@ test.describe('review fixes (engine contracts)', () => {
     await expect(ds.locator('.empty-title')).toHaveText('No instrument matches “NOSUCH”');
   });
 
+  test('data sources (gaps round 2): the engine sorts by the sortable columns; the sort is kept in the URL', async ({
+    page,
+  }) => {
+    const calls: URL[] = [];
+    const answer = sourcesEngine(calls);
+    await mockStudio(page, {
+      extra: ({ path, url }) => {
+        if (path === '/data-sources') return { json: answer(url) };
+        if (path === '/target-catalog') return { json: ok(CATALOG) };
+        if (path === '/runs/41/dataset')
+          return { json: ok({ runId: 41, snapshots: [], sideInputs: [] }) };
+        if (path === '/runs/41/cost-scenarios') return { json: ok([]) };
+        return undefined;
+      },
+    });
+    await openStudy(page, 'data');
+    const ds = page.getByTestId('rs-data-sources');
+    const table = ds.getByTestId('rs-ds-table');
+    await expect(ds.getByTestId('rs-ds-count')).toContainText('1–25 of 1,234 instrument(s)');
+    // No sort asked: the engine's search ranking (no sort key sent).
+    expect(calls[0].searchParams.get('sortBy')).toBeNull();
+    // Only the engine's keys are sortable columns.
+    await expect(table.locator('.ag-header-cell[col-id="pipSize"]')).not.toHaveClass(
+      /ag-header-cell-sortable/,
+    );
+    await expect(table.locator('.ag-header-cell[col-id="lastUpdate"]')).toHaveClass(
+      /ag-header-cell-sortable/,
+    );
+    await table.locator('.ag-header-cell[col-id="lastUpdate"] .ag-header-cell-label').click();
+    await expect
+      .poll(() => calls.at(-1)!.searchParams.get('sortBy'))
+      .toBe('lastUpdate');
+    expect(calls.at(-1)!.searchParams.get('sortDirection')).toBe('asc');
+    expect(calls.at(-1)!.searchParams.get('sortTimeframe')).toBe('H1');
+    await expect(ds.getByTestId('rs-ds-sorted')).toContainText('last candle on H1, oldest first');
+    await expect(page).toHaveURL(/dsSort=lastUpdate/);
+    await expect(page).toHaveURL(/dsDir=asc/);
+    // Another timeframe: the engine sorts on it, the header and the URL say it.
+    await ds.getByLabel('Span and last candle on').selectOption('D1');
+    await expect.poll(() => calls.at(-1)!.searchParams.get('sortTimeframe')).toBe('D1');
+    await expect(table.locator('.ag-header-cell[col-id="lastUpdate"]')).toContainText(
+      'Last candle on D1',
+    );
+    await expect(page).toHaveURL(/dsTf=D1/);
+    // Reloaded from the URL: the first request is already sorted.
+    const before = calls.length;
+    await page.reload();
+    await expect(ds.getByTestId('rs-ds-count')).toContainText('of 1,234 instrument(s)', {
+      timeout: 20_000,
+    });
+    const first = calls.slice(before)[0];
+    expect(first.searchParams.get('sortBy')).toBe('lastUpdate');
+    expect(first.searchParams.get('sortDirection')).toBe('asc');
+    expect(first.searchParams.get('sortTimeframe')).toBe('D1');
+    // Leaving the Data tab removes the sort from the URL.
+    await page.getByRole('tab', { name: 'Study', exact: true }).click();
+    await expect(page).not.toHaveURL(/dsSort=/);
+  });
+
   test('inputs editor: context-series symbols are suggested by an engine search; economic fields and countries are described', async ({
     page,
   }) => {
@@ -5407,12 +5466,62 @@ test.describe('release review: one write gate and failure ≠ empty', () => {
 });
 
 test.describe('study-editor follow-ups (2026-12-23)', () => {
-  test('Compare: two finished runs side by side, the pair kept in the URL', async ({ page }) => {
+  /** Gaps round 2: the engine's comparison of two runs on their common rows (`GET studies/7/runs/compare`). */
+  const RUN_COMPARISON = (a: number, b: number, over: Record<string, unknown> = {}) => ({
+    studyId: 7,
+    a: { runId: a, revisionNumber: a === 40 ? 1 : 2, kind: 'Development', status: 'Completed', completedAtUtc: null, candidates: 1 },
+    b: { runId: b, revisionNumber: b === 40 ? 1 : 2, kind: 'Development', status: 'Completed', completedAtUtc: null, candidates: 1 },
+    metric: 'brier',
+    sameData: true,
+    data: [
+      { kind: 'candles', key: 'EURUSD H1', hashA: 'a'.repeat(64), hashB: 'a'.repeat(64), same: true },
+    ],
+    onlyInA: [],
+    onlyInB: [],
+    candidates: [
+      {
+        key: 'candidate/trees',
+        featureSet: 'candidate',
+        learnerId: 'trees',
+        metric: 'brier',
+        commonRows: 1800,
+        rowsOnlyInA: 0,
+        rowsOnlyInB: 0,
+        meanA: 0.2412,
+        meanB: 0.2389,
+        meanDifference: a === 40 ? -0.0023 : 0.0023,
+        intervalLow: a === 40 ? -0.0041 : 0.0006,
+        intervalHigh: a === 40 ? -0.0006 : 0.0041,
+        pValue: 0.004,
+        holmAdjustedP: 0.004,
+        significantAfterAdjustment: true,
+        note: null,
+      },
+    ],
+    comparisonFamily: 1,
+    alpha: 0.05,
+    bootstrapResamples: 2000,
+    bootstrapBlock: 24,
+    seed: 1208,
+    method: 'engine words',
+    ...over,
+  });
+
+  test('Compare: two finished runs compared by the engine on their common rows, the pair kept in the URL', async ({
+    page,
+  }) => {
     const OLDER = { ...RUN, id: 40, revisionNumber: 1, researchStudyRevisionId: 901 };
+    const compares: URL[] = [];
     await mockStudio(page, {
-      extra: ({ path, method }) => {
+      extra: ({ path, method, url }) => {
         if (path === '/studies/7/runs' && method === 'GET') return { json: ok([RUN, OLDER]) };
         if (path === '/runs/40') return { json: ok(OLDER) };
+        if (path === '/studies/7/runs/compare') {
+          compares.push(url);
+          const a = Number(url.searchParams.get('a'));
+          const b = Number(url.searchParams.get('b'));
+          return { json: ok(RUN_COMPARISON(a, b)) };
+        }
         return undefined;
       },
     });
@@ -5422,11 +5531,65 @@ test.describe('study-editor follow-ups (2026-12-23)', () => {
     await expect(pair.getByTestId('rs-rp-side-b')).toContainText('run #41');
     await expect(page).toHaveURL(/runA=40/);
     await expect(page).toHaveURL(/runB=41/);
-    await expect(pair.getByTestId('rs-rp-table')).toContainText('Best Brier skill vs baseline');
+    // The context table (what each run read) keeps its id; the pooled skill row is gone — the engine compares.
     await expect(pair.getByTestId('rs-rp-table')).toContainText('R1');
+    await expect(pair.getByTestId('rs-rp-table')).not.toContainText('Best Brier skill vs baseline');
+    const cands = pair.getByRole('region', { name: 'Candidates of run A and run B table' });
+    await expect(cands).toContainText('candidate/trees');
+    await expect(cands).toContainText('−0.00230');
+    await expect(cands).toContainText('−0.00410 to −0.00060');
+    await expect(cands).toContainText('Brier term A (squared probability error, 0–1)');
+    await expect(cands).toContainText('lower loss (better), significant after Holm');
+    await expect(pair.getByTestId('rs-rp-method')).toContainText('seed 1208');
+    await expect(pair.getByTestId('rs-rp-data')).toContainText('same');
+    expect(compares[0].searchParams.get('a')).toBe('40');
+    expect(compares[0].searchParams.get('b')).toBe('41');
     await pair.getByTestId('rs-rp-swap').click();
     await expect(pair.getByTestId('rs-rp-side-a')).toContainText('run #41');
     await expect(page).toHaveURL(/runA=41/);
+    // The swapped pair is the engine's to compare again (B − A flips).
+    await expect.poll(() => compares.at(-1)!.searchParams.get('a')).toBe('41');
+    await expect(cands).toContainText('+0.00230');
+  });
+
+  test('Compare (gaps round 2): runs that read different data are refused, the reason said in words', async ({
+    page,
+  }) => {
+    const OLDER = { ...RUN, id: 40, revisionNumber: 1, researchStudyRevisionId: 901 };
+    await mockStudio(page, {
+      extra: ({ path, method }) => {
+        if (path === '/studies/7/runs' && method === 'GET') return { json: ok([RUN, OLDER]) };
+        if (path === '/runs/40') return { json: ok(OLDER) };
+        if (path === '/studies/7/runs/compare')
+          return {
+            json: {
+              status: false,
+              responseCode: '-11',
+              message:
+                'No paired comparison: they read different data: candles EURUSD H1 (aaaaaaaaaaaa vs bbbbbbbbbbbb).',
+              data: RUN_COMPARISON(40, 41, {
+                sameData: false,
+                candidates: [],
+                data: [
+                  { kind: 'candles', key: 'EURUSD H1', hashA: 'a'.repeat(64), hashB: 'b'.repeat(64), same: false },
+                ],
+              }),
+            },
+          };
+        return undefined;
+      },
+    });
+    await page.goto('/research-studio/7?tab=compare&runA=40&runB=41');
+    const pair = page.getByTestId('rs-run-pair');
+    const refused = pair.getByTestId('rs-rp-refused');
+    await expect(refused).toBeVisible({ timeout: 20_000 });
+    await expect(refused).toHaveAttribute('role', 'alert');
+    await expect(refused).toContainText('No paired comparison: the runs read different data');
+    await expect(refused).toContainText('Run A and run B read different EURUSD H1 candles');
+    await expect(pair.getByTestId('rs-rp-data')).toContainText('differs');
+    await expect(pair.getByTestId('rs-rp-candidates')).toHaveCount(0);
+    // The per-run context stays for reading each run on its own.
+    await expect(pair.getByTestId('rs-rp-side-a')).toContainText('run #40');
   });
 
   test('Notebooks tab: start asks with the quota; stop asks first and posts only on confirm', async ({
@@ -5513,7 +5676,11 @@ test.describe('study-editor follow-ups (2026-12-23)', () => {
               evaluationScope: null,
               costs: null,
               accountAssumptions: 'one position at a time',
-              observedBounds: { momentum: { min: -0.5, max: 0.75, mean: 0.01 } },
+              observedBounds: {
+                momentum: { min: -0.5, max: 0.75, mean: 0.01 },
+                rsi: { min: 5, max: 95, mean: 50 },
+              },
+              observedBoundUnits: { momentum: 'pips', rsi: 'unknown' },
               strategySources: [],
               parity: null,
               protocol: null,
@@ -5530,6 +5697,10 @@ test.describe('study-editor follow-ups (2026-12-23)', () => {
     await list.getByRole('button', { name: 'Digests and bounds of release #88' }).click();
     await expect(page.getByTestId('rs-candidate-digest-model')).toHaveText('b'.repeat(64));
     await expect(page.getByTestId('rs-candidate-bounds')).toContainText('momentum');
+    // Gaps round 2: the engine's observed units — "unknown" said as such, never guessed.
+    const bounds = page.getByTestId('rs-candidate-bounds');
+    await expect(bounds.getByRole('row', { name: /momentum/ })).toContainText('pips');
+    await expect(bounds.getByRole('row', { name: /rsi/ })).toContainText('unknown');
     expect(engine.calls.some((c) => c.method === 'POST')).toBe(false);
   });
 

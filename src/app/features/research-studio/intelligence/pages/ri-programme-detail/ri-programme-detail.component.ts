@@ -75,12 +75,17 @@ import {
 import { riLabel, riState, rkToneOf } from '../../model/ri-states';
 import { RiWatchesEditorComponent } from './ri-watches-editor.component';
 import { RiActivityService } from '../../services/ri-activity.service';
-import { RiAgentsApiService, RiGovernanceApiService } from '../../services/ri-api.service';
+import {
+  RiAgentsApiService,
+  RiGovernanceApiService,
+  RiMemoryApiService,
+} from '../../services/ri-api.service';
 import type {
   ResearchAutonomyChange,
   ResearchInvestigation,
   ResearchMandate,
   ResearchProgramme,
+  ResearchQuestionSummary,
   ResearchTrigger,
 } from '../../types/ri.types';
 
@@ -502,6 +507,73 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
           }
         </rk-section>
 
+        <rk-section
+          title="Questions"
+          [count]="questionsState().data?.pager?.totalItemCount ?? null"
+          countNoun="questions"
+          hint="The research questions of this programme (questions/list?programmeId=), newest first."
+          [flush]="!!questionsState().data?.data?.length"
+          testId="ri-programme-questions-section"
+        >
+          @if (questionsState().status === 'loading') {
+            <rk-skeleton shape="table" [count]="3" label="Loading questions…" />
+          } @else {
+            <rk-state
+              [panel]="questionsState()"
+              emptyText="No questions under this programme yet — the loop frames its own."
+              (retry)="loadQuestions()"
+            />
+          }
+          @if (questionsState().data?.data?.length) {
+            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Questions table">
+              <table class="rk-table" data-testid="ri-programme-questions">
+                <caption class="sr-only">
+                  Questions of this programme
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Question</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Owner</th>
+                    <th scope="col" class="num">Findings</th>
+                    <th scope="col">Created (UTC)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (q of questionsState().data!.data; track q.id) {
+                    <tr [attr.data-testid]="'ri-programme-question-' + q.id">
+                      <th scope="row">
+                        <a [routerLink]="['/research-studio/intelligence/questions', q.id]"
+                          >#{{ q.id }} {{ q.title }}</a
+                        >
+                        @if (q.sealedForEvaluation) {
+                          <div><rk-chip tone="warn" label="Sealed for evaluation" size="sm" /></div>
+                        }
+                      </th>
+                      <td><rk-chip [state]="questionChip(q.status)" size="sm" /></td>
+                      <td>{{ q.decisionOwner }}</td>
+                      <td class="num">{{ q.findingCount }}</td>
+                      <td class="muted">{{ stamp(q.createdAtUtc) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (questionsState().data!.pager.totalItemCount > questionsState().data!.data.length) {
+              <p class="cap" data-testid="ri-programme-questions-cap">
+                {{ questionsState().data!.data.length }} of {{ questionsState().data!.pager.totalItemCount }}
+                questions shown — the latest 25.
+                <a
+                  [routerLink]="['/research-studio/intelligence/findings']"
+                  [queryParams]="{ qprogramme: id() }"
+                  data-testid="ri-programme-questions-all"
+                  >All of them in memory</a
+                >
+              </p>
+            }
+          }
+        </rk-section>
+
         <div class="pair">
           <rk-section
             title="Detected triggers"
@@ -702,6 +774,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
 export class RiProgrammeDetailPageComponent implements OnInit {
   private readonly api = inject(RiGovernanceApiService);
   private readonly agents = inject(RiAgentsApiService);
+  private readonly memory = inject(RiMemoryApiService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly activity = inject(RiActivityService, { optional: true });
@@ -721,6 +794,8 @@ export class RiProgrammeDetailPageComponent implements OnInit {
   readonly mandatesState = signal<PanelState<PagedData<ResearchMandate>>>(IDLE);
   readonly triggersState = signal<PanelState<PagedData<ResearchTrigger>>>(IDLE);
   readonly investigationsState = signal<PanelState<PagedData<ResearchInvestigation>>>(IDLE);
+  /** Gaps round 2: the programme's own questions (`questions/list?programmeId=`, the engine filters). */
+  readonly questionsState = signal<PanelState<PagedData<ResearchQuestionSummary>>>(IDLE);
   readonly autonomyState = signal<PanelState<ResearchAutonomyChange[]>>(IDLE);
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string } | null>(null);
 
@@ -1047,6 +1122,7 @@ export class RiProgrammeDetailPageComponent implements OnInit {
     this.loadMandates();
     this.loadTriggers();
     this.loadInvestigations();
+    this.loadQuestions();
     this.loadAutonomy();
   }
 
@@ -1093,6 +1169,16 @@ export class RiProgrammeDetailPageComponent implements OnInit {
         ),
       error: (e: unknown) =>
         this.investigationsState.set(failureState(e, 'The investigations could not be read.')),
+    });
+  }
+
+  loadQuestions(): void {
+    this.questionsState.set(LOADING);
+    this.memory.questions({ programmeId: this.id(), itemCountPerPage: 25 }).subscribe({
+      next: (r) =>
+        this.questionsState.set(envelopeState(r, 'The questions could not be read.', pagedEmpty)),
+      error: (e: unknown) =>
+        this.questionsState.set(failureState(e, 'The questions could not be read.')),
     });
   }
 
@@ -1230,6 +1316,9 @@ export class RiProgrammeDetailPageComponent implements OnInit {
   }
   stageChip(s: string): RkState {
     return riState('stage', s);
+  }
+  questionChip(s: string): RkState {
+    return riState('question', s);
   }
   outcomeChip(o: string): RkState {
     return riState('investigationOutcome', o);

@@ -20,6 +20,7 @@ import {
   DataSourcesComponent,
 } from '../data-sources/data-sources.component';
 import { storedHistoryText } from '../../model/data-coverage';
+import { DataTableComponent } from '@shared/components/data-table/data-table.component';
 import type { PagedData } from '@core/api/api.types';
 import type { StudyDataSource } from '../../types/data.types';
 import type { ResearchStudyDetail, ResearchStudyRun } from '../../research-studio.types';
@@ -364,6 +365,95 @@ describe('DataTabComponent (W3 data & costs)', () => {
     expect(storedHistoryText(rows[2])).toBe('not reported by this engine');
     expect(page!.pager.totalItemCount).toBe(3);
     expect(el.textContent).not.toContain('on the study');
+  });
+
+  it('gaps round 2: exactly the engine’s sort keys are sortable; the engine is asked to sort and the page is told', async () => {
+    setup();
+    req('/data-sources').flush(ok(SOURCES));
+    catalog();
+    await render();
+    const sortable = sources()
+      .columns()
+      .filter((c) => c.sortable)
+      .map((c) => c.colId);
+    expect(sortable).toEqual(['symbol', 'timeframes', 'coverage', 'lastUpdate']);
+    expect(sources().columns().find((c) => c.colId === 'lastUpdate')!.headerName).toBe(
+      'Last candle on H1 (UTC)',
+    );
+    const told: unknown[] = [];
+    fixture.componentInstance.sourceSortChanged.subscribe((s) => told.push(s));
+
+    // The grid's header sort (what a click on "Last candle" sets), read through the grid's own request.
+    const table = fixture.debugElement.query(By.directive(DataTableComponent))
+      .componentInstance as DataTableComponent<StudyDataSource>;
+    table.currentPage.set(2);
+    table.sortBy.set('lastUpdate');
+    table.sortDirection.set('desc');
+    sources().reload();
+    const sorted = req('/data-sources');
+    expect(sorted.request.urlWithParams).toContain('currentPage=2');
+    expect(sorted.request.urlWithParams).toContain('sortBy=lastUpdate');
+    expect(sorted.request.urlWithParams).toContain('sortDirection=desc');
+    expect(sorted.request.urlWithParams).toContain('sortTimeframe=H1');
+    sorted.flush(ok({ ...SOURCES, pager: { currentPage: 2, itemCountPerPage: 25, totalItemCount: 30 } }));
+    await render();
+    expect(told).toEqual([{ by: 'lastUpdate', direction: 'desc', timeframe: 'H1' }]);
+    expect(q('rs-ds-sorted')!.textContent).toContain('last candle on H1, newest first');
+
+    // Another timeframe: the headers say it and the engine sorts again on it.
+    sources().setTimeframe('D1');
+    await render();
+    expect(sources().columns().find((c) => c.colId === 'coverage')!.headerName).toBe(
+      'Stored span on D1 (days)',
+    );
+    const again = req('/data-sources');
+    expect(again.request.urlWithParams).toContain('sortTimeframe=D1');
+    again.flush(ok({ ...SOURCES, pager: { currentPage: 2, itemCountPerPage: 25, totalItemCount: 30 } }));
+    await render();
+    expect(told.at(-1)).toEqual({ by: 'lastUpdate', direction: 'desc', timeframe: 'D1' });
+
+    // A column the engine cannot sort is never sent as a key.
+    sources().fetch({ currentPage: 1, itemCountPerPage: 25, sortBy: 'pipSize', sortDirection: 'asc' }).subscribe();
+    const unsorted = req('/data-sources');
+    expect(unsorted.request.urlWithParams).not.toContain('sortBy');
+    expect(unsorted.request.urlWithParams).not.toContain('sortTimeframe');
+    unsorted.flush(ok(SOURCES));
+    await render();
+    expect(told.at(-1)).toEqual({ by: null, direction: null, timeframe: 'D1' });
+    expect(q('rs-ds-sorted')).toBeNull();
+  });
+
+  it('gaps round 2: the URL’s sort seeds the grid’s first request', async () => {
+    TestBed.configureTestingModule({
+      imports: [DataTabComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideAuthWithPermissions('studio.read', 'studio.edit', 'studio.run'),
+        { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(DataTabComponent);
+    fixture.componentRef.setInput('studyId', 7);
+    fixture.componentRef.setInput('study', study());
+    fixture.componentRef.setInput('studyJson', STUDY_JSON);
+    fixture.componentRef.setInput('readOnly', false);
+    fixture.componentRef.setInput('runs', []);
+    fixture.componentRef.setInput('sourceSort', { by: 'coverage', direction: null, timeframe: 'H4' });
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+    const first = req('/data-sources');
+    // No direction in the URL: the engine's default for the key (desc for coverage), shown on the header.
+    expect(first.request.urlWithParams).toContain('sortBy=coverage');
+    expect(first.request.urlWithParams).toContain('sortDirection=desc');
+    expect(first.request.urlWithParams).toContain('sortTimeframe=H4');
+    first.flush(ok(SOURCES));
+    catalog();
+    await render();
+    expect(sources().timeframe()).toBe('H4');
+    expect(q('rs-ds-sorted')!.textContent).toContain('stored span on H4, longest first');
   });
 
   it('says empty only for a successful answer with nothing in it', async () => {

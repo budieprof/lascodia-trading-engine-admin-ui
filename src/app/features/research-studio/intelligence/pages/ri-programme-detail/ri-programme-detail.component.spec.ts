@@ -13,6 +13,7 @@ import {
   riInvestigation,
   riMandate,
   riProgramme,
+  riQuestionSummary,
   typeInto,
 } from '../../testing/ri-fixtures';
 import { bootAt, type Harnessed } from '../../testing/ri-fixtures-f2';
@@ -41,6 +42,10 @@ describe('RiProgrammeDetailPageComponent', () => {
           if (failB1) r.flush(null, { status: 404, statusText: 'Not Found' });
           else if (p === '/triggers/list') r.flush(ok(paged([])));
           else r.flush(ok(paged([riInvestigation()])));
+        } else if (p === '/questions/list') {
+          // Gaps round 2: the programme's own questions, filtered by the engine.
+          expect(r.request.url).toContain('programmeId=3');
+          r.flush(ok(paged([riQuestionSummary()], 30, 1, 25)));
         } else if (p === '/autonomy/changes')
           r.flush(ok([riAutonomyChange(), riAutonomyChange({ id: 6, subjectKey: '99' })]));
         else throw new Error(`unexpected ${r.request.url}`);
@@ -62,6 +67,12 @@ describe('RiProgrammeDetailPageComponent', () => {
     expect(h.q('ri-budget')).not.toBeNull();
     expect(h.q('ri-programme-mandates')!.textContent).toContain('#12');
     expect(h.q('ri-programme-investigations')!.textContent).toContain('Compression vs momentum');
+    // Its questions come from questions/list?programmeId=3; more than shown links to memory filtered by it.
+    expect(h.q('ri-programme-question-41')!.textContent).toContain('Does compression add to momentum');
+    expect(h.q('ri-programme-questions-cap')!.textContent).toContain('1 of 30 questions shown');
+    expect(h.q('ri-programme-questions-all')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/findings?qprogramme=3',
+    );
     const autonomy = h.q('ri-programme-autonomy-rows')!.textContent!;
     expect(autonomy).toContain('L1 → L2');
     expect(h.el().querySelectorAll('[data-testid="ri-programme-autonomy-rows"] li').length).toBe(1);

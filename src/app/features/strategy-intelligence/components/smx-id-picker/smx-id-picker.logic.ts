@@ -30,14 +30,14 @@ export const PICKER_KINDS: Record<PickerKind, PickerKindSpec> = {
     why: 'it lists the backtest runs',
     noun: 'backtest run',
     plural: 'backtest runs',
-    placeholder: 'Run id, symbol or status',
+    placeholder: 'Run id, symbol or strategy name',
   },
   portfolioBacktest: {
     permission: 'strategies',
     why: 'it lists the portfolio backtest runs',
     noun: 'portfolio backtest run',
     plural: 'portfolio backtest runs',
-    placeholder: 'Run name or id',
+    placeholder: 'Run name, queued by or id',
   },
   account: {
     permission: 'accounts',

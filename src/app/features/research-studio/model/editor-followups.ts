@@ -13,7 +13,11 @@ import type {
   ResearchStudyRun,
   ResearchStudyTrial,
 } from '../research-studio.types';
-import { trialDeltas, type TrialDelta } from './run-watch';
+import type {
+  RunComparison,
+  RunComparisonCandidate,
+  RunComparisonData,
+} from '../types/run-compare.types';
 import type { ConfirmCopy } from './editor-confirm';
 
 // ── Trial detail sub-tabs ────────────────────────────────────────────────────
@@ -238,15 +242,15 @@ export function bestTrial(trials: readonly ResearchStudyTrial[]): ResearchStudyT
 }
 
 /**
- * Two finished runs side by side: what each read (revision, data window, hash, decision bars, labelled rows, event
- * rate) and what it found (candidates, best skill, fits). B − A for every quantity; "same / differs" for identities.
- * Derived only from the two run records.
+ * Two finished runs side by side, as context for the engine's paired comparison: what each read (revision, kind,
+ * market, decision bars, labelled rows, event rate) and how it ran (candidates, fits, wall time). B − A for every count;
+ * "same / differs" for identities. Gaps round 2: no pooled per-run skill is differenced here and no data hash is
+ * compared — the engine compares the runs on their common rows and decides whether they read the same data
+ * (`runCompareRows`, `runCompareData`, `runCompareRefusal`). Derived only from the two run records.
  */
 export function runPairRows(a: ResearchStudyRun, b: ResearchStudyRun): RunPairRow[] {
   const sa = a.summary;
   const sb = b.summary;
-  const ba = bestTrial(a.trials);
-  const bb = bestTrial(b.trials);
   return [
     textRow('Revision', `R${a.revisionNumber}`, `R${b.revisionNumber}`),
     textRow('Kind', kindWords(a.kind), kindWords(b.kind)),
@@ -254,11 +258,6 @@ export function runPairRows(a: ResearchStudyRun, b: ResearchStudyRun): RunPairRo
       'Market',
       sa ? `${sa.dataset.symbol} ${sa.dataset.timeframe}` : null,
       sb ? `${sb.dataset.symbol} ${sb.dataset.timeframe}` : null,
-    ),
-    textRow(
-      'Data hash',
-      sa ? shortSha(sa.dataset.contentHash) : null,
-      sb ? shortSha(sb.dataset.contentHash) : null,
     ),
     numRow(
       'Decision bars',
@@ -278,36 +277,169 @@ export function runPairRows(a: ResearchStudyRun, b: ResearchStudyRun): RunPairRo
     ),
     numRow('Event rate', '%', n(sa?.labels.eventRate), n(sb?.labels.eventRate), 1, null, true),
     numRow('Candidates', 'trials', a.trials.length, b.trials.length, 0, null),
-    textRow('Best candidate (by Brier skill)', ba?.key ?? null, bb?.key ?? null),
-    numRow(
-      'Best Brier skill vs baseline',
-      '%',
-      n(ba?.metrics?.pooled?.brierSkill ?? ba?.pooledBrierSkill),
-      n(bb?.metrics?.pooled?.brierSkill ?? bb?.pooledBrierSkill),
-      2,
-      'higher',
-      true,
-    ),
     numRow('Fits executed', 'fits', a.fitsExecuted, b.fitsExecuted, 0, null),
     numRow('Fits reused', 'fits', a.fitsReused, b.fitsReused, 0, null),
     numRow('Wall time', 's', durationSeconds(a), durationSeconds(b), 0, null),
   ];
 }
 
-/** The candidates of both runs paired by key (B − A). */
-export function runPairDeltas(a: ResearchStudyRun, b: ResearchStudyRun): TrialDelta[] {
-  return trialDeltas(a.trials, b.trials);
+// ── Gaps round 2: the engine's paired comparison of two runs (GET studies/{id}/runs/compare) ─────────────
+
+/** The per-row loss the engine compares, in words, with its unit (lower is better). */
+export function runCompareMetric(metric: string): { label: string; unit: string } {
+  if (metric === 'brier') return { label: 'Brier term', unit: 'squared probability error, 0–1' };
+  if (metric === 'squaredError')
+    return { label: 'Squared error', unit: "the target's unit, squared" };
+  return { label: metric || 'Loss', unit: 'unit not stated by the engine' };
 }
 
-/** A caution when the two runs did not read the same data (their differences may come from the data, not the change). */
-export function runPairCaution(a: ResearchStudyRun, b: ResearchStudyRun): string | null {
-  const ha = a.summary?.dataset.contentHash;
-  const hb = b.summary?.dataset.contentHash;
-  if (!ha || !hb)
-    return 'One run has no data summary: the two cannot be shown to read the same data.';
-  if (ha !== hb)
-    return 'The runs read different data (their data hashes differ): a difference may come from the data, not the study change. Use the paired comparison of two candidates for a verdict on common rows.';
-  return null;
+function lossText(v: number | null, metric: string): string {
+  if (v === null || !Number.isFinite(v)) return '—';
+  return metric === 'brier'
+    ? v.toFixed(5)
+    : v.toLocaleString('en-GB', { maximumSignificantDigits: 5 });
+}
+
+function signedLoss(v: number | null, metric: string): string {
+  if (v === null || !Number.isFinite(v)) return '—';
+  return `${v > 0 ? '+' : v < 0 ? '−' : '±'}${lossText(Math.abs(v), metric)}`;
+}
+
+function pText(p: number | null): string {
+  if (p === null || !Number.isFinite(p)) return '—';
+  return p < 0.001 ? '< 0.001' : p.toFixed(3);
+}
+
+/** The interval level the engine used: Bonferroni, alpha / the family size (two-sided), as a percentage. */
+export function runCompareLevel(c: Pick<RunComparison, 'alpha' | 'comparisonFamily'>): string {
+  const m = Math.max(1, c.comparisonFamily);
+  const level = (1 - c.alpha / m) * 100;
+  return `${Number(level.toFixed(2))} %`;
+}
+
+export interface RunCompareRow {
+  key: string;
+  commonRows: number;
+  rowsOnlyInA: number;
+  rowsOnlyInB: number;
+  a: string;
+  b: string;
+  diff: string;
+  interval: string;
+  p: string;
+  holm: string;
+  /** What the engine's figures say, in words. */
+  verdict: string;
+  /** B better (`ok`: lower loss, significant after Holm), worse (`bad`) or not shown (null). */
+  tone: 'ok' | 'bad' | null;
+  note: string | null;
+}
+
+/** One aligned candidate as the comparison table shows it (the engine's figures, formatted; nothing recomputed). */
+export function runCompareRow(x: RunComparisonCandidate, metric: string): RunCompareRow {
+  const d = x.meanDifference;
+  let verdict: string;
+  let tone: RunCompareRow['tone'] = null;
+  if (d === null) verdict = x.note ?? 'Not compared.';
+  else if (x.significantAfterAdjustment && d < 0) {
+    verdict = 'B has the lower loss (better), significant after Holm';
+    tone = 'ok';
+  } else if (x.significantAfterAdjustment && d > 0) {
+    verdict = 'B has the higher loss (worse), significant after Holm';
+    tone = 'bad';
+  } else verdict = 'No difference shown after Holm';
+  return {
+    key: x.key,
+    commonRows: x.commonRows,
+    rowsOnlyInA: x.rowsOnlyInA,
+    rowsOnlyInB: x.rowsOnlyInB,
+    a: lossText(x.meanA, metric),
+    b: lossText(x.meanB, metric),
+    diff: signedLoss(d, metric),
+    interval:
+      x.intervalLow === null || x.intervalHigh === null
+        ? '—'
+        : `${signedLoss(x.intervalLow, metric)} to ${signedLoss(x.intervalHigh, metric)}`,
+    p: pText(x.pValue),
+    holm: pText(x.holmAdjustedP),
+    verdict,
+    tone,
+    note: d === null ? null : x.note,
+  };
+}
+
+export function runCompareRows(c: RunComparison): RunCompareRow[] {
+  return c.candidates.map((x) => runCompareRow(x, c.metric));
+}
+
+/** The method line: the metric, the bootstrap and the adjustment, from the engine's own figures. */
+export function runCompareMethod(c: RunComparison): string {
+  const m = runCompareMetric(c.metric);
+  return (
+    `${m.label} per row (${m.unit}; lower is better), differenced B − A on the rows both runs scored. ` +
+    `Moving-block bootstrap: block ${c.bootstrapBlock} bar(s), ${c.bootstrapResamples.toLocaleString('en-GB')} resamples, seed ${c.seed}; ` +
+    `Holm across ${c.comparisonFamily} candidate(s), intervals at ${runCompareLevel(c)}.`
+  );
+}
+
+function inputWords(d: Pick<RunComparisonData, 'kind' | 'key'>): string {
+  return d.kind === 'candles'
+    ? `the ${d.key} candles`
+    : d.kind === 'sideInput'
+      ? `side input ${d.key}`
+      : `${d.kind} ${d.key}`;
+}
+
+function hashWords(h: string | null): string {
+  return h ? shortSha(h) : 'nothing recorded';
+}
+
+/** The shared data inputs as a table: what, run A's hash, run B's hash, same / differs. */
+export function runCompareData(
+  data: readonly RunComparisonData[],
+): { what: string; a: string; b: string; same: boolean; hashA: string | null; hashB: string | null }[] {
+  return data.map((d) => ({
+    what: inputWords(d).replace(/^the /, ''),
+    a: hashWords(d.hashA),
+    b: hashWords(d.hashB),
+    same: d.same,
+    hashA: d.hashA,
+    hashB: d.hashB,
+  }));
+}
+
+/**
+ * The engine's refusal in words. On different data (`data.data` names each input) every differing input gets its own
+ * sentence; when the runs share no recorded candle snapshot that is said (whether they read the same data is unknown).
+ * Any other refusal (a run not completed, a final evaluation, different tasks or horizons) is the engine's message.
+ */
+export function runCompareRefusal(
+  message: string | null | undefined,
+  data: Pick<RunComparison, 'sameData' | 'data'> | null | undefined,
+): { differentData: boolean; headline: string; reasons: string[]; engine: string } {
+  const engine = (message ?? '').trim() || 'The engine refused to compare the two runs.';
+  if (!data || data.sameData || !Array.isArray(data.data))
+    return { differentData: false, headline: 'No paired comparison', reasons: [], engine };
+  const candles = data.data.filter((d) => d.kind === 'candles');
+  const differing = data.data.filter((d) => !d.same);
+  if (!candles.length)
+    return {
+      differentData: true,
+      headline: 'No paired comparison: it is unknown whether the runs read the same data',
+      reasons: [
+        'The two runs share no recorded candle snapshot, so the engine cannot tell whether they read the same bytes.',
+      ],
+      engine,
+    };
+  return {
+    differentData: true,
+    headline: 'No paired comparison: the runs read different data',
+    reasons: differing.map(
+      (d) =>
+        `Run A and run B read different ${inputWords(d).replace(/^the /, '')}: run A ${hashWords(d.hashA)}, run B ${hashWords(d.hashB)}.`,
+    ),
+    engine,
+  };
 }
 
 // ── Notebooks: stopping a session ─────────────────────────────────────────────

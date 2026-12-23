@@ -713,6 +713,11 @@
 }
 
 // Restart tab
+.ro-value {
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  word-break: break-word;
+}
 .ro-blocker {
   margin: 0;
   padding: 8px 12px;

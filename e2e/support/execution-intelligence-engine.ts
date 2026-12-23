@@ -19,6 +19,21 @@ import {
   eiStatus,
 } from '../../src/app/features/strategy-intelligence/execution/testing/execution-fixtures';
 
+/**
+ * Divergence 62: routable, its route names hidden research (F-4, routeId withheld), and its chains span two accounts,
+ * two signals and two regime classifications (gaps round 2) — so its market link falls back to the window and says so.
+ */
+const SPREAD_62 = {
+  id: 62,
+  routeId: null,
+  tradingAccountId: null,
+  tradingAccountIds: [7, 9],
+  tradeSignalId: null,
+  tradeSignalIds: [3101, 3102],
+  classificationKey: null,
+  classificationKeys: ['EURUSD|H1|7781', 'EURUSD|H1|7790'],
+};
+
 export const EI = 'http://localhost:5081/api/v1/lascodia-trading-engine/execution-intelligence';
 export const EI_AREA = '/strategy-intelligence/execution';
 
@@ -107,7 +122,7 @@ function answer(c: EiCall): { status?: number; json: unknown } | undefined {
       const venue = c.query.get('venue');
       if (venue && venue !== 'paper' && venue !== 'live')
         return { json: refused('venue must be paper or live.', '-11') };
-      const rows = [eiDivergence(), eiDivergence({ id: 62, routeId: null })].filter(
+      const rows = [eiDivergence(), eiDivergence(SPREAD_62)].filter(
         (r) => !venue || r.isPaperAccount === (venue === 'paper'),
       );
       return {
@@ -130,7 +145,7 @@ function answer(c: EiCall): { status?: number; json: unknown } | undefined {
           ? {
               json: ok(
                 eiDivergenceDetail({
-                  divergence: eiDivergence({ id: 62, routeId: null }),
+                  divergence: eiDivergence(SPREAD_62),
                   route: null,
                 }),
               ),

@@ -711,16 +711,25 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
 - **Studio editor follow-ups (2026-12-23, `followups/studio`; view logic in `model/editor-followups.ts`).** The selected
   model in Runs & results is `rk-tab-list` sub-tabs (`?trialView=` evaluation | replay | examples | predictions | insights;
   tabs keep the old `rs-model-*` ids; a tab mounts on first visit — each examples page is a data-access event — and stays
-  mounted while hidden; the run-decision inspector sits below the panel). Compare tab: **two finished runs side by side**
-  (`components/run-pair`, `GET runs/{id}` per side, `?runA=&runB=`, B − A with units, candidates paired by key → paired
-  compare; "Compare with another run" on a run). Notebooks tab: "Start a session…" asks the PAGE (the header's confirm +
+  mounted while hidden; the run-decision inspector sits below the panel). Compare tab: **two finished runs**
+  (`components/run-pair`, `?runA=&runB=`; "Compare with another run" on a run). Gaps round 2: the comparison is the
+  ENGINE's — `GET studies/{id}/runs/compare?a=&b=` (candidates aligned by trial key, per-row loss on the rows BOTH runs
+  scored, B − A with the seeded block bootstrap, Holm, Bonferroni intervals): its figures, intervals and units in
+  `rs-rp-candidates` (verdict only where Holm keeps it; "Paired compare" → the trial comparison), the data both read in
+  `rs-rp-data`, the method in `rs-rp-method`; a `-11` refusal (different data: `data.data` names each input) is said in
+  words in `rs-rp-refused` (`runCompareRefusal`, `model/editor-followups.ts`). `GET runs/{id}` per side stays for context
+  only (facts, `rs-rp-table` = what each read and how it ran — no pooled skill differenced, no client data-hash check). Notebooks tab: "Start a session…" asks the PAGE (the header's confirm +
   quota gate, `sessionsTick` re-reads), "Stop…" confirms (`stopNotebookConfirm`, focus on Keep it running, busy until the
   engine answers). Deploy tab: "Candidates of this study" (the page's releases) → `GET candidates/{releaseId}` → the card
   with each digest in full and the bounds table. History revisions and the Activity feed are `rk-timeline` (draft on top,
   each revision's runs linked; activity entries link the record they name); the old table / raw-JSON list stays behind a
   **Table** toggle (`rs-rev-view`, `rs-act-view`); the timeline's revision actions act on the revision picked below it
   (`rs-rev-actions`, `rs-fork-revision`). Data sources are the shared server-paged `app-data-table` (compact, column
-  chooser, the grid's search box; the engine has no sort key for this list, so columns are not sortable).
+  chooser, the grid's search box). Gaps round 2: the ENGINE sorts the whole searched list — Symbol, Timeframes stored,
+  Stored span and Last candle are the sortable columns (`sortBy` = symbol | timeframes | coverage | lastUpdate,
+  `sortDirection`, `sortTimeframe` from the "Span and last candle on" select; the grid shows the engine's order, no client
+  re-sort); the sort is kept in `?dsSort=&dsDir=&dsTf=` while the Data tab is open (`app-data-table [initialSort]` seeds
+  it). Deploy's candidate bounds table shows the engine's `observedBoundUnits` (definition, catalogue, else "unknown").
   **Build › Target (owner decision 2026-12-23): ONE target editor.** `app-rs-target-editor` (catalogue, preview, target-only
   save) is its own tab `target`, shown in Build after Study but APPENDED LAST to `TABS` (15th) so Alt+1…8 and Alt+G 1–14
   keep their tabs. It carries what the Study tab's form had (`model/target-fields.ts`): explicit / inherited per member with
@@ -965,21 +974,40 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   Standard / SwapFree / Custom per account, detection evidence, suggestions (never applied without a confirm);
   `swap-policy.logic.ts` mirrors `AccountSwapPolicies.Validate`. EA sub-stages `Retry.*` / `GiveUp.*` (EA 8.47.318+)
   carry a "Retrying n/m" / "Gave up" chip on the rejection views (`features/signal-rejections/sub-stage.ts`).
+- **EA instances on `ea.read` (gaps round 2, engine de9288c8e).** Every EA instance READ route takes `ea.read`
+  (Operator + RiskManager; `access.operator` implies it), so the route rule is `ea-instances: rule(EaRead, AccessOperator)`
+  and the sidebar entry follows it. The writes did not move: every control that calls one (`EAAdminService` commands,
+  config / profiles / fill mode / spread pad / breakeven / daily target, `EaOpsService` terminal actions, deploy,
+  auto-heal, prune, host-log requests, trading window, pending-signal re-validation, the spread-pad master, the
+  positions / orders chart's close / cancel / SL-TP drag, the fleet bar) is shown only when
+  `injectEaCanOperate()` (`features/ea-instances/ea-write-access.ts`) holds; a stricter key keeps its own check too
+  (candle source: `platform.data.manage` AND `access.operator`). A read-only viewer gets the values
+  (`app-ea-read-only-facts`, never empty inputs) and ONE `app-ea-read-only-note` per panel ("Read only: changing … needs
+  `access.operator`", `data-testid="ea-readonly-<panel>"`) — never a silent disable. Specs render each component for
+  `EA_READ_ONLY` and `EA_OPERATOR` (`features/ea-instances/testing/ea-access.testing.ts`); e2e `e2e/ea-read-only.spec.ts`.
 - **Area follow-ups (followups/areas, 2026-12-23).**
   - **RI.** The standing-policy edit (`ri-programmes-policy-drawer`) and mandate narrow / extend (`ri-mandate-edit-drawer`)
     are `rk-split-view` side drawers; closing one discards the draft, but not while the review dialog is open or a write is
     in flight. The issue form (`app-ri-mandate-form [linkable]`) sends `spec.programmeId` / `spec.questionId` from pickers
-    over `programmes/list` and `questions/list?search=` (100 rows, the engine's cap); narrow and extend show them as "kept
-    as issued" (the engine's `Apply` ignores both on edit). Scorecard calibration is a reliability chart
+    over `programmes/list?search=` and `questions/list?search=&programmeId=` (gaps round 2: the engine searches — text,
+    case-insensitive, or `#id` — and pages `RI_MAX_PAGE_SIZE` = 200; "Show more" (`-programme-more` / `-question-more`)
+    appends the next page; choosing a programme re-reads ITS questions; an unscoped question label names its
+    `programmeId`, and a question of another programme is an issue problem before sending — the engine refuses it with
+    -11 too); narrow and extend show them as "kept as issued" (the engine's `Apply` ignores both on edit). The programmes
+    list takes `?search=` (`ri-programmes-search`); the programme detail lists its own questions
+    (`ri-programme-questions`, `questions/list?programmeId=`, 25, "All of them in memory" → findings `?qprogramme=`);
+    the findings page's questions filter by programme (`ri-findings-qprogramme`) and show a Programme column. Scorecard calibration is a reliability chart
     (`ri-sc-reliability-<kind>`, `model/ri-calibration.ts`); the band table `ri-sc-bands-<kind>` sits behind its Table
     toggle, rows `ri-sc-band-<kind>-<i>` — a spec clicks Table first.
   - **SMX id pickers.** `features/strategy-intelligence/components/smx-id-picker` (`app-smx-id-picker`) is a THIN wrapper
     over the kit's `rk-combobox` (kit v4): it only builds the `source` per kind (`smx-id-picker.logic.ts` maps rows to
     options), `permitted` from the read's key and `reloadKey` = the strategy a backtest list is read for. It replaces typed strategy / backtest / portfolio-backtest / account id boxes on sd-propose, mi-queue, ei-replay and
     ci-ask. The value stays the id AS TEXT and the page's `data-testid` sits on the text box, so bodies, validation and
-    `fill('42')` are unchanged. Lists are read LAZILY (focus / ArrowDown / a name search): `strategy/list` (engine search,
-    250 ms debounce), `backtest/list` (filtered by `[strategyId]`), `GET portfolio-backtest?limit=50` — `strategies.read`
-    —, `trading-account/list` — `accounts.read`. No key → the note names it and no read is made; a refusal or failure
+    `fill('42')` are unchanged. Lists are read LAZILY (focus / ArrowDown / a search): `strategy/list` (engine search on
+    name / symbol / id, case-insensitive on every provider — no console lowercasing), `backtest/list` (`filter.search`:
+    symbol / strategy name / error / id, gaps round 2; within `[strategyId]`), `GET portfolio-backtest/list?search=`
+    (paged, gaps round 2 — not the newest-50 `GET portfolio-backtest?limit=50`) — all `strategies.read`, engine-searched
+    with the kit's 250 ms debounce —, `trading-account/list` — `accounts.read`, filtered in the browser. No key → the note names it and no read is made; a refusal or failure
     shows the engine's words + Retry, never an empty list. A spec that focuses one must answer its read.
   - **Rehabilitation overrides.** sd-propose sends `candidate.scriptSource` / `scriptInputsJson` / `regimeGateJson` /
     `sessionFilterJson` (`RehabilitationCandidateConfig`): Inherited = null (the engine inherits), Remove = `{}` (no
@@ -991,7 +1019,11 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
     timeframe / from / to / asOf; declines: strategyId / asOf; comparisons: tradingAccountId / strategyId / asOf); a
     filter the source does not carry is left off, never guessed. `app-mi-related-links` (inline styles) renders them only
     for `canSeePath('/strategy-intelligence/market')`. Used on strategy detail, ML model detail, the PI account shell, the
-    SX-4 dossier rail and the SX-5 strategy / divergence rails.
+    SX-4 dossier rail and the SX-5 strategy / divergence rails. The divergence rail is EXACT since gaps round 2
+    (`divergenceMarketLinks`): the DTO's `tradingAccountId` / `tradeSignalId` / `classificationKey` (set only when every
+    chain shares one; lists `…Ids` / `classificationKeys` always) → the record by its key, filtered by account and signal,
+    and comparisons by account. Without a single key it falls back to the strategy's labels over the window (or the one
+    signal's labels) and the `<testId>-note` says why ("its chains span 2 classifications", "the engine sent no …").
   - **PI reconciliation months chart** (`pi-rec-months-chart`, `reconciliationMonthsChart` / `reconciliationMonthsTable`
     in `model/pi-charts.ts`): actual vs expected change as paired bars and the difference as a line on ONE money axis,
     from the report the tab already loaded (no extra read); an unavailable balance is a gap, a month outside the

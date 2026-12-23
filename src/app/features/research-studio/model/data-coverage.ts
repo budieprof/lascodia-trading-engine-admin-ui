@@ -14,7 +14,10 @@ import type {
   FeatureValueReport,
   StudyDataSource,
   StudyDataSources,
+  DataSourceSortKey,
+  DataSourceSortTimeframe,
 } from '../types/data.types';
+import { DATA_SOURCE_SORT_KEYS, DATA_SOURCE_SORT_TIMEFRAMES } from '../types/data.types';
 import type { PagedData } from '@core/api/api.types';
 import { formatUtc } from './studio-format';
 
@@ -368,4 +371,92 @@ export function sourcesGridPage(
       data: view.rows,
     },
   };
+}
+
+// ── Gaps round 2: the engine sorts the data-source list ─────────────────────
+
+/** The grid's sort as the engine takes it and the URL keeps it (`?dsSort=&dsDir=&dsTf=`). */
+export interface DataSourceSort {
+  /** Null = no column sort (the engine's search ranking). */
+  readonly by: DataSourceSortKey | null;
+  readonly direction: 'asc' | 'desc' | null;
+  /** What the span and last-candle columns read (and sort on). */
+  readonly timeframe: DataSourceSortTimeframe;
+}
+
+export const DEFAULT_SOURCE_SORT: DataSourceSort = { by: null, direction: null, timeframe: 'H1' };
+
+/** A sort from the URL's `dsSort` / `dsDir` / `dsTf` — anything the engine would refuse is dropped, never sent. */
+export function parseSourceSort(
+  by: string | null | undefined,
+  dir: string | null | undefined,
+  tf: string | null | undefined,
+): DataSourceSort {
+  const key = (DATA_SOURCE_SORT_KEYS as readonly string[]).includes(by ?? '')
+    ? (by as DataSourceSortKey)
+    : null;
+  const direction = key && (dir === 'asc' || dir === 'desc') ? dir : null;
+  const timeframe = (DATA_SOURCE_SORT_TIMEFRAMES as readonly string[]).includes(tf ?? '')
+    ? (tf as DataSourceSortTimeframe)
+    : 'H1';
+  return { by: key, direction, timeframe };
+}
+
+/** The URL keys of a sort (null removes a key: no sort, the default direction, the default H1). */
+export function sourceSortQuery(s: DataSourceSort): Record<string, string | null> {
+  return {
+    dsSort: s.by,
+    dsDir: s.by ? s.direction : null,
+    dsTf: s.timeframe === 'H1' ? null : s.timeframe,
+  };
+}
+
+export function sameSourceSort(a: DataSourceSort, b: DataSourceSort): boolean {
+  return a.by === b.by && a.direction === b.direction && a.timeframe === b.timeframe;
+}
+
+/** The grid's column id → the engine's sort key (the columns the engine can sort; every other column is not sortable). */
+export function sourceSortKeyOf(colId: string | null | undefined): DataSourceSortKey | null {
+  return (DATA_SOURCE_SORT_KEYS as readonly string[]).includes(colId ?? '')
+    ? (colId as DataSourceSortKey)
+    : null;
+}
+
+/** "Last candle on H1, newest first" — the sort the engine applied, in words. */
+export function sourceSortText(s: DataSourceSort): string | null {
+  if (!s.by) return null;
+  // The engine's default direction: asc for symbol, desc otherwise.
+  const desc = s.direction ? s.direction === 'desc' : s.by !== 'symbol';
+  switch (s.by) {
+    case 'symbol':
+      return `symbol, ${desc ? 'Z → A' : 'A → Z'}`;
+    case 'timeframes':
+      return `timeframes stored, ${desc ? 'most first' : 'fewest first'}`;
+    case 'coverage':
+      return `stored span on ${s.timeframe}, ${desc ? 'longest first' : 'shortest first'}`;
+    case 'lastUpdate':
+      return `last candle on ${s.timeframe}, ${desc ? 'newest first' : 'oldest first'}`;
+  }
+}
+
+/**
+ * How many timeframes have stored history (what the engine's `timeframes` key counts: a timeframe with a last closed
+ * candle). Null when the row carries no coverage (an older engine) — never 0.
+ */
+export function timeframesStored(src: StudyDataSource): number | null {
+  if (!src.coverage) return null;
+  return Object.values(src.coverage).filter((c) => c.lastUtc !== null).length;
+}
+
+/** The stored span on a timeframe in days (first → last closed candle, the engine's `coverage` key); null when none. */
+export function storedSpanDays(src: StudyDataSource, timeframe: string): number | null {
+  const c = src.coverage?.[timeframe];
+  if (!c?.firstUtc || !c.lastUtc) return null;
+  const ms = Date.parse(c.lastUtc) - Date.parse(c.firstUtc);
+  return Number.isFinite(ms) ? Math.round((ms / 86_400_000) * 10) / 10 : null;
+}
+
+/** The last closed candle on a timeframe (the engine's `lastUpdate` key); null when nothing is stored there. */
+export function lastCandle(src: StudyDataSource, timeframe: string): string | null {
+  return src.coverage?.[timeframe]?.lastUtc ?? null;
 }

@@ -3,7 +3,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
-import { CandidateCardComponent } from './candidate-card.component';
+import { CandidateCardComponent, boundUnit } from './candidate-card.component';
 import type { ResearchCandidate } from '../../types/deploy.types';
 
 function candidate(extra: Partial<ResearchCandidate> = {}): ResearchCandidate {
@@ -117,6 +117,37 @@ describe('CandidateCardComponent (W6 promotion record)', () => {
     expect(el.textContent).toContain('window score drift');
     expect(el.textContent).toContain('seed 1208');
     expect(el.textContent).toContain('bundle:v2;pine:1;learners:studio-learners/3');
+  });
+
+  it('gaps round 2: each bound carries the unit the engine observed; “unknown” when it states none', () => {
+    render(
+      candidate({
+        observedBounds: {
+          zeta: { min: 0, max: 2, mean: 1 },
+          alpha: { min: -1, max: 1, mean: 0 },
+          rsi: { min: 5, max: 95, mean: 50 },
+        },
+        observedBoundUnits: { alpha: 'pips', zeta: 'unknown' },
+      }),
+    );
+    const rows = q('rs-candidate-bounds')!.querySelectorAll('tbody tr');
+    const unitOf = (i: number) =>
+      rows[i].querySelector('[data-testid="rs-candidate-bound-unit"]')!.textContent!.trim();
+    expect(q('rs-candidate-bounds')!.querySelector('thead')!.textContent).toContain('Unit');
+    expect(unitOf(0)).toBe('pips');
+    // Not in the engine's map (an older engine): unknown, never derived from the name.
+    expect(unitOf(1)).toBe('unknown');
+    expect(unitOf(2)).toBe('unknown');
+    expect(rows[2].querySelector('[data-testid="rs-candidate-bound-unit"]')!.className).toContain(
+      'muted',
+    );
+    expect(q('rs-candidate-bounds')!.querySelector('caption')!.textContent).toContain(
+      'the study definition',
+    );
+    expect(q('rs-candidate-bounds')!.textContent).not.toContain("each feature's own units");
+    expect(boundUnit('  ')).toBe('unknown');
+    expect(boundUnit(undefined)).toBe('unknown');
+    expect(boundUnit('price')).toBe('price');
   });
 
   it('shows each digest in full (follow-up 2026-12-23) and the bounds in a labelled scroll region', () => {
