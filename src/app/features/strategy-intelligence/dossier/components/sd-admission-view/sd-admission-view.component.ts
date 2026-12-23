@@ -15,8 +15,12 @@ import {
 
 import {
   DOSSIER_AREA,
+  RI_DEPLOYMENT,
+  RI_QUESTION,
   countText,
+  discoveryLinks,
   envelopeOf,
+  evidenceTradesOf,
   figure,
   kvRows,
   machineJson,
@@ -131,7 +135,7 @@ import type { StrategyAdmission } from '../../types/dossier.types';
             }
             ·
             <span [attr.data-testid]="'sd-adm-evidence-' + a.id">{{
-              count(e.evidenceTrades, 'evidence trades', 'the envelope does not record how many trades it rests on')
+              count(trades().value, 'evidence trades', trades().reason)
             }}</span>
           </p>
           <rk-kpi-strip [kpis]="envKpis()" label="Behaviour envelope figures" />
@@ -245,6 +249,8 @@ export class SdAdmissionViewComponent {
   readonly json = machineJson;
   readonly count = countText;
   readonly env = computed(() => envelopeOf(this.admission()));
+  readonly trades = computed(() => evidenceTradesOf(this.admission()));
+  readonly discovery = computed(() => discoveryLinks(this.admission().discovery));
   readonly gaps = computed(() => stringsOf(this.admission().evidenceGaps));
   readonly reopen = computed(() => stringsOf(this.admission().reopenConditions));
   readonly gates = computed(() => kvRows(this.admission().gates));
@@ -264,7 +270,7 @@ export class SdAdmissionViewComponent {
         ? [
             {
               label: 'Lineage root',
-              value: `Strategy #${a.lineageRootStrategyId}`,
+              value: `#${a.lineageRootStrategyId}`,
               route: ['/strategies', a.lineageRootStrategyId!],
             } as RkFact,
           ]
@@ -274,10 +280,19 @@ export class SdAdmissionViewComponent {
         // Unknown is "unknown", never 0 (release fix).
         value: a.lineageTrialCount === null || a.lineageTrialCount === undefined ? null : num(a.lineageTrialCount),
         unit: 'trials',
-        empty: 'unknown',
+        empty: a.lineageTrialCountReason ? `unknown — ${a.lineageTrialCountReason}` : 'unknown',
         hint: 'Trials of the lineage that count against the deflated-Sharpe / PBO gates.',
         testId: 'sd-adm-lineage-trials-' + a.id,
       },
+      ...(a.researchHandoffId
+        ? [{ label: 'Research handoff', value: `#${a.researchHandoffId}`, route: [RI_DEPLOYMENT], testId: 'sd-adm-handoff-' + a.id } as RkFact]
+        : []),
+      ...(a.researchQuestionId
+        ? [{ label: 'Research question', value: `#${a.researchQuestionId}`, route: [RI_QUESTION, a.researchQuestionId] } as RkFact]
+        : []),
+      ...this.discovery().map(
+        (l) => ({ label: l.kind, value: l.label, route: l.route, testId: 'sd-adm-discovery-' + l.kind.toLowerCase().replace(/\s+/g, '-') }) as RkFact,
+      ),
       ...(a.rehabilitationId
         ? [
             {
@@ -336,9 +351,9 @@ export class SdAdmissionViewComponent {
       {
         label: 'Evidence trades',
         // Unknown is "unknown", never 0 (release fix).
-        value: e.evidenceTrades === null ? 'unknown' : num(e.evidenceTrades),
-        unit: e.evidenceTrades === null ? undefined : 'trades',
-        caption: 'behind the envelope',
+        value: this.trades().value === null ? 'unknown' : num(this.trades().value!),
+        unit: this.trades().value === null ? undefined : 'trades',
+        caption: this.trades().reason ?? 'behind the envelope',
       },
     ];
   });

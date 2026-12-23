@@ -6,9 +6,15 @@ import {
   sdBackfilledAdmission,
   sdRefusedRehabilitation,
   sdRehabilitation,
+  sdDiscovery,
   sdRetirement,
 } from '../testing/dossier-fixtures';
 import {
+  discoveryLinks,
+  evidenceTradesOf,
+  lineageTrialsOf,
+  strategyLabel,
+  unitFigure,
   countText,
   admissionVersions,
   hiddenMessage,
@@ -242,9 +248,15 @@ describe('SX-4 dossier model', () => {
   it('check figures carry units and denominators; whole counts have no decimals; null is unknown', () => {
     const [data, sample, range, execution] = checksOf(sdRetirement().checks);
     expect(data.figures).toEqual([{ label: 'Feed corrections', value: '0 corrections' }]);
-    expect(sample.figures).toEqual([{ label: 'Trades', value: '80 of a minimum 60 trades' }]);
+    expect(sample.figures).toEqual([
+      { label: 'Trades', value: '80 of a minimum 60 trades' },
+      { label: 'Independent days', value: '14 days' },
+    ]);
     expect(range.figures[0].value).toBe('−0.04 R/trade vs registered 0.02 … 0.1 R/trade');
-    expect(execution.figures).toEqual([{ label: 'Excess cost ratio', value: 'unknown' }]);
+    expect(execution.figures).toEqual([
+      { label: 'Excess cost ratio', value: 'unknown' },
+      { label: 'Divergence id', value: '#640' },
+    ]);
     expect(checkFigures({ widgetCount: 3 })).toEqual([{ label: 'Widget count', value: '3' }]);
   });
 
@@ -287,5 +299,49 @@ describe('SX-4 dossier model', () => {
     const d = configDiff(sdRehabilitation().candidateConfig, sdRehabilitation().inheritedHistory);
     expect(d.find((x) => x.field === 'Session filter')).toMatchObject({ inherited: 'not recorded' });
     expect(d.find((x) => x.field === 'Trials')).toMatchObject({ candidate: 'inherited', inherited: '40' });
+  });
+
+  it('UX gaps 2026-12-23: the engine names strategies; "#id (not found)" only when it says so', () => {
+    expect(strategyLabel(42, 'EURUSD H1 compression', 'EURUSD', 'named')).toBe('EURUSD H1 compression (EURUSD)');
+    expect(strategyLabel(42, null, null, 'notFound')).toBe('#42 (not found)');
+    expect(strategyLabel(42, null, null, undefined)).toBe('strategy #42');
+    expect(strategyLabel(null, 'x', null)).toBe('—');
+  });
+
+  it('UX gaps 2026-12-23: unknown counts carry the engine reason, not the console text', () => {
+    expect(evidenceTradesOf(sdAdmission())).toEqual({ value: 240, reason: null });
+    const b = evidenceTradesOf(sdBackfilledAdmission());
+    expect(b.value).toBeNull();
+    expect(b.reason).toContain('no evidence trial');
+    expect(lineageTrialsOf(sdBackfilledAdmission()).reason).toContain('lineage could not be read');
+    // A payload from before the field: the envelope's own count, no invented reason.
+    const old = sdAdmission({ evidenceTrades: undefined, evidenceTradesReason: undefined });
+    expect(evidenceTradesOf(old)).toEqual({ value: 240, reason: null });
+  });
+
+  it('UX gaps 2026-12-23: engine units format check numbers; ratio as %, id as #n', () => {
+    expect(unitFigure(0.4, 'ratio')).toBe('40 %');
+    expect(unitFigure(7, 'id')).toBe('#7');
+    expect(unitFigure(3, 'count')).toBe('3');
+    expect(unitFigure(-0.04, 'R')).toBe('−0.04 R');
+    expect(checkFigures({ breaches: 2 }, { breaches: 'count' })).toEqual([{ label: 'Independent breaches', value: '2' }]);
+  });
+
+  it('UX gaps 2026-12-23: the discovery link becomes admission, outcome, investigation, question and handoff links', () => {
+    const links = discoveryLinks(sdDiscovery());
+    expect(links.map((l) => l.kind)).toEqual([
+      'Discovery admission',
+      'Discovery outcome',
+      'RI investigation',
+      'RI question',
+      'Research handoff',
+    ]);
+    expect(links[0].route).toEqual(['/strategy-intelligence/discovery', 'admissions', 905]);
+    expect(links[1].queryParams).toEqual({ investigationId: 802 });
+    expect(discoveryLinks(null)).toEqual([]);
+    expect(discoveryLinks(sdDiscovery({ admissionId: null, questionId: null, handoffId: null })).map((l) => l.kind)).toEqual([
+      'Discovery outcome',
+      'RI investigation',
+    ]);
   });
 });

@@ -34,9 +34,13 @@ import { SdRailComponent, type SdHint, type SdRelated } from '../../components/s
 import { SdStateComponent } from '../../components/sd-state/sd-state.component';
 import {
   DOSSIER_AREA,
+  RI_DEPLOYMENT,
+  RI_QUESTION,
+  discoveryLinks,
   envelopeOf,
   kvRows,
   machineJson,
+  strategyLabel,
   stringsOf,
   withHidden,
 } from '../../model/dossier-logic';
@@ -228,8 +232,8 @@ export class SdAdmissionPageComponent implements OnInit {
     const a = this.state().data;
     if (!a) return [];
     return [
-      { kind: 'Strategy', label: `#${a.strategyId}`, route: ['/strategies', a.strategyId] },
-      { kind: 'Dossier', label: `strategy #${a.strategyId}`, route: [DOSSIER_AREA, 'strategies', a.strategyId] },
+      { kind: 'Strategy', label: strategyLabel(a.strategyId, a.strategyName, a.strategySymbol, a.strategyNameState), route: ['/strategies', a.strategyId] },
+      { kind: 'Dossier', label: a.strategyName ?? `#${a.strategyId}`, route: [DOSSIER_AREA, 'strategies', a.strategyId] },
       { kind: 'Admission', label: `v${a.version}` },
     ];
   });
@@ -248,7 +252,7 @@ export class SdAdmissionPageComponent implements OnInit {
       { label: 'Hypothesis source', value: a.hypothesisSource, empty: 'not stated' },
       {
         label: 'Lineage root',
-        value: lineage ? `Strategy #${a.lineageRootStrategyId}` : null,
+        value: lineage ? `#${a.lineageRootStrategyId}` : null,
         route: lineage ? ['/strategies', a.lineageRootStrategyId!] : undefined,
         empty: 'this strategy',
       },
@@ -257,7 +261,7 @@ export class SdAdmissionPageComponent implements OnInit {
         // Unknown is "unknown", never 0 (release fix).
         value: a.lineageTrialCount ?? null,
         unit: 'trials',
-        empty: 'unknown',
+        empty: a.lineageTrialCountReason ? `unknown — ${a.lineageTrialCountReason}` : 'unknown',
         hint: 'Trials of the lineage that count against the deflated-Sharpe / PBO gates.',
       },
       {
@@ -281,8 +285,8 @@ export class SdAdmissionPageComponent implements OnInit {
     const a = this.state().data;
     if (!a) return [];
     const out: SdRelated[] = [
-      { kind: 'Strategy', label: `#${a.strategyId}`, route: ['/strategies', a.strategyId] },
-      { kind: 'Dossier', label: `Strategy #${a.strategyId}`, route: [DOSSIER_AREA, 'strategies', a.strategyId] },
+      { kind: 'Strategy', label: strategyLabel(a.strategyId, a.strategyName, a.strategySymbol, a.strategyNameState), route: ['/strategies', a.strategyId] },
+      { kind: 'Dossier', label: a.strategyName ?? `#${a.strategyId}`, route: [DOSSIER_AREA, 'strategies', a.strategyId] },
       {
         kind: 'Other versions',
         label: 'Admission records of this strategy',
@@ -305,14 +309,15 @@ export class SdAdmissionPageComponent implements OnInit {
     if (a.lineageRootStrategyId && a.lineageRootStrategyId !== a.strategyId)
       out.push({
         kind: 'Lineage root',
-        label: `Strategy #${a.lineageRootStrategyId}`,
+        label: `#${a.lineageRootStrategyId}`,
         route: [DOSSIER_AREA, 'strategies', a.lineageRootStrategyId],
       });
     for (const e of this.evidence()) for (const l of e.links) out.push({ kind: 'Evidence', label: l.label, route: l.route });
-    out.push({
-      kind: 'Discovery admission (SX-1)',
-      label: 'not linked — the record carries no discovery id',
-    });
+    if (a.researchHandoffId) out.push({ kind: 'Research handoff', label: `#${a.researchHandoffId}`, route: [RI_DEPLOYMENT] });
+    if (a.researchQuestionId) out.push({ kind: 'Research question', label: `#${a.researchQuestionId}`, route: [RI_QUESTION, a.researchQuestionId] });
+    const discovery = discoveryLinks(a.discovery);
+    for (const l of discovery) out.push({ kind: l.kind, label: l.label, route: l.route, query: l.queryParams });
+    if (!discovery.length) out.push({ kind: 'Discovery (SX-1)', label: 'none — the strategy did not come from the discovery queues' });
     return out;
   });
 
