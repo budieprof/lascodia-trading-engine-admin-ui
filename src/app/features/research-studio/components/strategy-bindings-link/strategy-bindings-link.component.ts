@@ -21,7 +21,9 @@ import type { BindingRevision, ResearchBinding } from '../../types/deploy.types'
 export const NAMED_BINDINGS = 3;
 
 /** "binding:eurusd-trend (Live rev 1, Paper rev 2)" — one binding as the related line names it. Pure. */
-export function bindingPhrase(b: Pick<ResearchBinding, 'alias' | 'pineAlias' | 'activePaper' | 'activeLive' | 'isArchived'>): string {
+export function bindingPhrase(
+  b: Pick<ResearchBinding, 'alias' | 'pineAlias' | 'activePaper' | 'activeLive' | 'isArchived'>,
+): string {
   const rev = (r: BindingRevision | null) => (r ? `rev ${r.revisionNumber}` : null);
   const phases = [
     rev(b.activeLive) ? `Live ${rev(b.activeLive)}` : null,
@@ -32,17 +34,38 @@ export function bindingPhrase(b: Pick<ResearchBinding, 'alias' | 'pineAlias' | '
   return `${name} (${state}${b.isArchived ? ', archived' : ''})`;
 }
 
-/** The whole sentence for a successful read. Pure: specs drive it. */
+/**
+ * The whole sentence for a successful read. Pure: specs drive it. The engine's `strategyId=` list holds the strategy's
+ * own bindings AND the organisation's (engine 2026-12-23 made it explicit): each row's `readByStrategy` says whether an
+ * alias of this strategy resolves to it (its own binding first, else the organisation's). Whether the script calls the
+ * alias at all is the alias check's answer, so the line says which bindings APPLY, never that the script reads them.
+ */
 export function bindingsSummary(rows: readonly ResearchBinding[]): string {
-  if (!rows.length) return 'none listed for this strategy';
-  const named = rows.slice(0, NAMED_BINDINGS).map(bindingPhrase);
-  const more = rows.length - named.length;
-  // The engine's list for `strategyId=`; the line never claims the script reads them (the alias check says that).
-  return `${named.join('; ')}${more > 0 ? ` and ${more} more` : ''}`;
+  if (!rows.length) return 'none for this strategy or its organisation';
+  // An older engine without `readByStrategy`: the plain list, as before.
+  if (!rows.some((r) => r.readByStrategy != null)) {
+    const named = rows.slice(0, NAMED_BINDINGS).map(bindingPhrase);
+    const more = rows.length - named.length;
+    return `${named.join('; ')}${more > 0 ? ` and ${more} more` : ''}`;
+  }
+  const applies = rows.filter((r) => r.readByStrategy);
+  const overridden = rows.length - applies.length;
+  const named = applies
+    .slice(0, NAMED_BINDINGS)
+    .map((b) => `${bindingPhrase(b)} — ${b.isOrganisationScope ? 'organisation' : 'its own'}`);
+  const more = applies.length - named.length;
+  const head = named.length ? named.join('; ') : 'none applies';
+  return (
+    `${head}${more > 0 ? ` and ${more} more` : ''}` +
+    (overridden > 0
+      ? ` · ${overridden} organisation binding${overridden === 1 ? '' : 's'} overridden by its own`
+      : '')
+  );
 }
 
 /**
- * Strategy detail → its model bindings (console UX 2026-12-22, brief §7): one related-record line, "Model bindings
+ * Strategy detail → the model bindings that apply to it (console UX 2026-12-22, brief §7; organisation scope explicit
+ * since engine 2026-12-23): one related-record line, "Model bindings
  * binding:eurusd-trend (Live rev 1) · Open in Model bindings", linking `/research-studio/bindings?strategy=<id>`.
  * Reads the EXISTING `GET research-studio/bindings?strategyId=` once (studio.read only — without it nothing renders and
  * nothing is read). A failure is said as a failure, never as "none"; `-14` / 403 read "hidden from you". Inline styles
@@ -57,9 +80,12 @@ export function bindingsSummary(rows: readonly ResearchBinding[]): string {
     @if (visible()) {
       <p class="line" data-testid="rs-strategy-bindings">
         <span class="k">Model bindings</span>
-        <span class="v" [class.muted]="state().status !== 'ready'" data-testid="rs-strategy-bindings-summary">{{
-          text()
-        }}</span>
+        <span
+          class="v"
+          [class.muted]="state().status !== 'ready'"
+          data-testid="rs-strategy-bindings-summary"
+          >{{ text() }}</span
+        >
         <a
           class="go"
           routerLink="/research-studio/bindings"
@@ -159,7 +185,8 @@ export class StrategyBindingsLinkComponent {
       const sub = untracked(() => {
         this.state.set(LOADING);
         return this.api.bindings({ strategyId: id }).subscribe({
-          next: (res) => this.state.set(envelopeState(res, 'The engine refused the bindings list.')),
+          next: (res) =>
+            this.state.set(envelopeState(res, 'The engine refused the bindings list.')),
           error: (err) => this.state.set(failureState(err, 'The bindings list could not be read.')),
         });
       });

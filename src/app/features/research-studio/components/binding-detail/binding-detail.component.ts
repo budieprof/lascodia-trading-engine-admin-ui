@@ -583,7 +583,27 @@ const DECISIONS_PAGE = 50;
                           <td>
                             <rk-chip size="sm" [state]="revState(r.status)" />
                           </td>
-                          <td>#{{ r.releaseId }} / #{{ r.trialId }}</td>
+                          <td>
+                            @if (r.studyId) {
+                              <a
+                                [routerLink]="['/research-studio', r.studyId]"
+                                [queryParams]="
+                                  r.runId
+                                    ? { run: r.runId, trial: r.trialId }
+                                    : { trial: r.trialId }
+                                "
+                                [attr.data-testid]="'rs-binding-rev-study-' + r.id"
+                                >#{{ r.releaseId }} / #{{ r.trialId }}</a
+                              >
+                              <span class="muted small">
+                                · study #{{ r.studyId
+                                }}{{ r.studyRevisionNumber ? ' rev ' + r.studyRevisionNumber : ''
+                                }}{{ r.runId ? ' · run #' + r.runId : '' }}</span
+                              >
+                            } @else {
+                              #{{ r.releaseId }} / #{{ r.trialId }}
+                            }
+                          </td>
                           <td>
                             {{
                               r.effectiveFromUtc
@@ -939,7 +959,16 @@ const DECISIONS_PAGE = 50;
                       </td>
                       <td>
                         {{ decisionRevision(b, d) }} /
-                        {{ d.releaseId ? '#' + d.releaseId : '—' }}
+                        @if (d.releaseId && d.studyId) {
+                          <a
+                            [routerLink]="['/research-studio', d.studyId]"
+                            [queryParams]="d.runId ? { run: d.runId } : {}"
+                            [attr.data-testid]="'rs-binding-decision-study-' + d.id"
+                            >#{{ d.releaseId }}</a
+                          >
+                        } @else {
+                          {{ d.releaseId ? '#' + d.releaseId : '—' }}
+                        }
                       </td>
                       <td class="num">{{ fmt(d.calibrated, 4) }}</td>
                       <td class="num">{{ fmt(d.raw, 4) }}</td>
@@ -1325,7 +1354,18 @@ export class BindingDetailComponent {
   phaseFacts(r: BindingRevision): RkFact[] {
     return [
       { label: 'Revision', value: revisionRef(r), aside: r.kind },
-      { label: 'Release / trial', value: `#${r.releaseId} / #${r.trialId}` },
+      {
+        label: 'Release / trial',
+        value: `#${r.releaseId} / #${r.trialId}`,
+        // Engine 2026-12-23: the release's study and fitting run, so the ids open the research behind them.
+        ...(r.studyId
+          ? {
+              route: ['/research-studio', r.studyId],
+              queryParams: r.runId ? { run: r.runId, trial: r.trialId } : { trial: r.trialId },
+              aside: `study #${r.studyId}${r.studyRevisionNumber ? ` rev ${r.studyRevisionNumber}` : ''}${r.runId ? ` · run #${r.runId}` : ''}`,
+            }
+          : {}),
+      },
       { label: 'Bundle', value: shortSha(r.bundleHash), mono: true, hint: r.bundleHash },
       { label: 'Runtime contract', value: r.runtimeContract, mono: true },
       {

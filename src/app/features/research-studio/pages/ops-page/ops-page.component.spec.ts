@@ -28,6 +28,23 @@ const STATE = {
   changedBy: null,
   changedAtUtc: null,
   version: 4,
+  // Engine 2026-12-23: each switch's own last change.
+  switches: {
+    admissionsPaused: {
+      value: false,
+      changedBy: 'ops-alice',
+      changedAtUtc: '2026-12-22T08:15:00Z',
+      reason: 'Load test over',
+    },
+    batchPaused: { value: false, changedBy: null, changedAtUtc: null, reason: null },
+    notebookAdmissionDisabled: { value: false, changedBy: null, changedAtUtc: null, reason: null },
+    'capability:exports': {
+      value: false,
+      changedBy: 'ops-bob',
+      changedAtUtc: '2026-12-21T17:00:00Z',
+      reason: 'Export fix shipped',
+    },
+  },
 };
 const OPERATIONS = {
   state: STATE,
@@ -50,6 +67,29 @@ const OPERATIONS = {
   oldestQueuedSeconds: 140,
   activeNotebooks: 1,
   activeQuarantines: 0,
+  computedAtUtc: '2026-12-23T09:00:00Z',
+};
+
+const SNAPSHOT_PAGE = {
+  pager: { currentPage: 1, itemCountPerPage: 10, totalItemCount: 1 },
+  data: [
+    {
+      snapshotId: 12,
+      runId: 41,
+      studyId: 7,
+      studyName: 'Compression',
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      contentHash: 'abcdef0123456789',
+      firstBarUtc: '2020-01-01T00:00:00Z',
+      lastBarUtc: '2020-06-30T23:00:00Z',
+      loadedAtUtc: '2026-12-20T10:00:00Z',
+      decisionBars: 3100,
+      feed: 'engine/candles',
+      runsWithSameContent: 2,
+      openQuarantineId: null,
+    },
+  ],
 };
 
 describe('OpsPageComponent (W10 operator switches)', () => {
@@ -101,7 +141,12 @@ describe('OpsPageComponent (W10 operator switches)', () => {
     (q('rs-reason-dialog')!.querySelector('h2') as HTMLElement).textContent!.trim();
   const confirmBtn = () => q('rs-reason-confirm') as HTMLButtonElement;
 
+  /** Pending `GET ops/snapshots` reads (studio.manage loads them), answered with `page`. */
+  const flushSnapshots = (page: unknown = SNAPSHOT_PAGE) =>
+    http?.match((r) => r.url.startsWith(`${OPS}/snapshots`)).forEach((r) => r.flush(ok(page)));
+
   afterEach(() => {
+    flushSnapshots();
     http?.verify();
     fixture?.destroy();
   });
@@ -245,11 +290,20 @@ describe('OpsPageComponent (W10 operator switches)', () => {
     TestBed.resetTestingModule();
     setup(['platform.research.manage', 'studio.manage']);
     http.expectOne(OPS).flush(ok(OPERATIONS));
+    const list = http.expectOne((r) => r.url.startsWith(`${OPS}/snapshots`));
+    // Not-yet-quarantined snapshots first (the engine filters), ten a page.
+    expect(list.request.url).toContain('quarantined=false');
+    expect(list.request.url).toContain('itemCountPerPage=10');
+    list.flush(ok(SNAPSHOT_PAGE));
     await render();
-    const snap = q('rs-ops-q-snapshot') as HTMLInputElement;
-    snap.value = '12';
-    snap.dispatchEvent(new Event('input'));
+    expect(q('rs-ops-snap-12')!.textContent).toContain('Compression · run #41');
+    expect(q('rs-ops-snap-12')!.querySelector('a')!.getAttribute('href')).toBe(
+      '/research-studio/7?run=41',
+    );
+    // Picking fills the id (typing it still works).
+    q('rs-ops-snap-pick-12')!.click();
     await render();
+    expect(fixture.componentInstance.snapshotId()).toBe(12);
     q('rs-ops-q-open')!.click();
     await render();
     await giveReason('Feed outage corrupted candles');
@@ -271,28 +325,50 @@ describe('OpsPageComponent (W10 operator switches)', () => {
         affected: {
           runIds: [41],
           trialIds: [501],
-          releaseIds: [],
-          activeBindingRevisionIds: [],
+          releaseIds: [61],
+          activeBindingRevisionIds: [9],
           spentHoldoutIds: [],
           studyIds: [7],
+          runs: [{ runId: 41, studyId: 7 }],
+          releases: [{ releaseId: 61, studyId: 7, trialId: 501 }],
+          bindingRevisions: [
+            {
+              revisionId: 9,
+              bindingId: 3,
+              alias: 'drift',
+              phase: 'Paper',
+              status: 'Active',
+              releaseId: 61,
+            },
+          ],
         },
         quarantineRowIds: [4, 5],
       }),
     );
     await render();
     http.match(OPS).forEach((r) => r.flush(ok(OPERATIONS)));
+    flushSnapshots();
     await render();
-    expect(q('rs-ops-q-result')!.textContent).toContain('41');
-    const study = q('rs-ops-q-result')!.querySelector('a[href="/research-studio/7"]');
-    expect(study?.textContent).toContain('Study #7');
-    expect(q('rs-ops-q-bindings')).toBeNull();
+    const result = q('rs-ops-q-result')!;
+    expect(result.textContent).toContain('41');
+    expect(result.querySelector('a[href="/research-studio/7"]')?.textContent).toContain('Study #7');
+    // Each run and release links to its own study (engine 2026-12-23), each binding revision to its binding.
+    expect(result.querySelector('a[href="/research-studio/7?run=41"]')?.textContent).toContain(
+      '#41',
+    );
+    expect(result.querySelector('a[href="/research-studio/7?trial=501"]')?.textContent).toContain(
+      '#61',
+    );
+    expect(q('rs-ops-q-binding-9')!.getAttribute('href')).toBe(
+      '/research-studio/bindings?binding=3',
+    );
+    expect(q('rs-ops-q-binding-9')!.textContent).toContain('binding:drift Paper');
+    expect(q('rs-ops-q-bindings')).not.toBeNull();
   });
 
   it('reopening is primary and takes the reason only; the capability dialog names the capability', async () => {
     setup(['platform.research.manage']);
-    http
-      .expectOne(OPS)
-      .flush(ok({ ...OPERATIONS, state: { ...STATE, admissionsPaused: true } }));
+    http.expectOne(OPS).flush(ok({ ...OPERATIONS, state: { ...STATE, admissionsPaused: true } }));
     await render();
     expect(q('rs-ops-headline')!.textContent).toContain('Admissions paused');
     q('rs-ops-toggle-admissions')!.click();
@@ -323,13 +399,30 @@ describe('OpsPageComponent (W10 operator switches)', () => {
     expect(cap).toContain('Platform training now');
     expect(cap).toContain('Studio may hold now');
     expect(el.textContent).toContain('polling every 20 s');
-    expect(el.textContent).toMatch(/as of \d+ \w+ \d{4}, \d\d:\d\d UTC/);
+    // The engine's read time, not this console's clock.
+    expect(el.textContent).toContain('as of 23 Dec 2026, 09:00 UTC');
     fixture.componentInstance.load(true);
-    http.expectOne(OPS).flush({ status: false, data: null, message: 'engine busy', responseCode: '-500' });
+    http
+      .expectOne(OPS)
+      .flush({ status: false, data: null, message: 'engine busy', responseCode: '-500' });
     await render();
     expect(q('rs-ops-stale')!.textContent).toContain('engine busy');
     expect(q('rs-ops-state')).not.toBeNull();
     expect(q('rs-panel-error')).toBeNull();
+  });
+
+  it('each switch shows its own last change; one never changed since the history began says so', async () => {
+    setup(['platform.research.manage']);
+    http.expectOne(OPS).flush(ok(OPERATIONS));
+    await render();
+    expect(q('rs-ops-sw-changed-admissionsPaused')!.textContent).toContain(
+      'Changed 22 Dec 2026, 08:15 UTC by ops-alice — “Load test over”',
+    );
+    expect(q('rs-ops-sw-changed-batchPaused')!.textContent).toContain(
+      'Not changed since per-switch history began.',
+    );
+    expect(q('rs-ops-cap-changed-exports')!.textContent).toContain('by ops-bob');
+    expect(q('rs-ops-cap-changed-runs')!.textContent).toContain('not sent by the engine');
   });
 
   it('without platform.research.manage the switches are not offered', async () => {

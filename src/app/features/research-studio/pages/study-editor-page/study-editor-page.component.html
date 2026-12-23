@@ -16,14 +16,29 @@
       @if (s.isArchived) {
         <!-- Re-review B7: an archived study is read-only; "Draft … saved · live" read as an editable live draft. -->
         <span role="status" data-testid="rs-archived-status">
-          <rk-chip tone="neutral" size="sm" [label]="'Archived · read-only (draft v' + draftVersion() + ' kept)'" />
+          <rk-chip
+            tone="neutral"
+            size="sm"
+            [label]="'Archived · read-only (draft v' + draftVersion() + ' kept)'"
+          />
         </span>
       } @else {
-        <span role="status" aria-live="polite" class="hstatus__save" [class.hstatus__save--dirty]="dirty()">
+        <span
+          role="status"
+          aria-live="polite"
+          class="hstatus__save"
+          [class.hstatus__save--dirty]="dirty()"
+        >
           <rk-chip
             size="sm"
             [tone]="saving() ? 'info' : dirty() ? 'warn' : 'ok'"
-            [label]="saving() ? 'Saving…' : dirty() ? 'Unsaved changes' : 'Draft v' + draftVersion() + ' saved'"
+            [label]="
+              saving()
+                ? 'Saving…'
+                : dirty()
+                  ? 'Unsaved changes'
+                  : 'Draft v' + draftVersion() + ' saved'
+            "
           />
         </span>
         @if (validating()) {
@@ -155,12 +170,21 @@
             (dismiss)="moreOpen.set(false)"
           >
             @if (canFork()) {
-              <button type="button" role="menuitem" data-autofocus (click)="moreOpen.set(false); fork(null)">
+              <button
+                type="button"
+                role="menuitem"
+                data-autofocus
+                (click)="moreOpen.set(false); fork(null)"
+              >
                 Fork the draft…
               </button>
             }
             @if (canFork()) {
-              <button type="button" role="menuitem" (click)="moreOpen.set(false); setArchived(!s.isArchived)">
+              <button
+                type="button"
+                role="menuitem"
+                (click)="moreOpen.set(false); setArchived(!s.isArchived)"
+              >
                 {{ s.isArchived ? 'Restore…' : 'Archive…' }}
               </button>
             }
@@ -197,8 +221,8 @@
       }
       @if (caps()?.runWorkerEnabled === false) {
         <p class="hwarn" role="note" data-testid="rs-worker-off">
-          ▲ The run worker is switched off by an operator: Freeze &amp; run queues the run, and it starts only when the
-          worker is back.
+          ▲ The run worker is switched off by an operator: Freeze &amp; run queues the run, and it
+          starts only when the worker is back.
         </p>
       }
     </div>
@@ -241,16 +265,18 @@
                 — covers {{ plural(s.access.revisionIds.length, 'revision') }} and
                 {{ plural(s.access.runIds.length, 'run') }}, not the whole study
               }
-              . You cannot edit, run, fork, release, export beyond your rights or share it on; ask its owner
-              ({{ s.ownerDisplayName ?? s.createdBy }}) for a full share.
+              . You cannot edit, run, fork, release, export beyond your rights or share it on; ask
+              its owner ({{ s.ownerDisplayName ?? s.createdBy }}) for a full share.
             </p>
           }
           @case ('quarantined') {
             <p class="notice notice--warn" role="alert" data-testid="rs-quarantined">
               <strong>Quarantined (#{{ s.quarantineId }}):</strong>
-              {{ s.quarantineReason ?? 'awaiting a research manager’s review' }}. Runs, exports and shares are refused until
-              it is cleared; reports stay readable.
-              <button type="button" class="link" (click)="onTab('sharing')">See the quarantine</button>
+              {{ s.quarantineReason ?? 'awaiting a research manager’s review' }}. Runs, exports and
+              shares are refused until it is cleared; reports stay readable.
+              <button type="button" class="link" (click)="onTab('sharing')">
+                See the quarantine
+              </button>
             </p>
           }
           @case ('archived') {
@@ -265,57 +291,87 @@
       }
       @if (recovery(); as rec) {
         @if (rec.kind !== 'none') {
-          <section class="notice notice--warn notice--row" role="alert" aria-label="Unsaved edits found">
+          <section
+            class="notice notice--warn notice--row"
+            role="alert"
+            aria-label="Unsaved edits found"
+          >
             <span>
               This browser kept unsaved edits of this study from
               {{ rec.draft.savedAtUtc | rsUtc: 'd MMM y, HH:mm' }}
               @if (rec.kind === 'conflict') {
-                — they started from draft v{{ rec.draft.baseDraftVersion }}, and the draft has been saved since (now
-                v{{ rec.serverDraftVersion }}). Restoring shows both versions side by side.
+                — they started from draft v{{ rec.draft.baseDraftVersion }}, and the draft has been
+                saved since (now v{{ rec.serverDraftVersion }}). Restoring shows both versions side
+                by side.
               } @else {
                 (based on the current draft v{{ rec.draft.baseDraftVersion }}).
               }
             </span>
             <span class="flex gap">
               <!-- Focus starts on the SAFE choice (Compare keeps the edits as a copy); Discard asks first. -->
-              <button type="button" class="btn btn-sm" data-autofocus (click)="compareRecovery()">Compare</button>
-              <button type="button" class="btn btn-sm btn-primary" (click)="restoreRecovery()">Restore</button>
-              <button type="button" class="btn btn-sm" (click)="askDiscardRecovery()">Discard…</button>
+              <button type="button" class="btn btn-sm" data-autofocus (click)="compareRecovery()">
+                Compare
+              </button>
+              <button type="button" class="btn btn-sm btn-primary" (click)="restoreRecovery()">
+                Restore
+              </button>
+              <button type="button" class="btn btn-sm" (click)="askDiscardRecovery()">
+                Discard…
+              </button>
             </span>
           </section>
         }
       }
       @if (conflict(); as c) {
-        <app-rs-conflict-panel [conflict]="c" [busy]="saving()" (choose)="resolveConflict($event)" />
+        <app-rs-conflict-panel
+          [conflict]="c"
+          [busy]="saving()"
+          (choose)="resolveConflict($event)"
+        />
       }
       @if (remoteNotice(); as n) {
         <p class="notice notice--info" role="status">
           {{ n }}
-          <button type="button" class="link" (click)="remoteNotice.set(null)" aria-label="Dismiss">×</button>
+          <button type="button" class="link" (click)="remoteNotice.set(null)" aria-label="Dismiss">
+            ×
+          </button>
         </p>
       }
       @if (draftChange(); as dc) {
         @if (dc.changed) {
-          <section class="notice notice--info notice--row" role="status" aria-label="Draft changed while a run executes">
+          <section
+            class="notice notice--info notice--row"
+            role="status"
+            aria-label="Draft changed while a run executes"
+          >
             <span>
-              <strong>Draft changed</strong> since run #{{ dc.run.id }} (revision {{ dc.run.revisionNumber }}) was
-              queued — it keeps running the frozen revision.
+              <strong>Draft changed</strong> since run #{{ dc.run.id }} (revision
+              {{ dc.run.revisionNumber }}) was queued — it keeps running the frozen revision.
               @if (dc.presentationOnly) {
                 Only layout, comments or spelling differ.
               } @else if (dc.stages.length) {
                 Changed: {{ dc.stages.join(', ')
-                }}{{ needsFits(dc.stages) ? ' (new fits needed)' : ' (no new fits: evaluation only)' }}.
+                }}{{
+                  needsFits(dc.stages) ? ' (new fits needed)' : ' (no new fits: evaluation only)'
+                }}.
               }
             </span>
             <span class="flex gap">
-              <button type="button" class="btn btn-sm" (click)="compareDraftWithRun(dc.run)">Compare</button>
+              <button type="button" class="btn btn-sm" (click)="compareDraftWithRun(dc.run)">
+                Compare
+              </button>
               @if (canRun()) {
                 <button type="button" class="btn btn-sm" (click)="cancelRun(dc.run.id)">
                   Cancel run #{{ dc.run.id }}…
                 </button>
               }
               @if (canEdit() && canRun()) {
-                <button type="button" class="btn btn-sm btn-primary" [disabled]="errors() > 0" (click)="openPreflight()">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  [disabled]="errors() > 0"
+                  (click)="openPreflight()"
+                >
                   Run the new revision…
                 </button>
               }
@@ -331,7 +387,9 @@
           [attr.role]="b.kind === 'error' ? 'alert' : 'status'"
         >
           {{ b.text }}
-          <button type="button" class="link" (click)="banner.set(null)" aria-label="Dismiss">×</button>
+          <button type="button" class="link" (click)="banner.set(null)" aria-label="Dismiss">
+            ×
+          </button>
         </p>
       }
       @if (issuedNotebook(); as n) {
@@ -355,7 +413,12 @@
         />
       </label>
       <button type="button" class="btn btn-sm" (click)="freezeNoteOpen.set(false)">Cancel</button>
-      <button type="button" class="btn btn-sm btn-primary" [disabled]="freezing()" (click)="freezeOnly()">
+      <button
+        type="button"
+        class="btn btn-sm btn-primary"
+        [disabled]="freezing()"
+        (click)="freezeOnly()"
+      >
         {{ freezing() ? 'Freezing…' : 'Freeze' }}
       </button>
     </div>
@@ -464,15 +527,12 @@
             <details class="rules">
               <summary class="small">Rules: what a feature program may do</summary>
               <p class="muted small" data-testid="rs-pine-caption">
-                Each titled <code>plot()</code> is a feature column. <code>indicator()</code> only — no orders.
-                <code>request.security()</code> only on a declared context series (<button
-                  type="button"
-                  class="link"
-                  (click)="onTab('data')"
-                >
+                Each titled <code>plot()</code> is a feature column. <code>indicator()</code> only —
+                no orders. <code>request.security()</code> only on a declared context series
+                (<button type="button" class="link" (click)="onTab('data')">
                   Data &amp; costs → Context series</button
-                >: literal symbol and timeframe, <code>lookahead</code> off, never a lower timeframe); every other
-                <code>request.*()</code> is refused.
+                >: literal symbol and timeframe, <code>lookahead</code> off, never a lower
+                timeframe); every other <code>request.*()</code> is refused.
                 @if (contextSeries().length) {
                   Declared:
                   @for (c of contextSeries(); track $index; let last = $last) {
@@ -501,9 +561,13 @@
               <p class="muted small mt">
                 Outputs:
                 @for (o of v.featureOutputs; track o) {
-                  <button type="button" class="link" (click)="openFeature(o)" [title]="'Go to the plot of ' + o">
-                    {{ o }}</button
-                  >{{ $last ? '' : ', ' }}
+                  <button
+                    type="button"
+                    class="link"
+                    (click)="openFeature(o)"
+                    [title]="'Go to the plot of ' + o"
+                  >
+                    {{ o }}</button>{{ $last ? '' : ', ' }}
                 } @empty {
                   none
                 }
@@ -513,7 +577,9 @@
 
           <section class="panel" aria-labelledby="rs-pv-title">
             <header class="panel__head">
-              <h3 id="rs-pv-title">Preview on development data <app-rs-stage-chip stage="preview" /></h3>
+              <h3 id="rs-pv-title">
+                Preview on development data <app-rs-stage-chip stage="preview" />
+              </h3>
               <span class="flex gap items-center">
                 <label class="chip" title="Refresh the preview after each valid edit">
                   <input
@@ -533,7 +599,13 @@
                   (click)="runPreview({ keepWindow: true })"
                   [title]="'Run the preview (' + (isMac ? '⌘↵' : 'Ctrl+Enter') + ')'"
                 >
-                  {{ previewing() ? 'Running…' : preview() ? 'Refresh preview' : 'Preview features & target' }}
+                  {{
+                    previewing()
+                      ? 'Running…'
+                      : preview()
+                        ? 'Refresh preview'
+                        : 'Preview features & target'
+                  }}
                 </button>
               </span>
             </header>
@@ -544,24 +616,27 @@
                 — {{ pr.detail }}
               }
               @if (previewAt() && preview()) {
-                <span class="muted small"> · read {{ utcStamp(previewAt()) }}</span>
+                <span class="muted small"> · computed {{ utcStamp(previewAt()) }}</span>
               }
             </p>
             @if (stalePreviewNote(); as note) {
-              <p class="timing" role="status" data-testid="rs-preview-stale-discarded">{{ note }}</p>
+              <p class="timing" role="status" data-testid="rs-preview-stale-discarded">
+                {{ note }}
+              </p>
             }
             @if (preview()?.timing; as tm) {
               @if (tm.overBudget) {
                 <p class="timing" role="status" data-testid="rs-preview-over-budget">
-                  This preview took {{ tm.serverMilliseconds }} ms against a {{ tm.budgetMilliseconds }} ms budget — the
-                  engine asks for an asynchronous preview: the chart may lag your edits. Trace {{ tm.traceId }}.
+                  This preview took {{ tm.serverMilliseconds }} ms against a
+                  {{ tm.budgetMilliseconds }} ms budget — the engine asks for an asynchronous
+                  preview: the chart may lag your edits. Trace {{ tm.traceId }}.
                 </p>
               }
             }
             @if (validation()?.timing?.overBudget) {
               <p class="timing" role="status" data-testid="rs-validate-over-budget">
-                Checks are over their time budget: the previous result is kept and marked stale until the new one
-                arrives.
+                Checks are over their time budget: the previous result is kept and marked stale
+                until the new one arrives.
               </p>
             }
             @if (preview(); as p) {
@@ -633,8 +708,8 @@
                         />
                       } @else {
                         <p class="muted small">
-                          Select a bar on the chart (or in its table) to inspect its inputs, target, folds and
-                          prediction.
+                          Select a bar on the chart (or in its table) to inspect its inputs, target,
+                          folds and prediction.
                         </p>
                       }
                     </div>
@@ -650,10 +725,19 @@
                 </p>
               }
               <div class="pv-tables">
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Feature coverage table">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Feature coverage table"
+                >
                   <table class="tbl">
                     <caption>
-                      Feature coverage · {{ p.times.length }} bars
+                      Feature coverage ·
+                      {{
+                        p.times.length
+                      }}
+                      bars
                     </caption>
                     <thead>
                       <tr>
@@ -686,10 +770,22 @@
                   </table>
                 </div>
                 @if (p.labels; as l) {
-                  <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Target outcomes table">
+                  <div
+                    class="rk-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Target outcomes table"
+                  >
                     <table class="tbl">
                       <caption>
-                        Target outcomes · event rate {{ pct(l.eventRate) }} · mean net {{ l.meanNetR | rsR: 3 }}
+                        Target outcomes · event rate
+                        {{
+                          pct(l.eventRate)
+                        }}
+                        · mean net
+                        {{
+                          l.meanNetR | rsR: 3
+                        }}
                       </caption>
                       <thead>
                         <tr>
@@ -703,7 +799,9 @@
                           <tr>
                             <th scope="row">{{ o.outcome }}</th>
                             <td class="num">{{ o.count }}</td>
-                            <td class="num">{{ p.times.length ? pct(o.count / p.times.length) : '—' }}</td>
+                            <td class="num">
+                              {{ p.times.length ? pct(o.count / p.times.length) : '—' }}
+                            </td>
                           </tr>
                         }
                       </tbody>
@@ -720,8 +818,8 @@
               }
             } @else {
               <p class="muted">
-                Runs the program and the barrier target over a bounded window from the dataset start. Nothing at or after
-                the development cutoff is read, and nothing is fitted.
+                Runs the program and the barrier target over a bounded window from the dataset
+                start. Nothing at or after the development cutoff is read, and nothing is fitted.
               </p>
             }
           </section>
@@ -949,8 +1047,9 @@
               <p class="muted small">
                 {{ plural(plan.candidates, 'candidate configuration') }} ×
                 {{ plural(plan.folds.length, 'fold') }} =
-                <strong>{{ plan.outerFits }} outer fits</strong>, plus a training-only baseline and a calibration
-                per fold. Development cutoff {{ plan.developmentCutoffUtc | rsUtc: 'd MMM y, HH:mm' }} UTC
+                <strong>{{ plan.outerFits }} outer fits</strong>, plus a training-only baseline and
+                a calibration per fold. Development cutoff
+                {{ plan.developmentCutoffUtc | rsUtc: 'd MMM y, HH:mm' }} UTC
                 @if (plan.loadFromUtc) {
                   · data loaded from {{ plan.loadFromUtc | rsUtc: 'd MMM y' }}
                 }
@@ -996,22 +1095,24 @@
 
             @if (caps(); as c) {
               <details class="mt">
-              <summary class="small">Learners ({{ c.learners.length }}) and rules ({{ c.notes.length }})</summary>
-              <h4>Learners</h4>
-              <ul class="plain">
-                @for (l of c.learners; track l.type) {
-                  <li>
-                    <strong>{{ l.type }}</strong> — {{ l.description }}
-                    <span class="muted">({{ l.parameters.map(paramText).join('; ') }})</span>
-                  </li>
-                }
-              </ul>
-              <h4>Rules</h4>
-              <ul class="plain muted">
-                @for (n of c.notes; track $index) {
-                  <li>{{ n }}</li>
-                }
-              </ul>
+                <summary class="small">
+                  Learners ({{ c.learners.length }}) and rules ({{ c.notes.length }})
+                </summary>
+                <h4>Learners</h4>
+                <ul class="plain">
+                  @for (l of c.learners; track l.type) {
+                    <li>
+                      <strong>{{ l.type }}</strong> — {{ l.description }}
+                      <span class="muted">({{ l.parameters.map(paramText).join('; ') }})</span>
+                    </li>
+                  }
+                </ul>
+                <h4>Rules</h4>
+                <ul class="plain muted">
+                  @for (n of c.notes; track $index) {
+                    <li>{{ n }}</li>
+                  }
+                </ul>
               </details>
             }
           </section>
@@ -1040,7 +1141,10 @@
                   <span class="muted small">· {{ plural(runs().length, 'run') }}</span>
                 }
               </h3>
-              <span class="muted small">Best candidate and skill come from each run's list summary; select a run to open it.</span>
+              <span class="muted small"
+                >Best candidate and skill come from each run's list summary; select a run to open
+                it.</span
+              >
             </header>
             @if (runsState().status !== 'empty') {
               <app-rs-panel-state
@@ -1056,7 +1160,12 @@
                 preflight.
               </p>
             } @else {
-              <div class="rk-table-wrap runs-wrap" tabindex="0" role="region" aria-label="Runs table">
+              <div
+                class="rk-table-wrap runs-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Runs table"
+              >
                 <table class="tbl runs-tbl">
                   <caption class="sr-only">
                     Runs of this study, newest first
@@ -1087,7 +1196,9 @@
                             class="link strong runbtn"
                             (click)="selectRun(r.id)"
                             [attr.aria-current]="selectedRun()?.id === r.id"
-                            [attr.aria-label]="'#' + r.id + ' · rev ' + r.revisionNumber + ' · ' + r.status + ' run'"
+                            [attr.aria-label]="
+                              '#' + r.id + ' · rev ' + r.revisionNumber + ' · ' + r.status + ' run'
+                            "
                           >
                             #{{ r.id }}
                           </button>
@@ -1097,7 +1208,9 @@
                         </th>
                         <td>
                           @if (r.kind === 'Reproduction') {
-                            <span class="tag" data-testid="rs-run-kind-reproduction">reproduction</span>
+                            <span class="tag" data-testid="rs-run-kind-reproduction"
+                              >reproduction</span
+                            >
                           } @else if (r.kind === 'FinalEvaluation') {
                             <span class="tag tag--sealed">final evaluation</span>
                           } @else {
@@ -1105,7 +1218,12 @@
                           }
                         </td>
                         <td>
-                          <button type="button" class="link" (click)="onTab('history')" [title]="'Revision ' + r.revisionNumber + ' in History'">
+                          <button
+                            type="button"
+                            class="link"
+                            (click)="onTab('history')"
+                            [title]="'Revision ' + r.revisionNumber + ' in History'"
+                          >
                             R{{ r.revisionNumber }}
                           </button>
                         </td>
@@ -1127,7 +1245,8 @@
                               <div class="prog__bar" [style.width.%]="progress(r)"></div>
                             </div>
                             <span class="muted small"
-                              >{{ r.stage }} {{ r.progressDone }}/{{ r.progressTotal }} {{ r.progressMessage }}
+                              >{{ r.stage }} {{ r.progressDone }}/{{ r.progressTotal }}
+                              {{ r.progressMessage }}
                               @if (activeRun()?.id === r.id && remaining()) {
                                 · {{ remaining() }} left (from the pace since it started)
                               }
@@ -1154,7 +1273,9 @@
                         <td class="num" [class.ok]="row.skillTone === 'ok'">{{ row.skill }}</td>
                         <td class="num">{{ row.eventRate }}</td>
                         <td class="num">{{ row.trials }}</td>
-                        <td class="num" [class.warnnum]="(row.warnings ?? 0) > 0">{{ row.warnings ?? '—' }}</td>
+                        <td class="num" [class.warnnum]="(row.warnings ?? 0) > 0">
+                          {{ row.warnings ?? '—' }}
+                        </td>
                         <td class="num">{{ row.wall }}</td>
                         <td class="num">{{ row.memory }}</td>
                         <td class="nowrap">
@@ -1187,10 +1308,18 @@
               </div>
               <rk-fact-grid class="run-facts" [facts]="runFacts(run)" [columns]="4" />
               <nav class="inpage small" aria-label="Sections of this run">
-                <button type="button" class="link" (click)="jumpTo('rs-run-evidence')">Evidence</button> ·
-                <button type="button" class="link" (click)="jumpTo('rs-run-candidates')">Candidates</button>
+                <button type="button" class="link" (click)="jumpTo('rs-run-evidence')">
+                  Evidence
+                </button>
+                ·
+                <button type="button" class="link" (click)="jumpTo('rs-run-candidates')">
+                  Candidates
+                </button>
                 @if (selectedTrial()) {
-                  · <button type="button" class="link" (click)="jumpTo('rs-trial-split')">Selected candidate</button>
+                  ·
+                  <button type="button" class="link" (click)="jumpTo('rs-trial-split')">
+                    Selected candidate
+                  </button>
                 }
               </nav>
               @if (selectedRunAttempts().length) {
@@ -1706,52 +1835,64 @@
                       </details>
                     }
                     @if (t.metrics; as m) {
-                      <div class="rk-table-wrap mt" tabindex="0" role="region" aria-label="Folds table">
-                      <table class="tbl">
-                        <caption>
-                          Folds: training examples, calibration and test rows
-                        </caption>
-                        <thead>
-                          <tr>
-                            <th scope="col">#</th>
-                            <th scope="col">Test window (UTC)</th>
-                            <th scope="col" class="num">Fit / cal / test rows</th>
-                            <th scope="col" class="num">Excluded (purge / embargo / unlabelled)</th>
-                            <th scope="col" class="num">Training event rate</th>
-                            <th scope="col" class="num">Brier (calibrated)</th>
-                            <th scope="col" class="num">Baseline Brier</th>
-                            <th scope="col" class="num">AUC</th>
-                            <th scope="col">Calibrator</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          @for (f of m.folds; track f.window.index) {
+                      <div
+                        class="rk-table-wrap mt"
+                        tabindex="0"
+                        role="region"
+                        aria-label="Folds table"
+                      >
+                        <table class="tbl">
+                          <caption>
+                            Folds: training examples, calibration and test rows
+                          </caption>
+                          <thead>
                             <tr>
-                              <th scope="row">{{ f.window.index | rsFold: 'n' }}</th>
-                              <td class="nowrap">
-                                {{ f.window.testStartUtc | rsUtc: 'MMM y' }} –
-                                {{ f.window.testEndUtc | rsUtc: 'MMM y' }}
-                              </td>
-                              <td class="num nowrap">{{ f.fitRows }} / {{ f.calibrationRows }} / {{ f.testRows }}</td>
-                              <td class="num nowrap">
-                                {{ f.exclusions.fitPurged + f.exclusions.calibrationPurged }} /
-                                {{ f.exclusions.calibrationEmbargoed + f.exclusions.testEmbargoed }} /
-                                {{ f.exclusions.unlabelled }}
-                              </td>
-                              <td class="num">{{ pct(f.trainingEventRate) }}</td>
-                              <td class="num">{{ fmt(f.calibratedMetrics.brier, 5) }}</td>
-                              <td class="num">{{ fmt(f.calibratedMetrics.baselineBrier, 5) }}</td>
-                              <td class="num">{{ fmt(f.calibratedMetrics.auc, 3) }}</td>
-                              <td>
-                                {{ f.calibrator.identity ? 'none' : 'Platt' }}
-                                @if (f.calibrator.reason) {
-                                  <span class="muted small">— {{ f.calibrator.reason }}</span>
-                                }
-                              </td>
+                              <th scope="col">#</th>
+                              <th scope="col">Test window (UTC)</th>
+                              <th scope="col" class="num">Fit / cal / test rows</th>
+                              <th scope="col" class="num">
+                                Excluded (purge / embargo / unlabelled)
+                              </th>
+                              <th scope="col" class="num">Training event rate</th>
+                              <th scope="col" class="num">Brier (calibrated)</th>
+                              <th scope="col" class="num">Baseline Brier</th>
+                              <th scope="col" class="num">AUC</th>
+                              <th scope="col">Calibrator</th>
                             </tr>
-                          }
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody>
+                            @for (f of m.folds; track f.window.index) {
+                              <tr>
+                                <th scope="row">{{ f.window.index | rsFold: 'n' }}</th>
+                                <td class="nowrap">
+                                  {{ f.window.testStartUtc | rsUtc: 'MMM y' }} –
+                                  {{ f.window.testEndUtc | rsUtc: 'MMM y' }}
+                                </td>
+                                <td class="num nowrap">
+                                  {{ f.fitRows }} / {{ f.calibrationRows }} / {{ f.testRows }}
+                                </td>
+                                <td class="num nowrap">
+                                  {{ f.exclusions.fitPurged + f.exclusions.calibrationPurged }} /
+                                  {{
+                                    f.exclusions.calibrationEmbargoed + f.exclusions.testEmbargoed
+                                  }}
+                                  /
+                                  {{ f.exclusions.unlabelled }}
+                                </td>
+                                <td class="num">{{ pct(f.trainingEventRate) }}</td>
+                                <td class="num">{{ fmt(f.calibratedMetrics.brier, 5) }}</td>
+                                <td class="num">{{ fmt(f.calibratedMetrics.baselineBrier, 5) }}</td>
+                                <td class="num">{{ fmt(f.calibratedMetrics.auc, 3) }}</td>
+                                <td>
+                                  {{ f.calibrator.identity ? 'none' : 'Platt' }}
+                                  @if (f.calibrator.reason) {
+                                    <span class="muted small">— {{ f.calibrator.reason }}</span>
+                                  }
+                                </td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
                       </div>
                       <p class="muted small">
                         Pooled:
@@ -1808,121 +1949,127 @@
                       }
                     </div>
                     @if (replay(); as r) {
-                      <div class="rk-table-wrap mt replay-wrap" tabindex="0" role="region" aria-label="Decision replay table">
-                      <table class="tbl">
-                        <caption class="sr-only">
-                          Replayed policies; select a figure to see its population
-                        </caption>
-                        <thead>
-                          <tr>
-                            <th scope="col">Policy</th>
-                            <th scope="col">Trades</th>
-                            <th scope="col">Net R</th>
-                            <th scope="col">R / trade</th>
-                            <th scope="col">Max DD (R)</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr>
-                            <th scope="row">Model ≥ {{ r.threshold }}</th>
-                            <td>
-                              <button
-                                type="button"
-                                class="metric"
-                                (click)="showReplayMetric(r, 'model', 'acceptanceRate')"
-                              >
-                                {{ r.model.trades }}
-                              </button>
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                class="metric"
-                                (click)="showReplayMetric(r, 'model', 'netR')"
-                              >
-                                {{ r.model.netR | rsR }}
-                              </button>
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                class="metric"
-                                (click)="showReplayMetric(r, 'model', 'netRPerTrade')"
-                              >
-                                {{ r.model.netRPerTrade | rsR: 3 }}
-                              </button>
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                class="metric"
-                                (click)="showReplayMetric(r, 'model', 'maxDrawdownR')"
-                              >
-                                {{ fmt(r.model.maxDrawdownR, 2) }} R
-                              </button>
-                            </td>
-                          </tr>
-                          <tr>
-                            <th scope="row">Take every opportunity</th>
-                            <td>
-                              <button
-                                type="button"
-                                class="metric"
-                                (click)="showReplayMetric(r, 'takeAll', 'trades')"
-                              >
-                                {{ r.takeAll.trades }}
-                              </button>
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                class="metric"
-                                (click)="showReplayMetric(r, 'takeAll', 'netR')"
-                              >
-                                {{ r.takeAll.netR | rsR }}
-                              </button>
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                class="metric"
-                                (click)="showReplayMetric(r, 'takeAll', 'netRPerTrade')"
-                              >
-                                {{ r.takeAll.netRPerTrade | rsR: 3 }}
-                              </button>
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                class="metric"
-                                (click)="showReplayMetric(r, 'takeAll', 'maxDrawdownR')"
-                              >
-                                {{ fmt(r.takeAll.maxDrawdownR, 2) }} R
-                              </button>
-                            </td>
-                          </tr>
-                          <tr>
-                            <th scope="row">Random, same acceptance</th>
-                            <td>—</td>
-                            <td>{{ r.randomMatched.meanNetR | rsR }}</td>
-                            <td>—</td>
-                            <td>—</td>
-                          </tr>
-                          <tr data-testid="rs-replay-idle">
-                            <!-- Re-review B7: through the studio R formatter, like every other row. -->
-                            <th scope="row">Stay idle</th>
-                            <td class="num">{{ r.idle?.trades ?? 0 }}</td>
-                            <td class="num nowrap">{{ (r.idle?.netR ?? 0) | rsR }}</td>
-                            <td class="num">—</td>
-                            <td class="num nowrap">{{ fmt(r.idle?.maxDrawdownR ?? 0, 2) }} R</td>
-                          </tr>
-                        </tbody>
-                      </table>
+                      <div
+                        class="rk-table-wrap mt replay-wrap"
+                        tabindex="0"
+                        role="region"
+                        aria-label="Decision replay table"
+                      >
+                        <table class="tbl">
+                          <caption class="sr-only">
+                            Replayed policies; select a figure to see its population
+                          </caption>
+                          <thead>
+                            <tr>
+                              <th scope="col">Policy</th>
+                              <th scope="col">Trades</th>
+                              <th scope="col">Net R</th>
+                              <th scope="col">R / trade</th>
+                              <th scope="col">Max DD (R)</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr>
+                              <th scope="row">Model ≥ {{ r.threshold }}</th>
+                              <td>
+                                <button
+                                  type="button"
+                                  class="metric"
+                                  (click)="showReplayMetric(r, 'model', 'acceptanceRate')"
+                                >
+                                  {{ r.model.trades }}
+                                </button>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  class="metric"
+                                  (click)="showReplayMetric(r, 'model', 'netR')"
+                                >
+                                  {{ r.model.netR | rsR }}
+                                </button>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  class="metric"
+                                  (click)="showReplayMetric(r, 'model', 'netRPerTrade')"
+                                >
+                                  {{ r.model.netRPerTrade | rsR: 3 }}
+                                </button>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  class="metric"
+                                  (click)="showReplayMetric(r, 'model', 'maxDrawdownR')"
+                                >
+                                  {{ fmt(r.model.maxDrawdownR, 2) }} R
+                                </button>
+                              </td>
+                            </tr>
+                            <tr>
+                              <th scope="row">Take every opportunity</th>
+                              <td>
+                                <button
+                                  type="button"
+                                  class="metric"
+                                  (click)="showReplayMetric(r, 'takeAll', 'trades')"
+                                >
+                                  {{ r.takeAll.trades }}
+                                </button>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  class="metric"
+                                  (click)="showReplayMetric(r, 'takeAll', 'netR')"
+                                >
+                                  {{ r.takeAll.netR | rsR }}
+                                </button>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  class="metric"
+                                  (click)="showReplayMetric(r, 'takeAll', 'netRPerTrade')"
+                                >
+                                  {{ r.takeAll.netRPerTrade | rsR: 3 }}
+                                </button>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  class="metric"
+                                  (click)="showReplayMetric(r, 'takeAll', 'maxDrawdownR')"
+                                >
+                                  {{ fmt(r.takeAll.maxDrawdownR, 2) }} R
+                                </button>
+                              </td>
+                            </tr>
+                            <tr>
+                              <th scope="row">Random, same acceptance</th>
+                              <td>—</td>
+                              <td>{{ r.randomMatched.meanNetR | rsR }}</td>
+                              <td>—</td>
+                              <td>—</td>
+                            </tr>
+                            <tr data-testid="rs-replay-idle">
+                              <!-- Re-review B7: through the studio R formatter, like every other row. -->
+                              <th scope="row">Stay idle</th>
+                              <td class="num">{{ r.idle?.trades ?? 0 }}</td>
+                              <td class="num nowrap">{{ r.idle?.netR ?? 0 | rsR }}</td>
+                              <td class="num">—</td>
+                              <td class="num nowrap">{{ fmt(r.idle?.maxDrawdownR ?? 0, 2) }} R</td>
+                            </tr>
+                          </tbody>
+                        </table>
                       </div>
                       @if (replay()!.threshold !== threshold()) {
                         <p class="muted small" role="note">
                           The table shows threshold {{ replay()!.threshold }}; press Replay to read
-                          {{ threshold() }} (the predictions' take / skip column already uses {{ threshold() }}).
+                          {{ threshold() }} (the predictions' take / skip column already uses
+                          {{ threshold() }}).
                         </p>
                       }
                       <p class="small">
@@ -2071,24 +2218,26 @@
               <app-rs-stage-chip stage="sealedTest" />
             </header>
             <p class="muted small">
-              The final evaluation fits the chosen candidate (and its control) on the windows just before the holdout
-              and scores it once on the reserved dates. The window is then spent for this study and every fork of it —
-              even if the evaluation fails or disappoints.
+              The final evaluation fits the chosen candidate (and its control) on the windows just
+              before the holdout and scores it once on the reserved dates. The window is then spent
+              for this study and every fork of it — even if the evaluation fails or disappoints.
             </p>
             <details class="small">
               <summary>Why once?</summary>
               <p class="muted">
-                Changing the decision rule afterwards is a new exploratory trial, not a new confirmation: a window that
-                has been looked at no longer tests anything.
+                Changing the decision rule afterwards is a new exploratory trial, not a new
+                confirmation: a window that has been looked at no longer tests anything.
               </p>
             </details>
             @if (sourceRun(); as run) {
               <p class="small">
                 Candidates from development run
-                <button type="button" class="link" (click)="openRunFromTab({ runId: run.id })">#{{ run.id }}</button>
+                <button type="button" class="link" (click)="openRunFromTab({ runId: run.id })">
+                  #{{ run.id }}
+                </button>
                 (revision R{{ run.revisionNumber }}, completed
-                {{ run.completedAtUtc ? utcStamp(run.completedAtUtc) : 'time not sent' }}) — the latest completed
-                development run.
+                {{ run.completedAtUtc ? utcStamp(run.completedAtUtc) : 'time not sent' }}) — the
+                latest completed development run.
               </p>
               @let fs = finalState();
               @switch (fs?.kind) {
@@ -2197,7 +2346,10 @@
                         {{ fs.window.toExclusiveUtc | rsUtc: 'd MMM y' }} (UTC, end exclusive)
                       </dd>
                       <dt>State</dt>
-                      <dd><rk-chip tone="ok" size="sm" label="Unspent" /> — not yet spent by this study family.</dd>
+                      <dd>
+                        <rk-chip tone="ok" size="sm" label="Unspent" /> — not yet spent by this
+                        study family.
+                      </dd>
                     </dl>
                   }
                   @if (!candidateKeys().length) {
@@ -2205,7 +2357,12 @@
                       Load candidates
                     </button>
                   } @else {
-                    <div class="rk-table-wrap mt" tabindex="0" role="region" aria-label="Holdout candidates table">
+                    <div
+                      class="rk-table-wrap mt"
+                      tabindex="0"
+                      role="region"
+                      aria-label="Holdout candidates table"
+                    >
                       <table class="tbl">
                         <caption>
                           Choose the candidate (development figures)
@@ -2232,7 +2389,9 @@
                                 />
                               </td>
                               <th scope="row">
-                                <label [for]="'rs-final-cand-' + $index"><code>{{ c.key }}</code></label>
+                                <label [for]="'rs-final-cand-' + $index"
+                                  ><code>{{ c.key }}</code></label
+                                >
                               </th>
                               <td>{{ c.learner || '—' }}</td>
                               <td class="num">{{ skillPct(c.skill) }}</td>
@@ -2304,7 +2463,9 @@
                   @if (h.researchStudyId === id()) {
                     this study
                   } @else {
-                    <a [routerLink]="['/research-studio', h.researchStudyId]" [queryParams]="{ tab: 'final' }"
+                    <a
+                      [routerLink]="['/research-studio', h.researchStudyId]"
+                      [queryParams]="{ tab: 'final' }"
                       >study #{{ h.researchStudyId }}</a
                     >
                   }
@@ -2322,42 +2483,51 @@
                   @for (w of v.warnings ?? []; track $index) {
                     <p class="notice notice--warn small">▲ {{ w }}</p>
                   }
-                  <div class="rk-table-wrap" tabindex="0" role="region" [attr.aria-label]="'Holdout ' + h.id + ' result table'">
-                  <table class="tbl">
-                    <caption class="sr-only">Holdout result of reservation #{{ h.id }}</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Model</th>
-                        <th scope="col" class="num">Test rows</th>
-                        <th scope="col" class="num">Brier (lower is better)</th>
-                        <th scope="col" class="num">Baseline Brier</th>
-                        <th scope="col" class="num">Skill (% vs baseline)</th>
-                        <th scope="col" class="num">AUC (0–1)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @if (v.candidate; as c) {
+                  <div
+                    class="rk-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    [attr.aria-label]="'Holdout ' + h.id + ' result table'"
+                  >
+                    <table class="tbl">
+                      <caption class="sr-only">
+                        Holdout result of reservation #{{
+                          h.id
+                        }}
+                      </caption>
+                      <thead>
                         <tr>
-                          <td>{{ v.candidateKey }}</td>
-                          <td class="num">{{ c.n }}</td>
-                          <td class="num">{{ fmt(c.brier, 5) }}</td>
-                          <td class="num">{{ fmt(c.baselineBrier, 5) }}</td>
-                          <td class="num">{{ pct(c.brierSkill, 2) }}</td>
-                          <td class="num">{{ fmt(c.auc, 3) }}</td>
+                          <th scope="col">Model</th>
+                          <th scope="col" class="num">Test rows</th>
+                          <th scope="col" class="num">Brier (lower is better)</th>
+                          <th scope="col" class="num">Baseline Brier</th>
+                          <th scope="col" class="num">Skill (% vs baseline)</th>
+                          <th scope="col" class="num">AUC (0–1)</th>
                         </tr>
-                      }
-                      @if (v.control; as c) {
-                        <tr>
-                          <td>{{ v.controlKey }}</td>
-                          <td class="num">{{ c.n }}</td>
-                          <td class="num">{{ fmt(c.brier, 5) }}</td>
-                          <td class="num">{{ fmt(c.baselineBrier, 5) }}</td>
-                          <td class="num">{{ pct(c.brierSkill, 2) }}</td>
-                          <td class="num">{{ fmt(c.auc, 3) }}</td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        @if (v.candidate; as c) {
+                          <tr>
+                            <td>{{ v.candidateKey }}</td>
+                            <td class="num">{{ c.n }}</td>
+                            <td class="num">{{ fmt(c.brier, 5) }}</td>
+                            <td class="num">{{ fmt(c.baselineBrier, 5) }}</td>
+                            <td class="num">{{ pct(c.brierSkill, 2) }}</td>
+                            <td class="num">{{ fmt(c.auc, 3) }}</td>
+                          </tr>
+                        }
+                        @if (v.control; as c) {
+                          <tr>
+                            <td>{{ v.controlKey }}</td>
+                            <td class="num">{{ c.n }}</td>
+                            <td class="num">{{ fmt(c.brier, 5) }}</td>
+                            <td class="num">{{ fmt(c.baselineBrier, 5) }}</td>
+                            <td class="num">{{ pct(c.brierSkill, 2) }}</td>
+                            <td class="num">{{ fmt(c.auc, 3) }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
                   </div>
                   @if (v.comparison; as cmp) {
                     @let verdict = comparisonVerdict(cmp);
@@ -2400,10 +2570,13 @@
               <button type="button" class="btn btn-sm" (click)="loadReleases()">Refresh</button>
             </header>
             <p class="muted small">
-              A release is a frozen refit of one candidate with parity checks: Validated → Shadow → Paper → Released,
-              each step behind evidence gates. It never activates a strategy. Build one from a trial in
-              <button type="button" class="link" (click)="onTab('results')">Runs &amp; results</button> or
-              <button type="button" class="link" (click)="onTab('deploy')">Deploy</button>.
+              A release is a frozen refit of one candidate with parity checks: Validated → Shadow →
+              Paper → Released, each step behind evidence gates. It never activates a strategy.
+              Build one from a trial in
+              <button type="button" class="link" (click)="onTab('results')">
+                Runs &amp; results
+              </button>
+              or <button type="button" class="link" (click)="onTab('deploy')">Deploy</button>.
             </p>
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Releases table">
               <table class="tbl">
@@ -2436,7 +2609,9 @@
                           #{{ r.id }}
                         </button>
                       </th>
-                      <td><code class="small">{{ r.candidateKey }}</code></td>
+                      <td>
+                        <code class="small">{{ r.candidateKey }}</code>
+                      </td>
                       <td>R{{ r.revisionNumber }}</td>
                       <td class="nowrap">
                         <rk-chip size="sm" [tone]="rs.tone" [label]="rs.label" />
@@ -2447,7 +2622,11 @@
                       <td class="nowrap">{{ utcStamp(r.trainingCutoffUtc) }}</td>
                       <td>
                         @if (r.parity; as p) {
-                          <rk-chip size="sm" [tone]="p.passed ? 'ok' : 'bad'" [label]="p.passed ? 'passed' : 'failed'" />
+                          <rk-chip
+                            size="sm"
+                            [tone]="p.passed ? 'ok' : 'bad'"
+                            [label]="p.passed ? 'passed' : 'failed'"
+                          />
                         } @else {
                           <span class="muted">not checked yet</span>
                         }
@@ -2479,7 +2658,9 @@
             @let rst = releaseState(r.status);
             <section class="panel" aria-labelledby="rs-rel-title">
               <header class="panel__head">
-                <h3 id="rs-rel-title">Release #{{ r.id }} — <code>{{ r.candidateKey }}</code></h3>
+                <h3 id="rs-rel-title">
+                  Release #{{ r.id }} — <code>{{ r.candidateKey }}</code>
+                </h3>
                 <span class="flex gap items-center"
                   ><span data-testid="rs-release-status" [title]="stageDescription(r.status)"
                     ><rk-chip size="sm" [tone]="rst.tone" [label]="r.status"
@@ -2500,15 +2681,23 @@
                   (click)="openRunFromTab({ runId: releaseRunId(r) ?? 0, trialId: r.trialId })"
                   [disabled]="!releaseRunId(r)"
                 >
-                  Open trial #{{ r.trialId }}{{ releaseRunId(r) ? ' in run #' + releaseRunId(r) : '' }}
+                  Open trial #{{ r.trialId
+                  }}{{ releaseRunId(r) ? ' in run #' + releaseRunId(r) : '' }}
                 </button>
                 @if (r.predecessorReleaseId) {
                   · supersedes
-                  <button type="button" class="link" (click)="selectRelease(r.predecessorReleaseId)">
+                  <button
+                    type="button"
+                    class="link"
+                    (click)="selectRelease(r.predecessorReleaseId)"
+                  >
                     release #{{ r.predecessorReleaseId }}
                   </button>
                 }
-                · <button type="button" class="link" (click)="onTab('deploy')">bindings serving this study</button>
+                ·
+                <button type="button" class="link" (click)="onTab('deploy')">
+                  bindings serving this study
+                </button>
               </p>
 
               <div class="ws ws--pair mt">
@@ -2518,15 +2707,16 @@
                     <dl class="kv small">
                       <dt>Decisions</dt>
                       <dd>
-                        {{ sc.decisions }} ({{ sc.scored }} scored, {{ sc.abstained }} abstained) · coverage
+                        {{ sc.decisions }} ({{ sc.scored }} scored, {{ sc.abstained }} abstained) ·
+                        coverage
                         {{ pct(sc.coverage) }}
                       </dd>
                       <dt>Resolved</dt>
                       <dd>{{ sc.resolved }} of {{ sc.decisions }} decisions</dd>
                       <dt>Live Brier</dt>
                       <dd>
-                        {{ fmt(sc.brier, 5) }} <span class="muted">(lower is better)</span> · base rate
-                        {{ pct(sc.baseRate) }} · mean score {{ pct(sc.meanCalibrated) }}
+                        {{ fmt(sc.brier, 5) }} <span class="muted">(lower is better)</span> · base
+                        rate {{ pct(sc.baseRate) }} · mean score {{ pct(sc.meanCalibrated) }}
                       </dd>
                       <dt>Phases</dt>
                       <dd>{{ phaseText(sc.byPhase) }}</dd>
@@ -2546,7 +2736,11 @@
                   @if (r.parity; as p) {
                     <h4>
                       Parity
-                      <rk-chip size="sm" [tone]="p.passed ? 'ok' : 'bad'" [label]="p.passed ? 'passed' : 'failed'" />
+                      <rk-chip
+                        size="sm"
+                        [tone]="p.passed ? 'ok' : 'bad'"
+                        [label]="p.passed ? 'passed' : 'failed'"
+                      />
                     </h4>
                     <dl class="kv small">
                       <dt>Reload</dt>
@@ -2556,8 +2750,9 @@
                       </dd>
                       <dt>Trailing window</dt>
                       <dd>
-                        {{ p.liveWindowBars }} bars · {{ p.windowMismatches }} of {{ p.windowChecks }} mismatched · max
-                        |Δ| {{ fmt(p.windowMaxAbsDiff, 6) }} <span class="muted">(probability, 0–1)</span>
+                        {{ p.liveWindowBars }} bars · {{ p.windowMismatches }} of
+                        {{ p.windowChecks }} mismatched · max |Δ| {{ fmt(p.windowMaxAbsDiff, 6) }}
+                        <span class="muted">(probability, 0–1)</span>
                       </dd>
                     </dl>
                     @if (p.problems.length) {
@@ -2592,7 +2787,8 @@
                     </p>
                   }
                   <p class="muted small">
-                    Paper sessions read a Paper or Released bundle; live sessions only a Released one.
+                    Paper sessions read a Paper or Released bundle; live sessions only a Released
+                    one.
                   </p>
 
                   @if (canRelease() && releaseActions(r.status).length) {
@@ -2602,9 +2798,15 @@
                         @let gate = releaseGateOf(r, a);
                         <button
                           type="button"
-                          [class]="a === 'Withdrawn' || a === 'Rollback' ? 'btn btn-sm' : 'btn btn-sm btn-primary'"
+                          [class]="
+                            a === 'Withdrawn' || a === 'Rollback'
+                              ? 'btn btn-sm'
+                              : 'btn btn-sm btn-primary'
+                          "
                           [disabled]="releaseBusy() || gate.blocked"
-                          [attr.aria-describedby]="gate.facts.length ? 'rs-rel-gate-' + r.id + '-' + a : null"
+                          [attr.aria-describedby]="
+                            gate.facts.length ? 'rs-rel-gate-' + r.id + '-' + a : null
+                          "
                           [attr.data-testid]="'rs-rel-action-' + a"
                           (click)="startReleaseAction(r, a)"
                         >
@@ -2640,7 +2842,10 @@
                           @if (gate.reason) {
                             <strong>{{ releaseActionName(a) }} — {{ gate.reason }}</strong>
                           } @else {
-                            <strong>{{ releaseActionName(a) }} — the evidence meets the minimums shown.</strong>
+                            <strong
+                              >{{ releaseActionName(a) }} — the evidence meets the minimums
+                              shown.</strong
+                            >
                           }
                           <ul class="plain small">
                             @for (f of gate.facts; track $index) {
@@ -2669,7 +2874,9 @@
                     @for (h of r.history; track $index) {
                       <li>
                         <strong>{{ h.from || 'created' }} → {{ h.to }}</strong>
-                        <span class="muted small"> · {{ h.atUtc | rsUtc: 'd MMM y, HH:mm' }} UTC · {{ h.by }}</span>
+                        <span class="muted small">
+                          · {{ h.atUtc | rsUtc: 'd MMM y, HH:mm' }} UTC · {{ h.by }}</span
+                        >
                         @if (h.reason) {
                           <div class="muted small">{{ h.reason }}</div>
                         }
@@ -2684,17 +2891,27 @@
               <header class="panel__head">
                 <h3 id="rs-rel-scores-title">
                   Recent scores of #{{ r.id }}
-                  @if (releaseScoresState().status === 'ready' || releaseScoresState().status === 'empty') {
-                    <span class="muted small">· {{ releaseScores().length }} shown (newest 200 at most)</span>
+                  @if (
+                    releaseScoresState().status === 'ready' ||
+                    releaseScoresState().status === 'empty'
+                  ) {
+                    <span class="muted small"
+                      >· {{ releaseScores().length }} shown (newest 200 at most)</span
+                    >
                   }
                 </h3>
               </header>
               <!-- Full width in its own scroll region: the 11 columns used to push the page 147 px sideways. -->
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Recent scores table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Recent scores table"
+              >
                 <table class="tbl scores-tbl">
                   <caption class="sr-only">
-                    Recorded decision scores: an abstention, a stale score and missing data are shown as states, never as a
-                    probability
+                    Recorded decision scores: an abstention, a stale score and missing data are
+                    shown as states, never as a probability
                   </caption>
                   <thead>
                     <tr>
@@ -2739,22 +2956,28 @@
                         <td class="num nowrap">{{ sc.netR | rsR }}</td>
                         <td class="num">
                           {{
-                            sc.inferenceDelayMilliseconds !== null && sc.inferenceDelayMilliseconds !== undefined
+                            sc.inferenceDelayMilliseconds !== null &&
+                            sc.inferenceDelayMilliseconds !== undefined
                               ? sc.inferenceDelayMilliseconds
                               : '—'
                           }}
                         </td>
                         <td class="nowrap">
                           @if (sc.featureAvailableAtUtc) {
-                            {{ sc.featuresAvailable ?? '—' }} at {{ sc.featureAvailableAtUtc | rsUtc: 'd MMM, HH:mm' }}
+                            {{ sc.featuresAvailable ?? '—' }} at
+                            {{ sc.featureAvailableAtUtc | rsUtc: 'd MMM, HH:mm' }}
                           } @else {
                             —
                           }
                         </td>
-                        <td class="nowrap">{{ sc.expiresAtUtc ? (sc.expiresAtUtc | rsUtc: 'd MMM, HH:mm') : '—' }}</td>
+                        <td class="nowrap">
+                          {{ sc.expiresAtUtc ? (sc.expiresAtUtc | rsUtc: 'd MMM, HH:mm') : '—' }}
+                        </td>
                         <td class="nowrap small">
                           {{ sc.computedAtUtc | rsUtc: 'd MMM, HH:mm' }} /
-                          {{ sc.resolvedAtUtc ? (sc.resolvedAtUtc | rsUtc: 'd MMM, HH:mm') : 'open' }}
+                          {{
+                            sc.resolvedAtUtc ? (sc.resolvedAtUtc | rsUtc: 'd MMM, HH:mm') : 'open'
+                          }}
                         </td>
                         <td class="muted small">{{ sc.source }}</td>
                       </tr>
@@ -2831,69 +3054,73 @@
           <section class="panel" aria-labelledby="rs-revs-title" data-anchor="history">
             <header class="panel__head">
               <h3 id="rs-revs-title">Revisions (named versions)</h3>
-              <span class="muted small">draft v{{ draftVersion() }}{{ dirty() ? ' · unsaved edits' : ' · saved' }}</span>
+              <span class="muted small"
+                >draft v{{ draftVersion() }}{{ dirty() ? ' · unsaved edits' : ' · saved' }}</span
+              >
             </header>
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Revisions table">
-            <table class="tbl">
-              <thead>
-                <tr>
-                  <th scope="col">Rev</th>
-                  <th scope="col">Note</th>
-                  <th scope="col">Frozen (UTC)</th>
-                  <th scope="col">By</th>
-                  <th scope="col">Content hash</th>
-                  <th scope="col"><span class="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of s.revisions; track r.id) {
+              <table class="tbl">
+                <thead>
                   <tr>
-                    <th scope="row">{{ r.revisionNumber }}</th>
-                    <td>{{ r.note || '—' }}</td>
-                    <td class="nowrap">{{ r.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
-                    <td>{{ r.createdBy }}</td>
-                    <td class="nowrap">
-                      <code [title]="r.contentHash">{{ shortSha(r.contentHash) }}</code>
-                      <button
-                        type="button"
-                        class="link small"
-                        (click)="copyText(r.contentHash, 'rev-' + r.id)"
-                        [attr.aria-label]="'Copy the content hash of revision ' + r.revisionNumber"
-                      >
-                        {{ copiedKey() === 'rev-' + r.id ? 'copied' : 'copy' }}
-                      </button>
-                    </td>
-                    <td class="row-actions">
-                      <button type="button" class="link" (click)="diffRevision(r.id)">
-                        Diff with draft
-                      </button>
-                      @if (canEdit()) {
-                        <button type="button" class="link" (click)="askLoadRevision(r)">
-                          Load into draft…
-                        </button>
-                      }
-                      @if (canFork()) {
+                    <th scope="col">Rev</th>
+                    <th scope="col">Note</th>
+                    <th scope="col">Frozen (UTC)</th>
+                    <th scope="col">By</th>
+                    <th scope="col">Content hash</th>
+                    <th scope="col"><span class="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of s.revisions; track r.id) {
+                    <tr>
+                      <th scope="row">{{ r.revisionNumber }}</th>
+                      <td>{{ r.note || '—' }}</td>
+                      <td class="nowrap">{{ r.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
+                      <td>{{ r.createdBy }}</td>
+                      <td class="nowrap">
+                        <code [title]="r.contentHash">{{ shortSha(r.contentHash) }}</code>
                         <button
                           type="button"
-                          class="link"
-                          (click)="fork(r.id)"
-                          [attr.aria-label]="'Fork revision ' + r.revisionNumber + '…'"
-                          data-testid="rs-fork-revision"
+                          class="link small"
+                          (click)="copyText(r.contentHash, 'rev-' + r.id)"
+                          [attr.aria-label]="
+                            'Copy the content hash of revision ' + r.revisionNumber
+                          "
                         >
-                          Fork…
+                          {{ copiedKey() === 'rev-' + r.id ? 'copied' : 'copy' }}
                         </button>
-                      }
-                    </td>
-                  </tr>
-                } @empty {
-                  <tr>
-                    <td colspan="6" class="muted">
-                      No revision frozen yet. “Freeze revision…” names a version with a note.
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+                      </td>
+                      <td class="row-actions">
+                        <button type="button" class="link" (click)="diffRevision(r.id)">
+                          Diff with draft
+                        </button>
+                        @if (canEdit()) {
+                          <button type="button" class="link" (click)="askLoadRevision(r)">
+                            Load into draft…
+                          </button>
+                        }
+                        @if (canFork()) {
+                          <button
+                            type="button"
+                            class="link"
+                            (click)="fork(r.id)"
+                            [attr.aria-label]="'Fork revision ' + r.revisionNumber + '…'"
+                            data-testid="rs-fork-revision"
+                          >
+                            Fork…
+                          </button>
+                        }
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="6" class="muted">
+                        No revision frozen yet. “Freeze revision…” names a version with a note.
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
             </div>
             @if (canFork()) {
               <div class="flex gap mt">
@@ -2913,11 +3140,14 @@
             @if (s.forkedFromStudyId) {
               <p class="muted mt">
                 Forked from
-                <a [routerLink]="['/research-studio', s.forkedFromStudyId]" [queryParams]="{ tab: 'history' }"
+                <a
+                  [routerLink]="['/research-studio', s.forkedFromStudyId]"
+                  [queryParams]="{ tab: 'history' }"
                   >study #{{ s.forkedFromStudyId }}</a
                 >
                 @if (s.forkedFromRevisionId) {
-                  (revision id {{ s.forkedFromRevisionId }} — its number is listed on that study’s History)
+                  (revision id {{ s.forkedFromRevisionId }} — its number is listed on that study’s
+                  History)
                 }
                 .
               </p>
@@ -2975,9 +3205,9 @@
         <section class="panel mt" aria-labelledby="rs-impact-title" data-testid="rs-impact">
           <h3 id="rs-impact-title">What this change affects</h3>
           <p class="muted small">
-            A revision against another revision or the SAVED draft (unsaved edits are not included): what changed, what
-            recomputes, every stored trial's effect and the releases built from them. Model bindings are never touched by
-            a save.
+            A revision against another revision or the SAVED draft (unsaved edits are not included):
+            what changed, what recomputes, every stored trial's effect and the releases built from
+            them. Model bindings are never touched by a save.
           </p>
           <app-rs-change-impact
             [studyId]="id()"
@@ -3004,59 +3234,65 @@
             selected from many trials is weaker evidence than one chosen in advance.
           </p>
           <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Trial ledger table">
-          <table class="tbl">
-            <thead>
-              <tr>
-                <th scope="col">Run</th>
-                <th scope="col">Rev</th>
-                <th scope="col">Candidate</th>
-                <th scope="col">Feature set</th>
-                <th scope="col">Learner</th>
-                <th scope="col" class="num">Test rows</th>
-                <th scope="col" class="num">Brier (pooled)</th>
-                <th scope="col" class="num">Skill (% vs baseline)</th>
-                <th scope="col">When (UTC)</th>
-                <th scope="col"><span class="sr-only">Open</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (t of ledger(); track t.id) {
+            <table class="tbl">
+              <thead>
                 <tr>
-                  <td>
-                    <button type="button" class="link" (click)="openRunFromTab({ runId: t.researchStudyRunId })">
-                      #{{ t.researchStudyRunId }}
-                    </button>
-                  </td>
-                  <td>R{{ t.revisionNumber }}</td>
-                  <th scope="row">
-                    <code>{{ t.key }}</code>
-                    @if (t.reused) {
-                      <span class="muted small">(reused)</span>
-                    }
-                  </th>
-                  <td>{{ t.featureSet }}</td>
-                  <td>{{ t.learnerType }} <span class="muted small">{{ t.learnerId }}</span></td>
-                  <td class="num">{{ t.testRows }}</td>
-                  <td class="num">{{ fmt(t.pooledBrier, 5) }}</td>
-                  <td class="num">{{ pct(t.pooledBrierSkill, 2) }}</td>
-                  <td class="nowrap">{{ t.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
-                  <td>
-                    <button
-                      type="button"
-                      class="link"
-                      (click)="onTab('results'); selectRun(t.researchStudyRunId, t.id)"
-                    >
-                      Open
-                    </button>
-                  </td>
+                  <th scope="col">Run</th>
+                  <th scope="col">Rev</th>
+                  <th scope="col">Candidate</th>
+                  <th scope="col">Feature set</th>
+                  <th scope="col">Learner</th>
+                  <th scope="col" class="num">Test rows</th>
+                  <th scope="col" class="num">Brier (pooled)</th>
+                  <th scope="col" class="num">Skill (% vs baseline)</th>
+                  <th scope="col">When (UTC)</th>
+                  <th scope="col"><span class="sr-only">Open</span></th>
                 </tr>
-              } @empty {
-                <tr>
-                  <td colspan="10" class="muted">No trial has been run in this study yet.</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (t of ledger(); track t.id) {
+                  <tr>
+                    <td>
+                      <button
+                        type="button"
+                        class="link"
+                        (click)="openRunFromTab({ runId: t.researchStudyRunId })"
+                      >
+                        #{{ t.researchStudyRunId }}
+                      </button>
+                    </td>
+                    <td>R{{ t.revisionNumber }}</td>
+                    <th scope="row">
+                      <code>{{ t.key }}</code>
+                      @if (t.reused) {
+                        <span class="muted small">(reused)</span>
+                      }
+                    </th>
+                    <td>{{ t.featureSet }}</td>
+                    <td>
+                      {{ t.learnerType }} <span class="muted small">{{ t.learnerId }}</span>
+                    </td>
+                    <td class="num">{{ t.testRows }}</td>
+                    <td class="num">{{ fmt(t.pooledBrier, 5) }}</td>
+                    <td class="num">{{ pct(t.pooledBrierSkill, 2) }}</td>
+                    <td class="nowrap">{{ t.createdAtUtc | rsUtc: 'd MMM y, HH:mm' }}</td>
+                    <td>
+                      <button
+                        type="button"
+                        class="link"
+                        (click)="onTab('results'); selectRun(t.researchStudyRunId, t.id)"
+                      >
+                        Open
+                      </button>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="10" class="muted">No trial has been run in this study yet.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
           </div>
         </section>
       }
@@ -3156,7 +3392,11 @@
     }
     @if (pendingConfirm()?.word; as w) {
       <div class="mt">
-        <app-typed-confirm [word]="w" [typed]="confirmTyped()" (typedChange)="confirmTyped.set($event)" />
+        <app-typed-confirm
+          [word]="w"
+          [typed]="confirmTyped()"
+          (typedChange)="confirmTyped.set($event)"
+        />
       </div>
     }
   </app-confirm-dialog>

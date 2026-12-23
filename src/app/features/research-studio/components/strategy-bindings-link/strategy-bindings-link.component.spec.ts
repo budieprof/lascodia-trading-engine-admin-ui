@@ -16,7 +16,12 @@ import {
 } from './strategy-bindings-link.component';
 
 const rev = (n: number): BindingRevision => ({ revisionNumber: n }) as BindingRevision;
-const binding = (alias: string, live: number | null, paper: number | null, archived = false): ResearchBinding =>
+const binding = (
+  alias: string,
+  live: number | null,
+  paper: number | null,
+  archived = false,
+): ResearchBinding =>
   ({
     id: alias.length,
     alias,
@@ -58,23 +63,56 @@ function render(answer: () => Observable<ResponseData<ResearchBinding[]>>, ...pe
   TestBed.tick();
   f.detectChanges();
   const el = f.nativeElement as HTMLElement;
-  return { f, el, calls, text: () => el.querySelector('[data-testid="rs-strategy-bindings-summary"]')?.textContent?.trim() };
+  return {
+    f,
+    el,
+    calls,
+    text: () =>
+      el.querySelector('[data-testid="rs-strategy-bindings-summary"]')?.textContent?.trim(),
+  };
 }
 
 describe('bindingsSummary', () => {
   it('names each binding with what is effective, and the rest as a count', () => {
-    expect(bindingPhrase(binding('eurusd-trend', 1, 2))).toBe('binding:eurusd-trend (Live rev 1, Paper rev 2)');
-    expect(bindingPhrase(binding('x', null, null, true))).toBe('binding:x (nothing effective, archived)');
-    expect(bindingsSummary([])).toBe('none listed for this strategy');
+    expect(bindingPhrase(binding('eurusd-trend', 1, 2))).toBe(
+      'binding:eurusd-trend (Live rev 1, Paper rev 2)',
+    );
+    expect(bindingPhrase(binding('x', null, null, true))).toBe(
+      'binding:x (nothing effective, archived)',
+    );
+    expect(bindingsSummary([])).toBe('none for this strategy or its organisation');
     const four = ['a', 'b', 'c', 'd'].map((a) => binding(a, 1, null));
     expect(bindingsSummary(four)).toMatch(/and 1 more$/);
+  });
+
+  it('says which bindings apply (own or organisation) and how many organisation ones its own override', () => {
+    const own = { ...binding('alpha', 1, null), readByStrategy: true, isOrganisationScope: false };
+    const shadowed = {
+      ...binding('alpha', 2, null),
+      readByStrategy: false,
+      isOrganisationScope: true,
+    };
+    const shared = {
+      ...binding('shared', null, 3),
+      readByStrategy: true,
+      isOrganisationScope: true,
+    };
+    expect(bindingsSummary([own, shadowed, shared])).toBe(
+      'binding:alpha (Live rev 1) — its own; binding:shared (Paper rev 3) — organisation · 1 organisation binding overridden by its own',
+    );
+    expect(bindingsSummary([shadowed])).toBe(
+      'none applies · 1 organisation binding overridden by its own',
+    );
   });
 });
 
 describe('StrategyBindingsLinkComponent', () => {
   it('reads the existing bindings list for the strategy and links the filtered page', () => {
     const { el, calls, text } = render(
-      () => of({ status: true, data: [binding('eurusd-trend', 1, null)] } as ResponseData<ResearchBinding[]>),
+      () =>
+        of({ status: true, data: [binding('eurusd-trend', 1, null)] } as ResponseData<
+          ResearchBinding[]
+        >),
       'studio.read',
     );
     expect(calls).toEqual([4242]);
@@ -86,17 +124,28 @@ describe('StrategyBindingsLinkComponent', () => {
 
   it('a failure is a failure, a -14 is "hidden from you" — never "none"', () => {
     const refused = render(
-      () => of({ status: false, responseCode: '-14', message: 'nope' } as unknown as ResponseData<ResearchBinding[]>),
+      () =>
+        of({ status: false, responseCode: '-14', message: 'nope' } as unknown as ResponseData<
+          ResearchBinding[]
+        >),
       'studio.read',
     );
     expect(refused.text()).toBe('hidden from you');
     TestBed.resetTestingModule();
-    const failed = render(() => throwError(() => new ApiError('-1', 'Engine down', { status: false } as ResponseData<unknown>)), 'studio.read');
+    const failed = render(
+      () =>
+        throwError(
+          () => new ApiError('-1', 'Engine down', { status: false } as ResponseData<unknown>),
+        ),
+      'studio.read',
+    );
     expect(failed.text()).toContain('could not be read');
   });
 
   it('without studio.read: renders nothing and reads nothing', () => {
-    const { el, calls } = render(() => of({ status: true, data: [] } as unknown as ResponseData<ResearchBinding[]>));
+    const { el, calls } = render(() =>
+      of({ status: true, data: [] } as unknown as ResponseData<ResearchBinding[]>),
+    );
     expect(calls).toEqual([]);
     expect(el.querySelector('[data-testid="rs-strategy-bindings"]')).toBeNull();
   });

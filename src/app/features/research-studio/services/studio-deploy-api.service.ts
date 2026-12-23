@@ -7,6 +7,7 @@ import type { ResponseData } from '@core/api/api.types';
 import type {
   AliasCheck,
   AliasCheckRequest,
+  BindingCandidates,
   BindingDecision,
   BindingEvidencePreview,
   BindingInspector,
@@ -33,13 +34,34 @@ const BASE = STUDIO_BASE;
 export class StudioDeployApiService {
   private readonly api = inject(ApiService);
 
+  /**
+   * With `strategyId`: the strategy's own bindings AND the organisation-scope ones (engine default; each row's
+   * `readByStrategy` says which the strategy reads). `includeOrganisationScope: false` lists its own only.
+   */
   bindings(
-    opts: { includeArchived?: boolean; strategyId?: number | null } = {},
+    opts: {
+      includeArchived?: boolean;
+      strategyId?: number | null;
+      includeOrganisationScope?: boolean;
+    } = {},
   ): Observable<ResponseData<ResearchBinding[]>> {
     const q: string[] = [];
     if (opts.includeArchived) q.push('includeArchived=true');
     if (opts.strategyId != null) q.push(`strategyId=${opts.strategyId}`);
+    if (opts.strategyId != null && opts.includeOrganisationScope === false)
+      q.push('includeOrganisationScope=false');
     return this.api.get(`${BASE}/bindings${q.length ? `?${q.join('&')}` : ''}`, { silent: true });
+  }
+
+  /** The releases this binding can be qualified with (`includeIneligible`: the others too, each with its refusal). */
+  bindingCandidates(
+    id: number,
+    includeIneligible = false,
+  ): Observable<ResponseData<BindingCandidates>> {
+    return this.api.get(
+      `${BASE}/bindings/${id}/candidates${includeIneligible ? '?includeIneligible=true' : ''}`,
+      { silent: true },
+    );
   }
 
   binding(id: number): Observable<ResponseData<ResearchBinding>> {

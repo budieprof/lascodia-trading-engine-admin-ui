@@ -187,6 +187,34 @@ describe('BindingDetailComponent (W6)', () => {
     expect((q('rs-rollback-paper') as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('a revision with its study (engine 2026-12-23) links its release and trial to the study and run', async () => {
+    setup();
+    const live = {
+      ...BINDING.activeLive!,
+      studyId: 7,
+      studyRevisionId: 31,
+      studyRevisionNumber: 3,
+      runId: 41,
+    };
+    flushAll({
+      ...BINDING,
+      studyId: 7,
+      activeLive: live,
+      revisions: BINDING.revisions.map((r) => (r.id === live.id ? live : r)),
+    });
+    await render();
+    const facts = fixture.componentInstance.phaseFacts(live);
+    const ids = facts.find((f) => f.label === 'Release / trial')!;
+    expect(ids.route).toEqual(['/research-studio', 7]);
+    expect(ids.queryParams).toEqual({ run: 41, trial: live.trialId });
+    expect(ids.aside).toBe('study #7 rev 3 · run #41');
+    // Without the study ids (an older engine) the ids stay plain text.
+    const plain = fixture.componentInstance
+      .phaseFacts(BINDING.activeLive!)
+      .find((f) => f.label === 'Release / trial')!;
+    expect(plain.route).toBeUndefined();
+  });
+
   it('says "not found, or not visible to you" for -14 — never an empty binding', async () => {
     setup();
     req('/bindings/61').flush(fail('Binding not found', '-14'));

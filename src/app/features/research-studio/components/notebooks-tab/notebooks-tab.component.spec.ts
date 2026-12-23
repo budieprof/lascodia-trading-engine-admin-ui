@@ -70,6 +70,7 @@ const QUOTA = {
   storageBytes: 1024,
   storageLimitBytes: 1024 * 1024,
   notebooksAllowedByPolicy: true,
+  computedAtUtc: '2026-12-23T08:30:00Z',
 };
 const SESSION = {
   id: 11,
@@ -171,9 +172,7 @@ describe('NotebooksTabComponent (W9)', () => {
   it('a session row says when it started and expires (UTC), its CPU and memory, and opens the gateway', async () => {
     setup('studio.read', 'studio.notebook');
     http.expectOne(`${RS}/notebooks/quota`).flush(ok(QUOTA));
-    http
-      .expectOne(`${RS}/notebooks`)
-      .flush(ok([{ ...SESSION, url: 'https://nb.example/s/11' }]));
+    http.expectOne(`${RS}/notebooks`).flush(ok([{ ...SESSION, url: 'https://nb.example/s/11' }]));
     http.expectOne(`${RS}/studies/7/model-imports`).flush(ok([]));
     contract();
     await render();
@@ -189,6 +188,8 @@ describe('NotebooksTabComponent (W9)', () => {
     // The quota strip carries its denominators and one as-of.
     expect(q('rs-nb-meter-cpu')!.textContent).toContain('30 of 600');
     expect(q('rs-nb-quota')!.textContent).toContain('as of');
+    // The engine's measurement time, not this console's clock.
+    expect(q('rs-nb-quota')!.textContent).toContain('23 Dec 2026, 08:30 UTC');
   });
 
   it('an import names the revision NUMBER it is bound to, linked to History', async () => {
