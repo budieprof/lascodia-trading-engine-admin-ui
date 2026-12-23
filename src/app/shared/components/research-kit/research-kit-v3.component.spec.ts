@@ -129,6 +129,7 @@ describe('Research kit v3', () => {
     expect(el.querySelector('[role="dialog"]')).toBeNull();
     expect(el.textContent).toContain('Read the halt state first.');
     f.componentInstance.check.set(null);
+    f.detectChanges(); // the host's new (null) check reaches the beforeOpen input first
     f.componentInstance.ca().openDialog();
     f.detectChanges();
     await settle();

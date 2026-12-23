@@ -60,7 +60,8 @@ describe('RiProgrammesPageComponent', () => {
 
   it('shows autonomy, the policy (stored vs effective), programmes and mandates; read-only without intel.mandate', async () => {
     h = await bootAt(ROUTES, '/ri/programmes', ['intel.read']);
-    expect(h.q('rs-panel-loading')).not.toBeNull();
+    // First paint: the kit skeleton in the shape of the tables to come (kit §9).
+    expect(h.q('rk-skeleton-table')).not.toBeNull();
     flushReads();
     await h.render();
     expect(h.q('ri-programmes-maxlevel')!.textContent).toContain('L3');

@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   OnChanges,
+  OnInit,
   computed,
   inject,
   input,
@@ -131,7 +132,7 @@ const PAGE = 50;
     </rk-section>
   `,
 })
-export class PiProposalRefusalsComponent implements OnChanges {
+export class PiProposalRefusalsComponent implements OnChanges, OnInit {
   private readonly api = inject(PiGovernApiService);
 
   readonly accountId = input<number | null>(null);
@@ -161,9 +162,20 @@ export class PiProposalRefusalsComponent implements OnChanges {
   readonly from = computed(() => (this.page() - 1) * PAGE + 1);
   readonly to = computed(() => (this.page() - 1) * PAGE + this.rows().length);
 
+  /** Set by the first input change; a host that binds no input still gets its first read (ngOnInit). */
+  private started = false;
+
   ngOnChanges(): void {
+    this.started = true;
     this.page.set(1);
     this.load();
+  }
+
+  ngOnInit(): void {
+    if (!this.started) {
+      this.started = true;
+      this.load();
+    }
   }
 
   go(p: number): void {

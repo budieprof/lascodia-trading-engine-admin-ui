@@ -122,9 +122,8 @@ describe('RiMethodPageComponent (RI-11 method learning)', () => {
       doc.querySelector('[role="dialog"] .dialog-actions .btn-primary') as HTMLButtonElement;
     expect(doc.querySelector('[data-testid="rs-reason"]')).toBeNull();
     expect(confirm().disabled).toBe(true);
-    expect(doc.querySelector('[data-testid="ri-ml-confirm"]')!.textContent).not.toContain(
-      'Type REGISTER',
-    );
+    // No problem line yet (the typed field's own label reads "Type REGISTER to confirm"; a problem is a `.bad` line).
+    expect(doc.querySelector('[data-testid="ri-ml-confirm"] .bad')).toBeNull();
     typeInto(doc.querySelector('[data-testid="typed-confirm"]'), 'REGISTER');
     await p.render();
     confirm().click();

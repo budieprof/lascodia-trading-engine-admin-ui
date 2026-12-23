@@ -114,7 +114,9 @@ describe('Research kit components', () => {
     f.detectChanges();
     await settle();
     const text = (f.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ').trim();
-    expect(text.startsWith('⊘ Hidden from you or does not exist')).toBe(true);
+    // The glyph (aria-hidden) leads; the gap after it is CSS (Angular drops whitespace between elements).
+    expect(text.startsWith('⊘')).toBe(true);
+    expect(text.replace(/^⊘\s*/, '').startsWith('Hidden from you or does not exist')).toBe(true);
     expect(text).toContain('(hidden)');
   });
 

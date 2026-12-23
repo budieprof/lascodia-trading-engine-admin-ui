@@ -57,9 +57,9 @@ describe('DiscoveryReportViewComponent', () => {
     // outcomes per queue as count chips with friendly labels
     expect(s.q('dq-rep-queue-Explore')!.textContent).toContain('Ruled out 1');
     // the queue links to that month's lists
-    expect(
-      s.q('dq-rep-queue-Explore')!.querySelector('a[href*="admissions?queue=Explore&period=2026-11"]'),
-    ).not.toBeNull();
+    // (compared as text: jsdom's selector engine does not match `?` / `&` inside an [href*=…] value)
+    const queueLinks = [...s.q('dq-rep-queue-Explore')!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(queueLinks).toContain('/strategy-intelligence/discovery/admissions?queue=Explore&period=2026-11');
     // budget by queue: one chart per resource
     expect(s.q('dq-rep-budget-chart-llmTokens')).not.toBeNull();
     expect(s.q('dq-rep-spending')!.textContent).toContain('Would not help');

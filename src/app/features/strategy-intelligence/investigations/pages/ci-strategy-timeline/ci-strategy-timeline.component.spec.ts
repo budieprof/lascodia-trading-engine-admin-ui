@@ -91,6 +91,9 @@ describe('CiStrategyTimelinePageComponent (SX-6 stitched timeline per strategy)'
     (q('ci-st-open') as HTMLButtonElement).click();
     await settle();
     await harness.fixture.whenStable();
+    // The remounted page reads ?asOf in ngOnInit: one change-detection pass runs it (the click's navigation does not).
+    harness.detectChanges();
+    await settle();
 
     const router = TestBed.inject(Router);
     const url = router.parseUrl(router.url);

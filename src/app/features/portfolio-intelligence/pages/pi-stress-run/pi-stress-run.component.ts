@@ -1032,7 +1032,7 @@ export class PiStressRunPageComponent implements OnInit {
   openScenario(kind: string): void {
     this.opened.set(kind);
     if (typeof document !== 'undefined')
-      setTimeout(() => document.getElementById('pi-sr-scen-' + kind)?.scrollIntoView({ block: 'start' }));
+      setTimeout(() => document.getElementById('pi-sr-scen-' + kind)?.scrollIntoView?.({ block: 'start' }));
   }
   onToggle(kind: string, e: Event): void {
     const open = (e.target as HTMLDetailsElement | null)?.open ?? false;

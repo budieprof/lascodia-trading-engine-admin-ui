@@ -132,9 +132,8 @@ describe('RiStopsPageComponent (RI-10 stops, table, suite, T14, POST stops/event
     const doc = p.el().ownerDocument;
     expect(doc.querySelector('[data-testid="rs-reason"]')).toBeNull();
     // no problem printed before anything is typed; the confirm stays disabled
-    expect(doc.querySelector('[data-testid="ri-ev-confirm"]')!.textContent).not.toContain(
-      'Type REOPEN',
-    );
+    // (the typed field's own label reads "Type REOPEN to confirm"; a problem is a `.bad` line)
+    expect(doc.querySelector('[data-testid="ri-ev-confirm"] .bad')).toBeNull();
     expect(confirmButton().disabled).toBe(true);
     // focus starts on Cancel (the safe button)
     expect(doc.querySelector('[role="dialog"] [data-autofocus]')!.textContent).toContain('Cancel');

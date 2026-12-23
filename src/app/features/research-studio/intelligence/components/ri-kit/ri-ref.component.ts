@@ -27,16 +27,16 @@ import { kindWords, riQuery, riRef, riRoute } from '../../model/ri-links';
           [queryParams]="v.query"
           [attr.data-testid]="testId()"
           [attr.title]="raw()"
-          ><span class="k">{{ v.kind }}</span> <span class="v">{{ v.id }}</span
+          ><span class="k">{{ v.kind }}</span>&ngsp;<span class="v">{{ v.id }}</span
           >@if (title()) {
-            <span class="t">{{ title() }}</span>
+            &ngsp;<span class="t">{{ title() }}</span>
           }</a
         >
       } @else {
         <span class="ref plain" [attr.data-testid]="testId()" [attr.title]="raw()"
-          ><span class="k">{{ v.kind }}</span> <code class="v">{{ v.id }}</code
+          ><span class="k">{{ v.kind }}</span>&ngsp;<code class="v">{{ v.id }}</code
           >@if (title()) {
-            <span class="t">{{ title() }}</span>
+            &ngsp;<span class="t">{{ title() }}</span>
           }</span
         >
       }

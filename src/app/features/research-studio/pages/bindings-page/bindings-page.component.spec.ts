@@ -10,6 +10,7 @@ import {
 import { provideRouter } from '@angular/router';
 
 import { RUNTIME_CONFIG } from '@core/config/runtime-config';
+import { QUALIFY_AUTO_PREVIEW_MS } from '../../components/qualify-panel/qualify-panel.component';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 
 import { realtimeStub } from '../../testing/realtime-stub';
@@ -143,6 +144,8 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
           ...(permissions.length ? permissions : ['studio.read', 'studio.bind', 'studio.release']),
         ),
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+        // The qualify dialog's automatic evidence read is a real timer: off here (its own spec covers it).
+        { provide: QUALIFY_AUTO_PREVIEW_MS, useValue: null },
         rt.provider,
       ],
     });
@@ -286,6 +289,12 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
     req('/bindings').flush(ok([]));
     await render();
     type(q('rs-bindings-strategy'), '42');
+    await render();
+    // The strategy filter re-reads the list once typing pauses (450 ms debounce).
+    await new Promise((r) => setTimeout(r, 500));
+    const filtered = req('/bindings');
+    expect(filtered.request.urlWithParams).toContain('strategyId=42');
+    filtered.flush(ok([]));
     await render();
     q('rs-binding-new')!.click();
     await render();

@@ -107,7 +107,8 @@ describe('RiDeployWaveCComponent (engine wave C)', () => {
       ),
     );
     await render();
-    expect(q('ri-deploy-account-caps')!.textContent).toContain('policy+config');
+    // The engine's `policy+config` source reads in words (kit §7: no raw keys in labels).
+    expect(q('ri-deploy-account-caps')!.textContent).toContain('Policy and configuration');
   });
 
   it('a confirmation opens its detail; accountability is read per handoff and divergence stands out', async () => {

@@ -784,7 +784,7 @@ export function subjectLink(s: string): { label: string; route: (string | number
     case 'question':
       return { label: `RI question #${id}`, route: [RI_QUESTION, id] };
     case 'strategy':
-      return { label: `Strategy #${id} dossier`, route: [DOSSIER_AREA, 'strategies', id] };
+      return { label: `Strategy #${id} dossier`, route: [`${DOSSIER_AREA}/strategies`, id] };
     case 'investigation':
       return { label: `RI investigation #${id}`, route: [RI_INVESTIGATION, id] };
     case 'stop':

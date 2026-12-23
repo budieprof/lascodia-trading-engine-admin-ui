@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import type { GridApi } from 'ag-grid-community';
+
+import { StatusPillCellComponent } from '@shared/components/data-table/cell-renderers/status-pill-cell.component';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import {
@@ -235,10 +238,22 @@ describe('StudiesPageComponent (W8 visibility, shared with me, links)', () => {
       h.textContent?.trim(),
     );
     expect(headers).toContain('Status');
+    // jsdom has no layout: ag-grid paints only the first row once the Study column wraps (auto-height rows). The
+    // painted row is read from the DOM; every row's Status through the grid; the Archived pill from the same renderer.
     const pills = Array.from(el.querySelectorAll('.ag-center-cols-container .pill'));
     const labels = pills.map((p) => p.getAttribute('aria-label') ?? '');
-    expect(labels.some((l) => /Archived/.test(l))).toBe(true);
-    expect(labels.some((l) => /Active/.test(l))).toBe(true);
+    expect(labels.some((l) => /Study status: Active/.test(l))).toBe(true);
+    const api = (fixture.debugElement.query((d) => d.name === 'app-data-table')!.componentInstance as {
+      gridApi: GridApi;
+    }).gridApi;
+    const statuses: unknown[] = [];
+    api.forEachNode((n) => statuses.push(api.getCellValue({ rowNode: n, colKey: 'isArchived' })));
+    expect(statuses).toEqual(['Active', 'Archived']);
+    const col = api.getColumnDef('isArchived')!;
+    expect(col.cellRenderer).toBe(StatusPillCellComponent);
+    const pill = new StatusPillCellComponent();
+    pill.agInit({ value: 'Archived', ...(col.cellRendererParams as object) } as never);
+    expect(pill.ariaLabel()).toBe('Study status: Archived');
     expect(el.querySelector('.ag-center-cols-container input[type="checkbox"]')).toBeNull();
     expect(studyStatusText({ isArchived: true })).toBe('Archived');
     expect(studyStatusText(undefined)).toBe('');

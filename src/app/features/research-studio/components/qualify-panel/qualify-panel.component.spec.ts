@@ -12,7 +12,7 @@ import { RUNTIME_CONFIG } from '@core/config/runtime-config';
 import { provideAuthWithPermissions } from '@core/testing/auth-test-double';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
-import { QualifyPanelComponent } from './qualify-panel.component';
+import { QUALIFY_AUTO_PREVIEW_MS, QualifyPanelComponent } from './qualify-panel.component';
 import type { BindingQualification, ResearchBinding } from '../../types/deploy.types';
 
 const BASE = 'http://test/api/v1/lascodia-trading-engine/research-studio';
@@ -111,7 +111,10 @@ describe('QualifyPanelComponent (W6 qualification)', () => {
   const req = (path: string, method = 'GET'): TestRequest =>
     http.expectOne((r) => r.method === method && r.url.split('?')[0] === `${BASE}${path}`);
 
-  function setup(opts: { permissions?: string[]; binding?: ResearchBinding } = {}): void {
+  /** `autoPreviewMs`: the automatic evidence read, off unless a test asks for it (it is a real 500 ms timer). */
+  function setup(
+    opts: { permissions?: string[]; binding?: ResearchBinding; autoPreviewMs?: number } = {},
+  ): void {
     TestBed.configureTestingModule({
       imports: [QualifyPanelComponent],
       providers: [
@@ -120,6 +123,7 @@ describe('QualifyPanelComponent (W6 qualification)', () => {
         provideRouter([]),
         provideAuthWithPermissions(...(opts.permissions ?? ['studio.read', 'studio.release'])),
         { provide: RUNTIME_CONFIG, useValue: { apiBaseUrl: 'http://test' } },
+        { provide: QUALIFY_AUTO_PREVIEW_MS, useValue: opts.autoPreviewMs ?? null },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -248,6 +252,7 @@ describe('QualifyPanelComponent (W6 qualification)', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       setup({
+        autoPreviewMs: 500,
         binding: {
           ...BINDING,
           revisions: [

@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  InjectionToken,
   computed,
   effect,
   inject,
@@ -44,8 +45,13 @@ import { ReasonDialogComponent } from '../reason-dialog/reason-dialog.component'
 import { StudioUtcPipe } from '../studio-pipes';
 import { RkChipComponent, type RkState } from '@shared/components/research-kit';
 
-/** The evidence preview runs on its own this long after the release or phase last changed. */
-const AUTO_PREVIEW_MS = 500;
+/**
+ * How long after the release or phase last changed the evidence preview runs on its own (ms); null = never on its own
+ * (the Preview button still reads it). A token so a host spec can drive the automatic read deterministically.
+ */
+export const QUALIFY_AUTO_PREVIEW_MS = new InjectionToken<number | null>('QUALIFY_AUTO_PREVIEW_MS', {
+  factory: () => 500,
+});
 
 /**
  * Qualify a release into a binding (`POST bindings/{id}/qualify`, `studio.release`): release, phase (Paper → shadow
@@ -365,6 +371,7 @@ export class QualifyPanelComponent {
       .map((r) => `#${r.releaseId} (${r.text})`)
       .join(', '),
   );
+  private readonly autoPreviewMs = inject(QUALIFY_AUTO_PREVIEW_MS);
   private autoTimer: ReturnType<typeof setTimeout> | null = null;
   private lastPreviewKey: string | null = null;
   readonly releaseOk = computed(() => positiveInt(this.releaseText()));
@@ -398,13 +405,13 @@ export class QualifyPanelComponent {
   /** Runs the read-only preview on its own once the release id and phase have settled (dialog open only). */
   scheduleAutoPreview(): void {
     this.clearAuto();
-    if (!this.open()) return;
+    if (!this.open() || this.autoPreviewMs == null) return;
     this.autoTimer = setTimeout(() => {
       this.autoTimer = null;
       if (!this.open() || !this.releaseOk() || this.previewing()) return;
       if (this.lastPreviewKey === this.previewKey()) return;
       this.previewEvidence();
-    }, AUTO_PREVIEW_MS);
+    }, this.autoPreviewMs);
   }
 
   clearAuto(): void {

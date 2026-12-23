@@ -39,11 +39,13 @@ describe('rk-chart (dataviz: fixed order, colour follows the entity, never two y
       false,
     ) as unknown as {
       color: string[];
-      yAxis: { name: string };
+      yAxis: { name?: string };
       series: { data: unknown[]; lineStyle?: { width: number }; itemStyle?: { borderWidth: number } }[];
     };
     expect(o.color[0]).toBe('#257de0');
-    expect(o.yAxis.name).toBe('USD');
+    // The value axis name is dropped on purpose (rk-chart.ts, kit §8): the unit sits in the chart's title, where an
+    // axis name would collide with the top legend.
+    expect(o.yAxis.name).toBeUndefined();
     expect(o.series[0].data).toEqual([1, null]);
     expect(o.series[0].lineStyle?.width).toBe(2);
     expect(o.series[1].itemStyle?.borderWidth).toBe(1);

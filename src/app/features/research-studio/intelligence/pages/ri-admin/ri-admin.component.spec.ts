@@ -95,9 +95,10 @@ describe('RiAdminPageComponent (kill switches and tools)', () => {
     const confirm = q('rs-reason-confirm') as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     // No problem is printed before anything is typed; focus starts on Cancel.
-    expect(el.querySelector('[data-testid="rs-reason-dialog"]')!.textContent).not.toContain(
-      'Type PAUSE to confirm',
-    );
+    // (The typed field's own label reads "Type PAUSE to confirm"; a PROBLEM is a `.problem` line of the dialog.)
+    const problems = [...el.querySelectorAll('[data-testid="rs-reason-dialog"] .problem')].map((p) => p.textContent);
+    expect(problems.join(' ')).not.toContain('Type PAUSE to confirm');
+    expect(problems).toEqual([]);
     expect(q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
     typeInto(q('typed-confirm'), 'PAUSE');
     await render();
