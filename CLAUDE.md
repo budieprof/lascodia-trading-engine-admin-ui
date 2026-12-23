@@ -529,6 +529,28 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   parenthesised "(version N)" now that the summary ends with `: <impact>`. A holdout refusal is shown as returned
   (`holdoutAnswer`; a shared window ends "Another study's claim on this window committed first."). E2E: the 10/10 journey in
   `e2e/research-studio.spec.ts` ("the 10/10 Studio journey").
+- **Strategy discovery (engine module SD; plan `docs/strategy-discovery-implementation-plan.md` §5.15/§5.17/§5.19, vision
+  `docs/automated-strategy-discovery.md` §3; contract = the API as built on engine `integrate/sd` 503a31351:
+  `StrategyDiscoveryController` / `StrategyDiscoveryCampaignController`, DTOs `Sd*Dto` in `Application/StrategyDiscovery/Api`).**
+  `features/research-studio/discovery/` — `/research-studio/discover` (module state, the starting points + commission form —
+  `PortfolioNeed` is refused on `POST campaigns` and points to Portfolio Intelligence —, compute allowance, history budget per
+  instrument from RI `freshness` (needs `intel.read`; instruments added by hand: list rows carry no market), the switches:
+  organisation / platform / EFFECTIVE per switch, `PUT settings` sends only the changed switches + a required `reason`),
+  `/research-studio/campaigns(/:id)` (tabs Brief · Search · Families · Result · Forecast) and
+  `/research-studio/builder/:designId(/compare/:otherId?from&to)`. Routes `sd.read` ONLY (standalone rules, as RI); writes
+  `sd.build` (revisions, isolated evaluations on a chosen development window — each a counted trial —, replay package),
+  `sd.campaign` (commission, pause, resume, cancel (typed CANCEL), replay (request key; ended campaigns only), fork (sd-space/1
+  document via `spaceDocument`)), `sd.admin` (switches, typed CHANGE). Module off = HTTP 503 `-503`. No human route for Confirm
+  or hand off. Stored-JSON DTO fields keep their WRITER's casing (PascalCase + numeric enums for `lockFingerprints`,
+  `sourceOnlyNodes`, `refusal`, shortlist `constraints`): pages read only view types — `model/sd-wire.ts` maps the `*Wire` DTOs
+  in `SdApiService`. The served design is CANONICAL (locks array, holes `allowed`) and is mapped to the record shape a revision
+  POSTs; block highlight = the source's own `// @sd-block` / `// @sd-end` markers; lock verdicts come back on the build
+  response (or a refused revision's stored refusal); combinations are derived from the catalogue ranges; the manifest digest is
+  the replay package's `X-Manifest-SHA256` (no manifest route). Compare and evaluate REQUIRE `fromUtc`/`toUtc`. Still assumed:
+  the report's `portfolio` and `forecast` shapes (null today; read through `portfolioOf` / `forecastOf`). Decisions in
+  `model/sd-logic.ts` (spec); realtime `strategyDiscoveryActivity` → `SdActivityService` (shell); fixtures
+  `testing/sd-fixtures.ts` (wire shapes), testbed `testing/sd-testbed.ts`; E2E `e2e/strategy-discovery.spec.ts` (mock
+  `e2e/support/sd-engine.ts`).
 - **Research Intelligence (engine module RI; plan `docs/research-intelligence-implementation-plan.md` §8/§10, area doc
   `docs/claude/research-intelligence.md`; contracts FINAL at engine `feat/ri` 404f9067b — A1, A2, A3, B1, C).**
   `features/research-studio/intelligence/` (`/research-studio/intelligence/*`, sidebar "Research Intelligence"; route

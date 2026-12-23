@@ -73,6 +73,26 @@ export const RESEARCH_STUDIO_ROUTES: Routes = [
     loadChildren: () => import('./intelligence/ri.routes').then((m) => m.RI_ROUTES),
   },
   {
+    // Strategy discovery (engine module SD, plan §5.19): the four starting points, switches and budgets; campaigns;
+    // the rule builder. Route sd.read only (standalone rules); writes gated in the pages (sd.build / sd.campaign / sd.admin).
+    path: 'discover',
+    data: { breadcrumb: 'Strategy discovery' },
+    canActivate: [canAccessPath('research-studio/discover')],
+    loadChildren: () => import('./discovery/sd.routes').then((m) => m.SD_DISCOVER_ROUTES),
+  },
+  {
+    path: 'campaigns',
+    data: { breadcrumb: 'Discovery campaigns' },
+    canActivate: [canAccessPath('research-studio/campaigns')],
+    loadChildren: () => import('./discovery/sd.routes').then((m) => m.SD_CAMPAIGN_ROUTES),
+  },
+  {
+    path: 'builder',
+    data: { breadcrumb: 'Rule builder' },
+    canActivate: [canAccessPath('research-studio/builder')],
+    loadChildren: () => import('./discovery/sd.routes').then((m) => m.SD_BUILDER_ROUTES),
+  },
+  {
     matcher: studyIdMatcher,
     // A fresh editor per study (review 2026-12-16): after "Fork" navigated /research-studio/2 → /3, Angular reused
     // the editor instance, whose ngOnInit had read the id once — the URL named the fork while the editor still showed

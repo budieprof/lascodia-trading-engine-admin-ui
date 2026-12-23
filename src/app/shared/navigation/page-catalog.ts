@@ -223,6 +223,20 @@ export const PAGE_CATALOG: readonly PageCommand[] = [
   },
   {
     group: 'ML & Optimization',
+    label: 'Strategy discovery',
+    route: '/research-studio/discover',
+    keywords:
+      'strategy discovery rule builder blocks context setup trigger order invalidation exit time limit pin lock pine campaign discover template improve portfolio need history budget unspent compute allowance switches',
+  },
+  {
+    group: 'ML & Optimization',
+    label: 'Strategy discovery — Campaigns',
+    route: '/research-studio/campaigns',
+    keywords:
+      'campaign brief search families attempts rejections pause cancel replay fork result recommendation counterargument effect after costs forecast horizon',
+  },
+  {
+    group: 'ML & Optimization',
     label: 'ML — Training Queue',
     route: '/ml-models/training-queue',
     keywords: 'training queue queued running pending pipeline backlog worker stuck',
