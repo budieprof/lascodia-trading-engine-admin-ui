@@ -145,7 +145,7 @@ describe('RiBenchmarkPageComponent (suites, runs, eval cases, POST benchmark/run
     flushAll(ok(paged([riBenchRun({ id: 5, status: 'Running', metrics: {} })], 1)));
     await p.render();
     expect(p.q('ri-bench-kpi-topfive')!.textContent).toContain('261/289');
-    expect(p.q('ri-bench-kpi-topfive')!.textContent).toContain('run #4');
+    expect(p.q('ri-bench-kpi-topfive')!.closest('li')!.textContent).toContain('run #4');
     typeInto(p.q('ri-bench-suite'), 'decision-memory');
     await p.render();
     p.http
@@ -153,7 +153,7 @@ describe('RiBenchmarkPageComponent (suites, runs, eval cases, POST benchmark/run
       .flush(ok(paged([riBenchRun()])));
     p.http.expectOne(LATEST('decision-memory')).flush(ok(paged([])));
     await p.render();
-    expect(p.q('ri-bench-kpi-topfive')!.textContent).toContain('no completed run · suite decision-memory');
+    expect(p.q('ri-bench-kpi-topfive')!.closest('li')!.textContent).toContain('no completed run · suite decision-memory');
   });
 
   it('a suite below its sealed minimum says it needs replenishing; paging', async () => {

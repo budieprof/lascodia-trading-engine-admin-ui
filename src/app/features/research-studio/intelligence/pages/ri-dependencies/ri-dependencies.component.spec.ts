@@ -51,7 +51,7 @@ describe('RiDependenciesPageComponent (GET dependents)', () => {
     );
     await p.render();
     expect(p.q('ri-deps-kpi-findings')!.textContent).toContain('90');
-    expect(p.q('ri-deps-kpi-findings')!.textContent).toContain('7 flagged');
+    expect(p.q('ri-deps-kpi-findings')!.closest('li')!.textContent).toContain('7 flagged');
     expect(p.q('ri-deps-kpi-questions')!.textContent).toContain('38');
     expect(p.q('ri-deps-kpi-studies')!.textContent).toContain('12');
     expect(p.q('ri-deps-kpi-depth')!.textContent).toContain('4');

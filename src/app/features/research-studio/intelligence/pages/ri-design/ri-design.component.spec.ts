@@ -85,7 +85,7 @@ describe('RiDesignPageComponent (RI-9 designs, Critic passes, resolutions, suite
     expect(p.q('ri-des-precedent-5')!.textContent).toContain('no precedent');
     // KPIs are the engine's totals over every record, not the rows on the page.
     expect(p.q('ri-des-kpi-designs')!.textContent).toContain('31');
-    expect(p.q('ri-des-kpi-designs')!.textContent).toContain('7 waiting');
+    expect(p.q('ri-des-kpi-designs')!.closest('li')!.textContent).toContain('7 waiting');
     expect(p.q('ri-des-kpi-frozen')!.textContent).toContain('11');
     expect(p.q('ri-des-kpi-passes')!.textContent).toContain('18');
     expect(p.q('ri-des-kpi-blocking')!.textContent).toContain('4');

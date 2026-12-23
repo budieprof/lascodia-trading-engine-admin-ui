@@ -160,8 +160,8 @@ describe('RiAgentsPageComponent (runs, action audit, identities)', () => {
     expect(q('ri-agents-action-3001')!.querySelector('a[href*="#step-901"]')).not.toBeNull();
     // Engine totals, never the page: 7 refused of 40 calls, one a security refusal.
     expect(q('ri-agents-kpi-refused')!.textContent).toContain('7');
-    expect(q('ri-agents-kpi-refused')!.textContent).toContain('of 40 calls');
-    expect(q('ri-agents-kpi-refused')!.textContent).toContain('1 security refusal');
+    expect(q('ri-agents-kpi-refused')!.closest('li')!.textContent).toContain('of 40 calls');
+    expect(q('ri-agents-kpi-refused')!.closest('li')!.textContent).toContain('1 security refusal');
     expect(q('ri-agents-kpi-live')!.textContent).toContain('3');
   });
 

@@ -155,6 +155,9 @@ describe('OpsPageComponent (W10 operator switches)', () => {
     setup(['platform.research.manage', 'studio.manage']);
     expect(q('rs-panel-loading')).not.toBeNull();
     http.expectOne(OPS).flush(ok(OPERATIONS));
+    // studio.manage also reads the snapshots to pick from (gap closure 2026-12-23): once every read answered, nothing loads.
+    await render();
+    flushSnapshots();
     await render();
     expect(q('rs-panel-loading')).toBeNull();
     expect(q('rs-ops-state')).not.toBeNull();

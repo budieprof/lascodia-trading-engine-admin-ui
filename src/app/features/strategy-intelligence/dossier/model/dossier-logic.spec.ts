@@ -64,7 +64,11 @@ describe('SX-4 dossier model', () => {
   it('checks keep the contract order; numbers without a value read unknown', () => {
     const c = checksOf(sdRetirement().checks);
     expect(c.map((x) => x.id)).toEqual(['data', 'sample', 'range', 'execution', 'repeatedly']);
-    expect(c[3].numbers).toEqual([{ key: 'excessRatio', value: 'unknown' }]);
+    // A number without a value reads unknown; the SX-5 divergence the check read is named beside it (UX gaps 2026-12-23).
+    expect(c[3].numbers).toEqual([
+      { key: 'excessRatio', value: 'unknown' },
+      { key: 'divergenceId', value: '640' },
+    ]);
     expect(checksOf(null)).toEqual([]);
   });
 
@@ -199,7 +203,9 @@ describe('SX-4 dossier model', () => {
       kind: 'hidden',
       tone: 'hidden',
     });
-    expect(proposalOutcome({ status: false, responseCode: '-500', message: 'boom' }).tone).toBe('bad');
+    expect(proposalOutcome({ status: false, responseCode: '-500', message: 'boom' }).tone).toBe(
+      'bad',
+    );
     expect(
       proposalOutcome({
         status: false,
@@ -274,10 +280,19 @@ describe('SX-4 dossier model', () => {
     expect(rows[0]).toMatchObject({ label: 'Backtest run id', text: '88' });
     expect(rows[0].links).toEqual([{ label: 'Backtest run #88', route: ['/backtests', 88] }]);
     const funding = kvRows(sdAdmission().funding);
-    expect(funding.find((r) => r.label === 'Accounts')!.links[0].route).toEqual(['/trading-accounts', 7]);
+    expect(funding.find((r) => r.label === 'Accounts')!.links[0].route).toEqual([
+      '/trading-accounts',
+      7,
+    ]);
     expect(kvRows(sdRetirement().mandatoryResponseDetail)[1].text).toContain('UTC');
-    expect(subjectLink('question:41').route).toEqual(['/research-studio/intelligence/questions', 41]);
-    expect(subjectLink('strategy:42').route).toEqual(['/strategy-intelligence/dossier/strategies', 42]);
+    expect(subjectLink('question:41').route).toEqual([
+      '/research-studio/intelligence/questions',
+      41,
+    ]);
+    expect(subjectLink('strategy:42').route).toEqual([
+      '/strategy-intelligence/dossier/strategies',
+      42,
+    ]);
     expect(subjectLink('garbled').route).toBeNull();
   });
 
@@ -294,15 +309,27 @@ describe('SX-4 dossier model', () => {
   });
 
   it('claims counted from what was sent; config diff field by field', () => {
-    expect(claimCounts(sdRetirement().claims)).toMatchObject({ failed: 1, survived: 1, untested: 0, total: 2 });
+    expect(claimCounts(sdRetirement().claims)).toMatchObject({
+      failed: 1,
+      survived: 1,
+      untested: 0,
+      total: 2,
+    });
     expect(claimCounts(null).total).toBe(0);
     const d = configDiff(sdRehabilitation().candidateConfig, sdRehabilitation().inheritedHistory);
-    expect(d.find((x) => x.field === 'Session filter')).toMatchObject({ inherited: 'not recorded' });
-    expect(d.find((x) => x.field === 'Trials')).toMatchObject({ candidate: 'inherited', inherited: '40' });
+    expect(d.find((x) => x.field === 'Session filter')).toMatchObject({
+      inherited: 'not recorded',
+    });
+    expect(d.find((x) => x.field === 'Trials')).toMatchObject({
+      candidate: 'inherited',
+      inherited: '40',
+    });
   });
 
   it('UX gaps 2026-12-23: the engine names strategies; "#id (not found)" only when it says so', () => {
-    expect(strategyLabel(42, 'EURUSD H1 compression', 'EURUSD', 'named')).toBe('EURUSD H1 compression (EURUSD)');
+    expect(strategyLabel(42, 'EURUSD H1 compression', 'EURUSD', 'named')).toBe(
+      'EURUSD H1 compression (EURUSD)',
+    );
     expect(strategyLabel(42, null, null, 'notFound')).toBe('#42 (not found)');
     expect(strategyLabel(42, null, null, undefined)).toBe('strategy #42');
     expect(strategyLabel(null, 'x', null)).toBe('—');
@@ -324,7 +351,9 @@ describe('SX-4 dossier model', () => {
     expect(unitFigure(7, 'id')).toBe('#7');
     expect(unitFigure(3, 'count')).toBe('3');
     expect(unitFigure(-0.04, 'R')).toBe('−0.04 R');
-    expect(checkFigures({ breaches: 2 }, { breaches: 'count' })).toEqual([{ label: 'Independent breaches', value: '2' }]);
+    expect(checkFigures({ breaches: 2 }, { breaches: 'count' })).toEqual([
+      { label: 'Independent breaches', value: '2' },
+    ]);
   });
 
   it('UX gaps 2026-12-23: the discovery link becomes admission, outcome, investigation, question and handoff links', () => {
@@ -339,9 +368,10 @@ describe('SX-4 dossier model', () => {
     expect(links[0].route).toEqual(['/strategy-intelligence/discovery', 'admissions', 905]);
     expect(links[1].queryParams).toEqual({ investigationId: 802 });
     expect(discoveryLinks(null)).toEqual([]);
-    expect(discoveryLinks(sdDiscovery({ admissionId: null, questionId: null, handoffId: null })).map((l) => l.kind)).toEqual([
-      'Discovery outcome',
-      'RI investigation',
-    ]);
+    expect(
+      discoveryLinks(sdDiscovery({ admissionId: null, questionId: null, handoffId: null })).map(
+        (l) => l.kind,
+      ),
+    ).toEqual(['Discovery outcome', 'RI investigation']);
   });
 });

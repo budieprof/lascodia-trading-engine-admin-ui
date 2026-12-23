@@ -123,7 +123,7 @@ describe('RiProgrammesPageComponent', () => {
     flushReads();
     await h.render();
     expect(h.q('ri-programmes-kpi-active-programmes')!.textContent).toContain('4');
-    expect(h.q('ri-programmes-kpi-active-programmes')!.textContent).toContain('of 9');
+    expect(h.q('ri-programmes-kpi-active-programmes')!.closest('li')!.textContent).toContain('of 9');
     expect(h.q('ri-programmes-kpi-active-mandates')!.textContent).toContain('12');
     expect(h.q('ri-programmes-kpi-near-budget')!.textContent).toContain('5');
     expect(h.q('ri-programmes-kpi-expiring')!.textContent).toContain('2');

@@ -698,11 +698,11 @@ describe('realtime', () => {
     expect(viewsOf({ kind: 'trigger.detected', subjectType: 'trigger' })).toContain('briefing');
     expect(viewsOf({ kind: 'forecast.settled', subjectType: 'forecast' })).toContain('performance');
     // Kinds the engine never emits (descriptor.*, exposure.*) have no case of their own: they re-read everything.
-    expect(viewsOf({ kind: 'descriptor.written', subjectType: 'descriptor' })).toHaveLength(15);
-    expect(viewsOf({ kind: 'exposure.recorded', subjectType: 'exposure' })).toHaveLength(15);
+    expect(viewsOf({ kind: 'descriptor.written', subjectType: 'descriptor' })).toHaveLength(16);
+    expect(viewsOf({ kind: 'exposure.recorded', subjectType: 'exposure' })).toHaveLength(16);
     // The sealing event is neutral (no id, no text): visibility may have changed anywhere, so everything re-reads.
     const all = viewsOf({ kind: 'evaluation.sealingChanged', subjectType: 'evaluation' });
-    expect(all).toHaveLength(15);
+    expect(all).toHaveLength(16);
     expect(all).toContain('design');
     expect(all).toContain('findings');
     expect(all).toContain('judgment');

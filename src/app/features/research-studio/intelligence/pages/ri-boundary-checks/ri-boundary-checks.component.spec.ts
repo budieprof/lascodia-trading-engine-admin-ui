@@ -62,8 +62,8 @@ describe('RiBoundaryChecksPageComponent (RI-12 list)', () => {
     expect(p.q('ri-bc-kpi-crossed')!.textContent).toContain('45');
     expect(p.q('ri-bc-kpi-stopped')!.textContent).toContain('12');
     expect(p.q('ri-bc-kpi-replayed')!.textContent).toContain('3');
-    expect(p.q('ri-bc-kpi-top-stop')!.textContent).toContain('objections');
-    expect(p.q('ri-bc-kpi-top-stop')!.textContent).toContain('9 of the 12');
+    expect(p.q('ri-bc-kpi-top-stop')!.closest('li')!.textContent).toContain('objections');
+    expect(p.q('ri-bc-kpi-top-stop')!.closest('li')!.textContent).toContain('9 of the 12');
   });
 
   it('filters by question and investigation on the engine (deep links too)', async () => {

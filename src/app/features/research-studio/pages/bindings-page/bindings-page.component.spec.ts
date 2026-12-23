@@ -372,6 +372,42 @@ describe('BindingsPageComponent (W6 model bindings)', () => {
     await render();
     q('rs-qualify-open')!.click();
     await render();
+    // The dialog reads what may be qualified (engine GET bindings/{id}/candidates, gap closure 2026-12-23).
+    http
+      .expectOne((r) => r.url.includes('/bindings/61/candidates'))
+      .flush(
+        ok({
+          bindingId: 61,
+          alias: BINDING.alias,
+          symbol: BINDING.symbol,
+          timeframe: BINDING.timeframe,
+          targetKey: BINDING.targetKey,
+          taskType: 'Classification',
+          candidates: [
+            {
+              releaseId: 88,
+              studyId: 5,
+              studyName: 'Compression',
+              revisionId: 12,
+              revisionNumber: 3,
+              runId: 40,
+              trialId: 77,
+              learnerId: 'logistic',
+              candidateKey: 'candidate/linear',
+              symbol: BINDING.symbol,
+              timeframe: BINDING.timeframe,
+              status: 'Shadow',
+              bundleHash: 'abc123',
+              parityPassed: true,
+              qualifiesFor: ['Paper'],
+              servingPhases: [],
+              refusal: null,
+              createdAtUtc: '2026-12-20T10:00:00Z',
+            },
+          ],
+        }),
+      );
+    await render();
     type(q('rs-qualify-release'), '88');
     type(q('rs-reason'), 'Shadow week complete');
     await render();

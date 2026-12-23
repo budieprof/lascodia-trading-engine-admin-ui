@@ -43,7 +43,7 @@ describe('MiDeclinesPageComponent (SX-2 decline attribution)', () => {
     expect(s.q('mi-dec-row-3')!.textContent).toContain('version change');
     // The KPI strip is the engine's totals over every flag, never a count of the five rows shown.
     expect(s.q('mi-dec-kpi-detector')!.textContent).toContain('21');
-    expect(s.q('mi-dec-kpi-detector')!.textContent).toContain('of 57 flags');
+    expect(s.q('mi-dec-kpi-detector')!.closest('li')!.textContent).toContain('of 57 flags');
     expect(s.q('mi-dec-kpi-version')!.textContent).toContain('6');
     expect(s.el.textContent).not.toContain('on this page');
     // Strategy names come from the engine: named, withheld and not found are told apart; no "Strategy #id" fallback.
