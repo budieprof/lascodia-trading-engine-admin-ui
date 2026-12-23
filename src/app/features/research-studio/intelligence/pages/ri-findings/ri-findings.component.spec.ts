@@ -74,12 +74,25 @@ describe('RiFindingsPageComponent (research memory)', () => {
     p.http.expectOne(FINDINGS).flush(
       ok({
         ...paged(
-          [{ ...riFindingSummary(), dependencyStatus: 'Flagged', flagReason: 'the EURUSD feed was corrected', flagSourceKey: 'feed:eurusd', openFlags: 2 }],
+          [
+            {
+              ...riFindingSummary(),
+              dependencyStatus: 'Flagged',
+              flagReason: 'the EURUSD feed was corrected',
+              flagSourceKey: 'feed:eurusd',
+              openFlags: 2,
+            },
+          ],
           41,
         ),
         totals: {
           total: 41,
-          byEvidenceState: { SupportedInScope: 10, RejectedInScope: 20, Inconclusive: 11, Exploratory: 0 },
+          byEvidenceState: {
+            SupportedInScope: 10,
+            RejectedInScope: 20,
+            Inconclusive: 11,
+            Exploratory: 0,
+          },
           flagged: 6,
           verifiedNumbers: 90,
           suppressedNumbers: 9,
@@ -88,7 +101,10 @@ describe('RiFindingsPageComponent (research memory)', () => {
       }),
     );
     p.http.expectOne(QUESTIONS).flush(
-      ok({ ...paged([riQuestionSummary()]), totals: { total: 1, byStatus: { Open: 5 }, computedAtUtc: '2026-12-23T10:00:00Z' } }),
+      ok({
+        ...paged([riQuestionSummary()]),
+        totals: { total: 1, byStatus: { Open: 5 }, computedAtUtc: '2026-12-23T10:00:00Z' },
+      }),
     );
     await p.render();
     const flag = p.q('ri-findings-flag-101')!;
@@ -238,7 +254,9 @@ describe('RiFindingsPageComponent (research memory)', () => {
     p.http
       .expectOne((r) => r.url.includes('/findings/list'))
       .flush(refused('Engine busy.', '-500'), { status: 500, statusText: 'Error' });
-    p.http.expectOne((r) => r.url.includes('/questions/list')).flush(ok(paged([riQuestionSummary()])));
+    p.http
+      .expectOne((r) => r.url.includes('/questions/list'))
+      .flush(ok(paged([riQuestionSummary()])));
     await p.render();
     expect(p.q('ri-findings-row-101')).not.toBeNull();
     expect(p.q('ri-stale')!.textContent).toContain('Could not refresh');
@@ -252,7 +270,11 @@ describe('RiFindingsPageComponent (research memory)', () => {
       .flush(ok(paged([riQuestionSummary(), riQuestionSummary({ id: 42, programmeId: null })])));
     await p.render();
     expect((p.q('ri-findings-qprogramme') as HTMLInputElement).value).toBe('3');
-    expect(p.q('ri-findings-qrow-41')!.querySelector('a[href="/research-studio/intelligence/programmes/3"]')).not.toBeNull();
+    expect(
+      p
+        .q('ri-findings-qrow-41')!
+        .querySelector('a[href="/research-studio/intelligence/programmes/3"]'),
+    ).not.toBeNull();
     expect(p.q('ri-findings-qrow-42')!.textContent).toContain('none');
     // A typed id that is not one is said, and the list is read unfiltered rather than guessed.
     typeInto(p.q('ri-findings-qprogramme'), 'abc');

@@ -17,10 +17,9 @@ export function rkHiddenMessage(what: string): string {
 }
 
 /** The same state, its not-found worded as hidden-or-missing for `what` (any other status passes through untouched). */
-export function rkWithHidden<S extends { readonly status: string; readonly message: string | null }>(
-  s: S,
-  what: string,
-): S {
+export function rkWithHidden<
+  S extends { readonly status: string; readonly message: string | null },
+>(s: S, what: string): S {
   return s.status === 'notFound' ? { ...s, message: rkHiddenMessage(what) } : s;
 }
 

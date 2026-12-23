@@ -13,16 +13,50 @@ describe('smx-id-picker logic', () => {
   });
 
   it('options come from the row only: unknown fields are left out, a missing name says so', () => {
-    const s = pickerOptionOf('strategy', { id: 42, name: 'EURUSD breakout', symbol: 'EURUSD', timeframe: 'H1', lifecycleStage: 'Live', status: 'Active' });
-    expect(s).toMatchObject({ id: 42, name: 'EURUSD breakout', detail: 'EURUSD H1 · Live · Active' });
+    const s = pickerOptionOf('strategy', {
+      id: 42,
+      name: 'EURUSD breakout',
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      lifecycleStage: 'Live',
+      status: 'Active',
+    });
+    expect(s).toMatchObject({
+      id: 42,
+      name: 'EURUSD breakout',
+      detail: 'EURUSD H1 · Live · Active',
+    });
     expect(pickerOptionOf('strategy', { id: 5 }).name).toBe('Strategy #5 (no name)');
     expect(pickerOptionOf('strategy', { id: 5 }).detail).toBeNull();
-    const b = pickerOptionOf('backtest', { id: 880, strategyId: 42, symbol: 'EURUSD', timeframe: 'H1', fromDate: '2026-01-01T00:00:00Z', toDate: '2026-06-30T00:00:00Z', status: 'Completed', evidenceInvalidatedReason: 'rate 1' });
+    const b = pickerOptionOf('backtest', {
+      id: 880,
+      strategyId: 42,
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      fromDate: '2026-01-01T00:00:00Z',
+      toDate: '2026-06-30T00:00:00Z',
+      status: 'Completed',
+      evidenceInvalidatedReason: 'rate 1',
+    });
     expect(b.name).toBe('Backtest run #880 of strategy #42');
-    expect(b.detail).toBe('EURUSD H1 · 2026-01-01 – 2026-06-30 (UTC) · Completed · excluded from evidence');
-    const p = pickerOptionOf('portfolioBacktest', { id: 12, name: 'Majors', memberCount: 4, status: 'Completed' });
+    expect(b.detail).toBe(
+      'EURUSD H1 · 2026-01-01 – 2026-06-30 (UTC) · Completed · excluded from evidence',
+    );
+    const p = pickerOptionOf('portfolioBacktest', {
+      id: 12,
+      name: 'Majors',
+      memberCount: 4,
+      status: 'Completed',
+    });
     expect(p.detail).toBe('4 members · Completed');
-    const a = pickerOptionOf('account', { id: 7, accountName: 'Exness Real9', accountId: '5551', brokerName: 'Exness', accountType: 'Real', currency: 'USD' });
+    const a = pickerOptionOf('account', {
+      id: 7,
+      accountName: 'Exness Real9',
+      accountId: '5551',
+      brokerName: 'Exness',
+      accountType: 'Real',
+      currency: 'USD',
+    });
     expect(a.detail).toBe('login 5551 · Exness · Real · USD');
   });
 

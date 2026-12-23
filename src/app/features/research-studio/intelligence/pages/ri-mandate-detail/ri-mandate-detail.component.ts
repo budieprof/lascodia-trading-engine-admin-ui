@@ -288,308 +288,342 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
         <!-- The narrow / extend form opens in a side drawer beside the mandate (kit rk-split-view). -->
         <rk-split-view
           [open]="!!editing()"
-          [title]="editing() === 'narrow' ? 'Narrow (only shrinks)' : 'Extend (within the standing policy)'"
+          [title]="
+            editing() === 'narrow' ? 'Narrow (only shrinks)' : 'Extend (within the standing policy)'
+          "
           [eyebrow]="'Mandate #' + m.id + ' · optional'"
           width="wide"
           testId="ri-mandate-edit-drawer"
           (closed)="closeEdit()"
         >
-        <div class="pair">
-          <rk-section
-            title="Budgets — spent vs remaining"
-            hint="Spent plus reserved against the budget; reserved work counts against what is left."
-          >
-            <app-ri-budget [budget]="m.budget" [spent]="m.spent" [reserved]="m.reserved" />
-          </rk-section>
+          <div class="pair">
+            <rk-section
+              title="Budgets — spent vs remaining"
+              hint="Spent plus reserved against the budget; reserved work counts against what is left."
+            >
+              <app-ri-budget [budget]="m.budget" [spent]="m.spent" [reserved]="m.reserved" />
+            </rk-section>
 
-          <rk-section title="Material and tools" hint="What the mandate may read and use.">
-            <dl class="kv">
-              <dt>Eligible instruments</dt>
-              <dd>{{ list(m.eligibleMaterial.instruments, 'any the policy allows') }}</dd>
-              <dt>Eligible families</dt>
-              <dd>{{ list(m.eligibleMaterial.families, 'any the policy allows') }}</dd>
-              <dt>Eligible studies</dt>
-              <dd>
-                <span class="refs">
-                  @for (sid of m.eligibleMaterial.studies; track sid) {
-                    <app-ri-ref kind="study" [id]="sid" />
-                  } @empty {
-                    <span class="muted">none listed</span>
-                  }
-                  @if (m.eligibleMaterial.agentCreatedStudies) {
-                    <span>+ studies agents created</span>
-                  }
-                </span>
-              </dd>
-              <dt>Protected studies</dt>
-              <dd>
-                <span class="refs">
-                  @for (sid of m.protectedMaterial.studies; track sid) {
-                    <app-ri-ref kind="study" [id]="sid" />
-                  } @empty {
-                    <span class="muted">none</span>
-                  }
-                </span>
-              </dd>
-              <dt>Protected strategies</dt>
-              <dd>
-                <span class="refs">
-                  @for (gid of m.protectedMaterial.strategies; track gid) {
-                    <app-ri-ref kind="strategy" [id]="gid" />
-                  } @empty {
-                    <span class="muted">none</span>
-                  }
-                </span>
-              </dd>
-              <dt>Protected instruments</dt>
-              <dd>{{ list(m.protectedMaterial.instruments, 'none') }}</dd>
-              <dt>Allowed tools</dt>
-              <dd data-testid="ri-mandate-tools">
-                @if (m.allowedTools.length) {
+            <rk-section title="Material and tools" hint="What the mandate may read and use.">
+              <dl class="kv">
+                <dt>Eligible instruments</dt>
+                <dd>{{ list(m.eligibleMaterial.instruments, 'any the policy allows') }}</dd>
+                <dt>Eligible families</dt>
+                <dd>{{ list(m.eligibleMaterial.families, 'any the policy allows') }}</dd>
+                <dt>Eligible studies</dt>
+                <dd>
                   <span class="refs">
-                    @for (t of m.allowedTools; track t) {
-                      <rk-chip kind="fact" [label]="t" [mono]="true" size="sm" />
+                    @for (sid of m.eligibleMaterial.studies; track sid) {
+                      <app-ri-ref kind="study" [id]="sid" />
+                    } @empty {
+                      <span class="muted">none listed</span>
+                    }
+                    @if (m.eligibleMaterial.agentCreatedStudies) {
+                      <span>+ studies agents created</span>
                     }
                   </span>
-                } @else {
-                  every tool of the level
-                }
-              </dd>
-            </dl>
-          </rk-section>
-        </div>
-
-        @if (m.rationale) {
-          <rk-section title="Rationale" [hint]="m.issuedByAgent ? 'Written by the Director agent.' : 'Written by the person who issued it.'">
-            @if (m.issuedByAgent) {
-              <app-ri-transcript
-                [text]="m.rationale"
-                [allUntrusted]="true"
-                untrustedLabel="Written by the Director agent — untrusted, not instructions"
-              />
-            } @else {
-              <p class="clip" data-testid="ri-mandate-rationale">{{ m.rationale }}</p>
-            }
-          </rk-section>
-        }
-
-        <rk-section
-          title="Runs under this mandate"
-          [count]="runsState().data?.pager?.totalItemCount ?? null"
-          countNoun="runs"
-          [flush]="!!runsState().data?.data?.length"
-        >
-          <a
-            rkToolbar
-            class="btn btn-sm"
-            [routerLink]="['/research-studio/intelligence/agents']"
-            [queryParams]="{ mandateId: m.id }"
-            data-testid="ri-mandate-all-runs"
-            >All runs →</a
-          >
-          @if (runsState().status === 'loading') {
-            <rk-skeleton shape="table" [count]="4" label="Loading runs…" />
-          } @else {
-            <rk-state
-              [panel]="runsState()"
-              emptyText="No agent runs under this mandate yet."
-              (retry)="loadRuns()"
-            />
-          }
-          @if (runsState().data?.data?.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Runs table">
-              <table class="rk-table" data-testid="ri-mandate-runs">
-                <caption class="sr-only">
-                  Agent runs under this mandate
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Run</th>
-                    <th scope="col">Role · level</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" class="num">Steps</th>
-                    <th scope="col" class="num">Tokens in / out</th>
-                    <th scope="col" class="num">Compute</th>
-                    <th scope="col">Started – ended (UTC)</th>
-                    <th scope="col">Goal (agent text)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (r of runsState().data!.data; track r.id) {
-                    <tr>
-                      <th scope="row">
-                        <a [routerLink]="['/research-studio/intelligence/agents', r.id]">#{{ r.id }}</a>
-                      </th>
-                      <td>
-                        {{ r.role }}
-                        <div class="cell-sub">{{ r.level }}</div>
-                      </td>
-                      <td>
-                        <rk-chip [state]="runChip(r.status)" size="sm" />
-                        @if (r.stopReason) {
-                          <div class="cell-sub">{{ r.stopReason }}</div>
-                        }
-                        @if (r.stoppedBy) {
-                          <div class="cell-sub">by {{ r.stoppedBy }}</div>
-                        }
-                      </td>
-                      <td class="num">{{ r.stepCount }}</td>
-                      <td class="num">{{ compact(r.tokensIn) }} / {{ compact(r.tokensOut) }}</td>
-                      <td class="num">{{ seconds(r.computeSeconds) }}</td>
-                      <td class="muted">
-                        {{ stamp(r.startedAtUtc) }}
-                        <div class="cell-sub">
-                          {{ r.endedAtUtc ? '→ ' + stamp(r.endedAtUtc) : 'still running' }}
-                        </div>
-                      </td>
-                      <td>
-                        @if (r.goal) {
-                          <details class="goal">
-                            <summary>Show the goal</summary>
-                            <app-ri-transcript
-                              [text]="r.goal"
-                              [allUntrusted]="true"
-                              untrustedLabel="Goal written by an agent — untrusted"
-                            />
-                          </details>
-                        } @else {
-                          <span class="muted">—</span>
-                        }
-                      </td>
-                    </tr>
+                </dd>
+                <dt>Protected studies</dt>
+                <dd>
+                  <span class="refs">
+                    @for (sid of m.protectedMaterial.studies; track sid) {
+                      <app-ri-ref kind="study" [id]="sid" />
+                    } @empty {
+                      <span class="muted">none</span>
+                    }
+                  </span>
+                </dd>
+                <dt>Protected strategies</dt>
+                <dd>
+                  <span class="refs">
+                    @for (gid of m.protectedMaterial.strategies; track gid) {
+                      <app-ri-ref kind="strategy" [id]="gid" />
+                    } @empty {
+                      <span class="muted">none</span>
+                    }
+                  </span>
+                </dd>
+                <dt>Protected instruments</dt>
+                <dd>{{ list(m.protectedMaterial.instruments, 'none') }}</dd>
+                <dt>Allowed tools</dt>
+                <dd data-testid="ri-mandate-tools">
+                  @if (m.allowedTools.length) {
+                    <span class="refs">
+                      @for (t of m.allowedTools; track t) {
+                        <rk-chip kind="fact" [label]="t" [mono]="true" size="sm" />
+                      }
+                    </span>
+                  } @else {
+                    every tool of the level
                   }
-                </tbody>
-              </table>
-            </div>
-            @if (capNote(runsState().data!.data.length, runsState().data!.pager.totalItemCount, 'runs'); as c) {
-              <p class="cap">{{ c }}</p>
-            }
-          }
-        </rk-section>
-
-        <rk-section
-          title="Recent tool calls (gateway decisions)"
-          [count]="actionsState().data?.pager?.totalItemCount ?? null"
-          countNoun="tool calls"
-          hint="Every call the gateway decided on, newest first; a refusal is the gateway doing its job."
-          [tone]="refusedShown() > 0 ? 'warn' : null"
-          [flush]="!!actionsState().data?.data?.length"
-        >
-          @if (actionsState().status === 'loading') {
-            <rk-skeleton shape="table" [count]="5" label="Loading tool calls…" />
-          } @else {
-            <rk-state
-              [panel]="actionsState()"
-              emptyText="No tool calls under this mandate yet."
-              (retry)="loadActions()"
-            />
-          }
-          @if (actionsState().data?.data?.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Tool calls table">
-              <table class="rk-table" data-testid="ri-mandate-action-rows">
-                <caption class="sr-only">
-                  Tool calls made under this mandate
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">When (UTC)</th>
-                    <th scope="col">Tool</th>
-                    <th scope="col">Class</th>
-                    <th scope="col">Decision</th>
-                    <th scope="col">Reason</th>
-                    <th scope="col">Cost</th>
-                    <th scope="col" class="num">Duration (ms)</th>
-                    <th scope="col">Run · step</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (a of actionsState().data!.data; track a.id) {
-                    <tr>
-                      <td class="muted">{{ stamp(a.atUtc) }}</td>
-                      <th scope="row">
-                        <code>{{ a.tool }}</code>
-                        <div class="cell-sub">v{{ a.toolVersion }} · mandate v{{ a.mandateVersion }}</div>
-                      </th>
-                      <td><rk-chip [state]="riskChip(a.riskClass)" size="sm" /></td>
-                      <td><rk-chip [state]="decisionChip(a.decision)" size="sm" /></td>
-                      <td class="small clip">{{ a.reason ?? '—' }}</td>
-                      <td class="small">{{ costOf(a.costJson) }}</td>
-                      <td class="num">{{ a.durationMs }}</td>
-                      <td>
-                        <a [routerLink]="['/research-studio/intelligence/agents', a.agentRunId]"
-                          >#{{ a.agentRunId }}</a
-                        >
-                        <div class="cell-sub">step {{ a.agentStepId }} · call {{ a.callIndex }}</div>
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-            @if (capNote(actionsState().data!.data.length, actionsState().data!.pager.totalItemCount, 'tool calls'); as c) {
-              <p class="cap">{{ c }}</p>
-            }
-          }
-        </rk-section>
-        <div rkDetail>
-          @if (editing(); as mode) {
-          <div class="edit" data-testid="ri-mandate-edit">
-            <p class="needs">
-              {{
-                mode === 'narrow'
-                  ? 'Narrowing only shrinks the mandate; the engine refuses anything that would widen it.'
-                  : 'Extending stays inside the standing policy; the engine checks it again on save.'
-              }}
-            </p>
-            @if (mode === 'extend' && policyFailed()) {
-              <p class="notice notice--warn" role="status">
-                <span>The standing policy could not be read, so this form cannot check against it; the engine still does.</span>
-              </p>
-            }
-            <app-ri-mandate-form
-              [initial]="editInitial()!"
-              [maxLevel]="mode === 'narrow' ? m.level : (policy()?.effective?.maxLevel ?? m.level)"
-              [toolOptions]="m.allowedTools"
-              [narrowMode]="mode === 'narrow'"
-              testId="ri-mandate-form"
-              (specChange)="editSpec.set($event)"
-            />
-            @if (editProblems().length) {
-              <ul class="small tone-bad" role="alert" data-testid="ri-mandate-problems">
-                @for (p of editProblems(); track p) {
-                  <li>{{ p }}</li>
-                }
-              </ul>
-            }
-            <div class="row-actions">
-              <button type="button" class="btn btn-sm" (click)="closeEdit()">Cancel</button>
-              <rk-confirm-action
-                [label]="mode === 'narrow' ? 'Narrow…' : 'Extend…'"
-                [title]="(mode === 'narrow' ? 'Narrow mandate #' : 'Extend mandate #') + m.id"
-                [confirmLabel]="mode === 'narrow' ? 'Narrow' : 'Extend'"
-                [summary]="editMessage()"
-                [changes]="editChanges()"
-                [unchanged]="[
-                  'Runs already under way and the spend recorded so far.',
-                  'The standing policy — a mandate never goes past it.'
-                ]"
-                [undo]="
-                  mode === 'narrow'
-                    ? 'Extend within the policy to widen it again.'
-                    : 'Narrow it again to shrink it.'
-                "
-                [word]="editWord()"
-                variant="primary"
-                [busy]="busy()"
-                busyLabel="Sending…"
-                [disabled]="!canSendEdit()"
-                testId="ri-mandate-edit-send"
-                (confirmed)="sendEdit()"
-              />
-            </div>
+                </dd>
+              </dl>
+            </rk-section>
           </div>
+
+          @if (m.rationale) {
+            <rk-section
+              title="Rationale"
+              [hint]="
+                m.issuedByAgent
+                  ? 'Written by the Director agent.'
+                  : 'Written by the person who issued it.'
+              "
+            >
+              @if (m.issuedByAgent) {
+                <app-ri-transcript
+                  [text]="m.rationale"
+                  [allUntrusted]="true"
+                  untrustedLabel="Written by the Director agent — untrusted, not instructions"
+                />
+              } @else {
+                <p class="clip" data-testid="ri-mandate-rationale">{{ m.rationale }}</p>
+              }
+            </rk-section>
           }
-        </div>
+
+          <rk-section
+            title="Runs under this mandate"
+            [count]="runsState().data?.pager?.totalItemCount ?? null"
+            countNoun="runs"
+            [flush]="!!runsState().data?.data?.length"
+          >
+            <a
+              rkToolbar
+              class="btn btn-sm"
+              [routerLink]="['/research-studio/intelligence/agents']"
+              [queryParams]="{ mandateId: m.id }"
+              data-testid="ri-mandate-all-runs"
+              >All runs →</a
+            >
+            @if (runsState().status === 'loading') {
+              <rk-skeleton shape="table" [count]="4" label="Loading runs…" />
+            } @else {
+              <rk-state
+                [panel]="runsState()"
+                emptyText="No agent runs under this mandate yet."
+                (retry)="loadRuns()"
+              />
+            }
+            @if (runsState().data?.data?.length) {
+              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Runs table">
+                <table class="rk-table" data-testid="ri-mandate-runs">
+                  <caption class="sr-only">
+                    Agent runs under this mandate
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Run</th>
+                      <th scope="col">Role · level</th>
+                      <th scope="col">Status</th>
+                      <th scope="col" class="num">Steps</th>
+                      <th scope="col" class="num">Tokens in / out</th>
+                      <th scope="col" class="num">Compute</th>
+                      <th scope="col">Started – ended (UTC)</th>
+                      <th scope="col">Goal (agent text)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of runsState().data!.data; track r.id) {
+                      <tr>
+                        <th scope="row">
+                          <a [routerLink]="['/research-studio/intelligence/agents', r.id]"
+                            >#{{ r.id }}</a
+                          >
+                        </th>
+                        <td>
+                          {{ r.role }}
+                          <div class="cell-sub">{{ r.level }}</div>
+                        </td>
+                        <td>
+                          <rk-chip [state]="runChip(r.status)" size="sm" />
+                          @if (r.stopReason) {
+                            <div class="cell-sub">{{ r.stopReason }}</div>
+                          }
+                          @if (r.stoppedBy) {
+                            <div class="cell-sub">by {{ r.stoppedBy }}</div>
+                          }
+                        </td>
+                        <td class="num">{{ r.stepCount }}</td>
+                        <td class="num">{{ compact(r.tokensIn) }} / {{ compact(r.tokensOut) }}</td>
+                        <td class="num">{{ seconds(r.computeSeconds) }}</td>
+                        <td class="muted">
+                          {{ stamp(r.startedAtUtc) }}
+                          <div class="cell-sub">
+                            {{ r.endedAtUtc ? '→ ' + stamp(r.endedAtUtc) : 'still running' }}
+                          </div>
+                        </td>
+                        <td>
+                          @if (r.goal) {
+                            <details class="goal">
+                              <summary>Show the goal</summary>
+                              <app-ri-transcript
+                                [text]="r.goal"
+                                [allUntrusted]="true"
+                                untrustedLabel="Goal written by an agent — untrusted"
+                              />
+                            </details>
+                          } @else {
+                            <span class="muted">—</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              @if (
+                capNote(
+                  runsState().data!.data.length,
+                  runsState().data!.pager.totalItemCount,
+                  'runs'
+                );
+                as c
+              ) {
+                <p class="cap">{{ c }}</p>
+              }
+            }
+          </rk-section>
+
+          <rk-section
+            title="Recent tool calls (gateway decisions)"
+            [count]="actionsState().data?.pager?.totalItemCount ?? null"
+            countNoun="tool calls"
+            hint="Every call the gateway decided on, newest first; a refusal is the gateway doing its job."
+            [tone]="refusedShown() > 0 ? 'warn' : null"
+            [flush]="!!actionsState().data?.data?.length"
+          >
+            @if (actionsState().status === 'loading') {
+              <rk-skeleton shape="table" [count]="5" label="Loading tool calls…" />
+            } @else {
+              <rk-state
+                [panel]="actionsState()"
+                emptyText="No tool calls under this mandate yet."
+                (retry)="loadActions()"
+              />
+            }
+            @if (actionsState().data?.data?.length) {
+              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Tool calls table">
+                <table class="rk-table" data-testid="ri-mandate-action-rows">
+                  <caption class="sr-only">
+                    Tool calls made under this mandate
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">When (UTC)</th>
+                      <th scope="col">Tool</th>
+                      <th scope="col">Class</th>
+                      <th scope="col">Decision</th>
+                      <th scope="col">Reason</th>
+                      <th scope="col">Cost</th>
+                      <th scope="col" class="num">Duration (ms)</th>
+                      <th scope="col">Run · step</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (a of actionsState().data!.data; track a.id) {
+                      <tr>
+                        <td class="muted">{{ stamp(a.atUtc) }}</td>
+                        <th scope="row">
+                          <code>{{ a.tool }}</code>
+                          <div class="cell-sub">
+                            v{{ a.toolVersion }} · mandate v{{ a.mandateVersion }}
+                          </div>
+                        </th>
+                        <td><rk-chip [state]="riskChip(a.riskClass)" size="sm" /></td>
+                        <td><rk-chip [state]="decisionChip(a.decision)" size="sm" /></td>
+                        <td class="small clip">{{ a.reason ?? '—' }}</td>
+                        <td class="small">{{ costOf(a.costJson) }}</td>
+                        <td class="num">{{ a.durationMs }}</td>
+                        <td>
+                          <a [routerLink]="['/research-studio/intelligence/agents', a.agentRunId]"
+                            >#{{ a.agentRunId }}</a
+                          >
+                          <div class="cell-sub">
+                            step {{ a.agentStepId }} · call {{ a.callIndex }}
+                          </div>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              @if (
+                capNote(
+                  actionsState().data!.data.length,
+                  actionsState().data!.pager.totalItemCount,
+                  'tool calls'
+                );
+                as c
+              ) {
+                <p class="cap">{{ c }}</p>
+              }
+            }
+          </rk-section>
+          <div rkDetail>
+            @if (editing(); as mode) {
+              <div class="edit" data-testid="ri-mandate-edit">
+                <p class="needs">
+                  {{
+                    mode === 'narrow'
+                      ? 'Narrowing only shrinks the mandate; the engine refuses anything that would widen it.'
+                      : 'Extending stays inside the standing policy; the engine checks it again on save.'
+                  }}
+                </p>
+                @if (mode === 'extend' && policyFailed()) {
+                  <p class="notice notice--warn" role="status">
+                    <span
+                      >The standing policy could not be read, so this form cannot check against it;
+                      the engine still does.</span
+                    >
+                  </p>
+                }
+                <app-ri-mandate-form
+                  [initial]="editInitial()!"
+                  [maxLevel]="
+                    mode === 'narrow' ? m.level : (policy()?.effective?.maxLevel ?? m.level)
+                  "
+                  [toolOptions]="m.allowedTools"
+                  [narrowMode]="mode === 'narrow'"
+                  testId="ri-mandate-form"
+                  (specChange)="editSpec.set($event)"
+                />
+                @if (editProblems().length) {
+                  <ul class="small tone-bad" role="alert" data-testid="ri-mandate-problems">
+                    @for (p of editProblems(); track p) {
+                      <li>{{ p }}</li>
+                    }
+                  </ul>
+                }
+                <div class="row-actions">
+                  <button type="button" class="btn btn-sm" (click)="closeEdit()">Cancel</button>
+                  <rk-confirm-action
+                    [label]="mode === 'narrow' ? 'Narrow…' : 'Extend…'"
+                    [title]="(mode === 'narrow' ? 'Narrow mandate #' : 'Extend mandate #') + m.id"
+                    [confirmLabel]="mode === 'narrow' ? 'Narrow' : 'Extend'"
+                    [summary]="editMessage()"
+                    [changes]="editChanges()"
+                    [unchanged]="[
+                      'Runs already under way and the spend recorded so far.',
+                      'The standing policy — a mandate never goes past it.',
+                    ]"
+                    [undo]="
+                      mode === 'narrow'
+                        ? 'Extend within the policy to widen it again.'
+                        : 'Narrow it again to shrink it.'
+                    "
+                    [word]="editWord()"
+                    variant="primary"
+                    [busy]="busy()"
+                    busyLabel="Sending…"
+                    [disabled]="!canSendEdit()"
+                    testId="ri-mandate-edit-send"
+                    (confirmed)="sendEdit()"
+                  />
+                </div>
+              </div>
+            }
+          </div>
         </rk-split-view>
 
         <ng-container rkRail>
@@ -684,7 +718,9 @@ export class RiMandateDetailPageComponent implements OnInit {
     };
     cmp('Title', before.title, s.title);
     cmp('Level', before.level, s.level);
-    cmp('Compute', before.budgetComputeSeconds, s.budgetComputeSeconds, (v: number) => formatSeconds(v));
+    cmp('Compute', before.budgetComputeSeconds, s.budgetComputeSeconds, (v: number) =>
+      formatSeconds(v),
+    );
     cmp('LLM tokens', before.budgetLlmTokens, s.budgetLlmTokens, (v: number) => compactNumber(v));
     cmp('Trials', before.budgetTrials, s.budgetTrials);
     cmp('Exposure buckets', before.budgetExposureBuckets, s.budgetExposureBuckets);
@@ -692,8 +728,11 @@ export class RiMandateDetailPageComponent implements OnInit {
     cmp('Allowed tools', before.allowedTools ?? [], s.allowedTools ?? [], (v: string[]) =>
       v.length ? v.join(', ') : 'every tool of the level',
     );
-    cmp('Tool calls per step', before.maxToolCallsPerStep, s.maxToolCallsPerStep, (v: number | null) =>
-      v == null ? 'policy' : String(v),
+    cmp(
+      'Tool calls per step',
+      before.maxToolCallsPerStep,
+      s.maxToolCallsPerStep,
+      (v: number | null) => (v == null ? 'policy' : String(v)),
     );
     cmp('Steps per run', before.maxStepsPerRun, s.maxStepsPerRun, (v: number | null) =>
       v == null ? 'policy' : String(v),
@@ -747,7 +786,9 @@ export class RiMandateDetailPageComponent implements OnInit {
     }
   });
 
-  readonly statusState = computed<RkState>(() => riState('mandate', this.mandate()?.status ?? null));
+  readonly statusState = computed<RkState>(() =>
+    riState('mandate', this.mandate()?.status ?? null),
+  );
   readonly eyebrow = computed(() => {
     const m = this.mandate();
     if (!m) return '';
@@ -900,7 +941,10 @@ export class RiMandateDetailPageComponent implements OnInit {
         text: `The gateway refused ${count(this.refusedShown(), 'call')} among the latest shown — the mandate's bounds held.`,
       });
     if (this.expiry().tone === 'warn')
-      out.push({ tone: 'warn', text: `It ${this.expiry().text}; the Director issues a new one if the question still matters.` });
+      out.push({
+        tone: 'warn',
+        text: `It ${this.expiry().text}; the Director issues a new one if the question still matters.`,
+      });
     return out.slice(0, 3);
   });
   readonly provenance = computed(() => {

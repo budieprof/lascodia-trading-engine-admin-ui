@@ -135,7 +135,10 @@ describe('RiMethodPageComponent (RI-11 method learning)', () => {
     await p.render();
     // the reason is required (5–1000): without it the confirm stays disabled
     expect(confirm().disabled).toBe(true);
-    typeInto(doc.querySelector('[data-testid="ri-ml-reason"]'), 'fresh evidence after the reversion');
+    typeInto(
+      doc.querySelector('[data-testid="ri-ml-reason"]'),
+      'fresh evidence after the reversion',
+    );
     await p.render();
     confirm().click();
     await p.render();

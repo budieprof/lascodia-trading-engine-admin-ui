@@ -68,7 +68,9 @@ describe('RiProgrammeDetailPageComponent', () => {
     expect(h.q('ri-programme-mandates')!.textContent).toContain('#12');
     expect(h.q('ri-programme-investigations')!.textContent).toContain('Compression vs momentum');
     // Its questions come from questions/list?programmeId=3; more than shown links to memory filtered by it.
-    expect(h.q('ri-programme-question-41')!.textContent).toContain('Does compression add to momentum');
+    expect(h.q('ri-programme-question-41')!.textContent).toContain(
+      'Does compression add to momentum',
+    );
     expect(h.q('ri-programme-questions-cap')!.textContent).toContain('1 of 30 questions shown');
     expect(h.q('ri-programme-questions-all')!.getAttribute('href')).toBe(
       '/research-studio/intelligence/findings?qprogramme=3',

@@ -75,7 +75,11 @@ type Phase = 'checking' | 'review' | 'empty' | 'deleting' | 'done' | 'error';
             <p class="status tone-ok">{{ status() }}</p>
           }
           @case ('done') {
-            <p class="status" [class.tone-ok]="!outcomeFailures().length" [class.tone-warn]="outcomeFailures().length > 0">
+            <p
+              class="status"
+              [class.tone-ok]="!outcomeFailures().length"
+              [class.tone-warn]="outcomeFailures().length > 0"
+            >
               {{ status() }}
             </p>
             @if (outcomeFailures().length > 0) {
@@ -87,7 +91,9 @@ type Phase = 'checking' | 'review' | 'empty' | 'deleting' | 'done' | 'error';
             }
           }
           @case ('review') {
-            <p class="status"><strong>{{ status() }}</strong></p>
+            <p class="status">
+              <strong>{{ status() }}</strong>
+            </p>
           }
         }
 
@@ -296,7 +302,11 @@ export class EaPruneFilesDialogComponent {
     this.sending.set(true);
     this.admin
       .pruneFiles(id, { dryRun: true })
-      .pipe(catchError((err: { error?: { message?: string } }) => of({ status: false, message: err?.error?.message ?? null, data: null })))
+      .pipe(
+        catchError((err: { error?: { message?: string } }) =>
+          of({ status: false, message: err?.error?.message ?? null, data: null }),
+        ),
+      )
       .subscribe((res) => {
         this.sending.set(false);
         if (!res.status || !res.data) {
@@ -312,7 +322,11 @@ export class EaPruneFilesDialogComponent {
           if (tick.final && j) {
             const r = j.status === 'Succeeded' ? parsePruneResult(j.resultData) : null;
             if (!r) {
-              this.fail(j.status === 'Succeeded' ? 'The host answered without a list of files.' : `Dry run: ${jobStatusText(j)}`);
+              this.fail(
+                j.status === 'Succeeded'
+                  ? 'The host answered without a list of files.'
+                  : `Dry run: ${jobStatusText(j)}`,
+              );
               return;
             }
             this.dryRun.set(r);
@@ -334,7 +348,11 @@ export class EaPruneFilesDialogComponent {
     this.sending.set(true);
     this.admin
       .pruneFiles(id, { dryRun: false, dryRunJobId, reason: reason || null })
-      .pipe(catchError((err: { error?: { message?: string } }) => of({ status: false, message: err?.error?.message ?? null, data: null })))
+      .pipe(
+        catchError((err: { error?: { message?: string } }) =>
+          of({ status: false, message: err?.error?.message ?? null, data: null }),
+        ),
+      )
       .subscribe((res) => {
         this.sending.set(false);
         if (!res.status || !res.data) {
@@ -358,7 +376,9 @@ export class EaPruneFilesDialogComponent {
               this.fail(`Clean-up: ${jobStatusText(j)}`);
             }
           } else if (tick.gaveUp) {
-            this.status.set('Still waiting for the host. The outcome will show under "Your actions".');
+            this.status.set(
+              'Still waiting for the host. The outcome will show under "Your actions".',
+            );
             this.phase.set('done');
           }
         });

@@ -24,7 +24,12 @@ import { MARKET_LINK_AREA, type MarketLink } from '../../model/market-links';
           @for (l of links(); track l.testId) {
             <li>
               <span class="kind">{{ l.kind }}</span>
-              <a [routerLink]="l.route" [queryParams]="l.queryParams" [attr.data-testid]="l.testId">{{ l.label }}</a>
+              <a
+                [routerLink]="l.route"
+                [queryParams]="l.queryParams"
+                [attr.data-testid]="l.testId"
+                >{{ l.label }}</a
+              >
             </li>
           }
         </ul>
@@ -88,5 +93,7 @@ export class MiRelatedLinksComponent {
   readonly testId = input<string | null>('mi-related');
 
   /** The market area is `smx.read` (route table `strategy-intelligence/market`). */
-  readonly visible = computed(() => this.links().length > 0 && this.auth.canSeePath(MARKET_LINK_AREA));
+  readonly visible = computed(
+    () => this.links().length > 0 && this.auth.canSeePath(MARKET_LINK_AREA),
+  );
 }

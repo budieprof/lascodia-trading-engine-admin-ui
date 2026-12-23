@@ -67,7 +67,9 @@ describe('RiMandateDetailPageComponent', () => {
     expect(h.q('ri-mandate-pause')).toBeNull();
     expect(h.q('ri-mandate-detail')!.textContent).toContain('intel.mandate');
     // Kit anatomy: trail to the programme / question, refused calls counted, all-runs link, UTC times.
-    expect(h.el().querySelector('nav[aria-label="Related records"]')!.textContent).toContain('Programme');
+    expect(h.el().querySelector('nav[aria-label="Related records"]')!.textContent).toContain(
+      'Programme',
+    );
     expect(h.q('ri-mandate-kpi-refused')!.textContent).toContain('1');
     expect(h.q('ri-mandate-all-runs')!.getAttribute('href')).toContain('mandateId=12');
     expect(h.q('ri-mandate-action-rows')!.textContent).toContain('UTC');
@@ -97,7 +99,9 @@ describe('RiMandateDetailPageComponent', () => {
     expect(drawer.getAttribute('role')).toBe('dialog');
     expect(drawer.textContent).toContain('Narrow (only shrinks)');
     expect(drawer.querySelector('[data-testid="ri-mandate-form-programme"]')).toBeNull();
-    expect(h.q('ri-mandate-form-links-kept')!.textContent).toContain('Kept as issued: programme #3');
+    expect(h.q('ri-mandate-form-links-kept')!.textContent).toContain(
+      'Kept as issued: programme #3',
+    );
     typeInto(h.q('ri-mandate-form-trials'), '80');
     await h.render();
     expect(h.q('ri-mandate-problems')!.textContent).toContain(

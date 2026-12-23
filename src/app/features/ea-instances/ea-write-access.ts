@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, type Signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  type Signal,
+} from '@angular/core';
 
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
@@ -26,9 +33,11 @@ export function injectEaCanOperate(): Signal<boolean> {
   selector: 'app-ea-read-only-note',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<p class="ea-ro" [attr.data-testid]="testId() ? 'ea-readonly-' + testId() : 'ea-readonly'">
-    Read only: changing {{ what() }} needs <code>{{ key }}</code
-    >.
+  template: `<p
+    class="ea-ro"
+    [attr.data-testid]="testId() ? 'ea-readonly-' + testId() : 'ea-readonly'"
+  >
+    Read only: changing {{ what() }} needs <code>{{ key }}</code>.
   </p>`,
   styles: [
     `
@@ -67,7 +76,10 @@ export interface EaReadOnlyFact {
   selector: 'app-ea-read-only-facts',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<dl class="ea-ro-facts" [attr.data-testid]="testId() ? 'ea-ro-facts-' + testId() : 'ea-ro-facts'">
+  template: `<dl
+    class="ea-ro-facts"
+    [attr.data-testid]="testId() ? 'ea-ro-facts-' + testId() : 'ea-ro-facts'"
+  >
     @for (f of facts(); track f.label) {
       <div class="ea-ro-fact" data-testid="ea-ro-fact">
         <dt>{{ f.label }}</dt>

@@ -91,7 +91,9 @@ type HealthAnswer = { ok: true; dto: EAHealthDto } | { ok: false; message: strin
                 @if (a.dto.lastHealEvent; as ev) {
                   <div class="reason">
                     Last step: {{ healStep(ev) }} ·
-                    <span [class]="'tone-' + healTone(ev.outcome)">{{ healOutcome(ev.outcome) }}</span>
+                    <span [class]="'tone-' + healTone(ev.outcome)">{{
+                      healOutcome(ev.outcome)
+                    }}</span>
                     · {{ ago(ev.atUtc) }}
                   </div>
                 }
@@ -133,7 +135,9 @@ type HealthAnswer = { ok: true; dto: EAHealthDto } | { ok: false; message: strin
                 @for (t of transitions(); track $index) {
                   <li>
                     <span class="mono small">{{ ago(t.atUtc) || t.atUtc }}</span>
-                    <span>{{ words(t.from) }} → <strong>{{ words(t.to) }}</strong></span>
+                    <span
+                      >{{ words(t.from) }} → <strong>{{ words(t.to) }}</strong></span
+                    >
                     @if (t.reason) {
                       <span class="muted"> — {{ t.reason }}</span>
                     }
@@ -343,7 +347,10 @@ export class EaHealthCardComponent {
   protected readonly tone = computed(() => verdictTone(this.dto()?.verdict));
   protected readonly problems = computed(() => sortProblems(this.dto()?.problems ?? []));
   protected readonly headline = computed(() =>
-    verdictHeadline(this.dto()?.verdict, this.problems().filter((p) => p.severity !== 'info').length),
+    verdictHeadline(
+      this.dto()?.verdict,
+      this.problems().filter((p) => p.severity !== 'info').length,
+    ),
   );
   protected readonly checkedAgo = computed(() => {
     const at = this.resource.lastUpdated();
@@ -375,7 +382,9 @@ export class EaHealthCardComponent {
     const t = agoText(since, this.now());
     return t && t !== 'just now' ? t.replace(/ ago$/, '') : '';
   });
-  protected readonly transitions = computed(() => (this.diag()?.recentTransitions ?? []).slice(0, 5));
+  protected readonly transitions = computed(() =>
+    (this.diag()?.recentTransitions ?? []).slice(0, 5),
+  );
 
   // Fix flow ---------------------------------------------------------------
   protected readonly pending = signal<EAHealthProblem | null>(null);
@@ -386,7 +395,9 @@ export class EaHealthCardComponent {
     const p = this.pending();
     if (!p?.fix) return null;
     const copy = actionCopy(p.fix.action);
-    return p.fix.action === 'deploy' ? { ...copy, title: p.fix.label, confirmLabel: p.fix.label } : copy;
+    return p.fix.action === 'deploy'
+      ? { ...copy, title: p.fix.label, confirmLabel: p.fix.label }
+      : copy;
   });
 
   constructor() {

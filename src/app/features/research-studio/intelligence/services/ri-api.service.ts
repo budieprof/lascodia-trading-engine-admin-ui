@@ -142,7 +142,9 @@ export class RiGovernanceApiService {
     return this.api.post(`${RI_BASE}/mandates/${id}/${action}`, body, { silent: true });
   }
 
-  programmes(q: ProgrammesQuery = {}): Observable<ResponseData<RiPage<ResearchProgramme, ProgrammeTotals>>> {
+  programmes(
+    q: ProgrammesQuery = {},
+  ): Observable<ResponseData<RiPage<ResearchProgramme, ProgrammeTotals>>> {
     return this.api.get(
       `${RI_BASE}/programmes/list${riQuery({ status: q.status, search: q.search, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
@@ -305,7 +307,9 @@ export class RiExposureApiService {
 export class RiMemoryApiService {
   private readonly api = inject(ApiService);
 
-  questions(q: QuestionsQuery = {}): Observable<ResponseData<RiPage<ResearchQuestionSummary, QuestionTotals>>> {
+  questions(
+    q: QuestionsQuery = {},
+  ): Observable<ResponseData<RiPage<ResearchQuestionSummary, QuestionTotals>>> {
     return this.api.get(
       `${RI_BASE}/questions/list${riQuery({ status: q.status, search: q.search, programmeId: q.programmeId, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
@@ -326,7 +330,9 @@ export class RiMemoryApiService {
     return this.api.post(`${RI_BASE}/questions/${id}/close`, { id, reason }, { silent: true });
   }
 
-  findings(q: FindingsQuery = {}): Observable<ResponseData<RiPage<ResearchFindingSummary, FindingTotals>>> {
+  findings(
+    q: FindingsQuery = {},
+  ): Observable<ResponseData<RiPage<ResearchFindingSummary, FindingTotals>>> {
     return this.api.get(
       `${RI_BASE}/findings/list${riQuery({ questionId: q.questionId, evidenceState: q.evidenceState, currentOnly: q.currentOnly ?? true, flagged: q.flagged, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },

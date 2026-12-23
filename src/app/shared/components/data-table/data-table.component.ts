@@ -28,7 +28,14 @@ import type {
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
-import { Observable, Subject, Subscription, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  Subscription,
+  debounceTime,
+  distinctUntilChanged,
+  takeUntil,
+} from 'rxjs';
 import type { PagedData, PagerRequest } from '@core/api/api.types';
 import { structuralEqual } from '@core/signals/structural-equal';
 import { loadErrorMessage } from '@core/api/load-error';
@@ -55,25 +62,25 @@ type SortDir = 'asc' | 'desc';
       @if (searchable() || columnChooser()) {
         <div class="table-toolbar">
           @if (searchable()) {
-          <div class="search-wrap">
-          <label class="search-box">
-            <span class="search-icon" aria-hidden="true">⌕</span>
-            <span class="sr-only">Search within table</span>
-            <input
-              type="search"
-              [ngModel]="searchTerm()"
-              (ngModelChange)="onSearchChange($event)"
-              [attr.placeholder]="searchPlaceholder()"
-              class="search-input"
-              aria-label="Search within table"
-              [attr.aria-describedby]="searchHint() ? searchHintId : null"
-              autocomplete="off"
-            />
-          </label>
-          @if (searchHint(); as hint) {
-            <span class="search-hint" [id]="searchHintId">{{ hint }}</span>
-          }
-          </div>
+            <div class="search-wrap">
+              <label class="search-box">
+                <span class="search-icon" aria-hidden="true">⌕</span>
+                <span class="sr-only">Search within table</span>
+                <input
+                  type="search"
+                  [ngModel]="searchTerm()"
+                  (ngModelChange)="onSearchChange($event)"
+                  [attr.placeholder]="searchPlaceholder()"
+                  class="search-input"
+                  aria-label="Search within table"
+                  [attr.aria-describedby]="searchHint() ? searchHintId : null"
+                  autocomplete="off"
+                />
+              </label>
+              @if (searchHint(); as hint) {
+                <span class="search-hint" [id]="searchHintId">{{ hint }}</span>
+              }
+            </div>
           } @else {
             <span></span>
           }
@@ -90,7 +97,9 @@ type SortDir = 'asc' | 'desc';
                   (click)="chooserOpen.set(!chooserOpen())"
                 >
                   Columns
-                  <span class="col-count">{{ visibleColumnCount() }}/{{ chooserColumns().length }}</span>
+                  <span class="col-count"
+                    >{{ visibleColumnCount() }}/{{ chooserColumns().length }}</span
+                  >
                 </button>
                 @if (chooserOpen()) {
                   <div
@@ -154,7 +163,9 @@ type SortDir = 'asc' | 'desc';
       @if (!loading() && shownError(); as err) {
         @if (totalItems() > 0) {
           <div class="table-error-banner" role="alert">
-            <span>Could not refresh: {{ err }} Showing the rows from the last successful read.</span>
+            <span
+              >Could not refresh: {{ err }} Showing the rows from the last successful read.</span
+            >
             <button type="button" class="table-error-retry" (click)="onRetry()">Retry</button>
           </div>
         }
@@ -750,7 +761,10 @@ export class DataTableComponent<T> implements OnInit, OnDestroy {
       const avail = range.right - range.left;
       if (avail <= 0) return;
       api.autoSizeAllColumns(false);
-      const used = (api.getAllDisplayedColumns() ?? []).reduce((n, col) => n + col.getActualWidth(), 0);
+      const used = (api.getAllDisplayedColumns() ?? []).reduce(
+        (n, col) => n + col.getActualWidth(),
+        0,
+      );
       // Room to spare: fill the card. A little short (≤ 20 %): squeeze to fit — no column goes below its header, and a
       // cut cell keeps its tooltip and its full DOM text. Far wider: the grid scrolls inside the card instead.
       if (used <= avail * 1.2) api.sizeColumnsToFit();

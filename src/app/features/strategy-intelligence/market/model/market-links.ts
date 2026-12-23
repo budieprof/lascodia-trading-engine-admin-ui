@@ -190,7 +190,12 @@ function several(n: number, one: string, many: string): string {
 }
 
 /** Why one of the divergence's filters is not on the link (null = it is, exactly). */
-function missingWhy(single: unknown, list: readonly unknown[] | null | undefined, one: string, many: string): string | null {
+function missingWhy(
+  single: unknown,
+  list: readonly unknown[] | null | undefined,
+  one: string,
+  many: string,
+): string | null {
   if (single !== null && single !== undefined && single !== '') return null;
   if (list === undefined || list === null) return `the engine sent no ${many} for its chains`;
   if (!list.length) return `its chains name no ${one}`;
@@ -227,7 +232,9 @@ export function divergenceMarketLinks(d: DivergenceMarketSubject, prefix: string
       }
     : {
         kind: 'Regime history',
-        label: signal ? `Regime labels of trade signal #${signal}` : 'Regime labels this strategy acted on',
+        label: signal
+          ? `Regime labels of trade signal #${signal}`
+          : 'Regime labels this strategy acted on',
         route: [MARKET_LINK_AREA, 'records'],
         queryParams: recordsQuery({
           strategyId: d.strategyId,
@@ -254,7 +261,9 @@ export function divergenceMarketLinks(d: DivergenceMarketSubject, prefix: string
     },
     {
       kind: 'Aware vs blind',
-      label: account ? `Regime comparisons with this strategy on account #${account}` : 'Regime comparisons with this strategy',
+      label: account
+        ? `Regime comparisons with this strategy on account #${account}`
+        : 'Regime comparisons with this strategy',
       route: [MARKET_LINK_AREA, 'comparisons'],
       queryParams: comparisonsQuery({ strategyId: d.strategyId, tradingAccountId: account, asOf }),
       testId: `${prefix}-comparisons`,
@@ -266,13 +275,22 @@ export function divergenceMarketLinks(d: DivergenceMarketSubject, prefix: string
   ];
 }
 
-function approximateNote(d: DivergenceMarketSubject, account: number | null, signal: number | null): string {
+function approximateNote(
+  d: DivergenceMarketSubject,
+  account: number | null,
+  signal: number | null,
+): string {
   const why = [
     `no single regime classification (${missingWhy(d.classificationKey, d.classificationKeys, 'classification', 'classifications')})`,
-    account ? null : `no single account (${missingWhy(d.tradingAccountId, d.tradingAccountIds, 'trading account', 'trading accounts')})`,
-    signal ? null : `no single signal (${missingWhy(d.tradeSignalId, d.tradeSignalIds, 'trade signal', 'trade signals')})`,
+    account
+      ? null
+      : `no single account (${missingWhy(d.tradingAccountId, d.tradingAccountIds, 'trading account', 'trading accounts')})`,
+    signal
+      ? null
+      : `no single signal (${missingWhy(d.tradeSignalId, d.tradeSignalIds, 'trade signal', 'trade signals')})`,
   ].filter((x): x is string => !!x);
-  const scope = signal ? `the labels of trade signal #${signal}` : "the strategy's labels over the analysed window";
+  const scope = signal
+    ? `the labels of trade signal #${signal}`
+    : "the strategy's labels over the analysed window";
   return `Approximate — ${scope}: ${why.join('; ')}.`;
 }
-

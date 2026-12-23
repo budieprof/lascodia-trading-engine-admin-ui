@@ -133,23 +133,36 @@ type ListStatus = 'idle' | 'loading' | 'ready' | 'forbidden' | 'error';
             }
             @if (status() === 'ready' && !shown().length) {
               <li class="msg" role="presentation">
-                {{ text().trim() ? 'Nothing in the list matches “' + text().trim() + '”.' : emptyLine() }}
+                {{
+                  text().trim()
+                    ? 'Nothing in the list matches “' + text().trim() + '”.'
+                    : emptyLine()
+                }}
               </li>
             }
           </ul>
         }
       </div>
-      <span class="note" [id]="noteId" aria-live="polite" [attr.data-testid]="testId() ? testId() + '-note' : null">
+      <span
+        class="note"
+        [id]="noteId"
+        aria-live="polite"
+        [attr.data-testid]="testId() ? testId() + '-note' : null"
+      >
         @if (chosen(); as c) {
-          <span class="chosen">{{ c.name }} · #{{ c.id }}{{ c.detail ? ' · ' + c.detail : '' }}</span>
+          <span class="chosen"
+            >{{ c.name }} · #{{ c.id }}{{ c.detail ? ' · ' + c.detail : '' }}</span
+          >
         } @else if (value() !== '' && status() === 'ready') {
           #{{ value() }} is not in the list read here (the engine still checks it).
         } @else if (status() === 'forbidden') {
           @if (source().permission) {
-            Picking from the list needs <code>{{ source().permission }}</code>{{ source().why ? ' (' + source().why + ')' : '' }};
-            type the id instead.
+            Picking from the list needs <code>{{ source().permission }}</code>{{
+              source().why ? ' (' + source().why + ')' : ''
+            }}; type the id instead.
           } @else {
-            You may not read this list{{ message() ? ' (' + message() + ')' : '' }}; type the id instead.
+            You may not read this list{{ message() ? ' (' + message() + ')' : '' }}; type the id
+            instead.
           }
         } @else if (status() === 'error') {
           The list could not be read ({{ message() }}); type the id instead.
@@ -299,7 +312,9 @@ export class RkComboboxComponent implements ControlValueAccessor {
   readonly placeholderText = computed(
     () => this.placeholder() ?? this.source().placeholder ?? 'Name or id',
   );
-  readonly emptyLine = computed(() => this.emptyText() ?? `No ${this.source().plural} you can see.`);
+  readonly emptyLine = computed(
+    () => this.emptyText() ?? `No ${this.source().plural} you can see.`,
+  );
   /** The control's value: the parsed typed id ('' = none). */
   readonly value = computed(() => this.parseValue()(this.text()) ?? '');
   readonly shown = computed(() =>
@@ -475,7 +490,9 @@ export class RkComboboxComponent implements ControlValueAccessor {
         },
         error: (e: unknown) => {
           this.options.set([]);
-          this.message.set(e instanceof Error ? e.message : `the ${this.source().noun} list could not be read`);
+          this.message.set(
+            e instanceof Error ? e.message : `the ${this.source().noun} list could not be read`,
+          );
           this.status.set('error');
         },
       });

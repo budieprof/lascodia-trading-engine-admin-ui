@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
@@ -137,8 +144,8 @@ const localInput = (iso: string | null): string => {
     >
       <p class="notice notice--info" rkNotice role="note" data-testid="ei-rp-dry-run">
         <span
-          >A dry run: the replay is computed on the fly and writes nothing — no strategy, cost model or record
-          changes.</span
+          >A dry run: the replay is computed on the fly and writes nothing — no strategy, cost model
+          or record changes.</span
         >
       </p>
 
@@ -147,18 +154,43 @@ const localInput = (iso: string | null): string => {
           <div class="cols ei-filters">
             <fieldset>
               <legend>Fills</legend>
-              <app-smx-id-picker kind="strategy" label="Strategy" name="strategy" inputClass="input id" [(ngModel)]="draft.strategyId" testId="ei-rp-strategy" />
+              <app-smx-id-picker
+                kind="strategy"
+                label="Strategy"
+                name="strategy"
+                inputClass="input id"
+                [(ngModel)]="draft.strategyId"
+                testId="ei-rp-strategy"
+              />
               <label>
                 Symbol
-                <input class="input id" name="symbol" maxlength="20" [(ngModel)]="draft.symbol" data-testid="ei-rp-symbol" />
+                <input
+                  class="input id"
+                  name="symbol"
+                  maxlength="20"
+                  [(ngModel)]="draft.symbol"
+                  data-testid="ei-rp-symbol"
+                />
               </label>
               <label>
                 From (UTC)
-                <input class="input" type="datetime-local" name="from" [(ngModel)]="draft.from" data-testid="ei-rp-from" />
+                <input
+                  class="input"
+                  type="datetime-local"
+                  name="from"
+                  [(ngModel)]="draft.from"
+                  data-testid="ei-rp-from"
+                />
               </label>
               <label>
                 To (UTC)
-                <input class="input" type="datetime-local" name="to" [(ngModel)]="draft.to" data-testid="ei-rp-to" />
+                <input
+                  class="input"
+                  type="datetime-local"
+                  name="to"
+                  [(ngModel)]="draft.to"
+                  data-testid="ei-rp-to"
+                />
               </label>
               <label>
                 As of (UTC)
@@ -188,8 +220,17 @@ const localInput = (iso: string | null): string => {
                 testId="ei-rp-updated"
               />
               <p class="side-says">
-                Earlier = {{ draft.earlier.trim() ? 'backtest run #' + draft.earlier.trim() + "'s cost model" : "the chains' own research assumption (empty)" }}.
-                Updated = {{ draft.updated.trim() ? 'backtest run #' + draft.updated.trim() + "'s cost model" : 'what the fills really cost (empty)' }}.
+                Earlier =
+                {{
+                  draft.earlier.trim()
+                    ? 'backtest run #' + draft.earlier.trim() + "'s cost model"
+                    : "the chains' own research assumption (empty)"
+                }}. Updated =
+                {{
+                  draft.updated.trim()
+                    ? 'backtest run #' + draft.updated.trim() + "'s cost model"
+                    : 'what the fills really cost (empty)'
+                }}.
               </p>
             </fieldset>
           </div>
@@ -197,22 +238,29 @@ const localInput = (iso: string | null): string => {
             <p class="problem" role="alert">{{ p }}</p>
           }
           <div class="actions">
-            <button type="submit" class="btn btn-sm btn-primary" data-testid="ei-rp-run">Replay (writes nothing)</button>
+            <button type="submit" class="btn btn-sm btn-primary" data-testid="ei-rp-run">
+              Replay (writes nothing)
+            </button>
           </div>
         </form>
       </rk-section>
 
       @if (state().status === 'idle') {
         <p class="hint">
-          Pick the fills (a strategy, a symbol, a window) and the two cost sources; the replay prices the same fills twice
-          and decomposes the change in net result by component.
+          Pick the fills (a strategy, a symbol, a window) and the two cost sources; the replay
+          prices the same fills twice and decomposes the change in net result by component.
         </p>
       }
       @if (state().status === 'loading') {
         <rk-skeleton shape="kpis" [count]="5" label="Replaying the costs…" />
         <rk-skeleton shape="chart" />
       }
-      <rk-state [status]="state().status === 'loading' ? null : st(state())" [message]="state().message" permission="smx.read" (retry)="run()" />
+      <rk-state
+        [status]="state().status === 'loading' ? null : st(state())"
+        [message]="state().message"
+        permission="smx.read"
+        (retry)="run()"
+      />
 
       @if (state().data; as r) {
         <div class="stack" data-testid="ei-rp-result">
@@ -227,17 +275,34 @@ const localInput = (iso: string | null): string => {
             testId="ei-rp-bridge"
           />
           <p class="check" data-testid="ei-rp-check">
-            <rk-chip [tone]="check().exact ? 'ok' : 'bad'" size="sm" [label]="check().exact ? 'net change = − Σ component changes, exactly' : 'does not decompose'" />
+            <rk-chip
+              [tone]="check().exact ? 'ok' : 'bad'"
+              size="sm"
+              [label]="
+                check().exact ? 'net change = − Σ component changes, exactly' : 'does not decompose'
+              "
+            />
             Net change {{ r.replay.netChange }}; − Σ component changes = {{ check().minusSum }}:
             {{ check().exact ? 'decomposed exactly' : 'NOT decomposed exactly' }}.
-            <rk-chip kind="fact" key="engine" [label]="r.replay.exactlyDecomposed ? 'exactly decomposed' : 'NOT exactly decomposed'" />
+            <rk-chip
+              kind="fact"
+              key="engine"
+              [label]="r.replay.exactlyDecomposed ? 'exactly decomposed' : 'NOT exactly decomposed'"
+            />
           </p>
 
           <div class="pair">
             <rk-section [title]="'The two sides (' + r.unit + ')'" [flush]="true">
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="The two sides table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="The two sides table"
+              >
                 <table class="rk-table" data-testid="ei-rp-sides">
-                  <caption class="sr-only">The same decisions and gross results under the two cost sources</caption>
+                  <caption class="sr-only">
+                    The same decisions and gross results under the two cost sources
+                  </caption>
                   <thead>
                     <tr>
                       <th scope="col">Figure</th>
@@ -260,10 +325,20 @@ const localInput = (iso: string | null): string => {
               </div>
             </rk-section>
 
-            <rk-section [title]="'Change, by component (' + r.unit + ', updated − earlier)'" [flush]="true">
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Change by component table">
+            <rk-section
+              [title]="'Change, by component (' + r.unit + ', updated − earlier)'"
+              [flush]="true"
+            >
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Change by component table"
+              >
                 <table class="rk-table" data-testid="ei-rp-deltas">
-                  <caption class="sr-only">How much of the change in net result each component is</caption>
+                  <caption class="sr-only">
+                    How much of the change in net result each component is
+                  </caption>
                   <thead>
                     <tr>
                       <th scope="col">Component</th>
@@ -280,7 +355,9 @@ const localInput = (iso: string | null): string => {
                         <td class="num">{{ d.earlier }}</td>
                         <td class="num">{{ d.updated }}</td>
                         <td class="num">{{ d.delta }}</td>
-                        <td class="num">{{ d.shareOfNetChange === null ? '—' : pct(d.shareOfNetChange) }}</td>
+                        <td class="num">
+                          {{ d.shareOfNetChange === null ? '—' : pct(d.shareOfNetChange) }}
+                        </td>
                       </tr>
                     }
                   </tbody>
@@ -290,7 +367,11 @@ const localInput = (iso: string | null): string => {
           </div>
 
           @if (r.replay.excludedDecisions.length) {
-            <rk-section title="Excluded decisions" [count]="r.replay.excludedDecisions.length" countNoun="decisions">
+            <rk-section
+              title="Excluded decisions"
+              [count]="r.replay.excludedDecisions.length"
+              countNoun="decisions"
+            >
               <ul class="lim">
                 @for (x of r.replay.excludedDecisions; track $index) {
                   <li>{{ x }}</li>
@@ -298,7 +379,10 @@ const localInput = (iso: string | null): string => {
               </ul>
             </rk-section>
           }
-          <rk-section title="Limitations" hint="Rejections and partial fills change WHICH trades occur and are not in this replay.">
+          <rk-section
+            title="Limitations"
+            hint="Rejections and partial fills change WHICH trades occur and are not in this replay."
+          >
             <ul class="lim">
               @for (n of notesAndLimits(); track $index) {
                 <li>{{ n }}</li>
@@ -312,32 +396,67 @@ const localInput = (iso: string | null): string => {
         @if (state().data; as r) {
           <rk-section title="Related records">
             <ul class="rail-list">
-              <li><span class="k">Strategy</span><a class="link" [routerLink]="['/strategies', r.strategyId]">Strategy #{{ r.strategyId }}</a></li>
+              <li>
+                <span class="k">Strategy</span
+                ><a class="link" [routerLink]="['/strategies', r.strategyId]"
+                  >Strategy #{{ r.strategyId }}</a
+                >
+              </li>
               @if (sent()?.earlierBacktestRunId; as b) {
-                <li><span class="k">Earlier</span><a class="link" [routerLink]="['/backtests', b]">Backtest #{{ b }}</a></li>
+                <li>
+                  <span class="k">Earlier</span
+                  ><a class="link" [routerLink]="['/backtests', b]">Backtest #{{ b }}</a>
+                </li>
               }
               @if (sent()?.updatedBacktestRunId; as b) {
-                <li><span class="k">Updated</span><a class="link" [routerLink]="['/backtests', b]">Backtest #{{ b }}</a></li>
+                <li>
+                  <span class="k">Updated</span
+                  ><a class="link" [routerLink]="['/backtests', b]">Backtest #{{ b }}</a>
+                </li>
               }
               <li>
                 <span class="k">Chains</span
-                ><a class="link" [routerLink]="[area, 'chains']" [queryParams]="{ strategyId: r.strategyId, symbol: r.symbol, from: r.fromUtc, to: r.toUtc }"
+                ><a
+                  class="link"
+                  [routerLink]="[area, 'chains']"
+                  [queryParams]="{
+                    strategyId: r.strategyId,
+                    symbol: r.symbol,
+                    from: r.fromUtc,
+                    to: r.toUtc,
+                  }"
                   >Chains in the window</a
                 >
               </li>
               <li>
                 <span class="k">Decomposition</span
-                ><a class="link" [routerLink]="[area, 'strategy']" [queryParams]="{ strategyId: r.strategyId, symbol: r.symbol, from: r.fromUtc, to: r.toUtc }"
+                ><a
+                  class="link"
+                  [routerLink]="[area, 'strategy']"
+                  [queryParams]="{
+                    strategyId: r.strategyId,
+                    symbol: r.symbol,
+                    from: r.fromUtc,
+                    to: r.toUtc,
+                  }"
                   >Same strategy and window</a
                 >
               </li>
               <li>
                 <span class="k">Dossier</span
-                ><a class="link" [routerLink]="['/strategy-intelligence/dossier/strategies', r.strategyId]">Strategy dossier (SX-4)</a>
+                ><a
+                  class="link"
+                  [routerLink]="['/strategy-intelligence/dossier/strategies', r.strategyId]"
+                  >Strategy dossier (SX-4)</a
+                >
               </li>
               <li>
                 <span class="k">Investigations</span
-                ><a class="link" [routerLink]="['/strategy-intelligence/investigations/strategies', r.strategyId]">Stitched timeline (SX-6)</a>
+                ><a
+                  class="link"
+                  [routerLink]="['/strategy-intelligence/investigations/strategies', r.strategyId]"
+                  >Stitched timeline (SX-6)</a
+                >
               </li>
             </ul>
           </rk-section>
@@ -390,7 +509,10 @@ export class EiReplayPageComponent implements OnInit {
       ? `Lists strategy #${sid}'s runs; type any run id for another one's cost model.`
       : 'Lists the newest runs; pick a strategy to list its own.';
   }
-  readonly sent = signal<{ earlierBacktestRunId: number | null; updatedBacktestRunId: number | null } | null>(null);
+  readonly sent = signal<{
+    earlierBacktestRunId: number | null;
+    updatedBacktestRunId: number | null;
+  } | null>(null);
   private readonly dark = computed(() => this.theme.theme() === 'dark');
 
   readonly title = computed(() => {
@@ -441,7 +563,9 @@ export class EiReplayPageComponent implements OnInit {
 
   readonly kpiSource = computed(() => {
     const r = this.state().data;
-    return r ? `computed now · ${num(r.chainsConsidered)} chains considered · unit ${r.unit} · writes nothing` : null;
+    return r
+      ? `computed now · ${num(r.chainsConsidered)} chains considered · unit ${r.unit} · writes nothing`
+      : null;
   });
 
   readonly sideRows = computed(() => {
@@ -458,8 +582,18 @@ export class EiReplayPageComponent implements OnInit {
       return { label: c, earlier: fig(a), updated: fig(b), change: change(a, b) };
     });
     return [
-      { label: 'Decisions', earlier: String(e.decisions), updated: String(u.decisions), change: change(e.decisions, u.decisions) },
-      { label: 'Gross', earlier: fig(e.gross), updated: fig(u.gross), change: change(e.gross, u.gross) },
+      {
+        label: 'Decisions',
+        earlier: String(e.decisions),
+        updated: String(u.decisions),
+        change: change(e.decisions, u.decisions),
+      },
+      {
+        label: 'Gross',
+        earlier: fig(e.gross),
+        updated: fig(u.gross),
+        change: change(e.gross, u.gross),
+      },
       ...comp,
       { label: 'Cost', earlier: fig(e.cost), updated: fig(u.cost), change: change(e.cost, u.cost) },
       { label: 'Net', earlier: fig(e.net), updated: fig(u.net), change: change(e.net, u.net) },
@@ -471,7 +605,12 @@ export class EiReplayPageComponent implements OnInit {
     if (!r) return {};
     const u = r.unit;
     const steps: WaterfallStep[] = [
-      { name: 'Earlier net', value: r.replay.earlier.net, kind: 'start', text: `${num(r.replay.earlier.net)} ${u}` },
+      {
+        name: 'Earlier net',
+        value: r.replay.earlier.net,
+        kind: 'start',
+        text: `${num(r.replay.earlier.net)} ${u}`,
+      },
       ...this.deltas().map((d) => ({
         name: String(d.component),
         value: -d.delta,
@@ -479,7 +618,12 @@ export class EiReplayPageComponent implements OnInit {
         slot: COMPONENT_SLOT[String(d.component)] ?? 4,
         text: `${signed(-d.delta)} ${u}${d.shareOfNetChange === null ? '' : ' · ' + pctText(d.shareOfNetChange)}`,
       })),
-      { name: 'Updated net', value: r.replay.updated.net, kind: 'end', text: `${num(r.replay.updated.net)} ${u}` },
+      {
+        name: 'Updated net',
+        value: r.replay.updated.net,
+        kind: 'end',
+        text: `${num(r.replay.updated.net)} ${u}`,
+      },
     ];
     return rkStyleChart(waterfallChart(steps, this.dark()), this.dark());
   });

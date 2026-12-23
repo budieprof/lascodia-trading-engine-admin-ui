@@ -144,7 +144,9 @@ describe('the engine sorts the data-source list (gaps round 2)', () => {
 
   it('says the sort in words, with the engine’s default directions', () => {
     expect(sourceSortText({ by: null, direction: null, timeframe: 'H1' })).toBeNull();
-    expect(sourceSortText({ by: 'symbol', direction: null, timeframe: 'H1' })).toBe('symbol, A → Z');
+    expect(sourceSortText({ by: 'symbol', direction: null, timeframe: 'H1' })).toBe(
+      'symbol, A → Z',
+    );
     expect(sourceSortText({ by: 'lastUpdate', direction: null, timeframe: 'D1' })).toBe(
       'last candle on D1, newest first',
     );
@@ -158,7 +160,9 @@ describe('the engine sorts the data-source list (gaps round 2)', () => {
 
   it('shows the values the engine sorts on from each row’s own coverage (not reported ≠ 0)', () => {
     expect(timeframesStored(ROW)).toBe(2);
-    expect(timeframesStored({ ...ROW, coverage: { H1: { firstUtc: null, lastUtc: null } } })).toBe(0);
+    expect(timeframesStored({ ...ROW, coverage: { H1: { firstUtc: null, lastUtc: null } } })).toBe(
+      0,
+    );
     expect(timeframesStored({ ...ROW, coverage: null })).toBeNull();
     expect(lastCandle(ROW, 'H1')).toBe('2026-12-15T00:00:00Z');
     expect(lastCandle(ROW, 'M5')).toBeNull();

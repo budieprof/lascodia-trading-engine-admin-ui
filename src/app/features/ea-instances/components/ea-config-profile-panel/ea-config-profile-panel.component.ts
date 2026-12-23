@@ -139,80 +139,80 @@ import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../../ea-write-acce
             </article>
 
             @if (canOperate()) {
-            <p class="note note-warn">
-              <span class="note-icon" aria-hidden="true">!</span>
-              <span>
-                Applying is a <strong>live risk-limit change</strong> on this account. It goes
-                through the same guards as a manual config push.
-              </span>
-            </p>
+              <p class="note note-warn">
+                <span class="note-icon" aria-hidden="true">!</span>
+                <span>
+                  Applying is a <strong>live risk-limit change</strong> on this account. It goes
+                  through the same guards as a manual config push.
+                </span>
+              </p>
 
-            <div class="actions">
-              <button
-                type="button"
-                class="btn btn-primary"
-                (click)="confirming.set('apply')"
-                [disabled]="busy() || !instanceId()"
-              >
-                Apply to this instance
-              </button>
-              <button
-                type="button"
-                class="btn btn-danger"
-                (click)="confirming.set('delete')"
-                [disabled]="busy()"
-              >
-                Delete profile
-              </button>
-            </div>
+              <div class="actions">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  (click)="confirming.set('apply')"
+                  [disabled]="busy() || !instanceId()"
+                >
+                  Apply to this instance
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-danger"
+                  (click)="confirming.set('delete')"
+                  [disabled]="busy()"
+                >
+                  Delete profile
+                </button>
+              </div>
             }
           }
         </div>
       }
 
       @if (canOperate()) {
-      <div class="group group-capture">
-        <h4 class="group-title">Capture</h4>
-        <form class="capture" (ngSubmit)="capture()">
-          <p class="hint">
-            Snapshots what this instance is <em>actually running</em> (after any config override),
-            not its chart defaults.
-          </p>
-          <div class="capture-grid">
-            <label class="field">
-              <span class="field-label">Name</span>
-              <input
-                class="input"
-                [(ngModel)]="captureName"
-                name="captureName"
-                placeholder="reference-unrestricted"
-                [disabled]="busy()"
-                required
-              />
-            </label>
-            <label class="field">
-              <span class="field-label">
-                Description
-                <span class="optional">optional</span>
-              </span>
-              <input
-                class="input"
-                [(ngModel)]="captureDesc"
-                name="captureDesc"
-                placeholder="What is this profile for?"
-                [disabled]="busy()"
-              />
-            </label>
-          </div>
-          <button
-            type="submit"
-            class="btn btn-secondary"
-            [disabled]="busy() || !captureName.trim() || !instanceId()"
-          >
-            Capture as profile
-          </button>
-        </form>
-      </div>
+        <div class="group group-capture">
+          <h4 class="group-title">Capture</h4>
+          <form class="capture" (ngSubmit)="capture()">
+            <p class="hint">
+              Snapshots what this instance is <em>actually running</em> (after any config override),
+              not its chart defaults.
+            </p>
+            <div class="capture-grid">
+              <label class="field">
+                <span class="field-label">Name</span>
+                <input
+                  class="input"
+                  [(ngModel)]="captureName"
+                  name="captureName"
+                  placeholder="reference-unrestricted"
+                  [disabled]="busy()"
+                  required
+                />
+              </label>
+              <label class="field">
+                <span class="field-label">
+                  Description
+                  <span class="optional">optional</span>
+                </span>
+                <input
+                  class="input"
+                  [(ngModel)]="captureDesc"
+                  name="captureDesc"
+                  placeholder="What is this profile for?"
+                  [disabled]="busy()"
+                />
+              </label>
+            </div>
+            <button
+              type="submit"
+              class="btn btn-secondary"
+              [disabled]="busy() || !captureName.trim() || !instanceId()"
+            >
+              Capture as profile
+            </button>
+          </form>
+        </div>
       }
 
       <!-- Both actions asked nothing: Apply is a live risk-limit change on the account. -->

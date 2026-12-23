@@ -32,7 +32,11 @@ import type { PortfolioRunSummary } from '@features/scripting/backtest/portfolio
 import { PICKER_KINDS, pickerOptionOf, type PickerKind } from './smx-id-picker.logic';
 
 /** The kinds whose list read searches on the server (the typed text goes to the engine, debounced by the kit). */
-const SERVER_SEARCH: ReadonlySet<PickerKind> = new Set<PickerKind>(['strategy', 'backtest', 'portfolioBacktest']);
+const SERVER_SEARCH: ReadonlySet<PickerKind> = new Set<PickerKind>([
+  'strategy',
+  'backtest',
+  'portfolioBacktest',
+]);
 
 /**
  * SMX id picker: a thin wrapper over the kit's `rk-combobox` (kit v4, lifted from this picker) that builds its `source`
@@ -51,7 +55,11 @@ const SERVER_SEARCH: ReadonlySet<PickerKind> = new Set<PickerKind>(['strategy', 
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, RkComboboxComponent],
   providers: [
-    { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => SmxIdPickerComponent), multi: true },
+    {
+      provide: NG_VALUE_ACCESSOR,
+      useExisting: forwardRef(() => SmxIdPickerComponent),
+      multi: true,
+    },
   ],
   template: `
     <rk-combobox
@@ -229,7 +237,13 @@ export class SmxIdPickerComponent implements ControlValueAccessor {
         return answer(
           this.api.post<ResponseData<PagedData<TradingAccountDto>>>(
             '/trading-account/list',
-            { currentPage: 1, itemCountPerPage: 200, filter: {}, sortBy: 'Id', sortDirection: 'asc' },
+            {
+              currentPage: 1,
+              itemCountPerPage: 200,
+              filter: {},
+              sortBy: 'Id',
+              sortDirection: 'asc',
+            },
             { silent: true },
           ),
           page,

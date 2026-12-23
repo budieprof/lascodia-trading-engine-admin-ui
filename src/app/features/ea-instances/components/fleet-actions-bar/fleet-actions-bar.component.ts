@@ -64,25 +64,25 @@ import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../../ea-write-acce
       @if (!canOperate()) {
         <app-ea-read-only-note what="the fleet" testId="fleet-actions" />
       } @else {
-      <div class="actions">
-        @for (action of visibleActions; track action.key) {
-          <button
-            type="button"
-            class="action"
-            (click)="openDialog(action.key)"
-            [disabled]="submitting()"
-          >
-            {{ action.label }}
-          </button>
-        }
+        <div class="actions">
+          @for (action of visibleActions; track action.key) {
+            <button
+              type="button"
+              class="action"
+              (click)="openDialog(action.key)"
+              [disabled]="submitting()"
+            >
+              {{ action.label }}
+            </button>
+          }
 
-        <ui-dropdown-menu [items]="menuItems" (itemClick)="onMenuAction($event)">
-          <span class="action action-menu" [class.is-disabled]="submitting()">
-            Fleet actions
-            <span class="chevron" aria-hidden="true">▾</span>
-          </span>
-        </ui-dropdown-menu>
-      </div>
+          <ui-dropdown-menu [items]="menuItems" (itemClick)="onMenuAction($event)">
+            <span class="action action-menu" [class.is-disabled]="submitting()">
+              Fleet actions
+              <span class="chevron" aria-hidden="true">▾</span>
+            </span>
+          </ui-dropdown-menu>
+        </div>
       }
 
       <!--

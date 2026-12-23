@@ -49,7 +49,11 @@ export const PICKER_KINDS: Record<PickerKind, PickerKindSpec> = {
 };
 
 /** One option (the kit's shape; SMX ids are numbers). */
-export type PickerOption = RkComboOption & { readonly id: number; readonly detail: string | null; readonly haystack: string };
+export type PickerOption = RkComboOption & {
+  readonly id: number;
+  readonly detail: string | null;
+  readonly haystack: string;
+};
 
 const day = (iso: unknown): string | null =>
   typeof iso === 'string' && iso.length >= 10 ? iso.slice(0, 10) : null;
@@ -75,12 +79,16 @@ export function pickerOptionOf(kind: PickerKind, row: unknown): PickerOption {
     case 'backtest': {
       const from = day(r['fromDate']);
       const to = day(r['toDate']);
-      return option(id, `Backtest run #${id}${r['strategyId'] ? ` of strategy #${r['strategyId']}` : ''}`, [
-        [str(r['symbol']), str(r['timeframe'])].filter(Boolean).join(' ') || null,
-        from && to ? `${from} – ${to} (UTC)` : null,
-        str(r['status']),
-        str(r['evidenceInvalidatedReason']) ? 'excluded from evidence' : null,
-      ]);
+      return option(
+        id,
+        `Backtest run #${id}${r['strategyId'] ? ` of strategy #${r['strategyId']}` : ''}`,
+        [
+          [str(r['symbol']), str(r['timeframe'])].filter(Boolean).join(' ') || null,
+          from && to ? `${from} – ${to} (UTC)` : null,
+          str(r['status']),
+          str(r['evidenceInvalidatedReason']) ? 'excluded from evidence' : null,
+        ],
+      );
     }
     case 'portfolioBacktest': {
       const from = day(r['fromDate']);

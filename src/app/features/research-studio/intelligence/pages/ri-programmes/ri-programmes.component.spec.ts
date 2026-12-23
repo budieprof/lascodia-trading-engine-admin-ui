@@ -42,7 +42,11 @@ describe('RiProgrammesPageComponent', () => {
         r.flush(
           ok({
             ...paged([riProgramme()]),
-            totals: { total: 9, byStatus: { Active: 4, Paused: 5 }, computedAtUtc: '2026-12-23T10:00:00Z' },
+            totals: {
+              total: 9,
+              byStatus: { Active: 4, Paused: 5 },
+              computedAtUtc: '2026-12-23T10:00:00Z',
+            },
           }),
         );
       else if (p === '/programme-definitions') {
@@ -112,9 +116,9 @@ describe('RiProgrammesPageComponent', () => {
     expect(
       h.q('ri-programmes-policy-deployment')!.querySelector('a')!.getAttribute('href'),
     ).toContain('/research-studio/intelligence/deployment');
-    expect(
-      h.q('ri-programmes-identities')!.querySelector('a')!.getAttribute('href'),
-    ).toContain('role=Researcher');
+    expect(h.q('ri-programmes-identities')!.querySelector('a')!.getAttribute('href')).toContain(
+      'role=Researcher',
+    );
     // The write keys are named, not hidden silently.
     expect(h.el().textContent).toContain('need');
   });
@@ -221,7 +225,8 @@ describe('RiProgrammesPageComponent', () => {
     for (const r of h.http.match(() => true)) {
       if (path(r.request.url) === '/programmes/list')
         expect(r.request.url).toContain('status=Dormant');
-      if (path(r.request.url) === '/mandates/list') expect(r.request.url).toContain('currentPage=2');
+      if (path(r.request.url) === '/mandates/list')
+        expect(r.request.url).toContain('currentPage=2');
     }
     flushReads();
     await h.render();
@@ -239,7 +244,9 @@ describe('RiProgrammesPageComponent', () => {
     h.q('ri-programmes-policy-review')!.click();
     await h.render();
     expect(h.q('rs-reason-cancel')!.hasAttribute('data-autofocus')).toBe(true);
-    expect(h.el().ownerDocument.querySelector('[data-testid="rs-reason-dialog"] .problem')).toBeNull();
+    expect(
+      h.el().ownerDocument.querySelector('[data-testid="rs-reason-dialog"] .problem'),
+    ).toBeNull();
     typeInto(h.q('rs-reason'), 'Shorter runs please');
     await h.render();
     expect((h.q('rs-reason-confirm') as HTMLButtonElement).disabled).toBe(true);
@@ -425,21 +432,36 @@ describe('RiProgrammesPageComponent', () => {
     h.q('ri-programmes-issue-open')!.click();
     await h.render();
     // 200 of 450 programmes: the note says so and "Show more" reads page 2 (appended, not replaced).
-    const pr = h.http.expectOne((r) => path(r.url) === '/programmes/list' && r.url.includes('itemCountPerPage=200'));
-    pr.flush(ok({ data: [riProgramme()], pager: { currentPage: 1, itemCountPerPage: 200, totalItemCount: 450 } }));
+    const pr = h.http.expectOne(
+      (r) => path(r.url) === '/programmes/list' && r.url.includes('itemCountPerPage=200'),
+    );
+    pr.flush(
+      ok({
+        data: [riProgramme()],
+        pager: { currentPage: 1, itemCountPerPage: 200, totalItemCount: 450 },
+      }),
+    );
     // Unscoped, a question says which programme it belongs to (its summary's programmeId).
     h.http
       .expectOne((r) => path(r.url) === '/questions/list')
-      .flush(ok(paged([riQuestionSummary({ id: 52, title: 'Other programme question', programmeId: 5 })])));
+      .flush(
+        ok(
+          paged([riQuestionSummary({ id: 52, title: 'Other programme question', programmeId: 5 })]),
+        ),
+      );
     await h.render();
     expect(h.q('ri-programmes-issue-form-programme-note')!.textContent).toContain(
       '1 of 450 programmes listed — show more, or search.',
     );
-    expect(h.q('ri-programmes-issue-form-question')!.textContent).toContain('#52 Other programme question');
+    expect(h.q('ri-programmes-issue-form-question')!.textContent).toContain(
+      '#52 Other programme question',
+    );
     expect(h.q('ri-programmes-issue-form-question')!.textContent).toContain('programme #5');
     h.q('ri-programmes-issue-form-programme-more')!.click();
     await h.render();
-    const p2 = h.http.expectOne((r) => path(r.url) === '/programmes/list' && r.url.includes('currentPage=2'));
+    const p2 = h.http.expectOne(
+      (r) => path(r.url) === '/programmes/list' && r.url.includes('currentPage=2'),
+    );
     expect(p2.request.url).toContain('itemCountPerPage=200');
     p2.flush(
       ok({
@@ -457,7 +479,9 @@ describe('RiProgrammesPageComponent', () => {
     // The programme search goes to the engine (name, question or #id), from page 1.
     typeInto(h.q('ri-programmes-issue-form-programme-search'), 'gbp');
     await new Promise((r) => setTimeout(r, 450));
-    const ps = h.http.expectOne((r) => path(r.url) === '/programmes/list' && r.url.includes('search=gbp'));
+    const ps = h.http.expectOne(
+      (r) => path(r.url) === '/programmes/list' && r.url.includes('search=gbp'),
+    );
     expect(ps.request.url).toContain('currentPage=1');
     ps.flush(ok(paged([riProgramme({ id: 9, name: 'GBPUSD momentum' })])));
     await h.render();

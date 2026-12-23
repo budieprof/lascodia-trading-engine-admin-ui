@@ -1302,7 +1302,12 @@ export class MLModelDetailPageComponent {
   /** SX-2 regime history of this model (its symbol + timeframe when it has one symbol; null = all symbols, left off). */
   readonly marketLinks = computed(() => {
     const m = this.model();
-    return m ? modelMarketLinks({ modelId: m.id, symbol: m.symbol, timeframe: m.timeframe }, 'ml-model-market') : [];
+    return m
+      ? modelMarketLinks(
+          { modelId: m.id, symbol: m.symbol, timeframe: m.timeframe },
+          'ml-model-market',
+        )
+      : [];
   });
   readonly loading = signal(true);
   readonly busy = signal(false);

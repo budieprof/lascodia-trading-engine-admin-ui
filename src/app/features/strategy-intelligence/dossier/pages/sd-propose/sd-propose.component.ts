@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
@@ -23,7 +30,10 @@ import {
 import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
 
 import { SubConfigEditorComponent } from '@features/strategies/components/sub-config-editor/sub-config-editor.component';
-import { REGIME_GATE_SCHEMA, SESSION_FILTER_SCHEMA } from '@features/strategies/util/sub-config-schema';
+import {
+  REGIME_GATE_SCHEMA,
+  SESSION_FILTER_SCHEMA,
+} from '@features/strategies/util/sub-config-schema';
 
 import { SmxIdPickerComponent } from '../../../components/smx-id-picker/smx-id-picker.component';
 import { SdEligibilityComponent } from '../../components/sd-eligibility/sd-eligibility.component';
@@ -55,7 +65,11 @@ import {
   type RehabilitationDraft,
 } from '../../model/dossier-logic';
 import { DossierApiService } from '../../services/dossier-api.service';
-import { PREMISE_CHANGES, type StrategyRehabilitation, type StrategyRetirement } from '../../types/dossier.types';
+import {
+  PREMISE_CHANGES,
+  type StrategyRehabilitation,
+  type StrategyRetirement,
+} from '../../types/dossier.types';
 
 const POSITIVE = /^[1-9]\d*$/;
 
@@ -87,10 +101,7 @@ const POSITIVE = /^[1-9]\d*$/;
     SmxIdPickerComponent,
     SubConfigEditorComponent,
   ],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../styles/sd.scss',
-  ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../../styles/sd.scss'],
   styles: [
     `
       .form {
@@ -268,7 +279,10 @@ const POSITIVE = /^[1-9]\d*$/;
         </div>
       } @else {
         <form class="form" aria-label="Propose a rehabilitation" data-testid="sd-p-form">
-          <rk-section title="1 · The review you answer" hint="A diagnosed retirement review whose situation a rehabilitation can answer.">
+          <rk-section
+            title="1 · The review you answer"
+            hint="A diagnosed retirement review whose situation a rehabilitation can answer."
+          >
             <div class="sd-toolbar">
               <label class="field">
                 Retirement review id
@@ -282,7 +296,14 @@ const POSITIVE = /^[1-9]\d*$/;
                   data-testid="sd-p-retirement"
                 />
               </label>
-              <button type="button" class="btn btn-sm" (click)="loadReview()" data-testid="sd-p-load">Load</button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                (click)="loadReview()"
+                data-testid="sd-p-load"
+              >
+                Load
+              </button>
             </div>
             @if (reviewState().status !== 'idle' && reviewState().status !== 'ready') {
               <app-sd-state
@@ -310,7 +331,10 @@ const POSITIVE = /^[1-9]\d*$/;
             </label>
           </rk-section>
 
-          <rk-section title="3 · What the premise changes" hint="Each change names the evidence it needs.">
+          <rk-section
+            title="3 · What the premise changes"
+            hint="Each change names the evidence it needs."
+          >
             <fieldset class="cards">
               <legend>Pick at least one</legend>
               @for (c of changes; track c) {
@@ -326,7 +350,10 @@ const POSITIVE = /^[1-9]\d*$/;
                     {{ premise(c) }}
                   </label>
                   <span class="why">{{ evidence[c] }}</span>
-                  @if (c === 'CorrectedData' && (draft.changes.includes(c) || draft.reconstructionBacktestRunId)) {
+                  @if (
+                    c === 'CorrectedData' &&
+                    (draft.changes.includes(c) || draft.reconstructionBacktestRunId)
+                  ) {
                     <div class="field">
                       <app-smx-id-picker
                         kind="backtest"
@@ -340,11 +367,16 @@ const POSITIVE = /^[1-9]\d*$/;
                         testId="sd-p-recon"
                       />
                       @if (validId(draft.reconstructionBacktestRunId)) {
-                        <a [routerLink]="['/backtests', idOf(draft.reconstructionBacktestRunId)]">Open run #{{ draft.reconstructionBacktestRunId.trim() }}</a>
+                        <a [routerLink]="['/backtests', idOf(draft.reconstructionBacktestRunId)]"
+                          >Open run #{{ draft.reconstructionBacktestRunId.trim() }}</a
+                        >
                       }
                     </div>
                   }
-                  @if (c === 'ExecutionAssumptions' && (draft.changes.includes(c) || draft.prospectiveBacktestRunId)) {
+                  @if (
+                    c === 'ExecutionAssumptions' &&
+                    (draft.changes.includes(c) || draft.prospectiveBacktestRunId)
+                  ) {
                     <div class="field">
                       <app-smx-id-picker
                         kind="backtest"
@@ -358,11 +390,15 @@ const POSITIVE = /^[1-9]\d*$/;
                         testId="sd-p-prosp"
                       />
                       @if (validId(draft.prospectiveBacktestRunId)) {
-                        <a [routerLink]="['/backtests', idOf(draft.prospectiveBacktestRunId)]">Open run #{{ draft.prospectiveBacktestRunId.trim() }}</a>
+                        <a [routerLink]="['/backtests', idOf(draft.prospectiveBacktestRunId)]"
+                          >Open run #{{ draft.prospectiveBacktestRunId.trim() }}</a
+                        >
                       }
                     </div>
                   }
-                  @if (c === 'AccountContext' && (draft.changes.includes(c) || draft.tradingAccountId)) {
+                  @if (
+                    c === 'AccountContext' && (draft.changes.includes(c) || draft.tradingAccountId)
+                  ) {
                     <div class="field">
                       <app-smx-id-picker
                         kind="account"
@@ -374,8 +410,17 @@ const POSITIVE = /^[1-9]\d*$/;
                         testId="sd-p-account"
                       />
                       @if (validId(draft.tradingAccountId)) {
-                        <a [routerLink]="['/trading-accounts', idOf(draft.tradingAccountId)]">Open account #{{ draft.tradingAccountId.trim() }}</a>
-                        <a [routerLink]="['/portfolio-intelligence/accounts', idOf(draft.tradingAccountId), 'objective']">its objective (PI)</a>
+                        <a [routerLink]="['/trading-accounts', idOf(draft.tradingAccountId)]"
+                          >Open account #{{ draft.tradingAccountId.trim() }}</a
+                        >
+                        <a
+                          [routerLink]="[
+                            '/portfolio-intelligence/accounts',
+                            idOf(draft.tradingAccountId),
+                            'objective',
+                          ]"
+                          >its objective (PI)</a
+                        >
                       }
                     </div>
                   }
@@ -384,15 +429,31 @@ const POSITIVE = /^[1-9]\d*$/;
             </fieldset>
           </rk-section>
 
-          <rk-section title="4 · Candidate overrides (optional)" hint="Empty or Inherited = the retired strategy's value. Regime and session JSON are checked here as the engine's gate rules check them.">
+          <rk-section
+            title="4 · Candidate overrides (optional)"
+            hint="Empty or Inherited = the retired strategy's value. Regime and session JSON are checked here as the engine's gate rules check them."
+          >
             <div class="row2">
               <label class="field">
                 Symbol
-                <input class="input" name="sym" maxlength="10" [(ngModel)]="draft.symbol" (ngModelChange)="edited()" data-testid="sd-p-symbol" />
+                <input
+                  class="input"
+                  name="sym"
+                  maxlength="10"
+                  [(ngModel)]="draft.symbol"
+                  (ngModelChange)="edited()"
+                  data-testid="sd-p-symbol"
+                />
               </label>
               <label class="field">
                 Timeframe
-                <select class="input" name="tf" [(ngModel)]="draft.timeframe" (ngModelChange)="edited()" data-testid="sd-p-timeframe">
+                <select
+                  class="input"
+                  name="tf"
+                  [(ngModel)]="draft.timeframe"
+                  (ngModelChange)="edited()"
+                  data-testid="sd-p-timeframe"
+                >
                   <option value="">Inherited</option>
                   @for (t of timeframes; track t) {
                     <option [value]="t">{{ t }}</option>
@@ -415,19 +476,59 @@ const POSITIVE = /^[1-9]\d*$/;
             <fieldset class="ovr" data-testid="sd-p-script">
               <legend>Script</legend>
               <div class="modes" role="radiogroup" aria-label="Script">
-                <label class="check"><input type="radio" name="scriptMode" value="inherit" [(ngModel)]="draft.scriptMode" (ngModelChange)="edited()" data-testid="sd-p-script-inherit" /> Inherited (the retired strategy's script)</label>
-                <label class="check"><input type="radio" name="scriptMode" value="replace" [(ngModel)]="draft.scriptMode" (ngModelChange)="edited()" data-testid="sd-p-script-replace" /> Replace the script</label>
+                <label class="check"
+                  ><input
+                    type="radio"
+                    name="scriptMode"
+                    value="inherit"
+                    [(ngModel)]="draft.scriptMode"
+                    (ngModelChange)="edited()"
+                    data-testid="sd-p-script-inherit"
+                  />
+                  Inherited (the retired strategy's script)</label
+                >
+                <label class="check"
+                  ><input
+                    type="radio"
+                    name="scriptMode"
+                    value="replace"
+                    [(ngModel)]="draft.scriptMode"
+                    (ngModelChange)="edited()"
+                    data-testid="sd-p-script-replace"
+                  />
+                  Replace the script</label
+                >
               </div>
               @if (draft.scriptMode === 'replace') {
                 <label class="field">
                   Pine v6 source
-                  <textarea class="input mono" name="scriptSource" rows="8" spellcheck="false" [(ngModel)]="draft.scriptSource" (ngModelChange)="edited()" data-testid="sd-p-script-source"></textarea>
+                  <textarea
+                    class="input mono"
+                    name="scriptSource"
+                    rows="8"
+                    spellcheck="false"
+                    [(ngModel)]="draft.scriptSource"
+                    (ngModelChange)="edited()"
+                    data-testid="sd-p-script-source"
+                  ></textarea>
                 </label>
-                <p class="sd-note">The engine does not compile the script when you propose; the candidate's gate stack (backtest, validation) does, and refuses a script that does not compile.</p>
+                <p class="sd-note">
+                  The engine does not compile the script when you propose; the candidate's gate
+                  stack (backtest, validation) does, and refuses a script that does not compile.
+                </p>
               }
               <label class="field">
-                Script inputs JSON (<code>{{ '{ "inputId": value }' }}</code>; empty = inherited)
-                <textarea class="input mono" name="scriptInputs" rows="2" spellcheck="false" [(ngModel)]="draft.scriptInputsJson" (ngModelChange)="edited()" data-testid="sd-p-script-inputs"></textarea>
+                Script inputs JSON (<code>{{ '{ "inputId": value }' }}</code
+                >; empty = inherited)
+                <textarea
+                  class="input mono"
+                  name="scriptInputs"
+                  rows="2"
+                  spellcheck="false"
+                  [(ngModel)]="draft.scriptInputsJson"
+                  (ngModelChange)="edited()"
+                  data-testid="sd-p-script-inputs"
+                ></textarea>
               </label>
             </fieldset>
 
@@ -436,26 +537,64 @@ const POSITIVE = /^[1-9]\d*$/;
                 <legend>Regime gate</legend>
                 <div class="modes" role="radiogroup" aria-label="Regime gate">
                   @for (m of gateModes; track m.value) {
-                    <label class="check"><input type="radio" name="regimeMode" [value]="m.value" [(ngModel)]="draft.regimeMode" (ngModelChange)="edited()" [attr.data-testid]="'sd-p-regime-' + m.value" /> {{ m.label }}</label>
+                    <label class="check"
+                      ><input
+                        type="radio"
+                        name="regimeMode"
+                        [value]="m.value"
+                        [(ngModel)]="draft.regimeMode"
+                        (ngModelChange)="edited()"
+                        [attr.data-testid]="'sd-p-regime-' + m.value"
+                      />
+                      {{ m.label }}</label
+                    >
                   }
                 </div>
                 @if (draft.regimeMode === 'replace') {
-                  <app-sub-config-editor name="regimeGate" [schema]="regimeSchema" placeholder='{"allowedRegimes":["Trending"]}' [(ngModel)]="draft.regimeGateJson" (ngModelChange)="edited()" data-testid="sd-p-regime-editor" />
+                  <app-sub-config-editor
+                    name="regimeGate"
+                    [schema]="regimeSchema"
+                    placeholder='{"allowedRegimes":["Trending"]}'
+                    [(ngModel)]="draft.regimeGateJson"
+                    (ngModelChange)="edited()"
+                    data-testid="sd-p-regime-editor"
+                  />
                 } @else if (draft.regimeMode === 'remove') {
-                  <p class="sd-note">Sends <code>{{ '{}' }}</code>: the candidate trades in every regime.</p>
+                  <p class="sd-note">
+                    Sends <code>{{ '{}' }}</code>: the candidate trades in every regime.
+                  </p>
                 }
               </fieldset>
               <fieldset class="ovr" data-testid="sd-p-session">
                 <legend>Session filter</legend>
                 <div class="modes" role="radiogroup" aria-label="Session filter">
                   @for (m of gateModes; track m.value) {
-                    <label class="check"><input type="radio" name="sessionMode" [value]="m.value" [(ngModel)]="draft.sessionMode" (ngModelChange)="edited()" [attr.data-testid]="'sd-p-session-' + m.value" /> {{ m.label }}</label>
+                    <label class="check"
+                      ><input
+                        type="radio"
+                        name="sessionMode"
+                        [value]="m.value"
+                        [(ngModel)]="draft.sessionMode"
+                        (ngModelChange)="edited()"
+                        [attr.data-testid]="'sd-p-session-' + m.value"
+                      />
+                      {{ m.label }}</label
+                    >
                   }
                 </div>
                 @if (draft.sessionMode === 'replace') {
-                  <app-sub-config-editor name="sessionFilter" [schema]="sessionSchema" placeholder='{"sessionStartUtc":"08:00","sessionEndUtc":"17:00"}' [(ngModel)]="draft.sessionFilterJson" (ngModelChange)="edited()" data-testid="sd-p-session-editor" />
+                  <app-sub-config-editor
+                    name="sessionFilter"
+                    [schema]="sessionSchema"
+                    placeholder='{"sessionStartUtc":"08:00","sessionEndUtc":"17:00"}'
+                    [(ngModel)]="draft.sessionFilterJson"
+                    (ngModelChange)="edited()"
+                    data-testid="sd-p-session-editor"
+                  />
                 } @else if (draft.sessionMode === 'remove') {
-                  <p class="sd-note">Sends <code>{{ '{}' }}</code>: no session window, weekend rule or news embargo.</p>
+                  <p class="sd-note">
+                    Sends <code>{{ '{}' }}</code>: no session window, weekend rule or news embargo.
+                  </p>
                 }
               </fieldset>
             </div>
@@ -465,11 +604,18 @@ const POSITIVE = /^[1-9]\d*$/;
             @if (problems().length) {
               <ul class="sd-checklist" [class.neutral]="!touched()" data-testid="sd-p-problems">
                 @for (p of problems(); track p) {
-                  <li><span class="g" aria-hidden="true">{{ touched() ? '▲' : '○' }}</span><span>{{ p }}</span></li>
+                  <li>
+                    <span class="g" aria-hidden="true">{{ touched() ? '▲' : '○' }}</span><span>{{
+                      p
+                    }}</span>
+                  </li>
                 }
               </ul>
             } @else {
-              <p class="sd-note">Everything the engine checks before deciding is in place. The engine still decides eligibility.</p>
+              <p class="sd-note">
+                Everything the engine checks before deciding is in place. The engine still decides
+                eligibility.
+              </p>
             }
             <div class="submit">
               <rk-confirm-action
@@ -496,10 +642,28 @@ const POSITIVE = /^[1-9]\d*$/;
         </form>
 
         @if (outcome(); as o) {
-          <rk-section title="The engine's answer" [tone]="o.tone === 'ok' ? 'ok' : o.tone === 'bad' ? 'bad' : o.tone === 'warn' ? 'warn' : o.tone === 'info' ? 'info' : null" testId="sd-p-outcome">
+          <rk-section
+            title="The engine's answer"
+            [tone]="
+              o.tone === 'ok'
+                ? 'ok'
+                : o.tone === 'bad'
+                  ? 'bad'
+                  : o.tone === 'warn'
+                    ? 'warn'
+                    : o.tone === 'info'
+                      ? 'info'
+                      : null
+            "
+            testId="sd-p-outcome"
+          >
             @if (o.kind === 'hidden') {
               <div data-testid="sd-p-notice">
-                <rk-state status="hidden" title="Not found, or not visible to you" message="The review is hidden from you or does not exist." />
+                <rk-state
+                  status="hidden"
+                  title="Not found, or not visible to you"
+                  message="The review is hidden from you or does not exist."
+                />
               </div>
             } @else {
               <p
@@ -523,7 +687,10 @@ const POSITIVE = /^[1-9]\d*$/;
                   (<a [routerLink]="[area, 'strategies', x.candidateStrategyId]">its dossier</a>)
                 }
               </p>
-              <app-sd-eligibility [eligibility]="x.eligibility" [failedFirst]="o.kind === 'refused'" />
+              <app-sd-eligibility
+                [eligibility]="x.eligibility"
+                [failedFirst]="o.kind === 'refused'"
+              />
             }
           </rk-section>
         }
@@ -552,7 +719,9 @@ const POSITIVE = /^[1-9]\d*$/;
                   <dd>
                     <ul>
                       @for (c of failedChecks(r); track c.id) {
-                        <li>{{ c.question }} <span class="muted">({{ c.id }})</span></li>
+                        <li>
+                          {{ c.question }} <span class="muted">({{ c.id }})</span>
+                        </li>
                       }
                     </ul>
                   </dd>
@@ -570,7 +739,10 @@ const POSITIVE = /^[1-9]\d*$/;
                             }
                           }
                           @if (t.stopRecordId) {
-                            · <a [routerLink]="[stop, t.stopRecordId]">RI-10 stop #{{ t.stopRecordId }}</a>
+                            ·
+                            <a [routerLink]="[stop, t.stopRecordId]"
+                              >RI-10 stop #{{ t.stopRecordId }}</a
+                            >
                           }
                         </li>
                       }
@@ -586,12 +758,14 @@ const POSITIVE = /^[1-9]\d*$/;
               </dl>
               @if (!eligible(r)) {
                 <p class="notice notice--warn" role="note" data-testid="sd-p-not-proposable">
-                  This review's situation ({{ headlineOf(r).label }}) is not one a rehabilitation answers;
-                  the engine would refuse it, so the proposal cannot be sent.
+                  This review's situation ({{ headlineOf(r).label }}) is not one a rehabilitation
+                  answers; the engine would refuse it, so the proposal cannot be sent.
                 </p>
               }
             } @else {
-              <p class="sd-empty">Name a retirement review to see what it found and what would reopen it.</p>
+              <p class="sd-empty">
+                Name a retirement review to see what it found and what would reopen it.
+              </p>
             }
           </rk-section>
         </div>
@@ -630,7 +804,7 @@ export class SdProposePageComponent implements OnInit {
     const sid = this.retiredStrategyId();
     return sid
       ? `Lists strategy #${sid}'s runs, newest first; type any run id for another strategy's.`
-      : 'Lists the newest runs; load the review to list the retired strategy\'s.';
+      : "Lists the newest runs; load the review to list the retired strategy's.";
   });
   draft: RehabilitationDraft = emptyRehabilitation();
   readonly busy = signal(false);
@@ -674,8 +848,12 @@ export class SdProposePageComponent implements OnInit {
     const d = this.draft;
     const r = this.reviewState().data;
     const runs = [
-      d.reconstructionBacktestRunId.trim() ? `reconstruction run #${d.reconstructionBacktestRunId.trim()}` : null,
-      d.prospectiveBacktestRunId.trim() ? `prospective run #${d.prospectiveBacktestRunId.trim()}` : null,
+      d.reconstructionBacktestRunId.trim()
+        ? `reconstruction run #${d.reconstructionBacktestRunId.trim()}`
+        : null,
+      d.prospectiveBacktestRunId.trim()
+        ? `prospective run #${d.prospectiveBacktestRunId.trim()}`
+        : null,
       d.tradingAccountId.trim() ? `trading account #${d.tradingAccountId.trim()}` : null,
     ].filter((x): x is string => !!x);
     const overrides = [
@@ -684,8 +862,16 @@ export class SdProposePageComponent implements OnInit {
       d.parametersJson.trim() ? 'parameters JSON' : null,
       d.scriptMode === 'replace' && d.scriptSource.trim() ? 'a new script' : null,
       d.scriptInputsJson.trim() ? 'script inputs JSON' : null,
-      d.regimeMode === 'replace' ? 'regime gate' : d.regimeMode === 'remove' ? 'no regime gate' : null,
-      d.sessionMode === 'replace' ? 'session filter' : d.sessionMode === 'remove' ? 'no session filter' : null,
+      d.regimeMode === 'replace'
+        ? 'regime gate'
+        : d.regimeMode === 'remove'
+          ? 'no regime gate'
+          : null,
+      d.sessionMode === 'replace'
+        ? 'session filter'
+        : d.sessionMode === 'remove'
+          ? 'no session filter'
+          : null,
     ].filter((x): x is string => !!x);
     return [
       `A NEW strategy (Draft, Paused) if eligible — lineage: ${r ? this.reviewedOf(r) : 'strategy #?'}.`,
@@ -710,7 +896,12 @@ export class SdProposePageComponent implements OnInit {
     return strategyLabel(r.strategyId, r.strategyName, r.strategySymbol, r.strategyNameState);
   }
   candidateOf(x: StrategyRehabilitation): string {
-    return strategyLabel(x.candidateStrategyId, x.candidateStrategyName, x.candidateStrategySymbol, x.candidateStrategyNameState);
+    return strategyLabel(
+      x.candidateStrategyId,
+      x.candidateStrategyName,
+      x.candidateStrategySymbol,
+      x.candidateStrategyNameState,
+    );
   }
 
   ngOnInit(): void {
@@ -777,10 +968,15 @@ export class SdProposePageComponent implements OnInit {
     this.reviewState.set(LOADING);
     this.api.retirement(id).subscribe({
       next: (r) =>
-        this.reviewState.set(withHidden(envelopeState(r, 'The review could not be read.'), 'retirement review')),
+        this.reviewState.set(
+          withHidden(envelopeState(r, 'The review could not be read.'), 'retirement review'),
+        ),
       error: (e) =>
         this.reviewState.set(
-          withHidden(failureState<StrategyRetirement>(e, 'The review could not be read.'), 'retirement review'),
+          withHidden(
+            failureState<StrategyRetirement>(e, 'The review could not be read.'),
+            'retirement review',
+          ),
         ),
     });
   }

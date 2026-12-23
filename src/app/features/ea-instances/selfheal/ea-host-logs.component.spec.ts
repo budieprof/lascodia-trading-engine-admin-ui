@@ -2,7 +2,13 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { EAAdminService } from '@core/services/ea-admin.service';
-import { EA_OPERATOR, EA_READ_ONLY, buttons, readOnlyNote, renderEa } from '../testing/ea-access.testing';
+import {
+  EA_OPERATOR,
+  EA_READ_ONLY,
+  buttons,
+  readOnlyNote,
+  renderEa,
+} from '../testing/ea-access.testing';
 import { EaHostLogsComponent } from './ea-host-logs.component';
 import { EaOpsService } from './ea-ops.service';
 

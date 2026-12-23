@@ -377,9 +377,11 @@ describe('DataTabComponent (W3 data & costs)', () => {
       .filter((c) => c.sortable)
       .map((c) => c.colId);
     expect(sortable).toEqual(['symbol', 'timeframes', 'coverage', 'lastUpdate']);
-    expect(sources().columns().find((c) => c.colId === 'lastUpdate')!.headerName).toBe(
-      'Last candle on H1 (UTC)',
-    );
+    expect(
+      sources()
+        .columns()
+        .find((c) => c.colId === 'lastUpdate')!.headerName,
+    ).toBe('Last candle on H1 (UTC)');
     const told: unknown[] = [];
     fixture.componentInstance.sourceSortChanged.subscribe((s) => told.push(s));
 
@@ -395,7 +397,9 @@ describe('DataTabComponent (W3 data & costs)', () => {
     expect(sorted.request.urlWithParams).toContain('sortBy=lastUpdate');
     expect(sorted.request.urlWithParams).toContain('sortDirection=desc');
     expect(sorted.request.urlWithParams).toContain('sortTimeframe=H1');
-    sorted.flush(ok({ ...SOURCES, pager: { currentPage: 2, itemCountPerPage: 25, totalItemCount: 30 } }));
+    sorted.flush(
+      ok({ ...SOURCES, pager: { currentPage: 2, itemCountPerPage: 25, totalItemCount: 30 } }),
+    );
     await render();
     expect(told).toEqual([{ by: 'lastUpdate', direction: 'desc', timeframe: 'H1' }]);
     expect(q('rs-ds-sorted')!.textContent).toContain('last candle on H1, newest first');
@@ -403,17 +407,23 @@ describe('DataTabComponent (W3 data & costs)', () => {
     // Another timeframe: the headers say it and the engine sorts again on it.
     sources().setTimeframe('D1');
     await render();
-    expect(sources().columns().find((c) => c.colId === 'coverage')!.headerName).toBe(
-      'Stored span on D1 (days)',
-    );
+    expect(
+      sources()
+        .columns()
+        .find((c) => c.colId === 'coverage')!.headerName,
+    ).toBe('Stored span on D1 (days)');
     const again = req('/data-sources');
     expect(again.request.urlWithParams).toContain('sortTimeframe=D1');
-    again.flush(ok({ ...SOURCES, pager: { currentPage: 2, itemCountPerPage: 25, totalItemCount: 30 } }));
+    again.flush(
+      ok({ ...SOURCES, pager: { currentPage: 2, itemCountPerPage: 25, totalItemCount: 30 } }),
+    );
     await render();
     expect(told.at(-1)).toEqual({ by: 'lastUpdate', direction: 'desc', timeframe: 'D1' });
 
     // A column the engine cannot sort is never sent as a key.
-    sources().fetch({ currentPage: 1, itemCountPerPage: 25, sortBy: 'pipSize', sortDirection: 'asc' }).subscribe();
+    sources()
+      .fetch({ currentPage: 1, itemCountPerPage: 25, sortBy: 'pipSize', sortDirection: 'asc' })
+      .subscribe();
     const unsorted = req('/data-sources');
     expect(unsorted.request.urlWithParams).not.toContain('sortBy');
     expect(unsorted.request.urlWithParams).not.toContain('sortTimeframe');
@@ -441,7 +451,11 @@ describe('DataTabComponent (W3 data & costs)', () => {
     fixture.componentRef.setInput('studyJson', STUDY_JSON);
     fixture.componentRef.setInput('readOnly', false);
     fixture.componentRef.setInput('runs', []);
-    fixture.componentRef.setInput('sourceSort', { by: 'coverage', direction: null, timeframe: 'H4' });
+    fixture.componentRef.setInput('sourceSort', {
+      by: 'coverage',
+      direction: null,
+      timeframe: 'H4',
+    });
     fixture.detectChanges();
     el = fixture.nativeElement as HTMLElement;
     const first = req('/data-sources');

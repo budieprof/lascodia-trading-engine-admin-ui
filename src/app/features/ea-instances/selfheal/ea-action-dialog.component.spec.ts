@@ -1,7 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { EA_OPERATOR, EA_READ_ONLY, buttons, readOnlyNote, renderEa } from '../testing/ea-access.testing';
+import {
+  EA_OPERATOR,
+  EA_READ_ONLY,
+  buttons,
+  readOnlyNote,
+  renderEa,
+} from '../testing/ea-access.testing';
 import { EaActionDialogComponent } from './ea-action-dialog.component';
 
 /** Gaps round 2: every action this dialog confirms is an EA write; an ea.read viewer never gets Confirm. */

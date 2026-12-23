@@ -3,7 +3,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { EAHealthDto } from '@core/api/ea-selfheal.types';
 import { EAAdminService } from '@core/services/ea-admin.service';
-import { EA_OPERATOR, EA_READ_ONLY, buttons, ok, readOnlyNote, renderEa } from '../testing/ea-access.testing';
+import {
+  EA_OPERATOR,
+  EA_READ_ONLY,
+  buttons,
+  ok,
+  readOnlyNote,
+  renderEa,
+} from '../testing/ea-access.testing';
 import { EaHealthCardComponent } from './ea-health-card.component';
 import { EaOpsService } from './ea-ops.service';
 
@@ -34,7 +41,10 @@ describe('EaHealthCardComponent — ea.read vs access.operator', () => {
   const render = (permissions: readonly string[]) =>
     renderEa(EaHealthCardComponent, {
       permissions,
-      providers: [{ provide: EAAdminService, useValue: { getHealth: () => ok(HEALTH) } }, EaOpsService],
+      providers: [
+        { provide: EAAdminService, useValue: { getHealth: () => ok(HEALTH) } },
+        EaOpsService,
+      ],
       inputs: { instanceId: 'ea-7' },
     });
 

@@ -29,7 +29,9 @@ export interface RkLinkCellParams<T = unknown> {
   imports: [RouterLink],
   template: `
     @if (route(); as r) {
-      <a class="lc" [routerLink]="r" [queryParams]="query()" [attr.data-testid]="testId()">{{ text() }}</a>
+      <a class="lc" [routerLink]="r" [queryParams]="query()" [attr.data-testid]="testId()">{{
+        text()
+      }}</a>
     } @else {
       <span [attr.data-testid]="testId()">{{ text() }}</span>
     }

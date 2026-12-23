@@ -77,11 +77,22 @@ describe('RiMandateFormComponent', () => {
     fixture.componentInstance.programmeSearch.subscribe((s) => programmeSearches.push(s));
     fixture.componentInstance.moreQuestions.subscribe(() => moreQ++);
     fixture.componentInstance.morePrograms.subscribe(() => moreP++);
-    fixture.componentRef.setInput('initial', { ...specFromMandate(riMandate()), programmeId: 99, questionId: null });
+    fixture.componentRef.setInput('initial', {
+      ...specFromMandate(riMandate()),
+      programmeId: 99,
+      questionId: null,
+    });
     fixture.componentRef.setInput('linkable', true);
-    fixture.componentRef.setInput('programmeOptions', [{ id: 3, label: '#3 EURUSD H1 edge programme' }]);
-    fixture.componentRef.setInput('questionOptions', [{ id: 41, label: '#41 Does compression add?' }]);
-    fixture.componentRef.setInput('questionsNote', '1 of 140 questions listed — show more, or narrow them with the search.');
+    fixture.componentRef.setInput('programmeOptions', [
+      { id: 3, label: '#3 EURUSD H1 edge programme' },
+    ]);
+    fixture.componentRef.setInput('questionOptions', [
+      { id: 41, label: '#41 Does compression add?' },
+    ]);
+    fixture.componentRef.setInput(
+      'questionsNote',
+      '1 of 140 questions listed — show more, or narrow them with the search.',
+    );
     fixture.componentRef.setInput('questionsMore', true);
     fixture.detectChanges();
     await settle();
@@ -93,7 +104,9 @@ describe('RiMandateFormComponent', () => {
       'Programme #99 — not in the list read (hidden from you, missing or not shown)',
       '#3 EURUSD H1 edge programme',
     ]);
-    expect(el.querySelector('[data-testid="ri-mandate-form-question-note"]')!.textContent).toContain('1 of 140');
+    expect(
+      el.querySelector('[data-testid="ri-mandate-form-question-note"]')!.textContent,
+    ).toContain('1 of 140');
     const q = el.querySelector('[data-testid="ri-mandate-form-question"]') as HTMLSelectElement;
     q.selectedIndex = 1;
     q.dispatchEvent(new Event('change'));
@@ -106,7 +119,9 @@ describe('RiMandateFormComponent', () => {
     typeInto(el.querySelector('[data-testid="ri-mandate-form-programme-search"]'), '#3');
     expect(programmeSearches.at(-1)).toBe('#3');
     expect(el.querySelector('[data-testid="ri-mandate-form-programme-more"]')).toBeNull();
-    (el.querySelector('[data-testid="ri-mandate-form-question-more"]') as HTMLButtonElement).click();
+    (
+      el.querySelector('[data-testid="ri-mandate-form-question-more"]') as HTMLButtonElement
+    ).click();
     expect(moreQ).toBe(1);
     expect(moreP).toBe(0);
     for (const input of el.querySelectorAll('input, select, textarea'))

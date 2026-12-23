@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { Subscription } from 'rxjs';
 
@@ -14,7 +22,11 @@ import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../ea-write-access'
 
 const KINDS: { value: HostLogKind; label: string; hint: string }[] = [
   { value: 'ea', label: 'EA log', hint: "This EA's own log file on the terminal" },
-  { value: 'journal', label: 'Terminal journal', hint: "MT5's journal (connection, login, errors)" },
+  {
+    value: 'journal',
+    label: 'Terminal journal',
+    hint: "MT5's journal (connection, login, errors)",
+  },
   { value: 'supervisor', label: 'Host supervisor', hint: "The host supervisor's log" },
 ];
 
@@ -36,68 +48,82 @@ const KINDS: { value: HostLogKind; label: string; hint: string }[] = [
 
       <!-- Gaps round 2: a host-log read is a TailLog job on the host (POST, access.operator). -->
       @if (!canOperate()) {
-        <app-ea-read-only-note what="the host (reading a log runs a job there)" testId="host-logs" />
-      } @else {
-      <div class="controls">
-        <div class="seg" role="radiogroup" aria-label="Which log">
-          @for (k of kinds; track k.value) {
-            <button
-              type="button"
-              role="radio"
-              [attr.aria-checked]="kind() === k.value"
-              [class.active]="kind() === k.value"
-              [title]="k.hint"
-              (click)="kind.set(k.value)"
-            >
-              {{ k.label }}
-            </button>
-          }
-        </div>
-        <label class="lines">
-          Last
-          <select [ngModel]="lines()" (ngModelChange)="lines.set(+$event)">
-            @for (n of lineChoices; track n) {
-              <option [ngValue]="n">{{ n }}</option>
-            }
-          </select>
-          lines
-        </label>
-        <button type="button" class="btn btn-primary btn-sm" (click)="fetch()" [disabled]="working()">
-          {{ working() ? 'Reading…' : text() === null ? 'Fetch' : 'Refresh' }}
-        </button>
-        <input
-          type="search"
-          class="search"
-          placeholder="Search…"
-          [ngModel]="query()"
-          (ngModelChange)="query.set($event)"
-          aria-label="Search the log"
+        <app-ea-read-only-note
+          what="the host (reading a log runs a job there)"
+          testId="host-logs"
         />
-      </div>
-
-      @if (status()) {
-        <p class="small" [class.error-line]="failed()" [class.muted]="!failed()">{{ status() }}</p>
-      }
-
-      @if (text() !== null) {
-        <div class="small muted">
-          @if (path()) {
-            <span class="mono">{{ path() }}</span> ·
-          }
-          @if (query()) {
-            {{ shown().length }} of {{ total() }} lines match
-          } @else {
-            {{ total() }} lines
-          }
+      } @else {
+        <div class="controls">
+          <div class="seg" role="radiogroup" aria-label="Which log">
+            @for (k of kinds; track k.value) {
+              <button
+                type="button"
+                role="radio"
+                [attr.aria-checked]="kind() === k.value"
+                [class.active]="kind() === k.value"
+                [title]="k.hint"
+                (click)="kind.set(k.value)"
+              >
+                {{ k.label }}
+              </button>
+            }
+          </div>
+          <label class="lines">
+            Last
+            <select [ngModel]="lines()" (ngModelChange)="lines.set(+$event)">
+              @for (n of lineChoices; track n) {
+                <option [ngValue]="n">{{ n }}</option>
+              }
+            </select>
+            lines
+          </label>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            (click)="fetch()"
+            [disabled]="working()"
+          >
+            {{ working() ? 'Reading…' : text() === null ? 'Fetch' : 'Refresh' }}
+          </button>
+          <input
+            type="search"
+            class="search"
+            placeholder="Search…"
+            [ngModel]="query()"
+            (ngModelChange)="query.set($event)"
+            aria-label="Search the log"
+          />
         </div>
-        <div class="log" tabindex="0" role="log">
-          @for (l of shown(); track $index) {
-            <div class="row"><span class="ln">{{ l.n }}</span>{{ l.text }}</div>
-          }
-        </div>
-      } @else if (!working()) {
-        <p class="empty">Pick a log and press Fetch. The host reads it and sends it back (usually a few seconds).</p>
-      }
+
+        @if (status()) {
+          <p class="small" [class.error-line]="failed()" [class.muted]="!failed()">
+            {{ status() }}
+          </p>
+        }
+
+        @if (text() !== null) {
+          <div class="small muted">
+            @if (path()) {
+              <span class="mono">{{ path() }}</span> ·
+            }
+            @if (query()) {
+              {{ shown().length }} of {{ total() }} lines match
+            } @else {
+              {{ total() }} lines
+            }
+          </div>
+          <div class="log" tabindex="0" role="log">
+            @for (l of shown(); track $index) {
+              <div class="row">
+                <span class="ln">{{ l.n }}</span>{{ l.text }}
+              </div>
+            }
+          </div>
+        } @else if (!working()) {
+          <p class="empty">
+            Pick a log and press Fetch. The host reads it and sends it back (usually a few seconds).
+          </p>
+        }
       }
     </section>
   `,
@@ -193,8 +219,12 @@ export class EaHostLogsComponent {
   protected readonly text = signal<string | null>(null);
   protected readonly path = signal('');
 
-  private readonly allLines = computed(() => (this.text() ?? '').replace(/\r\n/g, '\n').split('\n'));
-  protected readonly total = computed(() => (this.text() ? filterLogLines(this.allLines(), '').length : 0));
+  private readonly allLines = computed(() =>
+    (this.text() ?? '').replace(/\r\n/g, '\n').split('\n'),
+  );
+  protected readonly total = computed(() =>
+    this.text() ? filterLogLines(this.allLines(), '').length : 0,
+  );
   protected readonly shown = computed(() => filterLogLines(this.allLines(), this.query()));
 
   private watch: Subscription | null = null;
@@ -225,7 +255,9 @@ export class EaHostLogsComponent {
             this.finish(job);
           } else if (tick.gaveUp) {
             this.done(
-              job ? `${jobStatusText(job)} Stopped waiting.` : 'Could not read the job from the engine.',
+              job
+                ? `${jobStatusText(job)} Stopped waiting.`
+                : 'Could not read the job from the engine.',
               true,
             );
           } else if (job) {

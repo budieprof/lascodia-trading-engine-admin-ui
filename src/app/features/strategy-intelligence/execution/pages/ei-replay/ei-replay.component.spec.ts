@@ -21,7 +21,9 @@ describe('EiReplayPageComponent (cost-only replay, writes nothing)', () => {
   });
 
   it('says it is a dry run; validates in place; posts the body; checks the decomposition exactly', async () => {
-    s = await setupPiAsync(EiReplayPageComponent, { permissions: ['smx.read'] }, [RkMiniChartComponent]);
+    s = await setupPiAsync(EiReplayPageComponent, { permissions: ['smx.read'] }, [
+      RkMiniChartComponent,
+    ]);
     await s.render();
     expect(s.q('ei-rp-dry-run')!.textContent).toContain('writes nothing');
     s.q('ei-rp-run')!.click();
@@ -56,7 +58,9 @@ describe('EiReplayPageComponent (cost-only replay, writes nothing)', () => {
     expect(s.el.textContent).toContain('Cost change');
     expect(s.el.querySelectorAll('app-chart-card').length).toBe(1);
     expect(s.el.querySelector('h2')!.textContent).toContain('Strategy #42 · EURUSD');
-    expect([...s.el.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toContain('/strategies/42');
+    expect([...s.el.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toContain(
+      '/strategies/42',
+    );
   });
 
   it('nothing to replay (-14) is its own state in the engine’s words; the deep link prefills the window', async () => {
@@ -64,7 +68,12 @@ describe('EiReplayPageComponent (cost-only replay, writes nothing)', () => {
       EiReplayPageComponent,
       {
         permissions: ['smx.read'],
-        query: { strategyId: '42', symbol: 'EURUSD', from: '2026-10-22T00:00:00Z', to: '2026-12-21T00:00:00Z' },
+        query: {
+          strategyId: '42',
+          symbol: 'EURUSD',
+          from: '2026-10-22T00:00:00Z',
+          to: '2026-12-21T00:00:00Z',
+        },
       },
       [RkMiniChartComponent],
     );
@@ -80,7 +89,11 @@ describe('EiReplayPageComponent (cost-only replay, writes nothing)', () => {
   });
 
   it('the cost-model pickers list the picked strategy’s backtest runs; a picked run goes in the body', async () => {
-    s = await setupPiAsync(EiReplayPageComponent, { permissions: ['smx.read', 'strategies.read'] }, [RkMiniChartComponent]);
+    s = await setupPiAsync(
+      EiReplayPageComponent,
+      { permissions: ['smx.read', 'strategies.read'] },
+      [RkMiniChartComponent],
+    );
     await s.render();
     typeInto(s.q('ei-rp-strategy'), '42');
     typeInto(s.q('ei-rp-symbol'), 'EURUSD');
@@ -89,15 +102,40 @@ describe('EiReplayPageComponent (cost-only replay, writes nothing)', () => {
     const earlier = s.q('ei-rp-earlier') as HTMLInputElement;
     earlier.dispatchEvent(new Event('focus'));
     await s.render();
-    const list = s.http.expectOne((r) => r.url === 'http://test/api/v1/lascodia-trading-engine/backtest/list');
+    const list = s.http.expectOne(
+      (r) => r.url === 'http://test/api/v1/lascodia-trading-engine/backtest/list',
+    );
     expect(list.request.body.filter).toEqual({ strategyId: 42 });
     list.flush(
       ok({
         data: [
-          { id: 880, strategyId: 42, symbol: 'EURUSD', timeframe: 'H1', fromDate: '2026-01-01T00:00:00Z', toDate: '2026-06-30T00:00:00Z', status: 'Completed' },
-          { id: 881, strategyId: 42, symbol: 'EURUSD', timeframe: 'H1', fromDate: '2026-07-01T00:00:00Z', toDate: '2026-11-30T00:00:00Z', status: 'Completed' },
+          {
+            id: 880,
+            strategyId: 42,
+            symbol: 'EURUSD',
+            timeframe: 'H1',
+            fromDate: '2026-01-01T00:00:00Z',
+            toDate: '2026-06-30T00:00:00Z',
+            status: 'Completed',
+          },
+          {
+            id: 881,
+            strategyId: 42,
+            symbol: 'EURUSD',
+            timeframe: 'H1',
+            fromDate: '2026-07-01T00:00:00Z',
+            toDate: '2026-11-30T00:00:00Z',
+            status: 'Completed',
+          },
         ],
-        pager: { totalItemCount: 2, currentPage: 1, itemCountPerPage: 50, pageNo: 1, pageSize: 50, filter: null },
+        pager: {
+          totalItemCount: 2,
+          currentPage: 1,
+          itemCountPerPage: 50,
+          pageNo: 1,
+          pageSize: 50,
+          filter: null,
+        },
       }),
     );
     await s.render();
@@ -110,7 +148,9 @@ describe('EiReplayPageComponent (cost-only replay, writes nothing)', () => {
     await s.render();
     s.q('ei-rp-run')!.click();
     await s.render();
-    const post = s.http.expectOne((r) => r.method === 'POST' && r.url === `${EI_URL}/replays/cost-assumptions`);
+    const post = s.http.expectOne(
+      (r) => r.method === 'POST' && r.url === `${EI_URL}/replays/cost-assumptions`,
+    );
     expect(post.request.body.earlierBacktestRunId).toBe(881);
     expect(post.request.body.updatedBacktestRunId).toBe(880);
     post.flush(ok(eiReplay()));

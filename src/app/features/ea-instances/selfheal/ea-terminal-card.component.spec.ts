@@ -4,7 +4,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { EATerminalDto } from '@core/api/ea-selfheal.types';
 import { EAAdminService } from '@core/services/ea-admin.service';
 import { SecurityApiService } from '@features/security/security-api.service';
-import { EA_OPERATOR, EA_READ_ONLY, buttons, ok, readOnlyNote, renderEa } from '../testing/ea-access.testing';
+import {
+  EA_OPERATOR,
+  EA_READ_ONLY,
+  buttons,
+  ok,
+  readOnlyNote,
+  renderEa,
+} from '../testing/ea-access.testing';
 import { EaOpsService } from './ea-ops.service';
 import { EaTerminalCardComponent } from './ea-terminal-card.component';
 

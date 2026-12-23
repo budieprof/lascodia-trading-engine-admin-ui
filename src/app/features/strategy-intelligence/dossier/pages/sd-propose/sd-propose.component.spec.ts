@@ -124,10 +124,31 @@ describe('SdProposePageComponent (POST rehabilitations, smx.manage)', () => {
     list.flush(
       ok({
         data: [
-          { id: 7, accountName: 'Exness Real9', accountId: '5551', brokerName: 'Exness', accountType: 'Real', currency: 'USD' },
-          { id: 9, accountName: 'Trial9', accountId: '5552', brokerName: 'Exness', accountType: 'Demo', currency: 'USD' },
+          {
+            id: 7,
+            accountName: 'Exness Real9',
+            accountId: '5551',
+            brokerName: 'Exness',
+            accountType: 'Real',
+            currency: 'USD',
+          },
+          {
+            id: 9,
+            accountName: 'Trial9',
+            accountId: '5552',
+            brokerName: 'Exness',
+            accountType: 'Demo',
+            currency: 'USD',
+          },
         ],
-        pager: { totalItemCount: 2, currentPage: 1, itemCountPerPage: 200, pageNo: 1, pageSize: 200, filter: null },
+        pager: {
+          totalItemCount: 2,
+          currentPage: 1,
+          itemCountPerPage: 200,
+          pageNo: 1,
+          pageSize: 200,
+          filter: null,
+        },
       }),
     );
     await s.render();
@@ -147,8 +168,25 @@ describe('SdProposePageComponent (POST rehabilitations, smx.manage)', () => {
     expect(runs.request.body.sortDirection).toBe('desc');
     runs.flush(
       ok({
-        data: [{ id: 880, strategyId: sdRetirement().strategyId, symbol: 'EURUSD', timeframe: 'H1', fromDate: '2026-01-01T00:00:00Z', toDate: '2026-06-30T00:00:00Z', status: 'Completed' }],
-        pager: { totalItemCount: 1, currentPage: 1, itemCountPerPage: 50, pageNo: 1, pageSize: 50, filter: null },
+        data: [
+          {
+            id: 880,
+            strategyId: sdRetirement().strategyId,
+            symbol: 'EURUSD',
+            timeframe: 'H1',
+            fromDate: '2026-01-01T00:00:00Z',
+            toDate: '2026-06-30T00:00:00Z',
+            status: 'Completed',
+          },
+        ],
+        pager: {
+          totalItemCount: 1,
+          currentPage: 1,
+          itemCountPerPage: 50,
+          pageNo: 1,
+          pageSize: 50,
+          filter: null,
+        },
       }),
     );
     await s.render();
@@ -159,7 +197,9 @@ describe('SdProposePageComponent (POST rehabilitations, smx.manage)', () => {
     expect(recon.value).toBe('880');
 
     await fillAndConfirm();
-    const post = s.http.expectOne((r) => r.method === 'POST' && r.url === `${SD_URL}/rehabilitations`);
+    const post = s.http.expectOne(
+      (r) => r.method === 'POST' && r.url === `${SD_URL}/rehabilitations`,
+    );
     expect(post.request.body.tradingAccountId).toBe(9);
     expect(post.request.body.reconstructionBacktestRunId).toBe(880);
     post.flush(ok(sdRehabilitation()));
@@ -197,7 +237,12 @@ describe('SdProposePageComponent (POST rehabilitations, smx.manage)', () => {
     await s.render();
     s.http
       .expectOne((r) => r.url === `${API}/trading-account/list`)
-      .flush({ status: false, responseCode: '-11', message: 'Account directory unavailable.', data: null });
+      .flush({
+        status: false,
+        responseCode: '-11',
+        message: 'Account directory unavailable.',
+        data: null,
+      });
     await s.render();
     const note = s.q('sd-p-account-note')!;
     expect(note.textContent).toContain('Account directory unavailable.');

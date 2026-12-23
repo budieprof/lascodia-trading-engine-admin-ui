@@ -395,9 +395,14 @@ function hashWords(h: string | null): string {
 }
 
 /** The shared data inputs as a table: what, run A's hash, run B's hash, same / differs. */
-export function runCompareData(
-  data: readonly RunComparisonData[],
-): { what: string; a: string; b: string; same: boolean; hashA: string | null; hashB: string | null }[] {
+export function runCompareData(data: readonly RunComparisonData[]): {
+  what: string;
+  a: string;
+  b: string;
+  same: boolean;
+  hashA: string | null;
+  hashB: string | null;
+}[] {
   return data.map((d) => ({
     what: inputWords(d).replace(/^the /, ''),
     a: hashWords(d.hashA),

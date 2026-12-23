@@ -59,7 +59,10 @@ describe('route table', () => {
   });
 
   it('opens the EA area on ea.read alone, and still on access.operator (gaps round 2)', () => {
-    expect(ROUTE_ACCESS['ea-instances'].anyOf).toEqual([Permission.EaRead, Permission.AccessOperator]);
+    expect(ROUTE_ACCESS['ea-instances'].anyOf).toEqual([
+      Permission.EaRead,
+      Permission.AccessOperator,
+    ]);
     const eaReader = who([Permission.EaRead]);
     expect(canSee('/ea-instances', eaReader)).toBe(true);
     expect(canSee('/ea-instances/49', eaReader)).toBe(true);

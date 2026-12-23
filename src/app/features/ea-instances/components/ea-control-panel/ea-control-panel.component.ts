@@ -58,41 +58,41 @@ import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../../ea-write-acce
       @if (!canOperate()) {
         <app-ea-read-only-note testId="control-panel" />
       } @else {
-      <div class="group">
-        <h4 class="group-title">Safety</h4>
-        <div class="cards">
-          @for (action of safetyActions; track action.key) {
-            <button
-              type="button"
-              class="action"
-              [attr.data-tone]="action.tone"
-              (click)="openDialog(action.key)"
-              [disabled]="submitting()"
-            >
-              <span class="action-label">{{ action.label }}</span>
-              <span class="action-hint">{{ action.hint }}</span>
-            </button>
-          }
+        <div class="group">
+          <h4 class="group-title">Safety</h4>
+          <div class="cards">
+            @for (action of safetyActions; track action.key) {
+              <button
+                type="button"
+                class="action"
+                [attr.data-tone]="action.tone"
+                (click)="openDialog(action.key)"
+                [disabled]="submitting()"
+              >
+                <span class="action-label">{{ action.label }}</span>
+                <span class="action-hint">{{ action.hint }}</span>
+              </button>
+            }
+          </div>
         </div>
-      </div>
 
-      <div class="group">
-        <h4 class="group-title">Maintenance</h4>
-        <div class="cards">
-          @for (action of maintenanceActions; track action.key) {
-            <button
-              type="button"
-              class="action"
-              [attr.data-tone]="action.tone"
-              (click)="openDialog(action.key)"
-              [disabled]="submitting()"
-            >
-              <span class="action-label">{{ action.label }}</span>
-              <span class="action-hint">{{ action.hint }}</span>
-            </button>
-          }
+        <div class="group">
+          <h4 class="group-title">Maintenance</h4>
+          <div class="cards">
+            @for (action of maintenanceActions; track action.key) {
+              <button
+                type="button"
+                class="action"
+                [attr.data-tone]="action.tone"
+                (click)="openDialog(action.key)"
+                [disabled]="submitting()"
+              >
+                <span class="action-label">{{ action.label }}</span>
+                <span class="action-hint">{{ action.hint }}</span>
+              </button>
+            }
+          </div>
         </div>
-      </div>
       }
 
       <!--

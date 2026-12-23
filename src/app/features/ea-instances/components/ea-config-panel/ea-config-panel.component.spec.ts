@@ -48,7 +48,9 @@ describe('EAConfigPanelComponent — ea.read vs access.operator', () => {
     expect(values).toContain('EURUSD, GBPUSD');
     const groups = host.querySelector('.groups') as HTMLElement;
     expect(formControls(host, groups)).toHaveLength(0);
-    expect(groups.querySelectorAll('.switch, .stp, .btn-save, app-ea-symbol-picker')).toHaveLength(0);
+    expect(groups.querySelectorAll('.switch, .stp, .btn-save, app-ea-symbol-picker')).toHaveLength(
+      0,
+    );
     expect(buttons(host, /Review & push|No changes|Discard|Switch off the gate/)).toHaveLength(0);
     // Finding a setting is a read: the search stays.
     expect(host.querySelector('input[aria-label="Find a setting"]')).not.toBeNull();
@@ -58,7 +60,9 @@ describe('EAConfigPanelComponent — ea.read vs access.operator', () => {
     const { host, render: rerender } = await render(EA_READ_ONLY);
     buttons(host, /Restart settings/)[0].click();
     await rerender();
-    expect(host.querySelectorAll('[data-testid="ea-config-ro-restart-value"]').length).toBeGreaterThan(0);
+    expect(
+      host.querySelectorAll('[data-testid="ea-config-ro-restart-value"]').length,
+    ).toBeGreaterThan(0);
     expect(formControls(host, host.querySelector('.groups') as HTMLElement)).toHaveLength(0);
     expect(host.querySelector('.ro-foot')).toBeNull();
     expect(buttons(host, /Apply & restart/)).toHaveLength(0);
@@ -68,7 +72,9 @@ describe('EAConfigPanelComponent — ea.read vs access.operator', () => {
     const { host, render: rerender } = await render(EA_OPERATOR);
     expect(readOnlyNote(host, 'config')).toBeNull();
     expect(host.querySelectorAll('[data-testid="ea-config-ro-value"]')).toHaveLength(0);
-    expect(formControls(host, host.querySelector('.groups') as HTMLElement).length).toBeGreaterThan(0);
+    expect(formControls(host, host.querySelector('.groups') as HTMLElement).length).toBeGreaterThan(
+      0,
+    );
     expect(buttons(host, /No changes/)).toHaveLength(1);
     buttons(host, /Restart settings/)[0].click();
     await rerender();

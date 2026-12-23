@@ -121,9 +121,9 @@ import { StudioUtcPipe } from '../studio-pipes';
               {{
                 bounds().length
               }}
-              feature(s) (calibration window; live inputs outside them are flagged). Each unit is the
-              one the engine records: the study definition's, else the feature catalogue's; “unknown”
-              where neither states one.
+              feature(s) (calibration window; live inputs outside them are flagged). Each unit is
+              the one the engine records: the study definition's, else the feature catalogue's;
+              “unknown” where neither states one.
             </caption>
             <thead>
               <tr>

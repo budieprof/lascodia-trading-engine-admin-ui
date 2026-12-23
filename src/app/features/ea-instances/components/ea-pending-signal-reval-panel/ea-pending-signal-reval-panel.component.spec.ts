@@ -37,7 +37,10 @@ describe('EAPendingSignalRevalPanelComponent — ea.read vs access.operator', ()
     renderEa(EAPendingSignalRevalPanelComponent, {
       permissions,
       providers: [
-        { provide: EAInstancesService, useValue: { list: () => ok([{ id: 1, instanceId: 'ea-1' }]) } },
+        {
+          provide: EAInstancesService,
+          useValue: { list: () => ok([{ id: 1, instanceId: 'ea-1' }]) },
+        },
         { provide: EAAdminService, useValue: { getPendingSignalReval: () => ok(CONFIG) } },
         { provide: AuditTrailService, useValue: {} },
       ],

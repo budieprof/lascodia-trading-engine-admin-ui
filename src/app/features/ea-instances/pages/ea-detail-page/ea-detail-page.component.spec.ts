@@ -80,7 +80,12 @@ describe('EaDetailPageComponent — the page cards for ea.read vs access.operato
             getDetail: () => ok(DETAIL),
             getFillMode: () => ok({ fillMode: 'Limit' }),
             getSpreadPad: () =>
-              ok({ enabled: true, multiplier: 2.5, engineWideMultiplier: 1, multiplierIsOverridden: true }),
+              ok({
+                enabled: true,
+                multiplier: 2.5,
+                engineWideMultiplier: 1,
+                multiplierIsOverridden: true,
+              }),
             getBreakevenExit: () =>
               ok({
                 instanceId: 'ea-7',
@@ -147,7 +152,13 @@ describe('EaDetailPageComponent — the page cards for ea.read vs access.operato
       Status: 'Armed',
     });
 
-    for (const id of ['trading-control', 'fill-mode', 'spread-pad', 'breakeven', 'daily-profit-target']) {
+    for (const id of [
+      'trading-control',
+      'fill-mode',
+      'spread-pad',
+      'breakeven',
+      'daily-profit-target',
+    ]) {
       expect(readOnlyNote(host, id)?.textContent, id).toContain('needs');
     }
     const cards = host.querySelector('.ea-cards-grid') as HTMLElement;
@@ -164,7 +175,13 @@ describe('EaDetailPageComponent — the page cards for ea.read vs access.operato
     expect(cards.querySelectorAll('.fm-toggle')).toHaveLength(2);
     expect(cards.querySelector('.dpt-inputs')).not.toBeNull();
     expect(cards.querySelectorAll('.be-section').length).toBe(2);
-    for (const id of ['trading-control', 'fill-mode', 'spread-pad', 'breakeven', 'daily-profit-target']) {
+    for (const id of [
+      'trading-control',
+      'fill-mode',
+      'spread-pad',
+      'breakeven',
+      'daily-profit-target',
+    ]) {
       expect(readOnlyNote(host, id), id).toBeNull();
     }
     expect(host.querySelectorAll('[data-testid^="ea-ro-facts"]')).toHaveLength(0);

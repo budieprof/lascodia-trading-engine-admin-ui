@@ -35,7 +35,10 @@ describe('EAPendingOrdersPanelComponent — the chart for ea.read vs access.oper
     const { fixture, render } = await renderEa(EAPendingOrdersPanelComponent, {
       permissions,
       providers: [
-        { provide: OrdersService, useValue: { list: () => of(null), getTiming: () => of(null), cancel } },
+        {
+          provide: OrdersService,
+          useValue: { list: () => of(null), getTiming: () => of(null), cancel },
+        },
         { provide: MarketDataService, useValue: { getAccountLivePrice: () => of(null) } },
       ],
       before: () =>

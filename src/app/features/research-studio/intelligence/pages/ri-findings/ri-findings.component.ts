@@ -45,7 +45,12 @@ import { orderHits } from '../../model/ri-memory';
 import { riOptions, riState } from '../../model/ri-states';
 import { readInt, readStr, writeQuery } from '../../model/ri-url';
 import { matchState, numbersText, priorityText } from '../../model/ri-view-memory';
-import { countOf, type FindingTotals, type QuestionTotals, type RiPage } from '../../types/ri-totals.types';
+import {
+  countOf,
+  type FindingTotals,
+  type QuestionTotals,
+  type RiPage,
+} from '../../types/ri-totals.types';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiAgentsApiService, RiMemoryApiService } from '../../services/ri-api.service';
 import {
@@ -262,9 +267,9 @@ type Drawer = 'ask' | 'record' | null;
       </ng-container>
       <div rkLede>
         <p class="lede">
-          Evidence states are assigned by rules from verified numbers and the pre-registered decision
-          rule, never by the LLM. The loop frames its own questions — asking or recording one is
-          optional and nothing waits for it.
+          Evidence states are assigned by rules from verified numbers and the pre-registered
+          decision rule, never by the LLM. The loop frames its own questions — asking or recording
+          one is optional and nothing waits for it.
         </p>
         @if (!canReview()) {
           <p class="need" data-testid="ri-findings-need">
@@ -551,7 +556,9 @@ type Drawer = 'ask' | 'record' | null;
                           }
                         </th>
                         <td class="stmt">{{ f.statement }}</td>
-                        <td><rk-chip [state]="riState('evidence', f.evidenceState)" size="sm" /></td>
+                        <td>
+                          <rk-chip [state]="riState('evidence', f.evidenceState)" size="sm" />
+                        </td>
                         <td class="num">{{ numbers(f) }}</td>
                         <td>
                           <rk-chip [state]="riState('dependency', f.dependencyStatus)" size="sm" />
@@ -617,7 +624,9 @@ type Drawer = 'ask' | 'record' | null;
               <select
                 class="input"
                 [ngModel]="questionStatus()"
-                (ngModelChange)="questionStatus.set($event); questionsPage.set(1); onQuestionsFilter()"
+                (ngModelChange)="
+                  questionStatus.set($event); questionsPage.set(1); onQuestionsFilter()
+                "
                 name="qs"
                 data-testid="ri-findings-qstatus"
               >
@@ -650,9 +659,12 @@ type Drawer = 'ask' | 'record' | null;
               />
             </label>
             @if (questionProgrammeProblem()) {
-              <span class="small tone-bad" role="alert" data-testid="ri-findings-qprogramme-problem">{{
-                questionProgrammeProblem()
-              }}</span>
+              <span
+                class="small tone-bad"
+                role="alert"
+                data-testid="ri-findings-qprogramme-problem"
+                >{{ questionProgrammeProblem() }}</span
+              >
             }
           </form>
           @if (questionsState().status === 'loading') {
@@ -754,8 +766,8 @@ type Drawer = 'ask' | 'record' | null;
         <div rkDetail>
           @if (drawer() === 'ask') {
             <p class="dintro">
-              Research never waits for this: the loop frames its own questions. A question asked here
-              becomes a trigger the Director ranks like any other.
+              Research never waits for this: the loop frames its own questions. A question asked
+              here becomes a trigger the Director ranks like any other.
             </p>
             @if (canReview()) {
               <div class="col">
@@ -813,8 +825,8 @@ type Drawer = 'ask' | 'record' | null;
             }
           } @else if (drawer() === 'record') {
             <p class="dintro">
-              A question with the decision it serves and, optionally, a decision rule declared before
-              any result. The loop frames its own questions; this is never required.
+              A question with the decision it serves and, optionally, a decision rule declared
+              before any result. The loop frames its own questions; this is never required.
             </p>
             <app-ri-question-form (created)="loadQuestions(true)" />
           }
@@ -898,7 +910,9 @@ export class RiFindingsPageComponent implements OnInit {
   /** Gaps round 2: `questions/list?programmeId=` (the engine filters; `?qprogramme=` in the URL). */
   readonly questionProgramme = signal('');
   readonly questionProgrammeId = computed(() => {
-    const t = String(this.questionProgramme() ?? '').trim().replace(/^#/, '');
+    const t = String(this.questionProgramme() ?? '')
+      .trim()
+      .replace(/^#/, '');
     return /^[1-9]\d*$/.test(t) ? Number(t) : null;
   });
   readonly questionProgrammeProblem = computed(() =>
@@ -907,7 +921,8 @@ export class RiFindingsPageComponent implements OnInit {
       : null,
   );
   readonly questionsPage = signal(1);
-  readonly questionsState = signal<PanelState<RiPage<ResearchQuestionSummary, QuestionTotals>>>(IDLE);
+  readonly questionsState =
+    signal<PanelState<RiPage<ResearchQuestionSummary, QuestionTotals>>>(IDLE);
   readonly questionsLoading = signal(false);
   readonly questionRows = computed(() =>
     visibleToViewer(
@@ -936,9 +951,7 @@ export class RiFindingsPageComponent implements OnInit {
 
   readonly anyLoading = computed(
     () =>
-      this.findingsLoading() ||
-      this.questionsLoading() ||
-      this.searchState().status === 'loading',
+      this.findingsLoading() || this.questionsLoading() || this.searchState().status === 'loading',
   );
 
   /** Figures from the pager totals and the rows on screen — each caption says which. */
@@ -958,7 +971,9 @@ export class RiFindingsPageComponent implements OnInit {
       {
         label: 'Flagged',
         value: ft ? ft.flagged : null,
-        caption: ft ? 'matching the filters, all pages — why is on each row' : 'not counted by the engine',
+        caption: ft
+          ? 'matching the filters, all pages — why is on each row'
+          : 'not counted by the engine',
         tone: ft?.flagged ? 'warn' : undefined,
       },
       {

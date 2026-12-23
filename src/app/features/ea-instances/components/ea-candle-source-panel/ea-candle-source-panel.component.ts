@@ -100,30 +100,30 @@ interface PendingChange {
                 labelFor(data()!.globalInstanceId)
               }}</span>
             } @else {
-            <select
-              #globalSel
-              class="csp-select"
-              [disabled]="saving() || !canManage()"
-              (change)="askGlobal(globalSel)"
-              aria-label="Global candle source"
-            >
-              <option value="" [selected]="!data()!.globalInstanceId">
-                — Unmanaged (every instance streams — causes duplicates)
-              </option>
-              @if (data()!.globalInstanceId && !inFleet(data()!.globalInstanceId)) {
-                <option [value]="data()!.globalInstanceId" selected>
-                  {{ data()!.globalInstanceId }} · not in the fleet list
+              <select
+                #globalSel
+                class="csp-select"
+                [disabled]="saving() || !canManage()"
+                (change)="askGlobal(globalSel)"
+                aria-label="Global candle source"
+              >
+                <option value="" [selected]="!data()!.globalInstanceId">
+                  — Unmanaged (every instance streams — causes duplicates)
                 </option>
-              }
-              @for (inst of fleet(); track inst.instanceId) {
-                <option
-                  [value]="inst.instanceId"
-                  [selected]="inst.instanceId === data()!.globalInstanceId"
-                >
-                  {{ instanceLabel(inst) }}
-                </option>
-              }
-            </select>
+                @if (data()!.globalInstanceId && !inFleet(data()!.globalInstanceId)) {
+                  <option [value]="data()!.globalInstanceId" selected>
+                    {{ data()!.globalInstanceId }} · not in the fleet list
+                  </option>
+                }
+                @for (inst of fleet(); track inst.instanceId) {
+                  <option
+                    [value]="inst.instanceId"
+                    [selected]="inst.instanceId === data()!.globalInstanceId"
+                  >
+                    {{ instanceLabel(inst) }}
+                  </option>
+                }
+              </select>
             }
           </div>
           <span class="csp-desc muted small">
@@ -169,39 +169,39 @@ interface PendingChange {
                       labelFor(ov.instanceId)
                     }}</span>
                   } @else {
-                  <select
-                    #ovSel
-                    class="csp-select csp-select-sm"
-                    [disabled]="saving() || !canManage()"
-                    (change)="askOverride(ov.symbol, ov.instanceId, ovSel)"
-                    [attr.aria-label]="'Candle source for ' + ov.symbol"
-                  >
-                    @if (!inFleet(ov.instanceId)) {
-                      <option [value]="ov.instanceId" selected>
-                        {{ ov.instanceId }} · not in the fleet list
-                      </option>
-                    }
-                    @for (inst of fleet(); track inst.instanceId) {
-                      <option
-                        [value]="inst.instanceId"
-                        [selected]="inst.instanceId === ov.instanceId"
-                      >
-                        {{ instanceLabel(inst) }}
-                      </option>
-                    }
-                  </select>
-                  <button
-                    type="button"
-                    class="btn btn-ghost"
-                    [disabled]="saving() || !canManage()"
-                    (click)="askRemoveOverride(ov.symbol)"
-                    [title]="
-                      'Remove the ' + ov.symbol + ' override (falls back to the global default)'
-                    "
-                    [attr.aria-label]="'Remove the ' + ov.symbol + ' override'"
-                  >
-                    ✕
-                  </button>
+                    <select
+                      #ovSel
+                      class="csp-select csp-select-sm"
+                      [disabled]="saving() || !canManage()"
+                      (change)="askOverride(ov.symbol, ov.instanceId, ovSel)"
+                      [attr.aria-label]="'Candle source for ' + ov.symbol"
+                    >
+                      @if (!inFleet(ov.instanceId)) {
+                        <option [value]="ov.instanceId" selected>
+                          {{ ov.instanceId }} · not in the fleet list
+                        </option>
+                      }
+                      @for (inst of fleet(); track inst.instanceId) {
+                        <option
+                          [value]="inst.instanceId"
+                          [selected]="inst.instanceId === ov.instanceId"
+                        >
+                          {{ instanceLabel(inst) }}
+                        </option>
+                      }
+                    </select>
+                    <button
+                      type="button"
+                      class="btn btn-ghost"
+                      [disabled]="saving() || !canManage()"
+                      (click)="askRemoveOverride(ov.symbol)"
+                      [title]="
+                        'Remove the ' + ov.symbol + ' override (falls back to the global default)'
+                      "
+                      [attr.aria-label]="'Remove the ' + ov.symbol + ' override'"
+                    >
+                      ✕
+                    </button>
                   }
                 </div>
               }

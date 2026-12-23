@@ -67,16 +67,16 @@ import { EaReadOnlyNoteComponent, injectEaCanOperate } from '../ea-write-access'
               </button>
             }
             @if (canOperate()) {
-            <button
-              type="button"
-              class="btn"
-              [class.btn-primary]="tone() !== 'bad'"
-              [class.btn-danger]="tone() === 'bad'"
-              (click)="onConfirm()"
-              [disabled]="busy() || confirmDisabled() || (reasonRequired() && !reason.trim())"
-            >
-              {{ busy() ? 'Sending…' : confirmLabel() }}
-            </button>
+              <button
+                type="button"
+                class="btn"
+                [class.btn-primary]="tone() !== 'bad'"
+                [class.btn-danger]="tone() === 'bad'"
+                (click)="onConfirm()"
+                [disabled]="busy() || confirmDisabled() || (reasonRequired() && !reason.trim())"
+              >
+                {{ busy() ? 'Sending…' : confirmLabel() }}
+              </button>
             }
           </footer>
         </div>

@@ -246,7 +246,11 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
         return {
           json: ok({
             ...paged(rows),
-            totals: { total: rows.length, byStatus: rows.length ? { Active: rows.length } : {}, computedAtUtc: '2026-12-16T12:00:00Z' },
+            totals: {
+              total: rows.length,
+              byStatus: rows.length ? { Active: rows.length } : {},
+              computedAtUtc: '2026-12-16T12:00:00Z',
+            },
           }),
         };
       }
@@ -694,11 +698,17 @@ export function defaults(c: Call, admin = true): { status?: number; json: unknow
 }
 
 /** The engine's list search (gaps round 2): case-insensitive text, or `#id` / a bare id. */
-function riSearched<T extends { id: number }>(rows: T[], query: URLSearchParams, text: (r: T) => string): T[] {
+function riSearched<T extends { id: number }>(
+  rows: T[],
+  query: URLSearchParams,
+  text: (r: T) => string,
+): T[] {
   const term = (query.get('search') ?? '').trim();
   if (!term) return rows;
   const id = /^#?\d+$/.test(term) ? Number(term.replace('#', '')) : null;
-  return rows.filter((r) => text(r).toLowerCase().includes(term.toLowerCase()) || (id !== null && r.id === id));
+  return rows.filter(
+    (r) => text(r).toLowerCase().includes(term.toLowerCase()) || (id !== null && r.id === id),
+  );
 }
 
 /** `questions/list?programmeId=&search=` the engine's way (gaps round 2). */
@@ -854,7 +864,10 @@ function judgment(c: Call, admin: boolean): { status?: number; json: unknown } |
             ),
           };
     case '/questions/list': {
-      const rows = riQuestionsFiltered([riQuestionSummary(), ...(admin ? [SEALED_QUESTION] : [])], query);
+      const rows = riQuestionsFiltered(
+        [riQuestionSummary(), ...(admin ? [SEALED_QUESTION] : [])],
+        query,
+      );
       return { json: ok(paged(rows)) };
     }
   }

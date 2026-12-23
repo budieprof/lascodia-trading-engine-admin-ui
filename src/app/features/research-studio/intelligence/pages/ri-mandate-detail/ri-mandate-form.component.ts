@@ -96,7 +96,8 @@ export interface RiPickOption {
       @if (linkable()) {
         <h4>Programme and question</h4>
         <p class="muted small">
-          Optional: what the mandate is for. Set once, when it is issued — narrowing or extending keeps them.
+          Optional: what the mandate is for. Set once, when it is issued — narrowing or extending
+          keeps them.
         </p>
         <div class="grid2" [attr.data-testid]="testId() + '-links'">
           <div class="col">
@@ -475,7 +476,10 @@ function withCurrent(
 ): RiPickOption[] {
   if (current == null || options.some((o) => o.id === current)) return [...options];
   return [
-    { id: current, label: `${noun} #${current} — not in the list read (hidden from you, missing or not shown)` },
+    {
+      id: current,
+      label: `${noun} #${current} — not in the list read (hidden from you, missing or not shown)`,
+    },
     ...options,
   ];
 }

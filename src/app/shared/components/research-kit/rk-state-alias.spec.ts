@@ -4,9 +4,7 @@ import { RK_HIDDEN_OR_MISSING, rkHiddenMessage, rkStatusOf, rkWithHidden } from 
 
 describe('rk-state-alias (kit v4: one copy of the panel ↔ rk-state aliases)', () => {
   it('words a not-found as hidden-or-missing, and only a not-found', () => {
-    expect(rkHiddenMessage('investigation')).toBe(
-      `This investigation is ${RK_HIDDEN_OR_MISSING}.`,
-    );
+    expect(rkHiddenMessage('investigation')).toBe(`This investigation is ${RK_HIDDEN_OR_MISSING}.`);
     expect(rkWithHidden({ status: 'notFound', data: null, message: 'x' }, 'stop').message).toBe(
       'This stop is hidden from you or does not exist.',
     );

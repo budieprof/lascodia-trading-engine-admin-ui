@@ -10,7 +10,9 @@ import { signInAs } from './support/console-session';
  * panels' read-only states are covered by their component specs.
  */
 test.describe('EA instances for an ea.read-only person', () => {
-  test('opens the page and the sidebar entry, with the fleet actions read-only', async ({ page }) => {
+  test('opens the page and the sidebar entry, with the fleet actions read-only', async ({
+    page,
+  }) => {
     await signInAs(page, { permissions: ['access.viewer', 'ea.read'], staff: false });
     await page.goto('/ea-instances');
 

@@ -12,7 +12,9 @@ describe('EaPruneFilesDialogComponent — ea.read vs access.operator', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   const render = async (permissions: readonly string[]) => {
-    const pruneFiles = vi.fn(() => of({ status: false, message: 'refused in the spec', data: null }));
+    const pruneFiles = vi.fn(() =>
+      of({ status: false, message: 'refused in the spec', data: null }),
+    );
     const r = await renderEa(EaPruneFilesDialogComponent, {
       permissions,
       providers: [{ provide: EAAdminService, useValue: { pruneFiles } }, EaOpsService],

@@ -39,7 +39,10 @@ describe('EAPositionsPanelComponent — the chart for ea.read vs access.operator
       permissions,
       providers: [
         provideRouter([]),
-        { provide: PositionsService, useValue: { list: () => of(null), getTiming: () => of(null), close } },
+        {
+          provide: PositionsService,
+          useValue: { list: () => of(null), getTiming: () => of(null), close },
+        },
         { provide: MarketDataService, useValue: { getAccountLivePrice: () => of(null) } },
       ],
       before: () =>

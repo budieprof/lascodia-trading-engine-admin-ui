@@ -3465,9 +3465,7 @@ test.describe('review fixes (engine contracts)', () => {
       /ag-header-cell-sortable/,
     );
     await table.locator('.ag-header-cell[col-id="lastUpdate"] .ag-header-cell-label').click();
-    await expect
-      .poll(() => calls.at(-1)!.searchParams.get('sortBy'))
-      .toBe('lastUpdate');
+    await expect.poll(() => calls.at(-1)!.searchParams.get('sortBy')).toBe('lastUpdate');
     expect(calls.at(-1)!.searchParams.get('sortDirection')).toBe('asc');
     expect(calls.at(-1)!.searchParams.get('sortTimeframe')).toBe('H1');
     await expect(ds.getByTestId('rs-ds-sorted')).toContainText('last candle on H1, oldest first');
@@ -5469,12 +5467,32 @@ test.describe('study-editor follow-ups (2026-12-23)', () => {
   /** Gaps round 2: the engine's comparison of two runs on their common rows (`GET studies/7/runs/compare`). */
   const RUN_COMPARISON = (a: number, b: number, over: Record<string, unknown> = {}) => ({
     studyId: 7,
-    a: { runId: a, revisionNumber: a === 40 ? 1 : 2, kind: 'Development', status: 'Completed', completedAtUtc: null, candidates: 1 },
-    b: { runId: b, revisionNumber: b === 40 ? 1 : 2, kind: 'Development', status: 'Completed', completedAtUtc: null, candidates: 1 },
+    a: {
+      runId: a,
+      revisionNumber: a === 40 ? 1 : 2,
+      kind: 'Development',
+      status: 'Completed',
+      completedAtUtc: null,
+      candidates: 1,
+    },
+    b: {
+      runId: b,
+      revisionNumber: b === 40 ? 1 : 2,
+      kind: 'Development',
+      status: 'Completed',
+      completedAtUtc: null,
+      candidates: 1,
+    },
     metric: 'brier',
     sameData: true,
     data: [
-      { kind: 'candles', key: 'EURUSD H1', hashA: 'a'.repeat(64), hashB: 'a'.repeat(64), same: true },
+      {
+        kind: 'candles',
+        key: 'EURUSD H1',
+        hashA: 'a'.repeat(64),
+        hashB: 'a'.repeat(64),
+        same: true,
+      },
     ],
     onlyInA: [],
     onlyInB: [],
@@ -5571,7 +5589,13 @@ test.describe('study-editor follow-ups (2026-12-23)', () => {
                 sameData: false,
                 candidates: [],
                 data: [
-                  { kind: 'candles', key: 'EURUSD H1', hashA: 'a'.repeat(64), hashB: 'b'.repeat(64), same: false },
+                  {
+                    kind: 'candles',
+                    key: 'EURUSD H1',
+                    hashA: 'a'.repeat(64),
+                    hashB: 'b'.repeat(64),
+                    same: false,
+                  },
                 ],
               }),
             },

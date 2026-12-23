@@ -41,11 +41,16 @@ describe('market links (into the SX-2 pages from other areas)', () => {
       to: '2026-12-08T00:00:00.000Z',
       asOf: '2026-12-22T15:00:00.000Z',
     });
-    expect(recordsQuery({ strategyId: 0, modelId: -1, timeframe: 'W1', symbol: '  ', asOf: null })).toEqual({});
+    expect(
+      recordsQuery({ strategyId: 0, modelId: -1, timeframe: 'W1', symbol: '  ', asOf: null }),
+    ).toEqual({});
   });
 
   it('declines take the strategy and as-of only; comparisons the account and / or strategy', () => {
-    expect(declinesQuery({ strategyId: 42, tradingAccountId: 7, asOf: 'x' })).toEqual({ strategyId: 42, asOf: 'x' });
+    expect(declinesQuery({ strategyId: 42, tradingAccountId: 7, asOf: 'x' })).toEqual({
+      strategyId: 42,
+      asOf: 'x',
+    });
     expect(comparisonsQuery({ strategyId: 42, tradingAccountId: 7, symbol: 'EURUSD' })).toEqual({
       tradingAccountId: 7,
       strategyId: 42,
@@ -53,10 +58,18 @@ describe('market links (into the SX-2 pages from other areas)', () => {
   });
 
   it('a strategy gets records, declines and comparisons links; none without an id', () => {
-    const links = strategyMarketLinks({ strategyId: 42, symbol: 'EURUSD', timeframe: 'H1', asOf: 'A' }, 'p');
+    const links = strategyMarketLinks(
+      { strategyId: 42, symbol: 'EURUSD', timeframe: 'H1', asOf: 'A' },
+      'p',
+    );
     expect(links.map((l) => l.testId)).toEqual(['p-records', 'p-declines', 'p-comparisons']);
     expect(links[0].route).toEqual(['/strategy-intelligence/market', 'records']);
-    expect(links[0].queryParams).toEqual({ strategyId: 42, symbol: 'EURUSD', timeframe: 'H1', asOf: 'A' });
+    expect(links[0].queryParams).toEqual({
+      strategyId: 42,
+      symbol: 'EURUSD',
+      timeframe: 'H1',
+      asOf: 'A',
+    });
     expect(links[1].queryParams).toEqual({ strategyId: 42, asOf: 'A' });
     expect(links[2].route).toEqual(['/strategy-intelligence/market', 'comparisons']);
     expect(links[2].queryParams).toEqual({ strategyId: 42, asOf: 'A' });
@@ -70,7 +83,9 @@ describe('market links (into the SX-2 pages from other areas)', () => {
       ['acct-comparisons', { tradingAccountId: 7 }],
     ]);
     expect(accountMarketLinks({}, 'acct')).toEqual([]);
-    expect(modelMarketLinks({ modelId: 12, symbol: 'GBPUSD', timeframe: 'H4' }, 'ml')[0].queryParams).toEqual({
+    expect(
+      modelMarketLinks({ modelId: 12, symbol: 'GBPUSD', timeframe: 'H4' }, 'ml')[0].queryParams,
+    ).toEqual({
       modelId: 12,
       symbol: 'GBPUSD',
       timeframe: 'H4',
@@ -110,18 +125,35 @@ describe('market links (into the SX-2 pages from other areas)', () => {
         asOf: '2026-12-21T06:00:00Z',
       });
       expect(dec.queryParams).toEqual({ strategyId: 42, asOf: '2026-12-21T06:00:00Z' });
-      expect(cmp.queryParams).toEqual({ tradingAccountId: 7, strategyId: 42, asOf: '2026-12-21T06:00:00Z' });
+      expect(cmp.queryParams).toEqual({
+        tradingAccountId: 7,
+        strategyId: 42,
+        asOf: '2026-12-21T06:00:00Z',
+      });
       expect(cmp.note).toBeNull();
     });
 
     it('a single signal without a single key: that signal’s labels (approximate, says why)', () => {
       const [rec] = divergenceMarketLinks(
-        { ...base, tradeSignalId: 3101, tradeSignalIds: [3101], classificationKey: null, classificationKeys: [], tradingAccountId: 7, tradingAccountIds: [7] },
+        {
+          ...base,
+          tradeSignalId: 3101,
+          tradeSignalIds: [3101],
+          classificationKey: null,
+          classificationKeys: [],
+          tradingAccountId: 7,
+          tradingAccountIds: [7],
+        },
         'dv',
       );
       expect(rec.exact).toBe(false);
       expect(rec.label).toBe('Regime labels of trade signal #3101');
-      expect(rec.queryParams).toEqual({ strategyId: 42, tradingAccountId: 7, tradeSignalId: 3101, asOf: '2026-12-21T06:00:00Z' });
+      expect(rec.queryParams).toEqual({
+        strategyId: 42,
+        tradingAccountId: 7,
+        tradeSignalId: 3101,
+        asOf: '2026-12-21T06:00:00Z',
+      });
       expect(rec.note).toBe(
         'Approximate — the labels of trade signal #3101: no single regime classification (its chains name no classification).',
       );
@@ -163,4 +195,3 @@ describe('market links (into the SX-2 pages from other areas)', () => {
     });
   });
 });
-

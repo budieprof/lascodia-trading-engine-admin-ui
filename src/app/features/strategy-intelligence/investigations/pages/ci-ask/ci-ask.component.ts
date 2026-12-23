@@ -23,7 +23,12 @@ import {
   RkStateComponent,
   type RkFact,
 } from '@shared/components/research-kit';
-import { IDLE, LOADING, writeFailure, type PanelState } from '@features/research-studio/model/panel-state';
+import {
+  IDLE,
+  LOADING,
+  writeFailure,
+  type PanelState,
+} from '@features/research-studio/model/panel-state';
 
 import {
   ASK_CONFIRM_WORD,
@@ -159,26 +164,28 @@ const CONTEXT_DEBOUNCE_MS = 350;
             data-testid="ci-a-form"
           >
             <div class="ci-field--wide">
-            <app-smx-id-picker
-              class="ci-field"
-              kind="strategy"
-              label="Strategy"
-              name="sid"
-              inputClass="input"
-              describedBy="ci-a-context"
-              [(ngModel)]="draft.strategyId"
-              (ngModelChange)="strategyChanged()"
-              testId="ci-a-strategy"
-            />
+              <app-smx-id-picker
+                class="ci-field"
+                kind="strategy"
+                label="Strategy"
+                name="sid"
+                inputClass="input"
+                describedBy="ci-a-context"
+                [(ngModel)]="draft.strategyId"
+                (ngModelChange)="strategyChanged()"
+                testId="ci-a-strategy"
+              />
               <span class="context" id="ci-a-context" data-testid="ci-a-context" aria-live="polite">
                 @if (!strategyId()) {
                   Give the strategy to investigate.
                 } @else if (context().status === 'loading') {
                   Reading what is known about strategy #{{ strategyId() }}…
                 } @else if (context().status === 'ready' || context().status === 'empty') {
-                  <a [routerLink]="['/strategies', strategyId()]" data-testid="ci-a-context-strategy">{{
-                    strategyCap()
-                  }}</a>
+                  <a
+                    [routerLink]="['/strategies', strategyId()]"
+                    data-testid="ci-a-context-strategy"
+                    >{{ strategyCap() }}</a
+                  >
                   ·
                   @if (contextTotal() > 0) {
                     <a
@@ -205,17 +212,17 @@ const CONTEXT_DEBOUNCE_MS = 350;
               </span>
             </div>
             <div class="ci-field--wide">
-            <label class="ci-field">
-              Question ({{ minQ }}–{{ maxQ }} characters)
-              <textarea
-                name="q"
-                rows="4"
-                [attr.maxlength]="maxQ"
-                [(ngModel)]="draft.question"
-                aria-describedby="ci-a-counter"
-                data-testid="ci-a-question"
-              ></textarea>
-            </label>
+              <label class="ci-field">
+                Question ({{ minQ }}–{{ maxQ }} characters)
+                <textarea
+                  name="q"
+                  rows="4"
+                  [attr.maxlength]="maxQ"
+                  [(ngModel)]="draft.question"
+                  aria-describedby="ci-a-counter"
+                  data-testid="ci-a-question"
+                ></textarea>
+              </label>
               <span class="ci-counter" id="ci-a-counter" data-testid="ci-a-counter"
                 >{{ draft.question.trim().length }} of {{ maxQ }}</span
               >
@@ -256,7 +263,12 @@ const CONTEXT_DEBOUNCE_MS = 350;
           <rk-section title="The engine's answer" testId="ci-a-outcome">
             @if (o.kind === 'off') {
               <div data-testid="ci-a-notice">
-                <rk-state status="disabled" [message]="o.text" [compact]="true" (retry)="reopen()" />
+                <rk-state
+                  status="disabled"
+                  [message]="o.text"
+                  [compact]="true"
+                  (retry)="reopen()"
+                />
               </div>
             } @else {
               <div
@@ -301,7 +313,9 @@ const CONTEXT_DEBOUNCE_MS = 350;
               </li>
               <li>
                 <span class="k">SX-6 investigations</span>
-                <a [routerLink]="area" [queryParams]="{ strategyId: sid }">Investigations of #{{ sid }}</a>
+                <a [routerLink]="area" [queryParams]="{ strategyId: sid }"
+                  >Investigations of #{{ sid }}</a
+                >
               </li>
               <li>
                 <span class="k">Stitched timeline</span>
@@ -384,8 +398,17 @@ export class CiAskPageComponent implements OnInit {
           ? { tone: 'ok', label: 'Complete' }
           : { tone: 'warn', label: 'Incomplete — no action' },
       },
-      { label: 'Next budget', value: x.nextBudgetKey, mono: true, empty: 'nothing deserves the budget now' },
-      { label: 'Critic', value: x.recommendationVerdict, state: criticState(x.recommendationVerdict) },
+      {
+        label: 'Next budget',
+        value: x.nextBudgetKey,
+        mono: true,
+        empty: 'nothing deserves the budget now',
+      },
+      {
+        label: 'Critic',
+        value: x.recommendationVerdict,
+        state: criticState(x.recommendationVerdict),
+      },
       { label: 'Summary', value: x.summary, wide: true },
     ];
   }

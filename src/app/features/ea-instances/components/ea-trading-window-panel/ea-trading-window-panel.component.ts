@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { catchError, of } from 'rxjs';
@@ -364,7 +371,9 @@ export class EATradingWindowPanelComponent implements OnInit {
         if (!res) return; // transport error — already surfaced
         if (res.responseCode === '-202-approval') {
           // Parked for a second operator (the approval interceptor says so); not saved yet.
-          this.error.set('Sent for approval — the policy changes once a second person approves it.');
+          this.error.set(
+            'Sent for approval — the policy changes once a second person approves it.',
+          );
           return;
         }
         if (res.status === true && res.data) {

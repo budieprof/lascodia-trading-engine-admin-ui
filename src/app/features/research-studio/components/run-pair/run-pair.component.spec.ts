@@ -25,12 +25,32 @@ const compareUrl = (a: number, b: number) => `${RS}/studies/7/runs/compare?a=${a
 function comparison(a: number, b: number, over: Partial<RunComparison> = {}): RunComparison {
   return {
     studyId: 7,
-    a: { runId: a, revisionNumber: 2, kind: 'Development', status: 'Completed', completedAtUtc: null, candidates: 1 },
-    b: { runId: b, revisionNumber: 3, kind: 'Development', status: 'Completed', completedAtUtc: null, candidates: 1 },
+    a: {
+      runId: a,
+      revisionNumber: 2,
+      kind: 'Development',
+      status: 'Completed',
+      completedAtUtc: null,
+      candidates: 1,
+    },
+    b: {
+      runId: b,
+      revisionNumber: 3,
+      kind: 'Development',
+      status: 'Completed',
+      completedAtUtc: null,
+      candidates: 1,
+    },
     metric: 'brier',
     sameData: true,
     data: [
-      { kind: 'candles', key: 'EURUSD H1', hashA: 'a'.repeat(64), hashB: 'a'.repeat(64), same: true },
+      {
+        kind: 'candles',
+        key: 'EURUSD H1',
+        hashA: 'a'.repeat(64),
+        hashB: 'a'.repeat(64),
+        same: true,
+      },
     ],
     onlyInA: [],
     onlyInB: ['candidate/trees'],
@@ -243,7 +263,13 @@ describe('RunPairComponent (two finished runs side by side, follow-up 2026-12-23
         candidates: [],
         onlyInB: [],
         data: [
-          { kind: 'candles', key: 'EURUSD H1', hashA: 'a'.repeat(64), hashB: 'b'.repeat(64), same: false },
+          {
+            kind: 'candles',
+            key: 'EURUSD H1',
+            hashA: 'a'.repeat(64),
+            hashB: 'b'.repeat(64),
+            same: false,
+          },
         ],
       }),
     });

@@ -16,7 +16,10 @@ import { MiRelatedLinksComponent } from './mi-related-links.component';
 })
 class HostComponent {
   readonly links = signal<readonly MarketLink[]>(
-    strategyMarketLinks({ strategyId: 42, symbol: 'EURUSD', timeframe: 'H1', asOf: '2026-12-22T15:00:00.000Z' }, 'host-market'),
+    strategyMarketLinks(
+      { strategyId: 42, symbol: 'EURUSD', timeframe: 'H1', asOf: '2026-12-22T15:00:00.000Z' },
+      'host-market',
+    ),
   );
 }
 
@@ -46,12 +49,12 @@ describe('MiRelatedLinksComponent', () => {
     expect(rec).toContain('symbol=EURUSD');
     expect(rec).toContain('timeframe=H1');
     expect(rec).toContain('asOf=2026-12-22T15:00:00.000Z');
-    expect(el.querySelector('[data-testid="host-market-declines"]')!.getAttribute('href')).toContain(
-      '/strategy-intelligence/market/declines?strategyId=42',
-    );
-    expect(el.querySelector('[data-testid="host-market-comparisons"]')!.getAttribute('href')).toContain(
-      '/strategy-intelligence/market/comparisons?strategyId=42',
-    );
+    expect(
+      el.querySelector('[data-testid="host-market-declines"]')!.getAttribute('href'),
+    ).toContain('/strategy-intelligence/market/declines?strategyId=42');
+    expect(
+      el.querySelector('[data-testid="host-market-comparisons"]')!.getAttribute('href'),
+    ).toContain('/strategy-intelligence/market/comparisons?strategyId=42');
   });
 
   it('renders nothing for a person who cannot open the market area, or without links', () => {

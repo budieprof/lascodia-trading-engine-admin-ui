@@ -1,10 +1,6 @@
 import type { EChartsOption } from 'echarts';
 
-import {
-  rkIntervalSeries,
-  rkStyleChart,
-  type RkChartTable,
-} from '@shared/components/research-kit';
+import { rkIntervalSeries, rkStyleChart, type RkChartTable } from '@shared/components/research-kit';
 
 import { pct, usedBands } from './ri-method';
 import type { CalibrationBand, ForecastKindView } from '../types/ri-method.types';

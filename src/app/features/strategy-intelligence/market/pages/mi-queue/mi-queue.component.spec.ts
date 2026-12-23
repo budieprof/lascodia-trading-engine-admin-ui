@@ -95,10 +95,16 @@ describe('MiQueuePageComponent (SX-2 queue a comparison)', () => {
     await s.render();
     s.http
       .expectOne(`${MI_URL}/regime-comparisons`)
-      .flush(refused('Market Intelligence is switched off for the organisation (Smx:MarketIntelligence:Enabled).', '-503'), {
-        status: 503,
-        statusText: 'Service Unavailable',
-      });
+      .flush(
+        refused(
+          'Market Intelligence is switched off for the organisation (Smx:MarketIntelligence:Enabled).',
+          '-503',
+        ),
+        {
+          status: 503,
+          statusText: 'Service Unavailable',
+        },
+      );
     await s.render();
     const f = s.q('mi-queue-failure')!;
     expect(f.textContent).toContain('Switched off by an operator');
@@ -122,15 +128,33 @@ describe('MiQueuePageComponent (SX-2 queue a comparison)', () => {
     run.dispatchEvent(new Event('focus'));
     await s.render();
     // Gaps round 2: the paged, engine-searched list (not the newest-50 GET portfolio-backtest?limit=50).
-    s.http.expectOne((r) => r.url === `${API}/portfolio-backtest/list?currentPage=1&itemCountPerPage=50`).flush(
-      ok({
-        data: [
-          { id: 12, name: 'Majors basket', status: 'Completed', fromDate: '2026-01-01T00:00:00Z', toDate: '2026-11-30T00:00:00Z', memberCount: 4 },
-          { id: 13, name: 'Gold pair', status: 'Failed', fromDate: '2026-01-01T00:00:00Z', toDate: '2026-11-30T00:00:00Z', memberCount: 2 },
-        ],
-        pager: { currentPage: 1, itemCountPerPage: 50, totalItemCount: 2 },
-      }),
-    );
+    s.http
+      .expectOne(
+        (r) => r.url === `${API}/portfolio-backtest/list?currentPage=1&itemCountPerPage=50`,
+      )
+      .flush(
+        ok({
+          data: [
+            {
+              id: 12,
+              name: 'Majors basket',
+              status: 'Completed',
+              fromDate: '2026-01-01T00:00:00Z',
+              toDate: '2026-11-30T00:00:00Z',
+              memberCount: 4,
+            },
+            {
+              id: 13,
+              name: 'Gold pair',
+              status: 'Failed',
+              fromDate: '2026-01-01T00:00:00Z',
+              toDate: '2026-11-30T00:00:00Z',
+              memberCount: 2,
+            },
+          ],
+          pager: { currentPage: 1, itemCountPerPage: 50, totalItemCount: 2 },
+        }),
+      );
     await s.render();
     expect(s.q('mi-queue-run-option-12')!.textContent).toContain('Majors basket');
     expect(s.q('mi-queue-run-option-12')!.textContent).toContain('4 members');
@@ -145,12 +169,30 @@ describe('MiQueuePageComponent (SX-2 queue a comparison)', () => {
     expect(list.request.body).toMatchObject({ filter: {}, sortBy: 'Id', sortDirection: 'desc' });
     list.flush(
       ok({
-        data: [{ id: 42, name: 'EURUSD breakout', symbol: 'EURUSD', timeframe: 'H1', status: 'Active', lifecycleStage: 'Live' }],
-        pager: { totalItemCount: 1, currentPage: 1, itemCountPerPage: 20, pageNo: 1, pageSize: 20, filter: null },
+        data: [
+          {
+            id: 42,
+            name: 'EURUSD breakout',
+            symbol: 'EURUSD',
+            timeframe: 'H1',
+            status: 'Active',
+            lifecycleStage: 'Live',
+          },
+        ],
+        pager: {
+          totalItemCount: 1,
+          currentPage: 1,
+          itemCountPerPage: 20,
+          pageNo: 1,
+          pageSize: 20,
+          filter: null,
+        },
       }),
     );
     await s.render();
-    s.q('mi-queue-strategy-option-42')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    s.q('mi-queue-strategy-option-42')!.dispatchEvent(
+      new MouseEvent('mousedown', { bubbles: true }),
+    );
     await s.render();
     expect(s.q('mi-queue-strategy-note')!.textContent).toContain('EURUSD breakout · #42');
 
@@ -170,14 +212,20 @@ describe('MiQueuePageComponent (SX-2 queue a comparison)', () => {
   });
 
   it('a forbidden list read (HTTP 403) names the permission; the typed id still works', async () => {
-    s = await setupMi(MiQueuePageComponent, { status: miStatus(), permissions: [...perms, 'accounts.read'] });
+    s = await setupMi(MiQueuePageComponent, {
+      status: miStatus(),
+      permissions: [...perms, 'accounts.read'],
+    });
     await s.render();
     const acct = s.q('mi-queue-account') as HTMLInputElement;
     acct.dispatchEvent(new Event('focus'));
     await s.render();
     s.http
       .expectOne((r) => r.url === `${API}/trading-account/list`)
-      .flush({ status: false, responseCode: '-403', message: 'Forbidden', data: null }, { status: 403, statusText: 'Forbidden' });
+      .flush(
+        { status: false, responseCode: '-403', message: 'Forbidden', data: null },
+        { status: 403, statusText: 'Forbidden' },
+      );
     await s.render();
     expect(s.q('mi-queue-account-note')!.textContent).toContain('accounts.read');
     await fill(s);

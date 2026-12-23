@@ -17,10 +17,36 @@ const band = (over: Partial<CalibrationBand>): CalibrationBand => ({
 
 const view = {
   calibration: [
-    band({ band: 3, from: 0.3, to: 0.4, n: 10, meanProbability: 0.35, observed: 0.4, wilsonLower: 0.17, wilsonUpper: 0.69 }),
+    band({
+      band: 3,
+      from: 0.3,
+      to: 0.4,
+      n: 10,
+      meanProbability: 0.35,
+      observed: 0.4,
+      wilsonLower: 0.17,
+      wilsonUpper: 0.69,
+    }),
     band({ band: 0 }),
-    band({ band: 5, from: 0.5, to: 0.6, n: 0, meanProbability: null, observed: null, wilsonLower: null, wilsonUpper: null }),
-    band({ band: 7, from: 0.7, to: 0.8, n: 2, observed: null, wilsonLower: null, wilsonUpper: null }),
+    band({
+      band: 5,
+      from: 0.5,
+      to: 0.6,
+      n: 0,
+      meanProbability: null,
+      observed: null,
+      wilsonLower: null,
+      wilsonUpper: null,
+    }),
+    band({
+      band: 7,
+      from: 0.7,
+      to: 0.8,
+      n: 2,
+      observed: null,
+      wilsonLower: null,
+      wilsonUpper: null,
+    }),
   ],
 };
 
@@ -45,7 +71,13 @@ describe('RI reliability chart', () => {
 
   it('the table lists the same numbers as the band table; nothing to draw is empty', () => {
     const t = reliabilityTable(view)!;
-    expect(t.columns).toEqual(['Band (%)', 'Forecasts', 'Mean forecast', 'Observed', '95 % interval']);
+    expect(t.columns).toEqual([
+      'Band (%)',
+      'Forecasts',
+      'Mean forecast',
+      'Observed',
+      '95 % interval',
+    ]);
     expect(t.rows).toHaveLength(3);
     expect(t.rows[1]).toEqual(['30 %–40 %', 10, '35.0 %', '40.0 %', '17.0 % … 69.0 %']);
     expect(t.rows[2][3]).toBe('—');
@@ -57,6 +89,8 @@ describe('RI reliability chart', () => {
     expect(bandLabel({ from: 0.9, to: 1 })).toBe('90–100 %');
     expect(reliabilityAlt(view, 'Decision change')).toContain('3 calibration bands');
     expect(reliabilityAlt(view, 'Decision change')).toContain('0–10 %');
-    expect(reliabilityAlt({ calibration: [] }, 'Durability')).toBe('Durability: no scored forecast yet.');
+    expect(reliabilityAlt({ calibration: [] }, 'Durability')).toBe(
+      'Durability: no scored forecast yet.',
+    );
   });
 });

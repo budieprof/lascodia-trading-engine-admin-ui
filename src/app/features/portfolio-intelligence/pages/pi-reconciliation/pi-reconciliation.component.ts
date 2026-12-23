@@ -200,8 +200,19 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                 [key]="d.stored ? 'stored' : 'computed now'"
                 [label]="d.stored ? 'report #' + d.id : 'not stored'"
               />
-              <rk-chip kind="fact" key="objective" [label]="'v' + r.objectiveVersion" [route]="'../objective'" />
-              <rk-chip kind="fact" key="input digest" [label]="sha(r.inputDigest)" [mono]="true" [hint]="r.inputDigest" />
+              <rk-chip
+                kind="fact"
+                key="objective"
+                [label]="'v' + r.objectiveVersion"
+                [route]="'../objective'"
+              />
+              <rk-chip
+                kind="fact"
+                key="input digest"
+                [label]="sha(r.inputDigest)"
+                [mono]="true"
+                [hint]="r.inputDigest"
+              />
             </div>
             <p class="origin" data-testid="pi-rec-origin">
               {{
@@ -216,7 +227,11 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
               [kpis]="kpis()"
               label="Reconciliation"
               [asOf]="r.computedAtUtc"
-              [source]="(d.stored ? 'stored report #' + d.id : 'computed now') + ' · amounts in ' + r.currency"
+              [source]="
+                (d.stored ? 'stored report #' + d.id : 'computed now') +
+                ' · amounts in ' +
+                r.currency
+              "
             />
 
             <rk-section
@@ -245,7 +260,10 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Months table">
                 <table class="rk-table" data-testid="pi-rec-months-table">
                   <caption class="sr-only">
-                    Calendar months (UTC) · amounts in {{ r.currency }}
+                    Calendar months (UTC) · amounts in
+                    {{
+                      r.currency
+                    }}
                   </caption>
                   <thead>
                     <tr>
@@ -268,7 +286,9 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                         <td class="num">{{ money(m.openingBalance) }}</td>
                         <td class="num">{{ money(m.closingBalance) }}</td>
                         <td class="num">
-                          {{ m.actualChange === null ? 'unavailable' : signedMoney(m.actualChange) }}
+                          {{
+                            m.actualChange === null ? 'unavailable' : signedMoney(m.actualChange)
+                          }}
                         </td>
                         <td class="num">{{ signedMoney(m.tradingNetResult) }}</td>
                         <td class="num">{{ signedMoney(m.cashFlows) }}</td>
@@ -302,9 +322,19 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                 [flush]="r.differences.length > 0"
               >
                 @if (r.differences.length) {
-                  <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Unexplained differences table">
+                  <div
+                    class="rk-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Unexplained differences table"
+                  >
                     <table class="rk-table" data-testid="pi-rec-differences">
-                      <caption class="sr-only">Unexplained differences · UTC · {{ r.currency }}</caption>
+                      <caption class="sr-only">
+                        Unexplained differences · UTC ·
+                        {{
+                          r.currency
+                        }}
+                      </caption>
                       <thead>
                         <tr>
                           <th scope="col">Kind</th>
@@ -317,11 +347,17 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                         @for (x of r.differences; track $index) {
                           <tr>
                             <td>
-                              <strong>{{ x.kind === 'missingBalance' ? 'Missing balance' : 'Unexplained' }}</strong>
+                              <strong>{{
+                                x.kind === 'missingBalance' ? 'Missing balance' : 'Unexplained'
+                              }}</strong>
                             </td>
                             <td>{{ utc(x.fromUtc) }} → {{ utc(x.toUtc) }}</td>
                             <td class="num">
-                              {{ x.amount !== null ? signedMoney(x.amount, r.currency) : 'not measured' }}
+                              {{
+                                x.amount !== null
+                                  ? signedMoney(x.amount, r.currency)
+                                  : 'not measured'
+                              }}
                             </td>
                             <td>{{ x.detail }}</td>
                           </tr>
@@ -343,9 +379,16 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                 [flush]="r.missingOpportunityPeriods.length > 0"
               >
                 @if (r.missingOpportunityPeriods.length) {
-                  <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Missing opportunity data table">
+                  <div
+                    class="rk-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Missing opportunity data table"
+                  >
                     <table class="rk-table" data-testid="pi-rec-missing-list">
-                      <caption class="sr-only">Periods without opportunity data · UTC</caption>
+                      <caption class="sr-only">
+                        Periods without opportunity data · UTC
+                      </caption>
                       <thead>
                         <tr>
                           <th scope="col">Kind</th>
@@ -356,7 +399,9 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                       <tbody>
                         @for (g of r.missingOpportunityPeriods; track $index) {
                           <tr>
-                            <td><strong>{{ availability(g.kind) }}</strong></td>
+                            <td>
+                              <strong>{{ availability(g.kind) }}</strong>
+                            </td>
                             <td>{{ utc(g.fromUtc) }} → {{ utc(g.toUtc) }}</td>
                             <td>{{ g.reason }}</td>
                           </tr>
@@ -388,9 +433,19 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                 </ul>
               }
               @if (r.trades.length) {
-                <div class="rk-table-wrap trades-wrap" tabindex="0" role="region" aria-label="Closed trades table">
+                <div
+                  class="rk-table-wrap trades-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Closed trades table"
+                >
                   <table class="rk-table" data-testid="pi-rec-trades-table">
-                    <caption class="sr-only">Closed trades · closed times in UTC · net in {{ r.currency }}</caption>
+                    <caption class="sr-only">
+                      Closed trades · closed times in UTC · net in
+                      {{
+                        r.currency
+                      }}
+                    </caption>
                     <thead>
                       <tr>
                         <th scope="col">Position</th>
@@ -407,7 +462,9 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                       @for (t of r.trades; track t.positionId) {
                         <tr>
                           <td>
-                            <a [routerLink]="positionRoute(t.positionId)" [attr.data-testid]="'pi-rec-position-' + t.positionId"
+                            <a
+                              [routerLink]="positionRoute(t.positionId)"
+                              [attr.data-testid]="'pi-rec-position-' + t.positionId"
                               >#{{ t.positionId }}</a
                             >
                           </td>
@@ -429,7 +486,9 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                           <td>{{ t.symbol }}</td>
                           <td>
                             @if (t.strategyId) {
-                              <a [routerLink]="['/strategies', t.strategyId]">#{{ t.strategyId }}</a>
+                              <a [routerLink]="['/strategies', t.strategyId]"
+                                >#{{ t.strategyId }}</a
+                              >
                             } @else {
                               —
                             }
@@ -490,9 +549,13 @@ export class PiReconciliationPageComponent implements OnInit {
   readonly monthsChart = computed(() => {
     const r = this.report();
     if (!r || !r.months.length) return {};
-    return rkStyleChart(reconciliationMonthsChart(r.months, r.currency), this.theme.theme() === 'dark', {
-      legend: 'bottom',
-    });
+    return rkStyleChart(
+      reconciliationMonthsChart(r.months, r.currency),
+      this.theme.theme() === 'dark',
+      {
+        legend: 'bottom',
+      },
+    );
   });
 
   readonly monthsTable = computed<RkChartTable | null>(() => {

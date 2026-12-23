@@ -531,7 +531,9 @@ export function eiPersistence(p: Partial<DivergencePersistence> = {}): Divergenc
 }
 
 /** `totals` of `divergences/list` over every row the filters select (never the page). */
-export function eiDivergenceTotals(p: Partial<ExecutionDivergenceTotals> = {}): ExecutionDivergenceTotals {
+export function eiDivergenceTotals(
+  p: Partial<ExecutionDivergenceTotals> = {},
+): ExecutionDivergenceTotals {
   return {
     total: 7,
     byClassification: {
@@ -552,17 +554,34 @@ export function eiRouteTotals(p: Partial<ExecutionRouteTotals> = {}): ExecutionR
   return {
     total: 3,
     byState: { Pending: 0, Routed: 2, Stopped: 1 },
-    byClassification: { WithinAssumption: 0, InsufficientEvidence: 0, EconomicChange: 2, FeedDefect: 1, ExecutionDefect: 0 },
+    byClassification: {
+      WithinAssumption: 0,
+      InsufficientEvidence: 0,
+      EconomicChange: 2,
+      FeedDefect: 1,
+      ExecutionDefect: 0,
+    },
     ...p,
   };
 }
 
 /** `GET routes/{id}`: the route with the divergences it carried. */
 export function eiRouteDetail(p: Partial<ExecutionRouteDetail> = {}): ExecutionRouteDetail {
-  return { route: eiRoute(), firstDivergence: eiDivergence({ id: 58 }), lastDivergence: eiDivergence(), ...p };
+  return {
+    route: eiRoute(),
+    firstDivergence: eiDivergence({ id: 58 }),
+    lastDivergence: eiDivergence(),
+    ...p,
+  };
 }
 
 /** A paged answer with `totals` (`SmxPagedData`). */
-export function eiPagedWithTotals<T, TT>(data: T[], totals: TT, total = data.length, currentPage = 1, itemCountPerPage = 50) {
+export function eiPagedWithTotals<T, TT>(
+  data: T[],
+  totals: TT,
+  total = data.length,
+  currentPage = 1,
+  itemCountPerPage = 50,
+) {
   return { pager: { currentPage, itemCountPerPage, totalItemCount: total }, data, totals };
 }

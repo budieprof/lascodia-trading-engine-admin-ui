@@ -17,7 +17,10 @@ describe('MLModelDetailPageComponent — SX-2 market links (follow-ups 2026-12-2
         // An invalid id: the page reads nothing, so the spec can set the model itself.
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: 'x' })) } },
         { provide: MLModelsService, useValue: {} },
-        { provide: NotificationService, useValue: { success: () => undefined, error: () => undefined } },
+        {
+          provide: NotificationService,
+          useValue: { success: () => undefined, error: () => undefined },
+        },
       ],
     });
     return TestBed.runInInjectionContext(() => new MLModelDetailPageComponent());

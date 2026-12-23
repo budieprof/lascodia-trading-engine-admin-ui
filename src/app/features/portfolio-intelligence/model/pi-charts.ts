@@ -273,7 +273,9 @@ export function reconciliationMonthsChart(
     tooltip: {
       trigger: 'axis',
       valueFormatter: (v: unknown) =>
-        v === null || v === undefined || v === '-' ? 'unavailable' : `${Number(v).toFixed(2)} ${currency}`,
+        v === null || v === undefined || v === '-'
+          ? 'unavailable'
+          : `${Number(v).toFixed(2)} ${currency}`,
     },
     grid: GRID,
     legend: LEGEND,
@@ -298,7 +300,9 @@ export function reconciliationMonthsChart(
           value: finite(m.difference),
           symbol: 'circle',
           symbolSize: m.withinTolerance ? 6 : 10,
-          itemStyle: m.withinTolerance ? undefined : { borderColor: RK_STATUS.critical, borderWidth: 2 },
+          itemStyle: m.withinTolerance
+            ? undefined
+            : { borderColor: RK_STATUS.critical, borderWidth: 2 },
           name: m.withinTolerance ? 'within tolerance' : 'outside tolerance',
         })),
         markLine: { silent: true, symbol: 'none', label: { show: false }, data: [{ yAxis: 0 }] },

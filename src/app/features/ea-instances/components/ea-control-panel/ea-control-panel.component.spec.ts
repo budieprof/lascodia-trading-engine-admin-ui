@@ -29,7 +29,9 @@ describe('EAControlPanelComponent — ea.read vs access.operator', () => {
 
   it('keeps the safety and maintenance commands for an operator', async () => {
     const { host } = await render(EA_OPERATOR);
-    const titles = Array.from(host.querySelectorAll('.group-title')).map((h) => h.textContent?.trim());
+    const titles = Array.from(host.querySelectorAll('.group-title')).map((h) =>
+      h.textContent?.trim(),
+    );
     expect(titles).toEqual(['Safety', 'Maintenance']);
     expect(host.querySelectorAll('button.action').length).toBeGreaterThan(0);
     expect(readOnlyNote(host, 'control-panel')).toBeNull();

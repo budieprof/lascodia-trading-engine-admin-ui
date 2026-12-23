@@ -521,10 +521,17 @@ export class StudyEditorPageComponent implements OnInit, HasUnsavedChanges {
   /** Brings the linked revision's row into view once, when the History tab shows it. */
   private readonly scrollToLinkedRevision = effect(() => {
     const id = this.linkedRevisionId();
-    if (this.tab() !== 'history' || !linkedRevisionPresent(this.study()?.revisions, id) || this.linkedRevisionScrolled) return;
+    if (
+      this.tab() !== 'history' ||
+      !linkedRevisionPresent(this.study()?.revisions, id) ||
+      this.linkedRevisionScrolled
+    )
+      return;
     this.linkedRevisionScrolled = true;
     setTimeout(() =>
-      this.host.nativeElement.querySelector<HTMLElement>(`[data-revision-id="${id}"]`)?.scrollIntoView({ block: 'center' }),
+      this.host.nativeElement
+        .querySelector<HTMLElement>(`[data-revision-id="${id}"]`)
+        ?.scrollIntoView({ block: 'center' }),
     );
   });
   readonly caps = signal<StudioCapabilities | null>(null);

@@ -277,14 +277,23 @@ export function countText(
  * The trades an admission's envelope rests on and, when unknown, the ENGINE's reason (`evidenceTrades` / `evidenceTradesReason`,
  * UX gaps 2026-12-23). A payload from before the field falls back to the envelope's own count with no reason of the console's.
  */
-export function evidenceTradesOf(a: StrategyAdmission): { value: number | null; reason: string | null } {
+export function evidenceTradesOf(a: StrategyAdmission): {
+  value: number | null;
+  reason: string | null;
+} {
   if (a.evidenceTrades !== undefined || a.evidenceTradesReason !== undefined)
-    return { value: a.evidenceTrades ?? null, reason: a.evidenceTrades == null ? (a.evidenceTradesReason ?? null) : null };
+    return {
+      value: a.evidenceTrades ?? null,
+      reason: a.evidenceTrades == null ? (a.evidenceTradesReason ?? null) : null,
+    };
   return { value: envelopeOf(a)?.evidenceTrades ?? null, reason: null };
 }
 
 /** The lineage's trial count and, when unknown, the engine's reason (`lineageTrialCountReason`). */
-export function lineageTrialsOf(a: StrategyAdmission): { value: number | null; reason: string | null } {
+export function lineageTrialsOf(a: StrategyAdmission): {
+  value: number | null;
+  reason: string | null;
+} {
   const v = a.lineageTrialCount ?? null;
   return { value: v, reason: v === null ? (a.lineageTrialCountReason ?? null) : null };
 }
@@ -339,7 +348,14 @@ export function dossierViewsOf(kind: string | null | undefined): DossierView[] {
 export type OverrideMode = 'inherit' | 'replace' | 'remove';
 
 /** `MarketRegime` names (engine `Domain/Enums/MarketRegime.cs`; `RegimeGateRules` matches them case-insensitively). */
-export const REGIME_NAMES = ['Trending', 'Ranging', 'HighVolatility', 'LowVolatility', 'Crisis', 'Breakout'] as const;
+export const REGIME_NAMES = [
+  'Trending',
+  'Ranging',
+  'HighVolatility',
+  'LowVolatility',
+  'Crisis',
+  'Breakout',
+] as const;
 
 const REGIME_GATE_KEYS = ['allowedRegimes'];
 const SESSION_FILTER_KEYS = [
@@ -352,12 +368,19 @@ const SESSION_FILTER_KEYS = [
 
 /** Strips `//` and `/* *\/` comments and trailing commas (the engine reads both: `GateConfigJson.Options`). */
 function lenientJson(raw: string): unknown {
-  const noComments = raw.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str ?? '');
+  const noComments = raw.replace(
+    /("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+    (m, str) => str ?? '',
+  );
   return JSON.parse(noComments.replace(/,(\s*[}\]])/g, '$1'));
 }
 
 /** Mirrors `GateConfigJson.TryReadObject`: an object, and — when it has keys — at least one the gate reads. */
-function gateObject(raw: string, label: string, known: string[]): { obj: Record<string, unknown> | null; problems: string[] } {
+function gateObject(
+  raw: string,
+  label: string,
+  known: string[],
+): { obj: Record<string, unknown> | null; problems: string[] } {
   let v: unknown;
   try {
     v = lenientJson(raw);
@@ -370,7 +393,12 @@ function gateObject(raw: string, label: string, known: string[]): { obj: Record<
   const names = Object.keys(o);
   const lower = known.map((k) => k.toLowerCase());
   if (names.length && !names.some((n) => lower.includes(n.toLowerCase())))
-    return { obj: null, problems: [`${label} has none of the keys it reads (${known.join(', ')}); found: ${names.join(', ')}.`] };
+    return {
+      obj: null,
+      problems: [
+        `${label} has none of the keys it reads (${known.join(', ')}); found: ${names.join(', ')}.`,
+      ],
+    };
   return { obj: o, problems: [] };
 }
 
@@ -389,7 +417,9 @@ export function regimeGateProblems(raw: string): string[] {
   if (!Array.isArray(list)) return ['allowedRegimes must be a list of regime names.'];
   const names = REGIME_NAMES.map((n) => n.toLowerCase());
   return list
-    .filter((n) => typeof n !== 'string' || !names.includes(n.trim().toLowerCase()) || n.trim() !== n)
+    .filter(
+      (n) => typeof n !== 'string' || !names.includes(n.trim().toLowerCase()) || n.trim() !== n,
+    )
     .map((n) => `allowedRegimes entry '${String(n)}' is not one of ${REGIME_NAMES.join(', ')}.`);
 }
 
@@ -412,7 +442,8 @@ export function sessionFilterProblems(raw: string): string[] {
   const start = field(obj, 'sessionStartUtc');
   const end = field(obj, 'sessionEndUtc');
   const has = (v: unknown) => typeof v === 'string' && v.trim() !== '';
-  if (has(start) !== has(end)) p.push('A session window needs both sessionStartUtc and sessionEndUtc.');
+  if (has(start) !== has(end))
+    p.push('A session window needs both sessionStartUtc and sessionEndUtc.');
   else if (has(start)) {
     const s = timeOfDay(start);
     const e = timeOfDay(end);
@@ -424,7 +455,8 @@ export function sessionFilterProblems(raw: string): string[] {
   for (const k of ['newsEmbargoMinutesBefore', 'newsEmbargoMinutesAfter']) {
     const v = field(obj, k);
     if (v === undefined || v === null) continue;
-    if (typeof v !== 'number' || !Number.isInteger(v)) p.push(`${k} must be a whole number of minutes.`);
+    if (typeof v !== 'number' || !Number.isInteger(v))
+      p.push(`${k} must be a whole number of minutes.`);
     else if (v < 0) p.push(`${k} ${v} is negative.`);
   }
   return p;
@@ -685,9 +717,19 @@ export function discoveryLinks(d: StrategyDiscoveryLink | null | undefined): Dis
     route: [DISCOVERY_AREA, 'outcomes'],
     queryParams: { investigationId: d.investigationId },
   });
-  out.push({ kind: 'RI investigation', label: `#${d.investigationId}`, route: [RI_INVESTIGATION, d.investigationId] });
-  if (d.questionId) out.push({ kind: 'RI question', label: `#${d.questionId}`, route: [RI_QUESTION, d.questionId] });
-  if (d.handoffId) out.push({ kind: 'Research handoff', label: `#${d.handoffId}`, route: [RI_DEPLOYMENT] });
+  out.push({
+    kind: 'RI investigation',
+    label: `#${d.investigationId}`,
+    route: [RI_INVESTIGATION, d.investigationId],
+  });
+  if (d.questionId)
+    out.push({
+      kind: 'RI question',
+      label: `#${d.questionId}`,
+      route: [RI_QUESTION, d.questionId],
+    });
+  if (d.handoffId)
+    out.push({ kind: 'Research handoff', label: `#${d.handoffId}`, route: [RI_DEPLOYMENT] });
   return out;
 }
 
@@ -725,7 +767,11 @@ export function mandatoryState(m: string | null | undefined): RkState {
     case 'Applied':
       return { tone: 'ok', label };
     case 'Pending':
-      return { tone: 'warn', label, hint: 'Nothing is diagnosed until the protection is in effect.' };
+      return {
+        tone: 'warn',
+        label,
+        hint: 'Nothing is diagnosed until the protection is in effect.',
+      };
     default:
       return { tone: 'neutral', label };
   }
@@ -829,7 +875,13 @@ export function claimCounts(v: unknown): ClaimCounts {
   const failed = n('Failed');
   const survived = n('Survived');
   const untested = n('Untested');
-  return { failed, survived, untested, other: c.length - failed - survived - untested, total: c.length };
+  return {
+    failed,
+    survived,
+    untested,
+    other: c.length - failed - survived - untested,
+    total: c.length,
+  };
 }
 
 /** A number for reading: grouped, whole counts without decimals, a true minus. */
@@ -895,7 +947,14 @@ export function checkFigures(numbers: unknown, units?: unknown): Figure[] {
     const v = num(raw);
     out.push({
       label,
-      value: v === null ? 'unknown' : engineUnit !== null ? unitFigure(v, engineUnit) : fallback ? `${figure(v)} ${fallback}` : figure(v),
+      value:
+        v === null
+          ? 'unknown'
+          : engineUnit !== null
+            ? unitFigure(v, engineUnit)
+            : fallback
+              ? `${figure(v)} ${fallback}`
+              : figure(v),
     });
   }
   return out;
@@ -1027,8 +1086,11 @@ export function subjectLink(s: string): { label: string; route: (string | number
 }
 
 /** Derived (not sent): how many months the envelope needs to judge = minTradesToJudge ÷ tradesPerMonth, 1 decimal. */
-export function monthsToJudge(e: Pick<EnvelopeView, 'minTradesToJudge' | 'tradesPerMonth'>): number | null {
-  if (e.minTradesToJudge === null || e.tradesPerMonth === null || e.tradesPerMonth <= 0) return null;
+export function monthsToJudge(
+  e: Pick<EnvelopeView, 'minTradesToJudge' | 'tradesPerMonth'>,
+): number | null {
+  if (e.minTradesToJudge === null || e.tradesPerMonth === null || e.tradesPerMonth <= 0)
+    return null;
   return Math.round((e.minTradesToJudge / e.tradesPerMonth) * 10) / 10;
 }
 

@@ -18,7 +18,13 @@ const API = 'http://test/api/v1/lascodia-trading-engine';
   imports: [FormsModule, SmxIdPickerComponent],
   template: `
     <form>
-      <app-smx-id-picker kind="strategy" label="Strategy" name="sid" [(ngModel)]="value" testId="pk" />
+      <app-smx-id-picker
+        kind="strategy"
+        label="Strategy"
+        name="sid"
+        [(ngModel)]="value"
+        testId="pk"
+      />
     </form>
   `,
 })
@@ -32,8 +38,21 @@ class HostComponent {
   imports: [FormsModule, SmxIdPickerComponent],
   template: `
     <form>
-      <app-smx-id-picker kind="backtest" label="Backtest run" name="bt" [strategyId]="7" [(ngModel)]="bt" testId="bt" />
-      <app-smx-id-picker kind="portfolioBacktest" label="Portfolio backtest" name="pb" [(ngModel)]="pb" testId="pb" />
+      <app-smx-id-picker
+        kind="backtest"
+        label="Backtest run"
+        name="bt"
+        [strategyId]="7"
+        [(ngModel)]="bt"
+        testId="bt"
+      />
+      <app-smx-id-picker
+        kind="portfolioBacktest"
+        label="Portfolio backtest"
+        name="pb"
+        [(ngModel)]="pb"
+        testId="pb"
+      />
     </form>
   `,
 })
@@ -45,7 +64,10 @@ class RunsHostComponent {
 const strategies = (rows: { id: number; name: string }[]) => ({
   status: true,
   responseCode: '00',
-  data: { data: rows.map((r) => ({ ...r, symbol: 'EURUSD', timeframe: 'H1', status: 'Active' })), pager: {} },
+  data: {
+    data: rows.map((r) => ({ ...r, symbol: 'EURUSD', timeframe: 'H1', status: 'Active' })),
+    pager: {},
+  },
 });
 
 describe('app-smx-id-picker — the kit rk-combobox over the SMX list reads, the typed id always working', () => {
@@ -102,7 +124,12 @@ describe('app-smx-id-picker — the kit rk-combobox over the SMX list reads, the
     vi.useFakeTimers();
     box(el).dispatchEvent(new Event('focus'));
     f!.detectChanges();
-    http!.expectOne(`${API}/strategy/list`).flush(strategies([{ id: 42, name: 'EURUSD breakout' }, { id: 41, name: 'Gold carry' }]));
+    http!.expectOne(`${API}/strategy/list`).flush(
+      strategies([
+        { id: 42, name: 'EURUSD breakout' },
+        { id: 41, name: 'Gold carry' },
+      ]),
+    );
     f!.detectChanges();
     expect(box(el).getAttribute('aria-expanded')).toBe('true');
     expect(el.querySelectorAll('[role="option"]').length).toBe(2);
@@ -131,7 +158,9 @@ describe('app-smx-id-picker — the kit rk-combobox over the SMX list reads, the
     const el = await render('strategies.read');
     box(el).dispatchEvent(new Event('focus'));
     f!.detectChanges();
-    http!.expectOne(`${API}/strategy/list`).flush(strategies([{ id: 42, name: 'EURUSD breakout' }]));
+    http!
+      .expectOne(`${API}/strategy/list`)
+      .flush(strategies([{ id: 42, name: 'EURUSD breakout' }]));
     f!.detectChanges();
     const outer = vi.fn();
     el.addEventListener('keydown', outer);
@@ -157,7 +186,9 @@ describe('app-smx-id-picker — the kit rk-combobox over the SMX list reads, the
     const el = await render('strategies.read');
     box(el).dispatchEvent(new Event('focus'));
     f!.detectChanges();
-    http!.expectOne(`${API}/strategy/list`).flush('boom', { status: 500, statusText: 'Server Error' });
+    http!
+      .expectOne(`${API}/strategy/list`)
+      .flush('boom', { status: 500, statusText: 'Server Error' });
     f!.detectChanges();
     const note = el.querySelector('[data-testid="pk-note"]')!;
     expect(note.textContent).toContain('type the id instead');
@@ -187,7 +218,8 @@ describe('app-smx-id-picker — the kit rk-combobox over the SMX list reads, the
     rf.detectChanges();
     return rf.nativeElement as HTMLElement;
   }
-  const boxOf = (el: HTMLElement, id: string) => el.querySelector(`[data-testid="${id}"]`) as HTMLInputElement;
+  const boxOf = (el: HTMLElement, id: string) =>
+    el.querySelector(`[data-testid="${id}"]`) as HTMLInputElement;
   const typeIn = (el: HTMLElement, id: string, v: string) => {
     boxOf(el, id).value = v;
     boxOf(el, id).dispatchEvent(new Event('input'));
@@ -200,7 +232,14 @@ describe('app-smx-id-picker — the kit rk-combobox over the SMX list reads, the
     f!.detectChanges();
     const first = http!.expectOne(`${API}/backtest/list`);
     expect(first.request.body.filter).toEqual({ strategyId: 7 });
-    first.flush({ status: true, responseCode: '00', data: { data: [{ id: 900, strategyId: 7, symbol: 'EURUSD', status: 'Completed' }], pager: {} } });
+    first.flush({
+      status: true,
+      responseCode: '00',
+      data: {
+        data: [{ id: 900, strategyId: 7, symbol: 'EURUSD', status: 'Completed' }],
+        pager: {},
+      },
+    });
     f!.detectChanges();
     typeIn(el, 'bt', 'gbpusd');
     f!.detectChanges();
@@ -208,7 +247,14 @@ describe('app-smx-id-picker — the kit rk-combobox over the SMX list reads, the
     vi.advanceTimersByTime(260);
     const search = http!.expectOne(`${API}/backtest/list`);
     expect(search.request.body.filter).toEqual({ strategyId: 7, search: 'gbpusd' });
-    search.flush({ status: true, responseCode: '00', data: { data: [{ id: 901, strategyId: 7, symbol: 'GBPUSD', status: 'Completed' }], pager: {} } });
+    search.flush({
+      status: true,
+      responseCode: '00',
+      data: {
+        data: [{ id: 901, strategyId: 7, symbol: 'GBPUSD', status: 'Completed' }],
+        pager: {},
+      },
+    });
     f!.detectChanges();
     // The engine filtered: its rows are shown as sent (no second client-side filter on the text).
     expect(el.querySelector('[data-testid="bt-option-901"]')).not.toBeNull();
@@ -220,17 +266,31 @@ describe('app-smx-id-picker — the kit rk-combobox over the SMX list reads, the
     boxOf(el, 'pb').dispatchEvent(new Event('focus'));
     f!.detectChanges();
     http!.expectNone(`${API}/portfolio-backtest?limit=50`);
-    http!
-      .expectOne(`${API}/portfolio-backtest/list?currentPage=1&itemCountPerPage=50`)
-      .flush({ status: true, responseCode: '00', data: { data: [{ id: 31, name: 'FX majors', status: 'Completed', memberCount: 3 }], pager: { totalItemCount: 240 } } });
+    http!.expectOne(`${API}/portfolio-backtest/list?currentPage=1&itemCountPerPage=50`).flush({
+      status: true,
+      responseCode: '00',
+      data: {
+        data: [{ id: 31, name: 'FX majors', status: 'Completed', memberCount: 3 }],
+        pager: { totalItemCount: 240 },
+      },
+    });
     f!.detectChanges();
     expect(el.querySelector('[data-testid="pb-option-31"]')!.textContent).toContain('FX majors');
     typeIn(el, 'pb', 'majors 2025');
     f!.detectChanges();
     vi.advanceTimersByTime(260);
     http!
-      .expectOne(`${API}/portfolio-backtest/list?search=majors%202025&currentPage=1&itemCountPerPage=50`)
-      .flush({ status: true, responseCode: '00', data: { data: [{ id: 30, name: 'Majors 2025 rerun', status: 'Failed', memberCount: 2 }], pager: { totalItemCount: 1 } } });
+      .expectOne(
+        `${API}/portfolio-backtest/list?search=majors%202025&currentPage=1&itemCountPerPage=50`,
+      )
+      .flush({
+        status: true,
+        responseCode: '00',
+        data: {
+          data: [{ id: 30, name: 'Majors 2025 rerun', status: 'Failed', memberCount: 2 }],
+          pager: { totalItemCount: 1 },
+        },
+      });
     f!.detectChanges();
     expect(el.querySelector('[data-testid="pb-option-30"]')).not.toBeNull();
     // A typed id still sets the value directly, without a read.
@@ -240,4 +300,3 @@ describe('app-smx-id-picker — the kit rk-combobox over the SMX list reads, the
     http!.expectNone((r) => r.url.includes('/portfolio-backtest'));
   });
 });
-

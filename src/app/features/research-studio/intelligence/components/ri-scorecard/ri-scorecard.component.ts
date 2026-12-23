@@ -197,15 +197,11 @@ const FORECASTS = ['DecisionChange', 'Resolution', 'Durability'] as const;
           <dl class="figs">
             <div>
               <dt>Brier</dt>
-              <dd>
-                {{ num(f.brier) }}<small>lower is better</small>
-              </dd>
+              <dd>{{ num(f.brier) }}<small>lower is better</small></dd>
             </div>
             <div>
               <dt>Base rate Brier</dt>
-              <dd>
-                {{ num(f.baseRateBrier) }}<small>prequential base rate</small>
-              </dd>
+              <dd>{{ num(f.baseRateBrier) }}<small>prequential base rate</small></dd>
             </div>
             <div>
               <dt>Skill</dt>
@@ -232,7 +228,10 @@ const FORECASTS = ['DecisionChange', 'Resolution', 'Durability'] as const;
             <rk-mini-chart
               [title]="'Calibration of ' + label(f.kind)"
               unit="% observed vs % forecast"
-              [note]="'Bands with forecasts only; 95 % Wilson whiskers; dashed = perfect calibration · computed ' + stamp(d.computedAtUtc)"
+              [note]="
+                'Bands with forecasts only; 95 % Wilson whiskers; dashed = perfect calibration · computed ' +
+                stamp(d.computedAtUtc)
+              "
               [options]="chart(f)"
               [table]="table(f)"
               [alt]="alt(f)"
@@ -320,7 +319,8 @@ const FORECASTS = ['DecisionChange', 'Resolution', 'Durability'] as const;
               <td class="num">
                 {{ pct(r.g.coverage) }}
                 <span class="sub"
-                  >{{ r.g.scored }} of {{ r.g.scored + r.g.missing }}, {{ r.g.pending }} pending</span
+                  >{{ r.g.scored }} of {{ r.g.scored + r.g.missing }},
+                  {{ r.g.pending }} pending</span
                 >
               </td>
               @for (k of forecastKinds; track k) {
@@ -387,7 +387,8 @@ export class RiScorecardComponent {
     const d = this.doc();
     const dim = this.dim();
     const out: GroupRow[] = [];
-    if (dim === 'all' || dim === 'overall') out.push({ g: d.overall, dim: 'Overall', family: null });
+    if (dim === 'all' || dim === 'overall')
+      out.push({ g: d.overall, dim: 'Overall', family: null });
     for (const b of BREAKDOWNS) {
       if (dim !== 'all' && dim !== b.key) continue;
       for (const g of d[b.key] ?? [])

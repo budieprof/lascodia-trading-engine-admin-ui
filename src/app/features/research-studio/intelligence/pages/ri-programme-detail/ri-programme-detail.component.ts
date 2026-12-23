@@ -374,7 +374,9 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                           </span>
                         </td>
                         <td>{{ sourcesText(w.sources) }}</td>
-                        <td class="num">{{ w.kind === 'Periodic' && w.everyHours ? w.everyHours : '—' }}</td>
+                        <td class="num">
+                          {{ w.kind === 'Periodic' && w.everyHours ? w.everyHours : '—' }}
+                        </td>
                         <td class="small">{{ w.note ?? '' }}</td>
                       </tr>
                     }
@@ -401,13 +403,17 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
             hint="Spent plus reserved against the budget, per dimension."
           >
             @if (mandateState().status === 'idle') {
-              <p class="muted small">No mandate funds this programme; the Director issues one when it starts work.</p>
+              <p class="muted small">
+                No mandate funds this programme; the Director issues one when it starts work.
+              </p>
             } @else if (mandateState().status === 'loading') {
               <rk-skeleton shape="table" [count]="4" label="Loading the mandate…" />
             } @else {
               <rk-state
                 [panel]="mandateState()"
-                [title]="mandateState().status === 'notFound' ? 'Hidden from you or does not exist' : null"
+                [title]="
+                  mandateState().status === 'notFound' ? 'Hidden from you or does not exist' : null
+                "
                 (retry)="loadMandate()"
               />
             }
@@ -469,7 +475,13 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                         }
                       </th>
                       <td><rk-chip [state]="stageChip(i.stage)" size="sm" /></td>
-                      <td><rk-chip [state]="outcomeChip(i.outcome)" size="sm" [hint]="i.outcomeReason" /></td>
+                      <td>
+                        <rk-chip
+                          [state]="outcomeChip(i.outcome)"
+                          size="sm"
+                          [hint]="i.outcomeReason"
+                        />
+                      </td>
                       <td>
                         {{ i.activeRole ?? '—' }}
                         @if (i.activeRunId) {
@@ -501,7 +513,15 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                 </tbody>
               </table>
             </div>
-            @if (capNote(investigationsState().data!.data.length, investigationsState().data!.pager.totalItemCount, 25, 'investigations'); as c) {
+            @if (
+              capNote(
+                investigationsState().data!.data.length,
+                investigationsState().data!.pager.totalItemCount,
+                25,
+                'investigations'
+              );
+              as c
+            ) {
               <p class="cap" data-testid="ri-programme-investigations-cap">{{ c }}</p>
             }
           }
@@ -561,7 +581,8 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
             </div>
             @if (questionsState().data!.pager.totalItemCount > questionsState().data!.data.length) {
               <p class="cap" data-testid="ri-programme-questions-cap">
-                {{ questionsState().data!.data.length }} of {{ questionsState().data!.pager.totalItemCount }}
+                {{ questionsState().data!.data.length }} of
+                {{ questionsState().data!.pager.totalItemCount }}
                 questions shown — the latest 25.
                 <a
                   [routerLink]="['/research-studio/intelligence/findings']"
@@ -592,7 +613,12 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
               />
             }
             @if (triggersState().data?.data?.length) {
-              <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Detected triggers table">
+              <div
+                class="rk-table-wrap"
+                tabindex="0"
+                role="region"
+                aria-label="Detected triggers table"
+              >
                 <table class="rk-table" data-testid="ri-programme-trigger-rows">
                   <caption class="sr-only">
                     Triggers detected for this programme
@@ -636,7 +662,15 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                   </tbody>
                 </table>
               </div>
-              @if (capNote(triggersState().data!.data.length, triggersState().data!.pager.totalItemCount, 25, 'triggers'); as c) {
+              @if (
+                capNote(
+                  triggersState().data!.data.length,
+                  triggersState().data!.pager.totalItemCount,
+                  25,
+                  'triggers'
+                );
+                as c
+              ) {
                 <p class="cap">{{ c }}</p>
               }
             }
@@ -688,7 +722,11 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                           <div class="cell-sub">{{ m.issuedByAgent ? 'agent' : 'person' }}</div>
                         </td>
                         <td>
-                          <rk-chip [tone]="toneOf(summary(m).tone)" [label]="summary(m).text" size="sm" />
+                          <rk-chip
+                            [tone]="toneOf(summary(m).tone)"
+                            [label]="summary(m).text"
+                            size="sm"
+                          />
                         </td>
                         <td class="muted">{{ stamp(m.expiresAtUtc) }}</td>
                       </tr>
@@ -696,7 +734,15 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
                   </tbody>
                 </table>
               </div>
-              @if (capNote(mandatesState().data!.data.length, mandatesState().data!.pager.totalItemCount, 50, 'mandates'); as c) {
+              @if (
+                capNote(
+                  mandatesState().data!.data.length,
+                  mandatesState().data!.pager.totalItemCount,
+                  50,
+                  'mandates'
+                );
+                as c
+              ) {
                 <p class="cap">{{ c }}</p>
               }
             }
@@ -848,7 +894,11 @@ export class RiProgrammeDetailPageComponent implements OnInit {
   readonly statusState = computed<RkState>(() => {
     const p = this.programme();
     if (p?.pausedAtUtc && p.status !== 'Closed')
-      return { tone: 'warn', label: 'Paused', hint: `${riLabel('programme', p.status)} — paused by a person` };
+      return {
+        tone: 'warn',
+        label: 'Paused',
+        hint: `${riLabel('programme', p.status)} — paused by a person`,
+      };
     return riState('programme', p?.status ?? null);
   });
   readonly eyebrow = computed(() => {
@@ -888,7 +938,11 @@ export class RiProgrammeDetailPageComponent implements OnInit {
         route: p.mandateId ? [INTEL, 'mandates', p.mandateId] : undefined,
         empty: 'none',
       },
-      { label: 'Level', value: levelLabel(p.level), hint: 'Earned by measured criteria; capped by the policy.' },
+      {
+        label: 'Level',
+        value: levelLabel(p.level),
+        hint: 'Earned by measured criteria; capped by the policy.',
+      },
       {
         label: 'Built-in definition',
         value: p.definitionKey,
@@ -927,11 +981,15 @@ export class RiProgrammeDetailPageComponent implements OnInit {
     const out: RkKpi[] = [];
     if (m) {
       for (const r of budgetRows(m)) {
-        const fmt = (v: number) => (r.key === 'computeSeconds' ? formatSeconds(v) : compactNumber(v));
+        const fmt = (v: number) =>
+          r.key === 'computeSeconds' ? formatSeconds(v) : compactNumber(v);
         out.push({
           label: `${r.label} left`,
           value: r.budget > 0 ? fmt(r.remaining) : null,
-          caption: r.budget > 0 ? `of ${fmt(r.budget)} · ${Math.round((r.used ?? 0) * 100)} % used` : 'no budget set',
+          caption:
+            r.budget > 0
+              ? `of ${fmt(r.budget)} · ${Math.round((r.used ?? 0) * 100)} % used`
+              : 'no budget set',
           tone: r.tone === 'bad' ? 'bad' : r.tone === 'warn' ? 'warn' : undefined,
           testId: `ri-programme-kpi-${r.key}`,
         });
@@ -1001,21 +1059,38 @@ export class RiProgrammeDetailPageComponent implements OnInit {
         text: `Paused by ${p.pausedBy ?? 'a person'} — triggers do not wake it until it is resumed.`,
       });
     else if (p.dormantSinceUtc)
-      out.push({ tone: 'neutral', text: 'Idle (dormant); the next matching trigger wakes it on its own.' });
-    else out.push({ tone: 'ok', text: 'Active — the Director works it on its own; nothing waits for you.' });
+      out.push({
+        tone: 'neutral',
+        text: 'Idle (dormant); the next matching trigger wakes it on its own.',
+      });
+    else
+      out.push({
+        tone: 'ok',
+        text: 'Active — the Director works it on its own; nothing waits for you.',
+      });
     const m = this.mandateState().data;
     if (m) {
-      const worst = budgetRows(m).filter((r) => r.used !== null).sort((a, b) => (b.used ?? 0) - (a.used ?? 0))[0];
+      const worst = budgetRows(m)
+        .filter((r) => r.used !== null)
+        .sort((a, b) => (b.used ?? 0) - (a.used ?? 0))[0];
       if (worst && (worst.used ?? 0) >= 0.8)
         out.push({
           tone: worst.tone === 'bad' ? 'bad' : 'warn',
           text: `${worst.label}: ${Math.round((worst.used ?? 0) * 100)} % of the mandate's budget is spent or reserved.`,
         });
     } else if (!p.mandateId)
-      out.push({ tone: 'neutral', text: 'No mandate funds it yet; work starts once the Director issues one.' });
-    const pending = (this.triggersState().data?.data ?? []).filter((t) => t.status === 'Pending').length;
+      out.push({
+        tone: 'neutral',
+        text: 'No mandate funds it yet; work starts once the Director issues one.',
+      });
+    const pending = (this.triggersState().data?.data ?? []).filter(
+      (t) => t.status === 'Pending',
+    ).length;
     if (pending)
-      out.push({ tone: 'info', text: `${count(pending, 'trigger')} pending — the Director picks ${pending === 1 ? 'it' : 'them'} up at its next ranking.` });
+      out.push({
+        tone: 'info',
+        text: `${count(pending, 'trigger')} pending — the Director picks ${pending === 1 ? 'it' : 'them'} up at its next ranking.`,
+      });
     return out.slice(0, 3);
   });
   readonly provenance = computed(() => {

@@ -37,7 +37,10 @@ describe('PiAccountShellComponent (account context and views)', () => {
   });
 
   it('links into SX-2: the regime history and the comparisons of this account', async () => {
-    s = setupPi(PiAccountShellComponent, { params: { accountId: '7' }, permissions: ['portfolio.read', 'smx.read'] });
+    s = setupPi(PiAccountShellComponent, {
+      params: { accountId: '7' },
+      permissions: ['portfolio.read', 'smx.read'],
+    });
     s.http.expectOne(ACCOUNT).flush(ok({ id: 7, accountName: 'Exness Real9' }));
     await s.render();
     expect(s.q('pi-account-market-links')).not.toBeNull();

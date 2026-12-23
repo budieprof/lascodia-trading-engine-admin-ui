@@ -63,7 +63,9 @@ test('while the module is off "Run the pass" is disabled with the reason; nothin
   expect(eiSent(engine, 'POST', '/admin/analyse')).toHaveLength(0);
 });
 
-test('without smx.admin the pass control is shown disabled with the key it needs', async ({ page }) => {
+test('without smx.admin the pass control is shown disabled with the key it needs', async ({
+  page,
+}) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await signIn(page, ['smx.admin']);
   const engine = await mockExecutionEngine(page);
@@ -74,7 +76,9 @@ test('without smx.admin the pass control is shown disabled with the key it needs
   expect(eiSent(engine, 'POST', '/admin/analyse')).toHaveLength(0);
 });
 
-test('switched off: the pass is disabled naming the switch, before any typing', async ({ page }) => {
+test('switched off: the pass is disabled naming the switch, before any typing', async ({
+  page,
+}) => {
   const engine = await mockExecutionEngine(page, {
     extra: (c) =>
       c.method === 'GET' && c.path === '/status'
@@ -162,9 +166,11 @@ test('a routable divergence whose route names hidden research reads hidden, not 
     /\/market\/records\?strategyId=42&symbol=EURUSD&from=.+&to=.+&asOf=/,
   );
   await expect(page.getByTestId('ei-dv-market-records-note')).toContainText(
-    'Approximate — the strategy\'s labels over the analysed window: no single regime classification (its chains span 2 classifications)',
+    "Approximate — the strategy's labels over the analysed window: no single regime classification (its chains span 2 classifications)",
   );
-  await expect(page.getByTestId('ei-dv-market-comparisons-note')).toContainText('its chains span 2 trading accounts');
+  await expect(page.getByTestId('ei-dv-market-comparisons-note')).toContainText(
+    'its chains span 2 trading accounts',
+  );
 });
 
 test('divergence → its route → the RI question', async ({ page }) => {
@@ -183,7 +189,10 @@ test('divergence → its route → the RI question', async ({ page }) => {
     'href',
     /\/market\/comparisons\?tradingAccountId=7&strategyId=42/,
   );
-  await expect(page.getByTestId('ei-dv-market-declines')).toHaveAttribute('href', /\/market\/declines\?strategyId=42/);
+  await expect(page.getByTestId('ei-dv-market-declines')).toHaveAttribute(
+    'href',
+    /\/market\/declines\?strategyId=42/,
+  );
   // every piece of evidence links: the order chains, then a chain revision as the analysis read it
   await expect(
     page.getByTestId('ei-dd-chain-orders').getByRole('link', { name: 'order #9001' }),
@@ -206,7 +215,7 @@ test('divergence → its route → the RI question', async ({ page }) => {
   await expect(page.getByTestId('ei-rt-detail')).toContainText('Route #11');
 });
 
-test('UX gaps: venue and totals are the engine\'s; a route opens by id; backlog age, pip size and the deciding bar', async ({
+test("UX gaps: venue and totals are the engine's; a route opens by id; backlog age, pip size and the deciding bar", async ({
   page,
 }) => {
   const engine = await mockExecutionEngine(page, {
@@ -215,7 +224,12 @@ test('UX gaps: venue and totals are the engine\'s; a route opens by id; backlog 
         ? {
             json: ok(
               eiDivergenceDetail({
-                divergence: eiDivergence({ id: 63, persistent: false, pipSize: 0.0001, persistence: eiPersistence() }),
+                divergence: eiDivergence({
+                  id: 63,
+                  persistent: false,
+                  pipSize: 0.0001,
+                  persistence: eiPersistence(),
+                }),
               }),
             ),
           }
@@ -230,7 +244,9 @@ test('UX gaps: venue and totals are the engine\'s; a route opens by id; backlog 
   await expect(page.getByTestId('ei-dv-class')).toContainText('Economic change · 2');
   await page.getByTestId('ei-dv-venue').getByRole('button', { name: 'Paper' }).click();
   await expect
-    .poll(() => eiSent(engine, 'GET', '/divergences/list').some((c) => c.query.get('venue') === 'paper'))
+    .poll(() =>
+      eiSent(engine, 'GET', '/divergences/list').some((c) => c.query.get('venue') === 'paper'),
+    )
     .toBe(true);
   await expect(page.getByText('on this page')).toHaveCount(0);
   // Routes: the state chips are the engine's totals; a route not on the page opens by id; a hidden one reads hidden, no Retry.
@@ -241,12 +257,20 @@ test('UX gaps: venue and totals are the engine\'s; a route opens by id; backlog 
   await expect(page.getByTestId('ei-rt-detail')).toContainText('Route #12');
   expect(eiSent(engine, 'GET', '/routes/12')).toHaveLength(1);
   await open(page, '/routes?id=13');
-  await expect(page.getByTestId('ei-rt-detail-state')).toContainText('Hidden from you or does not exist');
-  await expect(page.getByTestId('ei-rt-detail').getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await expect(page.getByTestId('ei-rt-detail-state')).toContainText(
+    'Hidden from you or does not exist',
+  );
+  await expect(page.getByTestId('ei-rt-detail').getByRole('button', { name: 'Retry' })).toHaveCount(
+    0,
+  );
   // Divergence detail: which bar decided "persistent" and the analysis's pip size, as the engine sent them.
   await open(page, '/divergences/63');
-  await expect(page.getByTestId('ei-dec-check-persistent')).toContainText('Not persistent: decided by the fills bar');
-  await expect(page.getByTestId('ei-dec-check-persistent')).toContainText('comparable fills 34 < 40');
+  await expect(page.getByTestId('ei-dec-check-persistent')).toContainText(
+    'Not persistent: decided by the fills bar',
+  );
+  await expect(page.getByTestId('ei-dec-check-persistent')).toContainText(
+    'comparable fills 34 < 40',
+  );
   await expect(page.getByTestId('ei-dec-pip')).toContainText('Pip size 0.0001');
 });
 

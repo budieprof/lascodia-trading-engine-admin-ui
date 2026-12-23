@@ -99,9 +99,11 @@ describe('PiReconciliationPageComponent (FR-P04)', () => {
     rec.report!.months[1] = { ...rec.report!.months[1], actualChange: null, difference: null };
     s.http.expectOne(isRec).flush(ok(rec));
     await s.render();
-    (Array.from(s.q('pi-rec-months-chart')!.querySelectorAll('button')).find((b) =>
-      (b.textContent ?? '').trim().startsWith('Table'),
-    ) as HTMLButtonElement).click();
+    (
+      Array.from(s.q('pi-rec-months-chart')!.querySelectorAll('button')).find((b) =>
+        (b.textContent ?? '').trim().startsWith('Table'),
+      ) as HTMLButtonElement
+    ).click();
     await s.render();
     const cells = Array.from(s.q('pi-rec-months-chart-row-1')!.querySelectorAll('td')).map((c) =>
       (c.textContent ?? '').trim(),

@@ -32,7 +32,9 @@ describe('EaConfigProfilePanelComponent — ea.read vs access.operator', () => {
   const render = (permissions: readonly string[]) =>
     renderEa(EaConfigProfilePanelComponent, {
       permissions,
-      providers: [{ provide: EAAdminService, useValue: { listConfigProfiles: () => ok([PROFILE]) } }],
+      providers: [
+        { provide: EAAdminService, useValue: { listConfigProfiles: () => ok([PROFILE]) } },
+      ],
       inputs: { instanceId: 'ea-7' },
     });
 
@@ -41,7 +43,9 @@ describe('EaConfigProfilePanelComponent — ea.read vs access.operator', () => {
     expect(host.textContent).toContain('reference-unrestricted');
     expect(host.textContent).toContain('The house reference.');
     expect(host.querySelector('details.json pre')?.textContent).toContain('"maxPosPerSymbol": 3');
-    expect(buttons(host, /Apply to this instance|Delete profile|Capture as profile/)).toHaveLength(0);
+    expect(buttons(host, /Apply to this instance|Delete profile|Capture as profile/)).toHaveLength(
+      0,
+    );
     expect(host.querySelector('form.capture')).toBeNull();
     expect(host.textContent).not.toContain('live risk-limit change');
     expect(readOnlyNote(host, 'config-profiles')?.textContent).toContain(

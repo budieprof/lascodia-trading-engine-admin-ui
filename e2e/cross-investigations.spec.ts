@@ -114,7 +114,9 @@ test('as-of lives in the URL: it survives opening another strategy and rides on 
   const href = await page.getByTestId('ci-l-link-71').getAttribute('href');
   expect(new URL(href!, 'http://x').searchParams.get('asOf')).toBe(asOf);
   await expect
-    .poll(() => ciSent(engine, 'GET', '/investigations/list').some((c) => c.query.get('asOf') === asOf))
+    .poll(() =>
+      ciSent(engine, 'GET', '/investigations/list').some((c) => c.query.get('asOf') === asOf),
+    )
     .toBe(true);
 });
 
@@ -283,17 +285,23 @@ test('every SX-6 view at 200% zoom: no horizontal scroll; tabs and area filters 
   await context.close();
 });
 
-test('back-links: the list filters by the RI investigation or PI comparison a record is tied to', async ({ page }) => {
+test('back-links: the list filters by the RI investigation or PI comparison a record is tied to', async ({
+  page,
+}) => {
   const engine = await mockInvestigationEngine(page);
   await open(page, '?researchInvestigationId=640');
   await expect(page.getByTestId('ci-l-row-71')).toBeVisible();
   await expect(page.getByTestId('ci-l-row-72')).toHaveCount(0);
   await expect
-    .poll(() => ciSent(engine, 'GET', '/investigations/list').at(-1)?.query.get('researchInvestigationId'))
+    .poll(() =>
+      ciSent(engine, 'GET', '/investigations/list').at(-1)?.query.get('researchInvestigationId'),
+    )
     .toBe('640');
   await open(page, '?portfolioComparisonId=9');
   await expect(page.getByTestId('ci-l-row-71')).toBeVisible();
   await expect
-    .poll(() => ciSent(engine, 'GET', '/investigations/list').at(-1)?.query.get('portfolioComparisonId'))
+    .poll(() =>
+      ciSent(engine, 'GET', '/investigations/list').at(-1)?.query.get('portfolioComparisonId'),
+    )
     .toBe('9');
 });

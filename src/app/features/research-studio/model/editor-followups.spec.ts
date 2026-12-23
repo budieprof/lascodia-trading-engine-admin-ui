@@ -233,14 +233,45 @@ describe('the engine’s paired comparison of two runs (gaps round 2)', () => {
   });
   const comparison = (over: Partial<RunComparison> = {}): RunComparison => ({
     studyId: 7,
-    a: { runId: 40, revisionNumber: 1, kind: 'Development', status: 'Completed', completedAtUtc: null, candidates: 2 },
-    b: { runId: 41, revisionNumber: 2, kind: 'Development', status: 'Completed', completedAtUtc: null, candidates: 2 },
+    a: {
+      runId: 40,
+      revisionNumber: 1,
+      kind: 'Development',
+      status: 'Completed',
+      completedAtUtc: null,
+      candidates: 2,
+    },
+    b: {
+      runId: 41,
+      revisionNumber: 2,
+      kind: 'Development',
+      status: 'Completed',
+      completedAtUtc: null,
+      candidates: 2,
+    },
     metric: 'brier',
     sameData: true,
-    data: [{ kind: 'candles', key: 'EURUSD H1', hashA: 'a'.repeat(64), hashB: 'a'.repeat(64), same: true }],
+    data: [
+      {
+        kind: 'candles',
+        key: 'EURUSD H1',
+        hashA: 'a'.repeat(64),
+        hashB: 'a'.repeat(64),
+        same: true,
+      },
+    ],
     onlyInA: [],
     onlyInB: [],
-    candidates: [cand(), cand({ key: 'control/linear', meanDifference: 0.0004, significantAfterAdjustment: false, pValue: 0.41, holmAdjustedP: 0.41 })],
+    candidates: [
+      cand(),
+      cand({
+        key: 'control/linear',
+        meanDifference: 0.0004,
+        significantAfterAdjustment: false,
+        pValue: 0.41,
+        holmAdjustedP: 0.41,
+      }),
+    ],
     comparisonFamily: 2,
     alpha: 0.05,
     bootstrapResamples: 2000,
@@ -292,7 +323,10 @@ describe('the engine’s paired comparison of two runs (gaps round 2)', () => {
   });
 
   it('names the metric with its unit and the method from the engine’s own figures', () => {
-    expect(runCompareMetric('brier')).toEqual({ label: 'Brier term', unit: 'squared probability error, 0–1' });
+    expect(runCompareMetric('brier')).toEqual({
+      label: 'Brier term',
+      unit: 'squared probability error, 0–1',
+    });
     expect(runCompareMetric('squaredError').unit).toBe("the target's unit, squared");
     expect(runCompareMetric('').unit).toBe('unit not stated by the engine');
     expect(runCompareLevel({ alpha: 0.05, comparisonFamily: 2 })).toBe('97.5 %');
@@ -307,7 +341,13 @@ describe('the engine’s paired comparison of two runs (gaps round 2)', () => {
 
   it('lists each shared input with both hashes and same / differs', () => {
     const rows = runCompareData([
-      { kind: 'candles', key: 'EURUSD H1', hashA: 'a'.repeat(64), hashB: 'b'.repeat(64), same: false },
+      {
+        kind: 'candles',
+        key: 'EURUSD H1',
+        hashA: 'a'.repeat(64),
+        hashB: 'b'.repeat(64),
+        same: false,
+      },
       { kind: 'sideInput', key: 'cpi', hashA: null, hashB: 'c'.repeat(64), same: false },
     ]);
     expect(rows[0]).toMatchObject({ what: 'EURUSD H1 candles', same: false });
@@ -321,26 +361,47 @@ describe('the engine’s paired comparison of two runs (gaps round 2)', () => {
       {
         sameData: false,
         data: [
-          { kind: 'candles', key: 'EURUSD H1', hashA: 'a'.repeat(64), hashB: 'b'.repeat(64), same: false },
-          { kind: 'sideInput', key: 'cpi', hashA: 'c'.repeat(64), hashB: 'c'.repeat(64), same: true },
+          {
+            kind: 'candles',
+            key: 'EURUSD H1',
+            hashA: 'a'.repeat(64),
+            hashB: 'b'.repeat(64),
+            same: false,
+          },
+          {
+            kind: 'sideInput',
+            key: 'cpi',
+            hashA: 'c'.repeat(64),
+            hashB: 'c'.repeat(64),
+            same: true,
+          },
         ],
       },
     );
     expect(refused.differentData).toBe(true);
     expect(refused.headline).toBe('No paired comparison: the runs read different data');
     expect(refused.reasons).toHaveLength(1);
-    expect(refused.reasons[0]).toMatch(/^Run A and run B read different EURUSD H1 candles: run A .+, run B .+\.$/);
+    expect(refused.reasons[0]).toMatch(
+      /^Run A and run B read different EURUSD H1 candles: run A .+, run B .+\.$/,
+    );
     expect(refused.engine).toContain('they read different data');
 
-    const unknown = runCompareRefusal('No paired comparison: the runs share no recorded candle snapshot.', {
-      sameData: false,
-      data: [],
-    });
+    const unknown = runCompareRefusal(
+      'No paired comparison: the runs share no recorded candle snapshot.',
+      {
+        sameData: false,
+        data: [],
+      },
+    );
     expect(unknown.differentData).toBe(true);
     expect(unknown.headline).toContain('unknown whether the runs read the same data');
 
     const other = runCompareRefusal('Run #40 has not completed (Cancelled).', null);
-    expect(other).toMatchObject({ differentData: false, reasons: [], engine: 'Run #40 has not completed (Cancelled).' });
+    expect(other).toMatchObject({
+      differentData: false,
+      reasons: [],
+      engine: 'Run #40 has not completed (Cancelled).',
+    });
     expect(runCompareRefusal('', null).engine).toBe('The engine refused to compare the two runs.');
   });
 });

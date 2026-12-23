@@ -68,7 +68,9 @@ export interface RkTimelineLink {
         @for (it of items(); track it.id) {
           <li
             class="it"
-            [class]="'it t-' + (it.tone ?? it.state?.tone ?? 'neutral') + (it.selected ? ' sel' : '')"
+            [class]="
+              'it t-' + (it.tone ?? it.state?.tone ?? 'neutral') + (it.selected ? ' sel' : '')
+            "
             [attr.aria-current]="it.selected ? 'true' : null"
             [attr.data-testid]="it.testId ?? null"
           >
@@ -95,9 +97,12 @@ export interface RkTimelineLink {
               @if (it.route || it.links?.length) {
                 <div class="links">
                   @if (it.route) {
-                    <a class="link" [routerLink]="it.route" [queryParams]="it.queryParams ?? null">{{
-                      it.routeText ?? 'Open'
-                    }}</a>
+                    <a
+                      class="link"
+                      [routerLink]="it.route"
+                      [queryParams]="it.queryParams ?? null"
+                      >{{ it.routeText ?? 'Open' }}</a
+                    >
                   }
                   @for (l of it.links ?? []; track $index) {
                     <a

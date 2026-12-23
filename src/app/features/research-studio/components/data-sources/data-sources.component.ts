@@ -131,8 +131,9 @@ export const DATA_SOURCES_DEBOUNCE_MS = 300;
           }
         </select>
         <span class="muted">
-          Sort by Symbol, Timeframes stored, Stored span or Last candle in their column headers: the engine sorts
-          every matching instrument; one with no history on the timeframe sorts last either way.</span
+          Sort by Symbol, Timeframes stored, Stored span or Last candle in their column headers: the
+          engine sorts every matching instrument; one with no history on the timeframe sorts last
+          either way.</span
         >
       </p>
       @if (lastView(); as p) {
@@ -278,8 +279,16 @@ export class DataSourcesComponent implements OnInit {
         wrapText: true,
         autoHeight: true,
       },
-      rkTextCol<StudyDataSource>({ header: 'Asset class', field: 'assetClass', colId: 'assetClass' }),
-      rkTextCol<StudyDataSource>({ header: 'Price basis', field: 'priceBasis', colId: 'priceBasis' }),
+      rkTextCol<StudyDataSource>({
+        header: 'Asset class',
+        field: 'assetClass',
+        colId: 'assetClass',
+      }),
+      rkTextCol<StudyDataSource>({
+        header: 'Price basis',
+        field: 'priceBasis',
+        colId: 'priceBasis',
+      }),
       rkTextCol<StudyDataSource>({ header: 'Feed', field: 'source', colId: 'source', mono: true }),
       rkTextCol<StudyDataSource>({
         header: 'Settles in',
@@ -388,7 +397,9 @@ export class DataSourcesComponent implements OnInit {
           return g.page;
         }),
         catchError((e: unknown) => {
-          this.failure.set(failureState<StudyDataSources>(e, 'The data sources could not be read.'));
+          this.failure.set(
+            failureState<StudyDataSources>(e, 'The data sources could not be read.'),
+          );
           return throwError(() => e);
         }),
       );

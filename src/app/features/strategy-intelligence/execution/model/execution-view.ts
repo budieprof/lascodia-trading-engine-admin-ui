@@ -113,9 +113,11 @@ export function componentInUnit(
   unit: EiUnit,
   pipSize: number | null = null,
 ): InUnit {
-  const price = side === 'realised' ? c.realisedMean : side === 'assumed' ? c.assumedMean : c.excessMean;
+  const price =
+    side === 'realised' ? c.realisedMean : side === 'assumed' ? c.assumedMean : c.excessMean;
   if (unit === 'price') return { value: price ?? null, unit, fellBack: false };
-  const pip = unit === 'pips' && pipSize && Number.isFinite(pipSize) && pipSize > 0 ? pipSize : null;
+  const pip =
+    unit === 'pips' && pipSize && Number.isFinite(pipSize) && pipSize > 0 ? pipSize : null;
   if (pip !== null && side === 'excess' && price !== null && price !== undefined)
     return { value: price / pip, unit, fellBack: false };
   const r = unit === 'pips' ? c.realisedMeanPips : c.realisedMeanR;
@@ -123,7 +125,8 @@ export function componentInUnit(
   const v =
     side === 'realised' ? r : side === 'assumed' ? a : r === null || a === null ? null : r - a;
   if (v === null || v === undefined) {
-    if (pip !== null && price !== null && price !== undefined) return { value: price / pip, unit, fellBack: false };
+    if (pip !== null && price !== null && price !== undefined)
+      return { value: price / pip, unit, fellBack: false };
     return { value: price ?? null, unit: 'price', fellBack: true };
   }
   return { value: v, unit, fellBack: false };
@@ -178,7 +181,9 @@ export interface PersistenceWords {
  * Which bar decided "persistent" (UX gaps 2026-12-23), in words, from the engine's `persistence` — never re-judged here.
  * Null in → null out (the row recorded no bars: the page says "not recorded" and shows the engine's flag as given).
  */
-export function persistenceText(p: DivergencePersistence | null | undefined): PersistenceWords | null {
+export function persistenceText(
+  p: DivergencePersistence | null | undefined,
+): PersistenceWords | null {
   if (!p) return null;
   const bar = (k: string) =>
     k === 'minFills'
@@ -186,7 +191,9 @@ export function persistenceText(p: DivergencePersistence | null | undefined): Pe
       : k === 'minSessions'
         ? `sessions ${num(p.sessions)} ${p.sessionsMet ? '≥' : '<'} ${num(p.minSessions)}`
         : k;
-  const names = p.decidedBy.map((k) => (k === 'minFills' ? 'fills bar' : k === 'minSessions' ? 'sessions bar' : k));
+  const names = p.decidedBy.map((k) =>
+    k === 'minFills' ? 'fills bar' : k === 'minSessions' ? 'sessions bar' : k,
+  );
   const decided = p.persistent
     ? `Persistent: both bars held (${names.join(' and ')})`
     : names.length
@@ -304,7 +311,11 @@ export function routeStateOf(state: string | null | undefined): RkState {
     case 'Routed':
       return { tone: 'info', label: 'Routed', hint: 'An RI question and investigation exist.' };
     case 'Stopped':
-      return { tone: 'neutral', label: 'Stopped', hint: 'Back within the assumption; RI-10 recorded the stop.' };
+      return {
+        tone: 'neutral',
+        label: 'Stopped',
+        hint: 'Back within the assumption; RI-10 recorded the stop.',
+      };
     default:
       return { tone: 'neutral', label: state || 'Unknown' };
   }
@@ -341,7 +352,9 @@ export function flagState(flag: string): RkState & { key: string } {
   const [ns, ...rest] = flag.split(':');
   const body = rest.join(':') || ns;
   const words = body.replace(/[-_]/g, ' ');
-  const label = (rest.length ? `${ns === 'feed' ? 'Feed' : ns === 'execution' ? 'Execution' : ns}: ` : '') + words;
+  const label =
+    (rest.length ? `${ns === 'feed' ? 'Feed' : ns === 'execution' ? 'Execution' : ns}: ` : '') +
+    words;
   const tone: RkTone = ns === 'feed' ? 'warn' : ns === 'execution' ? 'info' : 'neutral';
   return { tone, label, key: flag };
 }
@@ -401,10 +414,17 @@ export function verdictChecks(
         }
       : null;
   if (!bars) {
-    const none = 'Bars not recorded for this analysis: the engine’s verdict stands; nothing is assumed.';
+    const none =
+      'Bars not recorded for this analysis: the engine’s verdict stands; nothing is assumed.';
     return [
       { key: 'material', label: 'Material', engine: x.material, decided: none, consistent: null },
-      persistentByEngine ?? { key: 'persistent', label: 'Persistent', engine: x.persistent, decided: none, consistent: null },
+      persistentByEngine ?? {
+        key: 'persistent',
+        label: 'Persistent',
+        engine: x.persistent,
+        decided: none,
+        consistent: null,
+      },
     ];
   }
   const src = (b: { source: string }) => barSourceText(b.source);
@@ -439,11 +459,18 @@ export function verdictChecks(
       : `${x.sessions} sessions < ${bars.sessions.value} (${src(bars.sessions)})`;
     decided = `Not explained by the recorded bars (${missed}); it matches only the engine floor (≥ ${ENGINE_FLOOR.fills} fills, ≥ ${ENGINE_FLOOR.sessions} sessions). The engine does not say which bar it applied.`;
   } else {
-    decided = 'The bars shown do not explain the engine’s verdict; the engine does not say which bar it applied.';
+    decided =
+      'The bars shown do not explain the engine’s verdict; the engine does not say which bar it applied.';
   }
   return [
     material,
-    { key: 'persistent', label: 'Persistent', engine: x.persistent, consistent: byBars === x.persistent, decided },
+    {
+      key: 'persistent',
+      label: 'Persistent',
+      engine: x.persistent,
+      consistent: byBars === x.persistent,
+      decided,
+    },
   ];
 }
 
@@ -491,7 +518,6 @@ export function msText(ms: number | null | undefined): string {
   return `${sign}${num(a)} ms`;
 }
 
-
 // ── states ──
 
 /**
@@ -537,9 +563,12 @@ export function backlogAgeText(s: {
   outboxBacklogAgeSeconds?: number | null;
   atUtc?: string | null;
 }): string {
-  if (s.outboxBacklogAgeSeconds === undefined && s.outboxOldestPendingAtUtc === undefined) return '· age not sent';
+  if (s.outboxBacklogAgeSeconds === undefined && s.outboxOldestPendingAtUtc === undefined)
+    return '· age not sent';
   if (s.outboxBacklogAgeSeconds === null || s.outboxBacklogAgeSeconds === undefined)
     return s.outboxPending > 0 ? '· age not sent' : '· nothing waiting';
-  const since = s.outboxOldestPendingAtUtc ? ` (oldest staged ${utcStamp(s.outboxOldestPendingAtUtc)})` : '';
+  const since = s.outboxOldestPendingAtUtc
+    ? ` (oldest staged ${utcStamp(s.outboxOldestPendingAtUtc)})`
+    : '';
   return `· oldest waiting ${duration(s.outboxBacklogAgeSeconds)}${since}`;
 }

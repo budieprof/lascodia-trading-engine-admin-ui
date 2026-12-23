@@ -34,7 +34,12 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
     // the same venue, by the engine's filter (UX gaps 2026-12-23)
     expect(history.request.url).toContain('venue=live');
     history.flush(
-      ok(paged([eiDivergence({ id: 58, knownAtUtc: '2026-12-15T00:00:00Z', excessRatio: 0.3 }), eiDivergence()])),
+      ok(
+        paged([
+          eiDivergence({ id: 58, knownAtUtc: '2026-12-15T00:00:00Z', excessRatio: 0.3 }),
+          eiDivergence(),
+        ]),
+      ),
     );
     await s.render();
     expect(s.q('ei-dec-class')!.textContent).toContain('Economic change');
@@ -65,7 +70,9 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
     const q = s.q('ei-route-question')!.querySelector('a')!;
     expect(q.getAttribute('href')).toBe('/research-studio/intelligence/questions/141');
     // the headline reconciles with its evidence: 34 comparable fills < 40 (your organisation), yet persistent
-    expect(s.q('ei-dec-check-persistent')!.textContent).toContain('not explained by the recorded bars');
+    expect(s.q('ei-dec-check-persistent')!.textContent).toContain(
+      'not explained by the recorded bars',
+    );
     expect(s.q('ei-dec-check-persistent')!.textContent).toContain('your organisation');
     // separate labelled counts: all fills from the evidence, comparable fills from the row
     expect(s.q('ei-dd-summary')!.textContent).toContain('all fills in the window');
@@ -97,9 +104,13 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
     expect(rec).toContain('asOf=');
     // an exact link needs no window and no "approximate" note
     expect(rec).not.toContain('from=');
-    expect(s.q('ei-dv-market-records')!.textContent).toContain('The regime record its decisions used');
+    expect(s.q('ei-dv-market-records')!.textContent).toContain(
+      'The regime record its decisions used',
+    );
     expect(s.q('ei-dv-market-records-note')).toBeNull();
-    expect(s.q('ei-dv-market-declines')!.getAttribute('href')).toContain('/strategy-intelligence/market/declines?strategyId=42');
+    expect(s.q('ei-dv-market-declines')!.getAttribute('href')).toContain(
+      '/strategy-intelligence/market/declines?strategyId=42',
+    );
     expect(s.q('ei-dv-market-comparisons')!.getAttribute('href')).toContain(
       '/strategy-intelligence/market/comparisons?tradingAccountId=7&strategyId=42',
     );
@@ -144,13 +155,24 @@ describe('EiDivergencePageComponent (FR-X19 / FR-X20)', () => {
   it('an older engine that sends no links: the window link, noted as approximate (never guessed)', async () => {
     s = await setup({ permissions: ['smx.read'], params: { id: '61' } });
     const old = eiDivergence();
-    for (const k of ['tradingAccountId', 'tradingAccountIds', 'tradeSignalId', 'tradeSignalIds', 'classificationKey', 'classificationKeys'] as const)
+    for (const k of [
+      'tradingAccountId',
+      'tradingAccountIds',
+      'tradeSignalId',
+      'tradeSignalIds',
+      'classificationKey',
+      'classificationKeys',
+    ] as const)
       delete old[k];
     s.http.expectOne(`${EI_URL}/divergences/61`).flush(ok(eiDivergenceDetail({ divergence: old })));
     s.http.expectOne(isHistory).flush(ok(paged([eiDivergence()])));
     await s.render();
-    expect(s.q('ei-dv-market-records')!.getAttribute('href')).toContain('from=2026-10-22T00:00:00Z');
-    expect(s.q('ei-dv-market-records-note')!.textContent).toContain('the engine sent no classifications for its chains');
+    expect(s.q('ei-dv-market-records')!.getAttribute('href')).toContain(
+      'from=2026-10-22T00:00:00Z',
+    );
+    expect(s.q('ei-dv-market-records-note')!.textContent).toContain(
+      'the engine sent no classifications for its chains',
+    );
   });
 
   it('a divergence written before the bars field says so and judges nothing itself', async () => {

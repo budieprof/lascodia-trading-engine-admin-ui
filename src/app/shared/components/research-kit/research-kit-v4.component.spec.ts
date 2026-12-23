@@ -149,7 +149,10 @@ describe('Research kit v4', () => {
   });
 
   it('timeline: entry action buttons report the entry and action; the selected entry is current', async () => {
-    TestBed.configureTestingModule({ imports: [RkTimelineComponent], providers: [provideRouter([])] });
+    TestBed.configureTestingModule({
+      imports: [RkTimelineComponent],
+      providers: [provideRouter([])],
+    });
     const f = TestBed.createComponent(RkTimelineComponent);
     f.componentRef.setInput('items', [
       {
