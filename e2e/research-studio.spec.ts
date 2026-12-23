@@ -3606,8 +3606,6 @@ test.describe('review fixes (engine contracts)', () => {
       .getByRole('dialog', { name: 'Reproduce this run' })
       .getByRole('button', { name: 'Reproduce this run' })
       .click();
-  // UX redesign: reproducing queues a worker run — it asks first.
-  await page.getByRole('dialog', { name: 'Reproduce this run' }).getByRole('button', { name: 'Reproduce this run' }).click();
     // Queued, no report yet: a pending card and the live note — never "not reproduced yet".
     await expect(insights.getByTestId('rs-reproduction-queued')).toContainText('#77');
     await expect(insights.getByTestId('rs-reproduction-watch')).toContainText('Live');
@@ -3921,11 +3919,6 @@ test.describe('review fixes (engine contracts)', () => {
       .getByRole('dialog', { name: 'Replay cost scenarios' })
       .getByRole('button', { name: 'Replay and record' })
       .click();
-  // UX redesign: the replay is a recorded, audited trial — it asks first.
-  await page
-    .getByRole('dialog', { name: 'Replay cost scenarios' })
-    .getByRole('button', { name: 'Replay and record' })
-    .click();
     const results = cs.getByTestId('rs-cs-results');
     await expect(results).toContainText('0 of 12');
     const why = cs.getByTestId('rs-cs-why-candidate/trees');
@@ -5027,6 +5020,12 @@ test.describe('the 10/10 Studio journey (roadmap S1–S4)', () => {
     const run = page.getByRole('button', { name: /Preview features & target|Refresh preview/ });
     await run.focus();
     await page.keyboard.press('Enter');
+    // UX redesign: the readings sit in a collapsed "Data readings" section — open it by keyboard first
+    const readings = page.getByTestId('rs-preview-inputs').locator(':scope > summary');
+    await readings.focus();
+    await expect(readings).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('rs-preview-inputs')).toHaveAttribute('open', '');
     // the readings' own summary (the feed coverage inside nests its own details)
     const details = page.getByTestId('rs-pi-details').locator(':scope > summary');
     await details.focus();

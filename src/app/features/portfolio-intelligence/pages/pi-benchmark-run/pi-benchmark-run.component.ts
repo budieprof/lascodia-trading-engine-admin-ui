@@ -165,10 +165,9 @@ function counted(v: number | undefined): string {
                           class="bar"
                           (click)="showFamily(f.family)"
                           [attr.data-testid]="'pi-bmr-family-' + f.family"
-                          [attr.aria-label]="familyLabel(f.family) + ': ' + (f.passed === null ? f.raw : ratio(f.passed, f.scored)) + ' — show its cases'"
+                          [attr.aria-label]="familyLabel(f.family) + ' ' + (f.passed === null ? f.raw : ratio(f.passed, f.scored)) + ' — show its cases'"
                         >
-                          <span>{{ familyLabel(f.family) }}</span>
-                          <span class="bar__n">{{
+                          <span>{{ familyLabel(f.family) }}</span>&ngsp;<span class="bar__n">{{
                             f.passed === null ? f.raw : ratio(f.passed, f.scored)
                           }}</span>
                           @if (f.passed !== null && f.scored) {

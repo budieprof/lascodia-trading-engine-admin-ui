@@ -76,7 +76,10 @@ import type { StrategyRetirement } from '../../types/dossier.types';
       .src a,
       .links a {
         color: var(--accent);
-        text-decoration: none;
+        /* Links in text look like links (WCAG 1.4.1): a quiet underline, firmer on hover. */
+        text-decoration: underline;
+        text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+        text-underline-offset: 2px;
       }
       .links {
         display: flex;

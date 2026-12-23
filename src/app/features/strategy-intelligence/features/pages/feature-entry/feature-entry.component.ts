@@ -205,12 +205,15 @@ interface EvidenceRow {
         font-size: 11.5px;
         overflow-wrap: anywhere;
       }
-      a {
+      a:not(.btn):not(.rk-chip) {
         color: var(--accent);
-        text-decoration: none;
-      }
-      a:hover {
+        /* Links in text look like links (WCAG 1.4.1): a quiet underline, firmer on hover. */
         text-decoration: underline;
+        text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+        text-underline-offset: 2px;
+      }
+      a:not(.btn):not(.rk-chip):hover {
+        text-decoration-color: currentColor;
       }
       a:focus-visible {
         outline: 2px solid var(--rk-focus, var(--accent));
