@@ -53,10 +53,17 @@ describe('CiInvestigationPageComponent (SX-6 investigation detail)', () => {
     expect(s.q('ci-d-rail')).not.toBeNull();
     expect(s.q('ci-d-kpi-evidence')!.textContent).toContain('3 of 3');
     expect(s.q('ci-d-kpi-timeline')!.textContent).toContain('9');
+    // UX gaps 2026-12-23: the engine's `units` map gives each check number its unit; a ratio reads as a percentage.
     const checks = s.q('ci-d-check-execution-material')!.textContent!;
-    expect(checks).toContain('Fills 34');
+    expect(checks).toContain('Fills 34 fills');
     expect(checks).not.toContain('34.000');
-    expect(checks).toContain('unit not sent');
+    expect(checks).toContain('Excess 66.7 %');
+    expect(checks).not.toContain('unit not sent');
+    // A check whose numbers have no catalogued unit still says so, naming them.
+    expect(s.q('ci-d-check-forecast-held')!.textContent).toContain('unit not sent: brier now, brier at admission');
+    // The strategy by name, and the RI investigation it was asked from.
+    expect(s.q('ci-d-strategy')!.textContent).toContain('EURUSD H1 compression (#1209, EURUSD)');
+    expect(s.q('ci-d-asked-from')!.getAttribute('href')).toBe('/research-studio/intelligence/investigations/640');
     // Refs are labelled by their area; effects are joined to their action by key.
     expect(s.q('ci-d-action-0')!.textContent).toContain('RI investigation #301');
     expect(s.q('ci-d-effect-key-501')!.textContent).toContain('x6:1209:ExecutionCostOnly:queue:70');

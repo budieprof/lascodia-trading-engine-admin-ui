@@ -284,6 +284,13 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                       <tr>
                         <td>
                           <a [routerLink]="[ri + '/investigations', x.investigationId]">#{{ x.investigationId }}</a>
+                          <a
+                            class="small"
+                            [routerLink]="dq + '/outcomes'"
+                            [queryParams]="{ investigationId: x.investigationId }"
+                            [attr.data-testid]="'dq-rv-outcome-' + x.investigationId"
+                            >outcome</a
+                          >
                         </td>
                         <td class="wrap-cell">{{ x.title }}</td>
                         <td>{{ x.queue }}</td>
@@ -351,6 +358,13 @@ const DOSSIER = '/strategy-intelligence/dossier/strategies';
                       <tr>
                         <td>
                           <a [routerLink]="[ri + '/investigations', x.investigationId]">#{{ x.investigationId }}</a>
+                          <a
+                            class="small"
+                            [routerLink]="dq + '/outcomes'"
+                            [queryParams]="{ investigationId: x.investigationId }"
+                            [attr.data-testid]="'dq-rv-outcome-' + x.investigationId"
+                            >outcome</a
+                          >
                         </td>
                         <td>{{ x.queue }}</td>
                         <td class="wrap-cell">{{ x.why }}</td>

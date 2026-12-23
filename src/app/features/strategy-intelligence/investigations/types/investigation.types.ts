@@ -84,6 +84,20 @@ export interface StrategyInvestigation {
   critique: unknown;
   inputs: unknown;
   effects: StrategyInvestigationEffect[] | null;
+  /** UX gaps 2026-12-23 (engine 52637aa35): the strategy's name and symbol (`named` | `notFound`; absent on an older engine). */
+  strategyName?: string | null;
+  strategySymbol?: string | null;
+  strategyNameState?: string | null;
+  /** The RI investigation the question was asked from (an agent's; null when a person asked). */
+  researchInvestigationId?: number | null;
+}
+
+/** `totals` of `investigations/list` (engine 52637aa35): over every investigation the filters select (and the viewer may see), never
+ *  the page. `byState` is counted before the state filter, `byCause` before the cause filter; every name present, zeros kept. */
+export interface StrategyInvestigationTotals {
+  total: number;
+  byState: Record<string, number>;
+  byCause: Record<string, number>;
 }
 
 /** `CrossTimelineEntry`: a stored record at its own time (never recomputed into the past). */
@@ -108,12 +122,20 @@ export interface StrategyTimeline {
   entriesByArea: Record<string, number>;
   researchInvestigations: number[];
   withheld: string[];
+  /** UX gaps 2026-12-23: the strategy's name and symbol (`named` | `notFound`; absent on an older engine). */
+  strategyName?: string | null;
+  strategySymbol?: string | null;
+  strategyNameState?: string | null;
 }
 
 export interface InvestigationQuery {
   strategyId?: number | null;
   cause?: string | null;
   state?: string | null;
+  /** UX gaps 2026-12-23 back-link filters: tied to this RI investigation / citing this PI comparison or first divergence. */
+  researchInvestigationId?: number | null;
+  portfolioComparisonId?: number | null;
+  portfolioDivergenceId?: number | null;
   asOf?: string | null;
   currentPage?: number;
   /** ≤ 200. */

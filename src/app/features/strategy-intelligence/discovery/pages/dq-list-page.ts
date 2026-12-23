@@ -58,6 +58,20 @@ export abstract class DqListPage<T> implements OnInit {
     this.state().status === 'ready' ? (this.state().data?.data ?? []) : [],
   );
   readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
+  /**
+   * The engine's `totals` over every row the filters select (engine 52637aa35: admissions and outcomes), never the page;
+   * null when the list carries none (an older engine, or a list without totals) — then no breakdown is shown at all.
+   */
+  readonly totals = computed<unknown>(() =>
+    this.state().status === 'ready' || this.state().status === 'empty'
+      ? ((this.state().data as { totals?: unknown } | null)?.totals ?? null)
+      : null,
+  );
+
+  /** The current filters with one value changed and the page reset (a totals chip's link). */
+  withFilter(key: string, value: QueryValue): Record<string, string | null> {
+    return cleanQuery({ ...this.params(), [key]: value, page: null });
+  }
   readonly stamp = utcStamp;
   readonly stampShort = (iso: string | null | undefined) => utcStamp(iso).replace(' UTC', '');
 

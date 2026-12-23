@@ -126,6 +126,23 @@ export interface DiscoveryAdmission {
   knownAtUtc: string;
   /** Engine 87d57c2fd: the `asOf` instant this row was projected to (null = read now). */
   asOfUtc?: string | null;
+  /** UX gaps 2026-12-23 (engine 52637aa35): the programme the reservation's mandate runs in (null = none shown). */
+  programmeId?: number | null;
+}
+
+/** `totals` of `discovery/admissions/list` (engine 52637aa35): over every admission the filters select, never the page. */
+export interface DiscoveryAdmissionTotals {
+  total: number;
+  byDecision: Record<string, number>;
+  byQueue: Record<string, number>;
+  wouldRefuse: number;
+}
+
+/** `totals` of `discovery/outcomes/list` (engine 52637aa35): over every outcome the filters select, never the page. */
+export interface DiscoveryOutcomeTotals {
+  total: number;
+  byKind: Record<string, number>;
+  byQueue: Record<string, number>;
 }
 
 export interface DiscoveryCharge {
@@ -147,6 +164,8 @@ export interface DiscoveryCharge {
   note: string | null;
   occurredAtUtc: string;
   knownAtUtc: string;
+  /** UX gaps 2026-12-23: the programme the charged mandate runs in (null = none). */
+  programmeId?: number | null;
 }
 
 export interface DiscoveryOutcome {
@@ -334,6 +353,8 @@ export interface AdmissionQuery extends AsOfQuery {
   decision?: string | null;
   period?: string | null;
   wouldRefuse?: boolean | null;
+  /** UX gaps 2026-12-23: only one RI investigation's admissions. */
+  investigationId?: number | null;
   currentPage?: number;
   itemCountPerPage?: number;
 }
@@ -349,6 +370,8 @@ export interface OutcomeQuery extends AsOfQuery {
   queue?: string | null;
   kind?: string | null;
   period?: string | null;
+  /** UX gaps 2026-12-23: only one RI investigation's outcome. */
+  investigationId?: number | null;
   currentPage?: number;
   itemCountPerPage?: number;
 }

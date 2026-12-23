@@ -51,6 +51,7 @@ import {
   CROSS_CAUSES,
   CROSS_STATES,
   type StrategyInvestigation,
+  type StrategyInvestigationTotals,
 } from '../../types/investigation.types';
 
 const SIZES = [25, 50, 100, 200] as const;
@@ -67,8 +68,8 @@ interface Row {
  * Cross-capability investigations (`GET investigations/list`, smx.read): newest first, filterable by strategy, cause, state
  * and "as of" an instant — every filter, the page, its size and the as-of live in the query string (read AND written), so a
  * shared or reloaded URL shows the same rows and other SMX areas can deep-link (`?strategyId`, `?cause`, `?state`,
- * `?asOf`, `?page`). Each row leads with the question and the summary; the figures over the page are derived from the rows
- * shown only. The engine removes the investigations of strategies created by hidden research and those asked from a hidden
+ * `?asOf`, `?page`). Each row leads with the question and the summary; the figures are the engine's `totals` over every
+ * investigation the filters select (engine 52637aa35) — never counted over the page shown. The engine removes the investigations of strategies created by hidden research and those asked from a hidden
  * investigation from the list AND the total — the console never infers them.
  */
 @Component({
@@ -275,9 +276,13 @@ interface Row {
                     <td>
                       <a
                         [routerLink]="['/strategies', x.strategyId]"
-                        [attr.aria-label]="'Strategy #' + x.strategyId"
-                        >#{{ x.strategyId }}</a
+                        [attr.aria-label]="strategyLabel(x)"
+                        [attr.data-testid]="'ci-l-strategy-' + x.id"
+                        >{{ x.strategyName || '#' + x.strategyId }}</a
                       >
+                      @if (x.strategyName) {
+                        <div class="sub">#{{ x.strategyId }}{{ x.strategySymbol ? ' · ' + x.strategySymbol : '' }}</div>
+                      }
                       <div class="sub">
                         <a
                           [routerLink]="['/strategy-intelligence/dossier/strategies', x.strategyId]"
@@ -407,6 +412,9 @@ export class CiInvestigationsPageComponent implements OnInit {
   stateFilter = '';
   asOf = '';
   readonly appliedStrategy = signal<number | null>(null);
+  /** UX gaps 2026-12-23 back-links (`?researchInvestigationId`, `?portfolioComparisonId`): kept from the URL, no form field. */
+  readonly appliedResearch = signal<number | null>(null);
+  readonly appliedComparison = signal<number | null>(null);
   readonly appliedCause = signal<string | null>(null);
   readonly appliedState = signal<string | null>(null);
   readonly appliedAsOf = signal<string | null>(null);
@@ -435,7 +443,14 @@ export class CiInvestigationsPageComponent implements OnInit {
     return s === 'loading' || s === 'empty' ? null : s;
   });
   readonly filtered = computed(
-    () => !!(this.appliedStrategy() || this.appliedCause() || this.appliedState()),
+    () =>
+      !!(
+        this.appliedStrategy() ||
+        this.appliedCause() ||
+        this.appliedState() ||
+        this.appliedResearch() ||
+        this.appliedComparison()
+      ),
   );
   readonly readAt = computed(() => this.appliedAsOf() ?? this.readTime());
   readonly asOfLink = computed(() => asOfQuery(this.appliedAsOf()));
@@ -446,65 +461,86 @@ export class CiInvestigationsPageComponent implements OnInit {
   readonly eyebrow = computed(() => {
     const parts = ['Newest first'];
     if (this.appliedStrategy()) parts.push(`strategy #${this.appliedStrategy()}`);
+    if (this.appliedResearch()) parts.push(`tied to RI investigation #${this.appliedResearch()}`);
+    if (this.appliedComparison()) parts.push(`citing PI comparison #${this.appliedComparison()}`);
     if (this.appliedCause()) parts.push(causeText(this.appliedCause()));
     if (this.appliedState()) parts.push(stateState(this.appliedState()).label);
     return parts.join(' · ');
   });
+  /** The engine's totals over the filtered set (null on an older engine: then only the total tile is shown). */
+  readonly totals = computed<StrategyInvestigationTotals | null>(
+    () => (this.state().data as { totals?: StrategyInvestigationTotals | null } | null)?.totals ?? null,
+  );
   readonly source = computed(() => {
     const versions = [...new Set(this.rows().map((r) => r.x.investigatorVersion).filter(Boolean))];
-    const shown = this.rows().length;
-    return `over the ${shown} shown${versions.length ? ' · engine ' + versions.join(', ') : ''}`;
+    const base = this.totals() ? 'counted by the engine over every page' : 'total from the engine';
+    return `${base}${versions.length ? ' · engine ' + versions.join(', ') : ''}`;
   });
 
-  /** Figures over the page shown — derived from the rows the engine sent, never from what it withholds. */
+  /** A state tile's link: the current filters with that state, page reset. */
+  private stateLink(state: string): Record<string, string | number | null> {
+    return { ...this.urlParams(), state, page: null };
+  }
+
+  /**
+   * The figures are the engine's `totals` over every investigation the filters select (engine 52637aa35), never the page.
+   * `byState` is counted before the state filter (so each state tile keeps its count while one state is picked) — its
+   * denominator is that set.
+   */
   readonly kpis = computed<RkKpi[]>(() => {
-    const rows = this.rows().map((r) => r.x);
-    const n = rows.length;
-    const incomplete = rows.filter((x) => !x.evidenceComplete).length;
-    const applied = rows.filter((x) => x.state === 'ActionsApplied').length;
-    const withheld = rows.filter((x) => x.state === 'ActionsWithheld' || x.state === 'ReportOnly')
-      .length;
-    const blocked = rows.filter((x) => x.recommendationVerdict === 'Blocked').length;
-    const changed = rows.filter((x) => x.changedFromPrior).length;
+    const t = this.totals();
+    const totalTile: RkKpi = {
+      label: 'Visible to you',
+      value: this.total(),
+      unit: 'investigations',
+      caption: 'every page',
+      testId: 'ci-l-kpi-total',
+    };
+    if (!t) return [totalTile];
+    const by = (k: string) => t.byState[k] ?? 0;
+    const n = Object.values(t.byState).reduce((a, b) => a + b, 0);
+    const insufficient = t.byCause['InsufficientEvidence'] ?? 0;
+    const causeN = Object.values(t.byCause).reduce((a, b) => a + b, 0);
     return [
-      {
-        label: 'Visible to you',
-        value: this.total(),
-        unit: 'investigations',
-        caption: 'every page',
-        testId: 'ci-l-kpi-total',
-      },
+      totalTile,
       {
         label: 'Evidence incomplete',
-        value: ofTotal(incomplete, n),
+        value: ofTotal(by('EvidenceIncomplete'), n),
         caption: 'no action on these',
-        tone: incomplete ? 'warn' : undefined,
+        tone: by('EvidenceIncomplete') ? 'warn' : undefined,
+        route: this.area,
+        queryParams: this.stateLink('EvidenceIncomplete'),
         testId: 'ci-l-kpi-incomplete',
       },
       {
         label: 'Actions applied',
-        value: ofTotal(applied, n),
+        value: ofTotal(by('ActionsApplied'), n),
         caption: 'within authority',
+        route: this.area,
+        queryParams: this.stateLink('ActionsApplied'),
         testId: 'ci-l-kpi-applied',
       },
       {
         label: 'Withheld or report only',
-        value: ofTotal(withheld, n),
+        value: ofTotal(by('ActionsWithheld') + by('ReportOnly'), n),
         caption: 'nothing applied',
         testId: 'ci-l-kpi-withheld',
       },
       {
-        label: 'Critic blocked',
-        value: ofTotal(blocked, n),
-        caption: 'a blocking objection',
-        tone: blocked ? 'bad' : undefined,
-        testId: 'ci-l-kpi-blocked',
+        label: 'Diagnosed, no action needed',
+        value: ofTotal(by('Diagnosed'), n),
+        caption: 'cause recorded',
+        route: this.area,
+        queryParams: this.stateLink('Diagnosed'),
+        testId: 'ci-l-kpi-diagnosed',
       },
       {
-        label: 'Conclusion changed',
-        value: ofTotal(changed, n),
-        caption: 'against the prior',
-        testId: 'ci-l-kpi-changed',
+        label: 'Insufficient evidence',
+        value: ofTotal(insufficient, causeN),
+        caption: 'cause: too few observations',
+        route: this.area,
+        queryParams: { ...this.urlParams(), cause: 'InsufficientEvidence', page: null },
+        testId: 'ci-l-kpi-insufficient',
       },
     ];
   });
@@ -527,6 +563,13 @@ export class CiInvestigationsPageComponent implements OnInit {
 
   causeOf = causeState;
   stateOf = stateState;
+
+  /** "Strategy EURUSD Momentum (#42, EURUSD)" when the engine named it, else "Strategy #42". */
+  strategyLabel(x: StrategyInvestigation): string {
+    return x.strategyName
+      ? `Strategy ${x.strategyName} (#${x.strategyId}${x.strategySymbol ? ', ' + x.strategySymbol : ''})`
+      : `Strategy #${x.strategyId}`;
+  }
   criticOf = criticState;
 
   causeLabel(c: string): string {
@@ -550,6 +593,8 @@ export class CiInvestigationsPageComponent implements OnInit {
     const page = positiveId(q.get('page')) ?? 1;
     const size = Number(q.get('size'));
     this.appliedStrategy.set(sid);
+    this.appliedResearch.set(positiveId(q.get('researchInvestigationId')));
+    this.appliedComparison.set(positiveId(q.get('portfolioComparisonId')));
     this.appliedCause.set(cause && (CROSS_CAUSES as readonly string[]).includes(cause) ? cause : null);
     this.appliedState.set(state && (CROSS_STATES as readonly string[]).includes(state) ? state : null);
     this.appliedAsOf.set(asOf);
@@ -566,6 +611,8 @@ export class CiInvestigationsPageComponent implements OnInit {
       strategyId: this.appliedStrategy(),
       cause: this.appliedCause(),
       state: this.appliedState(),
+      researchInvestigationId: this.appliedResearch(),
+      portfolioComparisonId: this.appliedComparison(),
       asOf: this.appliedAsOf(),
       page: this.page() > 1 ? this.page() : null,
       size: this.size() !== DEFAULT_SIZE ? this.size() : null,
@@ -609,6 +656,8 @@ export class CiInvestigationsPageComponent implements OnInit {
       strategyId: sid ? positiveId(sid) : null,
       cause: this.cause || null,
       state: this.stateFilter || null,
+      researchInvestigationId: this.appliedResearch(),
+      portfolioComparisonId: this.appliedComparison(),
       asOf: asOfIso(this.asOf),
       page: null,
       size: this.size() !== DEFAULT_SIZE ? this.size() : null,
@@ -641,6 +690,8 @@ export class CiInvestigationsPageComponent implements OnInit {
         strategyId: this.appliedStrategy(),
         cause: this.appliedCause(),
         state: this.appliedState(),
+        researchInvestigationId: this.appliedResearch(),
+        portfolioComparisonId: this.appliedComparison(),
         asOf: this.appliedAsOf(),
         currentPage: this.page(),
         itemCountPerPage: this.size(),
