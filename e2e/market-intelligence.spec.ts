@@ -109,7 +109,9 @@ test('comparisons: a queued row polls to completed; the detail interval, no-inte
   await open(page, '/comparisons');
   await expect(page.getByTestId('mi-cmp-status-5')).toContainText('Queued');
   await expect(page.getByTestId('mi-cmp-status-5')).toContainText('Completed', { timeout: 15_000 });
-  // The 10 s queued/running poll stops; the page then follows smxMarketActivity (gap G1).
+  // The 10 s queued/running poll stops; the page then follows smxMarketActivity (gap G1). This mocked engine has no
+  // hub, so later re-reads are MarketActivityService's hub-down fallback — live, only pushes and the 60 s safety poll
+  // remain (market-activity.service.spec.ts).
   await expect(page.getByTestId('mi-cmp-poll')).toContainText('re-read on every market change');
   expect(miSent(engine, 'GET', '/regime-comparisons/list').length).toBeGreaterThanOrEqual(2);
   await expect(page.getByTestId('mi-cmp-currency-4')).toContainText('USD');
