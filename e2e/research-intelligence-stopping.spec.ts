@@ -103,7 +103,7 @@ test('the briefing’s Decisions section shows "what would change this decision"
   await expect(page).toHaveURL(/\/decisions\/investigation:21$/);
 });
 
-test('intel.admin posts a reopening event (typed REOPEN, no reason — the body has none); without intel.admin there is no form', async ({
+test('intel.admin posts a reopening event with a reason and the typed REOPEN; without intel.admin there is no form', async ({
   page,
 }) => {
   const engine = await mockEngine(page);
@@ -115,9 +115,11 @@ test('intel.admin posts a reopening event (typed REOPEN, no reason — the body 
   await page.getByTestId('ri-ev-review').click();
   const dialog = page.getByRole('dialog', { name: 'Post this reopening event?' });
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await expect(dialog.getByTestId('rs-reason')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Post event' })).toBeDisabled();
   await dialog.getByTestId('typed-confirm').fill('REOPEN');
+  // engine gaps/ri: the reason is required (5–1000) and stored with the event
+  await expect(dialog.getByRole('button', { name: 'Post event' })).toBeDisabled();
+  await dialog.getByTestId('ri-ev-reason').fill('the cost assumption was revised');
   await dialog.getByRole('button', { name: 'Post event' }).click();
   await expect(page.getByTestId('ri-ev-notice')).toContainText('1 reopened');
   const body = sent(engine, 'POST', '/stops/events')[0].body as Record<string, unknown>;
@@ -125,8 +127,8 @@ test('intel.admin posts a reopening event (typed REOPEN, no reason — the body 
     key: 'costs-2026-12',
     kind: 'AssumptionChanged',
     touches: ['question:41'],
+    reason: 'the cost assumption was revised',
   });
-  expect(body).not.toHaveProperty('reason');
 
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await signIn(page, ['intel.admin']);

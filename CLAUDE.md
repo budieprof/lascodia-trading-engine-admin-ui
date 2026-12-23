@@ -567,7 +567,15 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `components/ri-kit` (inline styles): `app-ri-rail` (Related → What this means ≤ 3 → Provenance), `app-ri-stale` (a quiet
   refresh that fails keeps the rows and says so), `app-ri-doc-facts` (engine JSON documents as labelled facts + "As
   recorded"), `app-ri-pager`. Filters and the page live in the URL (`model/ri-url.ts`). The stop reopen event and the
-  method registration take NO reason (their bodies have none) — typed REOPEN / REGISTER only.
+  method registration take a reason (5–1000, `writeReasonProblem`) AND the typed REOPEN / REGISTER (engine gaps/ri stores it).
+  **Engine gap closure (gaps/ri, 2026-12-23).** KPIs read the engine's `totals` (`types/ri-totals.types.ts`, `RiPage<T,
+  TTotals>`: counted over the whole filtered, visible set, `computedAtUtc` = the strip's as-of) — never count the rows shown,
+  never use the browser's clock as an as-of; a missing `totals` (older engine) reads "not counted by the engine". View key
+  `proposals` (`proposal.*`). By-id reads `proposals/{id}` / `imports/{id}` for `?proposal=` / `?candidate=` not on the page;
+  `llm-invocations/{id}` on the agent run; `run-state` drives the shell's halt row. Link states: boundary checks
+  (`confirmationLink` …), design `precedentLink`, critic pass `resolutionId`/`resolutionLink`; severity labels
+  (`severityLabel`, register `severityScale`); scorecard `previous`/`next`; findings `flagReason`; stops
+  `awaitingAuthority`; benchmark runs `?suite=`.
 - **Portfolio Intelligence (engine module PI; plan `docs/portfolio-intelligence-implementation-plan.md` §7/§9, area docs
   `docs/claude/portfolio-intelligence.md` (PI-1, feat/ri d9b92af83) and `docs/claude/portfolio-intelligence-compare.md`
   (PI-2, final on feat/ri 7e32901e7)).** `features/portfolio-intelligence/` (`/portfolio-intelligence/*`, sidebar Analysis →
@@ -695,8 +703,7 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   revoke opens on Cancel (`focusCancel`) and shows its typed-word line only once something wrong is typed (`blocked`); every
   RI reason is ≥ 5 characters (Stop run included). "Brief me now" confirms first (it spends LLM budget). Times read UTC with
   the zone written; a missing rate / coverage reads missing, never 0 % (`rateText`, `pct`). The stops reopen event and the
-  method comparison registration collect a reason the engine does not take (`PostResearchReopenEventCommand`,
-  `RegisterResearchPolicyComparisonCommand`) — engine gaps; keep the fields.
+  method comparison registration collect a reason the engine stores (gaps/ri closed the gap).
 - **SMX release fixes (2026-12-22).** An unknown count reads unknown, never 0: dossier `evidenceTrades` / lineage trials
   (`countText`), feature equivalents (`equivalentsCountText` — the list DTO cannot tell "not scanned" from 0, an engine gap).
   SX-5's headline comes from the same rows as the table (`materialityVerdict`); "Run the pass" is disabled while the module

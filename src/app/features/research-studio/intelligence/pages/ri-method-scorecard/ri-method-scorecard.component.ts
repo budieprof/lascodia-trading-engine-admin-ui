@@ -7,7 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
@@ -48,6 +48,7 @@ import type { PublishedScorecard, ScorecardDocument } from '../../types/ri-metho
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RouterLink,
     RefreshButtonComponent,
     RkChipComponent,
     RkPageShellComponent,
@@ -123,6 +124,28 @@ import type { PublishedScorecard, ScorecardDocument } from '../../types/ri-metho
           {{ pct(s.summary.coverage) }} · rule {{ s.summary.ruleVersion }} · digest
           <code [attr.title]="s.summary.contentDigest">{{ sha(s.summary.contentDigest) }}</code>
         </p>
+        <nav class="row" aria-label="Published scorecards" data-testid="ri-msc-nav">
+          @if (s.previous; as prev) {
+            <a
+              class="btn btn-sm"
+              [routerLink]="[intel, 'method', 'scorecards', prev.id]"
+              data-testid="ri-msc-previous"
+              >← {{ prev.period }}</a
+            >
+          } @else if (s.previous === null) {
+            <span class="muted small" data-testid="ri-msc-first">The first published scorecard</span>
+          }
+          @if (s.next; as nxt) {
+            <a
+              class="btn btn-sm"
+              [routerLink]="[intel, 'method', 'scorecards', nxt.id]"
+              data-testid="ri-msc-next"
+              >{{ nxt.period }} →</a
+            >
+          } @else if (s.next === null) {
+            <span class="muted small" data-testid="ri-msc-latest">The latest published scorecard</span>
+          }
+        </nav>
         <app-ri-stale [message]="refreshError()" [readAt]="readAt()" (retry)="load(true)" />
 
         <rk-section title="Scorecard as published" hint="The document the worker sealed with this digest.">
@@ -148,6 +171,7 @@ export class RiMethodScorecardPageComponent implements OnInit {
 
   readonly pct = pct;
   readonly id = signal(0);
+  readonly intel = INTEL;
   readonly loading = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
   readonly refreshError = signal<string | null>(null);

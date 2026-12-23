@@ -44,6 +44,28 @@ describe('RiBoundaryChecksPageComponent (RI-12 list)', () => {
     await p.render();
   });
 
+  it('KPIs are the engine totals over every check, not the rows on the page', async () => {
+    p = await routedPage(RiBoundaryChecksPageComponent, 'boundary-checks', '/ri/boundary-checks', ['intel.read']);
+    p.http.expectOne(LIST).flush(
+      ok({
+        ...paged([riBoundaryStopped(), riBoundaryCrossed()], 60),
+        totals: {
+          total: 60,
+          byBoundary: { Confirmation: 40, Handoff: 20 },
+          byOutcome: { Crossed: 45, Stopped: 12, Replayed: 3 },
+          byStopCheck: { objections: 9, mandate: 3 },
+          computedAtUtc: '2026-12-23T10:00:00Z',
+        },
+      }),
+    );
+    await p.render();
+    expect(p.q('ri-bc-kpi-crossed')!.textContent).toContain('45');
+    expect(p.q('ri-bc-kpi-stopped')!.textContent).toContain('12');
+    expect(p.q('ri-bc-kpi-replayed')!.textContent).toContain('3');
+    expect(p.q('ri-bc-kpi-top-stop')!.textContent).toContain('objections');
+    expect(p.q('ri-bc-kpi-top-stop')!.textContent).toContain('9 of the 12');
+  });
+
   it('filters by question and investigation on the engine (deep links too)', async () => {
     p = await routedPage(
       RiBoundaryChecksPageComponent,

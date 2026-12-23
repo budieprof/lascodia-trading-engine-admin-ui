@@ -54,7 +54,6 @@ import { RiRefComponent } from '../../components/ri-kit/ri-ref.component';
 import { RiStaleComponent } from '../../components/ri-kit/ri-stale.component';
 import {
   POLICY_FIELDS,
-  budgetRows,
   compactNumber,
   defaultSpec,
   draftFromPolicy,
@@ -84,6 +83,12 @@ import {
   type ResearchProgramme,
   type ResearchProgrammeDefinition,
 } from '../../types/ri.types';
+import {
+  countOf,
+  type MandateTotals,
+  type ProgrammeTotals,
+  type RiPage,
+} from '../../types/ri-totals.types';
 import { RiMandateFormComponent } from '../ri-mandate-detail/ri-mandate-form.component';
 import { RiWatchesEditorComponent } from '../ri-programme-detail/ri-watches-editor.component';
 import {
@@ -95,6 +100,8 @@ import {
 } from '../../model/ri-programme-watch';
 
 const PAGE = 20;
+/** A KPI the engine did not count (an older engine without list totals) — never counted over the page. */
+const NOT_COUNTED = 'not counted by the engine';
 const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
 
 /**
@@ -217,7 +224,7 @@ const pagedEmpty = <T>(d: PagedData<T>) => !d.data?.length;
       title="Programmes & mandates"
       [kpis]="kpis()"
       kpiLabel="Governance at a glance"
-      [asOf]="readAt()"
+      [asOf]="kpiAsOf()"
       [source]="policy() ? 'policy v' + policy()!.policyVersion + ' · updated ' + stamp(policy()!.updatedAtUtc) : null"
       [rail]="true"
       railLabel="Related pages and what this means"
@@ -1063,6 +1070,10 @@ export class RiProgrammesPageComponent implements OnInit {
   readonly pageSize = PAGE;
   /** When the page last read the policy and lists (the browser's clock at the answer). */
   readonly readAt = signal<string | null | undefined>(undefined);
+  /** The engine's count time (list totals) — the strip's as-of; the read time only when the engine sent none. */
+  readonly kpiAsOf = computed(
+    () => this.mandatesState().data?.totals?.computedAtUtc ?? this.programmesState().data?.totals?.computedAtUtc ?? this.readAt(),
+  );
   readonly showAllAutonomy = signal(false);
   /** A quiet refresh failed while the rows stayed on screen. */
   readonly staleMessage = signal<string | null>(null);
@@ -1102,7 +1113,7 @@ export class RiProgrammesPageComponent implements OnInit {
   );
 
   // programmes
-  readonly programmesState = signal<PanelState<PagedData<ResearchProgramme>>>(IDLE);
+  readonly programmesState = signal<PanelState<RiPage<ResearchProgramme, ProgrammeTotals>>>(IDLE);
   readonly progStatus = signal('');
   readonly progPage = signal(1);
   readonly creating = signal(false);
@@ -1138,7 +1149,7 @@ export class RiProgrammesPageComponent implements OnInit {
   readonly installing = signal<ResearchProgrammeDefinition | null>(null);
 
   // mandates
-  readonly mandatesState = signal<PanelState<PagedData<ResearchMandate>>>(IDLE);
+  readonly mandatesState = signal<PanelState<RiPage<ResearchMandate, MandateTotals>>>(IDLE);
   readonly mStatus = signal('');
   readonly mProgramme = signal<number | string | null>(null);
   readonly mPage = signal(1);
@@ -1183,42 +1194,40 @@ export class RiProgrammesPageComponent implements OnInit {
   });
   readonly kpis = computed<RkKpi[]>(() => {
     const out: RkKpi[] = [];
+    // Engine gaps/ri: every count below is the ENGINE's over the whole filtered list (`totals`), never the page.
     const progs = this.programmesState().data;
     if (progs) {
-      const active = progs.data.filter((p) => p.status === 'Active').length;
+      const t = progs.totals;
       out.push({
         label: 'Active programmes',
-        value: active,
-        caption: `of ${num(progs.data.length)} shown (${num(progs.pager.totalItemCount)} in all)`,
+        value: t ? countOf(t.byStatus, 'Active') : null,
+        caption: t ? `of ${num(t.total)} ${this.progStatus() ? 'matching the filter' : 'in all'}` : NOT_COUNTED,
+        testId: 'ri-programmes-kpi-active-programmes',
       });
     }
     const mans = this.mandatesState().data;
     if (mans) {
-      const active = mans.data.filter((m) => m.status === 'Active').length;
-      const near = mans.data.filter((m) =>
-        budgetRows(m).some((r) => r.used !== null && r.used >= 0.8),
-      ).length;
-      const soon = mans.data.filter((m) => {
-        const ms = new Date(m.expiresAtUtc).getTime() - Date.now();
-        return ms > 0 && ms <= 7 * 86_400_000 && m.status === 'Active';
-      }).length;
+      const t = mans.totals;
       out.push(
         {
           label: 'Active mandates',
-          value: active,
-          caption: `of ${num(mans.data.length)} shown (${num(mans.pager.totalItemCount)} in all)`,
+          value: t ? countOf(t.byStatus, 'Active') : null,
+          caption: t ? `of ${num(t.total)} ${this.mStatus() ? 'matching the filter' : 'in all'}` : NOT_COUNTED,
+          testId: 'ri-programmes-kpi-active-mandates',
         },
         {
           label: 'Mandates near budget',
-          value: near,
-          caption: 'a dimension ≥ 80 % spent + reserved, of those shown',
-          tone: near > 0 ? 'warn' : undefined,
+          value: t ? t.activeNearBudget : null,
+          caption: t ? `active, a dimension ≥ ${Math.round(t.nearBudgetShare * 100)} % spent + reserved` : NOT_COUNTED,
+          tone: t && t.activeNearBudget > 0 ? 'warn' : undefined,
+          testId: 'ri-programmes-kpi-near-budget',
         },
         {
           label: 'Expiring ≤ 7 days',
-          value: soon,
-          caption: 'active mandates shown',
-          tone: soon > 0 ? 'warn' : undefined,
+          value: t ? t.activeExpiringWithin7Days : null,
+          caption: t ? `active mandates, counted ${utcStamp(t.computedAtUtc)}` : NOT_COUNTED,
+          tone: t && t.activeExpiringWithin7Days > 0 ? 'warn' : undefined,
+          testId: 'ri-programmes-kpi-expiring',
         },
       );
     }
@@ -1339,12 +1348,11 @@ export class RiProgrammesPageComponent implements OnInit {
       out.push({ tone: 'bad', text: 'Research deployment is halted: no research strategy goes live until it is resumed.' });
     if (p && p.paused)
       out.push({ tone: 'warn', text: `Research is paused${p.pausedReason ? `: “${p.pausedReason}”` : ''}. Runs stop at their next check.` });
-    const mans = this.mandatesState().data?.data ?? [];
-    const near = mans.filter((m) => budgetRows(m).some((r) => r.used !== null && r.used >= 0.8));
-    if (near.length)
+    const near = this.mandatesState().data?.totals?.activeNearBudget ?? 0;
+    if (near)
       out.push({
         tone: 'warn',
-        text: `${count(near.length, 'mandate')} shown ${near.length === 1 ? 'has' : 'have'} a budget ≥ 80 % used; work under ${near.length === 1 ? 'it' : 'them'} stops when it runs out.`,
+        text: `${count(near, 'active mandate')} ${near === 1 ? 'has' : 'have'} a budget ≥ 80 % used; work under ${near === 1 ? 'it' : 'them'} stops when it runs out.`,
       });
     if (!out.length && p)
       out.push({ tone: 'ok', text: 'Research runs on its own within this policy; nothing here needs you.' });

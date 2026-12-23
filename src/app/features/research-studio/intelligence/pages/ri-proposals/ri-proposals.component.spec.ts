@@ -92,6 +92,44 @@ describe('RiProposalsPageComponent (GET proposals/list?source=agent)', () => {
     expect(p.q('ri-proposals-row-61')!.className).toContain('sel');
   });
 
+  it('KPIs count every matching proposal from the engine totals, never the page shown', async () => {
+    await open();
+    p.http.expectOne(LIST).flush(
+      ok({
+        ...paged([riAgentProposal()], 45),
+        totals: {
+          total: 45,
+          byStatus: { Proposed: 9, Accepted: 20, Rejected: 6, Expired: 4, Completed: 3, BudgetExceeded: 1, Quarantined: 1, Failed: 1 },
+          failedOrQuarantined: 3,
+          expiringWithin24Hours: 2,
+          computedAtUtc: '2026-12-23T10:00:00Z',
+        },
+      }),
+    );
+    await p.render();
+    const text = p.el().textContent ?? '';
+    expect(text).toContain('9');
+    expect(text).toContain('20');
+    expect(text).toContain('matching the filters, all pages');
+    expect(text).not.toContain('of the 1 shown');
+  });
+
+  it('a ?proposal= not on this page is read by id; -14 reads hidden or missing', async () => {
+    p = await routedPage(RiProposalsPageComponent, 'proposals', '/ri/proposals?proposal=99', ['intel.read']);
+    p.http.expectOne(LIST).flush(ok(paged([riAgentProposal()])));
+    await p.render();
+    p.http.expectOne(`${RI_URL}/proposals/99`).flush(ok({ ...riAgentProposal(), id: 99 }));
+    await p.render();
+    expect(p.q('ri-proposals-detail')!.textContent).toContain('research-intelligence.designer');
+    TestBed.resetTestingModule();
+    p = await routedPage(RiProposalsPageComponent, 'proposals', '/ri/proposals?proposal=98', ['intel.read']);
+    p.http.expectOne(LIST).flush(ok(paged([riAgentProposal()])));
+    await p.render();
+    p.http.expectOne(`${RI_URL}/proposals/98`).flush(refused('Proposal not found', '-14'));
+    await p.render();
+    expect(p.q('ri-proposals-not-here')!.textContent).toContain('hidden from you or does not exist');
+  });
+
   it('empty and failures are their own states', async () => {
     await open();
     p.http.expectOne(LIST).flush(ok(paged([])));

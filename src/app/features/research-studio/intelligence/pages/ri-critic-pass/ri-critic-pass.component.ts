@@ -28,10 +28,10 @@ import {
   failureState,
   type PanelState,
 } from '../../../model/panel-state';
-import { RiRailComponent, RiStaleComponent } from '../../components/ri-kit';
+import { RiRailComponent, RiRefComponent, RiStaleComponent } from '../../components/ri-kit';
 import type { RiHint, RiProvenance } from '../../components/ri-kit';
 import { RiPassViewComponent } from '../../components/ri-pass-view/ri-pass-view.component';
-import { objectionsOf } from '../../model/ri-design';
+import { SEVERITY_SCALE_TEXT, objectionsOf, severityWords } from '../../model/ri-design';
 import { INTEL, crumb, related, relatedRows, riTrail, type RiRelated } from '../../model/ri-links';
 import { riState } from '../../model/ri-states';
 import { agreementState, independenceWords, passTitle } from '../../model/ri-view-design';
@@ -64,6 +64,7 @@ type BlindRead =
     RkStateComponent,
     RiPassViewComponent,
     RiRailComponent,
+    RiRefComponent,
     RiStaleComponent,
   ],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
@@ -122,6 +123,13 @@ type BlindRead =
             <rk-chip [state]="agreement()" />
           }
           <rk-chip kind="fact" key="independence" [label]="independence(p.independence)" />
+          @if (p.resolutionId != null) {
+            <span data-testid="ri-cp-resolution"
+              >used by <app-ri-ref kind="critic-resolution" [id]="p.resolutionId"
+            /></span>
+          } @else if (p.resolutionLink === 'none') {
+            <span class="small muted" data-testid="ri-cp-resolution">no resolution has used this pass yet</span>
+          }
         </ng-container>
         <ng-container rkActions>
           <app-refresh-button [refreshing]="loading()" (refresh)="load(true)" />
@@ -221,6 +229,7 @@ export class RiCriticPassPageComponent implements OnInit {
           label: `#${p.investigationId} · iteration ${p.iteration}`,
         }),
         crumb('design', p.designRecordId),
+        crumb('critic-resolution', p.resolutionId ?? null),
       ],
       { kind: 'critic-pass', label: `#${p.id}` },
     );
@@ -247,8 +256,8 @@ export class RiCriticPassPageComponent implements OnInit {
       },
       {
         label: 'Highest severity',
-        value: sev.length ? Math.max(...sev) : null,
-        caption: sev.length ? 'on the engine’s severity scale' : 'none stated',
+        value: sev.length ? severityWords(Math.max(...sev)) : null,
+        caption: sev.length ? `${Math.max(...sev)} on the engine’s scale (${SEVERITY_SCALE_TEXT})` : 'none stated',
       },
     ];
   });
@@ -262,13 +271,18 @@ export class RiCriticPassPageComponent implements OnInit {
       related('finding', p.findingId),
       related('run', p.agentRunId, 'Critic'),
       p.pass !== 'Blind' ? related('critic-pass', this.blindPass()?.id ?? null, 'blind pass') : null,
-      {
-        kind: 'Resolutions',
-        label: `for investigation #${p.investigationId}`,
-        route: [INTEL, 'design'],
-        query: { investigationId: p.investigationId },
-        aside: 'the resolution that used this pass',
-      },
+      // Engine gaps/ri: the resolution that used this pass, by id; an older engine sends no link (the filtered list stays).
+      p.resolutionId != null
+        ? related('critic-resolution', p.resolutionId, 'the resolution that used this pass')
+        : p.resolutionLink === 'none'
+          ? { kind: 'Critique resolution', label: 'none', aside: 'no resolution has used this pass yet' }
+          : {
+              kind: 'Resolutions',
+              label: `for investigation #${p.investigationId}`,
+              route: [INTEL, 'design'],
+              query: { investigationId: p.investigationId },
+              aside: 'the resolution that used this pass',
+            },
       p.deliverableId
         ? { kind: 'Deliverable', label: `#${p.deliverableId}`, aside: 'on the investigation' }
         : null,

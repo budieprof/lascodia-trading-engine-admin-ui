@@ -47,7 +47,7 @@ import {
 import { RiRefComponent, RiStaleComponent } from '../../components/ri-kit';
 import { rateText, ratioText, startRunProblems } from '../../model/ri-judgment';
 import { INTEL } from '../../model/ri-links';
-import { readInt, showingText, writeQuery } from '../../model/ri-url';
+import { readInt, readStr, showingText, writeQuery } from '../../model/ri-url';
 import {
   TOP_FIVE_BAR_PCT,
   exitState,
@@ -400,6 +400,23 @@ const PAGE = 20;
           hint="Newest first. Every figure keeps its denominator; open a run for its scored cases."
           [flush]="!!runs().data?.data?.length"
         >
+          <label rkToolbar class="small">
+            Suite
+            <select
+              class="input"
+              [ngModel]="suite()"
+              (ngModelChange)="setSuite($event)"
+              data-testid="ri-bench-suite"
+            >
+              <option value="">Every suite</option>
+              @for (k of suiteKeys(); track k) {
+                <option [value]="k">{{ k }}</option>
+              }
+              @if (suite() && !suiteKeys().includes(suite())) {
+                <option [value]="suite()">{{ suite() }}</option>
+              }
+            </select>
+          </label>
           @if (runs().status === 'loading') {
             <rk-skeleton shape="table" [count]="4" label="Loading the runs…" />
           } @else {
@@ -414,7 +431,7 @@ const PAGE = 20;
             @if (p.data.length) {
               <div style="padding: 10px 14px 0">
                 <p class="caption" id="ri-bench-trend-cap">
-                  Top-five rate per run (%), the {{ p.data.length }} shown on this page, oldest left.
+                  Top-five rate per run (%), these {{ p.data.length }} runs{{ suite() ? ' of ' + suite() : '' }}, oldest left.
                   Dashed line: {{ bar }} % (plan default). A run without a rate is a dashed stub,
                   not 0.
                 </p>
@@ -837,10 +854,15 @@ export class RiBenchmarkPageComponent implements OnInit {
     null,
   );
 
-  /** The newest COMPLETED run on this page (the list is newest first). */
-  readonly latestCompleted = computed(
-    () => (this.runs().data?.data ?? []).find((r) => r.status === 'Completed') ?? null,
-  );
+  /** Engine gaps/ri: the suite the runs are filtered to (`?suite=`; '' = every suite). */
+  readonly suite = signal('');
+  readonly suiteKeys = computed(() => [...new Set((this.suites().data ?? []).map((s) => s.suiteKey))]);
+  /**
+   * The newest COMPLETED run of the selected suite (or of any suite), read from the engine on its own
+   * (`status=Completed&itemCountPerPage=1`) — never the first completed row on the page shown.
+   */
+  readonly latest = signal<PanelState<PagedData<ResearchBenchmarkRun>>>(IDLE);
+  readonly latestCompleted = computed(() => this.latest().data?.data?.[0] ?? null);
   readonly replenishCount = computed(
     () => (this.suites().data ?? []).filter((s) => s.needsReplenishing).length,
   );
@@ -861,7 +883,8 @@ export class RiBenchmarkPageComponent implements OnInit {
     const sealed = suites.reduce((n, s) => n + s.sealedCases, 0);
     const minimum = suites.reduce((n, s) => n + s.minimumSealedCases, 0);
     const total = this.runs().data?.pager?.totalItemCount ?? null;
-    const of = l ? `run #${l.id}` : 'no completed run on this page';
+    const scope = this.suite() ? `suite ${this.suite()}` : 'any suite';
+    const of = l ? `run #${l.id} · ${scope}` : this.latest().data ? `no completed run · ${scope}` : 'not read';
     return [
       {
         label: 'Latest top five',
@@ -902,7 +925,7 @@ export class RiBenchmarkPageComponent implements OnInit {
         label: 'Runs',
         value: total,
         unit: total === 1 ? 'run' : 'runs',
-        caption: 'recorded, every page',
+        caption: this.suite() ? `of suite ${this.suite()}, every page` : 'recorded, every page',
       },
     ];
   });
@@ -926,10 +949,12 @@ export class RiBenchmarkPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.page.set(readInt(this.route.snapshot.queryParams, 'page', 1) ?? 1);
+    this.suite.set(readStr(this.route.snapshot.queryParams, 'suite').slice(0, 120));
     this.loadAll();
     if (this.activity) {
       const sub = this.activity.changes('judgment').subscribe(() => {
         this.loadRuns(true);
+        this.loadLatest(true);
         this.loadSuites(true);
       });
       this.destroyRef.onDestroy(() => sub.unsubscribe());
@@ -958,11 +983,21 @@ export class RiBenchmarkPageComponent implements OnInit {
     this.loadRuns();
   }
 
+  /** A new suite filter: page 1, both run reads, kept in the URL. */
+  setSuite(v: string): void {
+    this.suite.set(v);
+    this.page.set(1);
+    writeQuery(this.router, this.route, { suite: v || null, page: null });
+    this.loadRuns();
+    this.loadLatest();
+  }
+
   /** One Refresh for every read on the page (suites, runs, eval cases). */
   loadAll(quiet = false): void {
     this.refreshError.set(null);
     this.loadSuites(quiet);
     this.loadRuns(quiet);
+    this.loadLatest(quiet);
     this.loadEvals(quiet);
   }
 
@@ -972,9 +1007,19 @@ export class RiBenchmarkPageComponent implements OnInit {
 
   loadRuns(quiet = false): void {
     this.read(
-      this.api.benchmarkRuns({ currentPage: this.page(), itemCountPerPage: PAGE }),
+      this.api.benchmarkRuns({ suite: this.suite() || null, currentPage: this.page(), itemCountPerPage: PAGE }),
       this.runs,
       'The benchmark runs could not be read.',
+      quiet,
+      (d) => !(d as PagedData<unknown>).data?.length,
+    );
+  }
+
+  loadLatest(quiet = false): void {
+    this.read(
+      this.api.benchmarkRuns({ suite: this.suite() || null, status: 'Completed', currentPage: 1, itemCountPerPage: 1 }),
+      this.latest,
+      'The latest completed run could not be read.',
       quiet,
       (d) => !(d as PagedData<unknown>).data?.length,
     );
@@ -1050,6 +1095,7 @@ export class RiBenchmarkPageComponent implements OnInit {
         this.page.set(1);
         writeQuery(this.router, this.route, { page: null });
         this.loadRuns(true);
+        this.loadLatest(true);
       },
       error: (e: unknown) => {
         this.busy.set(false);

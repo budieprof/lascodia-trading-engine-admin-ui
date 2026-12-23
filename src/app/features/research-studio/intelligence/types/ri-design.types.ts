@@ -1,3 +1,5 @@
+import type { ObjectionSeverityLevel } from './ri-totals.types';
+
 /**
  * Research Intelligence RI-9 design records and the blind two-pass Critic — the EXACT engine shapes (engine feat/ri
  * 40d239e87: `ResearchIntelligence/Design/ResearchDesignApi.cs`, `ResearchDesignDocument.cs`, `Loop/ResearchCriticResolution.cs`,
@@ -29,6 +31,8 @@ export const CRITIC_DISPOSITIONS: readonly CriticDisposition[] = [
 ];
 
 export interface ResearchDesignSummary {
+  /** Engine gaps/ri: `withheld` = a precedent exists but is hidden from you; `none` = no precedent. */
+  precedentLink?: 'linked' | 'withheld' | 'none' | string;
   id: number;
   key: string | null;
   title: string;
@@ -115,6 +119,9 @@ export interface DesignDocumentPayload {
 }
 
 export interface ResearchCriticPass {
+  /** Engine gaps/ri: the critique resolution that used this pass (newest), with its link state. */
+  resolutionId?: number | null;
+  resolutionLink?: 'linked' | 'withheld' | 'none' | string;
   id: number;
   investigationId: number;
   iteration: number;
@@ -222,6 +229,9 @@ export type ObjectionReferenceState = 'Pending' | 'Quarantined';
 
 /** `ResearchObjectionEntryDto` (engine feat/ri b7b089312). Fields with nothing to say are null. */
 export interface ResearchObjectionEntry {
+  /** Engine gaps/ri: a critique's severity (1 Minor … 3 Decisive) and its label; null for other sources. */
+  severity?: number | null;
+  severityLabel?: string | null;
   kind: string;
   source: ObjectionSource | string;
   sourceId: number;
@@ -243,6 +253,9 @@ export interface ResearchObjectionEntry {
  * what the viewer can see; the engine's own gate also counts what it may not. A hidden investigation is `-14`.
  */
 export interface ResearchObjectionRegister {
+  /** Engine gaps/ri: the severity scale (`ri-objection-severity/1`). */
+  severityScaleVersion?: string;
+  severityScale?: ObjectionSeverityLevel[];
   investigationId: number;
   questionId: number | null;
   findingIds: number[];

@@ -11,6 +11,9 @@ import { riBenchRun, riEvalCase, riSuite } from '../../testing/ri-fixtures-judgm
 const SUITES = `${RI_URL}/benchmark/suites`;
 const RUNS = (page = 1) => `${RI_URL}/benchmark/runs/list?currentPage=${page}&itemCountPerPage=20`;
 const EVALS = `${RI_URL}/evals/cases`;
+/** Engine gaps/ri: the newest completed run is its own read (never the first completed row on the page). */
+const LATEST = (suite?: string) =>
+  `${RI_URL}/benchmark/runs/list?${suite ? `suite=${suite}&` : ''}status=Completed&currentPage=1&itemCountPerPage=1`;
 
 const button = (p: RoutedPage, text: string) =>
   [...p.el().ownerDocument.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!;
@@ -47,6 +50,7 @@ describe('RiBenchmarkPageComponent (suites, runs, eval cases, POST benchmark/run
   ): void {
     p.http.expectOne(SUITES).flush(ok([riSuite()]));
     p.http.expectOne(RUNS()).flush(runs);
+    p.http.expectOne(LATEST()).flush(ok(paged([riBenchRun()])));
     p.http.expectOne(EVALS).flush(ok([riEvalCase()]));
   }
 
@@ -111,6 +115,7 @@ describe('RiBenchmarkPageComponent (suites, runs, eval cases, POST benchmark/run
     refresh.click();
     p.http.expectOne(SUITES).flush(ok([riSuite()]));
     p.http.expectOne(RUNS()).flush(refused('The engine is busy.', '-11'));
+    p.http.expectOne(LATEST()).flush(ok(paged([riBenchRun()])));
     p.http.expectOne(EVALS).flush(ok([riEvalCase()]));
     await p.render();
     expect(p.q('ri-bench-run-4')).not.toBeNull();
@@ -134,12 +139,30 @@ describe('RiBenchmarkPageComponent (suites, runs, eval cases, POST benchmark/run
     expect(p.q('ri-bench-rate-4')!.textContent).toContain('90.3 %');
   });
 
+  it('the latest completed run is the engine\'s, not the page\'s; the suite filter is sent and kept in the URL', async () => {
+    await open();
+    // The page holds only a running run; the KPI still reads the newest completed run the engine sends.
+    flushAll(ok(paged([riBenchRun({ id: 5, status: 'Running', metrics: {} })], 1)));
+    await p.render();
+    expect(p.q('ri-bench-kpi-topfive')!.textContent).toContain('261/289');
+    expect(p.q('ri-bench-kpi-topfive')!.textContent).toContain('run #4');
+    typeInto(p.q('ri-bench-suite'), 'decision-memory');
+    await p.render();
+    p.http
+      .expectOne(`${RI_URL}/benchmark/runs/list?suite=decision-memory&currentPage=1&itemCountPerPage=20`)
+      .flush(ok(paged([riBenchRun()])));
+    p.http.expectOne(LATEST('decision-memory')).flush(ok(paged([])));
+    await p.render();
+    expect(p.q('ri-bench-kpi-topfive')!.textContent).toContain('no completed run · suite decision-memory');
+  });
+
   it('a suite below its sealed minimum says it needs replenishing; paging', async () => {
     await open();
     p.http
       .expectOne(SUITES)
       .flush(ok([riSuite({ sealedCases: 150, retiredCases: 172, needsReplenishing: true })]));
     p.http.expectOne(RUNS()).flush(ok(paged([riBenchRun()], 25)));
+    p.http.expectOne(LATEST()).flush(ok(paged([])));
     p.http.expectOne(EVALS).flush(ok([]));
     await p.render();
     expect(p.q('ri-bench-replenish')!.textContent).toContain('below 200 sealed');
@@ -170,6 +193,7 @@ describe('RiBenchmarkPageComponent (suites, runs, eval cases, POST benchmark/run
     req.flush(ok(9, 'Benchmark run queued.'));
     await p.render();
     p.http.expectOne(RUNS()).flush(ok(paged([riBenchRun({ id: 9, status: 'Running' })])));
+    p.http.expectOne(LATEST()).flush(ok(paged([riBenchRun()])));
     await p.render();
     expect(p.q('ri-benchmark-notice')!.textContent).toContain('#9 queued');
     expect(p.q('ri-benchmark-notice-link')!.getAttribute('href')).toBe(
@@ -216,6 +240,7 @@ describe('RiBenchmarkPageComponent (suites, runs, eval cases, POST benchmark/run
     await open();
     p.http.expectOne(SUITES).flush(refused('no', '-403'), { status: 403, statusText: 'Forbidden' });
     p.http.expectOne(RUNS()).flush(refused('Bad page.', '-11'));
+    p.http.expectOne(LATEST()).flush(refused('Bad page.', '-11'));
     p.http.expectOne(EVALS).flush(ok([riEvalCase()]));
     await p.render();
     expect(p.q('rs-panel-forbidden')).not.toBeNull();

@@ -104,6 +104,62 @@ describe('RiAgentRunPageComponent (runs → steps → actions)', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('reads a step\'s LLM call on demand (engine llm-invocations/{id}); a hidden one reads hidden-or-missing', async () => {
+    setup('intel.read');
+    flush();
+    await render();
+    (q('ri-agent-run-step-toggle-1') as HTMLButtonElement).click();
+    await render();
+    // Nothing is read until asked.
+    http.expectNone(`${RI_URL}/llm-invocations/5512`);
+    (q('ri-agent-run-llm-read-1') as HTMLButtonElement).click();
+    http.expectOne(`${RI_URL}/llm-invocations/5512`).flush(
+      ok({
+        id: 5512,
+        agentRunId: 77,
+        agentStepId: 901,
+        stepSequence: 1,
+        agentRole: 'Researcher',
+        provider: 'anthropic',
+        model: 'opus',
+        resolvedModel: 'claude-opus-5',
+        purpose: 'research.agent',
+        promptVersion: 'ri-researcher-v1',
+        promptHash: 'a'.repeat(64),
+        tokensInput: 1200,
+        tokensOutput: 300,
+        tokensCacheRead: 0,
+        tokensCacheWrite: 0,
+        costUsd: 0,
+        notionalCostUsd: 0.0123,
+        costIsNotional: true,
+        latencyMs: 4200,
+        outcome: 'Retry',
+        errorMessage: null,
+        invokedAtUtc: '2026-12-16T12:00:00Z',
+      }),
+    );
+    await render();
+    const panel = q('ri-agent-run-llm-1')!.textContent!;
+    expect(panel).toContain('claude-opus-5');
+    expect(panel).toContain('configured opus');
+    expect(panel).toContain('notional');
+    expect(panel).toContain('Succeeded after retries');
+    expect(panel).toContain('4,200 ms');
+  });
+
+  it('an LLM call the engine withholds reads hidden from you or does not exist', async () => {
+    setup('intel.read');
+    flush();
+    await render();
+    (q('ri-agent-run-step-toggle-1') as HTMLButtonElement).click();
+    await render();
+    (q('ri-agent-run-llm-read-1') as HTMLButtonElement).click();
+    http.expectOne(`${RI_URL}/llm-invocations/5512`).flush(refused('LLM invocation not found', '-14'));
+    await render();
+    expect(q('ri-agent-run-llm-missing-1')!.textContent).toContain('hidden from you or does not exist');
+  });
+
   it('fenced retrieved text and the agent decision are marked untrusted; injection flags are prominent', async () => {
     setup('intel.read');
     flush();

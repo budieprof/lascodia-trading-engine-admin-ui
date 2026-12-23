@@ -24,6 +24,7 @@ import {
   RkSectionComponent,
   RkSkeletonComponent,
   RkStateComponent,
+  num,
   shortSha,
   utcStamp,
   type RkFact,
@@ -39,7 +40,6 @@ import {
   type PanelState,
 } from '../../../model/panel-state';
 import { RiRefComponent, RiStaleComponent } from '../../components/ri-kit';
-import { blocksRecommendation } from '../../model/ri-design';
 import { INTEL } from '../../model/ri-links';
 import { riLabel, riState } from '../../model/ri-states';
 import { readStr, showingText, writeQuery } from '../../model/ri-url';
@@ -60,9 +60,19 @@ import {
   type ResearchDesignSuite,
   type ResearchDesignSummary,
 } from '../../types/ri-design.types';
+import {
+  countOf,
+  type CriticPassTotals,
+  type CriticResolutionTotals,
+  type DesignTotals,
+  type RiPage,
+} from '../../types/ri-totals.types';
 
 const PAGE = 50;
 type ListKey = 'designs' | 'passes' | 'resolutions';
+
+/** A KPI the engine did not count (an older engine without list totals) — never counted over the page. */
+const NOT_COUNTED = 'not counted by the engine';
 
 /**
  * RI-9 Design & critique (FR-27, FR-28): design records (the reason for a trial, frozen before any Execute tool spends
@@ -186,8 +196,8 @@ type ListKey = 'designs' | 'passes' | 'resolutions';
       [title]="investigationId() ? 'Design & critique · investigation #' + investigationId() : 'Design & critique'"
       [kpis]="kpis()"
       kpiLabel="Design and critique at a glance"
-      [asOf]="readAt()"
-      [source]="'newest record ' + newest() + ' · over the rows shown'"
+      [asOf]="kpiAsOf()"
+      [source]="'newest record ' + newest() + ' · counts by the engine over every record'"
       testId="ri-des-summary"
     >
       <ng-container rkStatus>
@@ -316,10 +326,12 @@ type ListKey = 'designs' | 'passes' | 'resolutions';
                       </td>
                       <td class="num">{{ d.executedActions }}</td>
                       <td class="small">
-                        @if (d.precedentKey) {
-                          <code>{{ d.precedentKey }}</code>
-                        } @else {
-                          <span class="muted">Not sent on the list — open the design</span>
+                        @if (precedentText(d); as pt) {
+                          @if (pt.mono) {
+                            <code [attr.data-testid]="'ri-des-precedent-' + d.id">{{ pt.text }}</code>
+                          } @else {
+                            <span class="muted" [attr.data-testid]="'ri-des-precedent-' + d.id">{{ pt.text }}</span>
+                          }
                         }
                       </td>
                       <td>
@@ -763,19 +775,16 @@ export class RiDesignPageComponent implements OnInit {
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string; runId?: number } | null>(
     null,
   );
-  readonly designs = signal<PanelState<PagedData<ResearchDesignSummary>>>(LOADING);
-  readonly passes = signal<PanelState<PagedData<ResearchCriticPass>>>(LOADING);
-  readonly resolutions = signal<PanelState<PagedData<ResearchCriticResolution>>>(LOADING);
+  readonly designs = signal<PanelState<RiPage<ResearchDesignSummary, DesignTotals>>>(LOADING);
+  readonly passes = signal<PanelState<RiPage<ResearchCriticPass, CriticPassTotals>>>(LOADING);
+  readonly resolutions = signal<PanelState<RiPage<ResearchCriticResolution, CriticResolutionTotals>>>(LOADING);
   readonly suites = signal<PanelState<ResearchDesignSuite[]>>(LOADING);
   readonly pageDesigns = signal(1);
   readonly pagePasses = signal(1);
   readonly pageResolutions = signal(1);
 
-  readonly blocking = computed(
-    () =>
-      (this.resolutions().data?.data ?? []).filter((r) => blocksRecommendation(r.disposition))
-        .length,
-  );
+  /** Blocking resolutions over the whole filtered list (engine totals); 0 while not counted. */
+  readonly blocking = computed(() => this.resolutions().data?.totals?.blocking ?? 0);
 
   readonly newest = computed(() => {
     const times = [
@@ -787,44 +796,68 @@ export class RiDesignPageComponent implements OnInit {
     return utcStamp(times.reduce((a, b) => (a > b ? a : b)));
   });
 
+  /** Engine gaps/ri: each count is the engine's over its WHOLE filtered list (`totals`), never the rows on the page. */
   readonly kpis = computed<RkKpi[]>(() => {
-    const d = this.designs().data?.data ?? [];
-    const p = this.passes().data?.data ?? [];
-    const r = this.resolutions().data?.data ?? [];
-    const over = (n: number, noun: string) => `over the ${n} ${noun} shown`;
+    const dt = this.designs().data?.totals ?? null;
+    const pt = this.passes().data?.totals ?? null;
+    const rt = this.resolutions().data?.totals ?? null;
+    const all = 'visible to you, all pages';
     return [
       {
         label: 'Designs',
-        value: this.designs().data ? d.length : null,
-        caption: `${d.filter((x) => x.status === 'Waiting').length} waiting · ${over(d.length, 'designs')}`,
+        value: this.designs().data ? (dt?.total ?? null) : null,
+        caption: dt ? `${num(countOf(dt.byStatus, 'Waiting'))} waiting · ${all}` : NOT_COUNTED,
+        testId: 'ri-des-kpi-designs',
       },
       {
         label: 'Frozen, not yet executed',
-        value: this.designs().data ? d.filter((x) => x.status === 'Frozen').length : null,
+        value: dt ? countOf(dt.byStatus, 'Frozen') : null,
         unit: 'designs',
-        caption: over(d.length, 'designs'),
+        caption: dt ? all : NOT_COUNTED,
+        testId: 'ri-des-kpi-frozen',
       },
       {
         label: 'Critic passes recorded',
-        value: this.passes().data ? p.filter((x) => x.status === 'Recorded').length : null,
-        caption: `${p.filter((x) => x.status === 'Failed').length} failed · ${over(p.length, 'passes')}`,
-        tone: p.some((x) => x.status === 'Failed') ? 'warn' : undefined,
+        value: pt ? countOf(pt.byStatus, 'Recorded') : null,
+        caption: pt ? `${num(countOf(pt.byStatus, 'Failed'))} failed · ${all}` : NOT_COUNTED,
+        tone: pt && countOf(pt.byStatus, 'Failed') > 0 ? 'warn' : undefined,
+        testId: 'ri-des-kpi-passes',
       },
       {
         label: 'Resolutions blocking',
-        value: this.resolutions().data ? this.blocking() : null,
+        value: rt ? rt.blocking : null,
         unit: 'resolutions',
-        caption: `withheld, invalidated or missing review · ${over(r.length, 'resolutions')}`,
+        caption: rt ? `withheld, invalidated or missing review · ${all}` : NOT_COUNTED,
         tone: this.blocking() > 0 ? 'bad' : undefined,
+        testId: 'ri-des-kpi-blocking',
       },
       {
         label: 'Unresolved reversing objections',
-        value: this.resolutions().data ? r.reduce((n, x) => n + x.unresolvedReversing, 0) : null,
+        value: rt ? rt.unresolvedReversing : null,
         unit: 'objections',
-        caption: over(r.length, 'resolutions'),
+        caption: rt ? all : NOT_COUNTED,
+        testId: 'ri-des-kpi-reversing',
       },
     ];
   });
+
+  /** The engine's count time — the strip's as-of (the read time only when the engine sent no totals). */
+  readonly kpiAsOf = computed(
+    () =>
+      this.designs().data?.totals?.computedAtUtc ??
+      this.passes().data?.totals?.computedAtUtc ??
+      this.resolutions().data?.totals?.computedAtUtc ??
+      this.readAt(),
+  );
+
+  /** How a design row names its precedent: the key, "hidden from you" (engine `withheld`) or "no precedent". */
+  precedentText(d: ResearchDesignSummary): { text: string; mono: boolean; muted: boolean } {
+    if (d.precedentKey) return { text: d.precedentKey, mono: true, muted: false };
+    if (d.precedentLink === 'withheld') return { text: 'hidden from you', mono: false, muted: true };
+    if (d.precedentLink === 'none') return { text: 'no precedent', mono: false, muted: true };
+    // An older engine without the field cannot tell the two apart.
+    return { text: 'no precedent, or hidden from you', mono: false, muted: true };
+  }
 
   ngOnInit(): void {
     const q = this.route?.snapshot.queryParams ?? {};
@@ -948,10 +981,7 @@ export class RiDesignPageComponent implements OnInit {
         this.loading.set(false);
       }
     };
-    const settle = <T>(
-      target: WritableSignal<PanelState<PagedData<T>>>,
-      s: PanelState<PagedData<T>>,
-    ) => {
+    const settle = <P extends PagedData<unknown>>(target: WritableSignal<PanelState<P>>, s: PanelState<P>) => {
       done();
       if (quiet && s.status !== 'ready' && s.status !== 'empty' && target().data) {
         this.refreshError.set(s.message ?? 'A list could not be refreshed.');

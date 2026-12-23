@@ -17,6 +17,7 @@
  */
 
 import type { PagedData } from '@core/api/api.types';
+import type { DependentsTotals } from './ri-totals.types';
 
 /** ISO-8601 UTC timestamp as the engine writes it. */
 export type UtcString = string;
@@ -929,6 +930,12 @@ export interface ResearchFinding {
 
 /** `ResearchFindingSummaryDto` (record). */
 export interface ResearchFindingSummary {
+  /** Engine gaps/ri: the newest uncleared dependency flag (why the finding is flagged) and how many are open. */
+  flagReason?: string | null;
+  flagSourceKind?: string | null;
+  flagSourceKey?: string | null;
+  flagRaisedAtUtc?: string | null;
+  openFlags?: number;
   id: number;
   questionId: number;
   version: number;
@@ -1240,6 +1247,9 @@ export interface ResearchDeliverable {
 
 /** `ResearchCritiqueDto` (record): Technical / Statistical / Execution / Portfolio objections, kept with disagreements. */
 export interface ResearchCritique {
+  /** Engine gaps/ri: Minor | Material | Decisive | "Outside the scale" (`ri-objection-severity/1`). */
+  severityLabel?: string | null;
+  severityKey?: string | null;
   id: number;
   investigationId: number;
   findingId: number | null;
@@ -1487,6 +1497,8 @@ export interface ResearchDependent {
 
 /** `ResearchDependentsDto` (record) — `GET dependents?kind&id&maxDepth&currentPage&itemCountPerPage`. */
 export interface ResearchDependents {
+  /** Engine gaps/ri: totals over every dependent found (not the page). */
+  totals?: DependentsTotals | null;
   kind: string;
   id: number;
   maxDepth: number;

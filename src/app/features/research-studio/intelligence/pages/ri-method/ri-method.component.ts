@@ -49,6 +49,7 @@ import {
 } from '../../model/ri-method';
 import { riState } from '../../model/ri-states';
 import { RiActivityService } from '../../services/ri-activity.service';
+import { writeReasonProblem } from '../../model/ri-stopping';
 import { RiMethodApiService } from '../../services/ri-method-api.service';
 import {
   COMPARISON_PHASES,
@@ -68,7 +69,7 @@ const PUBLISHED_PAGE = 20;
  * and its signal, retry eligibility); the rail holds the predeclared protocol with its EXTERNAL exit status (it starts
  * with the first House run after release — never backdated) and the published daily scorecards. Everything `intel.read`;
  * registering a comparison from the committed template is an optional `intel.admin` override confirmed with the typed
- * word REGISTER — the body carries no reason, so none is asked (release fix 2026-12-22); `-11` while RI-11 is off or
+ * word REGISTER and a reason (engine gaps/ri stores it on the comparison, its registered event and the history); `-11` while RI-11 is off or
  * another comparison is open stays in the dialog. Observer view: the loop never waits.
  */
 @Component({
@@ -581,7 +582,7 @@ const PUBLISHED_PAGE = 20;
     <app-confirm-dialog
       [open]="confirming()"
       title="Register a Director comparison?"
-      message="The comparison is registered from the committed template with its digest; its shadow phase starts on the next cycle. The registration is the record — no reason is sent with it."
+      message="The comparison is registered from the committed template with its digest; its shadow phase starts on the next cycle. Your reason is recorded on the comparison and in the history."
       confirmLabel="Register"
       [confirmDisabled]="!canRegister()"
       [loading]="busy()"
@@ -599,6 +600,21 @@ const PUBLISHED_PAGE = 20;
           What changes: a new comparison opens (one at a time). What does not: the active policy —
           only a concluded comparison can adopt a challenger. Cannot be undone.
         </p>
+        <label class="field">
+          Reason (recorded with who registered it)
+          <textarea
+            class="input"
+            rows="2"
+            maxlength="1000"
+            [ngModel]="reason()"
+            (ngModelChange)="reason.set($event)"
+            name="reason"
+            data-testid="ri-ml-reason"
+          ></textarea>
+        </label>
+        @if (reason().trim() && reasonProblem()) {
+          <p class="small bad" data-testid="ri-ml-reason-problem">{{ reasonProblem() }}</p>
+        }
         <app-typed-confirm [word]="word" [(typed)]="typed" />
         @if (typedWrong()) {
           <p class="small bad">Type {{ word }} to confirm.</p>
@@ -644,6 +660,9 @@ export class RiMethodPageComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly typed = signal('');
+  /** The person's reason (engine gaps/ri: stored on the comparison, its registered event and the history). */
+  readonly reason = signal('');
+  readonly reasonProblem = computed(() => writeReasonProblem(this.reason()));
   readonly notice = signal<{ tone: 'ok' | 'warn' | 'bad'; text: string; id?: number } | null>(
     null,
   );
@@ -728,7 +747,7 @@ export class RiMethodPageComponent implements OnInit {
   }
 
   canRegister(): boolean {
-    return this.typedOk() && !this.busy() && registerProblems(this.draft).length === 0;
+    return this.typedOk() && !this.busy() && registerProblems(this.draft).length === 0 && !this.reasonProblem();
   }
 
   private track<T>(set: (s: PanelState<T>) => void, s: PanelState<T>): void {
@@ -850,6 +869,7 @@ export class RiMethodPageComponent implements OnInit {
     this.formProblems.set(p);
     if (p.length) return;
     this.typed.set('');
+    this.reason.set('');
     this.error.set(null);
     this.confirming.set(true);
   }
@@ -864,12 +884,13 @@ export class RiMethodPageComponent implements OnInit {
     if (!this.canRegister()) return;
     this.busy.set(true);
     this.error.set(null);
-    this.api.registerComparison(registerBody(this.draft)).subscribe({
+    this.api.registerComparison(registerBody(this.draft, this.reason())).subscribe({
       next: (r) => {
         this.busy.set(false);
         if (r?.status) {
           this.confirming.set(false);
           this.typed.set('');
+          this.reason.set('');
           this.draft = { key: '', freshEvidenceAfterUtc: '' };
           const id = typeof r.data === 'number' ? r.data : undefined;
           this.notice.set({

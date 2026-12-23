@@ -7,8 +7,8 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
-import { RkTabNavComponent, type RkTab } from '@shared/components/research-kit';
+import { RouterLink, RouterOutlet } from '@angular/router';
+import { RkTabNavComponent, utcStamp, type RkTab } from '@shared/components/research-kit';
 
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
@@ -18,6 +18,7 @@ import { RiFeedStatusComponent } from '../../components/ri-feed-status/ri-feed-s
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiGovernanceApiService } from '../../services/ri-api.service';
 import type { ResearchPolicy } from '../../types/ri.types';
+import type { ResearchRunState } from '../../types/ri-totals.types';
 
 interface Tab {
   path: string;
@@ -60,7 +61,7 @@ const TABS: Tab[] = [
   selector: 'app-ri-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RkTabNavComponent, PageHeaderComponent, RiFeedStatusComponent],
+  imports: [RouterOutlet, RouterLink, RkTabNavComponent, PageHeaderComponent, RiFeedStatusComponent],
   providers: [RiActivityService],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   styles: [
@@ -85,6 +86,22 @@ const TABS: Tab[] = [
         <span>{{ b.text }}</span>
       </p>
     }
+    @if (halt(); as h) {
+      <p class="notice notice--bad" role="status" data-testid="ri-shell-halt">
+        <span>
+          Autonomous deployment is halted{{ h.deploymentHaltedReason ? ': “' + h.deploymentHaltedReason + '”' : '' }}
+          @if (h.deploymentHaltedBy || h.deploymentHaltedAtUtc) {
+            <span class="small"
+              >({{ h.deploymentHaltedBy ? 'by ' + h.deploymentHaltedBy : '' }}{{
+                h.deploymentHaltedAtUtc ? ' ' + stamp(h.deploymentHaltedAtUtc) : ''
+              }})</span
+            >
+          }
+          — no research strategy goes live until it is resumed.
+          <a routerLink="deployment" data-testid="ri-shell-halt-link">Autonomous deployment</a>
+        </span>
+      </p>
+    }
 
     <rk-tab-nav label="Research Intelligence" [tabs]="navTabs()" testIdPrefix="ri-tab-" />
 
@@ -102,11 +119,40 @@ export class RiShellComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly policy = signal<ResearchPolicy | null>(null);
+  /** Engine gaps/ri `GET run-state` (intel.read): the area's run state; null = not read (the row is advisory). */
+  readonly runState = signal<ResearchRunState | null>(null);
+  readonly stamp = utcStamp;
+  readonly halt = computed(() => (this.runState()?.deploymentHalted ? this.runState() : null));
   readonly tabs = computed(() =>
     TABS.filter((t) => !t.permission || this.auth.hasPermission(t.permission)),
   );
 
   readonly banner = computed<{ tone: 'warn' | 'bad'; text: string } | null>(() => {
+    // The run state answers first (one engine read for the whole row); the policy is the fallback for an older engine.
+    const rs = this.runState();
+    if (rs) {
+      if (rs.globalPaused)
+        return {
+          tone: 'bad',
+          text: 'Research is paused platform-wide (the platform kill switch). Runs stop at their next check; the ledger and memory still record everything.',
+        };
+      if (!rs.platformAgentsEnabled)
+        return {
+          tone: 'warn',
+          text: 'Research agents are switched off platform-wide (ResearchAgentRuntimeOptions:AgentsEnabled). The ledger and memory still record everything.',
+        };
+      if (!rs.enabled)
+        return {
+          tone: 'warn',
+          text: 'Research is off for this organisation (standing policy). The exposure ledger keeps recording; agents start when the policy is enabled.',
+        };
+      if (rs.paused)
+        return {
+          tone: 'bad',
+          text: `Research is paused for this organisation${rs.pausedReason ? `: “${rs.pausedReason}”` : ''}.`,
+        };
+      return null;
+    }
     const p = this.policy();
     if (!p) return null;
     if (p.effective && !p.effective.platformEnabled)
@@ -130,6 +176,8 @@ export class RiShellComponent implements OnInit {
   ngOnInit(): void {
     this.load();
     const sub = this.activity.changes('admin').subscribe(() => this.load());
+    const halt = this.activity.changes('deployment').subscribe(() => this.loadRunState());
+    this.destroyRef.onDestroy(() => halt.unsubscribe());
     this.destroyRef.onDestroy(() => sub.unsubscribe());
   }
 
@@ -138,6 +186,15 @@ export class RiShellComponent implements OnInit {
     this.api.policy().subscribe({
       next: (r) => this.policy.set(r.status ? r.data : null),
       error: () => undefined,
+    });
+    this.loadRunState();
+  }
+
+  private loadRunState(): void {
+    // Advisory: a failed read leaves the row out (an older engine answers 404 → the policy banner stands).
+    this.api.runState().subscribe({
+      next: (r) => this.runState.set(r.status ? r.data : null),
+      error: () => this.runState.set(null),
     });
   }
 }

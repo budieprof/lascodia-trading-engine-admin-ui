@@ -1,3 +1,16 @@
+import type {
+  AgentActionTotals,
+  AgentRunTotals,
+  FindingTotals,
+  ImportTotals,
+  MandateTotals,
+  ProgrammeTotals,
+  ProposalTotals,
+  QuestionTotals,
+  ResearchLlmInvocation,
+  ResearchRunState,
+  RiPage,
+} from '../types/ri-totals.types';
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 
@@ -101,7 +114,7 @@ export class RiGovernanceApiService {
       currentPage?: number;
       itemCountPerPage?: number;
     } = {},
-  ): Observable<ResponseData<PagedData<ResearchMandate>>> {
+  ): Observable<ResponseData<RiPage<ResearchMandate, MandateTotals>>> {
     return this.api.get(
       `${RI_BASE}/mandates/list${riQuery({ status: q.status, programmeId: q.programmeId, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
@@ -130,7 +143,7 @@ export class RiGovernanceApiService {
 
   programmes(
     q: { status?: string | null; currentPage?: number; itemCountPerPage?: number } = {},
-  ): Observable<ResponseData<PagedData<ResearchProgramme>>> {
+  ): Observable<ResponseData<RiPage<ResearchProgramme, ProgrammeTotals>>> {
     return this.api.get(
       `${RI_BASE}/programmes/list${riQuery({ status: q.status, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
@@ -168,7 +181,7 @@ export class RiGovernanceApiService {
       currentPage?: number;
       itemCountPerPage?: number;
     } = {},
-  ): Observable<ResponseData<PagedData<ResearchAgentRun>>> {
+  ): Observable<ResponseData<RiPage<ResearchAgentRun, AgentRunTotals>>> {
     return this.api.get(
       `${RI_BASE}/agent-runs/list${riQuery({ status: q.status, mandateId: q.mandateId, role: q.role, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
@@ -177,6 +190,16 @@ export class RiGovernanceApiService {
 
   agentRun(id: number): Observable<ResponseData<ResearchAgentRun>> {
     return this.api.get(`${RI_BASE}/agent-runs/${id}`, { silent: true });
+  }
+
+  /** One LLM invocation an agent step made (engine gaps/ri; any other invocation = -14): metadata only. */
+  llmInvocation(id: number): Observable<ResponseData<ResearchLlmInvocation>> {
+    return this.api.get(`${RI_BASE}/llm-invocations/${id}`, { silent: true });
+  }
+
+  /** The area's run state (engine gaps/ri, intel.read): pause, platform switch, deployment halt, live runs. */
+  runState(): Observable<ResponseData<ResearchRunState>> {
+    return this.api.get(`${RI_BASE}/run-state`, { silent: true });
   }
 
   agentSteps(runId: number): Observable<ResponseData<ResearchAgentStep[]>> {
@@ -196,7 +219,7 @@ export class RiGovernanceApiService {
       currentPage?: number;
       itemCountPerPage?: number;
     } = {},
-  ): Observable<ResponseData<PagedData<ResearchAgentAction>>> {
+  ): Observable<ResponseData<RiPage<ResearchAgentAction, AgentActionTotals>>> {
     return this.api.get(
       `${RI_BASE}/agent-actions/list${riQuery({ runId: q.runId, mandateId: q.mandateId, decision: q.decision, tool: q.tool, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 50 })}`,
       { silent: true },
@@ -283,7 +306,7 @@ export class RiExposureApiService {
 export class RiMemoryApiService {
   private readonly api = inject(ApiService);
 
-  questions(q: QuestionsQuery = {}): Observable<ResponseData<PagedData<ResearchQuestionSummary>>> {
+  questions(q: QuestionsQuery = {}): Observable<ResponseData<RiPage<ResearchQuestionSummary, QuestionTotals>>> {
     return this.api.get(
       `${RI_BASE}/questions/list${riQuery({ status: q.status, search: q.search, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
@@ -304,7 +327,7 @@ export class RiMemoryApiService {
     return this.api.post(`${RI_BASE}/questions/${id}/close`, { id, reason }, { silent: true });
   }
 
-  findings(q: FindingsQuery = {}): Observable<ResponseData<PagedData<ResearchFindingSummary>>> {
+  findings(q: FindingsQuery = {}): Observable<ResponseData<RiPage<ResearchFindingSummary, FindingTotals>>> {
     return this.api.get(
       `${RI_BASE}/findings/list${riQuery({ questionId: q.questionId, evidenceState: q.evidenceState, currentOnly: q.currentOnly ?? true, flagged: q.flagged, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
@@ -359,12 +382,22 @@ export class RiMemoryApiService {
   }
 
   imports(
-    q: { status?: string | null; currentPage?: number; itemCountPerPage?: number } = {},
-  ): Observable<ResponseData<PagedData<ResearchImportCandidate>>> {
+    q: {
+      status?: string | null;
+      injectionSuspected?: boolean | null;
+      currentPage?: number;
+      itemCountPerPage?: number;
+    } = {},
+  ): Observable<ResponseData<RiPage<ResearchImportCandidate, ImportTotals>>> {
     return this.api.get(
-      `${RI_BASE}/imports/list${riQuery({ status: q.status, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
+      `${RI_BASE}/imports/list${riQuery({ status: q.status, injectionSuspected: q.injectionSuspected, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
     );
+  }
+
+  /** One import candidate (engine gaps/ri; sealed = -14 without intel.admin, like a missing one). */
+  importCandidate(id: number): Observable<ResponseData<ResearchImportCandidate>> {
+    return this.api.get(`${RI_BASE}/imports/${id}`, { silent: true });
   }
 
   overrideImport(id: number, body: OverrideImportRequest): Observable<ResponseData<string>> {
@@ -497,11 +530,16 @@ export class RiAgentsApiService {
       currentPage?: number;
       itemCountPerPage?: number;
     } = {},
-  ): Observable<ResponseData<PagedData<ResearchAgentProposal>>> {
+  ): Observable<ResponseData<RiPage<ResearchAgentProposal, ProposalTotals>>> {
     return this.api.get(
       `${RI_BASE}/proposals/list${riQuery({ source: 'agent', status: q.status, studyId: q.studyId, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
     );
+  }
+
+  /** One agent proposal (engine gaps/ri; a study you cannot read, or a proposal no agent made, = -14). */
+  agentProposal(id: number): Observable<ResponseData<ResearchAgentProposal>> {
+    return this.api.get(`${RI_BASE}/proposals/${id}`, { silent: true });
   }
 
   /** The Director's per-step forecast history (FR-32): selection, step, closure and later-evidence records. */

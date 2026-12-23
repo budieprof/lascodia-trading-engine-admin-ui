@@ -11,7 +11,7 @@ import {
 
 import { RiDocFactsComponent } from '../ri-kit';
 import { RiTranscriptComponent } from '../ri-transcript/ri-transcript.component';
-import { entriesOf, hiddenOf, objectionsOf, shownOf } from '../../model/ri-design';
+import { entriesOf, hiddenOf, objectionsOf, severityWords, shownOf } from '../../model/ri-design';
 import { riState } from '../../model/ri-states';
 import { agreementState, independenceWords, passTitle } from '../../model/ri-view-design';
 import type { ResearchCriticPass } from '../../types/ri-design.types';
@@ -239,7 +239,12 @@ import type { ResearchCriticPass } from '../../types/ri-design.types';
                             <rk-chip tone="warn" label="reversing" size="sm" />
                           }
                           @if (o.severity !== null) {
-                            <rk-chip kind="fact" key="severity" [label]="o.severity" size="sm" />
+                            <rk-chip
+                              kind="fact"
+                              key="severity"
+                              [label]="o.severity + ' · ' + severityWords(o.severity)"
+                              size="sm"
+                            />
                           }
                           @if (!o.blocking && !o.reversing && o.severity === null) {
                             <span class="sub">minor</span>
@@ -275,6 +280,7 @@ import type { ResearchCriticPass } from '../../types/ri-design.types';
   `,
 })
 export class RiPassViewComponent {
+  readonly severityWords = severityWords;
   readonly pass = input.required<ResearchCriticPass>();
   /** Show the pass number as a link to its own page. */
   readonly link = input(true);

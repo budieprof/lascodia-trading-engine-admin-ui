@@ -43,6 +43,7 @@ import { RiInvestigationInspectorComponent } from '../../components/ri-investiga
 import { RiTimelineComponent } from '../../components/ri-timeline/ri-timeline.component';
 import { RiTranscriptComponent } from '../../components/ri-transcript/ri-transcript.component';
 import { forecastRow, humanize, jsonLines } from '../../model/ri-briefing';
+import { severityText } from '../../model/ri-design';
 import {
   evidenceLabel,
   evidenceTone,
@@ -543,7 +544,9 @@ function triggerState(status: string): RkState {
                           </div>
                         }
                       </td>
-                      <td class="num">{{ c.severity }}</td>
+                      <td [attr.data-testid]="'ri-investigation-severity-' + c.id">
+                        {{ c.severity }} · {{ severityText(c.severity, c.severityLabel) }}
+                      </td>
                       <td><rk-chip [state]="critiqueState(c.status)" size="sm" /></td>
                       <td [attr.data-testid]="'ri-investigation-agreement-' + c.id">
                         @if (c.agreesWithRule === false) {
@@ -769,6 +772,7 @@ export class RiInvestigationPageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly humanize = humanize;
+  readonly severityText = severityText;
   readonly evidenceLabel = evidenceLabel;
   readonly evidenceTone = evidenceTone;
 
