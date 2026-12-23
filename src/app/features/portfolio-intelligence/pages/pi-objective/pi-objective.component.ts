@@ -740,11 +740,14 @@ export class PiObjectivePageComponent implements OnInit {
     this.load(n.tone === 'ok');
   }
 
-  /** A hard constraint with its unit (amount limits in the account currency); null = the profile sets no limit. */
+  /**
+   * A hard constraint with its unit (amount limits in the objective's `currency`, contract §7 — the account context's for
+   * an older engine); null = the profile sets no limit.
+   */
   constraint(o: AccountObjectiveView, key: keyof ObjectiveHardConstraints, unit: string): string {
     const v = o.document.hardConstraints[key];
     if (v === null || v === undefined) return 'no limit';
-    if (unit === '$') return money(v as number, this.ctx.currency());
+    if (unit === '$') return money(v as number, o.currency ?? this.ctx.currency());
     return unit === '%' ? `${v}%` : `${v} ${unit}`;
   }
 
@@ -856,7 +859,9 @@ export class PiObjectivePageComponent implements OnInit {
     const ND = 'not declared';
     const daily: string[] = [];
     if (x.maxDailyLossPct !== null) daily.push(`${x.maxDailyLossPct}%`);
-    if (x.maxDailyLossAmount !== null) daily.push(money(x.maxDailyLossAmount, this.ctx.currency()));
+    // The rule set's own currency (contract §7), else the account context's (an older engine).
+    if (x.maxDailyLossAmount !== null)
+      daily.push(money(x.maxDailyLossAmount, c.currency ?? this.ctx.currency()));
     return [
       {
         label: 'Version',

@@ -123,6 +123,11 @@ export interface PortfolioDecision {
   /** Null under Observe; set once by PI-6 when an Applied application of this decision exists. */
   appliedAtUtc: string | null;
   version: number;
+  /** The account's currency (gap closure, contract §8) — list rows AND detail. Absent from an older engine. */
+  currency?: string | null;
+  /** The decision's application (the newest), or null when none. */
+  applicationId?: number | null;
+  applicationStatus?: string | null;
   stateDigest?: string;
   state?: unknown;
   stateContext?: unknown;
@@ -166,6 +171,8 @@ export interface PortfolioDecisionFollowUp {
 
 export interface DecisionListQuery {
   accountId?: number | null;
+  /** Decisions of one comparison (contract §8). */
+  comparisonId?: number | null;
   disposition?: string | null;
   status?: string | null;
   proposed?: boolean | null;
@@ -189,6 +196,8 @@ export interface Measured {
   value: number | null;
   n: number;
   units: string;
+  /** Set ONLY on money measures (incrementalNet*, noChangeValueMean, actualCosts); null elsewhere and when mixed (contract §4). */
+  currency?: string | null;
 }
 
 export interface CalibrationBand {
@@ -269,6 +278,14 @@ export interface ScorecardReport {
   byEnvironment: ScorecardGroup[];
   cells: ScorecardGroup[];
   notes: string[];
+  /** The engine clock when the report was built (contract §4) — the page's as-of. */
+  computedAtUtc?: string | null;
+  /** The newest score it includes; null when none. */
+  latestScoredAtUtc?: string | null;
+  /** The account's currency; for the organisation the one every account shares — null when mixed or none. */
+  currency?: string | null;
+  currencies?: string[] | null;
+  currencyMixed?: boolean | null;
 }
 
 // ── P2 authority (§8.3) ──
@@ -283,6 +300,8 @@ export interface AuthorityBarValue {
   /** `authorityLevel` | `tradingDays` | `episodes` | `proposals` | `accountCurrency` | `percentagePoints` | `days` | … */
   unit: string;
   met: boolean;
+  /** Set when `unit == "accountCurrency"` (contract §6). */
+  currency?: string | null;
 }
 
 /**
@@ -302,6 +321,8 @@ export interface AuthorityCriterion {
   comparator?: string | null;
   unit?: string | null;
   parts?: AuthorityBarValue[] | null;
+  /** Set when `unit == "accountCurrency"` (contract §6). */
+  currency?: string | null;
 }
 
 export interface AuthorityVerdict {
@@ -343,4 +364,8 @@ export interface PortfolioAuthority {
   current: AuthorityVerdict;
   maxLevel: AuthorityLevel | string;
   note: string;
+  /** The engine clock when `current` was computed (contract §6) — the page's as-of. */
+  computedAtUtc?: string | null;
+  /** The organisation's shared currency, or null when mixed / none. */
+  currency?: string | null;
 }

@@ -19,7 +19,10 @@ import type {
   AccountRulesDto,
   AccountTimelineView,
   OpportunityRecordView,
+  PortfolioAccountSummaryDto,
+  PortfolioIntelligencePauseStatusDto,
   PortfolioIntelligenceStatusDto,
+  PortfolioListTotals,
   PortfolioStatisticDto,
   TimelineDayView,
 } from '../types/pi.types';
@@ -54,6 +57,87 @@ export const paged = <T>(
   },
   data,
 });
+
+/** The engine's `totals` (contract §15): counted over the whole filtered list. */
+export function piTotals(p: Partial<PortfolioListTotals> = {}): PortfolioListTotals {
+  return {
+    total: 0,
+    scope: 'filtered',
+    byStatus: null,
+    byKind: null,
+    byDisposition: null,
+    byFailureKind: null,
+    byCurrency: null,
+    flags: null,
+    ...p,
+  };
+}
+
+/** A `PortfolioListPage` (contract §15): `paged(...)` plus the engine's totals (`total` defaults to the pager's). */
+export const listPage = <T>(
+  data: T[],
+  totals: Partial<PortfolioListTotals> = {},
+  total = totals.total ?? data.length,
+  currentPage = 1,
+  itemCountPerPage = 20,
+) => ({
+  ...paged(data, total, currentPage, itemCountPerPage),
+  totals: piTotals({ ...totals, total }),
+});
+
+/** `GET pause-status` (contract §1); running by default. */
+export function piPauseStatus(
+  p: Partial<PortfolioIntelligencePauseStatusDto> = {},
+): PortfolioIntelligencePauseStatusDto {
+  return {
+    paused: false,
+    scope: null,
+    tenantPaused: false,
+    tenantPausedAtUtc: null,
+    globalPaused: false,
+    globalPausedAtUtc: null,
+    readAtUtc: '2026-12-17T08:00:00Z',
+    note: 'Capture keeps running while paused; queued work waits.',
+    ...p,
+  };
+}
+
+/** One `GET accounts/summary` row (contract §2). */
+export function piAccountSummary(
+  p: Partial<PortfolioAccountSummaryDto> = {},
+): PortfolioAccountSummaryDto {
+  return {
+    tradingAccountId: 7,
+    accountName: 'Exness Real9',
+    brokerName: 'Exness',
+    brokerServer: 'Exness-MT5Real9',
+    accountType: 'Real',
+    isPaper: false,
+    isActive: true,
+    currency: 'USD',
+    balance: 10_000,
+    equity: 10_120.5,
+    lastSyncedAtUtc: '2026-12-17T07:59:00Z',
+    objectiveVersion: 2,
+    objectivePurpose: 'Grow the account while keeping the daily loss inside the prop rules',
+    ruleSetVersion: 1,
+    timelineFirstDay: '2026-11-01',
+    timelineLastClosedDay: '2026-12-16',
+    timelineLastBuiltAtUtc: '2026-12-16T22:05:00Z',
+    reconciliationStatus: 'Reconciled',
+    reconciliationComputedAtUtc: '2026-12-16T22:10:00Z',
+    comparisonsTotal: 4,
+    comparisonsOpen: 1,
+    comparisonsStale: 0,
+    decisionsTotal: 3,
+    decisionsOpen: 2,
+    applicationsOpen: 0,
+    allocationManaged: false,
+    authorityLevel: 'P2',
+    authorityEvaluatedAtUtc: '2026-12-16T23:00:00Z',
+    ...p,
+  };
+}
 
 export const settle = () => new Promise((r) => setTimeout(r, 0));
 

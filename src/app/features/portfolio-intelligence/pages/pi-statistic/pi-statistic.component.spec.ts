@@ -2,11 +2,8 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
-import { appStorage } from '@core/storage/app-storage';
-
 import { PiStatisticPageComponent } from './pi-statistic.component';
-import { RECENT_STATISTICS_KEY, readRecentStatistics } from '../../model/pi-recent';
-import { PI_URL, ok, piStatistic, refused, typeInto } from '../../testing/pi-fixtures';
+import { PI_URL, listPage, ok, piStatistic, refused, typeInto } from '../../testing/pi-fixtures';
 import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
 
 describe('PiStatisticPageComponent (FR-P03 provenance, refused comparisons)', () => {
@@ -15,31 +12,54 @@ describe('PiStatisticPageComponent (FR-P03 provenance, refused comparisons)', ()
   afterEach(() => {
     teardown(s);
     s = null;
-    appStorage.removeItem(RECENT_STATISTICS_KEY);
   });
 
-  it('leads with the value, its units and currency; remembers the statistic for the Accounts page', async () => {
+  /** The compare picker's read: the same account's statistics (the fixture has no comparison). */
+  const ACCOUNT_LIST = `${PI_URL}/statistics/list?accountId=7&currentPage=1&itemCountPerPage=50`;
+  const answerList = (rows = [piStatistic()]) =>
+    s!.http.expectOne(ACCOUNT_LIST).flush(ok(listPage(rows, { byKind: {} })));
+
+  it('leads with the value, its units and currency', async () => {
     s = setupPi(PiStatisticPageComponent, { params: { id: '301' } });
     s.http.expectOne(`${PI_URL}/statistics/301`).flush(ok(piStatistic()));
+    answerList();
     await s.render();
     expect(s.q('pi-stat-value')!.textContent!.trim()).toBe('120.5');
     expect(s.q('pi-stat-page')!.textContent).toContain('USD (account currency)');
     expect(s.el.querySelectorAll('h2').length).toBe(1);
     // the trail leads back to the account
     expect(s.el.querySelector('nav[aria-label="Related records"]')!.textContent).toContain('#7');
-    expect(readRecentStatistics()[0]).toMatchObject({ id: 301, name: 'account daily net result' });
   });
 
-  it('offers the statistics this person opened as a compare picker', async () => {
-    appStorage.setItem(
-      RECENT_STATISTICS_KEY,
-      JSON.stringify([{ id: 302, name: 'optimizer daily R', tradingAccountId: 7, comparisonId: null, openedAtUtc: '' }]),
-    );
+  it("offers the engine's statistics of the same account as a compare picker (never itself)", async () => {
     s = setupPi(PiStatisticPageComponent, { params: { id: '301' } });
     s.http.expectOne(`${PI_URL}/statistics/301`).flush(ok(piStatistic()));
+    answerList([piStatistic(), piStatistic({ id: 302, name: 'optimizer daily R' })]);
     await s.render();
     const pick = s.q('pi-stat-recent-pick') as HTMLSelectElement;
     expect(pick.textContent).toContain('#302 optimizer daily R');
+    expect(pick.textContent).not.toContain('#301');
+    expect(s.el.textContent).toContain('A statistic of account #7');
+  });
+
+  it("a comparison's statistic offers that comparison's statistics", async () => {
+    s = setupPi(PiStatisticPageComponent, { params: { id: '301' } });
+    s.http.expectOne(`${PI_URL}/statistics/301`).flush(ok(piStatistic({ comparisonId: 91 })));
+    s.http
+      .expectOne(`${PI_URL}/statistics/list?comparisonId=91&currentPage=1&itemCountPerPage=50`)
+      .flush(ok(listPage([piStatistic({ id: 305, comparisonId: 91, name: 'alt net' })])));
+    await s.render();
+    expect((s.q('pi-stat-recent-pick') as HTMLSelectElement).textContent).toContain('#305 alt net');
+    expect(s.el.textContent).toContain('A statistic of comparison #91');
+  });
+
+  it('a failed picker read leaves the id box (no picker)', async () => {
+    s = setupPi(PiStatisticPageComponent, { params: { id: '301' } });
+    s.http.expectOne(`${PI_URL}/statistics/301`).flush(ok(piStatistic()));
+    s.http.expectOne(ACCOUNT_LIST).flush(null, { status: 500, statusText: 'Server Error' });
+    await s.render();
+    expect(s.q('pi-stat-recent-pick')).toBeNull();
+    expect(s.q('pi-stat-other')).not.toBeNull();
   });
 
   it('a route the engine does not serve reads "not available yet"', async () => {
@@ -52,6 +72,7 @@ describe('PiStatisticPageComponent (FR-P03 provenance, refused comparisons)', ()
   it('shows population, denominator, units, clock, missing treatment and availability', async () => {
     s = setupPi(PiStatisticPageComponent, { params: { id: '301' } });
     s.http.expectOne(`${PI_URL}/statistics/301`).flush(ok(piStatistic()));
+    answerList();
     await s.render();
     expect(s.q('pi-stat-name')!.textContent).toContain('account daily net result');
     expect(s.q('pi-stat-denominator')!.textContent).toContain('n = 20');
@@ -63,6 +84,7 @@ describe('PiStatisticPageComponent (FR-P03 provenance, refused comparisons)', ()
   it('a refused comparison names every mismatch and claims no difference', async () => {
     s = setupPi(PiStatisticPageComponent, { params: { id: '301' } });
     s.http.expectOne(`${PI_URL}/statistics/301`).flush(ok(piStatistic()));
+    answerList();
     await s.render();
     typeInto(s.q('pi-stat-other'), '302');
     await s.render();
@@ -83,6 +105,7 @@ describe('PiStatisticPageComponent (FR-P03 provenance, refused comparisons)', ()
   it('a comparable pair shows both values', async () => {
     s = setupPi(PiStatisticPageComponent, { params: { id: '301' } });
     s.http.expectOne(`${PI_URL}/statistics/301`).flush(ok(piStatistic()));
+    answerList();
     await s.render();
     typeInto(s.q('pi-stat-other'), '303');
     await s.render();

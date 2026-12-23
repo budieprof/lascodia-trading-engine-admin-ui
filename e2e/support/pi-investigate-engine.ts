@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { ok, paged } from '../../src/app/features/portfolio-intelligence/testing/pi-fixtures';
+import { listPage, ok, paged } from '../../src/app/features/portfolio-intelligence/testing/pi-fixtures';
 import {
   piBenchmarkRun,
   piBenchmarkSuite,
@@ -74,7 +74,7 @@ function answer(c: Call, served: boolean): Reply | undefined {
   if (method === 'GET' && path === '/commissions/list')
     return {
       json: ok(
-        paged([
+        listPage([
           piCommissionListRow(),
           piCommissionListRow({
             id: 502,
@@ -92,14 +92,18 @@ function answer(c: Call, served: boolean): Reply | undefined {
             returnComparisonId: null,
             question: 'Again: does 1300 deserve more?',
           }),
-        ]),
+        ], {
+          // contract §12: counted over the whole filtered list (here, the three rows above)
+          byStatus: { Commissioned: 1, Returning: 0, AnsweredFromMemory: 1, RefusedDuplicate: 0, RefusedLoop: 1, Settled: 0, Stopped: 0, Declined: 0 },
+          byKind: { LittleCapital: 3 },
+        }),
       ),
     };
   if (method === 'GET' && path === '/commissions/501') return { json: ok(piCommission()) };
   if (method === 'GET' && path === '/proposals/list')
     return {
       json: ok(
-        paged([
+        listPage([
           piProposal(),
           piProposal({
             id: 602,
@@ -107,7 +111,7 @@ function answer(c: Call, served: boolean): Reply | undefined {
             critiqueJson: null,
             effectiveDisposition: 'Keep',
           }),
-        ]),
+        ], { byStatus: { AwaitingCritique: 1, Cleared: 0, Held: 1, Lapsed: 0 } }),
       ),
     };
   if (method === 'GET' && path === '/proposals/601') return { json: ok(piProposal()) };

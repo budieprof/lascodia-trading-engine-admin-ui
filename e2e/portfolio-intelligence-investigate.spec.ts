@@ -107,11 +107,15 @@ test('benchmark: denominators, RI-10 cases blocked, the plan-default bar; an adm
   await page.getByTestId('typed-confirm').fill('RUN');
   await confirm.click();
   await expect(page.getByTestId('pi-bm-notice')).toContainText('Benchmark run queued.');
-  expect(sent(engine, 'POST', '/benchmark/runs')[0].body).toEqual({
+  expect(sent(engine, 'POST', '/benchmark/runs')[0].body).toMatchObject({
     mode: 'realModel',
     mandateId: 44,
     label: null,
   });
+  // Contract §13: the confirmation's idempotency key (a double submit queues one run).
+  expect(
+    (sent(engine, 'POST', '/benchmark/runs')[0].body as { idempotencyKey?: string }).idempotencyKey,
+  ).toMatch(/^console:pi:benchmark-run:/);
   await open(page, '/benchmark/runs/31');
   await expect(page.getByTestId('pi-bmr-family-commission-from-memory')).toContainText('4 / 5');
   await expect(page.getByTestId('pi-bmr-passrate')).toContainText('92.3 %');

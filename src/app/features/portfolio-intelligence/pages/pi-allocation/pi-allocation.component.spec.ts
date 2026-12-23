@@ -57,7 +57,7 @@ describe('PiAllocationPageComponent (PI-6 per-account allocation)', () => {
     expect(s.q('pi-al-suspended')!.textContent).toContain('out-of-bounds revert');
   });
 
-  it('portfolio.admin reverts with a reason and REVERT; nothing in effect (-409) reloads', async () => {
+  it('portfolio.admin reverts with a reason and REVERT, the dialog key and the version read; a -409 stays in the dialog and the page re-reads', async () => {
     s = setupPi(PiAllocationPageComponent, { permissions: ['portfolio.read', 'portfolio.admin'] });
     s.http.expectOne(AL).flush(ok(piAllocation()));
     await s.render();
@@ -71,14 +71,22 @@ describe('PiAllocationPageComponent (PI-6 per-account allocation)', () => {
     (s.q('rs-reason-confirm') as HTMLButtonElement).click();
     await s.render();
     const post = s.http.expectOne((r) => r.method === 'POST' && r.url === `${AL}/revert`);
-    expect(post.request.body).toEqual({ reason: 'Back out the change' });
+    expect(post.request.body).toMatchObject({ reason: 'Back out the change', expectedVersion: 5 });
+    expect(post.request.body.idempotencyKey).toMatch(/^console:pi:revert:/);
+    const key = post.request.body.idempotencyKey;
     post.flush(refused('No Portfolio Intelligence change is in effect on this account.', '-409'));
     await s.render();
-    s.http.expectOne(AL).flush(ok(piAllocation({ activeApplicationId: null })));
+    s.http.expectOne(AL).flush(ok(piAllocation({ activeApplicationId: null, version: 6 })));
     await s.render();
-    expect(s.q('pi-al-notice')!.textContent).toContain(
-      'No Portfolio Intelligence change is in effect',
+    expect(s.el.ownerDocument.body.textContent).toContain(
+      'Changed since you read it — reload. (No Portfolio Intelligence change is in effect on this account.)',
     );
+    // A retry of the same confirmation reuses its key and the version it opened with.
+    (s.q('rs-reason-confirm') as HTMLButtonElement).click();
+    const retry = s.http.expectOne((r) => r.method === 'POST' && r.url === `${AL}/revert`);
+    expect(retry.request.body.idempotencyKey).toBe(key);
+    expect(retry.request.body.expectedVersion).toBe(5);
+    retry.flush(refused('no', '-11'));
   });
 
   it('the claim with its capacity and share, baseline members visible, members as strategy links, refusals in their own section', async () => {

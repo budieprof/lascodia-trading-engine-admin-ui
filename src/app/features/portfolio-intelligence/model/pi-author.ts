@@ -1301,6 +1301,24 @@ export function stressSummary(rows: readonly StressMatrixRow[]): {
  * A principal the engine writes as `kind:id` ("Person:1", "user:12", "service:pi-worker") in words for a reader: "person #12",
  * "service pi-worker". Anything else is shown as sent. The raw value stays in the tooltip.
  */
+/**
+ * A revision's author (contract §11): the engine's `authorDisplayName` (a member of this organisation — never an e-mail),
+ * with the kind beside it for a service / account / system actor; without a display name (an older engine, or not a
+ * person of this organisation) the raw `author` read through `principalText`.
+ */
+export function revisionAuthorText(r: {
+  author: string | null | undefined;
+  authorDisplayName?: string | null;
+  authorKind?: string | null;
+}): string {
+  const name = r.authorDisplayName?.trim();
+  if (name) {
+    const k = r.authorKind && r.authorKind !== 'person' ? ` (${r.authorKind})` : '';
+    return `${name}${k}`;
+  }
+  return principalText(r.author);
+}
+
 export function principalText(p: string | null | undefined): string {
   if (!p) return 'unknown';
   const m = /^([a-z]+):(.+)$/i.exec(p.trim());

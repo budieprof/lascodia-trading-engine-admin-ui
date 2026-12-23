@@ -16,7 +16,6 @@ import {
   optionRows,
   ratioText,
   scoreRows,
-  decisionCounts,
   docFacts,
   headlineOption,
   horizonElapsed,
@@ -61,6 +60,9 @@ describe('PI-5 Observe model', () => {
     expect(decisionCurrency({ stateContext: null, state: { currency: 'EUR' } })).toBe('EUR');
     expect(decisionCurrency({ stateContext: {}, state: {} })).toBeNull();
     expect(decisionCurrency(null)).toBeNull();
+    // The engine's own field (contract §8, list rows too) wins.
+    expect(decisionCurrency({ currency: 'GBP', stateContext: { currency: 'USD' }, state: null })).toBe('GBP');
+    expect(decisionCurrency({ currency: null, stateContext: null, state: null })).toBeNull();
     expect(amount(12.5, 'USD')).toBe('+12.50 USD');
     expect(amount(null, 'USD')).toBe('—');
     expect(amount(-3, null)).toBe('-3.00');
@@ -118,7 +120,8 @@ describe('PI-5 Observe model', () => {
 
   it('denominators everywhere: a measure with n, a ratio of its denominator, none of 0 is not a percentage', () => {
     const g = piScorecard().overall;
-    expect(measuredText(g.incrementalNetMean)).toBe('62.00 R (n = 5)');
+    expect(measuredText(g.incrementalNetMean)).toBe('62.00 USD per proposal (n = 5)');
+    expect(measuredText({ value: 1.5, n: 3, units: 'R', currency: null })).toBe('1.50 R (n = 3)');
     expect(measuredText(g.unusedCapacityShare)).toBe('not measured (n = 0)');
     expect(ratioText(g.falseAdmissions)).toBe('1 of 9 (11 %)');
     expect(ratioText(g.missedOpportunities)).toBe('none of 0');
@@ -149,13 +152,7 @@ describe('kit v2 views (pi-observe additions)', () => {
     expect(docFacts(null)).toEqual({ facts: [], nested: [], raw: null });
   });
 
-  it('decision counts are over the rows sent; horizon elapsed is calendar time, null without a window', () => {
-    const c = decisionCounts([
-      piDecision(),
-      piDecision({ id: 42, appliedAtUtc: '2026-12-22T09:00:00Z', status: 'Scored' }),
-      piDecision({ id: 43, status: 'Halted', haltedAtUtc: '2026-12-21T00:00:00Z' }),
-    ]);
-    expect(c).toEqual({ shown: 3, applied: 1, shadowing: 1, scored: 1, halted: 1, proposedChange: 3 });
+  it('horizon elapsed is calendar time, null without a window', () => {
     const d = { shadowFromUtc: '2026-01-01T00:00:00Z', horizonEndUtc: '2026-01-11T00:00:00Z' };
     expect(horizonElapsed(d, Date.parse('2026-01-06T00:00:00Z'))).toBeCloseTo(0.5);
     expect(horizonElapsed(d, Date.parse('2027-01-01T00:00:00Z'))).toBe(1);
@@ -179,6 +176,13 @@ describe('kit v2 views (pi-observe additions)', () => {
     expect(measureFact('k', 'L', { value: 62, n: 5, units: 'account currency' })).toMatchObject({
       unit: 'account currency',
     });
+    // The measure's own currency (contract §4) wins over the page's; mixed currencies label none.
+    expect(
+      measureFact('k', 'L', { value: 62, n: 5, units: 'account currency', currency: 'GBP' }, 'USD'),
+    ).toMatchObject({ unit: 'GBP' });
+    expect(
+      measureFact('k', 'L', { value: 62, n: 5, units: 'account currency', currency: null }, 'USD', 2, true),
+    ).toMatchObject({ unit: 'mixed currencies' });
     expect(measureFact('k', 'L', { value: 0.35, n: 4, units: 'share of the risk budget' })).toMatchObject({
       value: '35.0',
       unit: '% of the risk budget',

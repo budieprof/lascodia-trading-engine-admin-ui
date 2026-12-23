@@ -723,10 +723,12 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   (`lineData`); allocation lots / refusals are a GAP when the day's opportunities are unknown (`dayAllocation`), Rejected and
   Blocked sit side by side. A missing payload number reads "not recorded" (`recorded`), never 0. Money carries the
   currency the DTO sends (comparison `startStateJson`, reconciliation `currency`, decision `stateContext` / `state` —
-  `decisionCurrency`, `amount`); decision list rows, scorecard, authority and objective have none in the engine yet. Live
+  `decisionCurrency`, `amount`); decision rows, scorecard, authority, objective and rules now send theirs (see "PI gap
+  closure" below). Live
   state is `app-pi-live-banner` (worded, full width, undo inside); the decisions list has a "Live account" column
   (`decisionLiveState`). Every PI reason dialog opens on Cancel and shows its typed-word line only after a wrong entry
-  (`typedWordProblems` / `typedBlocked`). Revoke, revert, level and benchmark run take no client idempotency key (engine gap).
+  (`typedWordProblems` / `typedBlocked`). Revoke, revert, level and benchmark run now carry an idempotency key and the
+  version read (see "PI gap closure" below).
 - **Link states (engine 5381633de, release candidate feat/research-portfolio-closure).** Beside each id that can point at
   research hidden from the viewer, the engine sends `linked | withheld | none`: RI-10 `summary.reopenedInvestigationLink` and
   `events[].wokenInvestigationLink`, PI-4 `observations[].commissionLink`, commission `relatedCommissionLink` /
@@ -881,10 +883,30 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `unavailableText` / hidden-or-missing / `rk-state`), `components/pi-account-picker` (account filter as a picker over
   `trading-account/list`, the id box as its fallback — a component spec that renders it must answer that read),
   `model/pi-routes.ts` (one route per related record: PI, trading, RI; `strategyIdOfKey`), `model/pi-url.ts` (list
-  filters read from / written to the query string, `replaceUrl`), `model/pi-recent.ts` (statistics opened, per person via
-  `appStorage`, listed on Accounts — there is no statistics list endpoint), `PiAccountContext.currency` (money on a DTO
-  without a currency). `pi.scss` makes plain anchors look like links. Live-account effects: `app-pi-live-banner` (full
+  filters read from / written to the query string, `replaceUrl`), `components/pi-statistics-list` (the engine's
+  `GET statistics/list`; `model/pi-recent.ts` is gone), `PiAccountContext.currency` (money on a DTO without a currency —
+  an older engine only). `pi.scss` makes plain anchors look like links. Live-account effects: `app-pi-live-banner` (full
   width) or `.live-chip` in a cell. Shots: `tools/visual-review/ux-shots/pi.ux-shots.spec.ts` (every PI route + dialog).
+- **PI gap closure (gaps/pi, engine contract `pi-gaps-contract.md`, 23 Dec 2026).** Every field is optional in the types
+  (an older engine omits it and the page falls back as before — never a guess). Shell: `app-pi-pause-banner` (`GET
+  pause-status`, portfolio.read; `rk-notice` + `rk-chip`, "Paused for this organisation / platform-wide since …" in UTC,
+  the engine's `note` and `readAtUtc`; re-read on `admin.paused|resumed`; a plain 404 shows nothing; portfolio.admin gets
+  a link to Admin, never a control; `pauseBanner` in pi-logic). Lists are `PortfolioListPage` (`totals`, `model/pi-totals.ts`
+  `totalOf` / `totalIn` / `filteredCaption`): decisions, applications, policies, commissions, proposals, comparisons (home
+  and `app-pi-what-added`) take their KPIs from `totals` ("of N in the filtered list"; no totals = "—", never a page count).
+  Home reads `GET accounts/summary` (portfolio.read; objective version, reconciliation, comparisons / decisions open,
+  allocation managed, authority) and the newest statistics; statistics lists per account (What did it add?), per comparison
+  (rail, lazy) and the statistic page's "compare with" picker. As-of = the engine's `computedAtUtc` on scorecard, observations
+  and authority (read time only without it). Currency: `Measured.currency` / `report.currency` / `currencyMixed` ("mixed
+  currencies"), authority criteria / parts / page `currency` (`barText(b, currency)`), objective / rules `currency`,
+  decision rows `currency` (`decisionCurrency`), application `capacity` + `claimUnit`. Observations: `numberUnits` /
+  `numberNotes` (`observationNumber`). Filters: decisions `comparisonId` (URL; linked from the comparison), applications
+  `failureKind` (one or a comma list), comparisons status comma list ("In progress" = `Queued,Running`). Revisions show
+  `authorDisplayName` (`revisionAuthorText`, raw `author` in the title). Guarded writes (`model/pi-guard.ts`): revoke /
+  revert / level / benchmark run send an `idempotencyKey` made once per dialog opening (reused on retry) and
+  `expectedVersion` / `expectedOwnCeiling` as read; a `-409` stays in the dialog as "Changed since you read it — reload."
+  Timeline `allocation.state` decides gaps (`dayAllocation`, `allocationGapText`; `unknown` = the old derivation). Proposal
+  `commissionLink` / `investigationLink`: withheld = "withheld (hidden from you)", none = "none".
 - **PI account rule set editor** (`components/pi-rules-editor`, on the objective page, `portfolio.manage`):
   `PUT accounts/{id}/rules`, validation MIRRORS `AccountObjectiveService.ValidateRules` (`model/pi-rules.ts`), diff,
   reason ≤ 500 + typed word RULES, `expectedVersion` = the version read (0 for a derived-only set); `-409` reloads,

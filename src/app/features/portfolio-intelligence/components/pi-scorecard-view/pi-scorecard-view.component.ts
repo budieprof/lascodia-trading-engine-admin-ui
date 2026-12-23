@@ -12,6 +12,7 @@ import {
   num,
   rkStyleChart,
   spaced,
+  utcStamp,
   type RkChartTable,
   type RkFact,
   type RkKpi,
@@ -37,8 +38,10 @@ import type { CalibrationReport, ScorecardGroup, ScorecardReport } from '../../t
  * with its reasons, halted, non-prospective — unresolved outcomes are never dropped), then every measure WITH its
  * denominator — values next to their labels, grouped Value · Risk · Process scores · Detection —, the calibration
  * (bands when the engine sends them), objective × market environment, and the by-objective / by-environment tables.
- * Only prospective scores count. `currency` labels money when the page knows it (an account's scorecard); the
- * organisation's reads the engine's "account currency" words — its accounts may differ.
+ * Only prospective scores count. Money carries the engine's currency (contract §4: `report.currency` and each money
+ * `Measured.currency`); when the organisation's accounts have mixed currencies it says "mixed currencies" and labels no
+ * amount with one. The as-of is the engine's `computedAtUtc` (the page's read time only from an older engine), with the
+ * newest score it includes beside it.
  */
 @Component({
   selector: 'app-pi-scorecard-view',
@@ -143,10 +146,16 @@ import type { CalibrationReport, ScorecardGroup, ScorecardReport } from '../../t
     <rk-kpi-strip
       [kpis]="kpis()"
       label="Scorecard at a glance"
-      [asOf]="asOf()"
-      [source]="'engine scorecard ' + r.version + (source() ? ' · ' + source() : '')"
+      [asOf]="effectiveAsOf()"
+      [source]="sourceText()"
       data-testid="pi-sc-kpis"
     />
+    @if (mixed()) {
+      <p class="small muted" role="note" data-testid="pi-sc-mixed">
+        Mixed currencies{{ (r.currencies ?? []).length ? ' (' + (r.currencies ?? []).join(', ') + ')' : '' }}: the
+        engine labels no total with one currency — read each amount in its own account.
+      </p>
+    }
 
     <rk-section
       title="Population"
@@ -367,20 +376,40 @@ export class PiScorecardViewComponent {
   readonly report = input.required<ScorecardReport>();
   /** The account currency when the page knows it (an account's scorecard); null = the engine's "account currency" words. */
   readonly currency = input<string | null>(null);
-  /** When the page read the report (the engine sends no computed-at time). */
+  /** When the page read the report — the as-of only for an older engine without `computedAtUtc`. */
   readonly asOf = input<string | null | undefined>(undefined);
   readonly source = input<string | null>(null);
 
+  /** The engine's build time (contract §4), else the page's read time (an older engine). */
+  readonly effectiveAsOf = computed(() => this.report().computedAtUtc ?? this.asOf());
+  readonly sourceText = computed(() => {
+    const r = this.report();
+    const parts = ['engine scorecard ' + r.version];
+    if (this.source()) parts.push(this.source()!);
+    if (r.computedAtUtc !== undefined)
+      parts.push(r.latestScoredAtUtc ? 'newest score ' + utcStamp(r.latestScoredAtUtc) : 'no score yet');
+    if (!r.computedAtUtc) parts.push('read time (the engine sent no build time)');
+    return parts.join(' · ');
+  });
+  /** Mixed account currencies (organisation): no amount is labelled with one. */
+  readonly mixed = computed(() => this.report().currencyMixed === true);
+  /** The money currency: the report's (the account's / the one every account shares), else the page's; none when mixed. */
+  readonly money = computed(() =>
+    this.mixed() ? null : (this.report().currency ?? this.currency()),
+  );
+
   private readonly theme = inject(ThemeService);
   readonly measured = (m: ScorecardGroup['incrementalNetMean']) => {
-    const f = measureFact('', '', m, this.currency());
+    const f = measureFact('', '', m, this.money(), 2, this.mixed());
     return f.value === 'not measured' || f.value === 'not sent'
       ? `${f.value} ${f.n}`.trim()
       : `${f.sign !== null && f.sign > 0 ? '+' : ''}${f.value} ${f.n}`;
   };
   readonly ratio = ratioText;
 
-  readonly moneyUnit = computed(() => this.currency() ?? 'account currency');
+  readonly moneyUnit = computed(() =>
+    this.mixed() ? 'mixed currencies' : (this.money() ?? 'account currency'),
+  );
   readonly segments = computed(() => populationSegments(this.report().population));
   readonly unscorable = computed(() =>
     Object.entries(this.report().population.unscorableReasons ?? {}).map(([key, value]) => ({
@@ -388,7 +417,9 @@ export class PiScorecardViewComponent {
       value,
     })),
   );
-  readonly overallGroups = computed(() => measureGroups(this.report().overall, this.currency()));
+  readonly overallGroups = computed(() =>
+    measureGroups(this.report().overall, this.money(), this.mixed()),
+  );
   readonly groups = computed(() => [
     { key: 'objective', title: 'By objective', rows: this.report().byObjective ?? [] },
     { key: 'environment', title: 'By market environment', rows: this.report().byEnvironment ?? [] },
@@ -405,7 +436,7 @@ export class PiScorecardViewComponent {
     const r = this.report();
     const p = r.population;
     const o = r.overall;
-    const total = measureFact('netTotal', '', o.incrementalNetTotal, this.currency());
+    const total = measureFact('netTotal', '', o.incrementalNetTotal, this.money(), 2, this.mixed());
     const c = o.calibration;
     return [
       {

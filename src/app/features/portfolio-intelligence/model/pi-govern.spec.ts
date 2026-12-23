@@ -123,7 +123,11 @@ describe('PI-6 Govern model', () => {
       comparator: '>',
       unit: 'accountCurrency',
     });
-    expect(barText(numericBar(beats)!)).toBe('140 > 0 account currency');
+    // The engine names the money's currency (contract §6); an older engine's bar falls back to the page's, else words.
+    expect(barText(numericBar(beats)!)).toBe('140 > 0 USD');
+    const old = { ...numericBar(beats)!, currency: undefined };
+    expect(barText(old, 'EUR')).toBe('140 > 0 EUR');
+    expect(barText(old)).toBe('140 > 0 account currency');
     const dd = c.find((x) => x.key === 'p3.drawdown')!;
     expect(numericBar(dd)).toBeNull(); // compound: no single bar
     expect(barsOf(dd).map((b) => b.name)).toEqual([

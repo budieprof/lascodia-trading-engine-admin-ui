@@ -46,6 +46,9 @@ describe('PiAuthorityPageComponent (PI-5 P2 authority, PI-6 tighten-only ceiling
     expect(s!.q('pi-au-eval-5')!.textContent).toContain('proposals scored at their horizon');
     // no ceiling section without portfolio.admin
     expect(s!.q('pi-au-ceiling')).toBeNull();
+    // The as-of is the engine's computedAtUtc (contract §6), never the console clock.
+    expect(s!.q('pi-au-page')!.textContent).toContain('as of 22 Dec 2026, 10:20 UTC');
+    expect(s!.q('pi-au-page')!.textContent).toContain('engine clock');
   });
 
   it('tighten offers ONLY levels below the ceiling in force and sends the level with the reason and TIGHTEN', async () => {
@@ -64,7 +67,13 @@ describe('PiAuthorityPageComponent (PI-5 P2 authority, PI-6 tighten-only ceiling
     (s!.q('rs-reason-confirm') as HTMLButtonElement).click();
     await s!.render();
     const put = s!.http.expectOne((r) => r.method === 'PUT' && r.url === LEVEL);
-    expect(put.request.body).toEqual({ level: 'P1', reason: 'Pause live changes for the review' });
+    // Contract §13: the key generated once for this dialog and the own ceiling as read (its version guard).
+    expect(put.request.body).toMatchObject({
+      level: 'P1',
+      reason: 'Pause live changes for the review',
+      expectedOwnCeiling: piCeiling().ceiling.ownCeiling,
+    });
+    expect(put.request.body.idempotencyKey).toMatch(/^console:pi:admin-level:/);
     put.flush(ok('P1', 'The organisation ceiling is now P1.'));
     await s!.render();
     s!.http.expectOne(AU).flush(ok(piAuthority()));
@@ -72,6 +81,40 @@ describe('PiAuthorityPageComponent (PI-5 P2 authority, PI-6 tighten-only ceiling
     s!.http.expectOne(LEVEL).flush(ok(piCeiling({ inForce: 'P1' })));
     await s!.render();
     expect(s!.q('pi-au-notice')!.textContent).toContain('now P1');
+  });
+
+  it('a -409 stays in the dialog as "changed since you read it — reload"; a retry reuses the same key, a new opening gets a new one', async () => {
+    open(['portfolio.read', 'portfolio.admin']);
+    await s!.render();
+    (s!.q('pi-au-level-open') as HTMLButtonElement).click();
+    await s!.render();
+    typeInto(s!.q('rs-reason'), 'Pause live changes for the review');
+    typeInto(s!.q('typed-confirm'), 'TIGHTEN');
+    await s!.render();
+    (s!.q('rs-reason-confirm') as HTMLButtonElement).click();
+    const first = s!.http.expectOne((r) => r.method === 'PUT' && r.url === LEVEL);
+    const key = first.request.body.idempotencyKey;
+    first.flush({ data: null, status: false, message: 'the ceiling changed', responseCode: '-409' });
+    await s!.render();
+    expect(s!.el.ownerDocument.body.textContent).toContain('Changed since you read it — reload.');
+    expect(s!.q('rs-reason-confirm')).not.toBeNull();
+    (s!.q('rs-reason-confirm') as HTMLButtonElement).click();
+    const retry = s!.http.expectOne((r) => r.method === 'PUT' && r.url === LEVEL);
+    expect(retry.request.body.idempotencyKey).toBe(key);
+    retry.flush(null, { status: 409, statusText: 'Conflict' });
+    await s!.render();
+    expect(s!.el.ownerDocument.body.textContent).toContain('Changed since you read it — reload.');
+    (s!.q('rs-reason-cancel') as HTMLButtonElement).click();
+    await s!.render();
+    (s!.q('pi-au-level-open') as HTMLButtonElement).click();
+    await s!.render();
+    typeInto(s!.q('rs-reason'), 'Pause live changes for the review');
+    typeInto(s!.q('typed-confirm'), 'TIGHTEN');
+    await s!.render();
+    (s!.q('rs-reason-confirm') as HTMLButtonElement).click();
+    const again = s!.http.expectOne((r) => r.method === 'PUT' && r.url === LEVEL);
+    expect(again.request.body.idempotencyKey).not.toBe(key);
+    again.flush({ data: null, status: false, message: 'no', responseCode: '-11' });
   });
 
   it('an unreadable ceiling in force disables tightening and says why', async () => {

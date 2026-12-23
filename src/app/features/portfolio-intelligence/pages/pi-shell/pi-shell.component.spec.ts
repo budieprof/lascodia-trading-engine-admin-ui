@@ -6,7 +6,10 @@ import { resolveJitResources } from '@shared/testing/jit-resources';
 
 import { PiShellComponent } from './pi-shell.component';
 import { PiActivityService } from '../../services/pi-activity.service';
+import { PI_URL, ok, piPauseStatus } from '../../testing/pi-fixtures';
 import { FakePiActivity, setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
+
+const PAUSE = `${PI_URL}/pause-status`;
 
 describe('PiShellComponent (area navigation and feed)', () => {
   beforeAll(async () => resolveJitResources());
@@ -32,7 +35,9 @@ describe('PiShellComponent (area navigation and feed)', () => {
 
   it('says it is optional, shows the feed state and hides Admin without portfolio.admin', async () => {
     s = setup(['portfolio.read'], 'polling');
+    s.http.expectOne(PAUSE).flush(ok(piPauseStatus()));
     await s.render();
+    expect(s.q('pi-pause-banner')).toBeNull();
     expect(s.el.textContent).toContain('nothing waits for you');
     expect(s.q('pi-feed')!.textContent).toContain('Refreshing every 10 s');
     expect(s.q('pi-tab-accounts')).not.toBeNull();
@@ -41,8 +46,26 @@ describe('PiShellComponent (area navigation and feed)', () => {
 
   it('offers Admin with portfolio.admin; live feed', async () => {
     s = setup(['portfolio.read', 'portfolio.admin']);
+    s.http.expectOne(PAUSE).flush(ok(piPauseStatus()));
     await s.render();
     expect(s.q('pi-tab-admin')).not.toBeNull();
     expect(s.q('pi-feed')!.textContent).toContain('Live updates');
+  });
+
+  it('leads every page with the pause banner while work is paused (portfolio.read is enough)', async () => {
+    s = setup(['portfolio.read']);
+    s.http.expectOne(PAUSE).flush(
+      ok(
+        piPauseStatus({
+          paused: true,
+          scope: 'global',
+          globalPaused: true,
+          globalPausedAtUtc: '2026-12-16T22:00:00Z',
+        }),
+      ),
+    );
+    await s.render();
+    expect(s.q('pi-pause-banner')!.textContent).toContain('Paused platform-wide since 16 Dec 2026, 22:00 UTC');
+    expect(s.q('pi-pause-admin-link')).toBeNull();
   });
 });

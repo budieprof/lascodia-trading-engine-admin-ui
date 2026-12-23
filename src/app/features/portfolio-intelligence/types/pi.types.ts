@@ -1,3 +1,5 @@
+import type { Pager } from '@core/api/api.types';
+
 /**
  * Portfolio Intelligence PI-1 "Explain" DTOs — the EXACT engine shapes (engine `feat/ri` d9b92af83,
  * `Application/PortfolioIntelligence/Contracts/PortfolioIntelligenceContracts.cs` + `Api/PortfolioIntelligenceApi.cs`).
@@ -113,6 +115,8 @@ export interface AccountObjectiveView {
   changedBy: string;
   changeReason: string | null;
   persisted: boolean;
+  /** The account's currency (gap closure, contract §7) — the unit of `hardConstraints.maxAbsoluteDailyLoss` / `minEquityFloor`. */
+  currency?: string | null;
 }
 
 /** `PUT accounts/{id}/objective` body (`UpdateAccountObjectiveCommand`). */
@@ -166,6 +170,8 @@ export interface AccountRuleSetView {
   effectiveFromUtc: string;
   supersededAtUtc: string | null;
   persisted: boolean;
+  /** The account's currency (gap closure, contract §7) — the unit of `rules.maxDailyLossAmount`. */
+  currency?: string | null;
 }
 
 /** `GET accounts/{id}/rules`. */
@@ -269,10 +275,23 @@ export interface OpportunityCounts {
   filled: number;
 }
 
+/**
+ * What the day's allocation tells (gap closure, contract §14): `noAttempts` = nothing was offered (the lots' 0 is a gap,
+ * not "0 lots"), `attemptsWithoutAllocation` = Tier-2 attempts that carried no allocation decision (a gap too),
+ * `allocated` = the lots are the record, `unknown` = a day built before the counts existed (the console falls back to its
+ * derivation from the day's opportunities).
+ */
+export type AllocationState = 'noAttempts' | 'attemptsWithoutAllocation' | 'allocated' | 'unknown';
+
 export interface AllocationTotals {
   intendedLots: number;
   permittedLots: number;
   realisedLots: number;
+  /** Tier-2 attempts that day; null on days built before the field (absent from an older engine). */
+  attempts?: number | null;
+  /** Attempts that carried an allocation decision; null on days built before the field. */
+  allocatedAttempts?: number | null;
+  state?: AllocationState | null;
 }
 
 export interface CurrencyExposureView {
@@ -457,6 +476,26 @@ export interface PortfolioIntelligenceStatusDto {
   pause?: PortfolioIntelligencePauseState | null;
 }
 
+/**
+ * `GET pause-status` (portfolio.read; gap closure, contract §1) — the effective pause for the PI shell banner. No reasons
+ * and no actors (those stay on `admin/status`, portfolio.admin). An older engine without the route answers a plain 404:
+ * the banner shows nothing.
+ */
+export interface PortfolioIntelligencePauseStatusDto {
+  /** Work is stopped (either scope). */
+  paused: boolean;
+  scope: 'tenant' | 'global' | null;
+  tenantPaused: boolean;
+  tenantPausedAtUtc: string | null;
+  globalPaused: boolean;
+  /** Only while globally paused. */
+  globalPausedAtUtc: string | null;
+  /** The engine clock at the read (the as-of). */
+  readAtUtc: string;
+  /** The engine's sentence ("Capture keeps running while paused; queued work waits."). */
+  note: string;
+}
+
 /** `PortfolioIntelligencePauseState` (record): `paused` = effective; `scope` = `global` (wins) | `tenant` | null. */
 export interface PortfolioIntelligencePauseState {
   paused: boolean;
@@ -479,6 +518,80 @@ export type PiPauseScope = 'tenant' | 'global';
 export interface PiPauseRequest {
   scope: PiPauseScope;
   reason: string;
+}
+
+// ── Lists (gap closure, contract §15) ──
+
+/**
+ * `totals` of a `PortfolioListPage`: counted by the engine over the WHOLE filtered list (every page; `scope: "filtered"`),
+ * withheld rows never counted. `byStatus` carries every enum value present, zeros included. Absent from an older engine:
+ * the console then shows the figure as not sent — never a count over the page shown.
+ */
+export interface PortfolioListTotals {
+  total: number;
+  scope: 'filtered' | string;
+  byStatus?: Record<string, number> | null;
+  byKind?: Record<string, number> | null;
+  byDisposition?: Record<string, number> | null;
+  byFailureKind?: Record<string, number> | null;
+  byCurrency?: Record<string, number> | null;
+  flags?: Record<string, number> | null;
+}
+
+/** Every PI list: `pager` / `data` exactly as `PagedData`, plus the engine's `totals`. */
+export interface PortfolioListPage<T> {
+  pager: Pager;
+  data: T[];
+  totals?: PortfolioListTotals | null;
+}
+
+// ── Accounts summary (`GET accounts/summary`, portfolio.read; contract §2) ──
+
+/** One account as Portfolio Intelligence knows it — ordered by account id ascending; ≤ 200 a page. */
+export interface PortfolioAccountSummaryDto {
+  tradingAccountId: number;
+  accountName: string | null;
+  brokerName: string | null;
+  brokerServer: string | null;
+  accountType: string | null;
+  isPaper: boolean;
+  isActive: boolean;
+  currency: string | null;
+  balance: number | null;
+  equity: number | null;
+  lastSyncedAtUtc: string | null;
+  /** null = the derived default, not stored yet. */
+  objectiveVersion: number | null;
+  objectivePurpose: string | null;
+  ruleSetVersion: number | null;
+  timelineFirstDay: string | null;
+  timelineLastClosedDay: string | null;
+  timelineLastBuiltAtUtc: string | null;
+  reconciliationStatus: string | null;
+  reconciliationComputedAtUtc: string | null;
+  comparisonsTotal: number;
+  /** Queued | Running. */
+  comparisonsOpen: number;
+  /** Invalidated. */
+  comparisonsStale: number;
+  decisionsTotal: number;
+  /** Registered | Shadowing | AwaitingScore. */
+  decisionsOpen: number;
+  /** Proposed. */
+  applicationsOpen: number;
+  allocationManaged: boolean;
+  /** "P0".."P3" — the latest recorded P3 evaluation; null when none. */
+  authorityLevel: string | null;
+  authorityEvaluatedAtUtc: string | null;
+}
+
+/** `GET statistics/list` query (contract §3): newest `computedAtUtc` first; an unknown / other organisation's id → `-14`. */
+export interface StatisticListQuery {
+  accountId?: number | null;
+  comparisonId?: number | null;
+  name?: string | null;
+  currentPage?: number;
+  itemCountPerPage?: number;
 }
 
 // ── Realtime (`portfolioIntelligenceActivity`) ──

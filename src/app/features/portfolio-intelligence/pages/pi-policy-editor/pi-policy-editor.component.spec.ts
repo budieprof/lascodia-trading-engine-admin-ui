@@ -81,6 +81,11 @@ describe('PiPolicyEditorPageComponent (policy workspace)', () => {
       '"$layout": { "x": 10 }',
     );
     expect(t.q('pi-rev-table')!.textContent).toContain('v2');
+    // Revision authors (contract §11): the display name when the engine sends one, else the raw author; the raw actor
+    // stays in the title.
+    expect(t.q('pi-rev-author-2')!.textContent).toContain('Ada Lovelace');
+    expect(t.q('pi-rev-author-2')!.getAttribute('title')).toBe('Person:1');
+    expect(t.q('pi-rev-author-1')!.textContent).toContain('person #1');
     expect(t.q('pi-pol-save')).not.toBeNull();
   });
 

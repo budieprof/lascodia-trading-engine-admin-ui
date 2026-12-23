@@ -41,6 +41,11 @@ export function piObservation(p: Partial<PortfolioObservationDto> = {}): Portfol
     classKey: 'LittleCapital|account:7|s1300|comparison',
     commissionId: null,
     commissionStatus: null,
+    // gap closure (contract §5): a unit for every number, notes only for sentinels, the scope's currency, the engine clock.
+    numberUnits: { belowMinLot: 'opportunities', proposed: 'opportunities' },
+    numberNotes: {},
+    currency: 'USD',
+    computedAtUtc: '2026-12-22T09:30:00Z',
     ...p,
   };
 }
@@ -260,6 +265,8 @@ export function piProposal(p: Partial<PortfolioProposalDto> = {}): PortfolioProp
     createdBy: 'Agent:PortfolioAnalyst',
     createdAtUtc: '2026-12-21T08:00:00Z',
     updatedAtUtc: T0,
+    commissionLink: 'linked',
+    investigationLink: 'linked',
     ...p,
   };
 }

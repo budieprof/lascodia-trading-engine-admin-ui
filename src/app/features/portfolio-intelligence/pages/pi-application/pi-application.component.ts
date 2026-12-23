@@ -57,7 +57,9 @@ import {
   typedWordProblems,
   utc,
 } from '../../model/pi-logic';
+import { conflictText, isConflict } from '../../model/pi-guard';
 import { PiActivityService } from '../../services/pi-activity.service';
+import { idempotencyKey } from '../../services/pi-author-api.service';
 import { PiGovernApiService } from '../../services/pi-observe-api.service';
 import type {
   PortfolioApplication,
@@ -675,6 +677,11 @@ export class PiApplicationPageComponent implements OnInit {
     memberChanges(this.app()?.fromMembers, this.app()?.targetMembers),
   );
   readonly eligibility = computed(() => eligibilityView(this.app()?.eligibility));
+  /** The capacity the claim is against: the row's `capacity` (contract §9), else the stored eligibility verdict's. */
+  readonly capacity = computed<number | null>(() => {
+    const c = this.app()?.capacity;
+    return typeof c === 'number' && Number.isFinite(c) ? c : this.eligibility().capacity;
+  });
   readonly rechecks = computed(() => recheckView(this.app()?.rechecks));
   readonly recon = computed(() => docFacts(this.app()?.reconciliation));
   readonly reconFacts = computed<RkFact[]>(() =>
@@ -706,12 +713,14 @@ export class PiApplicationPageComponent implements OnInit {
   readonly facts = computed<RkFact[]>(() => {
     const a = this.app();
     if (!a) return [];
-    const cap = this.eligibility().capacity;
+    const cap = this.capacity();
+    const unit = a.claimUnit ? ` (${a.claimUnit})` : '';
     const f: RkFact[] = [
       {
         label: 'Claim before → after',
         value: `${a.claimBefore.toFixed(4)} → ${a.claimAfter.toFixed(4)}`,
-        aside: cap === null ? 'capacity not recorded' : 'of ' + cap.toFixed(4) + ' capacity',
+        unit: a.claimUnit ?? undefined,
+        aside: cap === null ? 'capacity not recorded' : 'of ' + cap.toFixed(4) + ' capacity' + unit,
         hint: 'Σ baseline weight × multiplier against the capacity.',
         testId: 'pi-app-claim',
       },
@@ -746,7 +755,7 @@ export class PiApplicationPageComponent implements OnInit {
     if (!a) return [];
     const ch = this.changes();
     const rv = this.rechecks();
-    const e = this.eligibility();
+    const cap = this.capacity();
     return [
       {
         label: 'Members changed',
@@ -758,8 +767,8 @@ export class PiApplicationPageComponent implements OnInit {
       {
         label: 'Claim after',
         value: a.claimAfter.toFixed(4),
-        unit: e.capacity === null ? 'claim' : 'of ' + e.capacity.toFixed(4),
-        caption: e.capacity === null ? 'capacity not recorded' : claimOfCapacity(a.claimAfter, e.capacity),
+        unit: cap === null ? (a.claimUnit ?? 'claim') : 'of ' + cap.toFixed(4) + (a.claimUnit ? ' ' + a.claimUnit : ''),
+        caption: cap === null ? 'capacity not recorded' : claimOfCapacity(a.claimAfter, cap),
       },
       {
         label: 'Rechecks passed',
@@ -856,9 +865,16 @@ export class PiApplicationPageComponent implements OnInit {
     });
   }
 
+  /** One idempotency key per opening of the confirmation; a retry of the same confirmation reuses it (contract §13). */
+  private revokeKey: string | null = null;
+  /** The application's `version` as read when the confirmation opened (`expectedVersion`). */
+  private revokeVersion: number | null = null;
+
   openRevoke(): void {
     this.typed.set('');
     this.error.set(null);
+    this.revokeKey = idempotencyKey('console:pi:revoke');
+    this.revokeVersion = this.app()?.version ?? null;
     this.revoking.set(true);
   }
 
@@ -867,7 +883,9 @@ export class PiApplicationPageComponent implements OnInit {
     if (!a || this.confirmProblems().length || this.confirmBlocked()) return;
     this.busy.set(true);
     this.error.set(null);
-    this.api.revoke(a.id, { reason }).subscribe({
+    this.revokeKey ??= idempotencyKey('console:pi:revoke');
+    const expectedVersion = this.revokeVersion ?? a.version;
+    this.api.revoke(a.id, { reason, idempotencyKey: this.revokeKey, expectedVersion }).subscribe({
       next: (r) => {
         this.busy.set(false);
         if (r?.status) {
@@ -875,12 +893,9 @@ export class PiApplicationPageComponent implements OnInit {
           this.notice.set({ tone: 'warn', text: r.message || 'Revoked.' });
           this.load(true);
         } else if (isVersionConflict(r?.responseCode)) {
-          this.revoking.set(false);
-          this.notice.set({
-            tone: 'warn',
-            text: `${r?.message ?? 'The application changed.'} It was reloaded.`,
-          });
-          this.load();
+          // Stays in the dialog (kit: keepOpen + error); the page behind re-reads quietly.
+          this.error.set(conflictText(r));
+          this.load(true);
         } else if (r?.responseCode === '-202-approval') {
           this.revoking.set(false);
           this.notice.set({
@@ -893,7 +908,11 @@ export class PiApplicationPageComponent implements OnInit {
       },
       error: (e) => {
         this.busy.set(false);
-        this.error.set(writeFailure(e, 'The engine refused to revoke the application.').message);
+        if (isConflict(e)) {
+          this.error.set(conflictText(e));
+          this.load(true);
+        } else
+          this.error.set(writeFailure(e, 'The engine refused to revoke the application.').message);
       },
     });
   }

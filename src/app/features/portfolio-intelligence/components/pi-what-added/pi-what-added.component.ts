@@ -21,6 +21,8 @@ import { PanelStateComponent } from '@features/research-studio/components/panel-
 import { LOADING, writeFailure } from '@features/research-studio/model/panel-state';
 
 import { asPanel, piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
+import { filteredCaption, totalIn, totalOf } from '../../model/pi-totals';
+import type { PortfolioListPage } from '../../types/pi.types';
 import {
   STATUS_TONE,
   decisionOf,
@@ -41,6 +43,18 @@ import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
 export const REPROBE_MS = 60_000;
 export const RUNNING_POLL_MS = 10_000;
 const PAGE_SIZE = 10;
+
+/**
+ * The status filter (contract §10: `status` takes a comma list). "In progress" is `Queued,Running`; '' = every status.
+ */
+export const WHAT_ADDED_STATUS_FILTERS: readonly { value: string; label: string }[] = [
+  { value: '', label: 'Every status' },
+  { value: 'Queued,Running', label: 'In progress (queued or running)' },
+  { value: 'Completed', label: 'Completed' },
+  { value: 'Deferred', label: 'Deferred' },
+  { value: 'Failed,Refused', label: 'Failed or refused' },
+  { value: 'Stale', label: 'Stale' },
+];
 
 let nextId = 0;
 
@@ -92,6 +106,20 @@ let nextId = 0;
         display: block;
         color: var(--text-secondary);
         font-size: 11.5px;
+      }
+      .filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 6px 12px;
+        margin: 4px 0 8px;
+      }
+      .filters label {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-size: 11px;
+        color: var(--text-secondary);
       }
       .head {
         display: flex;
@@ -243,9 +271,29 @@ let nextId = 0;
               <strong>Not available yet.</strong> {{ s.message }}
             </p>
           } @else {
+            @if (status() || rows().length) {
+              <div class="filters">
+                <label>
+                  Status
+                  <select
+                    name="status"
+                    [ngModel]="status()"
+                    (ngModelChange)="setStatus($event ?? '')"
+                    data-testid="pi-what-added-status"
+                  >
+                    @for (f of statusFilters; track f.value) {
+                      <option [value]="f.value">{{ f.label }}</option>
+                    }
+                  </select>
+                </label>
+                @if (totalsText(); as t) {
+                  <span class="small muted" data-testid="pi-what-added-totals">{{ t }}</span>
+                }
+              </div>
+            }
             <app-rs-panel-state
               [state]="panel()"
-              emptyText="No comparison of this yet."
+              [emptyText]="status() ? 'No comparison of this with that status.' : 'No comparison of this yet.'"
               (retry)="load()"
             />
             @if (rows().length) {
@@ -517,7 +565,24 @@ export class PiWhatAddedComponent implements OnInit {
   readonly canRead = this.auth.hasPermission(Permission.PortfolioRead);
   readonly canQueue = this.auth.hasPermission(Permission.PortfolioManage);
 
-  readonly state = signal<PiState<PagedData<PortfolioComparisonDto>> | null>(null);
+  readonly state = signal<PiState<PortfolioListPage<PortfolioComparisonDto>> | null>(null);
+  readonly statusFilters = WHAT_ADDED_STATUS_FILTERS;
+  /** The status filter sent to the engine ('' = every status; a comma list for "In progress"). */
+  readonly status = signal('');
+  /** The engine's totals over the whole filtered list (contract §15) — never counted over the page shown. */
+  readonly totalsText = computed(() => {
+    const s = this.state();
+    if (!s || s.status !== 'ready' || !s.data) return null;
+    const t = s.data.totals;
+    if (!t) return null;
+    const open = totalIn(t, 'byStatus', 'Queued', 'Running');
+    const stale = totalIn(t, 'flags', 'stale');
+    const parts = [
+      open === null ? null : `${open} in progress`,
+      stale === null ? null : `${stale} stale`,
+    ].filter((x): x is string => !!x);
+    return parts.length ? `${parts.join(' · ')} ${filteredCaption(t)}` : filteredCaption(t);
+  });
   readonly panel = computed(() => {
     const s = this.state();
     return s ? asPanel(s) : LOADING;
@@ -537,7 +602,9 @@ export class PiWhatAddedComponent implements OnInit {
   readonly page = signal(1);
   readonly total = computed(() => {
     const s = this.state();
-    return s?.status === 'ready' ? (s.data?.pager?.totalItemCount ?? null) : null;
+    return s?.status === 'ready'
+      ? (totalOf(s.data?.totals) ?? s.data?.pager?.totalItemCount ?? null)
+      : null;
   });
   readonly pages = computed(() => Math.max(1, Math.ceil((this.total() ?? 0) / PAGE_SIZE)));
   readonly countText = computed(() => {
@@ -594,7 +661,12 @@ export class PiWhatAddedComponent implements OnInit {
   load(): void {
     if (!this.state()) this.state.set(LOADING);
     this.compare
-      .list({ ...listQueryFor(this.ctx()), currentPage: this.page(), itemCountPerPage: PAGE_SIZE })
+      .list({
+        ...listQueryFor(this.ctx()),
+        status: this.status() || null,
+        currentPage: this.page(),
+        itemCountPerPage: PAGE_SIZE,
+      })
       .subscribe({
       next: (r) => {
         this.state.set(
@@ -607,6 +679,12 @@ export class PiWhatAddedComponent implements OnInit {
         this.schedule();
       },
     });
+  }
+
+  setStatus(v: string): void {
+    this.status.set(v);
+    this.page.set(1);
+    this.load();
   }
 
   go(p: number): void {
