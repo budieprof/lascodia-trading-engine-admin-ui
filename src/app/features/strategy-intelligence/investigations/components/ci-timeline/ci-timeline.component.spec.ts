@@ -104,4 +104,29 @@ describe('CiTimelineComponent (SX-6 stitched timeline)', () => {
       expect(a.getAttribute('href')).not.toContain('asOf');
     TestBed.resetTestingModule();
   });
+
+  it('an execution route ref opens that route (routes?id=N) and keeps the as-of', () => {
+    TestBed.configureTestingModule({
+      imports: [CiTimelineComponent],
+      providers: [provideRouter([])],
+    });
+    const base = ciTimeline();
+    const f = TestBed.createComponent(CiTimelineComponent);
+    f.componentRef.setInput(
+      'timeline',
+      ciTimeline({
+        entries: base.entries.map((e) =>
+          e.area === 'execution' ? { ...e, ref: 'execution-route:12', summary: 'Routed to research' } : e,
+        ),
+      }),
+    );
+    f.componentRef.setInput('asOf', '2026-12-15T09:00:00.000Z');
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const href = el.querySelector('[data-ref="execution-route:12"] a')!.getAttribute('href')!;
+    expect(href).toContain('/strategy-intelligence/execution/routes');
+    expect(href).toContain('id=12');
+    expect(href).toContain('asOf=2026-12-15T09:00:00.000Z');
+    TestBed.resetTestingModule();
+  });
 });

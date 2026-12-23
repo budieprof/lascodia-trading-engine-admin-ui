@@ -698,7 +698,13 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   method comparison registration collect a reason the engine does not take (`PostResearchReopenEventCommand`,
   `RegisterResearchPolicyComparisonCommand`) — engine gaps; keep the fields.
 - **SMX release fixes (2026-12-22).** An unknown count reads unknown, never 0: dossier `evidenceTrades` / lineage trials
-  (`countText`), feature equivalents (`equivalentsCountText` — the list DTO cannot tell "not scanned" from 0, an engine gap).
+  (`countText`; the engine's `evidenceTradesReason` / `lineageTrialCountReason` since 2026-12-23), feature equivalents
+  (`equivalentsText` reads the engine's `equivalentsState` / `equivalentsKnown` — "not scanned" vs "none found").
+  **SMX UX gaps closed (2026-12-23):** list KPIs and chips come from the engine's `totals` (over the filtered set, never the
+  page) on discovery admissions / outcomes, SX-5 divergences / routes, SX-3 evaluations and SX-6 investigations; names come
+  from the DTOs (`strategyName` / `strategySymbol` / `*NameState`), never a lookup; venue filters are sent to the engine;
+  `routes/{id}` opens a route not on the page; backlog ages are the engine's seconds to its `atUtc`. RI investigation and PI
+  comparison rails mount `ci-backlink` (smx.read only). Studio's editor honours `?revision=` (History tab, row marked).
   SX-5's headline comes from the same rows as the table (`materialityVerdict`); "Run the pass" is disabled while the module
   is off. Investigation timelines keep `?asOf` (`ci-timeline [asOf]`). Queuing a feature evaluation sends an idempotency
   key and offers nothing for a Diagnostic feature (`evaluationIntent`). Discovery "Regenerate" has its own month field and
