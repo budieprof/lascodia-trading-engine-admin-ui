@@ -379,9 +379,11 @@ export class CiTimelineComponent {
    * record opens as it stood then; none without one.
    */
   readonly asOf = input<string | null>(null);
-  readonly asOfParams = computed(() => {
+  readonly asOfParams = computed<Record<string, string>>(() => {
     const a = this.asOf();
-    return a ? { asOf: a } : {};
+    const params: Record<string, string> = {};
+    if (a) params['asOf'] = a;
+    return params;
   });
   /** The as-of plus what the record's page needs to open it: an execution route opens its own panel (`routes?id=N`). */
   paramsFor(ref: string | null | undefined): Record<string, string> {
