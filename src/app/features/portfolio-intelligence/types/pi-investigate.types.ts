@@ -80,7 +80,37 @@ export interface PortfolioObservationDto {
   commissionStatus: PortfolioCommissionStatus | string | null;
   /** `linked` | `withheld` (a commission on research hidden from you exists; the id is null on purpose) | `none` (engine 5381633de). */
   commissionLink?: LinkState | string;
+  /**
+   * The unit of EVERY key of `numbers` (contract §5): `accountCurrency`, `accountCurrencyPerTrade`, `R`, `share` (0..1),
+   * `fractionChange` (−0.1 = −10 %), `percent` (already ×100), `opportunities`, `decisions`, `strategies`, `days`,
+   * `episodes`, `events`, `groups`, `turnover`, `flag` (1/0), `unspecified`. Absent from an older engine.
+   */
+  numberUnits?: Record<string, ObservationNumberUnit | string> | null;
+  /** Only for keys with a sentinel (e.g. `controlDrawdownPct`: −1 = no control available). */
+  numberNotes?: Record<string, string> | null;
+  /** The scope's account currency; null for a backtest scope without one. */
+  currency?: string | null;
+  /** The engine clock (observations are computed on read) — the page's as-of. */
+  computedAtUtc?: string | null;
 }
+
+export type ObservationNumberUnit =
+  | 'accountCurrency'
+  | 'accountCurrencyPerTrade'
+  | 'R'
+  | 'share'
+  | 'fractionChange'
+  | 'percent'
+  | 'opportunities'
+  | 'decisions'
+  | 'strategies'
+  | 'days'
+  | 'episodes'
+  | 'events'
+  | 'groups'
+  | 'turnover'
+  | 'flag'
+  | 'unspecified';
 
 export interface ObservationQuery {
   tradingAccountId?: number | null;
@@ -310,6 +340,12 @@ export interface PortfolioProposalDto {
   createdBy: string;
   createdAtUtc: string;
   updatedAtUtc: string;
+  /**
+   * Beside `commissionId` / `investigationId` (contract §12): `linked` | `withheld` (the link exists but rests on research
+   * hidden from you — the id is null on purpose) | `none` (no link). Absent from an older engine.
+   */
+  commissionLink?: LinkState | string;
+  investigationLink?: LinkState | string;
 }
 
 export interface ProposalListQuery {
@@ -447,4 +483,6 @@ export interface QueueBenchmarkRunRequest {
   mode: 'offline' | 'realModel';
   mandateId?: number | null;
   label?: string | null;
+  /** Once per dialog opening (contract §13): a double submit queues ONE run; the replay answers the same run id. */
+  idempotencyKey?: string;
 }

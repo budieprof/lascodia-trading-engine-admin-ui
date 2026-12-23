@@ -10,7 +10,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
@@ -25,14 +24,22 @@ import {
 import { LOADING } from '@features/research-studio/model/panel-state';
 
 import { PiStateComponent } from '../../components/pi-state/pi-state.component';
-import { piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
+import {
+  HIDDEN_OR_MISSING,
+  linkStateOf,
+  piEnvelope,
+  piFailure,
+  type PiState,
+} from '../../model/pi-availability';
 import { PROPOSAL_STATUS_LABEL, blockingCount, proposalState } from '../../model/pi-investigate';
 import { positiveId } from '../../model/pi-logic';
 import { piAccountRoute, piRoute, riRoute } from '../../model/pi-routes';
+import { filteredCaption, totalIn, totalOf } from '../../model/pi-totals';
 import { queryPage, queryText, writeQuery } from '../../model/pi-url';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiInvestigateApiService } from '../../services/pi-investigate-api.service';
 import { PROPOSAL_STATUSES, type PortfolioProposalDto } from '../../types/pi-investigate.types';
+import type { PortfolioListPage } from '../../types/pi.types';
 
 const PAGE = 50;
 
@@ -198,20 +205,42 @@ const PAGE = 50;
                       <div class="muted">alternative #{{ p.alternativeId }}</div>
                     </td>
                     <td class="small">
-                      @if (p.commissionId) {
-                        <a [routerLink]="piRoute.commission(p.commissionId)"
-                          >commission #{{ p.commissionId }}</a
-                        >
-                      } @else {
-                        <span class="muted">no commission visible</span>
-                      }
-                      @if (p.investigationId) {
-                        <div>
-                          <a [routerLink]="riRoute.investigation(p.investigationId)"
-                            >investigation #{{ p.investigationId }}</a
-                          >
-                        </div>
-                      }
+                      <div [attr.data-testid]="'pi-props-commission-' + p.id">
+                        @switch (link(p.commissionId, p.commissionLink)) {
+                          @case ('linked') {
+                            <a [routerLink]="piRoute.commission(p.commissionId)"
+                              >commission #{{ p.commissionId }}</a
+                            >
+                          }
+                          @case ('withheld') {
+                            <span class="muted">commission: withheld (hidden from you)</span>
+                          }
+                          @case ('none') {
+                            <span class="muted">commission: none</span>
+                          }
+                          @default {
+                            <span class="muted">commission: {{ hidden }}</span>
+                          }
+                        }
+                      </div>
+                      <div [attr.data-testid]="'pi-props-investigation-' + p.id">
+                        @switch (link(p.investigationId, p.investigationLink)) {
+                          @case ('linked') {
+                            <a [routerLink]="riRoute.investigation(p.investigationId)"
+                              >investigation #{{ p.investigationId }}</a
+                            >
+                          }
+                          @case ('withheld') {
+                            <span class="muted">investigation: withheld (hidden from you)</span>
+                          }
+                          @case ('none') {
+                            <span class="muted">investigation: none</span>
+                          }
+                          @default {
+                            <span class="muted">investigation: {{ hidden }}</span>
+                          }
+                        }
+                      </div>
                     </td>
                     <td class="small">
                       @if (accountRoute(p.tradingAccountId); as r) {
@@ -264,6 +293,8 @@ export class PiProposalsPageComponent implements OnInit {
   readonly piRoute = piRoute;
   readonly riRoute = riRoute;
   readonly num = num;
+  readonly link = linkStateOf;
+  readonly hidden = HIDDEN_OR_MISSING;
   commissionText = '';
   comparisonText = '';
   investigationText = '';
@@ -272,31 +303,34 @@ export class PiProposalsPageComponent implements OnInit {
   readonly page = signal(1);
   readonly loading = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
-  readonly state = signal<PiState<PagedData<PortfolioProposalDto>>>(LOADING);
+  readonly state = signal<PiState<PortfolioListPage<PortfolioProposalDto>>>(LOADING);
   readonly rows = computed(() =>
     this.state().status === 'ready' ? (this.state().data?.data ?? []) : [],
   );
   readonly total = computed(() =>
     this.state().status === 'ready'
-      ? (this.state().data?.pager?.totalItemCount ?? this.rows().length)
+      ? (totalOf(this.state().data?.totals) ??
+        this.state().data?.pager?.totalItemCount ??
+        this.rows().length)
       : 0,
   );
   readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / PAGE)));
   readonly from = computed(() => (this.total() === 0 ? 0 : (this.page() - 1) * PAGE + 1));
   readonly to = computed(() => (this.page() - 1) * PAGE + this.rows().length);
 
-  /** Per status over the rows on this page (the engine sends no per-status totals). */
+  /** Per status: the engine's `totals.byStatus` over the whole filtered list (contract §12) — never the page shown. */
   readonly kpis = computed<RkKpi[]>(() => {
     if (this.state().status !== 'ready') return [];
-    const rows = this.rows();
-    const of = `on this page of ${num(rows.length)}`;
-    const by = (s: string) => rows.filter((r) => r.status === s).length;
+    const t = this.state().data?.totals;
+    const of = filteredCaption(t);
+    const by = (s: string) => totalIn(t, 'byStatus', s);
+    const held = by('Held');
     return [
       { label: 'Proposals', value: num(this.total()), unit: 'in all', caption: 'matching the filters', testId: 'pi-props-kpi-total' },
-      { label: 'Held', value: num(by('Held')), caption: of, tone: by('Held') > 0 ? 'warn' : undefined },
-      { label: 'Awaiting critique', value: num(by('AwaitingCritique')), caption: of },
-      { label: 'Cleared', value: num(by('Cleared')), caption: `${of} · a recommendation only` },
-      { label: 'Lapsed', value: num(by('Lapsed')), caption: of },
+      { label: 'Held', value: num(held), caption: of, tone: held ? 'warn' : undefined, testId: 'pi-props-kpi-held' },
+      { label: 'Awaiting critique', value: num(by('AwaitingCritique')), caption: of, testId: 'pi-props-kpi-awaiting' },
+      { label: 'Cleared', value: num(by('Cleared')), caption: `${of} · a recommendation only`, testId: 'pi-props-kpi-cleared' },
+      { label: 'Lapsed', value: num(by('Lapsed')), caption: of, testId: 'pi-props-kpi-lapsed' },
     ];
   });
 

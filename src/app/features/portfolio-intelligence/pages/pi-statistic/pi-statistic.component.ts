@@ -32,7 +32,6 @@ import {
   statisticAvailability,
   utc,
 } from '../../model/pi-logic';
-import { readRecentStatistics, rememberStatistic, type RecentStatistic } from '../../model/pi-recent';
 import { piAccountRoute, piRoute } from '../../model/pi-routes';
 import { PiApiService } from '../../services/pi-api.service';
 import type { PortfolioStatisticDto } from '../../types/pi.types';
@@ -60,9 +59,12 @@ const SEGMENTS: { key: 'observed' | 'feedUnavailable' | 'strategyDisabled' | 'no
  * comparison it belongs to, and the availability of its periods as one bar — a genuine zero is "observed", never
  * confused with an unavailable feed, a disabled strategy, a strategy that did not exist yet or a period before capture.
  * "Compare with" applies the engine's rule (`StatisticProvenance.CanCompare`): a refused comparison shows every mismatch,
- * and no side-by-side value is offered. The engine has no list of statistics, so this page remembers the ones the
- * person opened (`pi-recent`): the Accounts page lists them and the compare picker offers them — nobody types an id.
+ * and no side-by-side value is offered. The picker offers the engine's list of statistics of the same comparison (or,
+ * without one, the same account) — `GET statistics/list`, newest first — so nobody types an id.
  */
+/** How many statistics of the same comparison / account the compare picker offers (newest first). */
+export const STAT_PICK_COUNT = 50;
+
 @Component({
   selector: 'app-pi-statistic',
   standalone: true,
@@ -222,7 +224,7 @@ const SEGMENTS: { key: 'observed' | 'feedUnavailable' | 'strategyDisabled' | 'no
             <form class="cmp-row pi-toolbar" (submit)="$event.preventDefault(); compare()">
               @if (recent().length) {
                 <label>
-                  A statistic you opened
+                  {{ s.comparisonId ? 'A statistic of comparison #' + s.comparisonId : 'A statistic of account #' + s.tradingAccountId }}
                   <select
                     class="input"
                     name="recent"
@@ -232,7 +234,7 @@ const SEGMENTS: { key: 'observed' | 'feedUnavailable' | 'strategyDisabled' | 'no
                   >
                     <option value="">Choose…</option>
                     @for (r of recent(); track r.id) {
-                      <option [value]="'' + r.id">#{{ r.id }} {{ r.name }}</option>
+                      <option [value]="'' + r.id">#{{ r.id }} {{ r.name }} · computed {{ utc(r.computedAtUtc) }}</option>
                     }
                   </select>
                 </label>
@@ -314,7 +316,8 @@ export class PiStatisticPageComponent implements OnInit {
   readonly loading = signal(false);
   readonly other = signal<PanelState<PortfolioStatisticDto> | PiState<PortfolioStatisticDto>>(IDLE);
   readonly otherId = signal('');
-  readonly recent = signal<RecentStatistic[]>([]);
+  /** The engine's statistics of the same comparison (else account), newest first, without this one. */
+  readonly recent = signal<PortfolioStatisticDto[]>([]);
   readonly otherValid = computed(() => positiveId(String(this.otherId()).trim()) !== null);
   readonly stat = computed(() => (this.state().status === 'ready' ? this.state().data : null));
   readonly otherStat = computed(() =>
@@ -442,7 +445,6 @@ export class PiStatisticPageComponent implements OnInit {
   ngOnInit(): void {
     this.raw = this.route.snapshot.paramMap.get('id') ?? '';
     this.id = positiveId(this.raw);
-    this.recent.set(readRecentStatistics().filter((r) => r.id !== this.id));
     if (this.id === null) {
       this.invalidState = { status: 'notFound', message: `“${this.raw}” is not a statistic id.` };
       return;
@@ -469,21 +471,31 @@ export class PiStatisticPageComponent implements OnInit {
         this.loading.set(false);
         const st = piEnvelope(r, 'The engine refused the statistic.');
         this.state.set(st);
-        if (st.status === 'ready' && st.data) {
-          const d = st.data;
-          rememberStatistic({
-            id: d.id,
-            name: d.name,
-            tradingAccountId: d.tradingAccountId,
-            comparisonId: d.comparisonId,
-            openedAtUtc: new Date().toISOString(),
-          });
-        }
+        if (st.status === 'ready' && st.data) this.loadCandidates(st.data);
       },
       error: (e) => {
         this.loading.set(false);
         this.state.set(piFailure(e, 'Could not load the statistic.'));
       },
+    });
+  }
+
+  /** The compare picker's list: the same comparison's statistics, else the same account's (`GET statistics/list`). */
+  private loadCandidates(d: PortfolioStatisticDto): void {
+    const q = d.comparisonId
+      ? { comparisonId: d.comparisonId }
+      : d.tradingAccountId
+        ? { accountId: d.tradingAccountId }
+        : null;
+    if (!q) {
+      this.recent.set([]);
+      return;
+    }
+    this.api.statistics({ ...q, currentPage: 1, itemCountPerPage: STAT_PICK_COUNT }).subscribe({
+      next: (r) =>
+        this.recent.set(r?.status ? (r.data?.data ?? []).filter((x) => x.id !== this.id) : []),
+      // The picker is a convenience: without it the id box still works.
+      error: () => this.recent.set([]),
     });
   }
 

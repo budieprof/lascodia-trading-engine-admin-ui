@@ -10,12 +10,12 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
   RkPageShellComponent,
   RkSectionComponent,
+  num,
   type RkKpi,
 } from '@shared/components/research-kit';
 import { LOADING } from '@features/research-studio/model/panel-state';
@@ -32,17 +32,25 @@ import {
 } from '../../model/pi-govern-view';
 import { positiveId, utc } from '../../model/pi-logic';
 import { piAccountRoute, piRoute } from '../../model/pi-routes';
+import { filteredCaption, totalIn, totalOf } from '../../model/pi-totals';
 import { queryId, queryPage, queryText, writeQuery } from '../../model/pi-url';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiGovernApiService } from '../../services/pi-observe-api.service';
 import { PiProposalRefusalsComponent } from '../../components/pi-proposal-refusals/pi-proposal-refusals.component';
-import { APPLICATION_STATUSES, type PortfolioApplication } from '../../types/pi-govern.types';
+import {
+  APPLICATION_STATUSES,
+  FAILURE_KINDS,
+  type PortfolioApplication,
+} from '../../types/pi-govern.types';
+import type { PortfolioListPage } from '../../types/pi.types';
 
 const PAGE = 20;
 
 /**
  * PI-6 applications (FR-P21): every governed change of a LIVE account's allocation — an application of a decision's change,
- * or a revert — with its status, failure kind and claim. PI-6 changes allocations, never orders.
+ * or a revert — with its status, failure kind and claim beside the capacity it was computed against (its unit named).
+ * Filters (account, decision, status, kind, failure kind — one or a comma list) live in the URL; the KPIs are the engine's
+ * totals over the whole filtered list (contract §9/§15). PI-6 changes allocations, never orders.
  */
 @Component({
   selector: 'app-pi-applications',
@@ -94,7 +102,7 @@ const PAGE = 20;
       title="Applications"
       eyebrow="Portfolio Intelligence · Govern · live accounts"
       [kpis]="kpis()"
-      kpiLabel="Applications on this page"
+      kpiLabel="Applications in the filtered list"
       [asOf]="readAt()"
       [source]="'engine applications list · ' + (total() ?? 0) + ' in all'"
       testId="pi-apps-page"
@@ -156,6 +164,23 @@ const PAGE = 20;
                 <option value="Revert">Revert</option>
               </select>
             </label>
+            <label>
+              Failure kind
+              <select
+                class="input"
+                name="failureKind"
+                [(ngModel)]="failureKind"
+                data-testid="pi-apps-failure-kind"
+              >
+                <option value="">Any failure kind</option>
+                @if (failureKind && !failureKinds.includes(failureKind)) {
+                  <option [value]="failureKind">{{ failureListText(failureKind) }}</option>
+                }
+                @for (fk of failureKinds; track fk) {
+                  <option [value]="fk">{{ failureText(fk) }}</option>
+                }
+              </select>
+            </label>
             <button type="submit" class="btn btn-sm" data-testid="pi-apps-filter">Filter</button>
             @if (problem()) {
               <span class="problem" role="alert" data-testid="pi-apps-problem">{{ problem() }}</span>
@@ -182,7 +207,7 @@ const PAGE = 20;
                     <th scope="col">Account</th>
                     <th scope="col">Decision</th>
                     <th scope="col">Status</th>
-                    <th scope="col" class="num">Claim before → after</th>
+                    <th scope="col" class="num">Claim before → after (of capacity)</th>
                     <th scope="col" class="num">Attempts</th>
                     <th scope="col">Times (UTC)</th>
                     <th scope="col">Failure · refusal (engine's words)</th>
@@ -225,8 +250,12 @@ const PAGE = 20;
                           </div>
                         }
                       </td>
-                      <td class="num">
+                      <td class="num" [attr.data-testid]="'pi-apps-claim-' + a.id">
                         <span class="claim">{{ a.claimBefore.toFixed(4) }} → {{ a.claimAfter.toFixed(4) }}</span>
+                        <div class="small muted">
+                          {{ a.capacity == null ? 'capacity not sent' : 'of ' + a.capacity.toFixed(4) }}
+                          {{ unitText(a) }}
+                        </div>
                         @if (a.increasesExposure) {
                           <div><rk-chip tone="warn" label="increases exposure" size="sm" /></div>
                         }
@@ -279,7 +308,8 @@ const PAGE = 20;
             </div>
             <p class="small muted" style="margin: 0 14px 10px">
               The claim is the share of the account's capacity the allocation uses (Σ baseline weight ×
-              multiplier); the capacity itself is on each application and on the account's allocation.
+              multiplier); the capacity beside it is Σ baseline weights of the members the target was computed
+              against, in the same unit.
             </p>
           }
         </rk-section>
@@ -307,6 +337,18 @@ export class PiApplicationsPageComponent implements OnInit {
   readonly statusState = applicationState;
   readonly kindText = applicationKindText;
   readonly failureText = failureKindText;
+  readonly failureKinds = FAILURE_KINDS as readonly string[];
+  /** "Stale evidence, Capacity exceeded" — a comma list from the URL. */
+  failureListText(v: string): string {
+    return v
+      .split(',')
+      .map((k) => failureKindText(k))
+      .join(', ');
+  }
+  /** The claim's unit ("weight"), as the engine names it. */
+  unitText(a: PortfolioApplication): string {
+    return a.claimUnit ? `(${a.claimUnit})` : '';
+  }
   readonly na = withUnavailableText;
   readonly app = (id: number) => piRoute.application(id) ?? [];
   readonly decision = (id: number) => piRoute.decision(id) ?? [];
@@ -317,6 +359,8 @@ export class PiApplicationsPageComponent implements OnInit {
   decisionText = '';
   status = '';
   kind = '';
+  /** One failure kind or a comma list ('' = any). */
+  failureKind = '';
   readonly problem = signal<string | null>(null);
   readonly page = signal(1);
   /** The filters as applied (the propose-time refusals follow them). */
@@ -326,55 +370,67 @@ export class PiApplicationsPageComponent implements OnInit {
   readonly refreshKey = signal(0);
   readonly loading = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
-  readonly state = signal<PiState<PagedData<PortfolioApplication>>>(LOADING);
+  readonly state = signal<PiState<PortfolioListPage<PortfolioApplication>>>(LOADING);
   readonly rows = computed(() =>
     this.state().status === 'ready' ? (this.state().data?.data ?? []) : [],
   );
   readonly total = computed<number | null>(() =>
     this.state().status === 'ready'
-      ? (this.state().data?.pager?.totalItemCount ?? this.rows().length)
+      ? (totalOf(this.state().data?.totals) ??
+        this.state().data?.pager?.totalItemCount ??
+        this.rows().length)
       : null,
   );
   readonly pages = computed(() => Math.max(1, Math.ceil((this.total() ?? 0) / PAGE)));
   readonly from = computed(() => (this.rows().length ? (this.page() - 1) * PAGE + 1 : 0));
   readonly to = computed(() => (this.page() - 1) * PAGE + this.rows().length);
 
-  /** Figures of the rows on this page only (the list is server-paged): every caption says so. */
+  /**
+   * The engine's totals over the whole filtered list (`totals.byStatus`, `flags.increasesExposure`, contract §9) — never
+   * counted over the page shown; without totals (an older engine) a figure reads "—".
+   */
   readonly kpis = computed<RkKpi[]>(() => {
-    const r = this.rows();
-    if (!r.length) return [];
-    const n = r.length;
-    const proposed = r.filter((a) => a.status === 'Proposed');
-    const soonest = proposed
-      .map((a) => a.expiresAtUtc)
-      .filter((t) => !!t)
-      .sort()[0];
+    const st = this.state();
+    if (st.status !== 'ready') return [];
+    const t = st.data?.totals;
+    const of = filteredCaption(t);
+    const applied = totalIn(t, 'byStatus', 'Applied');
     return [
       {
         label: 'In effect now',
-        value: r.filter((a) => a.status === 'Applied').length,
-        unit: `of ${n} shown`,
-        caption: 'applied to a live account',
-        tone: r.some((a) => a.status === 'Applied') ? 'bad' : undefined,
+        value: num(applied),
+        unit: 'applications',
+        caption: `applied to a live account, ${of}`,
+        tone: applied ? 'bad' : undefined,
         testId: 'pi-apps-kpi-live',
       },
       {
         label: 'Proposed',
-        value: proposed.length,
-        unit: `of ${n} shown`,
-        caption: soonest ? 'soonest expiry ' + utc(soonest) : 'none waiting',
+        value: num(totalIn(t, 'byStatus', 'Proposed')),
+        unit: 'applications',
+        caption: of,
+        testId: 'pi-apps-kpi-proposed',
       },
       {
         label: 'Refused',
-        value: r.filter((a) => a.status === 'Refused').length,
-        unit: `of ${n} shown`,
-        caption: 'nothing was changed',
+        value: num(totalIn(t, 'byStatus', 'Refused')),
+        unit: 'applications',
+        caption: `nothing was changed, ${of}`,
+        testId: 'pi-apps-kpi-refused',
       },
       {
         label: 'Revoked / reverted',
-        value: r.filter((a) => a.status === 'Revoked' || a.status === 'Reverted').length,
-        unit: `of ${n} shown`,
-        caption: 'backed out',
+        value: num(totalIn(t, 'byStatus', 'Revoked', 'Reverted')),
+        unit: 'applications',
+        caption: `backed out, ${of}`,
+        testId: 'pi-apps-kpi-backed-out',
+      },
+      {
+        label: 'Increase exposure',
+        value: num(totalIn(t, 'flags', 'increasesExposure')),
+        unit: 'applications',
+        caption: of,
+        testId: 'pi-apps-kpi-increases',
       },
     ];
   });
@@ -388,6 +444,10 @@ export class PiApplicationsPageComponent implements OnInit {
       if ((APPLICATION_STATUSES as readonly string[]).includes(st)) this.status = st;
       const k = queryText(this.route, 'kind');
       if (k === 'Apply' || k === 'Revert') this.kind = k;
+      const fk = queryText(this.route, 'failureKind');
+      // Only known kinds are kept (the engine refuses an unknown one with -11); a comma list stays as sent.
+      if (fk && fk.split(',').every((x) => (FAILURE_KINDS as readonly string[]).includes(x)))
+        this.failureKind = fk;
       this.page.set(queryPage(this.route));
     }
     this.load();
@@ -435,6 +495,7 @@ export class PiApplicationsPageComponent implements OnInit {
       decisionId,
       status: this.status,
       kind: this.kind,
+      failureKind: this.failureKind,
       page: this.page(),
     });
     this.loading.set(true);
@@ -445,6 +506,7 @@ export class PiApplicationsPageComponent implements OnInit {
         decisionId,
         status: this.status || null,
         kind: this.kind || null,
+        failureKind: this.failureKind || null,
         currentPage: this.page(),
         itemCountPerPage: PAGE,
       })

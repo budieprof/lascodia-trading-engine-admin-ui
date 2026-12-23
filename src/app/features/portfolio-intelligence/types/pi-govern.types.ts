@@ -48,6 +48,23 @@ export type FailureKind =
   | 'NotEligible'
   | 'AllocationNotEnforced'
   | 'CapacityExceeded';
+/** Every failure kind except `None` — the applications list's failure-kind filter (contract §9). */
+export const FAILURE_KINDS: readonly FailureKind[] = [
+  'StaleEvidence',
+  'ChangedBinding',
+  'ConcurrentCapacityClaim',
+  'FeedFailure',
+  'ExternalPositions',
+  'WorkerUnavailable',
+  'OutOfBounds',
+  'Halt',
+  'Revocation',
+  'DuplicateDelivery',
+  'CostModelMismatch',
+  'NotEligible',
+  'AllocationNotEnforced',
+  'CapacityExceeded',
+];
 
 /** `PortfolioApplicationAttemptDto`: one append-only attempt, with the rechecks it read. */
 export interface PortfolioApplicationAttempt {
@@ -87,6 +104,15 @@ export interface PortfolioApplication {
   increasesExposure: boolean;
   attempts: number;
   version: number;
+  /**
+   * Σ baseline weights of the members the target was computed against — the same unit as `claimBefore` / `claimAfter`
+   * (gap closure, contract §9). Absent from an older engine.
+   */
+  capacity?: number | null;
+  /** The unit of `claimBefore` / `claimAfter` / `capacity` ("weight"). */
+  claimUnit?: string | null;
+  /** The account's currency (for any money in the detail JSON). */
+  currency?: string | null;
   fromMembers?: unknown;
   targetMembers?: unknown;
   eligibility?: unknown;
@@ -164,6 +190,10 @@ export interface PortfolioAccountAuthority {
   governEnabled: boolean;
   governDetail: string;
   note: string;
+  /** The engine clock when the verdict was computed (gap closure, contract §6) — the page's as-of. */
+  computedAtUtc?: string | null;
+  /** The account's currency (`incrementalNet`, money criteria). */
+  currency?: string | null;
 }
 
 /** FR-P22 `FailureResponse`: one defined, tested response per failure kind. */
@@ -182,6 +212,8 @@ export interface ApplicationListQuery {
   decisionId?: number | null;
   status?: string | null;
   kind?: string | null;
+  /** One failure kind or a comma list (`StaleEvidence,CapacityExceeded`, contract §9); an unknown value is `-11`. */
+  failureKind?: string | null;
   currentPage?: number;
   itemCountPerPage?: number;
 }
@@ -190,9 +222,22 @@ export interface ReasonRequest {
   reason: string;
 }
 
+/**
+ * Revoke / revert body (contract §13): the reason, the key generated ONCE per dialog opening (same key + same body
+ * replays the same answer; a different body is `-409`) and the version the page read (a mismatch is `-409`).
+ */
+export interface GuardedReasonRequest extends ReasonRequest {
+  idempotencyKey?: string;
+  expectedVersion?: number;
+}
+
 export interface SetCeilingRequest {
   level: AuthorityLevel;
   reason: string;
+  /** Once per dialog opening (contract §13). */
+  idempotencyKey?: string;
+  /** `ceiling.ownCeiling` as read from `GET admin/level` — the configuration value's version guard (`-409`). */
+  expectedOwnCeiling?: string;
 }
 
 /**

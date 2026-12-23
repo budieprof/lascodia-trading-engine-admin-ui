@@ -10,7 +10,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
@@ -31,17 +30,20 @@ import {
   COMMISSION_STATUS_LABEL,
   OBSERVATION_KIND_LABEL,
   commissionOutcomeState,
-  commissionPageCounts,
+  COMMISSION_OPEN_STATUSES,
+  COMMISSION_REFUSED_STATUSES,
   kindLabel,
   preRegistrationState,
   preRegistrationView,
   returnVerdictOf,
 } from '../../model/pi-investigate';
 import { piAccountRoute, piRoute, riRoute, tradingRoute } from '../../model/pi-routes';
+import { filteredCaption, totalIn, totalOf, totalsEntries } from '../../model/pi-totals';
 import { queryId, queryPage, queryText, writeQuery } from '../../model/pi-url';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiInvestigateApiService } from '../../services/pi-investigate-api.service';
 import { COMMISSION_STATUSES, type PortfolioCommissionDto } from '../../types/pi-investigate.types';
+import type { PortfolioListPage } from '../../types/pi.types';
 
 const KINDS = [
   'ContributionFell',
@@ -292,33 +294,56 @@ export class PiCommissionsPageComponent implements OnInit {
   readonly page = signal(1);
   readonly loading = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
-  readonly state = signal<PiState<PagedData<PortfolioCommissionDto>>>(LOADING);
+  readonly state = signal<PiState<PortfolioListPage<PortfolioCommissionDto>>>(LOADING);
   readonly rows = computed(() =>
     this.state().status === 'ready' ? (this.state().data?.data ?? []) : [],
   );
   readonly total = computed(() =>
     this.state().status === 'ready'
-      ? (this.state().data?.pager?.totalItemCount ?? this.rows().length)
+      ? (totalOf(this.state().data?.totals) ??
+        this.state().data?.pager?.totalItemCount ??
+        this.rows().length)
       : 0,
   );
   readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / PAGE)));
   readonly from = computed(() => (this.total() === 0 ? 0 : (this.page() - 1) * PAGE + 1));
   readonly to = computed(() => (this.page() - 1) * PAGE + this.rows().length);
 
+  /** The engine's totals over the whole filtered list (`totals.byStatus` / `byKind`, contract §12) — never the page. */
   readonly kpis = computed<RkKpi[]>(() => {
     if (this.state().status !== 'ready') return [];
-    const c = commissionPageCounts(this.rows());
-    const n = this.rows().length;
-    const of = `on this page of ${num(n)}`;
+    const t = this.state().data?.totals;
+    const of = filteredCaption(t);
+    const kinds = totalsEntries(t, 'byKind').filter((k) => k.count > 0);
     return [
       { label: 'Commissions', value: num(this.total()), unit: 'in all', caption: 'matching the filters', testId: 'pi-cms-kpi-total' },
-      { label: 'Open', value: num(c.open), unit: 'research running', caption: of },
-      { label: 'Returned', value: num(c.returned), unit: 'with a comparison', caption: of },
+      {
+        label: 'Open',
+        value: num(totalIn(t, 'byStatus', ...COMMISSION_OPEN_STATUSES)),
+        unit: 'research running',
+        caption: of,
+        testId: 'pi-cms-kpi-open',
+      },
+      {
+        label: 'Settled',
+        value: num(totalIn(t, 'byStatus', 'Settled')),
+        unit: 'research returned',
+        caption: of,
+        testId: 'pi-cms-kpi-settled',
+      },
       {
         label: 'Refused / from memory',
-        value: num(c.refusedOrMemory),
+        value: num(totalIn(t, 'byStatus', ...COMMISSION_REFUSED_STATUSES)),
         unit: 'no new research',
-        caption: `${of} · ${num(c.replays)} replays counted`,
+        caption: of,
+        testId: 'pi-cms-kpi-refused',
+      },
+      {
+        label: 'Most common kind',
+        value: kinds.length ? kinds[0].key : null,
+        unit: kinds.length ? `${num(kinds[0].count)} commissions` : undefined,
+        caption: kinds.length ? `observation kind, ${of}` : t ? 'none' : 'totals not sent by this engine',
+        testId: 'pi-cms-kpi-kind',
       },
     ];
   });

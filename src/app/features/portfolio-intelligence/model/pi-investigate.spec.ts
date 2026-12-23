@@ -30,6 +30,7 @@ import {
   preRegistrationState,
   proposalState,
   returnVerdictOf,
+  observationNumber,
 } from './pi-investigate';
 import { viewsOf } from './pi-logic';
 import {
@@ -272,5 +273,30 @@ describe('PI-4 research kit labels and states', () => {
     expect(familyLabel('commission-from-memory')).toBe('Commission from memory');
     expect(numberLabel('belowMinLot')).toBe('Below min lot');
     expect(returnVerdictOf(piCommission())?.disposition).toBe('Keep');
+  });
+});
+
+describe('observationNumber (contract §5 units)', () => {
+  it('formats each number for the unit the engine names; an unnamed unit says so', () => {
+    expect(observationNumber('a', -120.5, { a: 'accountCurrency' }, null, 'USD')).toEqual({
+      value: '-120.50',
+      unit: 'USD',
+      note: null,
+      known: true,
+    });
+    expect(observationNumber('a', 3.2, { a: 'accountCurrencyPerTrade' }, null, null).unit).toBe(
+      'account currency per trade',
+    );
+    expect(observationNumber('a', 0.25, { a: 'share' }, null, 'USD')).toMatchObject({ value: '25.0', unit: '%' });
+    expect(observationNumber('a', -0.1, { a: 'fractionChange' }, null, 'USD')).toMatchObject({ value: '−10.0', unit: '%' });
+    expect(observationNumber('a', 12.5, { a: 'percent' }, null, 'USD')).toMatchObject({ value: '12.50', unit: '%' });
+    expect(observationNumber('a', 4, { a: 'episodes' }, null, 'USD')).toMatchObject({ value: '4', unit: 'episodes' });
+    expect(observationNumber('a', 0, { a: 'flag' }, null, 'USD').value).toBe('no');
+    expect(observationNumber('a', 1.5, { a: 'R' }, null, 'USD').unit).toBe('R');
+    expect(observationNumber('a', -1, { a: 'percent' }, { a: '−1 = no control available' }, 'USD').note).toBe(
+      '−1 = no control available',
+    );
+    expect(observationNumber('a', 7, { a: 'unspecified' }, null, 'USD')).toMatchObject({ value: '7', known: false });
+    expect(observationNumber('a', 7, null, null, 'USD').known).toBe(false);
   });
 });

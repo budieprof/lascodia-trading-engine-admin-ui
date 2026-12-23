@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
 import { PiCommissionsPageComponent } from './pi-commissions.component';
-import { PI_URL, ok, paged } from '../../testing/pi-fixtures';
+import { PI_URL, listPage, ok, paged } from '../../testing/pi-fixtures';
 import { piCommissionListRow } from '../../testing/pi-investigate-fixtures';
 import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
 
@@ -56,6 +56,40 @@ describe('PiCommissionsPageComponent', () => {
     expect(s.q('pi-cms-verdict-503')!.textContent).toContain('not returned yet');
     expect(s.q('pi-cms-kpi-total')!.textContent).toContain('43');
     expect(s.q('pi-cms-pager')!.textContent).toContain('Showing 1–3 of 43');
+  });
+
+  it("the KPIs are the engine's totals over the filtered list (contract §12), never the page", async () => {
+    s = setupPi(PiCommissionsPageComponent);
+    accounts(s, null);
+    s.http.expectOne((r) => r.url.startsWith(`${PI_URL}/commissions/list`)).flush(
+      ok(
+        listPage(
+          [piCommissionListRow()],
+          {
+            byStatus: {
+              Commissioned: 4,
+              Returning: 1,
+              AnsweredFromMemory: 6,
+              RefusedDuplicate: 2,
+              RefusedLoop: 1,
+              Settled: 20,
+              Stopped: 3,
+              Declined: 1,
+            },
+            byKind: { LittleCapital: 25, DuplicatedExposure: 13 },
+          },
+          38,
+        ),
+      ),
+    );
+    await s.render();
+    expect(s.q('pi-cms-kpi-total')!.textContent).toContain('38');
+    expect(s.q('pi-cms-kpi-open')!.textContent).toContain('5');
+    expect(s.q('pi-cms-kpi-settled')!.textContent).toContain('20');
+    expect(s.q('pi-cms-kpi-refused')!.textContent).toContain('10');
+    expect(s.q('pi-cms-kpi-kind')!.textContent).toContain('LittleCapital');
+    expect(s.q('pi-cms-page')!.textContent).toContain('of 38 in the filtered list');
+    expect(s.q('pi-cms-page')!.textContent).not.toContain('on this page');
   });
 
   it('filters come from the URL and go to the engine; the account filter is a picker', async () => {

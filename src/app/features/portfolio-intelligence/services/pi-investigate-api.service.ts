@@ -19,6 +19,7 @@ import type {
   ProposalListQuery,
   QueueBenchmarkRunRequest,
 } from '../types/pi-investigate.types';
+import type { PortfolioListPage } from '../types/pi.types';
 import { PI_BASE, piQuery } from './pi-api.service';
 
 const SILENT = { silent: true } as const;
@@ -49,7 +50,7 @@ export class PiInvestigateApiService {
 
   commissions(
     q: CommissionListQuery = {},
-  ): Observable<ResponseData<PagedData<PortfolioCommissionDto>>> {
+  ): Observable<ResponseData<PortfolioListPage<PortfolioCommissionDto>>> {
     return this.api.get(
       `${PI_BASE}/commissions/list` +
         piQuery({
@@ -67,7 +68,9 @@ export class PiInvestigateApiService {
     return this.api.get(`${PI_BASE}/commissions/${id}`, SILENT);
   }
 
-  proposals(q: ProposalListQuery = {}): Observable<ResponseData<PagedData<PortfolioProposalDto>>> {
+  proposals(
+    q: ProposalListQuery = {},
+  ): Observable<ResponseData<PortfolioListPage<PortfolioProposalDto>>> {
     return this.api.get(
       `${PI_BASE}/proposals/list` +
         piQuery({
@@ -122,6 +125,7 @@ export class PiInvestigateApiService {
     );
   }
 
+  /** portfolio.admin; `idempotencyKey` (once per dialog): a double submit queues ONE run and the replay answers its id. */
   queueRun(body: QueueBenchmarkRunRequest): Observable<ResponseData<number>> {
     return this.api.post(`${PI_BASE}/benchmark/runs`, body, SILENT);
   }

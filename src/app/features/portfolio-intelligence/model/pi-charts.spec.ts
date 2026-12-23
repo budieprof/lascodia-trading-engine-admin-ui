@@ -9,7 +9,7 @@ import {
   refusalsChart,
   underwaterChart,
 } from './pi-charts';
-import { dayAllocation, timelinePoints } from './pi-logic';
+import { allocationGapText, dayAllocation, timelinePoints } from './pi-logic';
 import { piDay, piTimeline } from '../testing/pi-fixtures';
 
 const seriesOf = (o: unknown): any[] => (o as any).series;
@@ -126,6 +126,35 @@ describe('timeline chart series (FR-P02)', () => {
         }),
       ).intended,
     ).toBe(1);
+  });
+
+  it("the engine's allocation state decides (contract §14); unknown falls back to the derivation", () => {
+    const base = { intendedLots: 0, permittedLots: 0, realisedLots: 0 };
+    // noAttempts: the 0 lots are a gap (nothing was offered), even with known opportunities.
+    expect(dayAllocation(piDay({ allocation: { ...base, attempts: 0, allocatedAttempts: 0, state: 'noAttempts' } }))).toEqual({
+      intended: null,
+      permitted: null,
+      realised: null,
+    });
+    expect(
+      dayAllocation(
+        piDay({ allocation: { ...base, intendedLots: 2, attempts: 3, allocatedAttempts: 0, state: 'attemptsWithoutAllocation' } }),
+      ).intended,
+    ).toBeNull();
+    expect(allocationGapText(piDay({ allocation: { ...base, attempts: 3, allocatedAttempts: 0, state: 'attemptsWithoutAllocation' } }))).toContain(
+      '3 attempt(s) carried no allocation decision',
+    );
+    // allocated: the lots are the record, even where the opportunity counts are unknown (feed unavailable that day).
+    const allocated = piDay({
+      allocation: { intendedLots: 1, permittedLots: 0.6, realisedLots: 0.5, attempts: 2, allocatedAttempts: 2, state: 'allocated' },
+      availability: { balances: 'Observed', riskSnapshots: 'Observed', opportunities: 'FeedUnavailable', members: {} },
+    });
+    expect(dayAllocation(allocated)).toEqual({ intended: 1, permitted: 0.6, realised: 0.5 });
+    expect(allocationGapText(allocated)).toBeNull();
+    // unknown (built before the counts existed): the old derivation — a known day with signals keeps its lots.
+    expect(dayAllocation(piDay({ allocation: { ...piDay().allocation, state: 'unknown', attempts: null } })).intended).toBe(
+      piDay().allocation.intendedLots,
+    );
   });
 
   it('costs stack commission and swap from zero (negative bars hang below it)', () => {

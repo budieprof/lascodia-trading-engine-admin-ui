@@ -25,6 +25,7 @@ import type {
   StressRunListQuery,
   UpdatePolicyRequest,
 } from '../types/pi-author.types';
+import type { PortfolioListPage } from '../types/pi.types';
 import { PI_BASE, piQuery } from './pi-api.service';
 
 const SILENT = { silent: true } as const;
@@ -42,7 +43,10 @@ export class PiAuthorApiService {
 
   // ── policies ──
 
-  policies(q: PolicyListQuery = {}): Observable<ResponseData<PagedData<PortfolioPolicyDto>>> {
+  /** `totals` (byStatus, flags.withStaleComparisons) count the whole filtered list (contract §11/§15). */
+  policies(
+    q: PolicyListQuery = {},
+  ): Observable<ResponseData<PortfolioListPage<PortfolioPolicyDto>>> {
     return this.api.get(
       `${PI_BASE}/policies` +
         piQuery({

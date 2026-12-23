@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
 import { PiPoliciesPageComponent } from './pi-policies.component';
-import { PI_URL, ok, paged } from '../../testing/pi-fixtures';
+import { PI_URL, listPage, ok, paged } from '../../testing/pi-fixtures';
 import { piPolicyListRow } from '../../testing/pi-author-fixtures';
 import { setupPi, teardown, type PiSetup } from '../../testing/pi-testbed';
 
@@ -64,10 +64,35 @@ describe('PiPoliciesPageComponent', () => {
     s = setupPi(PiPoliciesPageComponent);
     s.http
       .expectOne((r) => r.url.startsWith(`${PI_URL}/policies?`))
-      .flush(ok(paged([{ ...piPolicyListRow(), savedComparisons: 3, staleComparisons: 2 }])));
+      .flush(
+        ok(
+          listPage(
+            [{ ...piPolicyListRow(), savedComparisons: 3, staleComparisons: 2 }],
+            { byStatus: { Draft: 6, Frozen: 4, Retired: 1 }, flags: { withStaleComparisons: 5 } },
+            11,
+          ),
+        ),
+      );
     refuseAccounts();
     await s.render();
     expect(s.q('pi-pols-row-41')!.textContent).toContain('2 stale comparisons');
-    expect(s.q('pi-pols-stale-total')!.textContent).toContain('2');
+    // The KPIs are the engine's totals over the filtered list (one row shown, 11 policies).
+    expect(s.q('pi-pols-stale-total')!.textContent).toContain('5');
+    expect(s.q('pi-pols-total')!.textContent).toContain('11');
+    expect(s.q('pi-pols-drafts')!.textContent).toContain('6');
+    expect(s.q('pi-pols-frozen')!.textContent).toContain('4');
+    expect(s.el.textContent).toContain('of 11 in the filtered list');
+    expect(s.el.textContent).not.toContain('on this page');
+  });
+
+  it('an engine without totals: the status KPIs read —, the total is the pager', async () => {
+    s = setupPi(PiPoliciesPageComponent);
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/policies?`))
+      .flush(ok(paged([piPolicyListRow()], 9)));
+    refuseAccounts();
+    await s.render();
+    expect(s.q('pi-pols-total')!.textContent).toContain('9');
+    expect(s.q('pi-pols-drafts')!.textContent).toContain('—');
   });
 });

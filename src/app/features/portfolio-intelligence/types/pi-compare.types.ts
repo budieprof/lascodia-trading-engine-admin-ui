@@ -159,6 +159,7 @@ export interface PortfolioAttributionDto {
 export interface ComparisonListQuery {
   accountId?: number | null;
   strategyId?: number | null;
+  /** One status or a comma list (`Queued,Running`, contract §10); an unknown value is refused `-11`. */
   status?: string | null;
   currentPage?: number;
   itemCountPerPage?: number;

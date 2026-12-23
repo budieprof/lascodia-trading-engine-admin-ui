@@ -51,7 +51,9 @@ import {
 import type { PortfolioAuthorityCeiling } from '../../types/pi-govern.types';
 import { typedBlocked, typedWordProblems, utc } from '../../model/pi-logic';
 import { calibrationText, criteriaRows } from '../../model/pi-observe';
+import { conflictText, isConflict } from '../../model/pi-guard';
 import { PiActivityService } from '../../services/pi-activity.service';
+import { idempotencyKey } from '../../services/pi-author-api.service';
 import { PiGovernApiService, PiObserveApiService } from '../../services/pi-observe-api.service';
 import type {
   AuthorityLevel,
@@ -208,8 +210,12 @@ const PAGE = 20;
       lede="The level of authority Portfolio Intelligence has earned here, what the next level needs, and the ceiling in force. Evaluated by the engine on its own — nothing here waits for you."
       [kpis]="kpis()"
       kpiLabel="Evidence for P2"
-      [asOf]="readAt()"
-      source="engine verdict, computed now (not recorded)"
+      [asOf]="authority()?.computedAtUtc ?? readAt()"
+      [source]="
+        authority()?.computedAtUtc
+          ? 'engine verdict, computed now (not recorded) · engine clock'
+          : 'engine verdict, computed now (not recorded) · read time'
+      "
       testId="pi-au-page"
     >
       <ng-container rkStatus>
@@ -326,7 +332,7 @@ const PAGE = 20;
                       <td>
                         @for (b of bars(c); track b.name) {
                           <div>
-                            {{ barText(b) }}
+                            {{ barText(b, authority()?.currency ?? null) }}
                             @if (progressOf(b); as p) {
                               <span class="pi-bar" [class.pi-bar--ok]="b.met" aria-hidden="true"
                                 ><span [style.width.%]="p * 100"></span
@@ -849,6 +855,11 @@ export class PiAuthorityPageComponent implements OnInit {
     });
   }
 
+  /** The confirmation's idempotency key — one per opening, reused by a retry of the same confirmation (contract §13). */
+  private ceilingKey: string | null = null;
+  /** `ceiling.ownCeiling` as read when the dialog opened — the configuration value's version guard. */
+  private expectedOwnCeiling: string | null = null;
+
   openCeiling(): void {
     // The reason and the typed word are asked in the dialog; here only the tighten-only rule, against the ceiling IN FORCE.
     const p = ceilingProblems(this.ceiling()?.ceiling.inForce, this.level, 'reason', TIGHTEN_WORD);
@@ -856,6 +867,8 @@ export class PiAuthorityPageComponent implements OnInit {
     if (p.length) return;
     this.typed.set('');
     this.error.set(null);
+    this.ceilingKey = idempotencyKey('console:pi:admin-level');
+    this.expectedOwnCeiling = this.ceiling()?.ceiling.ownCeiling ?? null;
     this.confirming.set(true);
   }
 
@@ -863,30 +876,43 @@ export class PiAuthorityPageComponent implements OnInit {
     if (this.confirmProblems().length || this.confirmBlocked()) return;
     this.busy.set(true);
     this.error.set(null);
-    this.govern.setCeiling({ level: this.level, reason }).subscribe({
-      next: (r) => {
-        this.busy.set(false);
-        if (r?.status) {
-          this.confirming.set(false);
-          this.notice.set({
-            tone: 'ok',
-            text: r.message || `The organisation ceiling is now ${r.data ?? this.level}.`,
-          });
-          this.load(true);
-        } else if (r?.responseCode === '-202-approval') {
-          this.confirming.set(false);
-          this.notice.set({
-            tone: 'warn',
-            text: r.message || 'Sent for approval: a second person must approve it.',
-          });
-        } else {
-          this.error.set(r?.message || 'The engine refused the ceiling.');
-        }
-      },
-      error: (e) => {
-        this.busy.set(false);
-        this.error.set(writeFailure(e, 'The engine refused the ceiling.').message);
-      },
-    });
+    this.ceilingKey ??= idempotencyKey('console:pi:admin-level');
+    this.govern
+      .setCeiling({
+        level: this.level,
+        reason,
+        idempotencyKey: this.ceilingKey,
+        ...(this.expectedOwnCeiling ? { expectedOwnCeiling: this.expectedOwnCeiling } : {}),
+      })
+      .subscribe({
+        next: (r) => {
+          this.busy.set(false);
+          if (isConflict(r)) {
+            // Stale (the ceiling changed since it was read) or the key is in use: stays in the dialog, in words.
+            this.error.set(conflictText(r));
+          } else if (r?.status) {
+            this.confirming.set(false);
+            this.notice.set({
+              tone: 'ok',
+              text: r.message || `The organisation ceiling is now ${r.data ?? this.level}.`,
+            });
+            this.load(true);
+          } else if (r?.responseCode === '-202-approval') {
+            this.confirming.set(false);
+            this.notice.set({
+              tone: 'warn',
+              text: r.message || 'Sent for approval: a second person must approve it.',
+            });
+          } else {
+            this.error.set(r?.message || 'The engine refused the ceiling.');
+          }
+        },
+        error: (e) => {
+          this.busy.set(false);
+          this.error.set(
+            isConflict(e) ? conflictText(e) : writeFailure(e, 'The engine refused the ceiling.').message,
+          );
+        },
+      });
   }
 }

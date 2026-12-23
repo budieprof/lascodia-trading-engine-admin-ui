@@ -568,7 +568,7 @@ const PRESETS = [30, 90, 180, 365];
                         <td class="num">{{ money(p.costs) }}</td>
                         <td class="num">
                           @if (p.intended === null) {
-                            <span class="muted">no allocation recorded</span>
+                            <span class="muted">{{ p.allocationGap ?? 'no allocation recorded' }}</span>
                           } @else {
                             {{ lots(p.intended) }} / {{ lots(p.permitted) }} / {{ lots(p.realised) }}
                           }
@@ -802,7 +802,7 @@ export class PiTimelinePageComponent implements OnInit {
   readonly allocationRows = computed(() =>
     this.points().map((p) =>
       p.intended === null
-        ? [p.day, 'no allocation recorded', '', '']
+        ? [p.day, p.allocationGap ?? 'no allocation recorded', '', '']
         : [p.day, lots(p.intended), lots(p.permitted), lots(p.realised)],
     ),
   );

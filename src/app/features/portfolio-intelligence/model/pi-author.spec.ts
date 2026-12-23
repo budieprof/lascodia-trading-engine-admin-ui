@@ -34,6 +34,7 @@ import {
   stressSummary,
   policyStatusState,
   principalText,
+  revisionAuthorText,
 } from './pi-author';
 import { viewsOf } from './pi-logic';
 import {
@@ -555,6 +556,19 @@ describe('stressMatrix / stressSummary (the stress-run answer, engine flags only
   });
 });
 
+
+describe('revisionAuthorText', () => {
+  it("prefers the engine's display name, names a non-person kind, falls back to the raw author", () => {
+    expect(revisionAuthorText({ author: 'user:12', authorDisplayName: 'Ada Lovelace', authorKind: 'person' })).toBe(
+      'Ada Lovelace',
+    );
+    expect(revisionAuthorText({ author: 'service:pi', authorDisplayName: 'pi-worker', authorKind: 'service' })).toBe(
+      'pi-worker (service)',
+    );
+    expect(revisionAuthorText({ author: 'user:12', authorDisplayName: null })).toBe('person #12');
+    expect(revisionAuthorText({ author: 'alice' })).toBe('alice');
+  });
+});
 
 describe('principalText', () => {
   it('words a principal for a reader, keeping anything unknown as sent', () => {

@@ -28,6 +28,7 @@ import {
   type PiState,
   HIDDEN_OR_MISSING,
   hiddenOrMissing,
+  linkStateOf,
 } from '../../model/pi-availability';
 import {
   blockingEntries,
@@ -221,18 +222,18 @@ import type { PortfolioProposalDto } from '../../types/pi-investigate.types';
               </li>
               <li>
                 <span class="kind">Commission</span>
-                @if (p.commissionId) {
+                @if (link(p.commissionId, p.commissionLink) === 'linked') {
                   <a [routerLink]="piRoute.commission(p.commissionId)">#{{ p.commissionId }}</a>
                 } @else {
-                  <span class="muted">{{ hidden }}</span>
+                  <span class="muted">{{ absentText(p.commissionId, p.commissionLink, hidden) }}</span>
                 }
               </li>
               <li>
                 <span class="kind">Investigation</span>
-                @if (p.investigationId) {
+                @if (link(p.investigationId, p.investigationLink) === 'linked') {
                   <a [routerLink]="riRoute.investigation(p.investigationId)">#{{ p.investigationId }}</a>
                 } @else {
-                  <span class="muted">none</span>
+                  <span class="muted">{{ absentText(p.investigationId, p.investigationLink, 'none') }}</span>
                 }
               </li>
               <li>
@@ -288,7 +289,7 @@ export class PiProposalPageComponent implements OnInit {
     if (p.tradingAccountId)
       t.push({ kind: 'Account', label: `#${p.tradingAccountId}`, route: piAccountRoute(p.tradingAccountId)! });
     t.push({ kind: 'Comparison', label: `#${p.comparisonId}`, route: piRoute.comparison(p.comparisonId)! });
-    if (p.commissionId)
+    if (p.commissionId && linkStateOf(p.commissionId, p.commissionLink) === 'linked')
       t.push({ kind: 'Commission', label: `#${p.commissionId}`, route: piRoute.commission(p.commissionId)! });
     t.push({ kind: 'Proposal', label: `#${p.id}` });
     return t;
@@ -312,24 +313,52 @@ export class PiProposalPageComponent implements OnInit {
         route: piRoute.comparison(p.comparisonId) ?? undefined,
         aside: `alternative #${p.alternativeId}`,
       },
-      {
-        label: 'Commission',
-        value: p.commissionId ? `#${p.commissionId}` : null,
-        route: piRoute.commission(p.commissionId) ?? undefined,
-        empty: HIDDEN_OR_MISSING,
-        testId: p.commissionId ? undefined : 'pi-prop-commission-hidden',
-      },
-      {
-        label: 'Investigation',
-        value: p.investigationId ? `#${p.investigationId}` : null,
-        route: riRoute.investigation(p.investigationId) ?? undefined,
-        empty: 'none',
-      },
+      this.linkFact(
+        'Commission',
+        p.commissionId,
+        p.commissionLink,
+        piRoute.commission(p.commissionId),
+        HIDDEN_OR_MISSING,
+        'pi-prop-commission-hidden',
+      ),
+      this.linkFact(
+        'Investigation',
+        p.investigationId,
+        p.investigationLink,
+        riRoute.investigation(p.investigationId),
+        'none',
+        'pi-prop-investigation-absent',
+      ),
       { label: 'Recorded by', value: p.createdBy, mono: true },
       { label: 'Recorded', value: utcStamp(p.createdAtUtc) },
       { label: 'Updated', value: utcStamp(p.updatedAtUtc) },
     ];
   });
+
+  readonly link = linkStateOf;
+
+  /**
+   * The words for a link that is not one (contract §12): `withheld` = "withheld (hidden from you)", `none` = "none"; an
+   * older engine without the state keeps `legacy` (the commission's "hidden from you or does not exist").
+   */
+  absentText(id: number | null, state: string | null | undefined, legacy: string): string {
+    const k = linkStateOf(id, state);
+    return k === 'withheld' ? 'withheld (hidden from you)' : k === 'none' ? 'none' : legacy;
+  }
+
+  private linkFact(
+    label: string,
+    id: number | null,
+    state: string | null | undefined,
+    route: (string | number)[] | null,
+    legacy: string,
+    absentTestId: string,
+  ): RkFact {
+    const linked = linkStateOf(id, state) === 'linked';
+    return linked
+      ? { label, value: `#${id}`, route: route ?? undefined }
+      : { label, value: null, empty: this.absentText(id, state, legacy), testId: absentTestId };
+  }
 
   ngOnInit(): void {
     this.raw = this.route.snapshot.paramMap.get('id') ?? '';

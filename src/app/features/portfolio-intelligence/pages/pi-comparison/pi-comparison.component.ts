@@ -34,6 +34,7 @@ import { PiAttributionComponent } from '../../components/pi-attribution/pi-attri
 import { PiComparisonAuthorComponent } from '../../components/pi-comparison-author/pi-comparison-author.component';
 import { PiDivergenceComponent } from '../../components/pi-divergence/pi-divergence.component';
 import { PiStateComponent, type PiStateLike } from '../../components/pi-state/pi-state.component';
+import { PiStatisticsListComponent } from '../../components/pi-statistics-list/pi-statistics-list.component';
 import { piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
 import {
   STATUS_TONE,
@@ -95,6 +96,7 @@ export const COMPARISON_POLL_MS = 10_000;
     PiAttributionComponent,
     PiP2EvidenceComponent,
     PiComparisonAuthorComponent,
+    PiStatisticsListComponent,
   ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
   styles: [
@@ -416,7 +418,28 @@ export const COMPARISON_POLL_MS = 10_000;
               <a routerLink="/portfolio-intelligence/proposals" [queryParams]="{ comparisonId: c.id }"
                 >Proposals from this comparison</a
               >
+              <a
+                routerLink="/portfolio-intelligence/decisions"
+                [queryParams]="{ comparisonId: c.id }"
+                data-testid="pi-cmp-decisions-link"
+                >Decisions from this comparison</a
+              >
             </div>
+          </rk-section>
+
+          <rk-section title="Statistics" [level]="3" hint="What the engine stored for this comparison, newest first.">
+            <details (toggle)="statsOpen.set($any($event.target).open)" data-testid="pi-cmp-statistics">
+              <summary>Statistics of comparison #{{ c.id }}</summary>
+              @if (statsOpen()) {
+                <app-pi-statistics-list
+                  [comparisonId]="c.id"
+                  label="Statistics of this comparison"
+                  testId="pi-cmp-statistics-list"
+                  linkPrefix="pi-cmp-statistic-"
+                  emptyText="No statistic is stored for this comparison yet."
+                />
+              }
+            </details>
           </rk-section>
 
           @if (hints().length) {
@@ -522,6 +545,8 @@ export class PiComparisonPageComponent implements OnInit {
   readonly loading = signal(false);
   /** When this page last read the comparison (the browser's clock at the answer). */
   readonly readAt = signal<string | null | undefined>(undefined);
+  /** The comparison's statistics (`GET statistics/list?comparisonId`) are read once their list is opened. */
+  readonly statsOpen = signal(false);
   readonly view = signal<View>('alternatives');
   readonly c = computed(() => {
     const s = this.state();
