@@ -4,7 +4,13 @@ import { TRADE_COLORS } from '../render/build-render-model';
 import type { MarkerLayer, TradeDrawing } from '../render/render-model';
 import { RecordingContext, pathPoints } from '../testing/recording-context';
 import type { HitRegion } from './paint-drawings';
-import { MarkerStacks, charSizePx, paintMarkers, shapeSizePx } from './paint-markers';
+import {
+  MarkerStacks,
+  charSizePx,
+  markerFootprints,
+  paintMarkers,
+  shapeSizePx,
+} from './paint-markers';
 import { paintTrades, tradeMarkers } from './paint-trades';
 import { linearProjection } from './projection';
 
@@ -176,6 +182,92 @@ describe('paintMarkers', () => {
     paintMarkers(ctx.asCtx(), proj(), markerLayer({ colors: [null] }), bars, new MarkerStacks());
     paintMarkers(ctx.asCtx(), proj(), markerLayer({}, [500]), bars, new MarkerStacks());
     expect(ctx.ops).toEqual([]);
+  });
+});
+
+describe('markerFootprints', () => {
+  const measure = (font: string, text: string) => {
+    const ctx = new RecordingContext();
+    ctx.font = font;
+    return ctx.measureText(text).width;
+  };
+  const paint = (layers: MarkerLayer[]) => {
+    const ctx = new RecordingContext();
+    const stacks = new MarkerStacks();
+    for (const layer of layers) paintMarkers(ctx.asCtx(), proj(), layer, bars, stacks);
+    return ctx;
+  };
+
+  it('matches stacked circles, multi-line text, absolute and pane-edge geometry', () => {
+    const layers = [
+      markerLayer({ text: 'Long\nEntry' }),
+      markerLayer(),
+      markerLayer({ location: 'belowbar' }),
+      markerLayer({ location: 'absolute', values: Float64Array.of(140) }),
+      markerLayer({ location: 'bottom' }),
+      markerLayer({ location: 'top' }),
+    ];
+    const ctx = paint(layers);
+    const rects = markerFootprints(layers, bars, proj(), measure);
+    const circles = circleCenters(ctx).map(({ x, y, r }) => ({
+      x: x - r,
+      y: y - r,
+      width: 2 * r,
+      height: 2 * r,
+    }));
+    const [line1, line2] = ctx.texts();
+    const lineHeight = line2.y - line1.y;
+    const width = measure('12px', line2.text);
+    expect(rects).toEqual([
+      circles[0],
+      { x: line1.x - width / 2, y: line1.y - lineHeight / 2, width, height: lineHeight * 2 },
+      ...circles.slice(1),
+    ]);
+    expect(markerFootprints(layers, bars, proj(), measure)).toEqual(rects);
+  });
+
+  it('covers up and down arrows with the bounds of their painted paths', () => {
+    const layer = markerLayer(
+      {
+        kind: 'arrow',
+        values: Float64Array.of(1, -4),
+        up: Uint8Array.of(1, 0),
+      },
+      [2, 3],
+    );
+    const expected = paint([layer])
+      .fills()
+      .map(({ path }) => {
+        const points = pathPoints(path);
+        const xs = points.map(([x]) => x);
+        const ys = points.map(([, y]) => y);
+        const x = Math.min(...xs),
+          y = Math.min(...ys);
+        return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+      });
+    expect(markerFootprints(layer, bars, proj(), measure)).toEqual(expected);
+  });
+
+  it('includes a label pointer and plotchar and omits hidden, missing or out-of-range shapes', () => {
+    const layers = [
+      markerLayer({ shape: 'labelup', text: 'Buy', location: 'belowbar' }),
+      markerLayer({ kind: 'char', char: '▲' }),
+      markerLayer({ colors: [null] }),
+      markerLayer({}, [100]),
+      markerLayer({ display: { ...DISPLAY_ALL, pane: false } }),
+    ];
+    const ctx = paint(layers);
+    const [bubble, char] = markerFootprints(layers, bars, proj(), measure);
+    const [text, glyph] = ctx.texts();
+    expect(bubble.y).toEqual(Math.min(...pathPoints(ctx.fills()[1].path).map(([, y]) => y)));
+    expect(bubble.width).toBeCloseTo(measure('12px', text.text) + 12);
+    expect(bubble.y + bubble.height).toEqual(text.y + 10.5);
+    expect(char.x + char.width / 2).toBeCloseTo(glyph.x);
+    expect(char.y + char.height / 2).toBeCloseTo(glyph.y);
+    expect(markerFootprints(layers, bars, proj(), measure)).toHaveLength(2);
+    expect(
+      markerFootprints(markerLayer(), { high: () => NaN, low: () => NaN }, proj(), measure),
+    ).toEqual([]);
   });
 });
 
