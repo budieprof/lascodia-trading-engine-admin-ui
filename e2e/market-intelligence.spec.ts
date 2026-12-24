@@ -108,7 +108,9 @@ test('declines: DetectorError is not red; engine totals and names; as-of sent; t
   await expect(page.getByTestId('mi-dec-diag-3')).toContainText('The detector, not the strategy');
   await expect(page.getByTestId('mi-dec-table').locator('.t-bad')).toHaveCount(0);
   // The KPI test id is on the figure (kit contract); its caption is in the tile.
-  await expect(page.getByTestId('mi-dec-kpi-detector').locator('xpath=ancestor::li[1]')).toContainText('of 5 flags');
+  await expect(
+    page.getByTestId('mi-dec-kpi-detector').locator('xpath=ancestor::li[1]'),
+  ).toContainText('of 5 flags');
   await expect(page.getByTestId('mi-dec-strategy-3')).toContainText('EURUSD breakout (#42)');
   await expect(page.getByTestId('mi-dec-strategy-4')).toContainText('name withheld');
   await expect(page.locator('main')).not.toContainText('on this page');
