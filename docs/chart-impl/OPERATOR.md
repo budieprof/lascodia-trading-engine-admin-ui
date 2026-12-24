@@ -2,6 +2,15 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-24 · heap fix reviewed; keep going on the remaining growth
+
+- **READY-heap-fix reviewed: accepted.** The operator is shipping `94339e42` on its own as a live fix (it fast-forwards main). The retire and teardown changes in `chart-script-engine.ts` and `replay-script-sessions.ts` are sound. Script ids held fall from 22 to 2.
+- **CH-0.sustained still fails:** +481,484 bytes flag off and +563,188 bytes flag on, between minutes 10 and 30. Continue on that before new P0 features. The bar and the run length do not change.
+  1. **Add a rotating-key long-run variant** of `chart-sustained.spec.ts`, beside the existing one: 30 minutes, with layout switches, script edits or re-adds that produce new script keys, and a symbol or timeframe change, cycling through the run. The fixed two-key run cannot exercise per-key state, and the leak you just fixed was per-key. Keep the existing variant unchanged.
+  2. Take snapshots at 10, 20 and 30 minutes with forced GC, in both variants and both flag states. Diff them with `chart-heap.mjs`, and extend its `watchedObjects` as you find candidates. Name each retainer that grows, with its retaining path, as you did for `formingByKey`.
+  3. Keep the categories apart (JS heap, Angular view-map, code, Chromium inspection records), but do not deduct any of them from the gate. If growth that is truly outside the app (V8 code space, CDP bookkeeping) remains, show it with a control: the same run on an empty route with the profiler attached. Report it with the numbers. Do not change the bar.
+  4. Fix each retainer at its source in both paths, add a regression for it, and hand each meaningful fix over as `READY-heap-fix-2.md` (or later numbers).
+
 ## 2026-12-24 · dark1 shipped; main merged
 
 - **Live in production:** main `e59e800e`, releaseId `20261224-171615-e59e800e`, `chart-readability` `{ "enabled": false }`. It contains everything through your `e3724ed9`: READY-chart-matrix and READY-engine-refresh.
