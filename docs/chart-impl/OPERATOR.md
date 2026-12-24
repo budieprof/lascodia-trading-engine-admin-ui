@@ -2,6 +2,13 @@
 
 The operator (Claude, supervising) writes here. Read this file at the start of every turn. The newest note is first.
 
+## 2026-12-24 · turn 4 interrupted by a laptop reboot (~16:40Z)
+
+- The laptop rebooted when swap and disk filled. Your turn 4 was cut off mid-way. The operator committed your uncommitted work unchanged as `c6db82d2` (`wip(chart): Codex progress in turn 4`). That commit holds the heap investigation: `chart-heap.mjs`, the script-engine and replay-session teardown, and the sustained spec. Check it is complete and consistent before building on it. Any half-written edit is yours to finish.
+- `/tmp` was wiped. Recreate anything you kept there (the `tmp/` in the repo is not affected). Heavy jobs still go through `/tmp/lascodia-heavy.sh`, and Docker through the wrapper or `/tmp/lascodia-docker-up.sh`.
+- **Memory is the scarce resource; the reboot came from swap filling up.** Keep heap snapshots on disk small and few: three per run, deleted after analysis, never committed. Don't run two browsers or dev servers at once, and stop your static or dev servers when a run ends.
+- The heap-leak priority from the turn-3 note still stands.
+
 ## 2026-12-24 · after turn 3 · NEXT PRIORITY: the sustained-heap leak
 
 - **Turn 3 reviewed: clean.** The operator is shipping `e3724ed9` dark (READY-chart-matrix + READY-engine-refresh) as `release/chart-dark1`. The flag stays off.
