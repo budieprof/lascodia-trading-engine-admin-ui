@@ -1,0 +1,95 @@
+[
+  {
+    "elapsedMs": 600051,
+    "cycles": 10,
+    "ticks": 598,
+    "heap": 46571208,
+    "dom": {
+      "documents": 4,
+      "nodes": 8015,
+      "jsEventListeners": 1195
+    },
+    "baseline": {
+      "observers": 1,
+      "symbols": [
+        "EURUSD"
+      ],
+      "rooms": [
+        "price:EURUSD"
+      ],
+      "jobs": [
+        "clock",
+        "forming-resync",
+        "headline-age",
+        "market-clock",
+        "paper-trades",
+        "script-reruns"
+      ]
+    },
+    "pollFailures": [
+      "404 /api/v1/lascodia-trading-engine/instruments/EURUSD/session-state"
+    ]
+  },
+  {
+    "elapsedMs": 1200042,
+    "cycles": 20,
+    "ticks": 1198,
+    "heap": 46894456,
+    "dom": {
+      "documents": 4,
+      "nodes": 8015,
+      "jsEventListeners": 1189
+    },
+    "baseline": {
+      "observers": 1,
+      "symbols": [
+        "EURUSD"
+      ],
+      "rooms": [
+        "price:EURUSD"
+      ],
+      "jobs": [
+        "clock",
+        "forming-resync",
+        "headline-age",
+        "market-clock",
+        "paper-trades",
+        "script-reruns"
+      ]
+    },
+    "pollFailures": [
+      "404 /api/v1/lascodia-trading-engine/instruments/EURUSD/session-state"
+    ]
+  },
+  {
+    "elapsedMs": 1800064,
+    "cycles": 30,
+    "ticks": 1796,
+    "heap": 47167324,
+    "dom": {
+      "documents": 4,
+      "nodes": 8015,
+      "jsEventListeners": 1195
+    },
+    "baseline": {
+      "observers": 1,
+      "symbols": [
+        "EURUSD"
+      ],
+      "rooms": [
+        "price:EURUSD"
+      ],
+      "jobs": [
+        "clock",
+        "forming-resync",
+        "headline-age",
+        "market-clock",
+        "paper-trades",
+        "script-reruns"
+      ]
+    },
+    "pollFailures": [
+      "404 /api/v1/lascodia-trading-engine/instruments/EURUSD/session-state"
+    ]
+  }
+]

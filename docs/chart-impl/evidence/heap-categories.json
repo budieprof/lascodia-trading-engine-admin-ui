@@ -1,0 +1,200 @@
+[
+  {
+    "string": {
+      "count": 274694,
+      "selfBytes": 6143704
+    },
+    "code": {
+      "count": 362063,
+      "selfBytes": 22877368
+    },
+    "array": {
+      "count": 58318,
+      "selfBytes": 4575160
+    },
+    "object": {
+      "count": 179482,
+      "selfBytes": 4388196
+    },
+    "closure": {
+      "count": 91827,
+      "selfBytes": 2720412
+    },
+    "TradeLayersLoader": {
+      "count": 1,
+      "selfBytes": 108
+    },
+    "_ChartHostComponent": {
+      "count": 1,
+      "selfBytes": 804
+    },
+    "Subscriber": {
+      "count": 2,
+      "selfBytes": 24
+    },
+    "_ChartAnalysisPageComponent": {
+      "count": 1,
+      "selfBytes": 1020
+    },
+    "ScriptRenderer": {
+      "count": 2,
+      "selfBytes": 144
+    },
+    "ChartDisplayLayer": {
+      "count": 1,
+      "selfBytes": 176
+    },
+    "LabelMetrics": {
+      "count": 1,
+      "selfBytes": 72
+    },
+    "blink::NetworkResourcesData::ResourceData": {
+      "count": 1108,
+      "selfBytes": 327968
+    },
+    "blink::XHRReplayData": {
+      "count": 984,
+      "selfBytes": 173184
+    },
+    "TRACKED_LVIEWS (table)": {
+      "edges": 2122,
+      "selfBytes": 57364
+    },
+    "widths (table)": {
+      "edges": 327,
+      "selfBytes": 7188
+    }
+  },
+  {
+    "string": {
+      "count": 274705,
+      "selfBytes": 6143708
+    },
+    "code": {
+      "count": 362733,
+      "selfBytes": 23140124
+    },
+    "array": {
+      "count": 58305,
+      "selfBytes": 4575500
+    },
+    "object": {
+      "count": 179406,
+      "selfBytes": 4385916
+    },
+    "closure": {
+      "count": 91756,
+      "selfBytes": 2718352
+    },
+    "Subscriber": {
+      "count": 2,
+      "selfBytes": 24
+    },
+    "_ChartHostComponent": {
+      "count": 1,
+      "selfBytes": 804
+    },
+    "_ChartAnalysisPageComponent": {
+      "count": 1,
+      "selfBytes": 1020
+    },
+    "TradeLayersLoader": {
+      "count": 1,
+      "selfBytes": 108
+    },
+    "ChartDisplayLayer": {
+      "count": 1,
+      "selfBytes": 176
+    },
+    "LabelMetrics": {
+      "count": 1,
+      "selfBytes": 72
+    },
+    "ScriptRenderer": {
+      "count": 2,
+      "selfBytes": 144
+    },
+    "blink::XHRReplayData": {
+      "count": 1912,
+      "selfBytes": 336512
+    },
+    "blink::NetworkResourcesData::ResourceData": {
+      "count": 2036,
+      "selfBytes": 602656
+    },
+    "TRACKED_LVIEWS (table)": {
+      "edges": 2122,
+      "selfBytes": 57364
+    },
+    "widths (table)": {
+      "edges": 327,
+      "selfBytes": 7188
+    }
+  },
+  {
+    "string": {
+      "count": 274738,
+      "selfBytes": 6144168
+    },
+    "code": {
+      "count": 362961,
+      "selfBytes": 23346788
+    },
+    "array": {
+      "count": 58303,
+      "selfBytes": 4632436
+    },
+    "object": {
+      "count": 179404,
+      "selfBytes": 4385860
+    },
+    "closure": {
+      "count": 91750,
+      "selfBytes": 2718184
+    },
+    "Subscriber": {
+      "count": 2,
+      "selfBytes": 24
+    },
+    "_ChartHostComponent": {
+      "count": 1,
+      "selfBytes": 804
+    },
+    "_ChartAnalysisPageComponent": {
+      "count": 1,
+      "selfBytes": 1020
+    },
+    "ChartDisplayLayer": {
+      "count": 1,
+      "selfBytes": 176
+    },
+    "TradeLayersLoader": {
+      "count": 1,
+      "selfBytes": 108
+    },
+    "ScriptRenderer": {
+      "count": 2,
+      "selfBytes": 144
+    },
+    "LabelMetrics": {
+      "count": 1,
+      "selfBytes": 72
+    },
+    "blink::XHRReplayData": {
+      "count": 2844,
+      "selfBytes": 500544
+    },
+    "blink::NetworkResourcesData::ResourceData": {
+      "count": 2968,
+      "selfBytes": 878528
+    },
+    "TRACKED_LVIEWS (table)": {
+      "edges": 2122,
+      "selfBytes": 114708
+    },
+    "widths (table)": {
+      "edges": 327,
+      "selfBytes": 7188
+    }
+  }
+]

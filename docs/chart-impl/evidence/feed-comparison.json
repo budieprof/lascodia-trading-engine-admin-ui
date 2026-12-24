@@ -1,0 +1,182 @@
+[
+  {
+    "elapsedMs": 600050,
+    "enabled": true,
+    "cycles": 10,
+    "ticks": 599,
+    "heap": 46555376,
+    "dom": {
+      "documents": 4,
+      "nodes": 8015,
+      "jsEventListeners": 1195
+    },
+    "baseline": {
+      "observers": 1,
+      "symbols": [
+        "EURUSD"
+      ],
+      "rooms": [
+        "price:EURUSD"
+      ],
+      "jobs": [
+        "clock",
+        "forming-resync",
+        "headline-age",
+        "market-clock",
+        "paper-trades",
+        "script-reruns"
+      ]
+    },
+    "pollFailures": []
+  },
+  {
+    "elapsedMs": 1200045,
+    "enabled": true,
+    "cycles": 20,
+    "ticks": 1198,
+    "heap": 46887088,
+    "dom": {
+      "documents": 4,
+      "nodes": 8015,
+      "jsEventListeners": 1189
+    },
+    "baseline": {
+      "observers": 1,
+      "symbols": [
+        "EURUSD"
+      ],
+      "rooms": [
+        "price:EURUSD"
+      ],
+      "jobs": [
+        "clock",
+        "forming-resync",
+        "headline-age",
+        "market-clock",
+        "paper-trades",
+        "script-reruns"
+      ]
+    },
+    "pollFailures": []
+  },
+  {
+    "elapsedMs": 1800045,
+    "enabled": true,
+    "cycles": 30,
+    "ticks": 1797,
+    "heap": 47179244,
+    "dom": {
+      "documents": 4,
+      "nodes": 8015,
+      "jsEventListeners": 1189
+    },
+    "baseline": {
+      "observers": 1,
+      "symbols": [
+        "EURUSD"
+      ],
+      "rooms": [
+        "price:EURUSD"
+      ],
+      "jobs": [
+        "clock",
+        "forming-resync",
+        "headline-age",
+        "market-clock",
+        "paper-trades",
+        "script-reruns"
+      ]
+    },
+    "pollFailures": []
+  },
+  {
+    "elapsedMs": 600048,
+    "enabled": false,
+    "cycles": 10,
+    "ticks": 599,
+    "heap": 45815120,
+    "dom": {
+      "documents": 4,
+      "nodes": 7946,
+      "jsEventListeners": 1157
+    },
+    "baseline": {
+      "observers": 1,
+      "symbols": [
+        "EURUSD"
+      ],
+      "rooms": [
+        "price:EURUSD"
+      ],
+      "jobs": [
+        "clock",
+        "forming-resync",
+        "headline-age",
+        "market-clock",
+        "paper-trades",
+        "script-reruns"
+      ]
+    },
+    "pollFailures": []
+  },
+  {
+    "elapsedMs": 1200040,
+    "enabled": false,
+    "cycles": 20,
+    "ticks": 1198,
+    "heap": 46080572,
+    "dom": {
+      "documents": 4,
+      "nodes": 7946,
+      "jsEventListeners": 1157
+    },
+    "baseline": {
+      "observers": 1,
+      "symbols": [
+        "EURUSD"
+      ],
+      "rooms": [
+        "price:EURUSD"
+      ],
+      "jobs": [
+        "clock",
+        "forming-resync",
+        "headline-age",
+        "market-clock",
+        "paper-trades",
+        "script-reruns"
+      ]
+    },
+    "pollFailures": []
+  },
+  {
+    "elapsedMs": 1800730,
+    "enabled": false,
+    "cycles": 30,
+    "ticks": 1797,
+    "heap": 47147176,
+    "dom": {
+      "documents": 4,
+      "nodes": 7946,
+      "jsEventListeners": 1171
+    },
+    "baseline": {
+      "observers": 1,
+      "symbols": [
+        "EURUSD"
+      ],
+      "rooms": [
+        "price:EURUSD"
+      ],
+      "jobs": [
+        "clock",
+        "forming-resync",
+        "headline-age",
+        "market-clock",
+        "paper-trades",
+        "script-reruns"
+      ]
+    },
+    "pollFailures": []
+  }
+]
