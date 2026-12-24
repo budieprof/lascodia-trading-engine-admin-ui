@@ -16,6 +16,7 @@ import {
   filterEntries,
   refKnown,
   refLabel,
+  refQuery,
   refRoute,
 } from '../../model/investigation-logic';
 import type { StrategyTimeline } from '../../types/investigation.types';
@@ -319,7 +320,7 @@ const AREA_SLOTS = rkAssignSlots([...TIMELINE_AREAS]);
             <div>
               <div class="line">
                 @if (route(e.ref); as link) {
-                  <a class="title" [routerLink]="link" [queryParams]="asOfParams()">{{
+                  <a class="title" [routerLink]="link" [queryParams]="paramsFor(e.ref)">{{
                     e.summary
                   }}</a>
                 } @else {
@@ -342,7 +343,7 @@ const AREA_SLOTS = rkAssignSlots([...TIMELINE_AREAS]);
                 <p class="detail">
                   <span class="k">Concerns</span>
                   @if (route(e.concerns); as c) {
-                    <a [routerLink]="c" [queryParams]="asOfParams()">{{ label(e.concerns) }}</a>
+                    <a [routerLink]="c" [queryParams]="paramsFor(e.concerns)">{{ label(e.concerns) }}</a>
                   } @else {
                     <code>{{ e.concerns }}</code>
                   }
@@ -352,7 +353,7 @@ const AREA_SLOTS = rkAssignSlots([...TIMELINE_AREAS]);
                 <p class="corrected">
                   <span aria-hidden="true">▲ </span>Later corrected by
                   @if (route(e.correctedBy); as c) {
-                    <a [routerLink]="c" [queryParams]="asOfParams()">{{
+                    <a [routerLink]="c" [queryParams]="paramsFor(e.correctedBy)">{{
                       label(e.correctedBy)
                     }}</a>
                   } @else {
@@ -378,10 +379,16 @@ export class CiTimelineComponent {
    * record opens as it stood then; none without one.
    */
   readonly asOf = input<string | null>(null);
-  readonly asOfParams = computed(() => {
+  readonly asOfParams = computed<Record<string, string>>(() => {
     const a = this.asOf();
-    return a ? { asOf: a } : {};
+    const params: Record<string, string> = {};
+    if (a) params['asOf'] = a;
+    return params;
   });
+  /** The as-of plus what the record's page needs to open it: an execution route opens its own panel (`routes?id=N`). */
+  paramsFor(ref: string | null | undefined): Record<string, string> {
+    return { ...this.asOfParams(), ...(refQuery(ref, null) ?? {}) };
+  }
   readonly selected = signal<string[]>([]);
   readonly areaText = areaText;
   readonly route = refRoute;

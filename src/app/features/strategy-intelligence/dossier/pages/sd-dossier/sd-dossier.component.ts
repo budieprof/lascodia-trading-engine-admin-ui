@@ -38,7 +38,12 @@ import { asOfIso } from '@features/strategy-intelligence/discovery/model/discove
 
 import { SdAdmissionViewComponent } from '../../components/sd-admission-view/sd-admission-view.component';
 import { SdAsOfComponent } from '../../components/sd-asof/sd-asof.component';
-import { SdRailComponent, type SdHint, type SdRelated } from '../../components/sd-rail/sd-rail.component';
+import {
+  SdRailComponent,
+  type SdHint,
+  type SdRelated,
+} from '../../components/sd-rail/sd-rail.component';
+import { MARKET_LINK_AREA, strategyMarketLinks } from '../../../market/model/market-links';
 import { SdStateComponent } from '../../components/sd-state/sd-state.component';
 import {
   DOSSIER_AREA,
@@ -51,8 +56,10 @@ import {
   canProposeFrom,
   claimCounts,
   countText,
+  discoveryLinks,
   eligibilityOf,
   envelopeOf,
+  evidenceTradesOf,
   excerpt,
   idsOf,
   isAwaiting,
@@ -64,6 +71,7 @@ import {
   responseText,
   reviewState,
   situationState,
+  strategyLabel,
   stringsOf,
   timelineRoute,
   triggerText,
@@ -103,10 +111,7 @@ import type {
     SdRailComponent,
     SdStateComponent,
   ],
-  styleUrls: [
-    '../../../../research-studio/styles/rs-ops.scss',
-    '../../styles/sd.scss',
-  ],
+  styleUrls: ['../../../../research-studio/styles/rs-ops.scss', '../../styles/sd.scss'],
   styles: [
     `
       .pad {
@@ -198,7 +203,9 @@ import type {
                 data-testid="sd-d-asof"
               />
             </label>
-            <button type="submit" class="btn btn-sm btn-primary" data-testid="sd-d-open">Open</button>
+            <button type="submit" class="btn btn-sm btn-primary" data-testid="sd-d-open">
+              Open
+            </button>
             @if (problem()) {
               <span class="sd-problem" role="alert">{{ problem() }}</span>
             }
@@ -217,7 +224,11 @@ import type {
         [kpis]="kpis()"
         kpiLabel="The dossier at a glance"
         [asOf]="d.asOf ?? readAt()"
-        [source]="d.asOf ? 'dossier/' + d.strategyId + ' · only what was known then' : 'dossier/' + d.strategyId"
+        [source]="
+          d.asOf
+            ? 'dossier/' + d.strategyId + ' · only what was known then'
+            : 'dossier/' + d.strategyId
+        "
         [rail]="true"
         railLabel="Related records and what this means"
         testId="sd-d-summary"
@@ -273,19 +284,26 @@ import type {
           />
           @if (stale(); as m) {
             <p class="notice notice--warn" role="status" data-testid="sd-stale">
-              <span>Could not refresh: {{ m }} Showing the dossier read at {{ stamp(readAt()) }}.</span>
+              <span
+                >Could not refresh: {{ m }} Showing the dossier read at {{ stamp(readAt()) }}.</span
+              >
             </p>
           }
           @if (d.rehabilitationOf; as of) {
             <p class="notice notice--info" role="note" data-testid="sd-d-rehab-of">
               <span>
-                <strong>A rehabilitation candidate.</strong> This strategy is the NEW paused draft of
+                <strong>A rehabilitation candidate.</strong> This strategy is the NEW paused draft
+                of
                 <a [routerLink]="[area, 'rehabilitations', of.id]">rehabilitation #{{ of.id }}</a>
-                (<rk-chip [state]="rehab(of.state)" size="sm" />, eligibility {{ passed(of) }}) of retired
-                <a [routerLink]="[area, 'strategies', of.retiredStrategyId]" [queryParams]="asOfQuery()"
-                  >strategy #{{ of.retiredStrategyId }}</a
-                >, answering
-                <a [routerLink]="[area, 'retirements', of.retirementRecordId]" [queryParams]="asOfQuery()"
+                (<rk-chip [state]="rehab(of.state)" size="sm" />, eligibility {{ passed(of) }}) of
+                retired
+                <a
+                  [routerLink]="[area, 'strategies', of.retiredStrategyId]"
+                  [queryParams]="asOfQuery()"
+                  >{{ retiredOf(of) }}</a>, answering
+                <a
+                  [routerLink]="[area, 'retirements', of.retirementRecordId]"
+                  [queryParams]="asOfQuery()"
                   >review #{{ of.retirementRecordId }}</a
                 >. Premise: {{ of.premise }}
               </span>
@@ -293,7 +311,11 @@ import type {
           }
           <details class="picker">
             <summary>Open another strategy…</summary>
-            <form class="sd-toolbar" (ngSubmit)="open()" aria-label="Open another strategy's dossier">
+            <form
+              class="sd-toolbar"
+              (ngSubmit)="open()"
+              aria-label="Open another strategy's dossier"
+            >
               <label>
                 Strategy id
                 <input
@@ -336,7 +358,11 @@ import type {
           title="Admission record"
           [count]="d.admissions.length"
           countNoun="versions"
-          [hint]="d.admissions.length > 1 ? 'The current version; earlier versions below.' : 'What the strategy was admitted on.'"
+          [hint]="
+            d.admissions.length > 1
+              ? 'The current version; earlier versions below.'
+              : 'What the strategy was admitted on.'
+          "
           testId="sd-d-admissions"
         >
           @if (versions()[0]; as latest) {
@@ -344,9 +370,16 @@ import type {
             @if (older().length) {
               <div class="older">
                 <h4>Earlier versions ({{ older().length }})</h4>
-                <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Earlier admission versions table">
+                <div
+                  class="rk-table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Earlier admission versions table"
+                >
                   <table class="rk-table">
-                    <caption class="sr-only">Earlier admission record versions, newest first · times in UTC</caption>
+                    <caption class="sr-only">
+                      Earlier admission record versions, newest first · times in UTC
+                    </caption>
                     <thead>
                       <tr>
                         <th scope="col">Version</th>
@@ -361,18 +394,26 @@ import type {
                       @for (a of older(); track a.id) {
                         <tr [attr.data-testid]="'sd-admission-' + a.id">
                           <th scope="row">
-                            <a [routerLink]="[area, 'admissions', a.id]" [attr.data-testid]="'sd-adm-link-' + a.id"
+                            <a
+                              [routerLink]="[area, 'admissions', a.id]"
+                              [attr.data-testid]="'sd-adm-link-' + a.id"
                               >v{{ a.version }}</a
                             >
                             @if (a.backfilled) {
-                              <span data-testid="sd-adm-backfilled"><rk-chip tone="warn" label="Backfilled" size="sm" /></span>
+                              <span data-testid="sd-adm-backfilled"
+                                ><rk-chip tone="warn" label="Backfilled" size="sm"
+                              /></span>
                             }
                           </th>
                           <td class="num">{{ stamp(a.knownAtUtc) }}</td>
-                          <td>{{ words(a.source) }} <span class="sd-sub">{{ a.stage }}</span></td>
+                          <td>
+                            {{ words(a.source) }} <span class="sd-sub">{{ a.stage }}</span>
+                          </td>
                           <td [attr.data-testid]="'sd-adm-hypothesis-' + a.id">
                             @if (a.hypothesis) {
-                              <span class="sd-clamp" [attr.title]="a.hypothesis">“{{ a.hypothesis }}”</span>
+                              <span class="sd-clamp" [attr.title]="a.hypothesis"
+                                >“{{ a.hypothesis }}”</span
+                              >
                             } @else {
                               <span class="sd-empty">Not stated by an author</span>
                             }
@@ -397,7 +438,10 @@ import type {
               </div>
             }
           } @else {
-            <p class="sd-empty">No admission record yet — the engine writes one when the strategy is admitted or backfilled.</p>
+            <p class="sd-empty">
+              No admission record yet — the engine writes one when the strategy is admitted or
+              backfilled.
+            </p>
           }
         </rk-section>
 
@@ -410,9 +454,16 @@ import type {
           testId="sd-d-retirements"
         >
           @if (d.retirements.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Retirement reviews table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Retirement reviews table"
+            >
               <table class="rk-table">
-                <caption class="sr-only">Retirement reviews of this strategy · times in UTC</caption>
+                <caption class="sr-only">
+                  Retirement reviews of this strategy · times in UTC
+                </caption>
                 <thead>
                   <tr>
                     <th scope="col">Review</th>
@@ -497,7 +548,9 @@ import type {
               </table>
             </div>
           } @else {
-            <p class="sd-empty pad">No retirement review — the engine opens one when a lifecycle trigger fires.</p>
+            <p class="sd-empty pad">
+              No retirement review — the engine opens one when a lifecycle trigger fires.
+            </p>
           }
         </rk-section>
 
@@ -517,7 +570,9 @@ import type {
                     {{ r.negativeKnowledge }}
                     <span class="src"
                       >from
-                      <a [routerLink]="[area, 'retirements', r.id]" [queryParams]="asOfQuery()">review #{{ r.id }}</a>
+                      <a [routerLink]="[area, 'retirements', r.id]" [queryParams]="asOfQuery()"
+                        >review #{{ r.id }}</a
+                      >
                       · {{ sitLabel(r.situation) }} · diagnosed {{ stamp(r.diagnosedAtUtc) }}</span
                     >
                   </span>
@@ -525,7 +580,9 @@ import type {
               }
             </ul>
           } @else {
-            <p class="sd-empty">Nothing learned yet — negative knowledge is written when a review is diagnosed.</p>
+            <p class="sd-empty">
+              Nothing learned yet — negative knowledge is written when a review is diagnosed.
+            </p>
           }
         </rk-section>
 
@@ -550,13 +607,24 @@ import type {
               [routerLink]="[area, 'rehabilitations']"
               [queryParams]="{ candidateStrategyId: d.strategyId }"
               data-testid="sd-d-rehabs-created"
-              >{{ d.rehabilitationOf ? 'The rehabilitation that created it' : 'Any rehabilitation that created it' }}</a
+              >{{
+                d.rehabilitationOf
+                  ? 'The rehabilitation that created it'
+                  : 'Any rehabilitation that created it'
+              }}</a
             >
           </span>
           @if (d.rehabilitations.length) {
-            <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Rehabilitations table">
+            <div
+              class="rk-table-wrap"
+              tabindex="0"
+              role="region"
+              aria-label="Rehabilitations table"
+            >
               <table class="rk-table">
-                <caption class="sr-only">Rehabilitations of this strategy · times in UTC</caption>
+                <caption class="sr-only">
+                  Rehabilitations of this strategy · times in UTC
+                </caption>
                 <thead>
                   <tr>
                     <th scope="col">Rehabilitation</th>
@@ -573,13 +641,19 @@ import type {
                   @for (x of d.rehabilitations; track x.id) {
                     <tr [attr.data-testid]="'sd-d-rehab-' + x.id">
                       <th scope="row">
-                        <a [routerLink]="[area, 'rehabilitations', x.id]" [attr.data-testid]="'sd-d-rehab-link-' + x.id"
+                        <a
+                          [routerLink]="[area, 'rehabilitations', x.id]"
+                          [attr.data-testid]="'sd-d-rehab-link-' + x.id"
                           >#{{ x.id }}</a
                         >
-                        <span class="sd-sub sd-clamp" [attr.title]="x.premise">{{ cut(x.premise, 90) }}</span>
+                        <span class="sd-sub sd-clamp" [attr.title]="x.premise">{{
+                          cut(x.premise, 90)
+                        }}</span>
                       </th>
                       <td>
-                        <a [routerLink]="[area, 'retirements', x.retirementRecordId]" [queryParams]="asOfQuery()"
+                        <a
+                          [routerLink]="[area, 'retirements', x.retirementRecordId]"
+                          [queryParams]="asOfQuery()"
                           >review #{{ x.retirementRecordId }}</a
                         >
                       </td>
@@ -601,9 +675,12 @@ import type {
                       <td>
                         @if (x.candidateStrategyId) {
                           <a [routerLink]="['/strategies', x.candidateStrategyId]"
-                            >New paused draft #{{ x.candidateStrategyId }}</a
+                            >New paused draft: {{ candidateOf(x) }}</a
                           >
-                          <a class="sd-sub" [routerLink]="[area, 'strategies', x.candidateStrategyId]" [queryParams]="asOfQuery()"
+                          <a
+                            class="sd-sub"
+                            [routerLink]="[area, 'strategies', x.candidateStrategyId]"
+                            [queryParams]="asOfQuery()"
                             >its dossier</a
                           >
                         } @else {
@@ -707,8 +784,9 @@ export class SdDossierPageComponent implements OnInit {
       .filter((r) => !!r.negativeKnowledge)
       .sort(
         (a, b) =>
-          (b.diagnosedAtUtc ?? b.triggeredAtUtc).localeCompare(a.diagnosedAtUtc ?? a.triggeredAtUtc) ||
-          b.id - a.id,
+          (b.diagnosedAtUtc ?? b.triggeredAtUtc).localeCompare(
+            a.diagnosedAtUtc ?? a.triggeredAtUtc,
+          ) || b.id - a.id,
       ),
   );
 
@@ -738,15 +816,36 @@ export class SdDossierPageComponent implements OnInit {
     return `${parts.join(' · ')}. Read only: nothing here changes the strategy’s lifecycle.`;
   });
 
+  /** The candidate (new paused draft) of a rehabilitation, as the engine names it. */
+  candidateOf(x: StrategyRehabilitation): string {
+    return strategyLabel(
+      x.candidateStrategyId,
+      x.candidateStrategyName,
+      x.candidateStrategySymbol,
+      x.candidateStrategyNameState,
+    );
+  }
+  /** The retired strategy of a rehabilitation, as the engine names it. */
+  retiredOf(x: StrategyRehabilitation): string {
+    return strategyLabel(
+      x.retiredStrategyId,
+      x.retiredStrategyName,
+      x.retiredStrategySymbol,
+      x.retiredStrategyNameState,
+    );
+  }
+
   readonly trail = computed<RkCrumb[]>(() => {
     const d = this.state().data;
     if (!d) return [];
-    const out: RkCrumb[] = [{ kind: 'Strategy', label: `#${d.strategyId}`, route: ['/strategies', d.strategyId] }];
+    const out: RkCrumb[] = [
+      { kind: 'Strategy', label: `#${d.strategyId}`, route: ['/strategies', d.strategyId] },
+    ];
     if (d.rehabilitationOf)
       out.push(
         {
           kind: 'Rehabilitation of',
-          label: `strategy #${d.rehabilitationOf.retiredStrategyId}`,
+          label: this.retiredOf(d.rehabilitationOf),
           route: [DOSSIER_AREA, 'strategies', d.rehabilitationOf.retiredStrategyId],
         },
         {
@@ -776,12 +875,16 @@ export class SdDossierPageComponent implements OnInit {
         label: 'Admission versions',
         value: num(d.admissions.length),
         unit: d.admissions.length === 1 ? 'version' : 'versions',
-        caption: latest ? `latest v${latest.version}${latest.backfilled ? ' · backfilled' : ''}` : 'none recorded',
+        caption: latest
+          ? `latest v${latest.version}${latest.backfilled ? ' · backfilled' : ''}`
+          : 'none recorded',
       },
       {
         label: 'Envelope',
         value: env ? (env.usable ? 'Usable' : 'Not usable') : 'None',
-        caption: env?.usable ? 'reviews can judge against it' : 'a review can only say insufficient evidence',
+        caption: env?.usable
+          ? 'reviews can judge against it'
+          : 'a review can only say insufficient evidence',
         tone: env?.usable ? undefined : 'warn',
       },
       {
@@ -794,14 +897,18 @@ export class SdDossierPageComponent implements OnInit {
       {
         label: 'Latest situation',
         value: lastDiag ? situationState(lastDiag.situation).label : 'Not diagnosed',
-        caption: lastDiag ? `review #${lastDiag.id} · ${utcStamp(lastDiag.diagnosedAtUtc, false)}` : 'no diagnosed review',
+        caption: lastDiag
+          ? `review #${lastDiag.id} · ${utcStamp(lastDiag.diagnosedAtUtc, false)}`
+          : 'no diagnosed review',
         tone: lastDiag ? situationState(lastDiag.situation).tone : undefined,
       },
       {
         label: 'Rehabilitations',
         value: num(d.rehabilitations.length),
         unit: 'proposals',
-        caption: d.rehabilitations.length ? `${ofTotal(qualified, d.rehabilitations.length)} qualified` : 'none proposed',
+        caption: d.rehabilitations.length
+          ? `${ofTotal(qualified, d.rehabilitations.length)} qualified`
+          : 'none proposed',
       },
       {
         label: 'Evidence gaps',
@@ -818,7 +925,10 @@ export class SdDossierPageComponent implements OnInit {
     if (!d) return [];
     const review = new Map(d.retirements.map((r) => [r.id, r]));
     const rehab = new Map(
-      [...d.rehabilitations, ...(d.rehabilitationOf ? [d.rehabilitationOf] : [])].map((x) => [x.id, x]),
+      [...d.rehabilitations, ...(d.rehabilitationOf ? [d.rehabilitationOf] : [])].map((x) => [
+        x.id,
+        x,
+      ]),
     );
     return d.timeline.map((t, i) => {
       const route = timelineRoute(t);
@@ -847,6 +957,24 @@ export class SdDossierPageComponent implements OnInit {
               ? `Retirement review #${t.id}`
               : `Rehabilitation #${t.id}`
           : undefined,
+        // UX gaps 2026-12-23: an entry about ANOTHER strategy (a rehabilitation's candidate, the retired strategy of
+        // rehabilitation-of) names it as the engine does, with a link; the dossier's own strategy needs no repeat.
+        links:
+          t.strategyId && t.strategyId !== d.strategyId
+            ? [
+                {
+                  text: strategyLabel(
+                    t.strategyId,
+                    t.strategyName,
+                    t.strategySymbol,
+                    t.strategyNameState,
+                  ),
+                  route: [DOSSIER_AREA, 'strategies', t.strategyId],
+                  queryParams: this.asOfQuery(),
+                  testId: `sd-d-tl-strategy-${t.kind}-${t.id}`,
+                },
+              ]
+            : undefined,
         testId: `sd-d-tl-${t.kind}-${t.id}`,
       } satisfies RkTimelineItem;
     });
@@ -859,7 +987,11 @@ export class SdDossierPageComponent implements OnInit {
     const sid = { strategyId: d.strategyId };
     const stops = [...new Set(d.retirements.flatMap((r) => idsOf(r.researchStopIds)))];
     const out: SdRelated[] = [
-      { kind: 'Strategy', label: `#${d.strategyId} ${d.name}`, route: ['/strategies', d.strategyId] },
+      {
+        kind: 'Strategy',
+        label: `#${d.strategyId} ${d.name}`,
+        route: ['/strategies', d.strategyId],
+      },
       {
         kind: 'SX-5 decomposition',
         label: 'Execution cost by stage',
@@ -905,9 +1037,41 @@ export class SdDossierPageComponent implements OnInit {
         route: [DOSSIER_AREA, 'retirements'],
         query: { ...sid, ...q },
       },
+      // Follow-ups 2026-12-23: SX-2 regime history / declines / comparisons of this strategy (smx.read), as of the dossier.
+      ...(this.auth.canSeePath(MARKET_LINK_AREA)
+        ? strategyMarketLinks(
+            {
+              strategyId: d.strategyId,
+              symbol: d.symbol,
+              timeframe: d.timeframe,
+              asOf: d.asOf ?? this.asOf(),
+            },
+            'sd-d-market',
+          ).map((l) => ({
+            kind: `SX-2 ${l.kind.toLowerCase()}`,
+            label: l.label,
+            route: l.route,
+            query: l.queryParams,
+            testId: l.testId,
+          }))
+        : []),
     ];
     for (const s of stops) out.push({ kind: 'RI-10 stop', label: `#${s}`, route: [RI_STOP, s] });
-    out.push({ kind: 'SX-1 discovery admission', label: 'not linked — the dossier carries no discovery id' });
+    const discovery = discoveryLinks(d.discovery);
+    for (const l of discovery)
+      out.push({
+        kind: l.kind,
+        label: l.label,
+        route: l.route,
+        query: l.queryParams,
+        testId: 'sd-d-discovery-' + l.kind.toLowerCase().replace(/\s+/g, '-'),
+      });
+    if (!discovery.length)
+      out.push({
+        kind: 'SX-1 discovery',
+        label: 'none — the strategy did not come from the discovery queues',
+        testId: 'sd-d-discovery-none',
+      });
     return out;
   });
 
@@ -924,11 +1088,20 @@ export class SdDossierPageComponent implements OnInit {
         text: `${awaiting} review${awaiting === 1 ? ' awaits' : 's await'} the mandatory response — nothing is diagnosed until the lifecycle's protection is in effect.`,
       });
     if (latest && !env?.usable)
-      out.push({ tone: 'warn', text: 'Envelope not usable → any review can only say insufficient evidence.' });
+      out.push({
+        tone: 'warn',
+        text: 'Envelope not usable → any review can only say insufficient evidence.',
+      });
     if (d.rehabilitationOf)
-      out.push({ tone: 'info', text: 'This strategy is itself a rehabilitation candidate: a new paused draft the gate stack judges.' });
+      out.push({
+        tone: 'info',
+        text: 'This strategy is itself a rehabilitation candidate: a new paused draft the gate stack judges.',
+      });
     if (this.negative().length)
-      out.push({ tone: 'info', text: `${this.negative().length} lesson(s) of negative knowledge recorded — read them before proposing a rehabilitation.` });
+      out.push({
+        tone: 'info',
+        text: `${this.negative().length} lesson(s) of negative knowledge recorded — read them before proposing a rehabilitation.`,
+      });
     return out.slice(0, 3);
   });
 
@@ -968,7 +1141,8 @@ export class SdDossierPageComponent implements OnInit {
   evidenceOf(a: StrategyAdmission): string {
     const e = envelopeOf(a);
     if (!e) return 'no envelope recorded';
-    return countText(e.evidenceTrades, 'evidence trades', 'the envelope does not record how many trades it rests on');
+    const t = evidenceTradesOf(a);
+    return countText(t.value, 'evidence trades', t.reason);
   }
   gapsOf(a: StrategyAdmission): string {
     return num(stringsOf(a.evidenceGaps).length);
@@ -1045,7 +1219,10 @@ export class SdDossierPageComponent implements OnInit {
       },
       error: (e) => {
         this.loading.set(false);
-        const next = withHidden(failureState<StrategyDossier>(e, 'The dossier could not be read.'), 'strategy');
+        const next = withHidden(
+          failureState<StrategyDossier>(e, 'The dossier could not be read.'),
+          'strategy',
+        );
         if (keep) {
           this.stale.set(next.message ?? 'no answer.');
           return;

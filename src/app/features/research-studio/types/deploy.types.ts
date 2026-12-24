@@ -32,6 +32,11 @@ export interface BindingRevision {
   status: string;
   releaseId: number;
   trialId: number;
+  /** Engine 2026-12-23: the release's study, study revision and the run that fitted the trial (absent on older engines). */
+  studyId?: number | null;
+  studyRevisionId?: number | null;
+  studyRevisionNumber?: number | null;
+  runId?: number | null;
   bundleHash: string;
   runtimeContract: string;
   effectiveFromUtc: string | null;
@@ -55,6 +60,15 @@ export interface ResearchBinding {
   /** What a Pine strategy writes: `binding:<alias>`. */
   pineAlias: string;
   strategyId: number | null;
+  /** Engine 2026-12-23: an organisation-scope binding (every strategy reads it unless it has its own of the alias). */
+  isOrganisationScope?: boolean;
+  /** Engine 2026-12-23: the study of the model it serves now (effective Live, else Paper); null while nothing serves. */
+  studyId?: number | null;
+  /**
+   * Engine 2026-12-23, only on `GET bindings?strategyId=`: whether that strategy READS this binding (its own, or an
+   * organisation binding it has no own binding of the alias for). Null/absent without a strategy filter.
+   */
+  readByStrategy?: boolean | null;
   /** `org` or `strategy:<id>`. */
   scope: string;
   symbol: string;
@@ -128,6 +142,12 @@ export interface ResearchCandidate {
   costs: unknown;
   accountAssumptions: string;
   observedBounds: Record<string, FeatureBounds> | null;
+  /**
+   * Gaps round 2: the unit of each `observedBounds` column — the study definition's `features.metadata.{name}.unit`,
+   * else the current feature-catalogue entry of that output, else the explicit `unknown` (never guessed). Absent from an
+   * older engine.
+   */
+  observedBoundUnits?: Record<string, string> | null;
   strategySources: unknown[];
   parity: ParityReport | null;
   protocol: ReleaseProtocol | null;
@@ -381,6 +401,9 @@ export interface BindingDecision {
   refusalReason: string | null;
   recordedAtUtc: string;
   score: ScoreRecord | null;
+  /** Engine 2026-12-23: the study and run of the release the decision read (absent on older engines). */
+  studyId?: number | null;
+  runId?: number | null;
 }
 
 // ── Inspector (GET bindings/{id}/inspector) ──────────────────────────────────
@@ -434,4 +457,44 @@ export interface AliasCheckRequest {
   symbol: string;
   timeframe: string;
   strategyId?: number | null;
+}
+
+// ── Releasable candidates (GET bindings/{id}/candidates, engine 2026-12-23) ─────────
+
+/** One release as a candidate for a binding: the phases it may be qualified for, or why it may not be. */
+export interface BindingCandidateRow {
+  releaseId: number;
+  studyId: number;
+  studyName: string;
+  revisionId: number;
+  revisionNumber: number;
+  runId: number;
+  trialId: number;
+  learnerId: string;
+  candidateKey: string;
+  symbol: string;
+  timeframe: string;
+  status: string;
+  bundleHash: string | null;
+  parityPassed: boolean;
+  /** `Paper` / `Live`: the phases a qualification may be asked for (the evidence gates still decide). */
+  qualifiesFor: string[];
+  /** Phases this release already serves on the binding. */
+  servingPhases: string[];
+  /** Why no qualification may be asked for; null when it may. */
+  refusal: string | null;
+  createdAtUtc: string;
+}
+
+export interface BindingCandidates {
+  bindingId: number;
+  alias: string;
+  symbol: string;
+  timeframe: string;
+  targetKey: string;
+  taskType: string;
+  candidates: BindingCandidateRow[];
+  considered: number;
+  truncated: boolean;
+  computedAtUtc: string;
 }

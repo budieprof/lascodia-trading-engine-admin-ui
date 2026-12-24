@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { resolveJitResources } from '@shared/testing/jit-resources';
 
 import { PiApplicationsPageComponent } from './pi-applications.component';
-import { PI_URL, ok, paged, typeInto } from '../../testing/pi-fixtures';
+import { PI_URL, listPage, ok, paged, typeInto } from '../../testing/pi-fixtures';
 import {
   APPLY_REFUSAL,
   piApplication,
@@ -61,6 +61,59 @@ describe('PiApplicationsPageComponent (PI-6 change history)', () => {
     expect(s!.q('pi-apps-pager')!.textContent).toContain('1–3 of 3 applications');
     expect(s!.q('pi-apps-live')!.textContent).toContain('Live accounts');
     expect(s!.q('pi-apps-filter')!.textContent!.trim()).toBe('Filter');
+    // The claim sits beside the capacity it was computed against, with its unit (contract §9).
+    expect(s!.q('pi-apps-claim-81')!.textContent).toContain('1.0000 → 0.8667');
+    expect(s!.q('pi-apps-claim-81')!.textContent).toContain('of 1.0000');
+    expect(s!.q('pi-apps-claim-81')!.textContent).toContain('(weight)');
+  });
+
+  it("the KPIs are the engine's totals over the filtered list; an older engine without them reads —", async () => {
+    open();
+    s!.http.expectOne(isList).flush(
+      ok(
+        listPage(
+          [piApplication()],
+          {
+            byStatus: { Proposed: 3, Applied: 2, Refused: 7, Expired: 0, Superseded: 0, Revoked: 1, Reverted: 1 },
+            byKind: { Apply: 13, Revert: 1 },
+            byFailureKind: { None: 6, NotEligible: 7, StaleEvidence: 1 },
+            flags: { increasesExposure: 2 },
+          },
+          14,
+        ),
+      ),
+    );
+    await s!.render();
+    expect(s!.q('pi-apps-kpi-live')!.textContent).toContain('2');
+    expect(s!.q('pi-apps-kpi-proposed')!.textContent).toContain('3');
+    expect(s!.q('pi-apps-kpi-refused')!.textContent).toContain('7');
+    expect(s!.q('pi-apps-kpi-backed-out')!.textContent).toContain('2');
+    expect(s!.q('pi-apps-kpi-increases')!.textContent).toContain('2');
+    expect(s!.q('pi-apps-page')!.textContent).toContain('of 14 in the filtered list');
+    expect(s!.q('pi-apps-page')!.textContent).not.toContain('shown');
+    expect(s!.q('pi-apps-pager')!.textContent).toContain('of 14 applications');
+    s!.fixture.componentInstance.load();
+    s!.http.expectOne(isList).flush(ok(paged([piApplication({ capacity: undefined, claimUnit: undefined })])));
+    await s!.render();
+    expect(s!.q('pi-apps-kpi-live')!.textContent).toContain('—');
+    expect(s!.q('pi-apps-claim-81')!.textContent).toContain('capacity not sent');
+  });
+
+  it('the failure-kind filter: from the URL (a comma list kept as sent), unknown kinds dropped, sent as failureKind', async () => {
+    open({ failureKind: 'StaleEvidence,CapacityExceeded' });
+    const req = s!.http.expectOne(isList);
+    expect(req.request.url).toContain('failureKind=StaleEvidence%2CCapacityExceeded');
+    req.flush(ok(listPage([])));
+    await s!.render();
+    expect((s!.q('pi-apps-failure-kind') as HTMLSelectElement).value).toBe(
+      'StaleEvidence,CapacityExceeded',
+    );
+    for (const r of s!.http.match(isRefusals)) r.flush(ok(paged([])));
+    teardown(s);
+    open({ failureKind: 'Bogus' });
+    const req2 = s!.http.expectOne(isList);
+    expect(req2.request.url).not.toContain('failureKind');
+    req2.flush(ok(listPage([])));
   });
 
   it('filters are read from the address bar and sent as before; applying writes them back', async () => {

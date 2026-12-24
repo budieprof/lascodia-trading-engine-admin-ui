@@ -38,6 +38,24 @@ describe('MiRecordsPageComponent (SX-2 regime history)', () => {
     expect(s.q('mi-asof-active')!.textContent).toContain('Viewing as known at');
   });
 
+  it('the G3 filters (classification, account, signal, regime) go to the engine; names are the engine’s', async () => {
+    s = await setupMi(MiRecordsPageComponent, {
+      status: miStatus(),
+      query: { classificationKey: 'EURUSD|H1|7781', tradingAccountId: '7', tradeSignalId: '3301', regime: 'Trending' },
+    });
+    s.http.expectOne((r) => r.url.startsWith(`${MI_URL}/consumers`)).flush(ok(miConsumers()));
+    const req = s.http.expectOne((r) => r.url.startsWith(`${MI_URL}/regime-records/list`));
+    expect(req.request.url).toContain('classificationKey=EURUSD%7CH1%7C7781');
+    expect(req.request.url).toContain('tradingAccountId=7');
+    expect(req.request.url).toContain('tradeSignalId=3301');
+    expect(req.request.url).toContain('regime=Trending');
+    expect(req.request.url).not.toContain('from=');
+    req.flush(ok(paged(miRecords(), 3, 1, 50)));
+    await s.render();
+    expect(s.q('mi-rec-strategy-9')!.textContent).toContain('EURUSD breakout (#42)');
+    expect(s.el.textContent).not.toContain('Strategy #');
+  });
+
   it('without one symbol + timeframe the bands say how to see them', async () => {
     s = await setupMi(MiRecordsPageComponent, { status: miStatus() });
     s.http.expectOne((r) => r.url.startsWith(`${MI_URL}/consumers`)).flush(ok(miConsumers()));

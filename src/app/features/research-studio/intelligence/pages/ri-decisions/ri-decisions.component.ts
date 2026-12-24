@@ -10,7 +10,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
@@ -37,7 +36,8 @@ import {
 import { INTEL, crumb, related, relatedRows, riTrail, type RiRelated } from '../../model/ri-links';
 import { summaryHistories } from '../../model/ri-stopping';
 import { readInt, readStr, writeQuery } from '../../model/ri-url';
-import { newest, subjectLabel, summaryCounts } from '../../model/ri-view-stops';
+import { newest, subjectLabel } from '../../model/ri-view-stops';
+import type { DecisionSummaryTotals, RiPage } from '../../types/ri-totals.types';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiStoppingApiService } from '../../services/ri-stopping-api.service';
 import type { ResearchDecisionSummary } from '../../types/ri-stopping.types';
@@ -543,28 +543,28 @@ export class RiDecisionsPageComponent implements OnInit {
   readonly readAt = signal<string | null | undefined>(undefined);
   readonly refreshError = signal<string | null>(null);
   readonly selected = signal<ResearchDecisionSummary | null>(null);
-  readonly state = signal<PanelState<PagedData<ResearchDecisionSummary>>>(LOADING);
+  readonly state = signal<PanelState<RiPage<ResearchDecisionSummary, DecisionSummaryTotals>>>(LOADING);
   readonly rows = computed(() => this.state().data?.data ?? []);
   readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? null);
   readonly histories = computed(() => summaryHistories(this.rows()));
   readonly current = computed(() => this.histories()[0]?.current ?? null);
   readonly versionCount = computed(() => this.histories()[0]?.versions.length ?? 0);
 
+  /** KPIs over EVERY summary that matches the filters — the engine's totals (gaps/ri), never the rows shown. */
   readonly kpis = computed<RkKpi[]>(() => {
     if (!this.state().data) return [];
-    const rows = this.rows();
-    const c = summaryCounts(rows);
-    const over = `over the ${rows.length} shown`;
+    const t = this.state().data?.totals ?? null;
+    const over = t ? 'visible to you, all pages' : 'not counted by the engine';
     return [
-      { label: 'Subjects', value: c.subjects, caption: over },
+      { label: 'Subjects', value: t ? t.subjects : null, caption: over },
       {
         label: this.currentOnly ? 'Current decisions' : 'Versions',
         value: this.total(),
         caption: 'visible to you',
       },
-      { label: 'Current versions', value: c.current, caption: over },
-      { label: 'Recomputed', value: c.recent, unit: 'in 7 days', caption: over },
-      { label: 'With a next action', value: c.withNext, caption: `current · ${over}` },
+      { label: 'Current versions', value: t ? t.current : null, caption: over },
+      { label: 'Recomputed', value: t ? t.recomputedLast7Days : null, unit: 'in 7 days', caption: over },
+      { label: 'With a next action', value: t ? t.currentWithNextAction : null, caption: `current · ${over}` },
     ];
   });
 
@@ -722,11 +722,11 @@ export class RiDecisionsPageComponent implements OnInit {
           }
           this.refreshError.set(null);
           this.state.set(s);
-          this.readAt.set(new Date().toISOString());
+          this.readAt.set(s.data?.totals?.computedAtUtc ?? null);
         },
         error: (e) => {
           this.loading.set(false);
-          const s = failureState<PagedData<ResearchDecisionSummary>>(
+          const s = failureState<RiPage<ResearchDecisionSummary, DecisionSummaryTotals>>(
             e,
             'Could not load the decision summaries.',
           );

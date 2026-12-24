@@ -1094,6 +1094,19 @@ export class PiDecisionPageComponent implements OnInit {
     const f: RkFact[] = [
       { label: 'Account', value: `#${d.tradingAccountId}`, route: piAccountRoute(d.tradingAccountId)! },
       { label: 'Comparison', value: `#${d.comparisonId}`, route: piRoute.comparison(d.comparisonId)! },
+      // Contract §8: the decision's (newest) application, with its status; absent from an older engine.
+      ...(d.applicationId !== undefined
+        ? [
+            {
+              label: 'Application',
+              value: d.applicationId ? `#${d.applicationId}` : null,
+              route: piRoute.application(d.applicationId) ?? undefined,
+              aside: d.applicationStatus ?? undefined,
+              empty: 'none',
+              testId: 'pi-d-application',
+            } satisfies RkFact,
+          ]
+        : []),
       { label: 'Authority at decision', value: d.levelAtDecision },
       { label: 'Change proposed', value: d.proposedChange ? 'yes' : 'no' },
       {

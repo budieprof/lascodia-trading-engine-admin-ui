@@ -1,8 +1,17 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import type { EChartsOption } from 'echarts';
 
-import { RkChipComponent, signed, utcStamp } from '@shared/components/research-kit';
+import { ThemeService } from '@core/theme/theme.service';
+import {
+  RkChipComponent,
+  RkMiniChartComponent,
+  signed,
+  utcStamp,
+  type RkChartTable,
+} from '@shared/components/research-kit';
 
+import { reliabilityAlt, reliabilityOptions, reliabilityTable } from '../../model/ri-calibration';
 import { INTEL } from '../../model/ri-links';
 import {
   BREAKDOWNS,
@@ -46,7 +55,7 @@ const FORECASTS = ['DecisionChange', 'Resolution', 'Durability'] as const;
   selector: 'app-ri-scorecard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RkChipComponent],
+  imports: [RouterLink, RkChipComponent, RkMiniChartComponent],
   styleUrls: ['../../../styles/rs-ops.scss', '../../styles/ri.scss'],
   styles: [
     `
@@ -188,15 +197,11 @@ const FORECASTS = ['DecisionChange', 'Resolution', 'Durability'] as const;
           <dl class="figs">
             <div>
               <dt>Brier</dt>
-              <dd>
-                {{ num(f.brier) }}<small>lower is better</small>
-              </dd>
+              <dd>{{ num(f.brier) }}<small>lower is better</small></dd>
             </div>
             <div>
               <dt>Base rate Brier</dt>
-              <dd>
-                {{ num(f.baseRateBrier) }}<small>prequential base rate</small>
-              </dd>
+              <dd>{{ num(f.baseRateBrier) }}<small>prequential base rate</small></dd>
             </div>
             <div>
               <dt>Skill</dt>
@@ -219,38 +224,22 @@ const FORECASTS = ['DecisionChange', 'Resolution', 'Durability'] as const;
             {{ f.pending }} pending)
           </p>
           @if (bands(f).length) {
-            <div
-              class="rk-table-wrap"
-              tabindex="0"
-              role="region"
-              [attr.aria-label]="'Calibration of ' + label(f.kind) + ' table'"
-            >
-              <table class="rk-table" [attr.data-testid]="'ri-sc-bands-' + f.kind">
-                <caption class="sr-only">
-                  Calibration bands of {{ label(f.kind) }} with 95 % Wilson intervals
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Band (%)</th>
-                    <th scope="col" class="num">Forecasts</th>
-                    <th scope="col" class="num">Mean forecast</th>
-                    <th scope="col" class="num">Observed</th>
-                    <th scope="col" class="num">95 % interval</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (b of bands(f); track b.band) {
-                    <tr>
-                      <th scope="row">{{ pct(b.from, 0) }}–{{ pct(b.to, 0) }}</th>
-                      <td class="num">{{ b.n }}</td>
-                      <td class="num">{{ pct(b.meanProbability) }}</td>
-                      <td class="num">{{ pct(b.observed) }}</td>
-                      <td class="num">{{ pct(b.wilsonLower) }} … {{ pct(b.wilsonUpper) }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
+            <!-- Reliability chart; the band table (same test id) sits behind its Table toggle. -->
+            <rk-mini-chart
+              [title]="'Calibration of ' + label(f.kind)"
+              unit="% observed vs % forecast"
+              [note]="
+                'Bands with forecasts only; 95 % Wilson whiskers; dashed = perfect calibration · computed ' +
+                stamp(d.computedAtUtc)
+              "
+              [options]="chart(f)"
+              [table]="table(f)"
+              [alt]="alt(f)"
+              height="190px"
+              [testId]="'ri-sc-reliability-' + f.kind"
+              [tableTestId]="'ri-sc-bands-' + f.kind"
+              [rowTestIdPrefix]="'ri-sc-band-' + f.kind"
+            />
           } @else {
             <p class="none">No scored forecast yet: no calibration to show.</p>
           }
@@ -330,7 +319,8 @@ const FORECASTS = ['DecisionChange', 'Resolution', 'Durability'] as const;
               <td class="num">
                 {{ pct(r.g.coverage) }}
                 <span class="sub"
-                  >{{ r.g.scored }} of {{ r.g.scored + r.g.missing }}, {{ r.g.pending }} pending</span
+                  >{{ r.g.scored }} of {{ r.g.scored + r.g.missing }},
+                  {{ r.g.pending }} pending</span
                 >
               </td>
               @for (k of forecastKinds; track k) {
@@ -397,7 +387,8 @@ export class RiScorecardComponent {
     const d = this.doc();
     const dim = this.dim();
     const out: GroupRow[] = [];
-    if (dim === 'all' || dim === 'overall') out.push({ g: d.overall, dim: 'Overall', family: null });
+    if (dim === 'all' || dim === 'overall')
+      out.push({ g: d.overall, dim: 'Overall', family: null });
     for (const b of BREAKDOWNS) {
       if (dim !== 'all' && dim !== b.key) continue;
       for (const g of d[b.key] ?? [])
@@ -420,6 +411,30 @@ export class RiScorecardComponent {
   }
   bands(f: ForecastKindView) {
     return usedBands(f);
+  }
+  private readonly theme = inject(ThemeService, { optional: true });
+  /** One reliability chart + table per forecast kind, rebuilt only when the document or the theme changes. */
+  private readonly reliability = computed(() => {
+    const dark = this.theme?.theme() === 'dark';
+    return new Map(
+      this.doc().forecasts.map((f) => [
+        f.kind,
+        {
+          options: reliabilityOptions(f, dark),
+          table: reliabilityTable(f),
+          alt: reliabilityAlt(f, this.label(f.kind)),
+        },
+      ]),
+    );
+  });
+  chart(f: ForecastKindView): EChartsOption {
+    return this.reliability().get(f.kind)?.options ?? {};
+  }
+  table(f: ForecastKindView): RkChartTable | null {
+    return this.reliability().get(f.kind)?.table ?? null;
+  }
+  alt(f: ForecastKindView): string {
+    return this.reliability().get(f.kind)?.alt ?? this.label(f.kind);
   }
   reasons(f: ForecastKindView) {
     return missingReasons(f);

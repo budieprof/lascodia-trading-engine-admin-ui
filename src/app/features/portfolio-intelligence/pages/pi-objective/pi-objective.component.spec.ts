@@ -62,6 +62,21 @@ describe('PiObjectivePageComponent (FR-P01 objective, history, rule set)', () =>
     );
   });
 
+  it("money carries the objective's / rule set's own currency (contract §7) over the account context's", async () => {
+    const { piAccountContext, PiAccountContext } = await import('../../services/pi-account-context');
+    s = setupPi(PiObjectivePageComponent, {
+      providers: [{ provide: PiAccountContext, useValue: piAccountContext(7, 'Exness Real9', 'USD') }],
+    });
+    s.http.expectOne(OBJ).flush(ok(piObjective({ currency: 'EUR' })));
+    s.http.expectOne(HIST).flush(ok([piObjective({ currency: 'EUR' })]));
+    const rules = piRules();
+    s.http.expectOne(RULES).flush(ok({ ...rules, current: { ...rules.current, currency: 'EUR' } }));
+    await s.render();
+    expect(s.q('pi-objective-constraints')!.textContent).toContain('500.00 EUR');
+    expect(s.q('pi-objective-constraints')!.textContent).not.toContain('500.00 USD');
+    expect(s.el.textContent).toContain('500.00 EUR');
+  });
+
   it('rule-set history shows what each version changed against the one before', async () => {
     s = setupPi(PiObjectivePageComponent);
     const r = piRules();

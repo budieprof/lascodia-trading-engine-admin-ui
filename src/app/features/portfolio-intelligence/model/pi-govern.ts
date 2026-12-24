@@ -187,6 +187,7 @@ export function numericBar(c: AuthorityCriterion | undefined): AuthorityBarValue
       comparator: c.comparator,
       unit: c.unit ?? '',
       met: c.met,
+      currency: c.currency ?? null,
     };
   return c.parts?.length === 1 ? c.parts[0] : null;
 }
@@ -218,9 +219,17 @@ export function p3Progress(v: Pick<P3Verdict, 'criteria'>): {
 
 const COMPARATOR_TEXT: Record<string, string> = { '>=': '≥', '>': '>', '<=': '≤', '==': '=' };
 
-/** A bar as words: "34 ≥ 20 episodes" (current comparator required unit); "— ≥ 20" when nothing is measured yet. */
-export function barText(b: AuthorityBarValue): string {
-  const unit = b.unit ? ` ${b.unit.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}` : '';
+/**
+ * A bar as words: "34 ≥ 20 episodes" (current comparator required unit); "— ≥ 20" when nothing is measured yet. Money
+ * (`accountCurrency`) names the bar's own `currency` (contract §6), else the page's, else "account currency".
+ */
+export function barText(b: AuthorityBarValue, currency: string | null = null): string {
+  const unit =
+    b.unit === 'accountCurrency'
+      ? ` ${b.currency ?? currency ?? 'account currency'}`
+      : b.unit
+        ? ` ${b.unit.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}`
+        : '';
   return `${b.current ?? '—'} ${COMPARATOR_TEXT[b.comparator] ?? b.comparator} ${b.required ?? '—'}${unit}`;
 }
 

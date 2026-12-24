@@ -67,9 +67,10 @@ describe('FeatureEntriesPageComponent (catalogue filters in the URL, unknown nev
     expect(s.q('fc-ent-total')!.textContent).toContain('page 2 of 2');
   });
 
-  it('rows: unknown trials "unknown", equivalents 0 "not scanned" when the scan never ran, chips, primary link id', async () => {
+  it('rows: unknown trials "unknown", equivalents from the engine\'s scan state (not scanned vs none found), chips, primary link id', async () => {
     const store = new FeatureStatusStore(null as unknown as FeatureApiService);
-    store.state.set({ status: 'ready', data: fcStatus({ lastScanAtUtc: null }), message: null });
+    // The status says a scan ran: the console no longer guesses from it — each row's equivalentsState decides.
+    store.state.set({ status: 'ready', data: fcStatus(), message: null });
     s = setupPi(FeatureEntriesPageComponent, {
       permissions: ['smx.read'],
       providers: [{ provide: FeatureStatusStore, useValue: store }],
@@ -78,7 +79,9 @@ describe('FeatureEntriesPageComponent (catalogue filters in the URL, unknown nev
     await s.render();
     const vector = s.q('fc-ent-row-42')!.textContent!;
     expect(vector).toContain('unknown');
-    expect(vector).toContain('not scanned');
+    expect(s.q('fc-ent-eq-42')!.textContent).toContain('none found');
+    expect(s.q('fc-ent-eq-42')!.textContent).not.toContain('not scanned');
+    expect(s.q('fc-ent-eq-44')!.textContent).toContain('not scanned');
     expect(s.q('fc-ent-row-44')!.textContent).toContain('Diagnostic');
     expect(s.q('fc-ent-row-41')!.textContent).toContain('Serving agrees');
     expect(s.q('fc-ent-link-41')!.getAttribute('href')).toBe('/strategy-intelligence/features/entries/41');

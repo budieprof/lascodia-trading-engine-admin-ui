@@ -10,7 +10,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
@@ -40,12 +39,12 @@ import {
   DISPOSITION_TEXT,
   OUTCOME_TEXT,
   OUTCOME_TONE,
-  decisionCounts,
   decisionLiveState,
   horizonElapsed,
   kitTone,
 } from '../../model/pi-observe';
 import { piAccountRoute, piRoute } from '../../model/pi-routes';
+import { filteredCaption, totalIn, totalOf } from '../../model/pi-totals';
 import { queryId, queryPage, queryText, writeQuery } from '../../model/pi-url';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiObserveApiService } from '../../services/pi-observe-api.service';
@@ -54,13 +53,15 @@ import {
   DECISION_STATUSES,
   type PortfolioDecision,
 } from '../../types/pi-observe.types';
+import type { PortfolioListPage } from '../../types/pi.types';
 
 const PAGE = 20;
 
 /**
  * PI-5 decisions (FR-P18): every decision the portfolio registered from a completed comparison — keep, defer or shadow —
  * with its status, its horizon and, above all, whether PI-6 APPLIED it to a live account (the Live account column).
- * Filters live in the URL (account, disposition, status, proposed, page); the request is the one this page always sent.
+ * Filters live in the URL (account, comparison, disposition, status, proposed, page). The KPIs are the engine's totals
+ * over the whole filtered list (contract §8/§15); each row names its account currency and links its application.
  */
 @Component({
   selector: 'app-pi-decisions',
@@ -109,7 +110,7 @@ const PAGE = 20;
       eyebrow="Portfolio Intelligence · Observe"
       lede="Each decision is registered before its outcome is known, shadowed from a frozen start and scored at its horizon. Observing changes nothing; a decision reaches a live account only when PI-6 applies it — the Live account column says whether and when. Nothing here waits for you."
       [kpis]="kpis()"
-      kpiLabel="Decisions on this page"
+      kpiLabel="Decisions in the filtered list"
       [asOf]="readAt()"
       [source]="'engine decisions/list · page ' + page() + ' of ' + pages()"
       testId="pi-decisions"
@@ -138,6 +139,18 @@ const PAGE = 20;
             (invalidText)="badAccount($event)"
             testId="pi-dec-account"
           />
+          <label>
+            Comparison
+            <input
+              class="input"
+              name="comparison"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="any"
+              [(ngModel)]="comparisonText"
+              data-testid="pi-dec-comparison"
+            />
+          </label>
           <label>
             Disposition
             <select
@@ -201,6 +214,7 @@ const PAGE = 20;
                   <th scope="col">Account</th>
                   <th scope="col">Disposition</th>
                   <th scope="col">Live account</th>
+                  <th scope="col">Application</th>
                   <th scope="col">Status</th>
                   <th scope="col">Horizon</th>
                   <th scope="col" class="num">Follow-ups</th>
@@ -222,6 +236,9 @@ const PAGE = 20;
                         >Account #{{ d.tradingAccountId }}</a
                       >
                       <div class="small muted">level {{ d.levelAtDecision }} at decision</div>
+                      <div class="small muted" [attr.data-testid]="'pi-dec-currency-' + d.id">
+                        {{ d.currency ? 'amounts in ' + d.currency : 'currency not sent' }}
+                      </div>
                     </td>
                     <td>
                       {{ dispositionText[d.disposition] ?? d.disposition }}
@@ -238,6 +255,18 @@ const PAGE = 20;
                         @if (lv.at) {
                           <div class="small muted">{{ lv.at }}</div>
                         }
+                      }
+                    </td>
+                    <td class="ids" [attr.data-testid]="'pi-dec-app-' + d.id">
+                      @if (d.applicationId) {
+                        <a [routerLink]="applicationRoute(d.applicationId)">#{{ d.applicationId }}</a>
+                        @if (d.applicationStatus) {
+                          <div class="small muted">{{ label(d.applicationStatus) }}</div>
+                        }
+                      } @else if (d.applicationId === null) {
+                        <span class="small muted">none</span>
+                      } @else {
+                        <span class="small muted">not sent</span>
                       }
                     </td>
                     <td>
@@ -354,11 +383,14 @@ export class PiDecisionsPageComponent implements OnInit {
   readonly decisionRoute = piRoute.decision;
   readonly comparisonRoute = piRoute.comparison;
   readonly proposalRoute = piRoute.proposal;
+  readonly applicationRoute = piRoute.application;
   accountRoute(id: number) {
     return piAccountRoute(id);
   }
 
   readonly accountId = signal<number | null>(null);
+  /** The comparison filter as typed ('' = any); validated before anything is read. */
+  comparisonText = '';
   disposition = '';
   status = '';
   proposed = '';
@@ -366,54 +398,89 @@ export class PiDecisionsPageComponent implements OnInit {
   readonly page = signal(1);
   readonly loading = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
-  readonly state = signal<PiState<PagedData<PortfolioDecision>>>(LOADING);
+  readonly state = signal<PiState<PortfolioListPage<PortfolioDecision>>>(LOADING);
   readonly rows = computed(() =>
     this.state().status === 'ready' ? (this.state().data?.data ?? []) : [],
   );
   readonly total = computed(() =>
-    this.state().status === 'ready' ? (this.state().data?.pager?.totalItemCount ?? 0) : 0,
+    this.state().status === 'ready'
+      ? (totalOf(this.state().data?.totals) ?? this.state().data?.pager?.totalItemCount ?? 0)
+      : 0,
   );
   readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / PAGE)));
   readonly rangeText = computed(() => {
     const n = this.rows().length;
-    if (!n) return 'No decision on this page';
+    if (!n) return 'No decision in the filtered list';
     const from = (this.page() - 1) * PAGE + 1;
     return `Showing ${num(from)}–${num(from + n - 1)} of ${num(this.total())} decisions`;
   });
 
-  /** Counts over the rows on this page only (the engine sends no totals per state). */
+  /**
+   * The engine's totals over the whole filtered list (`totals.byStatus` / `flags.applied` / `flags.proposedChange`,
+   * contract §8) — never counted over the page shown. Without totals (an older engine) a figure reads "—".
+   */
   readonly kpis = computed<RkKpi[]>(() => {
-    if (this.state().status !== 'ready') return [];
-    const c = decisionCounts(this.rows());
-    const of = `of the ${c.shown} on this page`;
+    const st = this.state();
+    if (st.status !== 'ready') return [];
+    const t = st.data?.totals;
+    const of = filteredCaption(t);
+    const applied = totalIn(t, 'flags', 'applied');
+    const halted = totalIn(t, 'byStatus', 'Halted');
     return [
       {
         label: 'Decisions',
-        value: num(this.total()),
+        value: num(totalOf(t)),
         unit: 'registered',
-        caption: `${c.shown} on this page`,
+        caption: t ? 'in the filtered list' : 'totals not sent by this engine',
         testId: 'pi-dec-k-total',
       },
       {
         label: 'Applied to a live account',
-        value: c.applied,
+        value: num(applied),
         unit: 'decisions',
         caption: of,
-        tone: c.applied > 0 ? 'bad' : undefined,
+        tone: applied ? 'bad' : undefined,
         testId: 'pi-dec-k-applied',
       },
-      { label: 'Shadowing', value: c.shadowing, unit: 'decisions', caption: of },
-      { label: 'Scored', value: c.scored, unit: 'decisions', caption: of },
       {
-        label: 'Halted',
-        value: c.halted,
+        label: 'Shadowing',
+        value: num(totalIn(t, 'byStatus', 'Shadowing')),
         unit: 'decisions',
         caption: of,
-        tone: c.halted > 0 ? 'warn' : undefined,
+        testId: 'pi-dec-k-shadowing',
       },
-      { label: 'Change proposed', value: c.proposedChange, unit: 'decisions', caption: of },
+      {
+        label: 'Scored',
+        value: num(totalIn(t, 'byStatus', 'Scored')),
+        unit: 'decisions',
+        caption: of,
+        testId: 'pi-dec-k-scored',
+      },
+      {
+        label: 'Halted',
+        value: num(halted),
+        unit: 'decisions',
+        caption: of,
+        tone: halted ? 'warn' : undefined,
+        testId: 'pi-dec-k-halted',
+      },
+      {
+        label: 'Change proposed',
+        value: num(totalIn(t, 'flags', 'proposedChange')),
+        unit: 'decisions',
+        caption: of,
+        testId: 'pi-dec-k-proposed',
+      },
     ];
   });
+
+  /** The comparison filter: '' = any, else a positive id (anything else is refused visibly). */
+  comparisonId(): number | null {
+    const v = this.comparisonText.trim();
+    if (!/^\d+$/.test(v)) return null;
+    const n = Number(v);
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
+  }
 
   label(s: string): string {
     return spaced(s);
@@ -437,6 +504,10 @@ export class PiDecisionsPageComponent implements OnInit {
       const a = queryId(this.route, 'accountId');
       if (raw && a === null) this.problem.set(`“${raw}” is not an account id (a positive whole number).`);
       this.accountId.set(a);
+      const rawCmp = queryText(this.route, 'comparisonId');
+      this.comparisonText = rawCmp;
+      if (rawCmp && queryId(this.route, 'comparisonId') === null)
+        this.problem.set(`“${rawCmp}” is not a comparison id (a positive whole number).`);
       const disp = queryText(this.route, 'disposition');
       this.disposition = (DECISION_DISPOSITIONS as readonly string[]).includes(disp) ? disp : '';
       const st = queryText(this.route, 'status');
@@ -463,6 +534,12 @@ export class PiDecisionsPageComponent implements OnInit {
   }
 
   apply(): void {
+    const raw = this.comparisonText.trim();
+    if (raw && this.comparisonId() === null) {
+      this.problem.set(`“${raw}” is not a comparison id (a positive whole number).`);
+    } else if (this.problem()?.includes('comparison id')) {
+      this.problem.set(null);
+    }
     this.page.set(1);
     this.load();
   }
@@ -477,6 +554,7 @@ export class PiDecisionsPageComponent implements OnInit {
     try {
       writeQuery(this.router, this.route, {
         accountId: this.accountId(),
+        comparisonId: this.comparisonId(),
         disposition: this.disposition,
         status: this.status,
         proposed: this.proposed,
@@ -499,6 +577,7 @@ export class PiDecisionsPageComponent implements OnInit {
     this.api
       .decisions({
         accountId: this.accountId(),
+        comparisonId: this.comparisonId(),
         disposition: this.disposition || null,
         status: this.status || null,
         proposed: this.proposed === '' ? null : this.proposed === 'true',

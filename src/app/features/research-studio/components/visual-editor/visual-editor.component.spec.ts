@@ -102,36 +102,54 @@ describe('VisualEditorComponent (one document, byte-preserving edits; W5 task-fi
 
   const buttonNamed = (name: string) =>
     [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) as
-      | HTMLButtonElement
-      | undefined;
+      HTMLButtonElement | undefined;
 
   it('renders the sections from the model with the document’s values', () => {
     setup();
     expect(el.textContent).toContain('Dataset');
     expect(el.textContent).toContain('Target');
     expect(el.textContent).toContain('Validation');
-    expect((byLabel('Horizon (bars)') as HTMLInputElement).value).toBe('24');
     expect((byLabel('Symbol') as HTMLInputElement).value).toBe('EURUSD');
     const ids = [...el.querySelectorAll('input')].map((i) => i.value);
     expect(ids).toContain('trees');
     expect(ids).toContain('ridge');
   });
 
+  it('Build › Target (2026-12-23): the Target section is a read-only summary that links to the Target tab', () => {
+    setup();
+    const summary = q('rs-ve-target-summary')!;
+    expect(q('rs-ve-target-horizonBars')!.textContent).toContain('Horizon (bars)');
+    expect(q('rs-ve-target-horizonBars')!.textContent).toContain('24');
+    expect(q('rs-ve-target-horizonBars')!.textContent).toContain('explicit');
+    expect(q('rs-ve-target-atrPeriod')!.textContent).toContain('14');
+    expect(q('rs-ve-target-atrPeriod')!.textContent).toContain('inherited');
+    // No target control is editable here any more.
+    expect(summary.querySelector('input, select, textarea')).toBeNull();
+    expect(
+      [...el.querySelectorAll('label')].some((l) => l.textContent?.trim() === 'Horizon (bars)'),
+    ).toBe(false);
+    let opened = 0;
+    fixture.componentInstance.openTarget.subscribe(() => opened++);
+    (q('rs-ve-target-edit') as HTMLButtonElement).click();
+    expect(opened).toBe(1);
+    expect(edits).toHaveLength(0);
+  });
+
   it('a field edit emits ONE byte-preserving edit: only the value changes, the comment stays', () => {
     setup();
-    const horizon = byLabel('Horizon (bars)') as HTMLInputElement;
-    horizon.value = '48';
-    horizon.dispatchEvent(new Event('change'));
+    const symbol = byLabel('Symbol') as HTMLInputElement;
+    symbol.value = 'GBPUSD';
+    symbol.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(edits).toHaveLength(1);
-    expect(edits[0].text).toBe(DOC.replace('"horizonBars": 24', '"horizonBars": 48'));
+    expect(edits[0].text).toBe(DOC.replace('"symbol": "EURUSD"', '"symbol": "GBPUSD"'));
   });
 
   it('refuses a value outside the engine’s range without emitting an edit', () => {
     setup();
-    const horizon = byLabel('Horizon (bars)') as HTMLInputElement;
-    horizon.value = '0';
-    horizon.dispatchEvent(new Event('change'));
+    const purge = byLabel('Purge (bars)') as HTMLInputElement;
+    purge.value = '-1';
+    purge.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(edits).toHaveLength(0);
     expect(el.querySelector('[role="alert"]')).not.toBeNull();
@@ -222,7 +240,7 @@ describe('VisualEditorComponent (one document, byte-preserving edits; W5 task-fi
 
   it('is read-only: fields read-only, no add controls, nothing emitted', () => {
     setup({ readOnly: true });
-    expect((byLabel('Horizon (bars)') as HTMLInputElement).readOnly).toBe(true);
+    expect((byLabel('Symbol') as HTMLInputElement).readOnly).toBe(true);
     expect(buttonNamed('Add learner')).toBeUndefined();
     expect(q('rs-ve-new-learner-type')).toBeNull();
     const ids = [...el.querySelectorAll('input')].filter((i) => i.value === 'trees');

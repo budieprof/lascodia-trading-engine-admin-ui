@@ -206,6 +206,14 @@ const RI = '/research-studio/intelligence';
                     <td>
                       @if (c.mandateId) {
                         <a [routerLink]="[ri + '/mandates', c.mandateId]">#{{ c.mandateId }}</a>
+                        @if (c.programmeId) {
+                          <a
+                            class="small"
+                            [routerLink]="[ri + '/programmes', c.programmeId]"
+                            [attr.data-testid]="'dq-chg-programme-' + c.id"
+                            >programme #{{ c.programmeId }}</a
+                          >
+                        }
                       } @else {
                         <span class="muted">none</span>
                       }

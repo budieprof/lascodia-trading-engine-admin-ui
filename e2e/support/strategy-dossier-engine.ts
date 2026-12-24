@@ -3,6 +3,7 @@ import type { Page, Route } from '@playwright/test';
 import { ok, paged } from '../../src/app/features/portfolio-intelligence/testing/pi-fixtures';
 import {
   sdAdmission,
+  sdDiscovery,
   sdAwaitingRetirement,
   sdBackfilledAdmission,
   sdDossier,
@@ -85,7 +86,7 @@ function answer(c: SdCall): { status?: number; json: unknown } | undefined {
       return {
         json:
           m[1] === '301'
-            ? ok(sdAdmission())
+            ? ok(sdAdmission({ discovery: sdDiscovery() })) // the detail carries the SX-1 link (UX gaps 2026-12-23)
             : m[1] === '300'
               ? ok(sdBackfilledAdmission())
               : refused('Admission record not found', '-14'),

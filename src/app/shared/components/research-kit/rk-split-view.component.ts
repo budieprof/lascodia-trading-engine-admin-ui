@@ -133,6 +133,7 @@ let nextId = 0;
         overflow-wrap: anywhere;
       }
       .dbody {
+        position: relative;
         padding: 12px 14px 16px;
         overflow: auto;
       }

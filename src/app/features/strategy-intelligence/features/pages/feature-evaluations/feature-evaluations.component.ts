@@ -10,7 +10,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
@@ -39,7 +38,7 @@ import {
   windowsImprovedText,
 } from '../../model/feature-logic';
 import { FeatureActivityService } from '../../services/feature-activity.service';
-import { FeatureApiService } from '../../services/feature-api.service';
+import { FeatureApiService, type FeatureEvaluationPage } from '../../services/feature-api.service';
 import { FeatureStatusStore } from '../../services/feature-status.store';
 import { FEATURE_EVALUATION_STATUSES, type FeatureEvaluation } from '../../types/feature.types';
 
@@ -145,6 +144,15 @@ interface EvaluationRow {
         outline-offset: 2px;
         border-radius: 3px;
       }
+      .tally {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        margin: 0;
+        padding: 8px 14px;
+        font-size: 12px;
+        list-style: none;
+      }
       .pager {
         display: flex;
         flex-wrap: wrap;
@@ -207,6 +215,19 @@ interface EvaluationRow {
           </label>
           <button type="submit" class="btn btn-sm" data-testid="fc-evs-apply">Apply</button>
         </form>
+
+        @if (tally(); as t) {
+          <ul class="tally" aria-label="Evaluations by status (engine totals over the whole filter)" data-testid="fc-evs-tally">
+            @for (x of t; track x.status) {
+              <li [attr.data-testid]="'fc-evs-tally-' + x.status">
+                <button type="button" class="btn btn-sm" [attr.aria-pressed]="status === x.status" (click)="pick(x.status)">
+                  {{ x.status }}
+                </button>
+                <b>{{ num(x.count) }}</b>
+              </li>
+            }
+          </ul>
+        }
 
         @if (refreshError(); as e) {
           <p class="stale" role="status" data-testid="fc-evs-stale">
@@ -285,8 +306,9 @@ interface EvaluationRow {
                     <td>
                       <a
                         [routerLink]="['/research-studio', r.e.researchStudyId]"
-                        [queryParams]="{ tab: 'history' }"
-                        >Study #{{ r.e.researchStudyId }} · revision {{ r.e.researchStudyRevisionId }}</a
+                        [queryParams]="{ tab: 'history', revision: r.e.researchStudyRevisionId }"
+                        [attr.data-testid]="'fc-evs-revision-' + r.e.id"
+                        >Study #{{ r.e.researchStudyId }} · revision #{{ r.e.researchStudyRevisionId }}</a
                       >
                     </td>
                     <td>{{ r.e.symbol }} {{ r.e.timeframe }}</td>
@@ -339,7 +361,7 @@ export class FeatureEvaluationsPageComponent implements OnInit {
   readonly page = signal(1);
   readonly loading = signal(false);
   readonly refreshError = signal<string | null>(null);
-  readonly state = signal<PanelState<PagedData<FeatureEvaluation>>>(LOADING);
+  readonly state = signal<PanelState<FeatureEvaluationPage>>(LOADING);
   readonly rows = computed<EvaluationRow[]>(() =>
     (this.state().data?.data ?? []).map((e) => {
       const r = evaluationResultOf(e);
@@ -354,14 +376,27 @@ export class FeatureEvaluationsPageComponent implements OnInit {
       };
     }),
   );
-  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
+  /** The engine's pager total (never the rows on screen). */
+  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? 0);
+  /** Per-status counts from the engine's totals (counted before the status filter, over every other one); null = not sent. */
+  readonly tally = computed(() => {
+    const t = this.state().data?.totals;
+    if (!t?.byStatus) return null;
+    return FEATURE_EVALUATION_STATUSES.map((status) => ({ status, count: t.byStatus[status] ?? 0 }));
+  });
   readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / PAGE)));
   /** The engine's own count (status read), never derived from the rows. */
   readonly facts = computed<RkFact[]>(() => {
+    const out: RkFact[] = [];
+    const t = this.state().data?.totals;
+    if (t?.byVerdict) {
+      out.push({ label: 'Adds value', value: num(t.byVerdict['AddsValue'] ?? 0), aside: 'engine total, this filter' });
+      out.push({ label: 'Forecast only', value: num(t.byVerdict['ForecastOnly'] ?? 0), aside: 'engine total, this filter' });
+      out.push({ label: 'No incremental value', value: num(t.byVerdict['NoIncrementalValue'] ?? 0), aside: 'engine total, this filter' });
+    }
     const s = this.statusStore?.status();
-    return s
-      ? [{ label: 'Queued or running', value: num(s.evaluationsQueued), aside: 'engine count' }]
-      : [];
+    if (s) out.push({ label: 'Queued or running', value: num(s.evaluationsQueued), aside: 'engine count' });
+    return out;
   });
 
   ngOnInit(): void {
@@ -386,6 +421,12 @@ export class FeatureEvaluationsPageComponent implements OnInit {
   }
   stamp(iso: string): string {
     return utcStamp(iso).replace(' UTC', '');
+  }
+
+  /** A status chip: the same as picking it in the filter. */
+  pick(status: string): void {
+    this.status = status;
+    this.apply();
   }
 
   apply(): void {
@@ -437,7 +478,7 @@ export class FeatureEvaluationsPageComponent implements OnInit {
         },
         error: (e) => {
           this.loading.set(false);
-          const next = failureState<PagedData<FeatureEvaluation>>(e, 'Could not load the evaluations.');
+          const next = failureState<FeatureEvaluationPage>(e, 'Could not load the evaluations.');
           if (quiet && had) {
             this.refreshError.set(next.message);
             return;

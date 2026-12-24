@@ -64,6 +64,7 @@ import {
 } from '../../model/panel-state';
 import type { ResearchStudySummary } from '../../research-studio.types';
 import type {
+  QuarantineSummary,
   ResearchDataPolicy,
   ResearchDatasetRight,
   ResearchQuarantine,
@@ -1108,6 +1109,8 @@ export class GovernancePageComponent implements OnInit {
   readonly isManager = computed(() => this.auth.hasPermission('studio.manage'));
   readonly policy = signal<PanelState<ResearchDataPolicy>>(LOADING);
   readonly quarantines = signal<PanelState<ResearchQuarantine[]>>(LOADING);
+  /** Engine `GET quarantines/summary`: counts over every quarantine the caller can see (null until read or on failure). */
+  readonly quarantineSummary = signal<QuarantineSummary | null>(null);
   readonly studies = signal<PanelState<ResearchStudySummary[]>>(IDLE);
   readonly studiesTotal = signal(0);
   readonly pageSizes = STUDY_PAGE_SIZES;
@@ -1243,14 +1246,16 @@ export class GovernancePageComponent implements OnInit {
         testId: 'rs-gov-kpi-open',
       },
     ];
-    const rows = this.studies().data;
-    if (this.isManager() && rows?.length) {
-      const held = rows.filter((s) => s.quarantineStatus === 'Quarantined').length;
-      const partly = rows.filter((s) => s.quarantineStatus === 'PartiallyQuarantined').length;
+    // Counted by the engine over every study the caller can see (all of them for a research manager), not a page.
+    const sum = this.quarantineSummary();
+    if (sum) {
+      const held = sum.studiesQuarantined;
+      const partly = sum.studiesPartiallyQuarantined;
       out.push({
         label: 'Studies quarantined',
         value: held,
-        caption: `of the ${rows.length} on this page · ${partly} partly`,
+        unit: held === 1 ? 'study' : 'studies',
+        caption: `of the ${sum.studiesVisible} ${sum.wholeOrganisation ? 'in the organisation' : 'you can see'} · ${partly} partly`,
         tone: held > 0 ? 'bad' : partly > 0 ? 'warn' : undefined,
         testId: 'rs-gov-kpi-studies',
       });
@@ -1380,7 +1385,16 @@ export class GovernancePageComponent implements OnInit {
     });
   }
 
+  /** The engine's quarantine counts (every page); a failure leaves the KPI out rather than guessing. */
+  loadQuarantineSummary(): void {
+    this.gov.quarantineSummary().subscribe({
+      next: (r) => this.quarantineSummary.set(r.status && r.data ? r.data : null),
+      error: () => this.quarantineSummary.set(null),
+    });
+  }
+
   loadQuarantines(refresh = false): void {
+    this.loadQuarantineSummary();
     const keep = refresh && !!this.quarantines().data;
     if (keep) this.quarantinesBusy.set(true);
     else this.quarantines.set(LOADING);

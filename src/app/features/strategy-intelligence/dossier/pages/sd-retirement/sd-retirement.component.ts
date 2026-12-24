@@ -50,6 +50,7 @@ import {
   responseText,
   reviewState,
   situationState,
+  strategyLabel,
   triggerText,
   withHidden,
 } from '../../model/dossier-logic';
@@ -86,7 +87,7 @@ import type { StrategyRetirement } from '../../types/dossier.types';
     @if (state().data; as r) {
       <rk-page-shell
         [eyebrow]="'Retirement review #' + r.id + ' · ' + trig(r.trigger) + ' · ' + stamp(r.triggeredAtUtc)"
-        [title]="r.summary || 'Review of strategy #' + r.strategyId"
+        [title]="r.summary || 'Review of ' + strategyOf(r)"
         [lede]="lede()"
         [trail]="trail()"
         [facts]="facts()"
@@ -227,12 +228,17 @@ export class SdRetirementPageComponent implements OnInit {
     return `${meaning} Response the rules take: ${responseText(r.response)} — named, never done here.`;
   });
 
+  /** The engine's name and symbol of the reviewed strategy ("#id (not found)" only when the engine says so). */
+  strategyOf(r: StrategyRetirement): string {
+    return strategyLabel(r.strategyId, r.strategyName, r.strategySymbol, r.strategyNameState);
+  }
+
   readonly trail = computed<RkCrumb[]>(() => {
     const r = this.state().data;
     if (!r) return [];
     const out: RkCrumb[] = [
-      { kind: 'Strategy', label: `#${r.strategyId}`, route: ['/strategies', r.strategyId] },
-      { kind: 'Dossier', label: `strategy #${r.strategyId}`, route: [DOSSIER_AREA, 'strategies', r.strategyId] },
+      { kind: 'Strategy', label: this.strategyOf(r), route: ['/strategies', r.strategyId] },
+      { kind: 'Dossier', label: r.strategyName ?? `#${r.strategyId}`, route: [DOSSIER_AREA, 'strategies', r.strategyId] },
     ];
     if (r.admissionRecordId)
       out.push({
@@ -292,8 +298,8 @@ export class SdRetirementPageComponent implements OnInit {
     if (!r) return [];
     const q = asOfParams(this.asOf());
     const out: SdRelated[] = [
-      { kind: 'Strategy', label: `#${r.strategyId}`, route: ['/strategies', r.strategyId] },
-      { kind: 'Dossier', label: `Strategy #${r.strategyId}`, route: [DOSSIER_AREA, 'strategies', r.strategyId], query: q },
+      { kind: 'Strategy', label: this.strategyOf(r), route: ['/strategies', r.strategyId] },
+      { kind: 'Dossier', label: r.strategyName ?? `#${r.strategyId}`, route: [DOSSIER_AREA, 'strategies', r.strategyId], query: q },
     ];
     if (r.admissionRecordId)
       out.push({

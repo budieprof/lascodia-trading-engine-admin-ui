@@ -32,9 +32,9 @@ describe('PiAccountAuthorityPageComponent (PI-6 per-account P3)', () => {
     expect(s.q('pi-p3-episodes')!.textContent).toContain('21 of 20');
     expect(s.q('pi-p3-c-p3.beatsIncumbent')!.textContent).toContain('140.00');
     // the engine's numbers beside the text: a single bar, and a compound criterion's every part
-    expect(s.q('pi-p3-bar-p3.beatsIncumbent-incrementalNet')!.textContent).toContain(
-      '140 > 0 account currency',
-    );
+    // Money bars name the engine's currency (contract §6), the as-of is the engine's clock (not the console's).
+    expect(s.q('pi-p3-bar-p3.beatsIncumbent-incrementalNet')!.textContent).toContain('140 > 0 USD');
+    expect(s.el.textContent).toContain('as of 22 Dec 2026, 10:25 UTC');
     expect(s.q('pi-p3-bar-p3.drawdown-drawdownDepthChange')!.textContent).toContain(
       '-0.2 ≤ 0 percentage points',
     );
@@ -103,5 +103,25 @@ describe('PiAccountAuthorityPageComponent (PI-6 per-account P3)', () => {
     expect(s.q('pi-p3-eval-15')!.textContent).toContain('+140.00 USD');
     expect(s.el.querySelector('a[href="/portfolio-intelligence/authority"]')).not.toBeNull();
     expect(s.q('pi-p3-latest')!.textContent).toContain('was P3');
+  });
+
+  it('an older engine (no currency, no computedAtUtc): the account context labels money; the as-of is the read time', async () => {
+    s = setupPi(PiAccountAuthorityPageComponent, {
+      permissions: ['portfolio.read'],
+      providers: [{ provide: PiAccountContext, useValue: piAccountContext(7, 'Real9', 'EUR') }],
+    });
+    const a = piAccountAuthority({ currency: undefined, computedAtUtc: undefined });
+    a.current.criteria = a.current.criteria.map((c) => ({
+      ...c,
+      currency: undefined,
+      parts: c.parts?.map((p) => ({ ...p, currency: undefined })) ?? c.parts,
+    }));
+    s.http.expectOne(`${PI_URL}/accounts/7/authority`).flush(ok(a));
+    s.http
+      .expectOne((r) => r.url.startsWith(`${PI_URL}/accounts/7/authority/evaluations`))
+      .flush(ok(paged([piAccountAuthorityEvaluation()])));
+    await s.render();
+    expect(s.q('pi-p3-bar-p3.beatsIncumbent-incrementalNet')!.textContent).toContain('140 > 0 EUR');
+    expect(s.el.textContent).toContain('read time');
   });
 });

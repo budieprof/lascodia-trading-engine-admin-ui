@@ -8,6 +8,7 @@
  * Nothing here invents a number: a missing balance stays missing (a gap in a series, never zero), and every period the
  * engine marked unavailable is shown as unavailable with its reason.
  */
+import { utcStamp } from '@shared/components/research-kit';
 import { typedMatches } from '@shared/components/typed-confirm/typed-matches';
 
 import type {
@@ -22,6 +23,7 @@ import type {
   PeriodAvailability,
   PortfolioActivityEvent,
   PortfolioDocumentSource,
+  PortfolioIntelligencePauseStatusDto,
   PortfolioIntelligenceStatusDto,
   PortfolioStatisticDto,
   StatisticClock,
@@ -143,6 +145,8 @@ export interface TimelinePoint {
   intended: number | null;
   permitted: number | null;
   realised: number | null;
+  /** Why the day has no allocation (`allocationGapText`), only when it has none. */
+  allocationGap?: string;
   /** Null when the day's opportunity stream is unknown (`FeedUnavailable` / `NotYetExisting`). */
   rejected: number | null;
   blocked: number | null;
@@ -183,6 +187,7 @@ export function timelinePoints(days: readonly TimelineDayView[]): TimelinePoint[
       costs: d.commission + d.swap,
       netResult: d.netResult,
       ...dayAllocation(d),
+      ...(allocationGapText(d) ? { allocationGap: allocationGapText(d)! } : {}),
       rejected: opportunitiesKnown(d) ? (d.opportunities?.rejected ?? null) : null,
       blocked: opportunitiesKnown(d) ? (d.opportunities?.blocked ?? null) : null,
       gaps,
@@ -200,9 +205,11 @@ export function opportunitiesKnown(d: TimelineDayView): boolean {
 }
 
 /**
- * The day's allocation lots, or nulls (a gap). The engine sums lots over the day's signal attempts and fills; a day whose
- * opportunities are unknown, or on which no signal reached the allocator and nothing filled, has NO allocation — that is
- * a gap, not "0 lots intended". (The DTO carries no attempt count of its own: engine gap `AllocationTotals`.)
+ * The day's allocation lots, or nulls (a gap). The engine's `allocation.state` decides (contract §14): `noAttempts`
+ * (nothing was offered) and `attemptsWithoutAllocation` (attempts carried no allocation decision) are a gap — no
+ * allocation recorded, never "0 lots" —, `allocated` gives the lots. `unknown` / absent (a day built before the counts
+ * existed, or an older engine) falls back to the derivation from the day's opportunities: unknown opportunities, or no
+ * signal that reached the allocator and nothing filled, is a gap.
  */
 export function dayAllocation(d: TimelineDayView): {
   intended: number | null;
@@ -212,7 +219,15 @@ export function dayAllocation(d: TimelineDayView): {
   const a = d.allocation;
   const o = d.opportunities;
   const none = { intended: null, permitted: null, realised: null };
-  if (!a || !opportunitiesKnown(d)) return none;
+  if (!a) return none;
+  switch (a.state) {
+    case 'noAttempts':
+    case 'attemptsWithoutAllocation':
+      return none;
+    case 'allocated':
+      return { intended: a.intendedLots, permitted: a.permittedLots, realised: a.realisedLots };
+  }
+  if (!opportunitiesKnown(d)) return none;
   const signals = (o?.submitted ?? 0) + (o?.rejected ?? 0) + (o?.blocked ?? 0) + (o?.filled ?? 0);
   if (signals === 0 && !a.intendedLots && !a.permittedLots && !a.realisedLots) return none;
   return { intended: a.intendedLots, permitted: a.permittedLots, realised: a.realisedLots };
@@ -252,6 +267,16 @@ export function exposureSeries(
   currency: string,
 ): (number | null)[] {
   return days.map((d) => d.exposure?.find((e) => e.currency === currency)?.net ?? null);
+}
+
+/** Why a day has no allocation, in words (for the timeline table / tooltip); null when the lots are the record. */
+export function allocationGapText(d: TimelineDayView): string | null {
+  const st = d.allocation?.state;
+  if (st === 'noAttempts') return 'no allocation recorded — nothing was offered that day';
+  if (st === 'attemptsWithoutAllocation')
+    return `no allocation recorded — ${d.allocation?.attempts ?? 'the'} attempt(s) carried no allocation decision`;
+  if (st === 'allocated') return null;
+  return dayAllocation(d).intended === null ? 'no allocation recorded' : null;
 }
 
 /** Window totals for the headline tiles. */
@@ -824,6 +849,49 @@ export function pauseSwitch(s: PortfolioIntelligenceStatusDto | null | undefined
     scope: p?.scope ?? scope,
     tenantPaused,
     globalPaused,
+  };
+}
+
+/** The PI shell's run-state row (`GET pause-status`, contract §1); null = nothing to show (running, or not served). */
+export interface PauseBannerView {
+  scope: 'tenant' | 'global';
+  /** "Paused platform-wide since 22 Dec 2026, 14:05 UTC" / "Paused for this organisation since …". */
+  headline: string;
+  /** A second line when the organisation's own switch is on beneath a platform-wide pause. */
+  alsoTenant: string | null;
+  /** The engine's sentence (capture keeps running, queued work waits). */
+  note: string;
+  /** The engine clock at the read. */
+  readAtUtc: string | null;
+}
+
+export const PAUSE_NOTE_FALLBACK = 'Capture keeps running while paused; queued work waits.';
+
+/**
+ * The banner from the engine's pause status: global wins (it stops every organisation); the time is the engine's
+ * (`globalPausedAtUtc` / `tenantPausedAtUtc`, UTC) — a missing one reads "since: not recorded", never the console clock.
+ */
+export function pauseBanner(
+  s: PortfolioIntelligencePauseStatusDto | null | undefined,
+): PauseBannerView | null {
+  if (!s || s.paused !== true) return null;
+  const global = s.scope === 'global' || (s.scope == null && s.globalPaused === true);
+  const scope: 'tenant' | 'global' = global ? 'global' : 'tenant';
+  const at = global ? s.globalPausedAtUtc : s.tenantPausedAtUtc;
+  const since = at ? `since ${utcStamp(at)}` : '(since: not recorded)';
+  return {
+    scope,
+    headline: global
+      ? `Paused platform-wide ${since}`
+      : `Paused for this organisation ${since}`,
+    alsoTenant:
+      global && s.tenantPaused
+        ? `This organisation's own pause is on too${
+            s.tenantPausedAtUtc ? ` (since ${utcStamp(s.tenantPausedAtUtc)})` : ''
+          }.`
+        : null,
+    note: s.note?.trim() ? s.note.trim() : PAUSE_NOTE_FALLBACK,
+    readAtUtc: s.readAtUtc ?? null,
   };
 }
 

@@ -53,8 +53,16 @@ describe('PiBenchmarkPageComponent', () => {
     const post = t.http.expectOne(
       (r) => r.method === 'POST' && r.url === `${PI_URL}/benchmark/runs`,
     );
-    expect(post.request.body).toEqual({ mode: 'realModel', mandateId: 44, label: null });
-    post.flush(ok(32, 'Benchmark run queued.'));
+    expect(post.request.body).toMatchObject({ mode: 'realModel', mandateId: 44, label: null });
+    // Contract §13: one key per opening of the confirmation — a retry (a lost answer) reuses it, a new opening does not.
+    const key = post.request.body.idempotencyKey;
+    expect(key).toMatch(/^console:pi:benchmark-run:/);
+    post.flush({ data: null, status: false, message: 'in progress', responseCode: '-409' });
+    expect(c.dialogError()).toBe('Changed since you read it — reload. (in progress)');
+    c.start();
+    const again = t.http.expectOne((r) => r.method === 'POST' && r.url === `${PI_URL}/benchmark/runs`);
+    expect(again.request.body.idempotencyKey).toBe(key);
+    again.flush(ok(32, 'Benchmark run queued.'));
     t.http.expectOne((r) => r.url.startsWith(`${PI_URL}/benchmark/runs?`)).flush(ok(paged([])));
     await t.render();
     expect(t.q('pi-bm-notice')!.textContent).toContain('Benchmark run queued.');

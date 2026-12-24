@@ -1,7 +1,9 @@
 import { type Page, type Route } from '@playwright/test';
 import {
+  listPage,
   ok,
   paged,
+  piAccountSummary,
   piAttribution,
   piComparison,
   piCostModel,
@@ -11,6 +13,7 @@ import {
   piOpportunity,
   piReconciliation,
   piRules,
+  piPauseStatus,
   piStatistic,
   piStatus,
   piTimeline,
@@ -47,6 +50,11 @@ export interface Engine {
   calls: Call[];
   /** PI-2 comparison routes served? (false = plain 404, the engine has no PI-2 yet). */
   compareServed: boolean;
+  /**
+   * `GET pause-status` (contract §1): undefined = running; an object = that state (e.g. a tenant pause); `'notServed'`
+   * = an older engine without the route (plain 404 — the shell shows no banner).
+   */
+  pause?: Partial<import('../../src/app/features/portfolio-intelligence/types/pi.types').PortfolioIntelligencePauseStatusDto> | 'notServed';
   extra?: (c: Call) => Reply | undefined;
 }
 
@@ -118,8 +126,36 @@ export function defaults(c: Call, e: Engine): Reply | undefined {
       }),
     };
   }
+  if (method === 'GET' && path === '/pause-status')
+    return e.pause === 'notServed' ? { notServed: true } : { json: ok(piPauseStatus(e.pause ?? {})) };
   if (method === 'GET') {
     switch (path) {
+      // Contract §2: the accounts as PI knows them (portfolio.read), with the engine's totals.
+      case '/accounts/summary':
+        return {
+          json: ok(
+            listPage([piAccountSummary()], {
+              byKind: { broker: 1, paper: 0 },
+              byCurrency: { USD: 1 },
+              flags: { inactive: 0 },
+            }),
+          ),
+        };
+      // Contract §3: statistics of an account / a comparison / the organisation, newest first.
+      case '/statistics/list': {
+        const all = [
+          piStatistic(),
+          piStatistic({ id: 302, name: 'optimizer daily R', clock: 'UtcDay', units: 'R', currency: null }),
+          piStatistic({ id: 305, comparisonId: 91, name: 'alternative net result' }),
+        ];
+        const acc = c.query.get('accountId');
+        const cmp = c.query.get('comparisonId');
+        const rows = all.filter(
+          (r) =>
+            (!acc || String(r.tradingAccountId) === acc) && (!cmp || String(r.comparisonId) === cmp),
+        );
+        return { json: ok(listPage(rows, { byKind: {} })) };
+      }
       case '/accounts/7/objective':
         return { json: ok(piObjective()) };
       case '/accounts/7/objective/history':
@@ -166,7 +202,15 @@ export function defaults(c: Call, e: Engine): Reply | undefined {
       case '/admin/status':
         return { json: ok(piStatus()) };
       case '/comparisons/list':
-        return { json: ok(paged([piComparison()])) };
+        // Contract §10/§15: the engine's totals over the whole filtered list.
+        return {
+          json: ok(
+            listPage([piComparison()], {
+              byStatus: { Queued: 0, Running: 0, Completed: 1, Failed: 0, Deferred: 0, Refused: 0, Stale: 0 },
+              flags: { stale: 0 },
+            }),
+          ),
+        };
       case '/comparisons/91':
         return { json: ok(piComparison()) };
       case '/comparisons/91/divergences':

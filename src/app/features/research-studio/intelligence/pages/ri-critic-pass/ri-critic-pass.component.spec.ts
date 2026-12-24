@@ -100,6 +100,21 @@ describe('RiCriticPassPageComponent (blind reconstruction before the challenge)'
     expect(q('ri-cp-no-blind')).not.toBeNull();
   });
 
+  it('links the resolution that used the pass; none says no resolution has used it yet', async () => {
+    setup('51');
+    http.expectOne(`${RI_URL}/critic-passes/51`).flush(ok(riBlindPass({ resolutionId: 61, resolutionLink: 'linked' })));
+    await render();
+    expect(q('ri-cp-resolution')!.querySelector('a')!.getAttribute('href')).toBe(
+      '/research-studio/intelligence/critic-resolutions/61',
+    );
+    fixture.destroy();
+    TestBed.resetTestingModule();
+    setup('51');
+    http.expectOne(`${RI_URL}/critic-passes/51`).flush(ok(riBlindPass({ resolutionId: null, resolutionLink: 'none' })));
+    await render();
+    expect(q('ri-cp-resolution')!.textContent).toContain('no resolution has used this pass yet');
+  });
+
   it('a blind pass needs no second read; hidden (sealed / private) is not found like a missing id', async () => {
     setup('51');
     http.expectOne(`${RI_URL}/critic-passes/51`).flush(ok(riBlindPass()));

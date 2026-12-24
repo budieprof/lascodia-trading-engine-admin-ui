@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { RkChipComponent } from './rk-chip.component';
@@ -24,7 +24,25 @@ export interface RkTimelineItem {
   readonly details?: readonly string[];
   /** Kit v3: more links (each a record the entry names). */
   readonly links?: readonly RkTimelineLink[];
+  /** Kit v4: buttons on the entry (inspect, compare, open in the drawer); `(action)` reports which. */
+  readonly actions?: readonly RkTimelineAction[];
+  /** Kit v4: the entry shown in a detail pane / drawer beside the timeline (`aria-current="true"`, accent rule). */
+  readonly selected?: boolean;
   readonly testId?: string;
+}
+
+/** Kit v4: a button on a timeline entry. Never a write on one click — a consequential one opens a confirmation. */
+export interface RkTimelineAction {
+  readonly id: string;
+  readonly label: string;
+  readonly testId?: string;
+  readonly disabled?: boolean;
+}
+
+/** What `(action)` carries: the entry and the action pressed. */
+export interface RkTimelineActionEvent {
+  readonly item: RkTimelineItem;
+  readonly action: RkTimelineAction;
 }
 
 /** A link on a timeline entry. */
@@ -50,7 +68,10 @@ export interface RkTimelineLink {
         @for (it of items(); track it.id) {
           <li
             class="it"
-            [class]="'it t-' + (it.tone ?? it.state?.tone ?? 'neutral')"
+            [class]="
+              'it t-' + (it.tone ?? it.state?.tone ?? 'neutral') + (it.selected ? ' sel' : '')
+            "
+            [attr.aria-current]="it.selected ? 'true' : null"
             [attr.data-testid]="it.testId ?? null"
           >
             <span class="dot" aria-hidden="true"></span>
@@ -76,9 +97,12 @@ export interface RkTimelineLink {
               @if (it.route || it.links?.length) {
                 <div class="links">
                   @if (it.route) {
-                    <a class="link" [routerLink]="it.route" [queryParams]="it.queryParams ?? null">{{
-                      it.routeText ?? 'Open'
-                    }}</a>
+                    <a
+                      class="link"
+                      [routerLink]="it.route"
+                      [queryParams]="it.queryParams ?? null"
+                      >{{ it.routeText ?? 'Open' }}</a
+                    >
                   }
                   @for (l of it.links ?? []; track $index) {
                     <a
@@ -88,6 +112,21 @@ export interface RkTimelineLink {
                       [attr.data-testid]="l.testId ?? null"
                       >{{ l.text }}</a
                     >
+                  }
+                </div>
+              }
+              @if (it.actions?.length) {
+                <div class="acts">
+                  @for (a of it.actions!; track a.id) {
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      [disabled]="!!a.disabled"
+                      [attr.data-testid]="a.testId ?? null"
+                      (click)="action.emit({ item: it, action: a })"
+                    >
+                      {{ a.label }}<span class="sr-only"> — {{ it.title }}</span>
+                    </button>
                   }
                 </div>
               }
@@ -201,13 +240,35 @@ export interface RkTimelineLink {
         flex-wrap: wrap;
         gap: 2px 12px;
       }
+      /* Kit policy (v4): a link in running text is underlined — quiet, firmer on hover (WCAG 1.4.1). */
       .link {
         font-size: 12px;
         color: var(--accent);
-        text-decoration: none;
+        text-decoration: underline;
+        text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+        text-underline-offset: 2px;
       }
       .link:hover {
-        text-decoration: underline;
+        text-decoration-color: currentColor;
+      }
+      .acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 4px;
+      }
+      .it.sel {
+        background: color-mix(in srgb, var(--accent) 7%, transparent);
+        border-radius: 6px;
+        box-shadow: inset 3px 0 0 var(--accent);
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
       }
       .link:focus-visible {
         outline: 2px solid var(--rk-focus, var(--accent));
@@ -229,6 +290,8 @@ export interface RkTimelineLink {
 })
 export class RkTimelineComponent {
   readonly items = input.required<readonly RkTimelineItem[]>();
+  /** Kit v4: an entry's action button was pressed. */
+  readonly action = output<RkTimelineActionEvent>();
   readonly emptyText = input('Nothing recorded yet.');
   stamp(iso: string): string {
     return utcStamp(iso);

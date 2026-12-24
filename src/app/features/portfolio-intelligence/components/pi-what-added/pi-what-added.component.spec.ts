@@ -5,6 +5,7 @@ import { resolveJitResources } from '@shared/testing/jit-resources';
 import { PiWhatAddedComponent } from './pi-what-added.component';
 import {
   PI_URL,
+  listPage,
   ok,
   paged,
   piComparison,
@@ -51,6 +52,28 @@ describe('PiWhatAddedComponent ("What did this strategy add?" entry point, FR-P0
     expect(s.q('pi-what-added-unavailable')).toBeNull();
     expect(s.q('pi-what-added-list')!.textContent).toContain('#91');
     expect(s.q('pi-what-added-list')!.textContent).toContain('Keep the incumbent');
+  });
+
+  it("the engine's totals over the filtered list, and a multi-status filter (In progress = Queued,Running)", async () => {
+    s = setupPi(PiWhatAddedComponent, { inputs: { ctx: { kind: 'account', accountId: 7 } } });
+    s.http.expectOne(isList).flush(
+      ok(
+        listPage([piComparison()], { byStatus: { Queued: 1, Running: 2, Completed: 9 }, flags: { stale: 1 } }, 12),
+      ),
+    );
+    await s.render();
+    expect(s.q('pi-what-added-totals')!.textContent).toContain('3 in progress · 1 stale of 12 in the filtered list');
+    expect(s.q('pi-what-added-count')!.textContent).toContain('of 12 comparisons');
+    s.fixture.componentInstance.setStatus('Queued,Running');
+    const req = s.http.expectOne(isList);
+    expect(req.request.urlWithParams).toContain('accountId=7');
+    expect(req.request.urlWithParams).toContain('status=Queued%2CRunning');
+    expect(req.request.urlWithParams).toContain('currentPage=1');
+    req.flush(ok(listPage([], { byStatus: { Queued: 0, Running: 0 }, flags: { stale: 0 } }, 0)));
+    await s.render();
+    expect(s.q('rs-panel-empty')!.textContent).toContain('with that status');
+    // The filter stays reachable while the filtered list is empty.
+    expect(s.q('pi-what-added-status')).not.toBeNull();
   });
 
   it('a served route answering -14 is not-found, not unavailable; empty is empty', async () => {

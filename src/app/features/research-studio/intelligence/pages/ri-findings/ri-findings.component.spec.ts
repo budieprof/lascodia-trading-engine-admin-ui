@@ -69,6 +69,52 @@ describe('RiFindingsPageComponent (research memory)', () => {
       .flush(ok(paged([riFindingSummary({ id: 102 })], 41, 2)));
   });
 
+  it('engine gaps/ri: a flagged row says why; KPIs are the engine totals over every match', async () => {
+    await open();
+    p.http.expectOne(FINDINGS).flush(
+      ok({
+        ...paged(
+          [
+            {
+              ...riFindingSummary(),
+              dependencyStatus: 'Flagged',
+              flagReason: 'the EURUSD feed was corrected',
+              flagSourceKey: 'feed:eurusd',
+              openFlags: 2,
+            },
+          ],
+          41,
+        ),
+        totals: {
+          total: 41,
+          byEvidenceState: {
+            SupportedInScope: 10,
+            RejectedInScope: 20,
+            Inconclusive: 11,
+            Exploratory: 0,
+          },
+          flagged: 6,
+          verifiedNumbers: 90,
+          suppressedNumbers: 9,
+          computedAtUtc: '2026-12-23T10:00:00Z',
+        },
+      }),
+    );
+    p.http.expectOne(QUESTIONS).flush(
+      ok({
+        ...paged([riQuestionSummary()]),
+        totals: { total: 1, byStatus: { Open: 5 }, computedAtUtc: '2026-12-23T10:00:00Z' },
+      }),
+    );
+    await p.render();
+    const flag = p.q('ri-findings-flag-101')!;
+    expect(flag.textContent).toContain('the EURUSD feed was corrected');
+    expect(flag.textContent).toContain('feed:eurusd');
+    expect(flag.textContent).toContain('2 open flags');
+    expect(p.el().textContent).toContain('of 99 matching the filters');
+    expect(p.el().textContent).not.toContain('on this page');
+  });
+
   it('filters by evidence state and flags; failures and empties are distinct', async () => {
     await open();
     p.http.expectOne(FINDINGS).flush(refused('boom', '-500'));
@@ -208,10 +254,34 @@ describe('RiFindingsPageComponent (research memory)', () => {
     p.http
       .expectOne((r) => r.url.includes('/findings/list'))
       .flush(refused('Engine busy.', '-500'), { status: 500, statusText: 'Error' });
-    p.http.expectOne((r) => r.url.includes('/questions/list')).flush(ok(paged([riQuestionSummary()])));
+    p.http
+      .expectOne((r) => r.url.includes('/questions/list'))
+      .flush(ok(paged([riQuestionSummary()])));
     await p.render();
     expect(p.q('ri-findings-row-101')).not.toBeNull();
     expect(p.q('ri-stale')!.textContent).toContain('Could not refresh');
+  });
+
+  it('questions filter by programme on the server (?qprogramme=) and name their programme', async () => {
+    await open('/ri/findings?qprogramme=3');
+    p.http.expectOne(FINDINGS).flush(ok(paged([])));
+    p.http
+      .expectOne(`${RI_URL}/questions/list?programmeId=3&currentPage=1&itemCountPerPage=20`)
+      .flush(ok(paged([riQuestionSummary(), riQuestionSummary({ id: 42, programmeId: null })])));
+    await p.render();
+    expect((p.q('ri-findings-qprogramme') as HTMLInputElement).value).toBe('3');
+    expect(
+      p
+        .q('ri-findings-qrow-41')!
+        .querySelector('a[href="/research-studio/intelligence/programmes/3"]'),
+    ).not.toBeNull();
+    expect(p.q('ri-findings-qrow-42')!.textContent).toContain('none');
+    // A typed id that is not one is said, and the list is read unfiltered rather than guessed.
+    typeInto(p.q('ri-findings-qprogramme'), 'abc');
+    await new Promise((r) => setTimeout(r, 350));
+    p.http.expectOne(QUESTIONS).flush(ok(paged([riQuestionSummary()])));
+    await p.render();
+    expect(p.q('ri-findings-qprogramme-problem')!.textContent).toContain('positive whole number');
   });
 
   it('LEAK CHECK: sealed findings, questions and search hits are marked for intel.admin and never rendered otherwise', async () => {

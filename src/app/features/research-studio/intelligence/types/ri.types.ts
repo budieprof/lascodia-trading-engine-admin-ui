@@ -17,6 +17,7 @@
  */
 
 import type { PagedData } from '@core/api/api.types';
+import type { DependentsTotals } from './ri-totals.types';
 
 /** ISO-8601 UTC timestamp as the engine writes it. */
 export type UtcString = string;
@@ -858,6 +859,8 @@ export interface ResearchQuestionSummary {
   identityKeys: string;
   /** RI-8: sealed for evaluation — sent only to a person holding intel.admin (marked), absent/false otherwise. */
   sealedForEvaluation?: boolean;
+  /** Gaps round 2: the programme the question belongs to (null = none; absent from an older engine). */
+  programmeId?: number | null;
 }
 
 /** `ResearchFindingNumberDto` (record): a number and where it is read from. Suppressed = unverified, never evidence. */
@@ -929,6 +932,12 @@ export interface ResearchFinding {
 
 /** `ResearchFindingSummaryDto` (record). */
 export interface ResearchFindingSummary {
+  /** Engine gaps/ri: the newest uncleared dependency flag (why the finding is flagged) and how many are open. */
+  flagReason?: string | null;
+  flagSourceKind?: string | null;
+  flagSourceKey?: string | null;
+  flagRaisedAtUtc?: string | null;
+  openFlags?: number;
   id: number;
   questionId: number;
   version: number;
@@ -953,10 +962,28 @@ export interface FindingsQuery {
   itemCountPerPage?: number;
 }
 
-/** `GET questions/list` (`[FromQuery] GetResearchQuestionsQuery`). */
+/** The page-size cap of the RI lists that page (engine `RiApi.MaxPageSize`, gaps round 2): `programmes/list`, `questions/list`. */
+export const RI_MAX_PAGE_SIZE = 200;
+
+/**
+ * `GET programmes/list` (`[FromQuery]` status, search, paging). `search` = case-insensitive name or question text, or `#id` / a bare id
+ * (gaps round 2). Pages up to {@link RI_MAX_PAGE_SIZE}.
+ */
+export interface ProgrammesQuery {
+  status?: string | null;
+  search?: string | null;
+  currentPage?: number;
+  itemCountPerPage?: number;
+}
+
+/**
+ * `GET questions/list` (`[FromQuery] GetResearchQuestionsQuery`). `search` = case-insensitive title text or `#id` / a bare id;
+ * `programmeId` = only that programme's questions (gaps round 2). Pages up to {@link RI_MAX_PAGE_SIZE}.
+ */
 export interface QuestionsQuery {
   status?: string | null;
   search?: string | null;
+  programmeId?: number | null;
   currentPage?: number;
   itemCountPerPage?: number;
 }
@@ -1240,6 +1267,9 @@ export interface ResearchDeliverable {
 
 /** `ResearchCritiqueDto` (record): Technical / Statistical / Execution / Portfolio objections, kept with disagreements. */
 export interface ResearchCritique {
+  /** Engine gaps/ri: Minor | Material | Decisive | "Outside the scale" (`ri-objection-severity/1`). */
+  severityLabel?: string | null;
+  severityKey?: string | null;
   id: number;
   investigationId: number;
   findingId: number | null;
@@ -1487,6 +1517,8 @@ export interface ResearchDependent {
 
 /** `ResearchDependentsDto` (record) — `GET dependents?kind&id&maxDepth&currentPage&itemCountPerPage`. */
 export interface ResearchDependents {
+  /** Engine gaps/ri: totals over every dependent found (not the page). */
+  totals?: DependentsTotals | null;
   kind: string;
   id: number;
   maxDepth: number;

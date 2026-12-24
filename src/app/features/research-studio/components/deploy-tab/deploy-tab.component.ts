@@ -14,6 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { AuthService } from '@core/auth/auth.service';
+import { utcStamp } from '@shared/components/research-kit';
 import { ConfirmDialogComponent } from '@shared/components/confirm-dialog/confirm-dialog.component';
 
 import { isReleasableTrial } from '../../research-studio.logic';
@@ -27,6 +28,7 @@ import {
 } from '../../model/panel-state';
 import { StudioDeployApiService } from '../../services/studio-deploy-api.service';
 import type {
+  ResearchRelease,
   ResearchStudyDetail,
   ResearchStudyRun,
   ResearchStudyTrial,
@@ -63,6 +65,9 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
       .num {
         text-align: right;
         font-variant-numeric: tabular-nums;
+      }
+      .nowrap {
+        white-space: nowrap;
       }
     `,
   ],
@@ -111,9 +116,7 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
       }
       <p class="muted small" data-testid="rs-deploy-xref">
         A trial can also be released from
-        <a
-          [routerLink]="['/research-studio', studyId()]"
-          [queryParams]="{ tab: 'results' }"
+        <a [routerLink]="['/research-studio', studyId()]" [queryParams]="{ tab: 'results' }"
           >Runs &amp; results</a
         >
         (“Release this trial…”); its releases are listed under
@@ -197,6 +200,105 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
       }
     </section>
 
+    <!-- Follow-up (2026-12-23): every candidate of this study (one per release), its digests and observed bounds on demand
+         (GET candidates/{releaseId}, the same read as "Re-read the record"). The record no longer lives only in the
+         answer to a freeze. -->
+    <section class="panel" aria-labelledby="rs-dt-candidates" data-testid="rs-deploy-candidates">
+      <div class="panel__head">
+        <h3 id="rs-dt-candidates">
+          Candidates of this study
+          @if (releasesRead()) {
+            <span class="muted small">· {{ releases().length }} release(s)</span>
+          }
+        </h3>
+      </div>
+      @if (releasesState(); as rs) {
+        @if (rs.status !== 'ready' && rs.status !== 'idle' && !releases().length) {
+          <app-rs-panel-state
+            data-testid="rs-deploy-candidates-state"
+            [state]="rs"
+            emptyText="No candidate yet: freeze a releasable trial above (or release one from Runs & results)."
+            loadingText="Reading this study's releases…"
+            (retry)="retryReleases.emit()"
+          />
+        }
+      }
+      @if (releases().length) {
+        <div class="scroll" tabindex="0" role="region" aria-label="Candidates table">
+          <table class="tbl" data-testid="rs-deploy-candidates-table">
+            <caption class="sr-only">
+              Candidates (releases) of this study; open one to read its digests and observed bounds
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Release</th>
+                <th scope="col">Candidate</th>
+                <th scope="col">Trial</th>
+                <th scope="col">Market</th>
+                <th scope="col">Status</th>
+                <th scope="col">Bundle hash</th>
+                <th scope="col">Created (UTC)</th>
+                <th scope="col"><span class="sr-only">Record</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of releases(); track r.id) {
+                <tr [class.sel]="candidate()?.releaseId === r.id">
+                  <th scope="row">
+                    <a
+                      [routerLink]="['/research-studio', studyId()]"
+                      [queryParams]="{ tab: 'releases', release: r.id }"
+                      >release #{{ r.id }}</a
+                    >
+                  </th>
+                  <td>
+                    <code>{{ r.candidateKey }}</code>
+                    <span class="muted small">R{{ r.revisionNumber }}</span>
+                  </td>
+                  <td>
+                    @if (runOfTrial(r.trialId); as runId) {
+                      <a
+                        [routerLink]="['/research-studio', studyId()]"
+                        [queryParams]="{ tab: 'results', run: runId, trial: r.trialId }"
+                        >trial #{{ r.trialId }}</a
+                      >
+                    } @else {
+                      trial #{{ r.trialId }}
+                    }
+                  </td>
+                  <td>{{ r.symbol }} {{ r.timeframe }}</td>
+                  <td>{{ r.status }}</td>
+                  <td class="mono" [title]="r.bundleHash ?? 'not built yet'">
+                    {{ r.bundleHash ? short(r.bundleHash) : 'not built yet' }}
+                  </td>
+                  <td class="nowrap">{{ stamp(r.createdAtUtc) }}</td>
+                  <td>
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      [attr.aria-pressed]="candidate()?.releaseId === r.id"
+                      [disabled]="openState().status === 'loading'"
+                      (click)="openCandidate(r.id)"
+                      [attr.data-testid]="'rs-deploy-open-candidate-' + r.id"
+                      [attr.aria-label]="'Digests and bounds of release #' + r.id"
+                    >
+                      Digests and bounds
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      <app-rs-panel-state
+        data-testid="rs-deploy-candidate-state"
+        [state]="openState()"
+        loadingText="Reading the candidate record…"
+        (retry)="retryOpen()"
+      />
+    </section>
+
     @if (freezeError()) {
       <p class="banner banner--error" role="alert" data-testid="rs-candidate-error">
         {{ freezeError() }}
@@ -265,38 +367,44 @@ import type { VisualEdit } from '../visual-editor/visual-editor.component';
       @if (bindingsState().status === 'ready') {
         @if (serving().length) {
           <div class="scroll" tabindex="0" role="region" aria-label="Bindings serving table">
-          <table class="tbl" data-testid="rs-deploy-serving">
-            <thead>
-              <tr>
-                <th scope="col">Binding</th>
-                <th scope="col">Paper</th>
-                <th scope="col">Live</th>
-                <th scope="col">Staged</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (b of serving(); track b.id) {
+            <table class="tbl" data-testid="rs-deploy-serving">
+              <thead>
                 <tr>
-                  <th scope="row">
-                    <a routerLink="/research-studio/bindings" [queryParams]="{ binding: b.id }"
-                      >binding:{{ b.alias }}</a
-                    >
-                  </th>
-                  <td>
-                    <ng-container
-                      *ngTemplateOutlet="revCell; context: { $implicit: b.activePaper, b: b, ph: 'paper' }"
-                    />
-                  </td>
-                  <td>
-                    <ng-container
-                      *ngTemplateOutlet="revCell; context: { $implicit: b.activeLive, b: b, ph: 'live' }"
-                    />
-                  </td>
-                  <td>{{ stagedText(b) }}</td>
+                  <th scope="col">Binding</th>
+                  <th scope="col">Paper</th>
+                  <th scope="col">Live</th>
+                  <th scope="col">Staged</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                @for (b of serving(); track b.id) {
+                  <tr>
+                    <th scope="row">
+                      <a routerLink="/research-studio/bindings" [queryParams]="{ binding: b.id }"
+                        >binding:{{ b.alias }}</a
+                      >
+                    </th>
+                    <td>
+                      <ng-container
+                        *ngTemplateOutlet="
+                          revCell;
+                          context: { $implicit: b.activePaper, b: b, ph: 'paper' }
+                        "
+                      />
+                    </td>
+                    <td>
+                      <ng-container
+                        *ngTemplateOutlet="
+                          revCell;
+                          context: { $implicit: b.activeLive, b: b, ph: 'live' }
+                        "
+                      />
+                    </td>
+                    <td>{{ stagedText(b) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
           </div>
         } @else {
           <p class="muted small" role="status">No binding has ever served a trial of this study.</p>
@@ -404,6 +512,19 @@ export class DeployTabComponent {
   readonly studyChanged = output<void>();
   /** Asks the page to read the trial ledger again (after a failed read). */
   readonly retryTrials = output<void>();
+  /** Follow-up (2026-12-23): this study's releases (each is a promotion candidate) and their read state, from the page. */
+  readonly releases = input<readonly ResearchRelease[]>([]);
+  readonly releasesState = input<PanelState<unknown> | null>(null);
+  readonly releasesRead = computed(() => {
+    const st = this.releasesState()?.status;
+    return st === 'ready' || st === 'empty' || (st == null && this.releases().length > 0);
+  });
+  /** Asks the page to read the releases again. */
+  readonly retryReleases = output<void>();
+  readonly openState = signal<PanelState<ResearchCandidate>>(IDLE);
+  private openReleaseId: number | null = null;
+  readonly short = (h: string) => (h.length > 16 ? `${h.slice(0, 12)}…${h.slice(-4)}` : h);
+  readonly stamp = (iso: string | null | undefined) => utcStamp(iso);
 
   readonly canRelease = computed(() => this.auth.hasPermission('studio.release'));
   readonly canBind = computed(() => this.auth.hasPermission('studio.bind'));
@@ -507,6 +628,35 @@ export class DeployTabComponent {
           this.freezeError.set(writeErrorResult(e, 'The candidate was not frozen.').message);
         },
       });
+  }
+
+  /** Reads a candidate's record (digests, contract, observed bounds, unmet requirements) and shows it below. */
+  openCandidate(releaseId: number): void {
+    this.openReleaseId = releaseId;
+    this.openState.set(LOADING);
+    this.api.candidate(releaseId).subscribe({
+      next: (r) => {
+        const st = envelopeState(
+          r,
+          `The record of release #${releaseId} could not be read.`,
+          () => false,
+        );
+        if (st.data) {
+          this.candidate.set(st.data);
+          this.qualifyBindingId.set(null);
+          this.recheckState.set(IDLE);
+          this.openState.set(IDLE);
+        } else this.openState.set(st);
+      },
+      error: (e: unknown) =>
+        this.openState.set(
+          failureState(e, `The record of release #${releaseId} could not be read.`),
+        ),
+    });
+  }
+
+  retryOpen(): void {
+    if (this.openReleaseId) this.openCandidate(this.openReleaseId);
   }
 
   recheck(): void {

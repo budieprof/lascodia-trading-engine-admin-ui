@@ -52,6 +52,38 @@ import { RiActivityService } from '../../services/ri-activity.service';
 import { RiMethodApiService } from '../../services/ri-method-api.service';
 import type { BoundaryCheck } from '../../types/ri-method.types';
 
+/** The engine's link state (gaps/ri) for one of the check's links: `withheld` reads "hidden from you", never a missing row. */
+function linkedOrWithheld(kind: string, id: number | null, state: string | undefined): RiRelated | null {
+  if (state === 'withheld') return { kind: kindLabel(kind), label: 'hidden from you', withheld: true };
+  return related(kind, id);
+}
+
+function kindLabel(kind: string): string {
+  return kind.charAt(0).toUpperCase() + kind.slice(1);
+}
+
+/**
+ * One fact per research link the check names, worded from the engine's link state: linked = the record, `withheld` = "hidden
+ * from you", `none` = "none". An older engine without the fields sends nothing here (the rail keeps its wording).
+ */
+export function boundaryLinkFacts(
+  b: Pick<BoundaryCheck, 'questionId' | 'confirmationId' | 'handoffId' | 'strategyId' | 'questionLink' | 'confirmationLink' | 'handoffLink' | 'strategyLink'>,
+): RkFact[] {
+  const out: RkFact[] = [];
+  const add = (label: string, kind: string, id: number | null, state: string | undefined) => {
+    if (state === undefined) return;
+    const testId = `ri-bcd-link-${kind}`;
+    if (state === 'withheld') out.push({ label, value: 'hidden from you', testId });
+    else if (state === 'none' || id === null) out.push({ label, value: 'none', testId });
+    else out.push({ label, value: `#${id}`, route: related(kind, id)?.route ?? undefined, testId });
+  };
+  add('Question', 'question', b.questionId, b.questionLink);
+  add('Confirmation', 'confirmation', b.confirmationId, b.confirmationLink);
+  add('Handoff', 'handoff', b.handoffId, b.handoffLink);
+  add('Strategy', 'strategy', b.strategyId, b.strategyLink);
+  return out;
+}
+
 /**
  * One boundary check (`GET boundary-checks/{id}`, intel.read; `-14` = hidden from the viewer or missing, feat/ri 16180fd31 —
  * "hidden from you or does not exist"): title = the verdict; the six rechecks as a stepper in the engine's order — the
@@ -364,6 +396,7 @@ export class RiBoundaryCheckPageComponent implements OnInit {
         aside: b.reason ?? undefined,
         empty: 'not stopped',
       },
+      ...boundaryLinkFacts(b),
     ];
   });
 
@@ -371,12 +404,12 @@ export class RiBoundaryCheckPageComponent implements OnInit {
     const b = this.state().data;
     if (!b) return [];
     const rows: (RiRelated | null)[] = [
-      related('question', b.questionId),
+      linkedOrWithheld('question', b.questionId, b.questionLink),
       related('run', b.agentRunId, b.agentRole),
       related('mandate', b.mandateId, `v${b.mandateVersion}`),
       related('registration', b.registrationId),
-      related('confirmation', b.confirmationId),
-      related('handoff', b.handoffId),
+      linkedOrWithheld('confirmation', b.confirmationId, b.confirmationLink),
+      linkedOrWithheld('handoff', b.handoffId, b.handoffLink),
     ];
     if (b.confirmationId)
       rows.push({
@@ -385,7 +418,7 @@ export class RiBoundaryCheckPageComponent implements OnInit {
         route: [INTEL, 'boundary-checks'],
         query: { confirmationId: b.confirmationId },
       });
-    if (b.strategyId) rows.push(related('strategy', b.strategyId));
+    if (b.strategyId || b.strategyLink === 'withheld') rows.push(linkedOrWithheld('strategy', b.strategyId, b.strategyLink));
     return relatedRows(rows);
   });
 

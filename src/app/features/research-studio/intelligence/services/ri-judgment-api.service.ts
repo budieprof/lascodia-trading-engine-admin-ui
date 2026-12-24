@@ -72,10 +72,17 @@ export class RiJudgmentApiService {
   }
 
   benchmarkRuns(
-    q: { currentPage?: number; itemCountPerPage?: number } = {},
+    q: {
+      /** Engine gaps/ri: one suite's runs (`suiteKey`), optionally one version, optionally one status. */
+      suite?: string | null;
+      suiteVersion?: number | null;
+      status?: string | null;
+      currentPage?: number;
+      itemCountPerPage?: number;
+    } = {},
   ): Observable<ResponseData<PagedData<ResearchBenchmarkRun>>> {
     return this.api.get(
-      `${RI_BASE}/benchmark/runs/list${riQuery({ currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
+      `${RI_BASE}/benchmark/runs/list${riQuery({ suite: q.suite, suiteVersion: q.suiteVersion, status: q.status, currentPage: q.currentPage ?? 1, itemCountPerPage: q.itemCountPerPage ?? 20 })}`,
       { silent: true },
     );
   }

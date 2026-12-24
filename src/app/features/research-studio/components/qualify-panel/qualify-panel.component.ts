@@ -34,6 +34,7 @@ import {
 } from '../../model/binding-logic';
 import { StudioDeployApiService } from '../../services/studio-deploy-api.service';
 import type {
+  BindingCandidateRow,
   BindingEvidencePreview,
   BindingPhase,
   BindingQualification,
@@ -49,9 +50,12 @@ import { RkChipComponent, type RkState } from '@shared/components/research-kit';
  * How long after the release or phase last changed the evidence preview runs on its own (ms); null = never on its own
  * (the Preview button still reads it). A token so a host spec can drive the automatic read deterministically.
  */
-export const QUALIFY_AUTO_PREVIEW_MS = new InjectionToken<number | null>('QUALIFY_AUTO_PREVIEW_MS', {
-  factory: () => 500,
-});
+export const QUALIFY_AUTO_PREVIEW_MS = new InjectionToken<number | null>(
+  'QUALIFY_AUTO_PREVIEW_MS',
+  {
+    factory: () => 500,
+  },
+);
 
 /**
  * Qualify a release into a binding (`POST bindings/{id}/qualify`, `studio.release`): release, phase (Paper → shadow
@@ -163,7 +167,7 @@ export const QUALIFY_AUTO_PREVIEW_MS = new InjectionToken<number | null>('QUALIF
           />
         </label>
         <datalist id="rs-qualify-releases">
-          @for (r of knownReleases(); track r.releaseId) {
+          @for (r of offeredReleases(); track r.releaseId) {
             <option [value]="r.releaseId">{{ r.text }}</option>
           }
         </datalist>
@@ -195,8 +199,7 @@ export const QUALIFY_AUTO_PREVIEW_MS = new InjectionToken<number | null>('QUALIF
       @if (phase() === 'Live') {
         <!-- Live sessions read a Live revision: the typed word on top of the reason (kit §10, live-affecting). -->
         <p class="small" data-testid="rs-qualify-live-note">
-          Live qualification lets live trading sessions read this model once every replica loads
-          it.
+          Live qualification lets live trading sessions read this model once every replica loads it.
         </p>
         <app-typed-confirm word="LIVE" [(typed)]="liveTyped" data-testid="rs-qualify-live-word" />
       }
@@ -207,6 +210,48 @@ export const QUALIFY_AUTO_PREVIEW_MS = new InjectionToken<number | null>('QUALIF
           Releases this binding has served: {{ knownReleaseText() }}.
         }
       </p>
+      <!-- Engine GET bindings/{id}/candidates (2026-12-23): what may be qualified, by qualify's own rules. -->
+      <div class="small" data-testid="rs-qualify-candidates">
+        @switch (candidatesState()) {
+          @case ('loading') {
+            <span class="muted">Reading the releasable candidates…</span>
+          }
+          @case ('failed') {
+            <span class="muted"
+              >The releasable candidates could not be read{{
+                candidatesError() ? ': ' + candidatesError() : ''
+              }}. A release id can still be typed.</span
+            >
+          }
+          @case ('ready') {
+            @if (candidates().length) {
+              <span>Releasable now:</span>
+              <ul class="plain">
+                @for (c of candidates(); track c.releaseId) {
+                  <li [attr.data-testid]="'rs-qualify-candidate-' + c.releaseId">
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost"
+                      (click)="pickCandidate(c)"
+                      [attr.aria-label]="'Use release ' + c.releaseId"
+                    >
+                      #{{ c.releaseId }}
+                    </button>
+                    {{ candidateText(c) }}
+                  </li>
+                }
+              </ul>
+            } @else {
+              <span class="muted"
+                >No release can be qualified into this binding now ({{
+                  candidatesConsidered()
+                }}
+                considered on {{ binding()?.symbol }} {{ binding()?.timeframe }}).</span
+              >
+            }
+          }
+        }
+      </div>
       <button
         type="button"
         class="btn"
@@ -366,6 +411,21 @@ export class QualifyPanelComponent {
         );
     return [...seen].map(([releaseId, text]) => ({ releaseId, text }));
   });
+  /** Engine `GET bindings/{id}/candidates`, read when the dialog opens. */
+  readonly candidates = signal<BindingCandidateRow[]>([]);
+  readonly candidatesState = signal<'idle' | 'loading' | 'ready' | 'failed'>('idle');
+  readonly candidatesError = signal<string | null>(null);
+  readonly candidatesConsidered = signal(0);
+  /** The release field's suggestions: the engine's candidates first, then the releases the binding has served. */
+  readonly offeredReleases = computed(() => {
+    const out = this.candidates().map((c) => ({
+      releaseId: c.releaseId,
+      text: this.candidateText(c),
+    }));
+    for (const r of this.knownReleases())
+      if (!out.some((x) => x.releaseId === r.releaseId)) out.push(r);
+    return out;
+  });
   readonly knownReleaseText = computed(() =>
     this.knownReleases()
       .map((r) => `#${r.releaseId} (${r.text})`)
@@ -468,7 +528,48 @@ export class QualifyPanelComponent {
     if (!this.releaseText() && this.releaseId() != null)
       this.releaseText.set(String(this.releaseId()));
     this.open.set(true);
+    this.loadCandidates();
     if (this.releaseOk()) this.scheduleAutoPreview();
+  }
+
+  /** "Study Compression rev 3 · trial #501 · Paper release · Paper, Live" — one candidate as offered. */
+  candidateText(c: BindingCandidateRow): string {
+    const study = c.studyName
+      ? `${c.studyName} rev ${c.revisionNumber}`
+      : `study #${c.studyId} rev ${c.revisionNumber}`;
+    return `${study} · trial #${c.trialId} · ${c.status} release · for ${c.qualifiesFor.join(', ')}`;
+  }
+
+  pickCandidate(c: BindingCandidateRow): void {
+    this.releaseText.set(String(c.releaseId));
+    if (!c.qualifiesFor.includes(this.phase()) && c.qualifiesFor.length)
+      this.phase.set(c.qualifiesFor[0] as BindingPhase);
+    this.scheduleAutoPreview();
+  }
+
+  loadCandidates(): void {
+    const b = this.binding();
+    if (!b) return;
+    this.candidatesState.set('loading');
+    this.candidatesError.set(null);
+    this.api.bindingCandidates(b.id).subscribe({
+      next: (r) => {
+        if (r.status && r.data) {
+          this.candidates.set(r.data.candidates);
+          this.candidatesConsidered.set(r.data.considered);
+          this.candidatesState.set('ready');
+        } else {
+          this.candidates.set([]);
+          this.candidatesError.set(r.message ?? null);
+          this.candidatesState.set('failed');
+        }
+      },
+      error: (e: unknown) => {
+        this.candidates.set([]);
+        this.candidatesError.set(e instanceof Error ? e.message : null);
+        this.candidatesState.set('failed');
+      },
+    });
   }
 
   previewEvidence(): void {

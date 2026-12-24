@@ -16,6 +16,7 @@ import type {
   RegimeComparison,
   RegimeConsumer,
   RegimeDeclineFlag,
+  RegimeDeclineTotals,
   RegimeDetectorError,
   RegimeRecord,
   RegimeVersionSummary,
@@ -26,16 +27,16 @@ export const MARKET_BASE = '/market-intelligence';
 const SILENT = { silent: true } as const;
 
 /**
- * SMX SX-2 Market Intelligence (engine `MarketIntelligenceController`): 12 routes, one method each. Every read is
+ * SMX SX-2 Market Intelligence (engine `MarketIntelligenceController`): 13 routes, one method each. Every read is
  * `smx.read` in the caller's tenant scope (`-14` = missing, another organisation's, or recorded after `asOf`); the two
- * writes are `smx.manage` and take NO idempotency key (engine gap G4 — the pages disable confirm while in flight).
+ * writes are `smx.manage` and take an `idempotencyKey` (gap G4: the pages make one per dialog / form open, so a retry
+ * answers the first write).
  *
- * `asOf` is accepted ONLY by the records, the record, the detector errors and the classifier versions; the decline and
- * comparison routes ignore it (engine gap G2), so these methods do not take one. There is NO SX-2 realtime event (gap
- * G1): pages read on open and on Refresh; comparisons poll while Queued / Running (`market-poll.ts`).
+ * Every read takes `asOf` (gap G2 closed 2026-12-23: declines and comparisons too — a comparison not finished then reads
+ * Queued / Running). Realtime: `smxMarketActivity` (gap G1, `market-activity.service.ts`) tickles the open page.
  *
- * TRAP: `POST regime-comparisons` answers `-403` when the organisation's switch is off — that is "switched off", NOT a
- * missing permission (a missing `smx.manage` is HTTP 403). Use `queueFailure()` (model/market-logic.ts) for it.
+ * Switched off is HTTP 503 with `responseCode: "-503"` on `POST regime-comparisons` (gap G5; the Studio convention).
+ * `-403` / HTTP 403 is a refusal (missing `smx.manage`). Use `queueFailure()` (model/market-logic.ts) for both.
  */
 @Injectable({ providedIn: 'root' })
 export class MarketApiService {
@@ -62,6 +63,10 @@ export class MarketApiService {
           modelId: q.modelId,
           consumer: q.consumer,
           classifierVersion: q.classifierVersion,
+          classificationKey: q.classificationKey,
+          tradingAccountId: q.tradingAccountId,
+          tradeSignalId: q.tradeSignalId,
+          regime: q.regime,
           from: q.from,
           to: q.to,
           asOf: q.asOf,
@@ -95,6 +100,12 @@ export class MarketApiService {
           classifierVersion: q.classifierVersion,
           symbol: q.symbol,
           errorsOnly: q.errorsOnly ? true : null,
+          classificationKey: q.classificationKey,
+          regime: q.regime,
+          realised: q.realised,
+          tradingAccountId: q.tradingAccountId,
+          tradeSignalId: q.tradeSignalId,
+          strategyId: q.strategyId,
           from: q.from,
           to: q.to,
           asOf: q.asOf,
@@ -112,7 +123,7 @@ export class MarketApiService {
     return this.api.get(`${MARKET_BASE}/classifier-versions` + piQuery({ asOf }), SILENT);
   }
 
-  /** #8 `GET decline-flags/list` (engine default page size 20; NO as-of, NO date window). */
+  /** #8 `GET decline-flags/list?asOf` (engine default page size 20; no date window). */
   declines(q: DeclineQuery = {}): Observable<ResponseData<PagedData<RegimeDeclineFlag>>> {
     return this.api.get(
       `${MARKET_BASE}/decline-flags/list` +
@@ -120,6 +131,7 @@ export class MarketApiService {
           strategyId: q.strategyId,
           diagnosis: q.diagnosis,
           versionChangeOnly: q.versionChangeOnly ? true : null,
+          asOf: q.asOf,
           currentPage: q.currentPage,
           itemCountPerPage: q.itemCountPerPage,
         }),
@@ -127,24 +139,37 @@ export class MarketApiService {
     );
   }
 
-  /** #9 `GET decline-flags/{id}` (no as-of). */
-  decline(id: number): Observable<ResponseData<RegimeDeclineFlag>> {
-    return this.api.get(`${MARKET_BASE}/decline-flags/${id}`, SILENT);
+  /** #8b `GET decline-flags/totals?strategyId&versionChangeOnly&asOf` — per diagnosis, zeros kept (no page counting). */
+  declineTotals(
+    q: Pick<DeclineQuery, 'strategyId' | 'versionChangeOnly' | 'asOf'> = {},
+  ): Observable<ResponseData<RegimeDeclineTotals>> {
+    return this.api.get(
+      `${MARKET_BASE}/decline-flags/totals` +
+        piQuery({ strategyId: q.strategyId, versionChangeOnly: q.versionChangeOnly ? true : null, asOf: q.asOf }),
+      SILENT,
+    );
   }
 
-  /** #10 `POST regime-comparisons` (smx.manage) → the comparison id (Queued). `-403` = switched off (see above). */
+  /** #9 `GET decline-flags/{id}?asOf` (`-14` when written after `asOf`). */
+  decline(id: number, asOf: string | null = null): Observable<ResponseData<RegimeDeclineFlag>> {
+    return this.api.get(`${MARKET_BASE}/decline-flags/${id}` + piQuery({ asOf }), SILENT);
+  }
+
+  /** #10 `POST regime-comparisons` (smx.manage) → the comparison id (Queued). HTTP 503 / `-503` = switched off. */
   queueComparison(body: QueueRegimeComparisonRequest): Observable<ResponseData<number>> {
     return this.api.post(`${MARKET_BASE}/regime-comparisons`, body, SILENT);
   }
 
-  /** #11 `GET regime-comparisons/list` (engine default page size 20; no as-of; `result` is always null here). */
+  /** #11 `GET regime-comparisons/list?asOf` (engine default page size 20; `result` is always null here). */
   comparisons(q: ComparisonQuery = {}): Observable<ResponseData<PagedData<RegimeComparison>>> {
     return this.api.get(
       `${MARKET_BASE}/regime-comparisons/list` +
         piQuery({
           tradingAccountId: q.tradingAccountId,
           strategyId: q.strategyId,
+          portfolioBacktestRunId: q.portfolioBacktestRunId,
           status: q.status,
+          asOf: q.asOf,
           currentPage: q.currentPage,
           itemCountPerPage: q.itemCountPerPage,
         }),
@@ -152,8 +177,8 @@ export class MarketApiService {
     );
   }
 
-  /** #12 `GET regime-comparisons/{id}` (no as-of) with `result`. */
-  comparison(id: number): Observable<ResponseData<RegimeComparison>> {
-    return this.api.get(`${MARKET_BASE}/regime-comparisons/${id}`, SILENT);
+  /** #12 `GET regime-comparisons/{id}?asOf` with `result` and the named `members`. */
+  comparison(id: number, asOf: string | null = null): Observable<ResponseData<RegimeComparison>> {
+    return this.api.get(`${MARKET_BASE}/regime-comparisons/${id}` + piQuery({ asOf }), SILENT);
   }
 }

@@ -1,0 +1,328 @@
+// Strategy discovery area styles (research UI kit v2 language; no kit overrides, no ::ng-deep). Shared by the SD pages.
+:host {
+  display: block;
+  font-size: 13px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 8px;
+}
+
+.card {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rk-hairline);
+  border-radius: 8px;
+  background: var(--rk-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.card h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.card.sel {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+
+.lbl {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+.m0 {
+  margin: 0;
+}
+.lede {
+  margin: 4px 0 0;
+  max-width: 92ch;
+  color: var(--text-secondary);
+}
+.lede strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.side {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.toolbar > * {
+  min-width: 0;
+}
+.push {
+  margin-left: auto;
+}
+
+// Stage stepper (as the RI investigation pilot).
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rk-hairline);
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--rk-surface);
+}
+.step.done {
+  color: var(--text-primary);
+}
+.step.done::before {
+  content: '✓';
+  color: var(--rk-tone-ok);
+}
+.step.current {
+  color: var(--rk-tone-info);
+  font-weight: 650;
+  border-color: var(--rk-tone-info);
+  background: color-mix(in srgb, var(--rk-tone-info) var(--rk-tint), transparent);
+}
+
+// Plain lists with hairlines.
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.list > li {
+  padding: 6px 0;
+  border-top: 1px solid var(--rk-hairline);
+  overflow-wrap: anywhere;
+}
+.list > li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+// Hints rail.
+.hints {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+// Forms.
+.form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 8px 12px;
+}
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.form label.wide {
+  grid-column: 1 / -1;
+}
+textarea.input {
+  min-height: 120px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  resize: vertical;
+}
+.problems {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--rk-tone-warn);
+  font-size: 12.5px;
+}
+
+// Source view.
+.src {
+  margin: 0;
+  max-height: 560px;
+  overflow: auto;
+  border: 1px solid var(--rk-hairline);
+  border-radius: 8px;
+  background: var(--rk-surface-sunken);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  counter-reset: ln;
+}
+.src:focus-visible {
+  outline: 2px solid var(--rk-focus, var(--accent));
+  outline-offset: 2px;
+}
+.src code {
+  display: block;
+  padding: 0 10px 0 0;
+  white-space: pre;
+}
+.src .ln {
+  display: inline-block;
+  width: 3.5em;
+  padding-right: 8px;
+  text-align: right;
+  color: var(--text-tertiary);
+  user-select: none;
+}
+.src .hl {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+// Builder slots.
+.slots {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.slot {
+  border: 1px solid var(--rk-hairline);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--rk-surface);
+  min-width: 0;
+}
+.slot.active {
+  border-color: var(--accent);
+}
+.slot__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+}
+.slot__head h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+.slot__kind {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  min-width: 92px;
+}
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--rk-hairline-strong);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  padding: 3px 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.seg button + button {
+  border-left: 1px solid var(--rk-hairline-strong);
+}
+.seg button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.seg button:focus-visible {
+  outline: 2px solid var(--rk-focus, var(--accent));
+  outline-offset: -2px;
+}
+.alts {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.alts li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  font-size: 12.5px;
+}
+.alts .why {
+  color: var(--text-secondary);
+}
+
+.builder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+@media (min-width: 1200px) {
+  .builder {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.rk-table td:has(rk-chip) {
+  white-space: nowrap;
+}
+.rk-table td.wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 200px;
+}
+.cell-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.big {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.pager {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 12px;
+}

@@ -92,13 +92,55 @@ describe('PiApplicationPageComponent (PI-6 governed application)', () => {
     (s!.q('rs-reason-confirm') as HTMLButtonElement).click();
     await s!.render();
     const post = s!.http.expectOne((r) => r.method === 'POST' && r.url === `${A}/revoke`);
-    expect(post.request.body).toEqual({ reason: 'Objective changed; back out' });
+    // Contract §13: the dialog's key (once per opening) and the version the page read.
+    expect(post.request.body).toMatchObject({ reason: 'Objective changed; back out', expectedVersion: 2 });
+    expect(post.request.body.idempotencyKey).toMatch(/^console:pi:revoke:/);
     post.flush(ok(true, 'Already applied: its revert is queued (safe reversion).'));
     await s!.render();
     s!.http.expectOne(A).flush(ok(piApplication()));
     s!.http.expectOne(`${A}/attempts`).flush(ok([]));
     await s!.render();
     expect(s!.q('pi-app-notice')!.textContent).toContain('its revert is queued');
+  });
+
+  it('a -409 stays in the dialog as "changed since you read it — reload" (the page re-reads); a retry reuses the key', async () => {
+    open(['portfolio.read', 'portfolio.manage']);
+    s!.http.expectOne(A).flush(ok(piApplication()));
+    s!.http.expectOne(`${A}/attempts`).flush(ok([]));
+    await s!.render();
+    s!.q('pi-app-revoke')!.click();
+    await s!.render();
+    typeInto(s!.q('rs-reason'), 'Objective changed; back out');
+    typeInto(s!.q('typed-confirm'), 'REVOKE');
+    await s!.render();
+    (s!.q('rs-reason-confirm') as HTMLButtonElement).click();
+    const first = s!.http.expectOne((r) => r.method === 'POST' && r.url === `${A}/revoke`);
+    const key = first.request.body.idempotencyKey;
+    first.flush({ data: null, status: false, message: 'the application changed', responseCode: '-409' });
+    await s!.render();
+    s!.http.expectOne(A).flush(ok(piApplication({ version: 3 })));
+    s!.http.expectOne(`${A}/attempts`).flush(ok([]));
+    await s!.render();
+    expect(s!.el.ownerDocument.body.textContent).toContain(
+      'Changed since you read it — reload. (the application changed)',
+    );
+    expect(s!.q('rs-reason-confirm')).not.toBeNull();
+    (s!.q('rs-reason-confirm') as HTMLButtonElement).click();
+    const retry = s!.http.expectOne((r) => r.method === 'POST' && r.url === `${A}/revoke`);
+    expect(retry.request.body.idempotencyKey).toBe(key);
+    // The retry of the SAME confirmation keeps the version it was opened with.
+    expect(retry.request.body.expectedVersion).toBe(2);
+    retry.flush({ data: null, status: false, message: 'no', responseCode: '-11' });
+  });
+
+  it("the claim sits beside the row's capacity with its unit (contract §9)", async () => {
+    open(['portfolio.read']);
+    s!.http.expectOne(A).flush(ok(piApplication({ capacity: 0.95, eligibility: null })));
+    s!.http.expectOne(`${A}/attempts`).flush(ok([]));
+    await s!.render();
+    const claim = s!.q('pi-app-claim')!.textContent!;
+    expect(claim).toContain('1.0000 → 0.8667');
+    expect(claim).toContain('of 0.9500 capacity (weight)');
   });
 
   it('an expired application offers no revoke', async () => {

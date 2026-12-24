@@ -93,9 +93,14 @@ test('revoke (portfolio.manage, REVOKE) states it affects a live account; withou
   await dialog.getByTestId('typed-confirm').fill('REVOKE');
   await dialog.getByTestId('rs-reason-confirm').click();
   await expect(page.getByTestId('pi-app-notice')).toContainText('its revert is queued');
-  expect(sent(engine, 'POST', '/applications/81/revoke')[0].body).toEqual({
+  // Contract §13: the dialog's idempotency key and the application version the page read.
+  expect(sent(engine, 'POST', '/applications/81/revoke')[0].body).toMatchObject({
     reason: 'Objective changed; back out',
+    expectedVersion: 2,
   });
+  expect(
+    (sent(engine, 'POST', '/applications/81/revoke')[0].body as { idempotencyKey?: string }).idempotencyKey,
+  ).toMatch(/^console:pi:revoke:/);
 
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await signIn(page, ['portfolio.manage']);
@@ -124,6 +129,10 @@ test('allocation: the claim and multipliers; portfolio.admin reverts with REVERT
   await dialog.getByTestId('rs-reason-confirm').click();
   await expect(page.getByTestId('pi-al-notice')).toContainText('application #82');
   expect(sent(engine, 'POST', '/accounts/7/allocation/revert')).toHaveLength(1);
+  expect(sent(engine, 'POST', '/accounts/7/allocation/revert')[0].body).toMatchObject({
+    reason: 'Back out the change',
+    expectedVersion: 5,
+  });
 });
 
 test('P3 authority: 60 days / 20 episodes progress, scorecard comparisons, demotion reasons and the evaluations', async ({
@@ -167,10 +176,14 @@ test('the failure-behaviours catalogue, and the tighten-only ceiling (portfolio.
   await dialog.getByTestId('typed-confirm').fill('TIGHTEN');
   await dialog.getByTestId('rs-reason-confirm').click();
   await expect(page.getByTestId('pi-au-notice')).toContainText('now P1');
-  expect(sent(engine, 'PUT', '/admin/level')[0].body).toEqual({
+  expect(sent(engine, 'PUT', '/admin/level')[0].body).toMatchObject({
     level: 'P1',
     reason: 'Pause live changes for the review',
+    expectedOwnCeiling: 'P3',
   });
+  expect(
+    (sent(engine, 'PUT', '/admin/level')[0].body as { idempotencyKey?: string }).idempotencyKey,
+  ).toMatch(/^console:pi:admin-level:/);
 });
 
 const VIEWS = [

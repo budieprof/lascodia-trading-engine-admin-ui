@@ -258,7 +258,14 @@ export interface PortfolioPolicyRevisionDto {
   invalidated: InvalidatedComparison[] | null;
   statusAtSave: PortfolioPolicyStatus | string;
   reason: string | null;
+  /** The raw actor (unchanged). */
   author: string;
+  /**
+   * DisplayName ?? username of a member of this organisation — never an e-mail; null when not a person of this
+   * organisation (contract §11). Absent from an older engine: show `author`.
+   */
+  authorDisplayName?: string | null;
+  authorKind?: 'person' | 'service' | 'account' | 'system' | 'other' | string | null;
   createdAtUtc: string;
   sourceText: string | null;
 }

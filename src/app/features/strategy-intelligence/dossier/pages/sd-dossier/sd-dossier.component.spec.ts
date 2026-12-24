@@ -66,6 +66,30 @@ describe('SdDossierPageComponent (SX-4 per-strategy dossier)', () => {
     expect(s.q('sd-ret-propose-502')).toBeNull();
   });
 
+  it('the rail links into SX-2: regime history (symbol + timeframe), declines and comparisons of this strategy, as of the dossier', async () => {
+    s = setupPi(SdDossierPageComponent, {
+      permissions: ['smx.read'],
+      params: { strategyId: '42' },
+      query: { asOf: '2026-12-20T12:00:00.000Z' },
+    });
+    s.http
+      .expectOne((r) => r.url.startsWith(`${SD_URL}/dossier/42`))
+      .flush(ok(sdDossier({ asOf: '2026-12-20T12:00:00.000Z' })));
+    await s.render();
+    const rec = s.q('sd-d-market-records')!.getAttribute('href')!;
+    expect(rec).toContain('/strategy-intelligence/market/records?');
+    expect(rec).toContain('strategyId=42');
+    expect(rec).toContain('symbol=EURUSD');
+    expect(rec).toContain('timeframe=H1');
+    expect(rec).toContain('asOf=2026-12-20T12:00:00.000Z');
+    expect(s.q('sd-d-market-declines')!.getAttribute('href')).toContain(
+      '/strategy-intelligence/market/declines?strategyId=42',
+    );
+    expect(s.q('sd-d-market-comparisons')!.getAttribute('href')).toContain(
+      '/strategy-intelligence/market/comparisons?strategyId=42',
+    );
+  });
+
   it('deep links the rehabilitation filters: of this strategy, the one that created it, those answering a review', async () => {
     s = setupPi(SdDossierPageComponent, {
       permissions: ['smx.read'],
@@ -93,5 +117,45 @@ describe('SdDossierPageComponent (SX-4 per-strategy dossier)', () => {
     s = setupPi(SdDossierPageComponent, { permissions: ['smx.read'], params: { strategyId: 'x' } });
     await s.render();
     expect(s.q('rs-panel-notFound')).not.toBeNull();
+  });
+
+  it("UX gaps 2026-12-23: the engine's discovery link, names on the timeline and the unknown-count reason", async () => {
+    s = setupPi(SdDossierPageComponent, {
+      permissions: ['smx.read'],
+      params: { strategyId: '42' },
+    });
+    s.http.expectOne((r) => r.url.startsWith(`${SD_URL}/dossier/42`)).flush(ok(sdDossier()));
+    await s.render();
+    expect(s.q('sd-d-discovery-discovery-admission')!.getAttribute('href')).toBe(
+      '/strategy-intelligence/discovery/admissions/905',
+    );
+    expect(s.q('sd-d-discovery-discovery-outcome')!.getAttribute('href')).toContain(
+      'outcomes?investigationId=802',
+    );
+    expect(s.q('sd-d-discovery-none')).toBeNull();
+    expect(s.el.textContent).not.toContain('the dossier carries no discovery id');
+    // The rehabilitation entry is about the candidate: named as the engine names it.
+    const cand = s.q('sd-d-tl-strategy-rehabilitation-71')!;
+    expect(cand.textContent).toContain('EURUSD H1 compression · London (EURUSD)');
+    expect(cand.getAttribute('href')).toContain('/strategy-intelligence/dossier/strategies/77');
+    // The entries about the dossier's own strategy repeat no link.
+    expect(s.q('sd-d-tl-strategy-admission-301')).toBeNull();
+    // The engine's reason, not the console's text.
+    expect(s.q('sd-adm-evidence-300')!.textContent).toContain('no evidence trial');
+    expect(s.el.textContent).not.toContain('the envelope does not record how many trades');
+  });
+
+  it('UX gaps 2026-12-23: a strategy that did not come from the queues says so', async () => {
+    s = setupPi(SdDossierPageComponent, {
+      permissions: ['smx.read'],
+      params: { strategyId: '42' },
+    });
+    s.http
+      .expectOne((r) => r.url.startsWith(`${SD_URL}/dossier/42`))
+      .flush(ok(sdDossier({ discovery: null })));
+    await s.render();
+    expect(s.q('sd-d-discovery-none')!.textContent).toContain(
+      'did not come from the discovery queues',
+    );
   });
 });

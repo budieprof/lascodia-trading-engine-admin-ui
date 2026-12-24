@@ -10,14 +10,19 @@ import {
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
+import { ThemeService } from '@core/theme/theme.service';
+
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
   RkKpiStripComponent,
+  RkMiniChartComponent,
   RkSectionComponent,
   RK_TONES,
+  rkStyleChart,
   num,
   shortSha,
+  type RkChartTable,
   type RkKpi,
 } from '@shared/components/research-kit';
 import {
@@ -38,6 +43,7 @@ import {
   utcDate,
 } from '../../model/pi-logic';
 import { PiStateComponent } from '../../components/pi-state/pi-state.component';
+import { reconciliationMonthsChart, reconciliationMonthsTable } from '../../model/pi-charts';
 import { tradingRoute } from '../../model/pi-routes';
 import { PiAccountContext } from '../../services/pi-account-context';
 import { PiActivityService } from '../../services/pi-activity.service';
@@ -62,6 +68,7 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
     PiStateComponent,
     RkChipComponent,
     RkKpiStripComponent,
+    RkMiniChartComponent,
     RkSectionComponent,
   ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
@@ -122,6 +129,9 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
         flex-wrap: wrap;
         gap: 6px 14px;
         font-size: 12.5px;
+      }
+      .months-chart {
+        padding: 10px 12px 0;
       }
       .trades-wrap {
         max-height: 460px;
@@ -190,8 +200,19 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                 [key]="d.stored ? 'stored' : 'computed now'"
                 [label]="d.stored ? 'report #' + d.id : 'not stored'"
               />
-              <rk-chip kind="fact" key="objective" [label]="'v' + r.objectiveVersion" [route]="'../objective'" />
-              <rk-chip kind="fact" key="input digest" [label]="sha(r.inputDigest)" [mono]="true" [hint]="r.inputDigest" />
+              <rk-chip
+                kind="fact"
+                key="objective"
+                [label]="'v' + r.objectiveVersion"
+                [route]="'../objective'"
+              />
+              <rk-chip
+                kind="fact"
+                key="input digest"
+                [label]="sha(r.inputDigest)"
+                [mono]="true"
+                [hint]="r.inputDigest"
+              />
             </div>
             <p class="origin" data-testid="pi-rec-origin">
               {{
@@ -206,7 +227,11 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
               [kpis]="kpis()"
               label="Reconciliation"
               [asOf]="r.computedAtUtc"
-              [source]="(d.stored ? 'stored report #' + d.id : 'computed now') + ' · amounts in ' + r.currency"
+              [source]="
+                (d.stored ? 'stored report #' + d.id : 'computed now') +
+                ' · amounts in ' +
+                r.currency
+              "
             />
 
             <rk-section
@@ -217,10 +242,28 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
               [flush]="true"
               hint="Calendar months in UTC (not the timeline's trading-day clock): actual balance change against trading result plus cash flows."
             >
+              <div class="months-chart">
+                <rk-mini-chart
+                  title="Actual vs expected change, month by month"
+                  [unit]="r.currency"
+                  [note]="monthsNote()"
+                  [options]="monthsChart()"
+                  [table]="monthsTable()"
+                  height="220px"
+                  [alt]="monthsAlt()"
+                  emptyMessage="No month in the report's window yet — the chart fills as the reconciliation covers whole UTC months."
+                  testId="pi-rec-months-chart"
+                  tableTestId="pi-rec-months-chart-table"
+                  rowTestIdPrefix="pi-rec-months-chart-row"
+                />
+              </div>
               <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Months table">
                 <table class="rk-table" data-testid="pi-rec-months-table">
                   <caption class="sr-only">
-                    Calendar months (UTC) · amounts in {{ r.currency }}
+                    Calendar months (UTC) · amounts in
+                    {{
+                      r.currency
+                    }}
                   </caption>
                   <thead>
                     <tr>
@@ -243,7 +286,9 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                         <td class="num">{{ money(m.openingBalance) }}</td>
                         <td class="num">{{ money(m.closingBalance) }}</td>
                         <td class="num">
-                          {{ m.actualChange === null ? 'unavailable' : signedMoney(m.actualChange) }}
+                          {{
+                            m.actualChange === null ? 'unavailable' : signedMoney(m.actualChange)
+                          }}
                         </td>
                         <td class="num">{{ signedMoney(m.tradingNetResult) }}</td>
                         <td class="num">{{ signedMoney(m.cashFlows) }}</td>
@@ -277,9 +322,19 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                 [flush]="r.differences.length > 0"
               >
                 @if (r.differences.length) {
-                  <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Unexplained differences table">
+                  <div
+                    class="rk-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Unexplained differences table"
+                  >
                     <table class="rk-table" data-testid="pi-rec-differences">
-                      <caption class="sr-only">Unexplained differences · UTC · {{ r.currency }}</caption>
+                      <caption class="sr-only">
+                        Unexplained differences · UTC ·
+                        {{
+                          r.currency
+                        }}
+                      </caption>
                       <thead>
                         <tr>
                           <th scope="col">Kind</th>
@@ -292,11 +347,17 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                         @for (x of r.differences; track $index) {
                           <tr>
                             <td>
-                              <strong>{{ x.kind === 'missingBalance' ? 'Missing balance' : 'Unexplained' }}</strong>
+                              <strong>{{
+                                x.kind === 'missingBalance' ? 'Missing balance' : 'Unexplained'
+                              }}</strong>
                             </td>
                             <td>{{ utc(x.fromUtc) }} → {{ utc(x.toUtc) }}</td>
                             <td class="num">
-                              {{ x.amount !== null ? signedMoney(x.amount, r.currency) : 'not measured' }}
+                              {{
+                                x.amount !== null
+                                  ? signedMoney(x.amount, r.currency)
+                                  : 'not measured'
+                              }}
                             </td>
                             <td>{{ x.detail }}</td>
                           </tr>
@@ -318,9 +379,16 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                 [flush]="r.missingOpportunityPeriods.length > 0"
               >
                 @if (r.missingOpportunityPeriods.length) {
-                  <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Missing opportunity data table">
+                  <div
+                    class="rk-table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Missing opportunity data table"
+                  >
                     <table class="rk-table" data-testid="pi-rec-missing-list">
-                      <caption class="sr-only">Periods without opportunity data · UTC</caption>
+                      <caption class="sr-only">
+                        Periods without opportunity data · UTC
+                      </caption>
                       <thead>
                         <tr>
                           <th scope="col">Kind</th>
@@ -331,7 +399,9 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                       <tbody>
                         @for (g of r.missingOpportunityPeriods; track $index) {
                           <tr>
-                            <td><strong>{{ availability(g.kind) }}</strong></td>
+                            <td>
+                              <strong>{{ availability(g.kind) }}</strong>
+                            </td>
                             <td>{{ utc(g.fromUtc) }} → {{ utc(g.toUtc) }}</td>
                             <td>{{ g.reason }}</td>
                           </tr>
@@ -363,9 +433,19 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                 </ul>
               }
               @if (r.trades.length) {
-                <div class="rk-table-wrap trades-wrap" tabindex="0" role="region" aria-label="Closed trades table">
+                <div
+                  class="rk-table-wrap trades-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="Closed trades table"
+                >
                   <table class="rk-table" data-testid="pi-rec-trades-table">
-                    <caption class="sr-only">Closed trades · closed times in UTC · net in {{ r.currency }}</caption>
+                    <caption class="sr-only">
+                      Closed trades · closed times in UTC · net in
+                      {{
+                        r.currency
+                      }}
+                    </caption>
                     <thead>
                       <tr>
                         <th scope="col">Position</th>
@@ -382,7 +462,9 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                       @for (t of r.trades; track t.positionId) {
                         <tr>
                           <td>
-                            <a [routerLink]="positionRoute(t.positionId)" [attr.data-testid]="'pi-rec-position-' + t.positionId"
+                            <a
+                              [routerLink]="positionRoute(t.positionId)"
+                              [attr.data-testid]="'pi-rec-position-' + t.positionId"
                               >#{{ t.positionId }}</a
                             >
                           </td>
@@ -404,7 +486,9 @@ import type { AccountReconciliationDto } from '../../types/pi.types';
                           <td>{{ t.symbol }}</td>
                           <td>
                             @if (t.strategyId) {
-                              <a [routerLink]="['/strategies', t.strategyId]">#{{ t.strategyId }}</a>
+                              <a [routerLink]="['/strategies', t.strategyId]"
+                                >#{{ t.strategyId }}</a
+                              >
                             } @else {
                               —
                             }
@@ -439,6 +523,7 @@ export class PiReconciliationPageComponent implements OnInit {
   private readonly ctx = inject(PiAccountContext);
   private readonly activity = inject(PiActivityService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
+  private readonly theme = inject(ThemeService);
 
   readonly utc = utc;
   readonly money = money;
@@ -459,6 +544,48 @@ export class PiReconciliationPageComponent implements OnInit {
   });
   private fresh = false;
   readonly glyph = computed(() => RK_TONES[this.tone()].glyph);
+
+  /** Monthly reconciliation chart (from the report this tab already loaded — no other read). */
+  readonly monthsChart = computed(() => {
+    const r = this.report();
+    if (!r || !r.months.length) return {};
+    return rkStyleChart(
+      reconciliationMonthsChart(r.months, r.currency),
+      this.theme.theme() === 'dark',
+      {
+        legend: 'bottom',
+      },
+    );
+  });
+
+  readonly monthsTable = computed<RkChartTable | null>(() => {
+    const r = this.report();
+    if (!r || !r.months.length) return null;
+    return reconciliationMonthsTable(r.months, r.currency, (v) => signedMoney(v));
+  });
+
+  readonly monthsNote = computed(() => {
+    const r = this.report();
+    if (!r) return null;
+    const outside = r.months.filter((m) => !m.withinTolerance).length;
+    return `UTC calendar months · ${num(outside)} of ${num(r.months.length)} outside the tolerance (larger ringed dot on the difference line) · an unavailable balance is a gap, not 0 · computed ${utc(r.computedAtUtc)}`;
+  });
+
+  readonly monthsAlt = computed(() => {
+    const r = this.report();
+    if (!r || !r.months.length) return 'No reconciliation months';
+    return (
+      'Monthly reconciliation in ' +
+      r.currency +
+      ': ' +
+      r.months
+        .map(
+          (m) =>
+            `${this.month(m.monthStartUtc)} actual ${m.actualChange === null ? 'unavailable' : signedMoney(m.actualChange)}, expected ${signedMoney(m.expectedChange)}, difference ${m.difference === null ? 'unavailable' : signedMoney(m.difference)} (${m.withinTolerance ? 'within' : 'outside'} tolerance)`,
+        )
+        .join('; ')
+    );
+  });
 
   readonly kpis = computed<RkKpi[]>(() => {
     const r = this.report();

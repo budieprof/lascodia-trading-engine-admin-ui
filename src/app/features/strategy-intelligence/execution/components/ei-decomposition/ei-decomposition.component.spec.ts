@@ -9,7 +9,7 @@ import {
 } from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { EiDecompositionComponent, type DecompositionInput } from './ei-decomposition.component';
-import { EI_BARS, eiAnalysis } from '../../testing/execution-fixtures';
+import { EI_BARS, eiAnalysis, eiPersistence } from '../../testing/execution-fixtures';
 
 const KIT_CHARTS = [RkMiniChartComponent];
 
@@ -130,5 +130,26 @@ describe('EiDecompositionComponent', () => {
     await s.render();
     expect(s.q('ei-dec-reconciliation')!.textContent).toContain('do NOT add up');
     expect(s.q('ei-dec-reconciliation')!.textContent).toContain('NOT reconciled');
+  });
+
+  it('the engine names the bar that decided "persistent" and the pip size; nothing is re-judged here', async () => {
+    s = await setupPiAsync(
+      EiDecompositionComponent,
+      { inputs: { data: input({ persistent: false, persistence: eiPersistence(), pipSize: 0.0001 }) } },
+      KIT_CHARTS,
+    );
+    await s.render();
+    const p = s.q('ei-dec-check-persistent')!.textContent!;
+    expect(p).toContain('Not persistent: decided by the fills bar');
+    expect(p).toContain('comparable fills 34 < 40');
+    expect(p).toContain("the engine's record");
+    expect(s.q('ei-dec-pip')!.textContent).toContain('Pip size 0.0001');
+  });
+
+  it('without the engine persistence or pip size it says not sent and keeps the engine flag', async () => {
+    s = await setupPiAsync(EiDecompositionComponent, { inputs: { data: input({ thresholds: null }) } }, KIT_CHARTS);
+    await s.render();
+    expect(s.q('ei-dec-check-persistent')!.textContent).toContain('Bars not recorded');
+    expect(s.q('ei-dec-pip')!.textContent).toContain('Pip size not sent');
   });
 });

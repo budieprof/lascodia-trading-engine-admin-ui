@@ -39,9 +39,16 @@ describe('PiAccountScorecardPageComponent (one account, kit v2)', () => {
     expect(hrefs.some((h) => h?.startsWith('/portfolio-intelligence/decisions?accountId=7'))).toBe(true);
   });
 
-  it("labels money with the account's currency from the account context", async () => {
-    const v = await open('EUR');
-    const r = piScorecard({ tradingAccountId: 7 });
+  it("labels money with the engine's account currency; from an older engine, the account context's", async () => {
+    let v = await open('EUR');
+    v.http.expectOne(SC7).flush(ok(piScorecard({ tradingAccountId: 7, currency: 'GBP' })));
+    await v.render();
+    expect(v.q('pi-sc-kpis')!.textContent).toContain('GBP');
+    // The engine clock, not the console's.
+    expect(v.q('pi-sc-kpis')!.textContent).toContain('as of 22 Dec 2026, 10:15 UTC');
+    teardown(s);
+    v = await open('EUR');
+    const r = piScorecard({ tradingAccountId: 7, currency: undefined });
     v.http.expectOne(SC7).flush(
       ok({
         ...r,

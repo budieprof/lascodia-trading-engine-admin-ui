@@ -50,7 +50,9 @@ import {
 } from '../../model/pi-investigate';
 import { positiveId, typedMatches } from '../../model/pi-logic';
 import { piRoute, riRoute } from '../../model/pi-routes';
+import { conflictText, isConflict } from '../../model/pi-guard';
 import { PiActivityService } from '../../services/pi-activity.service';
+import { idempotencyKey } from '../../services/pi-author-api.service';
 import { PiInvestigateApiService } from '../../services/pi-investigate-api.service';
 import type {
   PortfolioBenchmarkRunDto,
@@ -600,18 +602,27 @@ export class PiBenchmarkPageComponent implements OnInit {
     if (p.length) return;
     this.typed.set('');
     this.dialogError.set(null);
+    this.runKey = idempotencyKey('console:pi:benchmark-run');
     this.confirming.set(true);
   }
+
+  /**
+   * One idempotency key per opening of the confirmation (contract §13): a double submit or a retry of the same
+   * confirmation queues ONE run and the replay answers the same run id. No expected version (a queue has no prior state).
+   */
+  private runKey: string | null = null;
 
   start(): void {
     if (this.typedProblems().length || this.busy()) return;
     this.busy.set(true);
     this.dialogError.set(null);
+    this.runKey ??= idempotencyKey('console:pi:benchmark-run');
     this.api
       .queueRun({
         mode: this.mode,
         mandateId: this.mode === 'realModel' ? positiveId(this.mandateText.trim()) : null,
         label: this.label.trim() || null,
+        idempotencyKey: this.runKey,
       })
       .subscribe({
         next: (r) => {
@@ -629,13 +640,18 @@ export class PiBenchmarkPageComponent implements OnInit {
             this.confirming.set(false);
             this.formOpen.set(false);
             this.notice.set({ tone: 'warn', text: r.message || 'Sent for approval.' });
+          } else if (isConflict(r)) {
+            // The key is still in progress / was reused for a different request: in the dialog, in words.
+            this.dialogError.set(conflictText(r));
           } else {
             this.dialogError.set(r?.message || 'The engine refused the run.');
           }
         },
         error: (e) => {
           this.busy.set(false);
-          this.dialogError.set(writeFailure(e, 'The engine refused the run.').message);
+          this.dialogError.set(
+            isConflict(e) ? conflictText(e) : writeFailure(e, 'The engine refused the run.').message,
+          );
         },
       });
   }

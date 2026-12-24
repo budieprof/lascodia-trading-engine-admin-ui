@@ -16,6 +16,7 @@ import { EAAdminService } from '@core/services/ea-admin.service';
 import type { PruneFilesResult } from '@core/api/ea-selfheal.types';
 
 import { EaActionDialogComponent } from './ea-action-dialog.component';
+import { injectEaCanOperate } from '../ea-write-access';
 import { EaOpsService } from './ea-ops.service';
 import {
   PRUNE_COPY,
@@ -46,7 +47,7 @@ type Phase = 'checking' | 'review' | 'empty' | 'deleting' | 'done' | 'error';
   imports: [EaActionDialogComponent],
   template: `
     <app-ea-action-dialog
-      [open]="open()"
+      [open]="open() && canOperate()"
       [title]="title"
       [description]="description()"
       [warning]="warning()"
@@ -74,7 +75,11 @@ type Phase = 'checking' | 'review' | 'empty' | 'deleting' | 'done' | 'error';
             <p class="status tone-ok">{{ status() }}</p>
           }
           @case ('done') {
-            <p class="status" [class.tone-ok]="!outcomeFailures().length" [class.tone-warn]="outcomeFailures().length > 0">
+            <p
+              class="status"
+              [class.tone-ok]="!outcomeFailures().length"
+              [class.tone-warn]="outcomeFailures().length > 0"
+            >
               {{ status() }}
             </p>
             @if (outcomeFailures().length > 0) {
@@ -86,7 +91,9 @@ type Phase = 'checking' | 'review' | 'empty' | 'deleting' | 'done' | 'error';
             }
           }
           @case ('review') {
-            <p class="status"><strong>{{ status() }}</strong></p>
+            <p class="status">
+              <strong>{{ status() }}</strong>
+            </p>
           }
         }
 
@@ -213,6 +220,8 @@ export class EaPruneFilesDialogComponent {
 
   private readonly admin = inject(EAAdminService);
   private readonly ops = inject(EaOpsService);
+  /** Gaps round 2: even the dry run is a host job (`access.operator`); never opened for ea.read. */
+  protected readonly canOperate = injectEaCanOperate();
 
   protected readonly title = PRUNE_COPY.title;
   protected readonly safeText = PRUNE_COPY.safe;
@@ -282,6 +291,7 @@ export class EaPruneFilesDialogComponent {
   }
 
   private startDryRun(): void {
+    if (!this.canOperate()) return;
     const id = this.instanceId();
     this.stopWatching();
     this.dryRun.set(null);
@@ -292,7 +302,11 @@ export class EaPruneFilesDialogComponent {
     this.sending.set(true);
     this.admin
       .pruneFiles(id, { dryRun: true })
-      .pipe(catchError((err: { error?: { message?: string } }) => of({ status: false, message: err?.error?.message ?? null, data: null })))
+      .pipe(
+        catchError((err: { error?: { message?: string } }) =>
+          of({ status: false, message: err?.error?.message ?? null, data: null }),
+        ),
+      )
       .subscribe((res) => {
         this.sending.set(false);
         if (!res.status || !res.data) {
@@ -308,7 +322,11 @@ export class EaPruneFilesDialogComponent {
           if (tick.final && j) {
             const r = j.status === 'Succeeded' ? parsePruneResult(j.resultData) : null;
             if (!r) {
-              this.fail(j.status === 'Succeeded' ? 'The host answered without a list of files.' : `Dry run: ${jobStatusText(j)}`);
+              this.fail(
+                j.status === 'Succeeded'
+                  ? 'The host answered without a list of files.'
+                  : `Dry run: ${jobStatusText(j)}`,
+              );
               return;
             }
             this.dryRun.set(r);
@@ -322,6 +340,7 @@ export class EaPruneFilesDialogComponent {
   }
 
   private runForReal(reason: string): void {
+    if (!this.canOperate()) return;
     const id = this.instanceId();
     const dryRunJobId = this.dryRunJobId();
     if (!dryRunJobId) return;
@@ -329,7 +348,11 @@ export class EaPruneFilesDialogComponent {
     this.sending.set(true);
     this.admin
       .pruneFiles(id, { dryRun: false, dryRunJobId, reason: reason || null })
-      .pipe(catchError((err: { error?: { message?: string } }) => of({ status: false, message: err?.error?.message ?? null, data: null })))
+      .pipe(
+        catchError((err: { error?: { message?: string } }) =>
+          of({ status: false, message: err?.error?.message ?? null, data: null }),
+        ),
+      )
       .subscribe((res) => {
         this.sending.set(false);
         if (!res.status || !res.data) {
@@ -353,7 +376,9 @@ export class EaPruneFilesDialogComponent {
               this.fail(`Clean-up: ${jobStatusText(j)}`);
             }
           } else if (tick.gaveUp) {
-            this.status.set('Still waiting for the host. The outcome will show under "Your actions".');
+            this.status.set(
+              'Still waiting for the host. The outcome will show under "Your actions".',
+            );
             this.phase.set('done');
           }
         });

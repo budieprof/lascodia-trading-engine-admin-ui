@@ -237,8 +237,12 @@ const PAGE = 20;
           <rk-kpi-strip
             [kpis]="kpis()"
             label="Evidence for P3"
-            [asOf]="readAt()"
-            source="engine P3 verdict, computed now (not recorded)"
+            [asOf]="a.computedAtUtc ?? readAt()"
+            [source]="
+              a.computedAtUtc
+                ? 'engine P3 verdict, computed now (not recorded) · engine clock'
+                : 'engine P3 verdict, computed now (not recorded) · read time'
+            "
           />
           <rk-fact-grid [facts]="facts()" [columns]="3" />
           @if (a.note) {
@@ -294,7 +298,7 @@ const PAGE = 20;
                       <td class="barcell">
                         @for (b of bars(c); track b.name) {
                           <div [attr.data-testid]="'pi-p3-bar-' + c.key + '-' + b.name">
-                            {{ barText(b)
+                            {{ barText(b, currency())
                             }}{{
                               bars(c).length > 1
                                 ? ' (' + b.name + ': ' + (b.met ? 'met' : 'not met') + ')'
@@ -371,7 +375,7 @@ const PAGE = 20;
                   <rk-chip tone="bad" label="Triggered" size="sm" />
                   — {{ d.statement }}: {{ d.measured }}
                   @for (b of bars(d); track b.name) {
-                    <span class="small muted">({{ barText(b) }})</span>
+                    <span class="small muted">({{ barText(b, currency()) }})</span>
                   }
                 </li>
               }
@@ -477,8 +481,11 @@ export class PiAccountAuthorityPageComponent implements OnInit {
   readonly progressOf = barProgress;
   readonly na = withUnavailableText;
   readonly criterion = (met: boolean) => criterionState(met);
-  /** The account's currency (shell's trading-account read); null = amounts unlabelled, never guessed. */
-  readonly currency = computed(() => this.ctx.currency());
+  /**
+   * The account's currency: the engine's (`authority.currency`, contract §6), else the shell's trading-account read (an
+   * older engine); null = amounts unlabelled, never guessed.
+   */
+  readonly currency = computed(() => this.authority()?.currency ?? this.ctx.currency());
   readonly loading = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
   readonly state = signal<PiState<PortfolioAccountAuthority>>(LOADING);

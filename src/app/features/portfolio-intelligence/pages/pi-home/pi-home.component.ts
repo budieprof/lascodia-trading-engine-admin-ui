@@ -10,8 +10,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
-import { ApiService } from '@core/api/api.service';
-import type { PagedData, ResponseData, TradingAccountDto } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
@@ -27,20 +25,19 @@ import {
 } from '@shared/components/research-kit';
 import {
   LOADING,
-  envelopeState,
-  failureState,
-  type PanelState,
 } from '@features/research-studio/model/panel-state';
 
 import { PiStateComponent } from '../../components/pi-state/pi-state.component';
+import { PiStatisticsListComponent } from '../../components/pi-statistics-list/pi-statistics-list.component';
 import { piEnvelope, piFailure, type PiState } from '../../model/pi-availability';
 import { decisionOf, isTerminal } from '../../model/pi-compare';
-import { positiveId, utcDate } from '../../model/pi-logic';
-import { readRecentStatistics, type RecentStatistic } from '../../model/pi-recent';
+import { positiveId, reconciliationTone, utcDate } from '../../model/pi-logic';
 import { piAccountRoute, tradingRoute } from '../../model/pi-routes';
+import { filteredCaption, totalIn, totalOf, totalsEntries } from '../../model/pi-totals';
 import { PiActivityService } from '../../services/pi-activity.service';
-import { PiCompareApiService } from '../../services/pi-api.service';
+import { PiApiService, PiCompareApiService } from '../../services/pi-api.service';
 import type { PortfolioComparisonDto } from '../../types/pi-compare.types';
+import type { PortfolioAccountSummaryDto, PortfolioListPage } from '../../types/pi.types';
 
 /** The account list read is one page of this size; more accounts than that is SAID, never silently dropped. */
 export const HOME_ACCOUNT_CAP = 100;
@@ -63,10 +60,11 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
 ];
 
 /**
- * Portfolio Intelligence landing (brief A2): the organisation's accounts (that list needs `accounts.read`; without it,
- * open one by id from the header), the statistics this person opened recently (the engine has no statistic list), and
- * the organisation's newest comparisons (PI-2; "not available yet" until the engine serves them). Nothing here waits for
- * the reader: objectives are derived, timelines and comparisons are built by workers.
+ * Portfolio Intelligence landing (brief A2): the organisation's accounts as PI knows them (`GET accounts/summary`,
+ * portfolio.read — objective version, reconciliation, open comparisons / decisions, allocation, authority per account;
+ * the KPIs are the engine's totals), the organisation's newest statistics (`GET statistics/list`) and its newest
+ * comparisons (PI-2; their KPIs are the engine's totals over the whole list). "Open by id" stays in the header. Nothing
+ * here waits for the reader: objectives are derived, timelines and comparisons are built by workers.
  */
 @Component({
   selector: 'app-pi-home',
@@ -80,6 +78,7 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
     RkPageShellComponent,
     RkSectionComponent,
     PiStateComponent,
+    PiStatisticsListComponent,
   ],
   styleUrls: ['../../../research-studio/styles/rs-ops.scss', '../../styles/pi.scss'],
   styles: [
@@ -132,18 +131,6 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
       .clip {
         max-width: 28rem;
       }
-      .recent {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px 14px;
-        margin: 0;
-        padding: 0;
-        list-style: none;
-        font-size: 12.5px;
-      }
-      .recent .muted {
-        font-size: 11.5px;
-      }
     `,
   ],
   template: `
@@ -154,7 +141,7 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
       [kpis]="kpis()"
       kpiLabel="Organisation at a glance"
       [asOf]="readAt()"
-      source="trading-account list · newest comparisons"
+      source="accounts summary · newest comparisons"
       testId="pi-home"
     >
       <form
@@ -206,7 +193,7 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
           [count]="accountRows().length || null"
           countNoun="accounts"
           [level]="3"
-          hint="Each account has an objective (derived from its risk profile until a person changes it), a timeline on one declared clock, its opportunity stream, its own cost model and a reconciliation against the reference ledger. Balances are the broker's, as last synced."
+          hint="Each account has an objective (derived from its risk profile until a person changes it), a timeline on one declared clock, its opportunity stream, its own cost model and a reconciliation against the reference ledger. Balances are the broker's, as last synced; the other columns are what Portfolio Intelligence recorded for the account."
           [flush]="accountRows().length > 0"
           testId="pi-home-accounts-section"
         >
@@ -221,14 +208,15 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
             [count]="4"
             loadingLabel="Loading the accounts…"
             emptyText="This organisation has no trading accounts."
-            why="Reading the account list needs accounts.read — open an account by its id in the header instead"
+            unavailableTestId="pi-home-accounts-unavailable"
+            unavailableText="This engine does not serve the accounts summary yet — open an account by its id in the header."
             (retry)="loadAccounts()"
           />
           @if (accountRows().length) {
             <div class="rk-table-wrap" tabindex="0" role="region" aria-label="Accounts table">
               <table class="rk-table" data-testid="pi-home-accounts">
                 <caption class="sr-only">
-                  Trading accounts · balances in each account's currency · last synced in UTC
+                  Trading accounts · balances in each account's currency · times in UTC
                 </caption>
                 <thead>
                   <tr>
@@ -238,18 +226,24 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
                     <th scope="col" class="num">Balance</th>
                     <th scope="col" class="num">Equity</th>
                     <th scope="col">Last synced (UTC)</th>
+                    <th scope="col">Objective</th>
+                    <th scope="col">Reconciliation</th>
+                    <th scope="col" class="num">Comparisons open</th>
+                    <th scope="col" class="num">Decisions open</th>
+                    <th scope="col">Allocation</th>
+                    <th scope="col">Authority</th>
                     <th scope="col">Views</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (a of accountRows(); track a.id) {
-                    <tr>
+                  @for (a of accountRows(); track a.tradingAccountId) {
+                    <tr [attr.data-testid]="'pi-home-account-row-' + a.tradingAccountId">
                       <td>
                         <span class="acct">
                           <a
-                            [routerLink]="['accounts', a.id, 'timeline']"
-                            [attr.data-testid]="'pi-home-account-' + a.id"
-                            >#{{ a.id }} {{ a.accountName ?? '' }}</a
+                            [routerLink]="['accounts', a.tradingAccountId, 'timeline']"
+                            [attr.data-testid]="'pi-home-account-' + a.tradingAccountId"
+                            >#{{ a.tradingAccountId }} {{ a.accountName ?? '' }}</a
                           >
                           <rk-chip [state]="typeState(a)" size="sm" />
                           @if (a.isActive === false) {
@@ -261,12 +255,67 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
                       <td>{{ a.currency ?? 'not sent' }}</td>
                       <td class="num">{{ amount(a.balance, a.currency) }}</td>
                       <td class="num">{{ amount(a.equity, a.currency) }}</td>
-                      <td class="muted-cell">{{ a.lastSyncedAt ? stamp(a.lastSyncedAt) : 'never' }}</td>
+                      <td class="muted-cell">{{ a.lastSyncedAtUtc ? stamp(a.lastSyncedAtUtc) : 'never' }}</td>
+                      <td [attr.data-testid]="'pi-home-objective-' + a.tradingAccountId">
+                        <a [routerLink]="['accounts', a.tradingAccountId, 'objective']">{{
+                          a.objectiveVersion === null ? 'Derived default' : 'v' + a.objectiveVersion
+                        }}</a>
+                        @if (a.objectiveVersion === null) {
+                          <span class="muted-cell"> (not stored yet)</span>
+                        }
+                      </td>
+                      <td [attr.data-testid]="'pi-home-recon-' + a.tradingAccountId">
+                        @if (a.reconciliationStatus) {
+                          <rk-chip
+                            [tone]="reconTone(a.reconciliationStatus)"
+                            [label]="a.reconciliationStatus"
+                            size="sm"
+                            [hint]="a.reconciliationComputedAtUtc ? 'computed ' + stamp(a.reconciliationComputedAtUtc) : null"
+                          />
+                        } @else {
+                          <span class="muted-cell">not recorded</span>
+                        }
+                      </td>
+                      <td class="num" [attr.data-testid]="'pi-home-cmp-' + a.tradingAccountId">
+                        <a [routerLink]="['accounts', a.tradingAccountId, 'comparisons']">{{
+                          ofText(a.comparisonsOpen, a.comparisonsTotal)
+                        }}</a>
+                        @if (a.comparisonsStale > 0) {
+                          <span class="muted-cell"> · {{ a.comparisonsStale }} stale</span>
+                        }
+                      </td>
+                      <td class="num" [attr.data-testid]="'pi-home-dec-' + a.tradingAccountId">
+                        <a [routerLink]="['decisions']" [queryParams]="{ accountId: a.tradingAccountId }">{{
+                          ofText(a.decisionsOpen, a.decisionsTotal)
+                        }}</a>
+                        @if (a.applicationsOpen > 0) {
+                          <span class="muted-cell"> · {{ a.applicationsOpen }} proposed application{{ a.applicationsOpen === 1 ? '' : 's' }}</span>
+                        }
+                      </td>
+                      <td [attr.data-testid]="'pi-home-alloc-' + a.tradingAccountId">
+                        <a [routerLink]="['accounts', a.tradingAccountId, 'allocation']">
+                          <rk-chip
+                            [tone]="a.allocationManaged ? 'info' : 'neutral'"
+                            [label]="a.allocationManaged ? 'Managed (live)' : 'Not managed'"
+                            size="sm"
+                          />
+                        </a>
+                      </td>
+                      <td [attr.data-testid]="'pi-home-authority-' + a.tradingAccountId">
+                        @if (a.authorityLevel) {
+                          <a [routerLink]="['accounts', a.tradingAccountId, 'authority']">{{ a.authorityLevel }}</a>
+                          @if (a.authorityEvaluatedAtUtc) {
+                            <span class="muted-cell"> · {{ day(a.authorityEvaluatedAtUtc) }}</span>
+                          }
+                        } @else {
+                          <span class="muted-cell">not evaluated</span>
+                        }
+                      </td>
                       <td>
-                        <ul class="views" [attr.aria-label]="'Views of account #' + a.id">
+                        <ul class="views" [attr.aria-label]="'Views of account #' + a.tradingAccountId">
                           @for (v of views; track v.path) {
                             <li>
-                              <a [routerLink]="['accounts', a.id, v.path]">{{ v.label }}</a>
+                              <a [routerLink]="['accounts', a.tradingAccountId, v.path]">{{ v.label }}</a>
                             </li>
                           }
                         </ul>
@@ -286,40 +335,18 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
         </rk-section>
 
         <rk-section
-          title="Recently opened statistics"
-          [count]="recent().length || null"
-          countNoun="statistics"
+          title="Newest statistics"
           [level]="3"
-          hint="The statistics you opened in this browser, newest first. The engine keeps no list of statistics, so a statistic you have not opened is reached from its comparison or by id."
+          hint="The organisation's statistics as the engine stores them, newest computed first — each with its units, clock and the account or comparison it belongs to. An account's and a comparison's own statistics are listed on their pages."
+          [flush]="true"
           testId="pi-home-recent"
         >
-          @if (recent().length) {
-            <ul class="recent" data-testid="pi-home-recent-statistics">
-              @for (r of recent(); track r.id) {
-                <li>
-                  <a [routerLink]="['statistics', r.id]" [attr.data-testid]="'pi-home-recent-' + r.id"
-                    >{{ r.name }}</a
-                  >
-                  <span class="muted">
-                    #{{ r.id }}
-                    @if (r.tradingAccountId) {
-                      · account #{{ r.tradingAccountId }}
-                    }
-                    @if (r.comparisonId) {
-                      · comparison #{{ r.comparisonId }}
-                    }
-                    @if (r.openedAtUtc) {
-                      · opened {{ stamp(r.openedAtUtc) }}
-                    }
-                  </span>
-                </li>
-              }
-            </ul>
-          } @else {
-            <p class="small muted" data-testid="pi-home-recent-none">
-              None yet — a statistic you open (from a comparison, or by id in the header) is listed here.
-            </p>
-          }
+          <app-pi-statistics-list
+            label="Newest statistics"
+            testId="pi-home-recent-statistics"
+            linkPrefix="pi-home-recent-"
+            emptyText="No statistic is stored yet — the timeline and comparison workers compute them."
+          />
         </rk-section>
 
         <rk-section
@@ -436,7 +463,7 @@ const VIEWS: { path: Parameters<typeof piAccountRoute>[1]; label: string }[] = [
   `,
 })
 export class PiHomePageComponent implements OnInit {
-  private readonly api = inject(ApiService);
+  private readonly pi = inject(PiApiService);
   private readonly compare = inject(PiCompareApiService);
   private readonly router = inject(Router);
   private readonly activity = inject(PiActivityService, { optional: true });
@@ -446,13 +473,12 @@ export class PiHomePageComponent implements OnInit {
   readonly cap = HOME_ACCOUNT_CAP;
   readonly newestCount = HOME_COMPARISON_COUNT;
 
-  readonly accounts = signal<PanelState<PagedData<TradingAccountDto>>>(LOADING);
+  readonly accounts = signal<PiState<PortfolioListPage<PortfolioAccountSummaryDto>>>(LOADING);
   readonly accountsLoading = signal(false);
-  readonly comparisons = signal<PiState<PagedData<PortfolioComparisonDto>>>(LOADING);
+  readonly comparisons = signal<PiState<PortfolioListPage<PortfolioComparisonDto>>>(LOADING);
   readonly comparisonsLoading = signal(false);
-  /** When the page last read its lists (the browser's clock at the answer). */
+  /** When the page last read its lists (the kit's read-time as-of, §13.5: neither list sends an engine time). */
   readonly readAt = signal<string | null | undefined>(undefined);
-  readonly recent = signal<RecentStatistic[]>([]);
 
   readonly accountRows = computed(() => {
     const s = this.accounts();
@@ -461,7 +487,7 @@ export class PiHomePageComponent implements OnInit {
   readonly accountsTotal = computed(() => {
     const s = this.accounts();
     const d = s.status === 'ready' ? s.data : null;
-    return d?.pager?.totalItemCount ?? d?.data?.length ?? 0;
+    return totalOf(d?.totals) ?? d?.pager?.totalItemCount ?? d?.data?.length ?? 0;
   });
   readonly accountsCapped = computed(() => this.accountsTotal() > this.accountRows().length);
   readonly comparisonRows = computed(() => {
@@ -469,60 +495,81 @@ export class PiHomePageComponent implements OnInit {
     return s.status === 'ready' ? (s.data?.data ?? []) : [];
   });
 
-  /** Every figure counted from the rows the engine sent (never from what it withholds). */
+  /**
+   * The engine's totals (contract §2 / §15: counted over every account and every comparison, withheld rows never
+   * counted) — nothing counted over the rows shown. An engine without totals leaves the figure "not sent".
+   */
   readonly kpis = computed<RkKpi[]>(() => {
     const out: RkKpi[] = [];
-    if (this.accounts().status === 'ready') {
-      const rows = this.accountRows();
-      const paper = rows.filter((a) => a.isPaper).length;
-      const currencies = [...new Set(rows.map((a) => a.currency).filter((c): c is string => !!c))];
+    const acc = this.accounts();
+    if (acc.status === 'ready') {
+      const t = acc.data?.totals;
+      const total = totalOf(t);
+      const broker = totalIn(t, 'byKind', 'broker');
+      const paper = totalIn(t, 'byKind', 'paper');
+      const inactive = totalIn(t, 'flags', 'inactive');
+      const currencies = totalsEntries(t, 'byCurrency');
       out.push(
         {
           label: 'Accounts',
-          value: num(rows.length),
-          unit: rows.length === 1 ? 'account' : 'accounts',
-          caption: this.accountsCapped()
-            ? `first ${rows.length} of ${num(this.accountsTotal())}`
-            : 'in this organisation',
+          value: num(total),
+          unit: total === 1 ? 'account' : 'accounts',
+          caption: total === null ? 'totals not sent by this engine' : 'in this organisation',
           testId: 'pi-home-kpi-accounts',
         },
         {
           label: 'Broker accounts',
-          value: num(rows.length - paper),
-          unit: 'of ' + num(rows.length),
+          value: num(broker),
+          unit: total === null ? undefined : 'of ' + num(total),
           caption: 'not engine paper (Demo or Real at the broker)',
+          testId: 'pi-home-kpi-broker',
         },
         {
           label: 'Engine paper',
           value: num(paper),
-          unit: 'of ' + num(rows.length),
+          unit: total === null ? undefined : 'of ' + num(total),
           caption: 'simulated by the engine',
+          testId: 'pi-home-kpi-paper',
         },
         {
           label: 'Currencies',
-          value: currencies.length ? currencies.join(' · ') : null,
-          caption: currencies.length ? 'account currencies' : 'no currency sent',
+          value: currencies.length ? currencies.map((c) => `${c.key} ${num(c.count)}`).join(' · ') : null,
+          caption: currencies.length
+            ? 'accounts per currency'
+            : t
+              ? 'no currency sent'
+              : 'totals not sent by this engine',
+          testId: 'pi-home-kpi-currencies',
+        },
+        {
+          label: 'Inactive',
+          value: num(inactive),
+          unit: total === null ? undefined : 'of ' + num(total),
+          caption: 'accounts switched inactive',
+          tone: inactive ? 'warn' : undefined,
+          testId: 'pi-home-kpi-inactive',
         },
       );
     }
-    if (this.comparisons().status === 'ready') {
-      const rows = this.comparisonRows();
-      const open = rows.filter((c) => !isTerminal(String(c.status))).length;
-      const stale = rows.filter((c) => !!c.invalidatedAtUtc).length;
+    const cmp = this.comparisons();
+    if (cmp.status === 'ready') {
+      const t = cmp.data?.totals;
+      const open = totalIn(t, 'byStatus', 'Queued', 'Running');
+      const stale = totalIn(t, 'flags', 'stale');
       out.push(
         {
           label: 'Comparisons in progress',
           value: num(open),
-          unit: 'of ' + num(rows.length),
-          caption: `queued or running, of the ${rows.length} newest`,
-          tone: open > 0 ? 'info' : undefined,
+          caption: `queued or running, ${filteredCaption(t)}`,
+          tone: open ? 'info' : undefined,
+          testId: 'pi-home-kpi-comparisons-open',
         },
         {
           label: 'Stale comparisons',
           value: num(stale),
-          unit: 'of ' + num(rows.length),
-          caption: 'a later policy revision changed a stage they ran on',
-          tone: stale > 0 ? 'warn' : undefined,
+          caption: `a later policy revision changed a stage they ran on, ${filteredCaption(t)}`,
+          tone: stale ? 'warn' : undefined,
+          testId: 'pi-home-kpi-comparisons-stale',
         },
       );
     }
@@ -539,7 +586,6 @@ export class PiHomePageComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.recent.set(readRecentStatistics());
     this.loadAccounts();
     this.loadComparisons();
     if (this.activity) {
@@ -548,35 +594,24 @@ export class PiHomePageComponent implements OnInit {
     }
   }
 
+  /** `GET accounts/summary` (portfolio.read — no accounts.read needed), ordered by account id. */
   loadAccounts(): void {
     this.accountsLoading.set(true);
-    this.api
-      .post<ResponseData<PagedData<TradingAccountDto>>>(
-        '/trading-account/list',
-        {
-          currentPage: 1,
-          itemCountPerPage: HOME_ACCOUNT_CAP,
-          filter: {},
-          sortBy: 'Id',
-          sortDirection: 'asc',
-        },
-        { silent: true },
-      )
-      .subscribe({
-        next: (r) => {
-          this.accountsLoading.set(false);
-          this.readAt.set(new Date().toISOString());
-          this.accounts.set(
-            envelopeState(r, 'The engine refused the account list.', (d) => !d?.data?.length),
-          );
-        },
-        error: (e) => {
-          this.accountsLoading.set(false);
-          this.accounts.set(
-            failureState(e, 'Could not load the accounts — open one by id in the header.'),
-          );
-        },
-      });
+    this.pi.accountsSummary({ currentPage: 1, itemCountPerPage: HOME_ACCOUNT_CAP }).subscribe({
+      next: (r) => {
+        this.accountsLoading.set(false);
+        this.readAt.set(new Date().toISOString());
+        this.accounts.set(
+          piEnvelope(r, 'The engine refused the accounts summary.', (d) => !d?.data?.length),
+        );
+      },
+      error: (e) => {
+        this.accountsLoading.set(false);
+        this.accounts.set(
+          piFailure(e, 'Could not load the accounts — open one by id in the header.'),
+        );
+      },
+    });
   }
 
   loadComparisons(): void {
@@ -601,7 +636,7 @@ export class PiHomePageComponent implements OnInit {
     if (t) void this.router.navigate(['/portfolio-intelligence', ...t]);
   }
 
-  typeState(a: TradingAccountDto): RkState {
+  typeState(a: PortfolioAccountSummaryDto): RkState {
     return a.isPaper
       ? { tone: 'neutral', label: 'Engine paper' }
       : { tone: 'info', label: `Broker ${a.accountType ?? ''}`.trim() };
@@ -625,6 +660,16 @@ export class PiHomePageComponent implements OnInit {
 
   finishedText(c: PortfolioComparisonDto): string {
     return isTerminal(String(c.status)) ? 'not recorded' : 'not yet';
+  }
+
+  reconTone(status: string) {
+    return reconciliationTone(status);
+  }
+
+  /** "1 of 4" — open of total. */
+  ofText(open: number | null | undefined, total: number | null | undefined): string {
+    if (open == null || total == null) return 'not recorded';
+    return total === 0 ? 'none' : `${num(open)} of ${num(total)}`;
   }
 
   amount(v: number | null | undefined, ccy: string | null): string {

@@ -180,6 +180,8 @@ export interface StudyValidation {
   reusableCandidates: string[];
   /** W10 §5: server time against the budget; over budget → keep the previous result with a stale badge. */
   timing?: StudioTiming | null;
+  /** Engine 2026-12-23: when the server finished computing this answer (the as-of shown). */
+  computedAtUtc?: string | null;
 }
 
 export interface DatasetSummary {
@@ -213,6 +215,8 @@ export interface LabelSummary {
 }
 
 export interface StudyPreview {
+  /** Engine 2026-12-23: when the server finished computing this preview (the as-of shown). */
+  computedAtUtc?: string | null;
   /** First bar the feature program ran over (warm-up included) — pass to target-preview so values agree (review fix). */
   historyFromUtc?: string | null;
   /** Load start of every series of this preview. */

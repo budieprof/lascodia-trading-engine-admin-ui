@@ -25,14 +25,53 @@ test.beforeEach(async ({ page }) => {
 test('accounts: the organisation’s accounts with their views, open by id, newest comparisons', async ({
   page,
 }) => {
-  await mockEngine(page);
+  const engine = await mockEngine(page);
   await open(page, '');
   await expect(page.getByTestId('pi-home-account-7')).toContainText('Exness Real9');
+  // The accounts come from GET accounts/summary (portfolio.read) with PI's own columns; KPIs are the engine's totals.
+  expect(sent(engine, 'GET', '/accounts/summary')).toHaveLength(1);
+  await expect(page.getByTestId('pi-home-objective-7')).toContainText('v2');
+  await expect(page.getByTestId('pi-home-recon-7')).toContainText('Reconciled');
+  await expect(page.getByTestId('pi-home-authority-7')).toContainText('P2');
+  await expect(page.getByTestId('pi-home-kpi-accounts')).toContainText('1');
+  // The organisation's newest statistics come from the engine's list (no browser memory).
+  await expect(page.getByTestId('pi-home-recent-301')).toContainText('account daily net result');
   await expect(page.getByTestId('pi-home-comparisons')).toContainText('#91');
   await page.getByTestId('pi-home-open-id').fill('301');
   await page.getByLabel('What').selectOption('statistics');
   await page.getByTestId('pi-home-open-go').click();
   await expect(page).toHaveURL(/\/portfolio-intelligence\/statistics\/301$/);
+});
+
+test('pause banner: a tenant pause leads every PI page (engine time, UTC, the engine note); no banner while running or from an older engine', async ({
+  page,
+}) => {
+  await mockEngine(page, {
+    pause: {
+      paused: true,
+      scope: 'tenant',
+      tenantPaused: true,
+      tenantPausedAtUtc: '2026-12-17T06:30:00Z',
+    },
+  });
+  await open(page, '');
+  const banner = page.getByTestId('pi-pause-banner');
+  await expect(banner).toContainText('Paused for this organisation since 17 Dec 2026, 06:30 UTC');
+  await expect(banner).toContainText('Capture keeps running while paused; queued work waits.');
+  // The default session holds portfolio.admin: a link to Admin (the switch lives there), never a control here.
+  await expect(page.getByTestId('pi-pause-admin-link')).toHaveAttribute('href', '/portfolio-intelligence/admin');
+  await open(page, '/accounts/7/timeline');
+  await expect(page.getByTestId('pi-pause-banner')).toBeVisible();
+  // No pause / resume action in the banner itself.
+  await expect(banner.getByRole('button')).toHaveCount(0);
+  expect(await axeViolations(page)).toEqual([]);
+});
+
+test('pause banner: an engine without GET pause-status (plain 404) shows nothing', async ({ page }) => {
+  await mockEngine(page, { pause: 'notServed' });
+  await open(page, '');
+  await expect(page.getByTestId('pi-home-account-7')).toBeVisible();
+  await expect(page.getByTestId('pi-pause-banner')).toHaveCount(0);
 });
 
 test('timeline: one declared clock, labelled; equity, underwater, exposure, margin, costs, refusals, allocation, members', async ({

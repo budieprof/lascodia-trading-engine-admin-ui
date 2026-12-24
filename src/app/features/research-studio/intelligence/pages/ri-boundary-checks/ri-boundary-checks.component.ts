@@ -10,7 +10,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
@@ -18,6 +17,7 @@ import {
   RkSectionComponent,
   RkSkeletonComponent,
   RkStateComponent,
+  num,
   utcStamp,
   type RkKpi,
 } from '@shared/components/research-kit';
@@ -32,8 +32,12 @@ import { newest } from '../../model/ri-view-stops';
 import { RiActivityService } from '../../services/ri-activity.service';
 import { RiMethodApiService } from '../../services/ri-method-api.service';
 import { BOUNDARY_KINDS, BOUNDARY_OUTCOMES, type BoundaryCheck } from '../../types/ri-method.types';
+import { countOf, type BoundaryCheckTotals, type RiPage } from '../../types/ri-totals.types';
 
 const PAGE = 50;
+
+/** A KPI the engine did not count (an older engine without list totals) — never counted over the page. */
+const NOT_COUNTED = 'not counted by the engine';
 
 /**
  * RI-12 decision-boundary checks (FR-35, `GET boundary-checks/list`, intel.read): what was re-read immediately before each
@@ -124,7 +128,7 @@ const PAGE = 50;
       title="Decision boundary"
       [kpis]="kpis()"
       kpiLabel="Boundary checks at a glance"
-      [asOf]="readAt()"
+      [asOf]="kpiAsOf()"
       [source]="source()"
       testId="ri-bc-page"
     >
@@ -356,32 +360,42 @@ export class RiBoundaryChecksPageComponent implements OnInit {
   readonly loading = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
   readonly refreshError = signal<string | null>(null);
-  readonly state = signal<PanelState<PagedData<BoundaryCheck>>>(LOADING);
+  readonly state = signal<PanelState<RiPage<BoundaryCheck, BoundaryCheckTotals>>>(LOADING);
   readonly rows = computed(() => this.state().data?.data ?? []);
   readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? null);
   /** How many id filters are set (re-read on every load). */
   readonly idFilterCount = signal(0);
 
+  /** Engine gaps/ri: counts over EVERY check matching the filters (the engine's `totals`), never the page. */
   readonly kpis = computed<RkKpi[]>(() => {
     if (!this.state().data) return [];
-    const rows = this.rows();
-    const over = `over the ${rows.length} shown`;
-    const n = (o: string) => rows.filter((r) => r.outcome === o).length;
-    const stops = new Map<string, number>();
-    for (const r of rows) if (r.stopCheck) stops.set(r.stopCheck, (stops.get(r.stopCheck) ?? 0) + 1);
-    const top = [...stops.entries()].sort((a, b) => b[1] - a[1])[0];
+    const t = this.state().data!.totals ?? null;
+    const scope = 'visible to you, all pages';
+    const n = (o: string) => (t ? countOf(t.byOutcome, o) : null);
+    const top = t ? Object.entries(t.byStopCheck).sort((a, b) => b[1] - a[1])[0] : undefined;
+    const stopped = n('Stopped');
     return [
-      { label: 'Checks', value: this.total(), caption: 'visible to you, all pages' },
-      { label: 'Crossed', value: n('Crossed'), caption: over },
-      { label: 'Stopped', value: n('Stopped'), caption: over, tone: n('Stopped') ? 'bad' : undefined },
-      { label: 'Replayed', value: n('Replayed'), caption: over },
+      { label: 'Checks', value: this.total(), caption: scope },
+      { label: 'Crossed', value: n('Crossed'), caption: t ? scope : NOT_COUNTED, testId: 'ri-bc-kpi-crossed' },
+      {
+        label: 'Stopped',
+        value: stopped,
+        caption: t ? scope : NOT_COUNTED,
+        tone: stopped ? 'bad' : undefined,
+        testId: 'ri-bc-kpi-stopped',
+      },
+      { label: 'Replayed', value: n('Replayed'), caption: t ? scope : NOT_COUNTED, testId: 'ri-bc-kpi-replayed' },
       {
         label: 'Most common stop',
         value: top ? top[0] : null,
-        caption: top ? `${top[1]} of the stopped checks shown` : 'no stop among those shown',
+        caption: t ? (top ? `${top[1]} of the ${num(stopped ?? 0)} stopped checks` : 'no stopped check') : NOT_COUNTED,
+        testId: 'ri-bc-kpi-top-stop',
       },
     ];
   });
+
+  /** The engine's count time — the strip's as-of (the read time only when the engine sent no totals). */
+  readonly kpiAsOf = computed(() => this.state().data?.totals?.computedAtUtc ?? this.readAt());
 
   readonly source = computed(() => {
     const last = newest(this.rows().map((r) => r.checkedAtUtc));
@@ -486,7 +500,7 @@ export class RiBoundaryChecksPageComponent implements OnInit {
         },
         error: (e) => {
           this.loading.set(false);
-          const s = failureState<PagedData<BoundaryCheck>>(e, 'Could not load the boundary checks.');
+          const s = failureState<RiPage<BoundaryCheck, BoundaryCheckTotals>>(e, 'Could not load the boundary checks.');
           if (quiet && this.state().data) {
             this.refreshError.set(s.message);
             return;

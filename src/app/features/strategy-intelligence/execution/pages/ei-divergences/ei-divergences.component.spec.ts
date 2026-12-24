@@ -9,7 +9,12 @@ import {
 } from '@features/portfolio-intelligence/testing/pi-testbed';
 
 import { EiDivergencesPageComponent } from './ei-divergences.component';
-import { EI_URL, eiDivergence } from '../../testing/execution-fixtures';
+import {
+  EI_URL,
+  eiDivergence,
+  eiDivergenceTotals,
+  eiPagedWithTotals,
+} from '../../testing/execution-fixtures';
 
 const isList = (r: { url: string }) => r.url.startsWith(`${EI_URL}/divergences/list`);
 
@@ -80,18 +85,38 @@ describe('EiDivergencesPageComponent', () => {
     await s.render();
   });
 
-  it('the venue control narrows the rows on this page only — no engine call', async () => {
+  it('the venue control is the engine filter; the class chips and summary are the engine totals over every page', async () => {
     s = setupPi(EiDivergencesPageComponent, { permissions: ['smx.read'] });
     s.http
       .expectOne(isList)
-      .flush(ok(paged([eiDivergence(), eiDivergence({ id: 65, isPaperAccount: true })])));
+      .flush(ok(eiPagedWithTotals([eiDivergence()], eiDivergenceTotals(), 7)));
     await s.render();
+    expect(s.q('ei-dv-totals')!.textContent).toContain('7 analyses match');
+    expect(s.q('ei-dv-totals')!.textContent).toContain('3 material');
+    expect(s.q('ei-dv-totals')!.textContent).toContain('4 persistent');
+    // the chips count over every page (3 + 1 + 2 + 1 + 0), never the one row shown
+    expect(s.q('ei-dv-class-EconomicChange')!.textContent).toContain('Economic change · 2');
+    expect(s.q('ei-dv-class-')!.textContent).toContain('Any · 7');
     (s.q('ei-dv-venue-paper') as HTMLButtonElement).click();
+    const next = s.http.expectOne(isList);
+    expect(next.request.url).toContain('venue=paper');
+    expect(next.request.url).toContain('currentPage=1');
+    next.flush(ok(eiPagedWithTotals([eiDivergence({ id: 65, isPaperAccount: true })], eiDivergenceTotals({ total: 1 }), 1)));
     await s.render();
-    s.http.expectNone(isList);
-    expect(s.q('ei-dv-row-61')).toBeNull();
     expect(s.q('ei-dv-row-65')).not.toBeNull();
-    expect(s.el.textContent).toContain('the engine has no venue filter here');
+    expect(s.el.textContent).not.toContain('on this page');
+  });
+
+  it('an older engine without totals shows no summary, and pips come from the analysis pip size when sent', async () => {
+    s = setupPi(EiDivergencesPageComponent, { permissions: ['smx.read'] });
+    // a row whose components carry no pips: 0.00025 / 0.0001 = 2.50 realised, 0.00015 / 0.0001 = 1.50 assumed
+    s.http.expectOne(isList).flush(ok(paged([eiDivergence({ id: 66, pipSize: 0.0001, components: { components: [], rates: [] } })])));
+    await s.render();
+    expect(s.q('ei-dv-totals')).toBeNull();
+    const row = s.q('ei-dv-row-66')!.textContent!;
+    expect(row).toContain('2.50');
+    expect(row).toContain('1.50');
+    expect(row).not.toContain('(price units)');
   });
 
   it('a quiet refresh that fails keeps the rows with a could-not-refresh bar', async () => {

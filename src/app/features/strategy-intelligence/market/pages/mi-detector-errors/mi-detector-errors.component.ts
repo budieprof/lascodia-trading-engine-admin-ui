@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
@@ -26,6 +27,7 @@ import {
   type PanelState,
 } from '@features/research-studio/model/panel-state';
 import { asOfIso } from '@features/strategy-intelligence/discovery/model/discovery-logic';
+import { positiveId } from '@features/portfolio-intelligence/model/pi-logic';
 
 import { MiAsofComponent } from '../../components/mi-asof/mi-asof.component';
 import { MiLimitsComponent } from '../../components/mi-limits/mi-limits.component';
@@ -33,9 +35,10 @@ import { MiOffNoticeComponent } from '../../components/mi-off-notice/mi-off-noti
 import { MiRegimeChipComponent } from '../../components/mi-regime-chip/mi-regime-chip.component';
 import { predictedRealisedBands } from '../../model/market-charts';
 import { MARKET_AREA, brier, emptyWords, errorRateText, pct, shortVersion } from '../../model/market-logic';
+import { MarketActivityService } from '../../services/market-activity.service';
 import { MarketApiService } from '../../services/market-api.service';
 import { MarketStatusStore } from '../../services/market-status.store';
-import type { RegimeDetectorError, RegimeVersionSummary } from '../../types/market.types';
+import { MARKET_REGIMES, type RegimeDetectorError, type RegimeVersionSummary } from '../../types/market.types';
 
 function resultState(e: RegimeDetectorError): RkState {
   if (e.realised === null)
@@ -47,7 +50,9 @@ function resultState(e: RegimeDetectorError): RkState {
  * Detector error history (`/classifiers/errors?version=&symbol=&errorsOnly=&from=&to=&asOf=`): when and on which symbols
  * this version was wrong, by how much, and what actually happened. Header from the version's row of
  * `classifier-versions` (no single-version endpoint; exact match); rows from `detector-errors/list` (default window:
- * the last 30 days by window start). One judgement per classification, never per consumer.
+ * the last 30 days by window start). One judgement per classification, never per consumer. Since gap G3 it also filters
+ * by `classificationKey`, the predicted / realised label, and the classifications an account, a signal or a strategy
+ * USED; each row's "used by" link opens exactly that classification's records (`records?classificationKey=`).
  */
 @Component({
   selector: 'app-mi-detector-errors',
@@ -75,7 +80,7 @@ function resultState(e: RegimeDetectorError): RkState {
       eyebrow="Classifier version"
       [title]="version() || 'All versions'"
       [trail]="[{ label: 'Classifier versions', route: [area, 'classifiers'] }, { kind: 'Version', label: version() ? short(version()) : 'all' }]"
-      [asOf]="readAt()"
+      [asOf]="asOf() ?? undefined"
       [source]="'engine GET market-intelligence/detector-errors/list' + (asOf() ? ' · as known at ' + stamp(asOf()) : '')"
       testId="mi-errors"
       titleTestId="mi-errors-title"
@@ -107,6 +112,28 @@ function resultState(e: RegimeDetectorError): RkState {
           <label class="f check"
             ><input type="checkbox" name="eo" [(ngModel)]="f.errorsOnly" data-testid="mi-errors-only" /> Errors only</label
           >
+          <label class="f"
+            >Predicted
+            <select class="input input-sm" name="pred" [(ngModel)]="f.regime" data-testid="mi-errors-regime">
+              <option value="">any</option>
+              @for (g of regimes; track g) {
+                <option [value]="g">{{ g }}</option>
+              }
+            </select>
+          </label>
+          <label class="f"
+            >Realised
+            <select class="input input-sm" name="real" [(ngModel)]="f.realised" data-testid="mi-errors-realised">
+              <option value="">any</option>
+              @for (g of regimes; track g) {
+                <option [value]="g">{{ g }}</option>
+              }
+            </select>
+          </label>
+          <label class="f">Used by account<input class="input input-sm" name="acct" inputmode="numeric" [(ngModel)]="f.tradingAccountId" data-testid="mi-errors-account" /></label>
+          <label class="f">Used by signal<input class="input input-sm" name="sig" inputmode="numeric" [(ngModel)]="f.tradeSignalId" data-testid="mi-errors-signal" /></label>
+          <label class="f">Used by strategy<input class="input input-sm" name="sid" inputmode="numeric" [(ngModel)]="f.strategyId" data-testid="mi-errors-strategy" /></label>
+          <label class="f">Classification key<input class="input input-sm mono" name="ck" [(ngModel)]="f.classificationKey" data-testid="mi-errors-classification" /></label>
           <label class="f">From (UTC)<input type="datetime-local" class="input input-sm" name="from" [(ngModel)]="f.from" /></label>
           <label class="f">To (UTC)<input type="datetime-local" class="input input-sm" name="to" [(ngModel)]="f.to" /></label>
           <button type="submit" class="btn btn-sm btn-primary" data-testid="mi-errors-apply">Apply</button>
@@ -114,7 +141,9 @@ function resultState(e: RegimeDetectorError): RkState {
             <span class="err" role="alert">{{ problem() }}</span>
           }
         </form>
-        <p class="clock">Window: {{ f.from || f.to ? 'as filtered' : 'the last 30 days by window start' }}</p>
+        <p class="clock">
+          Window: {{ f.from || f.to ? 'as filtered' : f.classificationKey ? 'the classification’s own' : 'the last 30 days by window start' }}
+        </p>
         <mi-asof [asOf]="asOf()" (asOfChange)="setAsOf($event)" />
       </rk-section>
 
@@ -187,11 +216,11 @@ function resultState(e: RegimeDetectorError): RkState {
                     <td>
                       <a
                         [routerLink]="[area, 'records']"
-                        [queryParams]="near(e)"
-                        [attr.aria-label]="num(e.recordCount) + ' records — consumer records near this classification'"
+                        [queryParams]="usedBy(e)"
+                        [attr.data-testid]="'mi-err-used-by-' + e.id"
+                        [attr.aria-label]="num(e.recordCount) + ' records that used this classification'"
                         >{{ num(e.recordCount) }} records</a
                       >
-                      <span class="muted small"> (near this classification)</span>
                     </td>
                     <td>
                       <details>
@@ -211,9 +240,6 @@ function resultState(e: RegimeDetectorError): RkState {
               </tbody>
             </table>
           </div>
-          <p class="scroll-cue" style="padding: 0 14px">
-            "Records near this classification" is approximate: records cannot be filtered by classification key (engine gap G3).
-          </p>
           <div class="pager" style="padding: 8px 14px 10px">
             <button type="button" class="btn btn-sm" [disabled]="page() <= 1" (click)="go(page() - 1)">Previous</button>
             <span>Page {{ page() }} of {{ pages() }} · {{ num(total()) }} judgements</span>
@@ -253,7 +279,19 @@ export class MiDetectorErrorsPageComponent implements OnInit {
   n3 = (v: number | null | undefined) => num(v ?? null, 3);
   n5 = (v: number | null | undefined) => num(v ?? null, 5);
 
-  f = { symbol: '', errorsOnly: false, from: '', to: '' };
+  readonly regimes = MARKET_REGIMES;
+  f = {
+    symbol: '',
+    errorsOnly: false,
+    regime: '',
+    realised: '',
+    tradingAccountId: '',
+    tradeSignalId: '',
+    strategyId: '',
+    classificationKey: '',
+    from: '',
+    to: '',
+  };
   readonly version = signal('');
   readonly asOf = signal<string | null>(null);
   readonly page = signal(1);
@@ -261,7 +299,6 @@ export class MiDetectorErrorsPageComponent implements OnInit {
   readonly applied = signal('');
   readonly state = signal<PanelState<PagedData<RegimeDetectorError>>>(LOADING);
   readonly versions = signal<PanelState<RegimeVersionSummary[]>>(IDLE);
-  readonly readAt = signal<string | null | undefined>(undefined);
 
   readonly rows = computed(() => this.state().data?.data ?? []);
   readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
@@ -288,13 +325,29 @@ export class MiDetectorErrorsPageComponent implements OnInit {
     emptyWords(this.store?.off() ?? null, 'No judgements in this window for this version.'),
   );
 
+  constructor() {
+    inject(MarketActivityService, { optional: true })
+      ?.changes('errors')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        if (!this.asOf() && this.page() === 1) this.load();
+      });
+  }
+
   ngOnInit(): void {
     this.store?.ensure();
     const q = this.route?.snapshot.queryParamMap;
     this.version.set(q?.get('version') ?? '');
+    const regime = (k: string) => ((MARKET_REGIMES as readonly string[]).includes(q?.get(k) ?? '') ? q!.get(k)! : '');
     this.f = {
       symbol: q?.get('symbol') ?? '',
       errorsOnly: q?.get('errorsOnly') === 'true',
+      regime: regime('regime'),
+      realised: regime('realised'),
+      tradingAccountId: q?.get('tradingAccountId') ?? '',
+      tradeSignalId: q?.get('tradeSignalId') ?? '',
+      strategyId: q?.get('strategyId') ?? '',
+      classificationKey: q?.get('classificationKey') ?? '',
       from: q?.get('from') ? new Date(q.get('from')!).toISOString().slice(0, 16) : '',
       to: q?.get('to') ? new Date(q.get('to')!).toISOString().slice(0, 16) : '',
     };
@@ -308,16 +361,11 @@ export class MiDetectorErrorsPageComponent implements OnInit {
     this.load();
   }
 
-  near(e: RegimeDetectorError): Record<string, string> {
-    const from = new Date(e.windowFromUtc).getTime();
-    const span = new Date(e.windowToUtc).getTime() - from;
-    return {
-      symbol: e.symbol,
-      timeframe: e.timeframe,
-      classifierVersion: e.classifierVersion,
-      from: new Date(from - Math.max(span, 0)).toISOString(),
-      to: new Date(from).toISOString(),
-    };
+  /** Exactly the records that used this classification (gap G3), as known at the same as-of. */
+  usedBy(e: RegimeDetectorError): Record<string, string> {
+    const q: Record<string, string> = { classificationKey: e.classificationKey };
+    if (this.asOf()) q['asOf'] = this.asOf()!;
+    return q;
   }
 
   apply(): void {
@@ -344,6 +392,12 @@ export class MiDetectorErrorsPageComponent implements OnInit {
         version: this.version() || null,
         symbol: this.f.symbol.trim().toUpperCase() || null,
         errorsOnly: this.f.errorsOnly ? true : null,
+        regime: this.f.regime || null,
+        realised: this.f.realised || null,
+        tradingAccountId: this.f.tradingAccountId.trim() || null,
+        tradeSignalId: this.f.tradeSignalId.trim() || null,
+        strategyId: this.f.strategyId.trim() || null,
+        classificationKey: this.f.classificationKey.trim() || null,
         from: asOfIso(this.f.from),
         to: asOfIso(this.f.to),
         asOf: this.asOf(),
@@ -364,6 +418,12 @@ export class MiDetectorErrorsPageComponent implements OnInit {
       this.problem.set('The window is not a valid date and time.');
       return false;
     }
+    const ids = [this.f.tradingAccountId, this.f.tradeSignalId, this.f.strategyId].map((v) => v.trim());
+    if (ids.some((v) => v && positiveId(v) === null)) {
+      this.problem.set('Account, signal and strategy ids are positive whole numbers.');
+      return false;
+    }
+    const [acct, sig, sid] = ids;
     this.problem.set(null);
     const symbol = this.f.symbol.trim().toUpperCase();
     this.applied.set(symbol);
@@ -373,6 +433,12 @@ export class MiDetectorErrorsPageComponent implements OnInit {
         classifierVersion: this.version() || null,
         symbol: symbol || null,
         errorsOnly: this.f.errorsOnly,
+        regime: this.f.regime || null,
+        realised: this.f.realised || null,
+        tradingAccountId: acct ? positiveId(acct) : null,
+        tradeSignalId: sig ? positiveId(sig) : null,
+        strategyId: sid ? positiveId(sid) : null,
+        classificationKey: this.f.classificationKey.trim() || null,
         from: asOfIso(this.f.from),
         to: asOfIso(this.f.to),
         asOf: this.asOf(),
@@ -382,7 +448,6 @@ export class MiDetectorErrorsPageComponent implements OnInit {
       .subscribe({
         next: (r) => {
           this.state.set(envelopeState(r, 'The engine refused the judgements.', (d) => !d?.data?.length));
-          this.readAt.set(new Date().toISOString());
         },
         error: (e) => this.state.set(failureState(e, 'Could not load the judgements.')),
       });

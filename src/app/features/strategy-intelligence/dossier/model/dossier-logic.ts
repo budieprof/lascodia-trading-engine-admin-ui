@@ -3,10 +3,12 @@
  * only reads the stored documents defensively and words them. SMX PROPOSES, the lifecycle applies: nothing here — and no
  * route the engine serves — pauses, resumes, retires or reactivates a strategy. A rehabilitation is a NEW paused draft.
  */
+import { rkHiddenMessage, rkWithHidden } from '@shared/components/research-kit/rk-state-alias';
 import {
   PREMISE_CHANGES,
   type ProposeRehabilitationRequest,
   type StrategyAdmission,
+  type StrategyDiscoveryLink,
   type StrategyRehabilitation,
   type StrategyRetirement,
 } from '../types/dossier.types';
@@ -146,7 +148,7 @@ export function checksOf(v: unknown): CheckRow[] {
           value: num(x) === null ? 'unknown' : String(x),
         }))
       : [],
-    figures: checkFigures(c['numbers']),
+    figures: checkFigures(c['numbers'], c['units']),
     detail: String(c['detail'] ?? ''),
   }));
 }
@@ -271,6 +273,31 @@ export function countText(
   return `${what} unknown — ${reason?.trim() || 'not recorded'}`;
 }
 
+/**
+ * The trades an admission's envelope rests on and, when unknown, the ENGINE's reason (`evidenceTrades` / `evidenceTradesReason`,
+ * UX gaps 2026-12-23). A payload from before the field falls back to the envelope's own count with no reason of the console's.
+ */
+export function evidenceTradesOf(a: StrategyAdmission): {
+  value: number | null;
+  reason: string | null;
+} {
+  if (a.evidenceTrades !== undefined || a.evidenceTradesReason !== undefined)
+    return {
+      value: a.evidenceTrades ?? null,
+      reason: a.evidenceTrades == null ? (a.evidenceTradesReason ?? null) : null,
+    };
+  return { value: envelopeOf(a)?.evidenceTrades ?? null, reason: null };
+}
+
+/** The lineage's trial count and, when unknown, the engine's reason (`lineageTrialCountReason`). */
+export function lineageTrialsOf(a: StrategyAdmission): {
+  value: number | null;
+  reason: string | null;
+} {
+  const v = a.lineageTrialCount ?? null;
+  return { value: v, reason: v === null ? (a.lineageTrialCountReason ?? null) : null };
+}
+
 /** A free-form stored object (affected, mandatory detail, gates, funding, evidence) as label → text rows. */
 export function entriesOf(v: unknown): { key: string; value: string }[] {
   if (Array.isArray(v)) return v.map((x, i) => ({ key: String(i + 1), value: show(x) }));
@@ -317,6 +344,137 @@ export function dossierViewsOf(kind: string | null | undefined): DossierView[] {
 
 // ── propose a rehabilitation (mirrors ProposeStrategyRehabilitationCommandValidator) ──
 
+/** A candidate override: keep the retired strategy's value, replace it, or remove it (gates only). */
+export type OverrideMode = 'inherit' | 'replace' | 'remove';
+
+/** `MarketRegime` names (engine `Domain/Enums/MarketRegime.cs`; `RegimeGateRules` matches them case-insensitively). */
+export const REGIME_NAMES = [
+  'Trending',
+  'Ranging',
+  'HighVolatility',
+  'LowVolatility',
+  'Crisis',
+  'Breakout',
+] as const;
+
+const REGIME_GATE_KEYS = ['allowedRegimes'];
+const SESSION_FILTER_KEYS = [
+  'sessionStartUtc',
+  'sessionEndUtc',
+  'tradeWeekends',
+  'newsEmbargoMinutesBefore',
+  'newsEmbargoMinutesAfter',
+];
+
+/** Strips `//` and `/* *\/` comments and trailing commas (the engine reads both: `GateConfigJson.Options`). */
+function lenientJson(raw: string): unknown {
+  const noComments = raw.replace(
+    /("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+    (m, str) => str ?? '',
+  );
+  return JSON.parse(noComments.replace(/,(\s*[}\]])/g, '$1'));
+}
+
+/** Mirrors `GateConfigJson.TryReadObject`: an object, and — when it has keys — at least one the gate reads. */
+function gateObject(
+  raw: string,
+  label: string,
+  known: string[],
+): { obj: Record<string, unknown> | null; problems: string[] } {
+  let v: unknown;
+  try {
+    v = lenientJson(raw);
+  } catch (e) {
+    return { obj: null, problems: [`${label} is not valid JSON (${(e as Error).message}).`] };
+  }
+  if (v === null || typeof v !== 'object' || Array.isArray(v))
+    return { obj: null, problems: [`${label} must be a JSON object ({ … }).`] };
+  const o = v as Record<string, unknown>;
+  const names = Object.keys(o);
+  const lower = known.map((k) => k.toLowerCase());
+  if (names.length && !names.some((n) => lower.includes(n.toLowerCase())))
+    return {
+      obj: null,
+      problems: [
+        `${label} has none of the keys it reads (${known.join(', ')}); found: ${names.join(', ')}.`,
+      ],
+    };
+  return { obj: o, problems: [] };
+}
+
+const field = (o: Record<string, unknown>, key: string): unknown => {
+  const k = Object.keys(o).find((n) => n.toLowerCase() === key.toLowerCase());
+  return k === undefined ? undefined : o[k];
+};
+
+/** Mirrors `RegimeGateRules.ValidateJson`: `{"allowedRegimes": [names…]}`; an empty list is no gate. */
+export function regimeGateProblems(raw: string): string[] {
+  if (!raw.trim()) return ['Give the regime gate to send, or choose Inherited / Remove.'];
+  const { obj, problems } = gateObject(raw, 'The regime gate', REGIME_GATE_KEYS);
+  if (!obj) return problems;
+  const list = field(obj, 'allowedRegimes');
+  if (list === undefined || list === null) return [];
+  if (!Array.isArray(list)) return ['allowedRegimes must be a list of regime names.'];
+  const names = REGIME_NAMES.map((n) => n.toLowerCase());
+  return list
+    .filter(
+      (n) => typeof n !== 'string' || !names.includes(n.trim().toLowerCase()) || n.trim() !== n,
+    )
+    .map((n) => `allowedRegimes entry '${String(n)}' is not one of ${REGIME_NAMES.join(', ')}.`);
+}
+
+/** A UTC time of day `HH:mm` in [00:00, 24:00) — `SessionFilterRules.TryParseTimeOfDay` (needs a colon, no days). */
+function timeOfDay(v: unknown): number | null {
+  if (typeof v !== 'string') return null;
+  const m = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/.exec(v);
+  if (!m) return null;
+  const [h, min, sec] = [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)];
+  if (h > 23 || min > 59 || sec > 59) return null;
+  return h * 3600 + min * 60 + sec;
+}
+
+/** Mirrors `SessionFilterRules.ValidateJson`: both window ends or neither, distinct UTC times, embargo minutes ≥ 0. */
+export function sessionFilterProblems(raw: string): string[] {
+  if (!raw.trim()) return ['Give the session filter to send, or choose Inherited / Remove.'];
+  const { obj, problems } = gateObject(raw, 'The session filter', SESSION_FILTER_KEYS);
+  if (!obj) return problems;
+  const p: string[] = [];
+  const start = field(obj, 'sessionStartUtc');
+  const end = field(obj, 'sessionEndUtc');
+  const has = (v: unknown) => typeof v === 'string' && v.trim() !== '';
+  if (has(start) !== has(end))
+    p.push('A session window needs both sessionStartUtc and sessionEndUtc.');
+  else if (has(start)) {
+    const s = timeOfDay(start);
+    const e = timeOfDay(end);
+    if (s === null) p.push(`sessionStartUtc '${String(start)}' is not a UTC time of day (HH:mm).`);
+    if (e === null) p.push(`sessionEndUtc '${String(end)}' is not a UTC time of day (HH:mm).`);
+    if (s !== null && e !== null && s === e)
+      p.push(`sessionStartUtc equals sessionEndUtc (${String(start)}) — the window is empty.`);
+  }
+  for (const k of ['newsEmbargoMinutesBefore', 'newsEmbargoMinutesAfter']) {
+    const v = field(obj, k);
+    if (v === undefined || v === null) continue;
+    if (typeof v !== 'number' || !Number.isInteger(v))
+      p.push(`${k} must be a whole number of minutes.`);
+    else if (v < 0) p.push(`${k} ${v} is negative.`);
+  }
+  return p;
+}
+
+/** Script inputs: `{ inputId: value }` (the engine stores the text; a non-object cannot be applied). */
+export function scriptInputsProblems(raw: string): string[] {
+  if (!raw.trim()) return [];
+  try {
+    const v = JSON.parse(raw);
+    return v !== null && typeof v === 'object' && !Array.isArray(v)
+      ? []
+      : ['Script inputs must be a JSON object ({ "inputId": value }) — or empty: inherited.'];
+  } catch {
+    return ['Script inputs must be valid JSON (or empty: inherited).'];
+  }
+}
+
 export interface RehabilitationDraft {
   retirementRecordId: string;
   premise: string;
@@ -324,6 +482,17 @@ export interface RehabilitationDraft {
   symbol: string;
   timeframe: string;
   parametersJson: string;
+  /** Script override: `inherit` (null — the retired strategy's script) or `replace` (send `scriptSource`). */
+  scriptMode: OverrideMode;
+  scriptSource: string;
+  /** `{ inputId: value }` overrides of the script's inputs; empty = inherited. */
+  scriptInputsJson: string;
+  /** Regime gate override: inherit (null), replace (send the JSON) or remove (`{}` — no gate). */
+  regimeMode: OverrideMode;
+  regimeGateJson: string;
+  /** Session filter override: inherit (null), replace (send the JSON) or remove (`{}` — no filter). */
+  sessionMode: OverrideMode;
+  sessionFilterJson: string;
   reconstructionBacktestRunId: string;
   prospectiveBacktestRunId: string;
   tradingAccountId: string;
@@ -338,6 +507,13 @@ export function emptyRehabilitation(retirementRecordId = ''): RehabilitationDraf
     symbol: '',
     timeframe: '',
     parametersJson: '',
+    scriptMode: 'inherit',
+    scriptSource: '',
+    scriptInputsJson: '',
+    regimeMode: 'inherit',
+    regimeGateJson: '',
+    sessionMode: 'inherit',
+    sessionFilterJson: '',
     reconstructionBacktestRunId: '',
     prospectiveBacktestRunId: '',
     tradingAccountId: '',
@@ -378,9 +554,24 @@ export function rehabilitationProblems(d: RehabilitationDraft): string[] {
       p.push('Parameters must be valid JSON (or empty: inherited).');
     }
   }
+  if (d.scriptMode === 'replace' && !d.scriptSource.trim())
+    p.push('Give the new script source, or keep the script inherited.');
+  p.push(...scriptInputsProblems(d.scriptInputsJson));
+  if (d.regimeMode === 'replace') p.push(...regimeGateProblems(d.regimeGateJson));
+  if (d.sessionMode === 'replace') p.push(...sessionFilterProblems(d.sessionFilterJson));
   if (d.idempotencyKey.trim().length > 100)
     p.push('The idempotency key is at most 100 characters.');
   return p;
+}
+
+/**
+ * A gate override as the engine reads it (`cfg.X ?? retired.X`): null inherits — so an EMPTY string must never be sent
+ * (it would replace the gate with nothing) —, `{}` is "no gate" (valid in `RegimeGateRules` / `SessionFilterRules`).
+ */
+export function gateOverride(mode: OverrideMode, raw: string): string | null {
+  if (mode === 'remove') return '{}';
+  if (mode === 'replace') return raw.trim() || null;
+  return null;
 }
 
 const optId = (v: string) => (v.trim() ? Number(v.trim()) : null);
@@ -391,6 +582,10 @@ export function rehabilitationBody(d: RehabilitationDraft): ProposeRehabilitatio
     symbol: optText(d.symbol)?.toUpperCase() ?? null,
     timeframe: optText(d.timeframe)?.toUpperCase() ?? null,
     parametersJson: optText(d.parametersJson),
+    scriptSource: d.scriptMode === 'replace' && d.scriptSource.trim() ? d.scriptSource : null,
+    scriptInputsJson: optText(d.scriptInputsJson),
+    regimeGateJson: gateOverride(d.regimeMode, d.regimeGateJson),
+    sessionFilterJson: gateOverride(d.sessionMode, d.sessionFilterJson),
   };
   const any = Object.values(candidate).some((v) => v !== null);
   return {
@@ -464,7 +659,7 @@ export const HIDDEN_OR_MISSING = 'Hidden from you or does not exist.';
 
 /** A not-found panel's message, worded for withheld records (`-14` is never "another organisation" only). */
 export function hiddenMessage(what: string): string {
-  return `This ${what} is hidden from you or does not exist.`;
+  return rkHiddenMessage(what); // kit v4: the shared wording
 }
 
 /** The rehabilitation list filters: every id is a positive whole number or empty. */
@@ -484,7 +679,7 @@ export function rehabilitationFilterProblem(f: {
 
 /** A detail panel state: `-14` / 404 (notFound) reads "hidden from you or does not exist" (withheld whole, CG-X6). */
 export function withHidden<T>(s: PanelState<T>, what: string): PanelState<T> {
-  return s.status === 'notFound' ? { ...s, message: hiddenMessage(what) } : s;
+  return rkWithHidden(s, what); // kit v4: the shared alias
 }
 
 // ── research kit v2 presentation (docs/design/research-ui-kit.md): states, words, units, links ──
@@ -492,6 +687,51 @@ export function withHidden<T>(s: PanelState<T>, what: string): PanelState<T> {
 export const RI_QUESTION = '/research-studio/intelligence/questions';
 export const RI_INVESTIGATION = '/research-studio/intelligence/investigations';
 export const INVESTIGATIONS_AREA = '/strategy-intelligence/investigations';
+export const DISCOVERY_AREA = '/strategy-intelligence/discovery';
+export const RI_DEPLOYMENT = '/research-studio/intelligence/deployment';
+
+export interface DiscoveryLinkRow {
+  kind: string;
+  label: string;
+  route: (string | number)[];
+  queryParams?: Record<string, string | number>;
+}
+
+/**
+ * The SX-1 record of the research a strategy came from (engine `discovery`, UX gaps 2026-12-23) as links: the discovery admission,
+ * the outcome (the outcomes list filtered to its investigation), the RI investigation and question, and the handoff (RI-7's
+ * deployment page — the console has no page per handoff). Ids come from the engine, never parsed out of `sourceDetail`.
+ */
+export function discoveryLinks(d: StrategyDiscoveryLink | null | undefined): DiscoveryLinkRow[] {
+  if (!d) return [];
+  const out: DiscoveryLinkRow[] = [];
+  if (d.admissionId)
+    out.push({
+      kind: 'Discovery admission',
+      label: `#${d.admissionId}${d.admissionDecision ? ' · ' + words(d.admissionDecision) : ''} (${words(d.queue)} queue)`,
+      route: [DISCOVERY_AREA, 'admissions', d.admissionId],
+    });
+  out.push({
+    kind: 'Discovery outcome',
+    label: `#${d.outcomeId} · ${words(d.outcomeKind)}`,
+    route: [DISCOVERY_AREA, 'outcomes'],
+    queryParams: { investigationId: d.investigationId },
+  });
+  out.push({
+    kind: 'RI investigation',
+    label: `#${d.investigationId}`,
+    route: [RI_INVESTIGATION, d.investigationId],
+  });
+  if (d.questionId)
+    out.push({
+      kind: 'RI question',
+      label: `#${d.questionId}`,
+      route: [RI_QUESTION, d.questionId],
+    });
+  if (d.handoffId)
+    out.push({ kind: 'Research handoff', label: `#${d.handoffId}`, route: [RI_DEPLOYMENT] });
+  return out;
+}
 
 /** A situation as a kit state: within range ok · feed / execution warn · capacity info · mechanism bad · insufficient warn. */
 export function situationState(s: string | null | undefined): RkState {
@@ -527,7 +767,11 @@ export function mandatoryState(m: string | null | undefined): RkState {
     case 'Applied':
       return { tone: 'ok', label };
     case 'Pending':
-      return { tone: 'warn', label, hint: 'Nothing is diagnosed until the protection is in effect.' };
+      return {
+        tone: 'warn',
+        label,
+        hint: 'Nothing is diagnosed until the protection is in effect.',
+      };
     default:
       return { tone: 'neutral', label };
   }
@@ -631,7 +875,13 @@ export function claimCounts(v: unknown): ClaimCounts {
   const failed = n('Failed');
   const survived = n('Survived');
   const untested = n('Untested');
-  return { failed, survived, untested, other: c.length - failed - survived - untested, total: c.length };
+  return {
+    failed,
+    survived,
+    untested,
+    other: c.length - failed - survived - untested,
+    total: c.length,
+  };
 }
 
 /** A number for reading: grouped, whole counts without decimals, a true minus. */
@@ -668,8 +918,11 @@ const NUMBER_LABEL: Record<string, [string, string]> = {
  * registered 0.02 … 0.1 R/trade"); a key the console does not know keeps its own (spaced) name and no unit; null is
  * "unknown".
  */
-export function checkFigures(numbers: unknown): Figure[] {
+export function checkFigures(numbers: unknown, units?: unknown): Figure[] {
   if (!isObj(numbers)) return [];
+  // UX gaps 2026-12-23: the engine sends each number's unit (`units`, beside `numbers`); the console's table is the fallback
+  // for a row written without it.
+  const sent = isObj(units) ? units : null;
   const n = (k: string) => num(numbers[k]);
   const used = new Set<string>();
   const out: Figure[] = [];
@@ -689,14 +942,52 @@ export function checkFigures(numbers: unknown): Figure[] {
   }
   for (const [key, raw] of Object.entries(numbers)) {
     if (used.has(key)) continue;
-    const [label, unit] = NUMBER_LABEL[key] ?? [spaced(key), ''];
+    const [label, fallback] = NUMBER_LABEL[key] ?? [spaced(key), ''];
+    const engineUnit = sent && typeof sent[key] === 'string' ? (sent[key] as string) : null;
     const v = num(raw);
     out.push({
       label,
-      value: v === null ? 'unknown' : unit ? `${figure(v)} ${unit}` : figure(v),
+      value:
+        v === null
+          ? 'unknown'
+          : engineUnit !== null
+            ? unitFigure(v, engineUnit)
+            : fallback
+              ? `${figure(v)} ${fallback}`
+              : figure(v),
     });
   }
   return out;
+}
+
+/**
+ * A number in the engine's unit (`DiagnosisCheckUnits`): `R`, `trades`, `days`, `fills`, `sessions`, `pips` as words after the
+ * figure; `ratio` as a percentage; `count` bare; `id` as "#n" (a record id, not a quantity).
+ */
+export function unitFigure(v: number, unit: string): string {
+  switch (unit) {
+    case 'ratio':
+      return `${figure(Math.round(v * 1000) / 10)} %`;
+    case 'count':
+      return figure(v);
+    case 'id':
+      return `#${v}`;
+    default:
+      return `${figure(v)} ${unit}`;
+  }
+}
+
+/** A strategy as the engine names it: "EURUSD trend (EURUSD)"; a missing name reads "#id (not found)" — never a guessed "Strategy #id". */
+export function strategyLabel(
+  id: number | null | undefined,
+  name: string | null | undefined,
+  symbol: string | null | undefined,
+  state?: string | null,
+): string {
+  if (id === null || id === undefined) return '—';
+  if (name) return symbol ? `${name} (${symbol})` : name;
+  if (state === 'notFound') return `#${id} (not found)`;
+  return `strategy #${id}`;
 }
 
 export interface KvLink {
@@ -795,8 +1086,11 @@ export function subjectLink(s: string): { label: string; route: (string | number
 }
 
 /** Derived (not sent): how many months the envelope needs to judge = minTradesToJudge ÷ tradesPerMonth, 1 decimal. */
-export function monthsToJudge(e: Pick<EnvelopeView, 'minTradesToJudge' | 'tradesPerMonth'>): number | null {
-  if (e.minTradesToJudge === null || e.tradesPerMonth === null || e.tradesPerMonth <= 0) return null;
+export function monthsToJudge(
+  e: Pick<EnvelopeView, 'minTradesToJudge' | 'tradesPerMonth'>,
+): number | null {
+  if (e.minTradesToJudge === null || e.tradesPerMonth === null || e.tradesPerMonth <= 0)
+    return null;
   return Math.round((e.minTradesToJudge / e.tradesPerMonth) * 10) / 10;
 }
 

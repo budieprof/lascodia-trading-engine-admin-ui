@@ -88,12 +88,14 @@ export function amount(
 }
 
 /**
- * The account currency of a decision DETAIL: the frozen state's context (`stateContext.currency`), else the frozen
- * start (`state.currency`). The list rows carry neither (engine gap) — null there, never a guess.
+ * The account currency of a decision: the engine's `currency` (list rows AND detail, contract §8); from an older engine
+ * the frozen state's context (`stateContext.currency`), else the frozen start (`state.currency`) — null when none,
+ * never a guess.
  */
 export function decisionCurrency(
-  d: Pick<PortfolioDecision, 'stateContext' | 'state'> | null | undefined,
+  d: Pick<PortfolioDecision, 'stateContext' | 'state' | 'currency'> | null | undefined,
 ): string | null {
+  if (typeof d?.currency === 'string' && d.currency.trim()) return d.currency.trim();
   for (const doc of [d?.stateContext, d?.state]) {
     const c = isObj(doc) ? doc['currency'] : null;
     if (typeof c === 'string' && c.trim()) return c.trim();
@@ -329,7 +331,10 @@ export function doingNothingText(
 export function measuredText(m: Measured | null | undefined, digits = 2): string {
   if (!m) return '—';
   if (m.value === null) return `not measured (n = ${m.n})`;
-  const units = m.units && m.units !== 'ratio' ? ` ${m.units}` : '';
+  let u = m.units && m.units !== 'ratio' ? m.units : '';
+  // A money measure names its currency (contract §4).
+  if (m.currency) u = u.replace(/account currency/i, m.currency);
+  const units = u ? ` ${u}` : '';
   return `${m.value.toFixed(digits)}${units} (n = ${m.n})`;
 }
 
@@ -432,29 +437,6 @@ export function docFacts(
   return { facts, nested, raw: JSON.stringify(v, null, 2) };
 }
 
-/** Counts over the decision rows the engine sent (a page of the list) — derived from those rows only. */
-export interface DecisionCounts {
-  shown: number;
-  applied: number;
-  shadowing: number;
-  scored: number;
-  halted: number;
-  proposedChange: number;
-}
-
-export function decisionCounts(
-  rows: readonly Pick<PortfolioDecision, 'appliedAtUtc' | 'haltedAtUtc' | 'status' | 'proposedChange'>[],
-): DecisionCounts {
-  return {
-    shown: rows.length,
-    applied: rows.filter((d) => !!d.appliedAtUtc).length,
-    shadowing: rows.filter((d) => d.status === 'Shadowing').length,
-    scored: rows.filter((d) => d.status === 'Scored').length,
-    halted: rows.filter((d) => d.status === 'Halted' || !!d.haltedAtUtc).length,
-    proposedChange: rows.filter((d) => d.proposedChange).length,
-  };
-}
-
 /**
  * How far the shadow window has run: elapsed calendar time from `shadowFromUtc` to `horizonEndUtc` at `now`, 0..1. Null
  * when either instant is missing or the window is empty. Calendar time, not trading days — the label says so.
@@ -528,12 +510,17 @@ export interface MeasureFact {
  * One `Measured` for reading: the engine's unit words, with "account currency" replaced by the currency when the page knows
  * it (an account scorecard), shares of the risk budget as %, 0..1 scores "of 1". Not measured (value null) says so with n.
  */
+/**
+ * One measure as a labelled fact. Money: the measure's own `currency` (contract §4, set only on money measures) wins over
+ * the page's; `mixed` (the organisation's accounts differ) labels the amount "mixed currencies" instead of any one.
+ */
 export function measureFact(
   key: string,
   label: string,
   m: Measured | null | undefined,
   currency: string | null = null,
   digits = 2,
+  mixed = false,
 ): MeasureFact {
   if (!m) return { key, label, value: 'not sent', unit: '', n: '', sign: null };
   const n = `(n = ${m.n})`;
@@ -549,7 +536,9 @@ export function measureFact(
     units = 'of 1';
   } else {
     text = value.toFixed(digits);
-    if (currency) units = units.replace(/account currency/i, currency);
+    const ccy = m.currency ?? currency;
+    if (mixed && /account currency/i.test(units)) units = units.replace(/account currency/i, 'mixed currencies');
+    else if (ccy) units = units.replace(/account currency/i, ccy);
   }
   return { key, label, value: text, unit: units, n, sign: Math.sign(value) };
 }
@@ -594,6 +583,7 @@ export function measureGroups(
     doingNothingBetter: ScoreRatio;
   },
   currency: string | null = null,
+  mixed = false,
 ): MeasureGroup[] {
   return [
     {
@@ -609,11 +599,11 @@ export function measureGroups(
           n: `(${g.changes} / ${g.noChange})`,
           sign: null,
         },
-        measureFact('netTotal', 'Incremental net vs the incumbent (total)', g.incrementalNetTotal, currency),
-        measureFact('netMean', 'Incremental net (mean per decision)', g.incrementalNetMean, currency),
-        measureFact('noChange', 'No-change value vs the best sampled alternative', g.noChangeValueMean, currency),
+        measureFact('netTotal', 'Incremental net vs the incumbent (total)', g.incrementalNetTotal, currency, 2, mixed),
+        measureFact('netMean', 'Incremental net (mean per decision)', g.incrementalNetMean, currency, 2, mixed),
+        measureFact('noChange', 'No-change value vs the best sampled alternative', g.noChangeValueMean, currency, 2, mixed),
         ratioFact('nothing', 'Doing nothing would have been better', g.doingNothingBetter),
-        measureFact('costs', 'Actual costs', g.actualCosts, currency),
+        measureFact('costs', 'Actual costs', g.actualCosts, currency, 2, mixed),
       ],
     },
     {
@@ -621,11 +611,11 @@ export function measureGroups(
       title: 'Risk',
       hint: 'Changes against the previous policy (proposal − previous): negative is less risk.',
       facts: [
-        measureFact('ddDepth', 'Drawdown depth change', g.drawdownDepthChangePct, currency),
-        measureFact('ddDuration', 'Drawdown duration change', g.drawdownDurationChangeDays, currency),
-        measureFact('jointLoss', 'Joint-loss days change', g.jointLossDaysChange, currency),
-        measureFact('turnover', 'Turnover', g.turnover, currency),
-        measureFact('unused', 'Unused capacity share', g.unusedCapacityShare, currency),
+        measureFact('ddDepth', 'Drawdown depth change', g.drawdownDepthChangePct, currency, 2, mixed),
+        measureFact('ddDuration', 'Drawdown duration change', g.drawdownDurationChangeDays, currency, 2, mixed),
+        measureFact('jointLoss', 'Joint-loss days change', g.jointLossDaysChange, currency, 2, mixed),
+        measureFact('turnover', 'Turnover', g.turnover, currency, 2, mixed),
+        measureFact('unused', 'Unused capacity share', g.unusedCapacityShare, currency, 2, mixed),
       ],
     },
     {
@@ -633,10 +623,10 @@ export function measureGroups(
       title: 'Process scores',
       hint: 'Four scores kept apart, each 0 to 1 — never blended into one number.',
       facts: [
-        measureFact('retrieval', 'Retrieval score', g.retrievalScore, currency),
-        measureFact('numbers', 'Numbers score', g.numbersScore, currency),
-        measureFact('interpretation', 'Interpretation score', g.interpretationScore, currency),
-        measureFact('action', 'Action score', g.actionScore, currency),
+        measureFact('retrieval', 'Retrieval score', g.retrievalScore, currency, 2, mixed),
+        measureFact('numbers', 'Numbers score', g.numbersScore, currency, 2, mixed),
+        measureFact('interpretation', 'Interpretation score', g.interpretationScore, currency, 2, mixed),
+        measureFact('action', 'Action score', g.actionScore, currency, 2, mixed),
       ],
     },
     {
@@ -646,7 +636,7 @@ export function measureGroups(
       facts: [
         ratioFact('falseAdmissions', 'False admissions', g.falseAdmissions),
         ratioFact('missed', 'Missed opportunities', g.missedOpportunities),
-        measureFact('detection', 'Detection delay', g.detectionDelayHours, currency),
+        measureFact('detection', 'Detection delay', g.detectionDelayHours, currency, 2, mixed),
       ],
     },
   ];

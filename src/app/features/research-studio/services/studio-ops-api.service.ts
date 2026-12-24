@@ -17,6 +17,8 @@ import type {
   StudioNotebookResponse,
   StudioOperations,
   StudioOperationsState,
+  StudioSnapshotQuery,
+  StudioSnapshotRow,
   UsabilitySessionReport,
   UsabilitySessionSummary,
 } from '../types/ops.types';
@@ -62,6 +64,21 @@ export class StudioOpsApiService {
     body: QuarantineSnapshotRequest,
   ): Observable<ResponseData<SnapshotQuarantine>> {
     return this.api.post(`${BASE}/ops/quarantines`, body, { silent: true });
+  }
+
+  /** `GET ops/snapshots` (studio.manage): the dataset snapshots to quarantine from, newest first, paged. */
+  snapshots(
+    query: StudioSnapshotQuery = {},
+  ): Observable<ResponseData<PagedData<StudioSnapshotRow>>> {
+    const p: string[] = [];
+    if (query.symbol) p.push(`symbol=${encodeURIComponent(query.symbol)}`);
+    if (query.timeframe) p.push(`timeframe=${encodeURIComponent(query.timeframe)}`);
+    if (query.studyId != null) p.push(`studyId=${query.studyId}`);
+    if (query.contentHash) p.push(`contentHash=${encodeURIComponent(query.contentHash)}`);
+    if (query.quarantined != null) p.push(`quarantined=${query.quarantined}`);
+    p.push(`currentPage=${query.currentPage ?? 1}`);
+    p.push(`itemCountPerPage=${query.itemCountPerPage ?? 25}`);
+    return this.api.get(`${BASE}/ops/snapshots?${p.join('&')}`, { silent: true });
   }
 
   /**

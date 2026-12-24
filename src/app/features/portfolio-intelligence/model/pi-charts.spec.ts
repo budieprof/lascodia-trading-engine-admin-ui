@@ -6,10 +6,12 @@ import {
   equityChart,
   lineData,
   marginChart,
+  reconciliationMonthsChart,
+  reconciliationMonthsTable,
   refusalsChart,
   underwaterChart,
 } from './pi-charts';
-import { dayAllocation, timelinePoints } from './pi-logic';
+import { allocationGapText, dayAllocation, timelinePoints } from './pi-logic';
 import { piDay, piTimeline } from '../testing/pi-fixtures';
 
 const seriesOf = (o: unknown): any[] => (o as any).series;
@@ -128,6 +130,70 @@ describe('timeline chart series (FR-P02)', () => {
     ).toBe(1);
   });
 
+  it("the engine's allocation state decides (contract §14); unknown falls back to the derivation", () => {
+    const base = { intendedLots: 0, permittedLots: 0, realisedLots: 0 };
+    // noAttempts: the 0 lots are a gap (nothing was offered), even with known opportunities.
+    expect(
+      dayAllocation(
+        piDay({ allocation: { ...base, attempts: 0, allocatedAttempts: 0, state: 'noAttempts' } }),
+      ),
+    ).toEqual({
+      intended: null,
+      permitted: null,
+      realised: null,
+    });
+    expect(
+      dayAllocation(
+        piDay({
+          allocation: {
+            ...base,
+            intendedLots: 2,
+            attempts: 3,
+            allocatedAttempts: 0,
+            state: 'attemptsWithoutAllocation',
+          },
+        }),
+      ).intended,
+    ).toBeNull();
+    expect(
+      allocationGapText(
+        piDay({
+          allocation: {
+            ...base,
+            attempts: 3,
+            allocatedAttempts: 0,
+            state: 'attemptsWithoutAllocation',
+          },
+        }),
+      ),
+    ).toContain('3 attempt(s) carried no allocation decision');
+    // allocated: the lots are the record, even where the opportunity counts are unknown (feed unavailable that day).
+    const allocated = piDay({
+      allocation: {
+        intendedLots: 1,
+        permittedLots: 0.6,
+        realisedLots: 0.5,
+        attempts: 2,
+        allocatedAttempts: 2,
+        state: 'allocated',
+      },
+      availability: {
+        balances: 'Observed',
+        riskSnapshots: 'Observed',
+        opportunities: 'FeedUnavailable',
+        members: {},
+      },
+    });
+    expect(dayAllocation(allocated)).toEqual({ intended: 1, permitted: 0.6, realised: 0.5 });
+    expect(allocationGapText(allocated)).toBeNull();
+    // unknown (built before the counts existed): the old derivation — a known day with signals keeps its lots.
+    expect(
+      dayAllocation(
+        piDay({ allocation: { ...piDay().allocation, state: 'unknown', attempts: null } }),
+      ).intended,
+    ).toBe(piDay().allocation.intendedLots);
+  });
+
   it('costs stack commission and swap from zero (negative bars hang below it)', () => {
     const c = seriesOf(costsChart(pts, 'USD'));
     expect(c.map((s) => s.data)).toEqual([
@@ -135,5 +201,59 @@ describe('timeline chart series (FR-P02)', () => {
       [-1.2, -1.2, -1.2],
     ]);
     expect(c.every((s) => s.stack === 'cost')).toBe(true);
+  });
+});
+
+describe('reconciliationMonthsChart / reconciliationMonthsTable (FR-P04 months)', () => {
+  const months = [
+    {
+      monthStartUtc: '2026-11-01T00:00:00Z',
+      openingBalance: 10_000,
+      closingBalance: 10_200,
+      actualChange: 200,
+      expectedChange: 200,
+      tradingNetResult: 200,
+      cashFlows: 0,
+      difference: 0,
+      tolerance: 1,
+      withinTolerance: true,
+      note: null,
+    },
+    {
+      monthStartUtc: '2026-12-01T00:00:00Z',
+      openingBalance: null,
+      closingBalance: 9_700,
+      actualChange: null,
+      expectedChange: -450,
+      tradingNetResult: -450,
+      cashFlows: 0,
+      difference: null,
+      tolerance: 2.25,
+      withinTolerance: false,
+      note: 'missing balance',
+    },
+  ];
+
+  it('pairs actual and expected bars with the difference line on ONE money axis; unavailable is a gap', () => {
+    const o = reconciliationMonthsChart(months, 'USD') as any;
+    expect(Array.isArray(o.yAxis)).toBe(false);
+    expect(o.xAxis.data).toEqual(['2026-11', '2026-12']);
+    const [actual, expected, diff] = o.series;
+    expect(actual.type).toBe('bar');
+    expect(actual.data).toEqual([200, null]);
+    expect(expected.data).toEqual([200, -450]);
+    expect(diff.type).toBe('line');
+    expect(diff.connectNulls).toBe(false);
+    expect(diff.data.map((d: any) => d.value)).toEqual([0, null]);
+    expect(diff.data[1].name).toBe('outside tolerance');
+    expect(diff.data[1].symbolSize).toBeGreaterThan(diff.data[0].symbolSize);
+  });
+
+  it('the table lists the same numbers and words what is unavailable', () => {
+    const t = reconciliationMonthsTable(months, 'USD', (v) => String(v));
+    expect(t.columns[0]).toBe('Month (UTC)');
+    expect(t.columns).toContain('Difference (USD)');
+    expect(t.rows[0]).toEqual(['2026-11', '200', '200', '0', '1', 'within']);
+    expect(t.rows[1]).toEqual(['2026-12', 'unavailable', '-450', 'unavailable', '2.25', 'outside']);
   });
 });

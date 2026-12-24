@@ -3,10 +3,12 @@ import type { Page, Route } from '@playwright/test';
 import { ok, paged } from '../../src/app/features/portfolio-intelligence/testing/pi-fixtures';
 import {
   dqAdmission,
+  dqAdmissionTotals,
   dqAdmitted,
   dqBudgets,
   dqCharge,
   dqOutcome,
+  dqOutcomeTotals,
   dqReopen,
   dqReport,
   dqReportSummary,
@@ -63,8 +65,15 @@ function answer(c: DqCall): unknown {
         return ok(dqStatus());
       case '/budgets':
         return ok(dqBudgets());
-      case '/admissions/list':
-        return ok(paged([dqAdmission(), dqAdmitted()]));
+      case '/admissions/list': {
+        // Like the engine: the investigation / decision filters narrow the set; totals are over the whole filtered set.
+        const inv = c.query.get('investigationId');
+        const decision = c.query.get('decision');
+        const rows = [dqAdmission(), dqAdmitted()].filter(
+          (a) => (!inv || String(a.investigationId) === inv) && (!decision || a.decision === decision),
+        );
+        return ok({ ...paged(rows), totals: dqAdmissionTotals(rows) });
+      }
       case '/admissions/21':
         return ok(dqAdmission({ asOfUtc: c.query.get('asOf') }));
       case '/admissions/22':
@@ -97,20 +106,21 @@ function answer(c: DqCall): unknown {
             }),
           ]),
         );
-      case '/outcomes/list':
-        return ok(
-          paged([
-            dqOutcome(),
-            dqOutcome({
-              id: 42,
-              investigationId: 798,
-              kind: 'Inconclusive',
-              title: 'EURUSD H1 London fade',
-              findingId: null,
-              statement: null,
-            }),
-          ]),
-        );
+      case '/outcomes/list': {
+        const inv = c.query.get('investigationId');
+        const rows = [
+          dqOutcome(),
+          dqOutcome({
+            id: 42,
+            investigationId: 798,
+            kind: 'Inconclusive',
+            title: 'EURUSD H1 London fade',
+            findingId: null,
+            statement: null,
+          }),
+        ].filter((o) => !inv || String(o.investigationId) === inv);
+        return ok({ ...paged(rows), totals: dqOutcomeTotals(rows) });
+      }
       case '/reopens/list':
         return ok(
           paged([

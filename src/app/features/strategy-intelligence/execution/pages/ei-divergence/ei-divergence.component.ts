@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
+import { AuthService } from '@core/auth/auth.service';
 import { ThemeService } from '@core/theme/theme.service';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
@@ -61,11 +62,13 @@ import {
   eiStatus,
   keepOnQuietFailure,
   msText,
+  persistenceText,
   unitNumber,
   unitWord,
   venueOfPaper,
   venueState,
 } from '../../model/execution-view';
+import { MARKET_LINK_AREA, divergenceMarketLinks } from '../../../market/model/market-links';
 import { ExecutionActivityService } from '../../services/execution-activity.service';
 import { ExecutionApiService } from '../../services/execution-api.service';
 import { ExecutionPrefsService } from '../../services/execution-prefs.service';
@@ -76,7 +79,7 @@ import type { ExecutionDivergence, ExecutionDivergenceDetail } from '../../types
  * verdict reconciled against the bars THAT analysis used (and the engine floor), the excess bridge, the exact
  * reconciliation and the hypothetical rates — the evidence (every comparable fill's order chain and the chain revisions
  * as the analysis read them), the history of the same strategy × symbol × venue (`divergences/list`, filtered to the
- * venue on this page), and where it went in research (the route card, or hidden / not routed from `routeState`).
+ * venue by the engine's `venue` filter), and where it went in research (the route card, or hidden / not routed from `routeState`).
  * Re-reads on `execution.*` tickles.
  */
 @Component({
@@ -117,7 +120,14 @@ import type { ExecutionDivergence, ExecutionDivergenceDetail } from '../../types
       <rk-page-shell
         [trail]="trail()"
         [eyebrow]="eyebrow()"
-        [title]="'Strategy #' + v.strategyId + ' · ' + v.symbol + ' · ' + (v.isPaperAccount ? 'Paper' : 'Live')"
+        [title]="
+          'Strategy #' +
+          v.strategyId +
+          ' · ' +
+          v.symbol +
+          ' · ' +
+          (v.isPaperAccount ? 'Paper' : 'Live')
+        "
         [lede]="v.reason"
         [facts]="facts()"
         [factColumns]="3"
@@ -132,20 +142,30 @@ import type { ExecutionDivergence, ExecutionDivergenceDetail } from '../../types
         <ng-container rkStatus>
           <rk-chip [state]="cls()" />
           <rk-chip [state]="v.material ? materialYes : materialNo" />
-          <rk-chip [state]="v.persistent ? persistentYes : persistentNo" />
+          <rk-chip [state]="persistentChip()" />
           <rk-chip [state]="venue$(v.isPaperAccount)" />
         </ng-container>
         <ng-container rkActions>
           <app-refresh-button [refreshing]="loading()" (refresh)="load()" />
-          <a class="btn btn-sm" [routerLink]="[area, 'strategy']" [queryParams]="decomposeParams()" data-testid="ei-dd-decompose"
+          <a
+            class="btn btn-sm"
+            [routerLink]="[area, 'strategy']"
+            [queryParams]="decomposeParams()"
+            data-testid="ei-dd-decompose"
             >Decompose now</a
           >
-          <a class="btn btn-sm" [routerLink]="[area, 'replay']" [queryParams]="replayParams()" data-testid="ei-dd-replay"
+          <a
+            class="btn btn-sm"
+            [routerLink]="[area, 'replay']"
+            [queryParams]="replayParams()"
+            data-testid="ei-dd-replay"
             >Replay costs</a
           >
         </ng-container>
         @if (stale()) {
-          <p class="stale" rkNotice role="status">Could not refresh — showing the last answer. {{ stale() }}</p>
+          <p class="stale" rkNotice role="status">
+            Could not refresh — showing the last answer. {{ stale() }}
+          </p>
         }
 
         <app-ei-decomposition [data]="input()!" />
@@ -171,19 +191,36 @@ import type { ExecutionDivergence, ExecutionDivergenceDetail } from '../../types
         >
           <div class="pair">
             @if (evidence().chainOrderIds.length) {
-              <div class="rk-table-wrap short" tabindex="0" role="region" aria-label="Comparable fills by order table">
+              <div
+                class="rk-table-wrap short"
+                tabindex="0"
+                role="region"
+                aria-label="Comparable fills by order table"
+              >
                 <table class="rk-table rk-table--compact">
-                  <caption>Comparable fills, by order (the order's chain as known when the analysis ran)</caption>
+                  <caption>
+                    Comparable fills, by order (the order's chain as known when the analysis ran)
+                  </caption>
                   <thead>
-                    <tr><th scope="col">Order chain</th><th scope="col">Order</th></tr>
+                    <tr>
+                      <th scope="col">Order chain</th>
+                      <th scope="col">Order</th>
+                    </tr>
                   </thead>
                   <tbody data-testid="ei-dd-chain-orders">
                     @for (o of evidence().chainOrderIds; track o) {
                       <tr>
                         <td>
-                          <a class="link" [routerLink]="[area, 'chains', o]" [queryParams]="{ asOf: v.knownAtUtc }">order #{{ o }}</a>
+                          <a
+                            class="link"
+                            [routerLink]="[area, 'chains', o]"
+                            [queryParams]="{ asOf: v.knownAtUtc }"
+                            >order #{{ o }}</a
+                          >
                         </td>
-                        <td><a class="link" [routerLink]="['/orders', o]">Open order {{ o }}</a></td>
+                        <td>
+                          <a class="link" [routerLink]="['/orders', o]">Open order {{ o }}</a>
+                        </td>
                       </tr>
                     }
                   </tbody>
@@ -191,17 +228,29 @@ import type { ExecutionDivergence, ExecutionDivergenceDetail } from '../../types
               </div>
             }
             @if (evidence().chainIds.length) {
-              <div class="rk-table-wrap short" tabindex="0" role="region" aria-label="Chain revisions table">
+              <div
+                class="rk-table-wrap short"
+                tabindex="0"
+                role="region"
+                aria-label="Chain revisions table"
+              >
                 <table class="rk-table rk-table--compact">
-                  <caption>Chain revisions as the analysis read them</caption>
+                  <caption>
+                    Chain revisions as the analysis read them
+                  </caption>
                   <thead>
-                    <tr><th scope="col">Chain revision</th></tr>
+                    <tr>
+                      <th scope="col">Chain revision</th>
+                    </tr>
                   </thead>
                   <tbody data-testid="ei-dd-chain-revisions">
                     @for (c of evidence().chainIds; track c) {
                       <tr>
                         <td>
-                          <a class="link" [routerLink]="[area, 'chains', 'by-id', c]" [queryParams]="{ asOf: v.knownAtUtc }"
+                          <a
+                            class="link"
+                            [routerLink]="[area, 'chains', 'by-id', c]"
+                            [queryParams]="{ asOf: v.knownAtUtc }"
                             >revision #{{ c }}</a
                           >
                         </td>
@@ -231,14 +280,27 @@ import type { ExecutionDivergence, ExecutionDivergenceDetail } from '../../types
         <ng-container rkRail>
           <rk-section title="Related records">
             <ul class="rail-list">
-              <li><span class="k">Strategy</span><a class="link" [routerLink]="['/strategies', v.strategyId]">Strategy #{{ v.strategyId }}</a></li>
+              <li>
+                <span class="k">Strategy</span
+                ><a class="link" [routerLink]="['/strategies', v.strategyId]"
+                  >Strategy #{{ v.strategyId }}</a
+                >
+              </li>
               <li>
                 <span class="k">Dossier</span
-                ><a class="link" [routerLink]="['/strategy-intelligence/dossier/strategies', v.strategyId]">Strategy dossier (SX-4)</a>
+                ><a
+                  class="link"
+                  [routerLink]="['/strategy-intelligence/dossier/strategies', v.strategyId]"
+                  >Strategy dossier (SX-4)</a
+                >
               </li>
               <li>
                 <span class="k">Investigations</span
-                ><a class="link" [routerLink]="['/strategy-intelligence/investigations/strategies', v.strategyId]">Stitched timeline (SX-6)</a>
+                ><a
+                  class="link"
+                  [routerLink]="['/strategy-intelligence/investigations/strategies', v.strategyId]"
+                  >Stitched timeline (SX-6)</a
+                >
               </li>
               <li>
                 <span class="k">Chains</span
@@ -248,19 +310,44 @@ import type { ExecutionDivergence, ExecutionDivergenceDetail } from '../../types
               </li>
               <li>
                 <span class="k">Other analyses</span
-                ><a class="link" [routerLink]="[area, 'divergences']" [queryParams]="{ strategyId: v.strategyId, symbol: v.symbol, latestOnly: false }"
+                ><a
+                  class="link"
+                  [routerLink]="[area, 'divergences']"
+                  [queryParams]="{ strategyId: v.strategyId, symbol: v.symbol, latestOnly: false }"
                   >Every analysis of {{ v.symbol }}</a
                 >
               </li>
               <li>
                 <span class="k">Decompose</span
-                ><a class="link" [routerLink]="[area, 'strategy']" [queryParams]="decomposeParams()">Now, same window</a>
+                ><a class="link" [routerLink]="[area, 'strategy']" [queryParams]="decomposeParams()"
+                  >Now, same window</a
+                >
               </li>
               <li>
-                <span class="k">Replay</span><a class="link" [routerLink]="[area, 'replay']" [queryParams]="replayParams()">Replay these costs</a>
+                <span class="k">Replay</span
+                ><a class="link" [routerLink]="[area, 'replay']" [queryParams]="replayParams()"
+                  >Replay these costs</a
+                >
               </li>
+              @for (l of marketLinks(); track l.testId) {
+                <li>
+                  <span class="k">{{ l.kind }}</span><a
+                    class="link"
+                    [routerLink]="l.route"
+                    [queryParams]="l.queryParams"
+                    [attr.data-testid]="l.testId"
+                    >{{ l.label }}</a
+                  >
+                  @if (l.note) {
+                    <span class="approx" [attr.data-testid]="l.testId + '-note'">{{ l.note }}</span>
+                  }
+                </li>
+              }
               @if (d.route?.researchQuestionId; as q) {
-                <li><span class="k">RI question</span><a class="link" [routerLink]="[question, q]">Question #{{ q }}</a></li>
+                <li>
+                  <span class="k">RI question</span
+                  ><a class="link" [routerLink]="[question, q]">Question #{{ q }}</a>
+                </li>
               }
             </ul>
           </rk-section>
@@ -291,6 +378,19 @@ export class EiDivergencePageComponent implements OnInit {
   readonly materialNo: RkState = { tone: 'neutral', label: 'not material' };
   readonly persistentYes: RkState = { tone: 'info', label: 'persistent' };
   readonly persistentNo: RkState = { tone: 'neutral', label: 'not persistent' };
+  /** The engine's flag, with which bar decided it (`persistence.decidedBy`) as the hint; "not recorded" on an older row. */
+  readonly persistentChip = computed<RkState>(() => {
+    const v = this.dv();
+    if (!v) return this.persistentNo;
+    const w = persistenceText(v.persistence);
+    const base = v.persistent ? this.persistentYes : this.persistentNo;
+    return {
+      ...base,
+      hint: w
+        ? `${w.decided}: ${w.detail}`
+        : 'Which bar decided it: not recorded with this analysis.',
+    };
+  });
   readonly hiddenChip: RkState = { tone: 'hidden', label: 'Hidden from you or does not exist' };
   readonly noneChip: RkState = { tone: 'neutral', label: 'Not routed' };
   readonly id = signal('');
@@ -303,6 +403,19 @@ export class EiDivergencePageComponent implements OnInit {
     return s.status === 'loading' && !s.data ? null : eiStatus(s);
   });
   private readonly dv = computed(() => this.state().data?.divergence ?? null);
+  private readonly auth = inject(AuthService);
+  /**
+   * SX-2 for this divergence, as known when the analysis ran (`knownAtUtc`, like the chain links). Gaps round 2: the
+   * divergence names its chains' trading account, trade signal and regime `classificationKey` when every chain shares one,
+   * so the regime link is EXACT (the record by its key, filtered by account and signal) and comparisons take the account.
+   * Only without a single key does it fall back to the strategy's labels over the analysed window — and the note says so
+   * and why (several, none, or not sent). Only for a person who can open the market area.
+   */
+  readonly marketLinks = computed(() => {
+    const v = this.dv();
+    if (!v || !this.auth.canSeePath(MARKET_LINK_AREA)) return [];
+    return divergenceMarketLinks(v, 'ei-dv-market');
+  });
   private readonly dark = computed(() => this.theme.theme() === 'dark');
   readonly cls = computed(() => classState(this.dv()?.classification));
   readonly absence = computed(() => {
@@ -347,6 +460,8 @@ export class EiDivergencePageComponent implements OnInit {
       reason: v.reason,
       limitations: stringsOf(v.limitations),
       thresholds: this.evidence().thresholds,
+      pipSize: v.pipSize ?? null,
+      persistence: v.persistence ?? null,
     };
   });
 
@@ -356,12 +471,21 @@ export class EiDivergencePageComponent implements OnInit {
     const v = d.divergence;
     const out: RkCrumb[] = [
       { kind: 'Strategy', label: `#${v.strategyId}`, route: ['/strategies', v.strategyId] },
-      { kind: 'Dossier', label: `#${v.strategyId}`, route: ['/strategy-intelligence/dossier/strategies', v.strategyId] },
+      {
+        kind: 'Dossier',
+        label: `#${v.strategyId}`,
+        route: ['/strategy-intelligence/dossier/strategies', v.strategyId],
+      },
       { kind: 'Divergence', label: `#${v.id}` },
     ];
     if (d.route?.researchQuestionId)
-      out.push({ kind: 'RI question', label: `#${d.route.researchQuestionId}`, route: [RI_QUESTION, d.route.researchQuestionId] });
-    else if (this.absence()?.kind === 'hidden') out.push({ kind: 'Route', label: '', withheld: true });
+      out.push({
+        kind: 'RI question',
+        label: `#${d.route.researchQuestionId}`,
+        route: [RI_QUESTION, d.route.researchQuestionId],
+      });
+    else if (this.absence()?.kind === 'hidden')
+      out.push({ kind: 'Route', label: '', withheld: true });
     return out;
   });
 
@@ -384,8 +508,16 @@ export class EiDivergencePageComponent implements OnInit {
     if (!v) return [];
     const e = this.evidence();
     return [
-      { label: 'Window (UTC)', value: `${utcStamp(v.windowFromUtc, false)} – ${utcStamp(v.windowToUtc, false)}` },
-      { label: 'Cost models', value: e.costModelKeys.join(', ') || null, mono: true, empty: 'none recorded' },
+      {
+        label: 'Window (UTC)',
+        value: `${utcStamp(v.windowFromUtc, false)} – ${utcStamp(v.windowToUtc, false)}`,
+      },
+      {
+        label: 'Cost models',
+        value: e.costModelKeys.join(', ') || null,
+        mono: true,
+        empty: 'none recorded',
+      },
       {
         label: 'Latency (decision → submission)',
         value: `median ${msText(e.medianDecisionToSubmitMs)}`,
@@ -424,7 +556,11 @@ export class EiDivergencePageComponent implements OnInit {
         value: e.fills !== null ? num(e.fills) : null,
         caption: e.fills !== null ? 'all fills in the window' : 'not recorded',
       },
-      { label: 'Comparable fills', value: num(v.fills), caption: 'every component known on both sides' },
+      {
+        label: 'Comparable fills',
+        value: num(v.fills),
+        caption: 'every component known on both sides',
+      },
       { label: 'Sessions', value: num(v.sessions), caption: 'FX trading days, New York 17:00' },
       {
         label: 'Rejections',
@@ -444,25 +580,29 @@ export class EiDivergencePageComponent implements OnInit {
   readonly decomposeParams = computed(() => {
     const v = this.dv();
     return v
-      ? decompositionLink(v.strategyId, v.symbol, v.isPaperAccount, { from: v.windowFromUtc, to: v.windowToUtc })
+      ? decompositionLink(v.strategyId, v.symbol, v.isPaperAccount, {
+          from: v.windowFromUtc,
+          to: v.windowToUtc,
+        })
       : {};
   });
   readonly replayParams = computed(() => {
     const v = this.dv();
-    return v ? { strategyId: v.strategyId, symbol: v.symbol, from: v.windowFromUtc, to: v.windowToUtc } : {};
+    return v
+      ? { strategyId: v.strategyId, symbol: v.symbol, from: v.windowFromUtc, to: v.windowToUtc }
+      : {};
   });
   readonly chainsParams = computed(() => {
     const v = this.dv();
     return v ? chainsLink(v.strategyId, v.symbol, venueOfPaper(v.isPaperAccount)) : {};
   });
 
-  /** The same strategy × symbol, this venue only (filtered on this page: the engine has no venue filter), oldest first. */
+  /** The same strategy × symbol, this venue only (the engine's `venue` filter), oldest first. */
   readonly historyPoints = computed<HistoryPoint[]>(() => {
     const v = this.dv();
     const rows = this.history().data ?? [];
     if (!v) return [];
     return rows
-      .filter((r) => r.isPaperAccount === v.isPaperAccount)
       .map((r) => ({
         id: r.id,
         at: r.knownAtUtc,
@@ -477,7 +617,10 @@ export class EiDivergencePageComponent implements OnInit {
     const pts = this.historyPoints();
     if (pts.length < 2) return {};
     const bar = this.evidence().thresholds?.excess.value;
-    return rkStyleChart(historyChart(pts, bar !== undefined ? Math.round(bar * 1000) / 10 : null, this.dark()), this.dark());
+    return rkStyleChart(
+      historyChart(pts, bar !== undefined ? Math.round(bar * 1000) / 10 : null, this.dark()),
+      this.dark(),
+    );
   });
 
   readonly historyTable = computed<RkChartTable>(() => ({
@@ -491,14 +634,15 @@ export class EiDivergencePageComponent implements OnInit {
 
   readonly historyEmpty = computed(() => {
     const h = this.history();
-    if (h.status === 'error' || h.status === 'forbidden') return `Could not read the other analyses: ${h.message ?? ''}`;
+    if (h.status === 'error' || h.status === 'forbidden')
+      return `Could not read the other analyses: ${h.message ?? ''}`;
     return 'Only one analysis for this strategy, symbol and venue.';
   });
 
   readonly historyNote = computed(() => {
     const v = this.dv();
     return v
-      ? `Every stored analysis of strategy #${v.strategyId} on ${v.symbol}, ${v.isPaperAccount ? 'paper' : 'live'} only (filtered on this page), up to 50. Dashed: this analysis's bar.`
+      ? `Every stored analysis of strategy #${v.strategyId} on ${v.symbol}, ${v.isPaperAccount ? 'paper' : 'live'} only, up to 50. Dashed: this analysis's bar.`
       : null;
   });
 
@@ -547,10 +691,20 @@ export class EiDivergencePageComponent implements OnInit {
   private loadHistory(v: ExecutionDivergence): void {
     if (this.history().status !== 'ready') this.history.set(LOADING);
     this.api
-      .divergences({ strategyId: v.strategyId, symbol: v.symbol, latestOnly: null, itemCountPerPage: 50 })
+      .divergences({
+        strategyId: v.strategyId,
+        symbol: v.symbol,
+        latestOnly: null,
+        venue: v.isPaperAccount ? 'paper' : 'live',
+        itemCountPerPage: 50,
+      })
       .subscribe({
         next: (r) => {
-          const s = envelopeState(r, 'The engine refused the other analyses.', (d) => !d?.data?.length);
+          const s = envelopeState(
+            r,
+            'The engine refused the other analyses.',
+            (d) => !d?.data?.length,
+          );
           this.history.set({ status: s.status, data: s.data?.data ?? null, message: s.message });
         },
         error: (e) => this.history.set(failureState(e, 'Could not read the other analyses.')),

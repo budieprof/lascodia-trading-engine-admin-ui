@@ -125,6 +125,12 @@ export const ROUTE_ACCESS = {
   // RI-8 evaluation sealing: GET research-intelligence/sealing/list (intel.admin). Descriptors, related work and the
   // benchmark read intel.read (the area's own rule).
   'research-studio/intelligence/sealing': rule(P.IntelAdmin),
+  // Strategy discovery (engine plan §5.15/§5.19): every GET strategy-discovery/* read needs sd.read only, so the Studio's
+  // studio.read is NOT also asked for (standalone, as RI). Writes are gated in the pages: sd.build (designs, isolated
+  // evaluations, replay package), sd.campaign (commission, pause, resume, cancel, fork), sd.admin (switches).
+  'research-studio/discover': standalone(P.SdRead), // GET strategy-discovery/settings + campaigns
+  'research-studio/campaigns': standalone(P.SdRead), // GET strategy-discovery/campaigns[/{id}]
+  'research-studio/builder': standalone(P.SdRead), // GET strategy-discovery/designs/{id} + catalogue
   'composite-ml': rule(P.MlRead),
   llm: rule(P.AccessOperator, P.StrategiesRead), // each child decides
   'llm/invocations': rule(P.AccessOperator),
@@ -205,7 +211,9 @@ export const ROUTE_ACCESS = {
   'kill-switches': rule(P.EngineKillswitch), // A4.1: GET admin/kill-switch/global, /strategy/{id}
   // h8-harden: GET health/workers carries every worker's last error text — platform staff / House only.
   'worker-health': rule(P.PlatformInfrastructureManage),
-  'ea-instances': rule(P.AccessOperator),
+  // Round 2: every EA instance READ route takes ea.read (Operator, RiskManager; access.operator implies it). Writes keep
+  // access.operator (or a platform key) and are gated on the panels (`EaWriteAccess`).
+  'ea-instances': rule(P.EaRead, P.AccessOperator), // GET ea-instance, admin/ea/*
   terminals: rule(P.AccessOperator),
   'dead-letter': rule(P.PlatformInfrastructureManage), // A4.1: POST dead-letter/list
   'alert-triage': rule(P.AccessViewer),

@@ -13,7 +13,6 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import { AuthResponseCode } from '@core/auth/bff.types';
 import { Permission } from '@core/auth/permissions.generated';
-import type { PagedData } from '@core/api/api.types';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
   RkChipComponent,
@@ -65,6 +64,7 @@ import {
   type ImportExtraction,
   type ResearchImportCandidate,
 } from '../../types/ri.types';
+import { countOf, type ImportTotals, type RiPage } from '../../types/ri-totals.types';
 
 const PAGE = 20;
 type Action = 'accept' | 'edit' | 'reject';
@@ -206,7 +206,12 @@ function extractedText(p: ImportExtraction): string {
 
         @if (state().data; as page) {
           <ul class="cands">
-            @for (c of visible(page.data); track c.id) {
+            @if (pinnedMissing()) {
+              <p class="sub" data-testid="ri-imports-not-here">
+                Candidate #{{ candidateId() }} is hidden from you or does not exist.
+              </p>
+            }
+            @for (c of rowsOf(page.data); track c.id) {
               <li
                 class="cand"
                 [class.flag]="c.injectionSuspected"
@@ -732,7 +737,20 @@ export class RiImportsPageComponent implements OnInit {
   private readonly openChoice = signal<ReadonlyMap<number, boolean>>(new Map());
   readonly readAt = signal<string | null | undefined>(undefined);
   readonly refreshError = signal<string | null>(null);
-  readonly state = signal<PanelState<PagedData<ResearchImportCandidate>>>(IDLE);
+  readonly state = signal<PanelState<RiPage<ResearchImportCandidate, ImportTotals>>>(IDLE);
+  /** `?candidate=` not on this page of the list: read on its own (`GET imports/{id}`, engine gaps/ri) and shown first. */
+  readonly pinned = signal<PanelState<ResearchImportCandidate>>(IDLE);
+  readonly pinnedMissing = computed(() => {
+    const s = this.pinned().status;
+    return s === 'notFound' || s === 'empty' || s === 'error' || s === 'forbidden';
+  });
+
+  /** The rows shown: the page (sealed rows dropped for a viewer without intel.admin), the deep-linked candidate first when it is not on it. */
+  rowsOf(rows: ResearchImportCandidate[]): ResearchImportCandidate[] {
+    const shown = this.visible(rows);
+    const extra = this.pinned().data;
+    return extra && !shown.some((c) => c.id === extra.id) ? [...this.visible([extra]), ...shown] : shown;
+  }
   readonly canReview = computed(() => this.auth.hasPermission(Permission.IntelReview));
   readonly isAdmin = computed(() => this.auth.hasPermission(Permission.IntelAdmin));
 
@@ -741,12 +759,11 @@ export class RiImportsPageComponent implements OnInit {
     return visibleToViewer(rows, this.isAdmin(), (c) => !!c.sealedForEvaluation);
   }
 
+  /** KPIs over EVERY candidate that matches the filter — the engine's totals, never the page shown. */
   readonly kpis = computed<RkKpi[]>(() => {
-    const d = this.state().data;
-    const rows = d ? this.visible(d.data) : [];
-    const n = (st: string) => (d ? rows.filter((c) => c.status === st).length : null);
-    const inj = d ? rows.filter((c) => c.injectionSuspected).length : null;
-    const of = `of the ${rows.length} on this page`;
+    const t = this.state().data?.totals ?? null;
+    const n = (st: string) => (t ? countOf(t.byStatus, st) : null);
+    const of = t ? 'matching the filter, all pages' : 'not counted by the engine';
     return [
       { label: 'Proposed', value: n('Proposed'), caption: of },
       { label: 'Ambiguous', value: n('Ambiguous'), caption: `out of evidence, ${of}`, tone: n('Ambiguous') ? 'warn' : undefined },
@@ -755,9 +772,9 @@ export class RiImportsPageComponent implements OnInit {
       { label: 'Rejected', value: n('Rejected'), caption: of },
       {
         label: 'Injection suspected',
-        value: inj,
+        value: t ? t.injectionSuspected : null,
         caption: of,
-        tone: inj ? 'bad' : undefined,
+        tone: t?.injectionSuspected ? 'bad' : undefined,
         testId: 'ri-imports-kpi-injection',
       },
     ];
@@ -909,6 +926,21 @@ export class RiImportsPageComponent implements OnInit {
     });
   }
 
+  /** The deep-linked candidate when it is not on this page: `GET imports/{id}` (-14 = hidden or missing). */
+  private readPinned(): void {
+    const id = this.candidateId();
+    const page = this.state().data?.data ?? [];
+    if (!id || page.some((c) => c.id === id) || this.pinned().data?.id === id || this.pinned().status === 'loading') return;
+    this.pinned.set(LOADING);
+    this.api.importCandidate(id).subscribe({
+      next: (r) => {
+        this.pinned.set(envelopeState(r, 'The candidate could not be read.'));
+        this.scrollToCandidate();
+      },
+      error: (e: unknown) => this.pinned.set(failureState(e, 'The candidate could not be read.')),
+    });
+  }
+
   /** Bring the deep-linked candidate into view once it is on screen. */
   private scrollToCandidate(): void {
     const id = this.candidateId();
@@ -927,7 +959,7 @@ export class RiImportsPageComponent implements OnInit {
       .imports({ status: this.status() || null, currentPage: this.page_(), itemCountPerPage: PAGE })
       .subscribe({
         next: (r) => {
-          const s = envelopeState<PagedData<ResearchImportCandidate>>(
+          const s = envelopeState<RiPage<ResearchImportCandidate, ImportTotals>>(
             r,
             'The import queue could not be read.',
             (d) => !d.data?.length,
@@ -937,8 +969,9 @@ export class RiImportsPageComponent implements OnInit {
             return;
           }
           this.state.set(s);
-          this.readAt.set(new Date().toISOString());
+          this.readAt.set(s.data?.totals?.computedAtUtc ?? null);
           this.refreshError.set(null);
+          this.readPinned();
           if (!quiet) this.scrollToCandidate();
         },
         error: (e: unknown) => {

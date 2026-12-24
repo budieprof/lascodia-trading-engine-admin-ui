@@ -16,23 +16,43 @@ describe('MiDeclinesPageComponent (SX-2 decline attribution)', () => {
     s = null;
   });
 
-  it('all five diagnoses, never red; the version change shown; "as known now" with a carried as-of not applied', async () => {
+  it('all five diagnoses, never red; engine totals (not the page); engine names; the as-of sent to the engine', async () => {
     s = await setupMi(MiDeclinesPageComponent, {
       status: miStatus(),
-      query: { strategyId: '42', asOf: '2026-12-01T00:00:00Z' },
+      query: { strategyId: '42', asOf: '2026-12-01T00:00:00.000Z' },
     });
+    const totals = s.http.expectOne((r) => r.url.startsWith(`${MI_URL}/decline-flags/totals`));
+    expect(totals.request.url).toContain('strategyId=42');
+    expect(totals.request.url).toContain('asOf=2026-12-01T00%3A00%3A00.000Z');
+    totals.flush(
+      ok({
+        total: 57,
+        byDiagnosis: { DetectorError: 21, StrategyFailure: 14, Both: 9, Indeterminate: 8, NoDecline: 5 },
+        withVersionChange: 6,
+        asOfUtc: '2026-12-01T00:00:00Z',
+      }),
+    );
     const req = s.http.expectOne((r) => r.url.startsWith(`${MI_URL}/decline-flags/list`));
     expect(req.request.url).toContain('strategyId=42');
-    expect(req.request.url).not.toContain('asOf');
-    req.flush(ok(paged(miDeclines(), 5, 1, 20)));
+    expect(req.request.url).toContain('asOf=2026-12-01T00%3A00%3A00.000Z');
+    req.flush(ok(paged(miDeclines(), 57, 1, 20)));
     await s.render();
     expect(s.q('mi-dec-diag-3')!.textContent).toContain('The detector, not the strategy');
     expect(s.q('mi-dec-diag-3')!.querySelector('.t-bad')).toBeNull();
     expect(s.el.querySelectorAll('[data-testid="mi-dec-table"] .t-bad')).toHaveLength(0);
     expect(s.q('mi-dec-row-3')!.textContent).toContain('version change');
-    expect(s.q('mi-dec-kpi-detector')!.textContent).toContain('1');
-    expect(s.q('mi-asof-now-only')!.textContent).toContain('As known now');
-    expect(s.q('mi-asof-ignored')!.textContent).toContain('not applied here');
+    // The KPI strip is the engine's totals over every flag, never a count of the five rows shown.
+    expect(s.q('mi-dec-kpi-detector')!.textContent).toContain('21');
+    expect(s.q('mi-dec-kpi-detector')!.closest('li')!.textContent).toContain('of 57 flags');
+    expect(s.q('mi-dec-kpi-version')!.textContent).toContain('6');
+    expect(s.el.textContent).not.toContain('on this page');
+    // Strategy names come from the engine: named, withheld and not found are told apart; no "Strategy #id" fallback.
+    expect(s.q('mi-dec-strategy-3')!.textContent).toContain('EURUSD breakout (#42)');
+    expect(s.q('mi-dec-strategy-4')!.textContent).toContain('#43 · name withheld');
+    expect(s.q('mi-dec-strategy-6')!.textContent).toContain('#45 · strategy not found');
+    expect(s.el.textContent).not.toContain('Strategy #');
+    expect(s.q('mi-asof-active')!.textContent).toContain('Viewing as known at');
+    expect(s.el.textContent).not.toContain('not applied here');
     expect(s.q('mi-dec-link-3')!.getAttribute('href')).toBe('/strategy-intelligence/market/declines/3');
   });
 });

@@ -106,6 +106,9 @@ export interface ResearchStopEvent {
   wokenInvestigationLink?: 'linked' | 'withheld' | 'none' | string;
   eventAtUtc: string;
   processedAtUtc: string;
+  /** Who posted it through the API, and why (null for an event the worker derived) — engine gaps/ri. */
+  postedBy?: string | null;
+  postedReason?: string | null;
 }
 
 /** `ResearchStopDto`. */
@@ -228,6 +231,8 @@ export interface PostReopenEvent {
   capability?: string | null;
   succeeded?: boolean;
   detail?: string | null;
+  /** The person's reason (5–1000) — stored on every processed-event row and in the history (engine gaps/ri). */
+  reason?: string | null;
 }
 export interface ReopenProcessResult {
   evaluated: number;
@@ -243,6 +248,8 @@ export interface StopListQuery {
   questionId?: number | null;
   situation?: string | null;
   status?: string | null;
+  /** true = only active stops whose reopening condition waits for authority (engine gaps/ri). */
+  awaitingAuthority?: boolean | null;
   currentPage?: number;
   itemCountPerPage?: number;
 }

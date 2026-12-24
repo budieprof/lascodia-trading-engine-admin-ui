@@ -16,6 +16,17 @@ import { StudioUtcPipe } from '../studio-pipes';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [StudioUtcPipe, JsonPipe],
   styleUrl: '../deploy-shared/deploy.styles.scss',
+  styles: [
+    `
+      .digest {
+        word-break: break-all;
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+    `,
+  ],
   template: `
     @let c = candidate();
     <article
@@ -52,15 +63,24 @@ import { StudioUtcPipe } from '../studio-pipes';
       <dl class="kv mt">
         <dt>Bundle</dt>
         <dd class="mono">{{ c.bundleHash ?? 'not built yet' }}</dd>
-        <dt>Digests</dt>
-        <dd class="mono">
-          @if (c.digests; as d) {
-            features {{ short(d.featureManifest) }} · model {{ short(d.model) }} · calibrator
-            {{ short(d.calibrator) }}
-          } @else {
-            —
-          }
-        </dd>
+        <!-- Follow-up (2026-12-23): each digest in full (they identify what a live score must match), not one shortened line. -->
+        @if (c.digests; as d) {
+          <dt>Feature manifest digest</dt>
+          <dd class="mono digest" data-testid="rs-candidate-digest-features">
+            {{ d.featureManifest || 'not sent' }}
+          </dd>
+          <dt>Model digest</dt>
+          <dd class="mono digest" data-testid="rs-candidate-digest-model">
+            {{ d.model || 'not sent' }}
+          </dd>
+          <dt>Calibrator digest</dt>
+          <dd class="mono digest" data-testid="rs-candidate-digest-calibrator">
+            {{ d.calibrator || 'not sent' }}
+          </dd>
+        } @else {
+          <dt>Digests</dt>
+          <dd data-testid="rs-candidate-digests-none">not sent (the bundle is not built yet)</dd>
+        }
         <dt>Runtime contract</dt>
         <dd class="mono">{{ c.runtimeContract ?? '—' }}</dd>
         <dt>Account assumptions</dt>
@@ -89,29 +109,60 @@ import { StudioUtcPipe } from '../studio-pipes';
       </dl>
 
       @if (bounds().length) {
-        <table class="tbl mt" data-testid="rs-candidate-bounds">
-          <caption>
-            Observed feature bounds (calibration window; live inputs outside them are flagged)
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Feature</th>
-              <th scope="col">Min</th>
-              <th scope="col">Mean</th>
-              <th scope="col">Max</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (b of bounds(); track b.name) {
+        <div
+          class="scroll mt"
+          tabindex="0"
+          role="region"
+          aria-label="Observed feature bounds table"
+        >
+          <table class="tbl" data-testid="rs-candidate-bounds">
+            <caption>
+              Observed feature bounds,
+              {{
+                bounds().length
+              }}
+              feature(s) (calibration window; live inputs outside them are flagged). Each unit is
+              the one the engine records: the study definition's, else the feature catalogue's;
+              “unknown” where neither states one.
+            </caption>
+            <thead>
               <tr>
-                <th scope="row">{{ b.name }}</th>
-                <td>{{ num(b.min, 6) }}</td>
-                <td>{{ num(b.mean, 6) }}</td>
-                <td>{{ num(b.max, 6) }}</td>
+                <th scope="col">Feature</th>
+                <th scope="col">Unit</th>
+                <th scope="col" class="num">Min</th>
+                <th scope="col" class="num">Mean</th>
+                <th scope="col" class="num">Max</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (b of bounds(); track b.name) {
+                <tr>
+                  <th scope="row">
+                    <code>{{ b.name }}</code>
+                  </th>
+                  @if (b.unit === 'unknown') {
+                    <td
+                      class="muted"
+                      data-testid="rs-candidate-bound-unit"
+                      title="Neither the study definition nor the feature catalogue states this feature's unit."
+                    >
+                      unknown
+                    </td>
+                  } @else {
+                    <td data-testid="rs-candidate-bound-unit">{{ b.unit }}</td>
+                  }
+                  <td class="num">{{ num(b.min, 6) }}</td>
+                  <td class="num">{{ num(b.mean, 6) }}</td>
+                  <td class="num">{{ num(b.max, 6) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="muted small mt" data-testid="rs-candidate-bounds-none">
+          No observed feature bounds in this record.
+        </p>
       }
 
       @if (c.knownLimitations.length) {
@@ -147,9 +198,20 @@ export class CandidateCardComponent {
   readonly candidate = input.required<ResearchCandidate>();
   readonly short = (h: string | null | undefined) => shortHash(h);
   readonly num = numText;
-  readonly bounds = computed(() =>
-    Object.entries(this.candidate().observedBounds ?? {})
-      .map(([name, b]) => ({ name, ...b }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
-  );
+  /**
+   * Each bound with the unit the engine observed (`observedBoundUnits`, gaps round 2). A unit the engine does not state
+   * — `unknown`, or no entry (an older engine) — reads “unknown”; the console never derives or guesses one.
+   */
+  readonly bounds = computed(() => {
+    const units = this.candidate().observedBoundUnits ?? {};
+    return Object.entries(this.candidate().observedBounds ?? {})
+      .map(([name, b]) => ({ name, ...b, unit: boundUnit(units[name]) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+}
+
+/** The engine's unit of a bound; anything empty or missing is `unknown` (said, never invented). */
+export function boundUnit(u: string | null | undefined): string {
+  const t = (u ?? '').trim();
+  return t && t.toLowerCase() !== 'unspecified' ? t : 'unknown';
 }

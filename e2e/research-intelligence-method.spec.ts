@@ -33,6 +33,10 @@ test('method learning: external exit status, the three-forecast scorecard, compa
   await expect(page.getByTestId('ri-sc-missing-DecisionChange')).toContainText(
     'never counted as 0',
   );
+  // Calibration: the reliability chart first, the band table behind its Table toggle.
+  const reliability = page.getByTestId('ri-sc-reliability-DecisionChange');
+  await expect(reliability).toBeVisible();
+  await reliability.getByRole('button', { name: /^Table/ }).click();
   await expect(page.getByTestId('ri-sc-bands-DecisionChange')).toBeVisible();
   await expect(page.getByTestId('ri-sc-group-family:compression')).toBeVisible();
   await expect(page.getByTestId('ri-sc-group-EURUSD')).toBeVisible();
@@ -59,7 +63,7 @@ test('the decision population: follow-ups with their Missing reasons; a Missing 
   await expect(page.getByTestId('ri-mdd-pending')).toContainText('horizon not reached');
 });
 
-test('intel.admin registers a comparison with REGISTER (no reason — the body has none); without intel.admin there is no form', async ({
+test('intel.admin registers a comparison with a reason and REGISTER; without intel.admin there is no form', async ({
   page,
 }) => {
   const engine = await mockEngine(page);
@@ -68,14 +72,15 @@ test('intel.admin registers a comparison with REGISTER (no reason — the body h
   await page.getByTestId('ri-ml-register').click();
   const dialog = page.getByRole('dialog', { name: 'Register a Director comparison?' });
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await expect(dialog.getByTestId('rs-reason')).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Register', exact: true })).toBeDisabled();
   await dialog.getByTestId('typed-confirm').fill('REGISTER');
+  await dialog.getByTestId('ri-ml-reason').fill('fresh evidence after the reversion');
   await dialog.getByRole('button', { name: 'Register', exact: true }).click();
   await expect(page.getByTestId('ri-ml-notice')).toContainText('Comparison #6 registered');
   expect(sent(engine, 'POST', '/method-learning/comparisons')[0].body).toEqual({
     key: 'retry-1',
     freshEvidenceAfterUtc: null,
+    reason: 'fresh evidence after the reversion',
   });
 
   await page.unrouteAll({ behavior: 'ignoreErrors' });

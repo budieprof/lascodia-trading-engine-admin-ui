@@ -49,7 +49,14 @@ describe('RiMethodPageComponent (RI-11 method learning)', () => {
     expect(p.q('ri-sc-coverage-DecisionChange')!.textContent).toContain('20 scored of 24');
     expect(p.q('ri-sc-skill-Resolution')!.className).toContain('tone-bad');
     expect(p.q('ri-sc-missing-DecisionChange')!.textContent).toContain('never counted as 0');
+    // Calibration is a reliability chart first; its band table sits behind the Table toggle (same test id).
+    const rel = p.q('ri-sc-reliability-DecisionChange')!;
+    expect(rel).not.toBeNull();
+    expect(p.q('ri-sc-bands-DecisionChange')).toBeNull();
+    (rel.querySelector('button[aria-pressed]') as HTMLButtonElement).click();
+    await p.render();
     expect(p.q('ri-sc-bands-DecisionChange')!.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(p.q('ri-sc-band-DecisionChange-0')).not.toBeNull();
     expect(p.q('ri-sc-group-family:compression')).not.toBeNull();
     expect(p.q('ri-sc-group-EURUSD')).not.toBeNull();
     expect(p.q('ri-sc-group-paired-comparison')).not.toBeNull();
@@ -104,7 +111,7 @@ describe('RiMethodPageComponent (RI-11 method learning)', () => {
     ).toContain('/research-studio/intelligence/method/decisions?familyKey=');
   });
 
-  it('intel.admin registers a comparison with the typed word REGISTER — no reason (the body has none); -11 stays in the dialog', async () => {
+  it('intel.admin registers a comparison with a reason and the typed word REGISTER (engine gaps/ri); -11 stays in the dialog', async () => {
     await open(['intel.read', 'intel.admin']);
     flushAll();
     await p.render();
@@ -120,16 +127,27 @@ describe('RiMethodPageComponent (RI-11 method learning)', () => {
     const doc = p.el().ownerDocument;
     const confirm = () =>
       doc.querySelector('[role="dialog"] .dialog-actions .btn-primary') as HTMLButtonElement;
-    expect(doc.querySelector('[data-testid="rs-reason"]')).toBeNull();
+    expect(doc.querySelector('[data-testid="ri-ml-reason"]')).not.toBeNull();
     expect(confirm().disabled).toBe(true);
     // No problem line yet (the typed field's own label reads "Type REGISTER to confirm"; a problem is a `.bad` line).
     expect(doc.querySelector('[data-testid="ri-ml-confirm"] .bad')).toBeNull();
     typeInto(doc.querySelector('[data-testid="typed-confirm"]'), 'REGISTER');
     await p.render();
+    // the reason is required (5–1000): without it the confirm stays disabled
+    expect(confirm().disabled).toBe(true);
+    typeInto(
+      doc.querySelector('[data-testid="ri-ml-reason"]'),
+      'fresh evidence after the reversion',
+    );
+    await p.render();
     confirm().click();
     await p.render();
     const post = p.http.expectOne((r) => r.method === 'POST' && r.url === `${ML}/comparisons`);
-    expect(post.request.body).toEqual({ key: 'retry-1', freshEvidenceAfterUtc: null });
+    expect(post.request.body).toEqual({
+      key: 'retry-1',
+      freshEvidenceAfterUtc: null,
+      reason: 'fresh evidence after the reversion',
+    });
     post.flush(refused('Method learning is off (ResearchMethodLearningOptions:Enabled).', '-11'));
     await p.render();
     expect(doc.querySelector('[data-testid="ri-ml-error"]')!.textContent).toContain(

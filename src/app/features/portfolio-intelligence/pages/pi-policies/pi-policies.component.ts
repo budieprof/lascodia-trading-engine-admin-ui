@@ -9,7 +9,6 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { PagedData } from '@core/api/api.types';
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
@@ -29,10 +28,12 @@ import { PiAccountPickerComponent } from '../../components/pi-account-picker/pi-
 import { PiStateComponent } from '../../components/pi-state/pi-state.component';
 import { SAVE_NEVER_LIVE, policyStatusState } from '../../model/pi-author';
 import { piAccountRoute, piRoute, tradingRoute } from '../../model/pi-routes';
+import { filteredCaption, totalIn, totalOf } from '../../model/pi-totals';
 import { queryId, queryPage, queryText, writeQuery } from '../../model/pi-url';
 import { PiActivityService } from '../../services/pi-activity.service';
 import { PiAuthorApiService } from '../../services/pi-author-api.service';
 import type { PortfolioPolicyDto } from '../../types/pi-author.types';
+import type { PortfolioListPage } from '../../types/pi.types';
 
 const STATUSES = ['', 'Draft', 'Frozen', 'Shadow', 'Applied', 'Retired'];
 const PAGE = 20;
@@ -98,7 +99,7 @@ const PAGE = 20;
       eyebrow="Portfolio Intelligence · Author"
       [lede]="neverLive"
       [kpis]="kpis()"
-      kpiLabel="Policies on this page"
+      kpiLabel="Policies in the filtered list"
       [asOf]="readAt()"
       source="engine policies"
       testId="pi-pols"
@@ -281,35 +282,42 @@ export class PiPoliciesPageComponent implements OnInit {
   readonly page = signal(1);
   readonly loading = signal(false);
   readonly readAt = signal<string | null | undefined>(undefined);
-  readonly state = signal<PanelState<PagedData<PortfolioPolicyDto>>>(LOADING);
+  readonly state = signal<PanelState<PortfolioListPage<PortfolioPolicyDto>>>(LOADING);
   readonly rows = computed(() => this.state().data?.data ?? []);
-  readonly total = computed(() => this.state().data?.pager?.totalItemCount ?? this.rows().length);
+  readonly total = computed(
+    () =>
+      totalOf(this.state().data?.totals) ??
+      this.state().data?.pager?.totalItemCount ??
+      this.rows().length,
+  );
   readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / PAGE)));
   readonly firstShown = computed(() => (this.rows().length ? (this.page() - 1) * PAGE + 1 : 0));
   readonly lastShown = computed(() => (this.page() - 1) * PAGE + this.rows().length);
 
-  /** Figures over the rows on THIS page (the engine sends the total, not per-status counts). */
+  /**
+   * The engine's totals over the whole filtered list (`totals.byStatus`, `flags.withStaleComparisons`, contract §11) —
+   * never counted over the page shown. Per-row comparison counts stay on each row.
+   */
   readonly kpis = computed<RkKpi[]>(() => {
-    const rows = this.rows();
     if (this.state().status !== 'ready') return [];
-    const stale = rows.reduce((n, p) => n + p.staleComparisons, 0);
-    const saved = rows.reduce((n, p) => n + p.savedComparisons, 0);
-    const by = (s: string) => rows.filter((p) => p.status === s).length;
+    const t = this.state().data?.totals;
+    const of = filteredCaption(t);
+    const stale = totalIn(t, 'flags', 'withStaleComparisons');
     return [
-      { label: 'Policies', value: num(this.total()), caption: 'matching the filters, every page' },
-      { label: 'Drafts', value: num(by('Draft')), caption: `of ${rows.length} on this page` },
-      { label: 'Frozen', value: num(by('Frozen')), caption: `of ${rows.length} on this page` },
       {
-        label: 'Saved comparisons',
-        value: num(saved),
-        unit: 'comparisons',
-        caption: `over the ${rows.length} shown`,
+        label: 'Policies',
+        value: num(this.total()),
+        caption: 'matching the filters, every page',
+        testId: 'pi-pols-total',
       },
+      { label: 'Drafts', value: num(totalIn(t, 'byStatus', 'Draft')), caption: of, testId: 'pi-pols-drafts' },
+      { label: 'Frozen', value: num(totalIn(t, 'byStatus', 'Frozen')), caption: of, testId: 'pi-pols-frozen' },
+      { label: 'Retired', value: num(totalIn(t, 'byStatus', 'Retired')), caption: of, testId: 'pi-pols-retired' },
       {
-        label: 'Stale comparisons',
+        label: 'With stale comparisons',
         value: num(stale),
-        unit: 'comparisons',
-        caption: stale ? 'saved from an earlier version' : 'none stale on this page',
+        unit: 'policies',
+        caption: `a comparison saved from an earlier version, ${of}`,
         tone: stale ? 'warn' : undefined,
         testId: 'pi-pols-stale-total',
       },

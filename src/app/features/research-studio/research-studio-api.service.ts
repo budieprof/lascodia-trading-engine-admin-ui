@@ -32,6 +32,7 @@ import type {
 } from './research-studio.types';
 
 import type { StudyChangeImpact } from './types/impact.types';
+import type { RunComparison } from './types/run-compare.types';
 
 const BASE = '/research-studio';
 
@@ -200,6 +201,14 @@ export class ResearchStudioApiService {
 
   run(runId: number): Observable<ResponseData<ResearchStudyRun>> {
     return this.api.get(`${BASE}/runs/${runId}`, { silent: true });
+  }
+
+  /**
+   * Gaps round 2: two completed runs of the study compared on the rows both scored (seeded block bootstrap, Holm). A
+   * refusal (`-11`) on different data carries `data.data` naming each differing input.
+   */
+  compareRuns(studyId: number, a: number, b: number): Observable<ResponseData<RunComparison>> {
+    return this.api.get(`${BASE}/studies/${studyId}/runs/compare?a=${a}&b=${b}`, { silent: true });
   }
 
   cancelRun(runId: number): Observable<ResponseData<boolean>> {

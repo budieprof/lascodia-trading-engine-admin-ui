@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterOutlet } from '@angular/router';
 
 import {
@@ -9,6 +10,7 @@ import {
   type RkTab,
 } from '@shared/components/research-kit';
 
+import { MarketActivityService } from '../../services/market-activity.service';
 import { MarketStatusStore } from '../../services/market-status.store';
 
 const TABS: RkTab[] = [
@@ -32,7 +34,7 @@ const TABS: RkTab[] = [
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, RkPageShellComponent, RkChipComponent, RkTabNavComponent, RkStateComponent],
-  providers: [MarketStatusStore],
+  providers: [MarketStatusStore, MarketActivityService],
   template: `
     <rk-page-shell
       [level]="1"
@@ -68,6 +70,14 @@ const TABS: RkTab[] = [
 export class MiShellComponent implements OnInit {
   readonly store = inject(MarketStatusStore);
   readonly tabs = TABS;
+
+  constructor() {
+    // Gap G1: a market.* push (or the fallback poll) re-reads the status every page leads with.
+    inject(MarketActivityService, { optional: true })
+      ?.changes('status')
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.store.load());
+  }
 
   ngOnInit(): void {
     this.store.load();

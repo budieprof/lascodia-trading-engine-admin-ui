@@ -6,9 +6,15 @@ import {
   sdBackfilledAdmission,
   sdRefusedRehabilitation,
   sdRehabilitation,
+  sdDiscovery,
   sdRetirement,
 } from '../testing/dossier-fixtures';
 import {
+  discoveryLinks,
+  evidenceTradesOf,
+  lineageTrialsOf,
+  strategyLabel,
+  unitFigure,
   countText,
   admissionVersions,
   hiddenMessage,
@@ -39,6 +45,9 @@ import {
   proposalOutcome,
   rehabilitationBody,
   rehabilitationProblems,
+  regimeGateProblems,
+  sessionFilterProblems,
+  gateOverride,
   reopenOf,
   situationText,
   stringsOf,
@@ -58,7 +67,11 @@ describe('SX-4 dossier model', () => {
   it('checks keep the contract order; numbers without a value read unknown', () => {
     const c = checksOf(sdRetirement().checks);
     expect(c.map((x) => x.id)).toEqual(['data', 'sample', 'range', 'execution', 'repeatedly']);
-    expect(c[3].numbers).toEqual([{ key: 'excessRatio', value: 'unknown' }]);
+    // A number without a value reads unknown; the SX-5 divergence the check read is named beside it (UX gaps 2026-12-23).
+    expect(c[3].numbers).toEqual([
+      { key: 'excessRatio', value: 'unknown' },
+      { key: 'divergenceId', value: '640' },
+    ]);
     expect(checksOf(null)).toEqual([]);
   });
 
@@ -150,7 +163,15 @@ describe('SX-4 dossier model', () => {
       retirementRecordId: 501,
       premise: 'Gate the compression entry on the London session only.',
       premiseChanges: ['Scope'],
-      candidate: { symbol: null, timeframe: 'H1', parametersJson: null },
+      candidate: {
+        symbol: null,
+        timeframe: 'H1',
+        parametersJson: null,
+        scriptSource: null,
+        scriptInputsJson: null,
+        regimeGateJson: null,
+        sessionFilterJson: null,
+      },
       reconstructionBacktestRunId: null,
       prospectiveBacktestRunId: null,
       tradingAccountId: null,
@@ -160,6 +181,79 @@ describe('SX-4 dossier model', () => {
     expect(rehabilitationBody(d).candidate).toBeNull();
     d.changes = ['Scope', 'Reactivate'];
     expect(rehabilitationProblems(d)).toContain('Unknown premise change.');
+  });
+
+  it('script, regime and session overrides mirror the engine gate rules; null inherits, {} removes, "" is never sent', () => {
+    const d = emptyRehabilitation('501');
+    d.premise = 'Gate the compression entry on the London session only.';
+    d.changes = ['Scope'];
+    expect(rehabilitationBody(d).candidate).toBeNull();
+
+    d.scriptMode = 'replace';
+    expect(rehabilitationProblems(d)).toContain(
+      'Give the new script source, or keep the script inherited.',
+    );
+    d.scriptSource = '//@version=6\nstrategy("x")';
+    d.scriptInputsJson = '[1]';
+    expect(rehabilitationProblems(d)).toContain(
+      'Script inputs must be a JSON object ({ "inputId": value }) — or empty: inherited.',
+    );
+    d.scriptInputsJson = '{"len": 14}';
+    expect(rehabilitationProblems(d)).toEqual([]);
+
+    d.regimeMode = 'replace';
+    d.regimeGateJson = '';
+    expect(rehabilitationProblems(d)).toContain(
+      'Give the regime gate to send, or choose Inherited / Remove.',
+    );
+    d.regimeGateJson = '{"allowedRegime": ["Trending"]}';
+    expect(rehabilitationProblems(d)[0]).toContain(
+      'has none of the keys it reads (allowedRegimes)',
+    );
+    d.regimeGateJson = '{"allowedRegimes": ["trending", "Sideways"]}';
+    expect(rehabilitationProblems(d)).toEqual([
+      "allowedRegimes entry 'Sideways' is not one of Trending, Ranging, HighVolatility, LowVolatility, Crisis, Breakout.",
+    ]);
+    d.regimeGateJson =
+      '{"allowedRegimes": ["Trending", "Breakout",]} // trailing comma and comment are read';
+    expect(regimeGateProblems(d.regimeGateJson)).toEqual([]);
+
+    d.sessionMode = 'replace';
+    d.sessionFilterJson = '{"sessionStartUtc": "08:00"}';
+    expect(sessionFilterProblems(d.sessionFilterJson)).toEqual([
+      'A session window needs both sessionStartUtc and sessionEndUtc.',
+    ]);
+    expect(sessionFilterProblems('{"sessionStartUtc": "8", "sessionEndUtc": "08:00"}')).toEqual([
+      "sessionStartUtc '8' is not a UTC time of day (HH:mm).",
+    ]);
+    expect(
+      sessionFilterProblems('{"sessionStartUtc": "08:00", "sessionEndUtc": "08:00"}')[0],
+    ).toContain('the window is empty');
+    expect(sessionFilterProblems('{"newsEmbargoMinutesBefore": -5}')).toEqual([
+      'newsEmbargoMinutesBefore -5 is negative.',
+    ]);
+    expect(sessionFilterProblems('[]')).toEqual([
+      'The session filter must be a JSON object ({ … }).',
+    ]);
+    d.sessionFilterJson =
+      '{"sessionStartUtc": "07:00", "sessionEndUtc": "16:00", "tradeWeekends": false}';
+    expect(rehabilitationProblems(d)).toEqual([]);
+
+    const c = rehabilitationBody(d).candidate!;
+    expect(c.scriptSource).toBe('//@version=6\nstrategy("x")');
+    expect(c.scriptInputsJson).toBe('{"len": 14}');
+    expect(c.regimeGateJson).toBe(d.regimeGateJson.trim());
+    expect(c.sessionFilterJson).toBe(d.sessionFilterJson);
+
+    d.regimeMode = 'remove';
+    d.sessionMode = 'inherit';
+    d.scriptMode = 'inherit';
+    const c2 = rehabilitationBody(d).candidate!;
+    expect(c2.regimeGateJson).toBe('{}');
+    expect(c2.sessionFilterJson).toBeNull();
+    expect(c2.scriptSource).toBeNull();
+    expect(gateOverride('replace', '   ')).toBeNull();
+    expect(gateOverride('inherit', '{"allowedRegimes":["Crisis"]}')).toBeNull();
   });
 
   it('the answer: a new paused draft; a -11 refusal WITH its stored checks; -14 / pending', () => {
@@ -193,7 +287,9 @@ describe('SX-4 dossier model', () => {
       kind: 'hidden',
       tone: 'hidden',
     });
-    expect(proposalOutcome({ status: false, responseCode: '-500', message: 'boom' }).tone).toBe('bad');
+    expect(proposalOutcome({ status: false, responseCode: '-500', message: 'boom' }).tone).toBe(
+      'bad',
+    );
     expect(
       proposalOutcome({
         status: false,
@@ -242,9 +338,15 @@ describe('SX-4 dossier model', () => {
   it('check figures carry units and denominators; whole counts have no decimals; null is unknown', () => {
     const [data, sample, range, execution] = checksOf(sdRetirement().checks);
     expect(data.figures).toEqual([{ label: 'Feed corrections', value: '0 corrections' }]);
-    expect(sample.figures).toEqual([{ label: 'Trades', value: '80 of a minimum 60 trades' }]);
+    expect(sample.figures).toEqual([
+      { label: 'Trades', value: '80 of a minimum 60 trades' },
+      { label: 'Independent days', value: '14 days' },
+    ]);
     expect(range.figures[0].value).toBe('−0.04 R/trade vs registered 0.02 … 0.1 R/trade');
-    expect(execution.figures).toEqual([{ label: 'Excess cost ratio', value: 'unknown' }]);
+    expect(execution.figures).toEqual([
+      { label: 'Excess cost ratio', value: 'unknown' },
+      { label: 'Divergence id', value: '#640' },
+    ]);
     expect(checkFigures({ widgetCount: 3 })).toEqual([{ label: 'Widget count', value: '3' }]);
   });
 
@@ -262,10 +364,19 @@ describe('SX-4 dossier model', () => {
     expect(rows[0]).toMatchObject({ label: 'Backtest run id', text: '88' });
     expect(rows[0].links).toEqual([{ label: 'Backtest run #88', route: ['/backtests', 88] }]);
     const funding = kvRows(sdAdmission().funding);
-    expect(funding.find((r) => r.label === 'Accounts')!.links[0].route).toEqual(['/trading-accounts', 7]);
+    expect(funding.find((r) => r.label === 'Accounts')!.links[0].route).toEqual([
+      '/trading-accounts',
+      7,
+    ]);
     expect(kvRows(sdRetirement().mandatoryResponseDetail)[1].text).toContain('UTC');
-    expect(subjectLink('question:41').route).toEqual(['/research-studio/intelligence/questions', 41]);
-    expect(subjectLink('strategy:42').route).toEqual(['/strategy-intelligence/dossier/strategies', 42]);
+    expect(subjectLink('question:41').route).toEqual([
+      '/research-studio/intelligence/questions',
+      41,
+    ]);
+    expect(subjectLink('strategy:42').route).toEqual([
+      '/strategy-intelligence/dossier/strategies',
+      42,
+    ]);
     expect(subjectLink('garbled').route).toBeNull();
   });
 
@@ -282,10 +393,69 @@ describe('SX-4 dossier model', () => {
   });
 
   it('claims counted from what was sent; config diff field by field', () => {
-    expect(claimCounts(sdRetirement().claims)).toMatchObject({ failed: 1, survived: 1, untested: 0, total: 2 });
+    expect(claimCounts(sdRetirement().claims)).toMatchObject({
+      failed: 1,
+      survived: 1,
+      untested: 0,
+      total: 2,
+    });
     expect(claimCounts(null).total).toBe(0);
     const d = configDiff(sdRehabilitation().candidateConfig, sdRehabilitation().inheritedHistory);
-    expect(d.find((x) => x.field === 'Session filter')).toMatchObject({ inherited: 'not recorded' });
-    expect(d.find((x) => x.field === 'Trials')).toMatchObject({ candidate: 'inherited', inherited: '40' });
+    expect(d.find((x) => x.field === 'Session filter')).toMatchObject({
+      inherited: 'not recorded',
+    });
+    expect(d.find((x) => x.field === 'Trials')).toMatchObject({
+      candidate: 'inherited',
+      inherited: '40',
+    });
+  });
+
+  it('UX gaps 2026-12-23: the engine names strategies; "#id (not found)" only when it says so', () => {
+    expect(strategyLabel(42, 'EURUSD H1 compression', 'EURUSD', 'named')).toBe(
+      'EURUSD H1 compression (EURUSD)',
+    );
+    expect(strategyLabel(42, null, null, 'notFound')).toBe('#42 (not found)');
+    expect(strategyLabel(42, null, null, undefined)).toBe('strategy #42');
+    expect(strategyLabel(null, 'x', null)).toBe('—');
+  });
+
+  it('UX gaps 2026-12-23: unknown counts carry the engine reason, not the console text', () => {
+    expect(evidenceTradesOf(sdAdmission())).toEqual({ value: 240, reason: null });
+    const b = evidenceTradesOf(sdBackfilledAdmission());
+    expect(b.value).toBeNull();
+    expect(b.reason).toContain('no evidence trial');
+    expect(lineageTrialsOf(sdBackfilledAdmission()).reason).toContain('lineage could not be read');
+    // A payload from before the field: the envelope's own count, no invented reason.
+    const old = sdAdmission({ evidenceTrades: undefined, evidenceTradesReason: undefined });
+    expect(evidenceTradesOf(old)).toEqual({ value: 240, reason: null });
+  });
+
+  it('UX gaps 2026-12-23: engine units format check numbers; ratio as %, id as #n', () => {
+    expect(unitFigure(0.4, 'ratio')).toBe('40 %');
+    expect(unitFigure(7, 'id')).toBe('#7');
+    expect(unitFigure(3, 'count')).toBe('3');
+    expect(unitFigure(-0.04, 'R')).toBe('−0.04 R');
+    expect(checkFigures({ breaches: 2 }, { breaches: 'count' })).toEqual([
+      { label: 'Independent breaches', value: '2' },
+    ]);
+  });
+
+  it('UX gaps 2026-12-23: the discovery link becomes admission, outcome, investigation, question and handoff links', () => {
+    const links = discoveryLinks(sdDiscovery());
+    expect(links.map((l) => l.kind)).toEqual([
+      'Discovery admission',
+      'Discovery outcome',
+      'RI investigation',
+      'RI question',
+      'Research handoff',
+    ]);
+    expect(links[0].route).toEqual(['/strategy-intelligence/discovery', 'admissions', 905]);
+    expect(links[1].queryParams).toEqual({ investigationId: 802 });
+    expect(discoveryLinks(null)).toEqual([]);
+    expect(
+      discoveryLinks(sdDiscovery({ admissionId: null, questionId: null, handoffId: null })).map(
+        (l) => l.kind,
+      ),
+    ).toEqual(['Discovery outcome', 'RI investigation']);
   });
 });

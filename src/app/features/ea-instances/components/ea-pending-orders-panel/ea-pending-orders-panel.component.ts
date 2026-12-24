@@ -14,6 +14,7 @@ import {
   EATradeChartModalComponent,
   type TradeChartSelection,
 } from '../ea-trade-chart-modal/ea-trade-chart-modal.component';
+import { injectEaCanOperate } from '../../ea-write-access';
 
 /**
  * Phase-5b admin panel — renders the EA instance's *working* orders
@@ -433,16 +434,19 @@ export class EAPendingOrdersPanelComponent {
       currentAsk: null,
       exitPrice: null,
       exitTime: null,
-      action: {
-        label: 'Cancel order',
-        confirmLabel: 'Confirm cancel',
-        busyLabel: 'Cancelling…',
-        description:
-          `Cancels order #${o.id} (${o.orderType} ${o.executionType} ${o.quantity} ${o.symbol}). ` +
-          `The engine transitions the order to Cancelled and queues a CancelOrder EA command if a ` +
-          `broker ticket exists.  Orphan-ingested orders without a strategy origin are still cancellable.`,
-      },
-      editable: { kind: 'order', id: o.id },
+      // Gaps round 2: an ea.read viewer gets the chart read-only (no close / cancel, no SL/TP drag).
+      action: this.canOperate()
+        ? {
+            label: 'Cancel order',
+            confirmLabel: 'Confirm cancel',
+            busyLabel: 'Cancelling…',
+            description:
+              `Cancels order #${o.id} (${o.orderType} ${o.executionType} ${o.quantity} ${o.symbol}). ` +
+              `The engine transitions the order to Cancelled and queues a CancelOrder EA command if a ` +
+              `broker ticket exists.  Orphan-ingested orders without a strategy origin are still cancellable.`,
+          }
+        : null,
+      editable: this.canOperate() ? { kind: 'order', id: o.id } : null,
     });
     this.chartOpen.set(true);
 
@@ -499,10 +503,13 @@ export class EAPendingOrdersPanelComponent {
   protected readonly actionBusy = signal(false);
   private selectedOrderId: number | null = null;
   private readonly ordersSvc = inject(OrdersService);
+  /** Gaps round 2: closing / cancelling / moving SL-TP from the EA page needs `access.operator`. */
+  protected readonly canOperate = injectEaCanOperate();
   private readonly marketData = inject(MarketDataService);
   private readonly notify = inject(NotificationService);
 
   protected onCancelOrder(): void {
+    if (!this.canOperate()) return;
     const id = this.selectedOrderId;
     if (!id) return;
     this.actionBusy.set(true);

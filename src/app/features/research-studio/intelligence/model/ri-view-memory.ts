@@ -41,21 +41,6 @@ export function matchState(match: string): RkState {
   }
 }
 
-/** Counts per evidence state over the rows shown ("of the n shown"). */
-export function evidenceCounts(
-  rows: readonly { evidenceState: string }[],
-): { supported: number; rejected: number; inconclusive: number; other: number } {
-  let supported = 0;
-  let rejected = 0;
-  let inconclusive = 0;
-  for (const r of rows) {
-    if (r.evidenceState === 'SupportedInScope') supported++;
-    else if (r.evidenceState === 'RejectedInScope') rejected++;
-    else if (r.evidenceState === 'Inconclusive') inconclusive++;
-  }
-  return { supported, rejected, inconclusive, other: rows.length - supported - rejected - inconclusive };
-}
-
 /** A month key `YYYY-MM` as a short column header ("Jan 24"). */
 export function monthShort(key: string): string {
   const m = /^(\d{4})-(\d{2})$/.exec(key);

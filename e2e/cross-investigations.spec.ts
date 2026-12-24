@@ -44,6 +44,10 @@ test('list → one investigation: cause, evidence, actions within authority, bud
   await expect(page).toHaveURL(/[?&]cause=ExecutionCostOnly/);
   await expect(page.getByTestId('ci-l-pager')).toBeVisible();
   await expect(page.getByTestId('ci-l-kpis')).toBeVisible();
+  // UX gaps 2026-12-23: the figures are the engine's totals (the cause chips counted before the cause filter), and the
+  // strategy is named.
+  await expect(page.getByTestId('ci-l-kpi-applied')).toContainText('1 of 1');
+  await expect(page.getByTestId('ci-l-strategy-71')).toHaveText('EURUSD H1 compression');
   const link = page.getByTestId('ci-l-link-71');
   await expect(link).toHaveAccessibleName('#71');
   await link.click();
@@ -56,7 +60,12 @@ test('list → one investigation: cause, evidence, actions within authority, bud
   await expect(page.getByTestId('ci-d-budget-selected')).toContainText('cost-assumption-update');
   await expect(page.getByTestId('ci-d-justified')).toContainText(/change justified/i);
   await expect(page.getByTestId('ci-d-verdict')).toContainText(/agrees/i);
-  await expect(page.getByTestId('ci-d-check-execution-material')).toContainText('Fills 34');
+  await expect(page.getByTestId('ci-d-check-execution-material')).toContainText('Fills 34 fills');
+  await expect(page.getByTestId('ci-d-check-execution-material')).toContainText('Excess 66.7 %');
+  await expect(page.getByTestId('ci-d-asked-from')).toHaveAttribute(
+    'href',
+    '/research-studio/intelligence/investigations/640',
+  );
   await expect(page.getByTestId('ci-d-check-execution-material')).not.toContainText('34.000');
   await expect(page.getByTestId('ci-tl-withheld')).toContainText(
     'hidden from you or does not exist',
@@ -105,7 +114,9 @@ test('as-of lives in the URL: it survives opening another strategy and rides on 
   const href = await page.getByTestId('ci-l-link-71').getAttribute('href');
   expect(new URL(href!, 'http://x').searchParams.get('asOf')).toBe(asOf);
   await expect
-    .poll(() => ciSent(engine, 'GET', '/investigations/list').some((c) => c.query.get('asOf') === asOf))
+    .poll(() =>
+      ciSent(engine, 'GET', '/investigations/list').some((c) => c.query.get('asOf') === asOf),
+    )
     .toBe(true);
 });
 
@@ -213,6 +224,19 @@ test('the strategy dossier links to its investigations, the stitched timeline an
     '/strategy-intelligence/investigations/ask?strategyId=42',
   );
   await expect(page.getByTestId('sd-d-timeline-stitched')).toBeVisible();
+  // follow-ups 2026-12-23: the rail links into SX-2 (regime history with the dossier's symbol + timeframe, declines, comparisons)
+  await expect(page.getByTestId('sd-d-market-records')).toHaveAttribute(
+    'href',
+    /\/strategy-intelligence\/market\/records\?strategyId=42&symbol=EURUSD&timeframe=H1/,
+  );
+  await expect(page.getByTestId('sd-d-market-declines')).toHaveAttribute(
+    'href',
+    '/strategy-intelligence/market/declines?strategyId=42',
+  );
+  await expect(page.getByTestId('sd-d-market-comparisons')).toHaveAttribute(
+    'href',
+    '/strategy-intelligence/market/comparisons?strategyId=42',
+  );
 });
 
 const VIEWS = ['', '/71', '/72', '/strategies/1209', '/ask?strategyId=1209'];
@@ -259,4 +283,25 @@ test('every SX-6 view at 200% zoom: no horizontal scroll; tabs and area filters 
   await expect(area).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('ci-tl-entries').locator('[data-ref]')).toHaveCount(1);
   await context.close();
+});
+
+test('back-links: the list filters by the RI investigation or PI comparison a record is tied to', async ({
+  page,
+}) => {
+  const engine = await mockInvestigationEngine(page);
+  await open(page, '?researchInvestigationId=640');
+  await expect(page.getByTestId('ci-l-row-71')).toBeVisible();
+  await expect(page.getByTestId('ci-l-row-72')).toHaveCount(0);
+  await expect
+    .poll(() =>
+      ciSent(engine, 'GET', '/investigations/list').at(-1)?.query.get('researchInvestigationId'),
+    )
+    .toBe('640');
+  await open(page, '?portfolioComparisonId=9');
+  await expect(page.getByTestId('ci-l-row-71')).toBeVisible();
+  await expect
+    .poll(() =>
+      ciSent(engine, 'GET', '/investigations/list').at(-1)?.query.get('portfolioComparisonId'),
+    )
+    .toBe('9');
 });
