@@ -28,6 +28,11 @@ export default defineConfig({
         ...project.use?.launchOptions,
         args: [
           ...(project.use?.launchOptions?.args ?? []),
+          // Full tiles keep the toolbar's antialiased SVG strokes independent
+          // of which regions the compositor invalidated during chart startup.
+          ...(process.platform === 'linux' && process.env['CHART_VISUAL']
+            ? ['--disable-partial-raster']
+            : []),
           '--proxy-server=http://127.0.0.1:9',
           '--proxy-bypass-list=<-loopback>;' + address,
         ],
