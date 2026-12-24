@@ -90,3 +90,162 @@ describe('US02 TradeLayersLoader (moved from the page, behaviour unchanged)', ()
     expect(loader.workingOrders()).toEqual([]);
   });
 });
+
+describe('readability data independent of chart visibility', () => {
+  function readable(deferOrders = false) {
+    const { deps, symbol } = setup();
+    const account = signal(7);
+    const identity = signal('u1');
+    const allowed = signal(true);
+    const orderRequests: Subject<unknown>[] = [],
+      open: Subject<unknown>[] = [],
+      paper: Subject<unknown>[] = [];
+    const make = (requests: Subject<unknown>[]) => {
+      const req = new Subject<unknown>();
+      requests.push(req);
+      return req;
+    };
+    const positions = vi.fn((req) =>
+      req.filter.status === 'Open' ? make(open) : of({ status: true, data: { data: [] } }),
+    );
+    const orders = vi.fn((req) =>
+      deferOrders
+        ? make(orderRequests)
+        : of({
+            status: true,
+            data: {
+              data: [
+                {
+                  id: req.filter.status,
+                  status: req.filter.status,
+                  symbol: 'EURUSD',
+                  tradingAccountId: 7,
+                },
+                { id: 999, symbol: 'EURUSD', tradingAccountId: 8 },
+              ],
+            },
+          }),
+    );
+    const getChartTrades = vi.fn(() => make(paper));
+    const options = {
+      ...deps,
+      accountScope: { accountIdsKey: () => String(account()), accountIds: () => [account()] },
+      showPositions: () => false,
+      showOrders: () => false,
+      readability: { identity, orders: allowed, paper: allowed },
+      positions: { list: positions },
+      orders: { list: orders },
+      paper: { getChartTrades },
+    };
+    const loader = new TradeLayersLoader(options as unknown as TradeLayersDeps);
+    return {
+      loader,
+      account,
+      symbol,
+      identity,
+      open,
+      paper,
+      allowed,
+      positions,
+      orders,
+      orderRequests,
+      getChartTrades,
+    };
+  }
+  const response = {
+    status: true,
+    data: {
+      data: [
+        { id: 1, symbol: 'EURUSD', tradingAccountId: 7 },
+        { id: 2, symbol: 'EURUSD', tradingAccountId: 8 },
+        { id: 3, symbol: 'GBPUSD', tradingAccountId: 7 },
+      ],
+      pager: { totalItemCount: 80 },
+    },
+  };
+  it('counts only in-scope exposure with the chart layers hidden and discloses a capped book', () => {
+    const { loader, open } = readable();
+    loader.load();
+    expect(loader.positionFeed().kind).toBe('loading');
+    open[0].next(response);
+    expect(loader.positionFeed()).toMatchObject({ kind: 'ready', capped: true, rows: [{ id: 1 }] });
+    expect(loader.workingOrders().map((o) => o.status)).toEqual([
+      'Pending',
+      'Submitted',
+      'PartialFill',
+    ]);
+    expect(loader.orderFeed().kind).toBe('ready');
+  });
+
+  it('cancels and clears on account, symbol, tenant and replay changes, including scheduled paper reads', () => {
+    const { loader, symbol, account, identity, open, paper, orderRequests } = readable(true);
+    loader.load();
+    for (const change of [
+      () => account.set(8),
+      () => symbol.set('GBPUSD'),
+      () => identity.set('other'),
+      () => identity.set(''),
+    ]) {
+      const prev = open.at(-1)!,
+        oldPaper = paper.at(-1)!;
+      const previousOrders = orderRequests.slice(-3);
+      expect(previousOrders).toHaveLength(3);
+      expect(previousOrders.every((r) => r.observed)).toBe(true);
+      prev.next(response);
+      oldPaper.next({ status: true, data: [{ symbol: symbol(), id: 12 }] });
+      expect(loader.paperTrades()).toHaveLength(1);
+      change();
+      loader.load();
+      expect(prev.observed).toBe(false);
+      expect(oldPaper.observed).toBe(false);
+      for (const request of previousOrders) {
+        expect(request.observed).toBe(false);
+        request.next({
+          status: true,
+          data: { data: [{ id: 999, symbol: symbol(), tradingAccountId: account() }] },
+        });
+        request.complete();
+      }
+      prev.next(response);
+      expect(loader.openPositions()).toEqual([]);
+      expect(loader.paperTrades()).toEqual([]);
+      expect(loader.workingOrders()).toEqual([]);
+    }
+    loader.loadPaper();
+    expect(paper).toHaveLength(4);
+  });
+
+  it('accepts the new account’s own synchronous order even when the previous request also contained it', () => {
+    const { loader, account } = readable();
+    loader.load();
+    expect(loader.workingOrders().every((order) => order.tradingAccountId === 7)).toBe(true);
+    account.set(8);
+    loader.load();
+    expect(loader.workingOrders()).toEqual([{ id: 999, symbol: 'EURUSD', tradingAccountId: 8 }]);
+  });
+
+  it('retains same-scope rows on transient failure then removes them on denial', () => {
+    const { loader, open, paper } = readable();
+    loader.load();
+    open[0].next(response);
+    loader.load();
+    open[1].error({ status: 500 });
+    expect(loader.positionFeed()).toMatchObject({ kind: 'unavailable', previous: [{ id: 1 }] });
+    expect(loader.openPositions()).toHaveLength(1);
+    loader.load();
+    open[2].error({ status: 403 });
+    paper[2].next({ status: false, responseCode: '-403' });
+    expect(loader.positionFeed().kind).toBe('hidden');
+    expect(loader.openPositions()).toEqual([]);
+    expect(loader.paperNotice()).toContain('strategies.read');
+  });
+
+  it('performs no reads without permission', () => {
+    const { loader, allowed, positions, orders, getChartTrades } = readable();
+    allowed.set(false);
+    loader.load();
+    for (const method of [positions, orders, getChartTrades]) expect(method).not.toHaveBeenCalled();
+    expect(loader.orderFeed().kind).toBe('hidden');
+    expect(loader.positionFeed().kind).toBe('hidden');
+  });
+});

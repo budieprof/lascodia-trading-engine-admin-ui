@@ -1,3 +1,6 @@
+import { ChartDisplayLayer, type ChartDisplayData } from '../display/chart-display-layer';
+import { MarkInspectorComponent } from '../display/inspector/mark-inspector.component';
+import type { Obstacle } from '../display/mark-model';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -43,6 +46,7 @@ import {
   type CandlestickData,
   type ChartOptions,
   type DeepPartial,
+  type AutoscaleInfo,
   type IChartApi,
   type IPaneApi,
   type ISeriesApi,
@@ -439,8 +443,24 @@ interface ExternalLineSeries {
 @Component({
   selector: 'app-chart-host',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PineTableOverlayComponent, ScriptStatusLineComponent, ProvenanceTipComponent],
-  template: `<div class="chart-host" #container></div>
+  imports: [MarkInspectorComponent, PineTableOverlayComponent, ScriptStatusLineComponent, ProvenanceTipComponent],
+  template: `<div class="chart-host" #container
+      [attr.tabindex]="displayData() ? 0 : null"
+      [attr.aria-label]="displayData() ? 'Chart. Alt plus left or right bracket steps through marks. Enter opens details.' : null"
+      [attr.role]="displayData() ? 'group' : null"></div>
+    @if (readable(); as layer) {
+      <span class="sr-only" role="status" aria-live="polite" data-testid="mark-announcement">{{ layer.announcement() }}</span>
+      @if (layer.inspection(); as inspection) {
+        <app-mark-inspector
+          [box]="inspection.box" [page]="inspection.page" [pinned]="inspection.pinned"
+          [filtered]="!!displayData()?.preferences?.strategyFilter?.ids?.length"
+          (changePage)="layer.page($event)" (focusMark)="layer.focus($event)"
+          (dismiss)="layer.close()" (isolate)="layer.close(); isolateStrategy.emit($event)"
+          (showAll)="layer.close(); clearFilter.emit()"
+          (tradeDetail)="layer.close(); scriptTradeClick.emit({key: $event.scriptKey, trades: [$event.tradeIndex]})"
+        />
+      }
+    }
     @for (o of scriptTables(); track o.key) {
       <div
         class="script-tables"
@@ -565,6 +585,7 @@ interface ExternalLineSeries {
         border-radius: 2px;
         outline: none;
       }
+      .chart-host:focus-visible { outline: 2px solid var(--rk-focus); outline-offset: -2px; }
       .chart-host {
         position: absolute;
         inset: 0;
@@ -751,6 +772,16 @@ export class ChartHostComponent implements OnDestroy {
   readonly sessionBreaks = input<boolean>(false);
   /** Engine-derived price levels: position entry/SL/TP and pending orders. */
   readonly overlays = input<PriceOverlay[]>([]);
+  readonly displayData = input<ChartDisplayData | null>(null);
+  readonly includeOrders = output<void>();
+  readonly isolateStrategy = output<number>();
+  readonly clearFilter = output<void>();
+  protected readonly readable = signal<ChartDisplayLayer | null>(null);
+  readonly hiddenMarks = computed(() => this.readable()?.hiddenCount() ?? 0);
+  readonly requiredOverflow = computed(() => this.readable()?.overflowCount() ?? 0);
+  inspectHidden(): void { this.readable()?.hidden(); }
+  private readonly fitOverlay = (base: () => AutoscaleInfo | null) =>
+    this.displayData()?.fit === 'all' ? base() : null;
   /** Whether those lines widen the price scale's fit (CC-10); off keeps the candles' own range. */
   readonly fitTradeLines = input<boolean>(false);
   /** Bar markers for trade signals, fills and economic events. */
@@ -792,6 +823,10 @@ export class ChartHostComponent implements OnDestroy {
    * (a later script's barcolor() wins), each with its display settings (eye, trades on chart, …).
    */
   readonly scriptResults = input<ChartScriptLayer[]>([]);
+  private readonly fadedScripts = computed(() => {
+    const fade = this.displayData()?.preferences.fade;
+    return fade?.on !== false && fade?.scripts?.length ? fade.scripts : null;
+  });
   /** Externally sourced series (FX fundamentals), each in its own pane. */
   readonly externalPanes = input<ExternalPane[]>([]);
   /** The order-flow layers to draw (heatmap, footprint, fills, CVD and spread panes — `orderflow/`); null: none. */
@@ -1220,6 +1255,7 @@ export class ChartHostComponent implements OnDestroy {
   private readonly tradeLinkRenderer = new TradeLinkRenderer(
     () => this.price,
     (utcMs) => this.xInsideBar(utcMs),
+    (link) => this.readable()?.historyOpacity(link.toTime, false, link.recordId) ?? 1,
   );
   private readonly analysisRenderer = new AnalysisOverlayRenderer(
     () => this.price,
@@ -1234,9 +1270,14 @@ export class ChartHostComponent implements OnDestroy {
     () => this.chart,
     () => this.theme.theme() === 'dark',
   );
+  private readonly eventDisplay = () => {
+    const layer = this.readable();
+    return layer ? { level: layer.eventLevel(), alpha: (time: number) => layer.historyOpacity(time, true) } : undefined;
+  };
   private readonly eventRenderer = new EventMarksRenderer(
     (ms) => this.eventX(ms),
     () => this.serverClock.now(),
+    this.eventDisplay,
   );
   /**
    * The event lane on the lowest pane when that is not the price pane (PR-6): flags only — the lines and
@@ -1245,6 +1286,7 @@ export class ChartHostComponent implements OnDestroy {
   private readonly eventLaneRenderer = new EventMarksRenderer(
     (ms) => this.eventX(ms),
     () => this.serverClock.now(),
+    this.eventDisplay,
   );
   private eventLane: { index: number; el: HTMLElement | null; pane: IPaneApi<Time> } | null = null;
   /** The volume series the lane's bottom margin was last applied to, and that margin. */
@@ -1294,6 +1336,62 @@ export class ChartHostComponent implements OnDestroy {
     effect(() => {
       if (this.dataWindowOpen()) untracked(() => this.emitLegend());
     });
+    // The route flag is fixed for this chart's lifetime. Only the primary
+    // enabled chart binds primitives or capture listeners.
+    effect(() => {
+      const data = this.displayData();
+      if (!data) return;
+      const lines = this.overlays();
+      const opacity = effectiveOpacity(this.layerGroups(), 'trades');
+      const container = this.container().nativeElement;
+      untracked(() => {
+        const layer = this.readable() ?? new ChartDisplayLayer({
+          element: this.hostEl.nativeElement, container, overlay: this.overlayRenderer,
+          chart: () => this.chart, price: () => this.price, bars: () => this.plottedUtc,
+          cut: () => this.lastBarEnd(), zone: () => this.timezone(), side: () => this.scaleSide(),
+          palette: () => {
+            const palette = this.palette(this.theme.theme() === 'dark');
+            return { surface: palette.background, ink: palette.text, selection: '#2962ff' };
+          },
+          obstacles: (pane, left, measure) => {
+            const result: Obstacle[] = [];
+            const width = (this.legendRight() ?? 0) - this.hostEl.nativeElement.offsetLeft - left;
+            const height = (this.legendBottom() ?? 0) - this.hostEl.nativeElement.offsetTop;
+            if (width > 0 && height > 0) result.push({ kind: 'legend', x: 0, y: 0, width, height });
+            if (!this.eventLane && this.displayData()?.preferences.density?.events !== 'off' && this.events().length && effectiveOpacity(this.layerGroups(), 'events') > 0)
+              result.push({ kind: 'events', x: 0, y: pane.height - EVENT_LANE_HEIGHT, width: pane.width, height: EVENT_LANE_HEIGHT });
+            for (const script of this.scriptLayers.list()) result.push(...script.obstacles(pane.width, pane.height, measure));
+            return result;
+          },
+          fitOrders: () => this.includeOrders.emit(),
+        });
+        this.readable.set(layer);
+        layer.update(data, lines, opacity);
+      });
+    });
+    effect(() => {
+      if (!untracked(this.displayData)) return;
+      this.legendBottom();
+      this.legendRight();
+      this.scaleSide();
+      this.scaleMode();
+      this.invertScale();
+      this.events();
+      this.scriptsVersion();
+      this.theme.theme();
+      untracked(() => this.readable()?.invalidate());
+    });
+    effect(() => {
+      const fit = this.displayData()?.fit;
+      if (!fit) return;
+      untracked(() => {
+        this.markerApi?.applyOptions?.({ autoScale: fit === 'all' });
+        for (const study of this.indicatorSeries) {
+          if (study.overlay) for (const plot of study.series) plot.markers?.api.applyOptions?.({ autoScale: fit === 'all' });
+        }
+      });
+    });
+
     // Create once the view exists, then keep it in step with inputs. Each
     // effect reads exactly one input and does its work untracked, so changing
     // the bar set never rebuilds the indicator panes and vice versa.
@@ -1425,6 +1523,7 @@ export class ChartHostComponent implements OnDestroy {
     // and reach the scripts' panes as an anchor update (ScriptLayers).
     effect(() => {
       const layers = this.scriptResults();
+      this.fadedScripts();
       this.precision();
       untracked(() => {
         this.applyScripts(layers);
@@ -1516,6 +1615,7 @@ export class ChartHostComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.readable()?.destroy();
     cancelAnimationFrame(this.rangeSyncFrame);
     clearInterval(this.countdownTimer);
     clearInterval(this.feedAgeTimer);
@@ -3038,6 +3138,12 @@ export class ChartHostComponent implements OnDestroy {
       this.drawings.selectedIds(),
     );
     this.price.attachPrimitive(this.overlayRenderer);
+    const layer = this.readable();
+    if (layer) {
+      this.price.attachPrimitive(layer.marks);
+      this.price.attachPrimitive(layer.edges);
+      layer.invalidate();
+    }
     this.price.attachPrimitive(this.tradeLinkRenderer);
     this.price.attachPrimitive(this.analysisRenderer);
     this.price.attachPrimitive(this.eventRenderer);
@@ -3048,7 +3154,9 @@ export class ChartHostComponent implements OnDestroy {
     for (const primitive of this.extraPricePrimitives) this.price.attachPrimitive(primitive);
     for (const r of this.profileRenderers.values()) this.price.attachPrimitive(r);
     this.lastValueColor = ''; // a new series starts on the library's own colouring
-    this.markerApi = createSeriesMarkers(this.price, []);
+    this.markerApi = this.displayData()
+      ? createSeriesMarkers(this.price, [], { autoScale: this.displayData()?.fit === 'all' })
+      : createSeriesMarkers(this.price, []);
     this.markersFor = '';
   }
 
@@ -3774,6 +3882,7 @@ export class ChartHostComponent implements OnDestroy {
                   HistogramSeries,
                   {
                     color: line.color,
+                    ...(onPrice && this.displayData() ? { autoscaleInfoProvider: this.fitOverlay } : {}),
                     priceLineVisible: false,
                     title: line.title,
                     priceFormat: format,
@@ -3784,6 +3893,7 @@ export class ChartHostComponent implements OnDestroy {
                   LineSeries,
                   {
                     color: line.color,
+                    ...(onPrice && this.displayData() ? { autoscaleInfoProvider: this.fitOverlay } : {}),
                     lineWidth: 2,
                     // Policy rates, swaps and roll-ups are step functions: a value holds until the next.
                     lineType: pane.stepped === false ? LineType.Simple : LineType.WithSteps,
@@ -3844,6 +3954,7 @@ export class ChartHostComponent implements OnDestroy {
     {
       chart: () => this.chart,
       price: () => this.price,
+      fitMode: () => this.displayData()?.fit ?? null,
       shiftMs: (ms) => this.timezoneShiftMs(ms),
       hostTimes: () => {
         const plotted = this.plotted;
@@ -3854,11 +3965,11 @@ export class ChartHostComponent implements OnDestroy {
     },
     // The run's render model, with its Style settings applied on the client (PC-01, PC-I4), its
     // tables read over this chart's background (PC-I11).
-    (result, display) => {
+    (result, display, key) => {
       const model = scriptRenderModel(result, this.precision());
       const background = this.palette(this.theme.theme() === 'dark').background;
       return model
-        ? styleRenderModel(model, display, result.run?.outputs ?? null, background)
+        ? styleRenderModel(model, display, result.run?.outputs ?? null, background, this.fadedScripts()?.includes(key))
         : null;
     },
   );
@@ -4023,7 +4134,9 @@ export class ChartHostComponent implements OnDestroy {
     // In the order the scripts were added: a later script's barcolor() wins (mergeBarColors).
     // Their models print at the symbol's precision and read their tables over the theme's
     // background: a change of either restyles them all.
-    this.scriptLayers.sync(layers, `${this.precision()}|${this.theme.theme()}`);
+    const style = `${this.precision()}|${this.theme.theme()}`;
+    const fade = this.fadedScripts();
+    this.scriptLayers.sync(layers, fade ? style + '|' + JSON.stringify(fade) : style);
     this.scriptsVersion.update((v) => v + 1);
     this.syncScriptAxes();
     this.refreshBarColors();
@@ -4586,6 +4699,7 @@ export class ChartHostComponent implements OnDestroy {
               HistogramSeries,
               {
                 color: plot.color,
+                ...(overlay && this.displayData() ? { autoscaleInfoProvider: this.fitOverlay } : {}),
                 priceFormat: { type: 'price', precision: 5, minMove: 0.00001 },
                 // TradingView's indicator defaults: the last value as a chip on the pane's scale, no price line.
                 lastValueVisible: true,
@@ -4597,6 +4711,7 @@ export class ChartHostComponent implements OnDestroy {
               LineSeries,
               {
                 color: plot.color,
+                ...(overlay && this.displayData() ? { autoscaleInfoProvider: this.fitOverlay } : {}),
                 // TradingView draws built-in indicator lines 1px unless the study says otherwise.
                 lineWidth: (plot.lineWidth ?? 1) as DeepPartial<1 | 2 | 3 | 4>,
                 priceLineVisible: false,
@@ -4623,7 +4738,7 @@ export class ChartHostComponent implements OnDestroy {
         markers:
           markers && plot.marker
             ? {
-                api: createSeriesMarkers(api, [], { autoScale: true }),
+                api: createSeriesMarkers(api, [], { autoScale: !overlay || !this.displayData() || this.displayData()?.fit === 'all' }),
                 spec: plot.marker,
                 last: '',
               }

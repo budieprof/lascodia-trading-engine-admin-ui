@@ -7,6 +7,7 @@ import type { ISeriesApi, ISeriesPrimitive, SeriesType, Time } from 'lightweight
  * end. Derived from engine state like {@link OverlayRenderer}'s lines: never selectable, draggable or persisted.
  */
 export interface TradeLink {
+  recordId?: number;
   /** UTC ms. */
   fromTime: number;
   fromPrice: number;
@@ -28,6 +29,7 @@ export class TradeLinkRenderer implements ISeriesPrimitive<Time> {
   constructor(
     private readonly series: () => ISeriesApi<SeriesType> | null,
     private readonly x: (utcMs: number) => number | null,
+    private readonly alpha?: (link: TradeLink) => number,
   ) {}
 
   attached(param: { requestUpdate: () => void }): void {
@@ -76,6 +78,7 @@ export class TradeLinkRenderer implements ISeriesPrimitive<Time> {
         const y1 = series.priceToCoordinate(l.fromPrice);
         const y2 = series.priceToCoordinate(l.toPrice);
         if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
+        if (this.alpha) ctx.globalAlpha = this.opacity * this.alpha(l);
         ctx.strokeStyle = l.color;
         ctx.fillStyle = l.color;
         ctx.setLineDash([5, 3]);

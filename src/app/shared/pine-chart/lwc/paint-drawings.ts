@@ -61,10 +61,19 @@ export function paintDrawings(
     return;
   ctx.save();
   for (const f of set.linefills) paintLinefill(ctx, p, f.line1, f.line2, f.color);
-  for (const b of set.boxes) paintBox(ctx, p, b);
+  const opacity = ctx.globalAlpha;
+  for (const b of set.boxes) {
+    if (b.renderOpacity !== undefined) ctx.globalAlpha = opacity * b.renderOpacity;
+    paintBox(ctx, p, b);
+    if (b.renderOpacity !== undefined) ctx.globalAlpha = opacity;
+  }
   for (const pl of set.polylines) paintPolyline(ctx, p, pl);
   for (const l of set.lines) paintLine(ctx, p, l);
-  for (const l of set.labels) paintLabel(ctx, p, l, bars, hits);
+  for (const l of set.labels) {
+    if (l.renderOpacity !== undefined) ctx.globalAlpha = opacity * l.renderOpacity;
+    paintLabel(ctx, p, l, bars, hits);
+    if (l.renderOpacity !== undefined) ctx.globalAlpha = opacity;
+  }
   ctx.restore();
 }
 

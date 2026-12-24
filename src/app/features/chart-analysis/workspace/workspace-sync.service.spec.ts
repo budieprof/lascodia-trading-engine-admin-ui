@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Injector } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { ChartLayoutsService, type ChartLayoutDto } from '@core/services/chart-layouts.service';
 import { appStorage } from '@core/storage/app-storage';
@@ -82,6 +82,58 @@ describe('ChartWorkspaceSync', () => {
   };
   const capture = { v: 2, symbol: 'EURUSD', overlays: { showPositions: true } };
   const cached = () => JSON.parse(appStorage.getItem(WORKSPACE_CACHE_KEY)!);
+
+  it('stages v3 display edits locally without a debounce or unload write, then includes them on an ordinary edit', async () => {
+    const update = vi.fn(() => ok(layout(7, 4, null)));
+    const remote = { active: () => ok(layout(7, 3, future)), update };
+    const { sync, api } = make(remote);
+    await sync.load();
+    const start = { ...capture, v: 3, display: { fit: 'orders' as const } };
+    sync.rebase(start);
+    const edited = { ...start, display: { fit: 'all' as const, strategyFilter: { ids: [1208] } },
+      overlays: { showPositions: true, tradeLinesFit: true, paperStrategies: [1208] } };
+    sync.markDirty(edited);
+    await vi.advanceTimersByTimeAsync(3000);
+    await sync.flush();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(update).not.toHaveBeenCalled();
+    expect(api.sendOnUnload).not.toHaveBeenCalled();
+    expect(cached()).toMatchObject({ dirty: false, stagedDisplay: true, state: { v: 4, display: edited.display } });
+    const reopened = make(remote).sync;
+    await reopened.load();
+    expect(reopened.initialState?.display).toMatchObject(edited.display);
+    reopened.rebase(edited);
+    await reopened.flush();
+    expect(update).not.toHaveBeenCalled();
+    reopened.markDirty({ ...edited, symbol: 'GBPUSD' });
+    await reopened.flush();
+    expect(update).toHaveBeenCalledExactlyOnceWith(7, expect.objectContaining({
+      expectedVersion: 3, state: expect.objectContaining({
+        v: 4, symbol: 'GBPUSD', display: { ...edited.display, custom: future.display.custom },
+      }),
+    }));
+    expect(cached().stagedDisplay).toBeUndefined();
+  });
+
+  it('does not start a follow-up PUT for a display gesture during an ordinary save', async () => {
+    const pending = new Subject<unknown>();
+    const update = vi.fn(() => pending);
+    const { sync } = make({ active: () => ok(layout(7, 3, future)), update });
+    await sync.load();
+    const start = { ...capture, v: 3 };
+    sync.rebase(start);
+    sync.markDirty({ ...start, symbol: 'GBPUSD' });
+    const saving = sync.flush();
+    sync.markDirty({ ...start, symbol: 'GBPUSD', display: { fade: { on: false } } });
+    pending.next({ status: true, data: layout(7, 4, null) });
+    await saving;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(cached()).toMatchObject({ dirty: false, version: 4, stagedDisplay: true });
+    const newer = make({ active: () => ok(layout(7, 5, future)) }).sync;
+    await newer.load();
+    expect(newer.initialState?.display).toEqual(future.display);
+  });
 
   it('keeps newer settings through baseline, cache, unload, save and offline reopen', async () => {
     const update = vi.fn(() => ok(layout(7, 3, null)));

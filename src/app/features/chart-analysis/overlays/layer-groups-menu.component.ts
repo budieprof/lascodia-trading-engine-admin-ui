@@ -21,7 +21,7 @@ import {
       <div class="lg-row" [title]="g.members">
         <button
           type="button"
-          role="menuitemcheckbox"
+          [attr.role]="inDialog() ? 'checkbox' : 'menuitemcheckbox'"
           class="lg-toggle"
           [class.on]="groups()[g.id].visible"
           [attr.aria-checked]="groups()[g.id].visible"
@@ -106,6 +106,7 @@ import {
   ],
 })
 export class LayerGroupsMenuComponent {
+  readonly inDialog = input(false);
   readonly groups = input<LayerGroupsState>(DEFAULT_LAYER_GROUPS);
   readonly groupsChange = output<LayerGroupsState>();
   readonly defs = LAYER_GROUPS;

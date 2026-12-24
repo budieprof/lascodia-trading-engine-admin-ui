@@ -1,3 +1,6 @@
+import { createProjection } from '@shared/pine-chart/lwc/projection';
+import { pineObstacles } from '../display/placement/pine-obstacles';
+import type { Obstacle } from '../display/mark-model';
 import type { FitMode } from '../display/display-state';
 import { contributes } from '../display/scale-fit';
 import {
@@ -324,6 +327,24 @@ export class ScriptRenderer {
       main: statusLineValues(m.panes.main, logical),
       script: m.panes.script ? statusLineValues(m.panes.script, logical) : null,
     };
+  }
+
+  /** Re-project before the shared solve, even when this primitive paints last. */
+  obstacles(width: number, height: number, measure: (font: string, text: string) => number): Obstacle[] {
+    const m = this.model;
+    const chart = this.host.chart();
+    if (!this.drawn() || !this.mainSeries || !m || !chart) return [];
+    const main = m.panes.main;
+    if (!main.drawings.boxes.length && !main.drawings.labels.length && !main.markers.length) return [];
+    const offset = this.offset();
+    if (offset === null) return [];
+    const p = createProjection(shiftedChart(chart, () => offset), this.mainSeries, width, height, m.timeline.length - 1);
+    if (!p) return [];
+    const { high, low } = m.bars;
+    return pineObstacles(main, {
+      high: (l) => high[l] ?? NaN,
+      low: (l) => low[l] ?? NaN,
+    }, p, measure);
   }
 
   /** The tooltip region under a pane-relative point in the last frame, topmost first. */

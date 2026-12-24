@@ -97,7 +97,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: 10px;
-  max-width: calc(100% - 120px);
+  max-width: calc(100% - var(--chart-legend-reserve, 120px));
   font-size: 13px;
   text-shadow: none;
 }

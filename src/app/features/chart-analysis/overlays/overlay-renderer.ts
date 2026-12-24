@@ -1,3 +1,4 @@
+import type { DensityLevel } from '../display/density';
 import type { FitMode } from '../display/display-state';
 import { contributes } from '../display/scale-fit';
 import type { PlacementRequest, Rect } from '../display/mark-model';
@@ -37,6 +38,7 @@ export type OverlayKind = 'entry' | 'stop' | 'target' | 'order';
 export interface PriceOverlay {
   /** Readability metadata belongs to the display primitive, never to an order action. */
   overlayId?: string;
+  recordId?: number | string;
   timeMs?: number;
   source?: 'account' | 'paper' | 'external';
   style?: 'external';
@@ -100,7 +102,10 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
 
   /** Generate before the shared solve, independently of which primitive draws first.
    * Offscreen levels go to the edge indicator layer, never a clamped price label. */
-  priceTags(pane: Pane, side: 'left' | 'right', measure: MeasureLabel): PlacementRequest[] {
+  priceTags(
+    pane: Pane, side: 'left' | 'right', measure: MeasureLabel,
+    levels?: Partial<Record<NonNullable<PriceOverlay['source']>, DensityLevel>>,
+  ): PlacementRequest[] {
     const series = this.series();
     if (!series || this.opacity <= 0 || pane.width <= 22) return [];
     const out: PlacementRequest[] = [];
@@ -108,7 +113,15 @@ export class OverlayRenderer implements ISeriesPrimitive<Time> {
       if (!o.overlayId) continue;
       const y = series.priceToCoordinate(o.price);
       if (y === null || !Number.isFinite(y) || y < 0 || y > pane.height) continue;
-      const label = measure(o.label + (o.pnl ? ' · ' + o.pnl : ''), Math.min(220, pane.width - 22));
+      const level = o.source && levels?.[o.source];
+      // Open risk keeps its source and missing-stop warning even at the marker floor.
+      const short = o.source === 'external' ? 'EXT' : o.source === 'paper' ? 'PAPER' : 'ACCT';
+      const marker = short + ' ' + ({entry: '●', target: 'TP', stop: 'SL', order: '◆'})[o.kind] +
+        (o.label.includes('NO STOP') ? ' · NO STOP' : '');
+      const text = level === 'markers' || level === 'off' ? marker
+        : level === 'compact' ? marker + ' ' + o.price.toFixed(this.precision())
+        : o.label + (o.pnl ? ' · ' + o.pnl : '');
+      const label = measure(text, Math.min(220, pane.width - 22));
       out.push({
         id: o.overlayId,
         // The snapshot has no entry time. Order it by the broker observation,

@@ -708,3 +708,28 @@ describe('chart.snapshot — honest about the result (CC-22)', () => {
     expect(r).toMatchObject({ ok: true, message: 'Snapshot saved as EURUSD-1h.png.' });
   });
 });
+
+describe('readability commands', () => {
+  it('is absent for legacy charts and rejects unsafe levels and malformed ids', async () => {
+    expect(chartCommands(makeHost()).some((c) => c.id === 'chart.fit')).toBe(false);
+    const calls: unknown[] = [];
+    const cmds = chartCommands(makeHost({ display: {
+      fit: (mode) => calls.push(mode),
+      density: (source, level) => calls.push([source,level]),
+      fade: (on) => calls.push(on),
+      isolate: (id) => { calls.push(id); return true; },
+      showAll: () => calls.push('clear'),
+    } }));
+    for (const source of ['account','external']) {
+      expect((await byId(cmds,'chart.density').run({source, level:'off'})).ok).toBe(false);
+    }
+    expect((await byId(cmds,'chart.isolate').run({id:0})).ok).toBe(false);
+    expect((await byId(cmds,'chart.fit').run({mode:'unknown'})).ok).toBe(false);
+    await byId(cmds,'chart.density').run({source:'paper',level:'markers'});
+    await byId(cmds,'chart.fit').run({mode:'orders'});
+    await byId(cmds,'chart.fade').run({enabled:false});
+    await byId(cmds,'chart.isolate').run({id:1208});
+    await byId(cmds,'chart.showAll').run({});
+    expect(calls).toEqual([['paper','markers'],'orders',false,1208,'clear']);
+  });
+});

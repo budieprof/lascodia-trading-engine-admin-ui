@@ -1,0 +1,41 @@
+import { defineConfig } from '@playwright/test';
+import config from './playwright.config';
+
+// The configured engine origin may be a live tunnel even on a developer laptop.
+// Permit only the isolated static server. Mock routes handle both HTTP and WS.
+const address = '127.0.0.1:4372';
+const baseURL = 'http://' + address;
+export default defineConfig({
+  ...config,
+  workers: 1,
+  retries: 0,
+  timeout: 60_000,
+  testMatch: [
+    'chart-dense.spec.ts',
+    'order-safety.spec.ts',
+    'a11y.spec.ts',
+    'chart-dense.visual.spec.ts',
+  ],
+  grep: /R0|dense chart|readability/,
+  use: { ...config.use, baseURL, serviceWorkers: 'block' },
+  projects: config.projects?.map((project) => ({
+    ...project,
+    use: {
+      ...project.use,
+      launchOptions: {
+        ...project.use?.launchOptions,
+        args: [
+          ...(project.use?.launchOptions?.args ?? []),
+          '--proxy-server=http://127.0.0.1:9',
+          '--proxy-bypass-list=<-loopback>;' + address,
+        ],
+      },
+    },
+  })),
+  webServer: {
+    url: baseURL,
+    reuseExistingServer: false,
+    timeout: 240_000,
+    command: 'node_modules/.bin/ng serve --host 127.0.0.1 --port 4372 --no-hmr --no-live-reload',
+  },
+});

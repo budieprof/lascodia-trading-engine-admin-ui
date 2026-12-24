@@ -16,7 +16,8 @@ import {
   restoredOrderFlow,
   type OrderFlowSettings,
 } from '../../orderflow/orderflow.types';
-import type { StrategyFilter, StrategyScope } from '../../display/display-state';
+import type { MarkSource } from '../../display/mark-model';
+import type { DensityChoice, DisplayState, FitMode, StrategyFilter, StrategyScope } from '../../display/display-state';
 import type { ChartWorkspaceState } from '../../workspace/workspace-state';
 
 /** A layout's `overlays` block, as the page saves it. */
@@ -57,6 +58,51 @@ export class ChartOverlaySettings {
     const scope = this.strategyScope();
     return { ids: [...this.paperStrategyIds()], ...(scope ? { scope: { ...scope } } : {}) };
   });
+  readonly preferences = signal<DisplayState>({});
+  readonly display = computed<DisplayState>(() => ({
+    ...this.preferences(),
+    strategyFilter: this.strategyFilter(),
+  }));
+  readonly temporaryFit = signal<FitMode | null>(null);
+  readonly fit = computed(() => this.temporaryFit() ?? this.preferences().fit ?? 'candles');
+
+  restoreDisplay(saved: DisplayState | undefined): void {
+    this.temporaryFit.set(null);
+    const fit = saved?.fit ?? (this.fitTradeLines() ? 'all' : 'candles');
+    this.preferences.set({ ...saved, fit });
+    this.fitTradeLines.set(fit === 'all');
+    const filter = saved?.strategyFilter;
+    if (filter && Array.isArray(filter.ids)) this.setStrategyFilter(filter);
+  }
+
+  setFit(fit: FitMode): void {
+    this.temporaryFit.set(null);
+    this.fitTradeLines.set(fit === 'all');
+    this.preferences.update((s) => ({ ...s, fit }));
+  }
+
+  setDensity(source: MarkSource, level: DensityChoice): void {
+    if ((source === 'account' || source === 'external') && level === 'off') return;
+    this.preferences.update((s) => ({ ...s, density: { ...s.density, [source]: level } }));
+  }
+
+  setFade(on: boolean): void {
+    this.preferences.update((s) => ({ ...s, fade: { ...s.fade, on } }));
+  }
+
+  setScriptFade(key: string, enabled: boolean): void {
+    this.preferences.update((s) => {
+      const scripts = new Set(s.fade?.scripts ?? []);
+      if (enabled) scripts.add(key);
+      else scripts.delete(key);
+      return { ...s, fade: { ...s.fade, scripts: [...scripts] } };
+    });
+  }
+
+  collapseExposure(collapsed: boolean): void {
+    this.preferences.update((s) => ({ ...s, exposureStrip: { ...s.exposureStrip, collapsed } }));
+  }
+
   /** One-step restore is session-only and never crosses a layout boundary. */
   readonly previousStrategyFilter = signal<StrategyFilter | null>(null);
 

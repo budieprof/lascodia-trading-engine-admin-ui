@@ -260,7 +260,7 @@ export function paperTradeMarkers(
 }
 
 /** Closed paper trades' entry → exit segments: green when the trade gained, red when it lost. */
-export function paperTradeLinks(rows: readonly PaperChartTradeDto[], symbol: string): TradeLink[] {
+export function paperTradeLinks(rows: readonly PaperChartTradeDto[], symbol: string, withId = false): TradeLink[] {
   const out: TradeLink[] = [];
   for (const t of rows) {
     if ((t.symbol ?? '').toUpperCase() !== symbol.toUpperCase() || t.isSynthetic) continue;
@@ -269,6 +269,7 @@ export function paperTradeLinks(rows: readonly PaperChartTradeDto[], symbol: str
     if (!Number.isFinite(from) || !Number.isFinite(to) || t.exitPrice == null) continue;
     const gain = (t.exitPrice - t.entryPrice) * (isLong(t.direction) ? 1 : -1);
     out.push({
+      ...(withId ? { recordId: t.id } : {}),
       fromTime: from,
       fromPrice: t.entryPrice,
       toTime: to,
@@ -351,6 +352,7 @@ export function externalLines(
       kind: 'entry',
       style: 'external',
       source: 'external',
+      recordId: row.ticket,
       overlayId: 'external:' + accountId + ':' + row.ticket,
       external: entry,
       price: row.entryPrice,
@@ -387,6 +389,7 @@ export function readableTradeLines(input: {
   function add(
     lines: PriceOverlay[],
     prefix: string,
+    recordId: number,
     paper: boolean,
     timestamp: string,
     missingStop = false,
@@ -399,7 +402,8 @@ export function readableTradeLines(input: {
         ...line,
         label: label + (line.kind === 'entry' && missingStop ? ' · NO STOP' : ''),
         source: paper ? 'paper' : 'account',
-        overlayId: prefix + ':' + line.kind,
+        recordId,
+        overlayId: prefix + ':' + recordId + ':' + line.kind,
         timeMs: Number.isFinite(time) ? time : undefined,
       });
     }
@@ -407,17 +411,17 @@ export function readableTradeLines(input: {
   for (const p of input.positions)
     add(
       positionLines([p], symbol, inScope, quote, units, currencyOf),
-      'position:' + p.id,
+      'position', p.id,
       p.isPaper,
       p.openedAt,
       !(p.stopLoss != null && p.stopLoss > 0),
     );
   for (const o of input.orders)
-    add(orderLines([o], symbol, inScope), 'order:' + o.id, o.isPaper, o.createdAt);
+    add(orderLines([o], symbol, inScope), 'order', o.id, o.isPaper, o.createdAt);
   for (const trade of input.paper)
     add(
       paperTradeLines([trade], symbol, units.quantityDecimals),
-      'paper:' + trade.id,
+      'paper', trade.id,
       true,
       trade.entryAt,
     );

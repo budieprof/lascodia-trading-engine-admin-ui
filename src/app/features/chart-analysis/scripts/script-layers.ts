@@ -152,7 +152,7 @@ export function hiddenOnTimeframe(
 }
 
 /** The render model a layer draws: its run's, with its display settings applied. */
-export type LayerModel = (result: ChartScriptResult, display: ScriptDisplaySettings) =>
+export type LayerModel = (result: ChartScriptResult, display: ScriptDisplaySettings, key: string) =>
   PineRenderModel | null;
 
 /**
@@ -247,7 +247,7 @@ export class ScriptLayers {
         r = new ScriptRenderer(this.host, l.key);
         this.renderers.set(l.key, r);
       }
-      r.update(l.result, this.modelOf(l.result, display), display, suspended);
+      r.update(l.result, this.modelOf(l.result, display, l.key), display, suspended);
       this.given.set(l.key, { display: displayKey, suspended });
     }
 

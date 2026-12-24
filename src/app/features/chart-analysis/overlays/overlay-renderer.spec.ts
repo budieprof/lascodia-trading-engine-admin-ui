@@ -135,3 +135,16 @@ describe('price tag placement', () => {
     expect(renderer.priceTags(pane, 'right', measure)).toEqual([]);
   });
 });
+
+it('keeps source badges, stop warnings and true prices across the exposure density floor', () => {
+  const { renderer } = setup();
+  renderer.setOverlays([external, { ...account, label:'ACCT LONG · NO STOP' }]);
+  for (const level of ['off', 'markers','compact','full'] as const) {
+    const tags = renderer.priceTags(pane, 'right', measure, {account:level, external:level});
+    expect(tags).toHaveLength(2);
+    expect(tags.every(t => t.y === 100)).toBe(true);
+    expect(tags.find(t=>t.id===account.overlayId)?.text).toMatch(/^ACCT .*NO STOP/);
+    expect(tags.find(t=>t.id===external.overlayId)?.text).toMatch(/^EXT /);
+    if (level === 'compact') expect(tags.every(t=> t.text.includes('1.10000'))).toBe(true);
+  }
+});

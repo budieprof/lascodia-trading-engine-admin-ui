@@ -1,3 +1,16 @@
+import { passesImpact } from '../../overlays/chart-events';
+import type { ChartDisplayData } from '../../display/chart-display-layer';
+import { chartRecords } from '../../display/inspector/chart-records';
+import { AuthService } from '@core/auth/auth.service';
+import { Permission } from '@core/auth/permissions.generated';
+import { FeatureFlagsService } from '@core/feature-flags/feature-flags.service';
+import { ExposureStripComponent } from '../../display/exposure/exposure-strip.component';
+import { externalExposureFor } from '../../display/exposure/external-exposure.service';
+import { exposureSummary, type ExposureSummary } from '../../display/exposure/exposure-model';
+import { strategyCatalogueFor } from '../../display/strategy-filter/strategy-catalogue';
+import { strategyCandidates, strategyChip } from '../../display/strategy-filter/strategy-filter';
+import { withGroupVisible } from '../../overlays/layer-groups';
+import type { FitMode } from '../../display/display-state';
 import { ClickBoundaryDirective } from '@shared/directives/click-boundary.directive';
 import { consolidatedId, isConsolidatedId, type MdSource } from '@core/realtime/marketdata.types';
 import {
@@ -215,6 +228,7 @@ import { TradeSignalsService } from '@core/services/trade-signals.service';
 import {
   closedTradeMarkers,
   paperTradeLines,
+  readableTradeLines,
   paperTradeLinks,
   paperTradeMarkers,
   concernsSymbol,
@@ -281,6 +295,7 @@ import { ScriptStrategyService } from '@features/scripting/api/script-strategy.s
 import type { TicketPrefill } from '../../trading/ticket-model';
 import {
   WORKSPACE_VERSION,
+  DISPLAY_WORKSPACE_VERSION,
   dockStateOf,
   linkGroupOf,
   migrateWorkspaceState,
@@ -465,6 +480,7 @@ export { normaliseView };
     ChartPaletteComponent,
     CompareDialogComponent,
     ChartOverlaysMenuComponent,
+    ExposureStripComponent,
     ChartDrawingRailComponent,
     ChartPanelStripComponent,
     ChartLegendComponent,
@@ -503,6 +519,8 @@ export { normaliseView };
   },
 })
 export class ChartAnalysisPageComponent {
+  readonly readability = inject(FeatureFlagsService).isOn('chart-readability');
+  private readonly displayAuth = inject(AuthService);
   private readonly pairs = inject(CurrencyPairsService);
   /** The instrument catalogue (multi-asset WS7): the symbol search lists every asset class it holds. */
   private readonly instruments = inject(InstrumentsService);
@@ -1256,7 +1274,21 @@ export class ChartAnalysisPageComponent {
    * martingale-rung markers. The position lines are re-drawn from these on every live price (their
    * P&L), never re-fetched for it.
    */
+  private readonly liveSymbol = computed(() =>
+    this.replayActive() || this.synthetic() ? '' : this.symbol(),
+  );
+  private readonly displayIdentity = computed(() => {
+    const id = this.displayAuth.storageIdentity();
+    return id && this.liveSymbol() ? JSON.stringify([id.tenantId, id.userKey]) : '';
+  });
+  readonly strategiesOnChart = this.readability ? strategyCatalogueFor(this.liveSymbol) : null;
+  private readonly externalAccounts = this.readability ? externalExposureFor(this.liveSymbol) : null;
   private readonly tradeLayers = new TradeLayersLoader({
+    readability: this.readability ? {
+      identity: this.displayIdentity,
+      orders: () => this.displayAuth.hasPermission(Permission.OrdersRead),
+      paper: () => this.displayAuth.hasPermission(Permission.StrategiesRead),
+    } : undefined,
     symbol: () => this.symbol(),
     accountScope: this.accountScope,
     showPositions: () => this.showPositions(),
@@ -1271,8 +1303,67 @@ export class ChartAnalysisPageComponent {
     paper: inject(PaperTradingService),
     destroyRef: this.destroyRef,
   });
-  protected readonly openPositions = this.tradeLayers.openPositions;
-  protected readonly workingOrders = this.tradeLayers.workingOrders;
+  // Reading the full book for the strip must never add a hidden line to the order editor.
+  protected readonly openPositions = computed(() =>
+    this.readability && (!this.liveSymbol() || !this.showPositions() || !this.overlaySettings.layerGroupOpacity('trades'))
+      ? [] : this.tradeLayers.openPositions(),
+  );
+  protected readonly workingOrders = computed(() =>
+    this.readability && (!this.liveSymbol() || !this.showOrders() || !this.overlaySettings.layerGroupOpacity('trades'))
+      ? [] : this.tradeLayers.workingOrders(),
+  );
+  readonly exposure = computed(() => {
+    if (!this.externalAccounts) return null;
+    if (!this.liveSymbol()) {
+      // The live book postdates the replay head. Keep the strip and hidden
+      // history access, but never imply a zero balance or expose future data.
+      const message = this.replayActive()
+        ? 'Bar replay · live exposure unavailable in replay'
+        : 'Live exposure unavailable for this chart type';
+      return {
+        compact: [], messages: [], warnings: [message], stale: false,
+        hiddenPositions: 0, hiddenOrders: 0, duplicateTickets: 0, externalEntries: [],
+      } satisfies ExposureSummary;
+    }
+    this.clock();
+    return exposureSummary({
+      symbol: this.symbol(), nowMs: Date.now(), accountIds: this.accountScope.accountIds(),
+      positions: this.tradeLayers.positionFeed(), orders: this.tradeLayers.orderFeed(),
+      accounts: this.externalAccounts(), tradesVisible: this.overlaySettings.layerGroupOpacity('trades') > 0,
+      showPositions: this.showPositions(), showOrders: this.showOrders(),
+    });
+  }, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+
+  readonly pickerData = computed(() => {
+    if (!this.strategiesOnChart) return null;
+    const paper = this.liveSymbol() && this.strategiesOnChart.allowed() ? this.tradeLayers.paperTrades() : [];
+    const candidates = this.strategiesOnChart.allowed() && this.liveSymbol() ? strategyCandidates(
+      this.symbol(), paper, this.tradeTimeline.data(), this.strategiesOnChart.candidates(),
+    ) : [];
+    return {
+      symbol: this.symbol(), candidates,
+      chip: strategyChip(this.overlaySettings.strategyFilter(), candidates, paper.length),
+      notice: this.liveSymbol() ? this.strategiesOnChart.notice() : 'Live strategy catalogue unavailable in this view',
+    };
+  });
+  readonly historyNotice = computed(() => [
+    this.tradeLayers.paperNotice(),
+    this.showClosedTrades() ? this.tradeLayers.closedNotice() : '',
+  ].filter(Boolean).join(' · '));
+  readonly unavailableIds = computed(() => new Set(
+    this.pickerData()?.candidates.filter((item) => item.unavailable).map((item) => item.id) ?? [],
+  ));
+
+  revealExposure(): void {
+    this.overlaySettings.layerGroups.update((groups) => withGroupVisible(groups, 'trades', true));
+    this.showPositions.set(true);
+    this.showOrders.set(true);
+  }
+
+  chooseFit(fit: FitMode): void {
+    this.overlaySettings.setFit(fit);
+    this.host()?.autoScalePrice();
+  }
   private readonly closedPositions = this.tradeLayers.closedPositions;
   private readonly signalMarkers = this.tradeLayers.signalMarkers;
   private readonly rungMarkers = this.tradeLayers.rungMarkers;
@@ -1280,6 +1371,12 @@ export class ChartAnalysisPageComponent {
   private readonly paperTrades = computed(() => {
     const ids = this.overlaySettings.paperStrategyIds();
     const rows = this.tradeLayers.paperTrades();
+    if (this.readability) {
+      if (!this.liveSymbol() || !this.strategiesOnChart?.allowed()) return [];
+      if (this.overlaySettings.strategyScope()?.paper === false) return rows;
+      const hidden = this.unavailableIds();
+      return ids.length ? rows.filter((t) => ids.includes(t.strategyId) && !hidden.has(t.strategyId)) : rows;
+    }
     return ids.length ? rows.filter((t) => ids.includes(t.strategyId)) : rows;
   });
   /** The chart symbol's live quote (bid and ask), for the open positions' P&L at the exit side. */
@@ -1326,12 +1423,43 @@ export class ChartAnalysisPageComponent {
 
   /** Closed paper trades' entry → exit segments (with the markers' toggles). */
   readonly paperLinks = computed(() =>
-    this.showClosedTrades() || this.showPositions()
-      ? paperTradeLinks(this.paperTrades(), this.symbol())
+    (this.showClosedTrades() || this.showPositions()) && (!this.readability || this.overlaySettings.display().density?.paper !== 'off')
+      ? paperTradeLinks(this.paperTrades(), this.symbol(), this.readability)
       : [],
   );
 
-  readonly overlays = computed(() => [
+  private readonly displayRecords = computed(() => chartRecords({
+    symbol: this.symbol(), units: this.facts(),
+    inScope: this.inTradeScope(),
+    currencyOf: (id) => this.accountScope.accounts().find((a) => a.id === id)?.currency ?? null,
+    paper: this.showPositions() || this.showClosedTrades() ? this.paperTrades() : [],
+    closed: this.showClosedTrades() ? this.closedPositions() : [],
+    timeline: this.showTradeTimeline() && this.strategiesOnChart?.allowed() ? this.tradeTimeline.data() : null,
+    replay: this.replayActive() ? this.replay.trades() : null,
+  }));
+
+  readonly chartDisplay = computed<ChartDisplayData | null>(() => this.readability ? {
+    context: JSON.stringify([this.displayIdentity(), this.accountScope.accountIdsKey(), this.symbol(), this.resolution(), this.replayActive() ? this.replay.cursor() : null]),
+    preferences: this.overlaySettings.display(), fit: this.overlaySettings.fit(),
+    records: this.displayRecords(), unavailable: this.unavailableIds(),
+    units: this.facts(), strategiesReadable: !!this.strategiesOnChart?.allowed(),
+  } : null);
+
+  temporaryOrdersFit(): void {
+    this.overlaySettings.temporaryFit.set('orders');
+    this.host()?.autoScalePrice();
+  }
+
+  readonly overlays = computed(() => this.readability
+    ? !this.liveSymbol() ? [] : readableTradeLines({
+        symbol: this.symbol(), positions: this.showPositions() ? this.tradeLayers.openPositions() : [],
+        orders: this.showOrders() ? this.tradeLayers.workingOrders() : [],
+        paper: this.showPositions() && this.overlaySettings.display().density?.paper !== 'off' ? this.paperTrades() : [],
+        external: this.showPositions() ? this.exposure()?.externalEntries ?? [] : [],
+        inScope: this.inTradeScope(), quote: this.liveQuote(), units: this.facts(),
+        currencyOf: (id) => this.accountScope.accounts().find((a) => a.id === id)?.currency ?? null,
+      })
+    : [
     ...this.positionOverlays(),
     ...this.orderOverlays(),
     ...this.paperOverlays(),
@@ -1339,11 +1467,11 @@ export class ChartAnalysisPageComponent {
   readonly markers = computed(() => [
     ...this.signalMarkers(),
     ...this.rungMarkers(),
-    ...this.closedTradeMarkers(),
-    ...this.paperMarkers(),
-    ...this.tradeTimeline.markers(),
+    ...(this.readability ? [] : [
+      ...this.closedTradeMarkers(), ...this.paperMarkers(), ...this.tradeTimeline.markers(),
+    ]),
     ...this.analysisMarkers(),
-    ...this.replay.markers(),
+    ...(this.readability ? [] : this.replay.markers()),
     ...this.rollMarkers(),
   ]);
 
@@ -1497,6 +1625,13 @@ export class ChartAnalysisPageComponent {
   readonly technicalsSessionWords = this.eventsState.technicalsSessionWords;
   readonly pairCurrencies = this.eventsState.pairCurrencies;
   readonly chartEvents = this.eventsState.chartEvents;
+  readonly hiddenEvents = computed(() => this.readability && this.overlaySettings.display().density?.events === 'off'
+    ? this.chartEvents().filter(event => passesImpact(event.impact, this.minEventImpact()))
+        .map(event => new Date(event.time).toISOString() + ' · ' + event.currency + ' · ' + event.title)
+    : []);
+  readonly hiddenMarks = computed(() => this.host()?.hiddenMarks() ?? 0);
+  readonly requiredOverflow = computed(() => this.host()?.requiredOverflow() ?? 0);
+  inspectHidden(): void { this.host()?.inspectHidden(); }
   readonly blackoutTitle = this.eventsState.blackoutTitle;
   readonly eventBands = this.eventsState.eventBands;
   /**
@@ -2206,10 +2341,20 @@ export class ChartAnalysisPageComponent {
     // body untracked (loadTradingOverlays reads accountIds() itself).
     effect(() => {
       this.accountScope.accountIdsKey();
+      if (this.readability) {
+        this.displayIdentity();
+        this.displayAuth.hasPermission(Permission.OrdersRead);
+        this.displayAuth.hasPermission(Permission.StrategiesRead);
+      }
       untracked(() => this.loadTradingOverlays());
     });
     // Each trade toggle (menu, assistant command, restored layout) loads or clears its own layer.
     effect(() => {
+      if (this.readability) {
+        this.showOverlays();
+        untracked(() => this.tradeLayers.loadSignals());
+        return;
+      }
       this.showPositions();
       this.showOrders();
       this.showOverlays();
@@ -2245,6 +2390,7 @@ export class ChartAnalysisPageComponent {
       this.symbol();
       untracked(() => {
         this.liveAt.set(null);
+        if (this.readability) this.overlaySettings.temporaryFit.set(null);
         this.liveQuote.set(null);
         this.feedAge.reset();
       });
@@ -2489,6 +2635,17 @@ export class ChartAnalysisPageComponent {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const host = this;
     this.chartCommandList = chartCommands({
+      display: this.readability ? {
+        fit: (mode) => this.chooseFit(mode),
+        density: (source, level) => this.overlaySettings.setDensity(source, level),
+        fade: (on) => this.overlaySettings.setFade(on),
+        isolate: (id) => {
+          if (!this.strategiesOnChart?.allowed()) return false;
+          this.overlaySettings.isolateStrategy(id);
+          return true;
+        },
+        showAll: () => this.overlaySettings.setStrategyFilter({ ids: [], scope: this.overlaySettings.strategyScope() }),
+      } : undefined,
       symbol: this.symbol,
       resolution: this.resolution,
       style: this.style,
@@ -2803,7 +2960,7 @@ export class ChartAnalysisPageComponent {
     // Paper trades raise no realtime event: re-read them (one small request). Fills, positions and signals do: after
     // the trading hub was down, those events may be lost too.
     this.tradeLayers.loadPaper();
-    if (reasons.has('trading-reconnected') && (this.anyTradeOverlay() || this.showClosedTrades()))
+    if (reasons.has('trading-reconnected') && (this.readability || this.anyTradeOverlay() || this.showClosedTrades()))
       this.loadTradingOverlays();
   }
 
@@ -2819,7 +2976,7 @@ export class ChartAnalysisPageComponent {
    */
   private tradeRefreshTimer: ReturnType<typeof setTimeout> | undefined;
   private scheduleTradeRefresh(payload: unknown): void {
-    if (!this.anyTradeOverlay() && !this.showClosedTrades()) return;
+    if (!this.readability && !this.anyTradeOverlay() && !this.showClosedTrades()) return;
     if (!concernsSymbol(payload, this.symbol())) return;
     clearTimeout(this.tradeRefreshTimer);
     this.tradeRefreshTimer = setTimeout(() => this.loadTradingOverlays(), 400);
@@ -4060,7 +4217,8 @@ export class ChartAnalysisPageComponent {
   /** The whole chart set-up, as the engine saves it (`ChartLayout.state`). */
   captureState(): ChartWorkspaceState {
     return {
-      v: WORKSPACE_VERSION,
+      v: this.readability ? DISPLAY_WORKSPACE_VERSION : WORKSPACE_VERSION,
+      ...(this.readability ? { display: this.overlaySettings.display() } : {}),
       symbol: this.symbol(),
       resolution: this.resolution(),
       style: this.style(),
@@ -4286,6 +4444,7 @@ export class ChartAnalysisPageComponent {
   readonly paletteActions = computed(() =>
     this.paletteOpen()
       ? buildPaletteActions(this.chartCommandList, {
+          strategies: this.pickerData()?.candidates.filter((c) => !c.unavailable),
           symbols: this.symbols()
             .map((p) => p.symbol ?? '')
             .filter((s) => !!s),
@@ -4360,7 +4519,7 @@ export class ChartAnalysisPageComponent {
    */
   applyState(st: ChartWorkspaceState | null, keepSymbol = false): void {
     // v1 layouts (one chart and split panels) read as v2 (CC-I5): nothing is lost.
-    const s = migrateWorkspaceState(st ?? { v: WORKSPACE_VERSION });
+    const s = migrateWorkspaceState(st ?? { v: WORKSPACE_VERSION }, this.readability);
     this.applyingState = true;
     try {
       const symbolBefore = this.symbol();
@@ -4440,6 +4599,7 @@ export class ChartAnalysisPageComponent {
     this.lineBreakLines.set(pb.lineBreakLines);
     this.pnfReversal.set(pb.pnfReversal);
     this.overlaySettings.restore(s.overlays, s.layerGroups);
+    if (this.readability) this.overlaySettings.restoreDisplay(s.display);
   }
 
   private flushPendingView(): void {

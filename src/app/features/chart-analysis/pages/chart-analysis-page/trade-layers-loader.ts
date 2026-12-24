@@ -1,6 +1,7 @@
 import { signal, type DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { forkJoin } from 'rxjs';
+import { forkJoin, Subscription } from 'rxjs';
+import type { ReadState } from '../../display/exposure/exposure-model';
 import type { OrderDto } from '@core/api/api.types';
 import type { PositionsService } from '@core/services/positions.service';
 import type { OrdersService } from '@core/services/orders.service';
@@ -18,6 +19,12 @@ const WORKING_ORDERS_PAGE = 200;
 
 export interface TradeLayersDeps {
   symbol(): string;
+  /** Available only on the readability chart. No live reads in replay. */
+  readability?: {
+    identity(): string;
+    orders(): boolean;
+    paper(): boolean;
+  };
   accountScope: { accountIds(): readonly number[]; accountIdsKey(): string };
   showPositions(): boolean;
   showOrders(): boolean;
@@ -48,7 +55,181 @@ export class TradeLayersLoader {
   /** The symbol's paper trades (open and recently closed), drawn when positions or closed trades are shown. */
   readonly paperTrades = signal<PaperChartTradeDto[]>([]);
 
-  constructor(private readonly deps: TradeLayersDeps) {}
+  readonly positionFeed = signal<ReadState<ChartPosition>>({ kind: 'loading' });
+  readonly orderFeed = signal<ReadState<OrderDto>>({ kind: 'loading' });
+  readonly paperNotice = signal('');
+  readonly closedNotice = signal('');
+  private book = new Subscription();
+  private paperRequest?: Subscription;
+  private context = '';
+
+  constructor(private readonly deps: TradeLayersDeps) {
+    if (deps.readability)
+      deps.destroyRef.onDestroy(() => {
+        this.book.unsubscribe();
+        this.paperRequest?.unsubscribe();
+      });
+  }
+
+  private key(): string {
+    const d = this.deps;
+    const identity = d.readability?.identity();
+    return identity
+      ? JSON.stringify([
+          identity,
+          d.symbol(),
+          d.accountScope.accountIdsKey(),
+          d.readability!.orders(),
+          d.readability!.paper(),
+        ])
+      : '';
+  }
+
+  /** Only symbol, account, session and realtime changes reload the book.
+   * Retain last known data on a failure within the same context. A denied
+   * read or a change of context always drops the previous rows. */
+  private readBook(): void {
+    const d = this.deps;
+    const access = d.readability!;
+    const key = this.key();
+    const symbol = d.symbol();
+    const ids = [...d.accountScope.accountIds()];
+    this.book.unsubscribe();
+    this.book = new Subscription();
+    if (!key || key !== this.context) {
+      this.context = key;
+      this.paperRequest?.unsubscribe();
+      this.openPositions.set([]);
+      this.workingOrders.set([]);
+      this.closedPositions.set([]);
+      this.paperTrades.set([]);
+      this.positionFeed.set({ kind: 'loading' });
+      this.orderFeed.set({ kind: 'loading' });
+      this.closedNotice.set('');
+      this.paperNotice.set('');
+      this.signalMarkers.set([]);
+      this.rungMarkers.set([]);
+    }
+    if (!key || !ids.length || !access.orders()) {
+      const state = !access.orders()
+        ? ({ kind: 'hidden' } as const)
+        : ({ kind: 'unavailable', reason: 'no active account scope' } as const);
+      this.positionFeed.set(state);
+      this.orderFeed.set(state);
+      return;
+    }
+    const valid = (row: { tradingAccountId?: number; symbol: string | null }) =>
+      row.symbol?.toUpperCase() === symbol.toUpperCase() &&
+      row.tradingAccountId != null &&
+      ids.includes(row.tradingAccountId);
+    const failedPositions = (denied: boolean) => {
+      if (key !== this.key()) return;
+      if (denied) this.openPositions.set([]);
+      this.positionFeed.set(
+        denied
+          ? { kind: 'hidden' }
+          : { kind: 'unavailable', reason: 'position read failed', previous: this.openPositions() },
+      );
+    };
+    const failedOrders = (denied: boolean) => {
+      if (key !== this.key()) return;
+      if (denied) this.workingOrders.set([]);
+      this.orderFeed.set(
+        denied
+          ? { kind: 'hidden' }
+          : { kind: 'unavailable', reason: 'order read failed', previous: this.workingOrders() },
+      );
+    };
+    this.book.add(
+      d.positions
+        .list({
+          currentPage: 1,
+          itemCountPerPage: 50,
+          filter: {
+            symbol,
+            status: 'Open',
+            statuses: OPEN_POSITION_STATUSES,
+            tradingAccountIds: ids,
+          },
+          sortBy: 'id',
+          sortDirection: 'desc',
+        })
+        .subscribe({
+          next: (res) => {
+            if (key !== this.key()) return;
+            if (!res?.status || !Array.isArray(res.data?.data))
+              return failedPositions(res?.responseCode === '-403');
+            const rows = res.data.data.filter(valid);
+            this.openPositions.set(rows);
+            this.positionFeed.set({
+              kind: 'ready',
+              rows,
+              capped: res.data.pager?.totalItemCount > res.data.data.length,
+            });
+          },
+          error: (err) => failedPositions(err?.status === 403),
+        }),
+    );
+    this.book.add(
+      forkJoin(
+        WORKING_ORDER_STATUSES.map((status) =>
+          d.orders.list({
+            currentPage: 1,
+            itemCountPerPage: WORKING_ORDERS_PAGE,
+            filter: { search: symbol, status, tradingAccountIds: ids },
+            sortBy: 'id',
+            sortDirection: 'desc',
+          }),
+        ),
+      ).subscribe({
+        next: (responses) => {
+          if (key !== this.key()) return;
+          if (responses.some((r) => !r?.status || !Array.isArray(r.data?.data)))
+            return failedOrders(responses.some((r) => r?.responseCode === '-403'));
+          const all = new Map<number, OrderDto>();
+          let capped = false;
+          for (const res of responses) {
+            const page = res.data!;
+            if (page.pager?.totalItemCount > page.data.length) capped = true;
+            for (const order of page.data) if (valid(order)) all.set(order.id, order);
+          }
+          const rows = [...all.values()];
+          this.workingOrders.set(rows);
+          this.orderFeed.set({ kind: 'ready', rows, capped });
+        },
+        error: (err) => failedOrders(err?.status === 403),
+      }),
+    );
+    const closedFailed = (denied: boolean) => {
+      if (key !== this.key()) return;
+      if (denied) this.closedPositions.set([]);
+      this.closedNotice.set(
+        denied ? 'Closed trades hidden · needs orders.read' : 'Closed trades unavailable',
+      );
+    };
+    this.book.add(
+      d.positions
+        .list({
+          currentPage: 1,
+          itemCountPerPage: 200,
+          filter: { symbol, status: 'Closed', tradingAccountIds: ids },
+          sortBy: 'openedAt',
+          sortDirection: 'desc',
+        })
+        .subscribe({
+          next: (res) => {
+            if (key !== this.key()) return;
+            if (!res?.status || !Array.isArray(res.data?.data))
+              return closedFailed(res?.responseCode === '-403');
+            this.closedPositions.set(res.data.data.filter(valid));
+            this.closedNotice.set(
+              res.data.pager?.totalItemCount > res.data.data.length ? 'Closed trades capped' : '',
+            );
+          },
+          error: (err) => closedFailed(err?.status === 403),
+        }),
+    );
+  }
 
   /**
    * Each trade layer's newest request: a reply for an older one — another symbol, another account
@@ -72,6 +253,12 @@ export class TradeLayersLoader {
    * so the exact symbol is re-checked client-side.
    */
   load(): void {
+    if (this.deps.readability) {
+      this.readBook();
+      this.loadPaper();
+      this.loadSignals();
+      return;
+    }
     const d = this.deps;
     const symbol = d.symbol();
     // The header's account scope. Positions and orders belong to an account, so only the selected
@@ -174,7 +361,18 @@ export class TradeLayersLoader {
 
     this.loadPaper();
 
-    if (!d.showOverlays()) {
+    this.loadSignals();
+  }
+
+  loadSignals(): void {
+    const d = this.deps;
+    const symbol = d.symbol();
+    const accountKey = d.accountScope.accountIdsKey();
+    const key = this.key();
+    const current = () =>
+      symbol === d.symbol() && accountKey === d.accountScope.accountIdsKey() && key === this.key();
+    const loads = this.loads;
+    if (!d.showOverlays() || (d.readability && !key)) {
       loads.rungs++;
       loads.signals++;
       this.signalMarkers.set([]);
@@ -269,6 +467,36 @@ export class TradeLayersLoader {
     const d = this.deps;
     const loads = this.loads;
     const symbol = d.symbol();
+    if (d.readability) {
+      const key = this.key();
+      this.paperRequest?.unsubscribe();
+      if (!key || this.context !== key || !d.paper || !d.readability.paper()) {
+        this.paperTrades.set([]);
+        this.paperNotice.set(
+          !d.readability.paper() ? 'Paper trades hidden · needs strategies.read' : '',
+        );
+        return;
+      }
+      const failed = (hidden: boolean) => {
+        if (this.key() !== key) return;
+        if (hidden) this.paperTrades.set([]);
+        this.paperNotice.set(
+          hidden ? 'Paper trades hidden · needs strategies.read' : 'Paper trades unavailable',
+        );
+      };
+      this.paperRequest = d.paper.getChartTrades(symbol, 30).subscribe({
+        next: (res) => {
+          if (key !== this.key()) return;
+          if (!res?.status || !Array.isArray(res.data)) return failed(res?.responseCode === '-403');
+          this.paperTrades.set(
+            res.data.filter((row) => row.symbol?.toUpperCase() === symbol.toUpperCase()),
+          );
+          this.paperNotice.set('');
+        },
+        error: (error) => failed(error?.status === 403),
+      });
+      return;
+    }
     if (!d.paper || (!d.showPositions() && !d.showClosedTrades())) {
       loads.paper++;
       this.paperTrades.set([]);

@@ -9,6 +9,8 @@ import {
   model,
   output,
 } from '@angular/core';
+import { MARK_SOURCES, type MarkSource } from '../../display/mark-model';
+import type { DensityChoice } from '../../display/display-state';
 import { StrategyPickerComponent } from '../../display/strategy-filter/strategy-picker.component';
 import type { StrategyCandidate } from '../../display/strategy-filter/strategy-filter';
 import { ChartIconComponent } from '../../icons/chart-icon.component';
@@ -63,11 +65,24 @@ export class ChartOverlaysMenuComponent {
   /** The menu is open (the page's toolbar menu is 'overlays'). */
   readonly open = input.required<boolean>();
   /** Only the enabled chart supplies this, leaving the original text field intact elsewhere. */
+  readonly fadeScripts = input<readonly { key: string; result: { title: string } }[]>([]);
   readonly strategyPicker = input<{
     symbol: string;
     candidates: readonly StrategyCandidate[];
     chip: string;
+    notice?: string;
   } | null>(null);
+  protected readonly densitySources = MARK_SOURCES;
+  protected readonly levels: readonly DensityChoice[] = ['auto', 'full', 'compact', 'markers', 'off'];
+  protected readonly sourceNames: Record<MarkSource, string> = {
+    account: 'Account', external: 'External', paper: 'Paper', closed: 'Closed trades',
+    timeline: 'Timeline', replay: 'Replay', events: 'Events',
+  };
+  protected pickDensity(source: MarkSource, event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    const level = this.levels.find((l) => l === value);
+    if (level) this.overlays.setDensity(source, level);
+  }
   readonly strategyLookedUp = output<StrategyCandidate>();
   protected readonly pickerOpen = linkedSignal({
     source: this.open,

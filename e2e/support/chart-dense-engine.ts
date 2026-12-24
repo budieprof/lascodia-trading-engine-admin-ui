@@ -127,6 +127,7 @@ interface DenseOptions {
   enabled?: boolean;
   state?: ChartWorkspaceState;
   stale?: boolean;
+  switchSymbols?: boolean;
 }
 
 export async function chartDenseEngine(page: Page, baseURL: string, options: DenseOptions = {}) {
@@ -155,6 +156,20 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
     return route.continue();
   });
   await signIn(page);
+  if (options.enabled) {
+    // Finish the local SignalR handshake so its retry loop doesn't mask a
+    // display-triggered POST. The socket has no upstream connection.
+    await page.routeWebSocket(/^ws:\/\/localhost:5081\/api\/hubs\/trading/, (ws) => {
+      ws.onMessage((message) => {
+        if (String(message).includes('"protocol"')) ws.send('{}\x1e');
+      });
+    });
+  }
+  const candidates = DENSE_PAPER.slice(0, 6).map((row) => ({
+    id: row.strategyId,
+    name: row.strategyName,
+    symbol: row.symbol,
+  }));
   await page.route('**/config.json', (route) =>
     route.fulfill({
       json: {
@@ -209,7 +224,28 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
         totalPages: 1,
         itemCountPerPage: 500,
       });
+    if (options.enabled && key === 'POST /bff/ws-ticket')
+      return route.fulfill({ json: { ticket: 'dense-fixture' } });
+    if (/^GET strategy\/\d+$/.test(key)) {
+      const row = candidates.find((c) => c.id === Number(path.split('/')[1]));
+      return row ? ok(row) : route.fulfill({ json: { status: false, responseCode: '-14' } });
+    }
     switch (key) {
+      case 'POST strategy/list': {
+        const { symbol, search } = req.postDataJSON().filter;
+        return list(candidates.filter((c) => c.symbol === symbol && c.name?.includes(search)));
+      }
+      case 'POST currency-pair/list':
+        if (!options.switchSymbols) return route.fallback();
+        return list(
+          ['EURUSD', 'GBPUSD'].map((symbol, i) => ({
+            id: i + 1,
+            symbol,
+            baseCurrency: symbol.slice(0, 3),
+            quoteCurrency: 'USD',
+            isActive: true,
+          })),
+        );
       case 'GET chart/layouts/active':
         return ok(layout);
       case 'GET chart/layouts':
@@ -261,5 +297,11 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
         return route.fallback();
     }
   });
-  return { requests, errors };
+  return {
+    requests,
+    errors,
+    staleSnapshot: () => {
+      account.externalExposure = { ...DENSE_EXTERNAL, asOfMs: DENSE_NOW - 74_000, isStale: true };
+    },
+  };
 }

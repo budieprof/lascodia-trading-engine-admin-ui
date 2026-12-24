@@ -236,3 +236,18 @@
   max-width: min(300px, 82vw);
   font-variant-numeric: tabular-nums;
 }
+
+.chart-density {
+  summary {
+    padding: 7px 12px;
+    cursor: pointer;
+    color: var(--text-primary);
+  }
+  select {
+    color: var(--text-primary);
+    background: var(--rk-surface);
+    border: 1px solid var(--rk-hairline-strong);
+    border-radius: 4px;
+    text-transform: capitalize;
+  }
+}

@@ -7,6 +7,8 @@ import {
   input,
   output,
   signal,
+  viewChild,
+  type ElementRef,
 } from '@angular/core';
 import { AuthService } from '@core/auth/auth.service';
 import { Permission } from '@core/auth/permissions.generated';
@@ -49,11 +51,17 @@ import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-m
       >
         <header>
           <strong>{{ page().total === 1 ? 'Mark details' : page().total + ' marks' }}</strong>
-          <button type="button" class="btn btn-sm" data-autofocus (click)="dismiss.emit()">
+          <button
+            type="button"
+            class="btn btn-sm"
+            #closeButton
+            data-autofocus
+            (click)="dismiss.emit()"
+          >
             Close
           </button>
         </header>
-        <ng-container *ngTemplateOutlet="details" />
+        <div class="rows"><ng-container *ngTemplateOutlet="details" /></div>
         @if (page().lastPage) {
           <nav aria-label="Cluster pages">
             <span aria-live="polite"
@@ -88,7 +96,7 @@ import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-m
           <header>
             <strong>{{ row.badge }}</strong>
             @if (pinned() && page().total > 1) {
-              <button type="button" class="btn btn-sm" (click)="focusMark.emit(row.id)">
+              <button type="button" class="btn btn-sm" (click)="focusRow(row.id)">
                 Focus #{{ row.recordId }}
               </button>
             } @else {
@@ -137,9 +145,9 @@ import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-m
       :host {
         position: absolute;
         display: block;
-        z-index: 6;
+        z-index: 12;
         box-sizing: border-box;
-        overflow: auto;
+        overflow: hidden;
         overscroll-behavior: contain;
         overflow-wrap: anywhere;
         color: var(--text-primary);
@@ -152,17 +160,20 @@ import type { InspectorPage, InspectorRecord, InspectorRow } from './inspector-m
       :host(.preview) {
         pointer-events: none;
       }
+      section {
+        display: flex;
+        flex-direction: column;
+        max-height: inherit;
+      }
+      .rows {
+        overflow: auto;
+        overscroll-behavior: contain;
+      }
       section > header,
       nav {
-        position: sticky;
+        flex: none;
         background: var(--rk-surface-sunken);
         padding: 5px 10px;
-      }
-      section > header {
-        top: 0;
-      }
-      nav {
-        bottom: 0;
       }
       article,
       [role='status']:not(:empty) {
@@ -219,6 +230,13 @@ export class MarkInspectorComponent {
   readonly showAll = output<void>();
   readonly tradeDetail = output<NonNullable<InspectorRecord['tester']>>();
   protected readonly notice = signal('');
+
+  private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('closeButton');
+
+  protected focusRow(id: string): void {
+    this.closeButton()?.nativeElement.focus({ preventScroll: true });
+    this.focusMark.emit(id);
+  }
 
   protected async copy(row: InspectorRow): Promise<void> {
     try {

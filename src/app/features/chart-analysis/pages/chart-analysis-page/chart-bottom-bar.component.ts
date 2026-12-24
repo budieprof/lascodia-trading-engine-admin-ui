@@ -141,7 +141,7 @@ type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
         [attr.aria-pressed]="scaleMode() === 'log'"
         (click)="scaleModeChange.emit(scaleMode() === 'log' ? 'normal' : 'log')"
         title="Logarithmic scale"
-        aria-label="Logarithmic scale"
+        [attr.aria-label]="fitMode() ? 'Log scale (logarithmic)' : 'Logarithmic scale'"
       >
         log
       </button>

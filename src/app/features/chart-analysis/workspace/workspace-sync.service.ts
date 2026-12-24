@@ -27,6 +27,20 @@ function sharedJson(state: ChartWorkspaceState): string {
   return JSON.stringify(withoutDeviceSizes(state));
 }
 
+/** A readability gesture must never start a layout write, including after the
+ * debounce, on blur or on pagehide. Compare only the page's known captures.
+ * A real edit (e.g. a changed symbol) still saves the entire v3 snapshot. */
+function displayOnly(previous: ChartWorkspaceState | null, next: ChartWorkspaceState | null): boolean {
+  if (previous?.v !== DISPLAY_WORKSPACE_VERSION || next?.v !== DISPLAY_WORKSPACE_VERSION) return false;
+  const rest = ({ display: _display, overlays, layerGroups, ...state }: ChartWorkspaceState) => {
+    const { paperStrategies: _filter, tradeLinesFit: _fit, showPositions: _positions,
+      showOrders: _orders, showClosedTrades: _closed, ...other } = overlays ?? {};
+    const { trades: _trades, ...groups } = layerGroups?.groups ?? {};
+    return sharedJson({ ...state, overlays: other, layerGroups: { v: 1, groups } });
+  };
+  return rest(previous) === rest(next);
+}
+
 export type WorkspaceSaveStatus =
   | 'idle'
   | 'loading'
@@ -45,6 +59,8 @@ interface WorkspaceCache {
   state: ChartWorkspaceState | null;
   /** True while the state holds an edit the engine has not confirmed. */
   dirty: boolean;
+  /** Display preferences waiting to ride the next ordinary workspace edit. */
+  stagedDisplay?: boolean;
 }
 
 /**
@@ -109,6 +125,7 @@ export class ChartWorkspaceSync {
   private lastCapture: ChartWorkspaceState | null = null;
   private baseline: ChartWorkspaceState | null = null;
   private dirty = false;
+  private stagedDisplay = false;
   private inFlight: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private retry = 0;
@@ -135,7 +152,8 @@ export class ChartWorkspaceSync {
 
   /** The page's current state; saved after the debounce when it differs from the last one. */
   markDirty(capture: ChartWorkspaceState): void {
-    const state = workspaceForSave(this.current, this.lastCapture, capture);
+    const previous = this.lastCapture;
+    const state = workspaceForSave(this.current, previous, capture);
     this.lastCapture = capture;
     // Pane heights and panel width stay on this device; a change to only those is remembered here and never saved.
     rememberDeviceSizes(this.active().id, state);
@@ -147,6 +165,11 @@ export class ChartWorkspaceSync {
     }
     this.lastJson = json;
     this.current = state;
+    if (displayOnly(previous, capture)) {
+      this.stagedDisplay = true;
+      this.writeCache();
+      return;
+    }
     this.dirty = true;
     this.writeCache();
     if (this.status() !== 'offline') this.status.set('pending');
@@ -247,6 +270,7 @@ export class ChartWorkspaceSync {
     this.lastCapture = null;
     this.status.set('loading');
     const cache = readCache();
+    this.stagedDisplay = false;
     let res: ResponseData<ChartLayoutDto | null> | null = null;
     try {
       res = await firstValueFrom(this.remote.active().pipe(timeout(LOAD_TIMEOUT_MS)));
@@ -265,6 +289,7 @@ export class ChartWorkspaceSync {
       this.lastJson = cache?.state ? sharedJson(cache.state) : null;
       this.current = cache?.state ?? null;
       this.dirty = !!cache?.dirty;
+      this.stagedDisplay = !!cache?.stagedDisplay;
       this.status.set('offline');
       this.schedule(RETRY_MS[0]);
       return;
@@ -273,7 +298,7 @@ export class ChartWorkspaceSync {
     if (res.data) {
       const l = res.data;
       const serverState = isWorkspaceState(l.state) ? withDeviceSizes(l.state, readDeviceSizes(l.id)) : null;
-      if (cache?.dirty && cache.layoutId === l.id && cache.version === l.version && cache.state) {
+      if ((cache?.dirty || cache?.stagedDisplay) && cache.layoutId === l.id && cache.version === l.version && cache.state) {
         // An edit this browser never got confirmed, and nobody saved since: it is the newest.
         // A dirty cache left by a v2-only tab must not replace fields it could not read.
         const recovered = cache.state.v < DISPLAY_WORKSPACE_VERSION
@@ -283,8 +308,10 @@ export class ChartWorkspaceSync {
         this.active.set({ id: l.id, name: l.name, version: l.version });
         this.current = recovered;
         this.lastJson = sharedJson(recovered);
-        this.dirty = true;
-        this.schedule(0);
+        this.dirty = cache.dirty;
+        this.stagedDisplay = !!cache.stagedDisplay;
+        if (this.dirty) this.schedule(0);
+        else this.status.set('saved');
       } else {
         this.initialState = serverState;
         this.active.set({ id: l.id, name: l.name, version: l.version });
@@ -392,7 +419,9 @@ export class ChartWorkspaceSync {
       this.baseline = captured;
       this.active.set({ id: res.data.id, name: res.data.name, version: res.data.version });
       // Edits made while this save was in flight are still unsaved.
-      this.dirty = this.lastJson !== sentJson;
+      const changed = this.lastJson !== sentJson;
+      this.stagedDisplay = changed && displayOnly(captured, this.lastCapture);
+      this.dirty = changed && !this.stagedDisplay;
       this.writeCache();
       this.status.set(this.dirty ? 'pending' : 'saved');
       if (this.dirty) this.schedule(SAVE_DEBOUNCE_MS);
@@ -457,6 +486,7 @@ export class ChartWorkspaceSync {
     const state = isWorkspaceState(l.state) ? withDeviceSizes(l.state, readDeviceSizes(l.id)) : null;
     this.active.set({ id: l.id, name: l.name, version: l.version });
     if (apply) {
+      this.stagedDisplay = false;
       this.baseline = null;
       this.lastCapture = null;
       this.current = state;
@@ -506,6 +536,7 @@ export class ChartWorkspaceSync {
       version,
       state: this.current,
       dirty: this.dirty,
+      ...(this.stagedDisplay ? { stagedDisplay: true } : {}),
     };
     try {
       appStorage.setItem(WORKSPACE_CACHE_KEY, JSON.stringify(cache));

@@ -109,7 +109,7 @@ function inspectorRow(record: InspectorRecord, context: InspectorContext): Inspe
   if (canSeeExit) fields.push({ name: 'Exit', value: fillText(exit, zone) });
   if (canSeeExit || cutMs === undefined) {
     const outcome = [];
-    if (Number.isFinite(pips)) outcome.push(pips + ' pips');
+    if (Number.isFinite(pips)) outcome.push(Number(pips!.toFixed(8)) + ' pips');
     if (Number.isFinite(pnl) && currency) outcome.push(pnl + ' ' + currency);
     if (outcome.length) fields.push({ name: 'Outcome', value: outcome.join(' · ') });
     if (reason) fields.push({ name: 'Exit reason', value: reason });
