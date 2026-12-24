@@ -17,7 +17,9 @@ describe('LabSyntheticSetsPageComponent', () => {
 
   it('lists the public part; a row opens the set — specs and digests, never an answer field', async () => {
     s = setupLab(LabSyntheticSetsPageComponent);
-    s.http.expectOne(`${LAB_URL}/synthetic-sets`).flush(ok(paged(labSyntheticSetSummaries())));
+    s.http
+      .expectOne(`${LAB_URL}/synthetic-sets?currentPage=1&itemCountPerPage=20`)
+      .flush(ok(paged(labSyntheticSetSummaries())));
     await s.render();
     expect(s.q('lab-set-row-3')!.textContent).toContain('Platform (House)');
     expect(s.q('lab-set-row-3')!.textContent).toContain('sealed');
@@ -30,9 +32,10 @@ describe('LabSyntheticSetsPageComponent', () => {
       'a11ce5ea1ed',
     );
     const spec = doc.querySelector('[data-testid="lab-set-spec-0"]')!.textContent ?? '';
-    expect(spec).toContain('FeedGapRate');
-    expect(spec).not.toContain('StrengthPips');
-    expect(spec).not.toContain('NullTwinOf');
+    expect(spec).toContain('LC-0001');
+    expect(spec).toContain('ZAAUSD');
+    expect(spec).toContain('d1d1d1');
+    expect(spec).not.toContain('strengthPips');
     expect(doc.querySelector('[data-testid="lab-set-sealed"]')!.textContent).toContain(
       'calibration scorer alone',
     );
@@ -40,11 +43,25 @@ describe('LabSyntheticSetsPageComponent', () => {
 
   it('?set= opens a set on arrival; a hidden one reads hidden-or-missing', async () => {
     s = setupLab(LabSyntheticSetsPageComponent, { query: { set: '9' } });
-    s.http.expectOne(`${LAB_URL}/synthetic-sets`).flush(ok([]));
+    s.http.expectOne(`${LAB_URL}/synthetic-sets?currentPage=1&itemCountPerPage=20`).flush(ok([]));
     s.http.expectOne(`${LAB_URL}/synthetic-sets/9`).flush(refused('Not found', '-14'));
     await s.render();
     expect(s.el.ownerDocument.body.textContent).toContain(
       'This synthetic set is hidden from you or does not exist.',
     );
+  });
+
+  it('the list is paged by the engine (20 a page): a pager reads the next page', async () => {
+    s = setupLab(LabSyntheticSetsPageComponent);
+    s.http
+      .expectOne(`${LAB_URL}/synthetic-sets?currentPage=1&itemCountPerPage=20`)
+      .flush(ok(paged(labSyntheticSetSummaries(), 41, 1, 20)));
+    await s.render();
+    expect(s.q('lab-set-pager')!.textContent).toContain('Page 1 of 3');
+    s.q('lab-set-next')!.click();
+    await s.render();
+    s.http
+      .expectOne(`${LAB_URL}/synthetic-sets?currentPage=2&itemCountPerPage=20`)
+      .flush(ok(paged(labSyntheticSetSummaries(), 41, 2, 20)));
   });
 });

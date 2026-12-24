@@ -89,13 +89,9 @@ export interface LabSettingsWire extends Partial<Record<LabSwitch, boolean>> {
   workerEnabled?: boolean;
   effective?: Partial<Record<LabSwitch, boolean>>;
   platform?: Partial<Record<LabSwitch, boolean>>;
-  /** `AlphaLabComputeOptions` bounds, when sent. */
-  maxInterventions?: number;
-  maxCoalitionsPerAttribution?: number;
   maxActiveInvestigationsPerOrganisation?: number;
   /** Concurrency token of the organisation's settings row, when sent. */
   version?: number;
-  updatedAtUtc?: UtcString | null;
 }
 
 /** `PUT settings` body: only the switches to change (a missing one is left as it is) and the audit reason. */
@@ -132,11 +128,13 @@ export interface LabInvestigationSummaryWire {
   /** The mandate's remaining budget at read time (§5.12 "remaining budget"); withheld when the caller cannot see it. */
   remainingTrials?: number | null;
   remainingComputeSeconds?: number | null;
-  budgetState?: LabLinkState | null;
+  /** LW-F: Available | Exhausted | MandateInactive | Unknown. */
+  budgetState?: string | null;
   /** The closest prior result the freshness check found (§5.12, §5.7). */
   closestPriorFindingId?: number | null;
   closestPriorSummary?: string | null;
-  closestPriorState?: LabLinkState | null;
+  /** LW-F: None (no check stored) | Fresh | Duplicate. */
+  closestPriorState?: string | null;
   createdAtUtc?: UtcString | null;
   updatedAtUtc?: UtcString | null;
 }
@@ -152,17 +150,15 @@ export interface LabInvestigationWire extends LabInvestigationSummaryWire {
   /** The facts `LabOutcomeRules.Classify` decided on (§5.4), when sent. */
   outcomeFactsJson?: JsonColumn;
   outcomeFacts?: JsonColumn;
-  /** The reopening condition (RI-10 `ri-reopen/1`): text, or LW-F's JSON document. */
+  /** The reopening condition: an `ri-reopen/1` trigger or a `lab-recommendation/1` document (no single text field). */
   reopenCondition?: unknown;
-  reopenTriggerJson?: JsonColumn;
+  /** LW-F: Linked | None. */
   stopRecordId?: number | null;
-  stopRecordState?: LabLinkState | null;
+  stopRecordState?: string | null;
   findingId?: number | null;
-  findingState?: LabLinkState | null;
-  toolsUsed?: string[] | null;
+  findingState?: string | null;
   attributionIds?: number[] | null;
   calibrationRunIds?: number[] | null;
-  refusalJson?: JsonColumn;
   createdByActor?: string | null;
   version?: number | null;
 }
@@ -214,6 +210,8 @@ export interface LabAttributionWire {
   interventionsJson?: JsonColumn;
   interventions?: JsonColumn;
   groupingJson?: JsonColumn;
+  /** LW-F serves `grouping`. */
+  grouping?: JsonColumn;
   opportunityCount?: number | null;
   referenceRisk?: number | string | null;
   idealisedValue?: number | string | null;
@@ -279,6 +277,8 @@ export interface LabCalibrationRunWire {
   protocolVersion?: string | null;
   syntheticSetId?: number | null;
   gridJson?: JsonColumn;
+  /** LW-F serves `grid` (`{ schema: lab-calibration-grid/1, grid }`). */
+  grid?: JsonColumn;
   /** `CalibrationCurveDocument` (`lab-calibration/1`, LW-D). */
   curveJson?: JsonColumn;
   curve?: JsonColumn;
@@ -304,10 +304,8 @@ export interface LabSettings {
   platformEnabled: boolean | null;
   workerEnabled: boolean | null;
   maxActiveInvestigations: number | null;
-  maxInterventions: number | null;
-  maxCoalitions: number | null;
+
   version: number | null;
-  updatedAtUtc: UtcString | null;
 }
 
 export interface LabRef {
@@ -336,11 +334,13 @@ export interface LabInvestigationSummary {
   mandateId: number | null;
   remainingTrials: number | null;
   remainingComputeSeconds: number | null;
-  budgetState: LabLinkState | 'unknown';
+  /** The mandate's budget: Available | Exhausted | MandateInactive | Unknown (as the engine says), or not sent. */
+  budgetState: 'Available' | 'Exhausted' | 'MandateInactive' | 'Unknown' | null;
   closestPrior: {
     findingId: number | null;
     summary: string | null;
-    state: LabLinkState | 'unknown';
+    /** The fresh-question check: None (no check stored) | Fresh | Duplicate, or not sent. */
+    state: 'None' | 'Fresh' | 'Duplicate' | null;
   };
   createdAtUtc: UtcString | null;
   updatedAtUtc: UtcString | null;
@@ -352,25 +352,51 @@ export interface LabInterval {
   high: number | null;
 }
 
+/** `lab-outcome/1`: `{ facts, rule, rules, scope }` — every fact the classifier read. */
 export interface LabOutcomeFacts {
   minimumUsefulGain: number | null;
   unit: string;
   idealised: LabInterval | null;
   realistic: LabInterval | null;
   independentEpisodes: number | null;
-  /** The classifier's own rule name or sentence, when sent. */
+  minimumEpisodes: number | null;
+  /** An operational cause (None when there was none). */
+  operational: string | null;
+  operationalDetail: string | null;
+  largestCostStep: string | null;
+  largestCostShare: number | null;
+  lossStage: string | null;
+  missing: string[];
+  /** The §5.4 row that applied. */
   rule: string | null;
+  /** The rule set's version (`lab-outcome-rules/1`). */
+  rules: string | null;
 }
 
+/** `lab-counter-evidence/1`: `{ claim, against, details }`. */
 export interface LabCounterEvidence {
-  summary: string | null;
-  items: string[];
+  claim: string | null;
+  against: string | null;
+  details: string[];
 }
 
+/** `lab-duplicate-check/1`: `{ fresh, duplicateOf, reason, considered, rules }`. */
 export interface LabDuplicateCheck {
-  passed: boolean | null;
+  fresh: boolean | null;
+  duplicateOf: string | null;
   reason: string | null;
-  precedent: string | null;
+  considered: {
+    key: string;
+    source: string | null;
+    duplicate: boolean | null;
+    verdict: string | null;
+  }[];
+}
+
+/** A stored JSON document shown as labelled facts (the reopen trigger has no single text field). */
+export interface LabDocFacts {
+  schema: string | null;
+  facts: [string, string][];
 }
 
 export interface LabInvestigation extends LabInvestigationSummary {
@@ -378,13 +404,12 @@ export interface LabInvestigation extends LabInvestigationSummary {
   counterEvidence: LabCounterEvidence | null;
   duplicateCheck: LabDuplicateCheck | null;
   outcomeFacts: LabOutcomeFacts | null;
-  reopenCondition: string | null;
+  /** The reopening condition (`ri-reopen/1` trigger or `lab-recommendation/1`) as labelled facts. */
+  reopen: LabDocFacts | null;
   stop: LabRef;
   finding: LabRef;
-  toolsUsed: string[];
   attributionIds: number[];
   calibrationRunIds: number[];
-  refusal: { code: string | null; reason: string } | null;
   createdByActor: string | null;
   version: number | null;
 }
@@ -533,9 +558,13 @@ export interface LabSyntheticSet {
   /** Markets in the set (the list sends a count, the detail its specs). */
   caseCount: number | null;
   generatorVersion: string | null;
-  /** Each spec's PUBLIC fields as label → text (any answer-like field is dropped by the console too). */
-  specs: { index: number; fields: [string, string][] }[];
-  specDigests: string[];
+  /** `lab-synthetic-set/1` cases: each market's PUBLIC fields (any answer-like field is dropped by the console too) and its series digest. */
+  specs: {
+    index: number;
+    caseId: string | null;
+    fields: [string, string][];
+    digest: string | null;
+  }[];
   answerKeyDigest: string | null;
   seedNamespace: string | null;
   purpose: string | null;

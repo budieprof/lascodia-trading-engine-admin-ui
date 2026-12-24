@@ -70,12 +70,19 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
         <rk-section title="Strongest evidence against it" testId="lab-counter">
           <div class="body-pad">
             @if (inv.counterEvidence; as ce) {
-              @if (ce.summary) {
-                <p class="m0">{{ ce.summary }}</p>
+              @if (ce.claim) {
+                <p class="m0" data-testid="lab-counter-claim">
+                  <span class="muted">The decision says:</span> {{ ce.claim }}
+                </p>
               }
-              @if (ce.items.length) {
+              @if (ce.against) {
+                <p class="m0" data-testid="lab-counter-against">
+                  <strong>Against it:</strong> {{ ce.against }}
+                </p>
+              }
+              @if (ce.details.length) {
                 <ul class="list">
-                  @for (x of ce.items; track $index) {
+                  @for (x of ce.details; track $index) {
                     <li>{{ x }}</li>
                   }
                 </ul>
@@ -94,8 +101,16 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
 
         <rk-section title="Reopening condition" testId="lab-reopen">
           <div class="body-pad">
-            @if (inv.reopenCondition) {
-              <p class="m0">{{ inv.reopenCondition }}</p>
+            @if (inv.reopen; as ro) {
+              @if (reopenFacts().length) {
+                <rk-fact-grid [facts]="reopenFacts()" [columns]="1" />
+              }
+              @if (ro.schema) {
+                <p class="side">
+                  As recorded (<code>{{ ro.schema }}</code
+                  >).
+                </p>
+              }
             } @else {
               <p class="muted m0">
                 {{
@@ -143,8 +158,12 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
             }
           </ul>
           @if (inv.outcomeFacts?.rule; as r) {
-            <p class="side">
-              The classifier's own rule: <code>{{ r }}</code>
+            <p class="side" data-testid="lab-rule-applied">
+              The row that applied: {{ r }}
+              @if (inv.outcomeFacts?.rules; as v) {
+                (<code>{{ v }}</code
+                >)
+              }
             </p>
           }
         </div>
@@ -158,10 +177,26 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
               @if (d.reason) {
                 <p class="m0">{{ d.reason }}</p>
               }
-              @if (d.precedent) {
-                <p class="side">
-                  Closest precedent: <code>{{ d.precedent }}</code>
+              @if (d.duplicateOf) {
+                <p class="side" data-testid="lab-freshness-duplicate-of">
+                  Same experiment as <code>{{ d.duplicateOf }}</code>
                 </p>
+              }
+              @if (d.considered.length) {
+                <ul class="list" data-testid="lab-freshness-considered">
+                  @for (c of d.considered; track c.key) {
+                    <li>
+                      <code>{{ c.key }}</code>
+                      @if (c.source) {
+                        <span class="muted"> ({{ c.source }})</span>
+                      }
+                      — {{ c.duplicate ? 'the same experiment' : 'materially different' }}
+                      @if (c.verdict) {
+                        <div class="cell-sub">{{ c.verdict }}</div>
+                      }
+                    </li>
+                  }
+                </ul>
               }
             } @else {
               <p class="muted m0">Not recorded.</p>
@@ -211,16 +246,6 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
               <span class="muted">none</span>
             }
           </p>
-          <p class="m0">
-            Tools used:
-            @if (inv.toolsUsed.length) {
-              @for (t of inv.toolsUsed; track t; let last = $last) {
-                <code>{{ t }}</code>{{ last ? '' : ', ' }}
-              }
-            } @else {
-              <span class="muted">not recorded</span>
-            }
-          </p>
         </div>
       </rk-section>
     }
@@ -239,7 +264,7 @@ export class LabDecisionTabComponent {
   });
 
   readonly freshState = computed<RkState>(() => {
-    const p = this.c.investigation()?.duplicateCheck?.passed;
+    const p = this.c.investigation()?.duplicateCheck?.fresh;
     return p === true
       ? { tone: 'ok', label: 'Fresh question — passed' }
       : p === false
@@ -271,9 +296,56 @@ export class LabDecisionTabComponent {
         empty: 'not recorded',
         testId: 'lab-fact-realistic',
       },
-      { label: 'Independent episodes', value: f.independentEpisodes, empty: 'not recorded' },
+      {
+        label: 'Independent episodes',
+        value: f.independentEpisodes,
+        aside: f.minimumEpisodes === null ? undefined : `at least ${f.minimumEpisodes} needed`,
+        asideTone:
+          f.minimumEpisodes !== null &&
+          f.independentEpisodes !== null &&
+          f.independentEpisodes < f.minimumEpisodes
+            ? 'warn'
+            : undefined,
+        empty: 'not recorded',
+        testId: 'lab-fact-episodes',
+      },
+      ...(f.largestCostStep
+        ? [
+            {
+              label: 'Largest cost step',
+              value: f.largestCostStep,
+              aside:
+                f.largestCostShare === null
+                  ? undefined
+                  : `share ${rText(f.largestCostShare, true)}`,
+              mono: true,
+            },
+          ]
+        : []),
+      ...(f.lossStage ? [{ label: 'Loss stage', value: f.lossStage }] : []),
+      ...(f.operational
+        ? [
+            {
+              label: 'Operational cause',
+              value: f.operational,
+              aside: f.operationalDetail ?? undefined,
+              asideTone: 'warn' as const,
+              testId: 'lab-fact-operational',
+            },
+          ]
+        : []),
+      ...(f.missing.length ? [{ label: 'Missing', value: f.missing.join(', '), wide: true }] : []),
     ];
   });
+
+  /** The reopen document as labelled facts (it has no single text field). */
+  readonly reopenFacts = computed<RkFact[]>(() =>
+    (this.c.investigation()?.reopen?.facts ?? []).map(([label, value], i) => ({
+      label,
+      value,
+      testId: 'lab-reopen-fact-' + i,
+    })),
+  );
 
   readonly costFacts = computed<RkFact[]>(() => {
     const i = this.c.investigation();

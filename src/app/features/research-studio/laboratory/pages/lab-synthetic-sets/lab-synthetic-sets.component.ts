@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
+import type { PagedData } from '@core/api/api.types';
 import { LOADING } from '@features/research-studio/model/panel-state';
 import { RefreshButtonComponent } from '@shared/components/refresh-button/refresh-button.component';
 import {
@@ -26,6 +27,9 @@ import {
 import { asPanel, labEnvelope, labFailure, type LabState } from '../../model/lab.logic';
 import { LabApiService } from '../../services/lab-api.service';
 import type { LabSyntheticSet } from '../../types/lab.types';
+
+/** The engine's page size for synthetic sets. */
+const PAGE_SIZE = 20;
 
 /**
  * Synthetic calibration sets (plan §5.12, §5.5): each set's public part — the specs without their mechanism, the
@@ -80,7 +84,7 @@ import type { LabSyntheticSet } from '../../types/lab.types';
       >
         <rk-section
           title="Every set"
-          [count]="rows().length || null"
+          [count]="pager()?.totalItemCount ?? null"
           countNoun="sets"
           [flush]="rows().length > 0"
         >
@@ -143,6 +147,33 @@ import type { LabSyntheticSet } from '../../types/lab.types';
                 </tbody>
               </table>
             </div>
+            @if (pages() > 1) {
+              <nav
+                class="pager"
+                aria-label="Synthetic set pages"
+                style="padding: 0 14px 10px"
+                data-testid="lab-set-pager"
+              >
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [disabled]="page() <= 1"
+                  (click)="go(page() - 1)"
+                >
+                  Previous
+                </button>
+                <span>Page {{ page() }} of {{ pages() }}</span>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [disabled]="page() >= pages()"
+                  (click)="go(page() + 1)"
+                  data-testid="lab-set-next"
+                >
+                  Next
+                </button>
+              </nav>
+            }
           } @else {
             <rk-state
               [panel]="panel()"
@@ -165,9 +196,9 @@ import type { LabSyntheticSet } from '../../types/lab.types';
             @for (sp of set.specs; track sp.index) {
               <details [attr.data-testid]="'lab-set-spec-' + sp.index">
                 <summary>
-                  Market {{ sp.index + 1 }}
-                  @if (set.specDigests[sp.index]; as dg) {
-                    · <code [title]="dg">{{ sha(dg) }}</code>
+                  {{ sp.caseId ?? 'Market ' + (sp.index + 1) }}
+                  @if (sp.digest; as dg) {
+                    · series <code [title]="dg">{{ sha(dg) }}</code>
                   }
                 </summary>
                 <dl class="mono">
@@ -200,9 +231,17 @@ export class LabSyntheticSetsPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
-  readonly state = signal<LabState<LabSyntheticSet[]>>(LOADING);
+  readonly page = signal(1);
+  readonly state = signal<LabState<PagedData<LabSyntheticSet>>>(LOADING);
   readonly panel = computed(() => asPanel(this.state()));
-  readonly rows = computed(() => this.state().data ?? []);
+  readonly rows = computed(() => this.state().data?.data ?? []);
+  readonly pager = computed(() => this.state().data?.pager ?? null);
+  readonly pages = computed(() => {
+    const p = this.pager();
+    return p && p.itemCountPerPage > 0
+      ? Math.max(1, Math.ceil(p.totalItemCount / p.itemCountPerPage))
+      : 1;
+  });
   readonly readAt = signal<string | null>(null);
   readonly selectedId = signal<number | null>(null);
   readonly detail = signal<LabState<LabSyntheticSet>>(LOADING);
@@ -246,9 +285,16 @@ export class LabSyntheticSetsPageComponent implements OnInit {
 
   load(): void {
     this.state.update((s) => (s.data ? s : LOADING));
-    this.api.syntheticSets().subscribe({
+    this.api.syntheticSets(this.page(), PAGE_SIZE).subscribe({
       next: (r) => {
-        this.state.set(labEnvelope(r, 'synthetic set list', 'The engine refused the list.'));
+        this.state.set(
+          labEnvelope(
+            r,
+            'synthetic set list',
+            'The engine refused the list.',
+            (d) => !d.data?.length,
+          ),
+        );
         this.readAt.set(new Date().toISOString());
       },
       error: (e) =>
@@ -256,6 +302,11 @@ export class LabSyntheticSetsPageComponent implements OnInit {
           labFailure(e, 'synthetic set list', 'The synthetic sets could not be read.'),
         ),
     });
+  }
+
+  go(p: number): void {
+    this.page.set(p);
+    this.load();
   }
 
   select(id: number | null): void {

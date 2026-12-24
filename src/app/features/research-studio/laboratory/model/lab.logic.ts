@@ -347,13 +347,60 @@ export function linkText(state: LabLinkState | 'unknown', linked: string): strin
   return linked;
 }
 
-/** The remaining budget cell: the engine's figures, "hidden from you", or "not sent" — never 0 by default. */
+/**
+ * The mandate's remaining budget, in the engine's state (LW-F `BudgetState`): Available (the figures), Exhausted (a budget is
+ * spent — said first, figures after), MandateInactive (not Active or expired), Unknown (the mandate cannot be read); no state =
+ * "not sent". Never 0 by default, and an exhausted mandate never reads as available.
+ */
 export function budgetText(r: LabInvestigationSummary): string {
-  if (r.budgetState === 'withheld') return 'hidden from you';
   const parts: string[] = [];
   if (r.remainingTrials !== null) parts.push(`${r.remainingTrials.toLocaleString('en-GB')} trials`);
   if (r.remainingComputeSeconds !== null) parts.push(computeText(r.remainingComputeSeconds));
-  return parts.length ? parts.join(' · ') : 'not sent';
+  const figures = parts.join(' · ');
+  switch (r.budgetState) {
+    case 'Available':
+      return figures || 'available';
+    case 'Exhausted':
+      return figures ? `exhausted · ${figures} left` : 'exhausted';
+    case 'MandateInactive':
+      return 'mandate inactive (not active or expired)';
+    case 'Unknown':
+      return 'unknown (the mandate cannot be read)';
+    default:
+      return 'not sent';
+  }
+}
+
+/** The budget's tone: exhausted / inactive need a look; available is fine; unknown is neutral. */
+export function budgetState(r: LabInvestigationSummary): RkState {
+  switch (r.budgetState) {
+    case 'Available':
+      return { tone: 'ok', label: 'Available' };
+    case 'Exhausted':
+      return { tone: 'warn', label: 'Exhausted' };
+    case 'MandateInactive':
+      return { tone: 'warn', label: 'Mandate inactive' };
+    case 'Unknown':
+      return { tone: 'neutral', label: 'Unknown' };
+    default:
+      return { tone: 'neutral', label: 'not sent' };
+  }
+}
+
+/** The closest prior result from the fresh-question check (LW-F `ClosestPriorState`: None | Fresh | Duplicate). */
+export function priorText(p: LabInvestigationSummary['closestPrior']): string {
+  switch (p.state) {
+    case 'Fresh':
+      return p.summary
+        ? `Fresh question — ${p.summary}`
+        : 'Fresh question — no precedent decides it';
+    case 'Duplicate':
+      return p.summary ? `Duplicate — ${p.summary}` : 'Duplicate of an earlier result';
+    case 'None':
+      return 'no check recorded';
+    default:
+      return 'not sent';
+  }
 }
 
 /** Compute seconds as "42 s", "3 min 20 s", "2 h 05 min"; null = "not recorded". */

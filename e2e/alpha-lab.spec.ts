@@ -56,7 +56,7 @@ test('module off (the shipped state): records stay readable; the list, switches 
     page.locator('aside[aria-label="Primary navigation"] a[href="/research-studio/lab"]'),
   ).toContainText('Alpha Research Laboratory');
   await expect(page.getByTestId('lab-outcome-21')).toContainText('Predictive but uneconomic');
-  await expect(page.getByTestId('lab-budget-22')).toContainText('hidden from you');
+  await expect(page.getByTestId('lab-budget-22')).toContainText('Exhausted');
   await expect(page.getByTestId('lab-sw-effective-enabled')).toContainText('off on the platform');
   await page.getByTestId('lab-f-kind').selectOption('Calibration');
   await expect(page.getByTestId('lab-row-21')).toHaveCount(0);
@@ -170,8 +170,8 @@ test('calibration and synthetic sets: the curve per protocol, nulls against 5 %,
   await page.getByTestId('lab-set-row-3').click();
   await expect(page.getByTestId('lab-set-answer-digest')).toContainText('a11ce5ea1ed');
   await page.getByTestId('lab-set-spec-0').locator('summary').click();
-  await expect(page.getByTestId('lab-set-spec-0')).toContainText('FeedGapRate');
-  await expect(page.getByTestId('lab-set-spec-0')).not.toContainText('StrengthPips');
+  await expect(page.getByTestId('lab-set-spec-0')).toContainText('ZAAUSD');
+  await expect(page.getByTestId('lab-set-spec-0')).not.toContainText('strengthPips');
   expect(writes(engine)).toEqual([]);
   expect(engine.blocked).toEqual([]);
 });

@@ -33,8 +33,9 @@ describe('LabHomePageComponent', () => {
     expect(s.q('lab-outcome-21')!.textContent).toContain('Predictive but uneconomic');
     expect(s.q('lab-status-22')!.textContent).toContain('Running');
     expect(s.q('lab-budget-21')!.textContent).toContain('136 trials');
-    expect(s.q('lab-budget-22')!.textContent).toContain('hidden from you');
-    expect(s.q('lab-prior-21')!.textContent).toContain('none — a fresh question');
+    expect(s.q('lab-budget-22')!.textContent).toContain('Exhausted');
+    expect(s.q('lab-budget-22')!.textContent).toContain('exhausted · 0 trials');
+    expect(s.q('lab-prior-21')!.textContent).toContain('Fresh question — No visible precedent');
     expect(s.q('lab-prior-22')!.textContent).toContain('sd-eval/1 recovered');
     expect(s.q('lab-kpi-live')!.textContent).toContain('1');
     expect(s.q('lab-sw-effective-enabled')!.textContent).toContain('off on the platform (master)');

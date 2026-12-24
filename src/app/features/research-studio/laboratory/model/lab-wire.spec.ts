@@ -8,13 +8,14 @@ import {
   labRunningSummary,
   labSettingsOff,
   labSettingsOn,
+  labSummary,
   labSyntheticSetSummaries,
   labSyntheticSets,
   labTrials,
 } from '../testing/lab-fixtures';
 import {
   coalitionListOf,
-  reopenText,
+  docFactsOf,
   attributionOf,
   calibrationOf,
   counterEvidenceOf,
@@ -48,13 +49,13 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
     expect(numOf(null)).toBeNull();
   });
 
-  it('settings: organisation, platform and effective per switch; pause and bounds', () => {
+  it('settings: organisation, platform and effective per switch; pause and the active bound', () => {
+    expect(settingsOf(labSettingsOn()).maxActiveInvestigations).toBe(1);
     const s = settingsOf(labSettingsOn({ organisationPaused: true }));
     expect(s.effective.enabled).toBe(true);
     expect(s.platform.autoAttributeOnNoSurvivor).toBe(true);
     expect(s.organisation.autoAttributeOnNoSurvivor).toBe(false);
     expect(s.paused).toBe(true);
-    expect(s.maxCoalitions).toBe(64);
     expect(s.version).toBe(3);
     const off = settingsOf({ tenantId: 1 });
     expect(off.effective.enabled).toBeNull();
@@ -62,31 +63,60 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
     expect(settingsOf(labSettingsOff()).effective.calibrationEnabled).toBe(false);
   });
 
-  it('summary: an unknown outcome is kept verbatim, a withheld budget and a linked prior result', () => {
+  it('summary: the engine budget and prior states (an exhausted mandate is never "available"); unknown names are not guessed', () => {
     const r = investigationSummaryOf(labRunningSummary());
     expect(r.outcome).toBeNull();
     expect(r.outcomeRaw).toBeNull();
-    expect(r.budgetState).toBe('withheld');
+    expect(r.budgetState).toBe('Exhausted');
     expect(r.closestPrior).toEqual({
       findingId: 77,
       summary: 'sd-eval/1 recovered 8-pip effects at 250 episodes',
-      state: 'linked',
+      state: 'Duplicate',
     });
+    expect(investigationSummaryOf(labSummary()).budgetState).toBe('Available');
+    expect(investigationSummaryOf(labSummary()).closestPrior.state).toBe('Fresh');
+    expect(
+      investigationSummaryOf({ ...labSummary(), budgetState: 'mandateinactive' }).budgetState,
+    ).toBe('MandateInactive');
+    expect(
+      investigationSummaryOf({ ...labSummary(), budgetState: 'linked' }).budgetState,
+    ).toBeNull();
     expect(
       investigationSummaryOf({ ...labRunningSummary(), outcome: 'SomethingNew' }).outcomeRaw,
     ).toBe('SomethingNew');
     const bare = investigationSummaryOf({ investigationId: 1, kind: 'X', status: 'Queued' });
     expect(bare.trialCount).toBeNull();
-    expect(bare.budgetState).toBe('unknown');
-    expect(bare.closestPrior.state).toBe('unknown');
+    expect(bare.budgetState).toBeNull();
+    expect(bare.closestPrior.state).toBeNull();
   });
 
-  it('detail: PascalCase JSON text columns become facts; links fall back to none without an id', () => {
+  it('detail: the stored documents as LW-F writes them; links fall back to none without an id', () => {
     const i = investigationOf(labInvestigation());
-    expect(i.counterEvidence?.items).toHaveLength(2);
-    expect(i.duplicateCheck?.passed).toBe(true);
+    expect(i.counterEvidence).toEqual({
+      claim: 'Predictive but uneconomic: costs eat the effect.',
+      against: 'With spread at half the model the realistic value would clear the minimum gain.',
+      details: ['Spread share is 71% of the total change', 'Only 46 independent episodes'],
+    });
+    expect(i.duplicateCheck).toMatchObject({ fresh: true, duplicateOf: null });
+    expect(i.duplicateCheck?.considered[0]).toEqual({
+      key: 'finding:77',
+      source: 'memory',
+      duplicate: false,
+      verdict: 'a different session window',
+    });
+    // lab-outcome/1 nests the facts under `facts`; the rule and rule-set version sit beside them.
     expect(i.outcomeFacts?.idealised).toEqual({ estimate: 0.21, low: 0.09, high: 0.33 });
     expect(i.outcomeFacts?.minimumUsefulGain).toBe(0.05);
+    expect(i.outcomeFacts).toMatchObject({
+      independentEpisodes: 46,
+      minimumEpisodes: 30,
+      operational: null,
+      largestCostStep: 'spread',
+      lossStage: 'CostSurvival',
+      missing: [],
+      rule: 'idealised interval above the minimum gain, realistic below it',
+      rules: 'lab-outcome-rules/1',
+    });
     expect(i.stop).toEqual({ id: 301, state: 'linked' });
     expect(i.attributionIds).toEqual([7]);
     const bare = investigationOf({ investigationId: 2, kind: 'Calibration', status: 'Queued' });
@@ -98,16 +128,20 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
     ).toBe('withheld');
   });
 
-  it('counter-evidence and the duplicate check accept their likely shapes', () => {
-    expect(counterEvidenceOf('plain words')).toEqual({ summary: 'plain words', items: [] });
-    expect(counterEvidenceOf(['a', { Summary: 'b' }])).toEqual({
-      summary: null,
-      items: ['a', 'b'],
+  it('counter-evidence { claim, against, details } and the duplicate check { fresh, duplicateOf }', () => {
+    expect(counterEvidenceOf({ claim: 'c', against: 'a', details: ['d'] })).toEqual({
+      claim: 'c',
+      against: 'a',
+      details: ['d'],
     });
-    expect(duplicateCheckOf({ refused: true, reason: 'duplicate of #3' })).toEqual({
-      passed: false,
-      reason: 'duplicate of #3',
-      precedent: null,
+    expect(counterEvidenceOf({ schema: 'lab-counter-evidence/1' })).toBeNull();
+    expect(
+      duplicateCheckOf({ fresh: false, duplicateOf: 'finding:3', reason: 'same test' }),
+    ).toEqual({
+      fresh: false,
+      duplicateOf: 'finding:3',
+      reason: 'same test',
+      considered: [],
     });
   });
 
@@ -165,11 +199,20 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
     expect(s.syntheticSetId).toBe(3);
     expect(s.caseCount).toBe(2);
     expect(s.platform).toBe(true);
+    // lab-synthetic-set/1: { schema, cases }; digests keyed by case id.
+    expect(s.specs).toHaveLength(2);
+    expect(s.specs[0].caseId).toBe('LC-0001');
+    expect(s.specs[1].digest).toBe('d2d2d2d2d2d2');
     const keys = s.specs[0].fields.map(([k]) => k);
-    expect(keys).toEqual(['Symbol', 'Seed', 'Bars', 'FeedGapRate']);
-    expect(keys).not.toContain('StrengthPips');
-    expect(keys).not.toContain('NullTwinOf');
-    expect(s.specDigests).toEqual(['d1d1d1d1d1d1', 'd2d2d2d2d2d2']);
+    expect(keys).toEqual(['symbol', 'timeframe', 'startUtc', 'bars', 'candles']);
+    expect(keys).not.toContain('strengthPips');
+    // an older array form is still read
+    expect(
+      syntheticSetOf({ id: 1, name: 'x', specs: [{ symbol: 'A' }], specDigests: ['d'] }).specs[0],
+    ).toMatchObject({
+      digest: 'd',
+      fields: [['symbol', 'A']],
+    });
   });
 
   it('calibration: the curve document per protocol with its grid and the 5% bar', () => {
@@ -180,6 +223,19 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
     expect(c.strengths).toEqual([2, 4, 8, 12]);
     expect(c.nullAdmissionBar).toBe(0.05);
     expect(c.protocols[0].nulls.find((n) => n.point === 'null-e40-k50')?.withinBar).toBe(false);
+    expect(c.protocols[0].cells[0].strengthPips).toBe(2); // cellStrengthPips
+    // before completion the run's grid is { schema, grid }
+    const pending = calibrationOf({
+      id: 9,
+      status: 'Running',
+      curve: null,
+      grid: {
+        schema: 'lab-calibration-grid/1',
+        grid: { strengthsPips: [2, 4], episodes: [40], variants: [1, 10] },
+      },
+    });
+    expect(pending.strengths).toEqual([2, 4]);
+    expect(pending.variants).toEqual([1, 10]);
     expect(calibrationOf({ id: 9 }).protocols).toEqual([]);
     expect(calibrationOf({ id: 9 }).nullAdmissionBar).toBe(0.05);
   });
@@ -187,12 +243,23 @@ describe('lab-wire — defensive reading of the provisional contract', () => {
   it('LW-F shapes: id keys, the reopen document, sections with hidden flags, the coalitions envelope, evidence', () => {
     const inv = investigationOf(labInvestigation());
     expect(inv.investigationId).toBe(21);
-    expect(inv.reopenCondition).toBe(
-      'Reopen on a feasible execution alternative (a venue with half the spread).',
-    );
-    expect(reopenText('plain words')).toBe('plain words');
-    expect(reopenText({ Condition: 'new data' })).toBe('new data');
-    expect(reopenText(null)).toBeNull();
+    // ri-reopen/1 has no text field: labelled facts, schema apart, empty values dropped.
+    expect(inv.reopen?.schema).toBe('ri-reopen/1');
+    expect(inv.reopen?.facts).toEqual([
+      ['Kind', 'FailedAdoption'],
+      ['Touches', 'question:41'],
+      ['Material dimensions', 'execution'],
+      ['Assumption that could change the bound', 'the engine spread model'],
+      ['Needs a valid mandate', 'yes'],
+    ]);
+    expect(
+      docFactsOf({ schema: 'lab-recommendation/1', recommend: 'bounded campaign', mandateId: 5 })
+        ?.facts,
+    ).toEqual([
+      ['Recommends', 'bounded campaign'],
+      ['Mandate', '5'],
+    ]);
+    expect(docFactsOf(null)).toBeNull();
     const a = attributionOf(labAttribution());
     expect(a.links.portfolioDivergence).toEqual({ state: 'hidden' });
     expect(a.links.sdComparison.state).toBe('visible');

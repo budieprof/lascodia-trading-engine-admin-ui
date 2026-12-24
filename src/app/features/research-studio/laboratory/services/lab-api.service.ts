@@ -49,11 +49,6 @@ function mapPage<W, V>(f: (w: W) => V) {
   return mapData((p: PagedData<W>) => ({ pager: p.pager, data: (p.data ?? []).map(f) }));
 }
 
-/** A list that may arrive as an array or as a page (the plan does not say which for synthetic sets / coalitions). */
-function mapList<W, V>(f: (w: W) => V) {
-  return mapData((p: W[] | PagedData<W>) => (Array.isArray(p) ? p : (p?.data ?? [])).map(f));
-}
-
 /** Query string from defined, non-empty values (`[FromQuery]` binding: flat parameters, camelCase — as SD / RI). */
 export function labQuery(params: Record<string, string | number | null | undefined>): string {
   const parts: string[] = [];
@@ -161,13 +156,14 @@ export class LabApiService {
       .pipe(mapData(coalitionListOf));
   }
 
-  syntheticSets(): Observable<ResponseData<LabSyntheticSet[]>> {
+  /** `GET synthetic-sets` (paged, the engine's default page is 20): summaries — a count of markets, no specs. */
+  syntheticSets(page = 1, size = 20): Observable<ResponseData<PagedData<LabSyntheticSet>>> {
     return this.api
-      .get<ResponseData<LabSyntheticSetWire[] | PagedData<LabSyntheticSetWire>>>(
-        `${LAB_BASE}/synthetic-sets`,
+      .get<ResponseData<PagedData<LabSyntheticSetWire>>>(
+        `${LAB_BASE}/synthetic-sets` + labQuery({ currentPage: page, itemCountPerPage: size }),
         SILENT,
       )
-      .pipe(mapList(syntheticSetOf));
+      .pipe(mapPage(syntheticSetOf));
   }
 
   syntheticSet(id: number): Observable<ResponseData<LabSyntheticSet>> {

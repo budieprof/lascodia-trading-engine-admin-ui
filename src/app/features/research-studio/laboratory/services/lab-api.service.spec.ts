@@ -99,8 +99,10 @@ describe('LabApiService — the alpha-lab routes (plan §5.9)', () => {
     http.expectOne(`${LAB_URL}/attributions/7/coalitions`).flush(ok(labCoalitionsDto()));
     expect(count).toBe(64);
     let sets = 0;
-    api.syntheticSets().subscribe((r) => (sets = r.data?.length ?? -1));
-    http.expectOne(`${LAB_URL}/synthetic-sets`).flush(ok(paged(labSyntheticSetSummaries())));
+    api.syntheticSets().subscribe((r) => (sets = r.data?.data.length ?? -1));
+    http
+      .expectOne(`${LAB_URL}/synthetic-sets?currentPage=1&itemCountPerPage=20`)
+      .flush(ok(paged(labSyntheticSetSummaries())));
     expect(sets).toBe(1);
     api.syntheticSet(3).subscribe();
     http.expectOne(`${LAB_URL}/synthetic-sets/3`).flush(ok(labSyntheticSets()[0]));

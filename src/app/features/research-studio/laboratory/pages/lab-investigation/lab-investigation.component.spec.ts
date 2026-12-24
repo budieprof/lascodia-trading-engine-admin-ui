@@ -121,17 +121,15 @@ describe('LabInvestigationPageComponent', () => {
 
   it('a refused investigation: refused before any trial, nothing recorded, with the engine reason', async () => {
     const t = open();
-    t.http
-      .expectOne(`${LAB_URL}/investigations/21`)
-      .flush(
-        ok(
-          labInvestigation({
-            status: 'Refused',
-            outcome: null,
-            statusReason: 'A duplicate of finding #12.',
-          }),
-        ),
-      );
+    t.http.expectOne(`${LAB_URL}/investigations/21`).flush(
+      ok(
+        labInvestigation({
+          status: 'Refused',
+          outcome: null,
+          statusReason: 'A duplicate of finding #12.',
+        }),
+      ),
+    );
     await t.render();
     expect(t.q('lab-inv-refusal')!.textContent).toContain(
       'Refused before any trial: nothing recorded.',

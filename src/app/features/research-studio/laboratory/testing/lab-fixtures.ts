@@ -44,11 +44,8 @@ export function labSettingsOff(over: Partial<LabSettingsWire> = {}): LabSettings
     workerEnabled: false,
     effective: { ...off },
     platform: { ...off },
-    maxInterventions: 6,
-    maxCoalitionsPerAttribution: 64,
     maxActiveInvestigationsPerOrganisation: 1,
     version: 3,
-    updatedAtUtc: '2026-12-23T10:00:00Z',
     ...over,
   };
 }
@@ -86,10 +83,11 @@ export function labSummary(
     mandateId: 5,
     remainingTrials: 136,
     remainingComputeSeconds: 7200,
-    budgetState: 'linked',
+    budgetState: 'Available',
     closestPriorFindingId: null,
     closestPriorSummary: null,
-    closestPriorState: 'none',
+    closestPriorState: 'Fresh',
+    closestPriorSummary: 'No visible precedent covers the whole question.',
     createdAtUtc: '2026-12-23T08:00:00Z',
     updatedAtUtc: '2026-12-23T08:40:00Z',
     ...over,
@@ -109,12 +107,12 @@ export function labRunningSummary(): LabInvestigationSummaryWire {
     outcome: null,
     outcomeReason: null,
     trialCount: 410,
-    budgetState: 'withheld',
-    remainingTrials: null,
-    remainingComputeSeconds: null,
+    budgetState: 'Exhausted',
+    remainingTrials: 0,
+    remainingComputeSeconds: 0,
     closestPriorFindingId: 77,
     closestPriorSummary: 'sd-eval/1 recovered 8-pip effects at 250 episodes',
-    closestPriorState: 'linked',
+    closestPriorState: 'Duplicate',
   });
 }
 
@@ -122,30 +120,72 @@ export function labInvestigation(over: Partial<LabInvestigationWire> = {}): LabI
   return {
     ...labSummary(),
     designRecordId: 12,
-    counterEvidenceJson: JSON.stringify({
-      Summary: 'With spread at half the model the realistic value would clear the minimum gain.',
-      Items: ['Spread share is 71% of the total change', 'Only 46 independent episodes'],
-    }),
-    duplicateCheckJson: JSON.stringify({
-      Passed: true,
-      Reason: 'No visible precedent covers the whole question.',
-    }),
-    outcomeFactsJson: JSON.stringify({
-      MinimumUsefulGain: 0.05,
-      Idealised: { Estimate: 0.21, Low: 0.09, High: 0.33 },
-      Realistic: { Estimate: -0.04, Low: -0.15, High: 0.02 },
-      IndependentEpisodes: 46,
-      Rule: 'lab-outcome/1:predictive-but-uneconomic',
-    }),
+    // LW-F `AlphaLabInvestigationDto` JSON values, in the engine's web (camelCase) casing.
+    counterEvidence: {
+      claim: 'Predictive but uneconomic: costs eat the effect.',
+      against: 'With spread at half the model the realistic value would clear the minimum gain.',
+      details: ['Spread share is 71% of the total change', 'Only 46 independent episodes'],
+      schema: 'lab-counter-evidence/1',
+    },
+    duplicateCheck: {
+      fresh: true,
+      duplicateOf: null,
+      reason: 'No visible precedent covers the whole question.',
+      considered: [
+        {
+          key: 'finding:77',
+          source: 'memory',
+          duplicate: false,
+          verdict: 'a different session window',
+        },
+      ],
+      rules: 'ri-stop-rules/1',
+      schema: 'lab-duplicate-check/1',
+    },
+    outcomeFacts: {
+      facts: {
+        minimumUsefulGainR: 0.05,
+        idealised: {
+          estimate: 0.21,
+          lower: 0.09,
+          upper: 0.33,
+          units: 46,
+          method: 'moving-block bootstrap',
+        },
+        realistic: {
+          estimate: -0.04,
+          lower: -0.15,
+          upper: 0.02,
+          units: 46,
+          method: 'moving-block bootstrap',
+        },
+        independentEpisodes: 46,
+        minimumEpisodes: 30,
+        operational: 'None',
+        operationalDetail: null,
+        largestCostStep: 'spread',
+        largestCostShare: -0.178,
+        lossStage: 'CostSurvival',
+        missing: null,
+        schema: 'lab-outcome/1',
+      },
+      rule: 'idealised interval above the minimum gain, realistic below it',
+      rules: 'lab-outcome-rules/1',
+      scope: null,
+    },
+    // An `ri-reopen/1` trigger: no single text field.
     reopenCondition: {
       schema: 'ri-reopen/1',
-      summary: 'Reopen on a feasible execution alternative (a venue with half the spread).',
+      kind: 'FailedAdoption',
+      subjects: ['question:41'],
+      materialDimensions: ['execution'],
+      assumption: 'the engine spread model',
+      requiresAuthority: true,
     },
     stopRecordId: 301,
-    stopRecordState: 'linked',
+    stopRecordState: 'Linked',
     findingId: 88,
-    findingState: 'linked',
-    toolsUsed: ['lab.attribution.run'],
+    findingState: 'Linked',
     attributionIds: [7],
     calibrationRunIds: [],
     createdByActor: 'AlphaLabWorker',
@@ -157,16 +197,15 @@ export function labInvestigation(over: Partial<LabInvestigationWire> = {}): LabI
 export function labRunningInvestigation(): LabInvestigationWire {
   return labInvestigation({
     ...labRunningSummary(),
-    counterEvidenceJson: null,
-    outcomeFactsJson: null,
+    counterEvidence: null,
+    outcomeFacts: null,
     reopenCondition: null,
     stopRecordId: null,
-    stopRecordState: 'none',
+    stopRecordState: 'None',
     findingId: null,
-    findingState: 'none',
+    findingState: 'None',
     attributionIds: [],
     calibrationRunIds: [3],
-    toolsUsed: ['lab.calibration.run'],
   });
 }
 
@@ -397,18 +436,30 @@ export function labSyntheticSets(): LabSyntheticSetWire[] {
       caseCount: 2,
       name: 'lab-calibration-grid-v1',
       generatorVersion: 'sd-synthetic/2',
-      specsJson: JSON.stringify([
-        {
-          Symbol: 'ZAAUSD',
-          Seed: 11,
-          Bars: 8760,
-          FeedGapRate: 0.01,
-          StrengthPips: 4,
-          NullTwinOf: null,
-        },
-        { Symbol: 'ZABUSD', Seed: 12, Bars: 8760, FeedGapRate: 0 },
-      ]),
-      specDigestsJson: JSON.stringify(['d1d1d1d1d1d1', 'd2d2d2d2d2d2']),
+      // `lab-synthetic-set/1`. StrengthPips is NOT an engine field: it is here to prove the console drops an answer-like field.
+      specs: {
+        schema: 'lab-synthetic-set/1',
+        cases: [
+          {
+            caseId: 'LC-0001',
+            symbol: 'ZAAUSD',
+            timeframe: 'H1',
+            startUtc: '2020-01-01T00:00:00Z',
+            bars: 8760,
+            candles: 8760,
+            strengthPips: 4,
+          },
+          {
+            caseId: 'LC-0002',
+            symbol: 'ZABUSD',
+            timeframe: 'H1',
+            startUtc: '2020-01-01T00:00:00Z',
+            bars: 8760,
+            candles: 8712,
+          },
+        ],
+      },
+      specDigests: { 'LC-0001': 'd1d1d1d1d1d1', 'LC-0002': 'd2d2d2d2d2d2' },
       answerKeyDigest: 'a11ce5ea1ed0123456789abcdef',
       seedNamespace: 'lab-calibration/1',
       purpose: 'Calibration',
@@ -430,7 +481,7 @@ export function labCalibration(over: Partial<LabCalibrationRunWire> = {}): LabCa
           const pos = Math.min(10, Math.round((s * e) / 120 - k / 25));
           return {
             Cell: `s${s}-e${e}-k${k}`,
-            StrengthPips: s,
+            CellStrengthPips: s,
             Episodes: e,
             Variants: k,
             Recovered: {

@@ -130,15 +130,11 @@ import { LabInvestigationContext } from '../../services/lab-investigation-contex
               <span>Could not refresh — showing the record read earlier. {{ st }}</span>
             </p>
           }
-          @if (inv.status === 'Refused' || inv.refusal) {
+          @if (inv.status === 'Refused') {
             <p class="notice notice--bad" role="status" data-testid="lab-inv-refusal">
               <span
                 ><strong>Refused before any trial: nothing recorded.</strong>
-                @if (inv.refusal?.code; as code) {
-                  (<code>{{ code }}</code
-                  >)
-                }
-                {{ inv.refusal?.reason ?? inv.statusReason ?? '' }}</span
+                {{ inv.statusReason ?? '' }}</span
               >
             </p>
           } @else if (inv.status === 'Interrupted' && inv.statusReason) {

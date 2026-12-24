@@ -16,6 +16,7 @@ import {
   type LabCoalitionWire,
   type LabCounterEvidence,
   type LabCrossInvestigation,
+  type LabDocFacts,
   type LabDuplicateCheck,
   type LabFirstLoss,
   type LabInterval,
@@ -130,10 +131,7 @@ export function settingsOf(w: LabSettingsWire): LabSettings {
     platformEnabled: boolOf(w.platformEnabled),
     workerEnabled: boolOf(w.workerEnabled),
     maxActiveInvestigations: numOf(w.maxActiveInvestigationsPerOrganisation),
-    maxInterventions: numOf(w.maxInterventions),
-    maxCoalitions: numOf(w.maxCoalitionsPerAttribution),
     version: numOf(w.version),
-    updatedAtUtc: strOf(w.updatedAtUtc),
   };
 }
 
@@ -161,16 +159,11 @@ export function investigationSummaryOf(w: LabInvestigationSummaryWire): LabInves
     mandateId: numOf(w.mandateId),
     remainingTrials: numOf(w.remainingTrials),
     remainingComputeSeconds: numOf(w.remainingComputeSeconds),
-    budgetState:
-      w.budgetState === 'withheld' || w.budgetState === 'none' || w.budgetState === 'linked'
-        ? w.budgetState
-        : w.remainingTrials != null || w.remainingComputeSeconds != null
-          ? 'linked'
-          : 'unknown',
+    budgetState: oneOf(w.budgetState, BUDGET_STATES),
     closestPrior: {
       findingId: numOf(w.closestPriorFindingId),
       summary: strOf(w.closestPriorSummary),
-      state: linkStateOf(numOf(w.closestPriorFindingId), w.closestPriorState),
+      state: oneOf(w.closestPriorState, PRIOR_STATES),
     },
     createdAtUtc: strOf(w.createdAtUtc),
     updatedAtUtc: strOf(w.updatedAtUtc),
@@ -187,47 +180,119 @@ function intervalOf(v: unknown): LabInterval | null {
   return i.estimate === null && i.low === null && i.high === null ? null : i;
 }
 
+const BUDGET_STATES = ['Available', 'Exhausted', 'MandateInactive', 'Unknown'] as const;
+const PRIOR_STATES = ['None', 'Fresh', 'Duplicate'] as const;
+
+/** One of the engine's names (case-insensitive), else null ("not sent") — never a guessed state. */
+function oneOf<T extends string>(v: string | null | undefined, names: readonly T[]): T | null {
+  const l = (v ?? '').toLowerCase();
+  return names.find((n) => n.toLowerCase() === l) ?? null;
+}
+
+/** `lab-outcome/1` as stored: `{ facts: LabOutcomeFacts, rule, rules, scope }` (the facts are NESTED under `facts`). */
 export function outcomeFactsOf(v: unknown): LabOutcomeFacts | null {
   const o = jsonOf(v);
   if (!isObj(o)) return null;
+  const f = isObj(pick(o, 'facts')) ? pick(o, 'facts') : o;
+  const operational = strOf(pick(f, 'operational'));
   return {
-    minimumUsefulGain: numOf(pick(o, 'minimumUsefulGain') ?? pick(o, 'minimumGain')),
-    unit: strOf(pick(o, 'unit')) ?? 'R per opportunity',
-    idealised: intervalOf(pick(o, 'idealised')),
-    realistic: intervalOf(pick(o, 'realistic')),
-    independentEpisodes: numOf(pick(o, 'independentEpisodes') ?? pick(o, 'episodes')),
+    minimumUsefulGain: numOf(pick(f, 'minimumUsefulGainR') ?? pick(f, 'minimumUsefulGain')),
+    unit: 'R per opportunity',
+    idealised: intervalOf(pick(f, 'idealised')),
+    realistic: intervalOf(pick(f, 'realistic')),
+    independentEpisodes: numOf(pick(f, 'independentEpisodes')),
+    minimumEpisodes: numOf(pick(f, 'minimumEpisodes')),
+    operational: operational && operational !== 'None' ? operational : null,
+    operationalDetail: strOf(pick(f, 'operationalDetail')),
+    largestCostStep: strOf(pick(f, 'largestCostStep')),
+    largestCostShare: numOf(pick(f, 'largestCostShare')),
+    lossStage: strOf(pick(f, 'lossStage')),
+    missing: strings(pick(f, 'missing')),
     rule: strOf(pick(o, 'rule')),
+    rules: strOf(pick(o, 'rules')),
   };
 }
 
+/** `lab-counter-evidence/1`: `{ claim, against, details }`. */
 export function counterEvidenceOf(v: unknown): LabCounterEvidence | null {
   const o = jsonOf(v);
-  if (o === null) return typeof v === 'string' && v.trim() ? { summary: v, items: [] } : null;
-  if (Array.isArray(o)) {
-    const items = o
-      .map((x) => strOf(x) ?? strOf(pick(x, 'summary')) ?? strOf(pick(x, 'text')))
-      .filter((s): s is string => s !== null);
-    return items.length ? { summary: null, items } : null;
-  }
   if (!isObj(o)) return null;
-  const items = arr(pick(o, 'items') ?? pick(o, 'evidence'))
-    .map((x) => strOf(x) ?? strOf(pick(x, 'summary')) ?? strOf(pick(x, 'text')))
-    .filter((s): s is string => s !== null);
-  const summary = strOf(pick(o, 'summary') ?? pick(o, 'strongest') ?? pick(o, 'text'));
-  return summary || items.length ? { summary, items } : null;
+  const ce = {
+    claim: strOf(pick(o, 'claim')),
+    against: strOf(pick(o, 'against')),
+    details: strings(pick(o, 'details')),
+  };
+  return ce.claim || ce.against || ce.details.length ? ce : null;
 }
 
+/** `lab-duplicate-check/1`: `{ fresh, duplicateOf, reason, considered: [{ key, source, duplicate, verdict }], rules }`. */
 export function duplicateCheckOf(v: unknown): LabDuplicateCheck | null {
   const o = jsonOf(v);
   if (!isObj(o)) return null;
-  const refused = boolOf(pick(o, 'refused')) ?? boolOf(pick(o, 'duplicate'));
   return {
-    passed: boolOf(pick(o, 'passed')) ?? (refused === null ? null : !refused),
+    fresh: boolOf(pick(o, 'fresh')),
+    duplicateOf: strOf(pick(o, 'duplicateOf')),
     reason: strOf(pick(o, 'reason')),
-    precedent: strOf(pick(o, 'precedent') ?? pick(o, 'precedentKey')),
+    considered: arr(pick(o, 'considered')).map((c) => ({
+      key: strOf(pick(c, 'key')) ?? '?',
+      source: strOf(pick(c, 'source')),
+      duplicate: boolOf(pick(c, 'duplicate')),
+      verdict: strOf(pick(c, 'verdict')),
+    })),
   };
 }
 
+/** Plain-words labels for the reopen documents' keys (`ri-reopen/1` trigger, `lab-recommendation/1`). */
+const REOPEN_LABELS: Record<string, string> = {
+  kind: 'Kind',
+  subjects: 'Touches',
+  materialDimensions: 'Material dimensions',
+  rejectedMechanism: 'Mechanism already rejected',
+  registrationId: 'Registration',
+  assumption: 'Assumption that could change the bound',
+  minimumNewIndependentEvents: 'New independent events needed',
+  independentEventsAtStop: 'Independent events at the stop',
+  repairOf: 'Source to repair',
+  reproduceFrom: 'Reproduce from',
+  restore: 'Restore',
+  capability: 'Capability',
+  observation: 'Separating observation',
+  alternatives: 'Alternatives',
+  requiresAuthority: 'Needs a valid mandate',
+  recommend: 'Recommends',
+  mandateId: 'Mandate',
+  note: 'Note',
+};
+
+/** A stored JSON document as labelled facts (known keys in plain words, the rest verbatim); `schema` apart. */
+export function docFactsOf(
+  v: unknown,
+  labels: Record<string, string> = REOPEN_LABELS,
+): LabDocFacts | null {
+  const o = jsonOf(v);
+  if (!isObj(o))
+    return typeof v === 'string' && v.trim() ? { schema: null, facts: [['Condition', v]] } : null;
+  const facts: [string, string][] = [];
+  for (const [k, x] of Object.entries(o)) {
+    if (k === 'schema' || x === null || x === undefined) continue;
+    if (Array.isArray(x) && x.length === 0) continue;
+    const label = labels[k] ?? k;
+    const text =
+      typeof x === 'boolean'
+        ? x
+          ? 'yes'
+          : 'no'
+        : Array.isArray(x)
+          ? x.map((e) => (typeof e === 'object' ? JSON.stringify(e) : String(e))).join(', ')
+          : typeof x === 'object'
+            ? JSON.stringify(x)
+            : String(x);
+    facts.push([label, text]);
+  }
+  return { schema: strOf(pick(o, 'schema')), facts };
+}
+
+/** An attribution refusal (LW-B `LabAttributionRefusal`: `{ code, reason, mask }`). */
 function refusalOf(v: unknown): { code: string | null; reason: string } | null {
   const o = jsonOf(v);
   if (!isObj(o)) return null;
@@ -242,33 +307,17 @@ export function investigationOf(w: LabInvestigationWire): LabInvestigation {
     counterEvidence: counterEvidenceOf(w.counterEvidence ?? w.counterEvidenceJson),
     duplicateCheck: duplicateCheckOf(w.duplicateCheck ?? w.duplicateCheckJson),
     outcomeFacts: outcomeFactsOf(w.outcomeFacts ?? w.outcomeFactsJson),
-    reopenCondition: reopenText(w.reopenCondition) ?? reopenText(w.reopenTriggerJson),
+    reopen: docFactsOf(w.reopenCondition),
     stop: {
       id: numOf(w.stopRecordId),
       state: linkOrNone(numOf(w.stopRecordId), w.stopRecordState),
     },
     finding: { id: numOf(w.findingId), state: linkOrNone(numOf(w.findingId), w.findingState) },
-    toolsUsed: strings(w.toolsUsed),
     attributionIds: ids(w.attributionIds),
     calibrationRunIds: ids(w.calibrationRunIds),
-    refusal: refusalOf(w.refusalJson),
     createdByActor: strOf(w.createdByActor),
     version: numOf(w.version),
   };
-}
-
-/** The reopening condition as words: plain text, or the summary of an `ri-reopen/1` document. */
-export function reopenText(v: unknown): string | null {
-  if (typeof v === 'string' && v.trim() && jsonOf(v) === null) return v;
-  const o = jsonOf(v);
-  if (!isObj(o)) return null;
-  const words =
-    strOf(pick(o, 'summary')) ??
-    strOf(pick(o, 'condition')) ??
-    strOf(pick(o, 'text')) ??
-    strOf(pick(o, 'description')) ??
-    strOf(pick(o, 'reason'));
-  return words ?? JSON.stringify(o);
 }
 
 /** A detail link: the engine's state, else an id is linked and no id is `none` (the record has none yet). */
@@ -419,15 +468,20 @@ export function firstLossOf(v: unknown): LabFirstLoss | null {
     fillDivergenceCause: strOf(pick(o, 'fillDivergenceCause')),
     opportunityId: strOf(pick(o, 'opportunityId')),
     firstDivergenceLabel: strOf(pick(o, 'firstDivergenceLabel')),
-    chain: arr(pick(o, 'chain')).map((c, i) => ({
-      label:
-        strOf(pick(c, 'label')) ??
-        strOf(pick(c, 'kind')) ??
-        strOf(pick(c, 'opportunityId')) ??
-        `Step ${i + 1}`,
-      atUtc: strOf(pick(c, 'atUtc') ?? pick(c, 'timeUtc') ?? pick(c, 'decisionUtc')),
-      detail: strOf(pick(c, 'detail') ?? pick(c, 'reason') ?? pick(c, 'description')),
-    })),
+    // PI `ChainLink`: { sequence, kind, atUtc, opportunityId, memberKey, netEffect, mechanism }.
+    chain: arr(pick(o, 'chain')).map((c, i) => {
+      const net = numOf(pick(c, 'netEffect'));
+      const parts = [
+        strOf(pick(c, 'mechanism')),
+        net === null ? null : `net effect ${net > 0 ? '+' : net < 0 ? '−' : ''}${Math.abs(net)} R`,
+        strOf(pick(c, 'opportunityId')) ? `opportunity ${strOf(pick(c, 'opportunityId'))}` : null,
+      ].filter((x): x is string => !!x);
+      return {
+        label: strOf(pick(c, 'kind')) ?? strOf(pick(c, 'label')) ?? `Step ${i + 1}`,
+        atUtc: strOf(pick(c, 'atUtc')),
+        detail: parts.length ? parts.join(' · ') : null,
+      };
+    }),
     residual: numOf(pick(o, 'residual')),
     residualExplained: boolOf(pick(o, 'residualExplained')),
     unmatchedLabels: strings(pick(o, 'unmatchedLabels')),
@@ -438,7 +492,7 @@ export function firstLossOf(v: unknown): LabFirstLoss | null {
 export function attributionOf(w: LabAttributionWire): LabAttribution {
   const iv = jsonOf(w.interventions ?? w.interventionsJson);
   const sh = jsonOf(w.shares ?? w.sharesJson);
-  const grouping = jsonOf(w.groupingJson);
+  const grouping = jsonOf(w.grouping ?? w.groupingJson);
   return {
     attributionId: numOf(w.attributionId ?? w.id) ?? 0,
     investigationId: numOf(w.investigationId),
@@ -531,29 +585,34 @@ function specText(v: unknown): string {
 }
 
 export function syntheticSetOf(w: LabSyntheticSetWire): LabSyntheticSet {
+  // `lab-synthetic-set/1`: `{ schema, cases: [{ caseId, symbol, timeframe, startUtc, bars, candles }] }` (an array is read too).
   const specs = jsonOf(w.specs ?? w.specsJson);
+  const cases = Array.isArray(specs) ? specs : arr(pick(specs, 'cases'));
   const digests = jsonOf(w.specDigests ?? w.specDigestsJson);
   return {
     syntheticSetId: numOf(w.syntheticSetId ?? w.id) ?? 0,
     name: w.name,
     platform: w.platform ?? w.tenantId === null,
-    caseCount: numOf(w.caseCount) ?? (Array.isArray(specs) ? specs.length : null),
+    caseCount: numOf(w.caseCount) ?? (cases.length ? cases.length : null),
     generatorVersion: strOf(w.generatorVersion),
-    specs: arr(specs).map((s, index) => ({
-      index,
-      fields: isObj(s)
-        ? Object.entries(s)
-            .filter(([k]) => !SEALED_FIELD.test(k))
-            .map(([k, x]) => [k, specText(x)] as [string, string])
-        : [],
-    })),
-    specDigests: Array.isArray(digests)
-      ? strings(digests)
-      : isObj(digests)
-        ? Object.values(digests)
-            .map(strOf)
-            .filter((s): s is string => s !== null)
-        : [],
+    specs: cases.map((s, index) => {
+      const caseId = strOf(pick(s, 'caseId'));
+      return {
+        index,
+        caseId,
+        fields: isObj(s)
+          ? Object.entries(s)
+              .filter(([k]) => k !== 'caseId' && !SEALED_FIELD.test(k))
+              .map(([k, x]) => [k, specText(x)] as [string, string])
+          : [],
+        // `specDigests` is caseId → series digest (an older list form is read by position).
+        digest: Array.isArray(digests)
+          ? strOf(digests[index])
+          : caseId
+            ? strOf(pick(digests, caseId))
+            : null,
+      };
+    }),
     answerKeyDigest: strOf(w.answerKeyDigest),
     seedNamespace: strOf(w.seedNamespace),
     purpose: strOf(w.purpose),
@@ -578,7 +637,7 @@ function protocolOf(p: unknown): LabProtocolCurve {
     protocol: strOf(pick(p, 'protocol')) ?? 'not sent',
     cells: arr(pick(p, 'cells')).map((c) => ({
       cell: strOf(pick(c, 'cell')) ?? '?',
-      strengthPips: numOf(pick(c, 'strengthPips')),
+      strengthPips: numOf(pick(c, 'cellStrengthPips') ?? pick(c, 'strengthPips')),
       episodes: numOf(pick(c, 'episodes')),
       variants: numOf(pick(c, 'variants')),
       recovered: rateOf(pick(c, 'recovered')),
@@ -602,7 +661,10 @@ export const NULL_ADMISSION_BAR = 0.05;
 
 export function calibrationOf(w: LabCalibrationRunWire): LabCalibrationRun {
   const doc = jsonOf(w.curve ?? w.curveJson);
-  const grid = jsonOf(pick(doc, 'grid') ?? w.gridJson);
+  // The curve carries its grid; before completion the run's `grid` is `{ schema: lab-calibration-grid/1, grid }`.
+  const runGrid = jsonOf(w.grid ?? w.gridJson);
+  const grid =
+    jsonOf(pick(doc, 'grid')) ?? (isObj(pick(runGrid, 'grid')) ? pick(runGrid, 'grid') : runGrid);
   const nums = (v: unknown) =>
     arr(v)
       .map(numOf)

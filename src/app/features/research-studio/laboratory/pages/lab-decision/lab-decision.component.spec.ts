@@ -33,7 +33,15 @@ describe('LabDecisionTabComponent', () => {
     expect(t.q('lab-rule-NoUsefulEffect')!.className).not.toContain('applied');
     expect(t.q('lab-fact-idealised')!.textContent).toContain('0.21 R');
     expect(t.q('lab-fact-realistic')!.textContent).toContain('−0.04 R');
-    expect(t.q('lab-reopen')!.textContent).toContain('feasible execution alternative');
+    expect(t.q('lab-reopen')!.textContent).toContain('FailedAdoption');
+    expect(t.q('lab-reopen')!.textContent).toContain('Assumption that could change the bound');
+    expect(t.q('lab-reopen')!.textContent).toContain('ri-reopen/1');
+    expect(t.q('lab-counter-against')!.textContent).toContain('half the model');
+    expect(t.q('lab-counter-claim')!.textContent).toContain('costs eat the effect');
+    expect(t.q('lab-freshness-considered')!.textContent).toContain('finding:77');
+    expect(t.q('lab-rule-applied')!.textContent).toContain('lab-outcome-rules/1');
+    expect(t.q('lab-fact-episodes')!.textContent).toContain('at least 30 needed');
+    expect(t.q('lab-work')!.textContent).not.toContain('Tools used');
     expect(t.q('lab-stop-link')!.textContent).toContain('RI-10 stop #301');
     expect(t.q('lab-fact-finding')!.textContent).toContain('Finding #88');
     expect(t.q('lab-freshness-state')!.textContent).toContain('Fresh question');

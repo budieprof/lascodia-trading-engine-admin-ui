@@ -13,7 +13,9 @@ import {
   labViewsOf,
   NOT_SERVED_MESSAGE,
   OUTCOME_RULES,
+  budgetState,
   budgetText,
+  priorText,
   cancelBlock,
   computeText,
   draftOf,
@@ -189,15 +191,26 @@ describe('lab.logic — investigations', () => {
 
   it('budget and compute: the engine figures, hidden, or not sent — never 0 by default', () => {
     const base = {
-      budgetState: 'linked',
+      budgetState: 'Available',
       remainingTrials: 136,
       remainingComputeSeconds: 7200,
     } as LabInvestigationSummary;
     expect(budgetText(base)).toBe('136 trials · 2 h 00 min');
-    expect(budgetText({ ...base, budgetState: 'withheld' })).toBe('hidden from you');
-    expect(budgetText({ ...base, remainingTrials: null, remainingComputeSeconds: null })).toBe(
-      'not sent',
+    expect(budgetText({ ...base, budgetState: 'Exhausted', remainingTrials: 0 })).toBe(
+      'exhausted · 0 trials · 2 h 00 min left',
     );
+    expect(budgetText({ ...base, budgetState: 'MandateInactive' })).toContain('mandate inactive');
+    expect(budgetText({ ...base, budgetState: 'Unknown' })).toContain('cannot be read');
+    expect(budgetText({ ...base, budgetState: null })).toBe('not sent');
+    expect(budgetState({ ...base, budgetState: 'Exhausted' }).tone).toBe('warn');
+    const prior = (
+      state: LabInvestigationSummary['closestPrior']['state'],
+      summary: string | null = null,
+    ) => priorText({ findingId: null, summary, state });
+    expect(prior('Fresh')).toBe('Fresh question — no precedent decides it');
+    expect(prior('Duplicate', 'same window')).toBe('Duplicate — same window');
+    expect(prior('None')).toBe('no check recorded');
+    expect(prior(null)).toBe('not sent');
     expect(computeText(null)).toBe('not recorded');
     expect(computeText(42)).toBe('42 s');
     expect(computeText(200)).toBe('3 min 20 s');

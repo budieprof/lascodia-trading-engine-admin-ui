@@ -68,17 +68,15 @@ describe('LabTrialsTabComponent', () => {
     s = setupLab(LabTrialsTabComponent, { investigationId: 21 });
     s.http.expectOne(TRIALS).flush(ok(paged([])));
     TestBed.inject(LabInvestigationContext).load();
-    s.http
-      .expectOne(`${LAB_URL}/investigations/21`)
-      .flush(
-        ok(
-          labInvestigation({
-            status: 'Refused',
-            statusReason: 'A duplicate of finding #12.',
-            outcome: null,
-          }),
-        ),
-      );
+    s.http.expectOne(`${LAB_URL}/investigations/21`).flush(
+      ok(
+        labInvestigation({
+          status: 'Refused',
+          statusReason: 'A duplicate of finding #12.',
+          outcome: null,
+        }),
+      ),
+    );
     await s.render();
     expect(s.q('lab-trials-refused')!.textContent).toContain(
       'Refused before any trial: nothing recorded.',

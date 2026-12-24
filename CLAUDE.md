@@ -592,8 +592,12 @@ trials/{id}/examples` — the engine REBUILDS a fold's fit / calibration / test 
   `{ hidden: true }` (`hiddenSections`) is labelled hidden, never empty. A REFUSED evaluation records nothing, so it is never a
   trial row: a refused investigation reads "refused before any trial: nothing recorded" (with its `statusReason`); a FAILED
   evaluation is still a trial (`failure`). `model/lab-wire.ts` is the ONLY reader of the DTOs (records keyed `id`; JSON
-  columns as objects or text, either casing; coalitions `{ attributionId, coalitions }`; the set list is a page of summaries
-  with `caseCount`). Answer-like spec fields are dropped even if sent (`SEALED_FIELD`). Realtime: `alphaLabActivity`
+  columns as objects or text, either casing; coalitions `{ attributionId, coalitions }`; the set list is paged (20) summaries
+  with `caseCount`, a set's `specs` is `lab-synthetic-set/1` `{ schema, cases }` with digests keyed by case id; `budgetState`
+  Available / Exhausted / MandateInactive / Unknown and `closestPriorState` None / Fresh / Duplicate are the engine's words — an
+  exhausted mandate is never "available"; `lab-outcome/1` nests its facts under `facts`; counter-evidence `{ claim, against,
+  details }`; the duplicate check `{ fresh, duplicateOf, considered }`; the reopen trigger has no text field, so it is shown as
+  labelled facts (`docFactsOf`); curve cells carry `cellStrengthPips`; before completion the grid is at `grid.grid`). Answer-like spec fields are dropped even if sent (`SEALED_FIELD`). Realtime: `alphaLabActivity`
   (REALTIME_EVENTS, `{ tenantId, dedupeKey, eventId, kind, subjectType, subjectId, summary, atUtc }`, kinds `lab.*`) is a
   TICKLE — `LabActivityService` (area shell) drops redeliveries by `dedupeKey`, maps kind → views (`labViewsOf`), skips a push
   about another record of the same type (`concerns`), polls 15 s ONLY while the hub is down (visible tab) and catches every

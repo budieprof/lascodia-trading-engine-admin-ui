@@ -47,7 +47,8 @@ import {
   kindLabel,
   labEnvelope,
   labFailure,
-  linkText,
+  priorText,
+  budgetState,
   outcomeState,
   settingsChange,
   settingsDiff,
@@ -220,18 +221,20 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
                       }
                     </td>
                     <td class="wrap" [attr.data-testid]="'lab-prior-' + r.investigationId">
-                      @if (r.closestPrior.state === 'linked' && r.closestPrior.findingId) {
+                      @if (r.closestPrior.findingId) {
                         <a
                           [routerLink]="[
                             '/research-studio/intelligence/findings',
                             r.closestPrior.findingId,
                           ]"
-                          >{{ r.closestPrior.summary || 'Finding #' + r.closestPrior.findingId }}</a
+                          >{{ prior(r) }}</a
                         >
-                      } @else if (r.closestPrior.state === 'linked' && r.closestPrior.summary) {
-                        {{ r.closestPrior.summary }}
+                      } @else if (
+                        r.closestPrior.state === 'Fresh' || r.closestPrior.state === 'Duplicate'
+                      ) {
+                        {{ prior(r) }}
                       } @else {
-                        <span class="muted">{{ link(r.closestPrior.state) }}</span>
+                        <span class="muted">{{ prior(r) }}</span>
                       }
                     </td>
                     <td class="wrap">
@@ -259,7 +262,12 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
                       </div>
                     </td>
                     <td class="wrap" [attr.data-testid]="'lab-budget-' + r.investigationId">
-                      {{ budget(r) }}
+                      @if (r.budgetState === 'Exhausted' || r.budgetState === 'MandateInactive') {
+                        <rk-chip [state]="budgetChip(r)" size="sm" />
+                        <div class="cell-sub">{{ budget(r) }}</div>
+                      } @else {
+                        {{ budget(r) }}
+                      }
                     </td>
                     <td>{{ stamp(r.createdAtUtc) }}</td>
                   </tr>
@@ -416,12 +424,7 @@ export const LAB_FILTER_KEY = 'lascodia.alphaLab.investigationsFilter';
           <p class="side body-pad">
             Worker
             {{ set.workerEnabled === null ? 'not sent' : set.workerEnabled ? 'on' : 'off' }} · at
-            most {{ set.maxActiveInvestigations ?? 'not sent' }} active investigation(s) · at most
-            {{ set.maxInterventions ?? 'not sent' }} interventions and
-            {{ set.maxCoalitions ?? 'not sent' }} coalition replays per attribution
-            @if (set.updatedAtUtc) {
-              · changed {{ stamp(set.updatedAtUtc) }}
-            }
+            most {{ set.maxActiveInvestigations ?? 'not sent' }} active investigation(s) at a time
           </p>
         } @else {
           <rk-state [panel]="settingsPanel()" (retry)="ctx.load()" />
@@ -640,12 +643,11 @@ export class LabHomePageComponent implements OnInit {
   budget(r: LabInvestigationSummary): string {
     return budgetText(r);
   }
-  link(state: LabInvestigationSummary['closestPrior']['state']): string {
-    return state === 'withheld'
-      ? 'hidden from you'
-      : state === 'none'
-        ? 'none — a fresh question'
-        : linkText(state, '');
+  prior(r: LabInvestigationSummary): string {
+    return priorText(r.closestPrior);
+  }
+  budgetChip(r: LabInvestigationSummary): RkState {
+    return budgetState(r);
   }
   sw(v: boolean | null): RkState {
     return v === null ? { tone: 'neutral', label: 'not sent' } : switchState(v, 'On', 'Off');
