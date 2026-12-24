@@ -273,6 +273,60 @@ export async function chartDenseEngine(page: Page, baseURL: string, options: Den
       });
     if (options.enabled && key === 'POST /bff/ws-ticket')
       return route.fulfill({ json: { ticket: 'dense-fixture' } });
+    // A 30-minute feed exercises background polls the fixed-clock visual
+    // fixture never needs. Give them real fixture replies. Repeated 404s
+    // otherwise populate Chromium's console throughout the heap observation.
+    if (options.syntheticFeed) {
+      switch (key) {
+        case 'GET instruments/EURUSD/session-state':
+          return ok({
+            open: true,
+            sessionKind: 'Regular',
+            nextOpen: null,
+            nextClose: null,
+            tradingDay: new Date(epoch).toISOString().slice(0, 10),
+            calendarCode: 'fx-24x5',
+          });
+        case 'GET order/oco':
+        case 'GET market-data/watchlist-quotes':
+        case 'GET chart-watchlist':
+        case 'GET chart-alert':
+        case 'GET news-intel/articles':
+          return ok([]);
+        case 'GET news-intel/focus':
+          return ok({
+            context: null,
+            includedInPrompt: false,
+            omissionReason: 'No news in the fixture',
+            baseCurrency: 'EUR',
+            quoteCurrency: 'USD',
+          });
+        case 'GET market-data/analysis-monitors/chart':
+          return ok({
+            symbol: DENSE_SYMBOL,
+            monitors: [],
+            events: [],
+            monitorsTruncated: false,
+            eventsTruncated: false,
+          });
+        case 'GET economic-event/news-blackout':
+          return ok({ active: false, minutesBefore: 0, minutesAfter: 0 });
+        case 'GET health/status':
+          return ok({
+            isRunning: true,
+            activeStrategies: 6,
+            openPositions: 1,
+            pendingOrders: 1,
+            paperMode: null,
+            checkedAt: new Date(epoch + Date.now() - started).toISOString(),
+          });
+        case 'GET admin/notifications/feed':
+          return ok({ items: [], unreadCount: 0, lastReadAtUtc: null, activeMutes: [] });
+        case 'GET admin/kill-switch/global':
+        case 'GET paper-trading/status':
+          return ok(false);
+      }
+    }
     if (/^GET strategy\/\d+$/.test(key)) {
       const row = candidates.find((c) => c.id === Number(path.split('/')[1]));
       return row ? ok(row) : route.fulfill({ json: { status: false, responseCode: '-14' } });

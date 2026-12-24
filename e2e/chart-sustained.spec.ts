@@ -1,8 +1,27 @@
-import { expect, test } from '@playwright/test';
+import { createWriteStream } from 'node:fs';
+import { finished } from 'node:stream/promises';
+import { expect, test, type CDPSession } from '@playwright/test';
 import { chartDenseEngine } from './support/chart-dense-engine';
 import { instrumentChart } from './support/chart-matrix';
 
 test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, serviceWorkers: 'block' });
+
+// Diagnostics on the mock only. Keep the large snapshots out of reports and
+// source control. Capture after measuring, never instead of the heap check.
+async function snapshot(cdp: CDPSession, file: string) {
+  const output = createWriteStream(file);
+  const chunk = (event: { chunk: string }) => {
+    output.write(event.chunk);
+  };
+  cdp.on('HeapProfiler.addHeapSnapshotChunk', chunk);
+  try {
+    await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+  } finally {
+    cdp.off('HeapProfiler.addHeapSnapshotChunk', chunk);
+    output.end();
+    await finished(output);
+  }
+}
 
 for (const sustained of [false, true]) {
   test(
@@ -63,6 +82,11 @@ for (const sustained of [false, true]) {
       await switchLayout(true);
       await switchLayout(false);
       await collect();
+      const pollFailures = new Set<string>();
+      page.on('response', (response) => {
+        if (response.status() >= 400)
+          pollFailures.add(response.status() + ' ' + new URL(response.url()).pathname);
+      });
       const started = performance.now();
       const samples: number[] = [];
       let ticks = 0;
@@ -89,8 +113,11 @@ for (const sustained of [false, true]) {
                 heap,
                 dom: await cdp.send('Memory.getDOMCounters'),
                 baseline,
+                pollFailures: [...pollFailures],
               }),
             );
+            if (sustained && process.env['CHART_HEAP_DIAGNOSTICS'] === '1')
+              await snapshot(cdp, info.outputPath('heap-' + samples.length + '.heapsnapshot'));
           }
         }
       } finally {
@@ -102,7 +129,13 @@ for (const sustained of [false, true]) {
       expect(await subscriptions()).toEqual(baseline);
       expect(mock.errors).toEqual([]);
       await info.attach('feed.json', {
-        body: JSON.stringify({ elapsed, baseline, ticks, samples }),
+        body: JSON.stringify({
+          elapsed,
+          baseline,
+          ticks,
+          samples,
+          pollFailures: [...pollFailures],
+        }),
         contentType: 'application/json',
       });
       if (sustained)
@@ -110,6 +143,7 @@ for (const sustained of [false, true]) {
           samples[0] < samples[1] && samples[1] < samples[2],
           'Monotonic retained heap growth',
         ).toBe(false);
+      expect([...pollFailures], 'Mock poll failures during heap observation').toEqual([]);
     },
   );
 }
